@@ -1,14 +1,12 @@
 import { waitingSize } from '../../base/distance.ts';
 import { useEffect, useRef } from 'react';
 export { aged } from '../../base/held.ts';
-import { bareOf, several } from '../../base/cover.ts';
+import { bareOf, comesLate, forAll, several } from '../../base/cover.ts';
 import { add, cmp, isZero, sub, mul } from '../../base/dec.ts';
 import { noStopStatus, stopCap } from '../../base/stop-words.ts';
-import type { Dec, Guard, Order, Position, Preview } from '../../plug';
+import type { Dec, Exit, Guard, Order, Position, Preview } from '../../plug';
 
-/** The exchange closes this position before its stop is reached: such a stop protects nothing. Unread or ruled out liquidation says nothing. */
-export const tooLate = (p: Position, stop: string | null | undefined) =>
-  !!stop && p.liquidation != null && !p.unread?.includes('liquidation') && cmp(stop, p.liquidation) * (p.side === 'long' ? 1 : -1) <= 0;
+export { comesLate as tooLate };
 /** `all`: several exits, each for its own part, together cover the whole position. There is no single price for it then. */
 export interface Cover {
   status: string;
@@ -17,44 +15,54 @@ export interface Cover {
   all?: boolean;
   none?: boolean;
   uncovered?: Dec;
+  /** It stands for all of it, and nobody can count on that (`Exit.unsure`). */
+  unsure?: NonNullable<Exit['unsure']> | undefined;
+  /** One for all of it stands too, and comes after the liquidation. */
+  lateToo?: boolean;
 }
 const partOf = (p: Position, covered: Dec): string => `Partial · ${covered} of ${p.size}`;
 /** The existence of an exit instruction does not tell us whether it is working. */
 export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   const exit = p[kind];
   const orders = p.guards?.filter((g) => g.kind === kind);
-  const active = orders?.filter((g) => g.state === 'armed');
+  const armed = orders?.filter((g) => g.state === 'armed');
+  // One behind the liquidation closes nothing, however much it is for.
+  const active = kind === 'stop' ? armed?.filter((g) => !comesLate(p, g.trigger)) : armed;
+  const allAt = (of: readonly Guard[] | undefined) =>
+    of?.find((g) => cmp(add(...of.filter((x) => cmp(x.trigger, g.trigger) === 0).map((x) => x.covers)), p.size) >= 0);
   // Several resting stops may cover the same units. Only one price for the
   // entire size establishes full coverage without an allocation record: an
   // order that takes the old stop along leaves two at that price.
-  const whole = active?.find((g) => cmp(add(...active.filter((x) => cmp(x.trigger, g.trigger) === 0).map((x) => x.covers)), p.size) >= 0);
+  const whole = allAt(active);
+  const unsure = kind === 'stop' && exit?.unsure ? { unsure: exit.unsure } : {};
   const trigger = orders ? whole?.trigger : exit?.trigger;
   if (p.guardsRead !== 'known') return { status: p.guardsRead === 'old' ? 'Check exits' : 'Unknown', full: false };
   if (orders?.some((g) => g.state === 'lost')) return { status: 'Lost ' + kind, full: false };
-  if (!orders && kind === 'stop' && exit && tooLate(p, exit.trigger))
+  if (!orders && kind === 'stop' && exit && comesLate(p, exit.trigger))
     return { status: 'After liquidation', full: false, trigger: exit.trigger };
-  if (!orders && exit?.covers != null && cmp(exit.covers, '1') < 0) {
+  if (!orders && exit && !forAll(exit)) {
     return { status: partOf(p, sub(p.size, bareOf(exit, p.size))), uncovered: bareOf(exit, p.size), full: false, trigger };
   }
-  if (trigger && kind === 'stop' && tooLate(p, trigger)) return { status: 'After liquidation', full: false, trigger };
-  if (trigger) return { status: 'Active', full: true, trigger };
+  if (trigger) return { status: 'Active', full: true, trigger, ...unsure };
+  if (armed?.length && !active?.length) return { status: 'After liquidation', full: false, trigger: (allAt(armed) ?? armed[0]!).trigger };
   if (active?.length) {
-    // An order that adds to a position brings a stop of its own size, and each closes its own part. One behind the liquidation closes nothing.
-    const working = kind === 'stop' ? active.filter((g) => !tooLate(p, g.trigger)) : active;
-    if (!working.length) return { status: 'After liquidation', full: false, trigger: active[0]!.trigger };
-    const covers = add(...working.map((g) => g.covers));
-    if (working.length > 1 && cmp(covers, p.size) >= 0) return { status: several(p, kind) + ' ' + kind + 's', full: false, all: true };
+    // An order that adds to a position brings a stop of its own size, and each closes its own part.
+    const covers = add(...active.map((g) => g.covers));
+    const late = armed!.length > active.length && allAt(armed) ? { lateToo: true } : {};
+    if (active.length > 1 && cmp(covers, p.size) >= 0)
+      return { status: several(p, kind) + ' ' + kind + 's', full: false, all: true, ...unsure, ...late };
     return {
       status: partOf(p, covers),
       uncovered: sub(p.size, covers),
       full: false,
-      trigger: working.every((g) => cmp(g.trigger, working[0]!.trigger) === 0) ? working[0]!.trigger : undefined,
+      trigger: active.every((g) => cmp(g.trigger, active[0]!.trigger) === 0) ? active[0]!.trigger : undefined,
+      ...late,
     };
   }
   if (orders?.some((g) => g.state === 'asked')) return { status: 'Unconfirmed', full: false };
   if (orders?.some((g) => g.state === 'waiting')) return { status: 'Waiting', full: false };
   return {
-    status: kind === 'stop' ? (p.fired ? `${stopCap(p.side)} fired` : noStopStatus(p.side)) : 'No target',
+    status: kind === 'stop' ? (p.fired ? `${stopCap(p.side)} fired` : noStopStatus(p.side)) : 'No take profit',
     full: false,
     ...(kind === 'stop' && !p.fired ? { none: true } : {}),
   };
@@ -79,7 +87,7 @@ export const asRead = (p: Position, kind: Guard['kind'] = 'stop'): Cover =>
             ? p.fired
               ? `${stopCap(p.side)} fired`
               : noStopStatus(p.side)
-            : 'No target'
+            : 'No take profit'
           : isZero(bareOf(p[kind], p.size))
             ? 'Active'
             : partOf(p, sub(p.size, bareOf(p[kind], p.size))),
@@ -90,7 +98,7 @@ export function urgency(p: Position) {
   if (p.guards?.some((g) => g.kind === 'stop' && g.state === 'lost')) return -1;
   if (p.room != null && cmp(p.room, '0.03') < 0) return 0;
   const stop = coverage(p);
-  if (!stop.full && !stop.all) return 1;
+  if (stop.unsure || (!stop.full && !stop.all)) return 1;
   return 2;
 }
 

@@ -335,8 +335,8 @@ export async function fillTicket(page, { market, side, size, price = null, stop,
   if (price !== null) await field(order, 'Limit price').fill(price);
   await field(order, 'Stop loss price').fill(stop);
   if (target) {
-    await order.getByRole('button', { name: '+ Target', exact: true }).click();
-    await order.getByRole('textbox', { name: 'Target price', exact: true }).fill(target);
+    await order.getByRole('button', { name: '+ Take profit', exact: true }).click();
+    await order.getByRole('textbox', { name: 'Take profit price', exact: true }).fill(target);
   }
 }
 const marginFace = (page) => page.getByRole('button', { name: 'Margin mode and leverage', exact: true });

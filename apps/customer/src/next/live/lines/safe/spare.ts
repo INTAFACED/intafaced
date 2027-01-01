@@ -3,10 +3,11 @@
  * Nobody offers it by itself. Only somebody who asks "Am I safe?" gets it with the answer, and the usual review shows what it does.
  */
 import type { Dec } from '../../../plug.ts';
+import { centsUp } from '../../../base/cents.ts';
 import type { SafeMoneyStatus } from '../../../plug/safe-money.ts';
 import { mmOf, singleMarketLiqPrice } from '../../risk/draft-impact.ts';
 import { assessSafeStatus } from './engine.ts';
-import { divFloor, formatDec, isInMainUsdcPool, minBig, mulCeil, parseExactDec, roundCentsCeil, SCALE } from './math.ts';
+import { divFloor, formatDec, isInMainUsdcPool, minBig, mulCeil, parseExactDec, SCALE } from './math.ts';
 import type { SafeAccountFacts } from './types.ts';
 
 /** At a tenth the app calls a forced close near. So much more stays that the next price doesn't make it one. */
@@ -70,7 +71,7 @@ export function spareOffer(facts: SafeAccountFacts, holds: (out: Dec) => boolean
   if (missing <= 0n) return null;
 
   const stays = (out: bigint): boolean => keepsRoom(facts, out) && holds(formatDec(out));
-  const wanted = roundCentsCeil(missing + fee);
+  const wanted = centsUp(missing + fee);
   const leaves = minBig(free, most);
   let out = wanted;
   if (wanted > leaves || !stays(wanted)) {

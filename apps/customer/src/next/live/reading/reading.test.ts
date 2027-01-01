@@ -466,7 +466,14 @@ it('counts only what was opened once the funding is known, and says from when th
 
 // Catches: a screen writing a sentence of its own about an account that was read and not copied yet, which says something else a second later.
 it('says the same about an account that was only read, and nothing that isn’t known of it', () => {
-  const row = (symbol: string) => ({ symbol, side: 'short', size: '2', entryPrice: '50000', markPrice: '45000' });
+  const row = (symbol: string) => ({
+    symbol,
+    side: 'short',
+    size: '2',
+    entryPrice: '50000',
+    markPrice: '45000',
+    liquidationPrice: { known: false, none: true },
+  });
   const short = partial<Position>({
     market: 'BTC-PERP',
     side: 'short',

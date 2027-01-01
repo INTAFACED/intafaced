@@ -7,12 +7,11 @@ import { canonical, type ExitLeg, type VenueMarket, type VenueOrder } from '../.
 import type { Dec, Side, Trail } from '../../plug';
 import { sameTrail, trailShown, trailTo } from '../../base/trail';
 import { dec, str, ZERO } from './amounts';
+import { hundredths } from '../../base/cents.ts';
 import type { Facts } from './facts';
 import { shown } from './words';
 
 const HUNDRED = dec('100')!;
-/** Percents are asked for in hundredths: nearer than that nobody means it. */
-const PERCENT_STEP = dec('0.01')!;
 
 /** As the exchange reports it, in the words of this front. Null: it stands still. */
 export function trailOf(order: Pick<VenueOrder, 'trigger'>): Trail | null {
@@ -43,7 +42,8 @@ export function beginTrail(trail: Trail, side: Side, from: Dec | null, f: Pick<F
     return no('next.trail_not_offered', 'The exchange can’t let a stop follow the price here. Set it as a price.');
   const away = dec(trail.away);
   if (away === null || away <= ZERO) return no('trade.exit.not_number', 'Say how far behind the price it should follow, above zero.');
-  if (trail.by === 'percent' && (away >= HUNDRED || away % PERCENT_STEP !== ZERO))
+  // Nearer than a hundredth of a percent nobody means it.
+  if (trail.by === 'percent' && (away >= HUNDRED || dec(hundredths(trail.away, 'floor')) !== away))
     return no('trade.exit.off_step', 'Set a percent below 100, with two digits after the point at most.');
   if (from === null) return no('trade.no_reference_price', 'The price isn’t known right now, so nothing can follow it.');
   const at = trailBegins(trail, side, from, f.market);

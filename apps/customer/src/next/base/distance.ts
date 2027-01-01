@@ -21,9 +21,15 @@ export const highestFirst = <T extends { v: number }>(all: readonly T[]): T[] =>
 /** Only this much can still fill. Details and edits keep the original size alongside what filled. */
 export const waitingSize = (o: Pick<Order, 'size' | 'filled'>): Dec =>
   typeof o.filled === 'string' ? sub(o.size, o.filled) : o.filled.remaining;
+/** An entry that the exchange holds until the price breaks through. */
+export const stopEntry = (o: Pick<Order, 'kind' | 'role' | 'closesOnly'>): boolean =>
+  o.role === 'entry' && o.kind === 'stop' && !o.closesOnly;
+/** What the exchange does with a stop entry, the same words wherever one is set up. */
+export const goesItself = (up: boolean): string =>
+  `The exchange ${up ? 'buys by itself once the price rises there' : 'sells by itself once the price falls there'}, also with the app closed.`;
 /** Waiting orders in the order of their prices, the highest first, as they stand on the chart. One without a price comes last. */
 export const dearestFirst = <T extends Pick<Order, 'price' | 'trigger'>>(all: readonly T[]): T[] =>
-  [...all].sort((a, b) => cmp(b.price ?? b.trigger ?? '-1', a.price ?? a.trigger ?? '-1'));
+  [...all].sort((a, b) => cmp(b.trigger ?? b.price ?? '-1', a.trigger ?? a.price ?? '-1'));
 /** Of many that wait, the `few` whose price is reached next, still in the order they came in. What waits for no price is always among them. */
 export function nearestOf<T extends { at: Dec | null }>(all: readonly T[], now: Dec, few: number): T[] {
   const p = toPixel(now),

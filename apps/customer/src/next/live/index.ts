@@ -80,7 +80,7 @@ import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { withFailed } from './moves/owned';
-import { nodeFor, pay as payFrom, paysAhead, paysItself } from './moves/sending/pay';
+import { became, next as nextFrom, nodeFor, pay as payFrom, paysAhead, paysItself, waits as waitsFrom } from './moves/sending/pay';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
 import { alone } from './moves/sending/alone';
@@ -556,6 +556,9 @@ const fromWallet = fromWalletLater(
         quiet: paysItself,
         sends: walletSends,
         pay: payFrom,
+        next: nextFrom,
+        waits: waitsFrom,
+        became,
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         again: reloadVenueReads,
         goings,
@@ -609,6 +612,9 @@ const protectedEngine = later(() =>
       node: nodeFor,
       sign,
       pay: payFrom,
+      next: nextFrom,
+      waits: waitsFrom,
+      became,
       async reach(address, chainId) {
         if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
         return nodeFor(address, chainId);
@@ -1266,6 +1272,13 @@ const plug: Plug = {
   },
   who,
   trails: derive((get): Known<boolean> => ({ is: 'known', value: get(venueStatus).up?.trailsStops === true, at: 0 })),
+  stopEntries: {
+    ...derive((get): Known<boolean> => {
+      const up = get(venueStatus).up;
+      return { is: 'known', value: up?.entersOnTrigger === true && up.exitsOnTriggerEntry === true, at: 0 };
+    }),
+    reader: reader.stopEntry,
+  },
   manyTargets: derive((get): Known<boolean> => ({ is: 'known', value: get(venueStatus).up?.severalTargets === true, at: 0 })),
   markets: reader.tells(market.markets),
   quotes: market.quotes,

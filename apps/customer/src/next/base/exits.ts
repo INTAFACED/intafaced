@@ -4,7 +4,8 @@
  * figure, and `sinceAt` says it under its own name. A trade that isn't open yet begins now, so there both are one.
  */
 import type { Dec, Draft, Exit, Preview, Reviewed } from '../plug.ts';
-import { round, sub } from './dec.ts';
+import { sub } from './dec.ts';
+import { noBetter } from './cents.ts';
 import { stopCap, stopNoun, type ExitSide } from './stop-words.ts';
 
 /** Keep the full terms in text-only reviews. Replace only the exact paragraph already shown in the price rows. */
@@ -77,7 +78,7 @@ export function stopOf(v: Preview | null | undefined): {
   return {
     at: (own === null ? exitsOf(v)?.stop : v?.ownAt?.stop) ?? null,
     makes,
-    near: at !== null && round(makes!, 2, 'half-up') !== round(at, 2, 'half-up') ? at : null,
+    near: at !== null && noBetter(makes!) !== noBetter(at) ? at : null,
     reach: v?.stopReach ?? null,
     whole: own === null ? null : atStop(v),
   };
@@ -116,8 +117,7 @@ export function targetOf(v: Preview | null | undefined): {
     at,
     makes: near ?? worst,
     held: at === null && !!v?.exits?.target,
-    limit:
-      near !== null && v?.worst && round(near, 2, 'half-up') !== round(worst!, 2, 'half-up') ? { price: v.worst, makes: worst! } : null,
+    limit: near !== null && v?.worst && noBetter(near) !== noBetter(worst!) ? { price: v.worst, makes: worst! } : null,
   };
 }
 /** The figure at the target for a form, which speaks of the whole trade: also where the order adds to one. */
@@ -127,7 +127,7 @@ export const winsAt = (v: Preview | null | undefined): Dec | null => (v?.effect 
 export const STOP_SAYS = {
   at: (stop: string, side?: ExitSide | null): string => `${side ? stopCap(side) : 'Stop loss'} at ${stop}, estimated`,
   ahead: (what: 'stop' | 'target', price: string, side?: ExitSide | null): string =>
-    `${what === 'stop' ? (side ? stopCap(side) : 'Stop loss') : 'Target'} at ${price}, estimated from now`,
+    `${what === 'stop' ? (side ? stopCap(side) : 'Stop loss') : 'Take profit'} at ${price}, estimated from now`,
   since: 'From your entry',
   limit: (price: string): string => `At the entry limit of ${price}`,
   opened: (price: string): string => `Loss if filled at ${price}`,
@@ -143,7 +143,7 @@ export const STOP_SAYS = {
   },
 } as const;
 type End = 'stop' | 'target';
-const NAME = { stop: 'Stop', target: 'Target' } as const;
+const NAME = { stop: 'Stop', target: 'Take profit' } as const;
 /** The name of one that isn't at the exchange yet, so that nobody takes it for one that protects already. `moves`: another one stands there until then. */
 export const notSet = (what: End, moves = false, side?: ExitSide | null): string => {
   if (what === 'stop' && side) return `${moves ? `New ${stopNoun(side)}` : stopCap(side)}, not set yet`;

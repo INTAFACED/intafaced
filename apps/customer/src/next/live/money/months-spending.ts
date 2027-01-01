@@ -6,12 +6,13 @@
 import { BANK_PARTNER_PAST } from '@intafaced/contracts/bank-partner-past-procedures';
 import type { z } from 'zod';
 import { add, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
+import { centsNear } from '../../base/cents.ts';
 import type { Holding, Time } from '../../plug';
 import type { Statement } from '../../plug/money';
 import { perKey, type Answer, type Get } from '../store';
 import { api } from '../services';
 import type { Leg, Moved } from './moved';
-import { inCents, isDollar } from './past';
+import { isDollar } from './past';
 import { mine } from './reads';
 import { WITHOUT_SPENDING } from './months-shared';
 
@@ -114,17 +115,17 @@ export function withSpending(
   const all = months.map((one) => {
     const [a, b] = [past.get(one.from), past.get(endOf(one))];
     if (!a || !b) return one;
-    const lay = (at: Until): Scaled => inCents(sub(at.came, at.left));
-    const [start, end] = [lay(a), one.running ? inCents(now) : lay(b)];
+    const lay = (at: Until): Scaled => centsNear(sub(at.came, at.left));
+    const [start, end] = [lay(a), one.running ? centsNear(now) : lay(b)];
     const own = ownIn(moved, one.from, one.running ? Infinity : one.to);
     // what the person's own moves don't explain went to somebody else, or came from there
-    const net = sub(sub(end, start), inCents(sub(own.into, own.out)));
-    const paid = inCents(more(sub(sub(b.left, a.left), own.out)));
+    const net = sub(sub(end, start), centsNear(sub(own.into, own.out)));
+    const paid = centsNear(more(sub(sub(b.left, a.left), own.out)));
     const gone = paid > -net ? paid : -net;
     const sums = {
-      in: add(sub(dec(one.in)!, inCents(own.cameIn)), add(net, gone)),
-      out: sub(sub(dec(one.out)!, inCents(own.wentOut)), gone),
-      fees: sub(dec(one.fees)!, inCents(own.fees)),
+      in: add(sub(dec(one.in)!, centsNear(own.cameIn)), add(net, gone)),
+      out: sub(sub(dec(one.out)!, centsNear(own.wentOut)), gone),
+      fees: sub(dec(one.fees)!, centsNear(own.fees)),
     };
     // a month can have been kept before one of its moves was listed, and that one can't be taken out of it
     if (sums.in < ZERO || sums.out > ZERO) wrong = true;

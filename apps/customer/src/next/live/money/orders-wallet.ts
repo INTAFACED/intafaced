@@ -3,7 +3,8 @@
  * there is nothing to add. The engine that reads that wallet comes in a file of its own (`live/from-wallet`), so it is joined where the page is put
  * together (`live/index.ts`).
  */
-import { add, dec, ratio, roundScaled, str, ZERO, type Scaled } from '../../../data/decimal';
+import { add, dec, ratio, str, ZERO, type Scaled } from '../../../data/decimal';
+import { eachAt } from '../../base/cents.ts';
 import type { Dec } from '../../plug';
 import type { Sum, WalletNow, WalletTrade, WalletTrades } from '../../plug/from-wallet';
 import { owner, userId } from '../services';
@@ -109,7 +110,7 @@ const lineOf = perObject((one: WalletTrade & { readonly at: number }): Omit<Move
     what: 'trade',
     state: 'done',
     words: `${one.coin}-USDC ${one.side === 'buy' ? 'bought' : 'sold'}`,
-    more: each === null ? null : `${str(coins)} at ${str(roundScaled(each, 2))}`,
+    more: each === null ? null : `${str(coins)} at ${eachAt(str(each))}`,
     market: `${one.coin}-USDC`,
     asset: one.coin,
     amount: null,

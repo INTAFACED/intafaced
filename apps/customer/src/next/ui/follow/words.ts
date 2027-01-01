@@ -1,4 +1,5 @@
 /** What the room says. The lower end stands beside the upper one at the same size, and bad news is said in the same words as good news. */
+import { noBetter, percentOf, usd } from '../../base/cents.ts';
 import { abs, add, cmp, isDec, isZero, max, min, mul, neg, round, sign, sub, div } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
 import { dayIn, monthShort, numberFormatter, yearOf } from '../../base/shared.ts';
@@ -18,15 +19,12 @@ import type {
   FollowUnsure,
 } from '../../plug/follow.ts';
 
-const withDollar = (said: string): string => (/^[+−-]/.test(said) ? `${said[0]}$${said.slice(1)}` : `$${said}`);
 /** Whole cents, always cut toward less for whoever follows: nothing is shown better than it was. */
 export const dollars = (of: Dec, plus = false): string => {
-  const cut = round(of, 2, 'floor');
-  return withDollar(money(cut, { places: isZero(sub(cut, round(cut, 0, 'floor'))) ? 0 : 2, plus }));
+  return usd(noBetter(of), { plus, bare: true });
 };
 /** What a thing took or spared, without a sign. */
 const size = (of: Dec): string => dollars(abs(of));
-const signed = (of: Dec): string => `${sign(round(abs(of), 2, 'floor')) === 0 ? '' : sign(of) < 0 ? '−' : '+'}${size(of)}`;
 /** A part as percent with one decimal, cut toward less: "0.3142" is "31.4%". What is below zero, or a loss without its sign (`up`), is never shown smaller than it was. */
 export const percent = (of: Dec, how: { plus?: boolean; up?: boolean } = {}): string => {
   const way = (how.up ?? sign(of) < 0) ? 'ceil' : 'floor',
@@ -36,7 +34,7 @@ export const percent = (of: Dec, how: { plus?: boolean; up?: boolean } = {}): st
 };
 /** The colour goes with the figure that is written: what reads "$0" has none. */
 export const toneOf = (of: Dec): '' | 'up' | 'down' => {
-  const s = sign(round(of, 2, 'floor'));
+  const s = sign(noBetter(of));
   return s > 0 ? 'up' : s < 0 ? 'down' : '';
 };
 const isOne = (r: FollowRange): boolean => dollars(r.least) === dollars(r.most);
@@ -81,7 +79,7 @@ const isOpen = ({ money, between }: Pick<FollowAnswer, 'money' | 'between'>): bo
   between !== null && cmp(between.least, money) <= 0 && cmp(between.most, money) >= 0;
 /** A part as percent, to the hundredth. `up`: against whoever hopes. */
 const fine = (part: Dec, up = false): string => {
-  const cut = round(mul(abs(part), '100', up ? 'ceil' : 'floor'), 2, up ? 'ceil' : 'floor');
+  const cut = percentOf(abs(part), up ? 'ceil' : 'floor');
   return isZero(cut) ? 'less than 0.01%' : `${cut}%`;
 };
 /**
@@ -98,22 +96,22 @@ export function atTheirsOf({ atTheirs: a, money }: Pick<FollowAnswer, 'atTheirs'
     lit = rangeWords(a);
   if (a.bears)
     return {
-      begins: `At their exact prices ${mine}`,
+      begins: `At the trader’s fills, ${mine}`,
       lit,
       ends: a.bears.more
-        ? `Some of that gain is left even if your prices, in and out, are ${fine(a.bears.worse)} worse on average.`
-        : `That gain is gone if your prices, in and out, are ${fine(a.bears.worse)} worse on average.`,
+        ? `Some profit remains with ${fine(a.bears.worse)} worse fills on average across entry and exit.`
+        : `The profit disappears with ${fine(a.bears.worse)} worse fills on average across entry and exit.`,
     };
   return cmp(a.most, money) < 0
-    ? { begins: `Already a loss at their exact prices: ${mine}`, lit, ends: 'Being quicker wouldn’t have saved it.' }
-    : { begins: `At their exact prices ${mine}`, lit, ends: 'Not even that says whether it was a gain.' };
+    ? { begins: `Even at the trader’s fills, ${mine}`, lit, ends: 'That’s a loss even without a delay.' }
+    : { begins: `At the trader’s fills, ${mine}`, lit, ends: 'The estimate includes both a gain and a loss.' };
 }
 /** The same in one line, for wherever it isn't the head. */
 export const atTheirsWords = (a: FollowAnswer): string => {
   const said = atTheirsOf(a);
   return said ? `${said.begins} ${said.lit}. ${said.ends}` : '';
 };
-export const DRAWN = 'Real traders, drawn by lot';
+export const DRAWN = 'Randomly selected traders';
 /** Nobody has read them yet, or nobody can say now whether somebody has. */
 const UNREAD = { says: 'Read them now', more: 'in a few minutes', tone: '' } as const;
 /** One line about a trader that was drawn, always with both halves. */
@@ -158,7 +156,7 @@ export function allDrawnWords({ from, of, rows }: Omit<FollowDrawn, 'lot'>): rea
     ).length;
   const known = rows.filter(({ made }) => made !== null),
     lost = known.filter(({ made }) => cmp(made!, '0') < 0).length,
-    rule = `${from} traders were drawn by lot. These ${of} can be followed with $1,000: enough trades and not too many, in markets that are here, and large enough to copy. How it went played no part.${rows.length === 0 ? ' Press one, and it is read for you.' : rows.length < of ? ` ${rows.length} ${rows.length === 1 ? 'is' : 'are'} read so far.` : ''}`;
+    rule = `${from} traders were drawn by lot. These ${of} can be followed with $1,000: enough trades and not too many, in markets that are here, and large enough to copy. How it went played no part.${rows.length === 0 ? ' Select a trader to see their history.' : rows.length < of ? ` ${rows.length} ${rows.length === 1 ? 'is' : 'are'} read so far.` : ''}`;
   // A share of so few says nothing about them all.
   if (rows.length < Math.min(FEW_READ, of)) return [rule];
   return [
@@ -246,7 +244,7 @@ const whyUnsure = ({ unsure, forcedAt, between }: FollowAnswer): string => {
       .map((one) => (isOne && one === 'forced' ? ONE_FORCED : UNSURE[one])),
   );
 };
-/** The two that weigh most, and how many more there are: all of them stand under "What nobody can know". */
+/** The two that weigh most, and how many more there are: all of them stand under "Sources of uncertainty". */
 const listed = (all: readonly string[]): string =>
   `${all.slice(0, 2).join(', and ')}${all.length > 2 ? `. There ${all.length === 3 ? 'is' : 'are'} ${many(all.length - 2, 'more reason')}` : ''}`;
 /** Whether it was worth it, in one sentence, with what the same money in Bitcoin did. */
@@ -307,7 +305,7 @@ export const theirsWords = ({ made, onYourMoney }: FollowTrader): string =>
   made === null || onYourMoney === null
     ? 'What they made themselves isn’t in the exchange’s record.'
     : sign(onYourMoney) < 0
-      ? `They themselves lost ${percent(abs(made), { up: true })}, which is ${size(round(onYourMoney, 2, 'floor'))} on your money.`
+      ? `They themselves lost ${percent(abs(made), { up: true })}, which is ${size(noBetter(onYourMoney))} on your money.`
       : `They themselves made ${percent(made)}, which is ${dollars(onYourMoney)} on your money.`;
 
 /** What holds back whoever trades as large as they do: their own limits are off then, so nothing may be called that. In a sentence, and in the chart. */
@@ -486,25 +484,25 @@ export function factsOf(a: FollowAnswer): readonly Fact[] {
   const { sure, known } = wonOf(a);
   return [
     a.inBitcoin === null
-      ? { name: 'In Bitcoin instead', value: 'Unknown', more: 'its price of then is gone' }
+      ? { name: 'In Bitcoin return', value: 'Unknown', more: 'its price of then is gone' }
       : {
-          name: 'In Bitcoin instead',
+          name: 'In Bitcoin return',
           value: dollars(a.inBitcoin),
           more: 'bought once and left alone',
           heed: cmp(a.inBitcoin, a.between.most) > 0,
         },
     a.starts.length
       ? {
-          name: 'Begun on another day',
+          name: 'Other start dates',
           value: `${known} of ${a.starts.length}`,
           more: `days ${known > sure ? '' : 'surely '}ended above ${dollars(a.money)}${known > sure ? ` ${BY_KNOWN}, ${sure ? `only ${sure}` : 'none'} surely` : ''}${a.few && known === sure && sure > 0 ? ', by the same few trades' : ''}`,
           heed: a.few || sure * 2 < a.starts.length,
         }
-      : { name: 'Begun on another day', value: 'Unknown', more: 'too few days to compare' },
+      : { name: 'Other start dates', value: 'Unknown', more: 'too few days to compare' },
     ...(a.fall
       ? [
           {
-            name: 'Max drawdown on the way',
+            name: 'Max drawdown',
             value: percent(neg(a.fall.deepest), { up: true }),
             more:
               percent(a.fall.deepest, { up: true }) === percent(a.fall.atMost, { up: true })
@@ -516,7 +514,7 @@ export function factsOf(a: FollowAnswer): readonly Fact[] {
     ...(a.orders
       ? [
           {
-            name: 'Finished trades',
+            name: 'Closed trades',
             value: count(a.orders.closed),
             more: a.few ? 'too few: it may be luck' : `${count(a.orders.closedWithGain)} with a gain`,
             heed: a.few,
@@ -540,12 +538,12 @@ export interface WayRow {
   readonly tone: '' | 'up' | 'down';
 }
 const STEP = (terms: Pick<FollowTerms, 'delaySeconds'>, limits: string): Readonly<Record<FollowStep, string>> => ({
-  not_followed: 'What you can’t follow',
-  start: 'Held before you came',
+  not_followed: 'Excluded trades',
+  start: 'Existing positions',
   small: 'Too small to copy',
   limits,
   later: terms.delaySeconds === 0 ? 'The price of the same moment' : `Being ${late(terms.delaySeconds)} later`,
-  gap: 'Gap between buy and sell',
+  gap: 'Bid-ask spread',
   exchange_fee: 'Exchange fee above theirs',
   /** Paid a little each time, so less was left to grow or to lose: this isn't the amount that was paid. */ app_fee:
     'What INTAFACED’s fee changed',
@@ -571,13 +569,13 @@ export function wayOf(a: FollowAnswer, terms: Pick<FollowTerms, 'delaySeconds' |
     for (const { step, amount } of a.steps) {
       const from = at;
       at = add(at, amount);
-      if (sign(round(abs(amount), 2, 'floor')) === 0) continue;
+      if (sign(noBetter(abs(amount))) === 0) continue;
       rows.push({
         key: step,
         name: names[step],
         from,
         to: at,
-        says: signed(amount),
+        says: dollars(amount, true),
         tone: toneIn(a, amount),
       });
     }
@@ -593,12 +591,12 @@ export function wayOf(a: FollowAnswer, terms: Pick<FollowTerms, 'delaySeconds' |
   });
   if (a.inBitcoin !== null) {
     const made = sub(a.inBitcoin, a.money);
-    rows.push({ key: 'bitcoin', name: 'Bitcoin instead', from: '0', to: made, says: dollars(made, true), tone: toneIn(a, made) });
+    rows.push({ key: 'bitcoin', name: 'Bitcoin return', from: '0', to: made, says: dollars(made, true), tone: toneIn(a, made) });
   }
   return rows;
 }
 /** What comes off a trader's result before it is yours, and why, for whoever waits or can't be told how much it was. */
-export const AHEAD = 'What comes off before it is yours';
+export const AHEAD = 'Copy trading costs';
 /** "1 Oct to 30 Dec 2026", and a single day by its name alone. */
 export const spanWords = ({ from, until }: Pick<FollowAnswer, 'from' | 'until'>): string =>
   shortDay(from) === shortDay(until) ? day(until) : `${shortDay(from)} to ${day(until)}`;
@@ -615,7 +613,7 @@ export function aheadOf(terms: FollowTerms): readonly { readonly step: FollowSte
         (terms.size === 'theirs'
           ? 'Your trades are as large beside your money as theirs are beside theirs, up to the most the exchange lets you hold. Your loss limit stays.'
           : `At most ${dollars(terms.money)} in each market, so one bad trade of theirs can’t take everything.`) +
-        (terms.stop === null ? '' : ` And a stop on every order, ${percent(terms.stop)} from its price.`),
+        (terms.stop === null ? '' : ` And a stop loss on every order, ${percent(terms.stop)} from its price.`),
       later:
         terms.delaySeconds === 0
           ? 'You buy at their own price. Nobody is that fast, so this is the best there can be.'
@@ -686,7 +684,7 @@ export function knownOf(s: FollowSoFar, why: FollowCannot | null, now: number): 
   if (why === 'too_little_known' && s.trades === 0) return [];
   return [
     {
-      name: 'They made themselves',
+      name: 'Trader return',
       value: made === null ? 'Unknown' : percent(made, { plus: true }),
       more:
         onYourMoney === null
@@ -726,7 +724,7 @@ export function wrongWords(text: string): string | null {
 }
 export const termsWords = (t: FollowTerms): string =>
   // Also said while somebody types the amount: "" and "2500." are none yet, and stand as they were typed.
-  `${isDec(t.money) ? dollars(t.money) : t.money ? `$${t.money}` : 'no amount yet'}, ${many(t.days, 'day')}, ${lateWords(t.delaySeconds).toLowerCase()}${t.atStart === 'join' ? ', their open trades joined' : ''}${t.size === 'theirs' ? ', as large as theirs' : ''}${t.stop === null ? '' : `, a stop ${percent(t.stop)} away`}`;
+  `${isDec(t.money) ? dollars(t.money) : t.money ? `$${t.money}` : 'no amount yet'}, ${many(t.days, 'day')}, ${lateWords(t.delaySeconds).toLowerCase()}${t.atStart === 'join' ? ', open positions included' : ''}${t.size === 'theirs' ? ', relative size matched' : ''}${t.stop === null ? '' : `, a stop loss ${percent(t.stop)} away`}`;
 /** The same in a narrow row, where two looks at one trader have to differ at a glance. */
 export const rowTerms = ({ money, days, delaySeconds: s, atStart, size: large, stop }: FollowTerms): string =>
   [
@@ -749,11 +747,11 @@ export function rowWords(r: FollowRow): { readonly says: string; readonly tone: 
 /** What holding brought (above zero) or took. A cost and an income never share a name, and what isn't known is no zero. */
 export function heldWords(funding: Dec, isAll = true): readonly [string, string] {
   if (!isAll && isZero(funding)) return ['Holding cost', 'Unknown'];
-  const [name, amount] = sign(funding) > 0 ? ['Holding brought you', signed(funding)] : ['Holding cost', size(funding)];
+  const [name, amount] = sign(funding) > 0 ? ['Holding brought you', dollars(funding, true)] : ['Holding cost', size(funding)];
   return [isAll ? name : `${name}, as far as known`, amount];
 }
 /** For somebody without an address. A place on a list of results is no advice, so it says where addresses stand and stops there. */
-export const WHERE = 'No address yet? Every account on Hyperliquid is public. We recommend nobody.';
+export const WHERE = 'No address yet? Every account on Hyperliquid is public. These aren’t recommendations.';
 export const ELSEWHERE =
   'Hyperliquid’s explorer and its lists of results show the address behind each account, which begins with 0x: copy it from there.';
 export const QUIET = 'This only reads what is public. Nothing here follows anybody or sends an order.';

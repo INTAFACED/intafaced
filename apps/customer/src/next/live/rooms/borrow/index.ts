@@ -2,6 +2,7 @@
 import { VENUE_ACTION_SETTLE } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { VenueLoan } from '@intafaced/contracts/trade-venue-door';
 import { add, dec, str, times, ZERO } from '../../../../data/decimal';
+import { CENT } from '../../../base/cents.ts';
 import { createVenueActions, noOrders, venueApi, type Acting, type ActionResult } from '../../../../features/trade/plain';
 import type { ApiResult } from '../../../../shared/api';
 import type { Refused } from '../../../plug';
@@ -202,7 +203,7 @@ export function createBorrow(
         const owed = dec(loan.owed) ?? ZERO;
         if (owed === ZERO) return no('next.loan_none', 'You owe nothing here any more.');
         // An hour may be over until it is signed. The exchange never takes more than is owed.
-        const amount = wanted === 'all' ? str(toMicro(add(owed, add(times(owed, dec('0.001')!), dec('0.01')!)))) : wanted;
+        const amount = wanted === 'all' ? str(toMicro(add(owed, add(times(owed, dec('0.001')!), CENT)))) : wanted;
         return { kind: 'repay', asset: loan.asset, amount, moveKey, changes };
       }),
   };

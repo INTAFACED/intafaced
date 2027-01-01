@@ -137,13 +137,13 @@ export function useEnded(plug: Plug): { readonly all: readonly EndedIdea[]; read
 /** What the card is called. `trades`: something is open. */
 export const aloneTitle = (trades: boolean, walk: Walk | null, safe: SafeNote = CLEAR, asked = false): string =>
   !safe.clear
-    ? 'What needs you'
+    ? 'Account status'
     : !trades || !walk
       ? asked
-        ? 'Nothing else needs you now'
-        : 'Nothing needs you now'
+        ? 'No other tasks'
+        : 'No pending tasks'
       : walk.is === 'go'
-        ? 'You can leave it alone'
+        ? 'No action pending'
         : 'Before you leave';
 /** What stays at the exchange. The trades without a stop are left out of it where the verdict beside it names them all, with what they could cost. */
 export const staysWords = (leaving: Leaving, walk: Walk | null | undefined): string =>

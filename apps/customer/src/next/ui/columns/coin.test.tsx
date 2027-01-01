@@ -109,11 +109,11 @@ it('puts no result under a wrong starting point, and a distance between prices o
   const exit = (some: Partial<Exit>): Exit => ({ orderId: 'x', trigger: '48387', result: '-6.20', open: '-6.19', ...some });
   const lines = trade({ stop: exit({ ahead: '-6.17' }), target: exit({ trigger: '52000', result: '8.10' }) }),
     line = (name: string) => lines.find((x) => x.name.startsWith(name))!;
-  for (const name of ['Entry', 'Stop loss', 'Target']) expect(line(name).heads, name).toEqual(['price', 'PnL', 'distance']);
+  for (const name of ['Entry', 'Stop loss', 'Take profit']) expect(line(name).heads, name).toEqual(['price', 'PnL', 'distance']);
   expect(line('Stop loss').name).toBe('Stop loss, from now');
   expect(line('Stop loss').cells[1]).toBe('−$6.17');
-  expect(line('Target').name).toBe('Target, from entry');
-  expect(line('Target').cells[1]).toBe('+$8.10');
+  expect(line('Take profit').name).toBe('Take profit, from entry');
+  expect(line('Take profit').cells[1]).toBe('+$8.10');
   // What is no price stands under no heading for one, and says itself what it is.
   for (const name of ['Unrealized PnL', 'Size · Value', 'Next funding', 'Fees · Funding'])
     expect(line(name).heads, name).toEqual(['', '', '']);

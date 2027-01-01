@@ -5,7 +5,7 @@
  *   long btc risk 200 stop 44200 target 2r · btc half off, stop to entry · flip eth · close everything except sol
  */
 import type { Dec, Draft, Market, MarketId, Problem, Said, Size } from '../../plug';
-import { roundScaled } from '../../../data/decimal';
+import { centsDown } from '../../base/cents.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines';
 import { shelf } from '../../base/command/markets';
 import { plain } from '../../base/command/match';
@@ -343,7 +343,7 @@ function altConflictQuestion(a: Draft, b: Draft): { field: Problem['field']; wor
     }
     if (a.price !== b.price) return { field: 'price', words: `Limit ${a.price ?? 'market'} or ${b.price ?? 'market'}?` };
     if (a.stop !== b.stop) return { field: 'stop', words: `Stop ${a.stop} or ${b.stop}?` };
-    if (a.target !== b.target) return { field: 'target', words: `Target ${a.target} or ${b.target}?` };
+    if (a.target !== b.target) return { field: 'target', words: `Take profit ${a.target} or ${b.target}?` };
   }
   if (a.do === 'close' && b.do === 'close') {
     if (a.market !== b.market) return { field: 'market', words: `${shortName(a.market)} or ${shortName(b.market)}?` };
@@ -355,7 +355,7 @@ function altConflictQuestion(a: Draft, b: Draft): { field: Problem['field']; wor
   }
   if (a.do === 'protect' && b.do === 'protect') {
     if (a.stop !== b.stop) return { field: 'stop', words: `Stop ${a.stop} or ${b.stop}?` };
-    if (a.target !== b.target) return { field: 'target', words: `Target ${a.target} or ${b.target}?` };
+    if (a.target !== b.target) return { field: 'target', words: `Take profit ${a.target} or ${b.target}?` };
   }
   return { field: 'account', words: 'Two different readings were heard. Pick the one you meant.' };
 }
@@ -2028,9 +2028,8 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     const percent = part.uses.find((one) => one.unit === '%');
     if (percent) percent.means = risk ? `Risk · ${text(part.n)}% of equity` : `Order value · ${text(part.n)}% of available ${m.quote}`;
   }
-  if (risk)
-    how = { in: 'risk', amount: text(risk.unit === '%' ? roundScaled(mul(free!.equity, risk.n / 100n, 'floor'), 2, 'down') : risk.n) };
-  else if (size && may !== null) how = { in: 'quote', amount: text(round(mul(may, size.n / 100n), 2)) };
+  if (risk) how = { in: 'risk', amount: text(risk.unit === '%' ? centsDown(mul(free!.equity, risk.n / 100n, 'floor')) : risk.n) };
+  else if (size && may !== null) how = { in: 'quote', amount: text(centsDown(mul(may, size.n / 100n, 'floor'))) };
   else if (size && size.unit === '$') how = { in: 'quote', amount: text(size.n) };
   // Nobody means cents.
   else if (size && (size.coins || size.n < ONE)) {

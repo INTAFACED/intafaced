@@ -57,6 +57,7 @@ import {
   takesTriggerEntry,
   trailProblem,
   trailsStops,
+  exitsOnFillProblem,
   isTriggerEntry,
   triggerEntryProblem,
   triggerFiresAbove,
@@ -523,6 +524,8 @@ export type UserVenueDoorCode =
   | 'trade.venue_several_targets_not_offered'
   | 'trade.venue_exits_protect_nothing'
   | 'trade.venue_entry_fires_now'
+  | 'trade.entry_exits_not_allowed'
+  | 'trade.entry_exits_not_kept'
   | 'trade.venue_order_holds_exits'
   | 'trade.protection_wrong_side'
   | 'trade.venue_order_not_resting'
@@ -1141,6 +1144,8 @@ function assertPlaceIntent(intent: PlaceUserOrderIntent): void {
   if (typeof i.clientOrderKey !== 'string') invalid('clientOrderKey must be the business key of this order');
   const follows = trailProblem(intent);
   if (follows) invalid(follows);
+  const brings = exitsOnFillProblem(intent);
+  if (brings) invalid(brings);
   if (i.label !== undefined && i.label !== null) {
     if (typeof i.label !== 'string' || !VENUE_ORDER_LABEL_RE.test(i.label)) {
       throw new UserVenueDoorError('A label is up to 36 letters, digits and . _ : - with no spaces.', 'trade.order_label_invalid', 400);
@@ -1578,6 +1583,7 @@ export class UserVenueDoor {
       exitsWithEntry: takesExitsWithEntry(venue.venue) && this.deps.closeSlippageBps != null,
       severalTargets: takesSeveralTargets(venue.venue) && this.deps.closeSlippageBps != null,
       entersOnTrigger: takesTriggerEntry(venue.venue),
+      exitsOnTriggerEntry: takesTriggerEntry(venue.venue) && this.deps.closeSlippageBps != null,
       tradesSignedBy: tradesSignedByOf(venue.venue),
       ownerSignsCloses: venue.venue.ownerSignsCloses === true,
       withdrawalChainId: withdrawalChainOf(venue.venue),
@@ -2969,6 +2975,11 @@ export class UserVenueDoor {
         'trade.no_reference_price',
       );
     }
+    if (order.exitsOnFill) {
+      requireCloseSlippageBps(this.deps.closeSlippageBps);
+      if (!order.exitsOnFill.every((exit) => (market.triggerSources ?? []).includes(exit.source)))
+        invalid(`${venue.venue.displayName} judges no stop or target of ${order.symbol} on that price`);
+    }
     const mark = market.mark.value;
     if (firesAtOnce(order, mark)) {
       const above = triggerFiresAbove(order.side, role);
@@ -3851,8 +3862,9 @@ export class UserVenueDoor {
           await this.deps.store.signedSince(principal.userId, reviewedAt),
         );
       }
-      if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
       prepared = await venue.prepare(account, signer, finalIntent, landBy);
+      // Behind it, because only what will be signed can show that this is a way out. Nothing is kept or shown before it is allowed.
+      if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, { key, typedData: prepared.typedData });
       stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now(), {
         builderFeeBases: feeBases,
         guard,
@@ -4917,6 +4929,13 @@ export class UserVenueDoor {
           prefetched: await riskPrefetch,
         });
         if (row.prepared.intent.kind === 'place_orders') await this.holdMarkets(venue, row, caller ?? {});
+        if (row.prepared.intent.kind === 'place_order' && row.prepared.intent.exitsOnFill && !caller?.beforeFirstSend) {
+          throw new UserVenueDoorError(
+            'nobody here would set the stop of this order once it fills. Nothing was sent',
+            'trade.entry_exits_not_kept',
+            409,
+          );
+        }
         await caller?.beforeFirstSend?.(row.prepared, key);
         const claim = await this.marketClaim(venue, row, caller);
         const sign = (held: MarketClaim | null) =>

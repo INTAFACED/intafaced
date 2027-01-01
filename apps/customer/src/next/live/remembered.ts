@@ -90,10 +90,12 @@ export function createRemembered(whose: Whose) {
   }
 
   const get: Get = (one) => one.read();
+  /** Whose page another tab took away. This tab may hear of the sign-out late or never, and must not write it back. */
+  let takenAway: string | null = null;
   function write(): void {
     const user = whose.userId.read();
     const [wallet, venue, account] = [whose.wallet(get), whose.venue(get), whose.account(get)];
-    if (user === null || !wallet || venue === null) return;
+    if (user === null || user === takenAway || !wallet || venue === null) return;
     const was = keptOf(user);
     const same = was?.wallet === wallet && was.venue === venue && (account === null || account === was.account);
     const all: Record<string, { value: unknown; at: Time }> = same ? { ...was.all } : {};
@@ -117,19 +119,33 @@ export function createRemembered(whose: Whose) {
     const hidden = () => {
       if (document.visibilityState === 'hidden') write();
     };
+    const elsewhere = ({ key, newValue }: StorageEvent) => {
+      const user = whose.userId.read();
+      if (user === null || (key !== null && key !== nameOf(user))) return;
+      takenAway = newValue === null ? user : null;
+      read = null;
+    };
+    let user = whose.userId.read();
     const stops = [
-      whose.userId.watch(mine),
+      whose.userId.watch(() => {
+        // somebody signed in again, here: theirs is kept as before
+        if (whose.userId.read() !== user) takenAway = null;
+        user = whose.userId.read();
+        mine();
+      }),
       onForgetDeviceSessionKeys(() => {
         read = null;
         forget();
       }),
     ];
     const timer = setInterval(write, EVERY_MS);
+    window.addEventListener('storage', elsewhere);
     window.addEventListener('pagehide', write);
     document.addEventListener('visibilitychange', hidden);
     return () => {
       for (const stop of stops) stop();
       clearInterval(timer);
+      window.removeEventListener('storage', elsewhere);
       window.removeEventListener('pagehide', write);
       document.removeEventListener('visibilitychange', hidden);
       write();

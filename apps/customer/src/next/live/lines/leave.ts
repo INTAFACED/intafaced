@@ -7,14 +7,14 @@
  */
 import { behindEach, worthBehind } from '../../base/aside.ts';
 import { shrinkButton, tightenButton } from '../../base/command/shared-words.ts';
-import { coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
+import { behindEnd, coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
 import { abs, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
+import { noLess, usd as inDollars } from '../../base/cents.ts';
 import { waitingSize } from '../../base/distance.ts';
-import { money } from '../../base/format.ts';
 import { stopAway } from '../../base/offer.ts';
 import { stopAction, stopNoun } from '../../base/stop-words.ts';
 import { usualStop } from '../../base/usual-stop.ts';
-import { maxRealLossForPosition, unprotectedLine, offeredStop, standsAlone, wouldWorstDayForceClose } from '../../base/worst-day.ts';
+import { maxRealLossForPosition, unprotectedLine, offeredStop, standsAlone, worstDayEnds } from '../../base/worst-day.ts';
 import type { Danger, Dec, Draft, Known, Market, MarketId, Order, Position } from '../../plug.ts';
 import type { Facts, Line, LineFigure, LinePress } from '../../plug/lines.ts';
 
@@ -27,22 +27,14 @@ const coinOf = (market: MarketId, markets: readonly Market[] | null): string =>
   markets?.find((m) => m.id === market)?.base ?? market.split(':').pop()!.split('-')[0]!;
 
 /** Format a positive dollar figure cleanly: "$1,140" for whole dollars, "$99.56" when cents matter. */
-function usd(amount: Dec): string {
-  const up = cmp(amount, '0') > 0 && cmp(amount, '0.01') < 0 ? '0.01' : round(abs(amount), 2, 'ceil');
-  const whole = round(up, 0, 'floor') === round(up, 0, 'ceil');
-  return `$${money(up, { places: whole ? 0 : 2 })}`;
-}
+const usd = (amount: Dec): string => inDollars(noLess(abs(amount)), { bare: true });
 
 /** Whether a candidate stop price lies on the losing side of mark and before liquidation (when known). */
 function stopIsSafe(pos: Position, stop: Dec): boolean {
   if (!isDec(stop) || sign(stop) <= 0) return false;
   const wrongSide = pos.side === 'long' ? cmp(stop, pos.mark) >= 0 : cmp(stop, pos.mark) <= 0;
   if (wrongSide) return false;
-  if (pos.liquidation !== null && isDec(pos.liquidation) && sign(pos.liquidation) > 0) {
-    const pastLiq = pos.side === 'long' ? cmp(stop, pos.liquidation) <= 0 : cmp(stop, pos.liquidation) >= 0;
-    if (pastLiq) return false;
-  }
-  return true;
+  return pos.liquidation === null || !isDec(pos.liquidation) || sign(pos.liquidation) <= 0 || !behindEnd(pos.side, stop, pos.liquidation);
 }
 
 /** Propose a protective stop reusing `base/offer.ts` (`stopAway`) and `base/usual-stop.ts` (`usualStop`). */
@@ -230,19 +222,21 @@ function positionCandidate(
   const worstDay = facts.worstDay?.[pos.market] ?? null;
 
   // Shared `no_stop_prod_wd_liq` rule: bare trades without a stop speak proactively
-  // ONLY when the coin's worst day this year (or explicit 10% fallback) would force-close the trade.
+  // ONLY when the coin's worst day this year (or explicit 10% fallback) would force-close the trade, or nobody knows whether it would.
   // Partial stops, late stops, fired stops, unreadable marks, and unread guards keep speaking as before.
+  let endUnknown = false;
   if (kindTag === 'no-stop' && isDec(pos.mark) && sign(pos.mark) > 0) {
     const worstDayMove = pos.side === 'long' ? (worstDay?.down ?? null) : (worstDay?.up ?? null);
-    if (
-      !wouldWorstDayForceClose({
-        side: pos.side,
-        mark: pos.mark,
-        liquidation: pos.liquidation,
-        room: pos.room,
-        worstDayMove,
-      })
-    ) {
+    const ends = worstDayEnds({
+      side: pos.side,
+      mark: pos.mark,
+      liquidation: pos.noLiquidation ? 'none' : pos.liquidation,
+      room: pos.room,
+      worstDayMove,
+    });
+    endUnknown = ends === 'unknown';
+    // One that has a stop comes here too, when nobody can tell whether it works. Then nobody says that it has none.
+    if (ends === 'survives' || (endUnknown && cover.is !== 'none')) {
       quietBareMarkets.add(pos.market);
       return null;
     }
@@ -255,17 +249,19 @@ function positionCandidate(
     danger && danger.when?.startsWith('at worst') && danger.cost !== null && isDec(danger.cost) && sign(danger.cost) > 0
       ? danger.cost
       : null;
-  const maxLoss = maxRealLossForPosition(pos, bareSize, shared, liqCap);
+  // Without that price nobody knows what a bad day takes: the move alone could be far too little.
+  const maxLoss = endUnknown ? null : maxRealLossForPosition(pos, bareSize, shared, liqCap);
   const estimate = unprotectedLine({
     coin,
     side: pos.side,
     bareSize,
     mark: pos.mark,
-    kind: kindTag,
+    // It stands, so nobody says that there is none.
+    kind: cover.is === 'unsure' && kindTag === 'no-stop' ? 'unsure-stop' : kindTag,
     ...(cover.is === 'part' ? { coveredShare: shareCovered(cover, pos.size) } : {}),
     maxLoss,
     worstDay,
-    ...(kindTag === 'no-stop' ? { wouldClose: true } : {}),
+    ...(kindTag === 'no-stop' && !endUnknown ? { wouldClose: true } : {}),
   });
 
   if (estimate.cost === null) {

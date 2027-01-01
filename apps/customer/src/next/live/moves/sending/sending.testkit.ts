@@ -5,7 +5,12 @@
 import type { VenueDeposit } from '@intafaced/contracts/protocol-venue-account';
 import { vi, type Mock } from 'vitest';
 import { add, dec, str, sub, type Scaled } from '../../../../data/decimal';
+import { LOST } from '../../../../features/protocol/embedded-wallet/nothing-sent';
+import type { SendResult } from '../../../../features/protocol/embedded-wallet/provider-client';
+import type { Called } from '../../../../features/protocol/embedded-wallet/what-became';
+import { asksOver, blockLike } from '../../../../features/protocol/embedded-wallet/what-became.testkit';
 import type { MoneyDraft, MoneyReviewed } from '../../../plug/money';
+import { handsIn, type ByUs } from './by-us';
 import { bookOf, type Box } from './book';
 import type { Purse } from './person';
 import { rowOf } from './rows';
@@ -73,7 +78,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     till: TILL,
     bank: 'open' as 'open' | 'cut before' | 'cut halfway' | 'cut after' | 'asks who' | 'locked' | 'down',
     /** How far the network is, and the network that a withdrawal arrives on. */
-    block: 1,
+    /** Three blocks lie on the one that everything is in, so nothing takes it back. */
+    block: 4,
     outOn: 1,
     gas: 10n ** 18n,
     /** What one ETH is worth. Null: nobody says. */
@@ -95,6 +101,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     names: false,
     /** The wallet is the one we made for them. */
     ours: true,
+    /** Our service says what became of what that wallet signed. */
+    tells: true,
     margin: '0',
     /** The open trades. Null: the exchange doesn't list them now. */
     trades: [] as { marginMode: 'cross' | 'isolated'; size: string }[] | null,
@@ -109,6 +117,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     summary: true,
     list: true,
     settle: true,
+    /** It was asked of an exchange that we no longer trade on. */
+    isElsewhere: false,
     deposits: true,
     /** Somebody asks the exchange what came in. */
     onDeposits: null as null | (() => void),
@@ -121,6 +131,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     onSubmit: null as null | (() => void),
     keeps: true,
     node: true,
+    /** The network answers for older blocks too, so whatever has a number can be found there. */
+    keepsBlocks: true,
     /** Nobody reads the wallet on that network: it doesn't answer, or it says itself that it is on another one. */
     away: null as null | 'silent' | 'switched',
     door: `0x${'22'.repeat(20)}`,
@@ -314,6 +326,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       if (!state.settle) return lost;
       const row = prepared.get(actionKey);
       if (!row) return says('trade.venue_action_unknown', 'no action of yours');
+      if (state.isElsewhere) return ok({ state: 'elsewhere', detail: null });
       if (!row.signed) {
         row.withdrawn = true;
         return ok({ state: 'never_sent', detail: null });
@@ -369,17 +382,32 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
   const node = async (method: string, params: unknown[]): Promise<unknown> => {
     if (method === 'eth_blockNumber') return word(BigInt(state.block));
     if (method === 'eth_getBalance') return word(state.gas);
-    if (method === 'eth_getTransactionCount') return word(BigInt(chain.count));
+    // Everything it sent went into the first block.
+    if (method === 'eth_getTransactionCount' && !state.keepsBlocks && !['latest', 'pending'].includes(String(params[1]))) return null;
+    if (method === 'eth_getTransactionCount') return word(BigInt(chain.count - (params[1] === '0x0' ? chain.sent.length : 0)));
+    if (method === 'eth_getTransactionByHash') return null;
     if (method === 'eth_getTransactionReceipt') {
       const last = chain.sent.find((one) => one.hash === params[0]);
       const others = [...[...bank.paid.values()].map((one) => one.deliveryTx), ...listNow().map((one) => 'txHash' in one && one.txHash)];
-      if (!last && others.includes(params[0] as string)) return { status: '0x1', blockNumber: '0x1', logs: [] };
-      return last ? { status: last.failed ? '0x0' : '0x1', blockNumber: '0x1', logs: [] } : null;
+      const at = { transactionHash: params[0], blockNumber: '0x1', blockHash: blockLike(1).hash, logs: [] };
+      if (!last && others.includes(params[0] as string)) return { status: '0x1', ...at };
+      return last ? { status: last.failed ? '0x0' : '0x1', ...at } : null;
     }
     if (method === 'eth_call') return word(state.wallet / UNIT);
     if (method === 'eth_estimateGas') return '0xfde8';
     if (method === 'eth_gasPrice') return state.gasPrice === null ? null : word(state.gasPrice);
-    if (method === 'eth_getBlockByNumber') return { number: '0x1', timestamp: '0x1' };
+    if (method === 'eth_getBlockByNumber') {
+      const height = params[0] === 'latest' ? state.block : Number(params[0]);
+      const sent = chain.sent.map(({ hash, to, token, units, data, count }) => ({
+        hash,
+        from: OWNER,
+        nonce: word(BigInt(count)),
+        to: token ?? to,
+        value: word(token === null ? units : 0n),
+        input: data,
+      }));
+      return height > state.block ? null : { ...blockLike(height, 0, height === 1 ? sent : []), timestamp: '0x1' };
+    }
     throw new Error(method);
   };
   const pay = vi.fn(async (call: Call, _owner: string, count: number): Promise<Paid> => {
@@ -403,6 +431,21 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     if (!state.reverts && token !== null) state.wallet -= units * UNIT;
     return state.wallet_ === 'lost after' ? { is: 'lost' } : { is: 'sent', hash };
   });
+  /** Our service hands in what the wallet we made signs, so it knows each of them, and closes what never came. */
+  const service = async ({ nonce, ...call }: Called & { nonce: number }): Promise<SendResult> => {
+    if (!state.tells) return LOST;
+    const it = chain.sent.find((one) => one.count === nonce);
+    if (!it) return { ok: false, failure: 'replaced', nothingSent: true } as SendResult;
+    const token = call.data === '0x' ? null : call.to;
+    return it.token === token && it.data === call.data && (token !== null || it.units === BigInt(call.value))
+      ? { ok: true, data: { hash: it.hash } }
+      : { ok: false, failure: 'replaced', neverComes: true };
+  };
+  const asks = asksOver(
+    () => (state.node && !state.away ? node : null),
+    () => (state.ours ? service : null),
+  );
+  const became = vi.fn(asks.became);
   /** The exchange has seen the payment and counts it. */
   const credit = (at = 0) => {
     const { hash, units } = chain.sent[at]!;
@@ -550,6 +593,9 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       node: () => (state.node && !state.away ? node : null),
       elsewhere: () => state.away === 'switched',
       pay,
+      next: asks.next,
+      became,
+      landed: asks.landed,
       ours: () => state.ours,
       hides,
       purses: async () => purses(),
@@ -611,10 +657,21 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     credit,
     bank,
     fill,
+    became,
     kept,
     /** Another tab, or the same one after a reload: nothing is shared but what the browser keeps. */
     tab: () => createSending(deps()),
     paydayTab: (payday: NonNullable<SendingDeps['payday']>) => createSending({ ...deps(), payday }),
+    /** One where our service hands in dollars out of the wallet. */
+    byUsTab: (by: ByUs) => {
+      const all = deps();
+      const takes = (_: string, { token }: { token: string | null }) => token === DOLLAR;
+      return createSending({
+        ...all,
+        byUs: { takes: async (...one) => takes(...one), load: async () => handsIn(by) },
+        glance: { ...all.glance, byUs: takes },
+      });
+    },
     /** The newest move as a screen shows it. */
     row() {
       const one = kept()[0]!;

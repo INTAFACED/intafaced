@@ -459,6 +459,17 @@ describe('leave ("Before you go")', () => {
       ),
     ).toBeNull();
 
+    // Catches: a trade without a stop that nobody is warned about, because the exchange didn't say where it would close it. "Not known" and "at no price"
+    // both reach this as a missing price, so no type tells them apart.
+    const unknown = makePosition({ liquidation: null, room: null, unread: ['liquidation'] });
+    const told = (value: Position[]) =>
+      leave(baseFacts({ positions: { is: 'known', at: MORNING, value }, worstDay: { 'BTC-PERP': { down: '0.2107', up: '0.18' } } }));
+    expect(told([unknown])?.id).toBe('leave:BTC-PERP:no-stop');
+    expect(told([unknown])?.words).not.toMatch(/would close/);
+    // It has a stop, so nobody says that it has none.
+    const stopped = { ...unknown, stop: { orderId: 's1', trigger: '88000', result: null, open: null } };
+    expect(told([stopped])).toBeNull();
+
     // Partial stop, late stop, fired stop, and unread guards STILL speak even when liquidation is 40% away.
     const safePart = makePosition({
       liquidation: '54000',
@@ -533,6 +544,14 @@ describe('leave ("Before you go")', () => {
     const lateLine = leave(baseFacts({ positions: { is: 'known', at: MORNING, value: [late] } }));
     expect(lateLine?.words).toBe('BTC stop loss comes after liquidation. A 10% fall would cost you $1,800.');
     expect(lateLine?.button).toBe('Move stop loss');
+
+    // It stands for all of it and may not hold: nobody says that it has none, and nobody is silent either.
+    const may = makePosition({
+      liquidation: '87000',
+      stop: { orderId: 's3', trigger: '88500', result: null, open: null, unsure: 'limit' },
+    });
+    const mayLine = leave(baseFacts({ positions: { is: 'known', at: MORNING, value: [may] } }));
+    expect(mayLine?.words).toBe('BTC stop loss may not hold. A 10% fall would cost you $1,800.');
 
     const fired = makePosition({
       fired: { trigger: '88500', done: '0.05', left: '0.15' },

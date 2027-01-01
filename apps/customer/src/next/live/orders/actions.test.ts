@@ -946,7 +946,7 @@ describe('a limit for all of a position whose stop and target both rest', () => 
     const said = "Your stop and your target each close all of your BTC already, so a limit for all of it can't go next to them.";
     expect(await refusedIn(tab, all({ price: waits }))).toEqual({
       refused: 'next.whole_close_taken',
-      words: `${said} Move the target instead, or close a part.`,
+      words: `${said} Move take profit instead, or close a part.`,
     });
     expect((await refusedIn(tab, all({ price: atOnce }))).words).toBe(`${said} Close at the market instead, or close a part.`);
     expect(x.state.submits).toBe(sent);
@@ -1324,7 +1324,7 @@ describe('an answer that is lost beside the order', () => {
     expect(next.told.read()).not.toMatchObject({ value: [{ whole: true }] });
   });
 
-  it('says that the target was never sent when only its stop did reach the exchange', async () => {
+  it('says that take profit was never sent when only its stop did reach the exchange', async () => {
     page();
     const x = exchange();
     const tab = x.tab();

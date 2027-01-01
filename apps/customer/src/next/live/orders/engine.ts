@@ -2244,6 +2244,13 @@ export function createOrders(deps: OrdersDeps) {
     const market = facts.market.symbol;
     const part = (text: string, state: Part['state']): Part => ({ market, words: text, state });
     if (!withExits) {
+      if (intent.trigger && !intent.reduceOnly && answer.kind === 'outcome' && answer.outcome.accepted && answer.outcome.order) {
+        const guard = stopNoun(intent.side === 'buy' ? 'long' : 'short');
+        const sets = (intent.exitsOnFill ?? []).map(({ role, price }) =>
+          part(`The ${role === 'stop_loss' ? guard : 'target'} at ${shown(price)} is set the moment it fills.`, 'done'),
+        );
+        return { ...entry, parts: [part(words, 'done'), ...sets] };
+      }
       if (intent.timeInForce !== 'IOC' || answer.kind !== 'outcome' || !answer.outcome.accepted) return entry;
       if (didNothing(answer.outcome.order)) return turnedDown(NOT_FILLED);
       const less = compare(dec(entry.filled) ?? ZERO, dec(intent.amount) ?? ZERO) < 0;

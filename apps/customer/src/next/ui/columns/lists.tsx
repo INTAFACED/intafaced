@@ -2,6 +2,7 @@
 import { Rest } from './rest.tsx';
 import { byForce } from '../../base/activity-amounts.ts';
 import { isZero, mul, toStep } from '../../base/dec.ts';
+import { stopEntry } from '../../base/distance.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { Why, Did } from './state.tsx';
 import { useState, type JSX } from 'react';
@@ -239,23 +240,23 @@ export function LineIs({ id }: { id: string }): JSX.Element {
             <Fact name={t.side === 'long' ? 'Long' : 'Short'}>
               {many(t.size)} {b}
             </Fact>
-            <Fact name="In at">{priced(m, t.entry)}</Fact>
-            <Fact name="Out at">{priced(m, t.exit)}</Fact>
-            <Fact name="Held">{long(t.closedAt - t.openedAt)}</Fact>
-            <Fact name="Brought, all costs inside">
+            <Fact name="Entry price">{priced(m, t.entry)}</Fact>
+            <Fact name="Exit price">{priced(m, t.exit)}</Fact>
+            <Fact name="Time held">{long(t.closedAt - t.openedAt)}</Fact>
+            <Fact name="PnL after fees and funding">
               <b className={tone(t.result)}>{cash(t.result, true)}</b>
             </Fact>
-            {t.said ? <Fact name={`Its ${stopNoun(t.side)} had promised`}>{cash(t.said.amount, true)}</Fact> : null}
+            {t.said ? <Fact name={`Planned PnL at ${stopNoun(t.side)}`}>{cash(t.said.amount, true)}</Fact> : null}
           </>
         ) : null}
-        <Part name="From here" />
+        <Part name="Actions" />
         {again ? <Row id="again" press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
         {plug.deal && x.market && (during || running) ? (
           <Row
             id="deal"
             to={{ k: 'deal', market: x.market, id: during?.id ?? null }}
             face={<Sign of="chart" />}
-            name="This trade, from its first order on"
+            name="View trade history"
           />
         ) : null}
         {x.market ? (
@@ -263,7 +264,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
             id="coin"
             to={coinOf(plug, x.market)}
             face={<Face of={b!} share={m?.group === 'stock'} />}
-            name={`Look at ${m?.name ?? b}`}
+            name={`Open market · ${m?.name ?? b}`}
           />
         ) : (
           <Row id="worth" to={{ k: 'worth' }} face={<Sign of="wallet" />} name="Everything you have" />
@@ -285,7 +286,7 @@ export function Next(): JSX.Element {
       .sort((a, b) => Math.abs(Number(b.carry!.day)) - Math.abs(Number(a.carry!.day)));
   return (
     <>
-      <Head face={<Sign of="clock" />} name="What comes next" sub="By itself, whether you look or not" />
+      <Head face={<Sign of="clock" />} name="Upcoming" sub="Scheduled activity and price triggers" />
       <div className="body">
         {leaving ? <Words>{leaving.words}</Words> : null}
         {timed.length ? (
@@ -314,7 +315,7 @@ export function Next(): JSX.Element {
         ))}
         {near.length ? (
           <>
-            <Part name="At a price, the nearest first" a="at" b="from now" c="away" />
+            <Part name="Nearest price triggers" a="price" b="change" c="gap / time" />
             {near.map((x) => (
               <SoonRow key={x.id} x={x} />
             ))}
@@ -404,7 +405,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         <Why what="Your orders" of={[plug.orders]} none="It isn’t there any more: filled or cancelled." />
       </>
     );
-  const at = o.price ?? o.trigger ?? '',
+  const at = o.trigger ?? o.price ?? '',
     value = text ?? at,
     price = good(value),
     changed = !!price && price !== at,
@@ -419,7 +420,13 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
       <Head
         face={<Face of={b} share={m?.group === 'stock'} />}
         name={`${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)} ${b}`}
-        sub={o.closesOnly ? 'It can only make your trade smaller' : 'Waits for its price'}
+        sub={
+          o.closesOnly
+            ? 'It can only make your trade smaller'
+            : stopEntry(o)
+              ? `Stop entry, goes by itself once the price ${o.side === 'buy' ? 'rises' : 'falls'} there`
+              : 'Waits for its price'
+        }
         figure={<Price live id={o.market} />}
         more={
           <>
@@ -428,7 +435,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         }
       />
       <div className="body">
-        <Field main label="At" value={value} set={set} unit="$" go={go} />
+        <Field main label={stopEntry(o) ? 'Trigger price' : 'At'} value={value} set={set} unit="$" go={go} />
         <Chips
           near
           on={value}
@@ -456,7 +463,12 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
           face={<Sign of="shut" />}
           name="Cancel it"
         />
-        <Row id="coin" to={coinOf(plug, o.market)} face={<Face of={b} share={m?.group === 'stock'} />} name={`Look at ${m?.name ?? b}`} />
+        <Row
+          id="coin"
+          to={coinOf(plug, o.market)}
+          face={<Face of={b} share={m?.group === 'stock'} />}
+          name={`Open market · ${m?.name ?? b}`}
+        />
       </div>
     </>
   );

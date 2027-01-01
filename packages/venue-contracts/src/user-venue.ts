@@ -85,6 +85,12 @@ export function withOwnOrderLabel(
   return { ...order, type, origin: orderOriginOf(order), originRef: order.originRef ?? null, label };
 }
 
+export interface ExitOnFill {
+  readonly role: VenueTrigger['role'];
+  readonly price: Amount;
+  readonly source: VenueTrigger['source'];
+}
+
 export interface PlaceUserOrderIntent {
   readonly kind: 'place_order';
   readonly symbol: string;
@@ -102,6 +108,11 @@ export interface PlaceUserOrderIntent {
    * only to a venue that says `countsExitsByEntry`.
    */
   readonly closesEntryKey?: string | null;
+  /**
+   * The stop and the target of an entry that waits for its price. External: a venue takes such an entry only on its own (Hyperliquid signs exits with
+   * a plain entry), so our service keeps them and sets them on what fills. It never sends the entry before they are kept.
+   */
+  readonly exitsOnFill?: readonly ExitOnFill[];
   /** Practice only. The schedule's start, even on a retry after a close. */
   readonly practiceSpreadSinceMs?: number;
   /** A whole market exit also closes any piece of the same trade that just landed. */

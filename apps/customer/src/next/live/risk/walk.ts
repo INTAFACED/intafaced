@@ -5,7 +5,8 @@
  */
 import type { PublicAccount, PublicBook, PublicOrder, PublicPlace, PublicPosition, PublicTerms } from '@intafaced/account-reader';
 import { dec, SCALE, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
-import { guardsNow } from '../../../features/trade/screen/futures/exit-figures';
+import { noLess, usd } from '../../base/cents.ts';
+import { exitProtectsNow } from '@intafaced/venue-contracts';
 import type { VenueAccountMode, VenueMarket, VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { factsOf, type Sight } from '../../night/facts';
 import { judge, type Judged } from '../../night/judge';
@@ -14,9 +15,7 @@ import { div as divScaled, feeOn, text, type Look, type Price, type Rules } from
 import type { Dec, Draft, MarketId, Time } from '../../plug';
 import type { Walk } from '../../plug/waits';
 import { bareTradesLine } from '../../base/bare-trades';
-import { round } from '../../base/dec';
 import { firedWay } from '../../base/fired';
-import { money } from '../../base/format';
 import { stopNoun } from '../../base/stop-words';
 import { firedOf } from '../orders/guards';
 import { coinOf } from '../orders/words';
@@ -160,7 +159,7 @@ const positionOf = (one: VenuePosition, coin: string): PublicPosition => {
 
 function orderOf(one: VenueOrder, coin: string, placedAtMs: Time): PublicOrder {
   const { trigger } = one;
-  const role = trigger && one.reduceOnly && guardsNow(one) ? trigger.role : null;
+  const role = trigger && exitProtectsNow(one) ? trigger.role : null;
   const kind = trigger ? (role === 'stop_loss' ? 'stop' : role === 'take_profit' ? 'target' : 'unknown') : 'limit';
   return {
     id: idOf(one),
@@ -495,7 +494,7 @@ export function goesWithout(own: Own, out: Dec): boolean {
 function atWorst(one: VenuePosition | undefined): string | null {
   if (one?.marginMode !== 'isolated') return null;
   const left = of(one.margin) + of(one.unrealisedPnl);
-  return left > ZERO ? ` At worst you lose the $${money(round(text(left), 2, 'ceil'))} set aside for it.` : null;
+  return left > ZERO ? ` At worst you lose the ${usd(noLess(text(left)))} set aside for it.` : null;
 }
 
 /**

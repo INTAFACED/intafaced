@@ -9,7 +9,7 @@ import { booked } from '../columns/cents.ts';
 import { cash, day, Face, HouseIs, long, many, Sign, tone, type Col } from '../columns/kit.tsx';
 import { AGAIN, lostOf, useAgain } from '../columns/again.ts';
 import { signed, standsOf, useDeal, type Told } from '../columns/deal.tsx';
-import { at as priceAt, nameOf, type Said } from '../columns/deal-words.ts';
+import { at as priceAt, nameOf, PENDING_CONFIRMATION, type Said } from '../columns/deal-words.ts';
 import type { DealPage } from '../columns/landed.ts';
 import { TradeNote } from '../columns/note.tsx';
 import { reachTitle, useReach } from '../columns/reach.ts';
@@ -38,10 +38,12 @@ export function DealMain({ market, id }: DealPage): JSX.Element {
     line = (name: string) => t.sum.find((x) => x.name === name)?.says;
   const cells: [string, string, string?][] = d
     ? [
-        ['In at', d.entry ? priceAt(m, d.entry) : '–'],
-        [d.is === 'open' && d.exit ? 'Out so far at' : 'Out at', d.exit ? priceAt(m, d.exit) : '–'],
-        [d.side === 'short' ? 'Sold for it' : 'Bought for it', `${many(d.size, 8)} ${b}`],
-        d.closedAt !== null && d.openedAt !== null ? ['Held', long(d.closedAt - d.openedAt)] : ['Open now', `${many(d.open, 8)} ${b}`],
+        ['Entry price', d.entry ? priceAt(m, d.entry) : '–'],
+        [d.is === 'open' && d.exit ? 'Partial exit price' : 'Exit price', d.exit ? priceAt(m, d.exit) : '–'],
+        ['Total entry size', `${many(d.size, 8)} ${b}`],
+        d.closedAt !== null && d.openedAt !== null
+          ? ['Time held', long(d.closedAt - d.openedAt)]
+          : ['Open size', `${many(d.open, 8)} ${b}`],
         ['Fees', line('Fees') ?? booked(neg(d.fees), true)],
         ['Funding', line('Funding') ?? (d.funding === null ? 'not known' : booked(d.funding, true)), tone(d.funding, 6)],
       ]
@@ -123,11 +125,11 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           {act('Close', () => go({ k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } }))}
           {all ? act('Cover all of it', () => go({ k: 'sure', draft: all }), true) : null}
           {act(stopAction(Boolean(p.stop), p.side), () => go({ k: 'exit', id: name, market, what: 'stop' }), isWithout(p))}
-          {act('Target', () => go({ k: 'exit', id: name, market, what: 'target' }))}
+          {act('Take profit', () => go({ k: 'exit', id: name, market, what: 'target' }))}
         </nav>
       ) : null}
       <div className="own">
-        {d.asks ? <Say warn>Something you sent has no answer yet. We keep asking the exchange, and it isn’t sent again.</Say> : null}
+        {d.asks ? <Say warn>{PENDING_CONFIRMATION}</Say> : null}
         {p ? (
           <Group name="Now" more={`${many(p.size, 8)} ${b}, ${cash(p.value)}`}>
             <GuardedNow market={market} as={Tell} />
@@ -141,7 +143,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           </Group>
         ) : null}
         {t.sum.length ? (
-          <Group name="What it made" className="d-sum">
+          <Group name="PnL breakdown" className="d-sum">
             {t.sum.map((x) => (
               <Tell key={x.name} name={x.name}>
                 <span className={x.whole ? `${tone(x.value, 6)} whole` : ''}>{x.says}</span>
@@ -179,7 +181,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           </Group>
         ) : null}
         {t.asked.length ? (
-          <Group name="What you asked for" more={`${day(d.asked!.at)}, ${timeWords(d.asked!.at)}`}>
+          <Group name="Original order" more={`${day(d.asked!.at)}, ${timeWords(d.asked!.at)}`}>
             {t.asked.map((x) => (
               <Tell key={x.name} name={x.name}>
                 {x.value}
@@ -197,7 +199,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
         </Group>
         <div className="from-here">
           {again ? <Line press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
-          <Line to={coin} face={<Face of={b} />} name={`Look at ${t.m?.name ?? b}`} />
+          <Line to={coin} face={<Face of={b} />} name={`Open market · ${t.m?.name ?? b}`} />
         </div>
       </div>
     </>

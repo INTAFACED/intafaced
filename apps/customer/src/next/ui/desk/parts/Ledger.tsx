@@ -3,7 +3,7 @@ import { workingSpread } from '../../../base/spread';
 import { trailShown } from '../../../base/trail.ts';
 import { guestTitle } from './guest-title';
 import { madeInCents } from '../../../base/total.ts';
-import { coverAll, coverOf } from '../../../base/cover.ts';
+import { coverAll, coverOf, unsureSays } from '../../../base/cover.ts';
 import { stopNoun } from '../../../base/stop-words.ts';
 import { cmp } from '../../../base/dec';
 import { listed } from '../../../base/keys';
@@ -155,23 +155,26 @@ const PositionRow = memo(function PositionRow({
         <td>
           <button
             disabled={watching}
-            className={old ? 'past' : !stop.full && !stop.all && p.replayAt === undefined ? 'warn' : ''}
+            className={old ? 'past' : (stop.unsure || (!stop.full && !stop.all)) && p.replayAt === undefined ? 'warn' : ''}
             title={
               old
                 ? 'Not checked'
                 : !stop.full && stop.status === 'After liquidation'
                   ? 'Liquidation comes before this stop'
-                  : `Edit exits · ${listed(stopKeys.key)} to move stop`
+                  : stop.unsure
+                    ? 'This stop may not hold: ' + unsureSays({ is: 'unsure', at: '', why: stop.unsure }, 'stop')
+                    : `Edit exits · ${listed(stopKeys.key)} to move stop`
             }
             aria-label={'Edit ' + base(r.market) + ' exits'}
             onClick={() => popup({ edit: r })}
           >
+            {stop.unsure && 'Unsure '}
             {stop.full
               ? price(stop.trigger, m) + (r.stop?.trail ? ` trails ${trailShown(r.stop.trail, (x) => price(x, m))}` : '')
               : stop.status === 'After liquidation'
                 ? 'Late ' + price(stop.trigger, m)
                 : stop.status}{' '}
-            / {target.full ? price(target.trigger, m) : target.status === 'No target' ? 'None' : target.status}{' '}
+            / {target.full ? price(target.trigger, m) : target.status === 'No take profit' ? 'None' : target.status}{' '}
             {!watching && <Icon name="edit" size={11} />}
           </button>
         </td>
@@ -259,7 +262,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
       </td>
       <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
       <td className="capitalize">
-        {r.role === 'entry' && r.kind === 'stop' ? 'Entry trigger' : r.kind}
+        {r.role === 'entry' && r.kind === 'stop' ? 'Stop entry' : r.kind}
         {r.waitsFor ? ' · Waiting' : ''}
       </td>
       <td>
@@ -520,7 +523,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <th>Liquidation</th>
                         <th className="extra">Margin</th>
                         <th>SL / TP</th>
-                        <th title={against ? 'Each trade by itself, from now, before fees' : undefined}>
+                        <th title={against ? 'Change from now per position, before fees' : undefined}>
                           {against ? `If ${against.percent}% against it` : watching ? '' : 'Exit'}
                         </th>
                       </tr>

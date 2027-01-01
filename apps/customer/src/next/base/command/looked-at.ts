@@ -29,7 +29,7 @@ const NAMED = 3;
 
 /** What speaks against "safe" there, in German: the largest trade first. Null: nothing does. */
 function missing(open: readonly Position[]): string | null {
-  const by = (is: 'none' | 'fired' | 'late' | 'part') => open.filter((p) => coverOf(p).is === is);
+  const by = (is: 'none' | 'fired' | 'late' | 'part' | 'unsure') => open.filter((p) => coverOf(p).is === is);
   const bare = [...by('none'), ...by('fired')];
   if (bare.length) {
     const names = bare.map((p) => coin(p.market));
@@ -46,6 +46,8 @@ function missing(open: readonly Position[]): string | null {
   if (late) return `Der ${guard(late)} für ${coin(late.market)} kommt erst nach der Zwangsschließung.`;
   const [part] = by('part');
   if (part) return `Der ${guard(part)} für ${coin(part.market)} deckt nur einen Teil.`;
+  const [unsure] = by('unsure');
+  if (unsure) return `Auf den ${guard(unsure)} für ${coin(unsure.market)} ist kein Verlass.`;
   return null;
 }
 

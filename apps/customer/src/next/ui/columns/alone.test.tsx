@@ -55,7 +55,7 @@ function card(asks = true) {
 
 it('never says "leave it alone" where the full check can’t tell, and says why', () => {
   const one = card();
-  expect(one.says()).toBe(`Nothing needs you now: ${words}`);
+  expect(one.says()).toBe(`No pending tasks: ${words}`);
   act(() => one.walkAway.set(leaving(PROGRAM)));
   expect(one.says()).toBe(`Before you leave: ${words} 1 program may trade this account.`);
   one.close();
@@ -65,14 +65,14 @@ it('says it where the full check says so, and listens no longer than for the ans
   const one = card();
   expect(one.walkAway.listeners()).toBe(1);
   act(() => one.walkAway.set(leaving(GO)));
-  expect(one.says()).toBe(`You can leave it alone: ${words}`);
+  expect(one.says()).toBe(`No action pending: ${words}`);
   expect(one.walkAway.listeners()).toBe(0);
   // another price is no reason to ask, another stop is
   act(() => one.positions.set(known([trade({ profit: '2' })])));
   expect(one.walkAway.listeners()).toBe(0);
   one.walkAway.set(leaving());
   act(() => one.positions.set(known([trade({ stop: { trigger: '1400' } as Position['stop'] })])));
-  expect([one.says(), one.walkAway.listeners()]).toEqual([`Nothing needs you now: ${words}`, 1]);
+  expect([one.says(), one.walkAway.listeners()]).toEqual([`No pending tasks: ${words}`, 1]);
   one.close();
   expect(one.walkAway.listeners()).toBe(0);
 });
@@ -81,7 +81,7 @@ it('looks again after a few minutes, so a program let in elsewhere ends the calm
   const one = card();
   act(() => one.walkAway.set(leaving(GO)));
   one.walkAway.set(leaving(PROGRAM));
-  expect(one.says()).toContain('You can leave it alone');
+  expect(one.says()).toContain('No action pending');
   act(() => void vi.advanceTimersByTime(5 * 60_000));
   expect(one.says()).toContain('Before you leave');
   one.close();
@@ -95,15 +95,15 @@ it.each(['positions', 'orders'] as const)('takes the verdict back while %s are o
       orders: (now: 'old' | 'known') => one.orders.set({ is: now, value: [], at: 1 }),
     }[which];
   act(() => one.walkAway.set(leaving(GO)));
-  expect(one.says()).toContain('You can leave it alone');
+  expect(one.says()).toContain('No action pending');
   act(() => put('old'));
-  expect(one.says()).toBe(`Nothing needs you now: ${words}`);
+  expect(one.says()).toBe(`No pending tasks: ${words}`);
   expect(one.walkAway.listeners()).toBe(0);
   // read again, and the full check hasn't answered yet: its last answer is of before too
   const last = leaving(GO);
   one.walkAway.set('value' in last ? { is: 'old', value: last.value, at: 1 } : last);
   act(() => put('known'));
-  expect(one.says()).not.toContain('You can leave it alone');
+  expect(one.says()).not.toContain('No action pending');
   act(() => one.walkAway.set(leaving(PROGRAM)));
   expect(one.says()).toContain('Before you leave');
   one.close();

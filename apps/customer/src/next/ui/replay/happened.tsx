@@ -2,14 +2,14 @@
 import { add, cmp, sub } from '../../base/dec';
 import type { ReplayFutureOutcome, ReplayRunResult } from '../../plug/replay';
 import { clock, coinOf, px, quantity, signedUsd, usd } from './format';
-import { cents } from './receipt';
+import { nearest } from '../../base/cents.ts';
 
 interface Did {
   readonly atMs: number;
   readonly words: string;
   readonly fee: string | null;
 }
-const DOES = { fill: ['Bought', 'Sold'], stop: ['Stop bought', 'Stop sold'], target: ['Target bought', 'Target sold'] } as const;
+const DOES = { fill: ['Bought', 'Sold'], stop: ['Stop bought', 'Stop sold'], target: ['Take profit bought', 'Take profit sold'] } as const;
 
 /** Parts of one order at one price in one second are one line. */
 export function did(outcome: ReplayFutureOutcome, untilMs: number): readonly Did[] {
@@ -65,7 +65,7 @@ export function Happened({
       <div className="rp-did-list">
         {both.map(([name, outcome], i) => {
           const equity = outcome.frames[Math.min(step, outcome.frames.length - 1)]?.equity ?? outcome.startEquity,
-            made = sub(cents(equity), cents(outcome.startEquity)),
+            made = sub(nearest(equity), nearest(outcome.startEquity)),
             c = cmp(made, '0');
           return (
             <section key={i} aria-label={name}>

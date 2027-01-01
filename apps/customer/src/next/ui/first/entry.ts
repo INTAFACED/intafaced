@@ -1,4 +1,5 @@
 /** The invitation is about a known, untouched practice account. A previous visit or a partial read is never evidence of that. */
+import { noBetter } from '../../base/cents.ts';
 import { useSuggestion } from '../../base/command/use-suggestion.ts';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { veil } from '../../base/veil.ts';
@@ -16,7 +17,7 @@ import { useWould } from '../glass/would.ts';
 export function riskDollars(total?: string | null) {
   if (!total || cmp(total, '0') <= 0) return null;
   const proposed = mul(total, '0.01', 'floor');
-  return cmp(proposed, '1') < 0 ? round(proposed, 2, 'floor') : round(proposed, 0, 'half-up');
+  return cmp(proposed, '1') < 0 ? noBetter(proposed) : round(proposed, 0, 'half-up');
 }
 const example = (amount: string) => `long ETH risk $${amount} stop 2%`;
 export function idea(plug: Plug) {

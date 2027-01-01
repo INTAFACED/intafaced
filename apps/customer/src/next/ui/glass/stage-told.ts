@@ -6,7 +6,7 @@ import { farTold } from '../../base/distance.ts';
 import { alertStateLabel, isOpen } from '../../base/alerts.ts';
 import { wholeOf } from '../../base/aside.ts';
 import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../../base/held.ts';
-import { coverAll, openPart, several } from '../../base/cover.ts';
+import { coverAll, forAll, openPart, several } from '../../base/cover.ts';
 import { safeAgainst } from '../../base/safe-short.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
@@ -238,13 +238,13 @@ const notRead = (what: string, of: Live<unknown> | undefined): Asked | null => {
     : say(
         `Your ${what} ${k?.is === 'loading' ? 'are still being read' : 'can’t be read right now'}`,
         [],
-        ['What comes next', { k: 'next' }],
+        ['Upcoming', { k: 'next' }],
         'So nothing is said about them. Try again in a moment.',
       );
 };
 /** By what was read last nothing of it is there, and that may have changed since. So nobody says "none" yet. Null: it was read just now. */
 const notSure = (what: string, of: Live<unknown>): Asked | null =>
-  isOld(of) ? say(`Your ${what} are being checked`, [], ['What comes next', { k: 'next' }], 'It takes a moment.') : null;
+  isOld(of) ? say(`Your ${what} are being checked`, [], ['Upcoming', { k: 'next' }], 'It takes a moment.') : null;
 /** What is at risk now can't be told from a reading of before: neither a loss of then nor "nothing". It says when that was, and no figure of it. */
 const notNow = (plug: Plug, ...of: readonly (Live<unknown> | undefined)[]): Asked | null => {
   const at = oldSince(...of);
@@ -255,7 +255,7 @@ const notNow = (plug: Plug, ...of: readonly (Live<unknown> | undefined)[]): Aske
   return say(
     'Your current risk can’t be confirmed',
     waits.slice(0, 5).map((n) => says(n.words, n.says ?? 'waits')),
-    first ? [first.act, first.page] : ['What comes next', { k: 'next' }],
+    first ? [first.act, first.page] : ['Upcoming', { k: 'next' }],
     `${hadWords(at, 'Your account was last read')}. We keep checking.`,
   );
 };
@@ -808,7 +808,7 @@ function lists(plug: Plug, t: string): Asked | null {
         (p) => says(`${b(p.market)} ${p.side}, ${usd(p.value, false)}`, `${p.leverage}×`),
         (more, rest) => says(`${more} trades`, usd(tot(rest.map((p) => p.value)), false)),
       ).concat(open.length ? [] : noOpen(plug).lines),
-      ['What comes next', { k: 'next' }],
+      ['Upcoming', { k: 'next' }],
       open.length ? undefined : noOpen(plug).foot,
     );
   }
@@ -837,7 +837,7 @@ function lists(plug: Plug, t: string): Asked | null {
         (p) => gain(`${b(p.market)} ${p.side} ${p.leverage}×`, madeInCents(p)),
         (more, rest) => gain(`${more} trades`, tot(rest.map(madeInCents))),
       ).concat(none?.lines ?? []),
-      ['What comes next', { k: 'next' }],
+      ['Upcoming', { k: 'next' }],
       none ? none.foot : at === null ? undefined : 'What they make or lose now can’t be confirmed. We keep checking.',
     );
   }
@@ -850,10 +850,10 @@ function lists(plug: Plug, t: string): Asked | null {
       upTo(
         MOST,
         all,
-        (o) => says(`${waitingOrder(o)} ${b(o.market)}`, `at ${priced(marketsBy(plug).get(o.market) ?? null, o.price ?? o.trigger)}`),
+        (o) => says(`${waitingOrder(o)} ${b(o.market)}`, `at ${priced(marketsBy(plug).get(o.market) ?? null, o.trigger ?? o.price)}`),
         (more) => says(`${more} orders`, ''),
       ),
-      ['What comes next', { k: 'next' }],
+      ['Upcoming', { k: 'next' }],
     );
   }
   if (/\balerts?\b/.test(t)) {
@@ -880,7 +880,7 @@ function lists(plug: Plug, t: string): Asked | null {
           ),
         (more) => says(`${more} alerts`, ''),
       ),
-      ['What comes next', { k: 'next' }],
+      ['Upcoming', { k: 'next' }],
     );
   }
   return null;
@@ -975,7 +975,7 @@ function funding(plug: Plug, t: string): Asked | null {
     return say(
       open.length ? 'When the next funding comes isn’t known now' : `No funding is coming: ${uncapital(noOpen(plug).title)}`,
       open.length ? [] : noOpen(plug).lines,
-      ['What comes next', { k: 'next' }],
+      ['Upcoming', { k: 'next' }],
       open.length ? '' : noOpen(plug).foot,
     );
   const daily = /\bday\b/.test(t) && !/\bnext\b/.test(t),
@@ -991,7 +991,7 @@ function funding(plug: Plug, t: string): Asked | null {
       (x) => gain(`${baseOf(plug, x.p.market)} ${x.p.side}`, daily ? x.c.day : x.c.amount),
       (more, rest) => gain(`${more} trades`, tot(rest.map((x) => (daily ? x.c.day : x.c.amount)))),
     ),
-    ['What comes next', { k: 'next' }],
+    ['Upcoming', { k: 'next' }],
   );
 }
 /** "Can I walk away?": the same answer as on the desk, with the one page that helps most. */
@@ -1006,7 +1006,7 @@ function walkAway(plug: Plug, t: string): Asked | null {
     no = notRead('trades', source),
     l = known(source?.read()),
     first = needs(plug)[0],
-    next: readonly [string, Page] = first ? [first.act, first.page] : ['What comes next', { k: 'next' }];
+    next: readonly [string, Page] = first ? [first.act, first.page] : ['Upcoming', { k: 'next' }];
   if (!l) return no;
   const old = notNow(plug, source, plug.positions, plug.orders);
   if (old) return old;
@@ -1073,7 +1073,7 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
       ? [all[0].act, all[0].page]
       : !other.length && (safe.short ?? safe.unread)
         ? ['Open Money', { k: 'money' }]
-        : ['What comes next', { k: 'next' }],
+        : ['Upcoming', { k: 'next' }],
     /** `kept`: a sentence that stands last and is never one of those that are only counted. */
     five = (title: string, words: readonly string[], kept: string | null = null, foot = MINE): Asked => {
       const last = kept ? [kept] : [],
@@ -1088,14 +1088,14 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
       count = words.length + (safe.short ? 1 : 0);
     return five(count === 1 ? 'One thing to know' : `${count} things to know`, words, safe.short);
   }
-  if (safe.short && all.length) return five(`${all.length + 1} things need you`, [...all.map(line), ...idea], safe.short);
+  if (safe.short && all.length) return five(`${all.length + 1} items to review`, [...all.map(line), ...idea], safe.short);
   // What the stops would cost needs nobody, so it comes after what does.
   const costs = rest.map((d) => plain(d.words));
-  if (safe.short) return five('One thing needs you', [safe.short, ...idea, ...costs]);
+  if (safe.short) return five('1 item to review', [safe.short, ...idea, ...costs]);
   if (safe.unread && !all.length)
     return five(safe.unread, [...idea, ...costs], null, 'So nobody can say whether it is short. Try again in a moment.');
   if (!all.length && beside)
-    return five(beside.needs ? 'One thing needs you' : 'Nobody can say right now whether something needs you', [...idea, ...costs]);
+    return five(beside.needs ? '1 item to review' : 'Nobody can say right now whether something needs you', [...idea, ...costs]);
   if (!all.length && ended)
     return five(
       ended.startsWith('“') ? 'An idea of yours ended' : 'Ideas of yours ended',
@@ -1109,7 +1109,7 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
   if (!all.length && rest.length) {
     return five('Only what your stop losses would cost', costs);
   }
-  const title = all.length ? `${all.length === 1 ? 'One thing needs' : `${all.length} things need`} you` : 'Nothing of yours needs you now';
+  const title = all.length ? `${all.length} ${all.length === 1 ? 'item' : 'items'} to review` : 'Nothing of yours needs you now';
   if (all.some((n) => !n.cost)) return five(title, [...all.map(line), ...idea]);
   return say(
     title,
@@ -1122,7 +1122,7 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
 function whatNext(plug: Plug, t: string): Asked | null {
   if (!asksNext(t)) return null;
   const all = soon(plug),
-    page = ['What comes next', { k: 'next' }] as const,
+    page = ['Upcoming', { k: 'next' }] as const,
     waits = waitingFor(plug, true),
     state = whyNow(waits);
   if (!all.length) return say(state, [], page, '');
@@ -1228,7 +1228,7 @@ function whatOpen(plug: Plug, t: string): Asked | null {
       ...upTo(
         room[2]!,
         orders,
-        (o) => says(`${waitingOrder(o)} ${baseOf(plug, o.market)}`, `at ${priced(by.get(o.market) ?? null, o.price ?? o.trigger)}`),
+        (o) => says(`${waitingOrder(o)} ${baseOf(plug, o.market)}`, `at ${priced(by.get(o.market) ?? null, o.trigger ?? o.price)}`),
         (more) => says(`${more} orders`, 'wait'),
       ),
       ...upTo(
@@ -1250,7 +1250,7 @@ function whatOpen(plug: Plug, t: string): Asked | null {
         (more) => says(`${more} payments`, 'repeat'),
       ),
     ],
-    ['What comes next', { k: 'next' }],
+    ['Upcoming', { k: 'next' }],
     dark.length ? dark.join(' ') : MINE,
   );
 }
@@ -1290,7 +1290,7 @@ function riskOfCoins(plug: Plug, lying: readonly Holding[]) {
     } else if (!x.stop) {
       if (x.failed) loose.push(says(name, 'its stop loss fired but didn’t sell'));
       else bare.push(h);
-    } else if (x.stop.covers !== undefined && cmp(x.stop.covers, '1') < 0) {
+    } else if (!forAll(x.stop)) {
       loose.push(says(name, 'its stop loss doesn’t sell all of it'));
     } else if (h.value === null || x.value === null || cmp(x.value, h.value) !== 0) {
       loose.push(says(name, 'what its stop loss costs isn’t known'));
@@ -1498,7 +1498,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ]
       : rest
         ? [`Cover all of ${baseOf(plug, rest.market)}`, { k: 'sure', draft: rest.draft! }]
-        : ['What comes next', { k: 'next' }],
+        : ['Upcoming', { k: 'next' }],
     [
       positions.is === 'old' ? `${hadWords(positions.at, 'Trades last read')}.` : '',
       held.some((x) => !x.fees) || guarded.some((x) => !x.fees)
@@ -1524,7 +1524,7 @@ function liquidation(plug: Plug, t: string, a: Asset | undefined): Asked | null 
     dark = all.filter((p) => !near.includes(p) && !never.includes(p)),
     f = near[0],
     b = (m: string): string => baseOf(plug, m),
-    NEXT = ['What comes next', { k: 'next' }] as const;
+    NEXT = ['Upcoming', { k: 'next' }] as const;
   const unsure = notNow(plug, plug.positions);
   if (unsure) return unsure;
   const none = noOpen(plug, a),
