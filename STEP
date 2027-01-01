@@ -7,7 +7,8 @@ const dl=()=>pp.getByRole('dialog').last();
 const review=async(name)=>{await dl().getByRole('button',{name:/^Review/}).click(); await pp.waitForTimeout(6000); await t.snap(name+'-review'); print((await top()).slice(0,1300));};
 const phold=async(name)=>{const b=dl().getByRole('button',{name:/^Hold/}); await b.scrollIntoViewIfNeeded(); await b.hover(); await pp.mouse.down(); await pp.waitForTimeout(2300); await pp.mouse.up(); await pp.waitForTimeout(24000); await t.snap(name+'-after'); print((await top()).slice(0,900)); print('sent', sent.splice(0).join(' '));};
 const psell=async()=>{await t.go('/home').catch(()=>{}); await pp.waitForTimeout(3000); await pp.locator('button:visible').filter({hasText:/^Sell$/}).first().click(); await pp.waitForTimeout(3000); await dl().getByRole('button',{name:'From my wallet'}).click(); await pp.waitForTimeout(4000);};
-await pp.getByRole('button',{name:'Close this page'}).click().catch(()=>{});
-await t.go('/home').catch(()=>{}); await pp.waitForTimeout(3000);
-await pp.getByRole('button',{name:/Protect your money/}).click(); await pp.waitForTimeout(6000);
-await t.snap('p-protect'); print((await top().catch(async()=>await pp.locator('body').innerText())).slice(0,2200)); print((await pp.getByRole('button').allInnerTexts()).filter(Boolean).join('|').slice(0,500));
+await t.go('/home').catch(()=>{}); await pp.waitForTimeout(2500);
+await pp.getByRole('button',{name:/Protect your money/}).click(); await pp.waitForTimeout(3000);
+const cdp=await t.ctx.newCDPSession(pp).catch(()=>null); if(cdp){await cdp.send('WebAuthn.enable').catch(()=>{}); await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}}).then(()=>print('key device added')).catch(e=>print('no key device',e.message));}
+await dl().getByRole('button',{name:'Make my main key'}).click(); await pp.waitForTimeout(8000);
+await t.snap('p-protect-key'); print((await top()).slice(0,1600)); print((await dl().getByRole('button').allInnerTexts()).join('|')); print((await dl().getByRole('textbox').evaluateAll(n=>n.map(e=>(e.labels?.[0]?.innerText||e.getAttribute('aria-label')||e.placeholder)))).join('|'));
