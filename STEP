@@ -1,16 +1,10 @@
 const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
 const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
-globalThis.__twap = async () => {};
-const started = Date.now() - 11*60_000;
-await page.context().route('**/info', async (route) => {
-  let b; try { b = JSON.parse(route.request().postData()||'{}'); } catch { return route.fallback(); }
-  if (b.type === 'twapHistory') return route.fulfill({ json: [{ time: Math.ceil(started/1000), state: { coin:'BTC', user: b.user, side:'B', sz:'0.5', executedSz:'0.1825', executedNtl:'0', minutes:30, reduceOnly:false, randomize:false, timestamp: started, trigger:null, stopPx:null }, status:{status:'activated'}, twapId: 7 }] });
-  if (b.type === 'userTwapSliceFillsByTime') return route.fulfill({ json: [{ twapId:7, fill:{ coin:'BTC', px:'49000', sz:'0.1825', side:'B', time: started+1000, oid:1, tid:1, crossed:true, fee:'0.1', feeToken:'USDC' } }] });
-  return route.fallback();
-});
-const types = [];
-page.on('request', (r) => { if (r.url().endsWith('/info')) { try { const b = JSON.parse(r.postData()); if (/twap/i.test(b.type)) types.push(b.type); } catch {} } });
-await page.reload(); await page.waitForTimeout(12000);
-await t.snap('l-twap-desk');
-const s = await text(20000);
-return [...new Set(types)].join(',') + '\n' + s.split('\n').filter(l=>/TWAP|filled|Started in|Open orders/i.test(l)).join(' / ').slice(0,900);
+const seen = new Set();
+page.on('request', (r) => { try { const u = new URL(r.url()); if (r.method()==='POST') seen.add(u.host + u.pathname + ' ' + (JSON.parse(r.postData()||'{}').type||'')); else if (/venue|status|info/.test(u.pathname)) seen.add(u.host+u.pathname); } catch {} });
+const ws = [];
+page.on('websocket', w => ws.push(w.url()));
+const statuses = [];
+page.on('response', async r => { try { if (/venue.*status|status/i.test(r.url())) statuses.push(r.url().slice(0,90) + ' ' + (await r.text()).slice(0,500)); } catch {} });
+await page.reload(); await page.waitForTimeout(10000);
+return [...seen].slice(0,40).join('\n') + '\nWS ' + ws.join(' ') + '\n' + statuses.join('\n').slice(0,1500);
