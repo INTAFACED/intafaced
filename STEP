@@ -1,8 +1,6 @@
-await page.getByRole('button',{name:/Done/}).first().click().catch(()=>{});
-await page.waitForTimeout(3000);
-await t.snap('26-open-stop-entry');
-t = await home('phone');
-await t.page.waitForTimeout(4000);
-await t.snap('27-home-stop-entry');
-const s=await t.page.locator('body').innerText();
-return s.slice(0,1600);
+await page.goto('about:blank');
+try { const p = await home('phone'); await p.page.goto('about:blank'); } catch(e) {}
+await kit.price('BTC', 62050);
+await page.waitForTimeout(20000);
+const b = await t.book().catch(e=>String(e.message));
+return JSON.stringify(b)+' PHONE '+JSON.stringify(kit.phone()).slice(0,500);
