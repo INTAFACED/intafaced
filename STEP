@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: 'Not now' }).click(); await page.waitForTimeout(3000);
-await t.snap('a-till2');
+await page.getByRole('button', { name: 'Your dollars and suppliers' }).click(); await page.waitForTimeout(3000);
+await t.snap('a-dollars');
 const a = await page.locator('body').innerText();
 return { s: a.slice(60,1200), btns: (await page.getByRole('button').allInnerTexts()).slice(0,40) };
