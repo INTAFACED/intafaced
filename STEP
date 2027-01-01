@@ -1,8 +1,6 @@
-print(await t.out(2000));
-await t.go('/money');
-await page.waitForTimeout(6000);
-await page.getByRole('button',{name:'Buy',exact:true}).nth(1).click();
-await page.waitForTimeout(4000);
-await t.snap('l-eth-buy');
+await page.getByRole('button',{name:/^Ethereum 0\.001/}).first().click();
+await page.waitForTimeout(5000);
+await t.snap('l-eth-page');
 print((await page.locator('body').innerText()).slice(0,2500));
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,2000));
+print((await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,1500));
+print((await page.getByRole('radio').allInnerTexts()).join(' | '), (await page.getByRole('tab').allInnerTexts()).join(' | '));
