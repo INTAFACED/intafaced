@@ -1,5 +1,3 @@
-const ask = async (x) => print(await x.page.evaluate(() => [...document.querySelectorAll('input,[data-goes=search]')].map(e => (e.placeholder||e.innerText)).filter(Boolean).slice(0,2).join(' | ')));
-await kit.clock('2027-01-02T07:30:00Z');
-t = await home(); await t.page.waitForTimeout(8000); await ask(t); await t.snap('s3-morning-home');
-await t.go('/trade/futures'); await t.page.waitForTimeout(6000); await ask(t); await t.snap('s3-morning-desk');
-const ph = await home('phone'); await ph.page.waitForTimeout(6000); await ask(ph); await ph.snap('s3-morning-phone');
+t = await home(); await t.page.waitForTimeout(3000);
+await t.page.keyboard.press('Control+k'); await t.page.waitForTimeout(1500); await t.snap('s4-open-home');
+await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(2500); await t.snap('s4-enter-home'); print(t.page.url());
