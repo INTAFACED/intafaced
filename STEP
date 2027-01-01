@@ -1,4 +1,9 @@
-await page.waitForTimeout(75000);
-await t.snap('l35-money-arrived');
-const b = await page.locator('body').innerText();
-return [b.slice(b.indexOf('You can spend'), b.indexOf('You can spend')+200), b.slice(b.indexOf('Your wallet'), b.indexOf('Your wallet')+200), await kit.pressable(page).then(x=>String(x).slice(0,1800))]
+await page.getByRole('tab', { name: 'Withdraw' }).first().click(); await page.waitForTimeout(800);
+await page.getByRole('radio', { name: 'Trading' }).first().check();
+await page.getByRole('radio', { name: 'An address' }).first().check();
+await page.waitForTimeout(800);
+await page.getByRole('textbox', { name: /Amount/ }).first().fill('23.45');
+await page.getByRole('textbox', { name: /address/i }).first().fill('0x000000000000000000000000000000000000bEEF');
+await page.waitForTimeout(1500);
+await t.snap('l36-withdraw-form');
+return await kit.pressable(page).then(x=>String(x).slice(-1400))
