@@ -65,7 +65,10 @@ export default {
               'A trade isn’t covered:',
               'the stop covers only a part, it comes after the liquidation, or there is none and a bad day could liquidate the trade.',
             ],
-            ['A trade without a stop sends nothing', 'while even the market’s worst day of the past year wouldn’t liquidate it.'],
+            [
+              'You get no warning about a trade without a stop',
+              'while even the market’s worst day of the past year wouldn’t liquidate it.',
+            ],
             ['We can’t see your trades:', 'we couldn’t look for a while.'],
           ],
         },

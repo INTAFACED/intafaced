@@ -189,11 +189,11 @@ describe('being asked for a way to be told with the app closed', () => {
   });
 
   // Catches: somebody who cancels a stop, closes the app and takes the silence for safety, because the settings promised a message for every such trade (#21974).
-  it('says which trade without a stop sends a message, and that any other sends nothing', async () => {
+  it('says which trade without a stop sends a message, and that any other gives no warning', async () => {
     device(UA.iphone, { now: 'granted', home: true });
     await stands(makePlug({ state: 'on' }));
     const said = host.textContent ?? '';
-    expect(said).toContain('one without a stop that a bad day could liquidate. Any other trade without a stop sends nothing.');
+    expect(said).toContain('one without a stop that a bad day could liquidate. You get no warning about any other trade without a stop.');
     expect(said).not.toMatch(/without protection|always reaches/);
   });
 
