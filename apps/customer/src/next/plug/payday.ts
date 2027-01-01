@@ -42,6 +42,8 @@ export interface PaydayPlan {
   readonly weekly?: boolean | undefined;
   /** Where a payday goes: with one press into their own wallet, or to Spending. Left out by an older bank: to Spending. */
   readonly paydayTo?: 'wallet' | 'spending' | undefined;
+  /** Where their dollars live: in their own wallet, or in Spending. Left out by an older bank: in Spending. */
+  readonly dollarsIn?: 'wallet' | 'spending' | undefined;
   readonly paydayWallets?: readonly string[] | undefined;
   readonly paydayUnread?: boolean | undefined;
   readonly rule: null | {

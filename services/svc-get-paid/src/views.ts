@@ -482,6 +482,7 @@ export const cameOf = (app: App, { w, p, at, back, coming, kept, own, backAt }: 
   for: w.offer.title,
   kind: w.offer.kind,
   web: w.offer.web === true,
+  till: w.offer.shop !== null && w.offer.web !== true,
   code: w.offer.code,
   amount: toAmount(cameUnits(p)),
   back: toAmount(back),

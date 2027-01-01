@@ -541,6 +541,7 @@ export function positionOf(
   const isBehind = has(open) && !resting && mayMiss(one.symbol, open);
   const isComing = has(open) && !open.late && (isBehind ? comesSoon(one.symbol) : !whole && !has(held) && held.missing === 'loading');
   const fired = orders ? firedOf(one, orders) : null;
+  const targetFired = orders ? firedOf(one, orders, 'target') : null;
   return {
     market: one.symbol,
     side: one.side,
@@ -561,6 +562,7 @@ export function positionOf(
     stop,
     target: orders ? exitTold(one, orders, 'take_profit', trade) : null,
     ...(fired ? { fired } : {}),
+    ...(targetFired ? { targetFired } : {}),
     guards: orders ? guardsOf(one, orders, ours) : [],
     guardsRead:
       !has(open) || isBehind || (!whole && !has(held)) ? 'unknown' : open.late || (!whole && has(held) && held.late) ? 'old' : 'known',

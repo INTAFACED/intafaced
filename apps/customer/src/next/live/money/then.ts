@@ -13,7 +13,7 @@ import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type 
 import { createBehind } from './behind';
 import { between, stands, type BetweenIn, type BetweenKept, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
-import { cameBefore, countsAs, sinceNobodyKnows, unexplained, unseenIn, type Unseen } from './coins';
+import { cameBefore, countsAs, sinceNobodyKnows, unexplained, unlistedIn, unseenIn, type Unseen } from './coins';
 import { copyReadAt } from './copied';
 import type { Have } from './have';
 import { coinsBehind, have, holdings as own } from './index';
@@ -389,6 +389,7 @@ interface Ground {
   readonly grown?: Dec;
   /** Coins that no list saw come. Only on paper. */
   readonly unseen: readonly Unseen[];
+  readonly unlisted: readonly Unseen[];
   readonly in: Pick<PastIn, 'now' | 'has' | 'unpriced' | 'worth' | 'drift' | 'said' | 'moved' | 'only' | 'notes'>;
   /** What lies there now, while the rest is what was known before something moved. */
   readonly lies?: Scaled;
@@ -541,6 +542,9 @@ function groundNow(key: string, firstOnly: boolean) {
     const empty = of === 'everything' ? emptyOf(get, lists.value) : [];
     const gap = lists.value.gaps.find((one) => (!atExchange(of) || one.of === 'trading') && !empty.includes(one));
     if (gap) return { missing: 'unread', why: `${gap.words}.` };
+    // On paper what came there would stand as a correction while its list is away, and a month that ends then keeps it for good.
+    const away = of === 'recorded' && seen.value.holdings.some((one) => one.where === 'orders') ? lists.value.orders?.unread : null;
+    if (away) return { missing: 'unread', why: `${away}.` };
     if (get(unlisted)) return LOADING;
     if (!all.value.pnl.known) return { missing: 'unread', why: 'The exchange doesn’t report your trading PnL.' };
     const { everything, holdings } = seen.value;
@@ -611,11 +615,13 @@ function groundNow(key: string, firstOnly: boolean) {
     const savings = of === 'recorded' ? inSavings(get) : null;
     const grown = savings && has(savings) ? savings.value.grown : undefined;
     const unseen = of === 'recorded' ? unseenIn(lying, (one) => unexplained(one.where, holdings, known), lists.value.passages) : [];
+    const unsaid = of === 'recorded' ? unlistedIn(lying, (one) => unexplained(one.where, holdings, known)) : [];
     return {
       value: {
         time,
         ...(grown === undefined ? {} : { grown }),
         unseen,
+        unlisted: unsaid,
         lists: lists.value,
         holdings: lying,
         records,
@@ -729,11 +735,11 @@ export const pastFor = perKey((key) => {
       if (on.missing === 'loading' && key !== `${range} trading`) askCoins(get, range);
       return on;
     }
-    const { time, lists, records, dense, trades, together, end, of, lies, grown, unseen, in: all } = on.value;
+    const { time, lists, records, dense, trades, together, end, of, lies, grown, unseen, unlisted, in: all } = on.value;
     const { drift, has: counts, moved } = all;
-    const coins = [...new Set([...counts.map((one) => one.asset), ...unseen.map((one) => one.asset), ...assetsIn(moved)])].filter(
-      (one) => !isDollar(one),
-    );
+    const coins = [
+      ...new Set([...counts.map((one) => one.asset), ...[...unseen, ...unlisted].map((one) => one.asset), ...assetsIn(moved)]),
+    ].filter((one) => !isDollar(one));
     const price = pricesAt(get, coins, STEPS[range], true, steady);
     const paid = paidAt(get, lists.moved);
     const { closes, waiting, partial } = pricesOf(get, range, trades, lists.moved, time, dense, shared);
@@ -778,7 +784,7 @@ export const pastFor = perKey((key) => {
         ...(waiting ? { waiting } : {}),
         ...(older ? { older } : {}),
         ...(left ? { partial: true } : {}),
-        ...(paper ? { costs: { coins, price: costs } } : {}),
+        ...(paper ? { costs: { coins, price: costs }, unlisted } : {}),
         ...(lies === undefined ? {} : { lies }),
         ...(grown === undefined ? {} : { grown }),
       },

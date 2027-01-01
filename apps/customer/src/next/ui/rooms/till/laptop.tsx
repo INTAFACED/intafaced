@@ -12,7 +12,7 @@ import { Counter, type Typed } from './counter.tsx';
 import { Dollars, useSimulated } from './dollars.tsx';
 import { TillShop } from './shop.tsx';
 import { TheyRead } from './they-read.tsx';
-import { anyIn, Today, useToday } from './today.tsx';
+import { anyIn, Today, useBeside } from './today.tsx';
 
 export const Till = (props: ScreenProps<TillPart>): JSX.Element => (
   <Speaks>
@@ -24,7 +24,7 @@ function Room(props: ScreenProps<TillPart>): JSX.Element {
     { say } = useSpeech(),
     user = engine.owner.read(),
     pays = at.startsWith('pay/'),
-    day = useToday(engine),
+    day = useBeside(props.plug, engine, at),
     [typed, typing] = useState<Typed>({ title: '', amount: null });
   // The owner's own page: no code stands on it, and it stands beside none.
   if (user && /^(dollars|supplier|paid\/.+)$/.test(at))

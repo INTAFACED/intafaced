@@ -15,7 +15,7 @@ type Signed = { readonly part: SignPart; readonly signature: string };
 
 export function createSavings(deps: RoomDeps): SavingsPart {
   const { userId, address, sign, alone } = deps;
-  const { call, sure, said: now, again } = asksSavings(deps);
+  const { call, sure, said: now, again, bring } = asksSavings(deps);
   /** One thing at a time for this person and this wallet, in every tab. Whoever signs is still the one who pressed. */
   async function during(work: (at: { person: string; mine: () => boolean }) => Promise<Refused | null>): Promise<Refused | null> {
     const [user, person] = [userId.read(), address.read()];
@@ -85,6 +85,8 @@ export function createSavings(deps: RoomDeps): SavingsPart {
         const last = await sure(() => call(overviewSchema, '/v1/off/sign', { signature: stop.signature }));
         return last.ok ? null : refusalOf(last);
       }),
+    // By the amount alone: pressed twice it is one question, and the service brings it once.
+    bring: (need) => bring(`wallet:${need}`, need),
     async attempt(what) {
       const answer = await call(overviewSchema, '/v1/practice', { what });
       again();

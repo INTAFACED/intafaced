@@ -176,7 +176,10 @@ export function stateOfSpend(app: App, s: SpendRow): State {
   if (!sees(app) || app.head === null) return 'unclear';
   if (s.seen === null) return 'sending';
   const { PERSONAL_PAY_BLOCKS_ON_TOP: wanted, PERSONAL_PAY_PRACTICE: practice } = app.settings;
-  if (app.head.block - (s.seen_block ?? app.head.block) >= (wanted ?? (practice === 'on' ? 0 : 2))) return s.seen;
+  // Another copy of this service can have seen a block that this one hasn't looked at yet. Then nothing lies on top of it, and never less than nothing.
+  const block = s.seen_block ?? app.head.block;
+  const onTop = app.head.block > block ? app.head.block - block : 0n;
+  if (onTop >= (wanted ?? (practice === 'on' ? 0 : 2))) return s.seen;
   // Its last step is too new to say. Until then it is where it was: waiting, unless nothing ever waited.
   return s.seen === 'held' || s.until === 0n ? 'sending' : 'held';
 }

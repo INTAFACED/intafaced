@@ -3,16 +3,19 @@
  * open Search or signed-in Home, so it imports nothing that weighs. What a room needs of the app stands in `RoomDeps`.
  */
 import type { ApiClient } from '../../../shared/api';
+import { someRead } from '../../base/known';
 import { ROOM_NAMES } from '../../base/room-names';
 import type { Live } from '../../plug';
-import type { More, MoreRoom } from '../../plug/more';
+import type { Held, More, MoreRoom } from '../../plug/more';
 import type { NextDoor } from '../../plug/next-door';
 import type { Dec, Refused } from '../../plug';
 import type { Connector } from '../../plug/rooms/ai';
 import type { BorrowPart } from '../../plug/rooms/borrow';
 import type { CardPart } from '../../plug/rooms/card';
+import type { FeesPart } from '../../plug/rooms/fees';
 import type { GetPaidPart } from '../../plug/rooms/get-paid';
 import type { GroupPart } from '../../plug/rooms/group';
+import type { PassesPart } from '../../plug/rooms/passes';
 import type { PayPart } from '../../plug/rooms/pay';
 import type { SavingsPart } from '../../plug/rooms/savings';
 import type { ShopPart } from '../../plug/rooms/shop';
@@ -73,6 +76,8 @@ export interface RoomOf<E = unknown> extends MoreRoom {
   engine(deps: RoomDeps): Promise<E>;
   /** What goes on there now, for Home: "$42.10 left today." Null: nothing. A room that says it brings its engine to every signed-in Home, so keep that file small. */
   goes?(engine: E): Live<string | null>;
+  /** Single things of theirs in it that Search finds by name. Its engine comes with the first search, so keep that file small. */
+  holds?(engine: E): Live<readonly Held[]>;
 }
 /** Gives a room its own engine's type, and the list none of them. */
 export const roomOf = <E>(room: RoomOf<E>): RoomOf => room;
@@ -124,6 +129,20 @@ export const ROOMS: readonly RoomOf[] = [
     under: 'pay',
     needs: ['bank'],
     engine: (deps) => import('./pay').then((m) => m.createPay(deps)),
+  }),
+  roomOf<PassesPart>({
+    name: 'passes',
+    title: ROOM_NAMES.passes,
+    called: ['shop passes', 'shop pass', 'my passes', 'gift card', 'gift cards', 'shop voucher', 'voucher', 'pay with a pass'],
+    also: 'store credit barcode code till supermarket books left rest',
+    tells: 'Pay a shop that doesn’t take us, with a code for its till.',
+    sign: 'card',
+    under: 'pay',
+    needs: ['people-pay'],
+    emptyFor: (deps) => lazyLive(() => import('./passes/closed.ts').then((m) => m.passesClosed(deps))),
+    engine: (deps) => import('./passes').then((m) => m.createPasses(deps)),
+    goes: (passes) => passes.left,
+    holds: (passes) => passes.held,
   }),
   roomOf<GetPaidPart>({
     name: 'get-paid',
@@ -207,6 +226,17 @@ export const ROOMS: readonly RoomOf[] = [
     engine: (deps) => import('./group').then((m) => m.groupOf(deps)),
     goes: (group) => group.waits,
   }),
+  roomOf<FeesPart>({
+    name: 'fees',
+    title: ROOM_NAMES.fees,
+    called: ['all fees', 'fee page', 'fee schedule', 'what does it cost'],
+    also: 'fee tier maker taker commission costs prices',
+    tells: 'What trading, swapping and moving money cost, and who gets it.',
+    sign: 'line',
+    under: 'keep',
+    needs: [],
+    engine: (deps) => import('./fees').then((m) => m.createFees(deps)),
+  }),
 ];
 
 /** So long Home waits for what goes on in a room before it draws the others. */
@@ -234,6 +264,12 @@ export function createRooms(deps: RoomDeps, list: readonly RoomOf[] = ROOMS): Mo
         return list.find((room) => room.name === name)!.goes!(engine);
       }),
     ),
+    held = perKey((name) =>
+      lazyLive<readonly Held[]>(async () => {
+        const engine = await part(name);
+        return list.find((room) => room.name === name)!.holds!(engine);
+      }),
+    ),
     late = reached(Date.now() + WAITS_MS);
   return {
     rooms: live<readonly MoreRoom[]>(
@@ -257,6 +293,14 @@ export function createRooms(deps: RoomDeps, list: readonly RoomOf[] = ROOMS): Mo
         const all = now.value.filter((room) => room.goes).map((room) => ({ room, said: get(says(room.name)) }));
         if (all.some(({ said }) => said.is === 'loading') && !get(late)) return LOADING;
         return map(now, () => all.flatMap(({ room, said }) => ('value' in said && said.value ? [{ room, now: said.value }] : [])));
+      },
+    ),
+    holds: live<readonly Held[]>(
+      (get) => get(deps.userId) ?? '',
+      (get) => {
+        if (get(deps.userId) === null) return { value: [], at: 0 };
+        // What is still on its way is missing until it is here: Search waits for nothing.
+        return map(open(get), (all) => all.filter((room) => room.holds).flatMap((room) => [...someRead(get(held(room.name)))]));
       },
     ),
     part,

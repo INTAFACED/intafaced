@@ -158,6 +158,10 @@ export default {
   '{stopCap}, {shareCovered} of it': '{stopCap}, {shareCovered} de ella',
   '{stopCap} for a part': '{stopCap} para una parte',
   '{stopCap} fired': '{stopCap} activado',
+  'Take profit fired': 'Take profit activado',
+  'Take profit fired, {left} left': 'Take profit activado, quedan {left}',
+  'fired, {left} left': 'activado, quedan {left}',
+  'Take profit still filling': 'Take profit todavía en ejecución',
   '{stopCap} not read': '{stopCap} sin leer',
   '{stopCap}, follows by {trailShown}': '{stopCap}, sigue a {trailShown}',
   ', from now': ', desde ahora',
@@ -595,6 +599,7 @@ export default {
   Open: 'Abierta',
   'None · Liquidation comes first': 'Ninguno · La liquidación llega antes',
   'first at {priced}': 'primero en {priced}',
+  'next at {priced}': 'siguiente en {priced}',
   'Not certain, {at}': 'No es seguro, {at}',
   'all of it, {at}': 'toda, {at}',
   'the {stopNoun} at {priced}': 'el {stopNoun} en {priced}',
@@ -665,6 +670,7 @@ export default {
   '{action} at {at} or higher.': '{action} a {at} o más.',
   'Current estimate': 'Estimación actual',
   'Limit price': 'Precio límite',
+  'Limit price, post only': 'Precio límite, solo maker',
   'Est. fill': 'Ejec. est.',
   'The account changed. Nothing was sent.': 'La cuenta cambió. No se envió nada.',
   'This needs your account.': 'Esto necesita tu cuenta.',
@@ -1190,6 +1196,8 @@ export default {
     '{said} La corrección lo incluye, junto con todo lo anterior a {everywhere} que se encontró después.',
   '{said} The correction includes them and everything else from before {everywhere} that was found later.':
     '{said} La corrección los incluye, junto con todo lo anterior a {everywhere} que se encontró después.',
+  'Came in includes funds with an unknown date, at their latest price.':
+    'Lo que entró incluye fondos de fecha desconocida, a su último precio.',
   'The correction is for the time before {everywhere} and was found later. Closed months stay as shown.':
     'La corrección es del tiempo anterior a {everywhere} y se encontró después. Los meses cerrados quedan como se mostraron.',
   'From us. Not real money': 'De nosotros. No es dinero real',

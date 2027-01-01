@@ -110,6 +110,7 @@ export function useMarks(a: Asset | null): readonly Mark[] {
       x.stop?.bare,
       x.size,
       x.target?.trigger,
+      x.targetFired?.left,
       x.guards?.flatMap((g) => (g.kind === 'target' ? [g.trigger] : [])).join('/'),
       x.guardsRead,
       several(x),
@@ -355,15 +356,34 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             }
             c={stop ? <Away id={p.market} to={stop.trigger} /> : ''}
           />
+          {p.targetFired && p.target ? (
+            <Fact name="Take profit fired" b="" c="">
+              {stillGoes({ side: p.side, fired: p.targetFired }, a.symbol, (x) => many(x, 8))}
+            </Fact>
+          ) : null}
           <Row
             id="do:target"
             to={{ k: 'exit', id: a.id, market: p.market, what: 'target' }}
-            name={p.target ? `Take profit${countedFrom(p.target)}` : p.guardsRead === 'known' ? 'No take profit' : 'Take profit not read'}
-            a={p.target ? priced(m, p.target.trigger) : ''}
+            name={
+              p.target
+                ? `Take profit${countedFrom(p.target)}`
+                : p.targetFired
+                  ? 'Take profit fired'
+                  : p.guardsRead === 'known'
+                    ? 'No take profit'
+                    : 'Take profit not read'
+            }
+            a={
+              p.target
+                ? priced(m, p.target.trigger)
+                : p.targetFired
+                  ? stillGoes({ side: p.side, fired: p.targetFired }, a.symbol, (x) => many(x, 8))
+                  : ''
+            }
             b={
               p.target ? (
                 <span className={tone(atExit(p.target))}>{makes(atExit(p.target))}</span>
-              ) : p.guardsRead === 'known' ? (
+              ) : p.guardsRead === 'known' && !p.targetFired ? (
                 'Set one'
               ) : (
                 ''
