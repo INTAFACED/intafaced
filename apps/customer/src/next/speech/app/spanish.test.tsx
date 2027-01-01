@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cover, openVeil } from '../../base/veil.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
+import { REFUSED, SENTENCES } from '../sentences.ts';
 import { childrenSaid, propsSaid, saidBy } from './says.ts';
 
 vi.mock('react/jsx-dev-runtime', async (real) => {
@@ -78,6 +79,19 @@ it('no text that moves money says the opposite, and none is called like a coin',
     });
   expect(wrong.map(({ en, es }) => `${en} → ${es}`)).toEqual([]);
   expect(rows.filter(({ en }) => /^[A-Z0-9]{2,10}$/.test(en) && !/^(TP|SL|TWAP|OK|PNL|ROE|OI|AM|PM)$/.test(en))).toEqual([]);
+});
+
+// Catches: "Sale" (it leaves) on a page of the shop, read as the English "Sale" and said once more as "Venta".
+it('what the dollar shop says in Spanish is never translated a second time', () => {
+  const shop = [
+      ...Object.values(SENTENCES).flatMap((place) => Object.values<string>(place)),
+      ...Object.values(REFUSED).map(([, es]) => es),
+    ],
+    twice = shop
+      .flatMap((es) => ['US$\u00a0471,00', '@ana', 'Corner', '5 ene'].map((by) => es.replace(/\{\w+\}/g, by)))
+      .filter((es) => said(es) !== es);
+  expect(twice).toEqual([]);
+  expect(shop.length).toBeGreaterThan(900);
 });
 
 const some = saidBy({
