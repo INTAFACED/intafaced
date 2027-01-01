@@ -1,5 +1,3 @@
-await page.getByRole('textbox', { name: /They get/ }).fill('150');
-await page.getByRole('textbox', { name: /^To$/ }).fill(globalThis.who.handle);
-await page.waitForTimeout(5000);
-await t.snap('63-pay-150');
-return [await kit.pressable(page).then(s=>s.slice(-700)), (await page.locator('body').innerText()).slice(-900)];
+await page.getByRole('button', { name: 'To an address' }).click(); await page.waitForTimeout(2000);
+await t.snap('64-to-address');
+return [await kit.pressable(page).then(s=>s.slice(-700)), (await page.locator('body').innerText()).slice(-700)];
