@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: /^Savings/ }).first().click(); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: 'Savings', exact: true }).first().click(); await page.waitForTimeout(5000);
 const total0 = '';
 await page.getByRole('button', { name: /Turn off and withdraw all/ }).click(); await page.waitForTimeout(3000);
 const yes = page.getByRole('button', { name: /^(Confirm|Withdraw all|Turn off$|Yes, turn)/ }); if (await yes.count()) await yes.last().click();
@@ -6,6 +6,6 @@ await page.waitForTimeout(40000);
 await page.reload(); await page.waitForTimeout(12000);
 t = await home('laptop'); await t.go('/money'); await page.waitForTimeout(8000);
 const b = await page.locator('body').innerText(); const i = b.indexOf('You can spend');
-await page.getByRole('button', { name: /^Savings/ }).first().click(); await page.waitForTimeout(4000);
+await page.getByRole('button', { name: 'Savings', exact: true }).first().click(); await page.waitForTimeout(4000);
 const sv = await page.locator('body').innerText();
 return JSON.stringify({ money: b.slice(i, i+350).replace(/\n/g,' '), sv: sv.slice(0, 700).replace(/\n/g,' ') }, null, 1);
