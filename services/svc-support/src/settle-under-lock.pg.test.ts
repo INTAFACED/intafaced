@@ -1,4 +1,4 @@
-import type { SupportCaseFile, SupportEscalationReason, SupportTicketCategory, SupportTicketStatus } from '@intafaced/contracts';
+import type { SupportEscalationReason, SupportTicketCategory, SupportTicketStatus } from '@intafaced/contracts';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
@@ -11,25 +11,6 @@ const OP = '33333333-3333-4333-8333-333333333333';
 let db: TestDatabase | undefined;
 let sql: postgres.Sql;
 
-function caseFile(ticketId: string, reason: SupportEscalationReason): SupportCaseFile {
-  return {
-    ticketId,
-    escalatedBy: OP,
-    reason,
-    citations: [
-      {
-        kind: 'kb_article',
-        ref: 'kb-account-access',
-        digest: 'a'.repeat(64),
-        readAt: '2026-08-09T10:00:00.000Z',
-      },
-    ],
-    grounding: { status: 'unread', reason: 'plane_dark' },
-    summary: `Escalating ${reason}.`,
-    createdAt: '2026-08-09T10:00:00.000Z',
-  };
-}
-
 async function openTicket(category: SupportTicketCategory): Promise<string> {
   const ticket = await new PostgresSupportStore(sql).createTicket({
     userId: USER,
@@ -40,12 +21,13 @@ async function openTicket(category: SupportTicketCategory): Promise<string> {
   return ticket.id;
 }
 
-function escalate(ticketId: string, reason: SupportEscalationReason) {
-  return new PostgresSupportStore(sql).putCaseFileWithEscalated({
-    caseFile: caseFile(ticketId, reason),
-    actorId: OP,
-    note: `reason:${reason} citations:1`,
-  });
+// No screen files a case any more; the ones already stored still keep a request about money from being marked done.
+async function fileCase(ticketId: string, reason: SupportEscalationReason): Promise<void> {
+  const citation = { kind: 'kb_article', ref: 'kb-account-access', digest: 'a'.repeat(64), readAt: '2026-08-09T10:00:00.000Z' };
+  await sql`
+    INSERT INTO support.case_files (ticket_id, escalated_by, reason, citations, grounding, summary)
+    VALUES (${ticketId}, ${OP}, ${reason}, ${sql.json([citation])}, ${sql.json({ status: 'unread', reason: 'plane_dark' })}, ${`Escalating ${reason}.`})
+  `;
 }
 
 function setStatus(ticketId: string, status: SupportTicketStatus, note?: string): Promise<SetStatusResult> {
@@ -109,12 +91,9 @@ describe('L1245 setStatus rechecks settlement under the ticket lock', () => {
 
     for (const status of ['resolved', 'closed'] as const) {
       const ticketId = await openTicket('account');
-      expect((await escalate(ticketId, 'money_request')).status, status).toBe('ok');
-      expect((await escalate(ticketId, 'technical')).status, status).toBe('ok');
+      await fileCase(ticketId, 'money_request');
+      await fileCase(ticketId, 'technical');
       expect(await reasons(ticketId), status).toEqual(['money_request', 'technical']);
-      const latest = await new PostgresSupportStore(sql).latestCaseFile(ticketId);
-      expect(latest?.reason, status).toBe('technical');
-      expect(latest, status).not.toHaveProperty('amount');
 
       let thrown: unknown;
       let result: SetStatusResult | undefined;
@@ -163,9 +142,7 @@ describe('L1245 setStatus rechecks settlement under the ticket lock', () => {
       await lockHeld;
       moving = setStatus(ticketId, 'resolved');
       const sawWait = await seesLockWait(5_000);
-      const filed = await new PostgresSupportStore(sql).putCaseFile(caseFile(ticketId, 'money_request'));
-      expect(filed.reason).toBe('money_request');
-      expect(filed).not.toHaveProperty('amount');
+      await fileCase(ticketId, 'money_request');
       allow();
       let thrown: unknown;
       let result: SetStatusResult | undefined;

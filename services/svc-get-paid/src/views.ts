@@ -61,7 +61,7 @@ export const iso = (seconds: bigint): string => new Date(Number(seconds) * 1000)
 const isoOr = (seconds: bigint | null): string | null => (seconds === null ? null : iso(seconds));
 const DAY_MS = 86_400_000;
 
-function transactionOf(app: App, tx: `0x${string}` | null): Payment['transaction'] {
+export function transactionOf(app: App, tx: `0x${string}` | null): Payment['transaction'] {
   const { explorer } = app.network.at;
   return tx === null ? null : { hash: tx, url: explorer === null ? null : `${explorer.replace(/\/$/, '')}/tx/${tx}` };
 }
@@ -204,7 +204,11 @@ async function tradingOf({ trading, practice }: App, { kind, code, owner }: Offe
   if (trading === null || kind === 'invoice' || kind === 'sale') return null;
   return practice !== null && practice.example === code ? EXAMPLE_TRADING : trading.of(owner);
 }
-export async function pageOf(app: App, offer: OfferRow, { group, shut }: { group: GroupRow | null; shut: Page['shut'] }): Promise<Page> {
+export async function pageOf(
+  app: App,
+  offer: OfferRow,
+  { group, shut, backTo }: { group: GroupRow | null; shut: Page['shut']; backTo: Page['backTo'] },
+): Promise<Page> {
   const leader = await leaders(app, [offer]);
   return {
     code: offer.code,
@@ -219,6 +223,7 @@ export async function pageOf(app: App, offer: OfferRow, { group, shut }: { group
     invoice: invoiceOf(offer),
     shop: offer.shop,
     dueAt: offer.due_at?.toISOString() ?? null,
+    backTo,
     shut,
     network: networkOf(app),
     practice: app.practice !== null,

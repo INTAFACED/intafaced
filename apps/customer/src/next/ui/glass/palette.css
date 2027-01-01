@@ -444,6 +444,16 @@
     font-weight: 560;
     color: var(--w1);
   }
+  /* Without a bar, give its space to the trigger and the progress. */
+  &:not(.read, .a-read) > p:has(> i:empty) {
+    grid-template-columns: minmax(0, 1.1fr) 0 minmax(0, 1fr);
+    column-gap: 8px;
+    height: auto;
+    min-height: 27px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 17px;
+  }
   & strong.up {
     color: var(--up);
   }

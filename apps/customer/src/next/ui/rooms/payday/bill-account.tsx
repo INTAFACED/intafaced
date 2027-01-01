@@ -45,6 +45,10 @@ export function BankLine({
   again?: { label: string; fill(bill: BillAgain): void } | undefined;
 }) {
   const recipient = desk.home.payees.find((p) => p.id === order.payee),
+    // A shop paid at its till is never among the saved accounts: the bank names it on the payment, without an account number.
+    to = recipient?.name ?? order.shop,
+    // A bill set aside this moment stands here before the bank's list has it. Any other one without a name was read, and had none.
+    unread = desk.home.orders.some((o) => o.id === order.id) ? 'Recipient details unavailable' : 'Checking recipient',
     // The day beside the line is the invoice's own already.
     dates = datesOf(order.invoiceDueDay === dayIn(Number(order.dueMs), shownZone()) ? { ...order, invoiceDueDay: undefined } : order),
     next = !desk.home.unavailable && again && againOf(order, again.label, Date.now(), shownZone());
@@ -52,9 +56,7 @@ export function BankLine({
     act = useOne();
   return (
     <div>
-      <p>
-        {recipient?.name ?? 'Checking recipient'} · •••• {recipient?.tail} {order.reference ? ' · ' + order.reference : ''}
-      </p>
+      <p>{[to ?? unread, recipient && '•••• ' + recipient.tail, order.reference].filter(Boolean).join(' · ')}</p>
       <p>{receiptLine(order, frozen)}</p>
       {dates ? <p>{dates}</p> : null}
       <details>
@@ -63,7 +65,7 @@ export function BankLine({
       {order.cadence === 'once' && (order.stage === 'waiting' || order.stage === 'reserved') ? (
         ask ? (
           <div className="pd-check">
-            <p>Cancel this bill to {recipient?.name}?</p>
+            <p>Cancel this bill{to ? ' to ' + to : ''}?</p>
             <div className="pd-do">
               <button type="button" className="press quiet" disabled={!!act.busy} onClick={() => review(false)}>
                 Keep bill

@@ -8,26 +8,42 @@ import { Press } from '../bits.tsx';
 import { requestOf } from './ends.ts';
 import { Heard } from './order.tsx';
 import { at, Letters } from './rescue.tsx';
-import { short } from './said.ts';
+import { same, short } from './said.ts';
 
 export function Friend({ id, phone }: { id: string | undefined; phone: boolean }): JSX.Element {
   const part = usePlug().protected,
     request = requestOf(id),
     asked = useKnown(request ? part?.asked(request) : undefined) ?? null,
-    known = useKnown(part?.helps)?.find((one) => one.who.address.toLowerCase() === request?.account.toLowerCase())?.who.name,
+    helped = useKnown(part?.helps)?.find((one) => one.who.address.toLowerCase() === request?.account.toLowerCase()),
+    known = helped?.who.name,
     [heard, hear] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
-    [answer, say] = useState<{ to: string | undefined; is: ProtectedOutcome } | null>(null),
+    [answer, say] = useState<{ to: string | undefined; what: string; is: ProtectedOutcome } | null>(null),
     // What one link was answered with is said of no other one.
     said = answer?.to === id ? (answer?.is ?? null) : null;
   if (!part || !request) return <p className="y-say">This link isn’t whole. Ask your friend to send it again.</p>;
   if (!asked) return <p className="y-say">Reading what they ask…</p>;
   /** What they heard was for this, and for nothing that takes its place while the page is open. */
   const what = `${asked.for} ${asked.owner} ${asked.claim}`;
+  /** They signed on this page, and what they signed for is over. */
+  const isPast = said?.result === 'done' && answer?.what !== what;
+  const next = helped?.account.next;
+  if (asked.over === 'settled')
+    return (
+      <div className="k-set">
+        {said?.result === 'done' ? <p className="y-done">Signed.</p> : null}
+        <p className="y-lead">
+          {asked.for === 'bring back'
+            ? `Enough friends signed, and it was handed in.${next && same(next.key, request.newKey) ? ` From ${at(next.from)} the new key can take the account.` : ''}`
+            : 'The key you were asked about has the account, and no claim stands against it.'}
+        </p>
+        <p className="y-say">You have nothing left to do.</p>
+      </div>
+    );
   const sign = async (): Promise<void> => {
     setBusy(true);
     say(null);
-    say({ to: id, is: await part.vouch(asked) });
+    say({ to: id, what, is: await part.vouch(asked) });
     setBusy(false);
   };
   return (
@@ -56,7 +72,11 @@ export function Friend({ id, phone }: { id: string | undefined; phone: boolean }
         <dt>Good until</dt>
         <dd>{at(request.until * 1000)}</dd>
       </dl>
-      {said && asked.me !== 'signed' ? <Heard of={said} /> : null}
+      {isPast && asked.me !== 'signed' ? (
+        <p className="y-say">What you signed was stopped, so it no longer counts. Sign again only if your friend calls you.</p>
+      ) : said && asked.me !== 'signed' ? (
+        <Heard of={said} />
+      ) : null}
       {asked.over ? (
         <p className="y-say">{asked.over === 'too late' ? 'This ran out. Your friend can ask again.' : 'This was answered already.'}</p>
       ) : asked.me === 'signed' ? (
