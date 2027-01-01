@@ -2,7 +2,7 @@ import { lowerHex } from '@intafaced/feature-kit';
 import { toUnits } from '@intafaced/money-contract';
 import type { Overview } from '@intafaced/savings-contract';
 import { PRACTICE_POOL_ABI } from '@intafaced/savings-pool';
-import { parseAbi, parseAbiItem, type Address, type Hex } from 'viem';
+import { parseAbiItem, type Address, type Hex } from 'viem';
 import { USD } from './chain.js';
 import type { Line } from './line.js';
 import { SHOP, units, type Human, type World } from './world.js';
@@ -14,7 +14,6 @@ const PUT_IN = parseAbiItem(
 const BROUGHT = parseAbiItem(
   'event BroughtBack(address indexed person, bytes32 indexed run, address indexed pool, uint256 amount, uint256 shares)',
 );
-const USED = parseAbi(['function authorizationState(address, bytes32) view returns (bool)']);
 
 /** Between the last question and the sending lies nothing but the way to the network. */
 const JUST_NOW_MS = 2_000;
@@ -34,6 +33,12 @@ export interface Went {
   readonly block: bigint;
   readonly hash: Hex;
 }
+interface Paid {
+  readonly amount: string;
+  readonly diesAt: bigint;
+  /** How often the network had taken blocks back when they asked for the money for it. */
+  readonly replaced: number;
+}
 /** What one person was promised by us, kept while their story goes on. */
 export interface Told {
   readonly who: Human;
@@ -49,7 +54,7 @@ export interface Told {
   /** For each payment that money was to come out for: what was to bring it, one for each time they asked. `alone`: they did nothing else meanwhile. */
   readonly came: { readonly moves: Set<string>; readonly alone: boolean }[];
   /** Payments that were promised to somebody, by their number. */
-  readonly paid: Map<Hex, { readonly amount: string; readonly diesAt: bigint }>;
+  readonly paid: Map<Hex, Paid>;
 }
 export const toldOf = (who: Human): Told => ({ who, still: [], quiet: [], off: [], came: [], paid: new Map() });
 /**
@@ -263,6 +268,45 @@ export class Judge {
     return is ?? true;
   }
 
+  /** What was promised to somebody, and nobody has fetched. */
+  private async owed({ who, paid }: Told): Promise<bigint> {
+    let sum = 0n;
+    for (const [nonce, { amount }] of paid) if (!(await this.w.chain.used(who.wallet.address, nonce))) sum += toUnits(amount);
+    return sum;
+  }
+  /**
+   * "My pool lost it, and nobody else." All that they still have, in the wallet and inside, is less than what was promised, by no more than their own part of
+   * the loans that were lost there. Whoever still has enough in the two places, or misses more than that, was let down by us.
+   */
+  async isLost(told: Told, seen: Overview): Promise<boolean> {
+    const { read } = this.w.chain;
+    const [, pool] = seen.at;
+    if (pool === undefined) return false;
+    const { address } = told.who.wallet;
+    const it = { address: lowerHex(pool), abi: PRACTICE_POOL_ABI } as const;
+    const all = async () => {
+      const { number, hash: blockHash } = await read.getBlock();
+      const [shares, has, owed, loans] = await Promise.all([
+        read.readContract({ ...it, functionName: 'balanceOf', args: [address], blockHash }),
+        this.w.chain.has(address),
+        this.owed(told),
+        read.getContractEvents({ ...it, eventName: 'LoanLost', strict: true, fromBlock: 0n, toBlock: number }),
+      ]);
+      const worth = await read.readContract({ ...it, functionName: 'convertToAssets', args: [shares], blockHash });
+      // A loss takes from every share as much, and changes the number of none.
+      const parts = loans.map(async ({ args, blockHash: then }) => {
+        const [own, every] = await Promise.all([
+          read.readContract({ ...it, functionName: 'balanceOf', args: [address], blockHash: then }),
+          read.readContract({ ...it, functionName: 'totalSupply', blockHash: then }),
+        ]);
+        return every === 0n ? 0n : (args.amount * own) / every + ROUNDING;
+      });
+      return { number, misses: owed - has - worth, lost: (await Promise.all(parts)).reduce((sum, one) => sum + one, 0n) };
+    };
+    const is = await this.of(({ number }) => number, all);
+    return is !== null && is.misses > 0n && is.misses <= is.lost;
+  }
+
   /** Once the weather is calm and nothing is on its way. */
   async atRest(told: Told, seen: Overview): Promise<string[]> {
     const wrong = await this.always(told, seen);
@@ -270,12 +314,7 @@ export class Judge {
     const { chain } = this.w;
     const has = await chain.has(who.wallet.address);
     // Promised, and never collected: it stays laid aside until its time is over.
-    let promised = 0n;
-    for (const [nonce, { amount }] of told.paid)
-      if (
-        !(await chain.read.readContract({ address: USD, abi: USED, functionName: 'authorizationState', args: [who.wallet.address, nonce] }))
-      )
-        promised += toUnits(amount);
+    const promised = await this.owed(told);
     const free = has > promised ? has - promised : 0n;
     if (seen.free === null || units(seen.free) !== free) wrong.push(`the page says $${seen.free} is free, and it is ${free}`);
     if (seen.savings === null || seen.asOf === null) return [...wrong, 'nobody can say what is in savings, and the network is there'];

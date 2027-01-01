@@ -6,7 +6,7 @@ import { encodeFunctionData } from 'viem';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Judge, toldOf, type Told } from './support/judge.js';
 import { beginOf, Line, only } from './support/line.js';
-import { SHOP, until, usd, World } from './support/world.js';
+import { SHOP, until, usd, World, type Human } from './support/world.js';
 
 /** The judge of the stories is judged here: something is wrong that the page and the pool agree on, and it has to say so. */
 let w: World, judge: Judge, line: Line;
@@ -107,4 +107,44 @@ it('what went out by itself before they asked says so, also when it lands late',
   expect(await judge.always(told, { ...seen, moves: both })).toEqual([
     'money came back twice for one payment, which they had been told no about before',
   ]);
+});
+
+// Catches: a judge that blames us for what a pool lost after the network had taken back the block in which it came out, and one that takes every loss for an
+// excuse: whoever still has enough, or misses more than their pool lost, was let down by us.
+it('promised, its block is taken back, and the pool loses some of it: that is the pool’s, and no cent more', async () => {
+  const [gus, pia] = [await w.saver(1_000), await w.saver(1_000)];
+  const fills = async (who: Human) => {
+    const order = await w.order();
+    expect(await w.fill(who, '999.99', { pays: order })).toMatchObject({ state: 'there' });
+    expect(await w.takes(who, '999.99', order)).toBeNull();
+    const told = toldOf(who);
+    told.paid.set(order.nonce, { amount: '999.99', diesAt: order.diesAt, replaced: 0 });
+    return { told, fetch: () => w.collect(who, '999.99', order) };
+  };
+  const [his, hers] = [await fills(gus), await fills(pia)];
+  expect(await judge.isLost(his.told, await w.see(gus))).toBe(false);
+  await w.roundsByHand(async (round) => {
+    const first = (await judge.went(his.told)).find(({ way }) => way === 'out')?.block ?? 0n;
+    await w.chain.replace(Number((await w.chain.read.getBlock()).number - first) + 1);
+    expect([await w.has(gus), await w.has(pia)]).toEqual([usd(200), usd(200)]);
+    // What was on its way is handed in again only later. Until then it is inside.
+    await w.chain.forget();
+    await Promise.all([gus, pia].map((who) => w.sendsAgainIn(who, 60)));
+    await w.ok(gus, call.SAVINGS_TRY, { body: { what: 'loss' } });
+    await round();
+  });
+  const seen = await w.look(gus, 'the loss', ({ savings }) => savings !== null && savings.lostAt !== null);
+  await expect(his.fetch()).rejects.toThrow('balance');
+  expect(await judge.isLost(his.told, seen)).toBe(true);
+  // More is missing than the pool lost.
+  const more = { ...his.told, paid: new Map(his.told.paid).set(`0x${'1'.repeat(64)}`, { amount: '100', diesAt: 0n, replaced: 0 }) };
+  expect(await judge.isLost(more, seen)).toBe(false);
+  // Her pool lost nothing. Hers comes out again, and is paid.
+  expect(await judge.isLost(hers.told, await w.see(pia))).toBe(false);
+  await w.sendsAgainIn(pia, -60);
+  await until('hers to be there again', () => w.has(pia), { good: (has) => has >= usd(999.99) });
+  await hers.fetch();
+  // He has enough again, so nothing excuses us.
+  await w.chain.mint(gus.wallet.address, usd(40));
+  expect(await judge.isLost(his.told, await w.see(gus))).toBe(false);
 });
