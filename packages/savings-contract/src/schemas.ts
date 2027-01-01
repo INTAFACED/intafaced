@@ -220,6 +220,15 @@ export const fillSchema = z.object({
 });
 export type Fill = z.infer<typeof fillSchema>;
 
+/** Where a part of a payment lies that takes it out of savings itself, and the most shares it may cost. `name` and `version`: what the pool calls itself in a permit. */
+export const fromSavingsSchema = z.object({
+  pool: addressSchema,
+  name: z.string(),
+  version: z.string(),
+  mostShares: z.string().regex(/^[1-9]\d{0,77}$/),
+});
+export type FromSavings = z.infer<typeof fromSavingsSchema>;
+
 /** A day by the clock of UTC. */
 export const dayOnlySchema = z.iso.date();
 /** Wallet and savings at one block, both as the network itself says them. */
