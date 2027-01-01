@@ -1,5 +1,5 @@
-const amount = page.getByRole('textbox', { name: /^Amount/ });
-await amount.fill('4.27'); await amount.blur();
-await page.waitForTimeout(2000);
-await t.snap('send-form');
-print(await page.getByRole('button').evaluateAll((all) => all.map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim().slice(0, 60) + (b.disabled ? ' (off)' : ''))));
+await page.getByRole('button', { name: /^Review/ }).last().click();
+await page.waitForTimeout(2500);
+await t.snap('send-review');
+print((await page.locator('body').innerText()).slice(-1500));
+print(await page.getByRole('textbox').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') ?? b.getAttribute('placeholder') ?? b.labels?.[0]?.textContent ?? b.id)));
