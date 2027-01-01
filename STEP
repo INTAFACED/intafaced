@@ -1,9 +1,5 @@
-await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(4000);
-await t.snap('l-desk');
-const names = (await kit.pressable(page)).toString();
-const i = names.indexOf('Funding');
-await page.getByText('Funding',{exact:true}).locator('visible=true').last().click();
-await page.waitForTimeout(3000);
-await t.snap('l-funding');
-const txt = await page.locator('body').innerText();
-return await page.evaluate(()=>new Date().toISOString()) + '\n' + (txt.match(/Positions[\s\S]{0,700}/)?.[0]);
+await page.keyboard.press('Escape');
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Get paid/}).first().click(); await page.waitForTimeout(3000);
+await t.snap('l-getpaid');
+return (await page.locator('body').innerText()).slice(0,900) + '\n---\n' + (await kit.pressable(page)).toString().slice(0,900);
