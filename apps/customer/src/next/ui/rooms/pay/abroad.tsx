@@ -170,7 +170,7 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     void run('pay', async () => {
       if (!ready || !is) return;
       try {
-        await abroad.pay(id, is.said, is.price);
+        await abroad.pay(id, { ...is.said, shop: shop.name }, is.price);
       } catch (error) {
         // Only a clear no leaves the shop open here, and the next press is a new payment. After anything else the payment itself is looked up.
         if (error instanceof Error && error.name === 'AbroadNo') {

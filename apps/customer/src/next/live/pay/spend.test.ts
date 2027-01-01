@@ -19,6 +19,8 @@ interface Lie {
   terms?: (t: SpendTerms) => SpendTerms;
   agreed?: (a: Agreed) => Agreed;
   signed?: (message: Record<string, string>) => Record<string, string>;
+  /** The shop's name on the page. */
+  shown?: string;
   to?: `0x${string}`;
   chainId?: number;
   lastsMs?: number;
@@ -82,7 +84,7 @@ function service(lie: Lie = {}) {
     abroadPay({
       ...{ api: () => ({ scopedRest }) as unknown as ApiClient, userId: user, address, sign, moved: () => undefined },
       alone: async (_, work) => ({ done: await work() }),
-    }).pay(ID, { code: CODE }, price);
+    }).pay(ID, { code: CODE, shop: lie.shown ?? 'Dosa Ek' }, price);
   return { pay, sign, bodies, signatures };
 }
 
@@ -104,6 +106,7 @@ it.each<[string, Lie]>([
   ['a later end', { terms: (t) => ({ ...t, until: t.until + 1n }) }],
   ['a text nobody read', { terms: (t) => ({ ...t, purpose: purposeOf(ID, 'something else') }) }],
   ['another payment’s text', { terms: (t) => ({ ...t, purpose: purposeOf(OTHER, 'x') }) }],
+  ['another shop', { shown: 'Chai Do' }],
   ['straight to somebody', { to: OTHER }],
   ['from another wallet', { signed: (m) => ({ ...m, from: OTHER }) }],
   ['a number of its own', { signed: (m) => ({ ...m, nonce: `0x${'5'.repeat(64)}` }) }],

@@ -83,7 +83,7 @@ it('says what the shop gets, what it costs and our part before the hold, and pay
   ])
     expect(page.text()).toContain(words);
   await act(async () => page.holds()!.click());
-  expect(pay).toHaveBeenCalledWith(expect.any(String), { code: 'the code' }, price);
+  expect(pay).toHaveBeenCalledWith(expect.any(String), { code: 'the code', shop: 'Krua Nueng' }, price);
   expect(page.to).toHaveBeenCalledWith(`shop/from-wallet-${pay.mock.calls[0]![0]}`);
   await page.end();
 });

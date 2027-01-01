@@ -53,10 +53,10 @@ export function abroadPay(deps: SpendDeps): AbroadPart {
   return {
     shop: async (code) => sure(await ask(ABROAD_SHOP, {}, { code })).shop,
     price: async ({ code, amount, tip }) => sure(await ask(ABROAD_PRICE, {}, { code, amount, tip })),
-    async pay(id, said, price) {
+    async pay(id, { shop, ...said }, price) {
       const { code, amount, tip } = said;
       sure(await ask(ABROAD_PAY, {}, { id, code, amount, tip, dollars: price.amount, rateAt: price.rateAt }));
-      const done = await spends.sign(id, { amount: price.amount, ours: price.ours, fits: agrees(said, price) });
+      const done = await spends.sign(id, { amount: price.amount, ours: price.ours, payee: shop, fits: agrees(said, price) });
       if ('refused' in done) throw new AbroadNo(done.words);
     },
     async look(id) {

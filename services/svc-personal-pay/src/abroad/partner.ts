@@ -33,6 +33,8 @@ export interface Order {
   readonly at: PayPlace;
   readonly terms: SpendTerms;
   readonly agreed: string;
+  /** After this their word could come too late to count, and the dollars would be back with the payer. So nobody pays a shop any more, whoever asks. In milliseconds. */
+  readonly before: number;
 }
 /**
  * A licensed firm that pays shops in their own money and gets dollars for it. We never tell it whom to pay: it reads the shop's code itself, out of the

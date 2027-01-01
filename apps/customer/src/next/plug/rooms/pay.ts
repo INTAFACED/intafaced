@@ -76,7 +76,7 @@ export interface AbroadPart {
   shop(code: string): Promise<AbroadShop | null>;
   price(said: AbroadSaid): Promise<AbroadPrice>;
   /** Signs exactly this price, once. It throws only where it is certain that nothing left. */
-  pay(id: string, said: AbroadSaid, price: AbroadPrice): Promise<void>;
+  pay(id: string, said: AbroadSaid & { readonly shop: string }, price: AbroadPrice): Promise<void>;
   /** Null: there is no such payment. */
   look(id: string): Promise<AbroadPaid | null>;
   codes(): Promise<readonly AbroadCode[]>;

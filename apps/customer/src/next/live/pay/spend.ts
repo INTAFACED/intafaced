@@ -21,6 +21,10 @@ export interface SpendRead {
   readonly amount: Dec;
   /** Our part of it. */
   readonly ours: Dec;
+  /** Who is paid, as the page named them. */
+  readonly payee: string;
+  /** The wallet of whoever makes it, where the page was told. */
+  readonly partner?: string | undefined;
   /** Whether the text that is signed says what the person read. */
   readonly fits: (agreed: string) => boolean;
 }
@@ -58,8 +62,10 @@ export function createSpends({ api, userId, address, sign, alone, moved }: Spend
       [first] = toSign;
     // It was pressed before, and only the answer got lost. Or its time is over, and then it says so itself.
     if (!first || !terms) return spend;
-    if (!equal(spend.amount, read.amount) || !equal(terms.ours, read.ours) || !read.fits(spend.agreed))
+    if (!equal(spend.amount, read.amount) || !equal(terms.ours, read.ours) || spend.payee !== read.payee || !read.fits(spend.agreed))
       return no('next.pay_differs', 'What came back isn’t what you reviewed. Nothing was signed.');
+    if (read.partner !== undefined && read.partner.toLowerCase() !== terms.partner.toLowerCase())
+      return no('next.pay_differs', 'What has to be signed pays somebody else. Nothing was signed.');
     const wrong = await wrongSpend(toSign, {
       ...{ id, from, terms, amount: spend.amount, agreed: spend.agreed, waits: WAYS[spend.way].waits },
     });

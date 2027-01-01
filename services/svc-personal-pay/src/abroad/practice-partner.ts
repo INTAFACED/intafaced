@@ -44,7 +44,7 @@ export class PracticePartner implements Partner {
     return (await sql.unsafe('SELECT 1 FROM practice_partner WHERE code = $1 AND made', [code])).length > 0;
   }
 
-  async pay({ id: payment, at, terms, agreed }: Order): Promise<Word> {
+  async pay({ id: payment, at, terms, agreed, before }: Order): Promise<Word> {
     const id = spendId(at, terms);
     const silent = { now: false };
     const made = await transact(this.sql, async (tx) => {
@@ -55,6 +55,7 @@ export class PracticePartner implements Partner {
         await tx`UPDATE practice_partner SET told = true WHERE id = ${id}`;
         return was.made;
       }
+      if (this.now() >= before) throw new Error('too late to pay a shop for this');
       if (!(await this.waits(id))) throw new Error('the dollars of this payment don’t wait here');
       const known = this.payable({ id: payment, terms, agreed });
       const pays = known !== null && !known.shop.fails && !(known.once && (await this.isTaken(tx, known.code)));

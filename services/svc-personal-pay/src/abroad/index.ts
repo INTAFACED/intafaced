@@ -159,7 +159,13 @@ export class ShopsAbroad {
     const row = await spendById(app.sql, id);
     if (spend.state !== 'held' || askBefore === null || !isFixed(row) || Date.now() >= Date.parse(askBefore)) return null;
     const at = { chainId: app.network.at.chainId, pay: app.network.pay };
-    const { made, signature } = await this.partner.pay({ id, at, terms: spendTermsOf(row), agreed: row.agreed });
+    const { made, signature } = await this.partner.pay({
+      id,
+      at,
+      terms: spendTermsOf(row),
+      agreed: row.agreed,
+      before: Date.parse(askBefore),
+    });
     const word = made ? 'made' : 'not_made';
     await app.sql`UPDATE abroad_payments SET word = ${word}, word_signature = ${signature} WHERE id = ${id} AND word IS NULL`;
     return { word, signature };
