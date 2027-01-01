@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Dec, Draft, Exit, Side, Trail } from '../plug.ts';
+import { asItStands } from './held.ts';
 import { FIRST_TRAIL, sameTrail, trailIn, trailStart, trailTo } from './trail.ts';
 
 interface Of {
@@ -38,10 +39,6 @@ export function useTrail({ offered, side, stop, stands: standing, mark, step, pu
     },
     /** What the form asks the engine about. One that stays is asked for as it stands: after an addition it is several, and the same distance for all of it would be a new one. */
     draft: (market: string): Draft | null =>
-      stays
-        ? { do: 'protect', market, stop: 'keep', target: 'keep' }
-        : trail && at
-          ? { do: 'protect', market, stop: at, target: 'keep', trail }
-          : null,
+      stays ? asItStands(market) : trail && at ? { do: 'protect', market, stop: at, target: 'keep', trail } : null,
   };
 }

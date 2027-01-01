@@ -9,25 +9,31 @@ on:
       parts:
         description: 'Which parts, as a JSON list'
         default: '["prod","stranger","bad-day","alarms","load"]'
+      seed:
+        description: 'For day, the whole launch day in one: a number, so that the same day can be played again. Empty: a new one'
+        default: ''
+      minutes:
+        description: 'For day: within how many minutes the people come, 30 at most'
+        default: '30'
       machine:
         description: 'On which machine; ubuntu-24.04-arm has an ARM processor (without the browser of `stranger`)'
         default: ubuntu-24.04
       people:
-        description: 'For load: how many open desks, step by step, like 10,25,50,100. Empty: on until it is too slow'
+        description: 'For load: how many open desks, step by step, like 10,25,50,100. Empty: on until it is too slow. For day: how many people, 100 by itself'
         default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: launch-rehearsal-${{ github.ref }}-${{ inputs.machine }}
+  group: launch-rehearsal-${{ github.ref }}-${{ inputs.machine }}-${{ inputs.seed }}
   cancel-in-progress: true
 
 jobs:
   rehearse:
     name: ${{ matrix.part }}
     runs-on: ${{ inputs.machine }}
-    timeout-minutes: 60
+    timeout-minutes: ${{ matrix.part == 'day' && 200 || 60 }}
     strategy:
       fail-fast: false
       matrix:
@@ -59,6 +65,8 @@ jobs:
         run: node tooling/launch/rehearse.mjs ${{ matrix.part }}
         env:
           PEOPLE: ${{ inputs.people }}
+          WHICH_DAY: ${{ inputs.seed }}
+          MINUTES: ${{ inputs.minutes }}
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

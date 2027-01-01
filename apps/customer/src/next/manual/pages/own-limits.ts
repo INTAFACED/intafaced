@@ -34,6 +34,7 @@ export default {
         },
         'The foot of the Desk then shows how much is left. Open trades, fees and funding count too. Our service keeps the limit, so it holds on your phone and in every window.',
         'A lower limit counts at once. A higher one, or none, counts 24 hours later: `day limit 200`, `day limit off`.',
+        'When the limit alone kept an order from going out and the price then went against that order, Home says by how much.',
       ],
     },
     {

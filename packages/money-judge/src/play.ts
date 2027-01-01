@@ -16,6 +16,8 @@ const { values: v } = parseArgs({
   options: {
     from: { type: 'string', default: '1' },
     days: { type: 'string', default: '4' },
+    /** Days that are built on purpose, in place of random ones: the name of one, or `all` of these parts. */
+    scenes: { type: 'string' },
     steps: { type: 'string', default: '40' },
     'at-once': { type: 'string', default: '2' },
     /** After so long no new day begins, however many were asked for. */
@@ -102,7 +104,11 @@ const written = async (database: string): Promise<string[]> => {
 };
 const live = (line: string) => void process.stderr.write(`${(performance.now() / 1000).toFixed(1)} ${line}\n`);
 if (v.out !== undefined) mkdirSync(v.out, { recursive: true });
-const seeds = Array.from({ length: days }, (_, i) => from + i);
+const known = own.flatMap(({ kind }) => kind.scenes ?? []);
+const scenes = v.scenes === undefined ? [] : v.scenes === 'all' ? known : [v.scenes];
+if (v.scenes !== undefined && (scenes.length === 0 || scenes.some((one) => !known.includes(one))))
+  throw new Error(`no scene is called ${v.scenes}: ${known.join(', ') || 'these parts have none'}`);
+const seeds = Array.from({ length: v.scenes === undefined ? days : scenes.length }, (_, i) => from + i);
 const wrong: Day[] = [];
 const sum = { days: 0, deals: 0, moved: 0, calls: 0, starts: 0, ms: 0 };
 const went = new Map<string, [meant: number, paid: number]>();
@@ -127,6 +133,7 @@ const worker = async (): Promise<void> => {
     const day = await playDay({
       seed,
       steps,
+      scene: scenes[seed - from],
       clock,
       network,
       parts: parts.map(({ kind, folder, name }) => ({ kind, folder, database: at(name) })),

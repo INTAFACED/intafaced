@@ -52,7 +52,6 @@ export default {
     'Abre la moneda desde Mercados o Buscar, y pulsa **Comprar**. Una moneda sin ese botón no se puede tener aquí. Solo puedes operar su precio.',
   'Type an amount in dollars, or press the coin’s name beside the field to type it in coins.':
     'Escribe un importe en dólares, o pulsa el nombre de la moneda junto al campo para escribirlo en monedas.',
-  'Choose **Now**, or **At a price** to wait for a lower one.': 'Elige **Ahora**, o **A un precio** para esperar uno más bajo.',
   'Press **Review**. It shows the expected price, the worst price it accepts, the fee and what you get.':
     'Pulsa **Revisar**. Muestra el precio esperado, el peor precio que acepta, la comisión y lo que recibes.',
   'Hold the button. Until then nothing is sent.': 'Mantén pulsado el botón. Hasta entonces no se envía nada.',
@@ -66,12 +65,9 @@ export default {
   'Pay from your own wallet': 'Pagar desde tu propia billetera',
   'For some coins, such as ETH, the form offers **From my wallet**. The money stays in [your wallet](wallets) until the order trades, and the coin lands there.':
     'Para algunas monedas, como ETH, el formulario ofrece **Desde mi billetera**. El dinero se queda en [tu billetera](wallets) hasta que la orden se ejecuta, y la moneda llega ahí.',
-  'trades right away.': 'se ejecuta al momento.',
   'waits up to three months for your price.': 'espera tu precio hasta tres meses.',
   'buys for the same amount each day, each week or every 30 days, as often as you choose.':
     'compra el mismo importe cada día, cada semana o cada 30 días, como elijas.',
-  'sells once the price has dropped to yours. It sells everything or nothing.':
-    'vende cuando el precio ha bajado al tuyo. Vende todo o nada.',
   'Your wallet signs the order, and a permission for the amount it may take. The permission costs a small network fee. To stop an order, open Money and press it under **From your wallet**.':
     'Tu billetera firma la orden, y un permiso para el importe que puede tomar. El permiso cuesta una pequeña comisión de red. Para detener una orden, abre Dinero y púlsala en **De tu billetera**.',
   'You get slightly less than you typed.': 'Recibes un poco menos de lo que escribiste.',
@@ -85,7 +81,6 @@ export default {
     'Véndela primero y luego [saca los dólares](move-money). Una que compraste desde tu billetera ya está ahí.',
   'An order that waits keeps its dollars aside.': 'Una orden que espera aparta sus dólares.',
   'Cancel it on the coin’s page to have them back.': 'Cancélala en la página de la moneda para recuperarlos.',
-  'Regular buys and “If it falls” need our service.': 'Las compras periódicas y «Si cae» necesitan nuestro servicio.',
   'If it isn’t running at that moment, a buy is left out and nothing is sold. So don’t rely on that sale as your only protection.':
     'Si en ese momento no funciona, se salta una compra y no se vende nada. Así que no uses esa venta como única protección.',
   'How you know it worked': 'Cómo sabes que funcionó',
@@ -153,8 +148,8 @@ export default {
   '`stop btc 2%`, or a price in place of the percent.': '`stop btc 2%`, o un precio en lugar del porcentaje.',
   'Nothing changes until you confirm the review.': 'Nada cambia hasta que confirmas la revisión.',
   'Let it trail': 'Deja que siga al precio',
-  'On the Desk, tick **Trailing** beside **⁠Stop loss**. On Home and the phone, choose **⁠Follows the price**, or tick **Trailing stop** in **Pro**.':
-    'En la Mesa, marca **Trailing** junto a **Stop loss**. En Inicio y en el teléfono, elige **Sigue al precio**, o marca **Trailing stop** en **Pro**.',
+  'On the Desk, tick **Trailing** beside **⁠Stop loss**. On Home and the phone, choose **⁠Trailing**, or tick **Trailing stop** in **Pro**.':
+    'En la Mesa, marca **Trailing** junto a **Stop loss**. En Inicio y en el teléfono, elige **Trailing**, o marca **Trailing stop** en **Pro**.',
   'In Search, `trail btc 2%` is for a trade you have, and `long btc 1000 with a 2% trailing stop` for a new one.':
     'En Buscar, `trail btc 2%` es para una operación que ya tienes, y `long btc 1000 with a 2% trailing stop` para una nueva.',
   'Example: long at $100, trailing by 2%': 'Ejemplo: long a $100, trailing del 2%',
@@ -300,7 +295,7 @@ export default {
   Before: 'Antes',
   'The review of every order shows its fee.': 'La revisión de cada orden muestra su comisión.',
   'Your rates': 'Tus tasas',
-  'On a laptop, open Money and look at **What trading costs you**: one column for orders that fill at once, one for orders that wait.':
+  'On a laptop, open Money and look at **Trading fees**: **Taker** for orders that fill at once, **Maker** for orders that wait.':
     'En un portátil, abre Dinero y mira **Lo que te cuesta operar**: una columna para las órdenes que se ejecutan al momento, otra para las que esperan.',
   'Every fee': 'Todas las comisiones',
   'Type `fees` in Search: trading, your own wallet, trading groups and moving money, on one page.':
@@ -384,8 +379,8 @@ export default {
   'It is one line of numbers, not a whole script. An alert can’t follow it yet.':
     'Es una línea de números, no un script entero. Una alerta todavía no puede seguirlo.',
   'Test an idea, and let it trade': 'Prueba una idea, y déjala operar',
-  'Write a trading idea in your own words and see what it would have made on real past prices, after every cost. If it holds up, you can let it trade by itself.':
-    'Escribe una idea de trading con tus palabras y mira qué habría hecho con precios pasados reales, después de todos los costos. Si se sostiene, puedes dejarla operar por sí sola.',
+  'Write a trading idea in your own words and see what it would have made on real past prices, after every cost. If it holds up, you can automate it.':
+    'Escribe una idea de trading con tus palabras y mira qué habría hecho con precios pasados reales, después de todos los costos. Si se sostiene, puedes automatizarla.',
   'Test an idea': 'Probar una idea',
   'Test it': 'Pruébala',
   'Type `backtest` in Search and open **Backtest an idea**.': 'Escribe `backtest` en Buscar y abre **Probar una idea con datos pasados**.',
@@ -402,7 +397,7 @@ export default {
   'can’t tell skill from luck. 100 are better.': 'no distinguen habilidad de suerte. 100 son mejores.',
   '**Just holding?**': '**¿Y solo mantener?**',
   'compares it with buying the coin and doing nothing.': 'la compara con comprar la moneda y no hacer nada.',
-  '**With slightly other numbers**': '**Con cifras algo distintas**',
+  '**With slightly different numbers**': '**Con cifras algo distintas**',
   'shows whether it works only with exactly your figures. Then it was mostly luck.':
     'muestra si funciona solo con exactamente tus cifras. Entonces fue sobre todo suerte.',
   '**Final check, once**': '**Comprobación final, una vez**',
@@ -410,16 +405,14 @@ export default {
     'la pasa por el último tramo de días, que se había reservado. Sirve una sola vez: después ya los has visto.',
   'The more versions you try, the more likely one looks good by chance. The page counts your tries.':
     'Cuantas más versiones pruebas, más probable es que una parezca buena por azar. La página cuenta tus intentos.',
-  'Under the result, press **Let it trade by itself**.': 'Debajo del resultado, pulsa **Dejarla operar por sí sola**.',
+  'Under the result, press **Automate this idea**.': 'Debajo del resultado, pulsa **Automatizar esta idea**.',
   'Say four amounts: what it gets, what one trade is worth, and the loss at which it stops, in a day and in all. Nothing is filled in for you.':
     'Di cuatro importes: lo que recibe, lo que vale una operación, y la pérdida con la que se detiene, en un día y en total. No se rellena nada por ti.',
-  'Read what your limits would have done to its own test.': 'Lee qué habrían hecho tus límites en su propia prueba.',
+  'Read what your limits would have done in its backtest.': 'Lee qué habrían hecho tus límites en su propia prueba.',
   'Press **Let it trade**. Your wallet signs, and nothing trades before the last signature.':
     'Pulsa **Dejarla operar**. Tu billetera firma, y nada opera antes de la última firma.',
   'Its money lies in an account of its own, and it can use nothing else. It follows exactly the rule you tested, also with the app closed.':
     'Su dinero está en una cuenta propia, y no puede usar nada más. Sigue exactamente la regla que probaste, también con la app cerrada.',
-  'Open the idea and press **Stop it**. It closes what it holds and doesn’t start again. To end everything at once, open **Stop what trades by itself** and press **Stop everything**. What goes on all the same is listed there.':
-    'Abre la idea y pulsa **Detenerlo**. Cierra lo que tiene y no vuelve a empezar. Para terminarlo todo a la vez, abre **Detener lo que opera solo** y pulsa **Detener todo**. Lo que sigue a pesar de eso aparece ahí.',
   'A good test is no promise.': 'Una buena prueba no es una promesa.',
   'The next months can be different from the last ones.': 'Los próximos meses pueden ser distintos de los últimos.',
   'A daily limit ends it for good,': 'Un límite diario la termina para siempre,',
@@ -430,7 +423,7 @@ export default {
   'It looks only when a candle closes,': 'Mira solo cuando cierra una vela,',
   'every hour for example. Between two looks only its stop works.': 'cada hora, por ejemplo. Entre dos miradas solo funciona su stop.',
   'It may trade for 90 days at most.': 'Puede operar 90 días como máximo.',
-  'You can let it go on two weeks before that.': 'Puedes dejarla seguir dos semanas antes de eso.',
+  'You can renew it in the last two weeks.': 'Puedes renovarla en las últimas dos semanas.',
   'See what copying a public trader would have left you after every cost, and then copy them if you still want to. Many traders who gain would still have lost you money.':
     'Mira lo que te habría dejado copiar a un trader público después de todos los costos, y luego cópialo si todavía quieres. Muchos traders que ganan te habrían hecho perder dinero.',
   'Look at somebody': 'Mira a alguien',
@@ -481,8 +474,8 @@ export default {
   'They are too small for your amount, or in a market that isn’t here. The page says which.':
     'Son demasiado pequeñas para tu importe, o de un mercado que no está aquí. La página dice cuáles.',
   'The permission runs out.': 'El permiso vence.',
-  'After that nothing opens or closes until you let it go on. The page names the day.':
-    'Después nada se abre ni se cierra hasta que lo dejes seguir. La página dice el día.',
+  'After that nothing opens or closes until you renew it. The page names the day.':
+    'Después nada se abre ni se cierra hasta que lo renueves. La página dice el día.',
   'Start from a ready-made one': 'Empieza con una ya hecha',
   'The names at the top left switch between desks. The small arrow beside them opens all of them. **Trading** has everything for one market, **Chart focus** one large chart, and **Open risk** your positions first.':
     'Los nombres de arriba a la izquierda cambian de mesa. La flecha pequeña al lado las abre todas. **Trading** tiene todo para un mercado, **Foco del gráfico** un gráfico grande, y **Riesgo abierto** primero tus posiciones.',
@@ -634,24 +627,23 @@ export default {
   'The places': 'Los lugares',
   'pays for trades and carries their losses. It never pays a shop or a friend directly.':
     'paga las operaciones y carga con sus pérdidas. Nunca paga directamente a una tienda ni a un amigo.',
-  'is your own address. Coins and dollars there can be sent to anybody.':
-    'es tu propia dirección. Los dólares y monedas que hay ahí se pueden enviar a cualquiera.',
-  'pays your card and your bills.': 'paga tu tarjeta y tus facturas.',
+  'is your own address. Its dollars pay people, shops, your card and your bills.':
+    'es tu propia dirección. Sus dólares pagan a personas, tiendas, tu tarjeta y tus facturas.',
   'earn until you need them. What can come back at once counts as spendable, and pays what your wallet lacks at a shop.':
     'rinden hasta que los necesitas. Lo que puede volver al momento cuenta como gastable y paga lo que le falta a tu billetera en un comercio.',
   'A place you have never used may not be shown.': 'Un lugar que nunca usaste puede no aparecer.',
   'An example': 'Un ejemplo',
-  'Spending, with $50 set aside for a bill': 'Spending, con $50 apartados para una factura',
+  'Your wallet, with $50 signed for a shop': 'Tu billetera, con $50 firmados para una tienda',
   '**Everything you have** is the $6,500. **You can spend** is the $450.':
     '**Todo lo que tienes** son los $6,500. **Puedes gastar** son los $450.',
   'Who can use it': 'Quién puede usarlo',
   'Your card': 'Tu tarjeta',
-  'takes from Spending alone. Here that is $150.': 'toma solo de Spending. Aquí son $150.',
+  'takes from your wallet, up to the limits you gave it.': 'toma de tu billetera, hasta los límites que le diste.',
   'A person': 'Una persona',
-  'is paid from your wallet, and savings fill it up. Here that is $300. Once you type a name, the figure changes to **You can send now**.':
-    'cobra desde tu billetera, y los ahorros la completan. Aquí son $300. Cuando escribes un nombre, la cifra cambia a **Puedes enviar ahora**.',
-  'Left out are bills you set aside, card purchases that a shop hasn’t collected yet, and payments you have signed. If you set a limit for 24 hours, the figure shows what may still go today. A place that can’t be read is named and not counted.':
-    'Quedan fuera las facturas que apartaste, las compras con tarjeta que la tienda aún no cobró y los pagos que firmaste. Si te pusiste un límite de 24 horas, la cifra muestra lo que hoy todavía puede salir. Un lugar que no se puede leer se nombra y no se cuenta.',
+  'is paid from your wallet, and savings fill it up. Here that is $450. Once you type a name, the figure changes to **You can send now**.':
+    'cobra desde tu billetera, y los ahorros la completan. Aquí son $450. Cuando escribes un nombre, la cifra cambia a **Puedes enviar ahora**.',
+  'Left out are card purchases that a shop hasn’t collected yet, and payments you have signed. If you set a limit for 24 hours, the figure shows what may still go today. A place that can’t be read is named and not counted.':
+    'Quedan fuera las compras con tarjeta que la tienda aún no cobró y los pagos que firmaste. Si te pusiste un límite de 24 horas, la cifra muestra lo que hoy todavía puede salir. Un lugar que no se puede leer se nombra y no se cuenta.',
   'Spend what is in Trading': 'Gasta lo que hay en Trading',
   'Open Money. Under **You can spend** stand the amount that can come from Trading, the fee and what you receive.':
     'Abre Dinero. En **Puedes gastar** están el importe que puede venir de Trading, la comisión y lo que recibes.',
@@ -764,14 +756,17 @@ export default {
     'Escribe `borrow` en Buscar y ábrelo. Muestra cuánto puedes pedir prestado.',
   'Type an amount. Below it stands how much of your coin is locked, and the price at which the exchange can sell it.':
     'Escribe un importe. Debajo ves cuánto de tu moneda queda bloqueado, y el precio al que el exchange puede venderla.',
-  'Press the button with the amount. The dollars are in Trading at once.':
-    'Pulsa el botón con el importe. Los dólares están en Trading al momento.',
-  'To spend them, [transfer them](money) to your wallet or to Spending. That costs a fee, which you see first.':
-    'Para gastarlos, [transfiérelos](money) a tu billetera o a Spending. Eso cuesta una comisión, que ves antes.',
+  'Hold the button with the amount until it is full. The dollars are in Trading at once.':
+    'Mantén pulsado el botón con el importe hasta que se llene. Los dólares están en Trading al momento.',
+  'To spend them, [transfer them](money) to your wallet. That costs a fee, which you see first.':
+    'Para gastarlos, [transfiérelos](money) a tu billetera. Eso cuesta una comisión, que ves antes.',
   'What it costs': 'Cuánto cuesta',
   'Interest is charged every hour until you repay. The page shows the rate for a year and what that makes a day. The rate can change while the loan stands.':
     'El interés se cobra cada hora hasta que devuelvas el préstamo. La página muestra la tasa de un año y cuánto es al día. La tasa puede cambiar mientras el préstamo sigue.',
   'Pay it back': 'Devuélvelo',
+  'When a shop costs more than you have': 'Cuando un comercio cuesta más de lo que tienes',
+  'Under **Loan at checkout**, say the most you want to owe and press **Turn on**. A shop payment you can’t cover then offers a loan for just what is missing. Your wallet, savings and free dollars in Trading go first. You see what it costs and hold to take each one.':
+    'En **Loan at checkout**, di cuánto quieres deber como máximo y presiona **Turn on**. Un pago en un comercio que no puedes cubrir te ofrece entonces un préstamo solo por lo que falta. Primero van tu billetera, tus ahorros y los dólares libres en Trading. Ves cuánto cuesta y mantienes pulsado para pedir cada uno.',
   'Under **Repay**, type an amount or press **Repay all**. It is paid from free dollars in Trading. Your coins are released as you repay. There is no date by which you have to.':
     'En **Devolver**, escribe un importe o pulsa **Devolver todo**. Se paga con dólares libres de Trading. Tus monedas se liberan a medida que devuelves. No hay fecha límite.',
   'You can lose your coins.': 'Puedes perder tus monedas.',
@@ -780,6 +775,12 @@ export default {
   'That price comes closer by itself.': 'Ese precio se acerca por sí solo.',
   'Interest adds to what you owe. Borrow less, or repay a part, to move it away.':
     'El interés se suma a lo que debes. Pide menos, o devuelve una parte, para alejarlo.',
+  'You hear of it before.': 'Te avisamos antes.',
+  'Home says so once the price is under 10% away. Your phone gets a message there, and again at 5% and 2%, if you allowed them.':
+    'Inicio lo dice en cuanto el precio está a menos de 10%. Tu teléfono recibe un mensaje en ese punto, y otra vez a 5% y a 2%, si los permitiste.',
+  'You hear of a sale.': 'Te avisamos de una venta.',
+  'Your phone, Borrow and Activity say what was sold and how much that took off your loan.':
+    'Tu teléfono, Pedir prestado y Actividad dicen qué se vendió y cuánto bajó tu préstamo.',
   'Locked coins can’t be sold': 'Las monedas bloqueadas no se pueden vender',
   'until you repay.': 'hasta que devuelvas el préstamo.',
   'Borrowed dollars aren’t yours.': 'Los dólares prestados no son tuyos.',
@@ -803,8 +804,8 @@ export default {
   'A shop in Indonesia': 'Una tienda en Indonesia',
   'Open Pay, press **Scan** and point it at the QRIS code at the till, or paste the code.':
     'Abre Pay, pulsa **Escáner** y apunta al código QRIS de la caja, o pega el código.',
-  'Choose **Your wallet** or **Spending** and hold. The shop gets rupiah.':
-    'Elige **Tu billetera** o **Spending** y mantén pulsado. La tienda recibe rupias.',
+  'Hold. The dollars leave your wallet and the shop gets rupiah.':
+    'Mantén pulsado. Los dólares salen de tu billetera y la tienda recibe rupias.',
   'Only simulated shops can be paid. If a shop you know suddenly has another number, you’re warned first. If it can’t be paid, your dollars come back. Without an answer it never pays twice, and after 20 seconds **I paid another way** gets you the money back.':
     'Solo se puede pagar a tiendas simuladas. Si una tienda que conoces tiene de pronto otro número, te avisamos antes. Si no se le puede pagar, tus dólares vuelven. Sin respuesta nunca paga dos veces, y después de 20 segundos **Pagué de otra forma** te devuelve el dinero.',
   'Ask somebody for money': 'Pide dinero a alguien',

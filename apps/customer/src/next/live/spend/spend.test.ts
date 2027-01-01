@@ -10,6 +10,7 @@ import type { Have, Network } from '../money/have';
 import type { Around } from '../risk/dangers';
 import { ownOf } from '../risk/own.testkit';
 import type { Own } from '../risk/walk';
+import type { Store } from '../store';
 
 vi.stubGlobal('window', new EventTarget());
 let own: Own | null = null;
@@ -349,9 +350,25 @@ const part = (more: Partial<Parameters<typeof createSpend>[0]> = {}) =>
     withdrawable: () => '500',
     around: () => partial<Around>({}),
     worstDay: still<never>({ is: 'loading' }),
-    pace: undefined as never,
+    pace: { everyMs: 2_000, but: still(known([])) },
     ...more,
   });
+/** A value that changes while somebody watches it. */
+function source<T>(first: T): Store<T> & { set(next: T): void } {
+  let now = first;
+  const watchers = new Set<() => void>();
+  return {
+    read: () => now,
+    watch(onChange) {
+      watchers.add(onChange);
+      return () => void watchers.delete(onChange);
+    },
+    set(next) {
+      now = next;
+      for (const watcher of watchers) watcher();
+    },
+  };
+}
 const said = (one: ReturnType<typeof part>) => {
   const now = one.trading.read();
   return 'value' in now ? now.value : null;
@@ -386,6 +403,28 @@ describe('what trading could add', () => {
     own = { ...own, at: now - 120_000 };
     expect(left({ startedAt: now - 90_000 })).toBe('known');
   });
+  // Catches: "From Trading $5,483.32" beside "Can move now $5,483.41" in the same moment, while somebody watches both (#22837).
+  it('follows what the exchange lets go in the same moment, and judges the prices at its own pace', () => {
+    own = long(200, [stop]);
+    const [free, price] = [source('50.32'), source(100)];
+    let judged = 0;
+    const one = part({
+      withdrawable: (get) => get(free),
+      around: (get) => {
+        get(price);
+        judged += 1;
+        return partial<Around>({});
+      },
+    });
+    const end = one.trading.watch(() => {});
+    expect(said(one)).toMatchObject({ most: '50.32', arrives: '49.32', held: 'free' });
+    free.set('50.41');
+    expect(said(one)).toMatchObject({ most: '50.41', arrives: '49.41', held: 'free' });
+    judged = 0;
+    for (let i = 1; i <= 20; i += 1) price.set(100 + i);
+    expect(judged).toBe(0);
+    end();
+  });
   it('is less than the exchange lets go, and one cent more is refused before it is sent', () => {
     own = long(200, [stop]);
     const now = said(part())!;
@@ -407,6 +446,18 @@ describe('what trading could add', () => {
     });
     expect(part().mayLeave(now.most!)).toBe(true);
     expect(part().mayLeave((Number(now.most) + 0.01).toFixed(2))).toBe(false);
+  });
+  // Catches: "Your BTC trade has no stop loss" in Money while the trade's own row says that our server holds one (#22910).
+  it('names a stop that our server holds, and keeps back to the cent what it kept back without it', () => {
+    own = long(200, []);
+    const none = said(part())!;
+    own = { ...own, covers: new Map([['BTC-PERP', { is: 'unsure', at: '90', why: 'server' }]]) };
+    const ours = said(part())!;
+    expect(ours.words).toMatch(
+      /^Your BTC trade has its stop loss on our server and not at the exchange, so up to \$100\.\d\d stays behind it\.$/,
+    );
+    expect({ ...ours, words: null }).toEqual({ ...none, words: null });
+    expect(part().mayLeave((Number(none.most) + 0.01).toFixed(2))).toBe(false);
   });
   // Catches: "Every trade still reaches its auto-sell" where a trade has none, because nothing had to be held back for it (review, 31 Dec 2026).
   it('says that every trade reaches its stop only where each has one', () => {
@@ -478,6 +529,46 @@ describe('what trading could add', () => {
     expect(visitor.now.read()).toMatchObject({ is: 'known', value: null });
     expect(visitor.trading.read()).toMatchObject({ is: 'known', value: null });
   });
+});
+
+// Catches: "You can spend $0.00, No spendable balance outside Trading" beside $149.00 in MetaMask, those dollars counted although Pay can't take them, and
+// dollars of the wallet we made counted while another one is open that can't sign for them.
+it('counts nothing of a wallet they brought, and names what lies in it and in ours', () => {
+  const [spending, wallet] = [place('spending', '50'), place('wallet', '149')],
+    INTO = partial<Way>({ from: 'wallet', to: 'spending', asset: 'USDC', most: '149', off: null }),
+    OUT = partial<Way>({ from: 'wallet', to: 'somebody', asset: 'USDC', most: '148.999', off: null }),
+    at = (most: string, places: Place[], dollars: string, ways: readonly Way[] = [], made: string | null = '0xmade') => {
+      const now = part({
+        pay: still(known<PayNow>({ most, saved: '0', chainId: 1, off: null, links: false, brought: 'MetaMask' })),
+        signs: still(known(true)),
+        have: still(known(partial<Have>({ places, holdings: dollars === '0' ? [] : [coin('USDC', dollars)], copied: false }))),
+        ways: still(known(ways)),
+        home: { read: () => made, watch: () => () => undefined },
+      }).now.read();
+      return 'value' in now ? now.value : now;
+    };
+  expect(at('0', [wallet], '149')).toMatchObject({
+    now: '0',
+    parts: [{ pocket: 'wallet', amount: '0' }],
+    brought: { name: 'MetaMask', amount: '149' },
+  });
+  // Where Spending takes money in, the move there is offered, and what lies there is counted.
+  expect(at('0', [spending, wallet], '149', [INTO])).toMatchObject({
+    now: '50',
+    brought: { name: 'MetaMask', amount: '149', move: '149' },
+  });
+  // Else it is sent to the wallet that pays, and never more than the way there takes.
+  const sent = at('0', [wallet], '149', [OUT]);
+  expect(sent).toMatchObject({ now: '0', brought: { amount: '149', home: { to: '0xmade', amount: '148.99' } } });
+  expect(sent).not.toHaveProperty('brought.move');
+  expect(at('0', [spending, wallet], '149', [INTO, OUT])).not.toHaveProperty('brought.home');
+  expect(at('0', [wallet], '149', [OUT], null)).not.toHaveProperty('brought.home');
+  expect(at('70', [wallet], '149')).toMatchObject({ now: '0', brought: { name: 'MetaMask', amount: '149', ours: '70' } });
+  expect(at('0', [place('wallet', '0')], '0')).toMatchObject({ now: '0', brought: { name: 'MetaMask', amount: '0' } });
+  // One that can't be read is no empty one, whatever else is there.
+  const unread = place('wallet', '0', { read: 'unknown' });
+  expect(at('0', [spending, unread], '0')).toMatchObject({ now: '50', brought: { name: 'MetaMask', amount: null } });
+  expect(at('0', [unread], '0')).toEqual({ is: 'unknown', why: 'MetaMask can’t be read right now.' });
 });
 
 // Catches: "You could spend at 14:02 $0.00" without a connection, where $100 could go at 14:02: an old sum made again without the places that went silent, under

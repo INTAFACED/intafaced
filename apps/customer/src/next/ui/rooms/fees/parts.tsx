@@ -27,14 +27,14 @@ const onThousand = (share: Dec): string => {
   return usd(a, { places: Math.max(2, places(a)) });
 };
 export interface Order {
-  readonly name: 'Fills at once' | 'Waits' | 'Post only';
+  readonly name: 'Taker' | 'Maker' | 'Post only';
   readonly rate: Rate;
 }
 /** The orders of one kind of market that cost something else. */
 export function ordersOf(one: Fees['trading'][number], postOnly: Dec | undefined): readonly Order[] {
   return [
-    { name: 'Fills at once', rate: one.now },
-    { name: 'Waits', rate: one.waits },
+    { name: 'Taker', rate: one.now },
+    { name: 'Maker', rate: one.waits },
     // Only futures have it, and `postOnly` is how much less of our part such an order pays.
     ...(postOnly && one.name === 'Futures'
       ? [{ name: 'Post only' as const, rate: { exchange: one.waits.exchange, ours: sub(one.waits.ours, postOnly) } }]
@@ -98,11 +98,11 @@ export function Trading({ head }: FeesNow): JSX.Element {
                 </th>
               </tr>
               <tr>
-                <th scope="row">Fills at once</th>
+                <th scope="row">Taker</th>
                 <Cells {...fees.next.now} />
               </tr>
               <tr>
-                <th scope="row">Waits</th>
+                <th scope="row">Maker</th>
                 <Cells {...fees.next.waits} />
               </tr>
             </tbody>

@@ -20,11 +20,11 @@ export function GroupPhone(props: ScreenProps<GroupPart>): JSX.Element {
   return (
     <>
       <Pane className="gi-pane" label="The invitation">
-        <Asks group={group} isIn={at.isIn} />
+        <Asks group={group} isIn={at.isIn} newer={at.newer} />
         <Join at={at} />
       </Pane>
       <Pane className="gi-pane" label="What a trade costs">
-        <Costs group={group} />
+        <Costs group={group} newer={at.newer} />
       </Pane>
       <Pane className="gi-pane" label="What they see">
         <Sees group={group} />

@@ -2301,6 +2301,8 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       ['2', 'canceled', ZERO, NOW - 2000],
       ['1', 'filled', parseAmount('0.5'), NOW - 3000],
     ]);
+    // An open order has reached no end, whatever time its last entry carries.
+    expect(history.map((r) => r.endedAt?.getTime())).toEqual([undefined, NOW - 1500, NOW - 2000]);
     expect(history[1]!.order.locked).toBe(ZERO);
     expect(history.every((r) => r.order.origin === 'user')).toBe(true);
     expect(Object.isFrozen(history)).toBe(true);

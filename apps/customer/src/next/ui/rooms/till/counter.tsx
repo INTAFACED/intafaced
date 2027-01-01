@@ -77,7 +77,7 @@ function NameFirst({ handle, later }: { handle: string; later(): void }): JSX.El
   return (
     <>
       <header>
-        <h2>{say('What is your shop called?')}</h2>
+        <h2>{say('Name your shop')}</h2>
         <p>{say('Your customers read who they pay. Now that is {name}.', { name: `@${handle}` })}</p>
       </header>
       <button type="button" className="press" onClick={() => open('', CHOOSE_SHOP)}>

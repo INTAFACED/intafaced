@@ -330,7 +330,13 @@ const OneLine = memo(function OneLine({
         ) : l.pending ? (
           <span className="dim">{PENDING}</span>
         ) : (
-          <Made what={l.what} words={l.words} amount={l.what === 'funding' ? dayResult(l.amount, alone) : l.amount} coin={inCoin(l)} />
+          <Made
+            what={l.what}
+            words={l.words}
+            amount={l.what === 'funding' ? dayResult(l.amount, alone) : l.amount}
+            coin={inCoin(l)}
+            savings={l.savings}
+          />
         )
       }
       d={<span className="dim">{hour(l.at)}</span>}

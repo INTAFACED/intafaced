@@ -105,6 +105,8 @@ export function exchange() {
     /** It takes a large order over time, each piece with its own stop. */
     spreads: false,
     severalTargets: false,
+    /** A frozen account still closes and cancels there. */
+    closesFrozen: false,
     /** It takes one target with an entry, for all of it, and that one takes its stop along when it fills (Hyperliquid's `normalTpsl`). */
     byPart: false,
     /** It holds an order that opens once a price is reached, and our service sets its stop then. */
@@ -860,6 +862,7 @@ export function exchange() {
         venue: { id: 'sim', ...(state.practice ? { practice: true } : {}) },
         chainId: 1,
         tradesSignedBy: 'owner_wallet',
+        ...(state.closesFrozen ? { tradesSignedBy: 'session_key', ownerSignsCloses: true } : {}),
         builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1', ...state.ourOther },
         closeSlippageBps: 1000,
         exitsWithEntry: true,

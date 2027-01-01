@@ -927,6 +927,18 @@
   padding: 0;
 }
 .k-takes,
+/* A part that is filled in: its fields, choices and words one under the other, evenly apart. */
+.k-part:has(> .k-field) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  & > h3 {
+    margin-bottom: 0;
+  }
+  & > h3:not(:first-child) {
+    margin-top: 6px;
+  }
+}
 .k-helped .k-part {
   display: flex;
   flex-direction: column;

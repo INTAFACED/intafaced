@@ -98,7 +98,7 @@ export class Hand {
       on = true;
       this.glide.finish();
       // A new box comes from the list above, and that list would lie over the desk.
-      if (e.pointerType === 'mouse') (e.target as Element).closest<HTMLElement>('[popover]')?.hidePopover();
+      if (e.pointerType === 'mouse') (e.target as Element).closest<HTMLElement>('[popover]:not(dialog)')?.hidePopover();
       root.dataset['drag'] = '';
       doc.documentElement.style.cursor = 'grabbing';
       chip = doc.createElement('div');

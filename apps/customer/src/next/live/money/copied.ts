@@ -57,6 +57,12 @@ export function isUnconnected(get: Get): boolean {
   return practice && which !== null && get(owner).address !== null && has(now) && now.value === null;
 }
 
+/** Another account of theirs may have stood here before, and our service still lists what was withdrawn from that one. Only play money can have several. */
+export function mayHaveOthers(get: Get): boolean {
+  const now = whichStands(get);
+  return practice && has(now) && now.value !== null;
+}
+
 const NONE: ReadonlySet<string> = new Set();
 /** Months of moves are made from it, so it stays the same one as long as it says the same. */
 const transactionsOf = kept(({ names }: { names: string }): ReadonlySet<string> => {

@@ -51,7 +51,7 @@ import { keeperClient } from './keeper/look.js';
 import { ownAccount, postgresOwnAccounts } from './keeper/own-account.js';
 import { protectedAccountUse } from './keeper/use.js';
 import { registerWalletOwners } from './keeper/wallet-owners.js';
-import { freezeFromSetting, whileFrozen } from './keeper/while-frozen.js';
+import { freezeFromSetting, stopFromSetting, whileFrozen } from './keeper/while-frozen.js';
 import { postgresPeopleOf } from './keeper/while-frozen.pg.js';
 import { isUrgent, postgresSendNotes } from './keeper/sends.js';
 import { whichWallet } from './keeper/which-wallet.js';
@@ -194,6 +194,7 @@ const protectedAccountUses = protectedAccountUse({
   whileFrozen: whileFrozen({
     // Also the security lock, and an account that we froze.
     freeze: { frozen: async (userId) => (await pauses.paused(userId)).now },
+    stop: stopFromSetting({ needed: keepers.size > 0, url: env.LEDGER_URL }),
     peopleOf: postgresPeopleOf(db.sql),
   }),
   whichWallet: whichWallet({ made: (userId) => madeWallets(userId), all: (userId) => heldWallets(userId) }),

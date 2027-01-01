@@ -329,6 +329,46 @@ it('says before the hold that the shop can’t be paid right now', async () => {
   expect(page.holds()!.disabled).toBe(true);
   page.end();
 });
+// Catches: Spending offered as the way out while the bank pays nobody, and the same sentence twice.
+it.each([
+  ['Spending', {}],
+  ['the wallet', { wallet: { chainId: 1 } }],
+])('says once that payments are paused for everybody, whatever pays: %s', async (_, more) => {
+  scan('a paused code');
+  const now = still({ is: 'known' as const, at: 1, value: { most: '100', off: 'Paused.', links: false, halted: true as const } }),
+    page = await draw(
+      {
+        shop: async () => shop,
+        quote: async (payee, minor) => {
+          const price = await quote(payee, minor);
+          return { ...price, preview: { ...price.preview!, ...(more as object) } };
+        },
+      },
+      undefined,
+      { pay: partial<NonNullable<Plug['pay']>>({ now }) },
+    );
+  expect(page.text().match(/Payments are paused for everybody right now\./g)).toHaveLength(1);
+  expect(page.holds()!.disabled).toBe(true);
+  page.end();
+});
+// Catches: somebody who typed an amount above the most is told that shops can't be paid at all.
+it('names only the most for an amount no payment can be', async () => {
+  scan('a code with too much on it');
+  const page = await draw(
+    {
+      shop: async () => shop,
+      quote: async (payee, minor) => {
+        const price = await ownPrice(payee, minor);
+        return { ...price, debit: '360000', preview: { ...price.preview!, notNow: true, missing: undefined } };
+      },
+    },
+    undefined,
+    wallet('9000'),
+  );
+  expect(page.text()).toContain('One payment from your wallet to a shop can be $1,000.00 at most.');
+  expect(page.text()).not.toContain('Shops can’t be paid right now');
+  page.end();
+});
 it('warns of a known name with another number, and pays only after the shop has confirmed it', async () => {
   scan('a sticker');
   const schedule = vi.fn<BankPart['schedule']>().mockResolvedValue(order('arrived')),
@@ -544,7 +584,12 @@ it('says why a wallet can’t pay, and leaves the bill open when it wasn’t sig
   for (const [now, why] of [
     [wallet('2', { saved: '1' }), 'Your wallet is $1.43 short.'],
     [wallet('100', { stopped: true }), 'You stopped payments from your wallet'],
-    [wallet('100', { today: { left: '1', more: null } }), 'Your daily limit lets $1.00 go now.'],
+    [wallet('100', { today: { left: '1', more: null } }), 'Your limit lets $1.00 go now.'],
+    // Too little is there as well, but more of it wouldn't help: the limit is what stands in the way.
+    [
+      wallet('2', { today: { left: '1', more: null }, keeps: { left: '1', words: 'Your limit lets $1 go now, and $20 more from 14:05.' } }),
+      'Your limit lets $1 go now, and $20 more from 14:05.',
+    ],
   ] as const) {
     scan('a code it can’t pay');
     const page = await draw({ shop: async () => shop, quote: ownPrice }, undefined, now);
@@ -554,7 +599,7 @@ it('says why a wallet can’t pay, and leaves the bill open when it wasn’t sig
     page.end();
   }
   scan('a code not signed');
-  const no = Object.assign(new Error('Declined in your wallet. Nothing was sent.'), { name: 'BankRefusal' }),
+  const no = Object.assign(new Error('Rejected in your wallet. Nothing was sent.'), { name: 'BankRefusal' }),
     fromWallet = vi.fn<BankPart['fromWallet']>().mockRejectedValue(no),
     schedule = vi.fn<BankPart['schedule']>(),
     price: BankPart['quote'] = async (payee, minor) => {
@@ -563,7 +608,7 @@ it('says why a wallet can’t pay, and leaves the bill open when it wasn’t sig
     },
     page = await draw({ shop: async () => shop, quote: price, fromWallet, schedule }, undefined, wallet('100'));
   await act(async () => page.holds()!.click());
-  expect(page.text()).toContain('Declined in your wallet. Nothing was sent.');
+  expect(page.text()).toContain('Rejected in your wallet. Nothing was sent.');
   expect(page.to).not.toHaveBeenCalled();
   // Then from Spending: another payment, and not the one their wallet refused.
   await act(async () => document.querySelectorAll<HTMLButtonElement>('[role=radio]')[1]!.click());
@@ -571,6 +616,38 @@ it('says why a wallet can’t pay, and leaves the bill open when it wasn’t sig
   expect(schedule).toHaveBeenCalledTimes(1);
   expect(schedule.mock.calls[0]![0].id).not.toBe(fromWallet.mock.calls[0]![0].id);
   expect(page.to).toHaveBeenCalledWith(`shop/${schedule.mock.calls[0]![0].id}`);
+  page.end();
+});
+// Catches: "Don't pay again" for a minute after a cut connection, and a second payment where the first may have been written down.
+it('stays open for the same payment when nobody was reached before the wallet signed', async () => {
+  scan('a code without a connection');
+  const unheard = Object.assign(new Error('The bank couldn’t be reached. Nothing was sent. Try again.'), {
+      name: 'BankRefusal',
+      unheard: true,
+    }),
+    fromWallet = vi.fn<BankPart['fromWallet']>().mockRejectedValueOnce(unheard).mockResolvedValue(undefined),
+    page = await draw({ shop: async () => shop, quote: ownPrice, fromWallet }, undefined, wallet('100'));
+  await act(async () => page.holds()!.click());
+  expect(page.text()).toContain(unheard.message);
+  expect(page.to).not.toHaveBeenCalled();
+  await act(async () => page.holds()!.click());
+  const [one, two] = fromWallet.mock.calls.map(([plan]) => plan.id);
+  expect(two).toBe(one);
+  expect(page.to).toHaveBeenCalledWith(`shop/${one}`);
+  page.end();
+});
+it('sends nothing without a connection, from Spending either, and pays once it is back', async () => {
+  scan('a code while offline');
+  const schedule = vi.fn<BankPart['schedule']>(),
+    line = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false),
+    page = await draw({ shop: async () => shop, quote, schedule });
+  await act(async () => page.holds()!.click());
+  expect(page.text()).toContain('No connection. Nothing was sent.');
+  expect(schedule).not.toHaveBeenCalled();
+  expect(page.to).not.toHaveBeenCalled();
+  line.mockRestore();
+  await act(async () => page.holds()!.click());
+  expect(schedule).toHaveBeenCalledTimes(1);
   page.end();
 });
 // Catches: somebody whose dollars are all in Trading stands at the till with a refusal and no way on, and is asked to bring the same money twice.
@@ -663,7 +740,7 @@ it('takes what the wallet lacks out of savings in the same step, says both befor
   // Both together haven't got it, by a cent.
   scan('QRIS too little in both');
   const less = await draw(bank, undefined, wallet('2.42', { saved: '1.42', beside: true }));
-  expect(less.text()).toContain('Your wallet is $1.43 short. $1.42 more is in Savings.');
+  expect(less.text()).toContain('Your wallet and savings are $0.01 short.');
   expect(less.holds()?.disabled ?? true).toBe(true);
   less.end();
 });

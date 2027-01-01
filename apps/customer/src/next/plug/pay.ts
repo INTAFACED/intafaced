@@ -189,12 +189,20 @@ export interface PayNow {
   saved?: Dec | null;
   /** A shop or a bill can take what the wallet lacks out of `saved` in the very step that pays it. Left out: it has to be back in the wallet first. */
   beside?: true;
+  /** `on`: they take in what comes into the wallet above what it keeps, so a part of it may lie in `saved` a moment later. `reading`: nobody has said yet whether there are any. Left out: there are none. */
+  savings?: 'on' | 'reading';
+  /** Savings bring the wallet back up to `to` by themselves once it has less than half of that, and never move less than `least`. Left out: they don't, or nobody has said so. */
+  refills?: { to: Dec; least: Dec };
   /** Signed away in links and payments that are due, and still in the wallet. `most` is without it. Left out: nothing is. */
   promised?: Dec;
-  /** What their limit for 24 hours lets go now, whatever the wallet has, and when more of it fits. Left out: nobody has said that there is one. */
-  today?: { left: Dec; more: { from: Time; amount: Dec } | null };
+  /** What their limit for 24 hours lets go now, whatever the wallet has, and when more of it fits. `limit`: the whole of it, where the service says it. `later`: what fits after `more`, each how much more; left out, nothing does. Left out: nobody has said that there is one. */
+  today?: { left: Dec; limit?: Dec; more: { from: Time; amount: Dec } | null; later?: readonly { from: Time; amount: Dec }[] };
   /** They stopped payments from their wallet, so nothing goes before they let them go again. Left out: nobody has said so. */
   stopped?: true;
+  /** The name of the open wallet, where it is one they brought: what can go lies in the one we made, and only that one signs for it. Left out: it is ours, or none is open. */
+  brought?: string;
+  /** Payments are paused for everybody: not one of a shop, a bill or a pass goes before that is over, whatever pays it. Left out: nobody has said so. */
+  halted?: true;
   /**
    * What holds money back from everybody else, in the words the form uses: that limit, or that stop. No more than `left` goes to others. Between their own
    * places it moves all the same: that is counted by nothing and stopped by neither. Left out: nothing does.
@@ -255,4 +263,6 @@ export interface Pay {
   forget(): void;
   /** It was read, and nothing is left to do with it: it stays for this page, and another page load doesn't open it again. */
   shown(): void;
+  /** Money that came from another place of theirs is in the wallet: asks for `now` at once, and not at its next turn. */
+  reread(): void;
 }

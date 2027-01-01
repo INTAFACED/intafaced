@@ -18,7 +18,7 @@ export default {
   title: 'Fees and funding',
   part: 'Trade',
   asked: ['fee', 'funding', 'funding rate', 'commission', 'slippage', 'spread', 'maker', 'taker', 'maker fee', 'taker fee'],
-  about: ['History and funding paid', 'Activity and results', 'Referral at the exchange'],
+  about: ['Fees', 'History and funding paid', 'Activity and results', 'Referral at the exchange'],
   opens:
     'A fee is taken each time an order fills, so once when you open and once when you close. Funding is a payment between longs and shorts every hour while a trade stands.',
   parts: [
@@ -79,7 +79,7 @@ export default {
             ['Before', 'The review of every order shows its fee.'],
             [
               'Your rates',
-              'On a laptop, open Money and look at **What trading costs you**: one column for orders that fill at once, one for orders that wait.',
+              'On a laptop, open Money and look at **Trading fees**: **Taker** for orders that fill at once, **Maker** for orders that wait.',
             ],
             ['Every fee', 'Type `fees` in Search: trading, your own wallet, trading groups and moving money, on one page.'],
             ['So far', 'Type `what did i pay in fees`. On the Desk, **History** has the fee of every fill, and **Funding** every payment.'],

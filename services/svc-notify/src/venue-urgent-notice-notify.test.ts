@@ -279,6 +279,85 @@ it('says on the phone that nobody can see their trades, and what stands without 
   ]);
 });
 
+// Catches: a loan's warning on somebody else's phone, the second step that takes the place of the first without a sound, and a message that hides what helps.
+it('tells the owner of a loan alone how near it is, at each step under a name of its own', async () => {
+  const { push, targets, store, bus } = await setup();
+  await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice' });
+  await verifyTarget(targets, { userId: BOB, channel: 'push', address: 'https://push.example.invalid/bob' });
+  const at = '2027-01-01T00:00:00.000Z';
+  const near = { noticeKey: 'urgent:loan:0', userId: ALICE, coin: 'BTC', price: '15,909', distancePct: '9.9', raisedAt: at };
+  await bus.publish('venueLoanNear', near);
+  await bus.publish('venueLoanNear', near);
+  await bus.publish('venueLoanNear', { ...near, noticeKey: 'urgent:loan:0:3', distancePct: '1.1', worse: 3, coin: null, price: null });
+  await bus.publish('venueLoanNear', { ...near, noticeKey: 'urgent:loan:1', distancePct: '0' });
+  await bus.publish('venueUnwatched', { noticeKey: 'urgent:blind:1', userId: ALICE, since: at, minutes: 15, loan: true, raisedAt: at });
+  expect(push.sent.map((m) => [m.tag, m.title, m.body])).toEqual([
+    [
+      'one-line:loan:near',
+      'Your loan is near liquidation',
+      'BTC is 9.9% from $15,909. Below that, it can be sold to repay your loan. Repaying lowers that price.',
+    ],
+    [
+      'one-line:loan:near:3',
+      'Your loan is now even nearer to liquidation',
+      'Your collateral is 1.1% from liquidation. Below that, it can be sold to repay your loan. Repaying gives it more room.',
+    ],
+    [
+      'one-line:loan:near',
+      'Your loan is near liquidation',
+      'Your collateral is at its liquidation price and can be sold now to repay your loan.',
+    ],
+    [
+      'unwatched:29979360',
+      'We can’t check your loan',
+      'We couldn’t read your loan or the price of its collateral for 15 minutes, so we can’t warn you before a liquidation.',
+    ],
+  ]);
+  expect(new Set(push.sent.map((m) => `${m.address} ${m.href}`))).toEqual(new Set(['https://push.example.invalid/alice /my/borrow']));
+  expect((await store.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toEqual([]);
+});
+
+// Catches: a sale on somebody else's phone, two sales of which one takes the other's place, and a debt on a locked screen of somebody who hides amounts.
+it('tells the owner of a loan alone what was sold, once for each sale, and in the list of what happened', async () => {
+  const { push, targets, store, bus } = await setup();
+  await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice' });
+  await verifyTarget(targets, { userId: BOB, channel: 'push', address: 'https://push.example.invalid/bob' });
+  const sold = {
+    noticeKey: 'loan-sold:a:1',
+    userId: ALICE,
+    sold: [{ coin: 'BTC', amount: '0.00898701' }],
+    paid: '119.32',
+    before: '596.58',
+    owed: '477.27',
+    soldAt: '2027-01-01T00:00:00.000Z',
+  };
+  await bus.publish('venueLoanSold', sold);
+  await bus.publish('venueLoanSold', sold);
+  const all = {
+    ...sold,
+    noticeKey: 'loan-sold:a:2',
+    sold: [...sold.sold, { coin: 'HYPE', amount: '2' }],
+    paid: '477.26',
+    before: '477.27',
+    owed: '0.00',
+  };
+  await bus.publish('venueLoanSold', { ...all, soldAt: '2027-01-01T00:01:00.000Z' });
+  const words = [
+    'The exchange sold 0.00898701 BTC after the price fell too far. Your loan went from $596.58 to $477.27.',
+    'The exchange sold 0.00898701 BTC and 2 HYPE after the price fell too far. That took the last $477.27 off your loan. You owe nothing more.',
+  ];
+  expect(push.sent.map((m) => [m.address, m.href, m.title, m.body])).toEqual(
+    words.map((body) => ['https://push.example.invalid/alice', '/my/borrow', 'Collateral sold to repay your loan', body]),
+  );
+  expect(new Set(push.sent.map((m) => m.tag)).size).toBe(2);
+  const { items } = await store.list({ userId: ALICE, limit: 10, unreadOnly: false });
+  expect(items.map((one) => renderQuiet(one, 'en')?.body.includes('•••• after') && !/\d/.test(renderQuiet(one, 'en')!.body))).toEqual([
+    true,
+    true,
+  ]);
+  expect((await store.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toEqual([]);
+});
+
 // Catches: one of the two on somebody else's phone, where it says that the other person has a trade, and one that tells its reader to trade.
 it('tells a nearer forced close and an account that can’t be read to their owner alone, and suggests no trade', async () => {
   const { push, targets, store, bus } = await setup();
@@ -1133,6 +1212,52 @@ describe('one order is one notice', () => {
     });
     expect([...(await byOrder()).keys()].sort()).toEqual(['before', 'of-another-wallet']);
     expect(await notify.unreadCount(PERSON)).toBe(2);
+  });
+
+  // Catches: "Result -3.102 USDC, fees 0.081128 USDC" read as the whole trade after its fees, when it is this close before them and its fees alone (#22821).
+  it('says of which fills the PnL and the fees are, closed and still open, over one fill and over several', async () => {
+    const { bus, byOrder } = await inbox();
+    const part = (n: number, amount: string, result: string, fee: string, stillOpen: string): Fill => ({
+      ...fill(n, stillOpen),
+      price: '57949',
+      amount,
+      result,
+      fee,
+    });
+    const stop = (order: string, fills: Fill[], all: Pick<Filled, 'amount' | 'result' | 'fee' | 'stillOpen'>): Filled => ({
+      ...filled(order, fills),
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      price: '57949',
+      priceStep: '1',
+      exit: { as: 'stop_loss', trigger: '57949' },
+      ...all,
+    });
+    const whole = { amount: '0.002', result: '-3.102', fee: '0.081128', stillOpen: '0' };
+    const half = { amount: '0.001', result: '-1.551', fee: '0.040564', stillOpen: '0.001' };
+    const [first, second] = [part(2, '0.001', '-1.551', '0.040564', '0.001'), part(3, '0.001', '-1.551', '0.040564', '0')];
+    await bus.publish('venueOrderFilled', stop('all', [part(1, '0.002', '-3.102', '0.081128', '0')], whole));
+    await bus.publish('venueOrderFilled', stop('in-two', [first], half));
+    const said = async (order: string) => {
+      const row = (await byOrder()).get(order)!;
+      const { body } = renderNotification(row, 'en', 'push');
+      // No Spanish or French of it yet: the same words, never the old ones.
+      for (const locale of ['es', 'fr'])
+        expect(renderNotification(row, locale, 'push').body.split('This close: ')[1]).toBe(body.split('This close: ')[1]);
+      return [body, renderQuiet(row, 'en')?.body];
+    };
+    const closed = [
+      'sell 0.002 on BTC-PERP at 57,949. This close: PnL before fees -3.102 USDC, fees 0.081128 USDC. The position is closed.',
+      'sell •••• on BTC-PERP at 57,949. This close: PnL before fees •••• USDC, fees •••• USDC. The position is closed.',
+    ];
+    expect(await said('all')).toEqual(closed);
+    expect(await said('in-two')).toEqual([
+      'sell 0.001 on BTC-PERP at 57,949. This close: PnL before fees -1.551 USDC, fees 0.040564 USDC. 0.001 is still open.',
+      'sell •••• on BTC-PERP at 57,949. This close: PnL before fees •••• USDC, fees •••• USDC. •••• is still open.',
+    ]);
+    // the order goes on: the notice then speaks of both its fills
+    await bus.publish('venueOrderFilled', stop('in-two', [second], { ...half, stillOpen: '0' }));
+    expect(await said('in-two')).toEqual(closed);
   });
 
   // Catches: a short stop-loss fill described as a sale.

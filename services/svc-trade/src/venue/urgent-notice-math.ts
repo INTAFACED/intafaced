@@ -6,8 +6,30 @@
  * `@intafaced/ledger-client/money` arithmetic (zero floats).
  */
 import { NEAR_LIQUIDATION, NEAR_LIQUIDATION_AGAIN, worstDayEnds } from '@intafaced/contracts/no-stop-gate';
-import { abs, add, compare, div, formatAmount, min, mul, parseAmount, SCALE, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { coverOfStops, standsAsExit, type UserVenueOrder, type UserVenuePosition, type VenueCandle } from '@intafaced/venue-contracts';
+import {
+  abs,
+  add,
+  compare,
+  div,
+  formatAmount,
+  min,
+  mul,
+  neg,
+  parseAmount,
+  SCALE,
+  sub,
+  ZERO,
+  type Amount,
+} from '@intafaced/ledger-client/money';
+import {
+  coverOfStops,
+  standsAsExit,
+  type UserVenueLoan,
+  type UserVenueOrder,
+  type UserVenueOwnMove,
+  type UserVenuePosition,
+  type VenueCandle,
+} from '@intafaced/venue-contracts';
 
 const DAY_MS = 86_400_000;
 const TWO_DAYS_MS = 2 * DAY_MS;
@@ -265,6 +287,80 @@ export function evaluateForcedClose(position: UserVenuePosition, shared: Amount 
     coveredShare: null,
   };
 }
+
+export interface LoanFinding {
+  /** The one coin behind it, and the price below which the exchange sells of it, written as Borrow does and never lower than it is. Null: several stand behind it. */
+  readonly coin: string | null;
+  readonly price: string | null;
+  readonly distancePct: string;
+}
+
+/**
+ * How near a loan is to liquidation, by the exchange's own figure and the same steps as a trade. Null: it is further away than the first of them, or a
+ * price is missing (`loan.sells.fall`).
+ */
+export function evaluateLoan(loan: UserVenueLoan): LoanFinding | null {
+  const fall = loan.sells?.fall ?? null;
+  if (fall === null || compare(fall, NEAR_LIQUIDATION_THRESHOLD) >= 0) return null;
+  const behindIt = loan.coins.filter((one) => one.pledged > ZERO);
+  const at = loan.sells?.price ?? null;
+  const [only] = behindIt;
+  const one = behindIt.length === 1 && only && at !== null ? { coin: only.asset, price: at } : null;
+  const places = one !== null && one.price < HUNDRED ? 2 : 0;
+  return {
+    coin: one?.coin ?? null,
+    price: one && formatUsdNumber(roundNonNegative(one.price, places, 'ceil'), places),
+    distancePct: formatDistancePct(fall),
+  };
+}
+
+/** What the exchange sold of the coins behind a loan at one moment, which can be more than one coin. */
+export interface LoanSale {
+  /** The exchange's own name of the first move in it. */
+  readonly id: string;
+  readonly at: Date;
+  readonly sold: readonly { readonly coin: string; readonly amount: string }[];
+  /** What is owed less for it. The coins can have been worth less than that: what they don't cover is dropped. */
+  readonly paid: Amount;
+  /** What was owed right before it, and right after. */
+  readonly before: Amount;
+  readonly after: Amount;
+}
+
+/**
+ * Every forced sale for a loan after `since`, the oldest first, from the list that Activity shows too. `owed` is what is owed now: back from there, past
+ * whatever was sold, borrowed or paid back since, stands what was owed at each.
+ */
+export function loanSales(moves: readonly UserVenueOwnMove[], since: Date, owed: Amount): readonly LoanSale[] {
+  const by = new Map<number, UserVenueOwnMove[]>();
+  for (const one of moves) {
+    // A dollar that goes out for a loan was paid back by the person.
+    if (one.with !== 'loan' || one.direction !== 'out' || one.asset === 'USDC' || one.debt === undefined || one.movedAt <= since) continue;
+    by.set(one.movedAt.getTime(), [...(by.get(one.movedAt.getTime()) ?? []), one]);
+  }
+  return [...by]
+    .sort(([a], [b]) => a - b)
+    .map(([at, all]) => {
+      const [id = ''] = all.map((one) => one.moveId).sort();
+      const coins = new Map<string, Amount>();
+      for (const one of all) coins.set(one.asset, add(coins.get(one.asset) ?? ZERO, one.amount));
+      const paid = all.reduce((sum, one) => add(sum, neg(one.debt ?? ZERO)), ZERO),
+        later = moves.reduce((sum, one) => (one.with === 'loan' && one.movedAt.getTime() > at ? add(sum, one.debt ?? ZERO) : sum), ZERO),
+        left = sub(owed, later),
+        after = left > ZERO ? left : ZERO;
+      return {
+        id,
+        at: new Date(at),
+        sold: [...coins].map(([coin, amount]) => ({ coin, amount: formatAmount(amount) })),
+        paid,
+        before: add(after, paid),
+        after,
+      };
+    });
+}
+/** In dollars and cents. What is still owed is never said smaller than it is. */
+export const centsOf = (amount: Amount, way: 'nearest' | 'up'): string =>
+  formatUsdNumber(way === 'up' ? roundNonNegative(amount, 2, 'ceil') : roundNonNegative(add(amount, ONE_CENT / 2n), 2, 'floor'), 2);
 
 export interface UnprotectedInput {
   readonly position: UserVenuePosition;

@@ -50,7 +50,7 @@ test('J-identity-03 #1 the reset page gives the same answer for both addresses w
     const code = page.getByLabel('Reset code', { exact: true });
     if (!on) {
       const alert = page.getByRole('alert');
-      await expect(alert).toContainText(/switched off/, wait);
+      await expect(alert).toContainText(/aren.t available here/, wait);
       await expect(code).toHaveCount(0);
       return alert.innerText();
     }

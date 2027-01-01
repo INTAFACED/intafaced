@@ -5,7 +5,7 @@ export default {
   'What is liquidation?': '¿Qué es la liquidación?',
   'What is a stop loss?': '¿Qué es un stop loss?',
   'What is copying a trader?': '¿Qué es copiar a un trader?',
-  'What is safe money?': '¿Qué es el dinero seguro?',
+  'What is safe money?': '¿Qué es el dinero a salvo?',
   'What is a fee?': '¿Qué es una comisión?',
   'What is a win rate?': '¿Qué es la tasa de aciertos?',
   'What is in this figure?': '¿Qué incluye esta cifra?',

@@ -4,7 +4,8 @@ import { sign } from '../../../base/dec.ts';
 import type { BorrowPart } from '../../../plug/rooms/borrow.ts';
 import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
-import { Back, Bad, Lend, Tells, There, useBorrow } from './parts.tsx';
+import { Back, Bad, Lend, Sold, Tells, There, useBorrow } from './parts.tsx';
+import { ToPay } from './to-pay.tsx';
 import { theirs } from './words.ts';
 
 export function BorrowPhone({ engine, door }: ScreenProps<BorrowPart>): JSX.Element {
@@ -29,6 +30,7 @@ export function BorrowPhone({ engine, door }: ScreenProps<BorrowPart>): JSX.Elem
     <>
       <Pane className="sv-main" label="Borrow">
         {owes ? <There now={now} old={is.old} /> : <Tells isSaid={theirs(now).length > 0} />}
+        <Sold engine={engine} />
         {owes ? <Bad is={is} /> : null}
         {owes ? null : <Lend is={is} engine={engine} now={now} />}
         {owes ? null : <Bad is={is} />}
@@ -46,6 +48,9 @@ export function BorrowPhone({ engine, door }: ScreenProps<BorrowPart>): JSX.Elem
           </Pane>
         </>
       ) : null}
+      <Pane className="sv-main" label="Loan at checkout">
+        <ToPay engine={engine} />
+      </Pane>
     </>
   );
 }

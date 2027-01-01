@@ -388,7 +388,7 @@ export default {
   "The added {x} {coin} gets your stop loss at {a} too: if it fires there, you lose about {m}, before fees: what you pay in fees can't be read right now, or about {n} if the order gets in at {b}.":
     'Los {x} {coin} añadidos también reciben tu stop loss en {a}: si salta ahí, pierdes unos {m}, sin contar comisiones: lo que pagas en comisiones no se puede leer ahora, o unos {n} si la orden entra a {b}.',
   'Add margin to this position first.': 'Añade primero margen a esta posición.',
-  'Cancel it if only the new one should stay.': 'Cancélala si solo debe quedar la nueva.',
+  'Cancel it if only the new one should stay.': 'Cancélalo si solo debe quedar el nuevo.',
   'Cancel the rest instead.': 'Cancela el resto en su lugar.',
   'Changing the rest would leave it without that exit.': 'Cambiar el resto la dejaría sin esa salida.',
   'Check Open orders and History for fills.': 'Mira Órdenes abiertas e Historial para ver las ejecuciones.',

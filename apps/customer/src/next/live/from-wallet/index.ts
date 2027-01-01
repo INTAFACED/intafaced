@@ -223,105 +223,96 @@ const OTHER = no('next.other_account', 'Another account or wallet is open now. T
 /** The same, when something of theirs may still be under way by then. */
 const OTHER_LATER = no(
   'next.other_account',
-  'Another account or wallet is open now. What went out before that can still go through. Open the first one again to see what became of it.',
+  'Another account or wallet is open now. Anything sent before can still go through. Open the first one again to check its status.',
 );
 const GONE = no('next.gone', 'This isn’t here any more.');
 const NOT_THERE = no(
   'next.desk_differs',
-  'This app doesn’t know the contracts that it was told to use here. Nothing was sent. Reload the page, and if it stays like this, don’t order from your wallet.',
+  'The contracts here don’t match the ones this app knows. Nothing was sent. Reload the page. If this stays, don’t trade from your wallet.',
 );
-const BEHIND = 'Our service was away for a while and is reading what happened since. Until then nothing new can be ordered.';
+const BEHIND = 'Our service was down and is catching up. No new orders until it is done.';
 const STAYS = {
   ok: true,
-  words: 'It is stopped. Its permission may still be there. Open what your wallet allows, right here: there you can take it back.',
+  words: 'Cancelled. Its permission may still be active. Revoke it here under Permissions.',
 } as const;
 /** Nothing is allowed that no order needs. */
 const TIGHT: readonly string[] = ['right', 'short', 'low'];
-const DIFFERS = no('next.order_differs', 'What came back isn’t the order you typed. Nothing was signed.');
-const NO_NETWORK = no('next.no_network', 'Your wallet can’t reach the network this trades on. Nothing was sent.');
+const DIFFERS = no('next.order_differs', 'The prepared order doesn’t match yours. Nothing was signed.');
+const NO_NETWORK = no('next.no_network', 'Your wallet doesn’t support this network. Nothing was sent.');
 /** After a sign-out nothing here knows of an order that is still on its way. So until the network and the service both say that there is none, no second one goes out. */
 const CANT_TELL = no(
   'next.unread',
-  'The network doesn’t answer right now, so nobody can say whether an order of yours is still on its way there. A second one waits until that is certain. Try it again in a minute.',
+  'The network isn’t responding, so we can’t tell whether an earlier order is still pending. No new order until we can. Try again in a minute.',
 );
 const NO_ACCOUNT = no(
   'next.unread',
-  'The network can’t be asked right now which order account is yours. Nothing was sent. Try again in a moment.',
+  'We can’t read your order account from the network right now. Nothing was sent. Try again in a moment.',
 );
 const NOT_YOURS = no(
   'next.order_differs',
-  'Our service named an order account that isn’t this wallet’s own, or a permission that it doesn’t have. Nothing was sent.',
+  'Our service returned an order account or a permission that doesn’t belong to this wallet. Nothing was sent.',
 );
 const STOP_FIRST = no(
   'next.stop_first',
-  'One of the orders that would end with this can still trade. Nothing was sent. If you don’t need it any more, stop it first, and then bring the money back.',
+  'This would also end an order that can still fill. Nothing was sent. Cancel that order first if you no longer need it, then withdraw.',
 );
 const NOBODY_SAYS = no(
   'next.unread',
-  'The network can’t be asked right now whether the orders that end with this can still trade. Nothing was sent. Try again in a moment.',
+  'We can’t check right now whether the orders this ends can still fill. Nothing was sent. Try again in a moment.',
 );
-const ENDS_MOVED = no(
-  'next.order_old',
-  'Other orders would end with this than the ones you just read. Nothing was sent. Look at them, and then press again.',
-);
+const ENDS_MOVED = no('next.order_old', 'The list of orders this ends has changed. Nothing was sent. Review it, then press again.');
 /** Whoever has something out that never gets there needs to know what ends that. */
 const beforeIt = (isOurs: boolean): Refused =>
   no(
     'next.on_its_way',
-    `Nothing was ordered just now. Something from your wallet is still on its way to the network, and it may be this very order. Once it is there, you find it in Money, under “From your wallet”. Look again in a minute. ${getsFree(isOurs)}`,
+    `Nothing was ordered. A transaction from your wallet is still pending, and it may be this order. Once confirmed, it shows in Money, under “From your wallet”. Check again in a minute. ${getsFree(isOurs)}`,
   );
 const STILL_COUNTS = no(
   'next.on_its_way',
-  'The newest blocks of the network are still being read, and an order of yours may be in them. A second one waits until they are, for about half a minute. Then look here again.',
+  'We are still reading the newest blocks, which may contain an order of yours. No new order for about half a minute. Then check again.',
 );
-const READING = no(
-  'next.still_reading',
-  'Your wallet is still being read, and that takes longer than usual. Nothing was sent. Try it again in a moment.',
-);
+const READING = no('next.still_reading', 'Reading your wallet takes longer than usual. Nothing was sent. Try again in a moment.');
 const OTHER_TAB = no(
   'next.busy',
-  'Your wallet is at something else in another tab of this browser. Nothing was sent here. Look there first, and then press again.',
+  'Your wallet is busy in another tab of this browser. Nothing was sent here. Finish there first, then press again.',
 );
 const HALTED = no(
   'next.halted',
-  'You stopped something, took a permission away or signed out in another tab meanwhile, so this went no further. Look at your orders first. Then order it if you still want it.',
+  'In another tab you cancelled an order, revoked a permission or signed out, so this stopped. Check your orders, then place it again if you still want it.',
 );
 const NO_ROOM = no(
   'next.no_room',
-  'This browser has no room left to remember an order, so nothing was sent. Sign out and in again. If it says so again, use another browser.',
+  'This browser has no storage left to record an order, so nothing was sent. Sign out and in again. If that doesn’t help, use another browser.',
 );
 const ANOTHER_ASLEEP = no(
   'next.other_tab_asleep',
-  'Another tab of this browser is in the middle of something with this wallet, and there is no way to stop it from here. Nothing was changed. Close that tab, and then press again.',
+  'Another tab is using this wallet and can’t be stopped from here. Nothing was changed. Close that tab, then press again.',
 );
 const NEVER_CAME = no(
   'next.never_arrived',
-  'The network doesn’t show this transaction right now. It may still go in. Do it again if you still want it: it can’t take effect twice.',
+  'The network doesn’t show this transaction right now. It may still confirm. Retry if you still want it. It can’t take effect twice.',
 );
 const REPLACED = no(
   'next.replaced',
-  'Another transaction of your wallet went in instead of this one, so this one never took effect. Do it again if you still want it.',
+  'Another transaction from your wallet replaced this one, so it never took effect. Retry if you still want it.',
 );
-const REVERTED = no('next.reverted', 'The network turned it down. Its fee was paid, and nothing was ordered.');
-const PUT_AWAY = no('next.put_away', 'You went on with this or put it away somewhere else meanwhile, so nothing was ordered here.');
+const REVERTED = no('next.reverted', 'The transaction failed on the network. Its fee was paid, and nothing was ordered.');
+const PUT_AWAY = no('next.put_away', 'You continued or discarded this elsewhere, so nothing was ordered here.');
 const JUST_CAME = no(
   'next.on_its_way',
-  'An order that you placed a moment ago has just arrived. It stands in your list now. Look at it first, and order again if you still want another one.',
+  'An order you just placed has arrived and is in your list. Check it first. Place another only if you still want one.',
 );
-const FIGURE_MOVED = no(
-  'next.order_old',
-  'What your orders need has changed since you looked. Nothing was sent. Read it again, and then allow it.',
-);
+const FIGURE_MOVED = no('next.order_old', 'The amount your orders need has changed. Nothing was sent. Review it again, then allow it.');
 const NOT_FINAL = no(
   'next.not_final',
-  'The network turned it down, and its fee was paid. For some minutes that can still change, so it isn’t sent a second time before that is certain. Look here again then.',
+  'The transaction failed and its fee was paid. That can still change for some minutes, so we don’t resend it until it is final. Check again then.',
 );
 /** Taken back while a wallet had been asked for it before. Nobody here can call back what was confirmed there. */
 const MAY_COME =
-  'It is put away. If you had confirmed it in your wallet already, it can still arrive. Then it stands in your list, and you can stop it there.';
+  'Discarded. If you already confirmed it in your wallet, it can still arrive. It then shows in your list, where you can cancel it.';
 const REFUSED =
-  'It went to nobody, and your money is still in your wallet. You did sign it, though. To be certain that nobody can use it before its time is over, rule it out.';
-const RULED_OUT = 'It can’t trade any more, whoever has it.';
+  'It wasn’t placed, and your money is still in your wallet. But you signed it. To be certain it can’t be used before it expires, cancel it on the network.';
+const RULED_OUT = 'It can no longer fill, whoever has it.';
 /** Something of it went out before, and another tab may be at it too. So it says only what this page can know: what it did itself since. */
 const nothingMore = (why: Refused): Refused =>
   no(
@@ -348,7 +339,7 @@ const SCALE = 10n ** 18n;
 const slipped = (units: bigint, bps: number): bigint => (units * BigInt(10_000 - bps)) / 10_000n;
 const share = (bps: number): Dec => str((BigInt(bps) * SCALE) / 10_000n);
 
-const CANT_SEND = 'Your wallet can’t send this yet. Another wallet that you connect can.';
+const CANT_SEND = 'Your wallet can’t send this yet. Connect another wallet.';
 export function createFromWallet(deps: FromWalletDeps): FromWallet {
   const { api, userId, address } = deps,
     wait = deps.wait ?? ((ms: number) => new Promise<void>((go) => setTimeout(go, ms)));
@@ -700,14 +691,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (give !== null && have !== undefined && compare(give, dec(have) ?? ZERO) > 0)
       all.push({
         field: 'amount',
-        words:
-          ask.side === 'buy' ? 'There are fewer dollars than that in this wallet.' : `There is less ${ask.coin} than that in this wallet.`,
+        words: ask.side === 'buy' ? 'Not enough dollars in this wallet.' : `Not enough ${ask.coin} in this wallet.`,
         weight: 'stops',
       });
     else if (give !== null && have !== undefined && each > 1n && compare(give * each, dec(have) ?? ZERO) > 0)
       all.push({
         field: 'times',
-        words: 'There isn’t enough in this wallet for all of them yet. One that finds too little is left out.',
+        words: 'This wallet doesn’t hold enough for all of them yet. An order is skipped if the balance is too low.',
         weight: 'warns',
       });
     // What waits already keeps its money in this wallet. Whichever trades first takes it, and the other one then does nothing.
@@ -715,7 +705,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (give !== null && free !== null && dec(is!.needed![from]!) && compare(give, dec(have!) ?? ZERO) <= 0 && compare(give, free) > 0)
       all.push({
         field: 'amount',
-        words: `What already waits in this wallet needs ${from === DOLLARS ? 'these dollars' : `this ${ask.coin}`} too. Whichever trades first takes ${from === DOLLARS ? 'them' : 'it'}, and the other one waits until enough is back.`,
+        words: `Your open orders need ${from === DOLLARS ? 'these dollars' : `this ${ask.coin}`} too. The first to fill uses ${from === DOLLARS ? 'them' : 'it'}. The other waits until the balance is enough.`,
         weight: 'warns',
       });
     if (ask.do === 'at price' || ask.do === 'stop') {
@@ -726,11 +716,11 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         if (ask.do === 'stop' && over)
           all.push({
             field: 'price',
-            words: 'The price is below that already, so it would sell at once. Choose a lower one.',
+            words: 'The market is already below that price, so it would sell immediately. Choose a lower one.',
             weight: 'stops',
           });
         if (ask.do === 'at price' && (ask.side === 'buy' ? over : !over))
-          all.push({ field: 'price', words: 'The price is there already, so it trades as soon as it can.', weight: 'warns' });
+          all.push({ field: 'price', words: 'The market is already at that price, so it fills as soon as possible.', weight: 'warns' });
       }
     }
     return all;
@@ -789,7 +779,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (!has(m)) return away(m);
     if (!knownDesk(d.value)) return NOT_THERE;
     if (m.value.is !== 'ready')
-      return no('next.wallet_unproven', 'Say first that this wallet is yours. That is one signature, it is free and moves nothing.');
+      return no('next.wallet_unproven', 'Verify first that this wallet is yours. One signature, free, and it moves nothing.');
     return has(m.value.view) ? { user, wallet, turn, desk: d.value, view: m.value.view.value } : away(m.value.view);
   }
   /** On a page that has just been opened all of it is still being read. The press waits for that and then goes on, for the same person and wallet. */
@@ -863,7 +853,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       give = dec(ask.give);
     if (!pair) return no('next.not_traded', 'This coin can’t be traded from your wallet.');
     const units = unitsOf(ask.give, pair.sell.decimals);
-    if (give === null || units === null || units <= 0n) return no('next.amount', 'Say how much.');
+    if (give === null || units === null || units <= 0n) return no('next.amount', 'Enter an amount.');
     const bySending = ask.do === 'repeat' || ask.do === 'stop',
       // Whoever only looks at an order that is signed isn't asked to change their network for that. It is asked for once they press.
       newest =
@@ -899,7 +889,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         seconds = NOW_FOR;
       } else {
         const at = dec(ask.price);
-        if (at === null || at <= 0n) return no('next.price', 'Say the price it waits for.');
+        if (at === null || at <= 0n) return no('next.price', 'Enter a limit price.');
         const exact = ask.side === 'buy' ? (give * SCALE + at - 1n) / at : (give * at + SCALE - 1n) / SCALE;
         least = upTo(exact, pair.buy.decimals) / 10n ** BigInt(18 - pair.buy.decimals);
         seconds = ask.days * DAY;
@@ -928,7 +918,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       order = { body, typed: orderToSign(body) };
       // Its number is made of every field, the network and the wallet.
       if (!same(orderUid(body, sides.receiver), id) || !agrees(d.data.typedData, order.typed))
-        return no('next.order_differs', 'What has to be signed isn’t the order you were shown. Nothing was signed.');
+        return no('next.order_differs', 'The order to sign doesn’t match the one you reviewed. Nothing was signed.');
     } else if (ask.do === 'repeat') {
       const every = EVERY[ask.every],
         open = Math.min(REPEAT_OPEN, r.desk.limits.maxOpenForSeconds ?? REPEAT_OPEN),
@@ -978,7 +968,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       };
     } else {
       const at = dec(ask.price);
-      if (at === null || at <= 0n) return no('next.price', 'Say the price at which it sells.');
+      if (at === null || at <= 0n) return no('next.price', 'Enter a stop price.');
       seconds = ask.days * DAY;
       const d = await sure(() =>
         post(deskSchemas.stop, '/v1/plans/stop', {
@@ -1055,7 +1045,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         steps.length > 0 && !deps.sends.read()
           ? CANT_SEND
           : fuelShort
-            ? `Your wallet has too little ${costs.fuel!.asset} to pay the network for ${steps.length === 1 ? 'this' : 'these'}. Put a little in first.`
+            ? `Your wallet has too little ${costs.fuel!.asset} to pay the network for ${steps.length === 1 ? 'this' : 'these'}. Add a little first.`
             : null,
       open: [
         ...(valueOf(items.read()) ?? []).filter(
@@ -1210,7 +1200,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     return a.status === 'signed'
       ? a.signature
       : a.status === 'rejected'
-        ? no('next.wallet_rejected', 'You turned it down in your wallet. Nothing was ordered.')
+        ? no('next.wallet_rejected', 'Rejected in your wallet. Nothing was ordered.')
         : no('next.wallet_failed', a.status === 'failed' ? a.message : 'Your wallet didn’t sign it. Nothing was ordered.');
   }
   type Sent = { is: 'done'; block: number | null } | { is: 'no'; why: Refused } | { is: 'lost' };
@@ -1315,6 +1305,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         hash,
         soon,
         there: () => isThere(node, one),
+        // A step that is always right to do says nothing about whether it was done.
+        ...((one.placed || one.step.onlyIf) && { stands: true }),
         // Under another number the same order could count twice.
         final: one.placed !== undefined,
       })
@@ -1403,7 +1395,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (paid.is === 'no') {
         // The wallet says so of this try alone, and not of what went out under the same number before it.
         now = was;
-        const said = await stops(no(paid.refused, paid.words.replace(/Nothing left\./, 'Nothing was sent.')));
+        const said = await stops(no(paid.refused, paid.words));
         if (said.is === 'no') keeps({ hash: null });
         return said;
       }
@@ -1488,7 +1480,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       hands = null;
     }
   }
-  const BUSY = no('next.busy', 'Your wallet is still at the thing before this. Look there first.');
+  const BUSY = no('next.busy', 'Your wallet still has an earlier request open. Check it first.');
 
   const asIs = (why: Refused): Refused => why;
 
@@ -1581,7 +1573,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       const nobodyKnows: WalletOutcome = {
         result: 'unanswered',
         item: g.id,
-        words: 'No answer yet. It may be there already, so don’t order it a second time.',
+        words: 'No response yet. It may already be placed, so don’t place it again.',
       };
       const { instead } = g;
       if (instead !== undefined) {
@@ -1605,8 +1597,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         const last = !g.order && i === g.steps.length - 1;
         say?.(
           last
-            ? 'Your wallet asks to place it. That costs a network fee.'
-            : 'Your wallet asks for the permission. That costs a network fee.',
+            ? 'Confirm the order in your wallet. It costs a network fee.'
+            : 'Confirm the permission in your wallet. It costs a network fee.',
         );
         const sent = await sendStep(
           d,
@@ -1651,7 +1643,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (stopped) return refuse(stopped, stopped === PUT_AWAY ? undefined : g.id);
       const waits = await nothingElse(wallet, d.chainId, gone);
       if (waits) return refuse(waits, waits === PUT_AWAY ? undefined : g.id);
-      say?.('Your order goes out.');
+      say?.('Sending your order.');
       const { never: _, ...clean } = g,
         isSecond = g.sentAt !== null && !g.never;
       g = keep({ ...clean, sentAt: Date.now() });
@@ -1688,7 +1680,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (left()) return refuse(other());
       if ((answer.status ?? 0) >= 500 && !answer.code?.startsWith('onchain_desk.')) {
         keep({ ...g, never: true });
-        return refuse(no('next.never_arrived', 'It never got there, so nothing was ordered. Try it again in a moment.'), g.id);
+        return refuse(no('next.never_arrived', 'It never arrived, so nothing was ordered. Try again in a moment.'), g.id);
       }
       const why = refusalOf(answer);
       // Something that passes: the order stays here with its signature. A no for good ends it: it goes to nobody a second time.
@@ -1719,10 +1711,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const was = goingOf(s.id);
     if (was) return onward(s, was, s.desk, say);
     if (done.has(s.id)) return { result: 'accepted', item: s.id };
-    if (Date.now() >= r.until) return refuse(no('next.review_old', 'This review is too old. Nothing was sent. Review it again.'));
+    if (Date.now() >= r.until) return refuse(no('next.review_old', 'Review expired. Nothing was sent. Review it again.'));
     if (r.stop) return refuse(no('next.no_fuel', r.stop));
     if (r.open.some((x) => x.id !== instead) && !agreed.includes(ORDER_ANYWAY))
-      return refuse(no('next.one_is_open', 'The same order from before has no answer yet. Look at that one first. Nothing was sent.'));
+      return refuse(no('next.one_is_open', 'An identical earlier order is still unconfirmed. Check it first. Nothing was sent.'));
     const came = await sinceReview(s, r.ask.do === 'repeat' || r.ask.do === 'stop');
     if (came) return refuse(came);
     const before = halted();
@@ -1730,7 +1722,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     let order: Going['order'] = null;
     if (s.order) {
       // Signed first: whoever turns it down here hasn't paid the network for a permission yet.
-      say?.('Your wallet asks for the order. That is a signature and costs nothing.');
+      say?.('Sign the order in your wallet. It is free.');
       const signature = await signed(s.order.typed, s.desk.chainId);
       if (typeof signature !== 'string')
         // Whether the one from before is there isn't asked yet, so only this try is spoken of.
@@ -1790,10 +1782,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         return { result: 'accepted', item: g.id };
       }
       if (!g.never && (!its.ok || Date.now() < g.sentAt + SETTLES_MS))
-        return { result: 'unanswered', item: g.id, words: 'Not certain yet. This page asks again by itself.' };
+        return { result: 'unanswered', item: g.id, words: 'Unconfirmed. This page keeps checking.' };
     }
     if (Date.now() >= g.ends)
-      return refuse(no('next.over', 'Its time is over, so it can’t trade any more. Order it anew if you still want it.'), g.id);
+      return refuse(no('next.over', 'It expired and can no longer fill. Place it again if you still want it.'), g.id);
     return carry(by, g, d, say);
   }
 
@@ -1816,7 +1808,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         return sent.is === 'no' && sent.why.refused === 'next.order_old' ? lowers(r, act.plans) : STAYS;
       }
       if (sent.is === 'no') return i > 0 ? nothingMore(sent.why) : sent.why;
-      if (sent.is === 'lost') return no('next.no_answer', 'Nobody can say yet whether that went through. Look here again in a moment.');
+      if (sent.is === 'lost') return no('next.no_answer', 'We can’t confirm yet whether that went through. Check again in a moment.');
     }
     countedSoon(r);
     return { ok: true };
@@ -1841,7 +1833,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   };
   const over = (): Refused => {
     again();
-    return no('next.over', 'It has ended already. Nothing was sent.');
+    return no('next.over', 'It has already ended. Nothing was sent.');
   };
   /**
    * Ends these for good. When a part was fetched between the page and the draft, both are read once more: whoever wants to stop something shouldn't
@@ -1927,7 +1919,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if ('refused' in r) return r;
     if (what === 'go on') {
       if (!g) return goesOnWith(r, id);
-      if (g.wallet !== r.wallet) return no('next.other_wallet', 'This was ordered with another wallet. Open that one first.');
+      if (g.wallet !== r.wallet) return no('next.other_wallet', 'This order belongs to another wallet. Open that one first.');
       // While the page was still being read, the list may have come to name it, or said that it is gone.
       const now = goingOf(id);
       if (!now) return GONE;
@@ -1942,7 +1934,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       return ends(r, itself, [`/v1/plans/${id}/stop`, { wallet: r.wallet }]);
     }
     if (g?.refused !== undefined) {
-      if (g.wallet !== r.wallet) return no('next.other_wallet', 'This was ordered with another wallet. Open that one first.');
+      if (g.wallet !== r.wallet) return no('next.other_wallet', 'This order belongs to another wallet. Open that one first.');
       // The service never kept it, so the step is written here, from its number.
       const { target, callData } = invalidateCall(id as Hex),
         done = await run(r, [{ label: '', to: target, data: callData, value: '0', onlyIf: null }], { does: 'rule out', uid: id as Hex });
@@ -1955,13 +1947,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (what === 'rule out') return run(r, [c.data.onChain], { does: 'rule out', uid: id as Hex });
     const typedData = cancellationToSign(id as Hex);
     if (!agrees(c.data.typedData, typedData))
-      return no('next.order_differs', 'What has to be signed isn’t the end of this order. Nothing was signed.');
+      return no('next.order_differs', 'The request to sign doesn’t cancel this order. Nothing was signed.');
     const signature = await signed(typedData, r.desk.chainId);
     if (typeof signature !== 'string') return no(signature.refused, signature.words.replace('Nothing was ordered.', 'Nothing changed.'));
     if (changed(r)) return OTHER;
     const back = await sure(() => post(deskSchemas.order, `/v1/orders/${id}/cancel`, { signature }));
     again();
-    if (!back.ok) return lost(back) ? no('next.no_answer', 'No answer yet. Look here again in a moment.') : refusalOf(back);
+    if (!back.ok) return lost(back) ? no('next.no_answer', 'No response yet. Check again in a moment.') : refusalOf(back);
     return { ok: true };
   }
   /**
@@ -2072,7 +2064,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   async function wayHome(): ReturnType<FromWallet['wayHome']> {
     const r = await ready();
     if ('refused' in r) return r;
-    return { name: 'way-home.txt', type: 'text/plain', text: wayHomeFile({ ...r, at: Date.now() }) };
+    return { name: 'recovery-file.txt', type: 'text/plain', text: wayHomeFile({ ...r, at: Date.now() }) };
   }
   const endAll = (elsewhere: boolean) =>
     alone<{ ok: true } | Refused>(
@@ -2093,7 +2085,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
           },
           done = await ends(r, buying, [`/v1/wallets/${r.wallet}/acting/end`, elsewhere ? { elsewhere } : {}]);
         return elsewhere && 'refused' in done && done.refused === 'next.order_differs'
-          ? no('next.order_differs', 'One of them can only be ended in the app that made it. Nothing was sent.')
+          ? no('next.order_differs', 'One of them can only be cancelled in the app that created it. Nothing was sent.')
           : done;
       },
       asIs,
@@ -2114,7 +2106,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const { at } = p.data;
     const typedData = proofToSign({ person: user.toLowerCase(), wallet: wallet as Hex, at });
     if (!agrees(p.data.typedData, typedData))
-      return no('next.order_differs', 'What has to be signed does more than say whose wallet this is. Nothing was signed.');
+      return no('next.order_differs', 'The request to sign does more than verify your wallet. Nothing was signed.');
     const signature = await signed(typedData, d.value.chainId);
     if (typeof signature !== 'string') return no(signature.refused, signature.words.replace('Nothing was ordered.', 'Nothing changed.'));
     if (changed(who)) return OTHER;
@@ -2127,7 +2119,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if ('refused' in r) return r;
     const g = await sure(() => post(deskSchemas.gift, `/v1/wallets/${r.wallet}/practice-money`));
     again();
-    return !g.ok ? refusalOf(g) : g.data.given ? { ok: true } : no('next.given', 'You got it today already.');
+    return !g.ok ? refusalOf(g) : g.data.given ? { ok: true } : no('next.given', 'You already received it today.');
   }
 
   return {

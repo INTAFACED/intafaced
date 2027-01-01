@@ -17,4 +17,4 @@ export * from './pay-once.js';
 export * from './more-cards.js';
 export * from './pay-together.js';
 export * from './wallet-card.js';
-export { walletCardRecipient } from './wallet-card-receipt.js';
+export { walletCardReceipt, walletCardRecipient } from './wallet-card-receipt.js';

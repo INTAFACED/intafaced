@@ -113,6 +113,8 @@ export class Sender {
       this.app.log.warn({ err: messageOf(err).slice(0, 400) }, 'something could not be sent yet');
       const why = /revert/i.test(messageOf(err)) ? 'refused' : 'network';
       if (why === 'refused') this.places.letGo(what);
+      // It is tried again soon, so its place stays its own.
+      else await sql`UPDATE handed SET asked_at = now() WHERE what = ${what}`.catch(() => undefined);
       await fail(why).catch(() => undefined);
     }
   }

@@ -14,7 +14,11 @@ const isOurs = (pay: Address, from: Address, { address, args }: { address: Addre
 /** The caller found the token's AuthorizationUsed and passes the rest of that very receipt.
  * Money into the shared contract alone cannot close a sale. Both transfers, a card's
  * acceptance and the payment to this particular seller have to agree. */
-export function walletCardRecipient(token: Address, t: { from: Address; nonce: Hex; units: bigint }, logs: Log[]): Address | null {
+export function walletCardReceipt(
+  token: Address,
+  t: { from: Address; nonce: Hex; units: bigint },
+  logs: Log[],
+): { readonly seller: Address; /** One of `MoreCards`. Null: the everyday one. */ readonly cardId: Hex | null } | null {
   const pay = payOnceAddress(token);
   const [deposit] = parseEventLogs({ abi: transfer, logs: logs.slice(0, 1), strict: true });
   if (
@@ -47,5 +51,8 @@ export function walletCardRecipient(token: Address, t: { from: Address; nonce: H
       isAddressEqual(e.args.to, approved.args.to) &&
       e.args.value === t.units,
   );
-  return delivered ? approved.args.to : null;
+  const cardId = isAddressEqual(approved.address, moreCardsAddress(pay)) ? approved.args.cardId : null;
+  return delivered ? { seller: approved.args.to, cardId } : null;
 }
+export const walletCardRecipient = (...asked: Parameters<typeof walletCardReceipt>): Address | null =>
+  walletCardReceipt(...asked)?.seller ?? null;

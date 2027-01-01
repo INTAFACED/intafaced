@@ -25,7 +25,7 @@ const SOON = { timeout: 45_000 };
 
 // Catches: a room that calls old prices live, loses its markets or says the service can't be reached because the market behind the
 // practice exchange is silent for a moment, and a close that stays refused once the prices are back.
-test('keeps the last prices, says of when they are, and goes on by itself once they are back', async ({ page }) => {
+test('keeps the last prices, says of when they are, and continues once they are back', async ({ page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 1920, height: 945 });
   const who = await signUpViaApi('nextsilent');
@@ -77,7 +77,7 @@ test('keeps the last prices, says of when they are, and goes on by itself once t
   expect(waits.words).toContain('Waiting for fresh BTC prices.');
 
   await cut(0);
-  await expect(page.getByRole('button', { name: /^Confirm close/ }), 'the same review goes on by itself').toBeEnabled(SOON);
+  await expect(page.getByRole('button', { name: /^Confirm close/ }), 'the same review continues').toBeEnabled(SOON);
   await send(close);
   await expect.poll(() => positionsShown(page), SOON).toBe('none');
   await windowsAway(page);

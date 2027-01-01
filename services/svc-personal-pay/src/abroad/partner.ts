@@ -46,6 +46,8 @@ export interface Partner {
   shop(code: string): Promise<KnownShop | null>;
   /** Makes it once, however often it is asked, and says the same each time. */
   pay(order: Order): Promise<Word>;
+  /** What became of it. It starts nothing. Null: they never had it, or it is still on its way to them. */
+  found(order: Order): Promise<Word | null>;
   samples(): readonly Sample[];
 }
 /** What one place says a dollar buys. It throws, or says nothing, when it doesn't know. */

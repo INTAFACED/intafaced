@@ -85,8 +85,11 @@ describe('somebody pays from an exchange', () => {
       '409 get_paid.not_enough',
     );
     const one = randomUUID();
+    // What is left is theirs: it goes also while payments are stopped for everybody.
+    w.halted = true;
     await rest(sam, id, to.address, '3.5', one);
     await w.until('it to be gone', sam, id, (p) => p.address?.sent[0]?.state === 'arrived');
+    w.halted = false;
     // The same press again says where it stands, and sends nothing.
     expect((await w.ok(sam, call.OPEN_REST_CREATE, { params: { id }, body: { id: one, to: to.address, amount: '3.5' } })).toSign).toEqual(
       [],

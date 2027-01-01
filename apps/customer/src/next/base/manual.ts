@@ -101,6 +101,20 @@ export const manualFits = (id: string, text: string): boolean => {
     page = heads.find((one) => `manual-${one.id}` === id);
   return !said.includes(' ') || (!!page && [page.title, ...page.asked].some((one) => plain(one).includes(said)));
 };
+/** These words are one of its own, whole: then it stands above the pages that only hold them, "phone" above "lost my phone". */
+export const manualNamed = (id: string, text: string): boolean => {
+  const said = plain(text),
+    page = heads.find((one) => `manual-${one.id}` === id);
+  return !!page && [page.title, ...page.asked].some((one) => plain(one) === said);
+};
+/** The place in Search of the page with this very title. Null: none has it, or people also type it to do that, "follow a trader". */
+export const manualTitled = (text: string): string | null => {
+  const said = plain(text),
+    page = heads.find(({ title, asked }) => plain(title) === said && !asked.some((one) => plain(one) === said));
+  return page ? `manual-${page.id}` : null;
+};
+/** The whole of it is what a page is called or asked by, "sell at a counter": no coin with an unknown name. */
+export const manualSays = (text: string): boolean => heads.some((one) => manualNamed(`manual-${one.id}`, text));
 /** Every page as a line of Search, under whatever else the words find. */
 export const manualPlaces = (): readonly Place[] =>
   heads.map(({ id, title, opens, asked }) => ({

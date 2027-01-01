@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/personal-pay-contract';
 import { hexOf } from '@intafaced/feature-kit';
+import { claimCall } from '@intafaced/personal-pay-vault';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { signWith, until, usd, World, type Human } from './support/world.js';
@@ -448,6 +449,40 @@ it('whoever somebody has to do with already can be paid by name, also while stra
   expect(await w.no(ona, call.SENDS_CREATE, sends('per_two'))).toBe('404 personal_pay.nobody');
   await until('all of it to arrive', () => w.balance(per), { good: (x) => x === usd(25) });
   expect([await w.balance(ona), await w.balance(guy)]).toEqual([usd(15), usd(20)]);
+});
+
+// Catches: a name beside a link that was collected without us.
+it('says who collected a link only where they did it here, signed in', async () => {
+  const [ira, kay, lou] = [await w.person('ira', { dollars: 20 }), await w.person('kay'), await w.person('lou')];
+  for (const card of w.names.values()) if (card.human === kay || card.human === lou) card.hidden = true;
+  const look = (handle: string) => w.ok(ira, call.PEOPLE_LOOKUP, { at: { handle } });
+  // This one goes past us.
+  const link = await newLink(ira, { amount: '1' });
+  const { claim } = await w.ok(kay, call.LINK_READ, { at: { code: link.code } });
+  if (claim === null) throw new Error('it can’t be collected');
+  await w.chain.stranger(
+    w.app.network.vault,
+    claimCall(hexOf(claim.message['link'] ?? ''), kay.wallet.address, await signWith(link.key, claim)),
+  );
+  await w.chain.finish();
+  expect(await w.until('it to be collected', () => w.link(ira, link.code), 'collected')).toMatchObject({
+    collectedBy: { handle: null, handleThen: null, me: false },
+  });
+  expect(await w.balance(kay)).toBe(usd(1));
+  expect(await look('kay')).toEqual({ found: false });
+  expect((await w.ok(kay, call.OVERVIEW_READ)).links).toEqual([]);
+  w.rename(kay, 'kay_two');
+  for (const handle of ['kay', 'kay_two']) expect(await look(handle)).toEqual({ found: false });
+  // Whoever collects one here is known to its sender, and the other way round.
+  const second = await newLink(ira, { amount: '2' });
+  await w.ok(lou, call.LINK_COLLECT, await collecting(lou, second));
+  await until('the money to be there', () => w.balance(lou), { good: (x) => x === usd(2) });
+  await w.chain.finish();
+  expect(await w.until('it to be collected', () => w.link(ira, second.code), 'collected')).toMatchObject({
+    collectedBy: { handle: 'lou' },
+  });
+  expect(await look('lou')).toMatchObject({ found: true, canBePaid: true });
+  expect((await w.ok(lou, call.OVERVIEW_READ)).links).toMatchObject([{ state: 'collected', collectedBy: { me: true } }]);
 });
 
 it('refuses what can’t work before anything is signed', async () => {

@@ -1,5 +1,5 @@
 import { bankAmount as local } from '../../../base/bank-amount.ts';
-import { HouseIs, useKnown, usePlug } from '../../columns/kit.tsx';
+import { HouseIs, cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useFrozen } from '../../../base/frozen.ts';
 import { cmp, sub } from '../../../base/dec.ts';
 import { clockTime, dayDate, weekdayLong, dayHeading, yearOf } from '../../../../shared/time.ts';
@@ -8,6 +8,7 @@ import type { BankHome, BankOrder, BankPlan } from '../../../plug/rooms/bank.ts'
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { useBring } from '../../pay/acts.ts';
+import { HALTED } from '../../../base/stopped.ts';
 import { FROZEN } from '../../pay/words.ts';
 import type { Page } from '../../columns/trail.ts';
 import { Chips, Letter, Sum, afterSays, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
@@ -29,6 +30,7 @@ import {
 import { BACK_TO_WALLET, FromBoth, PayFrom, useOwnWallet, type From } from './pay-from.tsx';
 import './invoice.css';
 
+type Bank = NonNullable<PayPart['bank']>;
 const labels: InvoiceFields = {
   name: 'Pay to',
   account: 'Account or IBAN',
@@ -67,12 +69,37 @@ function Missing({ cents, due }: { cents: string; due: string }) {
   );
 }
 
+/** Where the dollars of a payment came from. Until savings have answered, only the sum is said, never that the wallet paid it all. */
+function PaidFrom({ bank, order: { plan, debit, fromWallet } }: { bank: Bank; order: BankOrder }): JSX.Element {
+  const [every, set] = useState<number | null>(3_000),
+    { is } = useAsked(
+      useCallback(async () => {
+        const part = fromWallet ? await bank.savedPart(plan) : null;
+        set(null);
+        return part;
+      }, [bank, plan, fromWallet]),
+      every,
+    ),
+    all = fromMinor(debit);
+  if (!fromWallet) return <p>From Spending · ${all}</p>;
+  if (is === undefined) return <p>Total · ${all}</p>;
+  if (is === null) return <p>From your wallet · ${all}</p>;
+  return (
+    <>
+      <p>From your wallet · {cash(sub(all, is))}</p>
+      <p>From savings · {cash(is)}</p>
+    </>
+  );
+}
+
 function Receipt({
+  bank,
   order,
   home,
   cancel,
   activity,
 }: {
+  bank: Bank;
   order: BankOrder;
   home: BankHome;
   cancel: () => Promise<void>;
@@ -100,9 +127,7 @@ function Receipt({
           <p>Before you pay it now, check that it wasn’t paid another way.</p>
         </>
       ) : (
-        <p>
-          {order.fromWallet ? 'From your wallet' : 'From Spending'} · ${fromMinor(order.debit)}
-        </p>
+        <PaidFrom bank={bank} order={order} />
       )}
       {order.stage === 'waiting' && order.missing && !order.fromWallet ? <Missing cents={order.missing} due={order.dueMs} /> : null}
       {order.stage === 'waiting' || order.stage === 'reserved' ? (
@@ -233,16 +258,18 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
     partner = checked?.preview.leavesMs ? undefined : checked?.preview.wallet,
     ownNo = costs ? (frozen ? FROZEN : own.no(costs)) : null,
     split = costs && ownNo === null ? own.parts(costs) : null,
-    // The wallet, as long as it can pay this. Spending where only that can without savings. What they chose themselves stays.
+    // The wallet, as long as it can pay this, and where nothing is in Spending. Spending where only that can without savings. What they chose themselves stays.
     isOwn =
       when === 'now' &&
       !!checked &&
       (!!home?.onlyWallet ||
-        (!!partner && (chosen ?? ((ownNo === null && !split) || checked.preview.missing ? 'wallet' : 'spending')) === 'wallet')),
+        (!!partner &&
+          (chosen ?? ((ownNo === null && !split) || !spending || checked.preview.missing ? 'wallet' : 'spending')) === 'wallet')),
     both = isOwn ? split : null,
-    ownStops = isOwn ? (partner ? ownNo : (ownNo ?? 'This bill can’t be paid from your wallet right now.')) : null,
-    lacks = isOwn && partner && !frozen && costs && own.has && !both && cmp(costs, own.has) > 0 ? sub(costs, own.has) : null,
-    step = useBring(lacks, (page) => {
+    // Paused for everybody: Spending can't pay it either, nor set it aside.
+    stops = own.halted ? HALTED : isOwn ? (partner ? ownNo : (ownNo ?? 'This bill can’t be paid from your wallet right now.')) : null,
+    lacks = isOwn && partner && !frozen && costs ? own.lacks(costs) : null,
+    step = useBring(own.brings(lacks), (page) => {
       hand(source, me);
       bring?.(page);
     });
@@ -331,7 +358,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
       }
     });
   const payOwn = async (): Promise<void> => {
-    if (!checked || !partner || ownStops) return;
+    if (!checked || !partner || stops) return;
     const { name, country, account } = checked.destination,
       plan = { ...checked.terms, ...(similar ? { previousPayment: similar.id } : {}), firstMs: 'now' };
     try {
@@ -374,6 +401,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
   const showReceipt = (order: BankOrder, book: BankHome) => (
     <Receipt
       key={order.id}
+      bank={bank}
       order={order}
       home={book}
       activity={activity}
@@ -566,12 +594,13 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                   <dl className="py-sums">
                     <FromBoth of={both} />
                   </dl>
+                  {own.after(both) ? <p className="rk-note">{own.after(both)}</p> : null}
                   <p className="rk-note">{BACK_TO_WALLET} No fee.</p>
                 </>
               ) : (
                 <p className="rk-note">
                   {isOwn
-                    ? `Your wallet has ${lacks ? canUse(own.has) : afterSays(own.has, fromMinor(checked.terms.debit)).words}`
+                    ? `Your wallet has ${own.has && costs && cmp(costs, own.has) > 0 ? canUse(own.has) : afterSays(own.has, fromMinor(checked.terms.debit)).words}`
                     : spending === undefined
                       ? 'From Spending'
                       : `Spending has ${afterSays(spending, fromMinor(checked.terms.debit)).words}`}
@@ -602,9 +631,9 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                   ]}
                 />
               ) : null}
-              {warning || action.busy === 'check' ? null : ownStops ? (
+              {warning || action.busy === 'check' ? null : stops ? (
                 <p className="rk-warn" role="status">
-                  {ownStops}
+                  {stops}
                 </p>
               ) : isOwn ? (
                 <strong>Leaves now</strong>
@@ -638,8 +667,8 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                     busy ||
                     needsRepeat ||
                     Boolean(changed && !confirmed) ||
-                    (isOwn
-                      ? ownStops !== null
+                    (isOwn || stops
+                      ? stops !== null
                       : (when === 'now' && !!checked.preview.missing) ||
                         cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0)
                   }

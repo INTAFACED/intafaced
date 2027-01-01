@@ -209,6 +209,34 @@ describe('the days the exchange wrote down', () => {
     const off = { ...said, at: new Map(said.at).set(ago(10), d('900')) };
     expect(told({ said: off })[1], 'further off than what is left out: as the day after it').toBe('1030.2');
   });
+  // Catches: a day of $963.39 told as $954.51, because 0.0083 HYPE lay beside the dollars, and one of $135.66 told as $136.96, because most of it lay in
+  // a coin (two public accounts, 2 January 2027).
+  it('are worth what it wrote also beside a coin, and what its price can explain is put to the coin', () => {
+    const beside = (worth: string) => {
+      const coin = { where: 'trading' as const, asset: 'ETH', amount: d(worth) };
+      const came: Moved = { ...moves[0]!, id: 'coin', at: ago(15), asset: 'ETH', amount: '1', legs: [coin] };
+      const at = new Map([...said.at].map(([t, one]) => [t, t >= ago(15) ? one + d(worth) : one]));
+      const { moments } = past({
+        ...all,
+        has: [...has, coin].map((one) => ({ ...one, value: one.amount })),
+        moved: [came, ...moves],
+        price: () => d('1'),
+        worth: d('1050') + d(worth),
+        said: { ...said, at },
+      });
+      for (const a of moments) for (const b of moments) if (a.t < b.t) addsUp(changeOf(a, b));
+      const [yesterday, now] = moments.slice(-2).map((one) => ({ ...one }));
+      return { worth: moments.map((one) => str(one.worth)), since: changeOf(yesterday!, now!) };
+    };
+    const little = beside('0.5');
+    expect(little.worth).toEqual(['1000', '1030.5', '1035.6', '1040.5', '1050.5', '1050.5']);
+    expect(little.since).toMatchObject({ trading: '0', coins: '0' });
+    // Two dollars of its price are more than the cents: each written day is exact all the same, and only day 7, of which nothing is written, is not.
+    const much = beside('100');
+    expect(much.worth).toEqual(['1000', '1130', '1134.8', '1140', '1150', '1150']);
+    expect(much.since).toMatchObject({ trading: '0.3', coins: '-0.3' });
+    expect(much.since.by?.find((one) => one.asset === 'ETH')).toMatchObject({ exact: '-0.3' });
+  });
 });
 
 describe('a past asked for again at every new price', () => {

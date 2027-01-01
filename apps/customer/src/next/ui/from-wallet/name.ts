@@ -27,7 +27,7 @@ export const failsWords = (x: WalletOrder): string =>
   x.do === 'stop'
     ? `Your ${x.coin} stop sells nothing now`
     : x.times
-      ? `Your next ${x.coin} buy would be left out`
-      : `Your ${x.coin} order can’t trade now`;
+      ? `Your next ${x.coin} buy would be skipped`
+      : `Your ${x.coin} order can’t fill right now`;
 /** It stands for them as it should, and nothing has to be looked at. */
 export const waitsWell = (x: WalletOrder): boolean => !x.stuck && ['waits', 'runs', 'getting ready'].includes(x.state);

@@ -67,6 +67,7 @@ import {
   withOf,
 } from './words.ts';
 import { Before } from './before.tsx';
+import { LimitNear } from './limit-near.tsx';
 import { MyCode } from './my-code.tsx';
 import './pay.css';
 
@@ -220,6 +221,7 @@ export function GlassPay({
           {onItsWay ?? f.bad.words}
         </p>
       ) : null}
+      {f.supplier && !f.stopped ? <LimitNear amount={f.amount} said={f.bad?.words} note="m-note" under /> : null}
       {refused ? (
         <p className="m-warn" role="alert">
           {refused}
@@ -232,8 +234,15 @@ export function GlassPay({
         {f.way !== 'pay'
           ? `Nothing leaves your account. They can pay for ${LINK_DAYS} days, or say no.`
           : ((f.now?.off ? speech.heard(f.now.off, 'Payments can’t go out right now.') : null) ??
-            (f.now?.most === null ? (
-              say('What you can pay with couldn’t be read right now.')
+            (f.now?.brought ? (
+              // The form says it already, as soon as it is filled in.
+              f.bad?.field === 'account' ? (
+                ''
+              ) : (
+                holds(f.now, speech)
+              )
+            ) : f.now?.most === null ? (
+              say('Your available balance can’t be read right now.')
             ) : f.now && lack === null && !f.stopped ? (
               <span className="has">{holds(f.now, speech)}</span>
             ) : (
@@ -518,7 +527,7 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
             {null}
           </Main>
         ) : (
-          <Hold off={!s.ready || s.state !== 'read'} why={s.missing ? say('Agree to the line above first.') : undefined} go={s.go}>
+          <Hold off={!s.ready || s.state !== 'read'} why={s.missing ? say('Accept the line above first.') : undefined} go={s.go}>
             {say(s.state !== 'read' ? GOING[s.state] : draft.do === 'link' ? 'Hold to make the link' : 'Hold to pay')}
           </Hold>
         )}

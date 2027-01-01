@@ -1,6 +1,7 @@
 /** What stands on the sheet: one line for each thing, and what each of them says at any moment. It reads the plug and draws nothing. */
 import { useEffect, useEffectEvent, useReducer, useRef } from 'react';
 import { alsoNow, sortsOf } from '../../base/also.ts';
+import { onTheWay } from '../../base/rest.ts';
 import { ideasMoved, type IdeaStopped } from '../../base/ideas-moved.ts';
 import { add, toPixel } from '../../base/dec.ts';
 import { coinIn, entry, guarding, movesOf, resting, withWaits, type Coin, type CoinThere, type IfMoved } from '../../base/if-moved.ts';
@@ -258,7 +259,8 @@ export function useAhead<T>(
   };
   // A line of another account, or of another coin, is none.
   if (kept.current && (!on || kept.current.plug !== plug || kept.current.only !== only)) kept.current = null;
-  if (on && !kept.current && (now || (!quiet && !coming(plug)))) work();
+  // On the way from the desk the page comes first, and the line right after its first picture.
+  if (on && !kept.current && (now || (!quiet && !coming(plug) && !onTheWay()))) work();
   const finish = useEffectEvent((): void => {
     stop.current = null;
     if (!on || quiet || !stale()) return;

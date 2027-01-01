@@ -7,7 +7,7 @@ import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
 import { opens } from '../../base/opens.ts';
-import { stopAction, stopCap, stopNoun } from '../../base/stop-words.ts';
+import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
 import { FirstHome, useCopiedAt, useReading } from '../first/reading.tsx';
@@ -33,16 +33,25 @@ import {
 } from 'react';
 import { heldOnly } from '../../base/if-moved.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
-import { isOpen, urgencyOf } from '../../base/one-line.ts';
+import { isOpen, isTold, toldTitle, urgencyOf } from '../../base/one-line.ts';
 import { opensAt } from '../../base/reviews.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
-import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard, type SetStop } from '../columns/one-line.ts';
+import {
+  pendingNote,
+  pageForLine,
+  roomForLine,
+  useHomeOneLine,
+  putOff,
+  useLineRoom,
+  useRoomCard,
+  type SetStop,
+} from '../columns/one-line.ts';
 import { countedIn, inCents, liesThere, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePricesOf, useUnsure } from '../../base/prices.ts';
 import { still as stillLive, someRead } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Holding, Live, MarketId, Plug, Position } from '../../plug.ts';
+import type { Dec, Event, Holding, Live, MarketId, Plug, Position } from '../../plug.ts';
 import type { Back } from '../../plug/markets.ts';
 import type { Walk } from '../../plug/waits.ts';
 import { AGAIN, useAgainSince } from '../columns/again.ts';
@@ -74,6 +83,7 @@ import {
   useMarket,
   tone,
   useKnown,
+  useSomeRead,
   usePlug,
   when,
   whole,
@@ -430,12 +440,14 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       copiedAt,
     ),
   );
+  // `trades` keep the value they were sorted by. The rows show the newest one, so their room is counted from that.
+  usePart(plug.positions, (all) => wideOf(plug, all));
   const [laterId, setLaterId] = useState<string | null>(null);
   useEffect(() => {
     if (laterId !== null && oneLine?.id !== laterId) setLaterId(null);
   }, [oneLine, laterId]);
-  // What a stop sold asks for nothing, so it never stands in the place of what does.
-  const phoneOneLine = oneLine && laterId !== oneLine.id && !(oneLine.moment === 'sold' && need.length > 0) ? oneLine : null;
+  // What a stop sold or a limit held back asks for nothing, so it never stands in the place of what does.
+  const phoneOneLine = oneLine && laterId !== oneLine.id && !(isTold(oneLine) && need.length > 0) ? oneLine : null;
   const { room, letGo } = useLineRoom(plug, phoneOneLine, { on: oneLineMode && laterId === null });
   const more = need.filter((n) => !isStanding(n)),
     others = more.length > 0,
@@ -547,7 +559,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         <Pane
           className="trades"
           label={notSent ? AFTER_ORDER : 'Open positions'}
-          style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}
+          style={{ '--ln': `${wideOf(plug, last?.all ?? positions ?? trades)}px` } as CSSProperties}
         >
           <Title
             more={
@@ -860,6 +872,7 @@ function CalmLeaving({ walk, safe }: { walk: Walk | null; safe: SafeNote }): JSX
 }
 function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: OneLine) => void }): JSX.Element {
   const plug = usePlug();
+  const { leave } = useContext(HouseIs);
   const open = useOpens();
   const [chosen, setLimit] = useState<{ most: Dec; hard: true; from?: 'tomorrow' } | null>(null);
   // What was chosen stands only for as long as the line still offers it: with another worth of the account it offers another one.
@@ -905,16 +918,18 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
       open(page);
       return;
     }
-    onPress();
+    const room = roomForLine(line);
+    if (room) leave?.(room);
+    else onPress();
   };
 
-  const sold = line.moment === 'sold',
-    title = sold ? `Last ${stopNoun(line.side)}` : 'Needs you';
+  const told = isTold(line),
+    title = told ? toldTitle(line) : 'Needs you';
   return (
-    <Pane className={sold ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!sold} label={title}>
+    <Pane className={told ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!told} label={title}>
       <Title
         more={
-          urgencyOf(line) !== 'forced' && line.press !== null && !sold && !confirmMost ? (
+          urgencyOf(line) !== 'forced' && line.press !== null && !told && !confirmMost ? (
             <button
               type="button"
               className="dim"
@@ -1602,11 +1617,12 @@ export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
     ended = useKnown(plug.trades),
     again = useAgainSince(from, came),
     t = is ? told(is, 3) : null;
-  const did = (lines ?? known(plug.events.read()) ?? [])
-    .filter(
-      (e) => e.at > from && e.at < came && e.what !== 'funding' && e.state === 'done' && e.market && !/ (opened|increased)/.test(e.words),
-    )
-    .slice(0, 2);
+  // A sale for their loan is no trade of theirs, and comes before those.
+  const sales = useSomeRead(plug.events).filter((e) => e.forLoan && e.at > from && e.at < came);
+  const trading = (lines ?? known(plug.events.read()) ?? []).filter(
+    (e) => e.at > from && e.at < came && e.what !== 'funding' && e.state === 'done' && e.market && !/ (opened|increased)/.test(e.words),
+  );
+  const did: readonly (Event | (typeof trading)[number])[] = [...sales, ...trading].slice(0, 2);
   const trades = !!is && hasTrades(plug, is, blank, did),
     sum = (v: Dec): JSX.Element => (blank ? <span className="dim">–</span> : <span className={tone(v)}>{cash(v, true)}</span>),
     moved = (v: Dec): boolean => Number(v) !== 0;
@@ -1617,8 +1633,10 @@ export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
       key={e.id}
       className="thin"
       to={{ k: 'line', id: e.id }}
-      face={<Face of={baseOf(plug, e.market!)} share={isShare(plug, e.market!)} />}
-      name={swapped(plug, e) ?? byItsStop(e, ended, baseOf(plug, e.market!)) ?? plain(e.words)}
+      face={
+        e.market ? <Face of={baseOf(plug, e.market)} share={isShare(plug, e.market)} /> : <Face of={('forLoan' in e && e.forLoan) || ''} />
+      }
+      name={(e.market && (swapped(plug, e) ?? byItsStop(e, ended, baseOf(plug, e.market)))) || plain(e.words)}
       mid={<span className="lm" />}
       b={<span className="dim">{when(e.at)}</span>}
     />

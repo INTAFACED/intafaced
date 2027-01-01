@@ -63,7 +63,7 @@ describe('one confirmation takes money out once', () => {
     const made = await reviewed(tab);
     expect(await tab.send(made)).toEqual({ result: 'accepted', move: made.id });
     expect([w.proofs.length, w.paid.length, w.state.prompts]).toEqual([0, 1, 1]);
-    expect(w.row().move.steps.map((one) => one.words)).not.toContain('You confirm that it’s you');
+    expect(w.row().move.steps.map((one) => one.words)).not.toContain('Confirm it’s you');
   });
 
   it('counts what the exchange takes beside it into the fee, and signs for the rest on the way that was read', async () => {
@@ -77,7 +77,7 @@ describe('one confirmation takes money out once', () => {
     expect(made.words).toContain('on Fast Net in about 20 seconds');
     // the name it has in the list of ways that a screen shows
     expect(made.preview.way!.id).toBe('trading-wallet-USDC');
-    expect(made.steps[1]).toBe('Your wallet signs for 98.95 USDC. The Exchange takes 1.05 USDC beside it');
+    expect(made.steps[1]).toBe('Your wallet signs for 98.95 USDC. The Exchange charges 1.05 USDC on top');
     await tab.send(made);
     expect(w.paid).toMatchObject([{ amount: '98.95', route: { chainId: 43_114, networkFee: '0.2', openingFee: '1' } }]);
     expect(str(w.state.trading)).toBe('900');
@@ -98,7 +98,9 @@ describe('one confirmation takes money out once', () => {
     const again = w.tab();
     expect(await again.review(out())).toMatchObject({ refused: 'next.held' });
     await again.look();
-    expect(w.kept()).toMatchObject([way === 'cut after' ? { is: 'left' } : { is: 'over', why: 'It never left. The money is in trading.' }]);
+    expect(w.kept()).toMatchObject([
+      way === 'cut after' ? { is: 'left' } : { is: 'over', why: 'It was never sent. The money is in your trading account.' },
+    ]);
     expect(w.row().move.state).toBe(way === 'cut after' ? 'moving' : 'stopped');
     expect([w.state.submits, w.paid.length]).toEqual([1, way === 'cut after' ? 1 : 0]);
   });
@@ -241,7 +243,7 @@ describe('one confirmation takes money out once', () => {
     Object.assign(w.state, { submit: 'cut before', settle: false });
     const tab = w.tab();
     await tab.send(await reviewed(tab));
-    expect(await words(tab, out('60'))).toBe('50 USDC may leave trading now.');
+    expect(await words(tab, out('60'))).toBe('Available in trading now: 50 USDC.');
     w.elsewhere.push({ nonce: '7', amount: '20', unanswered: true, askedAt: new Date(T0 - 60 * MINUTE).toISOString() });
     expect((await reviewed(tab, out('all'))).preview).toMatchObject({ amount: '30', arrives: '29' });
     expect(await tab.review(out('20'))).toMatchObject({ refused: 'next.held' });
@@ -252,7 +254,7 @@ describe('one confirmation takes money out once', () => {
     const w = world({ trading: '50' }),
       reason = 'Your waiting ETH order can open a trade, so up to $303.30 stays behind it.';
     Object.assign(w.state, { says: [reason] });
-    expect(await words(w.tab(), out('60'))).toBe(`50 USDC may leave trading now. ${reason}`);
+    expect(await words(w.tab(), out('60'))).toBe(`Available in trading now: 50 USDC. ${reason}`);
     expect(await words(w.tab(), out('30'))).not.toContain(reason);
   });
 
@@ -297,7 +299,7 @@ describe('one confirmation takes money out once', () => {
       words: 'Not moved yet: 99 USDC to your wallet · 1 USDC fee',
       now: { where: 'trading' },
     });
-    expect(w.row().move.needs!.words).toContain('after a passkey or an authenticator app');
+    expect(w.row().move.needs!.words).toContain('need a passkey or an authenticator app');
     expect(await tab.reply(made.id, 'stop')).toEqual({ ok: true });
     expect(w.row().move).toMatchObject({ state: 'stopped', words: 'Not moved: 99 USDC to your wallet' });
     expect([w.paid.length, w.state.prompts]).toEqual([0, 0]);
@@ -310,7 +312,7 @@ describe('one confirmation takes money out once', () => {
     w.state.networkFee = '1.5';
     expect(await tab.send(made)).toMatchObject({
       result: 'refused',
-      words: 'The fee is 1.5 USDC now, and you saw 1 USDC. Look again. Nothing left.',
+      words: 'The fee is 1.5 USDC now, and you saw 1 USDC. Nothing was sent. Review it again.',
     });
     const seen = await reviewed(tab);
     expect(seen.changed).toEqual(['Fee: 1 USDC before, 1.5 USDC now', 'Arrives: 99 USDC before, 98.5 USDC now']);
@@ -353,7 +355,7 @@ describe('one confirmation takes money out once', () => {
     const tab = w.tab();
     expect(await tab.send(await reviewed(tab))).toMatchObject({ result: 'unanswered' });
     await tab.look();
-    expect(w.row().move).toMatchObject({ state: 'stopped', now: { where: 'not known', words: 'Nobody can say what became of it.' } });
+    expect(w.row().move).toMatchObject({ state: 'stopped', now: { where: 'not known', words: 'Its outcome is unknown.' } });
   });
 
   it('asks our service first whether this wallet may move money, and connects it once when it isn’t', async () => {
@@ -383,7 +385,7 @@ describe('one confirmation takes money out once', () => {
     stands('2', 1);
     expect(await tab.send(before)).toMatchObject({
       result: 'refused',
-      words: 'Another account stands here now. Look again. Nothing left.',
+      words: 'You switched accounts. Nothing was sent. Review it again.',
     });
     // one of the copy gets no answer, and then the person's own account is back
     [w.state.submit, w.state.settle] = ['cut before', false];
@@ -407,7 +409,7 @@ describe('one confirmation takes money out once', () => {
     w.state.onDeposits = () => stands('2', 11);
     expect(await tab.send(before)).toMatchObject({
       result: 'refused',
-      words: 'Another account stands here now. Look again. Nothing left.',
+      words: 'You switched accounts. Nothing was sent. Review it again.',
     });
     w.state.onDeposits = null;
     const next = await reviewed(tab, into());
@@ -460,12 +462,12 @@ describe('one confirmation takes money out once', () => {
     expect(await tab.send(turned)).toMatchObject({
       result: 'refused',
       code: 'next.wallet_rejected',
-      words: 'You turned it down in your wallet. Nothing left.',
+      words: 'Rejected in your wallet. Nothing was sent.',
     });
     expect(w.row().move).toMatchObject({
       state: 'stopped',
       needs: null,
-      problem: 'You turned it down in your wallet. Nothing left.',
+      problem: 'Rejected in your wallet. Nothing was sent.',
     });
     w.state.wallet_ = 'signs';
     expect(await tab.reply(turned.id, 'go on')).toMatchObject({ refused: 'next.not_here' });
@@ -545,14 +547,12 @@ describe('one confirmation puts money in once', () => {
     const w = world({ wallet: '80' });
     const tab = w.tab();
     const made = await reviewed(tab, into());
-    expect(made.words).toBe('Move 50 USDC from your wallet to trading. It’s there in about 60 seconds.');
-    expect(made.steps[0]).toBe(
-      'Your wallet signs and sends it on Base Sepolia. The network takes about 0.000065 ETH for that, and never more than 0.000195',
-    );
+    expect(made.words).toBe('Move 50 USDC from your wallet to trading. It arrives in about 60 seconds.');
+    expect(made.steps[0]).toBe('Your wallet signs and sends it on Base Sepolia. Network fee about 0.000065 ETH, at most 0.000195');
     await Promise.all([tab.send(made), tab.send(made), tab.send(made)]);
     expect(w.chain.sent).toMatchObject([{ units: 50_000_000n, count: 4, to: w.state.door }]);
     expect(w.row()).toMatchObject({ listed: `deposit:${w.chain.sent[0]!.hash}`, move: { state: 'moving' } });
-    expect(await words(tab, into('60'))).toBe('0 USDC may leave your wallet now.');
+    expect(await words(tab, into('60'))).toBe('Available in your wallet now: 0 USDC.');
     w.credit();
     await tab.look();
     expect(w.row().move).toMatchObject({ state: 'arrived', now: { where: 'trading' }, amount: '50', fee: '0', arrives: '50' });
@@ -644,7 +644,7 @@ describe('one confirmation puts money in once', () => {
   // Catches: "no answer" for an hour, or "it is in your wallet", about a payment that stands in a block for everybody to see.
   it.each([
     ['the same one', false, { is: 'left', why: null }],
-    ['another one of theirs', true, { is: 'over', ended: 'replaced', why: expect.stringContaining('went in instead of it') }],
+    ['another one of theirs', true, { is: 'over', ended: 'replaced', why: expect.stringContaining('Replaced by another transaction') }],
   ] as const)('looks up what has the number of a lost one, in a wallet that they brought: %s', async (_what, isOther, then) => {
     const w = world({ wallet: '200' });
     w.state.ours = false;
@@ -685,9 +685,9 @@ describe('one confirmation puts money in once', () => {
     expect(w.chain.sent).toHaveLength(1);
   });
 
-  // Catches: "on its way" for good about one that the network forgot, and "only one of the two can go in" where both can.
+  // Catches: "on its way" for good about one that the network forgot, and "only one of the two can go through" where both can.
   it.each([
-    ['the wallet’s next number', 0, 'only one of the two can go in'],
+    ['the wallet’s next number', 0, 'only one of the two can go through'],
     ['a number behind another one', 1, 'don’t send it again'],
   ])('says of one that the network forgot that nobody knows, and what can be done, under %s', async (_what, before, words) => {
     const w = world({ wallet: '200' });
@@ -760,12 +760,12 @@ describe('one confirmation puts money in once', () => {
     expect(answer).toEqual({
       result: 'refused',
       code: 'next.wallet_rejected',
-      words: 'You turned it down in your wallet. Nothing left.',
+      words: 'Rejected in your wallet. Nothing was sent.',
     });
     expect(w.row().move).toMatchObject({
       state: 'stopped',
       needs: null,
-      problem: 'You turned it down in your wallet. Nothing left.',
+      problem: 'Rejected in your wallet. Nothing was sent.',
     });
     expect(await tab.send(made)).toEqual(answer);
     expect(await tab.reply(made.id, { signature: 'yes' })).toMatchObject({ refused: 'next.not_here' });
@@ -787,20 +787,20 @@ describe('one confirmation puts money in once', () => {
   });
 
   it.each([
-    ['less than the exchange credits', {}, '4.99', 'The least is 5 USDC. Less than that is never credited and doesn’t come back.'],
-    ['more than the wallet holds', {}, '80.000001', '80 USDC may leave your wallet now.'],
+    ['less than the exchange credits', {}, '4.99', 'Minimum 5 USDC. Less is not credited and not returned.'],
+    ['more than the wallet holds', {}, '80.000001', 'Available in your wallet now: 80 USDC.'],
     ['a finer amount than there is', {}, '10.0000001', 'Enter up to 6 decimal places for USDC.'],
     [
       'a move without anything to pay the network',
       { gas: 0n },
       '50',
-      'Your wallet needs a little ETH on Base Sepolia first, to pay the network.',
+      'Your wallet needs some ETH on Base Sepolia first for the network fee.',
     ],
     [
       'a fee the network doesn’t say',
       { gasPrice: null },
       '50',
-      'The network doesn’t say what it takes right now. Nothing left. Try again in a moment.',
+      'Network fee unavailable right now. Nothing was sent. Try again in a moment.',
     ],
     ['a wallet nobody can read', { node: false }, '50', 'The connection was cut.'],
   ])('refuses %s', async (_, broken, amount, said) => {
@@ -859,10 +859,13 @@ describe('money goes in over Circle', () => {
   it('asks for no signature where too little would arrive, or Circle keeps more by now', async () => {
     const w = over();
     const tab = w.tab();
-    expect(await words(tab, into('4'))).toContain('The least is 5 USDC');
+    expect(await words(tab, into('4'))).toContain('Minimum 5 USDC');
     const made = await reviewed(tab, into('50'));
     w.state.circle = '0.3';
-    expect(await tab.send(made)).toMatchObject({ result: 'refused', words: 'Circle keeps 0.3 USDC now. Look again. Nothing left.' });
+    expect(await tab.send(made)).toMatchObject({
+      result: 'refused',
+      words: 'Circle keeps 0.3 USDC now. Nothing was sent. Review it again.',
+    });
     expect([w.permits, w.chain.sent]).toEqual([[], []]);
   });
 
@@ -923,8 +926,8 @@ it('tells what goes to their own protected money as money that changes its place
 describe('what can’t go this way says so in one sentence', () => {
   it.each([
     [{ do: 'send', asset: 'USDC', amount: '5', from: 'spending', to: FRIEND }, 'Money in Spending can’t be sent to somebody from here.'],
-    [{ do: 'move', asset: 'ETH', amount: '5', from: 'wallet', to: 'spending' }, 'Only USDC goes between your wallet and Spending.'],
-    [{ do: 'move', asset: 'ETH', amount: '5', from: 'wallet', to: 'trading' }, 'Only USDC goes between your wallet and trading.'],
+    [{ do: 'move', asset: 'ETH', amount: '5', from: 'wallet', to: 'spending' }, 'Only USDC can move between your wallet and Spending.'],
+    [{ do: 'move', asset: 'ETH', amount: '5', from: 'wallet', to: 'trading' }, 'Only USDC can move between your wallet and trading.'],
   ] satisfies [MoneyDraft, string][])('%o', async (draft, said) => {
     const tab = world({ wallet: '80' }).tab();
     expect(tab.preview(draft).problems).toMatchObject([{ weight: 'stops', words: said }]);
@@ -949,7 +952,7 @@ describe('what can’t go this way says so in one sentence', () => {
   // Catches: a review that says isolated trades may be closed sooner, when what leaves doesn't touch the margin of any of them.
   it('warns that open positions keep less behind them only where they share the money', async () => {
     const [own, shared] = [{ marginMode: 'isolated', size: '1' } as const, { marginMode: 'cross', size: '1' } as const];
-    const sooner = { weight: 'warns', words: expect.stringContaining('may close them sooner') };
+    const sooner = { weight: 'warns', words: expect.stringContaining('can be liquidated sooner') };
     const w = world({ spending: '1' });
     w.state.margin = '40';
     w.state.outOn = 84_532;

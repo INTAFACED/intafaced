@@ -346,7 +346,7 @@ const SHORT: Readonly<Record<string, string>> = {
   'Coins in trading': 'Coins',
   'Coins less your loan': 'Coins less loan',
   'Dollars less your loan': 'Less your loan',
-  'Behind your trades': 'Trades',
+  'Margin in use': 'Trades',
   'Behind your orders': 'Orders',
   'Wallet for orders': 'For orders',
 };
@@ -537,7 +537,7 @@ function Total(): JSX.Element {
           <button type="button" className="m-kept-row" onClick={() => leave({ room: 'more', part: 'passes' })}>
             <Sign of="card" />
             <span>{passes.now}</span>
-            <em>Open</em>
+            <em data-verb>Open</em>
           </button>
         ) : null}
         {unread.length > 1 ? (

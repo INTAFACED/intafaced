@@ -37,6 +37,7 @@ async function open(has: string, bank: Partial<BankPart> = {}, home: Partial<Ban
         },
         ...{ orders, ...home },
       }),
+      savedPart: async () => null,
       save: async () => ({ match: 'exact', id: 'flat' }),
       quote: async (payee, minor) => ({
         ...{ payee, minor, fee: '0', debit: minor, currency: 'USD' },
@@ -46,6 +47,11 @@ async function open(has: string, bank: Partial<BankPart> = {}, home: Partial<Ban
     }),
     plug = partial<House['plug']>({
       ...{ account: still({ is: 'loading' }), positions: still({ is: 'loading' }) },
+      // Every other place has enough, so whether it is offered is only the bill's own question.
+      money: partial<NonNullable<House['plug']['money']>>({
+        moves: still({ is: 'known', at: 0, value: [] }),
+        preview: () => ({ ...partial<ReturnType<NonNullable<House['plug']['money']>['preview']>>({ fee: '0' }), problems: [] }),
+      }),
       pay: partial<NonNullable<House['plug']['pay']>>({
         now: still({ is: 'known', at: 0, value: partial<PayNow>({ most: has, off: null, ...now }) }),
       }),
@@ -89,7 +95,7 @@ it('pays a bill from the wallet of somebody who has no Spending, for exactly wha
   expect(plan).toMatchObject({ payee: 'flat', minor: '16000', debit: '16000', reference: 'WATER-9', firstMs: 'now', source: 'new' });
   expect(read).toEqual({ shop: 'Test Apartment', ours: '0', partner: PARTNER, bill: { country: 'US', tail: '0001' } });
   expect(schedule).not.toHaveBeenCalled();
-  expect(page.host.textContent).toContain('Set aside for them. We’re waiting to hear that it arrived.');
+  expect(page.host.textContent).toContain('Set aside for them. Waiting for confirmation that it arrived.');
   expect(page.host.textContent).toContain('From your wallet · $160.00');
   expect(page.host.textContent).not.toMatch(/Arrived|Cancel payment/);
   page.end();
@@ -97,7 +103,7 @@ it('pays a bill from the wallet of somebody who has no Spending, for exactly wha
 
 // Catches: a bill that stays taken because the wallet said no, and a second payment of it while the first one can still go.
 it.each(['called off', 'not reached'])('pays after the wallet declined once, with the first one %s', async (first) => {
-  const no = Object.assign(new Error('Declined in your wallet. Nothing was sent.'), { name: 'BankRefusal' }),
+  const no = Object.assign(new Error('Rejected in your wallet. Nothing was sent.'), { name: 'BankRefusal' }),
     fromWallet = vi.fn<BankPart['fromWallet']>(async ({ id }) => {
       page.orders.splice(0, 1, order(id, first === 'called off' ? 'cancelled' : 'waiting'));
       throw no;
@@ -116,11 +122,43 @@ it('says what keeps a bill from leaving the wallet', async () => {
   for (const [has, now, why] of [
     ['100', {}, 'Your wallet is $60.00 short.'],
     ['200', { stopped: true }, 'You stopped payments from your wallet'],
-    ['200', { today: { left: '90', more: null } }, 'Your daily limit lets $90.00 go now.'],
+    ['200', { brought: 'MetaMask' }, 'Pay only uses your INTAFACED wallet, and MetaMask is open.'],
+    ['200', { today: { left: '90', more: null } }, 'Your limit lets $90.00 go now.'],
   ] as const) {
     const page = await open(has, {}, {}, now);
     expect(page.host.textContent).toContain(why);
     expect(page.hold().disabled).toBe(true);
+    page.end();
+  }
+});
+
+// Catches: "Only $0.34 more can leave Spending right now" to somebody with all their dollars in the wallet, when it is the wallet's limit that stops the bill.
+it('names the wallet and its limit to somebody with nothing in Spending', async () => {
+  const quote: BankPart['quote'] = async (payee, minor) => ({
+      ...{ payee, minor, fee: '0', debit: minor, currency: 'USD' },
+      preview: { atMs: String(Date.now()), perDollar: '100', nowLeft: '90', dayLeft: '90', wallet: PARTNER },
+    }),
+    page = await open('200', { quote }, {}, { today: { left: '90', more: null } });
+  expect(page.host.querySelector('[role=radio][aria-checked=true]')?.textContent).toMatch(/^Your wallet/);
+  expect(page.host.textContent).toContain('Your limit lets $90.00 go now.');
+  expect(page.host.textContent).not.toContain('can leave Spending');
+  expect(page.hold().disabled).toBe(true);
+  page.end();
+});
+
+// Catches: "Bring $60 from Spending first" under a limit that would stop the bill all the same.
+it('offers to bring what is missing only where the bill can be paid after it', async () => {
+  for (const [now, offers] of [
+    [{}, true],
+    [{ today: { left: '90', more: null } }, false],
+    [{ today: { left: '160', more: null } }, true],
+    [{ stopped: true }, false],
+    // What leaves trading lands in MetaMask, costs $1, and pays nothing from there.
+    [{ brought: 'MetaMask' }, false],
+    [{ saved: '70', most: '170', beside: true }, false],
+  ] as const) {
+    const page = await open('100', {}, { onlyWallet: true }, now);
+    expect(!!page.button('Bring $60 from Spending first'), JSON.stringify(now)).toBe(offers);
     page.end();
   }
 });
@@ -135,6 +173,57 @@ it('pays an invoice without a due day now, and offers no later day for it', asyn
   expect(fromWallet.mock.calls[0]![0]).toMatchObject({ reference: 'WATER-9', firstMs: 'now' });
   expect(fromWallet.mock.calls[0]![0]).not.toHaveProperty('invoiceDueDay');
   page.end();
+});
+
+// Catches: a receipt that says the wallet paid a bill of which a part came out of savings, or says so before anybody could look.
+it('names on the receipt what came out of savings, and only the sum while that can’t be read', async () => {
+  const before = { orders: [{ ...order('one', 'arrived'), dueMs: String(Date.now() - 60_000) }] };
+  for (const [savedPart, says, never] of [
+    [async () => '10.55', ['From your wallet · $149.45', 'From savings · $10.55'], /· \$160\.00/],
+    [async () => null, ['From your wallet · $160.00'], /From savings/],
+    [async () => Promise.reject(new Error('unread')), ['Total · $160.00'], /From (your wallet|savings)/],
+  ] as const) {
+    const page = await open('200', { savedPart }, before, {}, ''),
+      receipt = page.host.querySelector('.inv-block[role=status]')!.textContent;
+    for (const words of says) expect(receipt).toContain(words);
+    expect(receipt).not.toMatch(never);
+    page.end();
+  }
+});
+
+// Catches: savings that are empty after a bill which took $10.55 out of them, with no word of it before the yes.
+it('says before the hold what savings move to the wallet right after it, and nothing where they move nothing', async () => {
+  const bill = BILL.replace('160.00', '110.55'),
+    quote: BankPart['quote'] = async (payee, minor) => ({
+      ...{ payee, minor, fee: '0', debit: minor, currency: 'USD' },
+      preview: { atMs: String(Date.now()), perDollar: '100', nowLeft: '1000', dayLeft: '5000', missing: '11055', wallet: PARTNER },
+    }),
+    keeps = { to: '100', least: '10' };
+  for (const [most, saved, refills, moves] of [
+    // All that is left in savings, because it is less than they keep in the wallet.
+    ['152.24', '52.24', keeps, '$41.69'],
+    // The whole of what they keep, and the rest goes on earning.
+    ['600', '500', keeps, '$100.00'],
+    // Less than savings ever move by themselves.
+    ['112', '12', keeps, null],
+    // They keep nothing there.
+    ['152.24', '52.24', { to: '0', least: '10' }, null],
+    // Nobody has said that they do.
+    ['152.24', '52.24', undefined, null],
+  ] as const) {
+    const page = await open(
+        most,
+        { quote },
+        { onlyWallet: true },
+        { saved, beside: true, savings: 'on', ...(refills ? { refills } : {}) },
+        bill,
+      ),
+      text = page.host.textContent;
+    expect(text).toContain('From savings$10.55');
+    if (moves === null) expect(text).not.toContain('Savings then move');
+    else expect(text).toContain(`Savings then move ${moves} to your wallet, because you keep $100.00 there.`);
+    page.end();
+  }
 });
 
 // Catches: an empty form after a reload, on which somebody pays the invoice a second time that their wallet has just paid.

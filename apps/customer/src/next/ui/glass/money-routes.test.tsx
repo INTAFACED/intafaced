@@ -61,7 +61,7 @@ async function picture(
       <HouseIs.Provider
         value={{ plug, open: (...all: unknown[]) => opened(all.find((x) => typeof x === 'object')) } as Partial<House> as House}
       >
-        <Routes plan={{ from: 'wallet', to: 'trading' } as Partial<Plan> as Plan} who={null} near={false} pull={null} people={[]} />
+        <Routes plan={{ from: 'wallet', to: 'trading' } as Partial<Plan> as Plan} who={null} near={false} pull={null} people={[]} spends />
       </HouseIs.Provider>,
     ),
   );

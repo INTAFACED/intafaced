@@ -32,7 +32,7 @@ vi.mock('./Commands', () => ({
   useDeskReader: () => ({ read: () => null, watch: () => () => {} }),
 }));
 vi.mock('./Review', () => ({
-  Review: ({ close }: { close: () => void }) => <button type="button" data-shut onClick={close} />,
+  Review: ({ close }: { close: () => void }) => <button type="button" data-puts-away onClick={close} />,
   Edit: () => null,
   EditMargin: () => null,
   PastReceipt: () => null,
@@ -120,7 +120,7 @@ test('news of a lost order that comes while another one is being reviewed is the
   await pass(100);
   await comes([told()]);
   expect(said()).toEqual([]);
-  await press('[data-shut]');
+  await press('[data-puts-away]');
   expect(said()).toEqual([NEVER]);
 });
 

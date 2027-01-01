@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Move } from '../../../plug/money.ts';
 import type { PaydayPlan } from '../../../plug/payday.ts';
-import { paidFor } from './paid-for.ts';
+import { paidFor, walletPocket } from './paid-for.ts';
 import { sentence } from './win-picture.ts';
 
 const friday = Date.parse('2027-01-01T00:00:00Z');
@@ -119,6 +119,65 @@ describe('What this win paid for', () => {
     expect(win?.lines.map((l) => l.part)).toEqual(['3.5']);
     expect(paidFor(plan, list, { ...account, mayLeave: '146.51' }, sums, local.id)).toBeNull();
     expect(paidFor(plan, [local, cafe], account, sums, local.id)).toBeNull();
+  });
+  // Catches: a receipt that never appears since payday goes into the own wallet (#22937), and one that gives Friday what something else paid.
+  it('says what a payday into the own wallet paid for, and nothing once a dollar there can’t be told', () => {
+    const owner = '0xAb',
+      here = { ...plan, credits: [], moves: [{ ...sent, owner: '0xab' }] },
+      out = (id: string, at: number, amount: string, more: Partial<Move> = {}) =>
+        payment(id, at, amount, {
+          from: { where: 'wallet' },
+          to: { where: 'somebody', address: '0x1', name: '@bee' },
+          paid: 'name',
+          ...more,
+        }),
+      came = { ...deposit, to: { where: 'wallet' as const }, endedAt: friday + 60_000, proof: null },
+      coffee = out('wallet:0xa:0', 90_000, '4.50', { paid: 'card' }),
+      power = out('wallet:0xb:0', 120_000, '15.25', { paid: 'bill' }),
+      friend = out('wallet:0xc:0', 150_000, '800'),
+      pocket = { value: '131.25', mayLeave: '131.25', read: 'known' as const, address: owner },
+      list = [friend, power, coffee, came];
+    const { paid: _, ...bare } = friend,
+      win = paidFor(here, list, pocket, sums);
+    expect(win).toMatchObject({ into: 'wallet', deposit: came.id, payday: '950', free: '131.25', held: [] });
+    expect(win?.lines.map((x) => [x.kind, x.part])).toEqual([
+      ['card', '3.5'],
+      ['bill', '15.25'],
+      ['transfer', '800'],
+    ]);
+    // Another coin there changes nothing.
+    expect(paidFor(here, [...list, out('wallet:0xd:0', 160_000, '1', { asset: 'ETH' })], pocket, sums)).toEqual(win);
+    for (const no of [
+      // another wallet than the one that was paid
+      paidFor(here, list, { ...pocket, address: '0xcd' }, sums),
+      // a transfer to an address, a payment link and savings aren't spent
+      paidFor(here, [came, coffee, bare], { ...pocket, value: '146.5', mayLeave: '146.5' }, sums),
+      // something else came in, or the network took dollars too
+      paidFor(
+        here,
+        [...list, out('wallet:0xe:0', 170_000, '5', { from: { where: 'outside', address: null }, to: { where: 'wallet' } })],
+        pocket,
+        sums,
+      ),
+      paidFor(here, [came, power, friend, { ...coffee, left: '4.51' }], pocket, sums),
+    ])
+      expect(no).toBeNull();
+  });
+  it('knows the dollars in the own wallet only when nothing else holds or moved them', () => {
+    const now = { now: '131.25', atShop: null, stillComing: '0', bills: null, parts: [{ pocket: 'wallet' as const, amount: '131.25' }] },
+      place = { read: 'known' as const, address: '0xab' },
+      paid = { asset: 'USDC', where: 'wallet' as const, state: 'done' as const, move: 'wallet:0xa:0' },
+      swapped = { asset: 'USDC', where: 'wallet' as const, state: 'done' as const },
+      since = { lines: [paid], more: false };
+    expect(walletPocket(place, now, since)).toEqual({ value: '131.25', mayLeave: '131.25', read: 'known', address: '0xab' });
+    for (const no of [
+      walletPocket(place, { ...now, promised: '5' }, since),
+      walletPocket(place, { ...now, stillComing: '5' }, since),
+      walletPocket(place, { ...now, parts: [{ pocket: 'wallet', amount: null }] }, since),
+      walletPocket(place, now, { ...since, more: true }),
+      walletPocket(place, now, { ...since, lines: [paid, swapped] }),
+    ])
+      expect(no).toBeNull();
   });
   it('requires the actual credited Friday transfer and a winning week covering the fee', () => {
     for (const other of [

@@ -1077,7 +1077,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     }
   }
 
-  app.post('/api/v1/venue/preview', letsKeys('trades', privateWrite), async (req, reply) => {
+  app.post('/api/v1/venue/preview', letsKeys('trades', orderWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     if (!checkNoRpi(req, reply)) return;

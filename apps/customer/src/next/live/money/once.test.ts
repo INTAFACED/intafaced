@@ -193,6 +193,26 @@ describe('money on its way is counted once', () => {
     expect(ways).toBe(64);
   });
 
+  // Catches: a form that says "$89 is on its way" beside a wallet that has it, because the exchange's list is read less often than the wallet.
+  it('names what lies in the wallet while its list still says that it is on its way', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const [once, T] = [createOnce(), 1_800_000_000_000];
+    const look = (t: number, way: Partial<Way> | null, wallet: string) => {
+      vi.setSystemTime(T + t * 1000);
+      const places: Lying[] = [
+        { id: 'trading', where: 'trading', coins: [{ asset: 'USDC', amount: t < 2 ? '10000' : '9900' }], at: T + t * 1000 },
+        { id: 'wallet', where: 'wallet', coins: [{ asset: 'USDC', amount: wallet }], at: T + t * 1000 },
+      ];
+      const now = once('ann', places, { value: way ? [{ ...out, ...way }] : [], at: Date.now() });
+      return [now.flying, now.landed];
+    };
+    look(0, null, '0');
+    expect(look(1, {}, '0')).toEqual([['1'], undefined]);
+    expect(look(3, {}, '0')).toEqual([['1'], undefined]);
+    expect(look(9, {}, '99')).toEqual([[], ['1']]);
+    // Its list says it too: then there is nothing to name.
+    expect(look(20, { there: true }, '99')).toEqual([[], undefined]);
+  });
   // Catches: "Arrived in your wallet" beside a wallet of $0 and $9 on its way, because the exchange's list was read before the wallet (the beta, 25 Dec 2026).
   it('stays on its way until its new place was read again, also when that place answers slowly', () => {
     vi.useFakeTimers({ toFake: ['Date'] });

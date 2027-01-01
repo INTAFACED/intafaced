@@ -64,6 +64,7 @@ export const PEOPLE_PAY: PartKind = {
       PERSONAL_PAY_POLL_MS: '20',
       PERSONAL_PAY_RETRY_SECONDS: '1',
       IDENTITY_URL: people.url,
+      LEDGER_URL: people.url,
       PROTOCOL_URL: people.url,
       INTERNAL_SERVICE_SECRET: betweenServices(seed),
       INTERNAL_SERVICE_BODY_BIND: 'require',

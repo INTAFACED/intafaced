@@ -65,7 +65,9 @@ test('on Hyperliquid’s test network somebody whose account is frozen closes ha
   await quiet();
   const began2 = Date.now();
   await reviewedAndSent(there, closeHalf(there, SYMBOL), [half]);
-  await exchange.holds(owner, { positions: [`long ${half} ${SYMBOL}`], exits }, 'half is left, and its stop stands');
+  // The exchange leaves it as large as it was. It can only close, so it takes what is left and no more.
+  const larger = [`stop_loss ${stop} for ${size}`];
+  await exchange.holds(owner, { positions: [`long ${half} ${SYMBOL}`], exits: larger }, 'half is left, and its stop stands');
   const added = (await exchange.permissions(owner)).filter((one) => !known.includes(one));
   expect(added, 'one key was let in to close').toHaveLength(1);
 

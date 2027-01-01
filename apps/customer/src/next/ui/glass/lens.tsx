@@ -64,30 +64,33 @@ export function useLens<E extends HTMLElement>(
     k = useLook().k,
     inside = usePool(),
     pool = over === undefined ? inside : over,
-    own = draws && !!pool?.liquid,
+    liquid = pool?.liquid ?? null,
+    own = draws && !!liquid,
     [turn, anew] = useState(0);
+  // When the graphics start anew the pool stays and its liquid is another one: an open sheet has to hear of that, or its ground is never drawn again.
+  useStanding();
   return {
     ref,
-    filter: own ? <Ground key={turn} pool={pool!} over={over !== undefined} edge={edge} bend={bend} blank={() => anew(turn + 1)} /> : null,
+    filter: own ? (
+      <Ground key={turn} liquid={liquid} over={over !== undefined} edge={edge} bend={bend} blank={() => anew(turn + 1)} />
+    ) : null,
     style: { borderRadius: corner * k, ...(own ? OWN : {}) },
   };
 }
 interface GroundProps {
-  pool: Pool;
+  liquid: Liquid;
   over: boolean;
   edge: number;
   bend: number;
   /** Its picture is gone. */ blank(): void;
 }
-function Ground({ pool, over, edge, bend, blank }: GroundProps): JSX.Element {
+function Ground({ liquid: l, over, edge, bend, blank }: GroundProps): JSX.Element {
   const ink = useRef<HTMLCanvasElement>(null),
     tell = useEffectEvent(blank);
   useEffect(() => onBlank(ink.current!, () => tell()), []);
   useLayoutEffect(() => {
-    const l = pool.liquid,
-      sheet = ink.current!.parentElement!;
-    if (!l) return;
-    const g = new Ghost(ink.current!, sheet, l.canvas, edge, bend, over ? l.canvas.nextElementSibling : null),
+    const sheet = ink.current!.parentElement!,
+      g = new Ghost(ink.current!, sheet, l.canvas, edge, bend, over ? l.canvas.nextElementSibling : null),
       paint = (): void => g.paint(),
       free = l.cover();
     g.place();
@@ -127,7 +130,7 @@ function Ground({ pool, over, edge, bend, blank }: GroundProps): JSX.Element {
       clearTimeout(late);
       for (const t of timers) clearTimeout(t);
     };
-  }, [pool, over, edge, bend]);
+  }, [l, over, edge, bend]);
   return (
     <>
       <canvas ref={ink} className="ghost" aria-hidden />

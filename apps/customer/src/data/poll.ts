@@ -3,6 +3,7 @@ import type { Loadable, Refused } from './types';
 import type { Source } from './source';
 import { readArrived, watchLink, type LinkEvent } from './feed-link';
 import type { UiMessage } from '../shared/ui-copy';
+import { standsAside } from '../shared/silent-line';
 import { mayWait } from '../shared/together';
 
 export type Outcome<T> = { ok: true; data: T } | { ok: false; reason: string; code?: string; status?: number; messageCopy?: UiMessage };
@@ -321,6 +322,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
 
   function start(entry: Entry) {
     const controller = new AbortController();
+    standsAside(controller.signal);
     if (entry.byItself) mayWait(controller.signal, COMPANY_MS);
     entry.byItself = false;
     entry.inflight = controller;

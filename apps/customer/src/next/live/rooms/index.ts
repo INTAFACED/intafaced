@@ -22,6 +22,7 @@ import type { ShopPart } from '../../plug/rooms/shop';
 import type { TillPart } from '../../plug/rooms/till';
 import type { LimitsPart } from '../../plug/rooms/limits';
 import { later, type Later } from '../later';
+import type { Apart } from '../money/moved';
 import type { next, pay } from '../moves/sending/pay';
 import type { read } from '../services';
 import type { Acting } from '../../../features/trade/plain';
@@ -54,6 +55,10 @@ export interface RoomDeps {
   readonly acting: () => Acting;
   /** Dollars that lie free in the trading account. Null: not known. */
   readonly mayLeave: Store<Dec | null>;
+  /** What moved beside their trading account, loans among it: the list behind Activity. */
+  readonly apart: (get: Get) => Answer<readonly Apart[]>;
+  /** The most they want to owe so that a payment may offer a loan. Null: off. */
+  readonly loanToPay: Live<Dec | null> & { set(next: Dec | null): boolean };
   /** The exchange lends on coins here, or this person still owes something. */
   readonly lends: Store<boolean>;
   /** Opens their wallet where it isn't. One made with their account asks nothing. */
@@ -164,6 +169,25 @@ export const ROOMS: readonly RoomOf[] = [
     sign: 'card',
     under: 'pay',
     needs: ['bank'],
+    parts: [
+      {
+        id: 'card-share',
+        title: 'Share a card',
+        called: [
+          'share a card with somebody',
+          'share a card with someone',
+          'shared card',
+          'shared cards',
+          'family card',
+          'team card',
+          'card for somebody else',
+          'card for someone else',
+          'card for two people',
+        ],
+        tells: 'Somebody else pays from your wallet, up to your limit for a day.',
+        part: 'card/share',
+      },
+    ],
     emptyFor: (deps) => lazyLive(() => import('./card/closed.ts').then((m) => m.cardsClosed(deps))),
     engine: (deps) => import('./card').then((m) => m.createCard(deps)),
   }),

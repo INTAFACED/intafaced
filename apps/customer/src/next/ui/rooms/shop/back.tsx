@@ -21,7 +21,7 @@ export function WentBack({ sale }: { sale: ShopSale }): JSX.Element | null {
         <p key={one.id} role="status">
           {one.state === 'done'
             ? say('{amount} given back', { amount: show(one.minor) }) + (one.atMs ? ' · ' + clockTime(Number(one.atMs)) : '')
-            : say('{amount} on its way back. No answer yet, so don’t give it back another way.', { amount: show(one.minor) })}
+            : say('{amount} on its way back. No response yet, so don’t give it back another way.', { amount: show(one.minor) })}
         </p>
       ))}
     </>

@@ -50,6 +50,13 @@
     color: var(--ink);
     font-weight: 560;
   }
+  & .mn-one {
+    white-space: nowrap;
+  }
+  & dt .mn-one,
+  & th .mn-one {
+    white-space: normal;
+  }
   & .mn-opens {
     margin-top: 10px;
     color: var(--ink);
@@ -96,7 +103,9 @@
     }
   }
   & dt {
+    min-width: 0;
     color: var(--ink);
+    overflow-wrap: break-word;
   }
   & table {
     width: 100%;

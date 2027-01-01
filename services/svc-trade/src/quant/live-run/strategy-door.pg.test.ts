@@ -995,6 +995,22 @@ describe('the door to strategies that trade by themselves', () => {
   };
   const UNREAD = 'quant.live_plan_unavailable';
 
+  // Catches: an idea that is worth 17 cents less than it was given and made, because the price moved between two looks: the month took those cents for
+  // money that had always been there, and began with $28,624.85 on the phone and $28,625.02 on the laptop (the beta, 2 Jan 2027).
+  it('says what its account is worth and what it made by one look, while the price moves between any two', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { run } = await begin(w, caller, asked(w));
+    let looks = 0;
+    reads(w, (read) => ({ ...read, value: { ...read.value, equity: add(read.value.equity, a(String((looks += 1)))) } }));
+    for (let i = 0; i < 2; i += 1) {
+      const { made } = await caller.get({ runId: run.runId });
+      expect(made?.total).not.toBe('0');
+      expect(formatAmount(add(a('1000'), a(made?.total ?? '0')))).toBe(made?.worth);
+    }
+    expect(looks).toBeGreaterThan(2);
+  });
+
   // Catches: an answer from before the last move that lets money go where money lies by now, or lets a strategy trade with it.
   it.each([
     { step: 'move_money', of: 'before the money came' },

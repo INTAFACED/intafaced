@@ -25,8 +25,10 @@ import {
   Unexplained,
 } from './parts.tsx';
 import { useAlone } from './state.ts';
+import { cameBack, madeCents } from '../../../base/also-said.ts';
+import { nearest, noBetter } from '../../../base/cents.ts';
 import { copyHead } from '../../follow/copy-words.ts';
-import { abs, add, cmp, neg, sign, sub } from '../../../base/dec.ts';
+import { abs, add, cmp, neg, sign } from '../../../base/dec.ts';
 import type { FollowCopy } from '../../../plug/follow-copy.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -151,9 +153,9 @@ it('has their wallet close what is still open once the permission of an idea is 
     expect(box.querySelector('h2')!.textContent).toBe('One trade is still open, and only your wallet can close it.');
     expect(box.textContent).toContain('0.016 BTC');
     expect(box.textContent).not.toMatch(/is off|you kept/);
-    expect(buttons().filter((one) => /^(Stop|Close)/.test(one))).toEqual(['Close it with your wallet and bring its money back']);
+    expect(buttons().filter((one) => /^(Stop|Close)/.test(one))).toEqual(['Close it with your wallet and withdraw its balance']);
   }
-  await press('Close it with your wallet and bring its money back');
+  await press('Close it with your wallet and withdraw its balance');
   expect(did.splice(0)).toEqual(['back r and close']);
   expect(box.textContent).toContain('$499.65 is back');
   // Before it is stopped: one press does both, because stopping alone would leave the trade open.
@@ -201,17 +203,17 @@ it('brings the money of one that is over back, also while nobody can say how muc
   const holds = [{ side: 'long', size: '0.1', coin: 'BTC', stop: null }] as const,
     none = { ...RUN, made: null, worth: null };
   for (const [run, stand] of [
-    [RUN, ['Bring its $512.50 back']],
-    [{ ...none, unread: true }, ['Bring its money back']],
+    [RUN, ['Withdraw its $512.50']],
+    [{ ...none, unread: true }, ['Withdraw its balance']],
     // What it made today can't be counted, and what lies there is known all the same.
-    [{ ...RUN, made: null }, ['Bring its $512.50 back']],
+    [{ ...RUN, made: null }, ['Withdraw its $512.50']],
     // Its account went to a newer one, which speaks for what lies there.
     [{ ...none, unread: false }, []],
     [{ ...RUN, worth: '0' }, []],
-    [{ ...none, holds: null, unread: true }, ['Close whatever it holds', 'Bring its money back']],
+    [{ ...none, holds: null, unread: true }, ['Close whatever it holds', 'Withdraw its balance']],
     [{ ...RUN, holds }, ['Close its trade']],
     // We can't close that one any more, so the press that asks us to would do nothing for good.
-    [{ ...RUN, holds, needsThem: true }, ['Close its trade and bring its money back']],
+    [{ ...RUN, holds, needsThem: true }, ['Close its position and withdraw its balance']],
     [{ ...RUN, leaving: true }, ['Close whatever it holds']],
     [{ ...RUN, closing: true }, []],
   ] as const) {
@@ -234,24 +236,24 @@ it('names what still arrives for a start that was taken back, and what stands th
       return { head, press, page: box.textContent! };
     };
   const money = await says({ arrives: 'money', permission: false });
-  expect(money.head).toMatch(/never traded.*The money you signed for it has no answer from the exchange yet, so it may still arrive/);
+  expect(money.head).toMatch(/never traded.*The deposit you signed is still unconfirmed at the exchange and may still arrive/);
   expect(money.press).toEqual([]);
-  expect(money.page).toContain('Stopped, and something you signed is still under way.');
-  expect(money.page).toContain('this page names it until that is settled');
+  expect(money.page).toContain('Stopped. Something you signed is still unconfirmed.');
+  expect(money.page).toContain('it stays listed here until that is resolved');
   expect(money.page).not.toMatch(/Everything is off|\border\b/);
 
   // The money that came before it needn't wait for that.
   const permission = await says({ arrives: 'permission', permission: false }, { worth: '200' });
-  expect(permission.head).toContain('The permission you signed for it has no answer from the exchange yet');
-  expect(permission.press).toEqual(['Bring its $200.00 back']);
+  expect(permission.head).toContain('The permission you signed is still unconfirmed at the exchange');
+  expect(permission.press).toEqual(['Withdraw its $200.00']);
 
   const both = await says({ arrives: null, permission: true }, { worth: '200' });
   expect(both.head).toContain('The exchange still lists the permission you gave it. Nothing here uses it.');
-  expect(both.press).toEqual(['Bring its $200.00 back']);
-  expect(both.page).toContain('never traded, and $200.00 waits in its account, and the exchange still lists its permission');
+  expect(both.press).toEqual(['Withdraw its $200.00']);
+  expect(both.page).toContain('never traded, and $200.00 is still in its account, and the exchange still lists its permission');
   // Nothing was kept there that a press could close.
   expect(both.page).not.toContain('Close what you kept');
-  expect((await says({ arrives: null, permission: true })).press).toEqual(['Take its permission back']);
+  expect((await says({ arrives: null, permission: true })).press).toEqual(['Revoke its permission']);
 });
 
 // Catches: "Everything is off", or "One thing still trades by itself", over a start that never traded and whose money nobody can look at right now.
@@ -259,13 +261,13 @@ it('says of a start that was taken back only that what is left of it can’t be 
   const unread = ['What is left of a start you took back'];
   await show(<All now={known({ ...NOW, off: false, tradesNothing: false, acts: [idea('unread')], unread })} runs={[]} />);
   expect(box.textContent).toContain('Not everything can be checked right now.');
-  expect(box.textContent).toContain('never traded, and what is left of it can’t be read right now');
+  expect(box.textContent).toContain('never traded, and its balance can’t be read right now');
   expect(box.textContent).not.toMatch(/Everything is off|may still trade|still trades/);
   expect(buttons()).toEqual([]);
   // Beside something that couldn't be read either, the press stays.
   const two = [...unread, 'Repeated buys'];
   await show(<All now={known({ ...NOW, off: false, tradesNothing: false, acts: [idea('unread')], unread: two })} runs={[]} />);
-  expect(box.textContent).toContain('Something of yours may still trade where nothing could be read.');
+  expect(box.textContent).toContain('Some of it couldn’t be read and may still be trading.');
   expect(buttons()).toContain('Stop everything and close');
 });
 
@@ -277,7 +279,7 @@ it('says when its permission ends, and lets it go on from two weeks before that'
   await show(<Stops run={may(false, false)} />);
   expect(buttons()).toEqual(['Stop it']);
   await show(<Stops run={may(false, true)} />);
-  expect(buttons()).toEqual(['Let it go on', 'Stop it']);
+  expect(buttons()).toEqual(['Renew', 'Stop it']);
   expect(await says(may(false, true))).toMatch(/Automated trading active.* lets it trade only until 3\d Mar/);
   expect(await says(may(true, true))).toMatch(/permission to trade ended .*opens and closes nothing/);
   expect(await says(may(true, true))).not.toContain('Automated trading active');
@@ -326,7 +328,7 @@ it('says what the exchange covered or kept when it closed a trade by force, and 
       const result = partial<AloneResult>({ money: '1000', until: 2, trades: [trade], ...more });
       await show(
         <>
-          <RunTrades result={result} isOver />
+          <RunTrades result={result} run={RUN} />
           <Unexplained result={result} />
         </>,
       );
@@ -342,51 +344,98 @@ it('says what the exchange covered or kept when it closed a trade by force, and 
   expect(await of({ unexplained: '2' })).toContain('Its account made $2.00 more than');
 });
 
-// Catches: "It lost $2.66 on $1,000" beside "Bring its $997.33 back": a loss that reads a cent smaller than it is, and figures that don't add up.
-it('writes what it made and what it brings back so that both come to what it got, whatever the amount', async () => {
-  const dollarsIn = (words: string): string => {
-      const [, minus = '', many = '0'] = /([−-]?)\$([\d,]+(?:\.\d+)?)/.exec(words) ?? [];
-      return `${minus && '-'}${many.replaceAll(',', '')}`;
-    },
-    said = (words: string): string => (words.includes('lost') ? neg(dollarsIn(words)) : dollarsIn(words)),
-    texts = (all: string): string[] => [...box.querySelectorAll(all)].map((one) => one.textContent ?? ''),
-    // From nothing to some hundred dollars, two of three are losses, and each has another end behind the cent.
-    amounts = Array.from({ length: 200 }, (_, i) => {
-      const millionths = String((i * 7_919 + 41) % 1_000_000).padStart(6, '0');
-      return `${i % 3 ? '-' : ''}${(i * i) % 611}.${millionths}`;
-    });
-  amounts.push('-2.664', '-0.375', '-0.000001', '0.000001', '-0.004999', '0.009999', '-0.01', '0.01', '-0.005', '0.005', '0', '-2', '3');
-  for (const inAll of amounts) {
-    const worth = add('1000', inAll),
-      run = { ...RUN, inAll, worth, made: { today: inAll, at: 1 } },
-      // Three trades that come to it, and none of them in whole cents.
-      nets = ['-1.003333', add(inAll, '3.34'), '-2.336667'],
-      result = partial<AloneResult>({
-        money: '1000',
-        until: 2,
-        trades: nets.map((net, n) => ({ n, side: 'long' as const, inAt: 1, outAt: 2, net, percent: null })),
-      });
-    await show(<Written run={run} result={result} />);
-    const made = said(box.querySelector('h2')!.textContent!.split(' on ')[0]!),
-      is = (figure: string, what: string): void => expect(cmp(figure, what), `${inAll}: ${figure}, not ${what}`).toBe(0);
-    is(dollarsIn(buttons().find((one) => one.startsWith('Bring its'))!), add('1000', made));
-    // Never better than it is, and off by less than a cent.
-    expect(cmp(made, inAll) <= 0 && cmp(sub(inAll, made), '0.01') < 0, `${inAll} reads ${made}`).toBe(true);
-    is(dollarsIn(texts('.its-line b').at(-1)!), made);
-    for (const lost of texts('.alone-limits .n')) is(dollarsIn(lost), sign(made) < 0 ? abs(made) : '0');
-    is(add('0', ...texts('.lab-trades td:last-child').map(dollarsIn)), made);
+const dollarsIn = (words: string): string => {
+    const [, minus = '', many = '0'] = /([−-]?)\$([\d,]+(?:\.\d+)?)/.exec(words) ?? [];
+    return `${minus && '-'}${many.replaceAll(',', '')}`;
+  },
+  said = (words: string): string => (words.includes('lost') ? neg(dollarsIn(words)) : dollarsIn(words));
+/** What each place on its page and in the list says that it made, and what the button that brings its money back says. */
+async function written(run: AloneRun, nets: readonly string[]): Promise<{ made: readonly string[]; brings: string | null }> {
+  const result = partial<AloneResult>({
+      money: '1000',
+      until: 2,
+      trades: nets.map((net, n) => ({ n, side: 'long' as const, inAt: 1, outAt: 2, net, percent: null })),
+    }),
+    texts = (all: string): string[] => [...box.querySelectorAll(all)].map((one) => one.textContent ?? '');
+  await show(<Written run={run} result={result} />);
+  const made = said(box.querySelector('h2')!.textContent!.split(' on ')[0]!),
+    button = buttons().find((one) => one.startsWith('Withdraw its')),
     // The page of a copied trader says it in words of its own.
-    const head = copyHead(
+    head = copyHead(
       partial<FollowCopy>({
-        state: 'over',
+        state: run.state,
+        closing: run.closing,
+        holds: run.holds,
         began: 1,
-        made: { total: inAll },
+        made: { total: run.inAll! },
         terms: partial<FollowCopy['terms']>({ money: '1000' }),
       }),
     );
-    is(said(head.lit), made);
-    expect(head.tone, inAll).toBe(['down', '', 'up'][sign(made) + 1]);
+  expect(head.tone, run.inAll!).toBe(['down', '', 'up'][sign(made) + 1]);
+  for (const lost of texts('.alone-limits .n')) expect(cmp(dollarsIn(lost), sign(made) < 0 ? abs(made) : '0'), lost).toBe(0);
+  return {
+    made: [
+      made,
+      dollarsIn(texts('.its-line b').at(-1)!),
+      add('0', ...texts('.lab-trades td:last-child').map(dollarsIn)),
+      dollarsIn(head.lit),
+    ],
+    brings: button === undefined ? null : dollarsIn(button),
+  };
+}
+/** From nothing to some hundred dollars, two of three are losses, and each has another end behind the cent. */
+const AMOUNTS = [
+  ...Array.from({ length: 200 }, (_, i) => `${i % 3 ? '-' : ''}${(i * i) % 611}.${String((i * 7_919 + 41) % 1_000_000).padStart(6, '0')}`),
+  ...[
+    '-2.664',
+    '-0.375',
+    '-0.12088',
+    '0.12088',
+    '0.12588',
+    '-0.000001',
+    '0.000001',
+    '-0.004999',
+    '0.009999',
+    '-0.01',
+    '0.01',
+    '0',
+    '-2',
+    '3',
+  ],
+];
+/** Three trades that come to it, and none of them in whole cents. */
+const netsOf = (inAll: string): string[] => ['-1.003333', add(inAll, '3.34'), '-2.336667'];
+
+// Catches: a closed idea that lost $0.13 beside Home, where the same trade lost $0.12, and "$999.87 is back" where $999.88 came (#22798).
+it('writes what a finished one made as Home writes it, and promises no cent more before the money moves', async () => {
+  for (const inAll of AMOUNTS) {
+    const worth = add('1000', inAll),
+      { made, brings } = await written({ ...RUN, inAll, worth, made: { today: inAll, at: 1 } }, netsOf(inAll));
+    for (const one of made) expect(cmp(one, nearest(inAll)), `${inAll} reads ${one}`).toBe(0);
+    expect(cmp(brings!, noBetter(worth)), `${inAll} brings ${brings}`).toBe(0);
+    // What it got, what it made and what came back add up. Exactly half a cent goes up in what came back and away from nothing in a loss, as on Home.
+    if (!/\.\d\d50*$/.test(inAll)) expect(cmp(cameBack(worth)!, add('1000', made[0]!)), inAll).toBe(0);
   }
+  for (const [inAll, reads] of [
+    ['-0.12088', '-0.12'],
+    ['-0.12588', '-0.13'],
+    ['0.12088', '0.12'],
+    ['0.12588', '0.13'],
+  ] as const) {
+    const { made } = await written({ ...RUN, inAll, worth: add('1000', inAll), made: { today: inAll, at: 1 } }, [inAll]);
+    expect(made.map((one) => cmp(one, reads))).toEqual([0, 0, 0, 0]);
+  }
+});
+
+// Catches: a loss that still runs, or that nobody can call the last one, and reads a cent smaller than it is.
+it('never writes what still runs better than it is, whatever the amount', async () => {
+  const open: readonly Partial<AloneRun>[] = [{ holds: HOLDS }, { state: 'running', holds: HOLDS }, { closing: true }, { holds: null }];
+  for (const [i, inAll] of AMOUNTS.entries()) {
+    const run = { ...RUN, inAll, worth: add('1000', inAll), made: { today: inAll, at: 1 }, ...open[i % open.length] },
+      { made } = await written(run, netsOf(inAll));
+    for (const one of made) expect(cmp(one, noBetter(inAll)), `${inAll} reads ${one}`).toBe(0);
+  }
+  for (const some of [...open, { leaving: true }]) expect(madeCents({ ...RUN, ...some }, '-0.12088')).toBe(noBetter('-0.12088'));
 });
 function Written({ run, result }: { run: AloneRun; result: AloneResult }): JSX.Element {
   const alone = useAlone(plugWith({ runs: still(known([run])) }));
@@ -394,7 +443,7 @@ function Written({ run, result }: { run: AloneRun; result: AloneResult }): JSX.E
     <>
       <RunHead run={run} result={result} />
       <Limits run={run} />
-      <RunTrades result={result} isOver />
+      <RunTrades result={result} run={run} />
       <StopIt alone={alone} run={run} lab={partial<Lab>({})} />
       <div className="its-line">
         <AloneList alone={alone} />
@@ -451,8 +500,8 @@ it.each([
 // Catches: the reason a start was turned down, gone by itself as soon as the list of their ideas says what that same press did.
 it.each<[string, AloneRun['state'] | null, AloneRun, string]>([
   ['is over for good', 'waiting', { ...RUN, state: 'over' }, 'This start is over for good, and it traded nothing.'],
-  ['was turned down in the wallet halfway', null, { ...RUN, state: 'waiting' }, 'You turned it down in your wallet, so it doesn’t trade.'],
-  ['stands on another device', null, { ...RUN, id: 'other', state: 'running' }, 'This idea trades by itself already.'],
+  ['was turned down in the wallet halfway', null, { ...RUN, state: 'waiting' }, 'Rejected in your wallet, so it doesn’t trade.'],
+  ['stands on another device', null, { ...RUN, id: 'other', state: 'running' }, 'This idea trades automatically already.'],
 ])('keeps saying why a start that %s was turned down, until the next press', async (_, before, after, words) => {
   const ask = partial<AloneAsk>({
     id: 'r',
@@ -581,7 +630,7 @@ it('asks again for every other size, and never twice for the same one', async ()
     named = (words: string) => [...box.querySelectorAll('button')].find((one) => one.textContent === words),
     press = (words: string): Promise<void> => act(async () => named(words)!.click()),
     submit = () => box.querySelector<HTMLButtonElement>('button[type=submit]')!,
-    BIG = 'I want them that large',
+    BIG = 'Use this size anyway',
     isYes = () => named(BIG)?.getAttribute('aria-pressed');
   for (const [what, value] of [
     ['money', '1000'],
@@ -637,7 +686,7 @@ it('starts another one beside one that stands only after a press that says so', 
   expect([submit().textContent, submit().disabled]).toEqual(['Let it trade', false]);
   // Now another tab started it, and this one hears of it with the form filled in.
   await show(<Form runs={[first]} />);
-  expect(box.textContent).toContain('This idea already trades by itself');
+  expect(box.textContent).toContain('This idea is already trading');
   expect([submit().textContent, submit().disabled]).toEqual(['Start another one', true]);
   await act(async () => [...box.querySelectorAll('button')].find((one) => one.textContent === 'I want another one')!.click());
   expect(submit().disabled).toBe(false);
@@ -727,7 +776,7 @@ it('names the coin of every idea that trades, whatever coin its words name', asy
   const name = 'Short SOL on the 1 hour chart';
   await show(<Listed runs={['SOL', 'BTC'].map((coin) => ({ ...RUN, id: coin, coin, name, state: 'running' }))} />);
   const said = [...box.querySelectorAll('.lab-idea .name small')].map((one) => one.textContent);
-  expect(said).toEqual([expect.stringContaining('On SOL · Trades by itself'), expect.stringContaining('On BTC · Trades by itself')]);
+  expect(said).toEqual([expect.stringContaining('On SOL · Automated'), expect.stringContaining('On BTC · Automated')]);
 });
 
 // Catches: "Continue in Your AI" with nothing to press, for a start that can't go on there any more.
@@ -799,12 +848,12 @@ it('counts every figure beside its test over the same closed trades, and says wh
     'Best trade': ['+0.30%', '−4.18%'],
     'Worst trade': ['−0.50%', '−4.18%'],
   });
-  expect(left.words).toBe('Its test ended with a trade still open. That one counts only in the last row.');
+  expect(left.words).toBe('The backtest ended with an open trade. It counts only in the last row.');
   // The same for one that the run itself has open, and nothing is said where nothing is left out.
   const both = await beside([now(1, '3', '0.3'), now(2, null, null)], [lost, open]);
   expect(both.rows['Made money']).toEqual(['1 of 1', '0 of 1']);
-  expect(both.words).toBe('The trade it has open and the one its test left open count only in the last row.');
-  expect((await beside([now(1, null, null)], [lost])).words).toBe('The trade it has open counts only in the last row.');
+  expect(both.words).toBe('Open trades, here and in the backtest, count only in the last row.');
+  expect((await beside([now(1, null, null)], [lost])).words).toBe('The open trade counts only in the last row.');
   const whole = await beside([now(1, '3', '0.3')], [lost, then(2, '104', '10.4', 'rule')]);
   expect([whole.rows['Made money'], whole.words]).toEqual([['1 of 1', '1 of 2'], '']);
   // A test that closed nothing says so in every figure.
@@ -816,7 +865,7 @@ it('counts every figure beside its test over the same closed trades, and says wh
 
 // Catches: an idea that trades while Lab shows neither it nor a way to stop it, because its list couldn't be read (#22349).
 it('says that the list of ideas can’t be read, and keeps the way to stop everything', async () => {
-  const why = 'This can’t be read right now, so nobody can say that nothing trades.';
+  const why = 'This can’t be read right now. Something may still be trading.';
   function Beside({
     runs,
     now = { is: 'loading' },
@@ -842,7 +891,7 @@ it('says that the list of ideas can’t be read, and keeps the way to stop every
   const unread = { is: 'unknown', why } as const;
   for (const now of [{ is: 'loading' }, unread, known(NOW), known({ ...NOW, off: true, tradesNothing: true })] as const) {
     await show(<Beside runs={unread} now={now} />);
-    expect(box.querySelector('h2')?.textContent).toBe('Trading by itself');
+    expect(box.querySelector('h2')?.textContent).toBe('Automated');
     expect(box.textContent).toContain(why);
     expect(buttons()).toEqual(['Stop everything']);
   }

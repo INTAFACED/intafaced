@@ -8,6 +8,7 @@ import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Plate } from './metal.tsx';
+import { More } from './more.tsx';
 import {
   Bad,
   Can,
@@ -17,6 +18,7 @@ import {
   Make,
   May,
   NoneYet,
+  Others,
   Pile,
   Places,
   Purchases,
@@ -28,19 +30,29 @@ import {
   Weeks,
   useDraft,
 } from './parts.tsx';
-import { counts, lostOf, nameOf, useCards } from './state.ts';
+import { counts, lostOf, nameOf, opensOnWallet, useCards } from './state.ts';
 import './card.css';
 
 export function Card(props: ScreenProps<CardPart>): JSX.Element {
   const { owner } = props.engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read);
-  if (user && props.at === 'wallet' && props.engine.walletCard) return <OwnWallet key={user} {...props} />;
+  // A shared card pays from the wallet, so that part stands beside the wallet's own card.
+  if (user && (props.at === 'wallet' || props.at === 'share') && props.engine.walletCard)
+    return <OwnWallet key={`${user}/${props.at}`} {...props} />;
   return user ? <Yours key={user} {...props} /> : <First engine={props.engine} press={props.door} words="Sign in" makes />;
 }
 /** The card from their own wallet. The way to their other cards is there only for somebody who has one. */
 function OwnWallet({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
-  const { card } = useCards(engine, at, to);
-  return <WalletRoom engine={engine} Pane={Pane} back={card || !engine.walletCard?.first ? () => to('') : undefined} />;
+  const now = useCards(engine, at, to);
+  return (
+    <WalletRoom
+      engine={engine}
+      Pane={Pane}
+      others={now.card ? <Others now={now} engine={engine} to={to} /> : undefined}
+      back={engine.walletCard?.first ? undefined : () => to('')}
+      shares={at === 'share'}
+    />
+  );
 }
 function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
   const now = useCards(engine, at, to),
@@ -50,9 +62,10 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
     form = useDraft(at, lost),
     bought = now.bought ?? [],
     shops = [...new Set(bought.filter(counts).map((x) => x.shop))];
-  if (!now.all) return <Waits engine={engine} lost={now.lost} />;
-  if (engine.walletCard?.first && (!now.card || at === 'new'))
-    return <WalletRoom engine={engine} Pane={Pane} back={now.card ? () => to('') : undefined} />;
+  const onWallet = opensOnWallet(engine, at, now);
+  if (!now.all || onWallet === null) return <Waits engine={engine} lost={now.lost} />;
+  if (onWallet)
+    return <WalletRoom engine={engine} Pane={Pane} others={now.card ? <Others now={now} engine={engine} to={to} /> : undefined} />;
   if (!now.card)
     return (
       <First
@@ -94,7 +107,7 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
         ) : (
           <>
             <div className="cd-under">
-              <Can now={now} />
+              <Can now={now} wallet={!!engine.walletCard?.first} />
               <Freeze now={now} />
             </div>
             <WalletChoice open={engine.walletCard ? () => to('wallet') : undefined} />
@@ -130,6 +143,7 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
             <Pile now={now} engine={engine} to={to} making={making} />
           </Pane>
         )}
+        {making ? null : <More engine={engine} Pane={Pane} />}
         {now.makes === false ? null : (
           <Pane label="Card types">
             <Title>Card types</Title>

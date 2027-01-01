@@ -75,6 +75,13 @@ pub(super) fn may_pay(d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
         user,
         crate::kyc_gates::transfer_capability_for_asset("USDC"),
         "a bank payment",
+    )?;
+    // Last, and no refusal for good: what is signed waits, and is paid or comes back by itself.
+    crate::partner::custody::assert_posting_enabled(
+        d.t.custody.freeze,
+        d.store(),
+        "bank_payment",
+        false,
     )
 }
 

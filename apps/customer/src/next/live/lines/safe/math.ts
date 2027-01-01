@@ -121,7 +121,7 @@ export function computeSafeOutsideCash(
       status: 'unknown',
       amount: null,
       inTransitToSafe: 0n,
-      reason: 'Your wallet and Spending balances are still loading or couldn’t be read.',
+      reason: 'Your balances are still loading or couldn’t be read.',
     };
   }
 

@@ -7,7 +7,7 @@
  */
 import { atRate, behindEach, coinRate, rateOf, tradeAt, worthBehind } from '../../base/aside.ts';
 import { shrinkButton, tightenButton } from '../../base/command/shared-words.ts';
-import { behindEnd, coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
+import { behindEnd, coverAll, coverOf, saidAs, shareCovered, type Cover } from '../../base/cover.ts';
 import { abs, add, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
 import { noLess, usd as written } from '../../base/cents.ts';
 import { waitingSize } from '../../base/distance.ts';
@@ -279,7 +279,7 @@ function positionCandidate(
     bareSize,
     mark: own?.mark ?? pos.mark,
     // It stands, so nobody says that there is none.
-    kind: cover.is === 'unsure' && kindTag === 'no-stop' ? (cover.why === 'server' ? 'server-stop' : 'unsure-stop') : kindTag,
+    kind: cover.is === 'unsure' && kindTag === 'no-stop' ? saidAs(cover) : kindTag,
     ...(cover.is === 'part' ? { coveredShare: shareCovered(cover, pos.size) } : {}),
     maxLoss,
     worstDay,

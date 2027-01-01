@@ -1,3 +1,4 @@
+import { canGo } from '../../base/can-go.ts';
 import { noBetter, noLess } from '../../base/cents.ts';
 import { SpreadField, spreadBudget, useSlips } from '../columns/spread';
 /**
@@ -53,7 +54,7 @@ import { atItsEnd } from '../../base/at-price.ts';
 import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { aheadAt, atStop, losesAt, reviewStop, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
-import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
+import { aheadSays, asItStands, exitChange, endAhead, endAt, endMakes, splitSays, splitStops } from '../../base/held.ts';
 import { FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { ALERT_SAVING, ALERT_SET, PRICE_ALERT, SAVE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
@@ -246,6 +247,7 @@ export function Amount({
   means,
   wrong,
   have,
+  unread,
   tabs,
   count,
 }: {
@@ -261,6 +263,7 @@ export function Amount({
   means?: string | null;
   wrong?: string | null;
   /** How much there is of it, when it is a coin. */ have?: Dec | null;
+  /** Nobody knows yet what its shares are of, so none can be pressed. */ unread?: boolean;
   /** The amount can be counted in something else too: a press on its unit does that. */ count?: { to: string; turn(): void };
 }): JSX.Element {
   const ref = useRef<HTMLInputElement>(null),
@@ -322,7 +325,9 @@ export function Amount({
             type="button"
             aria-pressed={fills === undefined ? share === v : fills === w}
             aria-label={`${w}, ${label.toLowerCase()}`}
+            aria-disabled={unread || undefined}
             onClick={() => {
+              if (unread) return;
               tick(4);
               pick(v, w);
               if (fills === undefined) set('');
@@ -393,6 +398,7 @@ export function GoBar({
   off,
   press,
   begins,
+  tries,
   children,
   note,
   answer,
@@ -404,6 +410,7 @@ export function GoBar({
   off: boolean;
   press(): void;
   /** The finger is down on it: what the next page asks can go out now. */ begins?: () => void;
+  /** It was pressed while it is off. */ tries?: (() => void) | undefined;
   children: ReactNode;
   step?: Step | undefined;
   /** A switch for the whole page, in the line over the button. */ mode?: ReactNode;
@@ -414,11 +421,17 @@ export function GoBar({
 }): JSX.Element {
   const types = useTyping(),
     says = types && answer ? <b>{answer}</b> : note,
-    go = useMeant(step?.words ?? '', !step && off, () => {
-      (document.activeElement as HTMLElement | null)?.blur();
-      if (step) void step.start();
-      else press();
-    });
+    go = useMeant(
+      step?.words ?? '',
+      !step && off,
+      () => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        if (step) void step.start();
+        else press();
+      },
+      false,
+      tries,
+    );
   return (
     <div className="f-go">
       {beside}
@@ -540,7 +553,6 @@ type When = 'now' | 'at' | 'stop entry';
 function Whens({
   on,
   turn,
-  down,
   price,
   set,
   mark,
@@ -550,7 +562,6 @@ function Whens({
 }: {
   on: When;
   turn(k: When): void;
-  /** It waits for a lower price. */ down: boolean;
   price: string;
   set(t: string | null): void;
   mark: Dec | null | undefined;
@@ -558,11 +569,10 @@ function Whens({
   pick?(): void;
   /** The exchange can hold an order until the price breaks through. */ breaks?: boolean;
 }): JSX.Element {
-  const above = (on === 'stop entry') === down;
   return (
     <div className="f-when">
       <div className="f-tabs">
-        {([['now', 'Now'], ['at', 'At a price'], ...(breaks ? ([['stop entry', 'Stop entry']] as const) : [])] as const).map(([k, w]) => (
+        {([['now', 'Market'], ['at', 'Limit'], ...(breaks ? ([['stop entry', 'Stop entry']] as const) : [])] as const).map(([k, w]) => (
           <button key={k} type="button" aria-pressed={on === k} onClick={() => turn(k)}>
             {w}
           </button>
@@ -570,7 +580,7 @@ function Whens({
       </div>
       {on !== 'now' ? (
         <End
-          name={on === 'stop entry' ? 'Trigger price' : above ? 'At or above' : 'At or below'}
+          name={on === 'stop entry' ? 'Trigger price' : 'Limit price'}
           on={!!drag}
           pick={() => pick?.()}
           text={price}
@@ -1127,7 +1137,6 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
         <Whens
           on={kind}
           turn={whenTo}
-          down={up}
           price={wanted}
           set={(t) => (t === null ? propose(kind) : wait(t))}
           mark={mark}
@@ -1330,6 +1339,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
         step={asks}
         press={() => draft && ready && open({ k: 'sure', draft, ...(by === 'worth' && smaller ? { beside: smaller.next } : {}) }, at)}
         begins={() => beginReview(plug, draft)}
+        tries={draft ? () => plug.tried?.(draft) : undefined}
         mode={plug.mode === 'watching' ? undefined : <ProSwitch />}
         beside={
           impactNotice ? (
@@ -1455,7 +1465,7 @@ export function SwapForm({
   useKnown(plug.previewChanges);
   useKnown(hasBills || hasSafeTarget ? plug.money?.places : undefined);
   useKnown(hasBills || hasSafeTarget ? plug.money?.gaps : undefined);
-  const { amount: here, words: balance } = useSaleBalance(plug, a?.symbol);
+  const { free: here, all: lies, words: balance } = useSaleBalance(plug, a?.symbol);
   useEffect(() => (a?.own ? plug.book(a.own).watch(() => {}) : undefined), [plug, a?.own]);
   const base = buys ? buysWith(account) : here,
     n = good(text);
@@ -1532,7 +1542,8 @@ export function SwapForm({
           }
           means={s?.gives ? sum(s.gives) : null}
           wrong={trouble?.weight === 'stops' ? plain(trouble.words) : null}
-          have={buys ? null : here}
+          have={buys ? null : lies}
+          unread={!buys && here === null}
         />
         <Whens
           on={kind}
@@ -1540,7 +1551,6 @@ export function SwapForm({
             when(k);
             if (k === 'at' && kind !== 'at') wait(better());
           }}
-          down={buys}
           price={wanted}
           set={(t) => wait(t ?? better())}
           mark={mark}
@@ -1766,27 +1776,33 @@ export function ExitForm({
     value = trail ? trail.away : (text ?? first ?? p?.[what]?.trigger ?? offer),
     price = trail ? follows.at : several ? (several.target === 'none' ? null : several.target) : good(value),
     typed = useTyped(value, trail ? (x) => follows.away(x) : set, trail ? undefined : nearer(mark));
-  const draft: Draft | null = trail
-      ? follows.draft(market)
-      : several
-        ? p && targets.fields.every((one) => good(one.at) && good(one.percent))
-          ? { do: 'protect', market, stop: 'keep', ...several }
-          : null
-        : price && p
-          ? endAt(p, what, price)
-          : null,
-    v = draft ? plug.preview(draft) : null,
-    /** The engine counts targets that stand already and says so: here the button says it. */
-    trouble = standing && v?.targets && JSON.stringify(targets.fields) === JSON.stringify(standing) ? undefined : worst(v?.problems);
-  const was = exitChange(p, what, price),
-    { now, part } = was,
+  const was = exitChange(p, what, price, text !== null || !!first || follows.changed),
+    { now, part, split } = was,
     changed = trail
       ? follows.changed || !!part
       : several || standing
         ? JSON.stringify(targets.fields) !== JSON.stringify(standing ?? [])
         : was.changed || (follows.changed && !!price),
     action = changed ? 'Review' : trail ? `Your ${stopNoun(p?.side)} follows like this` : standing ? 'Take-profit orders' : was.action,
-    ready = !!draft && changed && trouble?.weight !== 'stops',
+    /** Its stops stand at several prices, and nobody named another one yet. */ stays = !!split && !changed && !!price,
+    /** They follow by distances of their own, so neither one price nor one distance says how they stand. */ mixed =
+      stays && !trail && split.some((g) => g.trail);
+  const draft: Draft | null = trail
+      ? follows.draft(market)
+      : several
+        ? p && targets.fields.every((one) => good(one.at) && good(one.percent))
+          ? { do: 'protect', market, stop: 'keep', ...several }
+          : null
+        : stays
+          ? asItStands(market)
+          : price && p
+            ? endAt(p, what, price)
+            : null,
+    v = draft ? plug.preview(draft) : null,
+    /** The engine counts targets that stand already and says so: here the button says it. */
+    trouble =
+      stays || (standing && v?.targets && JSON.stringify(targets.fields) === JSON.stringify(standing)) ? undefined : worst(v?.problems);
+  const ready = !!draft && changed && trouble?.weight !== 'stops',
     brings = p ? endMakes(p, what, v) : null,
     ahead = p ? endAhead(p, what, v) : null,
     past = p && !p.coin ? sinceAt(v, what) : null,
@@ -1796,9 +1812,11 @@ export function ExitForm({
   const lines = useMemo<readonly Mark[]>(() => {
     const moves = { moves: !!now },
       // Of several each speaks for itself: one that stands never reads as new because another is edited.
-      nearest = targets.fields.find((one) => one.at === price);
+      nearest = targets.fields.find((one) => one.at === price),
+      each = (stops && splitStops({ side: p?.side, stop: p?.stop, guards: p?.guards })) || [];
     return [
       ...all.filter((x) => x.kind !== what || x.of !== market),
+      ...each.flatMap((g) => (g.trigger === price ? [] : [{ price: g.trigger, word: stopCap(p?.side), kind: 'stop' as const }])),
       ...targets.fields.flatMap((one) =>
         one.at !== price && good(one.at)
           ? [{ price: one.at, word: onLine(what, holds(standing, one) ? null : moves, null, false), kind: 'target' as const }]
@@ -1808,13 +1826,16 @@ export function ExitForm({
         ? [
             {
               price,
-              word: onLine(what, (nearest ? !holds(standing, nearest) : changed) ? moves : null, null, false, p?.coin ? 'coin' : p?.side),
+              word:
+                each.length && !changed
+                  ? `First ${stopNoun(p?.side)}`
+                  : onLine(what, (nearest ? !holds(standing, nearest) : changed) ? moves : null, null, false, p?.coin ? 'coin' : p?.side),
               kind: 'new' as const,
             },
           ]
         : []),
     ];
-  }, [all, targets.fields, standing, price, what, market, changed, now, p?.coin, p?.side]);
+  }, [all, targets.fields, standing, price, what, stops, market, changed, now, p?.coin, p?.side, p?.stop, p?.guards]);
   if (!p)
     return m?.kind === 'spot' ? (
       <div className="sh-body">
@@ -1871,8 +1892,11 @@ export function ExitForm({
                 <button
                   key={way}
                   type="button"
-                  aria-pressed={(way === 'follows') === !!trail}
-                  onClick={() => follows.follow(way === 'follows')}
+                  aria-pressed={(way === 'follows') === !!trail && !mixed}
+                  onClick={() => {
+                    follows.follow(way === 'follows');
+                    if (mixed && way === 'price') set(first ?? p.stop!.trigger);
+                  }}
                 >
                   {words}
                 </button>
@@ -1884,7 +1908,7 @@ export function ExitForm({
           <TargetList targets={targets} parts={v?.targets} on={{ standing }} />
         ) : (
           <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
-            <span>{trail ? trailLabel(p.side) : endLabel(what, up, !p.coin)}</span>
+            <span>{trail ? trailLabel(p.side) : stays ? `First of ${split.length} stop losses` : endLabel(what, up, !p.coin)}</span>
             <input
               value={typed.value}
               inputMode="decimal"
@@ -1909,7 +1933,7 @@ export function ExitForm({
                 ? TRAILS.map((x) => [`${x}%`, x] as const)
                 : (stops ? stopsAway(weighs) : [0.05, 0.1, 0.15, 0.25]).map((x) => [percent(x), away(mark, m, Number(x), down)] as const)
             }
-            on={trail?.by === 'price' ? '' : value}
+            on={trail?.by === 'price' || (stays && !trail) ? '' : value}
             set={trail ? (x) => follows.away(x, 'percent') : set}
             near
           />
@@ -1954,8 +1978,18 @@ export function ExitForm({
           ) : null}
           {p.coin && v?.arrives ? <Fact name="You get about, after fees">{cash(v.arrives.amount)}</Fact> : null}
           <Fact name={`From the ${p.coin ? '' : 'mark '}price now`}>{far(price, mark)}</Fact>
-          {now && trail && !changed ? <Fact name="It stands at">{priced(m, now)}</Fact> : null}
-          {now && !(trail && !changed) ? (
+          {split?.map((g, i) => (
+            <Fact key={g.orderId} name={`${stopCap(p.side)} ${i + 1} of ${split.length}${changed ? ' until now' : ''}`}>
+              {splitSays(
+                g,
+                a?.symbol ?? id,
+                (x) => many(x, 8),
+                (x) => priced(m, x),
+              )}
+            </Fact>
+          ))}
+          {now && trail && !changed && !split ? <Fact name="It stands at">{priced(m, now)}</Fact> : null}
+          {now && !split && !(trail && !changed) ? (
             <Fact
               name={
                 stops
@@ -2227,7 +2261,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
         },
         () => {
           stand(null);
-          refuse('No answer. Try again.');
+          refuse('No response. Try again.');
         },
       )
       .finally(() => {
@@ -2482,7 +2516,6 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
             when(k);
             if (k === 'at' && kind !== 'at') wait(better());
           }}
-          down={down}
           price={wanted}
           set={(t) => wait(t ?? better())}
           mark={mark}
@@ -2584,7 +2617,8 @@ function MoneyFacts({
       {[v?.amount ? lies(plug, asset, from, neg(v.amount)) : null, v?.arrives && to ? lies(plug, asset, to, v.arrives) : null].map((x) =>
         x ? (
           <Fact key={x.name} name={x.name}>
-            {sum(x.before)} → {sum(x.after)}
+            {sum(x.before)}
+            {x.after === null ? null : <> → {sum(x.after)}</>}
           </Fact>
         ) : null,
       )}
@@ -2611,7 +2645,9 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
     [share, pick] = useState<string | null>(null);
   useLive(plug.account);
   const n = good(text),
-    amount: Dec | 'all' | null = share === '1' ? 'all' : share && way?.most ? noBetter(mul(way.most, share, 'floor')) : n;
+    may = canGo(way),
+    // All that the open trades can spare is an amount. The engine's own "all" is what the exchange lets go.
+    amount: Dec | 'all' | null = share === '1' && !way?.spares ? 'all' : share && may ? noBetter(mul(may, share, 'floor')) : n;
   const draft: MoneyDraft | null = amount ? { do: 'move', asset: 'USDC', amount, from, to } : null,
     v = draft ? money.preview(draft) : null,
     bad = worst(v?.problems),
@@ -2727,7 +2763,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
           off={!ready}
           step={step}
           press={() => draft && ready && open({ k: 'suremoney', draft }, at)}
-          note={way?.most ? <>{`${gets(way.most)} USDC ${frozen ? 'frozen' : 'available'} in ${PLACE[from]}`}</> : undefined}
+          note={may ? <>{`${gets(may)} USDC ${frozen ? 'frozen' : 'available'} in ${PLACE[from]}`}</> : undefined}
           answer={
             bad?.weight === 'stops' ? (
               plain(bad.words)
@@ -2787,8 +2823,9 @@ export function SendForm({
     way = ways.find((w) => w.asset === asset && w.from === from),
     usd = asset === 'USDC';
   const n = good(text),
+    may = canGo(way),
     amountIs: Dec | 'all' | null =
-      share === '1' ? 'all' : share && way?.most ? (usd ? noBetter(mul(way.most, share, 'floor')) : mul(way.most, share, 'floor')) : n;
+      share === '1' && !way?.spares ? 'all' : share && may ? (usd ? noBetter(mul(may, share, 'floor')) : mul(may, share, 'floor')) : n;
   const draft: MoneyDraft | null = amountIs
       ? { do: 'send', asset, amount: amountIs, from, to, ...(note.trim() ? { note: note.trim() } : {}) }
       : null,
@@ -2868,9 +2905,9 @@ export function SendForm({
         step={step}
         press={() => draft && ready && open({ k: 'suremoney', draft }, at)}
         note={
-          way?.most ? (
+          may ? (
             <>
-              {usd ? `${gets(way.most)} USDC` : `${many(way.most)} ${asset}`} {frozen ? 'frozen' : 'available'} in {PLACE[from]}
+              {usd ? `${gets(may)} USDC` : `${many(may)} ${asset}`} {frozen ? 'frozen' : 'available'} in {PLACE[from]}
             </>
           ) : out && sendUnread(plug, from) ? (
             `${END[from]}: not read`

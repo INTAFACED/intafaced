@@ -198,6 +198,8 @@ const tillSale = z.object({
   closed: z.boolean(),
   // In dollars: somebody is paying it, and then it is in and could still be taken back. Only with `arrivedMs` it is paid.
   onWay: z.enum(['busy', 'received']).nullish(),
+  // In dollars: a payment was refused, and until then nobody can pay this code.
+  refusedUntilMs: z.string().nullish(),
   // Whole rupiah that have gone back. A refund still under way isn't in it, but counts for what can go back.
   refunded: z.string().regex(/^\d{1,12}$/),
   refunds: z.array(tillRefund),
@@ -364,6 +366,8 @@ const tillDays = z.object({
   open: tillDay,
   // Payments and refunds that the partner's statement has otherwise. Null: it doesn't say. Either way the day stays open.
   gaps: z.array(z.object({ receipt: z.string(), ours: signed.nullable(), theirs: signed.nullable() })).nullable(),
+  // On its way back and in no day yet, so the day waits for it. Only in dollars.
+  going: whole.nullish(),
   // The newest first.
   days: z.array(tillDay),
   // All the rupiah that lie with the partner for this shop.

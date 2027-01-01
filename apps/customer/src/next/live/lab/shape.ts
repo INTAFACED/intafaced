@@ -67,10 +67,9 @@ export const ratesOf = (m: MarketReply): LabRates => ({
 export const costsOf = (r: LabRates): ElsewhereRequest['costs'] | null =>
   r.spread === null || r.app === null ? null : { venueFeeBps: r.fee, spreadBps: r.spread, slippageBps: r.slips, delayMs: r.lateMs };
 export function unsetIn(r: LabRates): string | null {
-  if (r.app === null) return 'INTAFACED’s own fee isn’t set yet, and without it the answer would be too good. So this can’t be tested yet.';
-  return r.spread === null
-    ? 'How far buyers and sellers stand apart on this coin isn’t known right now, so it can’t be tested honestly.'
-    : null;
+  if (r.app === null)
+    return 'INTAFACED’s fee isn’t set yet, and without it the result would look too good. Backtesting is unavailable until then.';
+  return r.spread === null ? 'This coin’s spread isn’t known right now, so the backtest wouldn’t be accurate.' : null;
 }
 
 export const settingsOf = (s: LabSettings): Settings | undefined => {

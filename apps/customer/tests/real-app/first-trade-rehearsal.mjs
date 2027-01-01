@@ -26,9 +26,10 @@ const secret = process.env.HL_REHEARSAL_KEY?.trim() ?? '';
 if (secret === '') throw new Error('HL_REHEARSAL_KEY is not set: the TEST key of the daily run');
 const key = privateKeyToAccount(secret.startsWith('0x') ? secret : `0x${secret}`);
 
-const [{ startHyperliquidVenueServer, typedDataDigest }, { firstTrade }, { runningVenue }, { chainAt }] = await Promise.all(
-  ['index.js', 'first-trade/steps.js', 'first-trade/venue.js', 'first-trade/wallet.js'].map(built),
-);
+const [{ startHyperliquidVenueServer, typedDataDigest }, { firstTrade }, { stopAfterHalf }, { runningVenue }, { chainAt }] =
+  await Promise.all(
+    ['index.js', 'first-trade/steps.js', 'first-trade/stop-after-half.js', 'first-trade/venue.js', 'first-trade/wallet.js'].map(built),
+  );
 const { server, url } = await startHyperliquidVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', circleDeposits: true });
 const chain = await chainAt(HL_TESTNET_WALLET_NODE.url, HL_TESTNET_WALLET_NODE.chainId);
 const wallet = createWalletClient({ account: key, chain: arbitrumSepolia, transport: http(HL_TESTNET_WALLET_NODE.url) });
@@ -37,18 +38,21 @@ const amount = (text) => parseUnits(text, 18);
 try {
   const deposits = process.env.HL_REHEARSAL_DEPOSIT === 'on';
   if (deposits) await enoughTestEth(key, { say });
+  const venue = await runningVenue(url);
+  const run = `rehearsal-${process.env.GITHUB_RUN_ID ?? Date.now()}-${process.env.GITHUB_RUN_ATTEMPT ?? '1'}`;
+  const signAction = ({ typedData }) => key.sign({ hash: typedDataDigest(typedData) });
   await firstTrade({
-    venue: await runningVenue(url),
+    venue,
     chain,
     say,
     owner: {
       address: key.address,
-      signAction: ({ typedData }) => key.sign({ hash: typedDataDigest(typedData) }),
+      signAction,
       signPermission: (permission) => key.signTypedData(permission),
       send: ({ to, data }) => wallet.sendTransaction({ to, data }),
     },
     plan: {
-      run: `rehearsal-${process.env.GITHUB_RUN_ID ?? Date.now()}-${process.env.GITHUB_RUN_ATTEMPT ?? '1'}`,
+      run,
       symbol: 'SOL-PERP',
       usd: amount(AMOUNTS.usd),
       withdraw: amount(AMOUNTS.withdraw),
@@ -62,6 +66,10 @@ try {
       },
     },
   });
+  say('');
+  say('a stop that is larger than what is left');
+  // ETH moves more on the test network than SOL, so its price comes to the stop sooner.
+  await stopAfterHalf({ venue, owner: { address: key.address, signAction }, run, symbol: 'ETH-PERP', halfUsd: amount('12'), say });
 } catch (error) {
   say(`stopped: ${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;

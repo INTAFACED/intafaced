@@ -13,8 +13,10 @@ import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs, Sign, cash, usePlug, useKnown } from '../../columns/kit.tsx';
 import { sumIn } from '../../columns/outcome.ts';
 import type { Page } from '../../columns/trail.ts';
+import { HALTED } from '../../../base/stopped.ts';
 import { FROZEN } from '../../pay/words.ts';
 import { Letter, ReceiptNo, Sum, afterSays, brief, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
+import { LoanFor } from '../borrow/to-pay.tsx';
 import { TestMoney } from '../test-money.tsx';
 import { Code } from '../till/ticket.tsx';
 import { topUpPage, useTopUp, type More } from './bring.tsx';
@@ -316,14 +318,15 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     // The bank has the money already, and the list of what is there is read a moment later: until then it isn't called short.
     still = !!preview && !short && !!costs && !!has && cmp(has, costs) < 0,
     // Nobody moves money for a bill that can't be paid afterwards either.
-    lacks = notNow || frozen ? null : isOwn ? (costs ? own.lacks(costs) : null) : over ? null : missing,
+    lacks = notNow || frozen || own.halted ? null : isOwn ? (costs ? own.lacks(costs) : null) : over ? null : missing,
     began = useRef(false),
     {
       coming,
       settling,
       move,
       more: fifty,
-    } = useTopUp(lacks, isOwn ? own.at : (asked.is?.at ?? null), from, () => {
+      less,
+    } = useTopUp(isOwn ? own.brings(lacks) : lacks, isOwn ? own.at : (asked.is?.at ?? null), from, () => {
       if (began.current) bring(null);
       began.current = false;
       void asked.again();
@@ -335,10 +338,19 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       bring(page);
     },
     ready =
-      !!price && !!preview && !busy && frozen === false && asked.lost === null && !notNow && (isOwn ? ownNo === null : !short && !over);
+      !!price &&
+      !!preview &&
+      !busy &&
+      frozen === false &&
+      asked.lost === null &&
+      !notNow &&
+      !own.halted &&
+      (isOwn ? ownNo === null : !short && !over);
   const pay = (): void =>
     void run('pay', async () => {
       if (!ready || !price) return;
+      // Then it isn't sent at all, and nobody has to wait for what became of it.
+      if (navigator.onLine === false) throw new Error('No connection. Nothing was sent. Try again once you’re back online.');
       const { payee, debit, currency, fee } = price;
       const plan: BankPlan = {
         ...{ payee, debit, currency, fee, minor: price.minor, id },
@@ -353,7 +365,8 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
         // Only a clear no leaves this bill open here. After any other answer it may have been paid, so the payment itself is looked up.
         if (error instanceof Error && error.name === 'BankRefusal') {
           // Their wallet never signs that one any more. The next hold is another payment, from wherever they choose then.
-          if (isOwn) renew(crypto.randomUUID());
+          // Where nobody answered, the bank may have written it down all the same: from the wallet it is the same one again.
+          if (isOwn && !('unheard' in error)) renew(crypto.randomUUID());
           void asked.again();
           throw error;
         }
@@ -477,19 +490,30 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           ) : null}
         </dl>
       ) : null}
-      {partner && !onlyOwn ? <PayFrom is={from} set={choose} off={!!busy} has={[own.has, has]} /> : null}
+      {partner && !onlyOwn ? (
+        <PayFrom
+          is={from}
+          set={(next) => {
+            choose(next);
+            renew(crypto.randomUUID());
+          }}
+          off={!!busy}
+          has={[own.has, has]}
+        />
+      ) : null}
       {first ? <p className="rk-note">Your first bill at this shop. It is yours after seven days, if the bill isn’t given back.</p> : null}
       {preview ? <Terms {...preview} /> : null}
+      {both && own.after(both) ? <p className="rk-note">{own.after(both)}</p> : null}
       {both ? <p className="rk-note">{BACK_TO_WALLET}</p> : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
-      {frozen ? <p className="rk-warn">{FROZEN}</p> : null}
-      {notNow ? <p className="rk-warn">{NOT_NOW}</p> : null}
+      {frozen || own.halted ? <p className="rk-warn">{frozen ? FROZEN : HALTED}</p> : null}
+      {notNow && !own.halted && !(isOwn && costs && own.tooMuch(costs)) ? <p className="rk-warn">{NOT_NOW}</p> : null}
       {lacks && !settling ? (
         <p className={coming ? 'rk-note' : 'rk-warn'} role="status">
           {coming ? comingSays(coming) : isOwn ? ownNo : `Spending is ${cash(lacks)} short.`}
         </p>
       ) : null}
-      {isOwn && ownNo && !lacks ? (
+      {isOwn && ownNo && !lacks && !own.halted ? (
         <p className="rk-warn" role="status">
           {ownNo}
         </p>
@@ -543,6 +567,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
             </button>
           ) : null}
           {brings ? <MoveCosts fee={brings.fee} more={fifty} isOwn={isOwn} /> : null}
+          {isOwn && less && !own.savingsFirst ? <LoanFor lacks={less} /> : null}
         </>
       ) : (
         hold({ off: !ready, go: pay, words: busy ? 'Paying…' : costs ? `Hold to pay ${cash(costs)}` : 'Hold to pay' })

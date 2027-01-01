@@ -105,7 +105,7 @@ it('gives the change and goes on selling when the connection dies with the press
     await press('Cash received');
     expect(host.textContent).not.toContain('Can’t read your shop');
     expect(host.textContent).toContain(change);
-    expect(host.textContent).toContain('It is kept here and goes in by itself, once.');
+    expect(host.textContent).toContain('It is saved here and recorded automatically, once.');
     await press('Take another payment');
   }
   expect(is.value.map((one) => one.minor)).toEqual(['45000', '30000']);

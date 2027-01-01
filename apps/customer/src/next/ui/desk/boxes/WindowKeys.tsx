@@ -4,7 +4,7 @@ import { composing } from '../../../base/keys';
 import { useStored } from '../core';
 import { defaults, keysOf, shortcut } from '../shortcuts';
 
-const OVER = '.summit dialog[open], .summit .workArea[inert], .summit :popover-open, .summit [role=menu]';
+const OVER = '.summit dialog[open], .summit .workArea[data-shut], .summit :popover-open, .summit [role=menu]';
 const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox], [role=listbox]';
 
 /** A window can explain an unhandled trading key. Only the main window owns the action or a hold. */

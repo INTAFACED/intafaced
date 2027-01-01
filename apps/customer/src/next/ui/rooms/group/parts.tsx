@@ -184,12 +184,13 @@ export function without({ cost }: Group, dollars: Dec): string {
 }
 
 const shortened = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;
-export function Asks({ group, isIn }: { group: Group; isIn: boolean }): JSX.Element {
+/** `newer`: the leader changed the terms and this member trades on the old ones until they agree, so what stands here is what they are asked. */
+export function Asks({ group, isIn, newer }: { group: Group; isIn: boolean; newer: boolean }): JSX.Element {
   return (
     <header className="gi-asks">
       <p>{isIn ? 'You trade in' : group.ledBy ? `${group.ledBy} invites you to` : 'You are invited to'}</p>
       <h2>{group.name}</h2>
-      <p className="gi-lead">You trade for yourself, from your own wallet. {earns(group)}</p>
+      <p className="gi-lead">You trade for yourself, from your own wallet. {newer ? `New terms: ${earns(group)}` : earns(group)}</p>
       <p className="gi-who">
         Led by wallet <span title={group.leader}>{group.ledBy ? shortened(group.leader) : group.leader}</span>.
         {isIn ? null : ' INTAFACED hasn’t checked the name. Join only if you know who sent you the link.'}
@@ -199,14 +200,14 @@ export function Asks({ group, isIn }: { group: Group; isIn: boolean }): JSX.Elem
 }
 
 const SIZES: readonly Dec[] = ['100', '1000', '10000'];
-export function Costs({ group }: { group: Group }): JSX.Element {
+export function Costs({ group, newer }: { group: Group; newer: boolean }): JSX.Element {
   const [size, pick] = useState<Dec>('1000'),
     c = costsOf(group.cost, size),
     wide = (part: Dec): { flexGrow: number } => ({ flexGrow: Number(part) / Number(c.all) || 0 });
   return (
     <>
       <div className="gi-head">
-        <h2>What a trade costs</h2>
+        <h2>{newer ? 'What a trade costs on the new terms' : 'What a trade costs'}</h2>
         <div className="gi-sizes" role="radiogroup" aria-label="Size of the trade">
           {SIZES.map((s) => (
             <button key={s} type="button" role="radio" aria-checked={s === size} onClick={() => pick(s)}>

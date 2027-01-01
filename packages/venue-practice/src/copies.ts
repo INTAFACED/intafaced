@@ -3,8 +3,10 @@ import {
   AddressReader,
   AddressReaderError,
   type RealAccount,
+  type RealCoins,
   type RealFill,
   type RealLines,
+  type RealLoan,
   type RealRecord,
 } from '@intafaced/address-reader';
 import type {
@@ -24,7 +26,10 @@ import type {
 import { beforeOf, heldFor, heldFrom, type WholeTrade } from './before.js';
 import { besideOf, historyOf, type CopySource } from './copy.js';
 
-export type AddressReads = Pick<AddressReader, 'account' | 'coins' | 'volume' | 'record' | 'role' | 'others' | 'fills' | 'funding'>;
+export type AddressReads = Pick<
+  AddressReader,
+  'account' | 'loans' | 'coins' | 'volume' | 'record' | 'role' | 'others' | 'fills' | 'funding'
+>;
 
 /** The account a person has here right now. */
 export interface Standing {
@@ -449,7 +454,8 @@ export class AccountCopies {
   }
 
   private async lookAt(job: Job, address: string): Promise<AccountReadFailure | null> {
-    const [real, coins] = await Promise.all([this.reads.account(address), this.reads.coins()]);
+    const [there, coins, loans] = await Promise.all([this.reads.account(address), this.reads.coins(), this.reads.loans(address)]);
+    const real = withLoans(there, loans, coins);
     if (isEmpty(real)) return 'nothing_there';
     const source = { address, shown: job.book === null, real, coins, volume: null, record: null };
     job.found = this.deps.look(job.visitor ? null : this.deps.standing(job.owner).no, source);
@@ -510,6 +516,26 @@ const settled = (work: Promise<unknown>): Promise<unknown> => Promise.allSettled
 const nameOf = (visitor: string): string => `visitor:${visitor}`;
 
 const runs = ({ state }: Job): boolean => state === 'waiting' || state === 'reading';
+
+/**
+ * External: what is borrowed lies among an account's coins as if it were its own, and what is lent is in none of them. So both are counted in, as the
+ * exchange's own record of the account does. With portfolio margin the coins count them already.
+ */
+export function withLoans(real: RealAccount, loans: readonly RealLoan[], { named }: RealCoins): RealAccount {
+  if (real.money === 'with loans' || loans.length === 0) return real;
+  const owing = new Map(loans.map(({ token, total }) => [token, total]));
+  const coins = real.coins.map((one) => {
+    const more = one.token === null ? undefined : owing.get(one.token);
+    if (one.token === null || more === undefined) return one;
+    owing.delete(one.token);
+    return { ...one, total: one.total + more };
+  });
+  for (const [token, total] of owing) {
+    const name = [...named].find(([, number]) => number === token)?.[0] ?? String(token);
+    coins.push({ token, name, total });
+  }
+  return { ...real, coins };
+}
 
 const isEmpty = ({ lists, coins, orders }: RealAccount): boolean =>
   coins.length === 0 && orders.length === 0 && lists.every(({ worth, positions }) => worth === 0n && positions.length === 0);

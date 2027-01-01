@@ -3,7 +3,7 @@ import { createContext, useContext, useRef, useState, type ComponentType, type J
 import { sum } from '../../../get-paid/words.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Page } from '../../columns/trail.ts';
-import type { Came, Done, GetPaidPart } from '../../../plug/rooms/get-paid.ts';
+import type { Came, Done, GetPaidPart, Morning } from '../../../plug/rooms/get-paid.ts';
 import { Letter } from '../family.tsx';
 import { isGone, timeOf } from './says.ts';
 
@@ -24,6 +24,8 @@ export interface Here {
   readonly trade: (amount: Dec) => void;
   /** Opens a page of Money, for money that has to come into the wallet first. */
   readonly money: (page: Page) => void;
+  /** What is paid by card lies in Spending for whoever still has one, and else comes into their wallet by itself. Null: nobody knows yet. */
+  readonly spends: boolean | null;
   /** Whether that room is open. */
   readonly has: (room: string) => boolean;
   /** Leaves to another room of the app. */
@@ -96,8 +98,18 @@ export function Copy({ of, words = 'Copy' }: { of: string; words?: string }): JS
   );
 }
 
-export function CameRow({ came: c, press }: { came: Came; press?: () => void }): JSX.Element {
-  const gone = isGone(c);
+export function CameRow({
+  came: c,
+  offers,
+  press,
+}: {
+  came: Came;
+  /** Two invoices can be for the same thing, so one is told by its number. */ offers: Morning['offers'];
+  press?: () => void;
+}): JSX.Element {
+  const gone = isGone(c),
+    bill = offers.find((o) => o.code === c.code)?.invoice,
+    what = bill ? `${bill.number} · ${c.for}` : c.for;
   return (
     <button type="button" className="gr-row" disabled={!press} onClick={press}>
       <Letter of={c.from} dim={gone} />
@@ -105,14 +117,14 @@ export function CameRow({ came: c, press }: { came: Came; press?: () => void }):
         <b>{c.from}</b>
         <small>
           {c.toSend
-            ? `${c.for} · refund not sent`
+            ? `${what} · refund not sent`
             : gone
-              ? `${c.for} · refunded`
+              ? `${what} · refunded`
               : c.back !== '0'
-                ? `${c.for} · ${sum(c.back)} refunded`
+                ? `${what} · ${sum(c.back)} refunded`
                 : c.stray
-                  ? `${c.for} · sent without a purchase`
-                  : c.for}
+                  ? `${what} · sent without a purchase`
+                  : what}
         </small>
       </span>
       <span className="much">

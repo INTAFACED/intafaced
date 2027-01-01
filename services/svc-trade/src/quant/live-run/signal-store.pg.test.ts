@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { add, formatAmount, parseAmount as a, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { createTradeDatabase } from '../../trade-database.testkit.js';
+import { createTradeDatabase, ideasLogin } from '../../trade-database.testkit.js';
 import { openingRefusal, type PersonFigures, type RunLimits } from './run-limits.js';
 import {
   RAISE_WAITS_MS,
@@ -39,8 +39,8 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
 
   beforeAll(async () => {
     db = await createTradeDatabase();
-    first = new SignalStore(db.sql);
-    second = new SignalStore(db.sql);
+    first = new SignalStore(ideasLogin(db.sql), db.sql);
+    second = new SignalStore(ideasLogin(db.sql), db.sql);
     runs = new SqlLiveRunStore(db.sql);
   }, 120_000);
   afterAll(async () => db?.drop(), 30_000);
@@ -120,8 +120,8 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     const account = { venueId: person.venueId, subAccount: address() };
     const run = await newRow(person, { state: 'signing', subAccount: account.subAccount });
     const terms = { ...termsFor(run), testId: randomUUID(), ...(timed ? { endsAt: after(3600000) } : {}) };
-    const a = new SignalStore(db.sql),
-      b = new SignalStore(db.sql);
+    const a = new SignalStore(ideasLogin(db.sql), db.sql),
+      b = new SignalStore(ideasLogin(db.sql), db.sql);
     vi.spyOn(a, 'terms').mockResolvedValueOnce(null);
     vi.spyOn(b, 'terms').mockResolvedValueOnce(null);
     expect(await Promise.all([a.begin(terms, LIMITS, account), b.begin(terms, LIMITS, account)])).toEqual(['stored', 'stored']);

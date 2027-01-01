@@ -23,6 +23,8 @@ const GOES = [
   'real-trades-address',
   'desk:receipt:*',
   'follow-asks',
+  // The order that their own limit held back: a market, a size and a price.
+  'held-back',
   // That one press may send an order: whoever signs in next is asked anew.
   'desk:one-click*',
   // Which market and side they last looked at their results of.
@@ -38,6 +40,8 @@ const GOES = [
   'last-risk',
   // Which lost trades they played again.
   'lived-again',
+  // Up to what a payment may offer a loan: whoever signs in next hasn't allowed any.
+  'loan-to-pay',
   'pay-links',
   'pay-made',
   'pay-waits',

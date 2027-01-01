@@ -18,7 +18,7 @@ import { MADE_BY_TRADING, byForce, dayResult, fillPrice, isBesideCash, isUnderwa
 import { isZero } from '../../base/dec.ts';
 import type { Dec, Known, Trade } from '../../plug.ts';
 import type { ActivityAsk, Day, Drawn, Line } from '../../plug/money.ts';
-import { PENDING, booked, listed, madeIn, pendingNotice } from '../columns/cents.ts';
+import { PENDING, booked, listed, listedLine, madeIn, pendingNotice } from '../columns/cents.ts';
 import { paidOn, rowsOf, type Gathered } from '../columns/happened.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { SaveList } from '../columns/paper.tsx';
@@ -331,7 +331,7 @@ export function List({
         : text
           ? 'What fits'
           : {
-              all: 'Everything that happened',
+              all: 'All activity',
               trades: 'Every trade',
               money: 'Money in, out and between',
               funding: 'Funding, hour by hour',
@@ -526,7 +526,7 @@ const OneRow = memo(function OneRow({
             ? ''
             : 'not known'
           : l
-            ? listed(l.what, sum, l.what !== 'transfer')
+            ? listedLine(l, sum, l.what !== 'transfer')
             : cash(sum, true),
     figure = (l ? inCoin(l) : null) ?? dollars,
     // What hasn't arrived is neither won nor gone.

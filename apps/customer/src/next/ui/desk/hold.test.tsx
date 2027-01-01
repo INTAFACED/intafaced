@@ -435,6 +435,86 @@ test('a part that was closed says what it made, what is still open and what each
   }
 });
 
+// Catches: "Still long 0.25 ETH" with both exits "Checking" over a trade that its stop has closed since (TEST desk, controlled prices).
+test('what was left after a part was closed is told as open only while it is, and as closed only once the exchange lists the order that ended it', async () => {
+  const half = { id: 'A', market: 'ETH-PERP', side: 'sell', did: 'made smaller', size: '0.25', price: '3000', brings: '-1.5', fills: [] },
+    order = (more: object) => ({ ...half, from: 1_000, at: 1_000, ...more }) as never,
+    stop = order({ id: 's', did: 'closed', from: 2_000, at: 2_000, price: '2900', brings: '-25', whole: '-26.5' }),
+    at = (list: readonly object[]): Live<readonly Position[]> => {
+      const known = {
+        is: 'known',
+        value: list.map((x) => ({ ...position, size: '0.25', ...x })) as never,
+        at: Date.now() + 60_000,
+      } as const;
+      return { read: () => known, watch: () => () => {} };
+    },
+    none = plug.orders;
+  answers = async () => ({
+    result: 'accepted',
+    filled: '0.25',
+    price: '3000',
+    orders: ['a'],
+    protected: false,
+    left: { side: 'long', size: '0.25' },
+  });
+  const facts = () => [...document.querySelectorAll('.receipt .facts > *')].map((x) => x.textContent),
+    reads = async (list: readonly object[], records: readonly never[]) => {
+      now = at(list);
+      Object.assign(plug, { records: live(records) });
+      await act(async () => root.render(<Desk />));
+      await pass(100);
+    },
+    made = 'Realized PnL · net of closing fee−$1.50',
+    unread = ['Stop lossChecking', 'Take profitChecking'],
+    past = [made, 'Open after fill0.25 ETH', ...unread],
+    over = [made, 'Open after fill0.25 ETH', 'PositionClosed since this order'];
+  try {
+    Object.assign(plug, { orders: at([]) as never, records: live([order({})]), noticeScope: live('one') });
+    // The first list is from before the trade was there.
+    now = at([]);
+    await act(async () => button('Half').click());
+    await pass(1_000);
+    await act(async () => button('Confirm close half').click());
+    await pass(1_000);
+    expect(facts()).toEqual([made, 'Still long0.25 ETH', ...unread]);
+    await reads([{}], [order({})]);
+    expect(facts()[1]).toBe('Still long0.25 ETH');
+    // One list without it is no proof, and it can come back.
+    await reads([], [order({})]);
+    expect(facts()).toEqual(past);
+    await reads([{}], [order({})]);
+    expect(facts()[1]).toBe('Still long0.25 ETH');
+    // A new trade of the same size, an earlier end, one that began before this fill, and another market: none of them is this one's end.
+    await reads([{ openedAt: 3_000 }], [order({})]);
+    expect(facts()).toEqual(past);
+    for (const other of [
+      { from: 500, at: 500 },
+      { from: 500, at: 2_000 },
+      { market: 'BTC-PERP', from: 2_000, at: 2_000 },
+    ]) {
+      await reads([], [order({ id: 'o', did: 'closed', ...other }), order({})]);
+      expect(facts()).toEqual(past);
+    }
+    await reads([], [stop, order({})]);
+    expect(facts()).toEqual(over);
+    expect(said()).toContain('Sold 0.25 ETH at 3,000');
+    expect(said()).not.toMatch(/Still|Checking|[Ss]topped/);
+    // Somebody opens the same again.
+    await reads([{ openedAt: 3_000 }], [order({ id: 'n', side: 'buy', did: 'opened', from: 3_000, at: 3_000 }), stop, order({})]);
+    expect(facts()).toEqual(over);
+    // On another account its trades and its orders say nothing about this one, not even with the same size.
+    Object.assign(plug, { noticeScope: live('other') });
+    await reads([{}], [stop, order({})]);
+    expect(said()).toContain('Sold 0.25 ETH at 3,000');
+    expect(facts().slice(1)).toEqual(past.slice(1));
+    Object.assign(plug, { noticeScope: live('one') });
+    await reads([], [stop, order({})]);
+    expect(facts()).toEqual(over);
+  } finally {
+    Object.assign(plug, { orders: none, records: undefined, noticeScope: undefined });
+  }
+});
+
 // Catches: an order confirmed on the desk without its amounts in sight, because the person hides what they have.
 test('with amounts hidden a review still says every amount', async () => {
   const lift = openVeil({ read: () => true, watch: () => () => {} });

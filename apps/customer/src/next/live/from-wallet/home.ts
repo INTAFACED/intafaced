@@ -23,27 +23,27 @@ export function wayHomeFile({ wallet, desk, view, at }: { wallet: string; desk: 
     steps = [...end, ...there],
     day = dayDate(at, undefined, at, { year: true });
   return [
-    `The way home for the wallet ${wallet}`,
+    `Recovery file for the wallet ${wallet}`,
     `Saved on ${day}`,
     // Then it is needed most, so it is given all the same.
     ...(view.late
-      ? ['When this was saved the newest blocks weren’t read yet. An order or an amount from the last hours may be missing by name.']
+      ? ['The newest blocks were not read yet when this was saved. An order or amount from the last hours may be missing.']
       : []),
     '',
-    'Keep this. With it you end every order that waits in your wallet and bring your money home, also when INTAFACED is gone.',
-    'Only your own wallet can send these, and there is no secret in here.',
+    'Keep this file. It cancels every open order of this wallet and recovers your money, even without INTAFACED.',
+    'Only your own wallet can send these transactions. This file contains no secret.',
     '',
     `Network: ${networkOf(desk) ?? 'number'} (${desk.chainId})`,
     '',
-    'How: in your wallet choose "Send". Put in the address, 0 as the amount, and the long text as "data". Some wallets call that "hex data", and you',
-    'may have to switch it on in the settings first. Send one after the other, in this order. Each costs a network fee.',
+    'How: choose "Send" in your wallet. Enter the address, 0 as the amount and the long text as "data". Some wallets call it "hex data", and you',
+    'may have to turn it on in the settings first. Send them one by one, in this order. Each costs a network fee.',
     ...steps.flatMap((s, i) => ['', `${i + 1}. ${s.label}`, `Address: ${s.to}`, `Data: ${s.data}`]),
     '',
-    `What you order after ${day} isn't taken out by name, but it can't trade either once all of these are in. Save this again after a new order.`,
+    `Orders placed after ${day} are not listed, but they can't fill either once all of these are confirmed. Save this again after a new order.`,
     '',
-    'If there is another amount by then',
-    `Your order account is ${view.account}. Look up on a block explorer what lies in it. The data is then the first text, the amount, and the last text, without`,
-    'a space between them. The amount stands in the smallest units of the coin, as a hexadecimal number with zeros in front, 64 digits in all.',
+    'If the amount has changed by then',
+    `Your order account is ${view.account}. Look up its balance on a block explorer. The data is then the first text, the amount and the last text, without`,
+    'spaces between them. Write the amount in the smallest units of the coin, as a hexadecimal number with leading zeros, 64 digits in all.',
     ...coins.flatMap(({ is, gap }) => [
       '',
       `${is.symbol} (1 ${is.symbol} is 1 with ${is.decimals} zeros)`,

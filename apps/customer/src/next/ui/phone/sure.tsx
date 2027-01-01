@@ -21,7 +21,8 @@ import { whatGoes } from '../../base/reviews.ts';
 import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { sentBeside } from '../../base/use-smaller-next.ts';
-import { takeReview } from '../../base/warm-review.ts';
+import { useResized } from '../../base/use-resized.ts';
+import { openReview } from '../../base/warm-review.ts';
 import { Hold } from '../glass/hold.tsx';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
@@ -134,8 +135,9 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => takeReview(plug, d) ?? plug.review(d), state !== 'read', 0, none ?? undefined),
+    } = useReview<Draft, Reviewed>(draft, (d) => openReview(plug, d), state !== 'read', 0, none ?? undefined),
     danger = useDanger(plug, draft, m, state !== 'read');
+  const size = useResized(r, b);
   useWatchBook(market);
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
@@ -195,6 +197,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           {x}
         </p>
       ))}
+      {size ? <p className="note">{size}</p> : null}
       {takesAway(v) ? <p className="note warn">{takesAway(v)}</p> : null}
       {v?.problems
         // The refusal above has said this one already.
@@ -458,7 +461,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
       },
       () => {
         put('sent');
-        fail('No answer yet. It may have gone out, so it isn’t sent again. Look under Activity.');
+        fail('No response yet. It may have gone out, so it isn’t sent again. Check Activity.');
       },
     );
   };
@@ -511,7 +514,8 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
                     : say(i ? 'In your wallet' : draft.from === 'spending' ? 'In Spending' : 'Your trading account')}
                 </span>
                 <b>
-                  {sum(x.before)} → {sum(x.after)}
+                  {sum(x.before)}
+                  {x.after === null ? null : <> → {sum(x.after)}</>}
                 </b>
               </div>
             ) : null,
@@ -559,7 +563,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
             </button>
           </div>
         ) : null}
-        {r && state === 'read' && must.missing ? <p className="s-waits">{heard(must.missing, 'Agree to the line above first.')}</p> : null}
+        {r && state === 'read' && must.missing ? <p className="s-waits">{heard(must.missing, 'Accept the line above first.')}</p> : null}
         {retry && !bad && !(step && !r) ? (
           <button type="button" className="press s-again" onClick={() => void retry.start()}>
             {heard(retry.words)}
@@ -657,7 +661,7 @@ function Sale({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
       },
       () => {
         put('sent');
-        fail('No answer yet. It may be sold, so it isn’t sent again. Look under Activity.');
+        fail('No response yet. It may be sold, so it isn’t sent again. Check Activity.');
       },
     );
   };

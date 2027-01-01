@@ -51,7 +51,7 @@ export function askReview<R extends object>(
         } else if ('refused' in x) not(x.words, x.next, x.again);
         else if (on) drop = unheld(() => heard.got(x), until);
       },
-      () => not('No answer. Try again.', undefined, true),
+      () => not('No response. Try again.', undefined, true),
     );
   };
   if (wait > 0) t = setTimeout(start, wait);

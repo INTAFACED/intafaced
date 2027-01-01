@@ -28,9 +28,11 @@ export const tellHere = {
   isAsked: (): boolean => places > 0,
 };
 
+/** Their own chat with our bot gets every alert that rings. */
+export const inTheirChat = (told: Telling | null): boolean => !!told?.ways.some((one) => one.way === 'telegram' && one.state === 'on');
 /** An alert that rings gets to them outside the app. What nobody could read promises nothing. */
 export const reachesClosed = (told: Telling | null): boolean =>
-  !!told?.about.some((one) => one.id === 'price_alerts' && one.on.some((way) => way !== 'app'));
+  inTheirChat(told) || !!told?.about.some((one) => one.id === 'price_alerts' && one.on.some((way) => way !== 'app'));
 const toldNow = (live: Live<Telling> | undefined): Telling | null => {
   const now = live?.read();
   return now && 'value' in now ? now.value : null;

@@ -105,7 +105,7 @@ test('J-identity-01 #2 a missing list is visible and a short or listed password 
   await open(page);
   await expect(alert(page)).toContainText('12 characters');
   await password.fill('TEST-breached-password-0001');
-  await refused(page, 'auth.password_breached', /stolen/);
+  await refused(page, 'auth.password_breached', /data breach/);
   await password.fill(who.password);
   await open(page);
   await expect(button(page, 'Create a wallet')).toBeVisible(wait);

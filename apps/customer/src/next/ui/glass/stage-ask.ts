@@ -29,6 +29,7 @@ import { several, shareCovered, unsureSays } from '../../base/cover.ts';
 import { withoutForeign } from '../../base/foreign-money.ts';
 import { isOld } from '../../base/old.ts';
 import { asksMissed, asksNext } from '../../base/command/question-words.ts';
+import { manualSays } from '../../base/manual.ts';
 import { madeInCents } from '../../base/total.ts';
 import type { Dec, Live, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -377,8 +378,13 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   // Who sells what is theirs is never offered more of a short, nor to buy one back: the line says that they have a short there.
   const shorted = (x: Asset | null): boolean =>
       !!x && !!known(plug.positions.read())?.some((p) => p.side === 'short' && marketsBy(plug).get(p.market)?.base === x.symbol),
+    // "Sell at a counter" is a page of the manual, and "counter" no coin to look for.
+    page = manualSays(words),
     all = formsIn(plug, words).filter(
-      (f) => f.leaves !== 'untold' && (!own || (f.deed !== 'short' && !(f.deed === 'close' && shorted(f.asset)))),
+      (f) =>
+        f.leaves !== 'untold' &&
+        !(page && f.sign === 'find') &&
+        (!own || (f.deed !== 'short' && !(f.deed === 'close' && shorted(f.asset)))),
     );
   // No form fills in one dollar for "1.000" where a thousand may be meant: the line itself asks which.
   return all.length && readsAsDollars(words, (line) => formsIn(plug, line).map(({ page }) => dollarsIn(page))) ? [] : all;

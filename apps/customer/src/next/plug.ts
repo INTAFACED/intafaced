@@ -364,7 +364,10 @@ export interface Past {
   /** Original reason for the record, and its wording for the desk where known. */
   words: string;
   why?: string;
+  /** When it was placed. */
   at: Time;
+  /** When it filled, was refused or ran out. Left out where the exchange doesn't say. */
+  endedAt?: Time;
 }
 export interface Fill {
   id: string;
@@ -508,6 +511,8 @@ export interface Holding {
    * with it added they are what lies there (`liesThere` in `base/total.ts`). `cents`: as the place writes the loan. Absent: nothing is borrowed.
    */
   borrowed?: { amount: Dec; cents: Dec };
+  /** A coin in trading only: what of it can be sold now, without what a loan or a waiting order holds. In no sum. Absent: nobody said it. */
+  free?: Dec;
   change24h: Dec | null;
   /** `ideas`: with the ideas that trade by themselves. `orders`: in their wallet, on the network of its own where orders from it trade. */
   where: 'wallet' | 'trading' | 'spending' | 'savings' | 'protected' | 'ideas' | 'orders';
@@ -558,6 +563,8 @@ export interface Event {
   /** What it did to everything somebody has, its fee inside. Null: nobody knows. Absent: this list doesn't say. */
   effect?: Dec | null;
   state: 'done' | 'on its way' | 'failed';
+  /** The coin that the exchange sold to pay back their loan. Nobody pressed anything for it. */
+  forLoan?: string;
   /** What the order did, all its fills together, where the exchange shows it: on a public account that is watched. The price is their average. */
   did?: { size: Dec; price: Dec; value: Dec; fee: Dec | null };
 }
@@ -589,7 +596,7 @@ export interface Change {
   to: Dec;
   deposits: Dec;
   withdrawals: Dec;
-  /** To and from their own sub-accounts and vaults, which `from` and `to` don't count: neither lost nor sent to somebody. Left out: nothing. */
+  /** To and from their own sub-accounts and vaults, and to their own main key, which `from` and `to` don't count: neither lost nor sent to somebody. Left out: nothing. */
   apart?: Dec;
   trading: Dec;
   coins: Dec;
@@ -853,6 +860,8 @@ export interface Problem {
   /** The field it belongs to, so that a screen can say it there. */
   field: 'size' | 'price' | 'stop' | 'target' | 'leverage' | 'market' | 'account' | 'to' | 'most';
   words: string;
+  /** What the engine calls it, to tell one from another. Never shown. */
+  code?: string;
   /** `stops` means it can't be reviewed. `warns` is shown and can be accepted. */
   weight: 'stops' | 'warns';
   /** What is missing is on its way: nothing is wrong with what was typed, and nobody has to fill anything in. */
@@ -1521,6 +1530,11 @@ export interface Plug {
   /** Warm `lasts` in the background for the draft currently being typed on screen. */
   warmLasts?(draft: Draft): void;
   /**
+   * They pressed to send this draft: on a button that is off, or for its review (`answer`). It sends nothing and only takes note of what their own daily
+   * limit alone holds back (`live/lines/held-back.ts`).
+   */
+  tried?(draft: Draft, answer?: Promise<Reviewed | Refused>): void;
+  /**
    * How far from their entry this person usually puts a stop, as a share of it: "0.009" is 0.9%. Null: their own past stops aren't steady,
    * or too few are known. `base/usual-stop.ts` says when they are and turns it into a price. Only an offer: it never fills in or sends.
    */
@@ -1629,6 +1643,8 @@ export interface Plug {
   follow?: FollowPart;
   /** The rooms that came later, each a file of its own: `plug/more.ts`. */
   more?: import('./plug/more.ts').More;
+  /** Payments above the limit of a card that they shared. Each waits a few minutes for their yes. */
+  cardAsks?: Live<readonly import('./plug/rooms/card.ts').CardAsk[]>;
   /** What trades without them, such as a tested idea, and the press that stops all of it: `plug/alone.ts`. Absent where nothing can. */
   alone?: import('./plug/alone.ts').AlonePart;
   /** What of theirs is open beside the trades of the account: `plug/also.ts`. */

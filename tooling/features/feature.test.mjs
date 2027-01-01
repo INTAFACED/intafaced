@@ -280,3 +280,20 @@ test('a whole name in a question outranks an incidental word, without matching p
   assert.equal(guess('which bank payment did my partner return'), 'Adding money from a bank');
   assert.equal(nearest(world, 'riverbank payments').find((x) => x.f.name === 'Adding money from a bank')?.named ?? false, false);
 });
+
+test('a detail missing from the records can lead to its app code, without guessing from one word or a partial match', () => {
+  const source = {
+    [`${NEXT}/receipt.ts`]: 'function downloadReceipt() {}',
+    [`${NEXT}/receipt.test.ts`]: 'The receipt downloads.',
+    [`${NEXT}/other.ts`]: 'downloads downloads downloads prereceipts',
+    [`${NEXT}/other.feature.ts`]: 'download receipt',
+    [`${NEXT}/laws-source.test.ts`]: 'download receipt',
+  };
+  const ask = (q) => none({ files: Object.keys(source), read: (path) => source[path], features: [], grep: () => [] }, q);
+  const said = ask('Where do receipts download?');
+  assert.match(said, /\/receipt\.ts /);
+  assert.match(said, /\/receipt\.test\.ts /);
+  assert.doesNotMatch(said, /other|laws-source/);
+  assert.doesNotMatch(ask('download download'), /receipt\.ts/);
+  assert.doesNotMatch(ask('receipt downloaders'), /receipt\.ts/);
+});

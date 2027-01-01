@@ -37,8 +37,8 @@ export function Words({ of: written, to }: { of: string; to: To }): JSX.Element 
     const [, name, line, cap, words, id] = hit;
     out.push(
       name ? (
-        // A short name on a screen stays on one line.
-        <b>{name.length < 24 ? name.replace('\u2060', '').replaceAll(' ', '\u00a0') : name.replace('\u2060', '')}</b>
+        // A short name on a screen stays on one line, except in a narrow column (manual.css).
+        <b className={name.length < 24 ? 'mn-one' : undefined}>{name.replace('\u2060', '')}</b>
       ) : line ? (
         <code>{line}</code>
       ) : cap ? (

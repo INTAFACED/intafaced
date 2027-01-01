@@ -19,6 +19,16 @@ const NOT_NOW = 'This shop can’t be paid right now. Nothing was sent. Pay anot
 class BankRefusal extends Error {
   override name = 'BankRefusal';
 }
+/** Nobody answered before the wallet signed anything, so nothing can leave. Pressed again it is the same payment. */
+class Unheard extends BankRefusal {
+  readonly unheard = true;
+}
+/** A no that this file has no words for. `code`: the bank's own name of it, or none where nobody answered. */
+class Unconfirmed extends Error {
+  constructor(readonly code: string | undefined) {
+    super('The bank hasn’t confirmed this. Check your transfers before trying again.');
+  }
+}
 /** The service says that there are no bank payments here, which is an answer. One that can't be reached says nothing. */
 class NoBankHere extends Error {
   override name = 'NoBankHere';
@@ -47,7 +57,9 @@ export const isInvoice =
   };
 export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
   const { api, userId, moved, again } = deps,
-    spends = createSpends(deps);
+    spends = createSpends(deps),
+    /** What the wallet signed from this page, or may have. */
+    signed = new Set<string>();
   async function request<T>(
     run: () => Promise<{ ok: false; code?: string | undefined; reason?: string; message?: string } | { ok: true; data: T }>,
     cancelling = false,
@@ -67,7 +79,7 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
     // The shop's partner was asked before any dollars moved, so this is a sure no.
     if (!answer.ok && answer.code === 'bank.shop_not_now') throw new BankRefusal(NOT_NOW);
     if (!answer.ok && answer.code === 'bank.shop_back_changed')
-      throw new BankRefusal('What comes back to you has changed. Look at the price again. Nothing was sent.');
+      throw new BankRefusal('The amount you get back changed. Check the price again. Nothing was sent.');
     if (!answer.ok && answer.code === 'bank.shop_other_number')
       throw new BankRefusal('This code may not be the shop’s. Scan it again and read the warning. Nothing was sent.');
     // The bill of a shop: the bank says itself whose payment it was.
@@ -77,7 +89,7 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
       throw new BankRefusal('A similar payment is already listed. Check the earlier one before you send another.');
     if (!answer.ok && answer.reason === 'not_supported' && answer.code === 'NOT_IMPLEMENTED')
       throw new NoBankHere('Bank payments aren’t open here yet.');
-    if (!answer.ok) throw new Error('The bank hasn’t confirmed this. Check your transfers before trying again.');
+    if (!answer.ok) throw new Unconfirmed(answer.code);
     return answer.data;
   }
   async function cancel(choice: { id: string } | { monthlyPlan: string; skip: string }) {
@@ -117,7 +129,16 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
     async fromWallet(plan, { shop, ours, partner, bill, savings }) {
       // Nothing leaves by this: it is written down, and the wallet signs next. Pressed again it is the same payment.
       const goes = () => request(() => api().call(BANK_PAY_SCHEDULE, { ...plan, from: 'wallet' }));
-      const { stage } = await goes();
+      const { stage } = await goes().catch((error: unknown) => {
+        if (error instanceof BankRefusal || signed.has(plan.id)) throw error;
+        // The bank answered, and the wallet signed nothing yet, so this is a sure no. Only its own partner that didn't answer it is no answer.
+        const code = error instanceof Unconfirmed ? error.code : undefined;
+        if (bill && code === 'bank.validation_failed')
+          throw new BankRefusal('Check the account, name, amount and date. No new transfer was started.');
+        if (code?.startsWith('bank.') && code !== 'bank.partner_unavailable')
+          throw new BankRefusal('The bank refused this payment. Nothing was sent.');
+        throw new Unheard('The bank couldn’t be reached. Nothing was sent. Try again.');
+      });
       if (stage !== 'waiting') return;
       const read = {
         amount: dollars(plan.debit),
@@ -127,8 +148,10 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
         partner,
         fits: bill ? isInvoice(plan, { shop, bill }) : isBill(plan, ours),
       };
+      signed.add(plan.id);
       const done = await spends.sign(plan.id, read);
       if ('refused' in done) {
+        signed.delete(plan.id);
         // Nobody signs this one any more, so the bill is free for another try. Where nobody hears of it, it ends by itself after two minutes.
         await request(() => api().call(BANK_PAY_CANCEL, { id: plan.id }), true).catch(() => undefined);
         throw new BankRefusal(done.words);
@@ -138,7 +161,8 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
     },
     async savedPart(id) {
       const is = await spends.read(id);
-      return is.ok ? (is.data.fromSavings ?? null) : null;
+      if (!is.ok) throw new Error('Your wallet’s payment couldn’t be read.');
+      return is.data.fromSavings ?? null;
     },
     cancel: (id) => cancel({ id }),
     skipMonth: (monthlyPlan, skip) => cancel({ monthlyPlan, skip }),

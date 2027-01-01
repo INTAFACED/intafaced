@@ -75,7 +75,7 @@ function Account({ go, at }: { go(act: Act): void; at: number }): JSX.Element {
         <>
           <section>
             <header>
-              <h2>How you get in</h2>
+              <h2>Sign-in methods</h2>
             </header>
             <Ways go={go} />
           </section>

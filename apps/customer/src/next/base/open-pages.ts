@@ -11,6 +11,14 @@ export const asksUp = (text: string): boolean =>
     text.trim(),
   );
 
+const SAFE = 'What protects my money';
+/** The security page by its own title, and nothing wider: "what protects my trade" is about what they hold open. */
+export const asksSafe = (text: string): boolean =>
+  text
+    .trim()
+    .replace(/[?.! ]+$/, '')
+    .toLowerCase() === SAFE.toLowerCase();
+
 export const OPEN_PLACES: readonly Place[] = [
   {
     id: 'status',
@@ -22,7 +30,7 @@ export const OPEN_PLACES: readonly Place[] = [
   },
   {
     id: 'security-page',
-    title: 'What protects my money',
+    title: SAFE,
     also: 'security page safety is it safe how safe protects my data who can take my money',
     kind: 'help',
     go: opens(SECURITY),

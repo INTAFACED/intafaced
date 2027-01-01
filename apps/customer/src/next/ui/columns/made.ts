@@ -26,6 +26,14 @@ const ENDS = ['closed', 'turned'],
 /** It took something away from a trade that was open, so what that made is its figure. */
 export const closed = (r: OrderRecord): boolean => r.did !== null && CLOSES.includes(r.did);
 
+/**
+ * What was left after `r` made a trade smaller has closed since. Only the same list of the exchange says so: an order that began to fill later and ended
+ * a trade in this market. Whatever is open there now is then another trade. One that began before `r` may have ended the trade before this one.
+ */
+export const closedSince = (r: OrderRecord | null, records: readonly OrderRecord[] | null): boolean =>
+  r?.did === 'made smaller' &&
+  !!records?.some((x) => x.id !== r.id && x.market === r.market && x.did !== null && ENDS.includes(x.did) && x.from > r.at);
+
 export function madeOf(r: OrderRecord): Made {
   const ended = r.did !== null && ENDS.includes(r.did),
     // Until the whole trade is read its last part alone would look like all of it.

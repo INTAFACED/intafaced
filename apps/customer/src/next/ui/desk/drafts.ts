@@ -38,6 +38,8 @@ export interface Typed {
   readonly from: Dec | null;
   readonly to: Dec | null;
   readonly count: number;
+  /** The leverage of a new trade as the settings had it when this was begun. Another one in the settings is for the next order. Left out: kept before that was. */
+  readonly begunWith?: Dec;
 }
 /** The trade that was open in that market while it was typed. */
 export interface Beside {
@@ -84,6 +86,7 @@ function readTyped(is: unknown): Typed | null {
       one.reduce === false &&
       typeof one.expiry === 'string' &&
       typeof one.count === 'number' &&
+      (one.begunWith === undefined || typeof one.begunWith === 'string') &&
       (!one.trail || (of(one.trail.by, ['percent', 'price']) && typeof one.trail.away === 'string')) &&
       (!one.spread || (typeof one.spread.minutes === 'number' && yes(one.spread.vary))) &&
       (!one.targets || readTargets(one.targets) !== null);

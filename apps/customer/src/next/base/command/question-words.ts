@@ -237,6 +237,8 @@ const TRADING = /\b(trad(?:e|es|ing)|futures|perps?|equity|handel\w*)\b/;
 
 export function questionOf(text: string): Question | null {
   if (!text.trim() || text.length > 512 || LAST_NIGHT.test(text.trim())) return null;
+  // What they keep apart, by its name on the screen, and not "am I safe".
+  if (/^safe money[?.!]?$/i.test(text.trim())) return null;
   const raw = text
     .toLowerCase()
     .normalize('NFD')

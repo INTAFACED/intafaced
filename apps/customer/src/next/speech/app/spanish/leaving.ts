@@ -300,6 +300,26 @@ export default {
     'Reduce tu short de {coin} un {percent} ({size} {coin2}), o añade unos {more}.',
   'Your {coin} trade has no stop loss, so up to {amount} stays behind it.':
     'Tu operación de {coin} no tiene stop loss, así que hasta {amount} se quedan para respaldarla.',
+  'Your {coin} trade has its stop loss on our server and not at the exchange, so up to {amount} stays behind it.':
+    'Tu operación de {coin} tiene su stop loss en nuestro servidor y no en el exchange, así que hasta {amount} se quedan para respaldarla.',
+  'Your {coin} trade has its stop loss on our server and not at the exchange, so up to {amount} stays behind it in case the price doubles.':
+    'Tu operación de {coin} tiene su stop loss en nuestro servidor y no en el exchange, así que hasta {amount} se quedan para respaldarla por si el precio se duplica.',
+  'Your {coin} trade has part of its stop loss on our server and not at the exchange, so up to {amount} stays behind it.':
+    'Tu operación de {coin} tiene una parte de su stop loss en nuestro servidor y no en el exchange, así que hasta {amount} se quedan para respaldarla.',
+  'Your {coin} trade has part of its stop loss on our server and not at the exchange, so up to {amount} stays behind it in case the price doubles.':
+    'Tu operación de {coin} tiene una parte de su stop loss en nuestro servidor y no en el exchange, así que hasta {amount} se quedan para respaldarla por si el precio se duplica.',
+  'Your {coin} trade has no stop loss at the exchange, so up to {amount} stays behind it.':
+    'Tu operación de {coin} no tiene stop loss en el exchange, así que hasta {amount} se quedan para respaldarla.',
+  'Your {coin} trade has no stop loss at the exchange, so up to {amount} stays behind it in case the price doubles.':
+    'Tu operación de {coin} no tiene stop loss en el exchange, así que hasta {amount} se quedan para respaldarla por si el precio se duplica.',
+  'Your {coin} trade has a stop loss that doesn’t clear liquidation, so up to {amount} stays behind it.':
+    'Tu operación de {coin} tiene un stop loss que no llega antes que la liquidación, así que hasta {amount} se quedan para respaldarla.',
+  'Your {coin} trade has a stop loss that doesn’t clear liquidation, so up to {amount} stays behind it in case the price doubles.':
+    'Tu operación de {coin} tiene un stop loss que no llega antes que la liquidación, así que hasta {amount} se quedan para respaldarla por si el precio se duplica.',
+  '{coins} stop losses wait on our server and not at the exchange.':
+    'Los stop losses de {coins} esperan en nuestro servidor y no en el exchange.',
+  'Part of the {coin} stop loss waits on our server and not at the exchange.':
+    'Una parte del stop loss de {coin} espera en nuestro servidor y no en el exchange.',
   'Your {coin} trade has a stop loss for only a part of it, so up to {amount} stays behind it.':
     'Tu operación de {coin} tiene un stop loss solo para una parte, así que hasta {amount} se quedan para respaldarla.',
   'Your {coin} trade has a stop loss that may never fill, so up to {amount} stays behind it.':

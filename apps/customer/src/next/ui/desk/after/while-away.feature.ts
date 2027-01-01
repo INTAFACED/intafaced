@@ -12,5 +12,9 @@ export default {
     'apps/customer/src/next/ui/glass/since.ts',
     'apps/customer/src/next/live/last-picture.ts',
   ],
-  proof: ['apps/customer/src/next/ui/desk/after/memory.test.ts', 'apps/customer/src/next/ui/glass/since.test.tsx'],
+  proof: [
+    'apps/customer/src/next/ui/desk/after/memory.test.ts',
+    'apps/customer/src/next/ui/desk/after/missed.test.ts',
+    'apps/customer/src/next/ui/glass/since.test.tsx',
+  ],
 } satisfies Feature;

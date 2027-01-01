@@ -3,7 +3,7 @@ import { createElement, useCallback, useEffect, useEffectEvent, useState, type C
 import type { Trade } from '../../../plug';
 import { add } from '../../../base/dec';
 import { AGAIN, useAgainWith } from '../../../base/again';
-import { urgencyOf } from '../../../base/one-line';
+import { isTold, urgencyOf } from '../../../base/one-line';
 import { stopNoun } from '../../../base/stop-words.ts';
 import type { Line } from '../../../plug/lines';
 import { base, cash, price, useFeed, usePlug, useShell, useStored, val } from '../core';
@@ -49,7 +49,7 @@ export function Strip({
         e.key !== 'Escape' ||
         e.defaultPrevented ||
         e.repeat ||
-        document.querySelector('.summit dialog[open], .summit .workArea[inert], .summit :popover-open')
+        document.querySelector('.summit dialog[open], .summit .workArea[data-shut], .summit :popover-open')
       )
         return;
       if (e.target instanceof Element && e.target.closest('input,select,textarea,canvas')) return;
@@ -99,7 +99,7 @@ export function AfterLine({ kind, head }: { kind: string; head?: boolean }) {
   if (p.mode === 'watching' || !place || of(place.on) !== kind) return null;
   const win = oneLine?.moment === 'win' ? oneLine : null;
   // Whatever else this line has to say comes first.
-  const sold = oneLine?.moment === 'sold' ? oneLine : null;
+  const sold = oneLine && isTold(oneLine) ? oneLine : null;
   const otherLine = oneLine && !win && !sold ? oneLine : null;
   const away = gap?.to ? <Gone key={gap.to} from={gap.from} to={gap.to} open={open} head={head} win={win} sold={sold} /> : null;
   if (head) return otherLine ? null : away;

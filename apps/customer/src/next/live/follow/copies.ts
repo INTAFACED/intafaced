@@ -20,7 +20,7 @@ import type { AlonePart, AloneStarted, AloneStep } from '../../plug/alone';
 import type { CopyAsk, CopyBeside, FollowCopies, FollowCopy } from '../../plug/follow-copy';
 import { GONE, isLost, SILENT, wordsAtStart, wordsOf, type Failure } from '../alone/said';
 import { holdsOf, permissionOf, type RunView } from '../alone/run';
-import { AGAIN_MS, createSigning, inOneTab, no, type SigningDeps } from '../alone/signing';
+import { AGAIN_MS, createSigning, hasRun, inOneTab, no, type SigningDeps } from '../alone/signing';
 import { asksItsTrades, isUnread, madeInAll, OFF_HERE, worthOf, type Result } from '../money/ideas';
 import { madeKey, OVER_MS } from '../money/ideas-reads';
 import type { Reading } from '../services';
@@ -327,6 +327,7 @@ export function createCopies(deps: CopiesDeps): FollowCopies {
         },
         drop: () => drop(ask.id),
         stands: standsWords,
+        isThere: () => hasRun(api().call(STRATEGY_RUNS_LIST, {}), ask.id),
         call: (owner, signed) =>
           api().call(STRATEGY_RUNS_START, {
             runId: ask.id,

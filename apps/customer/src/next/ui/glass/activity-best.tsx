@@ -333,7 +333,7 @@ export function Lead({
           <span className={tone(sums?.fees)}>{missing && sums && isZero(sums.fees) ? '–' : fees}</span>,
         )}
         {fact(
-          ideas && ended.length ? 'Own trades won after fees' : 'Won after fees',
+          ideas && ended.length ? 'Own win rate, after fees' : 'Win rate, after fees',
           ended.length ? `${label ? '' : `${pct(results.winRate, 0, false)}, `}${won} of ${ended.length}${label}` : '–',
           ended.length && !label ? (
             <i className="a-split">
@@ -535,7 +535,7 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
             {`Without ${left.length > 1 ? `${left.length} trades of ` : ''}${coinsOf(plug, left)}: the exchange no longer lists all of ${left.length > 1 ? 'them' : 'it'}.`}
           </p>
         ) : groups.length ? null : (
-          <None is={ideas ? `${BY_IDEAS}. Their trades are in the list.` : 'No trade ended in these weeks.'} />
+          <None is={ideas ? `${BY_IDEAS}. Their trades are in the list.` : 'No closed trades in these weeks.'} />
         )}
       </div>
     </Pane>

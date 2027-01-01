@@ -50,6 +50,10 @@ describe('several nodes behind one address', () => {
     try {
       id = await w.buy(sam, offer.code);
       await until('it to be on the chain', () => w.balance(maya), { good: (has) => has === usd(50) });
+      // The next try finds the number taken and the wallet empty. Nobody is told that they are short of what they have just paid.
+      const problem = () =>
+        w.app.sql<{ problem: string | null }[]>`SELECT problem FROM payments WHERE from_wallet = ${sam.wallet.address.toLowerCase()}`;
+      await until('it to be refused the second time', problem, { good: ([p]) => p != null && p.problem !== null });
       await cutShort();
       const { state, payments } = await w.read(sam, id);
       expect([state, payments[0]?.state]).toEqual(['going', 'sending']);

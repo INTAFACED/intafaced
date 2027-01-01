@@ -28,7 +28,7 @@ const ABOUT: Readonly<Record<CategoryId, string>> = {
   price_alerts: 'Price alerts',
   promotions: 'Offers and rewards',
   news: 'App updates',
-  status: 'Repairs and outages',
+  status: 'Maintenance and outages',
 };
 const STATE: Readonly<Record<Exclude<ChannelState, 'always'>, readonly [Telling['ways'][number]['state'], string]>> = {
   platformOff: ['off', 'Channel unavailable.'],
@@ -37,7 +37,7 @@ const STATE: Readonly<Record<Exclude<ChannelState, 'always'>, readonly [Telling[
   muted: ['not set up', 'You turned it off.'],
   on: ['on', 'On.'],
 };
-const TELEGRAM_LOST = 'Telegram doesn’t pass our messages on to you. Unblock our bot there, or write to it.';
+const TELEGRAM_LOST = 'Telegram isn’t delivering our messages. Unblock our bot there, or write to it.';
 const WAYS = ['email', 'push', 'sms'] as const;
 const PUSHED: ReadonlySet<CategoryId> = new Set(['orders', 'price_alerts']);
 export const cellOf = (way: Way): CategoryPrefRow['channel'] | null => (way === 'app' ? 'in_app' : way === 'telegram' ? null : way);

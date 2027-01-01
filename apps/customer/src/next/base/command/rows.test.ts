@@ -99,17 +99,32 @@ function answer(line: string, more: Partial<Plug>) {
   return box.read().rows.find((r) => r.id === 'answer');
 }
 
+/** Somebody who holds nothing, with the account's own answers switched on: they come before every page. */
+const nothingHeld = (line: string) => {
+  const plug = basePlug({
+    positions: live([]),
+    orders: live([]),
+    dangers: live([]),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop: vi.fn() });
+  box.open(line);
+  const [first] = box.read().rows;
+  box.close();
+  return first;
+};
+
 // Catches: "is it down" answered with what they won or lost this week, while they want to know whether our servers run.
 it.each(['is it down', 'is the app down?', 'is everything working', 'server status', 'status', 'are there any outages'])(
   '%s leads to the status page',
-  (line) => {
-    const box = new Command(basePlug(), { here: () => ETH.id, open: () => undefined });
-    box.open();
-    box.type(line);
-    const rows = box.read().rows;
-    expect(rows.map((r) => r.id)).not.toContain('answer');
-    expect(rows[0]?.id).toBe('place:status');
-  },
+  (line) => expect(nothingHeld(line)?.id).toBe('place:status'),
+);
+// Catches: the security page's own title answered with "You have no open trades", and a question about a trade sent to that page.
+it.each(['what protects my money', 'What protects my money?'])('%s leads to the security page', (line) =>
+  expect(nothingHeld(line)?.id).toBe('place:security-page'),
+);
+it.each(['what protects my trades', 'is my money protected', 'is my trade protected'])('%s is still answered from what they hold', (line) =>
+  expect(nothingHeld(line)?.title).toMatch(/no open trades/),
 );
 it('still answers what an account or a coin is down', () => {
   for (const line of ['how much am i down this week', 'am i down today']) expect(asksUp(line)).toBe(false);
@@ -2287,7 +2302,7 @@ it.each(['watching', 'blind', 'paused', 'stopped', 'rang', 'ended', 'saving', 'l
           }),
           ways: live([
             { id: 'here', state: 'on', words: 'In the app, on every page.' },
-            { id: 'email', state: 'off', words: 'Not by mail.' },
+            { id: 'email', state: 'off', words: 'Not by email.' },
             { id: 'push', state: 'on', words: 'On your devices.' },
           ]),
           turn: vi.fn(async () => ({ done: true as const })),
@@ -2318,7 +2333,7 @@ it('never offers price alerts on this device in the command list', () => {
         ...live({ list: [], watched: 'always' as const, room: null }),
         ways: live([
           { id: 'here', state: 'on', words: 'In the app, on every page.' },
-          { id: 'email', state: 'off', words: 'Not by mail.' },
+          { id: 'email', state: 'off', words: 'Not by email.' },
           { id: 'push', state: 'on', words: 'On your devices.' },
         ]),
         turn: vi.fn(async () => ({ done: true as const })),
@@ -2333,7 +2348,7 @@ it('never offers price alerts on this device in the command list', () => {
   const box = new Command(plug, { here: () => ETH.id, open: () => undefined });
   box.open('Price alerts');
   const titles = box.read().rows.map((r) => r.title);
-  expect(titles).toContain('Price alerts by mail');
+  expect(titles).toContain('Price alerts by email');
   expect(titles).not.toContain('Price alerts on this device');
   box.close();
 });

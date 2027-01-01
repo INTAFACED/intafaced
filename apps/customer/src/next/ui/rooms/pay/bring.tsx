@@ -1,9 +1,10 @@
 /** The way to money where the wallet is empty: how much of what lies in Spending or in trading comes here, what that costs and when it is here, all of it said before anything is agreed to. */
+import { canGo } from '../../../base/can-go.ts';
 import { noBetter, noLess } from '../../../base/cents.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { known, useLive, useNow } from '../../../base/use-live.ts';
 import { useEffect, useRef, useState, type JSX } from 'react';
-import { add, cmp, isDec, isZero, sub } from '../../../base/dec.ts';
+import { add, cmp, isDec, isZero, max, sub } from '../../../base/dec.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { Move, Way } from '../../../plug/money.ts';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
@@ -24,8 +25,8 @@ export interface Source {
 export function sourceOf(ways: readonly Way[] | null): Source | null {
   for (const [from, name] of SOURCES) {
     const way = ways?.find((one) => one.from === from && one.to === 'wallet' && one.asset === 'USDC');
-    if (way && !way.off && way.most !== null && way.fee !== null && cmp(noBetter(way.most), noLess(way.fee)) > 0)
-      return { from, name, most: noBetter(way.most), fee: noLess(way.fee) };
+    if (way && !way.off && way.most !== null && way.fee !== null && cmp(noBetter(canGo(way) ?? '0'), noLess(way.fee)) > 0)
+      return { from, name, most: noBetter(canGo(way) ?? '0'), fee: noLess(way.fee) };
   }
   return null;
 }
@@ -42,6 +43,8 @@ export interface TopUp {
   readonly settling: boolean;
   /** `less`: Trading is known to have too little. `why`: it can't be moved or can't be read, in a sentence. Null: it is still being read. */
   readonly move: { readonly leaves: Dec; readonly fee: Dec } | 'less' | { readonly why: string } | null;
+  /** With `less`: what would have to leave Trading, its fee in it, and what can leave. So much a loan has to bring. */
+  readonly less: { readonly leaves: Dec; readonly fee: Dec; readonly has: Dec } | null;
   /** The same move with enough for the next bills too. Null: that much isn't free in Trading, or nobody can say so. */
   readonly more: More | null;
 }
@@ -68,8 +71,8 @@ function useSafeLacks({ safeMoney }: Plug): Dec | null {
   if (!now || now.coming || now.unknownReason) return null;
   return now.target === null ? '0' : now.shortfall;
 }
-/** `landed`: what came from Trading is there now, or is back. `readAt`: when `lacks` was last read. `into`: what the bill is paid with. */
-export function useTopUp(lacks: Dec | null, readAt: number | null, into: From, landed: () => void): TopUp {
+/** `landed`: what came from Trading is there now (`arrived`), or is back. `readAt`: when `lacks` was last read. `into`: what the bill is paid with. */
+export function useTopUp(lacks: Dec | null, readAt: number | null, into: From, landed: (arrived: boolean) => void): TopUp {
   const moved = (amount: Dec) => ({ do: 'move', asset: 'USDC', amount, from: 'trading', to: into }) as const;
   const plug = usePlug(),
     { money } = plug,
@@ -93,11 +96,11 @@ export function useTopUp(lacks: Dec | null, readAt: number | null, into: From, l
     if (id) follow((was) => (was?.id === id && was.goneAt === null ? was : { id, goneAt: null }));
     else if (isRead && last?.goneAt === null) {
       follow({ ...last, goneAt: Date.now() });
-      tell.current();
+      tell.current(list.some((one) => one.id === last.id && one.state === 'arrived'));
     }
-  }, [id, isRead, last]);
+  }, [id, isRead, last, list]);
   const settling = !coming && last !== null && (last.goneAt === null || readAt === null || readAt < last.goneAt),
-    none = { coming, settling, more: null };
+    none = { coming, settling, more: null, less: null };
   // One move for one bill: while one is out, neither amount is there to press.
   if (lacks === null || !money || coming || settling || ways.is === 'loading' || moves.is === 'loading') return { ...none, move: null };
   // Without that list nobody knows whether it was brought already.
@@ -106,7 +109,11 @@ export function useTopUp(lacks: Dec | null, readAt: number | null, into: From, l
   const way = money.preview(moved(lacks)).way,
     fee = noLess(way?.fee ?? '0'),
     leaves = leavesFor(noLess(lacks), { fee });
-  if (way && way.fee !== null && way.most !== null && cmp(leaves, way.most) > 0) return { ...none, move: 'less' };
+  // It can't leave for a reason that more dollars there wouldn't take away.
+  if (way?.off && (way.off.closed || (way.most !== null && cmp(way.most, way.least ?? '0') > 0)))
+    return { ...none, move: { why: way.off.words } };
+  if (way && way.fee !== null && way.most !== null && cmp(leaves, way.most) > 0)
+    return { ...none, move: 'less', less: { leaves, fee, has: max('0', noBetter(way.most)) } };
   const stop = money.preview(moved(leaves)).problems.find((one) => one.weight === 'stops');
   if (stop) return { ...none, move: stop.reading ? null : { why: stop.words } };
   const round = leavesFor(ROUND, { fee }),

@@ -3,10 +3,10 @@ import type { JSX } from 'react';
 import { useOpens } from '../phone/opens.ts';
 import { Lead } from '../phone/room-lead.tsx';
 import { ManualMark } from '../../base/manual-mark.tsx';
-import type { Said } from './said.ts';
+import { OPEN_OURS, type Said } from './said.ts';
 import './spend.css';
 
-export function PhoneSpend({ said: { label, figure, limit, parts, trading } }: { said: Said }): JSX.Element {
+export function PhoneSpend({ said: { label, figure, limit, parts, trading, move, openOurs } }: { said: Said }): JSX.Element {
   const open = useOpens(),
     [whole, cents] = figure.split('.');
   return (
@@ -28,6 +28,20 @@ export function PhoneSpend({ said: { label, figure, limit, parts, trading } }: {
         {limit ? <span className="kept">{limit}</span> : null}
         {parts.length ? parts.map((one) => <span key={one}>{one}</span>) : limit ? null : ' '}
       </Lead>
+      {move ? (
+        <p className="from">
+          <button type="button" onClick={() => open(move.page, -1)}>
+            {move.words}
+          </button>
+        </p>
+      ) : null}
+      {openOurs ? (
+        <p className="from">
+          <button type="button" onClick={openOurs}>
+            {OPEN_OURS}
+          </button>
+        </p>
+      ) : null}
       {trading ? (
         <p className="from">
           {trading.words}

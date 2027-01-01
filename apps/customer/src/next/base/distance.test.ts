@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { dearestFirst, drawnOf, farTold, highestFirst, namesOf, nearestOf, opened, pricedOf } from './distance.ts';
+import type { Order } from '../plug.ts';
+import { dearestFirst, drawnOf, farTold, highestFirst, namesOf, nearestOf, opened, orderType, pricedOf } from './distance.ts';
 
 it('tells orders close by apart, which all read 0.0% before', () => {
   expect(['49152', '49151', '49149'].map((at) => farTold('49170', at, '1'))).toEqual(['$18', '$19', '$21']);
@@ -87,4 +88,15 @@ it('keeps the orders the price reaches next, in the order of the ladder, and wha
   const at = (p: number): { at: string } => ({ at: String(p) }),
     ladder = [...Array.from({ length: 500 }, (_, i) => at(600 - i)), ...Array.from({ length: 500 }, (_, i) => at(99 - i)), { at: null }];
   expect(nearestOf(ladder, '100', 5).map((x) => x.at)).toEqual(['102', '101', '99', '98', null]);
+});
+
+// Catches: a list printed the code's word "target" for a take profit, or called an order that opens a trade a stop loss, which would look like protection.
+it('an order has one name in every list, and only what protects is called a stop loss', () => {
+  const said = (o: Partial<Order>): string => orderType({ kind: 'stop', closesOnly: false, ...o });
+  expect(said({ kind: 'target', role: 'target', closesOnly: true })).toBe('Take profit');
+  expect(said({ role: 'stop', closesOnly: true })).toBe('Stop loss');
+  expect(said({ closesOnly: true })).toBe('Stop loss');
+  expect(said({ role: 'entry' })).toBe('Stop entry');
+  expect(said({})).toBe('Stop entry');
+  expect(said({ kind: 'limit' })).toBe('Limit');
 });

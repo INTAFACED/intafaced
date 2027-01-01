@@ -95,14 +95,16 @@ function fitToVersion() {
     `${JSON.stringify({ services: Object.fromEntries(talks.map((name) => [name, line])) })}\n`,
   );
   const here = new Set(services());
-  // What a switch of the owner's turns on isn't on the list of what always runs.
-  const targets = [
-    ...JSON.parse(readFileSync(join(ROOT, 'tooling/infra/probe-targets.json'), 'utf8')),
-    { targets: ['http://svc-get-paid:4064/health'], labels: { service: 'svc-get-paid', __param_module: 'http_2xx' } },
-  ];
-  writeFileSync(join(ROOT, '.env.d', 'probe-targets.json'), JSON.stringify(targets.filter((one) => here.has(one.labels.service))), {
-    mode: 0o644,
-  });
+  const targets = JSON.parse(readFileSync(join(ROOT, 'tooling/infra/probe-targets.json'), 'utf8')).filter((one) =>
+    here.has(one.labels.service),
+  );
+  // What a switch of the owner's turns on isn't on the list of what always runs, and somebody has to hear when it stops too.
+  for (const name of here) {
+    const port = all[name]?.environment?.HTTP_PORT;
+    if (name.startsWith('svc-') && port && !targets.some((one) => one.labels.service === name))
+      targets.push({ targets: [`http://${name}:${port}/health`], labels: { service: name, __param_module: 'http_2xx' } });
+  }
+  writeFileSync(join(ROOT, '.env.d', 'probe-targets.json'), JSON.stringify(targets), { mode: 0o644 });
 }
 
 /** Who comes from where. Without the list of today the one of last time stays. Without any the public door lets nobody in. */

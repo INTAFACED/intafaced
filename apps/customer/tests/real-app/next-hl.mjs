@@ -5,6 +5,7 @@ import { signIn, signUp } from './desk.mjs';
 import { api, fromUnits, journeyState, restartService, signOutBrowser, toUnits } from './stack.mjs';
 import { exchangeOf } from './next-exchange.mjs';
 import { expectFront, STEP_WEIGHT } from './next-front.mjs';
+import * as NEEDS from './hl-daily-needs.mjs';
 import { onPriceRule, upToLot } from './signing-walk.mjs';
 import { wallet } from './next-venue.mjs';
 import { testVenue, testVenueMinuteHasRoom, venuePace, venueRecord, venueRoom, LIVE_STEP } from './venue.mjs';
@@ -19,9 +20,7 @@ const SCALE = toUnits('1');
  * TEST: what the wallet keeps beside its trades, and what trading needs for one day. Every withdrawal takes dollars out of trading, and what stays of it
  * on the way lies with the coins. Four days ran red because trading was short while the same wallet held enough there.
  */
-const COINS_KEEP = toUnits('20');
-const TRADING_NEEDS = toUnits('35');
-const WORTH_A_MOVE = toUnits('1');
+const [COINS_KEEP, TRADING_NEEDS, WORTH_A_MOVE] = [NEEDS.COINS_KEEP, NEEDS.TRADING_NEEDS, NEEDS.WORTH_A_MOVE].map(toUnits);
 const AS_HYPERLIQUID = {
   tradesSignedBy: 'session_key',
   exitsWithEntry: true,
@@ -197,7 +196,8 @@ export function nextOnHyperliquid(name, open) {
     await clear(key);
     return { privateKey: venue.key, owner: key.address.toLowerCase() };
   }
-  const anyone = `0x${'0'.repeat(39)}1`;
+  // The one address the venue's budget counts for nobody. Any other is a second person there, and halves the trader's share.
+  const anyone = `0x${'0'.repeat(40)}`;
   const listed = async (symbol) => (await venueRecord(anyone, '/markets')).value.find((one) => one.symbol === symbol);
   const best = async (symbol) => (await venueRecord(anyone, '/best-prices', { symbol })).value;
 

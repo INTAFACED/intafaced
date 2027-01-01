@@ -52,6 +52,28 @@ it('says that money came and that a limit was raised, each once and in words', a
   expect(categoryFromKind('money.got')).toBe('orders');
 });
 
+// Catches: somebody at a till whose question nobody hears of in time, or hears of twice, and an amount on the screen of whoever hides them.
+it('tells only the owner of a shared card that a payment waits for their yes, once, also with fills switched off', async () => {
+  const [store, bus] = [new MemoryNotifyStore(), new MemoryEventBus('svc-money')];
+  await subscribeNotificationEvents(bus, new NotifyService(store));
+  for (const _ of [1, 2])
+    await bus.publish(
+      'moneyNotice',
+      { noticeKey: 'asks:spend:1:0', userId: ALICE, kind: 'card_asks', amount: '50', holdsFrom: null, at: AT },
+      { idempotencyKey: crypto.randomUUID() },
+    );
+  const { items } = await store.list({ userId: ALICE, limit: 50, unreadOnly: false });
+  expect(items.map(({ href, severity }) => [href, severity])).toEqual([['/my/card', 'action']]);
+  const [one] = items;
+  expect(one && renderInboxCopy(one, 'en')).toEqual({
+    title: '$50.00 waits for your yes',
+    body: 'Somebody wants to pay with a card you shared. Without an answer within five minutes, nothing is paid.',
+  });
+  expect(one && renderQuiet(one, 'en')?.title).toBe('$•••• waits for your yes');
+  expect(one && isPushAlwaysKind(one.kind)).toBe(true);
+  expect((await store.list({ userId: BOB, limit: 50, unreadOnly: false })).items).toEqual([]);
+});
+
 // Catches: a rent that didn’t go out and nobody heard of, one told twice after a restart or to somebody else, and a name or an amount on a locked screen.
 it('tells only the owner of a bill that it didn’t go out, once, and opens its receipt', async () => {
   const [store, bus] = [new MemoryNotifyStore(), new MemoryEventBus('svc-bank')];

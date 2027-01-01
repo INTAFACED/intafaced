@@ -73,15 +73,15 @@ export function security(f: InSecurity & Pick<Facts, 'reset'>, lock: SignInLock)
   const keys = f.passkeys.passkeys.length,
     open: { words: string; why: string; order: Security['open'][number]['order'] }[] = [];
   if (!second && keys === 0)
-    open.push({ words: 'Add a passkey', why: 'Then nobody gets in with your mail or your password alone.', order: 'add passkey' });
+    open.push({ words: 'Add a passkey', why: 'Your email or password alone is then no longer enough.', order: 'add passkey' });
   if (!second && keys > 0)
     open.push({
       words: 'Ask for your passkey at every sign-in',
-      why: 'Until then it is only one more way in.',
+      why: 'Until then a passkey is optional.',
       order: 'ask for my passkey',
     });
   if (second === 'passkey' && keys === 1 && !f.factors.authenticator.on)
-    open.push({ words: 'Add a second passkey', why: 'If you lose the only one, you are locked out for a while.', order: 'add passkey' });
+    open.push({ words: 'Add a second passkey', why: 'If you lose your only one, you are locked out for a while.', order: 'add passkey' });
   if (f.factors.authenticator.on && f.factors.recoveryCodesLeft < 3)
     open.push({
       words: 'Create new recovery codes',
@@ -122,7 +122,7 @@ export function reach(f: InSecurity, frozen = false): readonly Reach[] {
   if (f.methods.emailCode.on && f.methods.emailCode.proved)
     all.push({ id: 'mail', of: 'mail', words: 'Your mail', gets: second ? [] : ['see', 'change sign-in'], stops, close });
   if (f.methods.password) {
-    const mail = !second && f.trusted.check === 'on' ? 'A code to your mail' : null;
+    const mail = !second && f.trusted.check === 'on' ? 'An email code' : null;
     all.push({
       id: 'password',
       of: 'password',
@@ -188,22 +188,25 @@ export function devices(sessions: Facts['sessions'], trusted: Facts['trusted']):
 // ---------------------------------------------------------------- open, frozen, or broken into
 
 const WHY = {
-  compromise: 'You froze it because somebody may have got in.',
+  compromise: 'You froze it because someone may have had access.',
   temporary: 'You froze it for a break.',
   personal: 'You froze it.',
 } as const;
+/** Only these two lift a freeze. */
+export const canUnfreeze = (f: Pick<Facts['factors'], 'passkeys' | 'authenticator'>): boolean => f.passkeys.count > 0 || f.authenticator.on;
+export const ONLY_SUPPORT = 'You have no passkey or authenticator. Without one, only Support can unfreeze your account.';
 const TODO = {
   password: ['password', 'Change password'],
   second_factor: ['second step', 'Add a passkey or an authenticator'],
-  devices: ['devices', 'Look over your devices'],
-  api_keys: ['keys', 'End the keys you don’t know'],
-  addresses: ['addresses', 'Look over your saved addresses'],
+  devices: ['devices', 'Check your devices'],
+  api_keys: ['keys', 'End keys you don’t recognize'],
+  addresses: ['addresses', 'Check your saved addresses'],
 } as const;
-/** `closing` null: that isn't known, and then the standing says so. */
+/** `closing` null: that isn't known, and then the standing says so. `factors` null: what they have isn't known, and then it names both ways. */
 export function standing(
   freeze: Facts['freeze'],
   broken: Facts['broken'],
-  mayAsk: number | null,
+  factors: Parameters<typeof canUnfreeze>[0] | null,
   closing: Facts['closing'] | null = null,
 ): Standing {
   const limits: Limit[] = [];
@@ -213,12 +216,17 @@ export function standing(
       words: WHY[freeze.reason ?? 'personal'],
       since: time(freeze.since),
       stops: ['trade', 'withdraw', 'make a key', 'change sign-in', 'add an address'],
-      out: {
-        by: 'you',
-        words: 'You can open it again with your passkey or your authenticator.',
-        from: mayAsk,
-        order: { do: 'unfreeze' },
-      },
+      out:
+        factors && !canUnfreeze(factors)
+          ? { by: 'us', words: ONLY_SUPPORT, from: null, order: null }
+          : {
+              by: 'you',
+              words: factors
+                ? 'You can unfreeze it with your passkey or authenticator.'
+                : 'Unfreezing needs a passkey or an authenticator. Without one, only Support can unfreeze your account.',
+              from: null,
+              order: { do: 'unfreeze' },
+            },
     });
   const one = broken.case,
     on = closing?.closure?.status === 'requested' ? time(closing.closure.effectiveAt) : null;
@@ -291,7 +299,7 @@ const AREA: Readonly<Record<string, string>> = {
   identity: 'your profile',
   bank: 'your bank',
   notify: 'your notices',
-  support: 'your letters to us',
+  support: 'your messages to us',
   tax: 'your taxes',
   campaigns: 'your rewards',
   ops: 'operations',

@@ -224,7 +224,7 @@ it('tests nothing before the yes, and nothing while a cost isn’t known', async
   );
   const known = await unset.lab.read(SAID);
   if (!known.ok) throw new Error(known.words);
-  expect(known.value.cannot).toContain('INTAFACED’s own fee isn’t set');
+  expect(known.value.cannot).toContain('INTAFACED’s fee isn’t set yet');
   expect(await unset.lab.confirm(known.value.id)).toMatchObject({ ok: false });
   expect(unset.sent('/tests')).toEqual([]);
 });
@@ -562,10 +562,10 @@ it('says that the hour is used up, and when it goes on', async () => {
   // 14:32:10, rounded up: at 14:32 it would still be refused.
   expect(await no({ ...full, waitSeconds: 700 } as ApiResult<never>)).toEqual({
     ok: false,
-    words: 'You’ve reached the limit for one hour, so nothing was tested. You can go on at 14:33.',
+    words: 'Hourly limit reached. Nothing was tested. You can continue at 14:33.',
   });
-  expect(await no(full)).toEqual({ ok: false, words: 'You’ve reached the limit for one hour, so nothing was tested. Try again later.' });
-  expect(await no(refused('lab.busy'))).toMatchObject({ words: expect.stringContaining('still running') });
+  expect(await no(full)).toEqual({ ok: false, words: 'Hourly limit reached. Nothing was tested. Try again later.' });
+  expect(await no(refused('lab.busy'))).toMatchObject({ words: expect.stringContaining('already running') });
 });
 
 // Catches: "There is no answer" standing for good over a test that broke on our side, although the lab tested it again under the same number.

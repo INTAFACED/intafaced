@@ -3,8 +3,9 @@ import type { Feature } from '../../feature';
 export default {
   name: 'Close the account or take the data',
   called: ['delete account', 'close account', 'export data', 'download my data', 'gdpr'],
-  for: 'Closes an account once nothing is open in it, and hands somebody all of their data.',
+  for: 'Closes an account once nothing is open in it.',
   never: ['What couldn’t be read keeps the account open.', 'It looks again on the day.', 'Money and wallet stay theirs.'],
+  note: 'Handing somebody all of their data isn’t built: no screen offers it and no service answers it.',
   reads: ['account', 'balance', 'position', 'order', 'idea'],
   changes: ['account'],
   does: ['person:close account', 'person:keep account', 'person:take my data'],

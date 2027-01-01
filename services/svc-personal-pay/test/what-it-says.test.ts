@@ -63,7 +63,10 @@ it('shows a link as collected only to whoever has its money', async () => {
   await w.chain.finish();
   await w.until('it to be collected', () => w.link(cat, link.code), 'collected');
   expect([await w.balance(dan), await w.balance(eve)]).toEqual([usd(10), 0n]);
-  expect((await w.ok(dan, call.OVERVIEW_READ)).links).toMatchObject([{ state: 'collected', collectedBy: { me: true } }]);
+  // He reads that it is his. It went past us, so no name belongs to it, and his list doesn't have it.
+  expect((await w.ok(dan, call.LINK_READ, { at })).link).toMatchObject({ state: 'collected', collectedBy: { me: true } });
+  expect((await w.ok(dan, call.OVERVIEW_READ)).links).toEqual([]);
+  expect((await w.link(cat, link.code)).collectedBy).toEqual({ handle: null, handleThen: null, me: false });
   expect((await w.ok(eve, call.OVERVIEW_READ)).links).toEqual([]);
   expect((await w.ok(eve, call.LINK_READ, { at })).link.collectedBy).toBeNull();
 });

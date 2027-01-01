@@ -19,6 +19,7 @@ import { manual } from '../../base/manual.ts';
 import { askMoney } from '../../base/ask-ahead.ts';
 import { phoneAround } from '../../base/phone-around.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
+import { useShutBehind } from '../../base/shut.ts';
 import { recordedAt, recordedOnPhone } from '../../base/recorded.ts';
 import { isOwn } from '../../places.ts';
 import type { MarketId, Plug } from '../../plug.ts';
@@ -578,6 +579,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   const covered = live.length > 0 || under,
     /** It has stepped back for what lies over it. */ back = !!(SheetIs && live.length) || under,
     /** The way around lies over all of it, so the liquid rests. */ around = useSyncExternalStore(phoneAround.watch, phoneAround.lies);
+  useShutBehind(covered);
 
   return (
     <HouseIs.Provider value={house}>
@@ -590,7 +592,12 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
             data-covered={back ? '' : undefined}
             data-tunes={tuner ? '' : undefined}
           >
-            <div className={`scene${back ? ' back' : ''}`} ref={scene} inert={covered}>
+            <div
+              className={`scene${back ? ' back' : ''}`}
+              ref={scene}
+              data-shut={covered ? '' : undefined}
+              aria-hidden={covered || undefined}
+            >
               <Pool held={covered || around} name={room} over={over}>
                 {mounted.map((r) => (
                   <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>

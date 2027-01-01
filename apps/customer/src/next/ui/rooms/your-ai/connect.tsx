@@ -279,7 +279,7 @@ function Steps({ invitation, until, busy, back }: Mine & { until: number | null;
         </li>
       </ol>
       <button type="button" className="m-copy" disabled={busy} onClick={back}>
-        Begin again
+        Start over
       </button>
     </>
   );

@@ -205,9 +205,9 @@ export const en = {
   'notify.trade.venue_fill.title': 'Order filled, {symbol}',
   'notify.trade.venue_fill.title_test': 'Order filled, {symbol}',
   'notify.trade.venue_fill.body_closed':
-    '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. The position is closed.',
+    '{side} {qty} on {marketId} at {price}. This close: PnL before fees {result} {asset}, fees {fee} {asset}. The position is closed.',
   'notify.trade.venue_fill.body_open':
-    '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
+    '{side} {qty} on {marketId} at {price}. This close: PnL before fees {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
   'notify.trade.spread_fill.title': 'Your spread order started, {symbol}',
   'notify.trade.spread_fill.title_done': 'Your spread order is done, {symbol}',
   'notify.trade.spread_fill.body': '{side} {qty} of {ofTotal} on {marketId} at {price}.',
@@ -407,6 +407,26 @@ export const en = {
   'notify.trade.urgent.unwatched.title': 'We can’t read your positions',
   'notify.trade.urgent.unwatched.body':
     'We couldn’t read your account for {minutes} minutes, so we can’t warn you. Stop losses held at the exchange still work.',
+  'notify.trade.urgent.unwatched.title_loan': 'We can’t check your loan',
+  'notify.trade.urgent.unwatched.body_loan':
+    'We couldn’t read your loan or the price of its collateral for {minutes} minutes, so we can’t warn you before a liquidation.',
+  'notify.trade.urgent.loan.title': 'Your loan is near liquidation',
+  'notify.trade.urgent.loan.title_nearer': 'Your loan is now even nearer to liquidation',
+  'notify.trade.urgent.loan.body':
+    '{coin} is {distancePct}% from ${price}. Below that, it can be sold to repay your loan. Repaying lowers that price.',
+  'notify.trade.urgent.loan.body_coins':
+    'Your collateral is {distancePct}% from liquidation. Below that, it can be sold to repay your loan. Repaying gives it more room.',
+  'notify.trade.urgent.loan.body_at': 'Your collateral is at its liquidation price and can be sold now to repay your loan.',
+  'notify.trade.urgent.loan_sold.title': 'Collateral sold to repay your loan',
+  'notify.trade.urgent.loan_sold.body':
+    'The exchange sold {amount} after the price fell too far. That took ${value} off your loan. You still owe ${left}.',
+  'notify.trade.urgent.loan_sold.body_over':
+    'The exchange sold {amount} after the price fell too far. That took ${value} off your loan. You owe nothing more.',
+  // What was owed before and after, as the app showed both. What came off, rounded by itself, can miss their difference by a cent.
+  'notify.trade.urgent.loan_sold.body_from':
+    'The exchange sold {amount} after the price fell too far. Your loan went from ${before} to ${left}.',
+  'notify.trade.urgent.loan_sold.body_from_over':
+    'The exchange sold {amount} after the price fell too far. That took the last ${before} off your loan. You owe nothing more.',
   'notify.trade.urgent.order_stays.title': 'Your {coin} order is still open',
   'notify.trade.urgent.order_stays.body_buy':
     'Your own rule blocks new positions, but we couldn’t cancel this order: buy {amount} {coin} at {price}. It can still fill until you cancel it.',
@@ -511,6 +531,8 @@ export const en = {
   'notify.money.got.body': 'It is in your wallet. Activity says who it came from.',
   'notify.money.came_back.title': '${amount} came back to you',
   'notify.money.came_back.body': 'It is in your wallet. Activity says what it was for.',
+  'notify.money.card_asks.title': '${amount} waits for your yes',
+  'notify.money.card_asks.body': 'Somebody wants to pay with a card you shared. Without an answer within five minutes, nothing is paid.',
   'notify.money.guard.higher_limit.title': 'Your limit for a day goes up',
   'notify.money.guard.higher_limit.body':
     'From {holdsFrom} (UTC) up to ${amount} a day can leave your wallet. If this wasn’t you, keep the old limit and freeze your account.',

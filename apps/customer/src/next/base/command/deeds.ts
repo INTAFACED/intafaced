@@ -244,7 +244,7 @@ function confirmMoney(s: Seen, r: MoneyReviewed): Do {
           const o = await m
             .send(r, { ...(four ? { lastFour: v['four']!.trim() } : {}), accept: yes.flatMap((x) => (x.must === 'accept' ? [x.id] : [])) })
             .catch(() => null);
-          if (!o) return { ...told('No answer yet. It may have gone out, so don’t send it again.', false), over: true };
+          if (!o) return { ...told('No response yet. It may have gone out, so don’t send it again.', false), over: true };
           if (o.result !== 'accepted') return { ...told(o.words, false), ...(o.result === 'unanswered' ? { over: true } : {}) };
           const move = val(m.moves.read())?.find((x) => x.id === o.move);
           return move?.needs ? reply(s, move) : told(move?.now.words ?? 'It is on its way.');
@@ -552,7 +552,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     for (const w of val(d.alerts.ways.read()) ?? [])
       if (w.id !== 'here') {
         const on = w.state === 'on',
-          by = w.id === 'push' ? 'on your device' : 'by mail';
+          by = w.id === 'push' ? 'on your device' : 'by email';
         one(
           `way:${w.id}`,
           `Price alerts ${by}`,
@@ -691,7 +691,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
                   'Don’t sign it',
                   work(async () => {
                     const a = await m.reply(x.id, { signature: 'no' });
-                    return 'refused' in a ? told(a.words, false) : told('Not signed. Nothing left.');
+                    return 'refused' in a ? told(a.words, false) : told('Not signed. Nothing was sent.');
                   }),
                   { danger: true },
                 ),
@@ -704,7 +704,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
                   'Call it back',
                   sure(
                     'Call it back',
-                    'Nothing has left yet, so nothing is lost.',
+                    'Nothing sent yet, so nothing is lost.',
                     work(async () => {
                       const a = await m.reply(x.id, 'stop');
                       return 'refused' in a ? told(a.words, false) : told('Called back. The money stayed where it was.');
@@ -719,7 +719,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       );
     for (const x of (val(m.statements.read()) ?? []).slice(0, 24))
       row(`statement:${x.id}`, `Statement of ${x.name}`, 'download file tax month report csv', x.running ? 'so far' : '', [
-        act('file', 'Save it as a file', file({ statement: x.id })),
+        act('file', 'Export as a file', file({ statement: x.id })),
         act('open', 'Open it', room(s, 'activity', x.id)),
       ]);
     for (const x of (val(m.years?.read()) ?? []).slice(0, 8))
@@ -1043,7 +1043,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         'notifications notify messages mail push telegram text alerts tell me what we tell you',
         room(s, 'account', 'telling'),
       );
-    const by2 = { app: 'in the app', email: 'by mail', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' } as const;
+    const by2 = { app: 'in the app', email: 'by email', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' } as const;
     for (const w of tell?.ways ?? [])
       if (w.way === 'push' && w.state !== 'off' && p.can('tell me by')) {
         const here = w.state === 'on' && w.here === true;

@@ -1,4 +1,4 @@
-import { hexOf, Refusal } from '@intafaced/feature-kit';
+import { hexOf, lowerHex, Refusal } from '@intafaced/feature-kit';
 import { walletCardSaleWords, type WALLET_CARD_BUY } from '@intafaced/get-paid-contract';
 import { WAYS } from '@intafaced/money-contract/ways';
 import {
@@ -30,7 +30,12 @@ const elsewhere = () => shut('The sale has changed. Open it again.');
 type Asked = z.output<(typeof WALLET_CARD_BUY)['input']>;
 
 /** `card` is one of those beside the everyday one. A try again is always the payment that was reserved, with the card it was reserved for. */
-function payment(app: App, offer: OfferRow, { id, payer, end, card }: { id: string; payer: Address; end: bigint; card: Hex | null }) {
+function payment(
+  app: App,
+  offer: OfferRow,
+  seller: string | null,
+  { id, payer, end, card }: { id: string; payer: Address; end: bigint; card: Hex | null },
+) {
   const { chainId, token } = app.network.at;
   const pay = payOnceAddress(token);
   const guard = (card === null ? walletCardAddress : moreCardsAddress)(pay);
@@ -48,7 +53,7 @@ function payment(app: App, offer: OfferRow, { id, payer, end, card }: { id: stri
     request: {
       id,
       way: 'card' as const,
-      payee: offer.shop || offer.title,
+      payee: offer.shop || (seller === null ? offer.title : `@${seller}`),
       title: offer.title,
       partner,
       payer,
@@ -64,13 +69,18 @@ function payment(app: App, offer: OfferRow, { id, payer, end, card }: { id: stri
   };
 }
 
-/** Why this card can't pay this, as it stands on the network. Null: it can. */
-async function refusalOf(
+/** `why`: this card can't pay this, as it stands on the network. Null: it can. `owner`: whose dollars it pays with, where that is somebody else. */
+interface Judged {
+  readonly why: string | null;
+  readonly owner: Address | null;
+}
+async function judge(
   { network }: App,
-  asked: { card: Hex | null; wallet: Address; units: bigint; version: bigint; blockHash: Hex },
-): Promise<string | null> {
+  asked: { card: Hex | null; wallet: Address; partner: Address; units: bigint; version: bigint; ask: boolean; blockHash: Hex },
+): Promise<Judged> {
   const pay = payOnceAddress(network.at.token);
   const { card, wallet, units, version, blockHash } = asked;
+  const own = (why: string | null): Judged => ({ why, owner: null });
   const unread = () => {
     throw unavailable();
   };
@@ -79,10 +89,14 @@ async function refusalOf(
       .readContract({ address: moreCardsAddress(pay), abi: MORE_CARDS_ABI, functionName: 'read', args: [card], blockHash })
       .catch(unread);
     // Whose it is isn't said.
-    if (!isAddressEqual(one.owner, wallet) || !isAddressEqual(one.holder, wallet)) return 'There is no such card of yours.';
-    if (one.over) return 'This card is over. Choose another one.';
-    if (one.version !== version) return 'Your card changed. Open it again.';
-    return units > one.limit ? 'This exceeds your card limit.' : null;
+    if (!isAddressEqual(one.holder, wallet)) return own('There is no such card of yours.');
+    const owner = isAddressEqual(one.owner, wallet) ? null : lowerHex(one.owner);
+    const said = (why: string | null): Judged => ({ why, owner });
+    if (one.over) return said('This card is over. Choose another one.');
+    if (one.version !== version) return said('Your card changed. Open it again.');
+    if (owner === null) return said(units > one.limit ? 'This exceeds your card limit.' : null);
+    if (isAddressEqual(one.owner, asked.partner)) return said('This sale belongs to the card’s owner. Choose another way to pay.');
+    return said(!asked.ask && units + one.spent > one.limit ? 'This is more than the card pays today. Ask its owner.' : null);
   }
   const policy = await network.client
     .readContract({
@@ -93,9 +107,9 @@ async function refusalOf(
       blockHash,
     })
     .catch(unread);
-  if (policy.frozen) return 'This card is frozen. Unfreeze it in Card before paying.';
-  if (policy.version !== version) return 'Your card changed. Open it again.';
-  return units > policy.perPayment || units + policy.spent > policy.perDay ? 'This exceeds your card limit.' : null;
+  if (policy.frozen) return own('This card is frozen. Unfreeze it in Card before paying.');
+  if (policy.version !== version) return own('Your card changed. Open it again.');
+  return own(units > policy.perPayment || units + policy.spent > policy.perDay ? 'This exceeds your card limit.' : null);
 }
 
 /** Take the very same turn as a direct wallet sale and an issuer card. Write the
@@ -114,7 +128,14 @@ export async function walletCardSale(app: App, who: Who, code: string, asked: As
   await notFrozen(app, [who.id]);
   const { hash } = seenNow(app);
   const card = asked.card === undefined ? null : hexOf(asked.card);
-  const why = await refusalOf(app, { card, wallet, units, version: BigInt(asked.version), blockHash: hash });
+  const { why, owner } = await judge(app, {
+    ...{ card, wallet, partner: sale.to_wallet, units, blockHash: hash },
+    version: BigInt(asked.version),
+    ask: asked.ask === true,
+  });
+  // Whoever is asked for this payment reads to whom it goes, and not only what it is for.
+  const [theirs] = await app.sql<{ handle: string | null }[]>`SELECT handle FROM people WHERE user_id = ${sale.owner}`;
+  const seller = theirs?.handle ?? null;
   const buyer = buyerOf(who);
   const kept = await transact(app.sql, async (tx) => {
     await oneAtATime(tx, `offer:${sale.id}`);
@@ -131,34 +152,35 @@ export async function walletCardSale(app: App, who: Who, code: string, asked: As
       if (old.outcome === 'paid') return { state: 'paid' as const, id: old.id };
       if (old.seen || old.valid_before <= time) return { state: 'checking' as const, id: old.id };
       // Its number, its card and its end were written down. Another card never takes them over.
-      if (old.card !== card) throw shut('You started paying this with another card. Finish with that one, or wait three minutes.');
-      return { state: 'ready' as const, ...payment(app, offer, { id: old.id, payer: wallet, end: old.valid_before, card }) };
+      if (old.card !== card) throw shut('You started paying this with another card. Finish with that one, or wait five minutes.');
+      return { state: 'ready' as const, ...payment(app, offer, seller, { id: old.id, payer: wallet, end: old.valid_before, card }) };
     }
     const closed = await shutNow(app, tx, offer);
     if (closed !== null) throw shut(SHUT[closed]);
     if (why !== null) throw shut(why);
-    if (card !== null) {
+    if (card !== null && owner === null) {
       // For one purchase, also when two tills ask at the same moment. The contract would undo the second one. Here nobody signs it.
       await oneAtATime(tx, `card:${card}`);
       const [other] = await tx`SELECT 1 FROM payments WHERE card=${card} AND (outcome IS NULL OR outcome='paid')`;
       if (other) throw shut('This card is paying something else already, or has paid. Choose another one.');
     }
-    const limit = time + 180n;
+    // Somebody who is asked has to find their phone first.
+    const limit = time + (owner !== null && asked.ask === true ? 300n : 180n);
     const due = offer.due_at ? BigInt(Math.floor(offer.due_at.getTime() / 1000)) : limit;
     const end = due < limit ? due : limit;
     if (end <= time) throw shut('This code has expired.');
     const member = idFrom(offer.id, `wallet-card:${who.id}:${prior.length}`);
     const id = idFrom(member, 1);
-    const details = payment(app, offer, { id, payer: wallet, end, card });
+    const details = payment(app, offer, seller, { id, payer: wallet, end, card });
     const request = hashOf([details.nonce, end.toString()]);
     await tx`
       INSERT INTO members(id,given,offer_id,buyer,user_id,wallet,name,door,request_hash)
       VALUES(${member},${member},${offer.id},${buyer.of},${who.id},${wallet},'Wallet card',${newCode()},${request})`;
     await tx`
       INSERT INTO payments(id,kind,member_id,offer_id,owner,n,units,from_wallet,to_wallet,valid_after,valid_before,nonce,
-        request_hash,wallet_card,card,agreed,signed_at)
+        request_hash,wallet_card,card,back_to,agreed,signed_at)
       VALUES(${id},'pay',${member},${offer.id},${offer.owner},1,${offer.units},${wallet},${offer.to_wallet},0,${end},
-        ${details.nonce},${request},true,${card},true,now())`;
+        ${details.nonce},${request},true,${card},${owner},true,now())`;
     return { state: 'ready' as const, ...details };
   });
   if (kept.state !== 'ready') return kept;

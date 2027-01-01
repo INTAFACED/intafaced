@@ -136,38 +136,41 @@ describe("an order's reads when the page has spent the room", () => {
   });
 
   // Catches: a cancel that joins the page's own read of the same open orders while that read waits for room, so the old stop rests for seconds more beside the new one; the budget's tests see one read at a time, and types see two equal reads.
-  it('a cancel reads the open orders at once, though the page waits for the same read', async () => {
-    vi.useFakeTimers({ now: Date.parse('2026-12-20T00:00:00.000Z') });
-    let lane: VenueLane = 'person';
-    const sent: string[] = [];
-    const fetch: FetchLike = async (_url, init) => {
-      sent.push(`${lane} ${String((JSON.parse(init.body) as { type: string }).type)}`);
-      return { ok: true, status: 200, text: async () => '[]' };
-    };
-    const venue = new Probe({
-      appEnv: 'test',
-      fetch,
-      shareReads: true,
-      lane: () => lane,
-      budget: { limit: 100, background: 40, backgroundFloor: 20, orderFloor: 20, perAccount: 60, waitMs: 8_000 },
-    });
-    await venue.read({ type: 'userFees', user: '0xa' });
-    await vi.advanceTimersByTimeAsync(55_000);
-    for (const type of ['maxBuilderFee', 'extraAgents']) await venue.read({ type, user: '0xa' });
-    let pageAnswered = false;
-    const page = venue.read({ type: 'frontendOpenOrders', user: '0xa' }).then(() => (pageAnswered = true));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(sent).toHaveLength(3);
-    lane = 'order';
-    void venue.read({ type: 'frontendOpenOrders', user: '0xa' });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(sent.slice(3)).toEqual(['order frontendOpenOrders']);
-    expect(pageAnswered).toBe(false);
-    lane = 'person';
-    await vi.advanceTimersByTimeAsync(8_000);
-    await page;
-    expect(pageAnswered).toBe(true);
-  });
+  it.each(['order', 'exit'] as const)(
+    'a cancel reads the open orders at once, though the page waits for the same read: %s',
+    async (sends) => {
+      vi.useFakeTimers({ now: Date.parse('2026-12-20T00:00:00.000Z') });
+      let lane: VenueLane = 'person';
+      const sent: string[] = [];
+      const fetch: FetchLike = async (_url, init) => {
+        sent.push(`${lane} ${String((JSON.parse(init.body) as { type: string }).type)}`);
+        return { ok: true, status: 200, text: async () => '[]' };
+      };
+      const venue = new Probe({
+        appEnv: 'test',
+        fetch,
+        shareReads: true,
+        lane: () => lane,
+        budget: { limit: 100, background: 40, backgroundFloor: 20, orderFloor: 0, [`${sends}Floor`]: 20, perAccount: 60, waitMs: 8_000 },
+      });
+      await venue.read({ type: 'userFees', user: '0xa' });
+      await vi.advanceTimersByTimeAsync(55_000);
+      for (const type of ['maxBuilderFee', 'extraAgents']) await venue.read({ type, user: '0xa' });
+      let pageAnswered = false;
+      const page = venue.read({ type: 'frontendOpenOrders', user: '0xa' }).then(() => (pageAnswered = true));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent).toHaveLength(3);
+      lane = sends;
+      void venue.read({ type: 'frontendOpenOrders', user: '0xa' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent.slice(3)).toEqual([`${sends} frontendOpenOrders`]);
+      expect(pageAnswered).toBe(false);
+      lane = 'person';
+      await vi.advanceTimersByTimeAsync(8_000);
+      await page;
+      expect(pageAnswered).toBe(true);
+    },
+  );
 });
 
 describe('many long histories at once', () => {
@@ -275,7 +278,7 @@ describe('many long histories at once', () => {
 
 // Catches: one person's long history that the exchange refuses, and a close of somebody else that waits ten seconds for it.
 describe('after the exchange refused a read for its rate', () => {
-  it('a close still reads what it needs at once, and everybody else waits', async () => {
+  it.each(['order', 'exit'] as const)('a close still reads what it needs at once, and everybody else waits: %s', async (sends) => {
     let lane: VenueLane = 'person';
     const sent: string[] = [];
     const fetch: FetchLike = async (_url, init) => {
@@ -293,7 +296,7 @@ describe('after the exchange refused a read for its rate', () => {
       )
     );
     expect(await read('person', 'historicalOrders')).toBe('held');
-    expect(await read('order', 'frontendOpenOrders')).toBe('answered');
+    expect(await read(sends, 'frontendOpenOrders')).toBe('answered');
     expect(await read('person', 'clearinghouseState')).toBe('held');
     expect(sent).toEqual(['historicalOrders', 'frontendOpenOrders']);
   });
@@ -365,52 +368,55 @@ describe('a read whose caller left while it waited for room', () => {
 
 describe('the market listing while the venue does not answer', () => {
   // Catches: every caller asking for the listing again right after it failed, which spends the room that orders, positions and fills are read with (#17160); types see a refusal either way, and the budget's tests only count what they are given.
-  it('many callers cost a few reads a minute, an order still asks for itself, and the listing is back soon after the venue is', async () => {
-    let now = Date.parse('2026-12-24T01:26:00.000Z');
-    let up = true;
-    let lane: VenueLane = 'person';
-    let listingReads = 0;
-    const fetch: FetchLike = async (_url, init) => {
-      const { type } = JSON.parse(init.body) as { type: string };
-      if (type === 'meta' || type === 'spotMeta') listingReads += 1;
-      const answer = type === 'meta' ? { universe: [{ name: 'BTC', szDecimals: 5, maxLeverage: 40 }] } : { tokens: [], universe: [] };
-      return {
-        ok: up,
-        status: up ? 200 : 502,
-        text: async () => (up ? JSON.stringify(type === 'allMids' ? { BTC: '1' } : answer) : 'Bad gateway'),
+  it.each(['order', 'exit'] as const)(
+    'many callers cost a few reads a minute, an order still asks for itself, and the listing is back soon: %s',
+    async (sends) => {
+      let now = Date.parse('2026-12-24T01:26:00.000Z');
+      let up = true;
+      let lane: VenueLane = 'person';
+      let listingReads = 0;
+      const fetch: FetchLike = async (_url, init) => {
+        const { type } = JSON.parse(init.body) as { type: string };
+        if (type === 'meta' || type === 'spotMeta') listingReads += 1;
+        const answer = type === 'meta' ? { universe: [{ name: 'BTC', szDecimals: 5, maxLeverage: 40 }] } : { tokens: [], universe: [] };
+        return {
+          ok: up,
+          status: up ? 200 : 502,
+          text: async () => (up ? JSON.stringify(type === 'allMids' ? { BTC: '1' } : answer) : 'Bad gateway'),
+        };
       };
-    };
-    const venue = new Probe({ appEnv: 'test', fetch, clock: () => new Date(now), shareReads: true, lane: () => lane, warn: () => {} });
-    const minuteOfCallers = async () => {
+      const venue = new Probe({ appEnv: 'test', fetch, clock: () => new Date(now), shareReads: true, lane: () => lane, warn: () => {} });
+      const minuteOfCallers = async () => {
+        listingReads = 0;
+        const said = new Set<string>();
+        for (let i = 0; i < 60; i += 1, now += 1_000)
+          await venue.mids().then(
+            () => said.add('answered'),
+            (error: Error) => said.add(error.message),
+          );
+        return { listingReads, said: [...said] };
+      };
+      const listingDown = { listingReads: 8, said: [expect.stringContaining('info meta answered HTTP 502')] };
+
+      up = false;
+      expect(await minuteOfCallers()).toEqual(listingDown);
+      await expect(venue.mids()).rejects.toThrow('HTTP 502');
       listingReads = 0;
-      const said = new Set<string>();
-      for (let i = 0; i < 60; i += 1, now += 1_000)
-        await venue.mids().then(
-          () => said.add('answered'),
-          (error: Error) => said.add(error.message),
-        );
-      return { listingReads, said: [...said] };
-    };
-    const listingDown = { listingReads: 8, said: [expect.stringContaining('info meta answered HTTP 502')] };
+      lane = sends;
+      up = true;
+      expect((await venue.mids()).value.size).toBe(1);
+      expect(listingReads).toBe(2);
 
-    up = false;
-    expect(await minuteOfCallers()).toEqual(listingDown);
-    await expect(venue.mids()).rejects.toThrow('HTTP 502');
-    listingReads = 0;
-    lane = 'order';
-    up = true;
-    expect((await venue.mids()).value.size).toBe(1);
-    expect(listingReads).toBe(2);
-
-    lane = 'person';
-    up = false;
-    now += 5 * 60_000;
-    expect(await minuteOfCallers()).toEqual({ listingReads: 8, said: [expect.stringContaining('info allMids answered HTTP 502')] });
-    expect(await minuteOfCallers()).toEqual(listingDown);
-    up = true;
-    now += 15_000;
-    expect((await venue.mids()).value.size).toBe(1);
-  });
+      lane = 'person';
+      up = false;
+      now += 5 * 60_000;
+      expect(await minuteOfCallers()).toEqual({ listingReads: 8, said: [expect.stringContaining('info allMids answered HTTP 502')] });
+      expect(await minuteOfCallers()).toEqual(listingDown);
+      up = true;
+      now += 15_000;
+      expect((await venue.mids()).value.size).toBe(1);
+    },
+  );
 });
 
 describe('the withdrawals an account signed', () => {

@@ -5,9 +5,10 @@
 import { TestMoney } from '../rooms/test-money.tsx';
 import { noBetter } from '../../base/cents.ts';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { canGo } from '../../base/can-go.ts';
 import { carried } from '../../base/carried.ts';
 import { did, type Did } from '../../base/command/did.ts';
-import { add, cmp, div, isDec, isZero, min, mul, plain as plainDec, sub, toPixel, toStep } from '../../base/dec.ts';
+import { add, cmp, div, isDec, isZero, min, mul, plain as plainDec, toPixel, toStep } from '../../base/dec.ts';
 import { useFrozen } from '../../base/frozen.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -65,6 +66,7 @@ import { GlassPay } from '../pay/glass.tsx';
 import { secs } from './cost-rows.ts';
 import { Hold } from './hold.tsx';
 import { Dot, Lens } from './parts.tsx';
+import { leftOf } from './sums.tsx';
 import { sign } from './signs.ts';
 import { entered, useGoing } from './stage-parts.tsx';
 import { useOn, useStill } from '../columns/kept.ts';
@@ -286,7 +288,7 @@ function Lands({
     const lies = all.filter((h) => h.asset === d.asset && h.where === where && !h.onItsWay),
       before = lies.reduce<Dec>((a, h) => add(a, h.amount), '0'),
       moved = side === 'from' ? v?.amount : v?.arrives,
-      after = moved ? (side === 'from' ? sub(before, moved) : add(before, moved)) : null;
+      after = moved ? (side === 'from' ? leftOf(before, moved) : add(before, moved)) : null;
     return (
       <Fact
         key={side}
@@ -634,7 +636,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
     const w = t[side],
       other = side === 'from' ? t.to : t.from,
       p = places.find((x) => x.where === w),
-      most = side === 'from' ? way?.most : null;
+      most = side === 'from' ? canGo(way) : null;
     return (
       <div className="m-end">
         <span className="m-side">{side === 'from' ? 'From' : 'To'}</span>
@@ -693,7 +695,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
       <Amount
         text={t.text}
         set={(text) => set({ text })}
-        most={way?.most ?? null}
+        most={canGo(way)}
         asset="USDC"
         wrong={bad?.weight === 'stops'}
         go={() => go(d, ok)}
@@ -705,7 +707,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
           ['$500', '500'],
           ['$1,000', '1000'],
           ['$5,000', '5000'],
-          ['All', cents(way?.most)],
+          ['All', cents(canGo(way))],
         ]}
         set={(text) => set({ text })}
       />
@@ -780,6 +782,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
     /** A withdrawal is of dollars. The coins in the wallet are sent from People. */
     coins = t.out ? [] : [...new Set(ways.map((w) => w.asset))],
     way = ways.find((w) => w.asset === t.asset && w.from === from),
+    may = canGo(way),
     /** Why none of it can go to an address now, where that is what was pressed. */
     shut = t.out && !way ? shutOut(plug) : undefined;
   const d = draftOf(plug, t),
@@ -866,9 +869,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
                 </button>
               ))}
             </div>
-            <small>
-              {way?.most ? (frozen ? `${gets(way.most)}, frozen` : `${gets(way.most)} can go`) : sendUnread(plug, from) ? 'Not read' : ''}
-            </small>
+            <small>{may ? (frozen ? `${gets(may)}, frozen` : `${gets(may)} can go`) : sendUnread(plug, from) ? 'Not read' : ''}</small>
           </div>
           <div className="m-end">
             <span className="m-side">To</span>
@@ -958,14 +959,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
       {t.who ? (
         <Called key={t.who.address} address={t.who.address} className="m-line" wrong={(words) => <Trouble>{words}</Trouble>} />
       ) : null}
-      <Amount
-        text={t.text}
-        set={(text) => set({ text })}
-        most={way?.most ?? null}
-        asset={t.asset}
-        wrong={bad?.weight === 'stops'}
-        go={next}
-      />
+      <Amount text={t.text} set={(text) => set({ text })} most={canGo(way)} asset={t.asset} wrong={bad?.weight === 'stops'} go={next} />
       <Chips
         on={t.text}
         of={
@@ -978,9 +972,9 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
                 ['$500', '500'],
               ]
             : [
-                ['Quarter', part(way?.most, 4)],
-                ['Half', part(way?.most, 2)],
-                ['All', way?.most ?? '0'],
+                ['Quarter', part(may, 4)],
+                ['Half', part(may, 2)],
+                ['All', may ?? '0'],
               ]
         }
         set={(text) => set({ text })}
@@ -1318,7 +1312,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
           <span>{riskSays(x, speech)}</span>
         </label>
       ))}
-      {r && state === 'read' && must.missing ? <p className="m-note">{heard(must.missing, 'Agree to the line above first.')}</p> : null}
+      {r && state === 'read' && must.missing ? <p className="m-note">{heard(must.missing, 'Accept the line above first.')}</p> : null}
       {r?.steps.length ? (
         <>
           <h4>{say('What happens then')}</h4>
@@ -1383,10 +1377,10 @@ const backOf = (money: Money, id: string, d: MoneyDraft): Pick<Did, 'undo' | 'wh
     do: {
       to: 'work',
       run: async () => {
-        const r = await money.reply(id, 'stop').catch(() => ({ refused: 'x', words: 'No answer. Look again in a moment.' }));
+        const r = await money.reply(id, 'stop').catch(() => ({ refused: 'x', words: 'No response. Check again in a moment.' }));
         return 'refused' in r
           ? { to: 'told', words: r.words, good: false }
-          : { to: 'told', words: 'Called back. Nothing left.', good: true };
+          : { to: 'told', words: 'Called back. Nothing was sent.', good: true };
       },
     },
   },
@@ -1405,7 +1399,7 @@ function useReply(id: string): { busy: boolean; bad: string | null; reply(x: Rep
       if (busy) return false;
       work(true);
       say(null);
-      const r = await money.reply(id, x).catch(() => ({ refused: 'x', words: 'No answer. Look again in a moment.' }));
+      const r = await money.reply(id, x).catch(() => ({ refused: 'x', words: 'No response. Check again in a moment.' }));
       work(false);
       if ('refused' in r) {
         say(r.words);
@@ -1552,7 +1546,7 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
       </ol>
       {m.canStop && !m.endedAt ? (
         <button type="button" className="m-quiet" onClick={() => void reply('stop')}>
-          {say('Call it back, nothing has left yet')}
+          {say('Call it back, nothing sent yet')}
         </button>
       ) : null}
       {m.raise && !m.endedAt ? (

@@ -1272,6 +1272,7 @@ registerBankFreezes(app, {
 registerOpenAccountRead(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
+  readSecret: env.IDENTITY_OPEN_ACCOUNT_READ_SECRET,
   s2s: doorS2s,
   read: (userId) => openAccount(sql, userId),
 });

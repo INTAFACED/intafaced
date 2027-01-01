@@ -121,7 +121,7 @@ export function Stranger(): JSX.Element | null {
     <div className="y-far">
       <header>
         <span>
-          <h2>If someone else gets in</h2>
+          <h2>If someone else has</h2>
           <span className="y-key" aria-hidden>
             <i className="got" /> Yes <i /> No <i className="held" /> Blocked here
           </span>
@@ -198,7 +198,11 @@ export function Row({
         {name}
         {more ? <small>{more}</small> : null}
       </span>
-      {end !== undefined ? <span className="end">{end}</span> : null}
+      {end !== undefined ? (
+        <span className="end" data-verb={press ? true : undefined}>
+          {end}
+        </span>
+      ) : null}
     </>
   );
   return press ? (
@@ -240,7 +244,7 @@ export function Ways({ go }: { go: Go }): JSX.Element {
   const p = usePlug().person,
     s = useKnown(p?.security),
     mail = useKnown(p?.me)?.email;
-  if (!s) return <Why what="How you get in" of={[p?.security]} />;
+  if (!s) return <Why what="Sign-in methods" of={[p?.security]} />;
   const has = (kind: WayIn['kind']): boolean => s.ways.some((w) => w.kind === kind),
     keys = has('passkey'),
     second = secondOf(s);
@@ -300,7 +304,7 @@ export function Ways({ go }: { go: Go }): JSX.Element {
       ) : null}
       <Row
         face="clock"
-        name="Signed out by itself"
+        name="Automatic sign-out"
         end={s.idle.seconds ? `after ${spanOf(s.idle.seconds)}` : 'never'}
         press={() => go({ do: 'set idle sign-out' })}
       />
@@ -323,7 +327,7 @@ export function Way({ id, go, back }: { id: string; go: Go; back(): void }): JSX
   const p = usePlug().person,
     s = useKnown(p?.security),
     w = s?.ways.find((x) => x.id === id);
-  if (!s) return <Why what="How you get in" of={[p?.security]} />;
+  if (!s) return <Why what="Sign-in methods" of={[p?.security]} />;
   if (!w)
     return (
       <div className="y-form">
@@ -722,7 +726,8 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
     acting = useActing(),
     language = appLanguage(),
     p = plug.person,
-    telling = useKnown(p?.telling);
+    telling = useKnown(p?.telling),
+    answered = useAnswered();
   return (
     <div className="y-rows">
       <Name go={go} />
@@ -754,7 +759,7 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
       <Row face="tongue" name="Language" end={NAMES[language]} press={() => choose(language === 'es' ? 'en' : 'es', true)} />
       {telling ? <Row face="bell" name="Notifications" end={toldOf(telling)} press={() => go({ do: 'telling' })} /> : null}
       {p?.letters ? (
-        <Row face="mail" name="Write to us" more="read by our team" end={<Answered />} press={() => go({ do: 'letters' })} />
+        <Row face="mail" name="Write to us" more="read by our team" end={answered} press={() => go({ do: 'letters' })} />
       ) : null}
       {plug.mode === 'watching' ? null : (
         <Row
@@ -784,10 +789,10 @@ function Next({ of }: { of: NonNullable<Plug['nextDoor']> }): JSX.Element {
     </>
   );
 }
-/** How many of their letters wait for them. */
-function Answered(): JSX.Element {
+/** How many of their letters wait for them, or what the row does. */
+function useAnswered(): string {
   const n = useKnown(usePlug().person?.letters?.list)?.filter((x) => x.is === 'answered').length ?? 0;
-  return <>{n ? (n === 1 ? 'we answered' : `${n} answers`) : 'Open'}</>;
+  return n ? (n === 1 ? 'we answered' : `${n} answers`) : 'Open';
 }
 /** The way to close it, or the way back while it closes. */
 function Leaving({ go }: { go: Go }): JSX.Element {

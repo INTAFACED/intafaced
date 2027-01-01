@@ -52,6 +52,9 @@ export function createCard(deps: CheckoutDeps & Partial<Pick<RoomDeps, 'read' | 
         read: async () => (await import('./more.ts')).readCards(deps),
         once: async (card) => (await import('./more.ts')).makeOnce({ ...deps, sign }, card),
         end: async (id) => (await import('./more.ts')).endCard({ ...deps, sign }, id),
+        find: async (name) => (await import('./more.ts')).findSharer(deps, name),
+        share: async (card) => (await import('./more.ts')).shareCard({ ...deps, sign }, card),
+        answer: async (ask, yes) => (await import('./more.ts')).answerAsk({ ...deps, sign }, ask, yes),
       },
     }),
     approved: live(

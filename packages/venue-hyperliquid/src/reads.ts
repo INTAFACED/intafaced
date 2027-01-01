@@ -1623,14 +1623,17 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         return {
           order: entry === undefined ? one : { ...one, parentClientOrderId: entry },
           placedAtMs: int(order.timestamp, 'order timestamp'),
-          ...endedAt(wrapped),
+          ...(status === 'open' ? {} : endedAt(wrapped)),
         };
       }),
     );
     const orders = await this.sized(account, read);
     const list = Object.freeze(
       orders
-        .map((order, i): UserVenueOrderRecord => ({ order, placedAt: new Date(read[i]?.placedAtMs ?? 0) }))
+        .map((order, i): UserVenueOrderRecord => {
+          const { placedAtMs = 0, endedAtMs } = read[i] ?? {};
+          return { order, placedAt: new Date(placedAtMs), ...(endedAtMs === undefined ? {} : { endedAt: new Date(endedAtMs) }) };
+        })
         .sort((a, b) => b.placedAt.getTime() - a.placedAt.getTime()),
     );
     const since = this.clock().getTime() - CLOSED_SIZES_SINCE_MS;

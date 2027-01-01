@@ -234,9 +234,9 @@ describe('an action that stays on the desk', () => {
     await undo();
     await press('Enter');
     for (let i = 0; i < 3; i++) await press('Enter', { repeat: true });
-    expect(document.querySelector('.workArea[inert], dialog[open]')).toBeNull();
+    expect(document.querySelector('.workArea[data-shut], dialog[open]')).toBeNull();
     await press('Enter');
-    expect(document.querySelector('.workArea[inert]')).toBeTruthy();
+    expect(document.querySelector('.workArea[data-shut]')).toBeTruthy();
   });
 
   // Catches: a press beside Search leaving the keyboard on the page, where the next digit is a trading key.
@@ -296,13 +296,13 @@ describe('a place somebody chose', () => {
   it.each([false, true])('a window has the keyboard until it is put away, also with Search asked for from it (%s)', async (again) => {
     const el = await begin(1);
     await opensGuide();
-    expect(document.querySelector('.workArea[inert]')).toBeTruthy();
+    expect(document.querySelector('.workArea[data-shut]')).toBeTruthy();
     expect(document.activeElement === el).toBe(false);
     if (again) {
       await undo();
       await press('Enter');
     } else await act(async () => void guide().dispatchEvent(new Event('cancel', { cancelable: true })));
-    expect(document.querySelector('.workArea[inert]')).toBeNull();
+    expect(document.querySelector('.workArea[data-shut]')).toBeNull();
     expect(document.activeElement === el).toBe(true);
     await press('5');
     expect(size().value).toBe('357');

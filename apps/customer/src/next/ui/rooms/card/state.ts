@@ -259,6 +259,17 @@ export const lostOf = (at: string, now: Pick<CardsNow, 'all' | 'open'>): PocketC
       ? (now.all.find((one) => !one.replacedByCardId) ?? now.all[0]!)
       : null;
 export type CardsNow = ReturnType<typeof useCards>;
+/**
+ * Whether Card opens on the card from their own wallet: always without another card, and beside an older one once nothing lies in Spending any more.
+ * Null: not read yet, so nothing is shown that the next second would take away.
+ */
+export function opensOnWallet(engine: CardPart, at: string, now: Pick<CardsNow, 'card' | 'report' | 'reportLost'>): boolean | null {
+  if (!engine.walletCard?.first) return false;
+  if (!now.card || at === 'new') return true;
+  if (at !== '' || now.reportLost) return false;
+  const { report } = now;
+  return report ? report.spending !== null && isZero(report.spending) && isZero(report.held || '0') : null;
+}
 export const whereWords = (card: PocketCard, categories: CardPart['categories']): string =>
   card.onlyMerchant ??
   (card.onlyCategory ? (categories.find((x) => x.code === card.onlyCategory)?.name ?? 'One merchant category') : 'Any merchant');

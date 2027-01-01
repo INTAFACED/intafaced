@@ -31,7 +31,7 @@ export interface MailLink {
 const ACCOUNT = { to: '/uc/account', words: 'Go to your account' };
 const SIGN_IN = { to: '/login', words: 'Sign in' };
 const NO_ADDRESS: Says = {
-  title: 'This link doesn’t work any more',
+  title: 'This link is no longer valid',
   words: 'It works once and only for a while. Your account says whether your address is confirmed, and sends you a new one.',
   next: ACCOUNT,
 };
@@ -42,13 +42,13 @@ const NO_FREEZE: Says = {
 };
 const HOME = { to: '/home', words: 'Go to Home' };
 const NO_UPDATES: Says = {
-  title: 'This link doesn’t work any more',
+  title: 'This link is no longer valid',
   words: 'Nothing was changed. The newest of these emails has a link that works.',
   next: HOME,
 };
 const GONE = new Set(['auth.email_confirm_used', 'auth.email_confirm_expired', 'auth.email_confirm_invalid']);
 const again = (answer: Failed): { again: string } => ({
-  again: mayHaveHappened(answer) ? 'No answer came, so it may have happened. Press again: twice does no harm.' : wordsOf(answer),
+  again: mayHaveHappened(answer) ? 'No response, so it may have gone through. You can safely press again.' : wordsOf(answer),
 });
 const at = (iso: string): string => {
   const time = Date.parse(iso);
@@ -63,14 +63,13 @@ function updates(path: string, token: string, api: Api): MailLink {
   return {
     ...(begins
       ? {
-          title: 'Emails about whether everything works',
-          words: 'Press Confirm, and we write to you when something stops working and when it works again.',
+          title: 'Service status emails',
+          words: 'Press Confirm to get an email when a service goes down and when it is back.',
           act: 'Confirm',
         }
       : {
           title: 'Stop these emails?',
-          words:
-            path === '/status/manage' ? 'You can stop all of them here.' : 'We then no longer write to you about whether everything works.',
+          words: path === '/status/manage' ? 'You can stop all of them here.' : 'You will get no more service status emails.',
           act: 'Stop them',
         }),
     dead: token ? null : NO_UPDATES,
@@ -82,16 +81,16 @@ function updates(path: string, token: string, api: Api): MailLink {
         );
       if (!answer.ok) return answer.code === 'status.subscription_link_invalid' ? NO_UPDATES : again(answer);
       return answer.data.state === 'active'
-        ? { title: 'You get these emails now', words: 'Each of them has a link that stops them.', next: HOME }
-        : { title: 'These emails are stopped', words: 'We no longer write to you about whether everything works.', next: HOME };
+        ? { title: 'Service status emails are on', words: 'Every email has a link to unsubscribe.', next: HOME }
+        : { title: 'Service status emails are off', words: 'You will get no more service status emails.', next: HOME };
     },
   };
 }
 
 /** Support gets the letter with this press, and not before: until then nobody has said that the address is theirs. */
 const letter = (token: string, api: Api): MailLink => ({
-  title: 'Send your letter',
-  words: 'Press Send, and Support has it. You read the answer on the page that opens then.',
+  title: 'Send your message',
+  words: 'Press Send to submit it to Support. The reply appears on the page that opens.',
   act: 'Send',
   dead: token ? null : WRITE_AGAIN,
   async press() {
@@ -111,7 +110,7 @@ export function takeMailLink(from: Pick<Location, 'pathname' | 'search' | 'hash'
   if (path === '/confirm-email')
     return {
       title: 'Confirm your email address',
-      words: 'Press Confirm to say that this address is yours.',
+      words: 'Press Confirm to verify that this address is yours.',
       act: 'Confirm',
       dead: token ? null : NO_ADDRESS,
       async press() {
@@ -124,7 +123,7 @@ export function takeMailLink(from: Pick<Location, 'pathname' | 'search' | 'hash'
   return {
     title: 'Freeze your account',
     words:
-      'If the change in our mail wasn’t yours, freeze your account now. Every device is signed out and every key ends, and nobody can withdraw or change how you sign in until you open it again.',
+      'If you didn’t make the change in our email, freeze your account now. Every device is signed out and every key ends. Withdrawals and sign-in changes are blocked until you unfreeze it.',
     act: 'Freeze my account',
     dead: token ? null : NO_FREEZE,
     async press() {
@@ -136,12 +135,12 @@ export function takeMailLink(from: Pick<Location, 'pathname' | 'search' | 'hash'
       return frozenNow
         ? {
             title: 'Your account is frozen',
-            words: `${firstUse ? 'Every device was signed out and every key ended.' : `It has been since ${at(since)}.`} Sign in to look at it, and open it again once you are safe.`,
+            words: `${firstUse ? 'Every device was signed out and every key ended.' : `It has been since ${at(since)}.`} Sign in to look at it, and unfreeze it once it is secure.`,
             next: SIGN_IN,
           }
         : {
             title: 'Your account is not frozen now',
-            words: `This link froze it on ${at(since)}, and it was opened again since. If a change wasn’t yours, sign in and freeze it again.`,
+            words: `This link froze it on ${at(since)}, and it was unfrozen since. If a change wasn’t yours, sign in and freeze it again.`,
             next: SIGN_IN,
           };
     },

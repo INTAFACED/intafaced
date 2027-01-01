@@ -34,7 +34,7 @@ export default {
           steps: [
             'Open the coin from Markets or Search, and press **Buy**. A coin without that button can’t be owned here. You can only trade its price.',
             'Type an amount in dollars, or press the coin’s name beside the field to type it in coins.',
-            'Choose **Now**, or **At a price** to wait for a lower one.',
+            'Choose **Market**, or **Limit** to wait for a lower price.',
             'Press **Review**. It shows the expected price, the worst price it accepts, the fee and what you get.',
             'Hold the button. Until then nothing is sent.',
           ],
@@ -55,10 +55,10 @@ export default {
         'For some coins, such as ETH, the form offers **From my wallet**. The money stays in [your wallet](wallets) until the order trades, and the coin lands there.',
         {
           facts: [
-            ['Now', 'trades right away.'],
-            ['At a price', 'waits up to three months for your price.'],
-            ['Regularly', 'buys for the same amount each day, each week or every 30 days, as often as you choose.'],
-            ['If it falls', 'sells once the price has dropped to yours. It sells everything or nothing.'],
+            ['Market', 'fills right away.'],
+            ['Limit', 'waits up to three months for your price.'],
+            ['Recurring', 'buys for the same amount each day, each week or every 30 days, as often as you choose.'],
+            ['Stop loss', 'sells once the price has dropped to your stop price. It sells in full or not at all.'],
           ],
         },
         'Your wallet signs the order, and a permission for the amount it may take. The permission costs a small network fee. To stop an order, open Money and press it under **From your wallet**.',
@@ -80,7 +80,7 @@ export default {
             ],
             ['An order that waits keeps its dollars aside.', 'Cancel it on the coin’s page to have them back.'],
             [
-              'Regular buys and “If it falls” need our service.',
+              'Recurring buys and this stop loss need our service.',
               'If it isn’t running at that moment, a buy is left out and nothing is sold. So don’t rely on that sale as your only protection.',
             ],
           ],

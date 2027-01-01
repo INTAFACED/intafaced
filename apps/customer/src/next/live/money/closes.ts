@@ -91,6 +91,15 @@ export function latest(all: readonly Closes[], at: Time): Scaled | null {
   const one = all.find(({ until, rows }) => rows.length > 0 && at > until && at - until < 2 * HOUR);
   return one?.rows.at(-1)?.close ?? null;
 }
+/** Whether `closeAt` or `near` says the same on every later read. Until the candle around `at` has ended, what it says moves with that candle's last price. */
+export function isSettled(all: readonly Closes[], at: Time): boolean {
+  if (closeAt(all, at) !== null) return true;
+  for (const one of all) {
+    if (at > one.until + one.ms / 2) continue;
+    if (last(one, ({ t }) => t <= at)) return (Math.floor(at / one.ms) + 1) * one.ms <= one.until;
+  }
+  return false;
+}
 /** What it cost at any moment, on the way from a candle's first price to its last, and how far off that can be. */
 export function near(all: readonly Closes[], at: Time): { readonly price: Scaled; readonly off: Scaled } | null {
   for (const one of all) {

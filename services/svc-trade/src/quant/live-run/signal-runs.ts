@@ -77,6 +77,7 @@ import {
   accountStands,
   isExplained,
   madeSinceOpened,
+  sinceOpened,
   movedAgainst,
   openPosition,
   Unreadable,
@@ -460,9 +461,9 @@ export class SignalRuns {
     const own: AccountStands & { readonly day?: Amount } = isNew
       ? await accountStands(venue, account, this.feeBps(venue, account))
       : await this.look(venue, account);
-    const [made, terms] = [await madeSinceOpened(venue, account), await this.store.terms(r)];
+    const [{ made, worth }, terms] = [await sinceOpened(venue, account), await this.store.terms(r)];
     const total = sub(made, terms?.baseline ?? made);
-    return { today: own.day ?? total, total, worth: own.equity, asOf: own.asOf };
+    return { today: own.day ?? total, total, worth, asOf: own.asOf };
   }
 
   /**

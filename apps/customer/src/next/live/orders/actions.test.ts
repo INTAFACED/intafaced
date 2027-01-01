@@ -131,7 +131,7 @@ describe('close everything', () => {
   it.each([
     ['orders', 'refused: ETH: Not today.'],
     ['half', 'refused: ETH short: only 1 of 2 closed. The rest is still open.'],
-    ['nothing', 'refused: ETH: The price moved before the exchange could fill it. Nothing was bought or sold.'],
+    ['nothing', 'refused: ETH: Not filled: the price moved. Nothing was bought or sold.'],
   ] as const)('names the market that did not close: %s', async (fault, said) => {
     const x = exchange();
     const tab = x.tab();
@@ -220,7 +220,7 @@ describe('another account comes to stand behind the wallet', () => {
     expect(await tab.send(before)).toMatchObject({
       result: 'refused',
       code: 'next.other_account',
-      words: 'Another account stands here now. Review it again. Nothing was sent.',
+      words: 'You switched accounts. Review it again. Nothing was sent.',
     });
     stands('1', 2);
     expect(await tab.send(before)).toMatchObject({ result: 'refused', code: 'next.other_account' });
@@ -492,6 +492,9 @@ describe('cancel all', () => {
     expect(await press(tab, { do: 'cancel', orders: 'all', market: BTC })).toMatchObject({ result: 'accepted' });
     expect(x.state.submits).toBe(3);
     expect(x.resting()).toEqual([]);
+    expect(await refusedIn(tab, { do: 'cancel', orders: 'all', market: BTC })).toMatchObject({
+      words: 'You have no BTC order that waits.',
+    });
   });
 });
 
@@ -1123,7 +1126,7 @@ describe('a second review of the same draft', () => {
     [
       'no stop',
       (x) => press(x.device(), { do: 'protect', market: BTC, stop: 'none', target: 'keep' }),
-      'Your BTC position has no stop any more.',
+      'Your BTC position no longer has a stop.',
     ],
     // 49,999 with 44,999 as the worst: half of that room is used up below 47,499
     ['a worse price', (x) => x.priceTo(BTC, '47499'), 'The price went from 49,999 to 47,498.'],

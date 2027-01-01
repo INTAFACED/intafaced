@@ -118,18 +118,24 @@ const oldest = (parts: readonly { readonly asOf: Date }[]): Date => new Date(Mat
 const MOVE_READS = 3;
 const CENT = parseAmount('0.01');
 
-/** What an account made since it was opened: what it is worth, without the money that was moved to it or from it. */
-export async function madeSinceOpened(venue: UserVenue, account: UserVenueAccount): Promise<Amount> {
+/**
+ * What an account is worth, and what it made since it was opened: the same without the money that was moved to it or from it. Both are of one look: of two
+ * the price in between is in only one, and the dollars it makes there stand in a person's money as if they had always been there.
+ */
+export async function sinceOpened(venue: UserVenue, account: UserVenueAccount): Promise<{ readonly worth: Amount; readonly made: Amount }> {
   if (!venue.ownMoves || !venue.accountSummary) throw new Unreadable(`${venue.venue.displayName} doesn't say what was moved to an account`);
   for (let read = 1; read <= MOVE_READS; read += 1) {
     const before = (await venue.ownMoves(account)).value;
     const { equity } = (await venue.accountSummary(account)).value;
     // Money that moved between the two looks would count as made or lost.
     if ((await venue.ownMoves(account)).value.length !== before.length) continue;
-    return before.reduce((made, one) => (one.direction === 'in' ? sub(made, one.amount) : add(made, one.amount)), equity);
+    const made = before.reduce((sum, one) => (one.direction === 'in' ? sub(sum, one.amount) : add(sum, one.amount)), equity);
+    return { worth: equity, made };
   }
   throw new Unreadable('money kept moving while the account was read');
 }
+export const madeSinceOpened = async (venue: UserVenue, account: UserVenueAccount): Promise<Amount> =>
+  (await sinceOpened(venue, account)).made;
 
 /**
  * An account that got all of its money today made the same by its trades as by what it is worth. Where the two differ, money came or went that the

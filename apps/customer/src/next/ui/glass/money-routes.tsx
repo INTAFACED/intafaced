@@ -119,10 +119,10 @@ function told(m: Move): [string, string] {
   ];
 }
 
-/** Lays the lines again when a card changes its size or its place. Deferred past Frame 1 since routes animate in after 300ms. */
-function useLines(box: React.RefObject<HTMLElement | null>): Lines | null {
+/** Lays the lines again when a card changes its size or its place, or joins the others (`spends`). Deferred past Frame 1 since routes animate in after 300ms. */
+function useLines(box: React.RefObject<HTMLElement | null>, spends: boolean): Lines | null {
   const [lines, set] = useState<Lines | null>(null);
-  useOnLayout([], () => {
+  useOnLayout([spends], () => {
     const flow = box.current?.parentElement;
     if (!flow) return;
     let was = '',
@@ -187,10 +187,11 @@ interface Props {
   /** While something is pulled out of a place: from where, and over what it is. */ /** That person is under the hand, so the route to them is what is asked for. */ near: boolean;
   pull: { from: End; to: End | null } | null;
   people: readonly Somebody[];
+  /** Whether the card of Spending stands there. */ spends: boolean;
 }
-export function Routes({ plan, who, near, pull, people }: Props): JSX.Element {
+export function Routes({ plan, who, near, pull, people, spends }: Props): JSX.Element {
   const box = useRef<HTMLDivElement>(null),
-    lines = useLines(box),
+    lines = useLines(box, spends),
     plug = usePlug(),
     open = useOpen(),
     named = !!usePay(),

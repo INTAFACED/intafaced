@@ -8,6 +8,7 @@ import {
   answerUserVenue,
   HL_TESTNET_WALLET_CHAIN_ID,
   requestCaller,
+  requestLane,
   startHyperliquidVenueServer,
   userVenueAnswerJson,
   userVenueHandler,
@@ -648,6 +649,31 @@ describe('a user-signed action over HTTP', () => {
     expect(submitted).toBe(200);
     expect(outcome).toMatchObject({ definite: true, accepted: true });
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe('the lane a caller names', () => {
+  // Catches: a close, a cancel or a stop that loses the room kept for it, because its lane is not known here and counts as a job of our own.
+  it('is the one its reads are counted in, an exit too, and an unknown one is the last in line', async () => {
+    const heard: string[] = [];
+    const venue = Object.assign(recorded(), {
+      openOrders: async () => {
+        heard.push(requestLane());
+        return { venueId: 'TEST', value: [], asOf: new Date(0), reportedAt: null };
+      },
+    });
+    const server = http.createServer(userVenueHandler(venue, info));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/open-orders`;
+    const body = JSON.stringify(encodeVenueWire({ account: RECORDED_ORDER_ACCOUNT }));
+    try {
+      for (const lane of ['exit', 'order', 'person', 'watch', 'background', 'TEST'])
+        await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', [VENUE_LANE_HEADER]: lane }, body });
+      expect(heard).toEqual(['exit', 'order', 'person', 'watch', 'background', 'background']);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });
 

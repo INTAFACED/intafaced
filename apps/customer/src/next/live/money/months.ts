@@ -186,6 +186,17 @@ function unsaidFees(at: readonly Time[], from: Time, corrected: Scaled): readonl
     `${said} The correction includes ${one ? 'it' : 'them'} and everything else from before ${everywhere(from)} that was found later.`,
   ];
 }
+const ESTIMATED = {
+  in: 'Came in is an estimate until today’s prices are final.',
+  out: 'Went out is an estimate until today’s prices are final.',
+  both: 'Came in and Went out are estimates until today’s prices are final.',
+} as const;
+/** Which of its two lines a month still counts at a price that moves. */
+function estimates(all: Past['estimated'], from: Time, to: Time): readonly string[] {
+  const ways = new Set((all ?? []).flatMap(({ at, way }) => (at > from && at <= to ? [way] : [])));
+  const [way] = ways;
+  return way === undefined ? [] : [ESTIMATED[ways.size > 1 ? 'both' : way]];
+}
 /** What they had made from the beginning until a moment. */
 export interface Grown {
   readonly at: Time;
@@ -261,6 +272,7 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
     const opens = a.t === Date.parse(opening.at);
     const unsaid = (past.feesUnsaid ?? []).filter((one) => one > a!.t && one <= b.t);
     const words = [
+      ...estimates(past.estimated, a.t, b.t),
       ...unsaidFees(unsaid, a.t, corrected),
       ...(corrected === ZERO || unsaid.length > 0
         ? []

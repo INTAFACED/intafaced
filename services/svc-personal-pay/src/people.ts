@@ -11,6 +11,7 @@ import type { z } from 'zod';
 import type { App } from './app.js';
 import type { Db } from './db.js';
 import { hashOf } from './ids.js';
+import { collectedHere } from './rows.js';
 
 /** Whoever is signed in, with what the front door said about them. It lasts a minute, and only for asking who people are. */
 export interface Who {
@@ -234,7 +235,7 @@ async function known(app: App, who: Who, { name, person }: { name: string; perso
         AND (y.kind IN ('ask', 'share') OR y.is_signed OR y.pressed_at IS NOT NULL OR y.seen IS NOT NULL))
       OR EXISTS (SELECT 1 FROM payments y WHERE y.to_user = ${who.id} AND y.from_user = p.user_id
         AND (y.kind IN ('ask', 'share') OR y.seen = 'paid' OR y.outcome = 'paid'))
-      OR EXISTS (SELECT 1 FROM links l JOIN people me ON me.user_id = ${who.id} WHERE l.seen = 'collected'
+      OR EXISTS (SELECT 1 FROM links l JOIN people me ON me.user_id = ${who.id} WHERE l.seen = 'collected' AND ${collectedHere(app.sql)}
         AND ((l.owner = me.user_id AND l.seen_to = p.wallet) OR (l.owner = p.user_id AND l.seen_to = me.wallet))))
     ORDER BY p.user_id = ${person} DESC NULLS LAST LIMIT 1`;
   if (met === undefined) return null;

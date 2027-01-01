@@ -81,6 +81,8 @@ const isHidden = (el: HTMLElement): boolean => el.style.display === 'none';
 let stands = '';
 /** Somebody is on the way from one to the other. */
 let changes = false;
+/** Whether somebody is on the way from one to the other, in the very press. What the first picture can do without waits for it. */
+export const onTheWay = (): boolean => changes;
 /** Whether what the app draws now is for a room that nobody is on the way to: the desk, built behind Home while nobody needs the page. */
 export const builtBehind = (): boolean => stands === 'home' && !changes;
 /** A box that comes a moment after its room (`Boxes.tsx`). Until then it lies covered where it was laid out, so that it isn't laid out again. */

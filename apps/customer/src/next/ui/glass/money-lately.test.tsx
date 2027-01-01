@@ -10,6 +10,44 @@ import { Lately } from './money-lately.tsx';
 
 const partial = <T,>(some: Partial<T>): T => some as T;
 
+// Catches: $93.930772 from savings between lines of $5.00 and $100.00 (#22797).
+it('says a savings move in cents, and any other to its last digit', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    line = partial<Line>({ id: 'one', at: 0, what: 'transfer', state: 'done', words: 'USDC moved to your wallet', amount: '93.930772' }),
+    activity = () => ({
+      ...still({
+        is: 'known',
+        value: partial<Activity>({
+          lines: [
+            { ...line, savings: true },
+            { ...line, id: 'two' },
+          ],
+          sums: null,
+          gaps: [],
+          more: false,
+        }),
+        at: 0,
+      } as const),
+      older: () => Promise.resolve(false),
+    });
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug: partial<Plug>({ money: partial<Money>({ activity }) }) })}>
+          <Lately />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect([...box.querySelectorAll('.item .n:not(.far)')].map((one) => one.textContent)).toEqual(['$93.93', '$93.930772']);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
 // Catches: the total over "Recent transfers" gone for up to 20 seconds without a word, while a payment was still being read (#19916).
 it('says why the total over the list is gone while a payment is still being read', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

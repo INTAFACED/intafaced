@@ -39,7 +39,9 @@ with, so that nobody can put it in again.
 from `@intafaced/personal-pay-contract/spend-door`). The person signs once: this much, for exactly these terms, to this partner. The dollars wait in
 `PayOnce.sol` until the partner says, signed, that it is made; if it isn't, or nobody says a thing, they come back to the same wallet by themselves. Ask the
 partner only at `held`, and say "Paid" only at `paid`. A word that comes after the dollars went back changes nothing. What a way to pay is, its limits and its
-sentences stand once, in `packages/money-contract/src/ways.ts`. A freeze stops what hasn't gone; what is held is still paid, because it was agreed to.
+sentences stand once, in `packages/money-contract/src/ways.ts`. A freeze stops what its partner hasn't been told of. Before a partner is told to carry a payment
+out we write that down (`ordered_at`). From then on they may have done it, whatever became of their answer, so they are first asked what became of it
+(`found`, which starts nothing), for as long as their word counts. Neither a freeze nor the hour changes that (`tellOnce` in `src/freeze.ts`).
 
 **A part of it out of savings** (`src/savings.ts`). With `PERSONAL_PAY_SAVINGS_URL` set, such a payment can take what the wallet lacks out of the person's
 savings. They read both parts and sign the second one too: that much, out of that pool, for at most so many shares, for this payment alone. `PayTogether.sol`
@@ -64,7 +66,12 @@ somebody was already collecting from a link is sent again once its sender is bac
 anything else for it. Stopping, taking back a link and being paid go on
 as always. A link that was open stays where it is: its sender can take it back, and whoever has it hears only that it is paused. Whoever holds the link's key
 can still collect it from the contract without us. It needs `INTERNAL_SERVICE_SECRET`, or the word that svc-identity takes for this one question
-(`IDENTITY_FREEZE_READ_SECRET` there). What svc-money hadn't said yes to before the freeze never goes by itself: its owner signs it again afterwards.
+(`IDENTITY_FREEZE_READ_SECRET` there). Asking what somebody a person already has to do with is called now has a word of its own in the same way
+(`IDENTITY_OPEN_ACCOUNT_READ_SECRET`). What svc-money hadn't said yes to before the freeze never goes by itself: its owner signs it again afterwards.
+
+**Payments stopped for everybody.** In the same moments svc-ledger (`LEDGER_URL`) is asked whether payments go at all, and no answer counts as no. Then nobody
+signs a new one, what is signed waits and goes once they go again or runs out, no partner is told to pay, and what lies in our contract comes back by itself. It holds
+only what pays somebody: dollars to a plain address, a stop, a link that is taken back, a card's own terms and the code of a pass that is paid go on.
 
 ## What a "no" means
 

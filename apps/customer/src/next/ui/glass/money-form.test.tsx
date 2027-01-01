@@ -8,13 +8,14 @@ import { add, cmp, isDec } from '../../base/dec.ts';
 import { activityOf, rowsOf } from '../../live/money/activity.ts';
 import { hash, none, passed, price } from '../../live/money/month.testkit.ts';
 import { movedOf, namedIn } from '../../live/money/moved.ts';
-import type { Known, Live, Plug, Who } from '../../plug.ts';
+import type { Holding, Known, Live, Plug, Who } from '../../plug.ts';
 import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement, Way } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { SEEN } from '../columns/meant.ts';
 import { MoveIs } from '../columns/money.tsx';
 import { Form, MoveCard, Review, part, planOf, sliderAmount, type Till } from './money-form.tsx';
 import { Opens } from '../phone/opens.ts';
+import { SendForm } from '../phone/forms.tsx';
 import { PhoneSureMoney } from '../phone/sure.tsx';
 import { sign } from './signs.ts';
 import { Lately, Months } from './money-lately.tsx';
@@ -56,7 +57,7 @@ test.each([
         startedAt: 0,
         endedAt: null,
         state: 'moving',
-        now: { where: 'trading', words: 'The exchange is being asked to send it.' },
+        now: { where: 'trading', words: 'Requested from the exchange.' },
         steps: [],
         needs: null,
       }),
@@ -610,6 +611,72 @@ test('a send from an empty wallet offers the move that is missing, and only wher
   vi.useRealTimers();
 });
 
+// Catches: "Dollars in your wallet $100.00 → −$30.00" before savings put in the rest (the beta, 1 Jan 2027, #22741), and "→ $0.00" there on the phone.
+test('a payment of more than the wallet holds never says that less than nothing, or nothing, is left', async () => {
+  const to = '0x52908400098527886E0F7030069857D2E4169EE7',
+    way = partial<Way>({ asset: 'USDC', network: 'Base', chainId: 8453, off: null, needs: [], dangers: [], feeWords: 'TEST', takes: 10 }),
+    pays: Way = { ...way, id: 'pays', from: 'wallet', to: 'somebody', most: '100', fee: '0' },
+    out: Way = { ...way, id: 'out', from: 'trading', to: 'wallet', most: '0', fee: '1', dry: null },
+    plug = partial<Plug>({
+      money: partial<Money>({
+        ways: live([pays, out]),
+        people: live([]),
+        gaps: live([]),
+        moves: live([]),
+        activity: () =>
+          Object.assign(live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0' }) })), {
+            older: async () => false,
+          }),
+        preview: (d) =>
+          partial<MoneyPreview>({
+            amount: d.amount,
+            arrives: d.amount,
+            fee: '0',
+            way: pays,
+            problems: cmp(d.amount, '100') > 0 ? [{ field: 'amount', words: 'Only $100.00 can go.', weight: 'stops' }] : [],
+          }),
+      }),
+      spend: partial<NonNullable<Plug['spend']>>({
+        now: live({ now: '500', bills: null, atShop: null, stillComing: '0', parts: [{ pocket: 'savings', amount: '400' }] }),
+        savesOn: () => 8453,
+      }),
+      more: partial<NonNullable<Plug['more']>>({}),
+      who: live(partial<Who>({ as: 'person' })),
+      markets: live([]),
+      holdings: live([partial<Holding>({ asset: 'USDC', where: 'wallet', amount: '100' })]),
+      positions: live([]),
+      account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+    });
+  const shows = async (page: JSX.Element): Promise<string> => {
+    const box = document.body.appendChild(document.createElement('div')),
+      root = createRoot(box);
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, open: vi.fn() })}>
+          <Opens.Provider value={vi.fn()}>{page}</Opens.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    const words = box.textContent;
+    act(() => root.unmount());
+    box.remove();
+    return words;
+  };
+  const mac = (amount: string) => shows(<MoneyIn trail={[{ k: 'send', to, name: null, amount }]} />),
+    phone = (amount: string) => shows(<SendForm to={to} name={null} amount={amount} at={2} />);
+  for (const amount of ['130', '150', '100.000001']) {
+    const there = await mac(amount);
+    expect(there).toMatch(/Dollars in your wallet\$100\.00(?! ?[-−$→])/);
+    expect(there).toContain('Your savings have the rest.');
+    expect(there).not.toMatch(/[-−]\$/);
+    expect(await phone(amount)).toMatch(/Dollars in your wallet\$100\.00(?! ?[-−$→])/);
+  }
+  // what the wallet can pay alone keeps both figures, down to the last cent
+  expect(await mac('60')).toContain('Dollars in your wallet$100.00 $40.00');
+  expect(await mac('100')).toContain('Dollars in your wallet$100.00 $0.00');
+  expect(await phone('60')).toContain('Dollars in your wallet$100.00 → $40.00');
+});
+
 // Catches: preparing a hidden room downloading statements for everyone who only looks at a chart.
 test('a month waits for the room to show', () => {
   const statements = live<readonly Statement[]>([]);
@@ -667,8 +734,66 @@ test('the file of a month has a row of its own under the figures', () => {
   expect(box.querySelector('.mo-line')?.textContent).toBe('Opening balance1 Dec, 00:00 UTC$100.00');
   expect([...box.querySelectorAll('.mo-line')].map((one) => one.textContent)).toContain('Correction+$0.17');
   expect(box.querySelector('.mo-line button')).toBeNull();
-  expect(box.querySelector('.mo-foot button')?.textContent).toBe('Save it as a file');
+  expect(box.querySelector('.mo-foot button')?.textContent).toBe('Export as a file');
   act(() => root.unmount());
+});
+
+// Catches: eleven lines of a month printed over each other, and "You have now" behind the note (#22828). The heights are those of the card at 1440 × 900.
+test.each([
+  ['eleven lines with a note', { savings: '3.2', apart: '-12.5', corrected: '0.17' }, 86, true],
+  ['eight lines', {}, 30, false],
+] as const)('a month whose lines don’t fit one under the other has two columns: %s', (_, more, foot, two) => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      readonly #tell: (told: readonly unknown[]) => void;
+      constructor(tell: (told: readonly unknown[]) => void) {
+        this.#tell = tell;
+      }
+      observe(): void {
+        this.#tell([]);
+      }
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  const high = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains('mo-in') ? 194 : this.classList.contains('mo-foot') ? foot : 0;
+  });
+  const month = partial<Statement>({
+      id: '2026-12',
+      name: 'December 2026',
+      from: Date.UTC(2026, 11, 1),
+      running: true,
+      start: '100',
+      end: '95.87',
+      in: '10',
+      out: '-2',
+      trading: '-5',
+      coins: '1',
+      funding: '-1',
+      fees: '-1',
+      note: 'TEST',
+      ...more,
+    }),
+    plug = partial<Plug>({ who: signedIn, money: partial<Money>({ statements: live([month]) }) }),
+    box = document.createElement('div'),
+    root = createRoot(box);
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Months />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(box.querySelectorAll('.mo-line')).toHaveLength(two ? 11 : 8);
+    expect(box.querySelector('.mo-lines')!.classList.contains('two')).toBe(two);
+  } finally {
+    act(() => root.unmount());
+    high.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });
 
 // Catches: "… and was found only…", the note under a month with a correction cut after two lines at 1440 × 900 (#22351).
@@ -714,7 +839,7 @@ test('does not automatically re-prompt the wallet when a move waits for a signat
     id: 'm',
     endedAt: null,
     state: 'needs you',
-    needs: { what: 'signature', words: 'You turned it down in your wallet. Nothing left.', until: null },
+    needs: { what: 'signature', words: 'Rejected in your wallet. Nothing was sent.', until: null },
   });
   const money = partial<Money>({ moves: live([move]), reply });
   await sign(money, 'm');

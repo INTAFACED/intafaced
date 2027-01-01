@@ -146,6 +146,32 @@ it('leads from an answer about a trader to that very answer', async () => {
   expect([leave.mock.calls, open.mock.calls]).toEqual([[[{ room: 'follow', part: 'l2' }]], []]);
 });
 
+// Catches: "$50.00 waits for your yes" that can't be pressed, or that opens the list of payments, while five minutes run.
+it('leads from a payment that waits for their yes to their cards', async () => {
+  const leave = vi.fn(),
+    open = vi.fn(),
+    list = [{ ...note('asks', 'money'), place: 'card' }],
+    now = { is: 'known' as const, value: partial<Inbox>({ list, unread: 1 }), at: 0 },
+    inbox = {
+      ...partial<NonNullable<Plug['daily']>['inbox']>({ mark: async () => ({ done: true as const }), older: async () => false }),
+      read: () => now,
+      watch: () => () => undefined,
+    },
+    house = partial<NonNullable<ComponentProps<typeof HouseIs.Provider>['value']>>({
+      leave,
+      plug: partial<Plug>({ daily: partial<NonNullable<Plug['daily']>>({ inbox }) }),
+    });
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={house}>
+        <News open={open} />
+      </HouseIs.Provider>,
+    ),
+  );
+  await act(async () => document.querySelector<HTMLButtonElement>('button.y-one')!.click());
+  expect([leave.mock.calls, open.mock.calls]).toEqual([[[{ room: 'more', part: 'card' }]], []]);
+});
+
 // Catches: "your idea has stopped trading" that opens the page of its coin, where nothing says why it stopped.
 it('leads from a message about an idea at work to that idea, and not to its coin', async () => {
   const leave = vi.fn(),

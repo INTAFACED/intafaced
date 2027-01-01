@@ -32,8 +32,8 @@ export interface BackInDeps {
 }
 
 const AGAIN_MS = 30_000;
-const NOT_AN_ADDRESS = refused('no_address', 'Type the whole e-mail address of your account.', { field: 'email' });
-const GONE = refused('nothing_waits', 'That step is over. Start again.');
+const NOT_AN_ADDRESS = refused('no_address', 'Enter the full email address of your account.', { field: 'email' });
+const GONE = refused('nothing_waits', 'That step has expired. Start again.');
 /** These would tell whether an address has an account. */
 const TELLS = new Set(['auth.not_found', 'auth.account_frozen', 'auth.email_taken', 'auth.invalid_credentials']);
 const quiet = (answer: ApiResult<unknown>): answer is Failed => !answer.ok && !TELLS.has(answer.code ?? '');
@@ -94,7 +94,7 @@ export function createBackIn(deps: BackInDeps) {
       return said;
     }
     if (mayHaveHappened(answer)) {
-      deps.toName('No answer came, so your new password may be set already. Try to sign in with it.');
+      deps.toName('No response, so your new password may already be set. Try signing in with it.');
       return GONE;
     }
     return no(answer, answer.code === 'auth.reset_proof_invalid' ? 'code' : 'password');
@@ -102,7 +102,7 @@ export function createBackIn(deps: BackInDeps) {
   async function newPassword(typed: string, password: string): Promise<Answer> {
     const code = typed.trim();
     if (!asked) return GONE;
-    if (!code) return refused('no_code', 'Press the link in the mail, or paste its code here.', { field: 'code' });
+    if (!code) return refused('no_code', 'Open the link in the email, or paste its code here.', { field: 'code' });
     return save({ email: asked.email, code }, password);
   }
   async function handle(typed: string): Promise<Answer> {
@@ -115,8 +115,8 @@ export function createBackIn(deps: BackInDeps) {
   async function lostSecond(typed: string, password: string | undefined): Promise<Answer> {
     const identifier = typed.trim(),
       here = deps.watch();
-    if (!identifier) return refused('no_name', 'Type your e-mail address or handle first.', { field: 'name' });
-    if (password === '') return refused('no_password', 'Type your password, or use a passkey.', { field: 'password' });
+    if (!identifier) return refused('no_name', 'Enter your email address or handle first.', { field: 'name' });
+    if (password === '') return refused('no_password', 'Enter your password, or use a passkey.', { field: 'password' });
     const mine = await proof(identifier, password);
     if (!here()) return GONE;
     if ('ok' in mine) return no(mine);
@@ -151,7 +151,7 @@ export function createBackIn(deps: BackInDeps) {
       here = deps.watch(),
       code = typed.replace(/\s/g, '');
     if (!was) return GONE;
-    if (!code) return refused('no_code', 'Type the 6 digits from the mail.', { field: 'code' });
+    if (!code) return refused('no_code', 'Enter the 6 digits from the email.', { field: 'code' });
     const answer = await deps.api().call(IDENTITY_MFA_RESET_CONFIRM, { resetId: was.resetId, code });
     if (!here()) return GONE;
     return answer.ok ? standsAt(answer.data, null) : no(answer, 'code');
@@ -160,10 +160,10 @@ export function createBackIn(deps: BackInDeps) {
   async function appeal(typed: string, password: string | undefined, words: string): Promise<Answer> {
     const identifier = typed.trim(),
       text = words.trim();
-    if (!identifier) return refused('no_name', 'Type your e-mail address or handle first.', { field: 'name' });
-    if (!text) return refused('no_words', 'Write why it should be opened again.', { field: 'reason' });
+    if (!identifier) return refused('no_name', 'Enter your email address or handle first.', { field: 'name' });
+    if (!text) return refused('no_words', 'Explain why it should be unfrozen.', { field: 'reason' });
     if (password === '')
-      return refused('no_password', 'Type your password, or use a passkey. It doesn’t sign you in.', { field: 'password' });
+      return refused('no_password', 'Enter your password, or use a passkey. It doesn’t sign you in.', { field: 'password' });
     const mine = await proof(identifier, password);
     if ('ok' in mine) return no(mine);
     const answer = await deps.api().call(IDENTITY_ACCOUNT_APPEAL_SUBMIT_SIGNED_OUT, {

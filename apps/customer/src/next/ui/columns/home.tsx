@@ -14,8 +14,8 @@ import { stopNoun } from '../../base/stop-words.ts';
 import { kindOf } from '../../base/also.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
 import type { Alerts } from '../../plug/markets.ts';
-import type { Gap, Move } from '../../plug/money.ts';
-import { arrived, listed, makes } from './cents.ts';
+import type { Gap, Line, Move } from '../../plug/money.ts';
+import { arrived, listedLine, makes } from './cents.ts';
 import { memo, type JSX } from 'react';
 import { add, apportion, cmp, isZero, mul, neg, toPixel } from '../../base/dec.ts';
 import { countedIn, inCents, placesRead, pricesRead, tenthsText } from '../../base/total.ts';
@@ -656,17 +656,19 @@ export function Made({
   words,
   amount,
   coin,
+  savings,
 }: {
-  what: string;
+  what: Line['what'];
   words: string;
   amount: Dec | null;
   /** `inCoin`: what moved, where it was no dollars. */ coin?: string | null;
+  savings?: true | undefined;
 }): JSX.Element {
   return coin ? (
     <span className="old">{coin}</span>
   ) : amount ? (
     <span className={what === 'transfer' || /opened|increased|bought|sold/.test(words) ? 'old' : tone(amount)}>
-      {listed(what, amount, what !== 'transfer')}
+      {listedLine({ what, ...(savings ? { savings } : {}) }, amount, what !== 'transfer')}
     </span>
   ) : (
     <></>

@@ -26,7 +26,7 @@ export function AskReferral({
     set('asking');
     void refer().then(
       (no) => set(no ? { no: no.words } : 'ask'),
-      () => set({ no: 'No answer. Try again.' }),
+      () => set({ no: 'No response. Try again.' }),
     );
   };
   return (
@@ -35,8 +35,8 @@ export function AskReferral({
         <div className="tellme-said">
           <p>
             <span>
-              Name INTAFACED as your referral: the exchange takes {pct(takesOff, 0, false)} off its fees for you, and pays us{' '}
-              {pct(bringsUs, 0, false)} of what you pay there. You can do this once, and not change it later.
+              Set INTAFACED as your referrer: the exchange takes {pct(takesOff, 0, false)} off its fees for you, and pays us{' '}
+              {pct(bringsUs, 0, false)} of the fees you pay there. This can be set only once and can’t be changed later.
             </span>
           </p>
           {typeof is === 'object' ? <p role="status">{is.no}</p> : null}

@@ -18,16 +18,15 @@ import { limitAsked } from '../../base/day-limit.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { calls } from '../../base/calls.ts';
 import { coverOf } from '../../base/cover.ts';
-import { isOpen, urgencyOf } from '../../base/one-line.ts';
-import { stopNoun } from '../../base/stop-words.ts';
+import { isOpen, isTold, toldTitle, urgencyOf } from '../../base/one-line.ts';
 import type { Line } from '../../plug/lines.ts';
-import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard } from '../columns/one-line.ts';
+import { pendingNote, pageForLine, roomForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard } from '../columns/one-line.ts';
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastVisit } from '../columns/last-trades.ts';
 import { TINY, countedIn, inCents, liesThere, madeInCents } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
+import type { Dec, Event, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
 import type { Walk } from '../../plug/waits.ts';
 import { Beside } from '../columns/beside.tsx';
 import { DOORS_TITLE, useDoors, type Door } from '../columns/doors.tsx';
@@ -53,6 +52,7 @@ import {
   seenOf,
   tone,
   useKnown,
+  useSomeRead,
   useMarket,
   useOpen,
   usePlug,
@@ -231,9 +231,8 @@ function GlassBody({
     rawOneLine = useHomeOneLine(plug),
     oneLineMode = Boolean(plug.lines?.on) && !reading?.snapshot && !visits && !scenario,
     [laterId, setLaterId] = useState<string | null>(null),
-    // What a stop sold asks for nothing, so it never stands in the place of what does.
-    oneLine =
-      oneLineMode && rawOneLine && laterId !== rawOneLine.id && !(rawOneLine.moment === 'sold' && need.length > 0) ? rawOneLine : null,
+    // What a stop sold or a limit held back asks for nothing, so it never stands in the place of what does.
+    oneLine = oneLineMode && rawOneLine && laterId !== rawOneLine.id && !(isTold(rawOneLine) && need.length > 0) ? rawOneLine : null,
     { room: lineRoom, quiet: unsaid } = useLineRoom(plug, oneLine, { on: oneLineMode && laterId === null, card: true }),
     /** A trade without its whole protection of which nothing was said last time: then no card stands here, and none is drawn while it is read again. */
     bare = unsaid && !!last?.all.some((p) => coverOf(p).is !== 'whole'),
@@ -662,17 +661,22 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => v
       plug.lines?.dismiss(line);
       return;
     }
+    const room = roomForLine(line);
+    if (room) {
+      house.leave?.(room);
+      return;
+    }
     if (isOpen(line.press) && line.press.open === 'day-limit') {
       house.finds.say(limitAsked(line.press));
     }
   };
-  const sold = line.moment === 'sold',
-    title = sold ? `Last ${stopNoun(line.side)}` : 'Needs you';
+  const told = isTold(line),
+    title = told ? toldTitle(line) : 'Needs you';
   return (
-    <Pane className={sold ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!sold} label={title}>
+    <Pane className={told ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!told} label={title}>
       <Title
         more={
-          urgencyOf(line) !== 'forced' && line.press !== null && !sold ? (
+          urgencyOf(line) !== 'forced' && line.press !== null && !told ? (
             <button
               type="button"
               className="dim"
@@ -854,19 +858,20 @@ export function While(): JSX.Element {
     big = innerHeight > 1300,
     slim = innerWidth < 1300,
     t = is ? told(is, big ? 5 : 3) : null;
-  const did = (lines ?? known(plug.events.read()) ?? [])
-    .filter(
-      (e) => e.at > from && e.at < came && e.what !== 'funding' && e.state === 'done' && e.market && !/ (opened|increased)/.test(e.words),
-    )
-    .slice(0, big ? 5 : 2);
+  // A sale for their loan is no trade of theirs, and comes before those.
+  const sales = useSomeRead(plug.events).filter((e) => e.forLoan && e.at > from && e.at < came);
+  const trading = (lines ?? known(plug.events.read()) ?? []).filter(
+    (e) => e.at > from && e.at < came && e.what !== 'funding' && e.state === 'done' && e.market && !/ (opened|increased)/.test(e.words),
+  );
+  const did: readonly (Event | (typeof trading)[number])[] = [...sales, ...trading].slice(0, big ? 5 : 2);
   const trades = !!is && hasTrades(plug, is, blank, did),
     sum = (v: Dec, at = ''): JSX.Element =>
       blank ? <span className={`${at} dim`}>–</span> : <span className={`${at} ${tone(v)}`}>{cash(v, true)}</span>;
   // They stand there also when nobody can say what the day came to: that they happened is known.
   const happened = did.map((e) => (
     <Item key={e.id} to={{ k: 'line', id: e.id }} className="soon">
-      <Face of={baseOf(plug, e.market!)} share={share(plug, e.market!)} />
-      <span className="name dim">{swapped(plug, e) ?? byItsStop(e, ended, baseOf(plug, e.market!)) ?? plain(e.words)}</span>
+      {e.market ? <Face of={baseOf(plug, e.market)} share={share(plug, e.market)} /> : <Face of={('forLoan' in e && e.forLoan) || ''} />}
+      <span className="name dim">{(e.market && (swapped(plug, e) ?? byItsStop(e, ended, baseOf(plug, e.market)))) || plain(e.words)}</span>
       <span className="n far">{when(e.at)}</span>
     </Item>
   ));
@@ -1277,7 +1282,7 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
       <Title
         opens="markets"
         press={() => open('', { k: 'markets' })}
-        more={<span className="dim">{busy ? 'in 24 hours' : 'today against a usual day'}</span>}
+        more={<span className="dim">{busy ? 'in 24 hours' : 'today vs. a usual day'}</span>}
       >
         {busy ? 'Traded most' : 'Moving most'}
       </Title>

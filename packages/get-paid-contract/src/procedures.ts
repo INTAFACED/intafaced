@@ -92,7 +92,12 @@ const SIGN = {
 /** They stopped payments from the wallet that the app gave them, or no more can leave it in a day. */
 const WARD = { 'get_paid.wallet_off': 'CONFLICT', 'get_paid.over_day': 'CONFLICT' } as const;
 /** Whoever froze everything of theirs signs nothing new away. `account_unseen`: nobody can say right now whether they have, so nothing is signed either. */
-const FREEZE = { 'get_paid.frozen': 'CONFLICT', 'get_paid.account_unseen': 'SERVICE_UNAVAILABLE' } as const;
+const FREEZE = {
+  'get_paid.frozen': 'CONFLICT',
+  'get_paid.account_unseen': 'SERVICE_UNAVAILABLE',
+  /** Payments are paused for everybody. What is signed waits, and goes or runs out. */
+  'get_paid.stopped': 'SERVICE_UNAVAILABLE',
+} as const;
 /** It fell due while their account was frozen, and this yes is from before. */
 const HELD = { 'get_paid.held_back': 'CONFLICT' } as const;
 /** The wallet that the app gave somebody pays from their account, where they see it and can stop it. */
@@ -550,7 +555,10 @@ const [readMine, readTheirs] = both(
 export const BUY_READ = defineProcedure(readMine);
 export const OPEN_BUY_READ = defineProcedure(readTheirs);
 
-/** One file for both sides: whoever asks, and whenever, gets the same bytes. Only once the payment is final. */
+/**
+ * One file for both sides: whoever asks, and whenever, gets the same bytes. Only once the payment is final. What went back of a payment with a shared card is
+ * the card's owner's to know, and isn't in the file of whoever paid.
+ */
 const RECEIPT = { method: 'GET', output: z.object({ name: z.string(), pdf: z.string() }) } as const;
 const [receiptMine, receiptTheirs] = both(
   { name: 'receipt', path: '/receipt' },
@@ -778,7 +786,7 @@ export const COUNTER_END = defineProcedure({
     { verdict: 'refuse', input: { owner: ID } },
   ],
 });
-/** What isn't this seller's is left out. `backSince`: every other sale of theirs too, of which something has gone back since then. */
+/** What isn't this seller's is left out. `backSince`: every other sale of theirs too, of which something has gone back since then or is about to. */
 export const COUNTER_READ = defineProcedure({
   ...counter,
   name: 'get_paid.counter.read',
@@ -807,6 +815,7 @@ export const OPEN_BUY_SEND = defineProcedure({
     ...NETWORK,
     ...OVER,
     ...REAL,
+    'get_paid.stopped': 'SERVICE_UNAVAILABLE',
     'get_paid.not_enough': 'CONFLICT',
     /** The token refuses it from this wallet, and it would only cost the fee. */
     'get_paid.wallet_cannot': 'CONFLICT',
@@ -938,6 +947,8 @@ export const WALLET_CARD_BUY = defineProcedure({
         .string()
         .regex(/^0x[0-9a-f]{64}$/)
         .optional(),
+      /** With a card that somebody shared with them, and more than it pays by itself: the sale is held for five minutes while its owner is asked. */
+      ask: z.literal(true).optional(),
     })
     .strict(),
   output: walletCardSaleSchema,

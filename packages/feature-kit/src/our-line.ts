@@ -90,6 +90,7 @@ export interface Noted extends Required<Handed> {
   /** When somebody last asked about it. */
   readonly at: Date;
 }
+/** `at`: when somebody last asked about what it is for, by whichever of its tries. */
 export type NotedWaiting = Waiting & Noted;
 
 /**
@@ -108,10 +109,12 @@ export class Places {
   private line(): Promise<readonly NotedWaiting[]> {
     return (this.read ??= (async () => {
       const notes = new Map((await this.notes()).map((one) => [one.tx, one]));
+      const last = new Map<string, Date>();
+      for (const { what, at } of notes.values()) if (at >= (last.get(what) ?? at)) last.set(what, at);
       const all = await waitingOf(this.node, this.from, [...notes.values()]);
       return all.flatMap((one) => {
         const note = notes.get(one.tx);
-        return note === undefined ? [] : [{ ...one, what: note.what, at: note.at }];
+        return note === undefined ? [] : [{ ...one, what: note.what, at: last.get(note.what) ?? note.at }];
       });
     })());
   }

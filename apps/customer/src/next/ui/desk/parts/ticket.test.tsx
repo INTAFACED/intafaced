@@ -167,6 +167,7 @@ async function showTicket(
   next?: Who['next'],
   previewChanges?: Live<number>,
   ownRules?: Live<Rules>,
+  more?: Partial<Plug>,
 ) {
   const m = { ...market, ...rules };
   const now = set;
@@ -185,6 +186,7 @@ async function showTicket(
     ...(now ? { setting: () => now } : {}),
     stopEntries: live(true),
     ...left,
+    ...more,
     kept: keeps as NonNullable<Plug['kept']>,
     send: sendToExchange,
     preview: (draft: Draft) => {
@@ -514,6 +516,20 @@ test('a personal rule taking hold disables an enabled Review immediately without
   expect(action().disabled).toBe(true);
   expect(status()).toContain(words);
   await send();
+  expect(review).not.toHaveBeenCalled();
+});
+
+// Catches: an order that their own limit holds back going to its review, and a press on it that nobody hears.
+test('a button that their own day limit holds stays off and only takes note of the press', async () => {
+  const tried = vi.fn();
+  const code = 'trade.daily_loss_limit_reached';
+  says = { problems: [{ field: 'account', weight: 'stops', words: 'Your own limit is $50.', code }] };
+  await showTicket([], [], undefined, undefined, undefined, { tried });
+  const action = document.querySelector<HTMLButtonElement>('.orderAction button[type=submit]')!;
+  expect(action.getAttribute('aria-disabled')).toBe('true');
+  await act(async () => action.click());
+  expect(tried).toHaveBeenCalledTimes(1);
+  expect(tried.mock.calls[0]![0]).toMatchObject({ do: 'open', market: market.id });
   expect(review).not.toHaveBeenCalled();
 });
 

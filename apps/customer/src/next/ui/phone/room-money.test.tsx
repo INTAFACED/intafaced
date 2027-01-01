@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 /** What the phone's Money says of what can leave and what is held, beside the laptop's Money over the same account. TEST figures. */
+import { readFileSync } from 'node:fs';
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { preprocessCSS, resolveConfig } from 'vite';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Holding, Known, Live, Plug, Who } from '../../plug.ts';
 import type { Activity, Gap, Money, Place, Stuck, Way } from '../../plug/money.ts';
@@ -109,10 +111,10 @@ const TRADING = place('trading', '8765.08', '8069.08', [held('positions', '696')
 test('the phone says what is held behind the trades, in the figures of the laptop', () => {
   const plug = plugOf({ places: [TRADING, WALLET], mayLeave: '9305.64', everything: '10001.64' }),
     parts = laptop(plug);
-  expect(parts.map(([name]) => name)).toEqual(['Free in trading', 'Your wallet', 'Behind your trades']);
+  expect(parts.map(([name]) => name)).toEqual(['Free in trading', 'Your wallet', 'Margin in use']);
   const says = phone(plug);
   expect(says.map((x) => x.split(' ')[0])).toEqual(parts.map(([, figure]) => figure));
-  expect(says).toEqual(['$8,069.08 in trading', '$1,236.56 in wallet', '$696.00 behind your trades']);
+  expect(says).toEqual(['$8,069.08 in trading', '$1,236.56 in wallet', '$696.00 margin in use']);
   // and under the veil none of the three can be read
   for (const x of says) expect(cover(x)).not.toMatch(/\d/);
 });
@@ -144,12 +146,12 @@ test('waiting orders are named as on the laptop, and also where nothing at all c
   });
   expect(laptop(orders).map(([name, figure]) => `${figure} ${name}`)).toEqual([
     '$700.00 Free in trading',
-    '$200.50 Behind your trades',
+    '$200.50 Margin in use',
     '$99.50 Behind your orders',
   ]);
-  expect(phone(orders)).toEqual(['$700.00 in trading', '$200.50 behind your trades', '$99.50 behind your orders']);
+  expect(phone(orders)).toEqual(['$700.00 in trading', '$200.50 margin in use', '$99.50 behind your orders']);
   const all = plugOf({ places: [place('trading', '50', '0', [held('positions', '50')])], mayLeave: '0', everything: '50' });
-  expect(phone(all)).toEqual(['$50.00 behind your trades']);
+  expect(phone(all)).toEqual(['$50.00 margin in use']);
 });
 
 test('without a trade nothing is said to be held, and what isn’t read says so', () => {
@@ -449,4 +451,22 @@ test('says at their protected money that warnings come only while the app is ope
     [0, 'not set up'],
   ] as const)
     expect(words(many, state)).toEqual([false, false]);
+});
+
+// Catches: "Dollars that wait can e…" under Savings, where the line has to say what that balance is for (#22838).
+test('the line under a balance goes on in a second line and is never cut off', async () => {
+  // happy-dom doesn't read a rule inside a rule, so the sheet is written out for a browser that doesn't either.
+  const file = `${import.meta.dirname}/phone.css`,
+    old = { transformer: 'lightningcss', lightningcss: { targets: { chrome: 100 << 16 } } } as const,
+    config = await resolveConfig({ configFile: false, css: old }, 'build'),
+    sheet = document.head.appendChild(document.createElement('style'));
+  try {
+    sheet.textContent = (await preprocessCSS(readFileSync(file, 'utf8'), file, config)).code;
+    phone(plugOf({ places: [TRADING, place('savings', '0', '0')], mayLeave: '9305.64', everything: '10001.64' }));
+    box.className = 'ph';
+    const line = [...box.querySelectorAll('.places .place .ln small')].find((x) => x.textContent === 'Dollars that wait can earn here')!;
+    expect(getComputedStyle(line).whiteSpace).toBe('normal');
+  } finally {
+    sheet.remove();
+  }
 });

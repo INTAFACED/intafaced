@@ -290,6 +290,29 @@ describe('the list of what happened', () => {
     expect(find('250 >250.37')).toEqual(['result']);
   });
 
+  // Catches: $93.930772 among lines of $5.00 and $100.00 (#22797), and the $93.93 that stands there then finding nothing.
+  it('knows what went into savings or came back, and finds it by the cents its line says', () => {
+    const pool = { with: '0xpool' };
+    const all = rowsOf(
+      movedOf({
+        ...none,
+        savings: ['0xpool'],
+        passed: [
+          passed('in', 'USDC', '93.936772', 1, hash('a'), pool),
+          passed('out', 'USDC', '100', 2, hash('b'), pool),
+          passed('out', 'USDC', '93.936772', 3, hash('c')),
+        ],
+      }),
+      price,
+    );
+    expect(all.map((one) => [one.words, one.amount, one.savings])).toEqual([
+      ['USDC moved to your wallet', '93.936772', true],
+      ['USDC moved to savings', '100', true],
+      ['USDC sent', '-93.936772', undefined],
+    ]);
+    expect(ask({ text: '93.93' }, all).lines.map((one) => one.words)).toEqual(['USDC moved to your wallet']);
+  });
+
   it('finds what somebody types: a coin, an amount, a day, and all of them together', () => {
     const ids = (text: string) => ask({ text }).lines.map((one) => one.id);
     expect(ids('>500')).toEqual([`421614:${hash('b')}`, `wallet:${hash('a')}:USDC`]);

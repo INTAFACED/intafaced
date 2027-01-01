@@ -10,7 +10,7 @@ import type { Purchase, ToSend } from '@intafaced/get-paid-contract';
 import type { Address } from 'viem';
 import type { App } from './app.js';
 import { SHUT, whole } from './buys.js';
-import type { Buyer } from './people.js';
+import { notStopped, type Buyer } from './people.js';
 import { unseen } from './promises.js';
 import { keepUp, seenNow } from './purse.js';
 import { FEE_GAS } from './network.js';
@@ -70,6 +70,8 @@ export async function toSend(app: App, buyer: Buyer, id: string): Promise<{ purc
   if (pay === undefined) throw over('There is nothing to send here.');
   if (pay.outcome === 'paid' || pay.seen === 'paid') return said(null);
   if (now.offer.state === 'ended' || now.member.stop_asked_at !== null || !isToSend(pay)) throw over('This one is over. Nothing was sent.');
+  // Whoever pays here may have no account, so nobody else asks it for them.
+  await notStopped(app);
   await keepUp(app);
   if (pay.valid_before < seenNow(app).time + AT_LEAST) throw over('The time to send this is over. Open the link again. Nothing was sent.');
   // Ours is the only one that can have been signed here. Whatever came first all the same, this one would be the second.

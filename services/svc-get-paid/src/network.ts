@@ -20,7 +20,8 @@ import {
   type PrivateKeyAccount,
   type PublicClient,
 } from 'viem';
-import { hexOf } from '@intafaced/feature-kit';
+import { hexOf, lowerHex } from '@intafaced/feature-kit';
+import { MORE_CARDS_ABI, moreCardsAddress, payOnceAddress } from '@intafaced/personal-pay-vault';
 import type { ToSign } from '@intafaced/get-paid-contract';
 import type { Settings } from './env.js';
 import type { Header } from './line.js';
@@ -234,7 +235,14 @@ export class Network {
   async paymentAt(
     terms: Terms,
     head: Head,
-  ): Promise<{ readonly is: 'paid' | 'stopped'; readonly units: bigint | null; readonly time: bigint; readonly trace: Trace } | null> {
+  ): Promise<{
+    readonly is: 'paid' | 'stopped';
+    readonly units: bigint | null;
+    readonly time: bigint;
+    readonly trace: Trace;
+    /** Whose dollars it was, where whoever signed only holds the card. */
+    readonly owner?: Address | null;
+  } | null> {
     const { client, at } = this;
     const log = await this.usedAt(terms, head);
     if (log === null) return null;
@@ -255,10 +263,27 @@ export class Network {
       !isAddressEqual(moved.args.from, terms.from)
     )
       throw new Error('the token has taken the number, and the transfer that belongs to it isn’t shown');
-    const paid = terms.walletCard
-      ? walletCardReceipt(at.token, terms, logs.slice(used + 1))
-      : isAddressEqual(moved.args.to, terms.to) && [terms.units, ...(terms.was ?? [])].includes(moved.args.value);
+    if (terms.walletCard) {
+      const paid = walletCardReceipt(at.token, terms, logs.slice(used + 1));
+      if (paid === null) return { is: 'stopped', units: null, time, trace };
+      return { is: 'paid', units: moved.args.value, time, trace, owner: await this.ownerOf(paid.cardId, terms.from, blockHash) };
+    }
+    const paid = isAddressEqual(moved.args.to, terms.to) && [terms.units, ...(terms.was ?? [])].includes(moved.args.value);
     return { is: paid ? 'paid' : 'stopped', units: paid ? moved.args.value : null, time, trace };
+  }
+
+  /** Somebody else can hold a card, and then the dollars were its owner's. Its contract says whose it is, and that never changes. */
+  private async ownerOf(card: Hex | null, signer: Address, blockHash: Hex): Promise<Address | null> {
+    if (card === null) return null;
+    const { owner } = await this.client.readContract({
+      address: moreCardsAddress(payOnceAddress(this.at.token)),
+      abi: MORE_CARDS_ABI,
+      functionName: 'read',
+      args: [card],
+      blockHash,
+      requireCanonical: true,
+    });
+    return isAddressEqual(owner, signer) ? null : lowerHex(owner);
   }
 
   readonly payData = (t: Terms): TypedData => ({

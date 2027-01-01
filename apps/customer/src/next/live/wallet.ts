@@ -37,6 +37,11 @@ export const asksThem = (): boolean => {
   const held = walletNow.read().connected;
   return !!held && !isOurs(held);
 };
+/** Its name. Null: the open one is ours, or none is open. */
+export const broughtName = (get: Get): string | null => {
+  const held = get(walletNow).connected;
+  return held && !isOurs(held) ? walletName(held.info.name) : null;
+};
 const LISTEN_MS = 5_000;
 /** Whether it lets this page in without a question. */
 async function letsIn(one: DiscoveredWallet): Promise<boolean> {
@@ -161,6 +166,8 @@ export function shutNow(get: Get = (one) => one.read()): { name: string; line: s
     other: otherWay(wallets),
   };
 }
+/** The one we made, opened from a press that says so. Where this browser has none of ours, the card has every way on. */
+export const openOurs = (): Promise<void> => otherWay(walletNow.read().wallets).start();
 type OtherWay = { words: string; start(): Promise<void> };
 /** Beside what their open or chosen wallet asks: the one we made opens at once, and where that one is open or there is none the card has every way on. */
 function otherWay(wallets: readonly DiscoveredWallet[]): OtherWay {

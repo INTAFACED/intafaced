@@ -19,7 +19,7 @@ export default {
             'Press **Show at the till**.',
           ],
         },
-        'Only simulated shops sell passes so far. If your wallet is short, the form offers what you have in Trading or Spending, with its fee.',
+        'Only simulated shops sell passes so far. If your wallet is short, the form offers what you have in Trading, with its fee.',
       ],
     },
     {

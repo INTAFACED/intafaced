@@ -105,7 +105,7 @@ test.each([{ is: 'loading' } as const, LOST])(
     expect(positions).toMatch(THEN);
     expect(positions).toContain('▲ Long 1×0.03 BTC$1,496.28');
     expect(orders).toMatch(THEN);
-    expect(orders).toContain('▲ Buylimit48,000');
+    expect(orders).toContain('▲ BuyLimit48,000');
     // Nothing on a row of then closes, moves or cancels anything: it only leads to its market.
     expect(document.querySelectorAll('[data-last]')).toHaveLength(2);
     expect([...document.querySelectorAll('[data-last] :is(button, input)')].map((one) => one.textContent)).toEqual(['BTC▲ Long 1×', 'BTC']);

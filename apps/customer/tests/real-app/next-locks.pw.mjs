@@ -118,7 +118,7 @@ test('J-identity-03 #2 a reset locks after three misses and a completed link can
     for (let i = 1; i <= 4; i++) {
       const reply = await attempt(i === 4 ? right : 'wrong-' + i + '-' + right);
       await invalid(reply, i < 3 ? 'auth.reset_proof_invalid' : 'auth.too_many_attempts');
-      await expect(page.getByRole('alert')).toContainText(i < 3 ? /doesn.t count/ : /Too many tries/, wait);
+      await expect(page.getByRole('alert')).toContainText(i < 3 ? /expired or is incomplete/ : /Too many tries/, wait);
       expect(await signed(page)).toBe(false);
     }
   } finally {

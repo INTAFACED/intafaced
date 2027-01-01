@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createApiClient } from './api';
 import { wireRecord } from './record.testkit';
-import { gatherer, inCompany, mayWait, readParsedBody, untilBeat } from './together';
+import { gatherer, holdsLong, inCompany, mayWait, readParsedBody, untilBeat } from './together';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -830,5 +830,30 @@ describe('initial-burst coalescing without mayWait', () => {
     expect(deskResults.every((r) => r.ok)).toBe(true);
     expect(asked).toHaveLength(7);
     expect(tags.size).toBe(18);
+  });
+});
+
+describe('a page that opens with its total first', () => {
+  // Catches: what an order needs, or the total itself, held up with the long lists, and a list that is never asked for.
+  it('keeps only the long lists back, and then asks for them in one question', async () => {
+    const sent: string[][] = [];
+    const gather = gatherer(async (url) => {
+      sent.push(partsOf(url));
+      return json({ answers: partsOf(url).map(() => ({ status: 200, body: {} })) });
+    });
+    let over!: () => void;
+    holdsLong(new Promise((go) => (over = go)));
+    const quick = ['/api/v1/venue/positions', '/api/v1/venue/balances'],
+      checks = ['/api/v1/venue/protection-agent', '/api/trade/trpc/dailyLoss.get'],
+      long = ['/api/v1/venue/fills', '/api/trade/trpc/facts.dayLines'];
+    const all = [...quick, ...checks, ...long].map((url) => gather(url, 'token', undefined));
+    await Promise.all(all.slice(0, 4));
+    expect(sent).toEqual([quick, checks]);
+    const late = gather('/api/v1/venue/account-history', 'token', undefined);
+    over();
+    await Promise.all([...all, late]);
+    expect(sent.slice(2)).toEqual([[...long, '/api/v1/venue/account-history']]);
+    await Promise.all(['/api/v1/venue/arrivals', '/api/v1/venue/departures'].map((url) => gather(url, 'token', undefined)));
+    expect(sent).toHaveLength(4);
   });
 });
