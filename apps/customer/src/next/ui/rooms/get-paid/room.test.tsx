@@ -534,12 +534,23 @@ it('shows what they will see while the line is typed', () => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, words);
         box.dispatchEvent(new Event('input', { bubbles: true }));
       });
-      return x.host.querySelector('.gr-page')!.textContent!;
+      return x.host.querySelector('.gr-they')?.textContent ?? x.host.querySelector('.gr-page')!.parentElement!.textContent!;
     };
   expect(x.host.querySelector('.gr-page.idea')!.textContent).toContain('Trading group');
   expect(say('One hour with me 120')).toMatch(/One hour with me.*\$120.*Hold to pay \$120/);
   expect(say('Chess club 15 a week')).toMatch(/Chess club.*\$15.*a week.*Hold to join/);
   expect(say('Chess club')).toMatch(/Chess club.*\$–.*Hold to pay$/);
+  // Catches: "once" beside a line that says a month, while its price is still a question (#21515).
+  for (const [words, often] of [
+    ['Trading group fifty a month', 'a month'],
+    ['Trading group fifty a week', 'a week'],
+  ] as const) {
+    const seen = say(words);
+    expect(seen).toMatch(new RegExp(`\\$–${often}Hold to joinThey choose`));
+    expect(seen).not.toMatch(/once|One payment/);
+  }
+  // Its readings differ, or there is no price at all: then nothing is said about how often.
+  for (const words of ['2 a week coaching 50', 'Trading group monthly']) expect(say(words)).not.toMatch(/once|One payment|They choose/);
   x.close();
 });
 
