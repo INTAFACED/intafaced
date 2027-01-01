@@ -1,13 +1,6 @@
-await two.close();
-await page.setViewportSize({width:390,height:844});
 await page.goto('https://app.local-test.invalid/my/limits'); await page.waitForTimeout(8000);
-await t.snap('n-limits-open');
-const cut = await page.evaluate(() => [...document.querySelectorAll('small,span,em,div,p')].filter(e => /can’t go before|can go until/.test(e.textContent) && e.children.length===0).map(e => ({ text: e.textContent, shown: e.clientWidth, full: e.scrollWidth })));
-await page.getByRole('button',{name:'Stop now'}).click(); await page.waitForTimeout(6000);
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(9000);
-await t.snap('n-money-stopped');
-const m = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700);
-await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(4000);
-await t.snap('n-pay-stopped');
-const p = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-return [cut, m, p.match(/(You can send now|stopped payments).{0,300}/g)?.slice(0,3), await kit.pressable(page).then(x=>x.match(/Let them go again[^"]*/g))];
+await t.snap('n-limits-stopped');
+await page.getByRole('button',{name:'Let payments go again'}).click(); await page.waitForTimeout(8000);
+const a = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,250);
+await page.setViewportSize({width:1440,height:900});
+return a;
