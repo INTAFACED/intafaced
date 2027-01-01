@@ -1,5 +1,6 @@
 const m = await open('phone'); const p = m.page;
-await p.getByRole('button', { name: /cada semana/ }).first().click(); await p.waitForTimeout(5000);
-const d = p.getByRole('dialog').last(); print((await d.innerText()).slice(0, 700));
-print(JSON.stringify(await d.getByRole('button').allInnerTexts()));
-await m.snap('repeat-notstarted');
+await p.getByRole('dialog').last().getByRole('button', { name: 'Dejarlo' }).click(); await p.waitForTimeout(8000);
+const x = await p.locator('body').innerText(); print(x.slice(x.indexOf('Pagar'), x.indexOf('Pagar') + 300)); const d = p.getByRole('dialog'); print('dialog', await d.count(), await d.count() ? (await d.last().innerText()).slice(0, 500) : '');
+await m.snap('repeat-left');
+await page.bringToFront(); await page.waitForTimeout(8000);
+const y = await page.locator('body').innerText(); print('LAPTOP', y.slice(y.indexOf('You can send'), y.indexOf('Recent payments') + 150).slice(0, 700));
