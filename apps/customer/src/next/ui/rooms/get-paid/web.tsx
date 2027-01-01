@@ -79,7 +79,7 @@ function Files(): JSX.Element {
         (f) =>
           f &&
           void keep(Promise.resolve(f), () =>
-            say(f.count === 0 ? 'Saved. Nothing came in that month.' : `Saved. Received ${sum(f.got)}, refunded ${sum(f.back)}.`),
+            say(f.count === 0 ? 'Saved. Nothing came in that month.' : `Saved. Received ${sum(f.got)}, refunded ${sum(f.refunded)}.`),
           ),
       );
     };

@@ -110,9 +110,10 @@ export async function walk({ t, page, home, print, shop, out }) {
   await one.buyer.screenshot({ path: into('07-paid') });
 
   const two = await order(['Coffee beans', 'Ceramic cup']);
-  const gone = two.buyer.waitForRequest((r) => r.method() === 'POST' && /\/sign$/.test(new URL(r.url()).pathname));
+  // Their own wallet sends it. Closed before that, nothing has moved, and whoever signed has ten minutes before somebody else can pay.
+  const sent = two.buyer.waitForResponse((r) => r.request().postData()?.includes('"eth_sendRawTransaction"') ?? false);
   await two.pay.click();
-  await gone;
+  await sent;
   await two.context.close();
 
   const three = await order(['Gift card']);

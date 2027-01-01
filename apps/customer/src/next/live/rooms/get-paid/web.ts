@@ -67,6 +67,7 @@ export function webOf({ theirs, sure, act, idOf, look, no, origin, morning }: Wa
       }),
     async plugin() {
       const [{ pluginFiles }, { zip }] = await Promise.all([import('./plugin-files'), import('./zip')]);
+      if (pluginFiles.length === 0) throw new Error('this build has no plugin for a shop');
       return { name: 'intafaced-for-woocommerce.zip', type: 'application/zip', text: zip(pluginFiles) };
     },
     async file(which) {
@@ -82,7 +83,7 @@ export function webOf({ theirs, sure, act, idOf, look, no, origin, morning }: Wa
           type: 'text/csv;charset=utf-8',
           text: bookFile(book.done, 'value' in now && now.value.practice),
           got,
-          back,
+          refunded: back,
           net,
           count: lines.length,
         },

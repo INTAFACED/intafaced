@@ -12626,7 +12626,7 @@ ui/rooms/get-paid/says.ts
   .amount → add#0:amount | add#1:amount
   You keep #. → sub#0:left | sub#1:amount
 ui/rooms/get-paid/web.tsx
-  , refunded #. → back
+  , refunded #. → refunded
   OrderRow() cash#0 → amount
   Saved. Received #, refunded → got
   onChange=Shop address → target.value | target

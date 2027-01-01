@@ -96,7 +96,7 @@ export interface WebPart {
       readonly type: string;
       readonly text: string;
       readonly got: Dec;
-      readonly back: Dec;
+      readonly refunded: Dec;
       readonly net: Dec;
       readonly count: number;
     }>
