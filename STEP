@@ -1,6 +1,5 @@
-const p = await open('phone'); globalThis.ph = p;
-const pg = p.page;
-await pg.getByRole('button',{name:/Protected money/}).first().click();
-await pg.waitForTimeout(4000);
-await p.snap('p-protect');
-return [pg.url(), (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800), await kit.pressable(pg)];
+const pg = ph.page;
+await pg.getByRole('button',{name:'Create main key'}).click();
+await pg.waitForTimeout(8000);
+await ph.snap('p-protect-key');
+return [(await pg.locator('body').innerText()).split('Money | Protect').join('').replace(/\n+/g,' | ').slice(-900), await kit.pressable(pg)];
