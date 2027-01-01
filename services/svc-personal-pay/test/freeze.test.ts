@@ -292,7 +292,11 @@ it.each(['arrives', 'is left alone'])('what was handed in and forgotten by a nod
   await w.ok(ria, call.PAYMENT_SIGN, pay);
   await w.ok(ria, call.LINK_SIGN, link);
   const handedIn = await until('both to be handed in', outOf, { good: (all) => all.every(({ tx }) => tx !== null) });
-  const calls = await Promise.all(handedIn.map(({ tx }) => w.chain.read.getTransaction({ hash: tx ?? '0x' })));
+  // It is written down a moment before the network gets it.
+  const onNetwork = () => Promise.all(handedIn.map(({ tx }) => w.chain.read.getTransaction({ hash: tx ?? '0x' }).catch(() => null)));
+  const calls = (await until('the network to have both', onNetwork, { good: (all) => all.every((one) => one !== null) })).flatMap(
+    (one) => one ?? [],
+  );
   w.frozen.add(ria.id);
   // Whatever was on its way out when they froze it is out by the second turn.
   await turn();

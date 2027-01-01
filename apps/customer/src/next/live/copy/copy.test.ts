@@ -40,7 +40,8 @@ const done: Reading = { ...reading, state: 'done', found };
 const none: View = { reading: null, stands: '1', traded: false, copy: null, refused: null };
 const copy = { ...source, reading: '1-1', copiedAt: '2026-12-24T12:00:01.000Z', positions: 0, orders: 0, coins: 0, past: null };
 
-beforeEach(() => vi.useFakeTimers());
+/** Everything here is from 2026, and a date from another year is written with its year. */
+beforeEach(() => vi.useFakeTimers({ now: Date.UTC(2026, 11, 31, 12) }));
 afterEach(() => vi.useRealTimers());
 
 /** `says`: what our service answers one after the other, the last one again and again. Null: the answer is lost. 'no': it isn't allowed. */

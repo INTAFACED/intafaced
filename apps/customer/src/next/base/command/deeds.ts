@@ -8,6 +8,7 @@
 import type { Live, MarketId, Plug } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { MoneyDraft, MoneyReviewed, Move } from '../../plug/money.ts';
+import { PUSH_NEEDS_CODE } from '../../plug/person.ts';
 import type { Answer, Ask as Proving, PersonOrder, Proof } from '../../plug/person.ts';
 import type { Rest, RestOrder } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
@@ -136,7 +137,7 @@ function after(s: Seen, a: Answer, at?: string): Do {
     case 'asks':
       return prove(s, a.ask);
     case 'refused':
-      if (a.code === 'push_needs_code' && s.plug.person) {
+      if (a.code === PUSH_NEEDS_CODE && s.plug.person) {
         const p = s.plug.person;
         return {
           to: 'ask',

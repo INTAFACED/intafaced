@@ -205,7 +205,7 @@ const HOW: Readonly<Record<Deed, readonly [string, string]>> = {
     'How you add money',
     'Open Add money and copy your address. It says there what may be sent to it and on which network: anything else may be lost.',
   ],
-  alert: ['How you set an alert', 'Say at which price. It rings while this page is open, and it trades nothing.'],
+  alert: ['How you set an alert', 'Say at which price. We watch it also with the app closed, and it trades nothing.'],
 };
 function howTo(plug: Plug, t: string): Asked | null {
   const rest = /^(?:how|where) (?:do|can|could|should|to|would)(?: i| you| we)?\b\s*(.+)$/.exec(t)?.[1];
