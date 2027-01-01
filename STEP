@@ -1,2 +1,3 @@
-console.log(page.url(), page.viewportSize());
-console.log(String(await page.locator('body').innerText()).slice(0,2500));
+console.log('URL', page.url(), JSON.stringify(page.viewportSize()));
+console.log(String(await page.locator('.ticket').first().innerText()));
+console.log('BAR', await page.locator('header').first().innerText());
