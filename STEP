@@ -1,15 +1,8 @@
-const p = await open('phone');
-p.page.setDefaultTimeout(8000);
-const d = () => p.page.getByRole('dialog').last();
-const box = d().getByLabel('Amount to deposit');
-if (!(await kit.vis(box))) await d().getByRole('button', { name: 'Deposit', exact: true }).first().tap();
-await box.fill('50');
-await d().getByRole('button', { name: 'Review', exact: true }).last().tap();
-const hold = p.page.getByRole('button', { name: /^Hold to deposit/ }).last();
-await hold.waitFor();
-for (const one of await d().getByRole('checkbox').all()) await one.check();
-print('REVIEW ' + (await kit.squash(d())).slice(0, 900));
-await hold.click({ delay: 1500 });
-await kit.wait(9000);
-await p.snap('deposited');
-print(await kit.squash(d()));
+const p = await open('phone'), l = await open('laptop');
+await Promise.all([p.go('/money'), l.go('/money')]);
+await kit.wait(4000);
+const near = async (t) => { const m = t.page.getByText('Month by month', { exact: true }).last(); await m.scrollIntoViewIfNeeded({ timeout: 8000 }).catch(() => {}); };
+await Promise.all([near(p), near(l)]);
+await kit.wait(1500);
+print('SHOTS', await p.snap('month'), await l.snap('month'));
+for (const t of [p, l]) { const w = await kit.squash(t.page.locator('body')); const i = w.lastIndexOf('Month by month'); print(t.size, w.slice(i, i + 900)); }
