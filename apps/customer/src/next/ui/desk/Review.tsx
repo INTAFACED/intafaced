@@ -15,6 +15,7 @@ import {
   STOP_WARNING,
   marketReview,
   reviewLine,
+  orderSummary,
   reviewStop,
   targetOf,
 } from '../../base/exits.ts';
@@ -510,6 +511,7 @@ function Confirm({
   const adds = !!opens && v.ownIfStop != null,
     part = v.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null;
   const summary = marketReview(sealed);
+  const details = orderSummary(sealed);
   const { makes: stopResult, other, reach } = reviewStop(d, v, !!summary);
   const aim = targetOf(v);
   const several = severalOf(current) > 1;
@@ -582,7 +584,7 @@ function Confirm({
         </p>
       ))}
       <p className="statement" ref={said} tabIndex={-1}>
-        {summary?.title ?? dollars(reviewLine(sealed))}
+        {details?.title ?? summary?.title ?? dollars(reviewLine(sealed))}
       </p>
       {!(d.do === 'open' && d.spread) && swap && (
         <button type="button" className="offer" disabled={turning} onClick={swap}>
@@ -621,6 +623,17 @@ function Confirm({
             <Pair name="Order value">{cash(v.value)}</Pair>
             <SetAside v={v} sums={sums} />
           </>
+        )}
+        {details?.rows.map(([name, value]) => (
+          <Pair key={name} name={name}>
+            {dollars(value)}
+          </Pair>
+        ))}
+        {details && d.do === 'close' && d.kind === 'market' && <Pair name="Est. fill">{price(v.price)}</Pair>}
+        {details && d.do === 'close' && v.earns && (
+          <Pair name={v.earns.whole ? 'Est. net PnL' : 'Est. PnL after close fee'}>
+            <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span>
+          </Pair>
         )}
         {summary && <Pair name="Est. fill">{price(v.price)}</Pair>}
         {d.do === 'protect all' && v.guards && <Guards list={v.guards} />}
@@ -709,7 +722,7 @@ function Confirm({
             )}
           </>
         )}
-        {(d.do === 'flip' || (d.do === 'close' && d.kind === 'market')) && left && (
+        {((d.do === 'flip' && !details) || (d.do === 'close' && d.kind === 'market')) && left && (
           <>
             <Pair
               name={
@@ -737,7 +750,7 @@ function Confirm({
         {!left && d.do === 'close' && d.targetTo && <Pair name="Target on remainder">{price(d.targetTo)}</Pair>}
         {d.do === 'close' && d.kind === 'limit' && <Pair name="Limit">{price(d.price)}</Pair>}
         {summary && <Pair name="Leverage">{summary.leverage}</Pair>}
-        {summary && other ? (
+        {(summary && other) || (details && d.do === 'flip') ? (
           <Pair name="Est. fee">{fee}</Pair>
         ) : (
           (priced || v.fee != null) && (
@@ -772,6 +785,9 @@ function Confirm({
         {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin && add(v.margin, v.waits ?? '0'), true)}</Pair>}
       </div>
       {missingSays(v, cash) && <p className="warn">{missingSays(v, cash)}</p>}
+      {details?.notes.map((line) => (
+        <p key={line}>{dollars(line)}</p>
+      ))}
       {summary && <p>{STOP_WARNING}</p>}
       <Affords plug={p} draft={d} v={v} still={busy} beside={hurts} />
       {market && <Exposure id={market} draft={d} preview={v} busy={busy} />}
