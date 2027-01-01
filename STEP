@@ -1,12 +1,7 @@
 const q=ph.page; const out=[];
-for(let i=0;i<4;i++){ await q.getByRole('button',{name:'Close this page'}).last().click({timeout:1500}).catch(()=>{}); await ph.draws(8); }
-await q.getByRole('button',{name:'Markets',exact:true}).click().catch(()=>{}); await ph.draws(10);
-await q.getByRole('button',{name:/^Ethereum\s*ETH,/}).first().click({timeout:4000}).catch(async()=>{ await q.getByRole('button',{name:/^Ethereum(?! Classic)/}).first().click(); }); await ph.draws(12);
-await q.getByRole('button',{name:'More',exact:true}).last().click(); await ph.draws(10);
-await q.getByRole('button',{name:'Long',exact:true}).last().click(); await ph.draws(20);
-await q.getByRole('button',{name:'Start again'}).click({timeout:2000}).catch(()=>{}); await ph.draws(8);
-await q.getByRole('button',{name:'Limit',exact:true}).click(); await ph.draws(8);
-await q.getByLabel('Size',{exact:true}).fill('100'); await ph.draws(8);
-await q.getByLabel('Limit price').fill('2900'); await ph.draws(10);
-await ph.snap('g30-eth-oneclick'); out.push(JSON.stringify((await q.locator('[role=dialog]').last().locator('button:visible').allInnerTexts()).slice(-5)));
+const n=async()=>(await kit.venueBook(ph.user)).orders.filter(o=>o.symbol.startsWith('ETH')&&o.price==='2900').map(o=>o.side+' '+o.type+' '+o.price+' '+o.amount);
+out.push('before '+JSON.stringify(await n()));
+const b=q.getByRole('button',{name:/^Hold to buy/}).last(); await b.scrollIntoViewIfNeeded(); await b.hover(); await q.mouse.down(); for(let j=0;j<40;j++){await ph.draws(5); await new Promise(r=>setTimeout(r,140));} await ph.snap('g31-stillheld'); await q.mouse.up(); await ph.draws(20); await new Promise(r=>setTimeout(r,5000)); await ph.draws(20);
+out.push('after one long hold '+JSON.stringify(await n()));
+await ph.snap('g32-eth-sent');
 return out.join('\n');
