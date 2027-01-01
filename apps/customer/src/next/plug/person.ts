@@ -65,7 +65,7 @@ export interface Ask {
 
 export type Answer =
   /** `once` holds what is shown one time. The person has to say that they kept it before you let it go. */
-  | { result: 'done'; words: string; once?: readonly Secret[]; /** The name that others see from now on. */ named?: string }
+  | { result: 'done'; words: string; once?: readonly Secret[]; /** The name that others see from now on. */ named?: string; /** An address outside the app that they open next, by their own press. */ opens?: string }
   | { result: 'asks'; ask: Ask }
   /** Nothing changed. `field` is where to say it, `until` is when it may be tried again. */
   | { result: 'refused'; code: string; words: string; field?: Field; until?: Time }
@@ -457,6 +457,7 @@ export interface Telling {
    * `off`: we can't send this way now, and `words` says so.
    * For `push`: `here` is true only when this browser holds the active subscription; `step` is the one next step when this browser
    * cannot allow alerts yet (for example iPhone Safari before Add to Home Screen); `note` is a device caveat (for example Brave restart).
+   * For `telegram`: a `step` says that their chat is linked and no longer takes our messages.
    */
   ways: readonly {
     way: Way;
@@ -561,7 +562,7 @@ export type PersonOrder =
   | { do: 'end all keys' }
   | { do: 'stop trading for me'; id: Trader['id'] }
   // being told, and settings
-  /** Push: `this-device` and null are this one, `others-off` ends every other one, and six digits confirm this one. */
+  /** Push: `this-device` and null are this one, `others-off` ends every other one, and six digits confirm this one. Telegram: `chat` asks for the address that links it, null ends it. */
   | { do: 'tell me by'; way: Exclude<Way, 'app'>; to: string | null }
   | { do: 'tell me about'; id: string; way: Way; on: boolean }
   | {

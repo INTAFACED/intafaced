@@ -68,7 +68,15 @@ import { addPasskey, alone, needsProof, settle, startAuthenticator, type Approve
 import { approval, badCode, done, failed, mayHaveHappened, notYet, SIGN_IN_COPY, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
 import { leave } from './leave';
-import { disableOtherDevices, disablePushDevice, enablePushDevice, tellAbout, verifyPushCode } from './telling-sends';
+import {
+  disableOtherDevices,
+  disablePushDevice,
+  enablePushDevice,
+  linkTelegram,
+  tellAbout,
+  unlinkTelegram,
+  verifyPushCode,
+} from './telling-sends';
 
 type Of<K extends PersonOrder['do']> = Extract<PersonOrder, { do: K }>;
 type Given = { with: Proof; code?: string; also?: string };
@@ -516,6 +524,21 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       return told(answer, on ? 'Others can find you by your name.' : 'Nobody finds you by your name now.');
     },
     'tell me by': async ({ way, to }) => {
+      if (way === 'telegram') {
+        const who = owner(),
+          was = now('told')?.telegram;
+        const answer = await (to === null
+          ? unlinkTelegram(api())
+          : linkTelegram(api(), () => {
+              if (owner() !== who) return false;
+              const is = now('told')?.telegram;
+              if (is?.state === 'linked' && !(was?.state === 'linked' && was.linkedAt === is.linkedAt)) return false;
+              reads.told.telegram();
+              return true;
+            }));
+        reads.told.telegram();
+        return answer;
+      }
       if (way !== 'push') return refused('not_here', 'This page can’t set that up yet.');
       if (to === null) {
         const answer = await disablePushDevice(api());

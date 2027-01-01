@@ -20,6 +20,7 @@ import {
 } from '../../../features/notifications/screen/push-device';
 import { BRAVE_RESTART_NOTE, isIosNonStandalone, pushDeviceGuidance } from '../../../features/notifications/screen/push-guidance';
 import { askPermission, deviceAddress, waitForVerifyCode } from '../../../features/notifications/screen/push-setup';
+import { NOTIFY_TELEGRAM_LINK_CODE, NOTIFY_TELEGRAM_UNLINK } from '@intafaced/contracts/notify-telegram-procedures';
 import type { ApiClient } from '../../../shared/api';
 import type { Answer, Way } from '../../plug/person';
 import { done, failed, refused } from './parts';
@@ -37,6 +38,28 @@ export async function tellAbout(api: ApiClient, now: Told | null, id: string, wa
   if (!answer.data.rows.some((r) => r.category === id && r.channel === channel && r.enabled === on))
     return refused('not_taken', 'The service didn’t take that. It is as it was.');
   return done(on ? 'You are told again from now on.' : 'You aren’t told about it any more.');
+}
+
+const LINK_EVERY_MS = 3_000;
+
+/** The address that links their chat. While the code in it works we look whether they did it, so that the page shows it by itself. */
+export async function linkTelegram(api: ApiClient, look: () => boolean): Promise<Answer> {
+  const answer = await api.call(NOTIFY_TELEGRAM_LINK_CODE, undefined);
+  if (!answer.ok) return failed(answer);
+  const { link, command, expiresAt } = answer.data;
+  const ends = Date.parse(expiresAt);
+  const next = (): void => {
+    if (Date.now() < ends && look()) setTimeout(next, LINK_EVERY_MS);
+  };
+  setTimeout(next, LINK_EVERY_MS);
+  return link
+    ? { result: 'done', words: 'Press Start there. The address works once, for five minutes.', opens: link }
+    : done(`Send this to our bot on Telegram: ${command}`);
+}
+
+export async function unlinkTelegram(api: ApiClient): Promise<Answer> {
+  const answer = await api.call(NOTIFY_TELEGRAM_UNLINK, undefined);
+  return answer.ok ? done('Nothing more comes on Telegram.') : failed(answer);
 }
 
 /** A push service can answer "gone" for the first seconds of a good new address, so the same address is asked again for this long. */

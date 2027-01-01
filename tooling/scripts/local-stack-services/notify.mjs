@@ -39,9 +39,14 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_ORIGIN }) => 
     NOTIFY_STATUS_MAIL_OUTBOX: path.join(STATE, 'status-mail-outbox.log'),
     NOTIFY_PUBLIC_ORIGIN: CUSTOMER_ORIGIN,
     NOTIFY_SUPPORT_SERVICE_SECRET: secrets.notifySupportService,
-    NOTIFY_TELEGRAM_TEST_OUTBOX: path.join(STATE, 'notify-telegram-outbox.log'),
-    NOTIFY_TELEGRAM_WEBHOOK_SECRET: secrets.notifyTelegramWebhook,
-    NOTIFY_TELEGRAM_BOT_NAME: '@intafaced_test_bot',
+    // A walk names its own pretend Telegram (tooling/walk/telegram.mjs), which is asked for what came. Never a real one: this takes no key.
+    ...(process.env.LOCAL_STACK_TELEGRAM_API
+      ? { NOTIFY_TELEGRAM_API: process.env.LOCAL_STACK_TELEGRAM_API, NOTIFY_TELEGRAM_BOT_TOKEN: '1:practice' }
+      : {
+          NOTIFY_TELEGRAM_TEST_OUTBOX: path.join(STATE, 'notify-telegram-outbox.log'),
+          NOTIFY_TELEGRAM_WEBHOOK_SECRET: secrets.notifyTelegramWebhook,
+          NOTIFY_TELEGRAM_BOT_NAME: '@intafaced_test_bot',
+        }),
     ...(process.env.NOTIFY_PUSH_GATEWAY_URL && process.env.NOTIFY_PUSH_GATEWAY_TOKEN && process.env.NOTIFY_PUSH_PUBLIC_KEY
       ? {
           NOTIFY_PUSH_GATEWAY_URL: process.env.NOTIFY_PUSH_GATEWAY_URL,

@@ -27,6 +27,8 @@ export const notifyTelegramStatusSchema = z.discriminatedUnion('state', [
       linkedAt: z.string().datetime(),
       handle: z.string().max(64).nullable(),
       profitTarget: decimal.nullable(),
+      /** Telegram refuses our messages to this chat, until they write to the bot or let it back in. */
+      lost: z.literal(true).optional(),
     })
     .strict(),
 ]);
@@ -54,7 +56,10 @@ export const NOTIFY_TELEGRAM_LINK_CODE = defineProcedure({
   access: OWN_HAND,
   refusals: OFF,
   input: NO_INPUT,
-  output: z.object({ code: z.string().min(16), command: z.string(), expiresAt: z.string().datetime() }).strict(),
+  /** `link` opens the bot with the code in hand. Null while we can't read the bot's name: then they send `command` themselves. */
+  output: z
+    .object({ code: z.string().min(16), command: z.string(), link: z.string().url().nullable(), expiresAt: z.string().datetime() })
+    .strict(),
   samples: [{ verdict: 'accept' }],
 });
 

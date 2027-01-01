@@ -645,6 +645,21 @@ describe('what reaches somebody', () => {
     ]);
   });
 
+  it('is Telegram too once a chat is linked, and not while Telegram refuses us there', () => {
+    const chat = {
+      state: 'linked',
+      bot: null,
+      test: false,
+      linkedAt: '2026-12-01T00:00:00Z',
+      handle: '@someone',
+      profitTarget: null,
+    } as const;
+    const way = (telegram: Told['telegram']) => tellingOf({ ...told, telegram }).ways.find((w) => w.way === 'telegram');
+    expect(way(chat)).toMatchObject({ state: 'on', to: '@someone' });
+    expect(way({ ...chat, lost: true })).toMatchObject({ state: 'not set up', step: expect.stringContaining('Unblock') });
+    expect(way({ state: 'unlinked', bot: null, test: false, profitTarget: null })).toMatchObject({ state: 'not set up', to: null });
+  });
+
   it('derives alert ways from the shared notify channels read without a second set of notify calls', () => {
     const withPriceAlerts: Told = {
       ...told,
