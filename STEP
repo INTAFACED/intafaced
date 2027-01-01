@@ -1,5 +1,7 @@
-const o = await another('laptop', 'second');
-print(Object.keys(o).join(' '));
+const o = await kit.another('laptop', 'second');
+globalThis.__second = o;
+print('second: ' + Object.keys(o).join(' ') + ' ' + Object.keys(o.who).join(' ') + ' handle ' + (o.who.handle ?? o.who.name));
+await page.bringToFront();
 await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
 await page.waitForTimeout(1500);
 await t.snap('pay');
