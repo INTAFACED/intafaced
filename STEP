@@ -1,4 +1,4 @@
-const d = page.getByRole('dialog').last();
-await d.getByText('Set aside a bill', {exact:true}).click(); await page.waitForTimeout(6000);
-await t.snap('bill-form');
-print((await d.innerText()).slice(-1500)); print(JSON.stringify(await kit.pressable(page)));
+await page.getByRole('dialog').last().getByRole('button',{name:'Close'}).click();
+await page.getByRole('button',{name:/^Spending/}).first().click(); await page.waitForTimeout(5000);
+await t.snap('spending');
+print((await page.getByRole('dialog').last().innerText().catch(()=>page.locator('body').innerText())).slice(0,2500)); print(JSON.stringify(await kit.pressable(page)).slice(0,2500));
