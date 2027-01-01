@@ -521,8 +521,34 @@ canvas{flex:1;min-width:0;height:26px}
   const nameless = new Set();
   let letters = [];
   const save = (item) => {
-    const { id, bubble: of, me: whose, state, at, typed, parts, answers, page, errors: went, filming = false } = item;
-    const down = store.put('said', id, { id, bubble: of, me: whose, state, at, typed, parts, answers, page, errors: went, filming });
+    const {
+      id,
+      bubble: of,
+      me: whose,
+      state,
+      at,
+      typed,
+      parts,
+      answers,
+      page,
+      errors: went,
+      filming = false,
+      open: running = false,
+    } = item;
+    const down = store.put('said', id, {
+      id,
+      bubble: of,
+      me: whose,
+      state,
+      at,
+      typed,
+      parts,
+      answers,
+      page,
+      errors: went,
+      filming,
+      open: running,
+    });
     return down.then((ok) => {
       if (ok && item.typed === typed) unjot(id);
       return ok;
@@ -738,6 +764,13 @@ canvas{flex:1;min-width:0;height:26px}
   const films = !phone && Boolean(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder);
   const nextOf = (item, kind) =>
     `${kind}-${1 + Math.max(0, ...item.parts.filter((p) => p.name.startsWith(`${kind}-`)).map((p) => Number(p.name.slice(kind.length + 1))))}`;
+  /** The beta's machine takes in a recording whose page went away. This one they ended themselves, and only they send it. */
+  async function stopped(item) {
+    const r = await post(`/left?id=${item.id}&me=${item.me ?? ''}`, '', {}, 20_000).catch(() => null);
+    if (!r?.ok || !item.open) return;
+    item.open = false;
+    if (item.state === 'draft') await save(item);
+  }
   async function shoot(item) {
     if (film || item.asking) return;
     if (mic) await mic.stop('by hand');
@@ -801,7 +834,7 @@ canvas{flex:1;min-width:0;height:26px}
       ticks;
     const ended = new Promise((done) => (over = done));
     item.parts.push(part);
-    item.filming = true;
+    item.filming = item.open = true;
     recorder.ondataavailable = (e) => {
       if (!e.data?.size) return;
       const n = part.pieces++,
@@ -837,6 +870,8 @@ canvas{flex:1;min-width:0;height:26px}
       }
       item.filming = false;
       await save(item);
+      // After everything that is still on its way up, so that nothing says again that it runs.
+      void up.then(() => stopped(item));
       item.note =
         why === 'full'
           ? 'That’s ten minutes. Enter sends it.'
@@ -1100,8 +1135,10 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
         cutShort.add(id);
         await save(Object.assign(one, { parts: whole(one), state: 'ready', filming: false }));
         mine.free?.();
-      } else if (one && own(one)) drafts.push(Object.assign(one, { urls: {}, free: mine.free }));
-      else {
+      } else if (one && own(one)) {
+        drafts.push(Object.assign(one, { urls: {}, free: mine.free }));
+        if (one.open) void stopped(one);
+      } else {
         if (one) await store.drop(id);
         mine.free?.();
       }

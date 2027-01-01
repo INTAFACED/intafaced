@@ -624,15 +624,31 @@ test('a recording whose page was closed is kept after half a day, and what they 
   await pass();
   const [folder] = inboxIn(b.dir);
   assert.equal(readIn(b.dir, folder, '1-video-1.webm'), '<0><1><2>');
-  assert.match(readIn(b.dir, folder), /their page closed while they recorded/);
+  assert.match(readIn(b.dir, folder), /the page went away while they recorded/);
   // Their browser still has it.
   assert.equal((await b.send(begun)).status, 200);
   assert.doesNotMatch(readIn(b.dir, folder), /2 messages/);
-  const more = { ...begun, typed: 'look, the stop is gone' };
+  // And more of it than had arrived here.
+  const more = { ...begun, typed: 'look, the stop is gone', parts: [clip({ pieces: 4, size: 12 })] };
+  assert.equal((await b.send(more)).status, 409);
+  await inPieces(b, 0, 1, 2, 3);
   assert.equal((await b.send(more)).status, 200);
   assert.equal((await b.send(more)).status, 200);
   assert.deepEqual(inboxIn(b.dir), [folder]);
   assert.match(readIn(b.dir, folder), /2 messages in one go[\s\S]*look, the stop is gone/);
+  assert.equal(readIn(b.dir, folder, '2-video-1.webm'), '<0><1><2><3>');
+  // One they stopped themselves and did not send is never taken in. What has arrived of it waits for them.
+  const own_ = 'f'.repeat(16);
+  await b.ask('POST', `${TELL_PATH}/part?id=${own_}&name=video-1&n=0`, { body: Buffer.from('x'), type: 'video/webm' });
+  await b.ask('POST', `${TELL_PATH}/begun`, { body: JSON.stringify(said({ id: own_, parts: [clip({ pieces: 1 })] })) });
+  assert.equal((await b.ask('POST', `${TELL_PATH}/left?id=${own_}&me=0123456789ab`)).status, 403);
+  assert.equal((await b.ask('POST', `${TELL_PATH}/left?id=${own_}`)).status, 204);
+  const [waits] = fs.readdirSync(who).filter((one) => fs.existsSync(path.join(who, one, 'video-1')));
+  for (const one of ['video-1', '.']) fs.utimesSync(path.join(who, waits, one), long, long);
+  await pass();
+  assert.deepEqual(inboxIn(b.dir), [folder]);
+  assert.equal((await b.send(said({ id: own_, parts: [clip({ pieces: 1, size: 1 })] }))).status, 200);
+  assert.equal(inboxIn(b.dir).length, 2);
   // One they threw away before it was sent stays away.
   const gone = 'e'.repeat(16);
   await b.ask('POST', `${TELL_PATH}/part?id=${gone}&name=video-1&n=0`, { body: Buffer.from('x'), type: 'video/webm' });

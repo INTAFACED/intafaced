@@ -217,12 +217,15 @@ export function messageOf(b, { now = Date.now() } = {}) {
     if (p.size > limitOf(kind, MOST)) return null;
     const pieces = kind === 'video' ? p.pieces : 0;
     if (kind === 'video' && !(Number.isInteger(pieces) && pieces > 0 && pieces <= MOST.pieces)) return null;
+    const gone = (pieces && Array.isArray(p.gone) ? p.gone : []).filter((n) => Number.isInteger(n) && n >= 0 && n < pieces);
+    // Nothing of it is left on their side.
+    if (pieces && new Set(gone).size === pieces) continue;
     parts.push({
       name: p.name,
       file: `${p.name}.${TYPES[type]}`,
       size: p.size,
       ...(kind === 'voice' || kind === 'video' ? { at: number(p.at, 1e14), seconds: number(p.seconds, 7200) } : {}),
-      ...(pieces ? { pieces, gone: (Array.isArray(p.gone) ? p.gone : []).filter((n) => Number.isInteger(n) && n >= 0 && n < pieces) } : {}),
+      ...(pieces ? { pieces, gone } : {}),
     });
   }
   // Their clock may be wrong. Ours says when, theirs only how long ago.
@@ -362,7 +365,7 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
     if (same.some((one) => !one.left)) return answer(res, 200, '{"arrived":true}');
     if (same.length) {
       // We took a recording in whose page had closed, and they have come back to it since. Only what is new is added.
-      message.parts = message.parts.filter((p) => !same[0].parts.some((one) => one.name.endsWith(`-${p.name}`)));
+      message.parts = message.parts.filter((p) => !same[0].parts.some((one) => one.name.endsWith(`-${p.name}`) && one.size >= p.size));
       if (message.typed === same[0].typed) message.typed = '';
       if (!message.typed && !message.parts.length) return answer(res, 200, '{"arrived":true}');
     }
@@ -437,11 +440,14 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
         if (does === 'POST /part') return await part(req, res, { viewer, url });
         if (does === 'POST /send') return await send(req, res, { viewer, email, version, tried });
         if (does === 'POST /begun') return await begun(req, res, { viewer, email, version, tried });
+        // They stopped it themselves, and from here on it is theirs to send or not. `name`: they threw that one away.
         if (does === 'POST /left') {
           const [id, name] = ['id', 'name'].map((key) => url.searchParams.get(key) ?? '');
-          if (!/^[0-9a-f]{16}$/.test(id) || !/^video-\d{1,3}$/.test(name)) return answer(res, 400);
+          if (!/^[0-9a-f]{16}$/.test(id) || (name && !/^video-\d{1,3}$/.test(name))) return answer(res, 400);
+          const me = url.searchParams.get('me');
+          if (me && me !== meOf(viewer)) return answer(res, 403);
           const dir = path.join(theirs(viewer), codeFor(viewer, id));
-          for (const one of [name, 'begun.json']) fs.rmSync(path.join(dir, one), { recursive: true, force: true });
+          for (const one of ['begun.json', ...(name ? [name] : [])]) fs.rmSync(path.join(dir, one), { recursive: true, force: true });
           return answer(res, 204);
         }
         if (does === 'POST /seen') {
@@ -671,7 +677,7 @@ function textOf(dir, { root, folder = dir }) {
     if (say.arrived - say.at > 10 * 60_000)
       out.push(`  (it arrived ${inBali(say.arrived).slice(0, 16).replace('T', ' ')} in Bali: no line, or they came back to it later)`);
     if (say.typed) out.push(wrapped(say.typed));
-    if (say.left) out.push('  (their page closed while they recorded, and they didn’t come back to it: this is what had arrived)');
+    if (say.left) out.push('  (the page went away while they recorded, and they didn’t come back to it: this is what had arrived)');
     for (const voice of voicesOf(say)) {
       const heard = work.voices?.[voice.name],
         film = FILMED.test(voice.name),
@@ -985,10 +991,10 @@ export async function work({
             todo.alarm.filter((say) => !voicesOf(say).length),
           );
         if (todo.voices.length) {
-          const tried = (workOf(folder).tries ?? 0) + 1,
-            silent = todo.voices.filter((p) => FILMED.test(p.name) && !films.hasSound(path.join(folder, p.file)));
+          const tried = (workOf(folder).tries ?? 0) + 1;
           let rows;
           try {
+            const silent = todo.voices.filter((p) => FILMED.test(p.name) && !films.hasSound(path.join(folder, p.file)));
             const loud = todo.voices.filter((p) => !silent.includes(p)),
               got = loud.length ? hears(loud.map((p) => path.join(folder, p.file))) : [];
             rows = todo.voices.map((p) => (silent.includes(p) ? { seconds: p.seconds, said: [], silent: true } : got[loud.indexOf(p)]));

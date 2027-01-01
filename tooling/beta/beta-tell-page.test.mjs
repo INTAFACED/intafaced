@@ -14,6 +14,7 @@ async function page(t, letters = [], { jotted, deaf = false } = {}) {
   });
   t.after(() => window.happyDOM.close());
   const door = { me: 'ann', open: true },
+    posts = [],
     sent = [],
     recorders = [],
     waiting = new Map();
@@ -72,6 +73,7 @@ async function page(t, letters = [], { jotted, deaf = false } = {}) {
     fetch: async (url, init) => {
       if (!door.open) throw new TypeError('no line');
       if (init?.method !== 'POST') return { ok: true, status: 200, json: async () => ({ me: door.me, letters }) };
+      posts.push(url);
       if (url.endsWith('/send') && JSON.parse(init.body).me !== door.me) return { ok: false, status: 403 };
       if (url.endsWith('/send')) sent.push(JSON.parse(init.body));
       return { ok: true, status: 200 };
@@ -115,6 +117,7 @@ async function page(t, letters = [], { jotted, deaf = false } = {}) {
   return {
     $,
     door,
+    posts,
     sent,
     window,
     heard,
@@ -364,6 +367,8 @@ test('the screen is recorded while they trade, says when there is no sound, and 
     assert.equal(p.$('.film em').textContent, deaf ? 'No sound' : '');
     await p.press('[data-do=cut]');
     await p.goBy(4);
+    assert.match(p.posts.at(-1), /\/left\?id=/, 'our machine learns that they ended it themselves');
+    assert.ok(!p.posts.slice(0, -1).some((one) => one.includes('/left')));
     assert.equal(p.recorder().state, 'inactive');
     assert.equal(p.track().readyState, 'ended');
     assert.deepEqual([p.$('.film').hidden, p.$('.sheet').hidden, p.$('textarea').value], [true, false, 'look']);
