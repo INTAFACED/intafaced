@@ -1,7 +1,5 @@
 const o={};
 const b=async()=>(await page.innerText('body'));
-await t.go('/'); await page.waitForTimeout(800);
-await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(6000); await t.snap('activity-stopped');
-let H=await b(); o.url=page.url().replace(/https?:\/\/[^/]+/,''); const i=H.search(/spend|Comes in|statement/i); o.page=H.slice(0,2500); o.spend=(H.match(/[^\n]*spend[^\n]*(\n[^\n]*){0,3}/gi)||[]).slice(0,8);
-o.buttons=(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,30);
+await page.getByText('Why did my cash change today?').click(); await page.waitForTimeout(4000); await t.snap('cash-day');
+let H=await b(); const i=H.indexOf('Why did my cash'); o.page=H.slice(i, i+1800);
 return JSON.stringify(o,null,1)
