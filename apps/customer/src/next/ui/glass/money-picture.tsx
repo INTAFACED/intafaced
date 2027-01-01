@@ -653,8 +653,8 @@ function People({ lit, who }: { lit: string; who: string | null }): JSX.Element 
     pay = usePay();
   if (pay) return <PeopleByName lit={lit} />;
   return (
-    <Pane className={`people${lit}`} label="Send to somebody">
-      <Title press={() => open('', { k: 'people' })}>Send to somebody</Title>
+    <Pane className={`people${lit}`} label="Send money">
+      <Title press={() => open('', { k: 'people' })}>Send money</Title>
       <div className="p-in" data-end="somebody">
         {all.slice(0, 5).map((p) => (
           <button
