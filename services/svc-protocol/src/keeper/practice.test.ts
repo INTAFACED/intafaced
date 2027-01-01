@@ -123,6 +123,7 @@ describe('coins for the network’s fee on a practice network of ours', () => {
     expect(await Promise.all(Array.from({ length: 6 }, () => give('a', of)))).toEqual(Array(6).fill(ETH / 100n));
     expect(at.given).toHaveLength(1);
     expect(await give('a', { ...of, key: getAddress(TWO) })).toBe(ETH / 100n);
+    at.coins[ONE] = 0n;
     expect(await give('b', of)).toBe(ETH / 100n);
     expect(at.given).toHaveLength(3);
   });
