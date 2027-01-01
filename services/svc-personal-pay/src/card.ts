@@ -5,8 +5,6 @@ import {
   WALLET_CARD_SLOT,
   cardTermsTypedData,
   configureCardCall,
-  payOnceAddress,
-  walletCardAddress,
   walletCardId,
   type CardTerms,
 } from '@intafaced/personal-pay-vault';
@@ -19,7 +17,7 @@ import type { Who } from './people.js';
 
 const unseen = () => new Refusal('personal_pay.network_unseen', 'We can’t read the card right now. Check again in a moment.');
 const changed = () => new Refusal('personal_pay.card_changed', 'The card changed or the request expired. Open Card again.');
-const here = (app: App) => walletCardAddress(payOnceAddress(app.network.at.token));
+const here = (app: App) => app.network.card;
 const state = (app: App, owner: Address, blockHash: Hex) =>
   app.network.client.readContract({
     address: here(app),
@@ -33,7 +31,7 @@ const state = (app: App, owner: Address, blockHash: Hex) =>
  * shown as pending until a final block contains it or can no longer accept it. */
 async function mine(app: App, who: Who) {
   const { head, sql, network } = app;
-  if (!head || !sees(app) || app.sends === null) throw unseen();
+  if (!head || !app.cards || !app.spends || !sees(app) || app.sends === null) throw unseen();
   const { wallet: owner } = await app.directory.me(who);
   if (!owner) throw new Refusal('personal_pay.no_wallet', 'Make your wallet first.');
   const guard = here(app);
@@ -113,7 +111,11 @@ export async function changeCard(app: App, who: Who, input: WalletCardChange): P
     WHERE card_changes.user_id = excluded.user_id AND
       (card_changes.version < excluded.version OR card_changes.deadline <= ${head.finalTime})
     RETURNING owner`;
-  if (accepted.length === 0) return readCard(app, who);
+  if (accepted.length === 0) {
+    const now = await mine(app, who);
+    if (now.waiting?.instruction !== instruction) throw changed();
+    return now.view;
+  }
   return { ...view, pending: true };
 }
 

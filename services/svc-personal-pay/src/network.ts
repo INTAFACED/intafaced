@@ -6,6 +6,8 @@ import {
   PAY_ONCE_ABI,
   payOnceAddress,
   payOnceDeployment,
+  walletCardAddress,
+  walletCardDeployment,
   vaultAddress,
   vaultDeployment,
   type LinkTerms,
@@ -101,6 +103,7 @@ export class Network {
   readonly vault: Address;
   /** Our contract for payments to a partner. */
   readonly pay: Address;
+  readonly card: Address;
   private readonly blocks = new Blocks({
     byNumber: (blockNumber) => this.client.getBlock({ blockNumber }),
     byHash: (blockHash) => this.client.getBlock({ blockHash }),
@@ -112,6 +115,7 @@ export class Network {
   ) {
     this.vault = vaultAddress(at.token, LONGEST_LINK);
     this.pay = payOnceAddress(at.token);
+    this.card = walletCardAddress(this.pay);
   }
 
   /** Refuses a node of another network, and a token that wouldn't understand what we let people sign. */
@@ -149,6 +153,7 @@ export class Network {
   /** Our contracts, and what makes each. Only the one address that proves how it was made counts. */
   readonly contracts = (): readonly { readonly at: Address; readonly making: { readonly to: Address; readonly data: Hex } }[] => [
     { at: this.vault, making: { to: DEPLOYER, data: vaultDeployment(this.at.token, LONGEST_LINK) } },
+    { at: this.card, making: { to: DEPLOYER, data: walletCardDeployment(this.pay) } },
     { at: this.pay, making: { to: DEPLOYER, data: payOnceDeployment(this.at.token) } },
   ];
   async isThere(address: Address): Promise<boolean> {

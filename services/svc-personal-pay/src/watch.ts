@@ -159,6 +159,7 @@ export class Watch {
     // Whoever has made a contract, everyone sees it.
     if (!app.links && (await app.network.isThere(app.network.vault))) [app.links, this.stuck] = [true, false];
     app.spends ||= await app.network.isThere(app.network.pay);
+    app.cards ||= await app.network.isThere(app.network.card);
     // Only once everything was read: until then nobody is told anything newer.
     app.head = head;
     app.sawAt = asked;
@@ -369,7 +370,7 @@ export class Watch {
     const { sql, network } = app;
     const retry = app.settings.PERSONAL_PAY_RETRY_SECONDS;
     const due = sql`(sent_at IS NULL OR sent_at < now() - ${retry} * interval '1 second')`;
-    if (!app.links || !app.spends) await this.makeContracts(relayer, still);
+    if (!app.links || !app.spends || !app.cards) await this.makeContracts(relayer, still);
     // Read once in a round, and only when something that was handed in before is looked at again.
     let read: Promise<Line> | undefined;
     const line = () => (read ??= this.line(relayer, head));
