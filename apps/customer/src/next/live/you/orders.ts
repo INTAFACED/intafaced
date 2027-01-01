@@ -360,7 +360,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       return refused('no_authenticator', 'Recovery codes stand in for an authenticator, and your account has none.');
     const clientRequestId = id();
     return confirmed(
-      'Make new recovery codes',
+      'Create new recovery codes',
       stepUpBeginInput('identity.step_up.recovery_codes_regenerate', clientRequestId),
       async (stepUpApprovalId) => {
         const answer = await api().call(IDENTITY_TOTP_MANAGE_NEW_CODES, { clientRequestId, stepUpApprovalId });

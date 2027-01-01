@@ -561,7 +561,7 @@ describe('what is signed is what the page said', () => {
     waiting({ ...asks.guardians, overrule: 0 }, callData({ ...calls.guardians, overrule: 0 }));
     await mine();
     expect(await plug.review(finish)).toMatchObject({
-      means: expect.stringContaining('If somebody steals it, they can take everything') as string,
+      means: expect.stringContaining('Main key stolen: the thief can take everything') as string,
     });
     waiting(limit, callData(calls.limit));
     await mine();
@@ -743,7 +743,7 @@ describe('one press is one transaction', () => {
       await alone();
       nextCheck = { is: 'refused', why: 'frozen' };
       const said = await press(slowly);
-      expect(said).toMatchObject({ refused: frozen, words: expect.stringMatching(/^You froze everything\..*Nothing was sent\./) });
+      expect(said).toMatchObject({ refused: frozen, words: expect.stringMatching(/^Your account is frozen\..*Nothing was sent\./) });
       nextCheck = { is: 'refused', why: 'freeze unread' };
       expect(await press(slowly)).toMatchObject({ refused: unread, words: expect.stringContaining('couldn’t check') });
       expect([sent.length, paid().length]).toEqual([0, 0]);
@@ -1727,7 +1727,7 @@ describe('whose key and whose claim it is', () => {
     watches = false;
     expect(await plug.send(reviewed)).toMatchObject({
       result: 'done',
-      words: expect.stringContaining('warnings about it aren’t on yet') as string,
+      words: expect.stringContaining('warnings for it aren’t on yet') as string,
     });
     // The page of the account takes the place of whatever said that (#20759), so the account says it too, until it is watched.
     await vi.waitFor(async () => expect((await known(plug.accounts))[0]).toMatchObject({ key: 'main', unwarned: true }));
@@ -1760,7 +1760,7 @@ describe('whose key and whose claim it is', () => {
     const reviewed = await plug.review({ do: 'protect', ...settings });
     if ('refused' in reviewed) throw new Error(reviewed.words);
     state = stateOf(key.address, WALLET, []);
-    expect(await plug.send(reviewed)).toEqual({ result: 'done', words: 'Your protected account is there.' });
+    expect(await plug.send(reviewed)).toEqual({ result: 'done', words: 'Protected account created.' });
     await vi.waitFor(async () => expect((await known(plug.accounts))[0]).toMatchObject({ key: 'main' }));
     expect((await known(plug.accounts))[0]).not.toHaveProperty('unwarned');
     watches = false;
@@ -1901,11 +1901,11 @@ describe('whom a name is', () => {
   });
   it('says it first when the name isn’t what it was', async () => {
     expect(await plug.find('lee')).toMatchObject({ who: { name: '@lee_two' }, odd: '@lee is called @lee_two now.' });
-    expect(await plug.find('tom')).toMatchObject({ odd: expect.stringContaining('somebody else') as string });
+    expect(await plug.find('tom')).toMatchObject({ odd: expect.stringContaining('someone else') as string });
   });
   it('says why there is no wallet', async () => {
     expect(await plug.find('joe')).toMatchObject({ words: expect.stringContaining('has no wallet here yet') as string });
-    expect(await plug.find('zoe')).toMatchObject({ words: expect.stringContaining('Nobody here is called @zoe') as string });
+    expect(await plug.find('zoe')).toMatchObject({ words: expect.stringContaining('No one found as @zoe') as string });
     expect(await plug.find('no way')).toHaveProperty('refused', 'protected.name');
   });
 });

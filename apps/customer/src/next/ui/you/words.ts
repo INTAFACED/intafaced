@@ -212,7 +212,7 @@ export function deedOf(
         asks: true,
       });
     case 'new recovery codes':
-      return one('Make new recovery codes', 'Go on', () => ({ do: 'new recovery codes' }), {
+      return one('Create new recovery codes', 'Go on', () => ({ do: 'new recovery codes' }), {
         lead: 'Save these recovery codes now. Each works once and won’t be shown again.',
         asks: true,
       });

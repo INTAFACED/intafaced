@@ -480,8 +480,8 @@ describe('what a freeze leaves', () => {
       }
     const own = (frozen: boolean) =>
       leftOf({ wallets: opens('passkey') }, frozen).runs.map(({ id, more: said }) => [id, said.split('. ')[1]]);
-    expect(own(true)).toEqual([['wallet', 'If that may be somebody else, unfreeze your account and send your money to another wallet.']]);
-    expect(own(false)).toEqual([['wallet', 'If that may be somebody else, send your money to another wallet first.']]);
+    expect(own(true)).toEqual([['wallet', 'If someone else might have it, unfreeze your account and send your money to another wallet.']]);
+    expect(own(false)).toEqual([['wallet', 'If someone else might have it, send your money to another wallet first.']]);
     expect(leftOf({ wallets: opens('sign-in') }, true).runs).toEqual([]);
     // Nothing in it, or nothing can leave: no alarm about it. What a key asked for before stands first.
     expect(of({ inside: '0' })).toMatchObject({ decide: [], runs: [] });
