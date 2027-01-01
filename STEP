@@ -1,7 +1,3 @@
-for (let i = 0; i < 6 && !(await m.getByRole('button', { name: /^Pay \$10/ }).count()); i++) { await m.getByRole('button', { name: /MetaMask/ }).first().click().catch(() => 0); await kit.wait(4500); }
-print('READY', (await words(m)).match(/Pay with|Pay \$10.{0,200}/)?.[0]); await mm.t.snap('four-pay');
-globalThis.seller = link.slice(-42); globalThis.bal = async (of) => Number(BigInt(await raw(chain, 'eth_call', [{ to: TOKEN, data: '0x70a08231' + of.slice(2).toLowerCase().padStart(64, '0') }, 'latest']))) / 1e6;
-const before = [await bal(acc), await bal(seller)], t0 = Date.now(); await m.getByRole('button', { name: /^Pay \$10/ }).click(); await kit.wait(1500);
-print('SIGN ASKS:', (await mm.yes())?.slice(0, 900)); const t1 = Date.now(); await kit.wait(1500); print('SEND ASKS:', (await mm.yes())?.slice(0, 700)); const t2 = Date.now();
-while ((await bal(seller)) === before[1] && Date.now() - t2 < 30000) await kit.wait(150); print('ARRIVED', Date.now() - t2, 'ms after the last yes,', Date.now() - t0, 'ms after Pay', before, [await bal(acc), await bal(seller)]);
-print('PAGE', await until(m, /Received @|Paid @/, 40), (await words(m)).match(/(Received|Paid) @.{0,200}/)?.[0]); await mm.t.snap('five-received'); print('SELLER', (await words(page)).slice(50, 400));
+const q0 = await mm.asks(); print('ASKS NOW:', q0?.slice(0, 900)); const before = [await bal(acc), await bal(seller)], t2 = Date.now(); await mm.yes();
+while ((await bal(seller)) === before[1] && Date.now() - t2 < 12000) await kit.wait(150); print('ARRIVED', Date.now() - t2, 'ms after this yes', before, [await bal(acc), await bal(seller)]);
+const q1 = await mm.asks(); print('ASKS NEXT:', q1?.slice(0, 900)); print('PAGE', (await words(m)).match(/(Payment method|Received|Not sent|Pay with|Payment in|Paid @|Pay \$10).{0,500}/)?.[0]); await mm.t.snap('five');
