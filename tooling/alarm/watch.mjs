@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parsePushSubscription, sendEncryptedWebPush } from '../beta/beta-push-gateway.mjs';
 import { answer, tick, unheard } from './bell.mjs';
-import { appDown, backupOld, diskFull, exchangeAway, moneyOff, orders } from './facts.mjs';
+import { appDown, backupOld, cannotLook, diskFull, exchangeAway, isNight, moneyOff, orders, refusedByDatabase, shops } from './facts.mjs';
 import { holds, lock, open, ticket } from './pulse.mjs';
 
 const LOOK_MS = 5_000;
@@ -129,7 +129,7 @@ async function ring(where, one) {
 }
 async function keepBook(where, wrong) {
   const before = books[where].get();
-  const { book, rings } = tick(before, wrong, Date.now());
+  const { book, rings } = tick(before, wrong, Date.now(), isNight(env.WATCH_NIGHT, Date.now()));
   // Written down before anybody is rung: whoever answers at once has to find it.
   books[where].set(book);
   for (const one of rings)
@@ -145,12 +145,20 @@ const sql = env.DATABASE_URL
     })
   : null;
 const targets = () => JSON.parse(readFileSync(env.WATCH_TARGETS_FILE, 'utf8')).filter((one) => one.labels.service !== 'watch');
+/** What each look said last, and which of them the database refuses. */
+const last = new Map();
+const refused = new Set();
+/** A look that fails says nothing new: what was wrong before is not over because nobody could ask. */
 const unless = async (words, look) => {
   try {
-    return await look();
+    const found = await look();
+    last.set(words, found);
+    refused.delete(words);
+    return found;
   } catch (err) {
     log(`could not look at ${words}`, { why: err instanceof Error ? err.message : String(err) });
-    return [];
+    if (refusedByDatabase(err)) refused.add(words);
+    return last.get(words) ?? [];
   }
 };
 
@@ -198,6 +206,7 @@ async function home() {
     unless('the exchange', () => exchangeAway(env.TRADE_URL, WATCH_SYMBOL)),
     unless('the ledger', () => moneyOff(env.LEDGER_URL, now)),
     unless('the orders', () => (sql ? orders(sql, now) : [])),
+    unless('payments to shops', () => (sql ? shops(sql, now) : [])),
     unless('the backup', () => backupOld(env.WATCH_BACKUP_FILE, now)),
     unless('the disk', () => diskFull(WATCH_STATE)),
     unless('the phones', readPhones),
@@ -215,7 +224,7 @@ async function home() {
           },
         ]
       : [];
-  const wrong = [...down, ...more.flat()];
+  const wrong = [...down, ...more.flat(), ...cannotLook([...refused])];
   if (WATCH_PUSHES === 'on') await keepBook('home', [...wrong, ...alone, ...deaf()]);
   else passedOn = wrong;
 }
@@ -309,7 +318,7 @@ const server = http.createServer(async (req, res) => {
         safe(one.title),
         `<p>${safe(one.cause)}\n\nFirst: ${safe(one.step)}</p>` +
           (taken
-            ? `<p>Somebody is on it since ${clock(taken.at)} UTC. It rings again if it is still wrong in an hour.</p>`
+            ? `<p>Somebody is on it since ${clock(taken.at)} UTC.${one.once ? '' : ' It rings again if it is still wrong in an hour.'}</p>`
             : '<form method=post><button>I have it</button></form>'),
       ),
     );

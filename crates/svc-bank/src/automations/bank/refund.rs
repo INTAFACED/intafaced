@@ -161,6 +161,7 @@ impl Bank {
                 };
                 mark(d, user, id, "gave_ms", gave)?;
             }
+            super::rail::gave_back(d, &paid)?;
             self.credit(d, &paid, &number, cents)?;
             mark(d, user, id, "back_ms", d.now().0)
         })
