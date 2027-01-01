@@ -133,16 +133,16 @@ describe.each([
     const loss = seen('a', 'scalper'),
       other = seen('b', 'machine', { never: null });
     const { press, start, button, row, says } = open(phone, [loss, other]);
-    await press('Follow them');
+    await press('Copy trader');
     expect(says()).toContain('You would have lost money: $1,000 would have become $629.74 to $985.94.');
-    expect(button('Yes, follow them')!.disabled).toBe(true);
+    expect(button('Start copying')!.disabled).toBe(true);
     await press('I know that it lost money');
     await row(1);
-    await press('Follow them');
-    expect(button('Yes, follow them')!.disabled).toBe(true);
+    await press('Copy trader');
+    expect(button('Start copying')!.disabled).toBe(true);
     await row(0);
-    await press('Follow them');
-    await press('Yes, follow them');
+    await press('Copy trader');
+    await press('Start copying');
     expect(start).toHaveBeenCalledTimes(1);
     expect(start.mock.calls[0]![0]).toMatchObject({ look: loss, yes: { verdict: 'less', few: false } });
   });
@@ -150,12 +150,12 @@ describe.each([
   // Catches: a second copy, with money of its own, because the answer to the first press got lost.
   it('the same press again goes on with the same one', async () => {
     const { press, start, says } = open(phone, [seen('a', 'holder')]);
-    await press('Follow them');
-    await press('Yes, follow them');
+    await press('Copy trader');
+    await press('Start copying');
     expect(says()).toContain('No answer came.');
     start.mockResolvedValueOnce({ is: 'no', words: 'You turned it down.', begun: false });
-    await press('Yes, follow them');
-    await press('Yes, follow them');
+    await press('Start copying');
+    await press('Start copying');
     const [first, second, third] = start.mock.calls.map(([one]) => one.id);
     expect(second).toBe(first);
     // Nothing of that one stood anywhere, so this is a new beginning.
@@ -166,32 +166,32 @@ describe.each([
   it('without a stop it only asks for the answer with one', async () => {
     const look = seen('a', 'holder'),
       { ask, start, button } = open(phone, [{ ...look, terms: { ...look.terms, stop: null } }]);
-    expect(button('Follow them')).toBeUndefined();
+    expect(button('Copy trader')).toBeUndefined();
     await act(async () =>
-      [...document.querySelectorAll<HTMLElement>('.fo-offer button')].find((b) => b.textContent === 'Stop 10% away')!.click(),
+      [...document.querySelectorAll<HTMLElement>('.fo-offer button')].find((b) => b.textContent === 'Stop loss 10% away')!.click(),
     );
     expect(ask.mock.calls[0]).toEqual([WHOM, expect.objectContaining({ stop: '0.1' }), false]);
     expect(start).not.toHaveBeenCalled();
-    expect(button('Yes, follow them')).toBeUndefined();
+    expect(button('Start copying')).toBeUndefined();
   });
 
   // Catches: an offer to follow somebody the service refuses anyway.
   it('says in the service’s own words when nobody can follow them', () => {
     const { button, says } = open(phone, [seen('a', 'machine')]);
     expect(says()).toContain('a copy would always come too late');
-    expect(button('Follow them')).toBeUndefined();
+    expect(button('Copy trader')).toBeUndefined();
   });
 
   // Catches: a stop by one slip of a finger, a loss in green, or a position without a stop that nobody is told about.
   it('a running copy lies open, and ending it takes two presses', async () => {
     const { at, press, stop, says } = open(phone, [seen('a', 'holder')], { all: [COPY], may: false });
-    expect(says()).toContain('So far it lost $12.41 on $1,000.');
+    expect(says()).toContain('PnL to date −$12.41 on $1,000.');
     expect(at.querySelector('.fo-copy h2 b')!.className).toBe('n down');
-    expect(says()).toContain('no stop stands');
-    expect(says()).toContain('Your copy has $15.59 less than the page would have said.');
+    expect(says()).toContain('No stop loss');
+    expect(says()).toContain('Your balance is $15.59 below the estimate.');
     await press('Stop following');
     expect(stop).not.toHaveBeenCalled();
-    await press('Yes, stop it');
+    await press('Close positions and stop');
     expect(stop.mock.calls).toEqual([['run']]);
   });
 
@@ -243,8 +243,8 @@ describe.each([
     expect(soon.renew.mock.calls).toEqual([['run']]);
     act(() => root?.unmount());
     const ended = open(phone, [seen('a', 'holder')], { all: [{ ...COPY, permission: { until: NOW - 9, over: true, renews: true } }] });
-    expect(ended.says()).toContain('It opens and closes nothing until you let it go on, also when they get out.');
-    expect(ended.says()).not.toContain('It follows them');
+    expect(ended.says()).toContain('Nothing opens or closes until you renew it, also when the trader exits.');
+    expect(ended.says()).not.toContain('Copying active');
     act(() => root?.unmount());
     const over = open(phone, [seen('a', 'holder')], { all: [{ ...COPY, state: 'over', permission: null, needsThem: true }] });
     await over.press('Your last copy');
@@ -256,21 +256,21 @@ describe.each([
   // Catches: a copy that reads nothing any more and looks as if it followed.
   it('says since when it can’t read them', () => {
     const { says } = open(phone, [seen('a', 'holder')], { all: [{ ...COPY, sees: { upTo: NOW - 3_600_000, opens: false } }] });
-    expect(says()).toContain('What they do can’t be read since');
-    expect(says()).not.toContain('It follows them');
+    expect(says()).toContain('Trader activity can’t be read since');
+    expect(says()).not.toContain('Copying active');
   });
 
   // Catches: "every trade it holds has its stop" right above "no stop stands".
   it('promises no stop that isn’t there', () => {
     const { says } = open(phone, [seen('a', 'holder')], { all: [{ ...COPY, sees: { upTo: NOW - 3_600_000, opens: false } }] });
-    expect(says()).toContain('Its ETH trade has no stop right now.');
-    expect(says()).toContain('no stop stands');
-    expect(says()).not.toContain('has its stop at');
+    expect(says()).toContain('No stop loss on ETH right now.');
+    expect(says()).toContain('No stop loss');
+    expect(says()).not.toContain('has its stop loss at');
   });
 
   it('where nobody can begin one, nothing offers it', () => {
     const { says } = open(phone, [seen('a', 'holder')], { may: false });
-    expect(says()).not.toContain('Follow them');
+    expect(says()).not.toContain('Copy trader');
   });
 });
 
@@ -316,7 +316,7 @@ it('says when the comparison lacks how the copy ended', () => {
 
 // Catches: "can't be read right now" the moment somebody has begun, before anybody asked for them.
 it('one that was just begun says that it begins', () => {
-  expect(copyNow({ ...COPY, began: NOW, sees: null }, NOW + 5_000)).toContain('It begins to follow them now.');
+  expect(copyNow({ ...COPY, began: NOW, sees: null }, NOW + 5_000)).toContain('Copying is starting.');
   expect(copyNow({ ...COPY, began: NOW, sees: null }, NOW + 60_000)).toContain('can’t be read right now');
 });
 
@@ -326,13 +326,13 @@ it('says that it opens nothing only when it opens nothing, and of stops only wha
     bare = { side: 'long', size: '1', coin: 'BTC', stop: null } as const,
     says = (holds: FollowCopy['holds'], opens: boolean) => copyNow({ ...COPY, holds, sees: { upTo: NOW - 50_000, opens } }, NOW);
   // Fifty seconds old and it would still open: it follows.
-  expect(says([stopped], true)).toMatch(/^It follows them/);
-  expect(says([stopped], true)).not.toContain('opens nothing');
-  expect(says([stopped], false)).toContain('it opens nothing. Every trade it holds has its stop at the exchange.');
-  expect(says([stopped, bare], false)).toContain('Its BTC trade has no stop right now.');
-  expect(says([], false)).toContain('It holds nothing.');
-  expect(says(null, false)).toContain('What it holds can’t be read right now either.');
-  for (const holds of [[stopped!, bare!], [], null]) expect(says(holds, false)).not.toContain('has its stop at');
+  expect(says([stopped], true)).toMatch(/^Copying active/);
+  expect(says([stopped], true)).not.toContain('paused');
+  expect(says([stopped], false)).toContain('New positions are paused. Every open position has its stop loss at the exchange.');
+  expect(says([stopped, bare], false)).toContain('No stop loss on BTC right now.');
+  expect(says([], false)).toContain('No open positions.');
+  expect(says(null, false)).toContain('Open positions can’t be read right now either.');
+  for (const holds of [[stopped!, bare!], [], null]) expect(says(holds, false)).not.toContain('has its stop loss at');
 });
 
 // Catches: a trade of theirs that the copy rightly left alone, and a person who sees nothing happen and takes it for broken.

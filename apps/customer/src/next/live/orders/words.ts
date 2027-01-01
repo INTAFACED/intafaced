@@ -1,8 +1,10 @@
-import { dec, roundScaled, str, times } from '../../../data/decimal';
+import { dec, str } from '../../../data/decimal';
+import { centsDown } from '../../base/cents.ts';
 import { refusalCopy } from '../../../data/refusals';
 import type { VenueEndReason } from '@intafaced/venue-contracts';
 import type { ActionResult, VenueUp } from '../../../features/trade/plain';
 import { wentNowhere, type ApiResult } from '../../../shared/api';
+import { when } from '../../base/locale';
 import { moment } from '../../base/reviews';
 import type { Offered } from '../access';
 import { nextDay } from '../rest/met';
@@ -42,11 +44,9 @@ export function shown(value: string): string {
 export function cents(value: string): string {
   const amount = dec(value);
   if (amount === null) return value;
-  const loses = amount < 0n;
-  const bare = loses ? -amount : amount;
-  const down = roundScaled(bare, 2, 'down');
-  const [whole = '0', fraction = ''] = str(loses && down !== bare ? down + 10n ** 16n : down).split('.');
-  return `${loses ? '-' : ''}${shown(whole)}.${fraction.padEnd(2, '0')}`;
+  const down = centsDown(amount);
+  const [whole = '0', fraction = ''] = str(down < 0n ? -down : down).split('.');
+  return `${down < 0n ? '-' : ''}${shown(whole)}.${fraction.padEnd(2, '0')}`;
 }
 
 /** A copy took the place of the account that was reviewed, or it was cleared: in this tab, in another one or on another device. */
@@ -71,13 +71,24 @@ export const TRADING_FIRST: Refusal = {
   words: 'Allow trading in this browser first, only this once. It can trade for you, and never withdraw.',
   allow: 'trading',
 };
+/** Said instead of it in a frozen account, where our service gives no permission to trade. */
+export const NOTHING_NEW: Refusal = {
+  refused: 'next.frozen',
+  words: 'Your account is frozen, so nothing new starts. You can still close a trade and take back an order that waits.',
+};
+
+/** Said with the step that allows trading here, when every place is taken. `name`: as the list of their devices calls it. Null: it isn't read yet. */
+export const roomWords = (name: string | null, used: number | null): string =>
+  ` Every place for a device is taken. ${name ?? 'The one you used longest ago'}${used === null ? '' : `, last used ${when(used)},`} has to be allowed again after this.`;
+/** Every place is taken by something that runs, so nothing makes room by itself. */
+export const NO_ROOM =
+  ' The exchange has no place left for it, and none of the others is a browser of yours. End one you no longer need first.';
 
 /** Our fee as the exchange takes it, in percent of what an order is worth: "0.05%". Null: we take none, or it can't be read. */
 export function feeShare(up: Pick<VenueUp, 'builder'> | null): string | null {
   const bps = dec(up?.builder?.feeBps);
-  return bps === null ? null : `${shown(str(times(bps, HUNDREDTH)))}%`;
+  return bps === null ? null : `${shown(str(bps / 100n))}%`;
 }
-const HUNDREDTH = dec('0.01')!;
 /** What somebody agrees to, before they do: the number stands in it. The exchange holds us to it, so more needs another yes of their wallet. */
 export const feeWords = (up: Pick<VenueUp, 'builder'> | null): string => {
   const share = feeShare(up);
@@ -236,3 +247,9 @@ const ENDED_BY: Record<VenueEndReason, string> = {
 };
 /** Why the exchange ended an order. Null: it gave no reason that these words know. */
 export const endedBy = (reason: string): string | null => (Object.hasOwn(ENDED_BY, reason) ? ENDED_BY[reason as VenueEndReason] : null);
+
+/** Something of a wallet is on its way and stays there. What this page called sent keeps its place on it, so it is loaded anew first. */
+export const getsFree = (isOurs: boolean): string =>
+  isOurs
+    ? 'If it still isn’t there after five minutes, load this page again and send anything else from that wallet: that takes its place.'
+    : 'If it never gets there, cancel it in your wallet.';

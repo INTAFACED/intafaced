@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/savings-contract';
+import type { Hex } from 'viem';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { beginOf, Line } from './support/line.js';
 import { units, until, usd, World, type Human, type Order } from './support/world.js';
@@ -33,7 +34,14 @@ const became = (who: Human, id: string) =>
   until('it to be known what became of it', () => w.ok(who, call.SAVINGS_FILL_READ, { at: { id } }), {
     good: (one) => one.state !== 'coming',
   });
-const isSent = (who: Human) => w.lastMove(who, 'it to be sent', (move) => move.sent_tx !== null);
+/** It is written down just before it goes out, so a test that loses it or holds it back waits until the network really has it. */
+const isSent = async (who: Human): Promise<void> => {
+  await w.lastMove(who, 'it to be written down', (move) => move.sent_tx !== null);
+  const hash = (await w.moves(who)).at(-1)?.sent_tx;
+  await until('it to be with the network', () => w.chain.read.getTransaction({ hash: hash as Hex }).catch(() => null), {
+    good: (tx) => tx !== null,
+  });
+};
 const outs = async (who: Human) =>
   (await w.see(who)).moves.filter((move) => move.way === 'out' && move.state !== 'not_done').map(({ amount }) => units(amount));
 /** It went out and got lost, and goes once more after so many seconds. Everything else goes on meanwhile. */
@@ -66,13 +74,15 @@ it('it takes longer to come than it is kept: the next payment brings its own all
   await w.chain.automine(true);
   await w.chain.mine(1);
   expect(await became(ada, first)).toMatchObject({ state: 'there' });
-  expect(await w.see(ada)).toMatchObject({ free: '400', spokenFor: '400' });
+  expect(await w.see(ada)).toMatchObject({ free: '400', spokenFor: '400', spokenBy: [{ pays: a.nonce, need: '400' }] });
   expect(await w.fill(ada, '400', { pays: b })).toMatchObject({ state: 'there' });
   expect(await w.runs(ada, 'out')).toBe(2);
   expect([await w.pay(ada, '400', a), await w.pay(ada, '400', b)]).toEqual([true, true]);
   // Whoever never pays doesn't keep it for ever.
   expect(await w.fill(ada, '100', { pays: await w.order() })).toMatchObject({ state: 'there' });
-  await w.look(ada, 'it to be free for anything', (seen) => seen.spokenFor === '0' && seen.free === '100');
+  expect(await w.look(ada, 'it to be free for anything', (seen) => seen.spokenFor === '0' && seen.free === '100')).toMatchObject({
+    spokenBy: [],
+  });
 });
 
 // Catches: one payment told from another by what it costs.

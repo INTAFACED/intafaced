@@ -5,7 +5,7 @@ import { closedWords } from '../../../base/protected-said.ts';
 import type { Dec, Refused } from '../../../plug.ts';
 import type { MoneyDraft, MoneyReviewed } from '../../../plug/money.ts';
 import type { Account, Offer } from '../../../plug/protected.ts';
-import { many, useKnown, usePlug } from '../../columns/kit.tsx';
+import { many, useKnown, usePlug, useSomeRead } from '../../columns/kit.tsx';
 import { useMust } from '../../columns/must.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { Press } from '../bits.tsx';
@@ -59,7 +59,7 @@ function Fill({ upTo }: { upTo: Dec }): JSX.Element | null {
 }
 export function SendIn({ account, offer, phone }: { account: Account; offer: Offer; phone: boolean }): JSX.Element | null {
   const { money, protected: part } = usePlug(),
-    ways = useKnown(money?.ways) ?? [],
+    ways = useSomeRead(money?.ways),
     asset = offer.dollar ?? '',
     way = ways.find((one) => one.from === 'wallet' && one.to === 'somebody' && one.asset === asset && one.network === account.network),
     [amount, setAmount] = useState<Dec>(''),

@@ -1,6 +1,7 @@
 /** Prepare monthly statements when somebody opens them. The price history stays available to the desk independently. */
 import type { KeptMonths } from '@intafaced/contracts/trade-kept-months-procedures';
 import { dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
+import { centsNear } from '../../base/cents.ts';
 import type { Dec, Time } from '../../plug';
 import type { Statement } from '../../plug/money';
 import * as account from '../account';
@@ -10,10 +11,10 @@ import { listed } from './lists';
 import { keep, keptMonths } from './months-kept';
 import { keptAlone, monthsOf } from './months';
 import { spendingThen, withSpendingOf } from './months-spending';
-import { inCents, type Past } from './past';
+import { type Past } from './past';
 import { spending } from './reads';
 import { settled, whichOne } from './settled';
-import { answer, pastFor, usesSpending } from './then';
+import { answer, overBy, pastFor, usesSpending } from './then';
 
 /** A correction that is gone again a moment later was a list that came late. So a new one waits this long, and until then what was told last stays. */
 const STANDS_MS = 20_000;
@@ -49,7 +50,7 @@ function standingNow(whose: string, corrected: Dec, value: readonly Statement[])
 function endsOn(months: readonly Statement[], lies: Scaled | undefined): readonly Statement[] {
   const [newest, ...over] = months;
   if (!newest?.running || lies === undefined) return months;
-  const end = inCents(lies);
+  const end = centsNear(lies);
   const unlisted = sub(end, dec(newest.end)!);
   return unlisted === ZERO ? months : [{ ...newest, unlisted: str(unlisted), end: str(end) }, ...over];
 }
@@ -73,10 +74,14 @@ const paper = live(account.whose, (get): Answer<readonly Statement[]> => {
   if (value !== told) return { ...past, value: endsOn(value, lies), late: true };
   // whoever has a first month that is kept has months: an empty list would tell them that no money ever came
   if (told.length === 0 && own?.months?.opening)
-    return { missing: 'unread', why: past.value.stopped ?? past.value.note ?? 'Some prices of that time are missing.' };
+    return {
+      missing: 'unread',
+      why: past.value.stopped ?? past.value.note ?? 'Some prices of that time are missing.',
+      ...overBy(past.value.stopped ?? ''),
+    };
   // nor whoever has money and no month yet: the exchange's record of a new account begins half a minute later
   if (told.length === 0 && (past.value.moments.at(-1)?.worth ?? ZERO) > ZERO)
-    return { missing: 'unread', why: past.value.stopped ?? 'Your first month has only just begun.' };
+    return { missing: 'unread', why: past.value.stopped ?? 'Your first month has only just begun.', ...overBy(past.value.stopped ?? '') };
   if (own?.months && next && !past.late && !past.value.partial) keep(own.whose, next);
   return { ...past, value: endsOn(value, lies) };
 });

@@ -37,6 +37,7 @@ export type WalletRead =
   | 'openOrders'
   /** Somebody else's: without our own labels, which our server is asked for by address. */
   | 'theirOpenOrders'
+  | 'ordersOverTime'
   | 'orderByClientId'
   | 'orderHistory'
   | 'leverage'
@@ -47,7 +48,8 @@ export type WalletRead =
   | 'agents'
   | 'departures'
   | 'ownMoves'
-  | 'loan';
+  | 'loan'
+  | 'lending';
 
 export type WalletHistoryQuery = Readonly<Record<string, string | undefined>>;
 
@@ -186,6 +188,7 @@ export function walletReader(
           const shown = await labelled(account.owner, open.value);
           value = { ...open, value: shown.orders };
         } else if (read === 'theirOpenOrders') value = await reads.openOrders(account);
+        else if (read === 'ordersOverTime') value = await reads.ordersOverTime(account);
         else if (read === 'orderByClientId') {
           const one = await reads.orderByClientId(account, typeof arg === 'string' ? arg : '');
           if (one.value === null) value = one;
@@ -199,6 +202,8 @@ export function walletReader(
           value = await reads.departures(account);
         } else if (read === 'ownMoves') {
           value = await reads.ownMoves(account);
+        } else if (read === 'lending') {
+          value = await reads.lentAndOwed(account);
         } else if (read === 'feeTier') {
           value = { ...(await reads.feeStatus(account)), test: isTestVenue(reads.venue) };
         } else value = await reads.positions(account);

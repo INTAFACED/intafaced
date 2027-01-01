@@ -1,8 +1,8 @@
 /** A statement explains a change in free cash, not a change in net worth. A bill changes free cash when reserved. */
-import { dec, roundScaled, str, sumOf, ZERO, type Scaled } from '../../../data/decimal';
+import { dec, str, sumOf, ZERO } from '../../../data/decimal';
+import { centsDown, centsNear } from '../../base/cents.ts';
 import type { CashDay, CashLine } from '../../plug/cash-day';
 import type { Moved } from './moved';
-import { inCents } from './past';
 
 type Point = { block: string; at: string; wallet: string; worth: string };
 interface NetworkDay {
@@ -33,7 +33,6 @@ type SpendingDay =
 type Movement = Pick<Moved, 'id' | 'words' | 'at' | 'legs' | 'proof' | 'state' | 'on' | 'where' | 'to' | 'kind'>;
 type Result = { why: string } | { statement: CashDay };
 const DAY = 86_400_000;
-const floor = (n: Scaled) => roundScaled(n, 2, 'down');
 const names: Readonly<Record<string, string>> = {
   came: 'Came into Spending',
   sent: 'Paid',
@@ -41,6 +40,9 @@ const names: Readonly<Record<string, string>> = {
   bill_back: 'Released from bill',
   bank_aside: 'Reserved for a bank transfer',
   bank_back: 'Bank transfer released',
+  shop_aside: 'Shop payment by QRIS',
+  shop_back: 'Given back by the shop',
+  shop_undone: 'Shop payment came back',
   space_in: 'Moved to Space',
   space_back: 'Back from Space',
   card_held: 'Card hold',
@@ -179,12 +181,12 @@ export function cashRecord(
     entries.push({ id: 'earned', words: earned > ZERO ? 'Savings earned' : 'Savings loss', at: end, amount: str(earned) });
   const change = last - first + wallet - oldWallet + savings - oldSavings;
   if (sumOf(entries.map((line) => dec(line.amount)!)) !== change) return { why: 'The entries don’t explain the change in cash.' };
-  const opening = floor(oldWallet) + floor(oldSavings) + floor(first),
-    closing = floor(wallet) + floor(savings) + floor(last);
+  const opening = centsDown(oldWallet) + centsDown(oldSavings) + centsDown(first),
+    closing = centsDown(wallet) + centsDown(savings) + centsDown(last);
   // A saving of 1.96 cents can only pay for one cent, as in Savings. Show a carry
   // from an earlier day's fraction separately. The other lines use the monthly rule.
   const changes = entries
-    .map((line) => ({ ...line, amount: str(line.id === 'earned' && earned > ZERO ? floor(earned) : inCents(dec(line.amount)!)) }))
+    .map((line) => ({ ...line, amount: str(line.id === 'earned' && earned > ZERO ? centsDown(earned) : centsNear(dec(line.amount)!)) }))
     .filter((line) => line.amount !== '0');
   // Only after every pocket reconciles at full precision. As in the monthly statement, show any fractions left by cent rounding.
   const cents = closing - opening - sumOf(changes.map((line) => dec(line.amount)!));
@@ -202,11 +204,11 @@ export function cashRecord(
       openingCash: str(opening),
       closingCash: str(closing),
       changes,
-      ...(earned > ZERO && floor(earned) === ZERO ? { underCent: true as const } : {}),
+      ...(earned > ZERO && centsDown(earned) === ZERO ? { underCent: true as const } : {}),
       fromAside,
-      walletCash: str(floor(wallet)),
-      savingsCash: str(floor(savings)),
-      spendingCash: str(floor(last)),
+      walletCash: str(centsDown(wallet)),
+      savingsCash: str(centsDown(savings)),
+      spendingCash: str(centsDown(last)),
     },
   };
 }

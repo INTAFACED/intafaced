@@ -391,6 +391,14 @@ export const tradesSchema = z.object({
   trades: z.array(tradeSchema),
   /** There are older ones that aren't here. */
   more: z.boolean(),
+  /**
+   * The test coins that our practice network put into this wallet, and when, each coin by itself. Null: it doesn't say right now. Left out: nobody
+   * keeps what came into a wallet, as on a public network.
+   */
+  given: z
+    .array(z.object({ symbol: z.string(), amount: amountSchema, at: secondsSchema }))
+    .nullable()
+    .optional(),
 });
 export type TradesView = z.infer<typeof tradesSchema>;
 

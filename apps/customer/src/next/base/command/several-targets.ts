@@ -10,6 +10,7 @@ import { label, type Shelf } from './markets.ts';
 import { make, NEW } from './newer-lines.ts';
 import { val, type Row, type Seen } from './rows.ts';
 import { marketBy } from './typed.ts';
+import { whichOf } from './which.ts';
 import { aimWords, amountOf } from './words.ts';
 
 const PRICE = String.raw`\$?(\d[\d.,]*k?)\b(?!\s?x\b)(\s?(?:%|percent))?`,
@@ -173,11 +174,13 @@ export function targetsLine(s: Seen, names: Shelf, text: string): Row | null {
       : (here ?? (open.length === 1 ? open[0] : undefined));
   if (!open.length || (m && !held))
     return off(m ? `You have no ${m.base} trade.` : 'You have no trade open. These targets stand on one that is.');
-  if (!held)
-    return off(
+  if (!held) {
+    const which = whichOf(
       'Which trade?',
-      open.slice(0, 4).map((p) => `${text.trim()} on ${(names.by.get(p.market)?.base ?? p.market).toLowerCase()}`),
+      open.map((p) => `${text.trim()} on ${(names.by.get(p.market)?.base ?? p.market).toLowerCase()}`),
     );
+    return off(which.words, which.next);
+  }
   if (all.off) return off(all.off, all.next);
   const on = names.by.get(held.market),
     at = (x: Dec): string => price(x, on?.priceStep(x) ?? '0.01'),

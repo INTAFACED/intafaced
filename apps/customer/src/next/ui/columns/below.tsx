@@ -1,10 +1,11 @@
 /** What stands under a form or a review: never decoration, always what helps to decide there. */
 import { type JSX } from 'react';
+import { noBetter } from '../../base/cents.ts';
 import { add } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import type { Dec, MarketId } from '../../plug.ts';
-import { listed } from './cents.ts';
+import { listed, makes } from './cents.ts';
 import { SoonRow, useSoon } from './home.tsx';
 import { Away, Fact, Face, Part, Row, Sign, cash, day, marketsBy, priced, tone, useKnown, usePlug, Left } from './kit.tsx';
 import { outcomeOf, whenEnded } from './outcome.ts';
@@ -52,7 +53,7 @@ export function Stops({
             blind ? (
               <span className="old">{at ? 'not checked' : `${noun} not read`}</span>
             ) : at ? (
-              <span className={tone(brings)}>{cash(brings, true)}</span>
+              <span className={tone(brings)}>{makes(brings)}</span>
             ) : (
               <span className={what === 'stop' ? 'warn' : 'old'}>{`no ${noun}`}</span>
             )
@@ -65,8 +66,9 @@ export function Stops({
     // One that nobody can say is not left out of a sum that claims to be all of them.
     if (what === 'stop' && now?.stop && now.brings === null) return null;
     if (list.some((p) => unread(p, what))) return null;
+    // Each in the cents of its own row, or the sum would stand a cent beside them.
     const x = list.map((p) => (what === 'stop' && now?.market === p.market ? now!.brings : atExit(p[what])));
-    return x.some((v) => v !== null) ? x.reduce<Dec>((a, v) => (v === null ? a : add(a, v)), '0') : null;
+    return x.some((v) => v !== null) ? x.reduce<Dec>((a, v) => (v === null ? a : add(a, noBetter(v))), '0') : null;
   };
   const sg = 'stop loss',
     pl = 'stop losses';
@@ -82,12 +84,12 @@ export function Stops({
   };
   return (
     <>
-      <Part name={now ? `Then your ${pl}` : `Your ${pl}`} a="at" b="from now" c="away" />
+      <Part name={now ? `Then your ${pl}` : `Your ${pl}`} a="price" b="change" c="gap / time" />
       {list.map(row('stop'))}
       {total('stop')}
       {targets ? (
         <>
-          <Part name="Your targets" a="at" b="from now" c="away" />
+          <Part name="Your targets" a="price" b="change" c="gap / time" />
           {list.map(row('target'))}
           {total('target')}
         </>
@@ -118,7 +120,7 @@ export function Others({ but, ended = null }: { but: MarketId | null; ended?: Ma
               {n.when ? <small className="under">{n.when}</small> : null}
             </>
           }
-          b={n.cost ? <span className="down">{cash(`-${n.cost}`)}</span> : ''}
+          b={n.cost ? <span className="down">{cash(noBetter(`-${n.cost}`))}</span> : ''}
           c=""
         />
       ))}
@@ -135,14 +137,14 @@ export function Soonest({ most, ended = null }: { most: number; ended?: MarketId
     .slice(0, Math.max(4, most));
   return all.length ? (
     <>
-      <Part name="Comes next" a="at" b="from now" c="away" />
+      <Part name="Upcoming" a="price" b="change" c="gap / time" />
       {all.map((x) => (
         <SoonRow key={x.id} x={x} />
       ))}
     </>
   ) : null;
 }
-export function Moves({ name = 'Money you moved' }: { name?: string }): JSX.Element {
+export function Moves({ name = 'Transfers' }: { name?: string }): JSX.Element {
   const all = useKnown(usePlug().money?.moves) ?? [],
     none = useNoMoves();
   return (

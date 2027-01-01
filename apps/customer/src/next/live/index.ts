@@ -1,3 +1,4 @@
+import { overTime, piecesIn, piecesNow } from './orders/over-time';
 import { spreads } from './orders/spreads';
 /**
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
@@ -19,13 +20,16 @@ import { venueApi } from '../../features/trade/venue-api';
 import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
-import { visitAt } from '../places';
+import { hrefOf, visitAt } from '../places';
+import { rateOf } from '../base/aside';
+import type { Visit } from '../base/house';
+import { manual } from '../base/manual';
 import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
 import { toldAtTheDoor } from '../base/ended-by-freeze';
 import { oneLineOn } from '../base/one-line';
 import { defaults, usualTerms, type OPTIONS, type PICKED, type Picks } from '../base/ticket-terms';
-import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
+import { askedNext, createAccess, mayCancelAway, partsOf, type Allow, type Offered } from './access';
 import { earlierAlerts } from './alert-refresh';
 import type { AlertsDeps } from './alerts';
 import { daily } from './around-later';
@@ -40,6 +44,7 @@ import { asks, later, UNSENT } from './later';
 import type { CopyBegun } from './follow/copies';
 import { followLater } from './follow-later';
 import type { AloneAsk, AlonePart } from '../plug/alone';
+import type { Unsent } from '../plug/unsent';
 import { aloneLater } from './alone/later';
 import type { LabGoing } from './lab';
 import { createAlso, withAlso } from './also';
@@ -81,14 +86,15 @@ import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { withFailed } from './moves/owned';
-import { nodeFor, pay as payFrom, paysAhead, paysItself } from './moves/sending/pay';
+import { became, next as nextFrom, nodeFor, pay as payFrom, paysAhead, paysItself, waits as waitsFrom } from './moves/sending/pay';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
 import { alone } from './moves/sending/alone';
 import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
-import { bothFirst, coinOf, feeShare } from './orders/words';
+import { createUnsent } from './orders/unsent';
+import { bothFirst, coinOf, feeShare, NO_ROOM, roomWords } from './orders/words';
 import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
@@ -176,6 +182,12 @@ const orders = createOrders({
     reloadAfterOrder(market);
   },
   standing,
+  rate(market, coin) {
+    const now = account.account.read(),
+      own = 'value' in now ? now.value : null;
+    // a list that nothing of theirs lies in yet has the coin's own rate, which is where the account has its rates from as well
+    return rateOf(own, { market, dollar: coin }) ?? account.dollarRate((one) => one.read(), coin);
+  },
   whole: account.whole,
   ownRule: () => {
     const now = ownRules.rules.read();
@@ -192,12 +204,14 @@ const orders = createOrders({
   feeFirst: () => lacks('fee'),
   feeAgreed: access.feeAgreed,
   asksThem,
+  makesRoom: (what) => roomSaid(what).read(),
   shownAt: (what, wallet) => shown.get(`${wallet} ${what}`) ?? null,
   lists: derive((get) => ({ open: account.openOrders(get), placed: account.placed(get) })),
   soFar: (one) => {
     const now = account.soFars.read();
     return 'value' in now ? (now.value.get(one) ?? null) : null;
   },
+  overTime: { shown: () => piecesIn(overTime.read()), now: piecesNow },
   atMost: (draft, then) => risk.atMost(draft, then),
   usual({ symbol, marginModes, maxLeverageBps }, set) {
     // The ticket writes them through a reader of its own, so what the browser has by now is what counts.
@@ -288,8 +302,18 @@ async function allow(what: Offered): Promise<Refused | null> {
       shown.set(`${now.value.wallet} ${part}`, Date.now());
   return no;
 }
+/** Opens another page of the app. Home and the phone go there in their own way; from the desk the house hears the step. */
+function visit(to: Visit): void {
+  const way = manual.way();
+  if (way) return way(to);
+  history.pushState(null, '', hrefOf(to));
+  dispatchEvent(new PopStateEvent('popstate'));
+}
 /** One permission as a button: the same words and the same press at the top of the page and in the ticket that asks for it. */
 const offer = (what: Offered) => {
+  // Nothing makes room by itself, so asking the wallet would only be turned down. They end one first.
+  if (roomSaid(what).read() === NO_ROOM)
+    return { words: 'See who may act for you', start: async () => visit({ room: 'account', part: 'keys' }) };
   const asked = step.read();
   const waiting = 'value' in asked && asked.value.waiting;
   const waits = asksThem() ? ASKS_WALLET : signing(what);
@@ -324,12 +348,27 @@ const {
   feels: (out) => spend.here()?.behind(out) ?? null,
   access,
   asksThem,
+  makesRoom: (what) => roomSaid(what).read(),
   offer,
   turnedDown,
+  isFrozen: () => saysFrozen() === true,
   changed: orders.lookAgain,
   waiting: orders.preview,
   holdings: then.holdings,
 });
+/** Which of their devices has to be allowed again once this is allowed. Their names are only asked for when one has to. */
+const roomOf = (what: 'trading' | 'stops') =>
+  derive((get): string => {
+    const now = get(access.now);
+    if (!('value' in now) || !now.value.missing.some((one) => one.what === what)) return '';
+    const room = now.value.makesRoom[what];
+    if (room === 'none') return NO_ROOM;
+    if (!room) return '';
+    const list = get(you.devices);
+    return roomWords(('value' in list && list.value.list.find(({ id }) => id === room.device)?.name) || null, room.used);
+  });
+const [tradingRoom, stopsRoom, noRoom] = [roomOf('trading'), roomOf('stops'), derive(() => '')];
+const roomSaid = (what: Offered) => (what.startsWith('trading') ? tradingRoom : what.startsWith('stops') ? stopsRoom : noRoom);
 /** The next thing this person has to allow before an order can leave, asked for one at a time and once. */
 const who: Live<Who> = derive((get): Known<Who> => {
   const now = get(account.who);
@@ -344,8 +383,8 @@ const who: Live<Who> = derive((get): Known<Who> => {
         ...now,
         value: {
           ...now.value,
-          blocked: wallets.length > 0 ? 'Say which wallet you trade with.' : 'You have no wallet yet.',
-          next: { words: wallets.length > 0 ? 'Choose your wallet' : 'Make your wallet', wallet: true, start: () => take(connect) },
+          blocked: wallets.length > 0 ? 'Choose a wallet for trading.' : 'You have no wallet yet.',
+          next: { words: wallets.length > 0 ? 'Choose your wallet' : 'Create a wallet', wallet: true, start: () => take(connect) },
         },
       };
     }
@@ -372,7 +411,7 @@ const who: Live<Who> = derive((get): Known<Who> => {
     ...now,
     value: {
       ...now.value,
-      blocked: ('value' in asked ? turnedDown(what) : null) ?? words,
+      blocked: ('value' in asked ? turnedDown(what) : null) ?? words + get(roomSaid(what)),
       next: { ...offer(what), ...(what === 'fee' ? {} : { allows: true as const }) },
     },
   };
@@ -440,7 +479,8 @@ const typed: SayDeps = {
 const liveWorstDay = worstDaysOf(account.positions);
 const risk = createRisk({
   holds: orders.holds,
-  preview: orders.preview,
+  // It counts beside the exchange's own figures of each list, so in the coin of that list.
+  preview: orders.reckoned,
   setting: orders.terms,
   bills: {
     read: () => reviewBills.read(),
@@ -557,6 +597,9 @@ const fromWallet = fromWalletLater(
         quiet: paysItself,
         sends: walletSends,
         pay: payFrom,
+        next: nextFrom,
+        waits: waitsFrom,
+        became,
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         again: reloadVenueReads,
         goings,
@@ -610,6 +653,9 @@ const protectedEngine = later(() =>
       node: nodeFor,
       sign,
       pay: payFrom,
+      next: nextFrom,
+      waits: waitsFrom,
+      became,
       async reach(address, chainId) {
         if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
         return nodeFor(address, chainId);
@@ -862,10 +908,7 @@ const ownRules = createRules({
     const answer = address ? await venueApi(api.read()).orderByClientId(address, id) : null;
     return answer?.ok ? answer.data.value : null;
   },
-  watched() {
-    const now = access.now.read();
-    return !('value' in now && now.value.missing.some(({ what }) => what === 'stops'));
-  },
+  watched: () => mayCancelAway(access.now.read()),
   borrowed() {
     const now = ownCopy.now.read();
     return 'value' in now && now.value.at === 'copied';
@@ -949,6 +992,7 @@ const riskScope = accountScope({
   },
 });
 const lastRisk = keeper(riskScope, { visitor: false })<string | null>('last-risk', null);
+const unsent = createUnsent(riskScope, keeper(riskScope, { visitor: false })<Readonly<Record<string, Unsent>>>('unsent-orders', {}));
 const safeMoneyUser = derive((get): string | null => {
   const id = get(userId);
   if (id === null) return null;
@@ -1138,12 +1182,14 @@ const acts = later(async () => {
   });
 });
 const you = personLater(person, acts, { api: () => api.read(), userId, own, settings });
+/** What the signs at the name say. Null: nobody has said it yet. */
+const saysFrozen = (): boolean | null => {
+  const now = you.standing.read();
+  return 'value' in now ? now.value.is === 'frozen' : null;
+};
 const isFrozen = frozenNow({
   userId: () => userId.read(),
-  said: () => {
-    const now = you.standing.read();
-    return 'value' in now ? now.value.is === 'frozen' : null;
-  },
+  said: saysFrozen,
   watch: (hear) => you.standing.watch(hear),
   ask: async (signal) => {
     const it = await import('@intafaced/contracts/identity-auth-procedures');
@@ -1269,12 +1315,20 @@ const rooms = later(async () => {
 
 const plug: Plug = {
   spreads,
+  overTime,
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
     return practice() ? 'practice' : 'test';
   },
   who,
   trails: derive((get): Known<boolean> => ({ is: 'known', value: get(venueStatus).up?.trailsStops === true, at: 0 })),
+  stopEntries: {
+    ...derive((get): Known<boolean> => {
+      const up = get(venueStatus).up;
+      return { is: 'known', value: up?.entersOnTrigger === true && up.exitsOnTriggerEntry === true, at: 0 };
+    }),
+    reader: reader.stopEntry,
+  },
   manyTargets: derive((get): Known<boolean> => ({ is: 'known', value: get(venueStatus).up?.severalTargets === true, at: 0 })),
   markets: reader.tells(market.markets),
   quotes: market.quotes,
@@ -1370,6 +1424,7 @@ const plug: Plug = {
   warmLasts: lasting.shown,
   usualStop,
   usualSize,
+  unsent,
   reading: lazyLive(() =>
     import('./reading').then(({ createReading }) => createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined))),
   ),
@@ -1418,36 +1473,39 @@ const plug: Plug = {
   ...whileLooking(withVisitors.now, {
     preview(draft, detail) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
-      const then = opensFirst(coins.isMine(draft) ? coins.preview(draft) : orders.preview(draft));
-      return detail === 'comparison' ? then : risk.withImpact(draft, then);
+      const isCoin = coins.isMine(draft);
+      const then = opensFirst(isCoin ? coins.preview(draft) : orders.reckoned(draft));
+      const whole = detail === 'comparison' ? then : risk.withImpact(draft, then);
+      return isCoin ? whole : orders.asRead(draft, whole);
     },
     review(draft, along) {
       if (coinStops.isMine(draft)) return coinStops.review(draft);
       if (coins.isMine(draft)) return coins.review(draft);
       return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
     },
-    send(reviewed, underway) {
-      const [coinStop, coin] = [coinStops.made(reviewed), coins.made(reviewed)];
-      // One press without a review is for perpetuals alone (`REVIEW_FIRST` in `base/at-once.ts`, which the start file doesn't carry).
-      if (underway?.atOnce && (coinStop || coin))
-        return Promise.resolve({ result: 'refused', code: 'next.review_first', words: 'Nothing was sent.' });
-      if (coinStop) return lastPicture.sends(() => coinStops.send(reviewed, underway));
-      // A coin's own way out can't be stopped from here.
-      if (coin) underway?.left();
-      const sentFor = riskScope.read();
-      return (coin ? lastPicture.sends(() => coins.send(reviewed)) : waiting.send(reviewed, underway)).then((answer) => {
-        const { draft } = reviewed;
-        if (
-          answer.result === 'accepted' &&
-          draft.do === 'open' &&
-          draft.size.in === 'risk' &&
-          sentFor !== null &&
-          riskScope.read() === sentFor
-        )
-          lastRisk.set(draft.size.amount);
-        return answer;
-      });
-    },
+    send: (reviewed, underway) =>
+      unsent.sends(reviewed.draft, () => {
+        const [coinStop, coin] = [coinStops.made(reviewed), coins.made(reviewed)];
+        // One press without a review is for perpetuals alone (`REVIEW_FIRST` in `base/at-once.ts`, which the start file doesn't carry).
+        if (underway?.atOnce && (coinStop || coin))
+          return Promise.resolve({ result: 'refused', code: 'next.review_first', words: 'Nothing was sent.' });
+        if (coinStop) return lastPicture.sends(() => coinStops.send(reviewed, underway));
+        // A coin's own way out can't be stopped from here.
+        if (coin) underway?.left();
+        const sentFor = riskScope.read();
+        return (coin ? lastPicture.sends(() => coins.send(reviewed)) : waiting.send(reviewed, underway)).then((answer) => {
+          const { draft } = reviewed;
+          if (
+            answer.result === 'accepted' &&
+            draft.do === 'open' &&
+            draft.size.in === 'risk' &&
+            sentFor !== null &&
+            riskScope.read() === sentFor
+          )
+            lastRisk.set(draft.size.amount);
+          return answer;
+        });
+      }),
   }),
 };
 
@@ -1472,7 +1530,7 @@ function startPushOwnerGuard(): () => void {
     const uid = userId.read();
     const toldNow = telling.read();
     const pushWay = toldNow && 'value' in toldNow ? (toldNow.value.ways.find((w) => w.way === 'push') ?? null) : null;
-    void reconcilePushOwner(uid, pushWay);
+    void reconcilePushOwner(uid, pushWay, undefined, api.read()).then((again) => again && notifyChannels.again());
   };
   sync();
   const stopUser = userId.watch(sync);

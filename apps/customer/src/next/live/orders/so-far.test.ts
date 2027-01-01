@@ -5,6 +5,7 @@ import { aheadAt, atExit, atStop, atTarget, sinceAt, stopOf, wholeAhead } from '
 import { exitTold } from '../figures';
 import { walked } from '../trades-of';
 import type { Facts } from './facts';
+import { previewInDollars } from './in-dollars';
 import { judgeClose, judgeOpen, judgeProtect } from './rules';
 import { evenAt, nearStep, soFar, stillOf, wayOutBps } from './so-far';
 
@@ -166,14 +167,14 @@ describe('what a trade made so far', () => {
   // Catches hourly funding counted on both sides of a reversal, or carried in full after a partial close.
   it('charges the hour to what was held before a simultaneous fill', () => {
     const opening = fill(0, 'buy', '2', '100', '0', '0');
-    const hourly = [{ ...paid(60, '-2'), samples: 1, side: 'long' as const, size: '2' }];
+    const hourly = [{ ...paid(60, '-2'), side: 'long' as const, size: '2' }];
     const flip = fill(60, 'sell', '3', '100', '2', '0');
     expect(soFar(held('short', '1'), [opening, flip], hourly)).toMatchObject({ funding: '0', carried: '0', net: '0' });
     const half = fill(60, 'sell', '1', '100', '2', '0');
     expect(soFar(held('long', '1'), [opening, half], hourly)).toMatchObject({ funding: '2', carried: '1', net: '-2' });
   });
 
-  // Catches: Hyperliquid opening-day daily-aggregated funding (00:00 UTC, samples >= 2) dropped for open positions, misattributed when a prior same-day
+  // Catches: Hyperliquid opening-day daily-aggregated funding (00:00 UTC) dropped for open positions, misattributed when a prior same-day
   // trade existed, or left out without a word: a cost that looks whole and isn't.
   it('attributes unambiguous opening-day daily funding for an open position and knows no figure for an ambiguous same-day row', () => {
     const isoFill = (
@@ -260,14 +261,23 @@ describe('what a trade made so far', () => {
       ),
     ).toBeNull();
 
-    // 4) Hourly rows (no samples or samples: 1) before openedAt remain excluded
+    // 4) An hourly row (no samples) before openedAt is none of its business
     expect(
       soFar(
         held('long', '1'),
         [isoFill('2026-11-10T16:29:00.000Z', 'buy', '1', '100', '0', '0')],
-        [daily('2026-11-10T00:00:00.000Z', '-9'), daily('2026-11-10T00:00:00.000Z', '-8', 1), daily('2026-11-10T17:00:00.000Z', '-0.4', 1)],
+        [daily('2026-11-10T00:00:00.000Z', '-9'), daily('2026-11-10T17:00:00.000Z', '-0.4')],
       )?.funding,
     ).toBe('0.4');
+
+    // 5) Opened in the last hour of a day: its one hour stands at 00:00 as a day's sum does, before the trade began ($100.75 left out, 1 January 2027)
+    expect(
+      soFar(
+        held('long', '1'),
+        [isoFill('2026-11-10T22:44:00.000Z', 'buy', '1', '100', '0', '0')],
+        [daily('2026-11-10T00:00:00.000Z', '-0.8', 1), daily('2026-11-11T00:00:00.000Z', '-2.4', 24)],
+      )?.funding,
+    ).toBe('3.2');
   });
 });
 
@@ -333,6 +343,43 @@ describe('what a review says about a trade that was closed in part', () => {
     expect(judgeClose(close('1'), facts()).preview).toMatchObject({ earns: { amount: '19.169', whole: true }, exits: null, ifStop: null });
   });
 
+  // Catches: a false gain in the review (met on the beta): after "Half" the stop kept twice the size, and its rest "covered" a lower buy that
+  // only fills after that stop has fired.
+  it('a stop larger than the position guards nothing that fills after it fired', () => {
+    const { market } = facts();
+    const at = (side: 'long' | 'short', remaining: string, stopAt: string) => {
+      const position = held(side, '1');
+      return facts({
+        market: {
+          ...market,
+          kind: 'perpetual',
+          marginModes: ['cross'],
+          maxLeverageBps: null,
+          makerFeeBps: known('1.5'),
+          mark: known('100'),
+        } as never,
+        best: { symbol: 'X-PERP', bid: '100', ask: '100.1' } as never,
+        positions: [position] as never,
+        orders: [{ ...stop, side: side === 'long' ? 'sell' : 'buy', remaining, trigger: { ...stop.trigger, price: stopAt } }] as never,
+        soFar: side === 'long' ? soFar(position, FILLS, PAID) : null,
+      });
+    };
+    const add = { do: 'open', market: 'X-PERP', kind: 'limit', size: { in: 'base', amount: '1' }, target: 'none' } as const;
+    const lower = { ...add, side: 'long', price: '90', stop: '85' } as const;
+    const [exact, twice] = ['1', '2'].map((size) => judgeOpen(lower, at('long', size, '95')).preview);
+    expect(twice!.ifStop).not.toBeNull();
+    expect([twice!.ifStop, twice!.restIfStop, twice!.stops]).toEqual([exact!.ifStop, exact!.restIfStop, { covers: '2', of: '2' }]);
+    // 1 from 100 to 95 and 1 from 90 to 85: both lose, and never a gain of the one on the other.
+    expect(Number(twice!.restIfStop)).toBeLessThan(-10);
+    expect(judgeOpen({ ...lower, stop: 'none' }, at('long', '2', '95')).preview.stops).toEqual({ covers: '1', of: '2' });
+    expect(judgeOpen({ ...add, side: 'short', price: '110', stop: 'none' }, at('short', '2', '105')).preview.stops).toEqual({
+      covers: '1',
+      of: '2',
+    });
+    // One that is in before the stop is met is closed by it.
+    expect(judgeOpen({ ...lower, price: '97', stop: 'none' }, at('long', '2', '95')).preview.stops).toEqual({ covers: '2', of: '2' });
+  });
+
   // Catches: an order that adds shown with the figures of the order alone, or the whole position with a part that nothing guards.
   it('an order that adds: that order by itself, and the whole position with it', () => {
     const { market } = facts();
@@ -357,6 +404,10 @@ describe('what a review says about a trade that was closed in part', () => {
     // From the price of now, over the whole of it: 1 from 110 to 105 and 1 from 110 to its own 95, with 0.05775 and 0.05225 to leave.
     const now = exitTold(position, [stop as never], 'stop_loss', { sum: stillOf(f.soFar, position), bps: wayOutBps(f) });
     expect(wholeAhead(both, now)).toBe('-20.11');
+    // the same in a list that counts in another coin, once its review is in dollars: 20.11 × 1.005 and × 0.995, and no figure at no rate
+    expect(['1.005', '0.995', null].map((rate) => wholeAhead(previewInDollars(both, rate), now))).toEqual(['-20.21055', '-20.00945', null]);
+    // What it slips stands beside its fee, so both are dollars.
+    expect(['1.005', null].map((rate) => previewInDollars({ ...both, slippage: '20' }, rate).slippage)).toEqual(['20.1', null]);
     expect([wholeAhead(both, null), wholeAhead({ ...both, effect: 'opens' }, null)]).toEqual([null, atStop(both)]);
     const partly = judgeOpen({ ...add, stop: '105', target: 'none' }, { ...f, orders: [{ ...stop, remaining: '0.4' }] as never }).preview;
     expect([partly.ifStop, partly.ownIfStop, partly.stops]).toEqual([null, '-5.08525', { covers: '1.4', of: '2' }]);

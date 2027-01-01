@@ -37,6 +37,7 @@ const market = (base: string): Market =>
   });
 
 let box: HTMLDivElement,
+  own: Plug,
   root: Root,
   markets: ReturnType<typeof cell<readonly Market[]>>,
   orders: ReturnType<typeof cell<readonly Order[]>>,
@@ -84,6 +85,7 @@ beforeEach(async () => {
         return { draft: null, parts: [], problems: [], next: [] };
       },
     });
+  own = plug;
   await act(async () =>
     root.render(
       <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({ line: new Line() }) })}>
@@ -296,4 +298,61 @@ it('says which waiting orders a move leaves in place, and offers the line for th
   expect(says()).toContain('Move GLINT coin orders down 1');
   expect(says()).not.toContain('stay where they are');
   expect(open).not.toHaveBeenCalled();
+});
+
+// Catches: "pay myself" on the phone that lists rooms while a win waits, or opens the review of another amount than it says.
+it('answers "pay myself" with the newest win that still pays', async () => {
+  const now = Date.now(),
+    paid = { trading: { most: '9000', fee: '1', to: 'spending' }, now: { parts: [{ pocket: 'spending', amount: '0' }] } },
+    bill = { id: 'r', name: 'Rent', amount: '800', dueAt: new Date(now + 9 * 86_400_000).toISOString(), stage: 'waiting' },
+    trades = cell(known([{ id: 'loss', result: '-40', closedAt: now - 1000 }] as never));
+  Object.assign(own, {
+    mode: 'practice',
+    payPlan: cell(known({ weekly: true, rule: null, moves: [], bills: [bill] })),
+    spend: { trading: cell(known(paid.trading)), now: cell(known(paid.now)) },
+    money: {
+      trades,
+      people: cell(known([])),
+      moves: cell(known([])),
+      ways: cell(known([{ from: 'trading', to: 'spending', asset: 'USDC', least: '2' }])),
+    },
+  });
+  for (const l of 'pay myself') await letter(l);
+  await passes(1000);
+  expect(says()).not.toContain('$');
+  await does(() =>
+    trades.set(
+      known([
+        { id: 'loss', result: '-40', closedAt: now - 1000 },
+        { id: 'win', result: '1085.189', closedAt: now - 2000 },
+      ] as never),
+    ),
+  );
+  expect(says()).toContain('Pay myself $1,084.18');
+  expect(says()).toContain('Covers Rent, $800.00, and leaves you $284.18.');
+  await does(() => box.querySelector<HTMLButtonElement>('.found .ans-go')!.click());
+  const draft = { do: 'move', asset: 'USDC', amount: '1085.18', from: 'trading', to: 'spending' };
+  expect(open).toHaveBeenCalledWith({ k: 'suremoney', draft }, 99, undefined, undefined);
+});
+
+// Catches: "Money" in Search that opens what everything is worth, where "Pay yourself" and moving money aren't, and not the room of its own button.
+it('opens the Money room for "money", as the button in the dock does', async () => {
+  for (const l of 'money') await letter(l);
+  await passes(1000);
+  const row = [...box.querySelectorAll<HTMLElement>('[role=option]')].find((b) => b.textContent!.startsWith('Money'));
+  await does(() => row!.click());
+  expect(open.mock.calls.map(([page]) => page)).toEqual([{ k: 'money' }]);
+});
+
+// Catches: a page of the manual opened from an answer, whose button goes on to Money: the answer and the keyboard stood over that room (#21788).
+it('is shut and has let go of the keyboard once a page of the manual comes', async () => {
+  const { manual } = await import('../../base/manual.ts');
+  for (const l of 'glint') await letter(l);
+  await passes(1000);
+  expect(field().getAttribute('aria-expanded')).toBe('true');
+  await does(() => manual.open('money'));
+  expect(field().value).toBe('');
+  expect(field().getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).not.toBe(field());
+  await does(() => manual.close());
 });

@@ -7,14 +7,11 @@ export const shortOf = (address: string): string => `${address.slice(0, 6)}…${
 export function tradingSays({ made, from, to, whole, address, madeUp }: Trading): { readonly head: string; readonly more: string } {
   const lost = made.startsWith('-'),
     much = sum(lost ? made.slice(1) : made),
-    days = `${dayOf(from)} to ${dayOf(to)}${whole ? ', from the first deposit on' : '. Before that nothing can be checked'}`;
+    days = `${dayOf(from)} to ${dayOf(to)}${whole ? ', since the first deposit' : '. Earlier trades can’t be verified'}`;
   return {
-    head:
-      made === '0'
-        ? 'Made nothing and lost nothing trading, after every fee'
-        : `${lost ? 'Lost' : 'Made'} ${much} trading, after every fee`,
+    head: made === '0' ? 'No profit or loss from trading, after all fees' : `${lost ? 'Lost' : 'Made'} ${much} trading, after all fees`,
     more: madeUp
       ? `${days}. Made up, like this seller.`
-      : `${days}. Perps with the wallet ${shortOf(address)}. They may trade with others too.`,
+      : `${days}. Perps on wallet ${shortOf(address)} only. They may trade with other wallets too.`,
   };
 }

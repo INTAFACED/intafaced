@@ -5,7 +5,7 @@
  *   long btc risk 200 stop 44200 target 2r · btc half off, stop to entry · flip eth · close everything except sol
  */
 import type { Dec, Draft, Market, MarketId, Problem, Said, Size } from '../../plug';
-import { roundScaled } from '../../../data/decimal';
+import { centsDown } from '../../base/cents.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines';
 import { shelf } from '../../base/command/markets';
 import { plain } from '../../base/command/match';
@@ -39,6 +39,7 @@ import { ordinaryIn } from '../../base/command/everyday';
 import { ordinary } from '../../base/command/ordinary';
 import { wished } from '../../base/command/wished';
 import { ownSale, ownThing } from '../../base/command/own-sale';
+import { CHOICES, whichOf } from '../../base/command/which';
 import { onlyOwned } from './own-sale';
 import { corrects, eitherIn } from './restate';
 import { MARGIN_SIZE, normalizeSpoken, type SpokenOutcome } from './spoken';
@@ -343,7 +344,7 @@ function altConflictQuestion(a: Draft, b: Draft): { field: Problem['field']; wor
     }
     if (a.price !== b.price) return { field: 'price', words: `Limit ${a.price ?? 'market'} or ${b.price ?? 'market'}?` };
     if (a.stop !== b.stop) return { field: 'stop', words: `Stop ${a.stop} or ${b.stop}?` };
-    if (a.target !== b.target) return { field: 'target', words: `Target ${a.target} or ${b.target}?` };
+    if (a.target !== b.target) return { field: 'target', words: `Take profit ${a.target} or ${b.target}?` };
   }
   if (a.do === 'close' && b.do === 'close') {
     if (a.market !== b.market) return { field: 'market', words: `${shortName(a.market)} or ${shortName(b.market)}?` };
@@ -355,7 +356,7 @@ function altConflictQuestion(a: Draft, b: Draft): { field: Problem['field']; wor
   }
   if (a.do === 'protect' && b.do === 'protect') {
     if (a.stop !== b.stop) return { field: 'stop', words: `Stop ${a.stop} or ${b.stop}?` };
-    if (a.target !== b.target) return { field: 'target', words: `Target ${a.target} or ${b.target}?` };
+    if (a.target !== b.target) return { field: 'target', words: `Take profit ${a.target} or ${b.target}?` };
   }
   return { field: 'account', words: 'Two different readings were heard. Pick the one you meant.' };
 }
@@ -480,10 +481,16 @@ function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: str
       const direct = sayCore(s, look, all, line, here0, how0);
       if (direct.draft === null && direct.problems.length > 0) return direct;
     }
-    let choices = [...norm.next];
+    let choices = [...norm.next],
+      words = norm.words;
     // Offer concrete clickable position buttons when "close my sole position" is ambiguous across held positions
     if (choices.length === 0 && norm.words === 'Which position do you want to close?' && s.pos.length > 0) {
-      choices = s.pos.slice(0, 4).map((p) => `close ${shortName(p.market).toLowerCase()}`);
+      const which = whichOf(
+        words,
+        s.pos.map((p) => `close ${shortName(p.market).toLowerCase()}`),
+      );
+      choices = [...which.next];
+      words = which.words;
     }
     // Offer concrete clickable close-share buttons when close size is vague ("close most of btc", "close some eth")
     if (
@@ -526,7 +533,7 @@ function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: str
     return {
       draft: null,
       parts: [],
-      problems: [{ field: norm.field, words: norm.words, weight: 'stops' }],
+      problems: [{ field: norm.field, words, weight: 'stops' }],
       next: choices,
       ...(norm.meant === trimmed ? {} : { meant: norm.meant }),
     };
@@ -593,7 +600,7 @@ function sayAny(s: Mine, look: Look, all: readonly Market[], line: string, here0
   if (!primary.draft || primary.problems.some((p) => p.weight === 'stops')) {
     const extraChoices = altResults.filter((x) => x.res.draft !== null).map((x) => x.text);
     if (!extraChoices.length) return primary;
-    return { ...primary, next: [...new Set([...primary.next, ...extraChoices])].slice(0, 6) };
+    return { ...primary, next: [...new Set([...primary.next, ...extraChoices])].slice(0, Math.max(6, primary.next.length)) };
   }
 
   const pSig = JSON.stringify(draftSignature(primary.draft));
@@ -728,6 +735,8 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     for (const y of x) if (y) next.push(`${base} ${y}`);
   };
   const swap = (t: Token, w: string): string => line.slice(0, t.at) + w + line.slice(t.end);
+  /** So many ways to go on are offered. */
+  let most = 6;
   /** The whole line without these words. */
   const cut = (gone: ReadonlySet<Token>, put?: { t: Token; w: string }): string => {
     let out = '',
@@ -754,7 +763,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       draft: strange.length ? null : draft,
       parts: tk.map((t) => ({ text: t.text, means: t.means })),
       problems,
-      next: [...new Set(next)].filter((x) => x !== line).slice(0, 6),
+      next: [...new Set(next)].filter((x) => x !== line).slice(0, most),
     };
   };
   const no = (field: Problem['field'], words: string, ...ways: string[]): Said => {
@@ -1687,6 +1696,8 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       'market',
       `${named.length === 2 ? 'Two' : named.length} markets: ${named.map((f) => f.t.text.toUpperCase()).join(' and ')}. One at a time.`,
     );
+  /** "My long", "the short": the side of a trade they have, as it was typed. */
+  const said = verbs.find((v) => ['long', 'short'].includes(v.t.low))?.side;
   let m: Market | null;
   if (named.length) {
     m = pick(named[0]!);
@@ -1695,10 +1706,19 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     m = here ? look.market(here) : null;
     // "Move the stop to break even" is about a trade that is open. Where none is in the market in front, the only one there is is meant, and the row names it.
     const ends = verb === 'close' || verb === 'flip' || margin !== null || (verb === null && exits && !risk && !size && limit === null);
-    if (ends && !how0.pasted && !everything && !s.unread && !s.old && !(m && owned(m)) && s.pos.length) {
+    // Which of several is asked in the same words while they are read anew. One alone is only taken for the one that is meant once it is fresh.
+    const fresh = !s.unread && !s.old;
+    if (ends && !how0.pasted && !everything && (fresh || (!m && s.pos.length > 1)) && !(m && owned(m)) && s.pos.length) {
       if (s.pos.length > 1) {
-        stop('market', 'Which market?');
-        next = s.pos.slice(0, 5).map((x) => `${shortName(x.market).toLowerCase()} ${base.trim()}`);
+        // "My long" is none of the shorts, where there is a long.
+        const ours = verb === 'close' && said ? s.pos.filter((x) => x.dir === dirOf(said)) : [];
+        const which = whichOf(
+          'Which market?',
+          (ours.length ? ours : s.pos).map((x) => `${shortName(x.market).toLowerCase()} ${base.trim()}`),
+        );
+        stop('market', which.words);
+        next = [...which.next];
+        most = CHOICES;
         return done(null);
       }
       m = look.market(s.pos[0]!.market);
@@ -1835,7 +1855,6 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     return no('size', `Put margin into ${m.base}, or take some out?`, `add 100 margin to ${coin}`, `take 100 margin out of ${coin}`);
   }
   if (verb === 'open' && selling && (size?.unit === '%' || m.kind === 'spot') && (p?.dir === 1 || (!p && owned(m)))) verb = 'close';
-  const said = verbs.find((v) => ['long', 'short'].includes(v.t.low))?.side;
   if (verb === 'close' && said) {
     // A coin that is owned is neither: "close hype short" never sells it.
     if (!p) return no('market', lacks(`You have no ${shortName(m.id)} ${said}.`));
@@ -2028,9 +2047,8 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     const percent = part.uses.find((one) => one.unit === '%');
     if (percent) percent.means = risk ? `Risk · ${text(part.n)}% of equity` : `Order value · ${text(part.n)}% of available ${m.quote}`;
   }
-  if (risk)
-    how = { in: 'risk', amount: text(risk.unit === '%' ? roundScaled(mul(free!.equity, risk.n / 100n, 'floor'), 2, 'down') : risk.n) };
-  else if (size && may !== null) how = { in: 'quote', amount: text(round(mul(may, size.n / 100n), 2)) };
+  if (risk) how = { in: 'risk', amount: text(risk.unit === '%' ? centsDown(mul(free!.equity, risk.n / 100n, 'floor')) : risk.n) };
+  else if (size && may !== null) how = { in: 'quote', amount: text(centsDown(mul(may, size.n / 100n, 'floor'))) };
   else if (size && size.unit === '$') how = { in: 'quote', amount: text(size.n) };
   // Nobody means cents.
   else if (size && (size.coins || size.n < ONE)) {

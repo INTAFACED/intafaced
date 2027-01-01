@@ -1,5 +1,5 @@
 import { mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { arr, int, obj, str, type Json } from '@intafaced/venue-hyperliquid/wire-json';
+import { arr, int, obj, ordersMayLack, str, type Json } from '@intafaced/venue-hyperliquid/wire-json';
 import { readAddress } from './door.js';
 import type {
   RealAccount,
@@ -178,13 +178,8 @@ function eachOnce<T>(rows: readonly Json[], one: (order: Fields, behind: string 
   return [...found.values()];
 }
 
-/**
- * External: the stream `openOrders` ends at exactly this many entries, whatever the account has, and says nothing of the rest: 100 of 1,729 and
- * of about 1,900 (two public accounts, read 27 Dec 2026). They aren't the newest. An exit inside its entry is no entry.
- */
-const ORDERS_NAMED = 100;
-/** An account with exactly so many can't be told from one with more. */
-export const ordersCut = (data: Json): boolean => arr(obj(data, 'open orders').orders, 'the open orders').length >= ORDERS_NAMED;
+/** Whether the stream may have left orders out. An exit inside its entry is no entry. */
+export const ordersCut = (data: Json): boolean => ordersMayLack(arr(obj(data, 'open orders').orders, 'the open orders').length);
 
 /** External: the stream sends pairs of a number and an order. */
 export const slicedOf = (data: Json): RealSlicedOrder[] =>
@@ -374,7 +369,7 @@ export const fundingOf = (data: Json): RealFunding[] =>
   arr(data, 'the funding').map((raw) => {
     const { time, delta } = obj(raw, 'a funding');
     const paid = obj(delta, 'a funding');
-    const samples = typeof paid.nSamples === 'number' && Number.isInteger(paid.nSamples) && paid.nSamples > 1 ? paid.nSamples : undefined;
+    const samples = typeof paid.nSamples === 'number' && Number.isInteger(paid.nSamples) && paid.nSamples > 0 ? paid.nSamples : undefined;
     return {
       coin: str(paid.coin, 'a funding’s market'),
       size: amountOf(paid.szi, 'a funding’s position'),

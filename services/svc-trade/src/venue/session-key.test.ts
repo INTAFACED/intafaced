@@ -12,7 +12,7 @@ import { InMemoryPreparedActionStore, type PreparedActionStore } from './prepare
 import { SESSION_KEY_NAMES } from '@intafaced/contracts/trade-venue-door';
 import { SESSION_KEY_TTL_MS, SessionKeys } from './session-key.js';
 import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
-import { createIdentityLiveSignInsRead, type LiveSignInsRead } from './live-sign-ins.js';
+import { createIdentityLiveSignInsRead, type LiveSignInsRead } from '@intafaced/contracts/identity-live-sign-ins-client';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { signerRecoveryThreads, type RecoverSigner } from './signer-recovery.js';
@@ -127,7 +127,7 @@ function world(
     },
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
   });
-  const signedIn = new Set<string>();
+  const signedIn = new Map<string, Date | null>();
   const sessions = new SessionKeys({
     door,
     store,
@@ -387,12 +387,17 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
   it("#14048: while svc-identity cannot say who is signed in, a start ends no one else's session", async () => {
     const answering = (status: number, body: unknown) =>
       createIdentityLiveSignInsRead({
+        service: 'svc-trade',
         baseUrl: 'http://identity.test/',
         internalSecret: 'a-live-sign-ins-read-test-secret-32x',
         s2s: undefined,
         fetchFn: async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }),
       });
-    expect(await answering(200, { userId: USER, signIns: [SIGN_IN_A] })(USER)).toEqual(new Set([SIGN_IN_A]));
+    expect(await answering(200, { userId: USER, signIns: [SIGN_IN_A] })(USER)).toEqual(new Map([[SIGN_IN_A, null]]));
+    const usedAt = { [SIGN_IN_A]: '2026-11-09T09:00:00.000Z' };
+    expect(await answering(200, { userId: USER, signIns: [SIGN_IN_A], usedAt })(USER)).toEqual(
+      new Map([[SIGN_IN_A, new Date('2026-11-09T09:00:00.000Z')]]),
+    );
     for (const liveSignIns of [
       answering(200, { userId: SIGN_IN_A, signIns: [SIGN_IN_B] }),
       answering(503, { error: 'live sign-ins unavailable', code: 'identity.live_sign_ins_unavailable' }),
@@ -404,6 +409,68 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
         new Set([first.key.address.toLowerCase(), second.key.address.toLowerCase()]),
       );
     }
+  });
+
+  // Catches: the laptop that traded a minute ago losing its permission to a phone, because it was the first that was allowed (#21842).
+  describe('a fourth device that is signed in takes the place of the one used longest ago', () => {
+    const DEVICES = ['laptop', 'tablet', 'desktop'] as const;
+    const MINUTE = 60_000;
+    const sidOf = (n: number) => `44444444-4444-4444-8444-${String(n).padStart(12, '0')}`;
+    async function three(opts: Parameters<typeof world>[0] = {}) {
+      const w = world({ rememberSeconds: 90 * 86_400, ...opts });
+      await approveBuilderFee(w);
+      const all = new Map<string, Awaited<ReturnType<typeof startSession>>>();
+      for (const [i, name] of DEVICES.entries()) {
+        w.signedIn.set(sidOf(i), w.clock());
+        all.set(name, await startSession(w, sidOf(i)));
+        w.advance(MINUTE);
+      }
+      w.advance(60 * MINUTE);
+      const phone = person(sidOf(3));
+      w.signedIn.set(sidOf(3), w.clock());
+      const standing = async () => {
+        const keys = new Set((await w.sim.agents(w.account)).value.map((x) => x.address));
+        return DEVICES.filter((name) => keys.has(all.get(name)!.key.address.toLowerCase()));
+      };
+      return { w, all, phone, standing };
+    }
+
+    it.each([
+      ['its last order', false],
+      ['its last order, while nobody can say who is signed in', true],
+    ])('counted from %s', async (_, silent) => {
+      const { w, all, phone, standing } = await three(silent ? { liveSignIns: async () => 'unknown' } : {});
+      const laptop = all.get('laptop')!;
+      const at = w.clock();
+      expect((await placeWithSessionKey(w, laptop.p, laptop.key)).outcome).toMatchObject({ accepted: true });
+      w.advance(MINUTE);
+      const { replaces } = (await w.sessions.status(phone, owner)).next;
+      expect(replaces).toMatchObject({ sessionId: `${sidOf(1)}.1`, startedIn: 'another_sign_in' });
+      expect(replaces!.lastUsedAt.getTime()).toBeLessThan(at.getTime());
+      await startSession(w, sidOf(3));
+      expect(await standing()).toEqual(['laptop', 'desktop']);
+      expect((await placeWithSessionKey(w, laptop.p, laptop.key)).outcome).toMatchObject({ accepted: true });
+    });
+
+    it('counted from its last visit', async () => {
+      const { w, phone, standing } = await three();
+      const visited = w.clock();
+      w.signedIn.set(sidOf(0), visited);
+      w.signedIn.set(sidOf(1), visited);
+      expect((await w.sessions.status(phone, owner)).next.replaces).toMatchObject({ sessionId: `${sidOf(2)}.1` });
+      await startSession(w, sidOf(3));
+      expect(await standing()).toEqual(['laptop', 'tablet']);
+    });
+
+    it('but a device that signed out goes first, however lately it traded', async () => {
+      const { w, all, phone, standing } = await three();
+      const desktop = all.get('desktop')!;
+      await placeWithSessionKey(w, desktop.p, desktop.key);
+      w.signedIn.delete(sidOf(2));
+      expect((await w.sessions.status(phone, owner)).next.replaces).toBeNull();
+      await startSession(w, sidOf(3));
+      expect(await standing()).toEqual(['laptop', 'tablet']);
+    });
   });
 
   // Catches: in any order, a key that outlives its sign-in, or a live one ended for another device.
@@ -424,7 +491,7 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
           if (known) return known;
           const fam = `44444444-4444-4444-8444-${String(++signIns).padStart(12, '0')}`;
           const fresh = { fam, key: null };
-          w.signedIn.add(fam);
+          w.signedIn.set(fam, null);
           devices.set(n, fresh);
           return fresh;
         };
@@ -566,7 +633,7 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
 
   it('reads session rows in one listByPrefix call in parallel with venue.agents and skips liveSignIns when no other sign-in is active', async () => {
     let liveCalls = 0;
-    const signedIn = new Set<string>([SIGN_IN_A]);
+    const signedIn = new Map<string, Date | null>([[SIGN_IN_A, null]]);
     const w = world({
       liveSignIns: async () => {
         liveCalls += 1;

@@ -8,6 +8,9 @@ type Call = z.infer<typeof callSchema>;
 const ABOUT_PAYMENTS = new Set(['eth_getLogs', 'eth_getBlockByHash', 'eth_getTransactionReceipt']);
 const ASKS_IF_USED = '0xe94a0102';
 const blockSchema = z.object({ number: z.string() });
+const receiptSchema = z.object({ logs: z.array(z.object({ topics: z.array(z.string()) }).passthrough()) }).passthrough();
+/** `Transfer(address,address,uint256)`. */
+const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
 /** One address with two nodes behind it, as a provider has it: the second one can be stuck on what it knew, or behind. */
 export interface Nodes {
@@ -18,6 +21,14 @@ export interface Nodes {
   behind: number;
   /** For this many latest readings the clock on the tag differs from the block. */
   early: number;
+  /** From now on no receipt shows where the money went: the token's own line about a transfer is left out of it. */
+  partial: boolean;
+  /** From now on nobody hears whether a payment was used: that question fails. */
+  mute: boolean;
+  /** So often that question has failed. */
+  readonly failed: number;
+  /** So often a receipt was cut short that way. */
+  readonly cut: number;
   /** So often somebody has asked for the newest or the final block. */
   readonly heads: number;
   /** The next call that has this in it waits until it is let go. */
@@ -27,7 +38,7 @@ export interface Nodes {
 export async function nodesBefore(node: string): Promise<Nodes> {
   const known = new Map<string, unknown>();
   let held: { what: string; asked: () => void; gone: Promise<void> } | null = null;
-  const at = { stuck: false, behind: 0, early: 0, heads: 0 };
+  const at = { stuck: false, behind: 0, early: 0, partial: false, mute: false, failed: 0, cut: 0, heads: 0 };
   /** The same question again, whichever block it is asked at. */
   const keyOf = ({ method, params }: Call): string | null => {
     if (ABOUT_PAYMENTS.has(method))
@@ -56,10 +67,19 @@ export async function nodesBefore(node: string): Promise<Nodes> {
       await gone;
     }
     const key = keyOf(call);
+    if (at.mute && key !== null && call.method === 'eth_call') {
+      at.failed++;
+      return { jsonrpc: '2.0', id: call.id, error: { code: -32_000, message: 'header not found' } };
+    }
     if (key !== null && at.stuck && known.has(key)) return { jsonrpc: '2.0', id: call.id, result: known.get(key) };
     const answer = await ask(call);
     // One that says no has no result.
     const { result } = z.object({ result: z.unknown().optional() }).parse(answer);
+    if (at.partial && call.method === 'eth_getTransactionReceipt' && result != null) {
+      const { logs, ...receipt } = receiptSchema.parse(result);
+      at.cut++;
+      return { ...answer, result: { ...receipt, logs: logs.filter((l) => l.topics[0] !== TRANSFER) } };
+    }
     if (key !== null && !at.stuck && result !== undefined) known.set(key, result);
     const head = call.method === 'eth_getBlockByNumber' && ['latest', 'finalized'].includes(String(call.params[0]));
     if (head) at.heads++;

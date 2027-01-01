@@ -5,15 +5,18 @@
  */
 import { useCallback, useReducer, useRef } from 'react';
 import { isDraft, isMoneyMove, isOpen, urgencyOf } from '../../base/one-line.ts';
+import { canOfferFix, coverOf, currentPosition } from '../../base/cover.ts';
 import { still } from '../../base/still.ts';
+import { stopAction } from '../../base/stop-words.ts';
 import { tellHere } from '../../base/tell-here.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Live, Plug } from '../../plug.ts';
 import type { Line, Soon } from '../../plug/lines.ts';
+import type { Walk } from '../../plug/waits.ts';
 import { aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote, useUnconfirmed } from './alone.ts';
 import { useKnown } from './kit.tsx';
 import { useWhy } from './state.tsx';
-import { coinOf, idOf, leadsTo, type Page } from './trail.ts';
+import { baseOf, coinOf, idOf, leadsTo, type Page } from './trail.ts';
 
 const NO_LINE: Live<Line | null> = still<Line | null>({ is: 'known', value: null, at: 0 });
 
@@ -62,16 +65,38 @@ export function useLineRoom(
   return { room: kept.current, quiet: last.current === false && soon === 'maybe', letGo };
 }
 
+/** The press that gives a trade its missing stop. */
+export interface SetStop {
+  readonly act: string;
+  readonly page: Page;
+}
+/**
+ * The stop that is missing when they leave, one press away: it opens the stop of that trade with the price the check found, and nothing is set before they
+ * say yes there. Beside several such trades it says whose it is. Null where the verdict speaks of something else, or the trade's stops aren't read.
+ */
+export function stopToSet(plug: Plug, walk: Walk | null): SetStop | null {
+  const fix = walk && walk.is !== 'go' && plug.mode !== 'watching' ? walk.fix : null,
+    open = plug.positions.read();
+  if (fix?.do !== 'protect' || !canOfferFix(open, fix)) return null;
+  const trade = currentPosition(open, fix.market);
+  if (!trade || coverOf(trade).is !== 'none') return null;
+  const { page } = leadsTo(plug, fix.market, fix);
+  if (page.k !== 'exit') return null;
+  const several = (walk?.bare?.length ?? 0) > 1;
+  return { act: stopAction(false, trade.side) + (several ? ` for ${baseOf(plug, fix.market)}` : ''), page };
+}
+
 /**
  * What the card in that place says as long as there is no sentence: first that it is being read, and where none comes, for the rest of this visit, that
  * nothing needs them. `calm`: that is so. A trade without its whole protection is never called an all-clear, there it only says what stays at the exchange.
  * Nor is an account whose safe money is short, or not read yet. `speaks`: something is said there that they have to read, so a title alone isn't enough. Of a
- * trade without its whole protection the trade's own row says it.
+ * trade without its whole protection the trade's own row says it. `press`: the stop that trade lacks. The card then says only what that press is about, so
+ * that it is as high with it as before; what stays at the exchange is behind its title.
  */
 export function useRoomCard(
   plug: Plug,
   { trades, calm }: { trades: boolean; calm: boolean },
-): { readonly title: string; readonly words: string; readonly read: boolean; readonly speaks: boolean } {
+): { readonly title: string; readonly words: string; readonly read: boolean; readonly speaks: boolean; readonly press: SetStop | null } {
   const follows = useLive(plug.lines?.soon ?? NOTHING_FOLLOWS),
     unread = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
     unsure = useUnconfirmed(plug, trades),
@@ -81,21 +106,22 @@ export function useRoomCard(
     walk = useAlone(plug, trades && !why && !comes),
     safe = useSafeNote(plug),
     asked = useAsked(plug),
-    words =
-      (leaving && staysWords(leaving, walk)) ??
-      (!calm ? null : plug.money ? `Nothing ${asked ? 'else' : 'of yours'} waits.` : 'None of your trades needs you.');
+    words = (leaving && staysWords(leaving, walk)) ?? (!calm ? null : pendingNote(!!plug.money, asked));
   if (why || comes || !words)
     return {
-      title: 'What needs you',
+      title: 'Account status',
       words: why ?? 'Reading your account…',
       read: false,
       speaks: !!why && !/^(Still r|R)eading /.test(why),
+      press: null,
     };
+  const press = stopToSet(plug, walk);
   return {
-    title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk, safe, asked) : 'What needs you',
-    words: safe.words + words + aloneBut(walk),
+    title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk, safe, asked) : 'Account status',
+    words: safe.words + (press ? walk!.line : words + aloneBut(walk)),
     read: true,
     speaks: (!safe.clear && !safe.reading) || (calm && !!aloneBut(walk)),
+    press,
   };
 }
 
@@ -140,4 +166,9 @@ export function pageForLine(plug: Plug, line: Line): Page | null {
     }
   }
   return null;
+}
+
+export function pendingNote(money: boolean, asked = false): string {
+  if (!money) return 'No position needs attention.';
+  return asked ? 'Nothing else pending.' : 'Nothing pending.';
 }

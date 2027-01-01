@@ -2,6 +2,7 @@ import type { Look } from './look.js';
 import { dollars, type Card, type Dated, type Somebody, type Visit } from './people.js';
 import type { Story } from './story.js';
 import { at } from './wires.js';
+import { yearOfRent } from './year.js';
 
 export interface Stage {
   readonly story: Story;
@@ -9,7 +10,7 @@ export interface Stage {
   /** The day of a bill is here, and nobody has asked for it yet. */
   readonly dayComes: (bill: Dated) => Promise<void>;
 }
-type Scene = (stage: Stage) => Promise<void>;
+export type Scene = (stage: Stage) => Promise<void>;
 const sure = <T>(one: T | undefined): T => {
   if (one === undefined) throw new Error('a scene needs what isn’t there');
   return one;
@@ -68,6 +69,7 @@ class Play {
  * says anything about a later one.
  */
 export const SCENES: Readonly<Record<string, Scene>> = {
+  'a year of rent': yearOfRent,
   'a shop takes the rest after the bank started anew': async (stage) => {
     const { story } = stage;
     const play = new Play(stage);

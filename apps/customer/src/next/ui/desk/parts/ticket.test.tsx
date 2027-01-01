@@ -183,6 +183,7 @@ async function showTicket(
     ...(previewChanges ? { previewChanges } : {}),
     ...(ownRules ? { rest: partial<NonNullable<Plug['rest']>>({ rules: ownRules }) } : {}),
     ...(now ? { setting: () => now } : {}),
+    stopEntries: live(true),
     ...left,
     kept: keeps as NonNullable<Plug['kept']>,
     send: sendToExchange,
@@ -266,6 +267,58 @@ test.each(['12', ''])('a fresh ticket offers a spread under Details with loss "%
   expect(review).not.toHaveBeenCalled();
 });
 
+// Catches: an order that pays more to the book than in fees, with the one thing that helps hidden under Details, and a line that flickers with the book.
+test('a ticket says what the whole order slips at once, beside the spread, where that is more than its fee', async () => {
+  document.getElementById('root')!.dataset.moneyMode = 'test';
+  left = {
+    mode: 'practice',
+    book: () => NOT_YET,
+    spreads: { orders: live([]), change: async () => true },
+    quote: () => live({ ...quote, high24h: '104', low24h: '96' }),
+    account: live({ ...account, hasPlacedOrder: false }),
+  };
+  await showTicket();
+  const field = document.querySelector<HTMLInputElement>('.field:has(.unitNow) input')!,
+    said = () => document.querySelector('.spreadField')?.textContent;
+  act(() => field.focus());
+  const slips = async (slippage: string | null, loss: string) => {
+    says = { slippage, fee: '20' };
+    await typeIntoFocus(loss);
+    return said();
+  };
+  // Not a cent more than the fee, unknown, and then it is.
+  expect(await slips('20', '11')).toBeUndefined();
+  expect(await slips(null, '12')).toBeUndefined();
+  expect(await slips('38.191', '13')).toBe('Spread over timeEst. slippage $38.20');
+  // It stays while the book moves a little, and goes when it is over.
+  expect(await slips('12', '14')).toBe('Spread over timeEst. slippage $12.00');
+  expect(await slips('10', '15')).toBeUndefined();
+  await slips('38.191', '16');
+  await act(async () => document.querySelector<HTMLInputElement>('.spreadField input')!.click());
+  expect(said()).not.toContain('slippage');
+  expect(review).not.toHaveBeenCalled();
+});
+
+// Catches: the key doing nothing where a price was taken out, so that nobody finds what the order still needs.
+test('Review puts the cursor into the limit or the trigger price that is missing', async () => {
+  await showTicket();
+  const at = (label: string) => document.querySelector<HTMLInputElement>(`[data-label="${label}"] input`)!;
+  act(() => box().focus());
+  await typeIntoFocus('500');
+  for (const [way, label] of [
+    ['limit', 'Limit price'],
+    ['stop entry', 'Trigger price'],
+  ] as const) {
+    await press(way);
+    act(() => at(label).focus());
+    await typeIntoFocus('');
+    act(() => at(label).blur());
+    await send();
+    expect(document.activeElement).toBe(at(label));
+    expect(review).not.toHaveBeenCalled();
+  }
+});
+
 // Catches: a new ticket turning a loss budget into a reviewable order value. Both sizes are valid decimals and use different units.
 test('a fresh practice ticket waits for a size after the first order and remembers only the chosen unit', async () => {
   document.getElementById('root')!.dataset.moneyMode = 'test';
@@ -286,8 +339,12 @@ test('a fresh practice ticket waits for a size after the first order and remembe
     await typeIntoFocus(value);
   };
   const empty = async () => {
-    expect(document.querySelector<HTMLButtonElement>('.orderAction [type=submit]')!.disabled).toBe(true);
+    act(() => field().blur());
     await send();
+    // Review without an amount puts the cursor into Size, and never fills one in.
+    expect(document.activeElement).toBe(field());
+    expect(field().value).toBe('');
+    expect(document.querySelector('.orderAction small')!.textContent).toBe('');
     expect(review).not.toHaveBeenCalled();
   };
   await page(false);
@@ -311,7 +368,7 @@ test('a fresh practice ticket waits for a size after the first order and remembe
   await page(true);
   expect(pair()).toEqual(['USDC', '']);
   await empty();
-  await press('Set size to $500.00');
+  await type('500');
   expect(pair()).toEqual(['USDC', '500']);
   expect(review).not.toHaveBeenCalled();
   await send();
@@ -698,7 +755,7 @@ test('adding to a position labels both whole-position estimates from entry', asy
   const shown = document.querySelector('.wholeRisk')!.textContent;
   expect(shown).toContain('Whole position');
   expect(shown).toContain('At stop loss from entry−$16.85');
-  expect(shown).toContain('At target from entry+$18.50');
+  expect(shown).toContain('At take profit from entry+$18.50');
 });
 
 // Catches a label that follows the closing order instead of the position (#19688).
@@ -1252,7 +1309,8 @@ describe('the margin and the leverage in the head of the ticket', () => {
   });
 });
 
-const priceField = (name: 'Stop loss price' | 'Target price') => document.querySelector<HTMLInputElement>(`[data-label="${name}"] input`)!;
+const priceField = (name: 'Stop loss price' | 'Take profit price') =>
+  document.querySelector<HTMLInputElement>(`[data-label="${name}"] input`)!;
 const distances = () => [...document.querySelectorAll('.exitChips button')].map((one) => one.textContent);
 const tick = (words: string) => [...document.querySelectorAll('label')].find((one) => one.textContent === words)?.querySelector('input');
 
@@ -1281,28 +1339,28 @@ test.each([
   await press(side);
   expect(distances()).toEqual([]);
   // One press: the target is on, and its distances are there to be pressed.
-  await press('+ Target');
+  await press('+ Take profit');
   await nextFrame();
-  expect(document.activeElement).toBe(priceField('Target price'));
+  expect(document.activeElement).toBe(priceField('Take profit price'));
   expect(distances()).toEqual(want.target);
   await act(async () => priceField(want.stopLabel).focus());
   expect(distances()).toEqual(want.stop);
   await press(want.stop[2]);
   expect(priceField(want.stopLabel).value).toBe(want.at.stop);
   expect(document.activeElement).toBe(priceField(want.stopLabel));
-  await act(async () => priceField('Target price').focus());
+  await act(async () => priceField('Take profit price').focus());
   expect(distances()).toEqual(want.target);
   const chip = document.querySelector('.exitChips button')!;
   // The browser moves the focus on the way down, unless the chip says no.
   expect(chip.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))).toBe(false);
   await press(want.target[2]);
-  expect(priceField('Target price').value).toBe(want.at.target);
+  expect(priceField('Take profit price').value).toBe(want.at.target);
   await act(async () => box().focus());
   expect(distances()).toEqual([]);
   await send();
   expect(review.mock.lastCall?.[0]).toMatchObject({ stop: want.at.stop, target: want.at.target });
   // Taking the target off leads nowhere.
-  await press('− Target');
+  await press('− Take profit');
   await nextFrame();
   expect(document.activeElement).toBe(box());
   expect(distances()).toEqual([]);
@@ -1311,38 +1369,38 @@ test.each([
 // Catches: distances of the stop that lie over the target, so that a press on the target moves the stop.
 test('the distances of the stop stand under both fields, and say whose they are', async () => {
   await showTicket();
-  await press('+ Target');
+  await press('+ Take profit');
   await nextFrame();
   const chips = () => document.querySelector('.exitChips')!;
-  expect(chips().querySelector('small')!.textContent).toBe('Target');
+  expect(chips().querySelector('small')!.textContent).toBe('Take profit');
   await act(async () => priceField('Stop loss price').focus());
   expect(chips().querySelector('small')!.textContent).toBe('Stop loss');
   expect(distances()).toEqual(['−1%', '−2%', '−3%', '−5%']);
-  expect(priceField('Target price').compareDocumentPosition(chips()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(chips().previousElementSibling).toBe(priceField('Target price').closest('.exitFields > div'));
+  expect(priceField('Take profit price').compareDocumentPosition(chips()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(chips().previousElementSibling).toBe(priceField('Take profit price').closest('.exitFields > div'));
   const stood = priceField('Stop loss price').value;
-  await pointer('pointerdown', priceField('Target price'));
-  await act(async () => priceField('Target price').focus());
-  await pointer('pointerup', priceField('Target price'));
-  await act(async () => priceField('Target price').click());
-  expect(document.activeElement).toBe(priceField('Target price'));
-  expect(chips().querySelector('small')!.textContent).toBe('Target');
+  await pointer('pointerdown', priceField('Take profit price'));
+  await act(async () => priceField('Take profit price').focus());
+  await pointer('pointerup', priceField('Take profit price'));
+  await act(async () => priceField('Take profit price').click());
+  expect(document.activeElement).toBe(priceField('Take profit price'));
+  expect(chips().querySelector('small')!.textContent).toBe('Take profit');
   expect(priceField('Stop loss price').value).toBe(stood);
   // With the target gone they stand under the stop, and none are left of a field that went.
-  await press('− Target');
+  await press('− Take profit');
   expect(distances()).toEqual([]);
   await act(async () => priceField('Stop loss price').focus());
   expect(chips().previousElementSibling).toBe(priceField('Stop loss price').closest('.exitFields > div'));
 });
 
 // Catches: + Target in one ticket that puts the cursor in another, where the next key changes an order nobody looks at.
-test('+ Target goes to the target of its own ticket', async () => {
+test('+ Take profit goes to the target of its own ticket', async () => {
   copies = 2;
   await showTicket();
   const tickets = [...document.querySelectorAll('.ticket')],
-    target = (i: number) => tickets[i]!.querySelector<HTMLInputElement>('[data-label="Target price"] input')!,
+    target = (i: number) => tickets[i]!.querySelector<HTMLInputElement>('[data-label="Take profit price"] input')!,
     add = (i: number) =>
-      act(async () => [...tickets[i]!.querySelectorAll('button')].find((one) => one.textContent === '+ Target')!.click());
+      act(async () => [...tickets[i]!.querySelectorAll('button')].find((one) => one.textContent === '+ Take profit')!.click());
   await add(0);
   await nextFrame();
   expect(document.activeElement).toBe(target(0));
@@ -1390,11 +1448,15 @@ test('the distances count from the limit, and from the trigger where there is on
   await act(async () => priceField('Stop loss price').focus());
   await press('−5%');
   expect(priceField('Stop loss price').value).toBe('76');
-  await press('Trigger');
-  // A trigger that isn't filled in is no price to count from.
+  await press('stop entry');
+  // It starts a little past the price of now. One that was emptied is no price to count from.
+  const trigger = document.querySelector<HTMLInputElement>('[data-label="Trigger price"] input')!;
+  expect(trigger.value).toBe('101');
+  await act(async () => trigger.focus());
+  await typeIntoFocus('');
   await act(async () => priceField('Stop loss price').focus());
   expect(distances()).toEqual([]);
-  await act(async () => document.querySelector<HTMLInputElement>('[data-label="Trigger price"] input')!.focus());
+  await act(async () => trigger.focus());
   await typeIntoFocus('200');
   await act(async () => priceField('Stop loss price').focus());
   await press('−5%');
@@ -1468,7 +1530,7 @@ test('changing a limit from the book keeps Post only through review until explic
 });
 
 // Catches: an order that was meant to wait and takes the market's price (#5686).
-test('Post only stands beside Stop and Target on a limit order, and is what goes out', async () => {
+test('Post only stands beside Stop and Take profit on a limit order, and is what goes out', async () => {
   await showTicket();
   expect(tick('Post only')).toBeUndefined();
   await press('limit');
@@ -1481,7 +1543,7 @@ test('Post only stands beside Stop and Target on a limit order, and is what goes
   expect(tick('Post only')!.checked).toBe(true);
   await send();
   expect(review.mock.lastCall?.[0]).toMatchObject({ kind: 'limit', lasts: 'maker only' });
-  await press('Trigger');
+  await press('stop entry');
   expect(tick('Post only')).toBeUndefined();
 });
 
@@ -1953,10 +2015,10 @@ describe('several targets', () => {
     await showTicket();
     act(() => box().focus());
     await typeIntoFocus('500');
-    press1('+ Target');
-    await write(field('Target price'), '104');
+    press1('+ Take profit');
+    await write(field('Take profit price'), '104');
     press1('+ Another target');
-    expect([field('Target 1').value, field('Target 2').value]).toEqual(['104', '108']);
+    expect([field('Take profit 1').value, field('Take profit 2').value]).toEqual(['104', '108']);
     await send();
     expect(reviewed()).toMatchObject({
       target: '104',
@@ -1972,14 +2034,45 @@ describe('several targets', () => {
     press1('+ Another target');
     // Somebody chose a share, so the new one takes what was left and moves nobody else's.
     expect([0, 1, 2, 3].map((i) => field('Closes', i).value)).toEqual(['20', '33', '33', '14']);
-    press1('− Target');
+    press1('− Take profit');
     await send();
     expect(reviewed()).not.toHaveProperty('targets');
     expect(reviewed()).toMatchObject({ target: 'none' });
   });
   test('are no choice where the exchange takes one', async () => {
     await showTicket();
-    press1('+ Target');
+    press1('+ Take profit');
     expect([...document.querySelectorAll('button')].some((one) => one.textContent === '+ Another target')).toBe(false);
   });
+});
+
+// Catches: an entry that should wait at the exchange and is bought at once, one that waits on the wrong side after a turn, and a limit that isn't there.
+test('a stop entry waits past the price of now, turns with the side, and can have a limit', async () => {
+  // The exchange's rules can arrive after the ticket stands: then it is offered from there on.
+  let offers = live(false).read();
+  const heard = new Set<() => void>();
+  left = { stopEntries: { read: () => offers, watch: (f) => (heard.add(f), () => heard.delete(f)) } };
+  await showTicket();
+  expect([...document.querySelectorAll('button')].some((one) => one.textContent === 'stop entry')).toBe(false);
+  offers = live(true).read();
+  await act(async () => heard.forEach((f) => f()));
+  await press('stop entry');
+  const trigger = () => document.querySelector<HTMLInputElement>('[data-label="Trigger price"] input')!;
+  expect(trigger().value).toBe('101');
+  expect(document.querySelector('.whenNote')!.textContent).toContain(
+    'Buys by itself once the price rises there, also with this page closed.',
+  );
+  await act(async () => box().focus());
+  await typeIntoFocus('1000');
+  expect(asked.at(-1)).toMatchObject({ do: 'open', side: 'long', kind: 'market', when: '101' });
+  await press('+ Limit');
+  expect(asked.at(-1)).toMatchObject({ kind: 'limit', price: '101', when: '101' });
+  await press('− Limit');
+  await press('Sell / Short');
+  expect(trigger().value).toBe('99');
+  expect(asked.at(-1)).toMatchObject({ side: 'short', kind: 'market', when: '99' });
+  // Back at the market nothing waits any more.
+  await press('market');
+  expect(trigger()).toBeNull();
+  expect(asked.at(-1)).not.toHaveProperty('when');
 });

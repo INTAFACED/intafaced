@@ -3,7 +3,7 @@ import * as call from '@intafaced/get-paid-contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FINAL_AFTER } from './support/chain.js';
 import { nodesBefore, type Nodes } from './support/nodes.js';
-import { until, usd, World } from './support/world.js';
+import { until, usd, World, type Human } from './support/world.js';
 
 /** How a node is asked what is in a wallet: `balanceOf(address)`. */
 const BALANCE = '0x70a08231';
@@ -27,7 +27,52 @@ const asksAgain = (times: number) => {
   return until('the service to ask again', () => nodes.heads, { good: (n) => n >= before + times });
 };
 
+const givesBack = async (leader: Human, payment: string, amount: string) => {
+  const id = randomUUID();
+  const { toSign } = await w.ok(leader, call.BACKS_CREATE, { params: { id: payment }, body: { id, amount, left: amount } });
+  return w.ok(leader, call.BACK_SIGN, { params: { id }, body: await w.signed(leader.wallet, toSign) });
+};
+
 describe('several nodes behind one address', () => {
+  // Catches: a buyer who is asked to pay again, and a seller who gives back twice, because a node didn't say where the money went.
+  it('a payment that is there and whose transfer isn’t shown is never called stopped, neither when it comes nor when it goes back', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya);
+    const sam = await w.stranger(50);
+    const cutShort = async () => {
+      await w.chain.finish();
+      await asksAgain(8);
+      expect(nodes.cut).toBeGreaterThan(0);
+    };
+    nodes.partial = true;
+    let id = '';
+    let payment = '';
+    try {
+      id = await w.buy(sam, offer.code);
+      await until('it to be on the chain', () => w.balance(maya), { good: (has) => has === usd(50) });
+      await cutShort();
+      const { state, payments } = await w.read(sam, id);
+      expect([state, payments[0]?.state]).toEqual(['going', 'sending']);
+      payment = payments[0]?.id ?? '';
+    } finally {
+      nodes.partial = false;
+    }
+    await w.until('it to be certain', sam, id, (p) => p.payments[0]?.state === 'paid');
+    nodes.partial = true;
+    try {
+      await givesBack(maya, payment, '50');
+      await until('it to be back on the chain', () => w.balance(sam), { good: (has) => has === usd(50) });
+      await cutShort();
+      await expect(givesBack(maya, payment, '50')).rejects.toThrow('get_paid.more_than_came');
+    } finally {
+      nodes.partial = false;
+    }
+    const all = async () => (await w.ok(maya, call.MORNING_READ)).came[0];
+    await until('it to be told', all, { good: (c) => c?.back === '50' });
+    expect(await w.chain.transfers(sam.wallet.address, maya.wallet.address)).toEqual([usd(50)]);
+    expect(await w.chain.transfers(maya.wallet.address, sam.wallet.address)).toEqual([usd(50)]);
+  });
+
   it('a paid week and its next signed week wait for matching block times', async () => {
     const maya = await w.person('maya');
     const { offer } = await w.club(maya, { every: 'week' });
@@ -52,6 +97,39 @@ describe('several nodes behind one address', () => {
     await w.wait(7n * 86_400n + 60n);
     await w.until('the following week', sam, id, (p) => p.payments[1]?.state === 'arrived');
     expect(await w.balance(maya)).toBe(usd(100));
+  });
+
+  // Catches: somebody who paid, put out of the group with all their later weeks given up, because their payment wasn't read before its time was over.
+  it.each([
+    { title: 'its time is over', dollars: 100, later: 3_700n },
+    { title: 'their wallet looks short, because it was taken', dollars: 50, later: 400n },
+  ])('nobody is judged as not having paid before that payment was read: $title', async ({ dollars, later }) => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week' });
+    const sam = await w.stranger(dollars);
+    const wallet = sam.wallet.address.toLowerCase();
+    const id = await w.buy(sam, offer.code);
+    nodes.mute = true;
+    try {
+      await w.join(sam, id);
+      await until('it to be on the chain', () => w.balance(maya), { good: (has) => has === usd(50) });
+      const problem = () => w.app.sql<{ problem: string | null }[]>`SELECT problem FROM payments WHERE from_wallet = ${wallet} AND n = 1`;
+      await until('it to be refused the second time', problem, { good: ([p]) => p?.problem === (dollars > 50 ? 'refused' : 'money') });
+      await w.wait(later);
+      const { failed } = nodes;
+      await asksAgain(8);
+      expect(nodes.failed).toBeGreaterThan(failed);
+      const { state, seat, payments } = await w.read(sam, id);
+      expect([state, seat?.state, payments[1]?.state]).toEqual(['going', 'in', 'planned']);
+      expect(await w.app.sql`SELECT n FROM payments WHERE from_wallet = ${wallet} AND dead_at IS NOT NULL`).toEqual([]);
+    } finally {
+      nodes.mute = false;
+    }
+    await w.until('the week they paid for', sam, id, (p) => p.state === 'on' && p.seat?.state === 'in');
+    await w.chain.mint(sam.wallet.address, usd(50));
+    await w.wait(7n * 86_400n);
+    await w.until('the following week', sam, id, (p) => p.payments[1]?.state === 'arrived');
+    expect(await w.chain.transfers(sam.wallet.address, maya.wallet.address)).toEqual([usd(50), usd(50)]);
   });
 
   it('a payment that is gone from the chain is never certain, however long one of them still shows it', async () => {
@@ -174,5 +252,82 @@ describe('several nodes behind one address', () => {
     await until('it to go by itself', () => w.balance(maya), { good: (has) => has === usd(50) });
     await w.rounds(3);
     expect(await w.chain.transfers(sam.wallet.address, maya.wallet.address)).toEqual([usd(50)]);
+  });
+
+  // Catches: a yes for more than somebody has, because the money is read in one branch and what has left it in another one.
+  it('money that is back because its block is gone is still promised to the payment that took it', async () => {
+    const maya = await w.person('maya');
+    const [first, second] = [await w.offer(maya), await w.offer(maya)];
+    const sam = await w.stranger(80);
+    await w.chain.finish();
+    const id = await w.buy(sam, first.code);
+    await w.until('it to be there', sam, id, (p) => p.payments[0]?.state === 'arrived');
+    await w.rounds(2);
+    const held = nodes.hold('"finalized"');
+    await held.asked;
+    await w.chain.automine(false);
+    try {
+      await w.chain.replace(FINAL_AFTER / 2);
+      expect(await w.balance(sam)).toBe(usd(80));
+      await expect(w.buy(sam, second.code)).rejects.toThrow('get_paid.not_enough');
+    } finally {
+      held.go();
+      await w.chain.automine(true);
+    }
+    await until('it to arrive again', () => w.balance(maya), { good: (has) => has === usd(50) });
+    await w.finish();
+    expect(await w.chain.transfers(sam.wallet.address, maya.wallet.address)).toEqual([usd(50)]);
+  });
+
+  // Catches: somebody with enough who hears that it isn't, because a payment that the other branch has taken already counts once more.
+  it('a payment that is in the blocks which took the place of others isn’t taken off a second time', async () => {
+    const maya = await w.person('maya');
+    const [first, second] = [await w.offer(maya), await w.offer(maya)];
+    const sam = await w.stranger(100);
+    await w.chain.finish();
+    await w.rounds(2);
+    await w.chain.automine(false);
+    let held: ReturnType<Nodes['hold']> | undefined;
+    try {
+      const sent = nodes.hold('eth_sendRawTransaction');
+      await w.buy(sam, first.code);
+      await sent.asked;
+      sent.go();
+      await w.rounds(2);
+      held = nodes.hold('"finalized"');
+      await held.asked;
+      await w.chain.another(FINAL_AFTER / 2);
+      await until('it to be in the other blocks', () => w.balance(maya), { good: (has) => has === usd(50) });
+      expect(await w.chain.read.getBlockNumber({ cacheTime: 0 })).toBe(w.app.head?.block);
+      await w.buy(sam, second.code);
+    } finally {
+      held?.go();
+      await w.chain.automine(true);
+    }
+    await until('both to arrive', () => w.balance(maya), { good: (has) => has === usd(100) });
+    await w.finish();
+    expect(await w.chain.transfers(sam.wallet.address, maya.wallet.address)).toEqual([usd(50), usd(50)]);
+  });
+
+  // Last in this file: afterwards nothing on this chain counts any more.
+  // Catches: a buyer who is asked to pay again, because a final block that contradicts the one before it is believed.
+  it('a final block that doesn’t follow the one before it is never believed, and nothing is said to be over by it', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya);
+    const sam = await w.stranger(100);
+    await w.chain.finish();
+    const id = await w.buy(sam, offer.code);
+    await w.until('it to arrive', sam, id, (p) => p.payments[0]?.state === 'arrived');
+    await w.rounds(3);
+    const { final } = w.app.head ?? {};
+    await w.chain.replace(FINAL_AFTER * 2);
+    await w.chain.wait(3n * 3_600n);
+    await w.chain.finish();
+    await asksAgain(8);
+    const [row] = await w.app.sql<
+      { outcome: string | null }[]
+    >`SELECT outcome FROM payments WHERE from_wallet = ${sam.wallet.address.toLowerCase()}`;
+    expect(row).toEqual({ outcome: null });
+    expect(w.app.head?.final).toEqual(final);
   });
 });

@@ -28,6 +28,7 @@ import {
 } from './beta-host.mjs';
 import * as host from './beta-host.mjs';
 import { holdOf } from './beta-front.mjs';
+import { RewindStore } from './beta-rewind-store.mjs';
 import { ownTemp } from '../scripts/own-temp.test-util.mjs';
 
 process.env.TMPDIR = ownTemp();
@@ -35,7 +36,7 @@ process.env.TMPDIR = ownTemp();
 const OLD = 'a'.repeat(40);
 const CEILING = 400;
 const settingsFor = (ceiling) =>
-  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_VENUE_LISTINGS=traded LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_HOSTS=off LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS=off LOCAL_STACK_SUPPORT_MULE_POLICY=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS=600 LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS=test BETA_PUSH_GATEWAY=on LOCAL_STACK_ROOMS=on LOCAL_STACK_STRATEGY_RUNS=on`;
+  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_VENUE_LISTINGS=traded LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_HOSTS=off LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS=off LOCAL_STACK_SUPPORT_MULE_POLICY=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS=600 LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS=test BETA_PUSH_GATEWAY=on LOCAL_STACK_ROOMS=on LOCAL_STACK_PROTECTED_ACCOUNT=on LOCAL_STACK_STRATEGY_RUNS=on LOCAL_STACK_WEEKLY_PAYDAY=on LOCAL_STACK_MONTHLY_BILLS=on PRACTICE_VENUE_LENDS=on`;
 const SETTINGS = settingsFor(CEILING);
 const NEW = 'b'.repeat(40);
 const THIRD = 'c'.repeat(40);
@@ -682,42 +683,33 @@ test('until the launch a version is ready once its short walks and fast checks p
 // Catches: a renamed job, after which the beta would wait for a name that never comes, and a short walk that can't end red.
 test('the jobs the beta waits for exist, and the short walk runs on main on the build the beta takes', () => {
   const read = (file) => parse(fs.readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), 'utf8')).jobs;
-  const { build, fronts, short, 'try-short': tryShort, 'short-proof': proof, journeys } = read('real-app-journeys.yml');
-  const walks = short.strategy.matrix.walk.map(({ on }) => short.name.replace('${{ matrix.walk.on }}', on));
-  // Only the job downstream of both runners may report the name the beta requires.
+  const { build, fronts, short, day, 'short-proof': proof, journeys } = read('real-app-journeys.yml');
+  const jobsOfParts = (job) => job.strategy.matrix.part.map((part) => job.name.replace('${{ matrix.part }}', part));
+  const walks = jobsOfParts(short);
+  // Only the job downstream of the walk may report the name the beta requires.
   assert.equal(proof.name, host.SHORT_WALK);
   assert.ok(!walks.includes(host.SHORT_WALK));
-  assert.deepEqual(proof.needs, ['short', 'try-short']);
-  assert.ok([proof, ...proof.steps].every((s) => s['continue-on-error'] === undefined));
-  assert.match(
-    proof.steps[0].run,
-    /github\.ref == 'refs\/heads\/main' && needs\.short\.result \|\| needs\.try-short\.result .* = success$/,
-  );
+  assert.equal(proof.needs, 'short');
+  assert.match(proof.steps[0].run, /^test "\$\{\{ needs\.short\.result \}\}" = success$/);
+  assert.ok([proof, ...proof.steps, short, ...short.steps].every((s) => s['continue-on-error'] === undefined));
   assert.ok(
     walks.every((name) => name.startsWith('Short walk (')),
     'one with another name would hold nothing back',
   );
-  for (const { file } of short.strategy.matrix.walk)
-    assert.ok(fs.existsSync(new URL(`../../apps/customer/tests/real-app/${file}`, import.meta.url)), file);
-  // Catches: two green runners testing the same part of the money journey, and a test that none of them runs.
-  const walked = short.strategy.matrix.walk.filter(({ file }) => file === 'next-front-venue.pw.mjs');
-  const titles = fs
-    .readFileSync(new URL('../../apps/customer/tests/real-app/next-front-venue.pw.mjs', import.meta.url), 'utf8')
-    .matchAll(/^test\((['"`])(.*?)\1,/gm);
-  const runs = [...titles].map(([, , title]) => walked.filter((w) => new RegExp(w.tests).test(title) === (w.select === '--grep')).length);
-  assert.ok(runs.length >= 4 && runs.every((n) => n === 1), `machines that run each test: ${runs}`);
-  assert.deepEqual(walked.map(({ select }) => select).sort(), ['--grep', '--grep', '--grep-invert']);
-  const step = short.steps.find((s) => s.env?.JOURNEY_FILES);
-  assert.equal(step.env.SELECT, '${{ matrix.walk.select }}');
-  assert.equal(step.env.TESTS, '${{ matrix.walk.tests }}');
-  assert.match(step.run, /journey-shard\.sh journeys "\$SELECT" "\$TESTS"$/);
-  assert.equal(short.if, "github.ref == 'refs/heads/main'");
-  assert.ok([short, ...short.steps].every((s) => s['continue-on-error'] === undefined));
+  // Until the launch only the rows that trade hold a version back (project-state#6079).
+  assert.ok(short.strategy.matrix.part.includes('trade'));
+  assert.ok(jobsOfParts(day).every((name) => !name.startsWith('Short walk (')));
+  // Catches: a part of the day that no machine walks, or two walk, or that isn't there.
+  const parts = fs.readdirSync(new URL('../walk/day/', import.meta.url)).map((file) => file.replace(/\.mjs$/, ''));
+  assert.deepEqual([...short.strategy.matrix.part, ...day.strategy.matrix.part].sort(), parts.sort());
+  assert.deepEqual(day.steps, short.steps);
+  assert.match(short.if, /^github\.ref == 'refs\/heads\/main' \|\| /);
+  assert.ok(short.steps.some((s) => s.uses === './tooling/walk'));
   const shared = journeys.steps.find((s) => s.uses?.startsWith('actions/download-artifact@')).with.name;
   // Beta pages are built and uploaded directly inside `build`, with no separate serial `fronts` job blocking `short`.
   assert.equal(fronts, undefined, 'beta-fronts should be built inline in build, not in a separate serial fronts job');
   // Its machines get ready beside the build, wait for it, and end red when it ends without one.
-  assert.deepEqual([short.needs, tryShort.needs], [undefined, undefined]);
+  assert.deepEqual([short.needs, day.needs], [undefined, undefined]);
   for (const artifact of [shared, 'beta-fronts']) {
     const { run, env } = short.steps.find((s) => s.env?.ARTIFACT === artifact);
     assert.ok(short.steps.some((s) => String(s.run).includes(env.INTO.replace('${{ runner.temp }}', '$RUNNER_TEMP'))));
@@ -947,14 +939,19 @@ test('asking about several versions at once still finds the try that failed, and
   );
 });
 
-// Catches: a beta that restarts its services under whoever is trading there after every merge, one that holds back a change of the
-// screens alone with them, and an ask for a move that waits all the same.
-test('services restart at four hours of the day, a change of the screens alone goes at once, and an ask takes the rest', async () => {
+// Catches: a beta that stands behind main while nobody is on it, one that restarts its services under somebody's hands, one that
+// holds back a change of the screens alone with them, and an ask for a move that waits all the same.
+test('the newest goes at once; a restart waits three minutes after the last move of whoever is on, and an ask does not', async () => {
   const paths = home();
-  const at = Date.parse('2026-11-23T09:00:00Z');
+  const at = Date.parse('2026-11-23T09:59:00Z');
   const minutes = (n) => at + n * 60_000;
+  const moved = (time) => {
+    const dir = path.join(paths.root, 'rewind', new Date(time).toISOString().slice(0, 13).replace('T', '-'));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, 'index.ndjson'), `${JSON.stringify({ actor: 'a_1', startMs: time - 5_000, endMs: time })}\n`);
+  };
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD }));
-  fs.writeFileSync(paths.served, JSON.stringify({ good: OLD, restartedAt: new Date(at).toISOString() }));
+  fs.writeFileSync(paths.served, JSON.stringify({ good: OLD }));
   const changed = { [NEW]: ['apps/customer/src/next/a.tsx', 'packages/ui/src/b.tsx', 'services/svc-pay/src/c.test.ts'] };
   const gitWith = (_cwd, ...args) =>
     args[0] === 'merge-base'
@@ -970,6 +967,9 @@ test('services restart at four hours of the day, a change of the screens alone g
     const { sha, waits } = await provenHead(runs, OLD, { early: false, jobsOf: async () => [], fits });
     return [sha, waits];
   };
+  changed[THIRD] = [...changed[NEW], 'services/svc-pay/src/c.ts'];
+  assert.deepEqual(await takes(minutes(0)), [THIRD, null], 'nobody is on');
+  moved(at);
   for (const file of [
     'services/svc-pay/src/c.ts',
     'packages/contracts/src/a.ts',
@@ -977,39 +977,45 @@ test('services restart at four hours of the day, a change of the screens alone g
     'tooling/scripts/a.mjs',
   ]) {
     changed[THIRD] = [...changed[NEW], file];
-    assert.deepEqual(await takes(minutes(299)), [NEW, THIRD], file);
+    assert.deepEqual(await takes(minutes(2)), [NEW, THIRD], `${file}, with somebody on, over the hour`);
   }
-  assert.deepEqual(await takes(minutes(300)), [THIRD, null], 'the next hour of an update');
-  assert.deepEqual(await takes(minutes(1), { asked: true }), [THIRD, null], '`move`');
+  assert.deepEqual(await takes(minutes(3)), [THIRD, null], 'three minutes without a move');
+  moved(minutes(2));
+  assert.deepEqual(await takes(minutes(3)), [NEW, THIRD], 'they went on');
+  assert.deepEqual(await takes(minutes(3), { asked: true }), [THIRD, null], '`move`');
   askMove(paths, { sha: NEW });
   fs.rmSync(paths.moveNow);
-  assert.deepEqual(await takes(minutes(1)), [THIRD, null], 'the first version that holds what was asked for');
+  assert.deepEqual(await takes(minutes(3)), [THIRD, null], 'the first version that holds what was asked for');
   fs.rmSync(paths.wanted);
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'down', sha: OLD }));
-  assert.deepEqual(await takes(minutes(1)), [THIRD, null], 'a beta that is down has nobody to disturb');
+  assert.deepEqual(await takes(minutes(3)), [THIRD, null], 'a beta that is down has nobody to disturb');
 
-  const recorded = async (doorShuts) => {
-    fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD }));
-    fs.writeFileSync(paths.served, JSON.stringify({ good: OLD }));
-    const { io } = fakes(paths, { proven: { sha: NEW, run: 1, why: 'x', waits: THIRD }, doorShuts });
-    const end = await round(paths, io);
-    return { end, served: JSON.parse(fs.readFileSync(paths.served, 'utf8')) };
-  };
-  const shut = await recorded(true);
-  const until = host.nextUpdate(shut.served.restartedAt);
-  assert.deepEqual(shut.end.rests, { sha: THIRD, until: new Date(until).toISOString() });
-  assert.equal(host.nextRoundIn(shut.end, 30, until - 60_000), 60_000, 'the round that takes it starts when the rest ends');
-  assert.equal((await recorded(false)).served.restartedAt, undefined, 'files swapped under the services are no restart');
-  const next = (time) => new Date(host.nextUpdate(time)).toISOString();
-  assert.equal(next('2026-11-23T09:02:00Z'), '2026-11-23T14:00:00.000Z');
-  assert.equal(next('2026-11-23T08:30:00Z'), '2026-11-23T14:00:00.000Z', 'no second restart within the hour after somebody asked');
-  assert.equal(next('2026-11-30T23:05:00Z'), '2026-12-01T04:00:00.000Z', 'over midnight');
-  assert.equal(host.nextUpdate(undefined), null, 'a beta that never restarted takes what is there');
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD }));
+  const { io } = fakes(paths, { proven: { sha: NEW, run: 1, why: 'x', waits: THIRD }, at: new Date(minutes(3)).toISOString() });
+  const end = await round(paths, io);
+  assert.deepEqual(end.rests, { sha: THIRD, until: new Date(minutes(5)).toISOString() });
+  assert.equal(host.nextRoundIn(end, 30, minutes(4)), 60_000, 'the round that takes it starts when their hands are off');
 });
 
-// Catches: the rest of the services taken for main moving on, which ends a hold or a refusal, so the beta goes back to the
-// version that broke testers or never came up, after every rest.
-test('a version testers were taken off, or that never came up, stays away through the rest and after it', async () => {
+// Catches: a tab somebody left open, which reports by itself every minute, and holds every restart back for hours (1 January 2027).
+test('a tab left open is nobody; a press is somebody', () => {
+  const paths = home();
+  const at = Date.parse('2026-11-23T09:30:00Z');
+  const store = new RewindStore({ dir: path.join(paths.root, 'rewind'), now: () => at });
+  const tab = { sessionId: 'a'.repeat(24), actor: `a_${'b'.repeat(16)}` };
+  const told = (ts, kind) => assert.equal(store.appendEvents({ ...tab, ts, events: [{ kind, ts }] }).written, 1, kind);
+  told(at, 'ui.press');
+  for (let minute = 1; minute <= 5; minute += 1) told(at + minute * 60_000, 'belief');
+  told(at + 5 * 60_000, 'ui.visibility');
+  assert.equal(host.handsOff(paths, at + 2 * 60_000), at + host.HANDS_OFF_MS, 'from the press, not from what the tab said since');
+  assert.equal(host.handsOff(paths, at + 5 * 60_000), null);
+  told(at + 6 * 60_000, 'ui.key');
+  assert.equal(host.handsOff(paths, at + 7 * 60_000), at + 6 * 60_000 + host.HANDS_OFF_MS, 'they are back');
+});
+
+// Catches: a restart that waits for somebody taken for main moving on, which ends a hold or a refusal, so the beta goes back to the
+// version that broke testers or never came up, after every visit.
+test('a version testers were taken off, or that never came up, stays away while somebody is on and after they left', async () => {
   for (const broke of ['held', 'refused']) {
     const paths = home();
     const passed = [
@@ -1035,8 +1041,11 @@ test('a version testers were taken off, or that never came up, stays away throug
     const fails = { state: 'refused', ok: false, lines: ['FAIL x'] };
     const away = ['up', OLD, NEW, null];
     assert.deepEqual(await at(0, start, broke === 'held' ? {} : { checkFor: (sha) => (sha === NEW ? fails : PASS) }), away, broke);
-    assert.deepEqual(await at(5, OLD), away, `${broke}, while the services rest`);
-    assert.deepEqual(await at(301, OLD), away, `${broke}, after it`);
+    const hour = path.join(paths.root, 'rewind', '2026-11-23-09');
+    fs.mkdirSync(hour, { recursive: true });
+    fs.writeFileSync(path.join(hour, 'index.ndjson'), `${JSON.stringify({ endMs: Date.parse('2026-11-23T09:04:00Z') })}\n`);
+    assert.deepEqual(await at(5, OLD), away, `${broke}, while somebody is on`);
+    assert.deepEqual(await at(8, OLD), away, `${broke}, after they left`);
     passed.unshift([30, THIRD, 'success']);
     assert.deepEqual(await at(302, OLD), ['up', THIRD, null, null], 'main moved past it');
   }

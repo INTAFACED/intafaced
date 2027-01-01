@@ -63,6 +63,8 @@ export interface Case {
   readonly now: bigint | null;
 }
 export interface Verdict {
+  /** The time that this is said for. Null: we can't see the network. */
+  readonly at: bigint | null;
   readonly paidUntil: bigint | null;
   /** They are in until then at the latest, if nothing more is paid. Null: they aren't to be in at all. */
   readonly inUntil: bigint | null;
@@ -95,32 +97,40 @@ export function judge(c: Case): Verdict {
   // Nobody is in for having opened a link. Whoever was brought along, or has free days, begins with their yes.
   const freeUntil = payments.some((p) => p.signed && !p.asks) ? c.freeUntil : 0n;
   /** They had said yes and stood in the group, and nothing of theirs held it back. That it wasn't sent in time is ours, and nobody is put out for it. */
-  const isExcused = (p: Paying): boolean =>
-    p.excused ||
-    (now !== null &&
-      member &&
-      p.covers !== null &&
-      (paid.length > 0 || freeUntil > 0n) &&
-      p.signed &&
-      !p.stopAsked &&
-      !c.stopAsked &&
-      !p.dead &&
-      !p.skipped &&
-      p.seen === null &&
-      (p.outcome === null || p.outcome === 'missed') &&
-      now >= p.validBefore &&
-      p.willing &&
-      p.shortSince === null &&
-      p.units <= c.units &&
-      c.offer !== 'ended' &&
-      (c.door === null || c.seat === 'in'));
-  const excused = payments.filter(isExcused);
+  const isOurs = (p: Paying): boolean =>
+    now !== null &&
+    member &&
+    p.signed &&
+    !p.stopAsked &&
+    !c.stopAsked &&
+    !p.dead &&
+    !p.skipped &&
+    p.seen === null &&
+    (p.outcome === null || p.outcome === 'missed') &&
+    now >= p.validBefore &&
+    p.willing &&
+    p.shortSince === null &&
+    p.units <= c.units &&
+    c.offer !== 'ended' &&
+    (c.door === null || c.seat === 'in');
+  // Only for who was in when it began: the time right before it was free, paid for or excused itself. After a month that they missed they are out, and
+  // one that we were late for doesn't bring them back in, or charge them for those after it.
+  const excused: Paying[] = [];
+  let inFor = freeUntil;
+  for (const p of payments) {
+    if (!landed(p)) {
+      if (!p.excused && !(p.covers !== null && p.covers.from <= inFor && isOurs(p))) continue;
+      excused.push(p);
+    }
+    if (p.covers !== null && p.covers.until > inFor) inFor = p.covers.until;
+  }
   /** Time that is theirs. */
   const had = [...paid, ...excused].flatMap((p) => p.covers ?? []);
   const last = had.reduce((a, { until }) => (a > until ? a : until), freeUntil);
   const paidUntil = last > 0n ? last : null;
   if (now === null)
     return {
+      at: null,
       paidUntil,
       inUntil: null,
       mayBeIn: false,
@@ -176,7 +186,7 @@ export function judge(c: Case): Verdict {
     }
     // One month is paid once. After one of them came in, whatever else covers the same time isn't sent.
     const { covers } = p;
-    const isPaid = covers !== null && !isExcused(p) && had.some((q) => q.from < covers.until && covers.from < q.until);
+    const isPaid = covers !== null && !excused.includes(p) && had.some((q) => q.from < covers.until && covers.from < q.until);
     if (p.validAfter >= now) {
       if (!isPaid && !over && !c.stopAsked) later.set(p.id, whyNot(p, false));
       continue;
@@ -194,7 +204,7 @@ export function judge(c: Case): Verdict {
 
   const next = over || c.stopAsked || never ? null : (payments.find((p) => alive(p) && !dies.has(p.id) && p.validAfter >= now) ?? null);
   const excuses = new Set(excused.flatMap((p) => (p.excused ? [] : [p.id])));
-  return { paidUntil, inUntil, mayBeIn, send, held, dies, excuses, next, later, state: stateOf(now) };
+  return { at: now, paidUntil, inUntil, mayBeIn, send, held, dies, excuses, next, later, state: stateOf(now) };
 
   /** Signed for an empty address. Nobody is in for it, nothing of it is sent, and when nothing comes it was never anything. */
   function waiting(until: bigint, at: bigint): Verdict {
@@ -203,6 +213,7 @@ export function judge(c: Case): Verdict {
     const waits = goes && alive(one);
     const isNew = goes && !one.signed && one.outcome === null;
     return {
+      at,
       paidUntil: null,
       inUntil: null,
       mayBeIn: false,

@@ -4,9 +4,11 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { UserVenue, UserVenueAccount, UserVenueAgent } from '@intafaced/venue-contracts';
-import { UserVenueDoorError, type PreparedAnswer, type UserVenueDoor } from './user-venue-door.js';
+import { serverAgentApprovalKey, type ServerAgentKeyKind } from './server-agent-approvals.js';
+import { SessionKeys, type PlaceMade } from './session-key.js';
+import { isInteractive, UserVenueDoorError, type PreparedAnswer, type UserVenueDoor } from './user-venue-door.js';
 
-export type ServerAgentKeyKind = 'recurring-buys' | 'grid-bots' | 'protections' | 'spot-orders';
+export { serverAgentApprovalKey, type ServerAgentKeyKind };
 export type ServerAgentKeyStatus = 'active' | 'pending_renewal' | 'stopped';
 
 export interface ServerAgentKeyScope {
@@ -28,13 +30,6 @@ const SERVER_AGENT_PREFIXES: Readonly<Record<ServerAgentKeyKind, string>> = {
   'grid-bots': 'intafaced grid bot key',
   protections: 'intafaced protection key',
   'spot-orders': 'intafaced spot order key',
-};
-
-const APPROVAL_KEY_PREFIX: Readonly<Record<ServerAgentKeyKind, string>> = {
-  'recurring-buys': 'recurring-agent',
-  'grid-bots': 'grid-agent',
-  protections: 'protection-agent',
-  'spot-orders': 'spot-agent',
 };
 
 const REVOKE_KEY_PREFIX: Readonly<Record<ServerAgentKeyKind, string>> = {
@@ -73,10 +68,6 @@ function deriveServerAgentKey(input: {
   const base = `${SERVER_AGENT_PREFIXES[input.kind]}\u0000${input.seed}\u0000${input.userId}\u0000${input.owner.toLowerCase()}`;
   const material = input.generation === 0 ? base : `${base}\u0000${input.generation}`;
   return privateKeyToAccount(keccak256(toHex(material)));
-}
-
-export function serverAgentApprovalKey(kind: ServerAgentKeyKind, owner: string, agentAddress: string): string {
-  return `${APPROVAL_KEY_PREFIX[kind]}:${owner.toLowerCase()}:${agentAddress.toLowerCase()}`;
 }
 
 function serverAgentRevokeKey(kind: ServerAgentKeyKind, owner: string, agentAddress: string): string {
@@ -305,7 +296,18 @@ export interface ServerAgentVenueStatus {
   readonly needsRenewal: boolean;
   /** The names of the permissions this account gave that still run, this kind's own among them. */
   readonly given: readonly string[];
+  /** The name this kind's key stands under at the exchange: its own, or the one of a browser that made room. Null: it isn't listed. */
+  readonly standsUnder: string | null;
 }
+
+/** What the exchange has to let go of before it takes one more permission. */
+export interface PlaceNeeded {
+  readonly limit: number;
+  /** Null: none of a person's browsers can make room. */
+  readonly made: PlaceMade | null;
+}
+
+const nameOf = (agent: UserVenueAgent): string => agent.name.replace(/ valid_until \d+$/, '').trim();
 
 const isListedLive = (agents: readonly UserVenueAgent[], address: string, nowMs: number): UserVenueAgent | null => {
   const addr = address.toLowerCase();
@@ -451,11 +453,39 @@ export class ServerAgentKeys {
     const pendingRevoke =
       [...all].reverse().find((r) => r.status === 'stopped' && isListedLive(agents, r.agentAddress, nowMs) !== null) ?? null;
 
-    const given = agents
-      .filter((a) => a.name.trim() !== '' && (a.validUntil === null || a.validUntil.getTime() > nowMs))
-      .map((a) => a.name.replace(/ valid_until \d+$/, '').trim());
+    const given = agents.filter((a) => a.name.trim() !== '' && (a.validUntil === null || a.validUntil.getTime() > nowMs)).map(nameOf);
+    const stands = [active, pendingRenewal, pendingRevoke].flatMap((r) =>
+      r ? (isListedLive(agents, r.agentAddress, nowMs) ?? []) : [],
+    )[0];
 
-    return { active, pendingRenewal, pendingRevoke, approved, validUntil: effectiveValidUntil, renewBefore, needsRenewal, given };
+    return {
+      active,
+      pendingRenewal,
+      pendingRevoke,
+      approved,
+      validUntil: effectiveValidUntil,
+      renewBefore,
+      needsRenewal,
+      given,
+      standsUnder: stands ? nameOf(stands) : null,
+    };
+  }
+
+  /** Null: there is a place for it, or it already has one. */
+  async placeNeeded(input: {
+    readonly door: UserVenueDoor;
+    readonly principal: Principal;
+    readonly kind: ServerAgentKeyKind;
+    readonly owner: string;
+    readonly limit: number | undefined;
+    readonly status: Pick<ServerAgentVenueStatus, 'given' | 'standsUnder'>;
+  }): Promise<PlaceNeeded | null> {
+    const { door, principal, kind, owner, limit, status } = input;
+    const { given, standsUnder } = status;
+    if (limit === undefined || given.length < limit || standsUnder !== null || given.includes(SERVER_AGENT_NAMES[kind])) return null;
+    // A program can't ask for a permission, so there is no browser of its own to keep.
+    if (!isInteractive(principal) || !principal.fam) return { limit, made: null };
+    return { limit, made: await new SessionKeys({ door, ...door.sessionDeps }).placeFor(principal, owner) };
   }
 
   async prepareApproval(input: {
@@ -470,15 +500,17 @@ export class ServerAgentKeys {
     const venue = await door.venue();
     const account = await door.account(owner);
     const status = await this.statusOnVenue({ userId: principal.userId, kind, venue, account, now: pressed });
-    const limit = venue.venue.namedAgentsOnMain;
-    // One that takes over its own name needs no other place.
-    if (pressed && limit !== undefined && status.given.length >= limit && !status.given.includes(SERVER_AGENT_NAMES[kind])) {
+    const needed = pressed ? await this.placeNeeded({ door, principal, kind, owner, limit: venue.venue.namedAgentsOnMain, status }) : null;
+    if (needed && !needed.made) {
       throw new UserVenueDoorError(
-        `the exchange takes ${limit} permissions from one account, and all ${limit} are in use: end one you no longer need, such as trading in another browser, then allow this again. Nothing was sent`,
+        `the exchange takes ${needed.limit} permissions from one account, and all ${needed.limit} are in use: end one you no longer need, then allow this again. Nothing was sent`,
         'trade.venue_permission_places_full',
         409,
       );
     }
+    // The exchange gives a name to one key at a time. Approved under the name of a browser, this one takes its place in the same signature, so
+    // there is never one without the other.
+    const agentName = needed?.made?.name ?? status.standsUnder ?? SERVER_AGENT_NAMES[kind];
     const scope: ServerAgentKeyScope = { userId: principal.userId, venueId: account.venueId, owner: account.owner, kind };
     let target: ServerAgentKey;
     let renewal = false;
@@ -502,6 +534,18 @@ export class ServerAgentKeys {
       target = await this.ensureActive(scope, venue.venue.agentValidityMaxMs);
       ({ actionKey, stored } = await asked(target));
     }
+    const before = stored?.prepared.intent;
+    // Asked for before and never signed, while another browser was the one to go. That one can't be signed any more once this one is out.
+    if (pressed && stored?.signature === null && before?.kind === 'approve_agent' && before.agentName !== agentName) {
+      const taken = await door.withdrawUnsent(principal, actionKey);
+      if (taken === 'withdrawn' || taken === 'refused') ({ actionKey, stored } = await asked(target));
+      else
+        throw new UserVenueDoorError(
+          'this permission is being sent from another window right now. Look again in a moment',
+          'trade.venue_session_pending',
+          409,
+        );
+    }
     const validUntil =
       stored?.prepared.intent.kind === 'approve_agent' && stored.prepared.intent.validUntil !== null
         ? stored.prepared.intent.validUntil
@@ -509,7 +553,12 @@ export class ServerAgentKeys {
     const answer = await door.prepare(principal, {
       owner: account.owner,
       signer: { role: 'owner', address: account.owner },
-      intent: { kind: 'approve_agent', agentAddress: target.agentAddress, agentName: SERVER_AGENT_NAMES[kind], validUntil },
+      intent: {
+        kind: 'approve_agent',
+        agentAddress: target.agentAddress,
+        agentName: stored?.prepared.intent.kind === 'approve_agent' ? stored.prepared.intent.agentName : agentName,
+        validUntil,
+      },
       actionKey,
     });
     return { key: target, answer, renewal };
@@ -612,7 +661,13 @@ export class ServerAgentKeys {
 
   async signingKeyFor(
     scope: ServerAgentKeyScope,
-    opts: { readonly allowStoppedForCancel?: boolean; readonly agentAddress?: string; readonly venue?: UserVenue } = {},
+    opts: {
+      readonly allowStoppedForCancel?: boolean;
+      readonly agentAddress?: string;
+      readonly venue?: UserVenue;
+      /** For a stop that goes on in a freeze: whether the key that one ended at this moment may still sign it. Nothing else is signed with it. */
+      readonly afterFreeze?: (endedAt: Date) => boolean;
+    } = {},
   ): Promise<{ readonly signer: PrivateKeyAccount; readonly key: ServerAgentKey } | null> {
     const o = scope.owner.toLowerCase();
     const normalized: ServerAgentKeyScope = { ...scope, owner: o };
@@ -664,10 +719,23 @@ export class ServerAgentKeys {
       }
       return null;
     }
-    const active = all.find((r) => r.status === 'active') ?? null;
+    const active = all.find((r) => r.status === 'active') ?? (await this.endedByFreeze(normalized, all, opts));
     if (!active) return null;
     if (active.validUntil.getTime() <= this.deps.now().getTime()) return null;
     return { signer: this.derive({ kind: scope.kind, userId: scope.userId, owner: o, generation: active.generation }), key: active };
+  }
+
+  /** The last key that a freeze ended and the exchange still lists. Once its owner takes the permission back there, there is none. */
+  private async endedByFreeze(
+    { venueId, owner }: ServerAgentKeyScope,
+    all: readonly ServerAgentKey[],
+    { venue, afterFreeze }: { readonly venue?: UserVenue; readonly afterFreeze?: (endedAt: Date) => boolean },
+  ): Promise<ServerAgentKey | null> {
+    if (!venue || !afterFreeze) return null;
+    const ended = all.filter((r) => r.stoppedReason === 'account_frozen' && r.stoppedAt !== null && afterFreeze(r.stoppedAt));
+    if (ended.length === 0) return null;
+    const agents = (await venue.agents({ venueId, owner, subAccount: null })).value;
+    return ended.findLast((r) => isListedLive(agents, r.agentAddress, this.deps.now().getTime()) !== null) ?? null;
   }
 
   async classifyActionKey(

@@ -65,7 +65,7 @@ export const isUnwanted = (job: AssistantJob, refused: Refused | null, now: numb
 export const Unwanted = ({ job, refused, now }: { job: AssistantJob; refused: Refused | null; now: number }): JSX.Element | null =>
   isUnwanted(job, refused, now) ? (
     <p className="rk-warn" role="alert">
-      It was connected meanwhile, maybe on another device of yours. If you don’t want it, press “Disconnect” under “What it may do”.
+      The assistant connected, possibly on another device. If you don’t want it, press “Disconnect” under “Permissions”.
     </p>
   ) : null;
 /** The six words also stand on every other device of theirs, so they can be compared on a phone. Only a computer can begin: the file has to lie where the assistant runs. */
@@ -287,7 +287,7 @@ function Steps({ invitation, until, busy, back }: Mine & { until: number | null;
 }
 const SHUT =
   'An assistant can’t connect here. This address lets in only a browser that has signed in, and your assistant is a program of its own. Nothing is wrong on your computer.';
-const ENDED = 'Not connected. This connection was ended, maybe on another device of yours.';
-const MEANWHILE = 'It was connected meanwhile, maybe on another device of yours. If that wasn’t you, disconnect it on this page.';
+const ENDED = 'Not connected. This connection was ended, possibly on another device.';
+const MEANWHILE = 'The assistant connected, possibly on another device. If that wasn’t you, disconnect it on this page.';
 const WRONG = 'Not connected. Something else answered with that file, so throw it away and begin with a new one.';
 const LIMIT = 'That was the last new connection for today. Tomorrow there are more.';

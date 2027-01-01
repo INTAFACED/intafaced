@@ -1,17 +1,13 @@
-# How a trader's work fits together
+# Which market, chart and ticket a command means
 
-A trader follows one idea from finding it to the last cent it earns or costs. Changing screens, keys or windows never silently changes the account, market, amount or order they meant.
-
-**Before you plan a change, ask for the feature:** `pnpm feature "<name>"` prints its record, where it stands in the code now and everything that shares a state with it ([how](features.md)). This page holds what is true across features. These are **targets**: whether a version meets one, its code and a walk on that commit say. What may be built stands in the [app rules](../../AGENTS.md), what a passing walk proves in the [journey guide](build-slice.md).
-
-**How it is built.** One engine (`live/`) and one contract (`plug.ts`) stand behind three faces: the desk (`ui/desk`), the rest of the desktop (`ui/glass`) and the phone (`ui/phone`, for a window or screen side under 600 pixels). Paths here start at `apps/customer/src/next/`. A reading is known, old, loading or unknown, and unknown is never shown as zero.
+Reference for [the day](day.md): the hard cases, worked through. These are targets; whether a version meets one, its code and a walk on that commit say. Paths here start at `apps/customer/src/next/`.
 
 ## Follow the selection
 
 1. **Enter.** Name the person, the account, its mode and what is allowed ([routes](../../apps/customer/src/next/places.ts), [account views](../../apps/customer/src/next/ui/account-scope.ts)). After an account change nothing of the old one can be seen, reviewed or sent.
 2. **Find.** Home, Markets, Watchlist, Scanner, Search and alerts all start research. Carry the exact listing and why it was chosen. A market's name such as LINK opens the market. A list that reorders under a press never picks the new occupant of the row.
 3. **Investigate.** A panel follows a market, sends one, stands alone or covers the whole account ([kinds](../../apps/customer/src/next/ui/desk/boxes/kinds.ts)). A group's market and a chart's interval are two things. A [layout sentence](../../apps/customer/src/next/ui/desk/boxes/say.ts) and the Add command mean the same panel by the same word.
-4. **Return.** A preset that was opened on purpose keeps the person's own desks. An ordinary return restores their choice at that width ([saved desks](../../apps/customer/src/next/ui/desk/boxes/store.ts), [walk](../../apps/customer/tests/real-app/next-boxes-venue.pw.mjs)). Never an approval, a review or an unsent order.
+4. **Return.** A preset that was opened on purpose keeps the person's own desks. An ordinary return restores their choice at that width ([saved desks](../../apps/customer/src/next/ui/desk/boxes/store.ts), [walk](../../apps/customer/tests/real-app/next-boxes-venue.pw.mjs)). Never an approval or a review. A half-written order comes back only in the browser it was typed in, as a form to go on with.
 
 ### Name the mode before you trust a number
 
@@ -23,7 +19,7 @@ A trader follows one idea from finding it to the last cent it earns or costs. Ch
 | Copy of a public account                    | Yes, on practice money. Its waiting orders are real to it and can fill. Forgetting the address leaves them working |
 | Replay, recorded trade, chart playback      | Only a "what if". The account never changes                                                                        |
 | Frozen account                              | Closing only, and only where this browser could already trade                                                      |
-| Practice and test features (`copy`, `runs`) | Absent elsewhere, so a screen without them is right                                                                |
+| Practice and test features (`copy`, `runs`) | Only there, never on real money                                                                                    |
 
 Three ways in stand outside `places.ts`: `/walk-away`, a public page without the app or a sign-in; links from a mail; and fragments such as `#take=` and `#pay=`, which leave the address at once and move nothing by being opened.
 
@@ -62,9 +58,7 @@ The first chart, the largest chart and the order's market are not substitutes fo
 2. A ticket on that listing that can be seen takes the price. With none in sight and another market on the desk, the desk asks before it switches, even if a ticket for it lies behind a tab. **Keep BTC** changes nothing.
 3. A ticket behind a tab takes it only when it is the only one for the desk's own market. Several: the person [chooses once](../../apps/customer/src/next/ui/desk/ticket-target.ts), by a click into the size field or Enter there. Tab alone chooses nothing, and a review opened meanwhile uses the old limit.
 
-### Work out a case nobody has written down
-
-Name the target, then what must stay. Answer each case before you read its result.
+### Six cases
 
 1. **Two ETH perpetual charts, 5m and 1h, the 1h one selected. Search `macd`, Enter.** Only the 1h chart gets it, wherever it stands. One Undo takes it off.
 2. **An ETH spot chart is selected, the order is on BTC. Search `alert 1800`.** The result names ETH spot. Nothing is set before Enter, and the order stays as typed.
@@ -83,59 +77,17 @@ Its rules run again on fresh data each time. A market matches only when every co
 
 After a reload the desk, the rules and the word are back. The research copy, the drafts and the watch are not.
 
-### Show that nothing else moved
+### When you try it
 
-A right result on the target is half the proof. Compare these field by field, before and after:
-
-- each ticket: listing, side, unit, size, limit, trigger, stop, target, duration, **Post only**, ladder
-- each panel: group, listing, interval, studies, and the names of all saved desks
-- open orders, positions, fills, free money and alerts
-
-Use distinct values, such as 777 in one ticket and 321 in the other, so a copied field shows. Reverse the panels once: a check that passes only because the right chart stood first proves nothing. Do it by key and by press, then go back with Esc or Undo and compare again. Three things make a check lie:
+A right result on the target is half the proof: the other tickets, groups, desks, orders and alerts are as they were. Use different values, such as 777 in one ticket and 321 in the other, so a copied field shows, and don't let the right chart stand first. Three things make a check lie:
 
 - **A press inside a chart's plot is a price press.** Select a chart by its interval button or from the keyboard.
-- **The size field has another name when an order is sized by its loss:** **How much loss is okay?**
-- **A second window is not a second tab.** For case 6 open a second page. A component test proves neither: say in the pull request what you ran.
-
-Start with the nearest test, then a real browser. This step tries the study and the alert on the second chart; save it as `step.js` outside the repository. `--own-prices` keeps the prices still ([`walk.mjs`](../../tooling/walk/walk.mjs)).
-
-```js
-await page.goto('https://beta.intafaced.com/trade/futures?symbol=BTC-PERP');
-const order = page.locator('form.orderForm').first().getByRole('textbox').first();
-await order.fill('777');
-const charts = page.locator('[data-box]:has(.chart)');
-const seen = async () => ({
-  order: [
-    await page.locator('.ticket').first().getAttribute('data-market'),
-    await order.inputValue(),
-  ],
-  charts: await charts.evaluateAll((all) =>
-    all.map((x) => [x.querySelector('.chart').dataset.market, x.textContent.includes('MACD')]),
-  ),
-});
-print('before', await seen());
-for (const words of ['macd', 'alert 1800']) {
-  await charts.nth(1).locator('canvas[tabindex]').focus();
-  await page.keyboard.press('Control+k');
-  await page.locator('dialog[open] input').first().fill(words);
-  await page.waitForTimeout(800);
-  print(words, await page.locator('dialog[open] [role=option]').first().innerText());
-  await page.keyboard.press(words === 'macd' ? 'Enter' : 'Escape');
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(800);
-  print('after', await seen());
-}
-```
-
-```sh
-node tooling/walk/walk.mjs start /tmp/walk --branch <your pushed branch> --own-prices
-node tooling/walk/walk.mjs do g<n> < step.js
-node tooling/walk/walk.mjs stop g<n>
-```
+- **The size field has another name when an order is sized by its loss.**
+- **A second window is not a second tab.** For case 6 open a second page.
 
 ## One action, several ways in
 
-An action is a verb, an exact target and its inputs: reduce this account's ETH long by half. A row, a key, Search and a saved word keep those facts and reach the same review. The one exception is holding **Half** or **Close** on a position's row, which can only make it smaller.
+An action is a verb, an exact target and its inputs: reduce this account's ETH long by half. A row, a key, Search and a saved word keep those facts and reach the same review. The approved ways past it: [its record](../../apps/customer/src/next/ui/desk/review.feature.ts).
 
 - The words that find an action in Search find it in the item's **Actions** too. A near match never becomes a guess about money. Text fields own the ordinary editing keys.
 - Permission is not an order. A saved word or a link never confirms.

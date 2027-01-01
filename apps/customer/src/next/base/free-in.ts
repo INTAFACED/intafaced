@@ -9,15 +9,19 @@ type Side = Position['side'];
 /**
  * What a new trade in this market may use. The exchange lets some use less of the same account: one with margin of its own, one in a list of
  * markets beside its own ("xyz:TSLA-PERP"), and one where own orders already wait against an open trade. Null: it isn't known, also while the
- * first two differ and nobody knows which margin the trade gets.
+ * first two differ and nobody knows which margin the trade gets. `side`: a trade on it, which can have less than one on the other.
  */
-export function freeIn(now: Free, market: MarketId, mode: Mode | null | undefined): Dec | null {
-  const free = beforeOwnOrders(now, market, mode);
-  const here = now.heldAt?.find((one) => one.symbol === market);
-  if (!here || free === null) return free;
-  // Where nothing is free the exchange no longer says how much is held back too much.
-  if (here.heldMore === null || (sign(free) === 0 && sign(here.heldMore) < 0)) return null;
-  return max(sub(free, here.heldMore), '0');
+export function freeIn(now: Free, market: MarketId, mode: Mode | null | undefined, side?: Side): Dec | null {
+  const own = side && (side === 'long' ? 'buy' : 'sell');
+  const here = (now.heldAt ?? []).filter((one) => one.symbol === market && (one.side === undefined || one.side === own));
+  return here.reduce<Dec | null>(
+    (free, { heldMore: more }) => {
+      // Where nothing is free the exchange no longer says how much is held back too much.
+      if (free === null || more === null || (sign(free) === 0 && sign(more) < 0)) return null;
+      return max(sub(free, more), '0');
+    },
+    beforeOwnOrders(now, market, mode),
+  );
 }
 
 function beforeOwnOrders(now: Free, market: MarketId, mode: Mode | null | undefined): Dec | null {
@@ -66,12 +70,29 @@ const waitingIn = (orders: readonly Rests[], market: MarketId, practice: boolean
 export function freeAt(
   free: Dec | null,
   market: MarketId,
-  { orders, set, picked, adds, side }: { orders: readonly Rests[] | null; set: Dec | null; picked: Dec; adds: boolean; side: Side },
+  {
+    orders,
+    set,
+    picked,
+    adds,
+    side,
+    rate,
+  }: {
+    orders: readonly Rests[] | null;
+    set: Dec | null;
+    picked: Dec;
+    adds: boolean;
+    side: Side;
+    /** What one of the coin this market counts in is worth (`rateOf`): `free` is in dollars, and the prices of those orders are in that coin. Null: not known. */
+    rate: Dec | null;
+  },
 ): Dec | null {
   const same = set !== null && sign(sub(set, picked)) === 0;
   if (orders === null) return same ? free : null;
-  const waits = waitingIn(orders, market, adds);
-  if (waits.length === 0) return free;
+  const coins = waitingIn(orders, market, adds);
+  if (coins.length === 0) return free;
+  if (rate === null) return same ? free : null;
+  const waits = rate === '1' ? coins : coins.map((one) => ({ ...one, price: mul(one.price, rate, 'half-up') }));
   const then = set === null ? null : same ? free : freeOnce(free, heldMore(waits, { from: set, to: picked, adds }));
   if (then === null || sign(then) < 0) return then && '0';
   return adds ? then : freeOnce(then, sub('0', spareOf(waits, side, picked)));

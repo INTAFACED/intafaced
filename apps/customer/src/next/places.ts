@@ -49,6 +49,7 @@ const BACK_IN: Readonly<Record<string, string>> = {
 const GUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const PARTS: Readonly<Record<string, string>> = {
   'account/security': '/uc/safe',
+  'account/keys': '/uc/safe/api-keys',
   'account/compromised': '/uc/safe/compromised',
   'agents/new': '/agents/new',
   'money/move': '/money/move',

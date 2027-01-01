@@ -19,7 +19,7 @@ it('adds up what the stops and targets make from now, and says which trades stay
   const both = [trade('BTC', { stop: exit('-100.01'), target: exit('250') }), trade('ETH', { stop: exit('-20.02') })];
   expect(allEnds(both)).toEqual([
     { sum: '-120.03', words: 'at every stop loss' },
-    { sum: '250', words: 'at one target, one stays open' },
+    { sum: '250', words: 'at one take profit, one stays open' },
   ]);
   // The same label applies to shorts.
   expect(allEnds([trade('ETH', { side: 'short', stop: exit('-20.02') })])[0]).toEqual({
@@ -34,7 +34,7 @@ it('adds up what the stops and targets make from now, and says which trades stay
   });
   expect(allEnds([trade('SOL'), trade('XRP')])).toEqual([
     { sum: null, words: 'No stop loss' },
-    { sum: null, words: 'No target' },
+    { sum: null, words: 'No take profit' },
   ]);
   // What wasn't read is never a sum of the rest.
   expect(allEnds([...both, trade('SOL', { guardsRead: 'unknown' })])[0]).toEqual({ sum: null, words: 'Stop losses not known' });
@@ -47,11 +47,11 @@ it('fails closed on both unknown and old guard reads for stops and targets', () 
   for (const guardsRead of ['unknown', 'old'] as const) {
     expect(allEnds([...both, trade('SOL', { guardsRead })])).toEqual([
       { sum: null, words: 'Stop losses not known' },
-      { sum: null, words: 'Targets not known' },
+      { sum: null, words: 'Take profits not known' },
     ]);
     expect(allEnds([trade('SOL', { guardsRead }), trade('XRP', { guardsRead })])).toEqual([
       { sum: null, words: 'Stop losses not known' },
-      { sum: null, words: 'Targets not known' },
+      { sum: null, words: 'Take profits not known' },
     ]);
   }
 });

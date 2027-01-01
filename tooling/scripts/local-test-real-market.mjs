@@ -26,6 +26,11 @@ const LENGTHS = {
 const WEEK_FROM = 4 * DAY;
 const MOST_BARS = 5000;
 const LISTED_FOR = 700 * DAY;
+const HOUR = 60 * MINUTE;
+/** What a long pays an hour until a test says otherwise. */
+const FUNDING = '0.0000125';
+/** External: the vault whose statement tells the rates of nearly all markets in one read (packages/venue-practice/src/rates.ts). */
+const IN_NEARLY_EVERY_MARKET = '0x010461c14e146ac35fe42271bdc1134ee31c703a';
 
 /** Name, TEST price, size decimals and highest leverage; the most traded first. */
 const OWN = [
@@ -81,8 +86,9 @@ const text = (price) => String(Number(price.toPrecision(5)));
 
 export function testRealMarket({ now = Date.now } = {}) {
   const coins = new Map(
-    [...OWN, ...STOCKS].map(([name, price], rank) => [name, { price, rank, isStock: name.startsWith('xyz:'), moved: [] }]),
+    [...OWN, ...STOCKS].map(([name, price], rank) => [name, { price, rank, isStock: name.startsWith('xyz:'), moved: [], paid: [] }]),
   );
+  const born = now();
   const sockets = new Set();
   let trades = 0;
   let beats = 0;
@@ -127,7 +133,7 @@ export function testRealMarket({ now = Date.now } = {}) {
       oraclePx: price,
       midPx: price,
       prevDayPx: text(priceAt(name, now() - DAY)),
-      funding: entry.funding ?? '0.0000125',
+      funding: entry.paid.at(-1)?.rate ?? FUNDING,
       openInterest: '1000.0',
       dayBaseVlm: '5000.0',
       // Keep every seeded market above the $1M 24h threshold (`counted()` in moved.ts) in descending rank order.
@@ -170,13 +176,20 @@ export function testRealMarket({ now = Date.now } = {}) {
     }
     return bars.slice(-MOST_BARS);
   };
+  /** The rate of each full hour since this market began, as it stood when the hour struck. An hour is published once it is over, never before. */
+  const published = (coin, startTime, endTime = now()) => {
+    const rows = [];
+    for (let time = Math.ceil(Math.max(startTime, born) / HOUR) * HOUR; time <= Math.min(endTime, now()); time += HOUR)
+      rows.push({ coin, fundingRate: coins.get(coin).paid.findLast(({ at }) => at <= time)?.rate ?? FUNDING, premium: '0.0', time });
+    return rows;
+  };
   const answerTo = (body) => {
     if (body.type === 'borrowLendReserveState') return { borrowYearlyRate: '0.05' };
     if (body.type === 'perpDexs') return [null, { name: 'xyz', fullName: 'TEST stocks', deployer: '0x1' }];
     if (body.type === 'metaAndAssetCtxs') return DEXS[body.dex] ? list(body.dex) : undefined;
     if (body.type === 'l2Book') return book(body.coin, 10 * stepOf(coins.get(body.coin).price));
     if (body.type === 'candleSnapshot') return candles(body.req);
-    return body.type === 'fundingHistory' ? [] : undefined;
+    return body.type === 'fundingHistory' && coins.has(body.coin) ? published(body.coin, body.startTime, body.endTime) : undefined;
   };
 
   const fetch = async (_url, { body }) => {
@@ -251,7 +264,7 @@ export function testRealMarket({ now = Date.now } = {}) {
   const setFunding = (symbol, rate) => {
     const coin = coins.get(String(symbol).replace(/-PERP$/, ''));
     if (!coin || !/^-?\d+(\.\d+)?$/.test(String(rate))) return false;
-    coin.funding = String(rate);
+    coin.paid.push({ at: now(), rate: String(rate) });
     return true;
   };
 
@@ -262,9 +275,20 @@ export function testRealMarket({ now = Date.now } = {}) {
     return true;
   };
 
-  /** The door for reading a public account there. Nobody has one, so it is never answered; what a person copied before is still known here. */
+  /**
+   * The door for reading a public account there. Nobody has one, so it is never answered; what a person copied before is still known here. Only
+   * the one statement that tells every market's rate is there.
+   */
   const addresses = {
-    fetch: async () => ({ ok: false, status: 503, text: async () => '' }),
+    fetch: async (_url, { body }) => {
+      const { type, user, startTime, endTime } = JSON.parse(body);
+      if (isCut() || type !== 'userFunding' || user !== IN_NEARLY_EVERY_MARKET) return { ok: false, status: 503, text: async () => '' };
+      const rows = OWN.flatMap(([name]) => published(name, startTime, endTime)).map(({ coin, fundingRate, time }) => ({
+        time,
+        delta: { type: 'funding', coin, usdc: '0.0', szi: '1.0', fundingRate, nSamples: null },
+      }));
+      return { ok: true, status: 200, text: async () => JSON.stringify(rows.sort((a, b) => a.time - b.time)) };
+    },
     connect: () => ({ onopen: null, onmessage: null, onclose: null, send() {}, close() {} }),
   };
 

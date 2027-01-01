@@ -4,9 +4,11 @@ import type { App } from './app.js';
 import { sees } from './app.js';
 import type { Db } from './db.js';
 import { FROZEN, pausedNow } from './freeze.js';
+import { goingFrom, heldBy, lies } from './held.js';
 import { sumOf, toAmount } from './money.js';
 import { otherPerson } from './people.js';
 import {
+  FEE,
   isHeld,
   linkRowId,
   linksWhere,
@@ -51,7 +53,7 @@ const waiting = (row: Tried, app: App): Payment['waitsFor'] =>
     ? 'left_before_freeze'
     : row.problem === 'money'
       ? 'money'
-      : row.problem !== null || row.asked_signature !== null || app.sends !== 'on'
+      : (row.problem !== null && row.problem !== FEE) || row.asked_signature !== null || app.sends !== 'on'
         ? 'service'
         : null;
 /** What would go by itself doesn't while they have frozen their account: it is kept back, unless it had been handed to the network. */
@@ -72,6 +74,8 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
   const nextAt = nextReminder(p);
   // One time of a repeat goes with all the others, until it was kept back: from then on it is a payment of its own.
   const alone = p.repeat_id === null || p.held_at !== null;
+  /** It lies on the network, and nothing else is the matter with it. */
+  const needsFee = pays && state === 'sending' && !frozen && p.problem === FEE && waiting(p, app) === null;
   const can: Payment['can'] = [];
   if (state === 'to_sign' && pays && alone) can.push('sign');
   if (state === 'asked') can.push(...(pays ? (['pay', 'decline'] as const) : (['withdraw'] as const)));
@@ -87,6 +91,7 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
     from: personOf(p.from_now, p.from_handle, pays),
     to: p.to_user === null ? { handle: null, handleThen: null, me: false } : personOf(p.to_now, p.to_handle, p.to_user === me),
     ...(p.to_user === null ? { toAddress: p.to_wallet } : {}),
+    ...(pays && p.supplier ? { supplier: true as const } : {}),
     changed: pays && (state === 'to_sign' || state === 'asked') ? otherPerson(p.to_user, p.others) : null,
     // That somebody hasn't enough is theirs alone.
     waitsFor: !pays
@@ -109,6 +114,7 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
     repeatId: pays ? p.repeat_given : null,
     payBefore: iso(p.valid_before),
     transaction: transactionOf(app, p.seen_tx),
+    ...(needsFee ? { hurry: p.hurried_at === null ? ('offered' as const) : ('asked' as const) } : {}),
     can,
     createdAt: p.created_at.toISOString(),
   };
@@ -277,35 +283,16 @@ export async function readBy<Row, T extends Payment | Link>(app: App, me: string
   return goes && (await pausedNow(app, me)) === FROZEN ? see(await again(), { me, frozen: true }) : one;
 }
 
-/**
- * Signed away, due and not gone. One that is being stopped counts until the network shows it: it can still be paid. `after`: also what left the wallet
- * after this block, for whoever knows only what it had there.
- */
-export async function heldBy(
-  db: Db,
-  me: string,
-  { before, wallet, after }: { before: bigint | null; wallet?: string; after?: bigint },
-): Promise<bigint> {
-  const from = wallet === undefined ? db`` : db`AND from_wallet = ${wallet}`;
-  const later = (seen: string) => (after === undefined ? db`` : db`OR (seen = ${seen} AND seen_block > ${after})`);
-  const [row] = await db<{ units: string }[]>`
-    SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND is_signed
-        AND ((outcome IS NULL AND seen IS NULL) ${later('paid')}) ${from} ${before === null ? db`` : db`AND valid_after < ${before}`})
-      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND is_signed
-        AND ((outcome IS NULL AND seen IS NULL) ${later('open')}) ${from}))::text AS units`;
-  return BigInt(row?.units ?? '0');
-}
-
 /** For so long an overview waits for the network. Whoever looks at their payments isn't kept waiting for one figure. */
 const LOOKS_MS = 2_000;
 type Left = Pick<Overview, 'free' | 'freeAt' | 'held' | 'day'>;
 /**
- * What this wallet can pay with, and what is signed away of it. What it has and what is signed away are both of the newest block that we have read, so a
- * payment is in one of the two and never in both. `free` null: nobody can say right now.
+ * What this wallet can pay with, and what is signed away of it. What it has and what is signed away are both of the newest block that we have read, asked of
+ * that very block, so a payment is in one of the two and never in both or in neither. `free` null: nobody can say right now.
  */
 async function leftOf(app: App, me: string, wallet: Address | null): Promise<Left> {
-  const { sql, network, head, promises } = app;
-  const held = toAmount(await heldBy(sql, me, { before: head?.time ?? null }));
+  const { sql, head, promises } = app;
+  const held = toAmount(await goingFrom(sql, me, head?.time ?? null));
   if (!sees(app) || head === null || wallet === null) return { free: null, held, day: null };
   const tooLong = new Promise<null>((give) => void setTimeout(give, LOOKS_MS, null).unref());
   if (promises !== null) {
@@ -314,12 +301,10 @@ async function leftOf(app: App, me: string, wallet: Address | null): Promise<Lef
     if (purse === null) return { free: null, held, day: null };
     return { free: purse.free, freeAt: purse.asOf, held: purse.promised ?? held, day: purse.day };
   }
-  const [has, going] = await Promise.all([
-    Promise.race([network.balance(wallet, head.block).catch(() => null), tooLong]),
-    heldBy(sql, me, { before: head.time, wallet, after: head.block }),
-  ]);
-  if (has === null) return { free: null, held, day: null };
-  return { free: toAmount(has < going ? 0n : has - going), freeAt: iso(head.time), held, day: null };
+  const at = await Promise.race([lies(app, { id: me, wallet }, head).catch(() => null), tooLong]);
+  if (at === null) return { free: null, held, day: null };
+  const going = await heldBy(sql, { id: me, wallet }, { ...at, before: head.time });
+  return { free: toAmount(at.has < going ? 0n : at.has - going), freeAt: iso(head.time), held, day: null };
 }
 
 /** More than looked at: they pressed, so a signature of theirs can come in, or it has one, or had one. */

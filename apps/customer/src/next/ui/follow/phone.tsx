@@ -97,7 +97,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
       <Pane className="fo-hero">
         {now ? <Whose follow={f} look={now} /> : null}
         {!now || f.begins ? (
-          <p className="words fo-none">{f.look.is === 'unknown' ? f.look.why : 'Opening what you looked at last.'}</p>
+          <p className="words fo-none">{f.look.is === 'unknown' ? f.look.why : 'Loading recent traders…'}</p>
         ) : s?.is === 'reading' ? (
           <Reading look={now} state={s} />
         ) : s?.is === 'failed' ? (
@@ -128,24 +128,24 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
       ) : null}
       {whole && now ? (
         <>
-          <Part name="From theirs to yours">
+          <Part name="Return breakdown">
             <Bridge look={now} answer={whole} />
           </Part>
-          <Part name="Your money, day by day">
+          <Part name="Daily balance">
             <Worth key={now.id} answer={whole} phone />
           </Part>
-          <Part name="Begun on another day">
+          <Part name="Other start dates">
             <Starts key={now.id} answer={whole} />
           </Part>
           <Part name={slowerWords(whole)}>
             <Costs look={now} answer={whole} />
           </Part>
-          <Part name="What you would have paid">
+          <Part name="Estimated costs">
             <Paid answer={whole} />
           </Part>
         </>
       ) : null}
-      <Part name="Whom you looked at">
+      <Part name="Recent traders">
         <Looks follow={f} copies={part.copies} />
       </Part>
       {drawn ? (
@@ -157,17 +157,17 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
         </div>
       ) : null}
       {f.rows.length < 3 && !f.example ? (
-        <Part name="What you get, on made-up traders">
+        <Part name="Example traders">
           <Examples follow={f} />
         </Part>
       ) : null}
       {a ? (
-        <Part name="What nobody can know">
+        <Part name="Sources of uncertainty">
           <Lines of={a.unknown} />
         </Part>
       ) : null}
       {a?.assumed.length ? (
-        <Part name="What this rests on">
+        <Part name="Calculation method">
           <Lines of={a.assumed} />
         </Part>
       ) : null}

@@ -25,6 +25,14 @@ export interface StationOptions {
   readonly url: string;
 }
 
+/** Where one file says what time it is for a whole story (libfaketime), every process of it reads that. */
+export const storyClock = (): Record<string, string | undefined> =>
+  Object.fromEntries(
+    ['LD_PRELOAD', 'FAKETIME_TIMESTAMP_FILE', 'FAKETIME_NO_CACHE', 'FAKETIME_DONT_FAKE_MONOTONIC', 'DONT_FAKE_MONOTONIC']
+      .filter((name) => process.env.FAKETIME_TIMESTAMP_FILE !== undefined && process.env[name] !== undefined)
+      .map((name) => [name, process.env[name]]),
+  );
+
 /**
  * One service as a process of its own, which can lose its power between any two of its steps. It is told nothing about that: the line to its database
  * goes through here, and whoever plays the network says when it was asked something.
@@ -71,6 +79,7 @@ export class Station {
         PATH: process.env.PATH,
         HOME: process.env.HOME,
         NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE,
+        ...storyClock(),
         ...env,
         HTTP_PORT: new URL(this.url).port,
         DATABASE_URL: database,

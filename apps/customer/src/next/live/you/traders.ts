@@ -59,6 +59,15 @@ export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Ge
             here: false,
             uses: 0,
           })),
+          ...(now.value.others ?? []).map(({ address, name, until }) => ({
+            id: address,
+            program: name,
+            device: null,
+            signedIn: null,
+            ends: until,
+            here: false,
+            uses: 0,
+          })),
         ],
         at: now.at,
         ...(now.is === 'old' || up.is === 'old' ? { late: true } : {}),
@@ -66,9 +75,17 @@ export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Ge
     }),
     before(order) {
       if (!isEnd(order)) return null;
-      const { given = null, elsewhere = null } = access() ?? {},
+      const { given = null, elsewhere = null, others = null } = access() ?? {},
         one = given?.find(({ what }) => OF[what] === order.id),
         other = elsewhere?.some(({ session }) => session === order.id);
+      if (others?.some(({ address }) => address === order.id))
+        return {
+          refused: null,
+          takes: [
+            'That program can’t trade for you any more, until you allow it again there.',
+            'Your open trades stay, and so does everything that waits on the exchange.',
+          ],
+        };
       // Not read is no "it is over": then the press asks, and says what it found.
       if (given && elsewhere && !one && !other) return { refused: 'It has no permission any more.', takes: [] };
       if (other || (order.id !== 'app' && order.id !== 'stops'))
@@ -100,7 +117,7 @@ export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Ge
             ? [trading.end('stops'), 'The permission for stop loss and targets has ended.']
             : id === 'app'
               ? [trading.end('trading'), 'This device can’t send orders any more.']
-              : [trading.end('trading', id), 'That device can’t send orders any more.'];
+              : [trading.end('trading', id), `That ${id.startsWith('0x') ? 'program' : 'device'} can’t send orders any more.`];
       return work.then((no): Answer => (no ? { result: 'refused', code: no.refused, words: no.words } : done(words)));
     },
   };

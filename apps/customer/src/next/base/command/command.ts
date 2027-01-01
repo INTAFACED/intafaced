@@ -40,10 +40,12 @@ import {
 import { answered } from './words.ts';
 import { closeBy } from './close-by.ts';
 import { lacking } from './over-time.ts';
+import { asksHeld } from './which.ts';
 import { answered as wasAnswered, leftUnanswered, unanswered } from './unanswered.ts';
 import { goodUntil } from '../good-until.ts';
 import { MOD_WORDS } from '../keys.ts';
 import { borrowedNow } from '../borrowed.ts';
+import { bringManual, manual, pageAsked } from '../manual.ts';
 
 export interface AskNow {
   ask: Ask;
@@ -252,6 +254,9 @@ export class Command {
       if (text) this.type(text);
       return;
     }
+    // Somebody who typed before the pages were here gets the answer that knows them.
+    if (!manual.heads().length)
+      void bringManual().then(() => this.s.open && this.s.step === 'list' && pageAsked(this.s.text) && this.list(this.s.text, null));
     const here = this.host.here(),
       quotes = val(this.plug.quotes.read()) ?? {};
     this.seen = this.sight(here, new Map(Object.entries(quotes).map(([id, q]) => [id, Number(q.volume24h ?? 0)])));
@@ -621,12 +626,14 @@ export class Command {
     const kept: Group[] = groups.map((g) => ({ title: g.title, rows: g.rows.map(turned) }));
     const lineChanged =
       byId.get('line')?.means !== names.get('line')?.means || byId.get('spoken:conflict')?.means !== names.get('spoken:conflict')?.means;
+    // The trades came after the words, or one more was opened: each is an answer to the question, and no price makes a new one.
+    const asksTrade = foundRows.some((r) => asksHeld(r.off));
     const late = foundGroups.flatMap((g) => {
       const fresh = g.rows.filter(
         (r) =>
           !names.has(r.id) &&
           !(warned && r.id === UNREAD) &&
-          (r.thing.is !== 'more' || lineChanged || this.spoken) &&
+          (r.thing.is !== 'more' || lineChanged || asksTrade || this.spoken) &&
           !/^(market|place):/.test(r.id),
       );
       return fresh.length ? [{ title: g.title, rows: fresh }] : [];

@@ -21,6 +21,17 @@
     height: 1.5px;
     background: var(--w1);
   }
+  & b {
+    line-height: 44px;
+    font-size: 16px;
+    font-weight: 560;
+    letter-spacing: -0.012em;
+  }
+}
+.ph :is(.pay-form, .pay-sure) > .test-money {
+  padding: 0 var(--pad) 8px;
+  font-size: 13px;
+  color: var(--w2);
 }
 .ph .pay-form .f-chips:empty {
   display: none;

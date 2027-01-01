@@ -26,7 +26,8 @@ export interface Payee {
 export type Every = 'day' | 'week' | 'month';
 /** What moves money, now or by itself later. `amount` is what they get. `opened`: when its form was opened, so one form is one payment. */
 export type PayDraft =
-  | { do: 'pay'; assistantJob?: string; to: Payee; amount: Dec; note?: string; opened: Time }
+  /** `supplier`: a shop pays for an invoice, and its till lists it. */
+  | { do: 'pay'; assistantJob?: string; to: Payee; amount: Dec; note?: string; supplier?: true; opened: Time }
   | { do: 'repeat'; to: Payee; amount: Dec; note?: string; every: Every; times: number; opened: Time }
   | { do: 'link'; amount: Dec; note?: string; days: number; opened: Time }
   /** Pays what somebody asked for. */
@@ -85,8 +86,11 @@ export interface PayReviewed {
 export type PayOutcome =
   | { result: 'accepted'; item: string }
   | { result: 'refused'; code: string; words: string }
-  /** Nobody knows yet, and `item` says so until its service does, also after a reload. Sending the review again asks what became of it before anything else. */
-  | { result: 'unanswered'; item: string; words: string };
+  /**
+   * Nobody knows yet, and `item` says so until its service does, also after a reload. Sending the review again asks what became of it before anything else.
+   * Null: the press broke off, so there is no page that could say it, and it is never told as a no.
+   */
+  | { result: 'unanswered'; item: string | null; words: string };
 
 export type PayState =
   /** Signed for a time that hasn't come. */
@@ -119,8 +123,8 @@ export type PayState =
   | 'back'
   | 'runs'
   | 'ended';
-/** `drop`: puts one away that was never signed (`cut`). `yes`: opens the review of paying it. `again`: `Pay.again`. `finish`: opens the review of the same payment, that was made on another device or kept back in a freeze. `no for good`: they can't ask this person again. */
-export type PayAct = 'yes' | 'no' | 'no for good' | 'remind' | 'take back' | 'stop' | 'again' | 'finish' | 'drop';
+/** `hurry`: the very same payment with a higher network fee, in the place of the one that waits, so only one of the two can arrive. `drop`: puts one away that was never signed (`cut`). `yes`: opens the review of paying it. `again`: `Pay.again`. `finish`: opens the review of the same payment, that was made on another device or kept back in a freeze. `no for good`: they can't ask this person again. */
+export type PayAct = 'yes' | 'no' | 'no for good' | 'remind' | 'take back' | 'stop' | 'again' | 'finish' | 'drop' | 'hurry';
 /** One thing between people, from the first second to the last. */
 export interface PayItem {
   id: string;
@@ -134,6 +138,8 @@ export interface PayItem {
   /** For a bill: all of it. For a repeat: each time. */
   amount: Dec;
   note: string | null;
+  /** They paid a supplier of their shop with it. */
+  supplier?: true;
   at: Time;
   /** For a collected link: when it was. Not known: it isn't there. */
   collectedAt?: Time;
@@ -147,6 +153,8 @@ export interface PayItem {
    * to the network before that, and can still arrive.
    */
   waits: 'money' | 'service' | 'frozen' | 'left_before_freeze' | null;
+  /** The network's fee rose after it went out, so it lies there. `offered`: `hurry` helps. `asked`: they pressed, and it is being done. */
+  slow?: 'offered' | 'asked';
   /** It didn't go because their account was frozen, whatever became of it since. */
   heldBack?: true;
   /** Its amount is already kept in the wallet for it: what there is to pay with leaves it out, and paying this one needs nothing beside it. */
@@ -192,6 +200,8 @@ export interface PayNow {
   keeps?: { left: Dec; words: string };
   /** The network its dollars lie on. Those on another one can't be paid by name. */
   chainId?: number;
+  /** An address is paid the same way, without the network's coin. Left out: only who has a name here. */
+  addresses?: true;
   /** Why nothing can go now. Null: it can. */
   off: string | null;
   /** Its links aren't switched on, so the screen doesn't offer one. */

@@ -1,5 +1,5 @@
 /**
- * "Can I afford this?", in one sentence before a trade opens: what it loses at its stop, what all open trades could lose together, and what that leaves for
+ * "Can I afford this?", before a trade opens: what it loses at its stop, what all open trades could lose together, and what that leaves for
  * the bills due next. No figure is worked out here that a screen shows already: the losses are the preview's and the dangers' own, the money outside
  * trading is `plug.spend`, and whether a bill is reached while the trades are open is the order's own `impact`. A loss is rounded up and what is left is
  * rounded down. What nobody knows is said, and never guessed.
@@ -72,19 +72,20 @@ export function afford(f: AffordFacts): Afford | null {
     held = f.positions?.find((p) => p.market === draft.market) ?? null,
     adds = v.effect === 'adds',
     stop = stopOf(v),
-    heldOpen = f.positions?.some((p) => p.market !== draft.market) ? 'your trades' : 'this trade',
+    othersAtRisk = f.positions?.some((p) => p.market !== draft.market),
+    heldOpen = othersAtRisk ? 'your trades' : 'this trade',
     lacks = f.impact && firstShort(f.impact, f.free),
     // One shortfall on a screen, and it is the one that counts only what can leave.
     missing = lacks && !f.told ? ` ${missingWords(f, f.impact!, lacks, heldOpen)}` : '',
     say = (words: string, short = false): Afford => ({ words: words + missing, short: short || missing !== '' });
-  if (!stop.at) return say(`Without a ${guard} nobody can say what this trade can cost you.`);
+  if (!stop.at) return say(`Potential loss unknown without a ${guard} price.`);
   // At the stop something is left over: there is nothing to lose.
   if (stop.makes === null || sign(stop.makes) >= 0) return missing ? { words: missing.trim(), short: true } : null;
   const own = neg(stop.makes),
-    first = `At its ${guard} this trade loses about ${dollars(own, 'ceil')}`;
-  if (!f.positions || !f.dangers) return say(`${first}. What your other trades could lose can’t be read right now.`);
+    first = `Est. loss if stopped out · ${dollars(own, 'ceil')}${adds && v.ownIfStop != null ? ' on this order' : othersAtRisk ? ' on this position' : ''}`;
+  if (!f.positions || !f.dangers) return say(`${first}. Losses on other positions unknown.`);
   const mine = adds ? wholeAhead(v, held?.stop) : stop.makes;
-  if (mine === null) return say(`${first}. What the whole trade could lose isn’t known right now.`);
+  if (mine === null) return say(`${first}. Loss on the full position unknown.`);
   const others = f.positions.filter((p) => p.market !== draft.market),
     cost = (p: Position): Dec | null => {
       const d = f.dangers!.find((x) => x.kind === 'stop' && x.market === p.market);
@@ -95,18 +96,18 @@ export function afford(f: AffordFacts): Afford | null {
     const bare = open.filter((p) => f.dangers!.some((x) => x.kind === 'no stop' && x.market === p.market));
     return say(
       bare.length
-        ? `${first}. What all your trades could lose together nobody can say: ${listed(bare.map((p) => f.name(p.market)))} ${bare.length > 1 ? 'aren’t' : 'isn’t'} fully protected.`
-        : `${first}. What ${listed(open.map((p) => f.name(p.market)))} could lose isn’t known right now.`,
+        ? `${first}. Total loss unknown. ${listed(bare.map((p) => f.name(p.market)))} ${bare.length > 1 ? 'aren’t' : 'isn’t'} fully covered by a ${guard}.`
+        : `${first}. Loss on ${listed(open.map((p) => f.name(p.market)))} unknown.`,
     );
   }
   const whole = sign(mine) < 0 ? neg(mine) : '0',
     all = add(whole, ...others.map((p) => cost(p)!)),
     so = others.length
-      ? `${first}, ${others.length === 1 ? 'both your trades' : `all ${others.length + 1} of your trades`} together ${dollars(all, 'ceil')}`
+      ? `${first} · ${dollars(all, 'ceil')} across ${others.length === 1 ? 'both positions' : `all ${others.length + 1} positions`}`
       : adds
-        ? `${first}, the whole trade ${dollars(all, 'ceil')}`
+        ? `${first} · ${dollars(all, 'ceil')} on the full position`
         : first;
-  if (f.equity === null || !f.spend) return say(`${so}. What that leaves you can’t be read right now.`);
+  if (f.equity === null || !f.spend) return say(`${so}. Remaining balance unknown.`);
   const rest = sub(add(f.equity, f.spend.now), all),
     left = sign(rest) < 0 ? '0' : rest,
     /** A place that couldn't be read holds more, so what is left is a part of it. */
@@ -116,10 +117,10 @@ export function afford(f: AffordFacts): Afford | null {
     const later = sub(lacks.bill.cumulativeNeeded ?? lacks.bill.amount, left),
       more = !part && lacks.exact !== null && cmp(later, lacks.exact) > 0;
     const { words, short } = say(`${so}.`);
-    return { words: more ? `${words} After such a loss even more is missing.` : words, short };
+    return { words: more ? `${words} The shortfall would grow if stopped out.` : words, short };
   }
-  const ends = `${so}, and ${others.length || adds ? 'that leaves you' : 'leaves you'} ${part ? 'at least ' : ''}${dollars(left, 'floor')}`;
-  if (!f.bills) return say(`${ends}. Your bills can’t be read right now.`);
+  const ends = `${so}. Est. balance left ${part ? 'at least ' : ''}${dollars(left, 'floor')}`;
+  if (!f.bills) return say(`${ends}. Bills unavailable.`);
   const bills = f.bills
     .filter((b) => !b.locked && isDec(b.amount) && sign(b.amount) > 0)
     .map((b) => ({ ...b, days: daysTo(b, f.now) }))
@@ -129,7 +130,7 @@ export function afford(f: AffordFacts): Afford | null {
   for (const [i, b] of bills.entries()) {
     due = add(due, b.amount);
     if (cmp(left, due) >= 0) continue;
-    if (part) return say(`${ends}. Whether that covers ${b.name} nobody can say: some of your money can’t be read right now.`);
+    if (part) return say(`${ends}. Some balances are unavailable. Coverage for ${b.name} is unknown.`);
     return say(`${ends}, ${dollars(sub(due, left), 'ceil')} short of ${i ? 'your bills up to ' : ''}${b.name}, ${dueIn(b.days)}.`, true);
   }
   const [next] = bills;
@@ -144,7 +145,7 @@ export function afford(f: AffordFacts): Afford | null {
     !bills.every((b) => f.impact!.bills?.some((x) => x.id === b.id && x.after === 'covered'))
   )
     return say(
-      `${ends}. Whether enough of it can go to ${bills.length === 1 ? next.name : `your next ${bills.length} bills`} while ${heldOpen} ${heldOpen === 'this trade' ? 'is' : 'are'} open nobody can say here.`,
+      `${ends}. Can’t confirm coverage for ${bills.length === 1 ? next.name : `your next ${bills.length} bills`} while ${heldOpen} ${heldOpen === 'this trade' ? 'is' : 'are'} open.`,
     );
   return say(
     bills.length === 1

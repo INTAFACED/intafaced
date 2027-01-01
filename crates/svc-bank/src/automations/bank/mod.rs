@@ -1,8 +1,17 @@
 //! Test transfers use a saved, verified beneficiary. Raw details never go in a
 //! schedule. Amounts are local minor units and USDC cents respectively.
+mod book;
+mod days;
+mod guests;
 mod incoming;
 mod monthly;
 pub(crate) mod orders;
+mod ours;
+mod rail;
+mod refund;
+mod shop;
+mod staff;
+mod till;
 mod wire;
 use crate::{
     automations::{Deps, new_payee},
@@ -101,10 +110,66 @@ impl Bank {
             ("id", Json::str(id)),
         ]))
     }
-    fn home(d: &Deps<'_>, user: &str, directory: Option<Json>) -> Result<Json, Refusal> {
+    fn directory(&self) -> Result<Json, Refusal> {
+        let response = self.ask(Json::obj([("op", Json::str("directory"))]))?;
+        match response.get("accounts") {
+            Some(accounts @ Json::Array(_)) => Ok(accounts.clone()),
+            _ => Err(unavailable()),
+        }
+    }
+
+    // Ask before the plan lock or transaction. An unavailable rail can still
+    // return an unsent reservation, but it cannot start a new debit.
+    pub(super) fn ready(d: &Deps<'_>) -> Result<(), Refusal> {
+        d.transfer_bank
+            .ok_or_else(unavailable)?
+            .directory()
+            .map(|_| ())
+    }
+
+    /// Every plan, order and invoice names a saved payee, and every arrival a receiving account. A shop whose code was only read is none.
+    fn stored(d: &Deps<'_>, user: &str) -> Result<bool, Refusal> {
+        with(d.store(), |c| {
+            c.query_opt(
+                "SELECT 1 FROM bank.test_payees p WHERE p.user_id=$1 AND (NOT p.shop OR EXISTS (SELECT 1 FROM bank.bank_plans b WHERE b.user_id=$1 AND b.payee=p.id))
+                 UNION ALL SELECT 1 FROM bank.receiving_accounts WHERE user_id=$1 LIMIT 1",
+                &[&user],
+            )
+            .map_err(|e| pg(&e))
+        })
+        .map(|row| row.is_some())
+    }
+    /// Somebody new reads a shop's code and the price of its bill before their first dollars are here. Nothing moves by that.
+    fn only_reads_a_shop(d: &Deps<'_>, user: &str, ctx: &Ctx<'_>) -> Result<bool, Refusal> {
+        match ctx.call.path {
+            "bankPay.shop" | "bankPay.shopCodes" | "bankPay.shopsOpen" => Ok(true),
+            "bankPay.quote" => with(d.store(), |c| {
+                c.query_opt(
+                    "SELECT 1 FROM bank.test_payees WHERE id=$1::text::uuid AND user_id=$2 AND shop",
+                    &[&text(&ctx.input, "payee"), &user],
+                )
+                .map_err(|e| pg(&e))
+            })
+            .map(|row| row.is_some()),
+            _ => Ok(false),
+        }
+    }
+    /// Somebody without Spending has no bank payments. That is an answer, not a bank that is away.
+    fn nothing() -> Json {
+        let none = || Json::Array(Vec::new());
+        Json::obj([
+            ("directory", none()),
+            ("payees", none()),
+            ("invoices", none()),
+            ("orders", none()),
+            ("receiving", Json::Null),
+        ])
+    }
+    fn home(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
+        let directory = d.transfer_bank.and_then(|bank| bank.directory().ok());
         let online = directory.is_some();
         let saved = with(d.store(), |c| {
-            c.query("SELECT id::text,name,country,tail,currency FROM bank.test_payees WHERE user_id=$1 ORDER BY name,id",&[&user]).map_err(|e|pg(&e))
+            c.query("SELECT id::text,name,country,tail,currency FROM bank.test_payees WHERE user_id=$1 AND NOT shop ORDER BY name,id",&[&user]).map_err(|e|pg(&e))
         })?;
         // The last accepted invoice per verified name is independent of due day and the recent-orders window.
         let heads = with(d.store(), |c| {
@@ -138,12 +203,10 @@ impl Bank {
                 .collect(),
         );
         Ok(Json::obj([
+            ("unavailable", Json::Bool(directory.is_none())),
             (
                 "directory",
-                match directory {
-                    Some(reply) => reply.get("accounts").cloned().ok_or_else(unavailable)?,
-                    None => Json::Array(vec![]),
-                },
+                directory.unwrap_or_else(|| Json::Array(Vec::new())),
             ),
             ("payees", payees),
             ("invoices", invoices),
@@ -152,9 +215,17 @@ impl Bank {
             ("monthlyBills", Json::Bool(online && d.monthly_bills)),
         ]))
     }
-    fn price(&self, d: &Deps<'_>, user: &str, payee: &str, minor: &str) -> Result<Json, Refusal> {
-        positive(minor)?;
-        let row=with(d.store(),|c|c.query_opt("SELECT token,currency FROM bank.test_payees WHERE id=$1::text::uuid AND user_id=$2",&[&payee,&user]).map_err(|e|pg(&e)))?.ok_or_else(invalid)?;
+    fn price(
+        &self,
+        d: &Deps<'_>,
+        user: &str,
+        payee: &str,
+        minor: &str,
+        plan: Option<&str>,
+        code: &str,
+    ) -> Result<Json, Refusal> {
+        let local = positive(minor)?;
+        let row=with(d.store(),|c|c.query_opt("SELECT token,currency,shop FROM bank.test_payees WHERE id=$1::text::uuid AND user_id=$2",&[&payee,&user]).map_err(|e|pg(&e)))?.ok_or_else(invalid)?;
         let token: String = row.get(0);
         let currency: String = row.get(1);
         let charge = self.ask(Json::obj([
@@ -169,8 +240,17 @@ impl Bank {
         {
             return Err(invalid());
         }
-        let debit = field(&charge, "debit")?;
-        let cents = positive(debit)?;
+        let cost = positive(field(&charge, "debit")?)?;
+        let per_dollar = field(&charge, "perDollar")?;
+        let ours = if row.get(2) {
+            let rate = positive(per_dollar)?;
+            // Each partner has to say that we may keep a part. Until it does, a guest pays what it asks.
+            let may = field(&charge, "margin").is_ok_and(|says| says == "allowed");
+            Some(ours::of(d, user, (cost, local, rate), plan, may)?)
+        } else {
+            None
+        };
+        let cents = cost + ours.as_ref().map_or(0, |ours| ours.cents);
         let now = d.now();
         let wait = new_payee::preview(
             d,
@@ -179,22 +259,23 @@ impl Bank {
             service_kit::money::Amount::from_scaled(i128::from(cents) * orders::CENT),
             now,
         )?;
-        let bank = d.t.custody.bank_for(user).ok_or_else(unavailable)?;
-        let room = bank.bill_room(user, now)?;
+        let room = match d.t.custody.bank_for(user) {
+            Some(bank) => bank.room(user, now)?,
+            None => d.t.custody.before_first(user, now)?,
+        };
         let mut preview = Json::obj([
             ("atMs", Json::str(now.0.to_string())),
-            ("perDollar", Json::str(field(&charge, "perDollar")?)),
+            ("perDollar", Json::str(per_dollar)),
             (
                 "dayLeft",
-                Json::str(service_kit::money::format_amount(room)),
+                Json::str(service_kit::money::format_amount(room.bills)),
             ),
             (
                 "nowLeft",
-                Json::str(service_kit::money::format_amount(bank.day_room(user, now)?)),
+                Json::str(service_kit::money::format_amount(room.day)),
             ),
         ]);
-        let free = bank.free_now(&crate::partner::AccountRef::main(user, "USDC"), now)?;
-        let missing = i128::from(cents) - free.scaled() / orders::CENT;
+        let missing = i128::from(cents) - room.free.scaled() / orders::CENT;
         if missing > 0
             && let Json::Object(fields) = &mut preview
         {
@@ -205,51 +286,126 @@ impl Bank {
         {
             fields.push(("leavesMs".to_owned(), Json::str(at.0.to_string())));
         }
+        if let Some(ours) = ours
+            && let Json::Object(fields) = &mut preview
+        {
+            fields.push(("ours".to_owned(), Json::str(ours.cents.to_string())));
+            if !code.is_empty()
+                && let Some(back) = guests::quote(d, user, (code, local, cost))?
+            {
+                fields.push(("back".to_owned(), back));
+            }
+            if let Some(free) = ours.free {
+                fields.push(("free".to_owned(), Json::str(free.to_string())));
+            }
+        }
+        // Only a shop's partner says this: it has too few rupiah for it right now, or it doesn't answer others.
+        if (charge.get("enough") == Some(&Json::Bool(false))
+            || (charge.get("enough").is_some() && rail::stopped(d)?))
+            && let Json::Object(fields) = &mut preview
+        {
+            fields.push(("notNow".to_owned(), Json::Bool(true)));
+        }
         Ok(Json::obj([
             ("preview", preview),
             ("payee", Json::str(payee)),
             ("minor", Json::str(minor)),
             ("currency", Json::str(currency)),
-            ("debit", Json::str(debit)),
+            ("debit", Json::str(cents.to_string())),
             ("fee", Json::str("0")),
         ]))
     }
-    pub(crate) fn answer(&self, d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+    pub(crate) fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         let p = ctx
             .principal
             .filter(|p| p.kid.is_none() && p.sub_account.is_none() && !p.sid.is_empty())
             .ok_or_else(unavailable)?;
         let user = p.user_id.as_str();
-        if d.t.custody.bank_for(user).is_none() {
-            if let Some(answer) = offline(d, ctx) {
-                return answer;
+        // A shop gets rupiah from the partner, so it needs no Spending of its own.
+        let is_till = ctx.call.path.starts_with("bankPay.till");
+        if !is_till
+            && d.t.custody.bank_for(user).is_none()
+            && !(d.t.custody.is_new(user) && Self::only_reads_a_shop(d, user, ctx)?)
+        {
+            if ctx.call.path == "bankPay.home"
+                && d.t.custody.surely_none_for(user)
+                && !Self::stored(d, user)?
+            {
+                return Ok(Self::nothing());
             }
             return Err(unavailable());
         }
         let v = |k| text(&ctx.input, k);
+        let bank = || d.transfer_bank.ok_or_else(unavailable);
         match ctx.call.path {
             "bankPay.receive" => {
                 may_pay(d, user)?;
-                incoming::open(self, d, user)
+                incoming::open(bank()?, d, user)
             }
-            "bankPay.home" => match self.ask(Json::obj([("op", Json::str("directory"))])) {
-                Ok(dir) => Self::home(d, user, Some(dir)),
-                Err(e) => offline(d, ctx).unwrap_or(Err(e)),
-            },
+            "bankPay.home" => Self::home(d, user),
             "bankPay.orders" => orders::list(d, user),
-            "bankPay.quote" => self.price(d, user, v("payee"), v("minor")),
+            "bankPay.quote" => bank()?.price(d, user, v("payee"), v("minor"), None, v("shopCode")),
             "bankPay.save" => {
                 may_pay(d, user)?;
-                self.verify(d, user, ctx)
+                bank()?.verify(d, user, ctx)
             }
+            "bankPay.shop" => bank()?.scan(d, user, v("code")),
+            "bankPay.shopsOpen" => Ok(Json::obj([("open", Json::Bool(!rail::stopped(d)?))])),
+            "bankPay.shopOffers" => guests::shops(d, user),
+            "bankPay.shopElsewhere" => orders::elsewhere(bank()?, d, user, v("id")),
+            "bankPay.shopCodes" => bank()?.samples(),
+            "bankPay.till" => {
+                let at = staff::at(d, p)?;
+                // Whoever freezes everything opens no code, and neither does a cashier of a frozen owner.
+                may_pay(d, user)?;
+                if at.staff.is_some() {
+                    may_pay(d, &at.shop)?;
+                }
+                bank()?.till(d, &at, ctx)
+            }
+            "bankPay.tillVoid" => bank()?.till_void(d, &staff::at(d, p)?, ctx),
+            "bankPay.tillHire" => {
+                may_pay(d, user)?;
+                Self::till_hire(d, user, ctx)
+            }
+            "bankPay.tillFire" => Self::till_fire(d, user, ctx),
+            "bankPay.tillEnter" => Self::till_enter(d, p, ctx),
+            "bankPay.tillLeave" => Self::till_leave(d, p),
+            "bankPay.tillShop" => {
+                may_pay(d, user)?;
+                bank()?.till_shop(d, user, ctx)
+            }
+            "bankPay.tillRefund" => {
+                // Only the owner gives back.
+                if staff::at(d, p)?.staff.is_some() {
+                    return Err(invalid());
+                }
+                may_pay(d, user)?;
+                bank()?.refund(d, user, ctx)
+            }
+            // The book, its days and the new guests are the owner's alone.
+            book @ ("bankPay.tillDays" | "bankPay.tillClose" | "bankPay.tillBook"
+            | "bankPay.tillGuests" | "bankPay.tillOffer") => {
+                if staff::at(d, p)?.staff.is_some() {
+                    return Err(invalid());
+                }
+                match book {
+                    "bankPay.tillClose" => bank()?.till_close(d, user, ctx),
+                    "bankPay.tillDays" => bank()?.till_days(d, user),
+                    "bankPay.tillGuests" => bank()?.till_guests(d, user),
+                    "bankPay.tillOffer" => bank()?.till_offer(d, user, ctx),
+                    _ => Self::till_book(d, user, ctx),
+                }
+            }
+            "bankPay.tillSales" => bank()?.till_sales(d, &staff::at(d, p)?),
             "bankPay.schedule" => {
                 may_pay(d, user)?;
-                self.schedule(d, user, ctx)
+                bank()?.schedule(d, user, ctx)
             }
             "bankPay.cancel" => {
                 super::dated::may_cancel(d, user)?;
-                monthly::cancel(Some(self), d, user, ctx)
-                    .unwrap_or_else(|| orders::cancel(Some(self), d, user, v("id")))
+                monthly::cancel(d.transfer_bank, d, user, ctx)
+                    .unwrap_or_else(|| orders::cancel(d.transfer_bank, d, user, v("id")))
             }
             _ => Err(invalid()),
         }
@@ -336,13 +492,19 @@ impl Bank {
             "USDC",
             service_kit::money::Amount::from_scaled(i128::from(debit) * orders::CENT),
         )?;
-        let price = self.price(d, user, payee, v("minor"))?;
+        let price = self.price(d, user, payee, v("minor"), Some(id), "")?;
         if field(&price, "debit")? != v("debit")
             || field(&price, "currency")? != currency
             || field(&price, "fee")? != v("fee")
         {
             return Err(invalid());
         }
+        let ours = price
+            .get("preview")
+            .and_then(|p| field(p, "ours").ok())
+            .and_then(|cents| cents.parse::<i64>().ok())
+            .unwrap_or(0);
+        let at_shop = self.at_shop(d, user, ctx, &price)?;
         let now = d.now().0;
         // Only the order gets the actual time, set once by this bank.
         let first = if requested == 0 { now } else { requested };
@@ -378,10 +540,22 @@ impl Bank {
                 return Err(full);
             }
         }
-        in_tx(d.store(), |tx| {
+        let aside = at_shop.as_ref().is_some_and(|shop| !shop.known);
+        if aside {
+            self.set_aside(d, id, v("shopCode"), v("minor"))?;
+        }
+        let at_shop = at_shop.map(|shop| shop.once);
+        let written = in_tx(d.store(), |tx| {
             if (now - 300000..=now + 366 * DAY).contains(&first) && (!named || first > now) {
                 let created=tx.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source,bill_label) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,$6,$7::bigint::smallint,$8,$9,NULLIF($10,'')) ON CONFLICT DO NOTHING",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&requested,&source,&label]).map_err(|e|pg(&e))?;
                 if created == 1 {
+                    if let Some(once) = at_shop {
+                        shop::record(tx, id, user, (v("shopCode"), once), ours)?;
+                        if !v("back").is_empty() {
+                            let bill = (v("shopCode"), minor, debit - ours);
+                            guests::claim(tx, (id, user), bill, v("back"), now)?;
+                        }
+                    }
                     if let Some(next) = next {
                         monthly::start(tx, id, zone, next)?;
                     }
@@ -430,7 +604,11 @@ impl Bank {
                             .map_err(|e| pg(&e))?;
                         // Match the phone's order. A nearby payment still counts
                         // when its confirmed successor falls outside the minute.
-                        let prior=tx.query_opt("WITH RECURSIVE nearby AS (
+                        // One bill's code can't be paid twice, so two of them for the same amount are two bills.
+                        let prior = if at_shop == Some(true) {
+                            None
+                        } else {
+                            tx.query_opt("WITH RECURSIVE nearby AS (
                             SELECT o.id FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
                             WHERE p.user_id=$1 AND p.payee=$2::text::uuid AND p.minor=$3
                             AND o.due_ms BETWEEN $4::bigint - 60000 AND $4::bigint + 60000
@@ -444,7 +622,8 @@ impl Bank {
                         SELECT c.id::text FROM chain c WHERE NOT EXISTS (
                             SELECT 1 FROM bank.bank_orders r WHERE r.repeated_from=c.id
                             AND r.stage NOT IN ('cancelled','returned','stopped'))", &[&user,&payee,&minor,&due]).map_err(|e|pg(&e))?
-                            .map(|row|row.get::<_,String>(0));
+                            .map(|row|row.get::<_,String>(0))
+                        };
                         let confirmed = if n == 0 { v("previousPayment") } else { "" };
                         if prior.as_deref().unwrap_or_default() != confirmed {
                             return Err(refuse(
@@ -482,16 +661,27 @@ impl Bank {
             AND COALESCE((SELECT reference FROM bank.received_invoices WHERE plan=bank.bank_plans.id),'')=$10
             AND COALESCE((SELECT previous FROM bank.received_invoices WHERE plan=bank.bank_plans.id),'')=$11 AND COALESCE(bill_label,'')=$12
             AND (SELECT invoice_due_day FROM bank.received_invoices WHERE plan=bank.bank_plans.id) IS NOT DISTINCT FROM NULLIF($13::text,'')::date
-            AND COALESCE(monthly_zone,'')=$14 AND bank.monthly_due(monthly_start,monthly_zone,1) IS NOT DISTINCT FROM $15",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&requested,&source,&reference,&previous,&label,&invoice_day,&zone,&next]).map_err(|e|pg(&e))?.is_none(){return Err(invalid())}
+            AND COALESCE(monthly_zone,'')=$14 AND bank.monthly_due(monthly_start,monthly_zone,1) IS NOT DISTINCT FROM $15 AND COALESCE((SELECT code FROM bank.shop_payments WHERE plan=bank.bank_plans.id),'')=$16",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&requested,&source,&reference,&previous,&label,&invoice_day,&zone,&next,&v("shopCode")]).map_err(|e|pg(&e))?.is_none(){return Err(invalid())}
             Ok(())
-        })?;
-        let order = orders::first(self, d, user, id);
+        });
+        let order = written.and_then(|()| orders::first(self, d, user, id));
+        if aside && order.is_err() {
+            self.give_back(id);
+        }
         let _told = new_payee::tell(d, Some(id));
         order
     }
     pub fn run(&self, d: &Deps<'_>) -> Result<(), Refusal> {
         let outgoing = orders::run(Some(self), d).and(new_payee::tell(d, None));
-        outgoing.and(incoming::run(self, d))
+        let both = outgoing
+            .and(incoming::run(self, d))
+            .and(self.firsts(d))
+            .and(self.refunds(d));
+        // A partner that doesn't say what it has holds up no payment. The next round asks again.
+        match self.watch(d).and_then(|()| self.days(d)) {
+            Err(ours @ Refusal::Other(_)) => both.and(Err(ours)),
+            _ => both,
+        }
     }
 }
 // Validate the calendar day without assigning it the timezone of the transfer.
@@ -538,6 +728,6 @@ pub(crate) fn offline(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusa
         Ok(None) => None,
         Err(e) => Some(Err(e)),
         Ok(Some(_)) if ctx.call.path == "bankPay.orders" => Some(orders::list(d, user)),
-        Ok(Some(_)) => Some(Bank::home(d, user, None)),
+        Ok(Some(_)) => Some(Bank::home(d, user)),
     }
 }

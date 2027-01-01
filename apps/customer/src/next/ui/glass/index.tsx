@@ -8,6 +8,7 @@ import { onceItRests } from '../../base/press.ts';
 import { followLook } from '../../base/follow-of.ts';
 import { labLeads, labMarket } from '../../base/lab-of.ts';
 import type { ProductProps, Visit } from '../../base/house.ts';
+import { manual } from '../../base/manual.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { isOwn } from '../../places.ts';
@@ -23,12 +24,13 @@ import { useOn } from '../columns/kept.ts';
 import { useArrives } from '../columns/arrives.ts';
 import { useCollects } from '../pay/here.ts';
 import { Times } from '../columns/times.tsx';
-import { known, houseRoom, type Page } from '../columns/trail.ts';
+import { known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
 import '../columns/columns.css';
 import { EndsReplay } from '../replay/ends.ts';
 import { GlassHome } from './home.tsx';
 import { Door } from './door.tsx';
 import { Lens } from './parts.tsx';
+import { Feedback } from '../../base/feedback.tsx';
 import { Palette, useCommand, type Room } from './palette.tsx';
 import { Pane, Pool } from './pool.tsx';
 import { Me } from './me.tsx';
@@ -317,6 +319,20 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
     }),
     [plug, open, times, cmd, leave, elsewhere, href, visit],
   );
+  // "Open Money" on a page of the manual that lies over this room.
+  useEffect(
+    () =>
+      under
+        ? undefined
+        : manual.leads((to) =>
+            to.room === 'home' || to.room === 'markets' || to.room === 'money' || to.room === 'activity'
+              ? visit(to.room)
+              : to.room === 'account'
+                ? open('home', 0, '', pageAt(to))
+                : house.leave?.(to),
+          ),
+    [house, open, under, visit],
+  );
   useWake();
   useIntent(Stage, OPENS);
   // The strip of colours lies over everything, so Escape takes it away first.
@@ -356,6 +372,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
                 again={again}
                 reviewing={trail.some((p) => REVIEW_PAGES.has(p.k))}
               />
+              <Feedback />
               <Who
                 plug={plug}
                 leave={leave}
@@ -371,7 +388,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
                 rooms
                 label="Rooms"
                 on={
-                  room === 'more' && /^(card|pay|get-paid|till)\b/.test(part ?? '')
+                  room === 'more' && /^(card|pay|get-paid|till|shop)\b/.test(part ?? '')
                     ? 'money'
                     : ALONE.has(room) && room !== 'lab'
                       ? 'home'

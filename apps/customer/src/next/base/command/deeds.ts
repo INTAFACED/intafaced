@@ -5,6 +5,7 @@
  * What a person must see before it counts (what it takes away, a money move, a proof) comes as one sheet of questions, so every product
  * that draws `Ask` has all of it. A new key, a password and recovery codes are shown and typed in their own room only.
  */
+import { PUBLIC_ACCOUNT } from '../first-words.ts';
 import type { Live, MarketId, Plug } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { MoneyDraft, MoneyReviewed, Move } from '../../plug/money.ts';
@@ -12,6 +13,7 @@ import { PUSH_NEEDS_CODE } from '../../plug/person.ts';
 import type { Answer, Ask as Proving, PersonOrder, Proof } from '../../plug/person.ts';
 import type { Rest, RestOrder } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
+import { goesSays } from '../alerts.ts';
 import { firstLook, pageNow } from '../first-look.ts';
 import { price } from '../format.ts';
 import { moment } from '../reviews.ts';
@@ -319,8 +321,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       const { borrow } = copy;
       one(
         'borrow a public account',
-        'Borrow a public account',
-        'look at see someone else’s somebody elses other people trades positions trader whale lend lent look only',
+        PUBLIC_ACCOUNT,
+        'borrow a public account look at see someone else’s somebody elses other people trades positions trader whale lend lent look only',
         work(async () => {
           const end = await borrow(pageNow());
           if ('words' in end) return told(end.words, false);
@@ -484,7 +486,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     one('alert', 'Set a price alert', 'alarm notify tell me when price', { to: 'line', text: 'alert ' });
     for (const a of val(d.alerts.read())?.list ?? []) {
       const m = names.by.get(a.market),
-        at = a.on ? a.on.says : m ? price(a.price, m.priceStep(a.price)) : a.price,
+        at = a.on ? goesSays(a.on) : m ? price(a.price, m.priceStep(a.price)) : a.price,
         base = m ? label(m, names.by) : a.market,
         paused = a.state === 'paused' || a.state === 'stopped';
       const change = async (p: string): Promise<Do> => {
@@ -708,9 +710,13 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         act('open', 'Open it', room(s, 'activity', x.id)),
       ]);
     for (const x of (val(m.years?.read()) ?? []).slice(0, 8))
-      row(`year:${x.id}`, `Tax file of ${x.id}`, 'download taxes report for csv year every trade export', x.running ? 'so far' : '', [
-        act('file', 'Save it as a file', file({ year: x.id })),
-      ]);
+      row(
+        `year:${x.id}`,
+        `${x.id} tax report`,
+        'download taxes report for csv year every trade export tax file of',
+        x.running ? 'so far' : '',
+        [act('file', 'Download tax report', file({ year: x.id }))],
+      );
     one(
       'file',
       'Save my activity as a file',
@@ -990,7 +996,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
             ? 'Take this device’s permission to trade back'
             : t.id === 'stops'
               ? 'Take back the permission for stop loss and targets'
-              : `Take the permission to trade back from ${(p.devices && val(p.devices.read()))?.list.find((d) => d.id === t.device)?.name ?? 'another device'}`,
+              : `Take the permission to trade back from ${t.program ?? (p.devices && val(p.devices.read()))?.list.find((d) => d.id === t.device)?.name ?? 'another device'}`,
           'revoke end remove away agent session stop trading from for me lost phone device',
           { do: 'stop trading for me', id: t.id },
           '',

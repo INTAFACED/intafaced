@@ -3,6 +3,7 @@
  * them, unless it is named here with the reason why it stays. So a new thing goes without anybody remembering it, and `left-behind.test.ts` asks whoever
  * adds one to say which it is. When they come back, the service says what became of whatever left.
  */
+import { walletOf } from '../../features/protocol/embedded-wallet/leaving';
 
 import type { Kept, Word } from '../base/command/mine';
 import type { Entry } from './moves/sending/book';
@@ -11,6 +12,7 @@ import type { Entry } from './moves/sending/book';
 export const STAYS: readonly string[] = [
   // How they set up their screens. Nobody else keeps it, and no balance or amount of money is in it.
   'watchlist',
+  'till-sound', // Only the on/off switch on this device, never a shop, receipt or amount.
   'desk:desk',
   'desk:boxes',
   'desk:my-layouts',
@@ -174,6 +176,7 @@ function withoutWords(key: string): void {
 let was: string | null = null;
 /** Takes away what everybody but `who` left. Null: nobody is signed in. */
 export function sweep(who: string | null): void {
+  walletOf(who);
   clearTimeout(later);
   const left = who === null && was !== null;
   was = who;

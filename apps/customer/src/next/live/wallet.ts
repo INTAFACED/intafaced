@@ -2,6 +2,7 @@ import { announcedWallet } from '../../features/protocol/embedded-wallet/announc
 import { announce, FIRST_WALLET_RDNS } from '../../features/protocol/embedded-wallet/embedded-provider';
 import {
   createEmbeddedWalletApi,
+  lateDoor,
   runSignRequest,
   type NodeRead,
   type SignRequest,
@@ -43,6 +44,8 @@ async function letsIn(one: DiscoveredWallet): Promise<boolean> {
 
 /** What lies on the chain, asked through our service: a wallet that opens with a passkey can't say it itself. */
 const onChain: NodeRead = (...asked) => createEmbeddedWalletApi(api.read()).read(...asked);
+/** Our service hands on what such a wallet signed. */
+const outward = lateDoor(async () => createEmbeddedWalletApi(api.read()).door);
 const ticketFor: TicketFor = (...asked) => createEmbeddedWalletApi(api.read()).ticketFor(...asked);
 
 /** The wallet INTAFACED made for this person stands beside the ones their browser brings, as in every other wallet list. */
@@ -53,12 +56,13 @@ async function offer(): Promise<void> {
   // Whoever tells of the wallet goes on telling others first, and by then somebody else may sit here.
   await Promise.resolve();
   if (userId.read() !== user) return;
-  const one = announcedWallet(own.provider, own.wallet, OWN, undefined, undefined, onChain, ticketFor);
+  const one = announcedWallet(own.provider, own.wallet, OWN, undefined, undefined, onChain, outward, ticketFor);
   shut = !one;
   if (!one) return;
   ours = one.provider;
   announce(window, one);
-  const first = own.first && announcedWallet(own.first.provider, own.first.wallet, FIRST, undefined, FIRST_WALLET_RDNS, onChain);
+  const first =
+    own.first && announcedWallet(own.first.provider, own.first.wallet, FIRST, undefined, FIRST_WALLET_RDNS, onChain, outward, ticketFor);
   if (first) announce(window, first);
   if (walletNow.read().status !== 'disconnected' || opened) return;
   opened = true;
@@ -134,9 +138,28 @@ export async function useOurs(second = false): Promise<void> {
   if (one) await use(one);
 }
 
-export async function sign(request: SignRequest, chainId: number): Promise<SignResult> {
+/** The wallet they had before signs this one thing, and the open one stays open. Whatever else `address` is signs nothing. */
+async function signByFirst(request: SignRequest, chainId: number, address: string): Promise<SignResult> {
+  const { first } = made.read() ?? {};
+  const one =
+    first?.wallet.address.toLowerCase() === address.toLowerCase()
+      ? announcedWallet(first.provider, first.wallet, FIRST, undefined, FIRST_WALLET_RDNS, onChain, outward, ticketFor)
+      : null;
+  if (!one) return { status: 'failed', reason: 'not_connected', message: 'The wallet you had before can’t be opened here.' };
+  await one.provider.request({ method: 'eth_requestAccounts' });
+  await one.provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: `0x${chainId.toString(16)}` }] });
+  return runSignRequest(one.provider, first!.wallet.address, request, undefined, chainId);
+}
+/** `by`: the address that has to sign, where that can be the wallet they had before. Left out: the open one. */
+export async function sign(request: SignRequest, chainId: number, by?: string): Promise<SignResult> {
   const { connected: held, address, chainId: on } = walletNow.read();
-  if (!held || !address) return { status: 'failed', reason: 'not_connected', message: 'No wallet is connected.' };
+  if (by && by.toLowerCase() !== address?.toLowerCase()) return signByFirst(request, chainId, by);
+  if (!held || !address) {
+    // Another one was chosen here and stays shut, or theirs never opened on this device: the card has both, one press away.
+    if (userId.read() === null) return { status: 'failed', reason: 'not_connected', message: 'No wallet is connected.' };
+    pick(true);
+    return { status: 'failed', reason: 'not_connected', message: 'Your wallet isn’t open here. Open it on the card, then press again.' };
+  }
   const maybeElsewhere = isOurs(held) && !!made.read()?.second;
   // A browser asks for a passkey it doesn't have in a window that helps nobody. Where this wallet never opened, the card comes first and has both ways.
   if (maybeElsewhere && !passkeyHere.is(address)) {

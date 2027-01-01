@@ -2,7 +2,8 @@ import type { SpendingRow } from '@intafaced/contracts/bank-spending-procedures'
 import { describe, expect, it } from 'vitest';
 import { dec, str } from '../../../data/decimal';
 import { dayDate } from '../../../shared/time';
-import { outcomeOf } from '../../ui/columns/outcome';
+import { moveAmounts, outcomeOf } from '../../ui/columns/outcome';
+import { rowsOf } from './activity';
 import { movedOf, type Lists } from './moved';
 import { moveOf, movesOf } from './moves';
 import { NOTHING, partsOf } from './past';
@@ -44,6 +45,136 @@ const line = (more: Partial<SpendingRow>) => {
 };
 
 describe('what was paid from Spending', () => {
+  it.each([
+    ['GBP', '200', '£2.00'],
+    ['EUR', '225', '€2.25'],
+    ['IDR', '40000', 'Rp 40,000'],
+    ['USD', '250', '$2.50'],
+  ] as const)('keeps the %s delivery distinct from the debit in Spending', (currency, minor, received) => {
+    const bank = { kind: 'bank', name: 'Cottage', cents: '250', gone: '250', currency, minor } as const;
+    const { move, one } = line(bank);
+    expect(one.amount).toBe('-2.5');
+    expect(outcomeOf(move)).toMatchObject({ line: `Cottage received ${received}`, figure: received, under: 'You paid $2.50, no fee' });
+    expect(moveAmounts(move)).toEqual([
+      ['Left', '$2.50'],
+      ['Fee', 'None'],
+      ['Arrived', received, true],
+    ]);
+    expect(outcomeOf(line({ ...bank, stage: 'on_way' }).move).line).toBe(`${received} to Cottage`);
+    expect(outcomeOf(line({ ...bank, stage: 'returned', gone: '0' }).move).line).toBe('$2.50 back from Cottage');
+  });
+
+  it('says what of a shop’s payment is ours, and takes the same share of it back with a refund', () => {
+    const shop = { kind: 'shop', name: 'Kopi Satu', cents: '247', gone: '247', currency: 'IDR', minor: '45000', ours: '4' } as const;
+    expect(outcomeOf(line(shop).move).under).toBe('You paid $2.47, including the $0.04 fee');
+    expect(moveAmounts(line(shop).move)).toContainEqual(['Fee', '$0.04']);
+    for (const [more, fee] of [
+      [{ stage: 'on_way', gone: '0', waits: '247' }, '0.04'],
+      [{ stage: 'partly_returned', gone: '124' }, '0.03'],
+      [{ stage: 'returned', gone: '0' }, '0'],
+      [{ stage: 'released', gone: '0' }, '0'],
+      // What they get for a first bill takes nothing of ours along.
+      [{ stage: 'partly_returned', cents: '16521', gone: '15712', firstBack: '809', ours: '324' }, '3.24'],
+      [{ stage: 'partly_returned', gone: '118', firstBack: '6' }, '0.03'],
+      [{ ours: null }, '0'],
+    ] as const)
+      expect(line({ ...shop, ...more }).move.fee).toBe(fee);
+    // Its line in Activity names the same fee, and what it did to all they have stays the whole price.
+    const { one } = line(shop);
+    expect(one.amount).toBe('-2.47');
+    expect(rowsOf([one], () => null, [])[0]).toMatchObject({ fee: '0.04', effect: '-2.47', paidFor: 'shops' });
+    expect(line({ ...shop, stage: 'returned', gone: '0' }).one.fee).toBeNull();
+    expect(line({ ...shop, stage: 'set_aside', gone: '0', waits: '247' }).one.fee).toBeNull();
+  });
+
+  // Catches: somebody who paid a café with their phone reads that they made a bank transfer.
+  it('says of a shop that it was paid there by QRIS, and what the shop gave back', () => {
+    const shop = {
+      kind: 'shop',
+      name: 'Kopi Satu',
+      cents: '247',
+      gone: '247',
+      currency: 'IDR',
+      minor: '45000',
+      dueMs: String(AT),
+    } as const;
+    for (const [more, words, under, stands, step] of [
+      [{}, 'Paid Kopi Satu', 'Paid at the shop by QRIS', 'arrived', 'Paid at the shop by QRIS'],
+      [
+        { stage: 'partly_returned', gone: '166' },
+        'Paid Kopi Satu',
+        'Paid at the shop by QRIS, the shop gave back $0.81',
+        'arrived',
+        'The shop gave back $0.81',
+      ],
+      [
+        { stage: 'returned', gone: '0' },
+        '$2.47 came back from Kopi Satu',
+        'Paid at the shop by QRIS, and the shop gave it back',
+        'came back',
+        'The shop gave it back',
+      ],
+      // The shop gave nothing back here, so nobody reads that it did.
+      [
+        { stage: 'returned', gone: '0', undone: 'elsewhere' },
+        '$2.47 for Kopi Satu came back',
+        'At the shop by QRIS, you paid another way, so it came back',
+        'came back',
+        'You paid another way, so it came back',
+      ],
+      [
+        { stage: 'returned', gone: '0', undone: 'unpaid' },
+        '$2.47 for Kopi Satu came back',
+        'At the shop by QRIS, the shop couldn’t be paid, so it came back',
+        'came back',
+        'The shop couldn’t be paid, so it came back',
+      ],
+      [{ stage: 'on_way' }, 'Payment to Kopi Satu', 'At the shop by QRIS, the payment is being checked', 'moving', 'Reaches Kopi Satu'],
+      [{ stage: 'review' }, 'Payment to Kopi Satu', 'At the shop by QRIS, the payment is being checked', 'asking', null],
+      [
+        { stage: 'released', gone: '0' },
+        '$2.47 wasn’t taken by Kopi Satu',
+        'At the shop by QRIS, it is free again',
+        'came back',
+        'Free again',
+      ],
+      [
+        { stage: 'set_aside', gone: '0', waits: '247' },
+        'Set aside for Kopi Satu',
+        'At the shop by QRIS, it hasn’t left yet',
+        'moving',
+        null,
+      ],
+    ] as const) {
+      const { one, move } = line({ ...shop, ...more });
+      expect([one.words, one.more, move.state]).toEqual([words, under, stands]);
+      if (step) expect(move.steps.at(-1)!.words).toBe(step);
+      expect(`${one.more} ${move.now.words} ${move.steps.map((s) => s.words).join(' ')}`).not.toMatch(/bank/i);
+      expect(move.bankDelivery).toEqual({ currency: 'IDR', minor: '45000' });
+    }
+    const unpaid = line({ ...shop, stage: 'returned', gone: '0', undone: 'unpaid' });
+    expect(unpaid.move.steps.map((s) => s.words)).not.toContain('Paid at the shop by QRIS');
+    for (const [undone, under] of [
+      ['elsewhere', 'You paid another way, so it came back'],
+      ['unpaid', 'The shop couldn’t be paid, so it came back'],
+    ] as const)
+      expect(outcomeOf(line({ ...shop, stage: 'returned', gone: '0', undone }).move)).toEqual({
+        lead: 'Back in Spending',
+        figure: '$2.47',
+        under,
+        line: '$2.47 for Kopi Satu came back',
+      });
+    expect(outcomeOf(line({ ...shop, stage: 'returned', gone: '0' }).move).lead).toBe('Kopi Satu gave it back');
+    for (const stage of ['on_way', 'review'] as const)
+      expect(line({ ...shop, stage }).move.now.words).toBe('The payment is being checked. Don’t pay it again.');
+  });
+
+  it('does not describe the dollar debit as the delivery when the bank supplied no currency', () => {
+    const { move } = line({ kind: 'bank', name: 'Cottage', cents: '250', gone: '250' });
+    expect(outcomeOf(move).lead).toBe('Left Spending');
+    expect(moveAmounts(move)).toContainEqual(['Arrived', null, true]);
+  });
+
   it.each([
     [
       { stage: 'held', gone: '0', waits: '450' },

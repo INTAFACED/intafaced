@@ -1,10 +1,11 @@
 /** The same questions about an account that somebody only looks at: a public one, borrowed or pasted. It says whose answer it is, and offers no order. */
 import type { Live, MarketId, Plug, Position } from '../../plug.ts';
-import { behindEach } from '../aside.ts';
+import { behindEach, ratesEach } from '../aside.ts';
 import { lookedWalk } from '../bare-trades.ts';
 import { borrowedNow } from '../borrowed.ts';
 import { coverOf } from '../cover.ts';
 import { cmp } from '../dec.ts';
+import { stopDe, stopsDe } from '../stop-words.ts';
 import { accountAmount } from '../total.ts';
 import { FALLS, stopsPicture } from './account-picture.ts';
 import { besideOf } from './beside.ts';
@@ -29,23 +30,19 @@ const NAMED = 3;
 
 /** What speaks against "safe" there, in German: the largest trade first. Null: nothing does. */
 function missing(open: readonly Position[]): string | null {
-  const by = (is: 'none' | 'fired' | 'late' | 'part') => open.filter((p) => coverOf(p).is === is);
+  const by = (is: 'none' | 'fired' | 'late' | 'part' | 'unsure') => open.filter((p) => coverOf(p).is === is);
   const bare = [...by('none'), ...by('fired')];
   if (bare.length) {
     const names = bare.map((p) => coin(p.market));
     const who = names.length > NAMED ? `${names.length} Trades` : listed(names, 'und');
-    const noun = bare.every((p) => p.side === 'short')
-      ? 'Auto-Ausstieg'
-      : bare.every((p) => p.side === 'long')
-        ? 'Auto-Verkauf'
-        : 'Auto-Verkauf oder Auto-Ausstieg';
-    return `${who} ${bare.length > 1 ? 'haben' : 'hat'} keinen ${noun}.`;
+    return `${who} ${bare.length > 1 ? 'haben' : 'hat'} keinen ${stopDe}.`;
   }
-  const guard = ({ side }: Position): string => (side === 'short' ? 'Auto-Ausstieg' : 'Auto-Verkauf');
   const [late] = by('late');
-  if (late) return `Der ${guard(late)} für ${coin(late.market)} kommt erst nach der Zwangsschließung.`;
+  if (late) return `Der ${stopDe} für ${coin(late.market)} kommt erst nach der Zwangsschließung.`;
   const [part] = by('part');
-  if (part) return `Der ${guard(part)} für ${coin(part.market)} deckt nur einen Teil.`;
+  if (part) return `Der ${stopDe} für ${coin(part.market)} deckt nur einen Teil.`;
+  const [unsure] = by('unsure');
+  if (unsure) return `Auf den ${stopDe} für ${coin(unsure.market)} ist kein Verlass.`;
   return null;
 }
 
@@ -81,7 +78,13 @@ export function lookedAtAnswer(p: Plug, names: Shelf, q: Question, now: number):
   const worth = current(desk.account),
     // Nobody can set a stop there, so no trade leads anywhere.
     picture = stopsPicture(
-      { now, positions: open, equity: worth?.inTrading ?? accountAmount(worth, 'equity'), backingEquity: behindEach(worth, open) },
+      {
+        now,
+        positions: open,
+        equity: worth?.inTrading ?? accountAmount(worth, 'equity'),
+        backingEquity: behindEach(worth, open),
+        rates: ratesEach(worth, open),
+      },
       { market: null, stake: null, leads: false },
       'said',
       true,
@@ -93,7 +96,6 @@ export function lookedAtAnswer(p: Plug, names: Shelf, q: Question, now: number):
       ...(picture && { picture, acts: [{ id: 'fall', title: FALLS.says(de), do: { to: 'line', text: FALLS.text } }] }),
     });
   if (q.intent === 'liquidation') return drawn(whose + sentence(answerQuestion(q, { now, positions: open })));
-  const hasShort = open.some((p) => p.side === 'short');
   // Only a yes-or-no question about being safe gets a "no". "Am I in trouble?" would hear the opposite of the truth, so it gets the fact alone.
   if (!de) {
     // The window and the desk say the same: it is the verdict of that desk itself.
@@ -103,8 +105,7 @@ export function lookedAtAnswer(p: Plug, names: Shelf, q: Question, now: number):
   }
   const against = missing(open);
   if (against) return drawn(whose + (q.direct ? `nein. ${against}` : against));
-  if (open.some((p) => coverOf(p).is === 'unread'))
-    return drawn(`Dieses Konto: Die ${hasShort ? 'Auto-Ausstiege' : 'Auto-Verkäufe'} konnten nicht gelesen werden.`);
+  if (open.some((p) => coverOf(p).is === 'unread')) return drawn(`Dieses Konto: Die ${stopsDe} konnten nicht gelesen werden.`);
   // A stop limits a loss and prevents none, so this is no "yes".
-  return drawn(`Dieses Konto: Jeder Trade hat einen ${hasShort ? 'Auto-Ausstieg' : 'Auto-Verkauf'} für alles.`);
+  return drawn(`Dieses Konto: Jede Position ist vollständig durch einen ${stopDe} abgedeckt.`);
 }

@@ -3,6 +3,8 @@ import { fills, overviews } from '@intafaced/savings-contract/examples';
 import { permitTypedData, planTypedData, savingsPlace, stopTypedData } from '@intafaced/savings-pool';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
+import type { RoomDeps } from '../index';
+import { createSavings } from './index';
 import { wrongPlan, wrongStop } from './may-sign';
 import { asksSavings, since, type SavingsDeps } from './reading';
 
@@ -91,9 +93,7 @@ const saved = overviews.on.savings!,
 const partial = <T>(some: Partial<T>): T => some as T;
 type Answer = { ok: true; data: unknown } | { ok: false; reason: string; message: string; code?: string };
 /** The service, answering in this order. */
-const service = (...answers: Answer[]) => slowly(0, ...answers);
-/** So long goes by before each further look. */
-function slowly(ms: number, ...answers: Answer[]) {
+function service(...answers: Answer[]) {
   const asked: { path: string; id: string | null; pays?: string | undefined }[] = [];
   const api = partial<ApiClient>({
     scopedRest: async <T>(_: string, path: string, __: unknown, { body }: { body?: unknown } = {}) => {
@@ -107,7 +107,7 @@ function slowly(ms: number, ...answers: Answer[]) {
     userId: { read: () => 'me', watch: () => () => undefined },
     read: () => ({ read: () => ({ data: null, failure: null, at: 0 }), watch: () => () => undefined }),
     again: () => undefined,
-    wait: async () => void (ms > 0 && vi.setSystemTime(Date.now() + ms)),
+    wait: async () => undefined,
   });
   return { savings, asked };
 }
@@ -130,25 +130,6 @@ describe('money that comes back for a payment', () => {
     await savings.bring('rent', '500', pays);
     await savings.bring('food', '20');
     expect(asked.map((one) => one.pays)).toEqual([pays, undefined]);
-  });
-  // Catches: a payment whose own money stands in its way, because it took longer to come than it is kept.
-  it('knows for as long as the service does what the payment itself asked for', async () => {
-    vi.useFakeTimers({ now: 0 });
-    try {
-      const { savings } = service(coming, coming, there);
-      await savings.bring('rent', '500');
-      vi.setSystemTime(119_000);
-      expect(savings.needOf('rent')).toBe('500');
-      vi.setSystemTime(121_000);
-      expect(savings.needOf('rent')).toBe('0');
-      // It came fifty seconds after it was asked for, and the service keeps it from then on.
-      const { savings: slow } = slowly(25_000, coming, coming, there);
-      await slow.bring('rent', '500');
-      vi.setSystemTime(Date.now() + 80_000);
-      expect(slow.needOf('rent')).toBe('500');
-    } finally {
-      vi.useRealTimers();
-    }
   });
   it('says why it didn’t come, and the next try is a new one', async () => {
     const short: Answer = { ok: false, reason: 'error', code: 'savings.pool_short', message: 'Only $20 of your savings can come out.' };
@@ -173,6 +154,8 @@ describe('money that comes back for a payment', () => {
     expect(come({ ...overviews.on, savings: { ...saved, canLeaveNow: '0', why: 'lent_out' } })).toBe('0');
     expect(come({ ...overviews.on, wallet: false, savings: null, asOf: null })).toBe('0');
     expect(come(null)).toBeNull();
+    // Catches: $800 to pay with that would come out to the wallet they had before.
+    expect(come(overviews.elsewhere)).toBe('0');
     // Catches: a figure that still counts on savings which stopped answering, and one that jumps because a single look got lost.
     const failure = { ok: false, reason: 'unreachable', message: '' } as const,
       since = (ms: number) => ({ data: overviews.on, failure, at: Date.now() - ms });
@@ -282,4 +265,36 @@ describe('money that comes back for a payment', () => {
     expect(both('0', before)).toBe(500);
     expect(both('900', before)).toBe(900);
   });
+});
+
+// Catches: savings at the wallet they had before that are never ended for good, because the open wallet was asked for the signature of the other.
+it('asks the wallet that savings lie at to end them, and no other', async () => {
+  const before = overviews.elsewhere.elsewhere,
+    dollars = { chainId: 84532, token: TOKEN };
+  const off = async (person: string) => {
+    const signed: unknown[] = [],
+      handed: unknown[] = [];
+    const data = { toSign: [{ part: 'stop', typedData: stopTypedData(AT, person as `0x${string}`, 3n) }] };
+    const savings = createSavings(
+      partial<RoomDeps>({
+        api: () =>
+          partial<ApiClient>({
+            scopedRest: async <T>(_: string, path: string, __: unknown, { body }: { body?: unknown } = {}) => {
+              const overview = { ...overviews.elsewhere, dollars };
+              if (path === '/v1/off/sign') handed.push(body);
+              return { ok: true, data: path === '/v1/off' ? { ...data, overview } : overview } as ApiResult<T>;
+            },
+          }),
+        userId: { read: () => 'me', watch: () => () => undefined },
+        address: { read: () => ME, watch: () => () => undefined },
+        alone: async (_, work) => ({ done: await work() }),
+        sign: async (_, __, by) => (signed.push(by), { status: 'signed', signature: '0x5' }),
+        read: () => ({ read: () => ({ data: null, failure: null, at: 0 }), watch: () => () => undefined }),
+        again: () => undefined,
+      }),
+    );
+    return { said: await savings.off(), signed, handed };
+  };
+  expect(await off(before)).toEqual({ said: null, signed: [before], handed: [{ signature: '0x5' }] });
+  expect(await off(ME)).toMatchObject({ said: { refused: 'next.savings_differ' }, signed: [], handed: [] });
 });

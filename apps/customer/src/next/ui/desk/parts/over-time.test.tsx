@@ -1,0 +1,112 @@
+// @vitest-environment happy-dom
+/** An order that the exchange itself works off over time, on the desk, the phone and Home. TEST figures. */
+import '../no-owner-stacks.testkit.ts';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { cell } from '../../../live/cell';
+import type { Known, Market, Order, OverTime, Plug, Position, Quote } from '../../../plug';
+import { asked, useAskedTime } from '../../glass/asked';
+import { useKept } from '../../columns/kept';
+import { soon } from '../../columns/home';
+import { SpreadRows } from '../../columns/spread';
+import { Engine, Shell } from '../core';
+import { TicketLink } from '../Link';
+import { Ledger } from './Ledger';
+
+// The line above a list belongs to the desk's boxes, which don't stand here.
+vi.mock('../after', async (real) => ({ ...(await real<object>()), AfterLine: () => null }));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(some: Partial<T>): T => some as T;
+const AT = Date.parse('2027-01-01T06:00:00Z');
+const known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: AT });
+const RUNS: OverTime = {
+  id: '7',
+  market: 'BTC-PERP',
+  side: 'buy',
+  size: '12000.5',
+  filled: '1200.25',
+  closesOnly: false,
+  ends: AT + 12 * 60_000,
+  startsAt: null,
+};
+const account = (overTime: Known<readonly OverTime[]>, orders: Known<readonly Order[]> = known([])) =>
+  partial<Plug>({
+    mode: 'test',
+    who: cell(known({ as: 'person' as const, name: 'TEST', blocked: null })),
+    markets: cell(known([partial<Market>({ id: 'BTC-PERP', base: 'BTC', quote: 'USDC', kind: 'perp', open: true, priceStep: () => '1' })])),
+    quotes: cell(known({})),
+    quote: () => cell(known(partial<Quote>({ mark: '50000', last: '50000' }))),
+    candles: () => ({ ...cell(known([])), older: async () => false }),
+    orders: cell(orders),
+    positions: cell(known([] as readonly Position[])),
+    account: cell(known({})) as never,
+    overTime: cell(overTime),
+  });
+let root: Root;
+beforeEach(() => {
+  document.body.innerHTML = '<div id="root"></div>';
+  root = createRoot(document.getElementById('root')!);
+});
+afterEach(async () => act(async () => root.unmount()));
+async function shown(plug: Plug, what: React.ReactNode): Promise<string> {
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ market: 'BTC-PERP', at: () => {}, go: () => {}, popup: () => {}, review: () => {} } as never}>
+          <TicketLink>{what}</TicketLink>
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  await act(async () => void (await vi.dynamicImportSettled()));
+  return document.body.textContent!;
+}
+const UNREAD: Known<never> = { is: 'unknown', why: 'TEST' };
+
+// Catches: a size that is cut, rounded or swapped with what is done, on the screen where somebody asks why their position changes.
+test('the desk, the phone and Home say market, side, size in all, how much is done and when it ends', async () => {
+  const plug = account(known([RUNS]));
+  const desk = await shown(plug, <Ledger type="Open orders" />);
+  expect(desk).toContain('BTC · Buy TWAP1,200.25 / 12,000.5 filledEnds 06:12 · ~12 min left');
+  expect(document.querySelector('.tally')?.textContent).toBe('1');
+  expect(await shown(plug, <SpreadRows plug={plug} />)).toContain('1,200.25 / 12,000.5 filled');
+  expect(soon(plug)).toMatchObject([{ name: 'Buy BTC TWAP · 1,200.25 of 12,000.5', until: RUNS.ends }]);
+});
+// Catches: a long one whose pieces the exchange no longer has, drawn as if nothing of it were done.
+test('where nobody knows what is done it says so', async () => {
+  const plug = account(known([{ ...RUNS, filled: null }]));
+  expect(await shown(plug, <Ledger type="Open orders" />)).toContain('BTC · Buy TWAP12,000.5 · filled unknownEnds');
+  expect(soon(plug)).toMatchObject([{ name: 'Buy BTC TWAP · 12,000.5' }]);
+});
+// Catches: "no open orders" while one may be running that nobody could read.
+test('where it can’t be read every list says so, and none of them says that there is none', async () => {
+  const plug = account(UNREAD);
+  const desk = await shown(plug, <Ledger type="Open orders" />);
+  expect(desk).toContain('TWAP orders couldn’t be read. One may be running.');
+  expect(document.querySelector('.tally')?.textContent).toBe('');
+  expect(soon(plug).map((x) => x.name)).toEqual(['TWAP orders couldn’t be read']);
+});
+// Catches: the own order of whoever looks at somebody else's account, drawn among that one's.
+test('an account that is only looked at shows none of the person’s own', async () => {
+  const plug = { ...account(known([RUNS])), borrowed: {} as never };
+  expect(await shown(plug, <SpreadRows plug={plug} />)).toBe('');
+});
+
+// Catches: the dock keeps an empty answer, or the previous fill, until somebody types again.
+test.each(['my orders', 'what do i have open'])('%s changes when only the exchange schedule changes', async (text) => {
+  const overTime = cell<readonly OverTime[]>();
+  const plug = { ...account(known([])), holdings: cell(known([])), overTime };
+  function Question() {
+    const current = useAskedTime(plug, text);
+    const answer = useKept([current], () => asked(plug, text, false));
+    return <output>{[answer?.title, answer?.foot, answer?.lines[0]?.text].join(' ')}</output>;
+  }
+  expect(await shown(plug, <Question />)).toContain('TWAP orders are still being read');
+  act(() => overTime.set(known([RUNS])));
+  expect(document.body.textContent).toContain('10,800.25 left');
+  act(() => overTime.set(known([{ ...RUNS, filled: '1200.26' }])));
+  expect(document.body.textContent).toContain('10,800.24 left');
+  act(() => overTime.set(UNREAD));
+  expect(document.body.textContent).toContain('TWAP orders couldn’t be read');
+});

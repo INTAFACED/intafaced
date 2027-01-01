@@ -5,6 +5,7 @@ import type { App } from './app.js';
 import { movesWhere, planNow, type MoveRow, type PersonRow, type PlanRow } from './db.js';
 import { countedTo } from './book.js';
 import type { Head } from './network.js';
+import type { Holder } from './people.js';
 import { firstFrom, goesInFrom, isHeld, lastOf, nowBy, type Last } from './moves.js';
 import { heldFor } from './held.js';
 import {
@@ -91,6 +92,13 @@ const percent = (millionths: bigint): string => {
   return part === '' ? `${whole}` : `${whole}.${part}`;
 };
 
+const UNSAID = { spokenFor: null, spokenBy: null } as const;
+
+/** As `overviewOf`, for whoever may have another wallet since. What lies in the one before it is no money that the new one could pay with. */
+export async function overviewFor(app: App, holder: Holder | null): Promise<Overview> {
+  const seen = await overviewOf(app, holder?.person ?? null);
+  return holder?.isBefore ? { ...seen, elsewhere: holder.person.wallet, free: null, freeAt: null, coming: null, ...UNSAID } : seen;
+}
 export async function overviewOf(app: App, person: PersonRow | null): Promise<Overview> {
   const { settings, network, sql } = app;
   const base = {
@@ -113,7 +121,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       free: null,
       freeAt: null,
       coming: null,
-      spokenFor: null,
+      ...UNSAID,
       savings: null,
       rate: null,
       next: null,
@@ -145,7 +153,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       .map((row) => moveView(app, row, counted)),
   };
   if (picture === null)
-    return { ...shown, asOf: null, state: stateUnseen(plan), canSignStop: false, spokenFor: null, savings: null, rate: null, next: null };
+    return { ...shown, asOf: null, state: stateUnseen(plan), canSignStop: false, ...UNSAID, savings: null, rate: null, next: null };
   const { head, pool } = picture;
   const state = stateOf(app, picture);
   const isOn = state === 'on' || state === 'starting';
@@ -166,7 +174,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
     asOf: { block: head.newest.number.toString(), at: toInstant(head.newest.time) },
     state,
     canSignStop: plan !== undefined && plan.off_at !== null && plan.stop_signature === null && plan.number >= picture.lowest,
-    spokenFor: spoken,
+    ...(spoken ?? UNSAID),
     savings: holdingOf(app, picture),
     rate:
       pool === null

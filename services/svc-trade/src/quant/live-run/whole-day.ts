@@ -1,7 +1,7 @@
 import { add, compare, div, isNegative, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
-  exitProtectsNow,
   hasSubAccountReads,
+  standsAsExit,
   type UserVenue,
   type UserVenueAccount,
   type UserVenueOrder,
@@ -41,10 +41,7 @@ const notionalOf = (p: UserVenuePosition): Amount => mul(p.size, p.markPrice, 'c
 
 /** One position with the stops that stand for it. Without a whole stop it can lose everything it is worth, so that is what it counts for. */
 export async function openPosition(position: UserVenuePosition, orders: readonly UserVenueOrder[], feeBps: FeeBps): Promise<OpenPosition> {
-  const closes = position.side === 'long' ? 'sell' : 'buy';
-  const stops = orders.filter(
-    (o) => o.symbol === position.symbol && o.side === closes && o.trigger?.role === 'stop_loss' && exitProtectsNow(o),
-  );
+  const stops = orders.filter((o) => standsAsExit(position, o, 'stop_loss'));
   const covered =
     compare(
       stops.reduce((sum, o) => add(sum, o.remaining), ZERO),

@@ -238,6 +238,9 @@ describe('the beta leaves the passkey out', () => {
     expect(d.store.rows.size).toBe(0);
     await caller(d).embeddedWallet.create({ passkey: PASSKEY });
     expect(await caller(d).embeddedWallet.ticket({ act: 'sign', hash: 'h'.repeat(43) })).toEqual({ ticket: null });
+    // Which passkey opens it is told on every device of theirs, so that one with several offers only this one. Nobody else hears of it.
+    expect((await caller(d).embeddedWallet.status()).wallet).toMatchObject({ credentialId: PASSKEY.credentialId });
+    expect((await caller(d, signedIn(BOB)).embeddedWallet.status()).wallet).toBeNull();
   });
 });
 
@@ -360,6 +363,7 @@ describe('#15498 embeddedWallet.read: a made wallet reads its own chain through 
       },
       insert: backing.insert.bind(backing),
       markBackedUp: backing.markBackedUp.bind(backing),
+      paidFor: backing.paidFor.bind(backing),
     };
     const good = node({ eth_chainId: { result: '0x66eee' }, eth_getBalance: { result: '0x5' } });
     const app = protocolRouter({

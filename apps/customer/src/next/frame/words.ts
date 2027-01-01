@@ -53,7 +53,6 @@ export function bar({ desks, who, search }: Known, film: string | null, ultra = 
       tool(icon(paths.down, 13)),
       tool(icon('M3 4h18v16H3zM12 4v16M3 12h18', 14)),
       tool(icon(paths.plus, 14)),
-      h('button', '', icon(paths.markets, 13), 'Markets'),
     ),
     h('button', 'search', icon(paths.search, 13), h('span', '', 'Search'), h('kbd', '', search[0]), h('kbd', '', 'K')),
     who === undefined

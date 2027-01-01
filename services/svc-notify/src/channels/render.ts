@@ -1,6 +1,6 @@
 import type { ChannelId } from '@intafaced/contracts/notify-call-schemas';
 import { coinName } from '@intafaced/contracts/coin-name';
-import { DEFAULT_LOCALE, createTranslator, hasCatalog, isMessageKey, type ParamValue } from '@intafaced/i18n';
+import { DEFAULT_LOCALE, createTranslator, formatNumber, hasCatalog, isMessageKey, type ParamValue } from '@intafaced/i18n';
 import type { Notification } from '../store.js';
 
 export interface RenderedCopy {
@@ -14,9 +14,34 @@ export function namedParams(params: Notification['params']): Notification['param
   return Object.fromEntries(Object.entries(params).map(([key, value]) => [key, typeof value === 'string' ? coinName(value) : value]));
 }
 
-function toParamValues(params: Notification['params']): Record<string, ParamValue> {
+const DIGITS = /^\d+(?:\.\d+)?$/;
+/** The figures that come out of a division have up to 18 decimals. The row keeps them all, and a person reads these. */
+function shownFigures({ kind, params }: Pick<Notification, 'kind' | 'params'>, locale: string): Record<string, string> {
+  const { price, priceStep, ratio, asked } = params;
+  const out: Record<string, string> = {};
+  const fits = (value: unknown): value is string => typeof value === 'string' && DIGITS.test(value);
+  // The price the app shows in that market.
+  if (fits(price) && fits(priceStep)) {
+    const places = priceStep.split('.')[1]?.length ?? 0;
+    out['price'] = formatNumber(price, locale, { minFractionDigits: places, maxFractionDigits: places });
+  }
+  // What an alert or a waiting order names, every digit of it, written as `conditionWords` writes the level beside it.
+  // The row keeps it plain: a ring that was cut off goes on from that price.
+  if (kind.startsWith('alert.') || kind.startsWith('trade.wait.'))
+    for (const key of ['markPrice', 'targetPrice']) {
+      const value = params[key];
+      if (fits(value)) out[key] = formatNumber(value, DEFAULT_LOCALE);
+    }
+  if (!kind.startsWith('trade.risk.')) return out;
+  if (fits(ratio)) out['ratio'] = formatNumber(ratio, locale, { maxFractionDigits: 2, rounding: 'floor' });
+  // Rounded up, as the floor of its negative: who adds what this says has added enough.
+  if (fits(asked)) out['asked'] = formatNumber(`-${asked}`, locale, { maxFractionDigits: 2, rounding: 'floor', signDisplay: 'never' });
+  return out;
+}
+
+function toParamValues(notification: Pick<Notification, 'kind' | 'params'>, locale: string): Record<string, ParamValue> {
   const out: Record<string, ParamValue> = {};
-  for (const [key, value] of Object.entries(namedParams(params))) {
+  for (const [key, value] of Object.entries({ ...namedParams(notification.params), ...shownFigures(notification, locale) })) {
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint') {
       out[key] = value;
     } else if (value === null || value === undefined) {
@@ -35,7 +60,7 @@ export function normaliseLocale(locale: string | null | undefined): string {
 /** A warning on a device is what the screen says and nothing else: the line about a confirmed address belongs to a message sent to one. */
 export function renderNotification(notification: Notification, locale: string, channel: ChannelId): RenderedCopy {
   const t = createTranslator(normaliseLocale(locale), undefined, { mode: 'prod' });
-  const params = toParamValues(notification.params);
+  const params = toParamValues(notification, normaliseLocale(locale));
   const bodyCore = t.tUnsafe(notification.bodyKey, params);
   const footer = channel === 'push' ? null : t.t('notify.channel.footer');
   return {
@@ -69,7 +94,7 @@ export function renderQuiet(notification: Notification, locale: string): { title
 
 export function renderInboxCopy(notification: Notification, locale: string): { title: string; body: string } {
   const t = createTranslator(normaliseLocale(locale), undefined, { mode: 'prod' });
-  const params = toParamValues(notification.params);
+  const params = toParamValues(notification, normaliseLocale(locale));
   const title = resolveInboxString(t, notification.titleKey, params);
   const body = resolveInboxString(t, notification.bodyKey, params);
   return { title, body };

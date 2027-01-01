@@ -1,3 +1,4 @@
+import { ownedOf } from '../../base/owned-of.ts';
 import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
@@ -8,14 +9,16 @@ import { leadsAtOnce } from '../../base/press.ts';
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { add, cmp, mul, neg, sub, toStep, toPixel } from '../../base/dec.ts';
 import { boughtGain, boughtInADay, dayGainOf, gainOf } from '../../base/made.ts';
+import { stopEntry } from '../../base/distance.ts';
 import { atExit } from '../../base/exits.ts';
+import { makes } from '../columns/cents.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
-import { NOT_YET } from '../../base/known.ts';
+import { NOT_YET, someRead } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, MarketId, Owned } from '../../plug.ts';
 import type { Asset, Facts } from '../../plug/markets.ts';
-import { inCents, madeInCents } from '../../base/total.ts';
+import { madeInCents } from '../../base/total.ts';
 import { longOf } from '../columns/coin.tsx';
 import { shareText, useShares } from '../columns/home.tsx';
 import {
@@ -41,6 +44,7 @@ import {
   when,
   whole,
   rough,
+  useSomeRead,
 } from '../columns/kit.tsx';
 import { isUnread, sells, staysInWallet } from '../columns/can.ts';
 import { useIdeasAt } from '../columns/ideas-at.ts';
@@ -49,7 +53,7 @@ import { ReadyHere } from '../columns/ready-here.tsx';
 import { ScanHere } from '../columns/scan-here.tsx';
 import { mayLeave, useLeft } from '../columns/left.ts';
 import { useNearest } from '../columns/nearest.ts';
-import { coinRisks, known, placePage, type Page, leadsTo } from '../columns/trail.ts';
+import { coinRisks, placePage, type Page, leadsTo } from '../columns/trail.ts';
 import { Track } from './parts.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
 import { useWalletHas } from '../from-wallet/form.ts';
@@ -84,8 +88,8 @@ export function Own({ id }: { id: string }): JSX.Element | null {
   const lies = usePart(plug.holdings, (all) =>
     a
       ? all
-          .filter((h) => h.asset === a.symbol && !h.onItsWay)
-          .map((h) => `${h.where}:${h.amount}`)
+          .filter((h) => h.asset === a.symbol)
+          .map((h) => `${h.where}:${h.amount}:${h.onItsWay ?? ''}`)
           .join()
       : '',
   );
@@ -93,10 +97,10 @@ export function Own({ id }: { id: string }): JSX.Element | null {
     const found = a ? all.find((x) => a.markets.includes(x.market)) : undefined;
     return found ? `${found.market}:${found.size}` : '';
   });
-  const holdings = known(plug.holdings.read()) ?? [],
-    positions = known(plug.positions.read()) ?? [];
-  const mine = a ? holdings.filter((h) => h.asset === a.symbol && !h.onItsWay) : [],
-    sell = !!a && sells(plug, a, mine),
+  const { all: mine } = ownedOf(someRead(plug.holdings.read()), a?.symbol),
+    /** What is between two places can't be sold or moved yet. */ lying = mine.filter((h) => !h.onItsWay),
+    positions = someRead(plug.positions.read());
+  const sell = !!a && sells(plug, a, lying),
     sellable = Boolean(a?.own || plug.money?.sale),
     unlooked = useSellUnread(a?.symbol),
     // What they own couldn't be read: "Sell" can still come, so its place before "Long" is kept for as long as the page is open.
@@ -105,7 +109,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
   const p = positions.find((x) => a.markets.includes(x.market)),
     can = !!a.own && a.group === 'crypto',
     name = a.name ?? a.symbol,
-    stays = staysInWallet(plug, a, mine);
+    stays = staysInWallet(plug, a, lying);
   // A long or a short belongs to the market his own trade is in, though more of it may be traded elsewhere.
   const market = p?.market ?? a.main,
     future = p?.market ?? a.future,
@@ -253,7 +257,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
     part = useShares().find((x) => x.id === a.symbol),
     unread = useCoinUnread(a.symbol);
   if (!holdings) return null;
-  const mine = holdings.filter((h) => h.asset === a.symbol && !h.onItsWay);
+  const { all: mine, worth: says } = ownedOf(holdings, a.symbol);
   if (!mine.length) return null;
   const sum = (of: (h: (typeof mine)[number]) => Dec | null | undefined): Dec | null =>
       mine.length > 0 && mine.every((h) => of(h)) ? mine.map((h) => of(h)!).reduce((x, y) => add(x, y)) : null,
@@ -278,7 +282,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
       className="has"
     >
       <div className="g-lead">
-        <strong>{cash(sum(inCents))}</strong>
+        <strong>{cash(says)}</strong>
         <span>
           {made ? <b className={tone(made)}>{cash(made, true)}</b> : null}
           {share ? <b className={tone(share, 4)}>{pct(share)}</b> : null}
@@ -287,8 +291,8 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
       </div>
       <div className="has-where">
         {mine.map((h) => (
-          <button key={h.where} type="button" onClick={() => go(placePage(h.where))}>
-            <b>{many(h.amount)}</b> {a.symbol} {WHERE[h.where]}
+          <button key={`${h.where}${h.onItsWay ?? ''}`} type="button" onClick={() => go(placePage(h.where))}>
+            <b>{many(h.amount)}</b> {a.symbol} {h.onItsWay ? 'on its way' : WHERE[h.where]}
             {h.bought ? (
               <span>
                 {' '}
@@ -326,7 +330,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
   return (
     <button type="button" className={`t-end${none ? ' none' : ''}`} onClick={() => go({ k: 'exit', id: a.id, market: h.market, what })}>
       <span>
-        {what === 'stop' ? stopCap(h.coin ? 'coin' : h.side) : 'Target'}
+        {what === 'stop' ? stopCap(h.coin ? 'coin' : h.side) : 'Take profit'}
         {e && !bare ? (
           <>
             {' '}
@@ -343,7 +347,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
           )
         ) : e ? (
           <>
-            {cash(brings, true)} <i>{e.ahead ? 'from now' : 'from entry'}</i>
+            {makes(brings)} <i>{e.ahead ? 'from now' : 'from entry'}</i>
           </>
         ) : last ? (
           `${priced(m, last.trigger)}, not checked`
@@ -353,7 +357,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
           what === 'stop' ? (
             stopAction(false, h.coin ? 'coin' : h.side)
           ) : (
-            'Set a target'
+            'Set take profit'
           )
         ) : (
           'Not known'
@@ -362,6 +366,8 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
       <small>
         {c?.is === 'late' ? (
           <b className="warn">closes by force first</b>
+        ) : c?.is === 'unsure' ? (
+          <b className="warn">may not hold</b>
         ) : e ? (
           <>
             <Off id={h.market} to={e.trigger} />
@@ -444,7 +450,7 @@ export function TradeCard({
         </>
       )}
       <dl className="cells">
-        {cell('In at', priced(m, p.entry))}
+        {cell('Entry price', priced(m, p.entry))}
         {cell('Liquidation', p.liquidation ? priced(m, p.liquidation) : p.noLiquidation ? 'None at this size' : 'Not known')}
         {p.carry && !quiet
           ? cell(
@@ -472,11 +478,11 @@ function OwnMargin({ id, market, margin }: { id: string; market: MarketId; margi
 function Waits({ a }: { a: Asset }): JSX.Element | null {
   const plug = usePlug(),
     m = useMarket(a.main),
-    orders = (useKnown(plug.orders) ?? []).filter((o) => a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target'),
+    orders = useSomeRead(plug.orders).filter((o) => a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target'),
     alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && hasPlace(x));
   const all: { id: string; at: Dec | null; el: JSX.Element }[] = [
     ...orders.map((o) => {
-      const at = o.price ?? o.trigger;
+      const at = o.trigger ?? o.price;
       return {
         id: o.id,
         at,
@@ -486,11 +492,13 @@ function Waits({ a }: { a: Asset }): JSX.Element | null {
             to={{ k: 'order', id: o.id }}
             face={<i className={`side-dot ${o.side === 'buy' ? 'up' : 'down'}`} />}
             name={`${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)}`}
-            {...(typeof o.filled !== 'string'
-              ? { more: `${many(o.filled.remaining)} left · Fill unknown` }
-              : cmp(o.filled, '0') > 0
-                ? { more: `${many(o.filled)} done` }
-                : {})}
+            {...(stopEntry(o)
+              ? { more: 'Stop entry' }
+              : typeof o.filled !== 'string'
+                ? { more: `${many(o.filled.remaining)} left · Fill unknown` }
+                : cmp(o.filled, '0') > 0
+                  ? { more: `${many(o.filled)} done` }
+                  : {})}
             a={priced(m, at)}
             b={at ? <Away id={o.market} to={at} /> : ''}
           />

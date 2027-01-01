@@ -15,12 +15,14 @@ import {
 } from '../../../features/trade/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { freeIn, freeOnce, heldMore, modeIn } from '../../base/free-in';
+import type { Dec } from '../../plug';
 import type { Rules } from '../../plug/rest';
 import { ownRate, sidesOf, type Have } from '../moves/coin-figures';
 import { metIn } from '../rest/met';
 import { behindMarket, belowZero, keptBy, opens, opposes, reckoned, spareFor, type Money } from './aside';
 import type { OwedExit } from './guards';
 import { soFar, type SoFar } from './so-far';
+import type { Pieces } from './still-trades';
 import { tradesOf } from '../trades-of';
 import { refusedAs, tradesCoins, type Refusal } from './words';
 
@@ -65,6 +67,10 @@ export interface Facts {
   readonly setsNone?: true;
   /** Only for a first look: the permissions, the limits and the account's own fee are still being read. */
   readonly partial?: true;
+  /** What the exchange works off over time, in every market. Only said beside a close or a stop, and never in its way. */
+  readonly overTime?: Pieces;
+  /** Only where this market's list counts in another dollar coin: what one of it was worth then, by which typed dollars become that coin. Null: not known. */
+  readonly rate?: Dec | null;
   /** When the exchange said what is open and what rests, by its own clock: the older of the two. */
   readonly saidAt: number;
   readonly at: number;
@@ -97,7 +103,7 @@ function modeOf(f: Facts, mode?: Mode): Mode | null | undefined {
  * may also use what waits on the other side keeps more. Null: it isn't known.
  */
 export function freeFor(f: Facts, mode?: Mode, side?: VenueOrder['side']): string | null {
-  const free = f.summary && freeIn(f.summary, f.market.symbol, modeOf(f, mode));
+  const free = f.summary && freeIn(f.summary, f.market.symbol, modeOf(f, mode), side && (side === 'buy' ? 'long' : 'short'));
   const [spare] = (side && spareFor(side, f.market.symbol, f)) || [ZERO];
   return freeOnce(free, str(-spare));
 }

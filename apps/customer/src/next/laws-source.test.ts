@@ -86,7 +86,7 @@ const WRITES = new Map([
 ]);
 const WRITERS = new Set([...WRITES.keys(), 'money', 'exact', 'exactly', 'listed', 'signed', 'short', 'compact', 'dollars', 'num']);
 /** What reckons with figures and gives one back of the same kind. */
-const RECKONS = new Set(['neg', 'abs', 'round', 'add', 'sub', 'min', 'max', 'cut', 'plain', 'toStep', 'noBetter', 'noLess', 'mul', 'div']);
+const RECKONS = new Set('neg abs round add sub min max cut plain toStep mul div noBetter noLess nearest hundredths percentOf'.split(' '));
 /** What a figure is by its name. A name that stands for several kinds isn't here. */
 const KIND = new Map(
   Object.entries({
@@ -352,20 +352,26 @@ function read(code: string, file: string, figures: ReadonlySet<string>): Read {
  * Under the words or the name on the left, each file tells the figures on the right: "Fee" → fee. `=net` is a name in the code, `.net` a field, `net()` a
  * function; `neg#0:` before a figure says that it goes in there turned round, `pct·1` that it is written with one digit, `×2` that it stands there twice.
  *
- * Whoever tells another figure under the same words is told of it here. Is the new one right? Then write both lists again with
+ * `pnpm check` renews the lines of the files you changed by itself: new words, words that went, a figure more under a name of the code's own. It never writes
+ * down what breaks a law below, so another figure under the same words stays red. Is that one right? Then write both lists again with
  * `TOLD=write node_modules/.bin/vitest run src/next/laws-source.test.ts`, and read each line that changed: a wrong figure is written down as gladly as a
- * right one. That run still judges by the old lists; the next one by the new. New words, new files and words that go need nothing.
+ * right one. That run still judges by the old lists; the next one by the new.
  */
 const TOLD = `
 live/access.ts
   .data → data.value ×2
   =answered → add#0:go
   =feeAgreed → has.fee
+  =feeMost → most
+  =mayCancelAway → value
+  =most → data.value
   =now → has.trading
   =over → elsewhere
   =status → value
   allowed() dec#0 → data.value
   allowed() others#2 → data.elsewhere
+  allowed() → makesRoom.trading | most
+  onTurn() → most
   others() → elsewhere
 live/account.ts
   .amount → amount
@@ -376,24 +382,25 @@ live/account.ts
   .entry → entryPrice
   .equity → equity
   .fees → fees
-  .free → free ×2
+  .free → free ×3
   .freeIsolated → freeIsolated
   .funding → funding
+  .heldMore → heldMore
   .limit → price
   .margin → margin
   .mark → markPrice
-  .openProfit → unrealisedPnl
   .openedAt → from
   .positions → size
   .price → price ×2
   .profit → unrealisedPnl | realisedPnl
   .size → size | amount ×2
   .takerFeeBps → makerFeeBps
+  .to → max·0
   .trigger → trigger.price ×2 | trigger ×2
   .v → value
   .value → data.value ×2
   =adjustment → settlementAdjustment
-  =at → min#0:at | min#1:at
+  =at → min#0:at | min#1:at | triggerPrice
   =coin → marginAccount.value
   =comesSoon → by
   =cut → accountValue.value | value
@@ -409,17 +416,22 @@ live/account.ts
   =orders → value
   =own → free
   =ownListing → value
-  =positions → value
-  =profit → unrealisedPnl
+  =positions → value | profit ×2
+  =profit → unrealisedPnl ×2
+  =rates → value
+  =reachedAt → trigger ×2 | trigger.price
   =role → trigger
   =size → size
   =soFars → value
+  =status → up
   =told → value
   =value → data.value
+  =waits → value | trigger
   =worthNow → value
   deposit transfer .amount → amount
   deposit transfer .words → amount
   funding .amount → amount
+  guardsOf() sort#0 → nearest#0:role
   withdrawable() askable#1 → fee.value | value.fee | value
   withdrawable() venueFigures#0 → value
   withdrawable() → withdrawable
@@ -441,10 +453,11 @@ live/act.ts
   .trigger → price
   .worst → sub#0:change
   =apart → part
-  =change → sub#0:openProfit | sub#1:profit
+  =change → sub#0:there.profit | sub#0:there | sub#1:profit
   =gap → price ×2
   =net → net
-  =openProfit → there.profit | there | profit
+  =ofOpened → profit
+  =openProfit → there.profit | there
   =same → size ×2 | entry ×2
   =still → mark
   =stops → trigger | stop.trigger | stop
@@ -503,6 +516,7 @@ live/copy/line.ts
 live/copy/look-only.ts
   .backingEquity → value
   .bare → bare
+  .rates → value
   .value → value
   =all → value
   =coming → value
@@ -664,6 +678,8 @@ live/figures.ts
   .price → trigger.price | trigger | price
   .profit → add#0:profit | net
   .result → add#0:net | add#1:makes
+  .size → remaining
+  .trigger → trigger.price | trigger
   =all → add#0:got | add#1:last
   =amount → size ×2
   =at → price
@@ -707,16 +723,19 @@ live/from-wallet/index.ts
   .atLeast → buy.decimals | buy
   .buyToken → buy ×3
   .calls → value
+  .chainId → value
   .coin → ask
   .coins → value
   .desk → value
   .do → ask
+  .earlier → before
   .fee → fee.bps | value.fee | value | desk.fee ×2
+  .fuel → fuel ×2
   .gift → practice.gives | value ×2
   .gives → gives ×2 | ask.give | ask | give
+  .is → done
   .least → least ×3 | buy.decimals ×2 | buy ×2
   .network → value
-  .notes → value
   .price → ask.price | ask | amount ×4 | price
   .repeats → value
   .sellAmount → give ×4
@@ -736,13 +755,14 @@ live/from-wallet/index.ts
   =came → ask ×2
   =cut → most | others.cut | decimals
   =d → stop
+  =did → max#0:block
   =fits → decimals ×3 | give
   =free → sub#1:needed
   =fromView → value
-  =fuelShort → fuel | fuel.amount ×2 | takes ×2 | takes.amount
+  =fuelShort → fuel ×3 | fuel.amount ×2 | takes ×2 | takes.amount
   =give → give ×2
   =have → have
-  =it → done
+  =it → done ×2
   =itemOfGoing → done
   =least → least | buy.decimals ×3 | buy ×3
   =leastPerPart → buy.decimals | buy
@@ -753,6 +773,7 @@ live/from-wallet/index.ts
   =node → reach
   =now → value
   =open → min#0:REPEAT_OPEN
+  =other → before
   =out → done
   =own → value
   =pair → ask
@@ -760,30 +781,41 @@ live/from-wallet/index.ts
   =q → sell ×2 | buy ×2
   =raise → raise.to | decimals
   =said → away
+  =sent → before
   =signature → order.typed | desk.chainId ×2 | typedData ×2 | value.chainId | value
+  =stays → before
   =token → gives
+  =trades → value | decimals
   =units → give | sell.decimals | sell
   =v → value ×3 | view.value
   =valueOf → value
+  =warns → value ×2
   =within → min#0:REPEAT_BPS
   =works → add#0:id
+  =wrong → sell
+  Your wallet has too little # to pay the network for → fuel
   alike() equal#0 → price | trigger
   alike() equal#1 → give ×2 | price ×2
   alike() filter#0 → from ×2
   alike() same#1 → sell ×2 | buy ×2
   go() no#1 → stop
   go() → add#0:id
+  goneOnElsewhere() map#0 → add#0:id
+  isAllowed() dec#0 → sub#0:most | sub#1:needed
+  ownAccount() parseUnits#1 → decimals
   readyNow() away#0 → value
-  sendStep() set#1 → max#0:block
   stillRight() → result
 live/from-wallet/items.ts
   .at → from
+  .list → sold
   .next → from
   .price → trigger | price ×3
   =asideOf → free
   =ends → decimals
+  =final → fill.settled
   =got → add#0:n
-  Its time is over. In about a quarter of an hour it is certain that it did .price → amount ×4
+  =settled → settled
+  Its time is over. In about a quarter of an hour it is certai .price → amount ×4
 live/from-wallet/later.ts
   .cut → cut#0:permit | cut#1:to
   =runs → here
@@ -795,32 +827,46 @@ live/from-wallet/steps.ts
   =agrees → plain#0:asked | plain#0:ours
   =lowering → onlyIf.result ×2
 live/index.ts
+  .again → behind
   .became → data.value
+  .began → began
   .best → best
   .borrowed → value
+  .chainId → value ×2
   .change → change
+  .coin → value ×3
   .copyAccount → value
   .crossAvailable → crossAvailable.value | crossAvailable
+  .decimals → value ×2 | value.decimals
   .everything → everything
   .fees → fees
-  .have → have ×2
+  .goes → goes
+  .have → have ×3
   .hidden → value
+  .lastPicture → keep
   .lastRisk → value
+  .lends → owed
   .loss → loss
+  .mayLeave → free
   .ownRule → value
   .platformFeeBps → up ×2
-  .price → mark | value ×2
+  .price → mark ×2 | value ×4
   .safeMoneyTarget → value.target | value
+  .said → value
   .send → size.amount | size
+  .signs → here
   .soFar → value
+  .toAsk → keep
+  .token → value ×2
   .told → told
   .tradingStays → up
-  .value → value ×5 | up
+  .usual → value ×2 | value.leverage
+  .value → value ×5 | up ×2
   .venue → up ×2
   .venueId → up
   .visits → value
   .waits → waits ×2
-  .watched → value
+  .wallets → value
   .who → value
   .whole → whole
   =all → have ×2
@@ -828,19 +874,26 @@ live/index.ts
   =hasSafeTarget → value.target ×2 | value ×2
   =lacks → value ×2
   =made → value.made | value
+  =names → value
   =one → value
   =openTrades → value | room
+  =own → value
   =previewChanges → have
+  =protectedPaying → paying
   =push → value
   =pushWay → value
+  =room → value
+  =roomOf → value
   =runsNow → value
   =turnedDown → value
+  =up → up
   =waiting → value
   =waitsNow → value
   =what → value
   =who → value
   =withoutTrading → value
   allow() set#0 → value
+  dollarsAt() → value
 live/lab-later.ts
   .waits → waits
 live/lab/index.ts
@@ -894,10 +947,10 @@ live/lab/shape.ts
   .stop → loss ×2 | atStop.usd
   .stopPercent → stop
   .takeProfitPercent → target
-  .to → test.to | heldBack.to
+  .to → heldBack.to
   .underMs → loss
   .until → to ×2 | test.to | heldBack.to
-  .usd → usd | oneIn20.usd | loss
+  .usd → usd ×2 | oneIn20.usd | loss
   .venueFeeBps → fee
   =row → loss
 live/last-picture.ts
@@ -912,12 +965,15 @@ live/lasts.ts
   =answer → crossAvailable
   =stop → stop ×2
   count() → done | stop
+live/left-behind.ts
+  =later → min#1:NEEDED_MS
+  =next → min#0:next | min#1:since
 live/lines/day.ts
   # with no daily limit. → today
   , past the # limit you set. Closing s → most
   , past the # limit you set. No new tr → most
   =billsSum → add#0:billsSum | add#1:amount
-  =cents → round·2·half-up | abs#0:lost
+  =cents → abs#0:lost
   =had → add#0:worth | add#1:lostToday
   =lost → today.lost | today
   =lostToday → today.lost | today
@@ -943,39 +999,40 @@ live/lines/leave.ts
   .amount → cost
   .coveredShare → size
   .liquidation → liquidation ×2
-  .mark → mark ×3
+  .mark → mark ×4
   .room → room ×3
   .stake → cost ×2
   .tested → stop
-  .value → value
+  .value → value ×2
+  =all → add#0:sum | add#1:value
   =bareSize → bare | size
   =button → share | fixLoss | max#1:length
-  =cost → cost | mul·ceil | mul#0:leftSize | mul#1:mark | value
+  =left → cost | mul·ceil | mul#0:leftSize | mul#1:mark | value
   =leftSize → fired.left | size
   =liqCap → cost
   =notional → mul·ceil | mul#0:rem | mul#1:px
-  =pastLiq → liquidation ×2
-  =posStake → sub#0:acc | sub#1:value
   =px → price | trigger | mark
-  =stake → value | fixLoss
+  =stake → value ×3 | fixLoss
   =stop → mark
   =tick → mark ×2
   =total → round·8·ceil | sub#0:total
-  =up → round·2·ceil | abs#0:amount
+  =usd → abs#0:amount
   =val → value
+  =value → value
   =walk → other
-  =whole → round·0·floor | round#0:up ×2 | round·0·ceil
   =worstDayMove → down | up
   =wrongSide → mark ×2
   Orders waiting on your account put # at stake while you’re aw → stake
   fired with # still open. No price is → cost
-  leave() cmp#0 → stake
-  leave() cmp#1 → stake
   leaveComes() isDec#0 → size
   leaveComes() sign#0 → size
   positionCandidate() → add#0:market ×3
-  usd() money#0 → up
-  usd() → money·
+  stopIsSafe() behindEnd#2 → liquidation
+  stopIsSafe() isDec#0 → liquidation
+  stopIsSafe() sign#0 → liquidation
+  stopIsSafe() → liquidation
+  toldOf() cmp#0 → stake
+  toldOf() cmp#1 → stake
 live/lines/live.ts
   =addDeferred → add#0:key
   =dayLimitOffered → value
@@ -1371,7 +1428,7 @@ live/money/activity.ts
   =ever → closed | cost
   =fees → cost ×2
   =feesAll → cost
-  =inPercent → mul·half-up | mul#0:share
+  =heldOver → max#0:from | min#0:to | min#1:closedAt
   =into → put
   =isPaidBuy → cost
   =isSale → sold
@@ -1380,7 +1437,6 @@ live/money/activity.ts
   =moved → open
   =out → put
   =paid → funding
-  =partial → fee | effect
   =parts → amount | effect
   =price → size | price
   =profit → profit
@@ -1392,29 +1448,12 @@ live/money/activity.ts
   =total → closed | open | funding | fees
   =won → result
   =year → min#0:a | min#1:b
-  Closed futures trades → sub#0:closed | sub#1:sold
-  Coins you sold, against what they cost on average → sold
-  Correction of the time before → corrected
-  Fees → fees ×2
-  From (UTC) → from
-  Funding → funding ×2
-  Known amounts only → fee | effect
-  Opened (UTC) Closed (UTC) Market Side Size Entry Exit Net re → size ×2 | entry ×2 | exit ×2 | result ×2 | risk | against | favour
-  Rounding → rounding
-  Sent → out
-  Time (UTC) What Detail Market Asset Amount Fee, USD Changed  → amount | fee
-  To (UTC) → to
-  To and from sub-accounts, vaults, staking and loans, not cou → apart
-  Together → booked
-  Total → fee | total
-  Trading → trading
   coinsSold() flatMap#0 → closed | cost
   daysOf() map#0 → add#0:market
   daysOf() set#1 → closed | cost
   daysOf() → lost
   matchesAmount() fits#0 → amount | effect
   matchesWord() → other | proof.value
-  not known → effect | net
   resultsBaseOf() → closed | funding | fees
   resultsFromBase() → open
   rowsOf() map#0 → arrives | liquidation | move
@@ -1431,6 +1470,7 @@ live/money/between.ts
   .sum → sum | size
   =delta → sub#0:all | sub#1:drift
   =fits → most
+  =isBeside → min#0:record | min#1:at | max#0:record | max#1:at
   =later → amount
   =left → sum | size
   =looked → price
@@ -1444,19 +1484,15 @@ live/money/between.ts
   stands() → made ×3
 live/money/cents.ts
   .cents → value
-  .of → profit | value ×3 | amount ×2
-  = → add#1:step
+  .of → value ×3 | amount ×2
   =around → sub#0:whole | sub#1:coins
-  =before → last
   =isPar → price
-  =kept → sub#0:around | sub#1:down
   =leaves → mayLeave
-  =left → sub#0:whole | sub#0:left | sub#1:step
   =lying → value
   =may → sub#0:down | sub#1:over
-  =next → add#1:step
-  =off → sub#0:of | sub#1:of
+  =others → sub#0:around | sub#1:down
   =over → add#0:down | sub#1:around
+  =own → amount ×2
   =rest → sub#0:whole | sub#0:value | sub#1:amount
   =said → amount
   =says → amount
@@ -1500,14 +1536,35 @@ live/money/copied.ts
   .value → value
   =names → value
   copyReadAt() → value
+live/money/files.ts
+  =inPercent → mul·half-up | mul#0:share
+  =partial → fee | effect
+  Closed futures trades → sub#0:closed | sub#1:sold
+  Coins you sold, minus their average cost → sold
+  Correction of the time before → corrected
+  Fees → fees ×2
+  From (UTC) → from
+  Funding → funding ×2
+  Known amounts only → fee | effect
+  Net result → booked
+  Not listed yet → unlisted
+  Opened (UTC) Closed (UTC) Market Side Size Entry Exit Net re → size ×2 | entry ×2 | exit ×2 | result ×2 | risk | against | favour
+  Rounding → rounding
+  Sent → out
+  Time (UTC) What Detail Market Asset Amount Fee, USD Changed  → amount | fee
+  To (UTC) → to
+  To and from sub-accounts, vaults, staking and loans, not cou → apart
+  Total → fee | total
+  Trading → trading
+  not known → effect | net
 live/money/have.ts
   # keeps it back# .amount → sub#0:value | sub#1:leaves
   .amount → add#0:amount | amount | sub#0:ZERO | sub#1:owed | worth ×2
   .value → amount
   =apart → asset | amount
   =aside → forCoins
-  =coins → asset | coins.value
-  =dollars → sub#0:asset | sub#1:apart | add#1:owed
+  =coins → value
+  =dollars → sub#0:asset | add#0:apart | add#1:lent | add#1:owed
   =held → amount
   =incomplete → asset
   =keeper → exchange
@@ -1531,7 +1588,7 @@ live/money/have.ts
   together() filter#0 → amount
 live/money/index.ts
   .all → total
-  .amount → total | sub#0:amount | sub#1:fee | worth | amount ×4
+  .amount → total | sub#0:amount | sub#1:fee | amount ×5 | worth ×2
   .apart → value | amount
   .buysCoins → free | value ×2
   .change → change24h
@@ -1546,7 +1603,7 @@ live/money/index.ts
   .price → mark
   .separateDollars → amount
   .stays → value
-  .takes → amount ×3 | add#0:asked | add#1:fee.value | add#1:fee
+  .takes → amount ×4 | add#0:asked | add#1:fee.value | add#1:fee
   .value → value ×3
   .words → symbol ×2 | remaining
   .worth → value
@@ -1622,6 +1679,7 @@ live/money/moved.ts
   .gross → amount | add#0:lands | add#1:inside
   .lands → sub#0:amount | sub#1:networkFee.value
   =amount → amount ×3
+  =behind → to
   =both → left | amount
   =by → proof.value
   =diff → sub#0:lands | sub#1:amount
@@ -1629,6 +1687,8 @@ live/money/moved.ts
   =eligible → to ×2
   =elsewhere → elsewhere
   =i → amount
+  =ideaOf → net | fee
+  =interest → interest
   =isLinks → other ×3
   =kept → sub#0:amount | sub#1:amount
   =known → value
@@ -1644,15 +1704,18 @@ live/money/moved.ts
   =signed → left
   =spent → to
   =swap → size
-  To # → to
+  =toWallet → to
+  To # → to ×2
   at # → price
   fee .amount → amount
   funding .amount → amount
   funding .funding → amount
-  movedOf() of#0 → amount ×5
+  movedOf() isProtected#0 → to
+  movedOf() of#0 → amount ×6
   movedOf() set#0 → value
   movedOf() → add#0:hash | add#0:id ×3 | add#0:line.id | apart
   trade .amount → realisedPnl ×2 | add#0:net | add#1:cost
+  trade .closed → add#0:net | add#1:cost
   transfer .amount → sub#0:amount | sub#1:paid
   transfer .more → place
   transfer deposit .amount → amount ×2
@@ -1660,7 +1723,7 @@ live/money/moved.ts
   transfer deposit withdrawal .more → with
   transfer deposit withdrawal .words → amount
   transfer withdrawal .amount → cost
-  transfer withdrawal .other → to
+  transfer withdrawal .other → to ×2
   transfer withdrawal .words → gross
 live/money/moves.ts
   .address → other ×4
@@ -1668,6 +1731,7 @@ live/money/moves.ts
   .arrives → sub#0:gross | sub#1:inside
   .id → other
   .lastSent → max#1:at
+  .left → add#0:gross | add#1:amount
   .name → other
   .where → to
   =beside → fee
@@ -1703,6 +1767,13 @@ live/money/once.ts
   isApart() compare#0 → add#0:by | add#1:by
   isApart() → worth ×2 | left | whole ×3
   moved() → rest
+live/money/orders-wallet.ts
+  .amount → add#0:amount
+  .asset → gives | got ×2
+  =lineOf → gives.amount | gives | got.amount | got
+  inOrders() lies#1 → value
+  inOrders() → value ×2
+  ordersTraded() → value
 live/money/past.ts
   .apart → add#0:apart | add#1:apart
   .deposits → add#0:deposits | add#1:deposits
@@ -1721,27 +1792,30 @@ live/money/past.ts
   .withdrawals → add#0:withdrawals | add#1:withdrawals
   .worth → add#0:worth | add#1:value | sub#0:rest | sub#1:result | add#1:dollars | worth
   =all → sub#0:deposits | sub#0:withdrawals | sub#0:apart | sub#0:fees
+  =alone → min#0:beside
   =both → value
   =by → add#0:coins | add#1:made
   =byPrice → add#0:SMALL
-  =cents → made
   =coins → sub#0:worth | sub#1:worth | sub#1:rest
   =dollars → amount ×2
   =each → asset ×2 | at ×2 | each.price | each
   =end → value
   =fee → fee
-  =feeOf → fee.amount | fee ×2
   =fees → sub#0:fees | sub#1:cost
+  =firstKept → min#0:Infinity
   =from → max#1:from
   =futures → sub#0:futures | sub#1:fees | add#0:futures | add#1:amount
   =gone → worth
   =halves → proof.value
+  =inTrading → amount
   =inWallet → amount
+  =isPlain → amount
   =isSame → moved ×2 | price ×2 | told ×2 | amount ×2 | from ×2
   =last → value
   =lay → add#0:then | add#1:by
-  =left → cents | sub#0:dollars | sub#1:worth | sub#1:made
+  =left → sub#0:dollars | sub#1:worth | sub#1:made
   =made → sub#0:worth | sub#1:worth
+  =more → add#0:inTrading | add#1:trading | add#0:until | add#1:drift | sub#1:wrote
   =names → each ×2
   =others → sub#0:sum | sub#1:coins | add#1:fees
   =put → add#0:put | add#1:value
@@ -1756,10 +1830,13 @@ live/money/past.ts
   =unsaid → add#0:inWallet | add#1:wallet
   =value → value
   =waits → amount
+  =whole → cents
+  =worth → value
   =worthIn → each.price | each | asset | at
-  coinsOf() compare#0 → made | cents
-  coinsOf() compare#1 → made | cents
-  coinsOf() → cents ×2
+  coinsOf() forEach#0 → cents
+  coinsOf() str#0 → made
+  feeOf() #0 → fee
+  feeOf() → fee.amount | fee
   feesBefore() → moved
   madeOf() set#1 → sub#0:end
   pastOf() heldBy#1 → last
@@ -1777,28 +1854,29 @@ live/money/reads.ts
   .leaves → value ×2
   .unread → value
   .value → value ×3
+  =aside → value
   =block → value
   =coins → value
+  =day → value
   =held → value
   =known → value
   =late → value
+  =made → min#0:everyMs | min#1:FAILED_MS
   =of → min#0:everyMs | min#1:FAILED_MS
   =up → value
   mayLeaveOf() → withdrawable
   nodeOf() → value
 live/money/rooms.ts
-  .copied → value
+  .because → value
   .dollar → value
   .gaps → value
   .into → value ×2
   .label → value
   .leaves → value ×2 | value.leaves
-  .likely → value
-  .past → value
+  .openedAt → from
   .profit → unrealisedPnl
-  .silent → value ×2
+  .since → value
   .watch → add#0:onChange
-  .why → value ×3
   =all → value
   =coming → value ×2
   =crossed → from | to
@@ -1806,6 +1884,8 @@ live/money/rooms.ts
   =drawn → value
   =fees → perpetual.takerFeeBps | perpetual.makerFeeBps
   =flies → value
+  =gaps → value
+  =isCopied → value
   =main → up
   =out → value ×5
   =price → value.moved | value
@@ -1813,22 +1893,42 @@ live/money/rooms.ts
   =said → value
   =since → min#0:first | min#1:t | min#1:value
   =terms → value
-  =told → value
+  =told → value ×2
   =volume → volume.value | account.volume
-  =waits → corrected
   =why → value
   =years → value
-  Older trades are still being read → value
   file() yearFile#1 → value
   file() yearFile#2 → value
   file() → value
   ratesOf() mine#0 → takerFeeBps | makerFeeBps
   ratesOf() mine#1 → takerFeeBps | makerFeeBps
-  standingNow() → value
+live/money/savings.ts
+  .value → value
+  .watch → add#0:tell
+  .worth → worth
+  =away → away
+  =due → value
+  =dueFrom → from
+  =isIn → worth
+  =passed → value
+  =read → value
+  =reading → value
+  =savingsAt → value
+  =waysOfSavings → value
+  inSavings() → value
 live/money/settled.ts
   .watch → add#0:onChange
   =more → from ×2
   =onPage → from
+live/money/spent.ts
+  .back → cents | waits
+  .fee → waits
+  .sum → cents
+  .taken → add#1:waits
+  .waits → waits
+  =amount → cents
+  =left → sub#0:ZERO
+  deposit withdrawal .amount → sub#0:ZERO | sub#1:taken
 live/money/stands.ts
   .everything → everything ×2
   .exchange → seen.exchange
@@ -1839,65 +1939,80 @@ live/money/stands.ts
   =trading → trading ×2
   createStands() → value
 live/money/then.ts
-  .amount → amount
   .asset → value
-  .at → min#0:at | min#1:at | min#2:at | min#3:at
+  .at → value | min#0:at | min#1:at | min#2:at | min#3:at
   .day → made
   .dayExact → exact
   .end → value ×2 | pnl.value
   .first → min#0:at | min#1:first
   .from → from
+  .interest → value.interest ×2 | value ×2
+  .keptAt → made
   .last → max#0:at | max#1:last
   .legs → fee
+  .lies → in.worth | value
   .lists → value
   .made → sub#0:last | sub#1:first
   .mark → markPrice
-  .moved → moved ×4
+  .moved → value.moved | value | moved ×4
   .one → value.whole | value
+  .open → value
+  .passages → value
   .past → value
   .size → size
   .together → value
   .v → worth
-  .value → value ×13 | value.fees | max#0:first | max#1:value | max#2:from
+  .value → value ×12 | value.fees | max#0:first | max#1:value | max#2:from
   .whole → value
-  .why → value
   .worth → value ×2 | sub#1:aside
   =aside → value
   =assetsIn → fee
   =began → accountValue.value | value
-  =behind → value ×4 | value.moved
+  =begin → value ×2
+  =behind → value ×3
   =by → value ×2 | value.by
+  =change → value
+  =counts → value
+  =dark → value
   =dayAgo → mark | change24h | add#0:ONE | add#1:change
   =dollars → amount
   =drift → value ×2
   =early → made.size | made
   =empty → value
   =ends → value
-  =equity → add#0:gross | add#1:owes
+  =equity → add#0:gross | add#1:value.beside | add#1:value
   =explained → value.moved | value ×4
   =fees → value
   =first → value ×2
   =firstInWallet → min#0:least | min#1:at
   =firstMove → min#0:least | min#1:at
   =gap → value
+  =gross → value
   =held → value
-  =hidden → value | amount
+  =hidden → value
+  =hiddenIn → amount
   =holdings → value
   =holdsOn → coins.value | amount
+  =inSpending → value
   =isAfter → moved
+  =isLate → value
+  =isOlderInOrders → amount | value
+  =isOneSided → value ×2
   =isSame → size ×4
   =isSilent → value
+  =isUnknown → value ×2
   =joined → value.whole | value
   =known → value ×5
+  =last → value
   =lastDay → value
   =left → value
   =lie → value
   =lies → value ×3
   =missed → value
-  =moved → value
-  =near → value ×2
+  =moved → value ×2 | in.moved
   =older → moved
-  =open → add#0:size | add#0:markPrice | add#1:traded | value
+  =open → add#1:traded | value
+  =openIn → size | markPrice
   =paid → moved ×2
   =passed → moved
   =pastFor → value | moved
@@ -1907,23 +2022,26 @@ live/money/then.ts
   =recorded → value
   =records → value
   =rows → value ×2
+  =said → value
   =sameAgos → size ×2
   =seenPrice → one
   =shared → moved
   =silent → value
   =spent → value
+  =told → sub#0:dollars | sub#1:unpaid
   =traded → value ×2
   =trades → value ×2 | in.moved
   =unpriced → fee | each | value
   =until → pnl.value | value
   =value → value
   =was → before
-  =why → value
+  =why → value ×2
   =worth → amount | price | accountValue.value | value
   aheadOf() dec#0 → value ×2
   aheadOf() → accountValue.value ×2 | sub#0:is | sub#1:was
   changeUntil() changeOf#2 → value
   driftNow() dec#0 → value ×2
+  driftNow() → add#0:drift | add#1:unpaid
   groundNow() derive#0 → value ×2
   missedOf() set#1 → add#0:was | add#1:size
   pricesAt() set#1 → value
@@ -1939,7 +2057,7 @@ live/money/unlisted.ts
   .next-withdrawals → withdrawals
   .worth → value
   =amount → amount
-  =dollars → amount
+  =dollars → sub#0:amount | sub#1:value.interest | sub#1:value
   =each → value | amount
   =here → value
   =inOpen → value | unrealisedPnl
@@ -2113,6 +2231,7 @@ live/moves/index.ts
   .agreed → data.value
   .ask → value.ask | value
   .bid → value.bid ×3 | value | data.value ×2
+  .feeAgreed → data.value
   .glance → up
   .has → data.value ×2
   .have → data.value ×2 | balances.value | mode.value
@@ -2130,13 +2249,15 @@ live/moves/index.ts
 live/moves/left-behind.ts
   =pair → to ×2 | from ×2
 live/moves/listed.ts
+  # · # fee# .amount → arrives
   =crossed → value
   =mine → value
   =one → value
-  =paid → from | proof.value
   =receipts → value | elsewhere | proof.value
+  =tx → proof.value
   =ways → value
   movesOf() together#1 → value
+  · # fee → amount | asset
 live/moves/owned.ts
   .agreed → agreed
   .bid → bid
@@ -2180,14 +2301,18 @@ live/moves/sending/index.ts
   .decimals → decimals ×3
   .fee → fee
   .flying → to
+  .frozen → value
   .has → amount ×2
   .may → sub#0:may
   .places → value
   .price → mark
+  .value → value ×2
   .verified → value
   .watch → add#0:onChange
+  =behind → to ×2
   =facts → value ×2
   =flies → value
+  =handedIn → value
   =holds → amount | coins.value
   =look → value
   =match → value
@@ -2219,11 +2344,14 @@ live/moves/sending/rows.ts
   =amount → amount
   =arrived → out
   =arrives → sub#0:amount | sub#1:fee
+  =atMost → fee
   =isSame → move
   =late → takes
+  =matches → value
   =one → value
   =them → to
-  =there → value | to
+  =there → to
+  =to → to
   =tx → out
   =unread → takes
   =what → amount | coin
@@ -2370,7 +2498,7 @@ live/orders/change.ts
   .free → sub#0:is | sub#1:was | sub#0:free | sub#1:locked
   .marginUsed → add#0:others | add#1:keeps | add#0:aside | add#1:locked
   .words → remaining
-  =at → trigger.price | trigger ×2
+  =at → trigger.price | trigger ×2 | triggerPrice
   =before → before ×3
   =had → sub#0:free | sub#1:keeps
   =kind → trigger
@@ -2468,7 +2596,9 @@ live/orders/engine.ts
   # of it filled at once. → filled ×2
   .again → before
   .at → trigger
-  .covers → amount | size
+  .atOnce → AT_ONCE_MOST
+  .by → by
+  .covers → size
   .each → made
   .filled → filled ×4 | add#0:filled | add#1:filled | add#0:had | add#1:has
   .id → made
@@ -2486,7 +2616,7 @@ live/orders/engine.ts
   .price → price ×3
   .quantity → size
   .sent → sent
-  .size → size ×4
+  .size → size ×5
   .sum → sum
   .takerFeeBps → market.takerFeeBps ×2
   .terms → leverage ×2
@@ -2498,13 +2628,16 @@ live/orders/engine.ts
   =before → sent
   =by → data.value
   =covers → remaining
+  =created → trail.away
   =early → data.value ×2
   =filled → filled
+  =follows → trigger ×2
   =from → from
   =had → filled
   =has → filled
   =left → max·0 | max#1:left | beside
   =less → filled | amount
+  =marginIn → intent.amount
   =market → data.value
   =more → filled | sub#0:filled | sub#1:filled
   =name → made
@@ -2518,22 +2651,32 @@ live/orders/engine.ts
   =said → data.value | made
   =short → left ×2
   =size → filled
+  =spread → sent | by
   =sum → sum
-  =surelyHasFee → stop | target
+  =takesExit → trigger
   =tellHolds → add#0:review
+  =those → trigger
+  =unfilledQuantity → sub#1:filled
   =v → data.value
+  =value → owed
   =waits → waits
+  =whole → share
   =words → to
+  About # → sub#0:after | sub#1:before
   Only # of → filled
   The price moved, so at # it would have traded at → price
   at # was set on its own. → trigger
   at # → trigger
   inTime() → stop ×2
   of # → amount
+  prepare() → before.free | preview.before | after.free | preview.after
   review() seal#2 → made
   reviewWide() seal#2 → made
+  seal() → value
   sendInTurn() → add#0:terms
+  sendOrder() sendSpread#0 → spread
   stillBeside() find#0 → trigger
+  withUsual() usual#1 → leverage
 live/orders/facts.ts
   .best → data.value
   .capBps → slippageCapBps.value
@@ -2549,7 +2692,6 @@ live/orders/facts.ts
   =alone → free | freeIsolated
   =apart → summary.whole
   =by → add#0:sum | add#1:by
-  =feeAllowed → data.value
   =found → data.value ×2
   =free → free
   =from → was
@@ -2602,6 +2744,41 @@ live/orders/holds.ts
   at # still rests beside it. C → trigger.price | trigger
   at #. → price
   averaged() shown#0 → round·half-up | round#0:price | round#1:places
+live/orders/in-dollars.ts
+  .after → after
+  .aheadIfStop → aheadIfStop
+  .aheadIfTarget → aheadIfTarget
+  .amount → div·floor | div#0:amount | div#1:rate | amount
+  .before → before ×2
+  .by → by
+  .carriedByRest → carriedByRest
+  .equity → equity
+  .fee → fee
+  .fees → fees
+  .free → free
+  .fromEntry → fromEntry
+  .ifStop → ifStop ×2
+  .ifStopNow → ifStopNow
+  .ifTarget → ifTarget ×2
+  .makes → makes ×3
+  .margin → margin ×2
+  .marginUsed → marginUsed
+  .ownIfStop → ownIfStop
+  .ownIfTarget → ownIfTarget
+  .platform → platform
+  .restIfStop → restIfStop
+  .restIfTarget → restIfTarget
+  .shares → shares
+  .slippage → slippage ×2
+  .spread → spread
+  .stop → stop
+  .target → target
+  .total → total
+  .value → value ×2
+  .waits → waits
+  .was → was
+  =coin → value
+  =dearer → mul·floor | mul#0:was | mul#1:DRIFT
 live/orders/keep.ts
   # covers the # # you keep.# .entryAt → price
   , # filled: → filled
@@ -2644,6 +2821,7 @@ live/orders/ladder.ts
   .restIfStop → rest
   .restIfTarget → rest
   .size → market.lotSize
+  .title → size
   .value → preview.value
   =bare → add#0:bare | bare
   =fits → size | price
@@ -2657,7 +2835,8 @@ live/orders/ladder.ts
   =stop → stop ×2
   =target → target
   =worth → price | size
-  at their stop, more than the # → amount
+  Leverage → leverage
+  at their stop, more than the # → amount | noBetter#0:amount
   byRisk() dec#0 → size.amount | size
   judgeRungs() all#0 → margin | fee | value | feeParts.platform
   leastOf() → lotSize | minOrderNotional
@@ -2675,15 +2854,15 @@ live/orders/margin.ts
   .free → free
   .margin → margin | add#0:margin | add#1:change
   .marginUsed → add#0:used | add#1:change
+  .steps → order.amount
   =account → before
   =adds → change
   =after → change
-  =amount → amount
+  =asked → amount
   =before → liquidationPrice
   =end → liquidationPrice ×2
   =most → free | removable
   =said → free
-  =toCent → add#0:down | add#1:CENT
   =used → marginUsed
   At most # → removable
   You have # → free
@@ -2732,62 +2911,92 @@ live/orders/moved.ts
   movedIn() pricesMoved#1 → made
   pricesMoved() dec#0 → preview.size ×2 | preview.fee ×2
   to # → preview.size
+live/orders/names.ts
+  =paidIn → value
+live/orders/over-time.ts
+  .filled → filled
+  .size → amount
+  =piecesIn → value ×2
 live/orders/plan.ts
   # at → trigger
+  # of → size ×2
   , for a loss of about # → makes
-  , you can lose more than # → size.amount | size
+  , you can lose more than # → noBetter#0:size.amount | noBetter#0:size | size.amount | size
   , you could lose more, about # → makes
   .again → price | size.amount | size
   .amount → size ×3
   .closes → covers
   .free → coins.dollars
+  .lot → market.lotSize
   .onceSet → leverage
+  .practiceCloseSpread → whole
   .price → price ×2
   .size → size
+  .title → size
   =all → before
-  =at → ask | bid | trigger.price | order.trigger
+  =at → ask | bid
   =bare → stop | sub#0:of | sub#1:closes
-  =brings → made
+  =brings → made ×3
   =cancelled → remaining
   =close → size
   =entry → size ×2
   =even → exits.stop
   =exit → trigger.price | trigger ×3
+  =follows → cover.taken
+  =itemized → effect | exits.stop | ifStop | stopReach.makes | size ×2
   =leftovers → trigger ×2
+  =leverage → leverage
   =leverageBps → leverage
   =made → earns.amount | result
   =marginUsed → sub#0:used | sub#1:back
   =middle → add#0:before
   =most → max·1
   =near → filled.ifStop | filled
+  =prices → trigger.price | trigger
   =restingIds → trigger | remaining
   =role → trigger
   =same → size ×2
   =sameBehind → margin ×2
+  =signsExits → spread
+  =spread → spread
+  =targets → size
   =to → leverage
+  =unset → owed
   =used → marginUsed
+  =where → trigger.price | trigger
+  =words → remaining
   Close # of your → size
-  The added # → adds
+  Close # → size
+  Mark trigger → trigger.price ×2 | order.trigger ×2
+  Set take profit on # of your # # # at a mark price of #.# .after → size
+  Size → size
+  The added # → adds ×2
   What still rested in # is cancelled.# .whole → whole
   Your order to close rests at #. → price
   at # is cancelled. → price
   at # off your → trigger.price | order.trigger
   at # or better → price ×2
   at # then has no → price
-  at # → trigger.price ×2 | trigger ×2 | price
+  at # → trigger.price ×2 | trigger ×2 | price ×2 | triggerPrice
   at #. → price
   bareWords() dec#0 → covers
-  from # to → trigger.price | order.trigger
+  from # to → trigger.price ×2 | order.trigger ×2
   if the order gets in at # → price
   it, the exchange closes the trade near # → price
-  of your # → size
+  of # → size
+  of your # → size ×2
+  on # of your → size
   orderYour order to close rests at #.# → size
   than # → price
   than #. → price
+  to # → trigger.price | trigger
   to #, for a loss of about → price
+  to follow the price, for # of it. It begins at → size
   too#. → made
   waitingExitParentWords() → add#0:line
 live/orders/plans.ts
+  # #, and can open a new position.# stays stay# # cancelled t → keeps
+  #% of → percentOf·half-up
   .after → behind
   .before → preview.before
   .brings → earns.amount
@@ -2798,10 +3007,11 @@ live/orders/plans.ts
   .value → preview.value
   .was → stop
   : only # of → filled
-  =at → price | trigger.price | trigger
+  =at → trigger.price | trigger | price
   =atStops → makes
   =closedAll → filled
   =earned → earns.amount
+  =lost → result
   =names → size
   =of → add#0:began | add#1:change
   =open → size
@@ -2809,6 +3019,7 @@ live/orders/plans.ts
   =own → behind.part | behind
   =parts → behind.part | behind
   =reductions → trigger
+  =restOf → rate
   =same → size | behind
   =share → share
   =shareScaled → share ×2
@@ -2851,10 +3062,11 @@ live/orders/rules.ts
   .fromEntry → sub#0:brings | sub#0:only
   .ifStop → makes
   .ifTarget → whole | makes
+  .least → market.minOrderNotional | minOrderNotional
   .leverage → leverage
   .liquidation → liquidation
   .lot → lotSize
-  .makes → size
+  .makes → size ×2
   .margin → margin ×2
   .marginUsed → marginUsed ×4 | sub#0:behind | sub#1:paid
   .mark → mark.value | mark
@@ -2864,30 +3076,34 @@ live/orders/rules.ts
   .platform → builderFee.amount
   .position → leverage
   .price → price
+  .remaining → size ×3 | order.remaining
   .restIfStop → rest | makes
   .restIfTarget → rest | makes
-  .size → size.amount | size ×3 | sub#0:size | remaining
+  .size → size.amount | size ×4 | sub#0:size | remaining
   .slippage → slippage
   .stop → stop | trigger.price | trigger
   .target → target
   .tick → tickSize
+  .trigger → trigger
   .value → size.amount | size ×2
   .venue → venueFee.amount
   .was → was
   .whole → add#0:alone | add#1:net | sub#1:fee
   =above → sub#0:at | sub#1:mark | sub#0:mark | sub#1:at
   =adds → preview.size
+  =aims → size
   =all → remaining | size
   =alone → sub#0:got | sub#1:paid | add#0:got | add#1:paid
   =also → trigger
-  =asked → makes ×2
-  =at → size.amount | size | sub#1:least | add#1:least | add#1:step | bid | ask | markPrice
+  =asMuch → remaining
+  =at → size.amount | size | sub#1:least | add#1:least | add#1:step | bid | ask | markPrice | trigger.price | trigger
   =atReach → size
   =band → priceBand.value ×2 | tickSize
   =behind → sub#0:at | sub#1:now | sub#0:now | sub#1:at
   =buffered → size
   =cap → slip ×2
   =change → sub#0:brings
+  =closed → add#0:closed | add#1:closes
   =closes → sub#0:of | sub#1:bare
   =comesBack → add#0:gone | add#1:change
   =cost → margin
@@ -2904,8 +3120,11 @@ live/orders/rules.ts
   =frees → add#0:comesBack | add#1:back
   =gone → sub#0:margin | sub#1:stays
   =got → size
+  =inside → add#0:size
   =judged → price
+  =lacks → size | trigger.price | trigger
   =last → size
+  =legs → size
   =leverageBps → leverage
   =likely → average
   =limit → size.amount | size
@@ -2917,7 +3136,7 @@ live/orders/rules.ts
   =maker → makerFeeBps.value | makerFeeBps
   =makes → whole | part | size
   =marginMode → leverage
-  =mark → mark.value ×5 | mark ×4 | market.mark
+  =mark → mark.value ×6 | market.mark ×2 | mark ×4
   =meets → ask ×2 | bid ×2
   =minNotional → minOrderNotional
   =moved → sub#1:entryPrice | sub#0:entryPrice
@@ -2925,26 +3144,35 @@ live/orders/rules.ts
   =none → preview.size
   =now → f ×3 | mode | leverage | mark.value | mark | ask | bid | marginMode ×2
   =of → size | add#0:had | add#1:size
+  =only → makes ×2
+  =open → size | sub#0:size
+  =order → size
   =own → stop | price | add#1:brings
   =part → size ×2
+  =parts → market.lotSize | size | lotSize
   =plain → margin
   =price → price ×2
   =pricesAway → feed.value
   =reached → liquidation
+  =reason → preview.size
   =rests → ask | bid
   =share → size.amount | size | share
+  =shares → size
   =size → size.amount | size ×4 | lotSize
   =sizedAt → bid
-  =stop → stop ×2 | ownAt.stop
+  =stop → ownAt.stop | stop ×2
   =stopAt → stop
   =sum → soFar ×4
   =taken → was
   =taker → takerFeeBps.value ×2 | takerFeeBps ×2
-  =target → target ×3
+  =target → target
   =then → before
+  =there → trigger.price | trigger
+  =typed → noLess#0:mul·ceil | mul#0:amount | mul#1:rate
   =usual → tickSize
   =waitsMore → leverage
-  =whole → size | trigger.price | trigger | add#0:net | add#1:makes
+  =wantedTarget → target
+  =whole → size | add#0:net | add#1:makes
   =wholeTrade → net
   =worst → preview.worst | price | tickSize
   =worth → size | price
@@ -2955,14 +3183,15 @@ live/orders/rules.ts
   afterOpen() less#0 → equity
   already to close # → remaining
   and # right now. → priceBand.value
-  exitsOn() filter#0 → trigger
-  exitsOn() test#0 → trigger
+  byThen() dec#0 → remaining
+  byThen() map#0 → sub#0:inside | sub#1:closed
   feesPerUnit() dec#0 → add#0:entry | add#1:stop
   fromNow() dec#0 → markPrice | entryPrice | sub#1:size
   fromNow() str#0 → sub#0:makes
   fromNow() times#0 → sub#0:here | sub#1:entry | sub#0:entry | sub#1:here
   guardedAt() leaves#1 → size
   is worth less than the smallest order, # → least
+  judgeOpen() dec#0 → price
   judgeSized() at#0 → price
   judgeSized() shown#0 → price
   mostThatFits() dec#0 → lotSize
@@ -2971,7 +3200,8 @@ live/orders/rules.ts
   onceAdded() dec#0 → size | entryPrice
   onceAdded() stillOf#0 → soFar
   stop → stop
-  target → targetTo | target
+  target → targetTo
+  whenWrong() → mark.value | mark
   wholeAtStops() dec#0 → add#0:net
   wholeAtStops() → add#1:left
   withOldStop() judge#0 → stop
@@ -2996,6 +3226,13 @@ live/orders/so-far.ts
   walkSymbol() → funding ×2 | fees ×2
   wayOutBps() → add#0:taker | add#1:ours
   wholeAt() → add#0:net
+live/orders/still-trades.ts
+  =does → startsAt.price
+  =other → add#0:other
+  =reduces → add#0:reduces
+  =total → min#0:reduces | min#1:size | add#1:other
+  =when → price
+  is for the # → size
 live/orders/turn.ts
   .after → liquidation.after | liquidation | after
   .amount → size
@@ -3016,31 +3253,70 @@ live/orders/turn.ts
   =moved → add#0:was | add#1:by
   =stop → stop ×2
   =target → target ×2
+  Close first → size
+  Est. entry → price
+  Est. exit → preview.price
+  Est. net PnL Est. PnL after close fee → earns.amount
+  If SL fills at # → stopReach.price
+  If SL fills at ## → stopReach.makes
+  Leverage → leverage
+  Loss at worst entry → ifStop
+  Reverse # → size
+  Stop loss # · Est. loss# → filled.ifStop | filled | ifStop
+  Then open → size
+  Worst entry → intent.price
+  Worst exit → price
   of # into a → size
+live/orders/unsent.ts
+  .watch → add#0:run
+  =value → value
 live/pay/index.ts
   , who was called @#. → was
-  .amount → amount ×16
+  .after → sub#0:before | sub#1:need
+  .amount → amount ×17
+  .earning → earning
+  .from → from
   .handle → to
+  .left → left ×2
   .made → made ×3
-  .to → to ×2
-  .watch → add#0:tell
-  .who → to ×2
+  .out → out
   .payment → to
+  .to → to ×2
+  .watch → add#0:tell ×2
+  .who → to ×2
+  .words → today
+  .worth → sub#0:worth | sub#0:all | sub#1:more | sub#0:leaving | sub#1:spare
   =after → sub#1:amount
   =all → waits ×2 | made
+  =both → cut
+  =came → sub#0:data.free | sub#1:data.free
+  =comesFirst → sub#0:n
   =drop → waits
-  =elsewhere → made | waits
+  =each → each
+  =equal → amount
   =free → value
-  =here → made | waits
-  =id → amount ×2 | to | total | from
+  =here → waits
+  =id → total | from | amount
+  =idFor → amount | to
+  =isNowhere → made
+  =isOver → from
+  =joins → value
   =keep → waits ×2
   =keepMade → made
   =left → sub#0:sum | sub#1:amount
-  =justNow → amount
-  =repeating → value
-  =same → made ×2
-  =shares → from | amount
   =linksNow → value
+  =lookInBrowser → waits | made
+  =made → made
+  =most → amount
+  =over → sub#0:a | sub#1:b
+  =own → need
+  =pressed → made
+  =repeating → value
+  =said → free
+  =same → made ×2
+  =sent → waits
+  =shares → from | amount
+  =short → amount
   =to → to
   =total → amount
   =totalOf → amount ×2
@@ -3048,13 +3324,22 @@ live/pay/index.ts
   =waiting → waits
   =waitingFor → waits
   =who → to
+  =withSavingsNow → worth | keep
+  A payment to @# → to
+  Another payment to @# came up just now. Nothin → to
   Shared bill .includeMe → total
   Shared bill .shares → from
   Shared bill .total → total ×2
-  Another payment to @# came up just now. Nothin → to
-  This is your own link. .from → from
+  This is your own link. Your wallet isn’t ready yet. Once it  .from → from
+  You can pay with # now, your savings includ → most
   Your wallet has #. → most
+  alone() request#2 → add#0:name
   ask() → from
+  createPay() → made
+  go() → add#0:id
+  intafaced.paying.#.## → to
+  lookForCut() valueOf#0 → made
+  review() → add#0:id
   settle() → waits
 live/pay/items.ts
   .amount → amount ×4 | total
@@ -3062,12 +3347,18 @@ live/pay/items.ts
   .who → to ×4 | from ×3
   =billed → shares
   =fromMe → from
+  =isBack → goes
   =mine → from
   =parts → shares
   =single → sent
-  =isBack → goes
+  =times → each
+  =went → waits
   =who → to
   itemsOf() → sent
+  ofLink() onceOf#0 → from
+  ofPayment() onceOf#0 → to | from
+  ofRepeat() onceOf#0 → to | from
+  unsignedOf() onceOf#0 → to
 live/pay/later.ts
   .elsewhere → elsewhere
   =runs → here
@@ -3249,12 +3540,11 @@ live/reading/open.ts
   =rest → fees | funding
   =room → room
   =small → value ×2
-  =stopped → stop ×2 | stop.covers
   =top → one ×3
   =without → value | amount
   =worth → add#0:sum | add#1:value | value
   Liquidation .amount → liquidation
-  Without an ## .amount → open
+  Without a ## .amount → open
   Your ## .amount → price
   breakEven() dec#0 → entry
   ifItMoves() dec#0 → change
@@ -3366,11 +3656,9 @@ live/replay.ts
   =wait → min#1:POLL_MS
   takeOver() → add#0:onProgress
 live/rest/fees.ts
-  .amount → add#0:cents | add#1:over | cents | amount
+  .amount → amount
   .fee → cost
   =exact → fee
-  =fees → exact
-  =over → sub#0:fees | sub#1:cents
   feeOfFill() dec#0 → price
   feeOfFill() → add#0:venue | add#1:ours
 live/rest/index.ts
@@ -3385,38 +3673,43 @@ live/rest/met.ts
   .since → today
   .until → hour | today
 live/rest/reads.ts
-  =isBare → stop
   =valueOf → value
 live/rest/rules.ts
   .limit → most
-  .lost → today.lost | today | loss
-  .most → dayLoss.most | most
+  .lost → today.lost ×2 | today ×2 | loss
+  .most → dayLoss.most ×2 | most
   .perHour → hour
   .reached → today.lost | today
   .tomorrow → dayLoss.from
-  .until → today
+  .until → today ×2
   .was → done | most
+  =at → value.today | value
+  =ideas → value
   =more → filled ×3
+  =now → loss
   =rules → loss
   =same → limit | most
   =valueOf → value
 live/rest/told.ts
-  # #, ## open when last read still open .amount → profit
-  # #, open# .amount → profit
+  # #, ## open when last read still open .amount → nearest#0:profit
+  # #, open# .amount → nearest#0:profit
   # away → room
-  # can leave now → all
+  # can be paid by name now → left | amount
   # can leave your trading a → may
+  # can → all
   # for $100 of Bitcoin → fee
   # has no → size
   #, at $## .bad → room
   #, at $## .part → min·1 | min#1:max·0 | max#1:room
   , at $# → liquidation
-  .amount → mayLeave | amount | result ×2
-  =fired → stop
+  .amount → mayLeave | amount | result | nearest#0:result
+  .before → needs
+  =byName → payable
   =from → from
   =funding → amount
   =isIn → from | to
   =isUnknown → from
+  =keeps → keeps
   =late → mayLeave
   =lines → mayLeave | stop
   =lost → result | ifStop
@@ -3425,16 +3718,17 @@ live/rest/told.ts
   =most → lost
   =named → size
   =near → room ×2
+  =pay → payable
   =price → order
-  =priced → price | trigger
+  =priced → trigger | price
   =says → result ×2
   =sum → result
-  =unsure → stop
   =words → leverage
   =worst → profit ×2
   Fee at the market price .amount → fee
   Fee when your order waits .amount → fee
   Price gap in the order book .amount → slippage
+  To pay somebody by name .amount → amount
   at $# → one
   closed() → to
   example() → mark
@@ -3770,9 +4064,10 @@ live/risk/impact-adapter.ts
   withWaitsAt() parseDec#0 → tradingWithdrawable | openOrdersMarginHold
 live/risk/index.ts
   .account → value
+  .around → value
   .atStop → stop.rest | stop ×2 | stop.result
   .closed → closed
-  .equity → equity | add#0:all | add#1:is | sub#1:was
+  .equity → equity
   .fills → value
   .funding → funding
   .goesWithout → value ×2
@@ -3787,7 +4082,7 @@ live/risk/index.ts
   =heldNow → value | size
   =made → value ×3
   =next → value ×2
-  =sumsOnce → together.equity | equity ×2
+  =trades → value
   =valueOf → value
   =walk → value ×2
 live/risk/margin.ts
@@ -3827,6 +4122,8 @@ live/risk/own.ts
   .markets → value ×2
   .mode → value ×2
   .orders → value ×2
+  .partTargets → up ×2
+  .subAccountsInUse → value ×2
   .total → total | value
   .value → value
   =ample → size
@@ -3842,6 +4139,7 @@ live/risk/own.ts
   =needs → value ×2
   =onePot → up
   =open → value ×2 | size ×2
+  =owedThere → owed | value
   =ownKeys → data.elsewhere
   =shares → value ×2
   =valueOf → value
@@ -3852,12 +4150,15 @@ live/risk/steps.ts
   .tickSize → tickSize
 live/risk/suppose.ts
   .crossAvailable → crossAvailable
+  .equity → add#0:all | add#1:change
   .margin → add#0:margin | add#1:margin
   .orders → target
+  =change → sub#0:is | sub#1:was
   =markPrice → markPrice | mark.value | mark
   =moved → sub#1:cost
   =stop → cover.stop | stop
   =total → add#0:before | add#1:size
+  sumsOnce() dec#0 → together.equity | equity ×2
   supposed() dec#0 → size ×2 | price | entryPrice
   supposed() → liquidation
 live/risk/walk.ts
@@ -3906,7 +4207,6 @@ live/risk/walk.ts
   =stop → trigger ×2
   =taker → takerFeeBps.value | takerFeeBps
   =tiers → marginTiers.value
-  At worst you lose the $# set aside for it. → round·2·ceil
   fired, and # is still → left
   offeredBefore() away#0 → stop
   offeredBefore() → stop
@@ -3927,13 +4227,78 @@ live/rooms/borrow/index.ts
   .now → mayLeave | data.value
   .price → price
   .room → room
-  =amount → add#0:owed | amount
+  .sellsAt → sellsAt
+  .soldBelow → soldBelow
+  =amount → add#0:owed | add#1:CENT
   =intent → data.value
   =openNow → value.open | value
   =owed → owed
   does() → done
+live/rooms/card/index.ts
+  .left → data.left
+  .limit → limit
+live/rooms/card/notices.ts
+  $# for bills isn’t set asid → waiting
+live/rooms/card/sale.ts
+  =decimal → plain#0:amount
+  =open → value
+live/rooms/get-paid/index.ts
+  .amount → amount ×2
+  .done → done ×6
+  .network → value ×3
+  .read → done
+  .says → done.says | done
+  .toSign → done | max·1 | max#1:months
+  .value → value
+  =backFor → done
+  =buy → done | amount
+  =came → done
+  =giveBack → done
+  =kept → amount
+  =leader → value.trading | value
+  =mine → value.buys | value
+  =readOf → done
+  =renew → done
+  =stop → done
+  =withWallet → done
+live/rooms/index.ts
+  .now → value
+  =all → value | goes
+  =says → goes
+  =value → needs | value
+live/rooms/savings/index.ts
+  .dollars → value.dollars | value | dollars
+  =by → elsewhere
+  during() → done
+live/rooms/savings/may-sign.ts
+  =at → dollars
+  =of → part
+live/rooms/savings/reading.ts
+  .watch → add#0:tell
+  .worth → worth
+  =beside → sub#1:there
+  =heardAt → max#1:at
+  =leaving → amount
+  =left → sub#1:units
+  =units → amount
+  bring() → add#0:user | add#1:data.move
+  cameSince() dec#0 → free
+  cameSince() str#0 → sub#0:now | sub#1:then
+  canCome() → free
+  spare() dec#0 → free
+  spare() → sub#0:coming | sub#1:others
 live/say/coming.ts
   .watch → add#0:own ×3
+live/say/ladder-line.ts
+  =LADDER → raw
+  =N → raw
+  =ORDERS → raw
+  =band → raw ×2
+  =many → raw
+  =near → mul#0:mark
+  =size → raw
+  =stop → raw
+  ladderLine() dollarsOrCoins#3 → mul#1:mark
 live/say/numbers-spoken.ts
   .value → value
   =p → max#0:length | max#1:length
@@ -3952,6 +4317,8 @@ live/say/on-every.ts
   =OPEN → raw
   =STOP → raw
   =THEN → raw ×3
+live/say/own-sale.ts
+  =front → here
 live/say/portfolio.ts
   =afterVerb → index
   =beforeAnd → index
@@ -3981,9 +4348,9 @@ live/say/reader.ts
   # times the risk → n
   #× leverage → n ×2
   , not #. → n ×2
-  , or # → many
-  .amount → mul·floor | mul#0:equity | round·2 | mul#0:may
+  .amount → mul·floor ×2 | mul#0:equity | mul#0:may
   .lev → lev
+  .next → max·6 | max#1:next.length
   .stop → mul#0:from | mul#1:away
   .w → n
   =about → low ×2
@@ -4007,7 +4374,6 @@ live/say/reader.ts
   =closes → whole | t.low
   =coin → exact
   =coins → open | low ×3
-  =dollarsOrCoins → worth
   =eitherOr → low | target
   =exit → n
   =exitNext → low ×2
@@ -4017,6 +4383,7 @@ live/say/reader.ts
   =gone → exact
   =have → size | amount
   =hits → exact
+  =inDollars → n
   =isName → low ×2
   =lev → lev
   =limit → entry
@@ -4026,6 +4393,7 @@ live/say/reader.ts
   =off → low
   =ok → below
   =one → n | round·0 | round#0:equity
+  =open → ask
   =orders → low ×3
   =part → div#0:n ×2 | div#1:worth | min#0:ONE | min#1:div·ceil | div#1:have
   =partly → share | size
@@ -4051,16 +4419,15 @@ live/say/reader.ts
   =tg → targetAim ×3 | dir ×3 | mark | stop.price | stop | div#0:cost | div#1:size | at | start
   =to → stopAim | dir | mark
   =w → low ×3
-  =ways → cut#0:low | n ×2 | cut#0:gone
+  =ways → cut#0:low | cut#0:gone | n
   =words → low
   =worth → mul#0:have | mul#1:mark | mul#0:n ×2 | mul#1:start ×2
   =x → lev
   At # or at market? Keep one. → limit
   Close # or → share
-  Dollars or coins? $#, or → many
   Limit # or → price ×2
   Stop # or → stop ×2
-  Target # or → target ×2
+  Take profit # or → target ×2
   You hold # → have
   You hold no #, so nothing is closed. → t.low
   at # → limit
@@ -4075,7 +4442,7 @@ live/say/reader.ts
   price → entry
   read() → add#0:raw ×2 | add#0:sp | add#0:many | add#1:value | add#0:w
   sayCore() no#2 → cut#0:gone
-  sayCore() num#0 → toStep#1:mark | from | n
+  sayCore() num#0 → toStep#1:mark | from
   sayCore() → lev ×2 | target ×3 | stop | risk ×2 | share ×3 | size ×2 | entry ×2
   stop # → n
   stop → stop
@@ -4113,6 +4480,7 @@ live/say/seen-now.ts
   .target → target
   =amount → amount
   =equity → equity
+  =one → usual
   =price → trigger
   =profit → profit
   =size → size
@@ -4330,8 +4698,7 @@ live/you/answers.ts
 live/you/closing.ts
   closingOf() set#1 → add#1:amount
 live/you/inbox.ts
-  % the exchange closes a trade. # more would have brought → asked
-  %. # more would have brought → asked
+  % threshold would have required # more margin. → asked
   .fee → fee
   .price → price ×2
   .result → result
@@ -4342,8 +4709,9 @@ live/you/inbox.ts
   =from → value
   =look → value | add#0:id
   =newest → max·0 | max#1:value
-  Your trades held # of the → used
-  of the # you had for trading then → value
+  Margin used then: # of → used
+  hing that threshold would have required # more margin. → asked
+  of #. Higher margin use incre → value
 live/you/index.ts
   .before → before
   .most → limit
@@ -4372,7 +4740,7 @@ live/you/told.ts
   =brave → value
   =endpoint → value
 live/you/traders.ts
-  .value → value ×2 | value.elsewhere
+  .value → value ×3 | value.elsewhere
   =access → value
   =up → up
 live/you/wallets.ts
@@ -4382,6 +4750,26 @@ ui/account-scope.ts
   =made → value.made | value
   =viewChanged → value
   =walletChanged → value
+ui/alerts/Condition.tsx
+  .note → target.value | target
+  .price → price
+  .value → target.value | target
+  =answer → ask
+  =ask → mark
+  =days → max·1 | round#0:days
+  =orders → waits
+  =other → than
+  =ready → ask
+  =told → value
+  =v → target.value | target
+  Then() → effect
+  aria-invalid=The number → value
+  onChange=<input → target.value | target
+  onChange=<select → target.value | target
+  onChange=The order → target.value | target
+  side=<Study → than
+  value=The number → value
+  value=What it is held against → than
 ui/app/coin.tsx
   =high → max·1
   =width → max·1
@@ -4501,11 +4889,11 @@ ui/columns/below.tsx
   =at → stop | trigger
   =brings → brings
   =list → value ×2
-  =sum → add#0:a | add#1:v
+  =sum → add#0:a | noBetter#0:v
   =unread → stop ×3 | stop.trigger
   =x → brings
   a=<Row → at
-  b=<Row → brings | cost | what | amount
+  b=<Row → brings | noBetter#0:cost | what | amount
   b=If every # fires# If every target is reached → v
   className=<span → amount
   warn=<Row → needs
@@ -4524,15 +4912,16 @@ ui/columns/can.ts
   =out → from | to
   =payers → to | most ×3 | from
   =placesOf → from ×2 | to
+  =placesWith → amount
   =sells → amount
   =sendable → to
   =stay → amount
-  =walletSells → have
   =ways → off.closed
   You can use # → free
   Your wallet needs # → lacks
   leads() some#0 → to ×3 | from ×3
   unreadHere() unreadOf#0 → value
+  walletHas() → value
 ui/columns/cents.ts
   .closed → closed
   .fees → fees
@@ -4545,18 +4934,19 @@ ui/columns/cents.ts
   =costs → noLess#0:of
   =digits → add#0:closed | add#1:funding | add#2:fees
   =digitsOf → cut#0:x | cut#1:n ×3 | cut#0:whole
-  =each → round·2·half-up | round#0:x
+  =each → nearest#0:x
   =exact → x | plus
   =gets → noBetter#0:of
   =left → sub#0:whole
   =listed → x ×2 | plus ×2
   =makes → noBetter#0:of
   =rest → sub#0:whole
-  =rounded → round·2·half-up | round#0:x
+  =rounded → nearest#0:x
   =small → abs#0:x
   =sums → sum
   =target → add#0:left
   =v → cut#0:of | cut#1:least
+  knownSubtotal() → add#0:closed | add#1:funding | add#2:fees
   partsIn() booked#0 → x
   partsIn() booked#2 → digits
   partsIn() cash#0 → x
@@ -4579,6 +4969,14 @@ ui/columns/chart.tsx
 ui/columns/close-half.tsx
   Close half → amount
   aria-description=Close half → amount
+ui/columns/closed-list.ts
+  .amount → result | total ×2
+  .total → total
+  =cut → money.cut
+  =of → money.cut
+  =own → value
+  Fees .amount → fees
+  Funding .amount → funding
 ui/columns/coin.tsx
   # a day → carry
   # done → filled
@@ -4586,9 +4984,10 @@ ui/columns/coin.tsx
   # more, further away → left
   , # in all → size
   , # of it → size
+  , follows by # → stop
   .a → price
-  .at → price | trigger
-  .price → entry | stop.trigger ×2 | stop ×2 | target.trigger | target | price ×3 | trigger
+  .at → trigger | price
+  .price → entry | stop.trigger ×2 | stop ×2 | target.trigger | target | trigger ×2 | price ×3
   .size → size
   .stop → stop
   =About → about ×2
@@ -4599,27 +4998,27 @@ ui/columns/coin.tsx
   =marks → entry | stop.trigger | stop ×4 | trail.away | stop.covers | stop.bare | size | target.trigger | target | trigger
   =sold → sold
   =stop → stop
-  =waiting → price | size | filled
+  =waiting → price | trigger | size | filled
   =wallet → price
   =watching → price
-  At a # day → pct·0 | on.level
-  Stop loss, # of it → size
   Bought at # → bought.price
   Its stop loss at # was reached and didn’t s → coinIs | failed.stop
   Moves() one#1 → week | month | quarter
   Moves() slice#1 → max·12 | max#1:min·20
   Size · Value → size
-  Target# → target
+  Stop loss, # of it → size
+  Take profit# → target
   Yours() slice#1 → max·0
-  a=# ## Buy Sell → price | trigger
+  a=# ## Buy Sell → trigger | price
   a=<Row → trigger | stop.trigger | stop | many·8 | x
-  a=In ## → amount
   a=No ## → coinIs ×2 | trigger | stop.trigger | stop
-  a=Target## No target Target not read → target.trigger | target
+  a=On its wayIn ## → amount
+  a=Take profit## No take profit Take profit not read → target.trigger | target
   at=Entry → entry
   at=Liquidation Liquidation, in all Liquidation, from entry → liquidation
   b=# a day# → neg#0:carry
   b=# ended, # won# → closed
+  b=24h volume → volume
   b=Best and worst → best
   b=Fees · Funding → add#0:paid.fees | add#1:paid.funding
   b=Highest ever, # ## → top.price
@@ -4629,17 +5028,17 @@ ui/columns/coin.tsx
   b=Next funding → carry.amount | carry
   b=No ## → brings
   b=Size · Value → value
-  b=Target## No target Target not read → target
-  b=24h volume → volume
   b=Spot PnL after fees → sold
+  b=Take profit## No take profit Take profit not read → target
   c=<Fact → v
   c=A usual day. #: #×# The last 24h A usual day → pct·1 | usual
   c=Best and worst → worst
   c=Highest ever, # ## → pct·0 | top.below
-  c=In ## → change24h
+  c=On its wayIn ## → change24h
   c=Unrealized PnL → pct·1 | share
   className=<span → change24h | share | carry.amount | carry | target | makes | sold | closed | best | worst | result | neg#0:carry
   name=# ## Buy Sell → size
+  name=<Row → says
   name=A usual day. #: #×# The last 24h A usual day → toFixed·1
   name=Long Short stop target liquidated → many·4 | size
   name=Position × → leverage
@@ -4702,7 +5101,7 @@ ui/columns/deal.tsx
   =signed → v
   =sum → profit
   Leverage .value → leverage
-  Target .value → target
+  Take profit .value → target
 ui/columns/guard.tsx
   () → last
 ui/columns/half.ts
@@ -4710,25 +5109,29 @@ ui/columns/half.ts
 ui/columns/holds.tsx
   =now → value
 ui/columns/home.tsx
-  # ###, # of it# .at → trigger
-  # ###, # of it# .near → trigger
-  # you own, ## partial stop loss stop loss .at → stop.trigger | stop
-  # you own, ## partial stop loss stop loss .near → stop.trigger | stop
+  # ### targets from, # of it# .at → trigger
+  # ### targets from, # of it# .near → trigger
+  # of → filled
+  # you own, ## stop loss partial stop loss .at → stop.trigger | stop
+  # you own, ## stop loss partial stop loss .near → stop.trigger | stop
   , # of it → size
-  .at → price
+  .at → price ×2
   .bought → amount
   .came → arrives
   .coin → size
+  .name → size | on.says
   .near → price
   .price → did.price | did
   .width → max·1 | max#1:b
-  =at → price | trigger | toFixed·1 ×2 | most | sum
-  =broughtWords → many·32 | v ×2
+  =at → trigger | price | startsAt.price | toFixed·1 ×2 | most | sum
+  =broughtWords → many·32 | v ×3
   =carried → add#1:carry.amount | add#1:carry
   =cents → add#0:cents
   =coinAhead → change
   =dollars → amount | mul·half-up
+  =level → when.price
   =moveLines → needs | arrives
+  =next → each
   =paid → carry
   =parts → value
   =q → mark
@@ -4741,23 +5144,31 @@ ui/columns/home.tsx
   =value → add#0:value | add#1:value
   =waits → price
   =whole → add#1:value
-  Alert #: ##Alert · ## .at → price
-  Alert #: ##Alert · ## .near → price
+  Alert #: ##Alert · ### ## .near → price
   Dollars .value → value
   Funding on ## 1 trade# trades# .until → min#0:carry
   Made() listed#0 → what
   Made() listed#1 → amount
   Money arrives Money lands .brings → arrives
+  Pays ## .brings → neg#0:amount
+  Your idea’s # ## .at → stop
+  Your idea’s # ## .brings → neg#0:stop.loss | neg#0:stop
+  Your idea’s # ## .near → stop
   shareText() tenthsText#2 → whole
+  soon() someRead#0 → waits
   soon() sort#0 → near ×2
   split() → add#0:asset | value | cents
   stop → stop
   swapped() cash#0 → usd
+  swapped() many#0 → amount
+  swapped() → arrives | many·8
   target → target
   tradeAhead() → target.ahead | target | ahead
-  useOtherLines() map#0 → on.says | amount | each | price ×2 | stop.trigger | stop ×2 | stop.covers | failed.stop
+  useOtherLines() map#0 → price ×2 | on.says | amount | each | stop.trigger | stop ×2 | stop.covers | failed.stop
+  useOtherLines() usePart#0 → waits
   useShares() usePart#1 → everything
   useSoonLines() map#0 → size ×2 | filled | price | trigger | stop.trigger | stop ×3 | stop.covers | stop.bare | target.trigger | target | carry | fired.left
+  waitingFor() push#0 → waits
 ui/columns/kept.ts
   .words → waits
 ui/columns/kit.tsx
@@ -4767,7 +5178,7 @@ ui/columns/kit.tsx
   =Price → p
   =amount → amount | value
   =c → round#0:mark
-  =costOf → cost | says
+  =costOf → noLess#0:cost | says
   =far → mark ×2
   =inCoin → many·5 | coin
   =keep → max·1
@@ -4780,12 +5191,13 @@ ui/columns/kit.tsx
   =rough → d
   =s → round·half-up | round#0:a | round#1:places
   =seen → toFixed·12
-  =t → money· | a
   =usable → round·0·floor | round#0:of
   =waitsAt → p
   =way → mark
   =whole → cash·0 | of | plus
   You have # → amount
+  cash() usd#0 → a
+  cash() → usd·
   many() → abs#0:a
   marketsBy() → by
   onBlur=<input → left
@@ -4821,41 +5233,44 @@ ui/columns/left.ts
   glass:left:# → value
 ui/columns/lists.tsx
   # of → filled
-  =at → price | trigger
+  =at → trigger | price
   =away → daily.away
   =by → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =funded → carry | abs#0:carry ×2
   =mark → mark
   =shown → max·40
+  =sum → v
   AwayIs() → moved | told
-  Brought, all costs inside → result
+  Entry price → entry
+  Exit price → exit
   Fee Fee inside it → fee
-  In at → entry
-  Its # had promised# → said.amount
   LineIs() many#0 → n
   LineIs() → plain#0:more
   Long Short → size
   Not known · # left → filled.remaining | filled
-  Out at → exit
+  Planned PnL at ## → said.amount
+  PnL after fees and funding → result
   Price → price | did.price | did
   Size → did.size | did
   Told() → plain#0:words ×2
   Worth → usd
   at # → p
   b=<Fact → brings
-  b=<Row → carry.day | carry
+  b=<Row → carry.day | carry | amount ×2
   className=<b → result
   className=<span → sums.earned | brings | carry
   figure=<Head → what
   figure=Activity → sums.earned
+  figure=Closed trades → total
   from=<SinceMoved → from
   move .id → move
   name=# # ## Buy Sell → size
   name=<Head → plain#0:words
   of # → size
   of=<Did → effect
+  to=<Row → to
 ui/columns/made.ts
-  , this close alone # → alone
+  . Final close # after closing fees → alone
   .alone → brings
   .amount → brings
   =closed → did ×2
@@ -4868,9 +5283,8 @@ ui/columns/made.ts
   =tells → result
   =whole → whole
   =worthOf → mul·half-up | mul#0:price | mul#1:size
-  The whole trade made # after fees and funding → amount
-  This alone made # after its fees. → net
-  This part made # after its fee. → amount
+  Net PnL # after fees and funding → amount
+  Realized PnL # after closing fees. → net | amount
 ui/columns/margin.ts
   .after → liquidation.after | liquidation
   .drag → change | amount
@@ -4879,14 +5293,14 @@ ui/columns/margin.ts
   .ready → after
   =ended → at
   =mark → mark
-  =most → toStep·floor | toStep#0:most
+  =most → noBetter#0:most
   =there → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =to → amount
   Free to use → before.free | ownMargin.before | after.free | ownMargin.after
   In this trade now → margin
   In this trade → before.margin | ownMargin.before | after.margin | ownMargin.after
   Liquidation → liquidation.before | liquidation ×3 | liquidation.after
-  Margin added Margin taken out .words → amount
+  Margin added Margin taken out .words → result | took | amount
   useMarginForm() useState#0 → amount
 ui/columns/mine.tsx
   =list → value ×2
@@ -4913,12 +5327,13 @@ ui/columns/money.tsx
   =why → deposits | withdrawals | trading | funding | fees
   You can send up to # from your trading accoun → most
   You have now → now.all
-  Your coins → ahead ×3 | ahead.change | ahead.byIdeas
-  Your trades, exits inside → ahead ×2
+  Your coins → ahead ×4 | ahead.change | ahead.byIdeas
+  Your trades and ideas, exits inside Your trades, exits insid → ahead ×3 | ahead.byIdeas
   a=Dollars → amount
   b=<Fact → end | amount
   b=<Part → amount
   b=<Row → value ×2 | amount | result
+  b=Can be paid by name now, free → amount
   b=Dollars → most ×2
   c=Dollars → change24h
   className=<span → change24h | result
@@ -4937,46 +5352,57 @@ ui/columns/no-stop.ts
   =one → cost
   about # → cost
   all of # can go → value
-  mostLost() → max#0:own
+  mostLost() → max#0:dollars
   you can lose all of it: #. → value
+ui/columns/note.tsx
+  .setup → target.value | target
+  .words → target.value | target
+  =has → saved
+  There it says: “#”. Save again to put your → other ×2
+  disabled=<button → changed
+  …Change the note Change Write why you take this trade Write w → saved ×2
 ui/columns/number.ts
   =el → target
   =v → el.value | value
 ui/columns/one-line.ts
-  =alreadyOffered → value
   =comes → value
   =current → value
-  =pushHere → here
-  =pushWay → value
+  =several → bare
   =soon → value
   pageForLine() → open
   useHomeOneLine() → value
 ui/columns/outcome.ts
   # at most → amount
+  , after a fee of at most # → fee
   , after the # fee → fee
+  , including a fee of at most # → fee
   , including the # fee → fee
+  =deliveryOf → arrives
   =endWords → address
   =feeOf → fee | also.amount
   =from → from
-  =got → arrives
   =left → amount
   =link → to ×2
   =out → to ×2
-  =paid → to
+  =ownFee → from
+  =paid → to ×3
   =paysNetwork → from
   =sumIn → x ×2 | many·8
   =to → to
+  =wholeIn → x
   =whose → from ×2
   Amount → amount
   Fee → also.amount
-  Left Leaves → amount
+  Left Leaves → left | amount
   about # → amount | worth
   and a # fee → also.amount
   dueWords() → plain#0:now.words
-  moveAmounts() sumIn#1 → arrives
 ui/columns/outside.ts
   =crossing → add#0:effect | add#1:fee
   useOutside() map#0 → amount
+ui/columns/ready-here.tsx
+  =drop → waits
+  =here → waits
 ui/columns/record.tsx
   # of → many·8 | sub#0:size | sub#1:size
   # to → from
@@ -4989,16 +5415,19 @@ ui/columns/record.tsx
   =quantity → money· | size
   =size → size ×2 | many·8 | x
   =stopSent → stop ×2
-  =worth → round·2·half-up | round#0:mul·half-up | mul#0:p | mul#1:size | size | price
-  Fee → fee.amount ×2 | fee ×3
-  SL covers → stop
-  Remaining → remaining
-  Target → target
+  =worth → nearest#0:mul·half-up | mul#0:p | mul#1:size | size | price
+  Close PnL after fee → alone
+  Closing fee Fee → fee.amount ×2 | fee ×3
+  Entry → entry
   Remaining # → sub#0:all | sub#1:size
-  Final close PnL → alone
+  Remaining → remaining
+  SL covers → stop
+  Take profit → target
+  Unknown · Last seen at # → stop.trigger | stop
   Value → worth
   You got, after the fee You got → arrives
   You paid Value → worth
+  all #, → size
   at # or better → price
   at # → trigger
   className=<span → amount
@@ -5010,7 +5439,6 @@ ui/columns/record.tsx
   filledAt() priced#1 → price
   filledAt() worth#0 → round·half-up | round#0:price | round#1:digits
   filledAt() → money·
-  not read now, last at # → stop.trigger | stop
   of # → many·8 | size
   once it reaches # → trigger
   to # → cutTo
@@ -5018,6 +5446,8 @@ ui/columns/record.tsx
 ui/columns/rest.tsx
   =coming → value
   =gaps → value
+ui/columns/scan-here.tsx
+  Your scan “ ” found it at . → plain#0:no
 ui/columns/sell.tsx
   Dollars in your wallet → dollars
   Fee inside it → fee
@@ -5026,6 +5456,13 @@ ui/columns/sell.tsx
   at → price
   figure=# sold# → gets
   …at → many·8 | amount
+ui/columns/spread.tsx
+  =current → mul·floor | mul#0:slippage
+  Est. slippage → noLess#0:slips | value
+  Spread over time → value
+  checked=<input → value
+  rows=<Rows → value
+  spreadBudget() → mul·ceil | mul#0:size | mul#1:worst | value
 ui/columns/stands.ts
   =differs → left
   =filled → size | filled
@@ -5036,6 +5473,7 @@ ui/columns/state.tsx
   =usePastComes → made
   =whole → everything
 ui/columns/sure.tsx
+  # # at ### , from now → makes
   # of → pct·2 | share
   .price → price
   .size → filled
@@ -5055,30 +5493,36 @@ ui/columns/sure.tsx
   =say → x
   =t → max·0 | max#1:asleepMs
   =was → before
+  At all take profits, estimated from now At all take profits → makes
+  Available → free | freeAfter
   Bought # → many·8 | size
   Done() → plain#0:words
   Fee → fee
-  Free to use → free | freeAfter
   It brings → earns.amount
   It brought → earned
+  Limit price #. → price
   Lost() map#0 → plain#0:words
   Lost() → plain#0:words
-  Never worse than → worst
   Order() makes#0 → makes | stop | other.makes | other | reach.makes | reach | limit.makes | limit | target
   Order() priced#1 → price
   Reserved → marginUsed | marginUsedAfter
   Size → many·8 | size
-  Target at # → at
-  Target at ## → makes
+  Split into smaller orders over # min. → spread
+  Take profit at # → at
+  Take profit at ## → makes
   The whole trade at its ###es# stop losses → whole
+  Worst price → worst
   Worth → value
   You get → arrives
   Your # made, after fees# → result
+  at # or → price
+  at # → at
   className=<b → earns.amount | earned | result
-  className=<span → makes ×2 | stop | other.makes | other | reach.makes | reach | whole | limit.makes | limit | target | result
+  className=<span → makes ×4 | stop | other.makes | other | reach.makes | reach | whole | limit.makes | limit | target | result
+  name=# # at ### , from now → many·8 | size
   name=<Fact → at ×2 | other ×2 | other.price | reach ×2 | reach.price | limit.price | limit | plain#0:words
   name=<Row → left
-  name=Target at ## → at
+  name=Take profit at ## → at
   rows=<BeforeAfter → equity | equityAfter
   sold .amount → amount
   sold .dollars → dollars.after | dollars
@@ -5087,15 +5531,15 @@ ui/columns/sure.tsx
   sold .left → left
   sold .price → price
   sure .draft → left
-  …Nothing else needs you. You can leave it alone. → plain#0:words ×3 | result | left
-  …none → plain#0:no | plain#0:words ×2 | changed
+  …No action pending. → plain#0:words ×3 | result | left
+  …none → plain#0:no | changed | plain#0:words
 ui/columns/taken.ts
   .leverage → min#1:FIRST_LEVER
   .moved → sub#0:div·half-up | div#0:mark | div#1:entry
   .stopAt → stop.price | stop
   =draft → shared
   =goal → trigger
-  =link → shared ×2
+  =link → shared
   =mark → mark
   =offOf → round·3·half-up | sub#0:div·half-up | div#0:price | div#1:entry
   =out → shared
@@ -5106,18 +5550,18 @@ ui/columns/taken.ts
   =useCame → shared
   =waits → toStep#0:entry | toStep#1:entry
   takenIn() known#0 → shared
-  useArrives() useEffect#0 → shared
   useTakenIn() useLive#0 → shared
 ui/columns/times.tsx
   () Number#0 → profit | entry
   () cash#0 → where
   () coinsThere#0 → now.each
   () coinsThere#1 → ahead
+  () comesTo#1 → ahead
   () many#0 → asset
   () moveWord#0 → move
-  () once#1 → max·0 | ahead ×2
+  () once#1 → max·0
   () set#1 → many
-  () toPixel#0 → mul·half-up | mul#0:div·half-up | div#0:value | div#1:amount | add#1:toFixed·12 | add#1:move | cash | size
+  () toPixel#0 → mul·half-up | mul#0:div·half-up | div#0:value | div#1:amount | add#1:toFixed·12 | add#1:move | size
   () → add#0:worth | add#0:f | engine.added | engine.ahead | ahead.change | ahead ×2 | min·1 | worth | value | move
   .added → add#0:deposits ×2 | add#1:withdrawals ×2
   .many → size
@@ -5156,8 +5600,11 @@ ui/columns/times.tsx
   =was → many | worth
   Not known → dollars·0 | c | pct·1
   Stretch() size#0 → current
+  comesTo() toPixel#0 → cash
   leftFor() → max·0 | max#1:left
   onPointerMove=The time, or a move of every price → moved
+ui/columns/to-entry.tsx
+  …, fees included → at
 ui/columns/today-scale.ts
   =down → max·0
   =isCut → abs#0:by
@@ -5185,15 +5632,17 @@ ui/columns/trade-line.ts
 ui/columns/trail.ts
   .act → part
   .cost → cost ×2
-  =known → value
+  =asksNow → waits
   =money → needs
   =none → part
   =own → value ×3
+  =selection → part
+  =toldLines → whole
   =what → needs
   coin .id → part
   deal .id → part
   exit .at → stop
-  pageAt() → part
+  pageAt() → part ×2
 ui/columns/waiting.ts
   =at → price | trigger
   Cancel the # order#Cancel these # orders# .words → many·8
@@ -5226,7 +5675,7 @@ ui/desk/CommandRow.tsx
   Price() dayOf#0 → value
   Price() percent#0 → change
   Price() price#0 → p
-  data-tone=<span → round·2·half-up | round#0:value | round·4·half-up | round#0:change
+  data-tone=<span → nearest#0:value | round·4·half-up | round#0:change
   value=<Money → trade.result | value
   …gone → soundAlike.label
 ui/desk/Commands.tsx
@@ -5263,7 +5712,7 @@ ui/desk/FirstTrade.tsx
   .loss → ifStop
   .v → mark
   .width → abs#0:loss
-  =amount → min#1:round·2·floor | round#0:div·floor | div#0:mul·floor | mul#0:money
+  =amount → noBetter#0:div·floor | div#0:mul·floor | mul#0:money
   =byMove → abs#0:by ×2
   =distance → div·half-up | sub#0:price | sub#1:mark | div#1:mark
   =ids → up | down
@@ -5350,25 +5799,32 @@ ui/desk/PriceFrom.tsx
   stop # → stop
   target # → target
 ui/desk/Review.tsx
-   Unconfirmed Checking · Active · Active Checking Unconfirmed → uncovered
+   still waits. The rest is still open. Remainder unconfirmed. → preview.effect
   , that loses about #, before fees. Sign in to → risk
   . Filled:# → filled
   .amount → size
   .filled → size
+  .from → entry
+  .mark → mark
   .price → price
   .result → result
   .size → size
-  .stop → price ×2 | stop
+  .stop → price ×2 | stop ×2
   .until → min#0:until
+  =accountUnread → value
   =adds → ownIfStop
   =after → after
+  =alone → size ×2
+  =anotherAccount → value ×2
   =asked → stop | cover.stop | exits.stop ×2
   =at → to | stop ×2
   =bare → value | bare
-  =changed → trigger ×2
+  =canEdit → percent
   =changedPosition → size ×2
   =checking → trigger ×2
   =chip → pick
+  =closedByExit → did ×3 | size | preview.size | value | asked.trigger
+  =complete → result | preview.size ×2 | size | filled
   =current → value
   =danger → stop
   =earned → earned | add#0:result
@@ -5376,13 +5832,15 @@ ui/desk/Review.tsx
   =far → mark | mul·half-up | mul#0:mark
   =fee → fee ×2
   =filled → filled
-  =final → result
+  =final → result ×2
   =flat → value ×3
+  =gone → value
   =guardsMissing → value | stop
   =held → min·50 | value
+  =key → out
   =late → result
   =live → value.mark | value
-  =maxText → round·2·floor | round#0:most
+  =maxText → noBetter#0:most
   =mine → value
   =missing → preview.effect
   =naked → stop | effect ×2
@@ -5391,51 +5849,65 @@ ui/desk/Review.tsx
   =part → pct·2 ×2 | share ×2
   =partial → filled
   =pos → value ×2
-  =quick → round·2·floor | min#0:most | min#1:value
+  =quick → min#0:most | min#1:value
   =reached → mark
+  =reads → result
   =remaining → max·1
   =requested → preview.size
   =rest → value
   =run → abs#0:mark
   =spot → value
   =stands → stop.trigger | stop ×2
+  =startedBy → did
   =step → sizeStep
   =stop → trigger | stop
-  =t → max·0
+  =stopChanged → changed | trigger
+  =targetsChanged → trigger
+  =tellAt → max·0
   =there → ifStop
+  =unseen → did | size | filled
   =usual → price ×3
+  =waiting → left
   =waitingStop → value
-  =wider → stop ×2 | ifStop ×3
+  =wider → stop ×2 | ifStop
   About # → size
   Amount → amount
   Attached stop → stop
   Attached target → target
-  Available → before.free ×2 | before ×2 | freeAfter | free
+  Available once it fills Available → before.free | before | freeAfter
+  Available → before.free | before | free
   Average if all fill → average
   Break-even → targetTo | fee | free | before | freeAfter
-  Break-even# ## , about → stopResult
+  Break-evenStop loss # · Est. loss## ## , about → stopResult
   Buy Sell at ( ) → value
   Buy Sell → size
   Checking → room
   Close# → pct·2 | share
   Confirm() cash#0 → less
-  Confirm() dollars#0 → change | words ×3 | no
+  Confirm() dollars#0 → change | no | line | words ×2
   Confirm() tooLate#1 → stop
   Confirm() valid#0 → stop
   Confirm() → changed | spread ×2 | to | effect ×2
   Cover the added# → adds
+  EditMargin() write#0 → most
   EditOrder() useState#0 → trigger | price | size
+  EditPosition() standingAims#0 → size
   EditPosition() stopPrice#1 → mark
   EditPosition() useState#0 → leverage | trigger ×2
   Entry → entry ×2
+  Est. fill → price ×2
+  Est. net PnL Est. PnL after close fee → earns.amount
   Exchange fee → feeParts.venue
   For # · → amount
+  From Now → trigger
   From entry → made
+  If SL fills at # → price
+  If SL fills at ## → makes
   If filled at → there
   If filled at# → stop
-  countsWords() → amount
   Last close · → result
-  Leave the added # without an → adds
+  Leave the added # without a → adds
+  Leverage → leverage
   Limit Market → price ×2 | leverage ×2
   Limit orders → leverage ×2
   Limit → price
@@ -5450,6 +5922,7 @@ ui/desk/Review.tsx
   None at size → liquidation.after | liquidation
   NotYet() → waits
   Open position → size ×3
+  Order details → words | share
   Order value → value ×2
   Our fee → add#0:feeParts.venue | add#1:feeParts.platform | noLess#0:feeParts.venue
   Price → price
@@ -5459,57 +5932,73 @@ ui/desk/Review.tsx
   Size → size ×2
   Sold Bought back of at → stop
   Sold Bought back → filled
+  Spread order received · → spread
   Still Still open → size
-  Stop Target · Active Waiting Sent Missing → covers
+  Stop Take profit · Active Waiting Sent Missing → covers
+  Stop loss # · Est. loss → at
   Stop on remainder → stopTo
-  Target Target → makes
-  Target on remainder → targetTo
-  Target# → target ×2
-  The rest is still open. Remainder unconfirmed. → preview.effect
+  Take profit Take profit → makes
+  Take profit on remainder → targetTo
+  Take profit# → target ×2
   This exit waits for an entry fill. → stop | target | size
   This position will have no . → less
   To liquidation → pct·1 ×2 | room ×2
-  Trigger → when
+  Trigger price → when
   Unknown Known once done → → after ×2
   Waiting exits Waiting exit → trigger | price
-  What was sent → words | share
   Worst price · Est. fee Est. fee → worst ×2
   Your has no → filled
   at → price | trigger
   at# → price ×2
+  at=<TrailField → trigger
+  away=<TrailField → away
   className=<b → result
-  className=<span → makes ×3 | limit.makes | limit | amount | result
+  className=<span → earns.amount | makes ×3 | limit.makes | limit | amount | result
   closed → result
+  countIn=<TrailField → mark | trigger
   disabled=<button → leverage | size
-  ed Checking · Active · Active Checking Unconfirmed uncovered → words ×2
   ends() price#0 → trigger
+  exitStands() cmp#0 → trigger
+  exitStands() sameTrail#0 → stop
+  exitStands() → trigger
   instead() → size
   left=<Rest → left
-  name=#s## ## · what it covers → stays
-  name=<Pair → price ×2 | limit.price | limit | stop
-  name=Break-even# ## , about → at
+  name=#es## ## · what it covers → stays
+  name=#es## ## → stop
+  name=<Pair → price | limit.price | limit
+  name=Break-evenStop loss # · Est. loss## ## , about → at
+  name=If SL fills at ## → price
+  ng · Active · Active Checking Unconfirmed uncovered · Active → words
   nown until fill Unknown of Remove Unknown until fill Unknown → stop | target
   of # → size
-  onChange=<input → target
+  onChange=<input → target ×2
   onChange=Margin mode → target.value | target
   onClick=<button → breakEven | entry
+  onPointerEnter=Close a part of the trade at each price → near
+  open=<Left → value
   out=<Receipt → out
   partial=<Cleared → share ×2
   step=<Field → mark
-  step=Price → price | trigger
+  step=<TargetRow → mark
+  step=Price → trigger | price
   step=Size → sizeStep
   step=Take profit → mark
   stop=<Bare → stop
+  stop=<Trails → stop ×2
   to your stop at #, that loses about → stop
-  uncovered → room
+  waiting fill Checking · Active · Active Checking Unconfirmed → uncovered
+  · Active → room
   × Post only Until cancelled → price | size | liquidation.after | liquidation | equity | before | equityAfter
   …, all of it → trigger
-  …Break-even → stop ×2 | makes ×2 | target ×3 | limit ×2 | limit.makes
+  …Break-even → stop ×2 | makes | target ×3 | limit ×2 | limit.makes
   …Check Positions and Open orders. Your order is still here. C → words
+  …Checking → amount
+  …Remove Unknown until fill Unknown of Remove Unknown until fi → value
   …You have no position and no order in . → words
   …again → stop
   …close closes to check No open positions or orders position r → earned
   …days → after
+  …may not hold → trigger
   …of → covers
   …uncovered → uncovered
   …· Active → trigger ×2
@@ -5520,9 +6009,7 @@ ui/desk/Settings.tsx
   =same → leverage ×2
   value=Default leverage → leverage
 ui/desk/Workspace.tsx
-  .stop → breakEven
   =row → chord
-  editing() → target ×2
 ui/desk/after/Away.tsx
   .funding → sums.funding
   =away → daily.away
@@ -5535,6 +6022,7 @@ ui/desk/after/Holding.tsx
   =least → amount
   =left → max·4
   =s → max·0
+  =week → funding
   Funding · → carry.amount | carry
   Funding, past 7 days → week
   HoldingCost() → carry
@@ -5545,7 +6033,6 @@ ui/desk/after/Holding.tsx
   className=<span → carry.amount | carry ×2
   face=<Behind → amount | pct·4 | rate
   onClick=<button → style.left
-  useWeek() → sums.funding
 ui/desk/after/Line.tsx
   =bare → bare
   =open → add#0:what
@@ -5553,6 +6040,7 @@ ui/desk/after/Line.tsx
   Set → stop
   from=<Gone → from
   key=<Gone → to
+  more, → add#1:result | add#2:result
   onClick=<button → bare
   to=<Gone → to
   useBare() useEffect#0 → bare
@@ -5561,9 +6049,8 @@ ui/desk/after/Picture.tsx
   onPointerEnter=Picture Trade picture , → near
 ui/desk/after/SaidWas.tsx
   =all → abs#0:amount ×2
-  =amount → add#0:amount ×2 | sub#0:whole
-  =cent → round·2·half-up | round#0:x
-  =whole → sub#0:result | sub#1:amount
+  =cents → amount
+  =whole → nearest#0:result | noBetter#0:amount
   Said → said.amount
   SaidWas() cash#0 → result
   Was → result
@@ -5571,7 +6058,6 @@ ui/desk/after/SaidWas.tsx
   className=<b → result ×2
   funding .amount → funding
   parts() isZero#0 → amount
-  parts() → amount
   slippage .amount → add#0:slippage | add#1:fees | slippage
   target liquidation exit .amount → add#0:price | add#1:fees
 ui/desk/after/fresh.ts
@@ -5616,11 +6102,12 @@ ui/desk/boxes/Boxes.tsx
   () → last
   .h → max·200
   .w → max·300
+  =Content → add#0:one
   =b → away
   =eye → add#0:item
+  =go → from
   =held → value ×2
   =item → target
-  =keyOf → away
   =marked → away ×2
   =t → target ×2
   =traded → open | volume24h ×3
@@ -5668,7 +6155,7 @@ ui/desk/boxes/desks.ts
   =as → made
   =before → before
   =clamp → min#0:high | max#0:low | max#1:x
-  =other → before
+  =other → nearest#0:width | nearest#1:before
   =rail → min·292 | min#1:rail
   =small → min#0:min·1 ×2
   =touched → made
@@ -5697,6 +6184,7 @@ ui/desk/boxes/hand.ts
   =x → left
 ui/desk/boxes/keys.ts
   =down → target
+  =id → target
   =run → add#0:kind | add#2:undefined | add#3:id
 ui/desk/boxes/layout.ts
   .on → max·0
@@ -5761,6 +6249,11 @@ ui/desk/boxes/words.ts
   =by → by
   =open → open | id ×2
   =size → volume24h
+ui/desk/chart/AskAlert.tsx
+  =left → max·4 | min#0:x
+  =top → max·4 | min#0:y
+  AskAlert() useLayoutEffect#0 → style.left
+  at # → price
 ui/desk/chart/Cards.tsx
   , at worst# → worst
   .id → price
@@ -5854,6 +6347,9 @@ ui/desk/chart/Chart.tsx
   onChange=Your own interval → target.value | target
   onClick=<button → style.left
   onKeyDown=<input → toFixed·3 ×2
+ui/desk/chart/Lines.tsx
+  =observer → round#0:width | round#0:height
+  =path → toFixed·3 | max·1 | toFixed·2
 ui/desk/chart/Menus.tsx
   .do → add#0:s
   =at → min#0:lit
@@ -5870,9 +6366,6 @@ ui/desk/chart/Menus.tsx
   at → p
   onChange=Find an indicator or a market → target.value | target
   onClick=<button → add#0:s
-ui/desk/chart/Lines.tsx
-  =observer → round#0:width | round#0:height
-  =path → toFixed·3 | max·1 | toFixed·2
 ui/desk/chart/PointActions.tsx
   =action → value
   =at → value.mark | value
@@ -5896,12 +6389,13 @@ ui/desk/chart/loop.ts
   wake() → add#0:one
 ui/desk/chart/marks.ts
   # ## Buy Sell .value → price
-  .extra → size | div·floor | div#0:covers | div#1:size | covers | preview.size
+  .extra → size ×2 | div·floor | div#0:covers | div#1:size | covers | preview.size
   .value → trigger | when.price | price
   =alike → trigger ×2
   =along → add#1:div·half-up | div#0:mul·half-up
   =covers → add#0:covers
   =first → stop | target
+  =own → covers | size
   =price → draft.price
   =stands → trigger
   =timesRisk → div·half-up | div#0:result
@@ -5909,13 +6403,14 @@ ui/desk/chart/marks.ts
   =waits → trigger
   =whole → size
   Alert rang Alert Alert off .value → price
-  Buy Sell if .extra → left
+  Buy Sell above below .extra → left
   Entry .value → entry
   Liq. .value → liquidation
   Saving Going Not sure .value → price
   Stop .value → draft.stop
-  Stop Target ? .value → trigger
-  Target .value → draft.target
+  Stop Take profit ? .value → trigger
+  Take profit ## .extra → size
+  Take profit .value → draft.target
   marksOf() cmp#0 → value
   marksOf() cmp#1 → value
   marksOf() → add#0:orderId | waits
@@ -6000,7 +6495,7 @@ ui/desk/chart/stage.ts
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | money· | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
+  () → anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | money· | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
   .as → quote.mark
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v
   .cash → v
@@ -6036,7 +6531,7 @@ ui/desk/chart/stage.ts
   =e → position.entry
   =end → min#0:until | min#1:to
   =ends → position.liquidation
-  =far → max·0
+  =far → max#0:most | min#0:MOST | max·0
   =figures → value ×2
   =fillStyle → last ×5 | fall ×6 | up | down
   =finest → hi ×2
@@ -6055,6 +6550,7 @@ ui/desk/chart/stage.ts
   =m → drag.mark | mark
   =manual → max#1:min·120 | min#1:dy
   =most → max·2 | max·4 | max#0:most | max#1:size
+  =n → max·0
   =name → market.sizeStep
   =now → quote.mark | drag.to | pencil.from | v
   =off → abs#0:value
@@ -6095,6 +6591,7 @@ ui/desk/chart/stage.ts
   New stop New target .value → drag.to
   New stop New target .y → drag.to
   Stop · if hit .value → pickedStop
+  reachOf() → far
 ui/desk/chart/steps.ts
   .h → max#0:h | max#1:open | max#2:close
   .l → min#0:l | min#1:open | min#2:close
@@ -6112,12 +6609,12 @@ ui/desk/chart/studies.ts
   fit() → round#0:inside
   hma() wma#1 → max·1
 ui/desk/core.tsx
-  .cents → sub#0:round·2·half-up | round#0:sum | sub#1:before
+  .cents → nearest#0:sum | sub#1:before
   .value → value
   .watch → add#0:f | add#0:run
   =Cash → of | says
   =all → equity | inTrading
-  =before → round·2·half-up | round#0:sum
+  =before → nearest#0:sum
   =c → value
   =cash → v
   =compact → v ×2
@@ -6138,34 +6635,43 @@ ui/desk/core.tsx
   number() money#0 → v
   number() → money·
 ui/desk/drafts.ts
+  .has → size
   .watch → add#0:run
   =copied → made ×2
+  =whole → size | limit | stop | target | from | to | trail.by | trail.away | spread ×3
+  DraftKeeper() load#0 → value
+  DraftKeeper() load#1 → value
 ui/desk/index.tsx
   .--one → max·1 | round#0:sharp
   .before → before
+  .from → from
   .r → margin
   .row → share
   .stop → stop
+  .take → pressed.price
   .text → value
+  =box → target
   =focused → target
+  =one → target
   =positions → value
   =prefix → value
   =recompare → before
   =stop → stop
   =told → whole
   =watch → target ×2
+  =windows → closed
   Available → free
   Margin used → marginUsed
-  Open P&L → openProfit
   SearchModal() useLayoutEffect#0 → value
   Trading account → all
+  Unrealized PnL → openProfit
   Withdrawable → withdrawable
   ahead=<Times → ahead
-  from=<PriceFrom → from
-  hold=<ReviewModal → hold
+  for# → price
   onChange=Public address → target.value | target
   onChange=Search, trade or do anything → target.value | target
-  take=<PriceFrom → pressed.price
+  onFocus=Desk keys → near
+  onPointerEnter=Desk keys → near
   title=<span → words
   …Sign in from the app. You can keep looking around here. Back → words
 ui/desk/last-picture.ts
@@ -6401,10 +6907,10 @@ ui/desk/parts/History.tsx
   =total → total
   Day() compact#0 → volume24h | openInterest
   Day() end#0 → low24h | high24h
-  How far the price went against it, and in its favour, from i → pct·2 ×2 | against | favour
-  Its first stop could have lost # → risk
+  Initial risk at stop loss · # → risk
   Market Funding Amount Time → amount
   Market → filled
+  Maximum adverse and favorable price moves from average entry → pct·2 ×2 | against | favour
   No stop → result ×2
   Rate() pct#0 → rate
   Rate() → pct·4
@@ -6423,7 +6929,7 @@ ui/desk/parts/History.tsx
   · Net fill → brings
   …No stop → size | entry | exit
   …Save as a file → total
-  …not known → said.amount
+  …Unknown → said.amount
   ▲ Buy ▼ Sell · Liquidation → size | price | fee
 ui/desk/parts/IfItMoves.tsx
   rises falls → abs#0:change
@@ -6434,7 +6940,7 @@ ui/desk/parts/Keep.tsx
   =close → toStep·floor | toStep#0:mul·floor | mul#0:size | mul#1:div·floor | sub#1:n | toStep#1:step
   =gross → add#0:gross | add#1:value
   =left → raw | size
-  =ratio → round·2·half-up | round#0:div·half-up | div#0:value | div#1:equity
+  =ratio → hundredths·half-up | hundredths#0:div·half-up | div#0:value | div#1:equity
   =remaining → add#0:remaining | add#1:mul·half-up | mul#0:size | mul#1:mark
   =same → size ×2 | entry ×2
   =share → div·ceil | sub#0:size | sub#1:left | div#1:size
@@ -6467,7 +6973,7 @@ ui/desk/parts/Ladder.tsx
 ui/desk/parts/LastVisit.tsx
   # left → filled.remaining | filled
   # left# → filled
-  Entry trigger · Waiting → trigger | price | size
+  Stop entry · Waiting → trigger | price | size
   ▲ Long ▼ Short × → size | value | entry | mark | pct·1 | share
   ▲ Long ▼ Short → leverage
 ui/desk/parts/Ledger.tsx
@@ -6482,17 +6988,16 @@ ui/desk/parts/Ledger.tsx
   Change order → trigger | price
   Cover all of it at → at
   Edit exits · # to move stop → key
-  Entry trigger · Waiting → size
   If #% against it → percent
-  Late / None → against
-  Late → trigger
   Late# → trigger
   Move stop → pnl
   None at size Unknown → room ×2 | pct·1
   None at size Unknown ⚠ → margin
-  Not checked Liquidation comes before this stopEdit exits · # → trigger
-  Open P&amp;L Close all → waits
+  Stop entry · Waiting → size
   Unknown → size
+  Unrealized PnL Close all → waits
+  Unsure trails ## Late / None → against
+  Unsure → trigger
   aria-label=Select → trigger | price
   marketsComing() → add#0:id
   of# → size
@@ -6500,10 +7005,13 @@ ui/desk/parts/Ledger.tsx
   rows=<LastOrders → value
   rows=<LastPositions → value
   table=<LastVisit → value ×2
+  trails # → stop | x
+  trails ## Late → trigger
   value=<data → entry
   …Exits not checked → from
   …Move stop → stop | target | key
   …has no → bare
+  …with fees → at
   ▲ Long ▼ Short × → value | entry | mark | pct·1 | share | liquidation
   ▲ Long ▼ Short → leverage
 ui/desk/parts/Levels.tsx
@@ -6571,7 +7079,7 @@ ui/desk/parts/Markets.tsx
   Liq. → pct·1 | room
   Margin used → pct·1 | div·half-up | div#0:marginUsed | div#1:equity | marginUsed
   Mark → mark
-  Open P&L → openProfit
+  Unrealized PnL → openProfit
   Open interest → openInterest
   Position → size | leverage | room
   Wallet() cash#0 → made
@@ -6609,7 +7117,7 @@ ui/desk/parts/PortfolioRisk.tsx
   =resting → value
   =rows → min·36
   =share → abs#0:value
-  =times → round·2·ceil | round#0:div·ceil | div#0:of | div#1:equity
+  =times → hundredths·ceil | hundredths#0:div·ceil | div#0:of | div#1:equity
   =way → net
   =whole → equity
   Available → free
@@ -6654,7 +7162,7 @@ ui/desk/parts/PriceStudy.tsx
   =y → min#1:max·8
   Available → free
   Equity → equity
-  Open P&L → openProfit
+  Unrealized PnL → openProfit
   at least → pct·1 | distance
   at least# → pct·2 | distance
   at → price
@@ -6676,7 +7184,7 @@ ui/desk/parts/RecordedTrade.tsx
   Entry → entryPrice
   Liq. .value → liq
   Liquidation → liq | pct·1 | room
-  Open P&amp;L → openProfit
+  Unrealized PnL → openProfit
   Price → markPrice
   className=<dd → openProfit
   height=<rect → max·1 ×2
@@ -6694,7 +7202,7 @@ ui/desk/parts/Results.tsx
   Average trade → average ×2
   Average win → averageWin ×2
   Best → best ×2
-  Deepest fall → drawdown ×2
+  Max drawdown → drawdown ×2
   Result → total ×2
   Results by ## → pct·1 | winRate | averageWin | averageLoss | average | averageR | total
   Win rate → pct·1 | winRate
@@ -6773,7 +7281,7 @@ ui/desk/parts/Shared.tsx
   Now · trade since entry → now ×2 | change ×2
   Order size → size ×2
   Since → since.added ×2
-  Stop / target → stop.price | stop ×2
+  SL / TP → stop.price | stop ×2
   Take() useState#0 → stop | target
   TakeTheirs() dollars#0 → words
   TakeTheirs() → stop.part | stop ×2
@@ -6816,9 +7324,10 @@ ui/desk/parts/StopKeys.tsx
   Stop → price
   useStopKeys() useEffect#0 → add#0:one
 ui/desk/parts/Ticket.tsx
-   fill#With an ## Use Sign in to trade Review · Market closed → open
    Equity Est. after fees of at worst entry at entry opened at → value
+  # # # · ## from the fill now# waits for a fill#With a ## → fits
   .availableAfter → freeAfter
+  .by → trail.by
   .exactAfterFree → after.free | after
   .leverage → leverage
   .sizeStep → sizeStep
@@ -6834,17 +7343,16 @@ ui/desk/parts/Ticket.tsx
   =linkKey → size | price | worst | ifStop | ifTarget | ownIfStop | ownIfTarget | aheadIfStop | aheadIfTarget | liquidation | effect | average
   =loss → filled.ifStop | filled | ifStop | ownIfStop
   =none → stop
-  =of → round·2·floor | round#0:mul·floor | mul#0:equity | mul#1:share
+  =of → noBetter#0:mul·floor | mul#0:equity | mul#1:share
   =own → ownIfStop
   =safeOn → p.safeMoney
   =safeOrBillsUnread → p.safeMoney
   =safeSetting → p.safeMoney
   =safeTargetVal → target
   =sizingPx → draft.price | worst | price ×2 | mark ×2
-  =smaller → size | value | round·2·half-up ×2 | round#0:size.amount | round#0:size | round#0:value
+  =smaller → size | value | nearest#0:size.amount | nearest#0:size | nearest#0:value
   =step → mark
   =studyLeverage → leverage
-  =ticketLineRank → forced
   =usual → price ×2
   Added risk · after fees → ownIfStop
   After reserve → after.free | after
@@ -6867,38 +7375,42 @@ ui/desk/parts/Ticket.tsx
   Mark → mark ×2
   None at size → room | trigger
   Now → before.free | before
-  Reduce only − Target + Target Post only − Ladder + Ladder → value
   Spread# → inAndOut.spread
-  Target .set → targetTo
-  Target → trigger
+  Take profit .set → targetTo
+  Take profit → trigger
   Trades in steps of# → sizeStep
   Use → fits
   Waiting orders at × → waits
   Waiting orders at# → leverage
   Worst price → worst
+  a fill#With a ## Use Sign in to trade Review · Market closed → open
   anchor=<StopHistory → price
-  at → price ×2 | trigger
-  at=<LossLine → stopValue
-  change=Target price → targetTo
-  className=<span → ownIfStop
-  cost=<LossLine → round·2·ceil | abs#0:loss
-  disabled=Maximum order with leverage, after fees % of available as or → free
-  eview. Enter a size to review. # waits for a fill#With an ## → fits
-  name=<Pair → size
-  of=<Cash → fee
-  onChange=<input → target.value | target ×3
-  onChange=<select → target.value | target
-  onClick=<button → safeBase | fits
-  onClick=Maximum order with leverage, after fees % of available as or → div·half-up
   at entry# → price
   at worst entry at entry → makes ×2 | price | limit ×2 | limit.makes
   at worst entry# → worst
+  at → trigger | price ×2
+  at=<LossLine → stopValue
+  change=Take profit price → targetTo
+  className=<span → ownIfStop
+  cost=<LossLine → abs#0:loss
+  disabled=Maximum order with leverage, after fees % of available as or → free
+  mark=<SpreadField → quote.mark
+  name=<Pair → size
+  of=<Cash → fee
+  onChange=<input → target.value | target ×4
+  onChange=<select → target.value | target
+  onClick=<button → safeBase | fits
+  onClick=Maximum order with leverage, after fees % of available as or → div·half-up
+  onPointerEnter=Close a part of the trade at each price → near
   opened at# → limit.price | limit
   orders · average → average
   says=<Cash → fee
   size=<LossLine → size
+  size=<SpreadField → size
   step=Close Risk $ Size → sizeStep
+  t + Take profit + Another target Post only − Ladder + Ladder → spread | value
   takeUsual() stopTo#0 → price
+  value=<SpreadField → spread
   · Both fees# → inAndOut.fees
   · Slippage# → inAndOut.slippage
   …Now Liq. No liq. at this size Equity → value | ownIfStop | margin | shares | waits | spread | worst | freeAfter | before.equity | before
@@ -6982,6 +7494,7 @@ ui/desk/parts/plan.ts
   =beginFrom → from
   =beginTo → to
   =best → bid ×2 | ask ×2
+  =beyond → mark
   =blocked → closed
   =current → limit
   =fits → fits
@@ -6998,23 +7511,24 @@ ui/desk/parts/plan.ts
   =ref → near | price
   =reference → far
   =sentWith → mul·floor | mul#0:size.amount | mul#0:size | mul#1:mark
-  =setPct → round·2·floor | round#0:most
+  =setPct → noBetter#0:most
   =setting → value
   =shifted → toStep·half-up | toStep#0:v
   =sizeStep → sizeStep
   =start → toStep#0:best
-  =takeOver → add#0:limit | limit.price | limit ×2
+  =takeOver → add#0:limit | limit ×4 | limit.price ×2
   =taken → limit
   =targetValue → trigger
+  =theirTrail → stop
   =times → mul·half-up | mul#0:a | mul#1:b
   =to → to
   =usual → equity
   =waits0 → buy | price ×2
   Size · Use steps of# → sizeStep
-  orderValue() sizeTo#0 → round·2·half-up | round#0:mul·half-up | mul#0:free | mul#1:share
-  suggested() → min#0:round·2·floor | max#0:least | min#1:round·0·floor
+  orderValue() sizeTo#0 → noBetter#0:mul·floor | mul#0:free | mul#1:share
+  suggested() → max#0:least | min#1:round·0·floor
   typeSize() orderValue#0 → div·floor | div#0:pct
-  typeSize() sizeTo#0 → round·2·floor | round#0:mul·floor | mul#0:equity | mul#1:div·floor
+  typeSize() sizeTo#0 → noBetter#0:mul·floor | mul#0:equity | mul#1:div·floor
   usePlan() ticketTerms#3 → leverage
   usePlan() useFeed#0 → rest
   usePlan() useLayoutEffect#1 → limit
@@ -7032,20 +7546,18 @@ ui/desk/parts/portfolio-risk-sums.ts
   .uncounted → profit
   .value → value
   .worst → worst
-  =ahead → add#0:ahead | add#1:ahead
-  =at → price | trigger
+  =ahead → add#0:ahead | noBetter#0:ahead
+  =at → trigger | price
   =away → div·half-up | sub#0:at | sub#1:mark | div#1:mark
   =bare → add#0:bare | add#1:bare
   =case_ → value
   =long → add#0:long | add#1:value
   =markOf → mark
   =priced → mark
-  =rate → rate
   =short → add#0:short | add#1:value
   =value → abs#0:value | add#0:value | add#1:mul·half-up | mul#0:left | mul#1:at
   byDanger() cmp#0 → p.room | abs#0:p.value
   byDanger() cmp#1 → p.room | abs#0:p.value
-  inDollars() → mul·half-up | mul#0:amount | mul#1:rate
 ui/desk/parts/scanner-feed.ts
   .watch → add#0:f
   =tick → value | quotes.value
@@ -7107,17 +7619,15 @@ ui/desk/protection.ts
   .status → sub#0:size ×2 | sub#1:size ×2
   .trigger → trigger ×4
   .uncovered → size | sub#0:size | sub#1:covers
-  =active → near
+  =active → trigger | near
+  =allAt → add#0:trigger ×2 | add#0:covers | size
   =covers → add#0:covers
   =lost → mul·half-up | sub#0:stop | sub#1:price | sub#0:price | sub#1:stop
   =near → room ×2
   =previous → stop.result | stop
   =sum → add#0:sum | add#1:lost
-  =tooLate → liquidation ×2
   =trigger → trigger ×2
   =was → stop.result | stop
-  =whole → add#0:trigger ×2 | add#0:covers | size
-  =working → trigger
   movable() → trigger | stop.trigger | stop
   of # → size
   sameReduction() cmp#0 → size ×2
@@ -7137,7 +7647,7 @@ ui/desk/waits/index.tsx
   =unread → does.effect
   =waitSide → ask
   At # ## → exits.stop
-  At target# → exits.target
+  At take profit# → exits.target
   Change its price → when.price
   Closes Size → size
   Does() → size | value | fee
@@ -7160,6 +7670,7 @@ ui/desk/wishes.ts
   =TIME → raw
   =title → short
   panel() to#0 → add#0:kind
+  rules() Number#0 → than
 ui/door/about.tsx
   =was → about
   About() useEffect#0 → about
@@ -7187,7 +7698,7 @@ ui/first/before.tsx
   =valueOf → abs#0:value
   =wide → dollars·0 | everything
   Free margin .value → free
-  Position size · Open P&L Trading account → value ×2 | result
+  Position size · Unrealized PnL Trading account → value ×2 | result
   Row() cash#0 → result
   Total → marginUsed | openProfit
   Trading equity .value → equity
@@ -7195,16 +7706,18 @@ ui/first/before.tsx
   className=<span → openProfit
 ui/first/book.tsx
   .asked → value | move
+  .change → add#0:change
   .top → change
   =amount → change
   =answer → result
-  =bare → stop | value ×2
+  =bare → value ×2
   =began → value
-  =calc → mul·half-up
+  =by → mul·half-up
   =copied → made
   =detail → opens.to
   =different → there | here
   =dust → everything ×2
+  =ideas → change | mark
   =line → traderChangeBeforeFunding
   =list → left | elsewhere ×2
   =made → made ×2
@@ -7236,7 +7749,7 @@ ui/first/book.tsx
   className=<b → change | profit ×2 | result
   className=<span → change
   from now → abs#0:change
-  has an # at ## → at ×2
+  has a # at ## → at ×3
   held in coins, the account changes by → change
   ld have Value of your copy Account value Everything you have → change | total
   on Hyperliquid · → here
@@ -7258,7 +7771,7 @@ ui/first/entry.ts
   =ready → value
   =returning → made ×2
   =stamp → made
-  riskDollars() → round·2·floor | round#0:proposed ×2 | round·0·half-up
+  riskDollars() → noBetter#0:proposed | round·0·half-up | round#0:proposed
   useExample() riskDollars#0 → everything
 ui/first/history.tsx
   .path → toFixed·2 ×2
@@ -7270,11 +7783,7 @@ ui/first/history.tsx
   onKeyDown=Account value on Hyperliquid. → max·0
   …Peak → dollars·0 ×3 | hi | lo
 ui/first/parts.ts
-  .remainder → sub#0:v
-  =change → round·2·half-up | add#0:trades | add#1:coins | add#2:byIdeas
-  =extra → sub#0:sum | sub#0:extra
-  =parts → round·2·floor | round#0:v
-  centsOf() → round·2·half-up
+  =change → add#0:trades | add#1:coins | add#2:byIdeas
 ui/first/percent.tsx
   .width → max·1 | max#1:length
   =text → target.value | target
@@ -7286,7 +7795,7 @@ ui/first/reading.tsx
   useCopiedAt() → made
 ui/first/risk.tsx
   .price → entry ×2
-  =before → liquidation ×3
+  =before → liquidation ×2
   =can → size | stop
   =fraction → mul·half-up
   =level → mul·half-up | mul#0:mark | sub#1:fraction | add#1:fraction | toStep·half-up | toStep#0:v
@@ -7316,27 +7825,30 @@ ui/first/scenario.tsx
   .price → mark | mul·half-up | mul#0:price | add#1:factor | price
   .profit → profit
   .value → add#0:value ×2 | add#1:change | sub#1:cash | add#0:held | add#1:coins | sub#1:got | cents | value
+  =cents → byIdeas
   =change → change | mul·half-up | mul#0:value | mul#1:factor
   =deltas → sub#0:profit
   =factor → toFixed·12
-  =got → add#0:held | add#1:coins | cash
+  =got → add#0:held | add#1:coins | nearest#0:cash
   =had → profit
   =held → cents
   =move → move
   =none → amount
   =ofOrders → add#1:change
+  =open → value.openProfit | value
   =places → each | value
   =proceeds → add#0:trades | add#1:cash
-  =profit → add#0:value.openProfit | add#0:value | add#1:trades | sub#1:ofOrders ×2
+  =profit → nearest#0:open | add#1:trades | sub#1:ofOrders ×2
   =profits → profit
   =rounded → add#1:c
   =roundedCoins → change
-  =shown → round·2·half-up | round#0:amount
   =there → value.everything | value ×2 | each
-  =total → add#0:value.everything ×2 | add#0:value ×2 | add#1:change ×2
+  =total → nearest#0:value.everything | nearest#0:value | add#1:change ×2 | add#0:value.everything | add#0:value
   =values → value ×2 | add#0:value ×2 | add#1:proceeds | add#1:byIdeas
+  =waits → value.everything | value ×2
   At worst → answer.worst
   Coins → parts.coins
+  Ideas → parts.byIdeas
   Opened() cash#0 → change
   PriceTotal() cash#0 → total
   Projected account value → parts.change
@@ -7354,14 +7866,16 @@ ui/first/trade-risks.tsx
   =above → there
   =calm → size | value
   =forecast → result
+  =plan → value
   =unsure → size
   Change from now If falls rises % · → change
   Liquidation# → pct·1 | room
   Unknown − + % → change
-  Updating risk… things need you One thing needs you Open risk → parts.trades
   covers # → size
+  de Updating risk… items to review 1 item to review Open risk → parts.trades
   order that waits Not counted Fills → change
   percent=<Comparison → percent
+  useTradeNeeds() → value
   · Worst change# → answer.worst
   …% against each trade → size
 ui/first/welcome.tsx
@@ -7375,16 +7889,18 @@ ui/from-wallet/acts.ts
   .no → stop
   .raise → to
   =before → open
+  =go → result
   =here → here
   =ready → stop
+  =useWalletOrder → was
   useFuelPrice() → mark
 ui/from-wallet/form.ts
-  .amount → about | least | round·6·floor | round#0:div·floor | div#0:give | div#1:price | round·2·floor | round#0:mul·floor | mul#0:give | mul#1:price
+  .amount → about | least | round·6·floor | round#0:div·floor | div#0:give | div#1:price | noBetter#0:mul·floor | mul#0:give | mul#1:price
   .far → sub#0:div·half-up | div#0:price | div#1:mark
   .prices → abs#0:n
   .setTimes → max·2 | min#0:most | min#1:n
   .together → mul·floor | mul#0:give
-  =amount → have | add#0:n | add#1:amount
+  =amount → add#0:n | add#1:amount | have
   =away → toStep·half-up | toStep#0:mul·half-up | mul#0:mark | mul#1:div·half-up
   =have → have
   =here → here ×2 | have
@@ -7437,19 +7953,20 @@ ui/from-wallet/phone.tsx
   surewallet .ask → ask
   text=Sells if it falls to At or below At or above → price
   value=Sells if it falls to At or below At or above → price
+  – Asking – – → elsewhere
 ui/from-wallet/words.ts
   # each → least
   # of → times.done ×2
   #, already taken off → fee
   , # of → times.done
   . Each may take # from your wallet, and no → gives
-  .amount → round#0:fuel | round·4·floor | round·floor | round#0:amount ×2 | round#1:min·18 | give | times.gives | round·2·floor | ask.give | ask | least | before | most ×2 | others.cut | needed ×2 | mul·floor | mul#0:times.gives | mul#1:times.done | got
+  .amount → round·floor | round#0:amount | round#1:min·18 | give | noBetter#0:amount | round·4·floor | round#0:fuel | ask.give | ask | least | before | most ×2 | others.cut | needed ×2 | mul·floor | mul#0:times.gives | mul#1:times.done | got
   .asset → least
   .each → most
   =all → have
   =coins → gives
   =does → gives ×2
-  =dollars → round·2·ceil | round#0:mul·ceil | mul#0:amount | mul#1:price
+  =dollars → noLess#0:mul·ceil | mul#0:amount | mul#1:price
   =each → each
   =gives → gives ×2
   =nothing → got
@@ -7477,10 +7994,10 @@ ui/from-wallet/words.ts
   You have # → many·6 | amount
   about # → dollars | many·6 | amount | plain#0:round·ceil | round#0:amount | round#1:min·18
   agreesTo() → ask
-  at # → price ×2
+  at # → price
   costs # or less, all of it is so → price
   he price falls so fast that nobody pays # any more, or while the n → least
-  if it falls to # → price ×2
+  if it falls to # → price
   leave your wallet, and only if at least # comes back for it → least
   our wallet once the price has fallen to #. → ask.price | ask
   stuckSays() short#0 → gives
@@ -7492,6 +8009,7 @@ ui/glass/activity-best.tsx
   .all → made
   .made → booked | add#1:made | result
   .width → max·0.8 | abs#0:v
+  =Each → of
   =X → max·1
   =all → result ×2
   =busy → booked
@@ -7516,9 +8034,11 @@ ui/glass/activity-best.tsx
   =top → max·1 | abs#0:result
   =v → sum | result
   =vs → soFar | made | sum
-  =won → max·0 | result ×3
+  =won → max·0 | result ×2
   =zero → max·0
   Day by day. Enter shows what happened on it → cents
+  Known subtotal · ## .## → pct·0 | winRate
+  Lead() booked#0 → closed | funding | fees | subtotal
   Lead() cash#0 → made
   One() cash#0 → result
   Outcomes() map#0 → made | add#1:booked
@@ -7531,6 +8051,7 @@ ui/glass/activity-best.tsx
   className=<span → closed | funding | fees | result
   className=<strong → made
   k=<Few → max#0:won | max#1:lost
+  of=<Each → averageWin | averageLoss | average
   sold, # → made
 ui/glass/activity-clock.ts
   .height → max·2
@@ -7628,7 +8149,7 @@ ui/glass/activity-list.tsx
   =to → min#0:end | min#1:to
   =wordsOf → size | plain#0:words | plain#0:more
   Show all → in | out
-  className=<span → cents
+  className=<b → cents
 ui/glass/activity-look.ts
   .watch → add#0:onChange
   =beganAt → min#0:first | min#1:closedAt
@@ -7652,6 +8173,7 @@ ui/glass/activity-story.tsx
   =O → exit
   =P → toFixed·1 ×2
   =S → stop
+  =came → funding
   =end → to
   =entry → did ×2
   =hi → max#0:hi0 | max#1:S
@@ -7666,8 +8188,8 @@ ui/glass/activity-story.tsx
   =t0 → from
   =t1 → max#0:to | max#1:to
   =word → plain#0:words
-  In at → entry
-  Now Out at → exit
+  Entry price → entry
+  Now Exit price → exit
   Path() → min#0:y | max#0:y
   Stop → stop
   Story() useMove#0 → move
@@ -7678,7 +8200,7 @@ ui/glass/activity-story.tsx
   d=<path → from ×3 | to ×2
   height=<rect → max·0 ×2 | max#1:y
   n=<Fact → plain#0:words
-  of=<Did → effect | funding
+  of=<Did → effect
   sum=<Steps → result | profit
   usePath() useState#0 → max·0
   v=<Fact → sum | what ×2 | amount | neg#0:fee | effect | proof.value ×2
@@ -7692,16 +8214,17 @@ ui/glass/activity.tsx
 ui/glass/apart.ts
   =freeSpot → from ×2 | to ×2
 ui/glass/asked.tsx
-  #:# You own → many·5 | add#0:n ×2 | add#1:amount
+  #:# You own → many·5 | amount | worth
+  .enough → neg#0:v | mul·floor | mul#0:than
   .exact → exact
   .far → pct·1 | v
   .foot → before ×2
   .left → min#0:part
   .price → v
   .text → about | v | pct·2
-  .title → made
-  =all → amount
+  .title → made | than
   =before → everything
+  =cut → money.cut
   =days → amount ×2
   =easy → plain#0:w
   =endsHere → to
@@ -7715,8 +8238,10 @@ ui/glass/asked.tsx
   =paidFor → rest
   =pays → rest
   =pool → abs#0:v ×2
+  =right → enough
   =safe → safeMoney
   =v → amount
+  =waiting → waits
   =waits → rest
   =when → closed
   =x → rest
@@ -7732,7 +8257,7 @@ ui/glass/below.tsx
   =made → add#0:a | add#1:b
   more → made
 ui/glass/came.ts
-  =cents → round·2·half-up | round#0:sum
+  =cents → nearest#0:sum
   =clear → to
   =fits → from
   =free → to | from
@@ -7805,7 +8330,7 @@ ui/glass/door.tsx
   =sorted → open | volume24h ×3
   trade trades → made
 ui/glass/found.tsx
-  # ###:# You own → add#0:n
+  # ###:# You own → worth
   # #, closed# .end → trade.result
   .note → leverage | plain#0:why | position.leverage | position.value | plain#0:note
   .title → plain#0:title
@@ -7825,21 +8350,22 @@ ui/glass/found.tsx
   Fee → fee
   It brings → earns.amount
   Long Short → leverage
+  Median daily move → pct·1 | usual
   Month → month
   Price now → price
   Size → many·6 | size
-  Target at # → at
-  The whole trade at its stop losses → whole
-  Median daily move → pct·1 | usual
+  Take profit at # → at
+  The whole trade at its stop losses# → whole
+  Trigger price → waitsFor
   Week → week
   Worth → value
   at # → at
   bare=<Makes → bare.stop | bare ×2 | bare.target
   className=<span → trade.result
   found() → add#0:id
-  name=# ###:# You own → many·4 | add#0:n | add#1:amount
+  name=# ###:# You own → many·5 | amount
   name=<Pair → at ×2 | price | reach ×2 | reach.price | limit.price | limit
-  name=Target at ## → at
+  name=Take profit at ## → at
   of=<Makes → makes ×2
   of=<Sign → sign
   sign=<Plain → sign
@@ -7847,8 +8373,8 @@ ui/glass/found.tsx
   t=<Pair → makes | bare.stop | bare | near | reach.makes | reach | limit.makes | limit
   t=It brings → earns.amount
   t=Month → month
-  t=Target at ## → makes | bare.target | bare
-  t=The whole trade at its stop losses → whole
+  t=Take profit at ## → makes | bare.target | bare
+  t=The whole trade at its stop losses# → whole
   t=Week → week
   title=<DraftLook → plain#0:title
   title=<Plain → plain#0:title
@@ -7899,7 +8425,6 @@ ui/glass/hero-ink.ts
 ui/glass/hero.tsx
    your trading account Value of your copy Everything you have → figure
   # fills~~~ → price
-  .amount → abs#0:amount | amount
   .change → change | move
   .move → min#0:REACH | price | move
   .v → result
@@ -7947,19 +8472,20 @@ ui/glass/hold.tsx
   =holdMs → max#0:HOLD | round#0:duration
 ui/glass/home.tsx
   .flexGrow → max·0.0001
-  .on → open
   =Have → many·5 ×3 | amount ×3 | price ×2 | day | v | change24h ×2 | change | value ×2
   =Trade → leverage | value | pct·1 | share ×2
   =a → openProfit
-  =amount → add#0:account.openProfit
+  =amount → add#0:open
   =at → result
   =fit → max·3
   =gone → size
+  =happened → plain#0:words
   =has → value
   =lengthOf → leverage | value
   =lines → amount
   =list → volume ×3 | abs#0:move ×2
   =made → value
+  =open → account.openProfit
   =projected → result
   =said → value
   =sum → v
@@ -7973,7 +8499,8 @@ ui/glass/home.tsx
   Long Short ×, → pct·1 | share
   Long Short → leverage | value
   Offers() slice#1 → max·3
-  Since you left, # ago# In the last 24 hours → each | made | pct·1 | share | rest | plain#0:words
+  Open positions Loading positions… Open positions → value
+  Since you left, # ago# In the last 24 hours → each | made | pct·1 | share | rest
   Sum() cash#0 → result.profit | result | amount | made
   Traded most Moving most → volume | toFixed·1
   className=<span → result.profit | result | profit | share | brings | change
@@ -7982,7 +8509,7 @@ ui/glass/home.tsx
   lever=<Then → leverage
   more=<Title → from | made
   of=<At → where
-  onChange=6-digit verification code → target.value | target
+  of=<Sign → sign
   projected=<Track → price
   shareAt() → toFixed·1 | sum
   was=<Then → value
@@ -7991,9 +8518,11 @@ ui/glass/home.tsx
 ui/glass/if-asked.ts
   useAskedMove() → current.ask
 ui/glass/index.tsx
-  .leave → part | room
+  .leave → part ×2 | room
   =gated → value ×2
   =who → value
+  Glass() set#0 → part
+  Glass() visit#0 → room
   leave=<ReplayRoom → room
 ui/glass/lean.ts
   =e → min·1
@@ -8136,8 +8665,8 @@ ui/glass/money-form.tsx
   # minutes → round#0:takes ×2
   # seconds → takes ×2
   # seconds## minutes# # on ## → plain#0:x
+  #, frozen → most
   #ch → max·1 | max#1:value
-  , after the # fee → fee
   .address → to
   .from → from ×6 | to ×2
   .lands → arrives
@@ -8146,11 +8675,12 @@ ui/glass/money-form.tsx
   .text → amount ×3
   .to → to ×6 | from ×2
   .words → amount
+  =Keeps → keeps
   =Trouble → plain#0:children
   =after → sub#0:before | sub#1:moved | add#0:before | add#1:moved
   =before → add#0:a | add#1:amount
   =brings → move
-  =cents → toStep·floor | toStep#0:x
+  =cents → noBetter#0:x
   =exp → max#0:floorExp | max#1:exp
   =fee → fee ×2
   =go → safeMoney | move
@@ -8233,15 +8763,15 @@ ui/glass/money-lately.tsx
   Coins you sold → sold
   Correction → corrected
   Fees → fees ×2
-  For your taxes → v
+  Tax reports → v
   From $# → next.volume
   Funding → funding ×2
   Futures, from # → next.volume
   It began with → from | start | v
   Not counted here → apart
-  So far Together → booked
+  Net result so far Net result → booked
   Traded in 14 days → volume | next.waits
-  Trades → sub#0:closed | sub#1:sold
+  Closed futures trades → sub#0:closed | sub#1:sold
   Went out → out
   What moved lately → many·5 | size | plain#0:more
   You have now It ended with → to | end
@@ -8284,12 +8814,15 @@ ui/glass/money-picture.tsx
   Held() cash#0 → amount ×2
   Held() map#0 → many·5
   Move $# from your wallet to spending# → x
+  On ## → value
   One coin# coins# . Only dollars can leave → amount
   Send to # → address
   Vessel() cash#0 → value
+  You can pay it by name, free → amount ×2
   amount=<Held → amount
   aside=<Vessel → amount ×2
   size=<Coin → size ×2
+  title=<p → needs
   …What lies here can’t be read right now. It is still yours: o → needs
   …in 24h → made
   …nothing yet once# times# , ## → address
@@ -8320,10 +8853,11 @@ ui/glass/money-routes.tsx
   =takes → takes
   =tell → says
   =there → move
-  =to → to ×2
+  =to → to ×3
   =waits → needs ×2
   Sending from # → from
   Words() costs#0 → road
+  Words() costs#1 → byName
   Words() secs#0 → takes
   costs # → fee
   d=<path → to
@@ -8335,26 +8869,35 @@ ui/glass/money-routes.tsx
   takes=<Line → takes
   to # → to
 ui/glass/money.tsx
+  # can leave now, → amount
+  # of it can be paid by nam → kept.left | amount
   # of it can leave now → amount
+  # of it can move between y → amount
   .amount → amount
   .flexGrow → amount
   .leaves → mayLeave | amount
+  .mayLeave → amount
+  .paying → amount ×2
   =m → to
-  =says → leaves
+  =says → leaves ×2
   =share → amount
   =tenths → amount
   =total → add#0:n | add#1:amount
   =waits → needs
   =worth → mayLeave
   Everything you have → amount
+  Paid by name .amount → part
   Total() cash#0 → everything
+  You can pay it to somebody by name. # → needs
+  can leave now, # more by name → amount
   onClick=<button → to
   useSlices() filter#0 → value
+  useSlices() takeOff#0 → amount
   useSlices() toPixel#0 → amount
   …not counted , → amount
 ui/glass/palette.tsx
   .open → open
-  .visit → part ×2 | room
+  .visit → part ×3 | room ×2
   =end → value
   =found → open
   Palette() setSelectionRange#0 → value
@@ -8367,15 +8910,15 @@ ui/glass/parts.tsx
   #, not checked → stop
   .left → min#0:x | min#1:xe
   =at → max·0 | max#1:min·100
+  =due → target
   =fresh → mark
   =next → entry | mark | stop.trigger | stop | target.trigger | target | size
   =now_ → value
   =px → value
   =s → stop ×2 | target ×2 | size
-  =sharedFitsObserver → target
   =then → made
-  In at # → entry
-  In at ## → stop | target
+  Entry price # → entry
+  Entry price ## → stop | target
   part # → size
 ui/glass/pool.tsx
   .h → max·0
@@ -8417,13 +8960,15 @@ ui/glass/since.ts
   .trades → sub#0:made | sub#1:coins
   .unread → value ×2
   =away → daily.away
-  =cents → round·2·half-up | round#0:v
   =checking → everything
-  =coins → made
+  =coins → made | nearest#0:coins
   =each → abs#0:made ×2 | each
   =had → had
   =is → value
   =isBlank → from | value
+  =isIn → by | nearest#0:exact
+  =made → nearest#0:exact
+  =out → value
   =own → value | each
   =sum → add#0:a | add#1:b
   becameOf() → by
@@ -8495,6 +9040,7 @@ ui/glass/stage-ask.ts
   It is worth #, and it makes → value
   It stands at # → trigger
   can’t be read right now. Last at #. → trigger
+  dollarsIn() → amount ×3
   for # of it → size
   opens() Number#0 → value
   to # → address
@@ -8505,12 +9051,12 @@ ui/glass/stage-deal.tsx
   =line → says | sum
   Fees → neg#0:fees
   Funding → funding
-  In at → entry
-  Open now → many·8 | open
-  Out so far at Out at → exit
-  Sold for it Bought for it → many·8 | size
-  What it made → sum | says
-  What you asked for → value
+  Entry price → entry
+  Open size → many·8 | open
+  Partial exit price Exit price → exit
+  Total entry size → many·8 | size
+  PnL breakdown → sum | says
+  Original order → value
   What you can do → stop
   Without an ## → many·8 | bare
   className=<em → figure
@@ -8530,28 +9076,32 @@ ui/glass/stage-forms.tsx
   .availableAfter → freeAfter ×2
   .equity → equity ×2
   .exactAfterFree → after.free ×2 | after ×2
+  .from → entry
   .price → price
   .room → room
   .sizeStep → sizeStep ×2
   .sized → size ×2
-  .stop → stop
+  .stop → stop ×2
   .value → add#0:value | add#1:amount | value ×2
   .word → brings ×2
+  .words → price
   =aside → sub#0:after.marginUsed | sub#0:after | sub#1:before.marginUsed | sub#1:before
-  =at → toStep·half-up | toStep#0:mul·half-up | mul#0:from | price | trigger
+  =at → toStep·half-up | toStep#0:mul·half-up | mul#0:from | trigger | price
   =bills → value ×2
   =by → toStep·half-up ×3 | toStep#0:mul·half-up ×3 | mul#0:mark ×3
+  =changed → changed ×3
   =from → trigger
   =hasSafeTarget → target ×4
   =head → leverage
-  =lever → min#0:most | min#1:leverage
   =liq → liquidation.after | liquidation
   =mark → mark ×4
   =mine → amount
-  =mineAt → price ×2
+  =mineAt → price ×2 | trigger
   =name → size
-  =near → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
+  =near → toStep·half-up | toStep#0:mul·half-up | mul#0:mark | mul#1:by
+  =onTicket → leverage ×2
   =other → gets | gives
+  =partWord → makes
   =price → price | target
   =safeOn → safeMoney ×2
   =safeOrBillsUnread → safeMoney ×2
@@ -8559,31 +9109,32 @@ ui/glass/stage-forms.tsx
   =safeSettingFeed → safeMoney ×2
   =share → sub#0:div·half-up | div#0:price | div#1:mark
   =sizingPx → worst | price ×2
+  =standing → size
   =start → mul·half-up | mul#0:mark
   =stepped → toStep·half-up | toStep#0:p
   =stopAt → stop.trigger | stop
   =sum → amount ×2 | many·8
   =swapSizingPx → worst | price ×2 | mark ×2
-  =targetAt → target.trigger | target | draft.target
+  =targetAt → draft.target | target.trigger | target
   =then → after
-  =toCent → toStep#0:x | toStep#2:way
   =usual → usual
+  =value → away
   =way → sub#0:div·half-up | div#0:p | div#1:from
+  Begins at #, then → price
   Behind() → plain#0:words
   Exchange() → plain#0:words
   Fee → fee
   Free to use → free | after | before
-  From now: → mul·half-up | mul#1:size
-  If it fires, # makes#If it gets there, # makes# – → entry | past
+  From now: → nearest#0:mul·half-up | mul#1:size
   In this trade → margin | after | before
   It cost you # each. → entry
+  Its limit, → price
   Liquidation then # → after
   Now # has no → size
   One() → plain#0:words
-  Target # → wins
+  Take profit # → wins
   The exchange wants kept → keeps
   The first is from your entry, #. → entry
-  This # can’t be read as a price.# → plain#0:words
   TradeForm() useTradeAmount#4 → sizeStep
   Until now # → now
   Until now #, → now.at
@@ -8592,24 +9143,28 @@ ui/glass/stage-forms.tsx
   You have → have
   You keep → left
   You set aside. Only your own money# times your own money# . → liq
+  at # → price
+  es#At all take profits, # makes#If it gets there, # makes# – → entry | past
   fired, and #. A new → many·8 | x
   hen closes it by force at The exchange closes it by force at → at | after
+  ice and how much it closes.This # can’t be read as a price.# → plain#0:words
   more=<Head → size | leverage
-  name=A big day Dear to hold Near liquidation → k | price
+  name=<Line → k | price
   of # filled → size
   of=How far away → x
   of=How much → mul·floor ×2 | mul#0:here | mul#1:k ×2 | mul#0:have
+  on=How far away its liquidation then is → picked
   onClick=<button → safeQuote ×2 | safeBase ×2
   picks=Stop → x
-  placeholder=At or below At or above → mark ×2
+  placeholder=At or below At or above → mark
+  placeholder=Trigger price At or below At or above → mark
   taking # away# .still → price ×2
-  to #. → price
   to=<Away → price
   under=<Big → x | pct·1 | share
   under=Put into this trade Take out of this trade → most
   under=Worth → size
   under=You sell → gets
-  value=Worth → value
+  value=Worth → nearest#0:value
   was=Free to use → before.free | before
   was=In this trade → before.margin | before
   worth → worth
@@ -8625,6 +9180,7 @@ ui/glass/stage-lines.ts
   =key → price
 ui/glass/stage-lists.tsx
   .d → toFixed·1 ×2
+  .to → to
   .width → max·0.8
   =OwnDay → v
   =away → exit | entry | daily.away
@@ -8634,22 +9190,22 @@ ui/glass/stage-lists.tsx
   =mine → value ×2
   =most → max·1
   =others → from | to
-  =sum → v
+  =sum → v ×2
   =today → value
   =v → value
   =wide → abs#0:n
   At # → did.price | did
   At ## → did.size | did
   AwayIs() cash#0 → put
+  Can be paid by name now, free → needs
+  Entry price → entry | pct·1
   Everything() cash#0 → everything | made
+  Exit price → exit
   Fee Fee inside it → fee
   Fees → fees
   Funding → funding
-  In at → entry | pct·1
   It didn’t happen → plain#0:words
-  Its # had promised# → said.amount
-  Out at → exit
-  Past() cash#0 → toFixed·2
+  Planned PnL at ## → said.amount
   Price → price
   What it is made of → cents | each
   What we told you → told
@@ -8660,14 +9216,16 @@ ui/glass/stage-lists.tsx
   You took out → withdrawals
   Your trades → trading
   a=<Line → value | amount | result | carry.day | carry | made | rest
-  b=<Line → pct·1 | share
+  b=<Line → pct·1 | share | amount ×2
   className=<span → result | carry | share
   className=<strong → result | made
   d=<path → from
   in 24h, → amount
   more=<Group → amount
   more=<Line → free
+  more=Can be paid by name now, free → amount
   more=Dollars → amount
+  more=Net PnL → total
   move .id → move
   name=<Line → plain#0:words
   of=<Did → effect
@@ -8677,7 +9235,7 @@ ui/glass/stage-lists.tsx
   title=<OrderSlip → plain#0:words
   title=<Slip → plain#0:words
   …It is still yours → today
-  …all costs inside → result
+  …after fees and funding → result
   …in 24h, It is still yours → value
   …not known → plain#0:words | what | plain#0:more
   …you took out added isn’t in it in all → made
@@ -8692,7 +9250,7 @@ ui/glass/stage-own.tsx
   8 of 10 ended between # and → pct·1 | low
   : # times a usual day → toFixed·1
   =Together → of
-  =at → price | trigger
+  =at → trigger | price
   =brings → open
   =h → max·6 | abs#0:v
   =hi → high | mul·half-up | mul#0:worth | mul#1:high
@@ -8710,7 +9268,6 @@ ui/glass/stage-own.tsx
   =what → many·4 | size
   =worst → neg#0:hi
   =worth → value
-  At a # day → pct·0 | on.level
   Best day, to its high → pct·1 | best.change | best
   Close Share → entry | liquidation | carry.amount | carry | add#0:paid.fees | add#1:paid.funding
   Close# → amount
@@ -8719,14 +9276,14 @@ ui/glass/stage-own.tsx
   In # days# → lo | hi
   Its past → neg#0:carry
   Own() usePart#1 → size
-  Target → trigger ×2 | brings
+  Take profit → trigger ×2 | brings
   What # could do → toStep·half-up | toStep#0:worth
   What it is → about ×2
   Worst day, to its low → pct·1 | worst.change | worst
   Your stop loss at # was reached and it didn’ → failed.stop
   a=# ## Buy Sell → at
-  a=At a # day# When holding gets dear Near liquidation Tells yo → price
   a=Its own margin → margin
+  a=Price alert → price
   and # → pct·1 | high
   best worst → result
   best → worst
@@ -8736,6 +9293,7 @@ ui/glass/stage-own.tsx
   className=<strong → closed
   first at # → trigger
   margin=<OwnMargin → margin
+  more=<Line → says
   more=Account · Your × → size | value
   name=# ## Buy Sell → size
   name=<Tell → carry
@@ -8751,9 +9309,9 @@ ui/glass/stage-own.tsx
   …Close Make it smaller Cover all of it Repair it Leave it Lea → plain#0:words
   …Close Share → pct·1 | share
   …best worst → closed
-  …bought at , → amount
+  …on its way → amount
   …on the # you sold, fees inside#for the # you sold: some of i → sold
-  …since you bought in 24h → made | share
+  …since you bought in 24h → says | made | share
   …worst → best
 ui/glass/stage-parts.tsx
   .onChange → target.value | target
@@ -8764,9 +9322,11 @@ ui/glass/stage-parts.tsx
   =step → max·1 | min#0:most
   =take → max·1 | min#0:most | round#0:max·0 | max#1:min·1 | min#1:left
 ui/glass/stage-sure.tsx
+  # at → many·8 | size
   #, at ### from now estimated for this order → stop | price | near | reach ×3 | reach.price | reach.makes
   #at ## from now, → limit.price | limit ×2 | limit.makes | target
   , at # → s
+  .makes → makes
   .price → price
   .size → filled
   .word → makes ×4
@@ -8774,35 +9334,38 @@ ui/glass/stage-sure.tsx
   =ends → x
   =figure → earns.amount | set | value ×2
   =filled → size
+  =fromHere → ahead
+  =near → ahead
   =parts → result
+  =partsMake → makes
   =red → stop
   =set → exits.stop | exits.target | stop | target
   =waiting → left
   =was → before
   =worth → size | price
   At → price
+  Available → free | freeAfter
   Dollars in your wallet → dollars
   Dollars → dollars.after | dollars
+  Est. fill → price
   Fee inside it → fee
   Fee → fee ×2
-  Free to use → free | freeAfter
   Hold to sell # → many·8 | amount
   It sells → many·8 | size
   Lead() map#0 → plain#0:x
   Lead() → plain#0:no
   Leaves your wallet → many·8 | amount
   Lost() → plain#0:words
-  Never worse than → worst
   Nothing changed → plain#0:words
-  Price you get → price
   Receipt() cash#0 → result
   Receipt() map#0 → plain#0:words
   Receipt() → plain#0:words
   Reserved → marginUsed | marginUsedAfter
   Size → many·8 | size
   Stop → makes
-  Target → makes
+  Take profit → makes
   The whole trade → whole
+  Worst price → worst
   Worth → value ×2
   You get about You get → arrives
   You keep → left
@@ -8819,12 +9382,12 @@ ui/glass/stage-sure.tsx
   figure=<Slip → earned | many·8 | size | worth | trigger
   figure=Sell ## → gets
   name=<Tell → plain#0:words
+  of=<Sentences → makes
   was=<Tell → a | many·8 | have
   was=Dollars → dollars.before | dollars
-  words=<Lead → plain#0:words
   words=Sell ## → plain#0:words
   …Hold to ## → equity | equityAfter
-  …Your money now after Your trading account now after → plain#0:words | price
+  …Your money now after Your trading account now once it fills  → plain#0:words | price
 ui/glass/stage-taken.tsx
   .from → entry ×2
   .lines → entry | makes | put | target
@@ -8833,32 +9396,32 @@ ui/glass/stage-taken.tsx
   =SHARES → pct·1 | x
   =free → needs
   =off → pct·1 | entry
-  At the target → makes
+  At take profit → makes
   Closed ## → pct·1 | result
-  If the # at # fires#If the # fires# → makes
+  Est. PnL at # ##Est. PnL at ## → makes
   Share your in → stop
-  So your size is # → size
-  Target # → makes
-  Target → target
+  Shared entry → entry
+  Take profit # → makes
+  Take profit → target
   Their #, ##Their ## → stop.price | stop
-  Their target, # → target
-  Their target, ## Their target → target
-  They got in at → entry
-  They would be liquidated before that . → plain#0:trouble | plain#0:note
+  Their liquidation price comes before their . → plain#0:trouble | plain#0:note
+  Their take profit, # → target
+  Their take profit, ## Their take profit → target
   Wait for # → own.waits
-  You got in at → entry
-  at # fires → at
+  Your entry → entry
+  Your size # → size
   className=<span → result | makes ×2
-  is for → part.covers | stop.part | stop
+  covers → part.covers | stop.part | stop
+  name=Est. PnL at # ##Est. PnL at ## → at
   name=Their #, ##Their ## → stop.price | stop
-  of their → part.of | stop.part | stop
+  of → part.of | stop.part | stop
   off=<Press → size
-  on=How much of what you trade with → share
+  on=Risk percentage → share
   onFocus=<input → target
   set=<Small → put
-  under=Loss at the ## → value
+  under=Risk amount → value
   value=<Small → stop
-  value=Loss at the ## → risk
+  value=Risk amount → risk
   …since → pct·1 | moved
 ui/glass/stage-told.ts
   # and → pct·1 | low
@@ -8866,28 +9429,34 @@ ui/glass/stage-told.ts
   # away → pct·1 | room
   # counted → coins
   # has no → size
+  # of → filled
   # since → abs#0:total
   # times as far → toFixed·1
+  # to → amount
+  # waits in its account. → lies
+  # · filled unknown → size
   #, since → amount
   #×, at → leverage
   #×, worth → leverage
   , # together → v
   , worth # → value
-  .amount → add#0:n | add#1:amount | cents
-  .booked → booked
+  .amount → cents
   .c → carry
   .change → sub#0:open | sub#1:profit | mul·half-up | sub#0:trigger | sub#1:mark | mul#1:size | neg#0:size
   .fee → fee
   .lines → plug | a | week | month
-  =all → amount | value ×3 | max#0:from | max#1:from | to ×3 | result ×2 | add#0:change | add#0:trade | add#1:coins | add#1:change
+  .most → nearest#0:most
+  =all → value ×5 | result ×2 | to ×2 | add#0:change | add#0:trade | add#1:coins | add#1:change
   =at → mul·half-up | mul#0:mark | add#1:move
   =away → daily.away
   =booked → booked
   =both → pct·1 ×2 | x | y
   =bought → makes
   =buy → fee
+  =cents → booked
   =closed → sub#0:closed | sub#1:sold | closed
   =costs → plain#0:words
+  =cut → money.cut
   =da → move
   =dark → value | booked
   =day24 → change24h ×2
@@ -8899,12 +9468,17 @@ ui/glass/stage-told.ts
   =fees → paid.fees
   =funded → paid.funding
   =gain → v
+  =gone → alone.settled | alone
   =has → min·1 | min#0:n
+  =held → change ×2
+  =ideas → round·12·half-up | round#0:move | mark
   =last → value.everything | value ×2 | coins
+  =limited → most
   =lines → many·5 | amount | leverage
   =linesOf → funding | fees
+  =loose → most
   =lose → change ×2
-  =lost → change
+  =loseInAll → noBetter#0:change
   =lying → value | amount
   =made → v | digits | abs#0:v
   =mark → mark
@@ -8912,15 +9486,18 @@ ui/glass/stage-told.ts
   =move → sub#0:div·half-up | div#0:target | div#1:mark | mul·half-up | mul#0:div·half-up
   =n → lost ×2
   =near → room ×3 | liquidation
+  =next → each
   =notNow → says
   =now → safeMoney | plug | a
   =of → profit ×2 | from ×2 | to ×2 | booked
   =open → profit ×2
   =other → plain#0:words | fee
   =out → value | from | to
+  =over → max#0:from | max#1:from | to
   =own → sub#0:coins | sub#1:bought
   =paid → fees
   =partial → value ×2
+  =parts → byIdeas
   =past → from | to
   =price → mark ×2
   =rawMark → mark
@@ -8935,15 +9512,21 @@ ui/glass/stage-told.ts
   =stop → stop
   =sum → amount
   =target → mul·half-up
+  =timed → value
+  =together → abs#0:v | add#1:ideasLose
   =tot → add#0:n | add#1:v
   =total → everything
   =trade → fee
+  =trades → value ×2
+  =trigger → startsAt.price ×2
   =u → usual
-  =usd → toFixed·2 | plus
-  =v → add#0:fees | add#1:funded | value | cents | c.amount | change | move
+  =unheard → waits
+  =usd → plus
+  =v → add#0:fees | add#1:funded | value | cents | c.amount | move
   =w → round·12·half-up | round#0:move
   =waiting → figure
   =way → abs#0:move | pct·2 | v
+  =x → v
   =yours → amount ×2 | many·5
   If your buy of # → many·5 | size
   You can use # in trading → free
@@ -8952,15 +9535,16 @@ ui/glass/stage-told.ts
   Your # → many·5 | amount
   Your trades are worth # times what lies in tradi → div·floor | div#0:v ×2 | div#1:held ×2 | round·1·half-up | round#0:div·half-up
   and # → pct·1 | high
-  at # → price ×2 | trigger | bought.price | k | at
+  at # → trigger | price ×2 | bought.price | k ×2 | at ×2
   can lose about # at → abs#0:lost | abs#0:v
+  can lose about # today → together
   changed() find#0 → move
   comes() many#0 → amount
   comes() pct#0 → top.below
   comes() says#1 → many·5 | pct·0
   comes() usd#0 → value
-  couldLose() gain#1 → neg#0:most | change
-  couldLose() map#0 → neg#0:most | change ×2
+  couldLose() gain#1 → noBetter#0:change ×2 | neg#0:most
+  couldLose() map#0 → neg#0:most
   days() usd#0 → cents | abs#0:v
   dealIn() say#0 → plain#0:words
   everMade() endedOf#0 → lost
@@ -8970,6 +9554,7 @@ ui/glass/stage-told.ts
   funding() gain#1 → c.amount
   funding() map#0 → c.amount
   funding() usd#0 → v
+  holds # → size
   howIs() priced#1 → top.price
   iHave() many#0 → amount ×2
   iHave() price#0 → plug
@@ -8987,13 +9572,14 @@ ui/glass/stage-told.ts
   lists() gain#1 → result
   lists() map#0 → value
   lists() priced#1 → price
-  lists() says#1 → leverage | on.says
+  lists() says#1 → leverage
   lists() set#1 → add#1:booked
   lists() usd#0 → result | value
   market() share#1 → middle
   missed() cash#0 → made
   missed() gain#1 → made | rest
   missed() say#1 → each
+  of # filled · → size
   onOne() gain#1 → booked | neg#0:fees | neg#0:funded
   onOne() map#0 → booked | carry
   sells # → many·5 | size
@@ -9008,7 +9594,8 @@ ui/glass/stage-told.ts
   versus() says#1 → pct·1 ×2
   whatNeeds() five#1 → short
   whatNeeds() five#2 → short ×2
-  whatNext() broughtWords#0 → brings
+  whatNext() broughtWords#1 → brings
+  whatOpen() gain#0 → leverage
   whatWould() cmp#0 → amount
   whatWould() filter#0 → value
   whatWould() gain#0 → leverage
@@ -9025,13 +9612,14 @@ ui/glass/stage-told.ts
 ui/glass/stage.tsx
   .price → price ×2
   24 hours → lo | hi
+  24h volume → volume
   3 months → pct·1 | quarter ×2
+  =coin → was
   =hi → high24h
   =lo → low24h
   From high → pct·0 | top.below
-  Month → pct·1 | month ×2
-  24h volume → volume
   Median daily move → pct·1 | usual
+  Month → pct·1 | month ×2
   Week → pct·1 | week ×2
   ask=<ReviewSale → ask
   coinIn() asset#0 → ask
@@ -9045,6 +9633,7 @@ ui/glass/sums.tsx
   =at → price
   =bare → value
   =before → add#0:n | add#1:amount
+  =byIdeas → round·0·half-up | round#0:byIdeas
   =coins → sub#0:all | sub#1:trades | sub#1:byIdeas
   =leverage → leverage ×2
   =rest → from | neg#0:amount
@@ -9059,11 +9648,13 @@ ui/glass/sums.tsx
   Fee → fee ×2
   It brings → earns.amount
   Leaves → amount
+  Limit price → price
   MoneySum() → plain#0:problem | plain#0:words
   Price now → many·6 | price
   Size → many·5 | size
+  Take profit # → at
   Takes about → takes
-  Target # → at
+  Trigger price → waitsFor
   Whole trade, stopped → whole
   Worth → value
   You get → arrives | gets
@@ -9071,14 +9662,17 @@ ui/glass/sums.tsx
   You sell → many·5 | amount
   Your price Price now → price
   at # → price ×2
+  at target # → at
   bare=<Makes → bare.stop | bare ×2 | bare.target
   moveOf() → abs#0:n
+  name=# # at target ### , from now → many·5 | size
   name=<Pair → at ×2 | price | reach ×2 | reach.price | limit.price | limit
-  name=Target ## → at
-  of=<Makes → makes ×2
+  name=Take profit ## → at
+  of=<Makes → makes ×3
+  t=# # at target ### , from now → makes
   t=<Pair → makes | bare.stop | bare | near | reach.makes | reach | limit.makes | limit
   t=It brings → earns.amount
-  t=Target ## → makes | bare.target | bare
+  t=Take profit ## → makes | bare.target | bare
   t=Whole trade, stopped → whole
 ui/glass/tiles.tsx
   .at → price
@@ -9096,6 +9690,8 @@ ui/glass/tiles.tsx
   Chart unavailable Waiting for history → price
   Ten() cash#0 → v
   choose() toPixel#0 → volume ×3
+  data-least=<b → least
+  least=<Fits → least
   many=<Waits → many
   …Chart unavailable Waiting for history → change
 ui/glass/tone.ts
@@ -9164,6 +9760,149 @@ ui/glass/would.ts
   ofMoney() set#1 → neg#0:amount | arrives
   useFreshLeverage() → leverage ×2
   wallet → sub#0:dollars.after | sub#0:dollars | sub#1:dollars.before | sub#1:dollars
+ui/lab/alone/parts.tsx
+   A connection alone can’t trade. Closing Close what you kept → says
+  , with # at a time and one trade → each
+  . Best offer → ask.size | ask
+  .day → each
+  .each → asRun.each ×2
+  .total → total | each
+  =best → pct·2 | max#0:a | max#1:b
+  =each → pct·2 | mean
+  =ends → left.arrives | left ×3
+  =first → began
+  =hasAlone → here
+  =left → asRun.open
+  =lies → worth ×2
+  =lost → noBetter#0:of
+  =made → inAll | net
+  =ms → max·0 | max#1:from
+  =one → each
+  =own → elsewhere
+  =part → min·100 | min#1:round·1·half-up | round#0:mul·half-up | mul#0:div·half-up | div#0:of | div#1:most
+  =shown → max#0:length | max#1:most
+  =stands → worth | noBetter#0:worth
+  =worst → pct·2 | min#0:a | min#1:b
+  A trade that ends at its stop, # away, loses about → pct·1 | stop
+  After losing # in a day or → limits.day
+  Also end End → elsewhere
+  Best bid → bid.size | bid
+  Bring its # back → stands
+  Compared() openWords#0 → result
+  Everything() useLive#0 → here
+  It takes its profit at #%, as in its test, once a → asRun.target
+  Its test used # of → asRun.each
+  Limits() line#2 → limits.total
+  Limits() lost#0 → made.today | made | inAll
+  Over, and # ## only you can close still holdsOver## since ## → noBetter#0:inAll
+  Start() → each | limits.total
+  Stopping everything… → says
+  Strategy balance #. → noBetter#0:worth
+  Trades by itself since # → began
+  What your wallet may be asked for → money
+  Your wallet → wallet
+  aria-pressed=<button → value
+  at $# → bid.price | bid | ask.price | ask
+  away, loses about # with fees. → one
+  className=<b → inAll ×2
+  holds has sold short → size | stop.at | stop | abs#0:stop.loss | abs#0:stop
+  in a day or # in all it closes what it → limits.total
+  ither one it closes what it holds and stops for good. It has → each
+  lost made → noBetter#0:made
+  more than that, but never more than the # it got. → money
+  of #. → start
+  of → most
+  of=<Lit → says
+  on # → money
+  onClick=<button → value
+  short still open → settled
+  short → max·0 | pct·2 | percent
+  since # → began ×3
+  since ## → noBetter#0:inAll
+  …If it does, you can bring it back here. If it does, you can  → arrives
+  …of → of
+ui/lab/alone/words.ts
+  # a trade, and its test → pct·2 | mine
+  # can go to it now. Your o → cut#0:leaves
+  # is in its account from a → noBetter#0:there
+  # is in that account from → there
+  # losing ## trade trades .value → mul·ceil | mul#0:one
+  # of → net ×2
+  # waits in its account → lies
+  # was in its account from → there | money
+  # went into its account. → moved
+  , signed for # → from
+  .each → each
+  .more → sub#0:all | sub#1:lies
+  .stop → asRun.stop
+  .times → hundredths·ceil | hundredths#0:div·ceil | div#0:each | sub#0:money | sub#1:total
+  .total → limits.total
+  .usual → mul·half-up | mul#0:mean
+  .value → noBetter#0:mul·floor | mul#0:whole | mul#1:part
+  =all → leaves ×2 | value ×2 | nearest#0:money
+  =amountIn → plain#0:typed
+  =back → div·half-up
+  =closedIn → percent
+  =closedOf → percent
+  =cut → noBetter#0:amount
+  =diff → hundredths·half-up ×2 | hundredths#0:mine | hundredths#0:its
+  =failed → netPercent ×2
+  =fees → div·ceil | div#0:mul·ceil | add#0:rates.fee | add#1:rates.app | div#1:HUNDRED
+  =goes → sub#0:money | sub#1:moved
+  =isAsBig → each ×2 | mul·ceil | mul#0:each ×2 | mul#1:money ×2 | mul·floor
+  =isPicked → plain#0:value
+  =lies → noBetter#0:there | noBetter#0:worth
+  =lost → today.lost | today
+  =lostToday → add#0:lostToday | add#1:made
+  =made → div·half-up | div#0:mul·half-up | mul#0:each | mul#1:percent | div#1:HUNDRED
+  =madeWith → net ×2
+  =madeZero → noBetter#0:of
+  =meanOf → div·half-up
+  =more → sub#0:money | sub#1:there
+  =most → now.most | mul·floor | mul#0:each | mul#1:FAR | max#0:a | max#1:b
+  =n → round·0·floor | round#0:div·floor | div#0:most | div#1:one | max·1 | max#1:from
+  =now → add#1:made
+  =open → asRun.open
+  =paySays → amount
+  =same → each | noBetter#0:div·floor | div#0:mul·floor | mul#0:money | mul#1:each | div#1:money
+  =says → trust.says | value
+  =testedIn → percent
+  =testedOf → percent
+  =there → sub#0:money | sub#1:moved | worth
+  =tone → noBetter#0:total
+  =typedAs → plain#0:value
+  As good as its test: # a trade. → pct·2 | mine
+  From # on, what an earlier idea → left
+  In its test a trade came to # on average. → pct·2 | its
+  In its test it was # of → each
+  Less than the # it gets. → money
+  None of your # can go to it → cut#0:free
+  One trade can be # at most. → mostEach
+  One trade can lose #. With less than that it → one
+  One trade would be # of → each
+  With # the exchange allows → money
+  You have # free. → cut#0:leaves ×2
+  Your open trades need the rest of your #. → cut#0:free
+  a trade, and its test # → pct·2 | its
+  about # → of | round#0:n
+  arlier idea left can still be used: say #. → left
+  exchange closed it by force and covered # of the loss. → settled
+  exchange takes no order that small. Say # or more. → mul·ceil | mul#0:least
+  ge closed it by force and kept the last # that stood behind it. → abs#0:settled
+  in its account from an earlier idea, so # more has to go in. → noLess#0:more
+  isFar() cmp#0 → mul·ceil | mul#0:each | mul#1:money
+  isFar() cmp#1 → mul·floor | mul#0:most | mul#1:money
+  leftIn() → noLess#0:most
+  liesNext() reduce#0 → max#0:a | max#1:b
+  lossOf() → noLess#0:div·ceil | div#0:mul·ceil | mul#0:each | add#0:asRun.stop | add#1:WORSE | add#2:fees | div#1:HUNDRED
+  more less → abs#0:unexplained
+  n its account from an earlier idea, and # more went in. → more
+  of # → money
+  of #. → money
+  picksFor() amountIn#0 → typed.each
+  that account from an earlier idea, and # more goes in → more
+  the exchange allows # at most. → mul·floor | mul#0:money
+  wrongIn() → each ×3 | total ×2
 ui/lab/chart.tsx
   , out at $ → exit
   : # became → start
@@ -9245,7 +9984,7 @@ ui/lab/parts.tsx
   className=<b → net | netPercent ×3
   className=<strong → netPercent
   className=<td → net
-  g tested. This is what will be tested. Is it what you meant? → says
+  Strategy rules Review strategy rules → says
   held → coinPercent
   key=<Ask → about
   of=<Lit → changed | says
@@ -9279,16 +10018,16 @@ ui/lab/words.ts
   , # to → from
   =apartWords → apart
   =at → add#0:at | add#1:adds
-  =before → round·2·half-up | round#0:gross
+  =before → nearest#0:gross
   =cents → adds
-  =costsOf → sub#0:gross | sub#1:net
-  =dollars → money· | of
+  =costsOf → nearest#0:gross | nearest#0:net
+  =dollars → usd· | of
   =exact → of
   =h → max·1
   =inCents → round·2·half-up | round#0:of
   =pct → money· | of
   =rows → adds
-  =s → round·2·half-up ×3 | round#0:of | round#0:net | round#0:held
+  =s → nearest#0:of | nearest#0:net | nearest#0:held
   =small → abs#0:x
   =whole → round·0·half-up | round#0:of
   =withUnit → value ×3
@@ -9322,7 +10061,7 @@ ui/night/asset.tsx
   Funding until you’re back → hold
   Long Short × → mark | change24h
   Long Short → leverage
-  Open P&amp;L → gain
+  Unrealized PnL → gain
   Open value → value
   Size → size
   Suggested → repair
@@ -9400,34 +10139,34 @@ ui/night/verdict.tsx
   Uncovered → bare
   hits → hit
 ui/pay/acts.ts
+  # in your wallet, → saved.cash | saved
   # is on its way from → arrives
   .who → to ×3
-  =all → round·2·ceil | add#0:lack | add#1:fee
+  =all → add#0:lack | add#1:fee
   =before → open
   =elsewhere → pay.elsewhere
+  =go → result
   =most → most ×2
+  =there → noBetter#0:of
   =wants → amount ×3
   =who → from
   A link with # → amount
   All # together# → total
   Bring # from → all
+  Comes out of savings → saved.out | saved
   In the link → amount
-  In your wallet, after the first In your wallet → have.before | have ×2 | have.after | sub#0:most | sub#1:amount
+  In your wallet## , after the first → have.before | have ×2 | have.after | sub#0:most | sub#1:amount
   It costs you → fee
   Pay # → to ×2
   Take # → amount
   You allow one payment of # to → amount
   You put # aside for whoever opens → amount
+  in your wallet, # earning → saved.earning | saved
   payments of # to → amount
   titleOf() short#0 → amount ×3
   useComing() find#0 → to
   useComing() some#0 → from
   useLack() → sub#0:amount | sub#1:most
-ui/pay/between.tsx
-  .flexGrow → amount
-  was @# → was
-ui/pay/form.ts
-  # each → same
 ui/pay/all-between.ts
   =elsewhere → elsewhere
   # of the bill is nobody’s → left
@@ -9441,8 +10180,26 @@ ui/pay/all-between.ts
   for # → asks
   usePayForm() useOn#1 → add#0:name
   usePayForm() useState#0 → amount
+ui/pay/between.tsx
+  .flexGrow → amount
+  =shown → needs ×2 | cut | done
+  was @# → was
+ui/pay/form.ts
+  # each → same
+  # for this invoice, → amount
+  # of the bill is nobody’s → left
+  .amount → amount | each
+  .toggle → add#0:p
+  .who → to
+  =asks → each
+  =beginsLike → was
+  =same → who.other
+  =zero → from | amount
+  The shares come to # more than the bill. → neg#0:left
+  for # → asks
+  usePayForm() useOn#1 → add#0:name
+  usePayForm() useState#0 → amount
 ui/pay/glass.tsx
-  # in your wallet → now.most
   #ch → max·1 | max#1:value
   =lack → short
   =leaves → amount
@@ -9450,7 +10207,6 @@ ui/pay/glass.tsx
   For → says
   Pay → amount
   Remind Let it go → amount
-  Take # → x.amount
   You , not in it → shares
   Your part → each
   of=<Before → before
@@ -9458,27 +10214,29 @@ ui/pay/glass.tsx
   onChange=<input → target.value ×2 | target ×4
   onClick=<button → add#0:p ×2
   paid .id → before
+  pay . → filled
   value=<Share → shares.each | shares
   value=<input → value
   was @# → was
   …For → x.amount
   …Your wallet asks times, once for each payment. → waits | most
   …of # is in# They ask for this → got | amount
+ui/pay/here.ts
+  useAsksMe() filter#0 → cut
+  useAsksMe() useSomeRead#0 → elsewhere
 ui/pay/lines.tsx
   .flexGrow → amount
 ui/pay/phone.tsx
-  # in your wallet → now.most
+  =done → done | max·0
   =lack → short
   =share → shares.each | shares
   =shares → share
+  =stands → needs
   =t → target.value | target
   By link → x.amount | says
-  =done → done | max·0
   Not sent Look at this one first Look once, then hold to send → waits | most
   Pay → amount
   Remind Let it go → amount
-  =stands → needs
-  Take # → x.amount
   Was @# → was
   You , not in it → shares
   of # is in# They ask for this → each
@@ -9489,7 +10247,7 @@ ui/pay/phone.tsx
   …of # is in# They ask for this → got | amount
 ui/pay/shares.ts
   .mine → add#0:one | add#1:over
-  =one → round·2·floor | round#0:div·floor | div#0:rest
+  =one → noBetter#0:div·floor | div#0:rest
   =over → sub#0:rest | sub#1:mul·half-up | mul#0:one | sub#0:over | sub#1:CENT
   =rest → sub#0:total | sub#1:typed
   =typed → add#0:n
@@ -9577,8 +10335,8 @@ ui/phone-around/scenes.ts
   =lines → price | move
   =worth → worth
   ></i><em></em><u></u></div><small><span>#</span><span> → stop | digits
-  Ask about your whole account .begins → all | trades | coins | style.left | open | toFixed·2 | makes
-  Decide what you can lose .begins → toFixed·2 | price·1 ×2 | pulled ×2 | size ×2 | loss | gain
+  Portfolio scenarios .begins → all | trades | coins | style.left | open | toFixed·2 | makes
+  Set risk per trade .begins → toFixed·2 | price·1 ×2 | pulled ×2 | size ×2 | loss | gain
   V#"/><rect stroke="none" x= → toFixed·2
   s"><span>Loss at the stop loss</span><b>#</b></div><div><span>Size → dollars·10000
   s="scale"><div class="track" style="--a:#%"><i></i><em></em><u></u → toFixed·2
@@ -9619,8 +10377,11 @@ ui/phone/coin.tsx
   # a day# – → neg#0:carry
   #, not checked → trigger
   #× usual → toFixed·1
+  , follows by # → x
+  .step → last ×2
+  24h volume → volume
   3 months → pct·1 | quarter ×2
-  =HIGH → round#0:max·220 | max#1:min·300
+  =HIGH → round#0:max·232 | max#1:min·310 | max#0:innerHeight | max#1:innerWidth
   =at → round#0:max·0 | max#1:min·1 | min#1:mark
   =coinOf → stop.trigger | stop
   =day → change24h
@@ -9635,14 +10396,14 @@ ui/phone/coin.tsx
   From high → pct·0 | top.below
   Long Short × → pct·1 | share | stop | target
   Long Short → leverage
+  Median daily move → pct·1 | usual
   Month → pct·1 | month ×2
   No price right now → lo | hi
   PhoneCoin() usePart#1 → week | month | quarter | closed | volume | usual | range.low | range.high
-  24h volume → volume
-  Median daily move → pct·1 | usual
   Week → pct·1 | week ×2
   className=<small → share
   first at # → trigger
+  volume=< → volume
   …Close Make it smaller Cover it Repair it → plain#0:words
 ui/phone/deal.tsx
   =HIGH → round#0:max·210 | max#1:min·290
@@ -9673,9 +10434,11 @@ ui/phone/finds.tsx
   =at → max·0 | max#1:first
   =form → open
   =id → value
+  =says → says
   =waits → late.waits ×2
   =watch → add#0:f
   =words → open
+  Finds() createPortal#0 → plain#0:note
   Finds() map#0 → plain#0:x
   FoundRow() → plain#0:title
   move=<WhatSum → move
@@ -9696,8 +10459,7 @@ ui/phone/finger.tsx
   translate(#px, → max·0
   translate3d(#px, → max·10
 ui/phone/forms.tsx
-  # USDC available in → most
-  # USDC → most
+  # USDC → most ×2
   # away → pct·1 | far
   # fired# → many·8 | x
   # liquidation moves to# → risk.before | risk ×2 | risk.after
@@ -9711,23 +10473,26 @@ ui/phone/forms.tsx
   .availableAfter → freeAfter ×2
   .equity → equity ×2
   .exactAfterFree → after.free ×2 | after ×2
+  .from → entry
   .room → room
   .shares → pct·1 | x
   .sizeStep → sizeStep ×2
   .sized → size ×2
-  .stop → stop
+  .stop → stop ×2
   .value → add#0:value | add#1:adds | value ×2
+  .words → keeps ×2
   =Say → plain#0:words
   =adds → mul·floor | mul#0:mul·floor | mul#0:free | mul#1:share | mul#1:lever
   =all → value
-  =amount → cut#0:mul·floor | mul#0:have | mul#1:share ×2 | round·2·floor | round#0:mul·floor | mul#0:most
-  =amountIs → round·2·floor | round#0:mul·floor | mul#0:most ×2 | mul#1:share ×2 | mul·floor
+  =amount → cut#0:mul·floor | mul#0:have | mul#1:share ×2 | noBetter#0:mul·floor | mul#0:most
+  =amountIs → noBetter#0:mul·floor | mul#0:most ×2 | mul#1:share ×2 | mul·floor
   =automatic → value
   =away → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =bills → value ×2
+  =changed → changed ×3
   =far → pct·1 | sub#0:div·half-up | div#0:price | div#1:mark
   =froms → from
-  =give → round·2·floor | round#0:mul·floor | mul#0:base ×2 | mul#1:share ×2 | mul·floor
+  =give → noBetter#0:mul·floor | mul#0:base ×2 | mul#1:share ×2 | mul·floor
   =hasSafeTarget → target ×4
   =lever → leverage
   =loss → filled.ifStop | filled | ifStop | ownIfStop
@@ -9737,52 +10502,58 @@ ui/phone/forms.tsx
   =nextVal → safeQuote | safeBase
   =part → min#0:div·ceil | div#0:typed | div#1:size
   =picked → value
+  =price → target
   =safeDip → safeMoney
   =safeOn → safeMoney ×3
   =safeOrBillsUnread → safeMoney ×2
   =safeSetting → value ×2
   =safeSettingFeed → safeMoney ×2
   =sizingPx → worst | price ×2
+  =standing → size
   =stop → stop
   =stopAt → stop.trigger | stop
-  =stuck → plain#0:words
+  =stuck → plain#0:words ×2
   =sub → leverage
   =sum → amount ×2 | many·8 ×2 | x ×2
   =swapSizingPx → worst | price ×2
   =t → target.value | target
-  =targetAt → target.trigger | target | draft.target
+  =targetAt → draft.target | target.trigger | target
   =terms → value.leverage | value ×2
   =then → after
   =usual → equity
   =value → away | trigger
+  =was → was
   =way → from ×2 | to
   =ways → to | most
   All it costs, fees included → cost
   Arrives → arrives ×2
-  At #. It is being saved and d → price
-  At the target, ## Target → t
+  At all take profitsAt take profit, ## Take profit → t
   Dollars in your wallet → dollars.before | dollars ×2 | dollars.after
+  Est. fill → price
   Fee → fee
   Free to use after → after.free | after
   Free to use → before.free | before | after.free | after
-  If it fires, # makes# If it gets there, you make → brings
-  If the # fires, ##Without an #, at its liquidation#Without a → s
+  If it fires, # makes# → brings
+  If the # fires, ##Without a #, at its liquidation#Without a  → s
   In this trade → before.margin | before | after.margin | after
+  It begins at → price
   It brings, fees included → earns.amount ×2
+  It follows → x
+  It stands at → now
   Liquidation of all of it Liquidation → liquidation.after | liquidation
   Liquidation then Liquidation → now.at
-  On a day of # → pct·0 | on.level
   Price of one Price of one, on average → price
   Price of one → price ×2
-  Price you get → price
   ShiftForm() useKnown#0 → safeMoney
   Size → size | value
   The exchange wants kept → keeps
-  TradeForm() String#0 → lever
-  TradeForm() useState#0 → stop | target
-  TradeForm() useTradeAmount#2 → amount
-  TradeForm() useTradeAmount#4 → sizeStep
-  TradeForm() useTradeAmount#5 → risk
+  TradeFields() String#0 → lever
+  TradeFields() useState#0 → lever | by | spread | stop ×2 | target ×2
+  TradeFields() useTradeAmount#2 → amount
+  TradeFields() useTradeAmount#4 → sizeStep
+  TradeFields() useTradeAmount#5 → risk
+  TradeFields() useTradeAmount#6 → share
+  Unsent order from → was
   What is left, at its stop # → exits.stop
   Worth → value
   You get You get about → gets
@@ -9790,14 +10561,16 @@ ui/phone/forms.tsx
   You get about, after fees → arrives.amount | arrives
   You keep → many·8 ×2 | left | have
   You pay at most You get at least → worst ×2
-  Your # until now# Your target until now → now
+  Your # until now# Your first target until now Your target un → now
   all # → many·8 | size
   all of # can go → all ×2
-  answer=<GoBar → earns.amount ×2 | s | t | plain#0:words ×6 | gets ×2 | plain#0:problem | brings | after | arrives ×3 | many·8
+  answer=<GoBar → earns.amount ×2 | s | t | plain#0:words ×5 | gets ×2 | plain#0:problem | brings | after | arrives ×3 | many·8
+  at # → price
   at=<LossLine → stopAt
   className=<i → earns.amount ×2
   className=<span → earns.amount ×2
-  cost=<LossLine → round·2·ceil | abs#0:loss
+  cost=<LossLine → abs#0:loss
+  fills=Put into this trade Take out of this trade → picked
   have=Amount → most
   have=Close → size
   have=You sell → have
@@ -9816,28 +10589,28 @@ ui/phone/forms.tsx
   open, #× → leverage
   says=<Finger → many·5 | size | s | t | brings
   size=<LossLine → many·8 | size
-  sub=#: # fired### has no ## Your # of ## Move the target Set a t → many·6 | size | leverage
+  size=<SpreadField → size
+  sub=#: # fired### has no ## Your # of ## Edit take profits Move  → many·6 | size | leverage
   sub=Close # ## → size
-  to #. → price
   to=<Away → price
   value=<input → value ×4
   worth → worth
   wrong=Amount → plain#0:words ×2
   wrong=Close → plain#0:words
   wrong=Loss at the ## Worth → plain#0:words
-  wrong=Put into this trade Take out of this trade → plain#0:words
   wrong=You pay You sell → plain#0:words
   wrong=You sell → plain#0:problem
   …# seconds## minutes# → neg#0:amount | arrives | before | after
+  …Details → was
+  …Take it away → price ×2
   …can’t be read, it may have one → past
 ui/phone/home.tsx
   .b → worth
   .d → did
-  .on → open
   =Tile → far
   =a → openProfit
   =all → amount | day | change24h
-  =amount → add#0:account.openProfit
+  =amount → add#0:open
   =answer → rest
   =before → rest
   =coins → amount
@@ -9850,6 +10623,7 @@ ui/phone/home.tsx
   =may → target
   =mine → day
   =more → cash
+  =open → account.openProfit
   =p → leverage | size | value | pct·1 | share | stop.trigger | stop ×2 | stop.covers
   =projected → result ×2
   =rest → needs
@@ -9866,7 +10640,7 @@ ui/phone/home.tsx
   OneLinePhoneNeed() → takes
   Since you left, # ago# In the last 24 hours → each
   Sum() cash#0 → result.profit | result | amount | openProfit
-  b=<Line → value ×3 | worth ×2 | add#0:worth | add#1:more | profit | pct·1 | share
+  b=<Line → value ×4 | worth ×2 | add#0:worth | add#1:more | profit | pct·1 | share
   className=<span → change | change24h | result.profit | result | openProfit | share ×2 | profit | brings
   d=<Line → change | change24h | pct·1 ×2 | share ×2 | brings
   lever=<Then → leverage
@@ -9875,7 +10649,7 @@ ui/phone/home.tsx
   more=<Title → from ×2 | made
   name=<Line → leverage ×2 | plain#0:words
   of=<At → where
-  onChange=6-digit verification code → target.value | target
+  of=<Sign → sign
   out=<Me → out
   projected=<Track → price
   sub=<Line → many·5 ×3 | amount ×2 | had ×2 | value ×2 | price
@@ -9884,12 +10658,15 @@ ui/phone/home.tsx
   was=<Then → value
 ui/phone/index.tsx
   .have → have
-  .leave → part | room
+  .leave → part ×2 | room ×2 | out
   .part → part
   .room → room
+  .way → part
   =at → out
+  =been → max·1
   =current → part
-  =even → have ×5
+  =deep → max·0
+  =even → have ×6
   =gone → out ×2
   =keep → out ×2 | max·0
   =live → out
@@ -9902,6 +10679,7 @@ ui/phone/index.tsx
   Phone() filter#0 → out
   Phone() useEffect#0 → have
   Phone() useState#0 → room | part
+  begin() set#0 → part
   top=<SheetIs → out
 ui/phone/lens.tsx
   () addEventListener#1 → lost ×2
@@ -9983,23 +10761,24 @@ ui/phone/roll.tsx
 ui/phone/room-activity.tsx
   # fee → fee
   =all → made
-  =best → booked
   =figure → cents
   =flat → result
   =h → abs#0:v
   =kept → value
   =lost → lost ×2
-  =low → min·0 | min#0:booked
+  =low → min·0
   =read → max·0 | min#1:left
   =sub → many·5
   =sum → cents
-  =top → max·0 | max#0:booked
-  =v → booked
-  =worst → booked
+  =top → max·0
+  =values → booked
+  Trades closed Closed and sold → closed
   What each day brought → cents
   amount=<Made → amount ×2
-  figure=Your trades and fees since ###, until ## Your trades and fees → figure
+  figure=Known subtotal · ### since ###, until ## → figure ×2
   more=<Title → sum
+  · Funding → funding
+  · Known fees → fees
 ui/phone/room-markets.tsx
   =change → move
   =choices → volume
@@ -10017,7 +10796,8 @@ ui/phone/room-money.tsx
   =going → needs
   =held → amount
   =inTransitPos → inTransitToSafe ×2
-  =less → add#0:part | add#0:amount | add#1:worth | add#1:amount
+  =less → add#0:part | add#1:worth | add#0:amount | add#1:amount
+  =onlyByName → kept.left | amount
   =openSafeEdit → target | suggestedFromBills
   =safeEnabled → safeMoney
   =safeLine → safeMoney
@@ -10030,18 +10810,21 @@ ui/phone/room-money.tsx
   =unsaid → amount
   =waits → needs
   =whole → round·0·floor | round#0:amount ×2 | round·0·ceil
-  Can leave now → worth | amount
+  Can be paid by name now Can leave now → worth | amount
   MoneyRoom() cash#0 → amount
   Move → moveOffer.amount
   PhoneBillAmount() cash#0 → amount
   amount=<PhoneBillAmount → amount
   amount=<PhoneSafeFigure → target | shortfall ×2 | outsideSafe | inTransitToSafe
   arrives (# USDC fee). → moveOffer.fee
+  b=# so far# → booked
   b=<Line → value
+  className=<span → booked
   less → less
   onChange=<input → target.value ×4 | target ×4
   onClick=<button → safeMoney ×2
   repeat(#,minmax(0,1fr)) → max·4 | max#1:min·4 | min#1:length
+  …to pay by name → part
 ui/phone/scrub.tsx
   , and # added → added
   .amount → amount
@@ -10133,6 +10916,51 @@ ui/phone/slide.ts
   =k → max·120
   =t → max·0 | max#1:min·1 | min#1:x | min#0:ms
   =v_ → max#0:v | min#0:v
+ui/phone/study-said.ts
+  =MANY → raw
+  =key → plain#0:word
+ui/phone/study-stage.ts
+  () drawImage#1 → max·0
+  () loose#0 → value
+  () → pointed | anchor
+  .left → left
+  .value → price | pointed
+  .y → max#0:top | pointed
+  =all → toFixed·2 | abs#0:by | toFixed·4
+  =barTo → max·1 | max#1:min·42
+  =it → left
+  =left → left
+  =place → max·0 | min#0:x
+  =said → value
+  =there → price
+  =throwing → max#1:min·4 | min#1:speed
+  =two → round#0:v
+  =way → up | down
+  =word → left
+  phoneInks() setFace#2 → round·4
+ui/phone/study-thumb.ts
+  .x → left
+  =at → min#0:x | min#1:plot
+  =free → abs#0:dy | abs#0:dx
+  =held → min#0:x | min#1:plot
+  =tm → min#0:plot | min#1:x
+  =wheel → max#1:min·60 | min#1:deltaY
+  =wide → max·24
+ui/phone/study-way.ts
+  .last → last ×2
+  .strips → max·0 | max#1:min·3
+  .volume → volume
+  .watch → add#0:f
+ui/phone/study.tsx
+  .volume → volume
+  .whole → current.whole
+  =away → away ×2
+  =line → price
+  =pull → toFixed·8
+  Study() priced#1 → at
+  aria-pressed=<button → volume
+  px,#px,0) → max·14
+  translate3d(#px, → max·10
 ui/phone/sure.tsx
   # minutes → round#0:takes
   # seconds → takes
@@ -10156,7 +10984,7 @@ ui/phone/sure.tsx
   Move → amount
   Reading the price… → changed
   Reserved → marginUsed | marginUsedAfter
-  Target at # → at
+  Take profit at # → at
   Transfer() useKnown#0 → safeMoney
   What happens then → plain#0:x
   Your wallet now after → dollars.before | dollars ×2 | dollars.after | many·8 ×2 | have | left
@@ -10166,7 +10994,7 @@ ui/phone/sure.tsx
   move .id → move
   onChange=<input → target.value | target ×2
   onClick=<button → move
-  …Your money now after Your money now after → many·8 | size | value ×2 | price | worst | earns.amount | leverage | fee | arrives | at ×3 | makes ×2 | stop | other ×3 | other.price | other.makes | reach ×3 | reach.price | reach.makes | whole | limit.price | limit ×2 | limit.makes | target
+  …Your money now after Your money now after → plain#0:value | many·8 | size | value ×2 | price | worst | earns.amount | leverage | fee | arrives | at ×3 | makes ×2 | stop | other ×3 | other.price | other.makes | reach ×3 | reach.price | reach.makes | whole | limit.price | limit ×2 | limit.makes | target
   …Your wallet now after → many·8 | amount | price | value | fee | gets
 ui/phone/taken.tsx
   .price → entry | target
@@ -10174,31 +11002,31 @@ ui/phone/taken.tsx
   =off → pct·1 | entry
   =often → mark
   =way → share
-  At the target → makes
+  At take profit → makes
   Closed ## → pct·1 | result
-  If the # at # fires#If the # fires# → makes
-  So your size is → size | value
-  Target → target
+  Est. PnL at # ##Est. PnL at ## → makes
+  Share your # → stop
+  Shared entry → entry
+  Take profit → target
   Their #, ##Their ## → stop.price | stop
-  Their target, # → target
-  Their target, ## Their target → target
-  They got in at → entry
-  They would be liquidated before that . → plain#0:trouble | plain#0:note
+  Their liquidation price comes before their . → plain#0:trouble | plain#0:note
+  Their take profit, # → target
+  Their take profit, ## Their take profit → target
   Wait for # → own.waits
-  You got in at → entry
+  Your entry → entry
+  Your size → size | value
   answer=<GoBar → plain#0:trouble | size | value
-  at # fires → at
   className=<span → result | makes ×2
-  is for → part.covers | stop.part | stop
+  covers → part.covers | stop.part | stop
   mark=<End → mark
-  means=Loss at the ## → risk
+  means=Risk amount → risk
+  name=Est. PnL at # ##Est. PnL at ## → at
   name=Their #, ##Their ## → stop.price | stop
-  of their → part.of | stop.part | stop
+  of → part.of | stop.part | stop
   off=<GoBar → size
-  share=Loss at the ## → share
+  share=Risk amount → share
   text=<End → stop
   value=<End → stop
-  …Not how much, not what it made, and not who you are. Whoever → stop
   …since → pct·1 | moved
 ui/phone/ten/ask.tsx
   # at ## the market → earns.amount
@@ -10222,7 +11050,7 @@ ui/phone/ten/ask.tsx
   =top → max#0:v | max#1:highPrice
   Entry → entryPrice
   Liquidation → pct·1 | room
-  Open P&amp;L → profit
+  Unrealized PnL → profit
   Then # ## short long → fee
   Then # → size
   Where does the stop stand? → ifStop
@@ -10262,7 +11090,7 @@ ui/phone/ten/hour.tsx
   y=<text → price
 ui/phone/ten/offer.tsx
   =hour → value
-  Open P&amp;L → hour.openProfit | hour
+  Unrealized PnL → hour.openProfit | hour
   className=<b → hour.openProfit | hour
   of=<Hour → hour
   onClick=<button → hour
@@ -10322,6 +11150,9 @@ ui/phone/there.tsx
   trade .stop → stop
 ui/phone/touch.ts
   =b → target
+ui/phone/unsent.ts
+  .was → was
+  =isBegun → share | stop | target | spread
 ui/phone/unusual.ts
   #× a usual day → toFixed·1
   =dayMove → move
@@ -10383,8 +11214,8 @@ ui/replay/charts.tsx
   y2=<line → max#0:yA | max#1:yB | lowPrice
 ui/replay/format.ts
   # of → amount
-  =mag → abs#0:r ×2
-  =r → round·half-up | round#0:value ×4 | round#1:decimals | round·2·half-up ×3
+  =mag → abs#0:r
+  =r → round·half-up | round#0:value | round#1:decimals | nearest#0:value ×2
   =within → max#0:top | min#0:to | min#1:y
   at # → price ×2 | stopPrice | targetPrice
   compactSignedUsd() fixedDec#0 → div·half-up ×2 | div#0:mag ×2
@@ -10405,7 +11236,7 @@ ui/replay/happened.tsx
   =equity → equity | min#0:step | startEquity
   =fee → add#0:fee | add#1:fee
   =left → min#0:step | size
-  =made → sub#1:startEquity
+  =made → nearest#0:equity | nearest#0:startEquity
   =size → add#0:size | add#1:size
   What happened Estimated fills → fee | equity
   at # → price
@@ -10432,7 +11263,7 @@ ui/replay/index.tsx
   =walletUsed → value
   Entry / Mark → entryPrice | markPrice
   Long Short → size | leverage
-  Open P&amp;L → unrealisedPnl
+  Unrealized PnL → unrealisedPnl
   Open positions → unrealisedPnl
   ReplayRoom() rememberReplay#0 → value
   ReplayRoom() rememberReplay#1 → value ×2
@@ -10501,7 +11332,7 @@ ui/replay/outcome.tsx
   .word → price
   .words → size
   =at → toFixed·2
-  =c → round·2·half-up ×2 | round#0:difference | round#0:made
+  =c → nearest#0:difference | nearest#0:made
   =changedGerund → changed
   =changedName → changed
   =distance → sub#0:extreme | sub#1:stopPrice
@@ -10612,24 +11443,24 @@ ui/replay/receipt.ts
   .remainingSize → size
   .remainingUnrealised → unrealisedPnl
   .rounding → sub#0:total | add#0:price | add#1:liquidation | add#2:fees | add#3:funding
-  =a → sub#0:breakdown.pricePnl | startEquity
+  =a → nearest#0:breakdown.pricePnl | startEquity
   =addMove → add#1:delta
-  =b → sub#0:breakdown.pricePnl | sub#0:changed | changed ×2 | startEquity
+  =b → nearest#0:breakdown.pricePnl | nearest#0:changed | changed ×2 | startEquity
   =cents → round·2·half-up | round#0:value
   =clamped → max·0 | min#0:stepIndex
   =closedQty → min#0:remainingSize | min#1:size
   =difference → sub#0:totalB | sub#1:totalA
   =equity → equity
-  =fees → sub#0:fees | sub#1:fee
-  =feesDiff → sub#0:fees | sub#1:fees
-  =funding → add#0:funding | add#1:realisedPnl
-  =fundingDiff → sub#0:funding | sub#1:funding
+  =fees → nearest#0:feesTotal | sub#0:fees | sub#1:fee
+  =feesDiff → nearest#0:fees ×2
+  =funding → nearest#0:fundingTotal | add#0:funding | add#1:realisedPnl
+  =fundingDiff → nearest#0:funding ×2
   =heroDiff → equity ×2
   =hiddenDiff → add#0:sum | add#1:diff
   =idx → max·0 | min#0:stepIndex
   =keep → max·1
-  =liquidation → sub#0:totalChange | add#0:priceTotal | add#1:fees | add#2:funding
-  =liquidationDiff → sub#0:liquidation | sub#1:liquidation
+  =liquidation → nearest#0:liquidationPnl | sub#0:totalChange | add#0:priceTotal | add#1:fees | add#2:funding
+  =liquidationDiff → nearest#0:liquidation ×2
   =markets → abs#0:diff ×2 | abs#0:a ×2
   =marketsSum → add#0:sum | add#1:diff
   =net → sub#0:gross | sub#1:fee
@@ -10778,8 +11609,8 @@ ui/replay/replay-plug.ts
   Only # is free to add at this m → free
   Stop must sit above # for a short. → markPrice
   Stop must sit below # for a long. → markPrice
-  Target must sit above # for a long. → markPrice
-  Target must sit below # for a short. → markPrice
+  Take profit must sit above # for a long. → markPrice
+  Take profit must sit below # for a short. → markPrice
   free margin; # is free at this minute. → free
   maxNotionalForFree() → div·floor | div#0:budget | div#1:rate
   resolveSize() → toStep·floor ×4 | toStep#0:size.amount | toStep#0:size | toStep#1:lot ×4 | toStep#0:div·floor ×3 | div#0:size.amount ×2 | div#0:size ×2 | div#1:refPrice ×2 | div#0:notional | div#1:dist
@@ -10791,44 +11622,428 @@ ui/room-command.ts
 ui/rooms/borrow/laptop.tsx
   =owes → owed
 ui/rooms/borrow/parts.tsx
-  # is paid back. → min#0:amount | min#1:owed
-  . That is # of what your → most
-  .most → free
+  # repaid. → min#0:amount | min#1:owed
+  , # of your → most
   .now → value
   =Bad → done
   =allNo → owed
   =behind → behind
   =open → open ×3
-  Pay back # → min#0:amount | min#1:owed
-  Stands behind it → behind | coin
-  Up to # more. → round·2·floor | round#0:room
-  Up to #. That is → round·2·floor | round#0:room
-  You owe → round·2·ceil | round#0:owed
-  he exchange hasn’t said yet whether your last press worked ( → open.amount | open
+  =sells → least
+  Amount owed → noLess#0:owed
+  Available to borrow: # more. → noBetter#0:room
+  Available to borrow: #, → noBetter#0:room
+  Collateral → behind | coin
+  Last request unconfirmed ( → open.amount | open
+  Repay # → min#0:amount | min#1:owed
   onChange=<input → currentTarget.value
   …Borrowing…Borrow ## Borrow → least
 ui/rooms/borrow/phone.tsx
   =owes → owed
 ui/rooms/borrow/words.ts
-  # stands behind it. It sta → needs | coin
-  , # from here, the exchange → fall
-  =costSays → round·2·ceil | round#0:cost
+  # as collateral. Locked un → needs | coin
+  , # from here. The exchange → fall
+  .behind → add#0:behind | add#1:needs
+  .fall → sub#1:div·ceil | div#0:owed | div#1:holds
+  .free → sub#0:free | sub#1:needs
+  .price → div·ceil | div#0:owed | div#1:mul·floor | mul#0:behind | mul#1:sellsAt
+  =behind → behind
+  =costSays → noLess#0:cost
   =day → div·ceil | div#0:mul·ceil | max#0:owed | mul#1:yearly
+  =holds → add#0:sum | add#1:mul·floor | mul#0:mul·floor | mul#0:behind | mul#1:price | mul#1:sellsAt
   =lacks → sub#0:div·ceil | add#0:owed | add#1:amount | div#1:most | sub#1:worth
+  =lost → max#0:most | max#1:soldBelow
   =many → round·8·ceil | round#0:amount
+  =needs → round·8·ceil | round#0:div·ceil | div#0:lacks | div#1:price
   =only → behind
+  =owed → add#0:owed | add#1:amount
   =pays → min#0:amount | min#1:owed
   =share → mul#0:part | mul#2:way | round#1:places | round#2:way
   =theirs → free | behind
   =worth → add#0:worth | add#1:mul·floor | mul#0:behind | mul#1:price
-  At least #. → least
-  If they fall # together, the exchange s → fall
-  Only # is free in your trading → round·2·floor | max#0:mayLeave
-  You can borrow up to # on your → round·2·floor | round#0:room
-  about # → round·2·ceil | round#0:value
+  Liquidation if your collateral falls # together. The exchange c → fall
+  Maximum # against your → noBetter#0:room
+  Minimum #. → least
+  Only # available in Trading. Tr → max#0:mayLeave
+  about # → noLess#0:value
   falls below $#, → round·ceil | round#0:price | round#1:digits | step
-  isn’t enough for #, the least there is. → least
-  takes() → max#0:needs | min#0:free | min#1:round·8·ceil | mul#0:needs | round#0:mul·ceil
+  for the minimum loan of #. → least
+  takes() → max#0:needs | min#0:free | min#1:round·8·ceil | round#0:mul·ceil | mul#0:needs
+ui/rooms/card/collect.tsx
+  onChange=Printed code → target.value | target
+ui/rooms/card/laptop.tsx
+  =fresh → open
+  =making → makes
+  lost=<Waits → lost
+  makes=Get card → makes
+  onClick=<button → open
+ui/rooms/card/metal.tsx
+  = → to
+  =leave → current.to
+  =move → to
+  =on → to
+  =rests → abs#0:to
+  =step → toFixed·4 ×3
+  =tx → min·1 | min#1:max·0
+  =ty → min·1 | min#1:max·0
+ui/rooms/card/parts.tsx
+  # on hold. → held
+  .height → max·7 | max#1:amount
+  .name → target.value | target
+  .perAuthorizationLimit → amount | most
+  .shop → target.value | target
+  .width → max·2 | max#1:amount
+  =done → amount | repair
+  =most → amount | max·1 | max#1:amount
+  =ok → most
+  =refill → amount
+  Available to spend → figure
+  Declined: , → says
+  Declined: → amount
+  Lately() cash#0 → sum
+  Raise limit to # → amount
+  Weeks() cash#0 → amount
+  Your cards → open
+  disabled=<button → makes ×2
+  onBlur=Custom amount → left
+  onChange=Card name → target.value | target
+  purchases → amount
+  value=<Most → most
+  value=Custom amount → value
+  …Request a refund by #.# → says
+  …in refunds deducted. → cameBack
+ui/rooms/card/phone.tsx
+  =making → makes
+  lost=<Unread → lost
+  makes=Get card → makes
+ui/rooms/card/refill.tsx
+  # is on its way → arrives
+  =all → round·2·ceil | add#0:lack | add#1:fee
+  =from → from
+  =isComing → to
+  =lack → sub#0:price | sub#1:has
+  useRefill() useKnown#0 → trading
+ui/rooms/card/state.ts
+  # refunded to Spending. Th → cameBack
+  # refunded → cameBack
+  .lost → lost
+  .repair → repair
+  .reportLost → lost
+  =backOf → cameBack
+  =counts → amount
+  =moneyOf → amount ×2
+  =sumOf → amount
+  Paid, then refunded .amount → cameBack
+  placesOf() cmp#0 → amount
+  placesOf() cmp#1 → amount
+ui/rooms/card/trouble.tsx
+  =letterOf → amount
+  =others → here
+  Included: merchant, → amount
+  onChange=<textarea → target.value | target
+ui/rooms/get-paid/buying.tsx
+  # refunded# → amount
+  =mine → buys
+  =months → min#0:picked | min#1:months
+  Hold to pay # → amount
+  Pay # now → amount
+  Payments → next.amount
+  call=<ChatWindow → done
+  one-time . Includes # on #.# the group → each ×2
+  trading=<Trades → trading
+  …one-time , to → amount
+  …one-time . Includes # on #.# the group → amount
+ui/rooms/get-paid/kit.tsx
+  # · refunded## · # refunded## · sent without a purchase# → amount
+  .run → done
+  =gone → left
+  of=<Letter → from
+  …# · refunded## · # refunded## · sent without a purchase# → from
+ui/rooms/get-paid/offer.tsx
+  # Nobody is charged meanwh → says
+  Change() useState#0 → amount
+  None since yesterday. → got
+  call=<ChatWindow → done
+  onChange=New price → target.value | target
+  onChange=One per line: name and paid-until date → target.value | target
+  onClick=<button → amount
+  …# per member# One-time payment → amount
+ui/rooms/get-paid/receipt.tsx
+  =gone → left
+  =left → left
+  From → from | amount
+  onChange=Refund amount → target.value | target
+  onClick=<button → amount
+ui/rooms/get-paid/room.tsx
+  1 payment# payments# → amount
+  =make → done
+  =purchase → buys
+  Create a link people can pay with. Sell something else → trading
+  Scheduled, next 31 days → amount
+  key=<button → amount
+  onChange=Product and price → target.value | target
+  past due Access ends unless they pay. Nothing for you to do. → amount
+  trading=<TradingPage → trading
+  …Get paid → says
+  …No name yet → amount
+  …one-time → amount ×3
+ui/rooms/get-paid/says.ts
+  .amount → add#0:amount | add#1:amount
+  You keep #. → sub#0:left | sub#1:amount
+ui/rooms/pay/bring.tsx
+  # leaves → amount
+  $ All → takes
+  , including a # fee. → fee
+  .fee → noLess#0:fee
+  .from → from
+  .most → noBetter#0:most
+  =coming → from | to
+  =fee → noLess#0:fee
+  =isFree → fee
+  =lands → sub#0:most | sub#1:fee
+  =leaves → noLess#0:lacks
+  =leavesFor → add#0:arrives | add#1:fee
+  =way → from | to
+  Quick amounts → one
+  Review # transfer → arrives
+  You receive # → arrives
+  key=<Much → from
+  onBlur=Amount to receive in your wallet → left
+  value=Amount to receive in your wallet → value
+  …available → most
+ui/rooms/pay/camera.tsx
+  =ratio → min·1 | max#0:videoWidth | max#1:videoHeight
+ui/rooms/pay/flowing.tsx
+  # left after this. → sub#0:most | sub#1:leaves
+  .amount → amount
+  .from → from
+  .to → to
+  =most → most
+  hidden=<div → bare
+ui/rooms/pay/laptop.tsx
+  .amount → amount
+  .from → from
+  .to → to
+  =due → open
+  =fresh → open | all.done
+  more=<Title → sum
+  of=<OpenOnes → open
+ui/rooms/pay/parts.tsx
+  # more is in Spending. → besides
+  # more than your wallet ba → lack
+  .amount → sub#0:most | sub#1:saved | saved
+  =besides → amount
+  =day → today
+  =lack → asked.amount
+  =none → most ×2 | amount
+  =take → to | amount
+  =today → today
+  =useHasCard → closed
+  Bill Cancel Done → amount
+  Formerly @# → was
+  Hold to pay # → amount
+  Hold to retry # → amount
+  Send #to → amount
+  You can send now → left | most
+  onChange=Pay to → target.value | target
+  to # → to
+ui/rooms/pay/phone.tsx
+  =shown → done | max·0
+  =stands → needs
+  Receive money → sum
+ui/rooms/pay/shop-pay.tsx
+  # is on its way from Tradi → arrives
+  # of it, at most 2% → ours
+  .back → cents
+  .warned → usual
+  =code → target.value | target
+  =here → elsewhere
+  =ready → lost
+  From Spending → sub#0:costs | sub#1:missing
+  Hold to pay # → costs
+  Includes a → fee
+  Move # from Trading → leaves
+  Only # more can leave Spending → nowLeft
+  Spending is # short. → lacks
+  You pay → costs
+  is known here by the number ending in → usual
+  left Spending, # of it for us. → ours
+  onChange=<input → target.value | target
+  onChange=Amount in rupiah → target.value | target
+  onChange=Tip in rupiah → target.value | target
+  onClick=<button → leaves
+  · bills up to → upTo
+  …Hide code Show code to scan → about
+  …on → cents
+ui/rooms/pay/state.ts
+  # bills → many
+  # in Savings, withdrawn au → amount
+  # in → amount ×2
+  # more in your wallet is i → elsewhere
+  # more is set aside for → amount
+  # more reserved for links → promised
+  .amount → amount
+  .cardsLost → lost
+  .code → value
+  .id → value
+  .lost → lost
+  .name → value
+  .to → value ×2
+  =ADDRESS → raw
+  =NAME → raw
+  =SENDS → raw ×3
+  =SUM → raw
+  =WORTH → raw
+  =much → amount
+  =room → lost
+  =there → amount ×2
+  =unread → amount
+  Amount → amount ×2
+ui/rooms/payday/plan.tsx
+  .amount → amount
+  .cap → cap ×2
+  .fill → current.open
+  .plan → value
+  =reminderError → safeMoney
+  =selected → preview.amount
+  =trading → spend.trading | trading
+  Fee included · To Spending → value
+  Friday() → cap
+  Plan() setAmount#0 → rent
+  Plan() type#0 → amount
+  Plan() useImperativeHandle#1 → current.open ×2
+  act() done#0 → move
+  amount=<Ready → amount
+  amount=<Row → amount ×3
+  amount=This week’s payday → amount
+  blocked=<BillAccount → lost
+  n=<Dollars → rewardedHigh
+  n=<Money → cap ×2 | amount ×2 | sub#0:amount | sub#1:selected | preview.fee | preview.arrives
+  onChange=<input → target.value ×4 | target ×4
+  onClick=<button → value
+  question() → cap
+ui/rooms/payday/win-row.tsx
+  .amount → out
+  .least → least
+  .net → result
+  =arrives → noBetter#0:arrives
+  =trading → spend.trading
+  =way → from | to
+ui/rooms/savings/parts.tsx
+  .most → offers.most
+  .now → value
+  =changed → plan.keep
+  =first → plan.keep | offers.keep
+  Available in wallet → free
+  Interest earned → earned
+  Kept in wallet → keep
+  Maximum in savings: → offers.most
+  Moves() cash#0 → amount ×2
+  Savings balance → worth
+  key=<Level → keep
+  onChange=<input → currentTarget.value
+ui/rooms/savings/words.ts
+  #% a year. Variable, not g → hundredths·floor | hundredths#0:percent
+  =over → sub#0:free | sub#1:keep
+  =savedCents → add#0:worth
+  Wallet balance #. No deposit yet. Only mo → free
+  earned() cash#0 → neg#0:of | noBetter#0:of
+  nextSays() cash#0 → amount
+  nextSays() parse#0 → from
+ui/rooms/shop/arrivals.ts
+  () → here ×2 | add#0:id | add#0:receipt
+ui/rooms/shop/book.tsx
+  =diff → ours | theirs
+  =refund → ours | theirs
+  Day · , → net
+  Fee → fee
+  Since you last closed Not closed yet → net
+  …Fee → gross
+ui/rooms/shop/shop.tsx
+  # given back → refunded
+  =asked → closed
+  =sound → lost
+  =sure → lost
+  Back to the bill · → sub#0:minor | sub#1:paid
+  Newest today Today , by you → sub#0:came | sub#1:back
+  onChange=<input → target.value ×3 | target ×3
+  onChange=Amount in rupiah → target.value | target
+  received# given back# cancelled not paid yet → by
+  sell=<Form → sell
+  sell=<SplitBill → sell
+ui/rooms/shop/split.tsx
+  .back → add#1:refunded
+  .left → sub#0:minor
+  =parts → closed
+  onChange=This part in rupiah → target.value | target
+  paid · # open → sub#0:minor | sub#1:paid
+ui/rooms/shop/staff.tsx
+  onChange=<input → target.value ×2 | target ×2
+ui/rooms/things.ts
+  =goes → more.goes
+  useThings() useLive#0 → protected.here
+  useThings() → add#0:under | add#1:name | add#2:title ×2 | add#3:sign | add#1:id | add#5:go | add#2:FOLLOW_TITLE | add#2:REPLAY_TITLE | add#2:RECORDED_TITLE
+ui/rooms/till-sound.tsx
+  ring() → frequency.value | gain ×3
+  useTillSound() useState#0 → value
+ui/rooms/till/counter.tsx
+  =amount → typed
+  Show code for# → amount
+  onChange=<input → target.value | target
+  onChange=Amount in dollars → target.value | target
+  pick=<SellAgain → amount
+  price() → plain#0:amount
+  sale/# → done
+ui/rooms/till/dollars.tsx
+  # of it is earning in savi → saved
+  =suppliersPaid → cut
+  =useSimulated → value
+  Arrived → amount
+  In your wallet → most
+ui/rooms/till/sale.tsx
+  # more came → amount
+  .card → amount
+  .wallet → amount
+  =asking → lost
+  =came → amount
+  =cents → plain#0:amount
+  =gone → value
+  =lies → amount
+  =off → short
+  =offered → amount ×2
+  =page → value
+  =paid → value.buys | value
+  =practice → value
+  =result → left
+  =returned → amount
+  =spend → value
+  =unread → min#0:at
+  Hold to pay# → amount
+  Hold to refund# → left
+  Not paid yet. Your wallet hasn’t got → amount
+  Seller() → value
+  Spending has Your wallet has → noBetter#0:amount
+  amount=<Ticket → amount ×2
+  …: not paid. → amount
+  …back in Spending back in your wallet returned → back
+  …going back → backComing
+  …more is coming in for this sale. → amount
+ui/rooms/till/ticket.tsx
+  Ticket() cash#0 → amount
+  onFocus=Payment link → target
+ui/rooms/till/today.tsx
+   be missing here. more came that isn’t a sale. Give it back. → amount
+  # given back → back
+  .kept → sub#0:took | sub#1:returned
+  =day → value
+  =owed → add#1:left
+  =returned → add#0:back | add#1:backComing
+  =took → amount
+  Newest today Today → kept
+  not paid, the network took it back → amount
+  taken, # given back → returned
+  · # taken, → took
+  …more came that isn’t a sale. Give it back. → owed
 ui/safe/picture.tsx
   .insetInlineStart → from
   .price → market | price
@@ -10928,7 +12143,7 @@ ui/sheet/figures.ts
   =s → plain#0:n | plain#1:places | mul·half-up | mul#0:a
   brief() fixed#2 → div·floor | div#0:x
   dollars() money#0 → n
-  dollars() → money·
+  dollars() → usd·
   fixed() String#0 → abs#0:n
   fixed() → round·half-up | round#1:places
   fromNumber() String#0 → abs#0:n
@@ -10997,7 +12212,171 @@ ui/you/form.tsx
   Never → range.from | range.to
   Prove() useOn#1 → value
   press=<Press → next.to | to
-  …Change password Try again One moment… One moment… One mo → takes
+  …Change password Try again One moment… One moment… One moment → takes
+ui/you/kept/hand-over.tsx
+  , the one your new phone shows now. It counts after → waits
+  =asked → to
+  The account goes to the main key → to
+  …Now open “Protected money” on your new phone and take it ove → address
+ui/you/kept/helping.tsx
+  From # it can take the account → next.from
+  Their account → account
+  You can ask for the account from → from
+  onChange=What you call them → target.value | target
+  …you help, and you are the heir you are the heir you help on  → address
+ui/you/kept/index.tsx
+  .need → need
+  =here → here
+  =why → here
+  waits=<Ends → waits
+  waits=<NotCovered → waits
+ui/you/kept/main-key.tsx
+  , and # asks to take it over → key
+  . The account opens for your new one, #. If your device offers m → key
+  . This account listens to # → owner
+  That is another main key, #. This account listens to → key
+  The main key # is here, and no protecte → key
+  The main key # is here. What it belongs → key
+  With the main key # you asked your friends t → key
+  Your new main key → address
+  foundWords() short#0 → address
+  main key, #. The account opens for y → key
+  quiet=<Press → from
+ui/you/kept/money.tsx
+  # can take it over until → key
+  # is to have it → key
+  # left today → left | canTake
+  # of → need
+  .Everyday wallet → everyday
+  .Send back → holds
+  .silence → waits
+  =fuel → fuel
+  =here → here
+  =tooMuch → left
+  A day, now # → aDay
+  A stolen everyday wallet could take # today → canTake
+  Change() long#0 → waits
+  Hold to ask for it, it counts after # → waits ×2
+  How much, # left today → left
+  Less counts at once. More counts after #, so that there is time t → waits
+  Use # → everyday
+  Your main key asks for it, and after # you confirm it here once → waits
+  after # → waits
+  asked for it. It can be done from #. If it wasn’t you, stop → from
+  can take # a day, and all of it → byMainKey.aDay
+  onChange=How much How much a day → target.value | target
+  onChange=The address of another wallet of yours → target.value | target
+  onChange=The address of the wallet it goes to → target.value | target
+  onChange=Which coin → target.value | target
+  waits=<NotCovered → waits
+  …Not everything about this account could be read, so a coin o → inside
+ui/you/kept/order.tsx
+  =send → result | waits
+  Account → at
+  It counts after #. Until then you can stop → waits
+  The network takes at most → fee.amount | fee ×2
+  You can take it after #. One press of theirs unt → waits
+  Your new key can take the account after #. → waits
+  gives your main key up to # → gift.amount
+ui/you/kept/rescue.tsx
+  # a day can leave → byMainKey.aDay
+  # a day is the most, and w → byMainKey.aDay
+  # more → needed ×2
+  # of your → needed ×2
+  # of → needed
+  , theirs from → against.from | against
+  , unless # friends have signed befo → needed
+  , unless # friends sign for your ne → needed
+  .length → needed ×2 | round#0:waits
+  .opens → from
+  .waits → waits
+  =days → max·1 | round#0:waits
+  =first → from
+  =needed → need
+  =pastOf → max·0 | max#1:waits
+  =sum → of
+  Circle() short#0 → address
+  First # friends sign, → needed
+  Friends of yours named the key #, and it isn’t one we kno → against.key | against
+  From # it can take the account → against.from | against
+  Hand it in now. From then on nothing leaves for → waits
+  It still pays, up to # a day, until your friend → byMainKey.aDay
+  It takes # of → needed
+  Once # of them have signed, the → needed
+  Other friends or a higher limit wait # too, and end when yours → waits
+  Until # of → needed
+  Whoever has your key can take # a day, and everything → byMainKey.aDay
+  Yours with a new key → inside
+  before. From then on nothing leaves for #, and that key can’t stop → waits
+  can leave today, and → byMainKey.aDay
+  have. Then nothing leaves for #. Then it is yours. → waits
+  in # → waits
+  of → needed ×2
+  onChange=The address of your protected account → target.value | target
+  stays as it is. Then nothing leaves for #, so that there is time t → waits
+  the most, and whatever is bigger waits #. → waits
+  …, by any key → waits
+  …can leave today, and every day after until your friends have → byMainKey.today
+  …is all the time you have. After that everything can leave, # → waits
+  …nothing leaves → waits
+  …signed not yet → address
+  …yours → inside
+ui/you/kept/send-in.tsx
+  =isSafe → inside
+  =much → most
+  =ready → agreed
+  =send → move
+  =way → from | to
+  How much, # in your wallet → most
+  The network takes about # → gas.amount
+  You can fill your wallet up to $ → upTo
+  onChange=<input → target
+  onChange=How much to send in → target.value | target
+  upTo=<Fill → walletFill
+  your account → address
+  …from your wallet into → preview.arrives
+ui/you/kept/which.tsx
+  =comesHere → next.by
+  =friendsBring → next.by
+  Which account → inside
+  something waits can come to this device → address
+ui/you/left.ts
+  # at → amount
+  # for → amount
+  # has no # any more# .more → size
+  # in savings → round·2·floor | round#0:worth
+  # to → amount ×3 | div·half-up | div#0:debit
+  # you borrowed on your coi → loan
+  , # now → nearest#0:value
+  .name → size
+  .stop → stop
+  =calm → bare
+  =dated → stop
+  =exactly → plain#0:a ×2
+  =gives → gives.amount | gives
+  =kept → waits
+  =most → byMainKey.today | canTake
+  =name → size
+  =next → each
+  =now → alone
+  =of → value
+  =owed → amount
+  =there → value
+  =worth → savings.worth
+  It was due on #. It isn’t paid while you → due
+  Not paid on #: your account was frozen → due
+  Set for #. It isn’t paid while you → due
+  at # can still fill → price
+  at # closes only a part, and → at
+  at # ended with the freeze. → price
+  at # lies at the exchange and → at
+  at # lies at the exchange, bu → at
+  at # → to | price
+  at #. You can close it. → at
+  closes only a part, and # → bare
+  for # → gives.amount | gives
+  leftOf() → each | add#0:id
+  open trades, each with its # → bare
 ui/you/letters.tsx
   =words → current.value
   =write → current.value
@@ -11021,6 +12400,7 @@ ui/you/parts.tsx
   =far → gets
   =list → here ×2
   =n → here
+  =on → value
   =one → here
   end=<Row → done
   never used, made # → made
@@ -11030,12 +12410,18 @@ ui/you/qr.ts
   =d → abs#0:x | abs#0:y
   squareCode() put#1 → min·4
   squareCode() set#2 → abs#0:x | abs#0:y
+ui/you/room.tsx
+  =kept → protected.here
 ui/you/telling.tsx
+  =kinds → about
   =pushHere → here
   Nothing comes #. → off
-  On this device Confirming… Confirm this device → about ×2
+  On # you hear of → here
+  On this device Confirming… Confirm this device → about
   onChange=6-digit verification code → target.value | target
   tands in What happened, and reaches you # too. → on
+  you hear of #, also with the app close → told
+  …On this device Confirming… Confirm this device → about
 ui/you/words.ts
   =here → here
   =midway → done
@@ -11044,8 +12430,8 @@ ui/you/words.ts
 `;
 /** How often each file asks whether something is read, and how often it says that it isn't. */
 const READING = `
-live/access.ts → 9 | 9
-live/account.ts → 26 | 7
+live/access.ts → 14 | 11
+live/account.ts → 27 | 8
 live/act.ts → 5 | 2
 live/alert-refresh.ts → 2 | 0
 live/alerts.ts → 9 | 21
@@ -11054,7 +12440,7 @@ live/cell.ts → 0 | 1
 live/copy/before.ts → 0 | 4
 live/copy/index.ts → 2 | 21
 live/copy/line.ts → 0 | 2
-live/copy/look-only.ts → 2 | 8
+live/copy/look-only.ts → 7 | 9
 live/copy/runs.ts → 0 | 7
 live/copy/shared-account.ts → 2 | 3
 live/copy/visitor.ts → 3 | 16
@@ -11065,14 +12451,14 @@ live/door/back-in.ts → 1 | 0
 live/door/from-mail.ts → 1 | 0
 live/door/index.ts → 3 | 5
 live/door/mail-links.ts → 4 | 1
-live/door/words.ts → 0 | 16
-live/from-wallet/index.ts → 54 | 21
+live/door/words.ts → 0 | 19
+live/from-wallet/index.ts → 82 | 26
 live/from-wallet/items.ts → 4 | 1
 live/from-wallet/later.ts → 0 | 1
 live/from-wallet/notes.ts → 0 | 2
 live/from-wallet/steps.ts → 0 | 3
 live/from-wallet/words.ts → 0 | 13
-live/index.ts → 18 | 19
+live/index.ts → 25 | 23
 live/lab/index.ts → 13 | 2
 live/lab/numbers.ts → 5 | 0
 live/lab/said.ts → 0 | 13
@@ -11080,8 +12466,9 @@ live/lab/shape.ts → 0 | 2
 live/last-picture.ts → 8 | 0
 live/lasts.ts → 5 | 0
 live/later.ts → 0 | 1
+live/left-behind.ts → 5 | 3
 live/lines/day.ts → 6 | 3
-live/lines/leave.ts → 27 | 10
+live/lines/leave.ts → 29 | 11
 live/lines/live.ts → 13 | 2
 live/lines/of-now.ts → 3 | 2
 live/lines/safe/adapter.ts → 45 | 26
@@ -11103,11 +12490,12 @@ live/markets/did.ts → 3 | 0
 live/markets/index.ts → 20 | 5
 live/markets/pasts.ts → 1 | 2
 live/markets/todo.ts → 13 | 4
-live/money/activity.ts → 12 | 12
+live/money/activity.ts → 12 | 3
 live/money/between.ts → 3 | 0
 live/money/cents.ts → 1 | 0
 live/money/coins.ts → 2 | 0
 live/money/copied.ts → 8 | 4
+live/money/files.ts → 0 | 8
 live/money/have.ts → 20 | 22
 live/money/index.ts → 66 | 10
 live/money/lists.ts → 22 | 6
@@ -11118,13 +12506,16 @@ live/money/moves.ts → 7 | 7
 live/money/named.ts → 3 | 2
 live/money/names.ts → 2 | 3
 live/money/once.ts → 11 | 0
-live/money/past.ts → 5 | 4
-live/money/reads.ts → 31 | 14
+live/money/orders-wallet.ts → 23 | 7
+live/money/past.ts → 6 | 5
+live/money/reads.ts → 34 | 15
 live/money/recalled.ts → 1 | 0
-live/money/rooms.ts → 58 | 22
+live/money/rooms.ts → 60 | 18
+live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
+live/money/spent.ts → 1 | 3
 live/money/stands.ts → 10 | 1
-live/money/then.ts → 123 | 34
+live/money/then.ts → 129 | 36
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 8
 live/moves/coin-ask.ts → 3 | 4
@@ -11137,65 +12528,83 @@ live/moves/listed.ts → 9 | 1
 live/moves/owned.ts → 11 | 6
 live/moves/rule-engine.ts → 1 | 0
 live/moves/sending/book.ts → 5 | 1
-live/moves/sending/index.ts → 26 | 6
+live/moves/sending/index.ts → 30 | 5
 live/moves/sending/own.ts → 2 | 0
 live/moves/sending/pace.ts → 1 | 0
-live/moves/sending/pay.ts → 0 | 4
+live/moves/sending/pay.ts → 0 | 1
 live/moves/sending/person.ts → 0 | 4
-live/moves/sending/rows.ts → 31 | 1
+live/moves/sending/rows.ts → 32 | 3
+live/moves/sending/send.feature.ts → 0 | 1
 live/moves/sending/send.ts → 49 | 17
-live/moves/sending/ways.ts → 1 | 4
+live/moves/sending/ways.ts → 1 | 5
 live/next-door.ts → 0 | 1
+live/notes.feature.ts → 0 | 1
 live/orders/as-it-stands.ts → 7 | 1
 live/orders/coin.ts → 0 | 7
 live/orders/end.ts → 0 | 4
-live/orders/engine.ts → 72 | 28
+live/orders/engine.ts → 77 | 28
 live/orders/holds.ts → 19 | 1
+live/orders/in-dollars.feature.ts → 0 | 1
 live/orders/keep.ts → 0 | 1
-live/orders/ladder.ts → 2 | 2
+live/orders/ladder.ts → 2 | 3
 live/orders/margin.ts → 0 | 7
 live/orders/moved.ts → 2 | 0
+live/orders/over-time.feature.ts → 1 | 3
+live/orders/over-time.ts → 5 | 2
 live/orders/plan.ts → 3 | 3
-live/orders/plans.ts → 0 | 3
+live/orders/plans.ts → 0 | 4
 live/orders/record.ts → 1 | 0
-live/orders/rules.ts → 4 | 9
+live/orders/rules.ts → 4 | 11
 live/orders/words.ts → 0 | 4
-live/pay/index.ts → 11 | 8
+live/pay/index.ts → 29 | 14
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 4
+live/pay/pay.feature.ts → 0 | 1
 live/pay/words.ts → 0 | 8
 live/reading/choose.ts → 1 | 0
 live/reading/habits.ts → 4 | 0
 live/reading/index.ts → 29 | 17
 live/reading/lately.ts → 0 | 1
-live/reading/open.ts → 2 | 0
+live/reading/open.ts → 3 | 0
 live/reading/words.ts → 0 | 4
 live/records.ts → 3 | 2
 live/remembered.ts → 5 | 1
 live/replay.ts → 1 | 7
 live/rest/help.ts → 1 | 1
 live/rest/kept-rules.ts → 8 | 4
-live/rest/reads.ts → 4 | 1
-live/rest/rules.ts → 0 | 4
-live/rest/told.ts → 3 | 14
+live/rest/reads.ts → 3 | 0
+live/rest/rules.ts → 3 | 6
+live/rest/told.ts → 8 | 17
 live/rest/when.ts → 0 | 3
 live/rewind-belief.ts → 5 | 1
 live/risk/bills.ts → 1 | 0
 live/risk/dangers.ts → 8 | 12
 live/risk/draft-impact.ts → 31 | 60
 live/risk/impact-adapter.ts → 16 | 9
-live/risk/index.ts → 18 | 4
+live/risk/index.ts → 21 | 4
 live/risk/margin.ts → 2 | 2
-live/risk/own.ts → 27 | 1
+live/risk/own.ts → 31 | 2
 live/risk/walk-away.ts → 1 | 0
 live/risk/walk.ts → 10 | 5
 live/risk/worst-days.ts → 2 | 1
+live/rooms/borrow/index.ts → 5 | 6
+live/rooms/card/index.ts → 7 | 8
+live/rooms/card/notices.ts → 0 | 5
+live/rooms/card/sale.ts → 1 | 3
+live/rooms/card/try.ts → 0 | 2
+live/rooms/get-paid/index.ts → 11 | 11
+live/rooms/index.ts → 10 | 5
+live/rooms/pay/identify.ts → 0 | 1
+live/rooms/savings/may-sign.ts → 0 | 1
+live/rooms/savings/reading.ts → 4 | 5
 live/say/coming.ts → 3 | 6
 live/say/index.ts → 0 | 1
+live/say/ladder-line.ts → 0 | 2
 live/say/numbers-spoken.ts → 2 | 0
+live/say/own-sale.ts → 9 | 4
 live/say/portfolio.ts → 12 | 7
-live/say/reader.ts → 20 | 7
+live/say/reader.ts → 23 | 7
 live/say/seen-now.ts → 12 | 3
 live/say/seen.ts → 1 | 0
 live/say/spoken.ts → 47 | 4
@@ -11212,7 +12621,7 @@ live/waits/index.ts → 17 | 14
 live/waits/plan.ts → 2 | 2
 live/waits/read.ts → 1 | 0
 live/waits/words.ts → 2 | 0
-live/wallet.ts → 5 | 3
+live/wallet.ts → 5 | 4
 live/you/acts.ts → 1 | 0
 live/you/answers.ts → 5 | 0
 live/you/can.ts → 2 | 0
@@ -11232,6 +12641,7 @@ live/you/told.ts → 0 | 1
 live/you/traders.ts → 9 | 6
 live/you/wallets.ts → 0 | 11
 ui/account-scope.ts → 5 | 0
+ui/alerts/Condition.tsx → 8 | 2
 ui/app/coin.tsx → 1 | 0
 ui/around/film.ts → 1 | 0
 ui/around/first.ts → 2 | 0
@@ -11244,16 +12654,17 @@ ui/columns/all-ends.tsx → 1 | 2
 ui/columns/alone.ts → 7 | 3
 ui/columns/asks-trading.tsx → 0 | 1
 ui/columns/below.tsx → 4 | 2
-ui/columns/can.ts → 0 | 5
+ui/columns/can.ts → 10 | 14
 ui/columns/chart.tsx → 2 | 2
 ui/columns/close-half.tsx → 0 | 3
-ui/columns/coin.tsx → 28 | 13
+ui/columns/closed-list.ts → 2 | 1
+ui/columns/coin.tsx → 32 | 13
 ui/columns/danger.tsx → 6 | 3
 ui/columns/deal-words.ts → 7 | 4
 ui/columns/deal.tsx → 3 | 3
 ui/columns/fresh.tsx → 1 | 0
 ui/columns/holds.tsx → 2 | 1
-ui/columns/home.tsx → 24 | 4
+ui/columns/home.tsx → 29 | 7
 ui/columns/kept.ts → 0 | 4
 ui/columns/kit.tsx → 13 | 20
 ui/columns/landed.ts → 2 | 0
@@ -11261,24 +12672,27 @@ ui/columns/last-home.ts → 0 | 1
 ui/columns/last-trades.ts → 1 | 2
 ui/columns/leaves.ts → 1 | 4
 ui/columns/left.ts → 1 | 0
-ui/columns/lists.tsx → 0 | 6
+ui/columns/lists.tsx → 0 | 8
 ui/columns/made.ts → 2 | 0
 ui/columns/margin.ts → 0 | 1
 ui/columns/mine.tsx → 3 | 1
 ui/columns/money-asked.ts → 0 | 2
-ui/columns/money.tsx → 5 | 11
+ui/columns/money.tsx → 5 | 12
 ui/columns/nearest.ts → 1 | 0
 ui/columns/no-stop.ts → 0 | 2
-ui/columns/one-line.ts → 4 | 3
+ui/columns/note.tsx → 0 | 1
+ui/columns/one-line.ts → 6 | 2
 ui/columns/outcome.ts → 1 | 8
 ui/columns/paper.tsx → 0 | 1
-ui/columns/record.tsx → 5 | 6
+ui/columns/record.tsx → 6 | 8
 ui/columns/rest.tsx → 1 | 3
+ui/columns/spread.tsx → 4 | 4
 ui/columns/stands.ts → 3 | 1
 ui/columns/state.tsx → 17 | 28
-ui/columns/sure.tsx → 0 | 8
+ui/columns/sure.tsx → 0 | 9
 ui/columns/taken.ts → 6 | 8
 ui/columns/times.tsx → 32 | 3
+ui/columns/to-entry.tsx → 0 | 1
 ui/columns/trade-amount.ts → 1 | 2
 ui/columns/trail.ts → 1 | 3
 ui/columns/waiting.ts → 1 | 0
@@ -11289,7 +12703,8 @@ ui/desk/Commands.tsx → 8 | 10
 ui/desk/FirstTrade.tsx → 4 | 3
 ui/desk/Guards.tsx → 0 | 1
 ui/desk/Moved.tsx → 2 | 2
-ui/desk/Review.tsx → 35 | 37
+ui/desk/Review.tsx → 38 | 39
+ui/desk/after/Away.tsx → 4 | 1
 ui/desk/after/Holding.tsx → 1 | 0
 ui/desk/after/Line.tsx → 2 | 2
 ui/desk/after/PicturePanel.tsx → 2 | 0
@@ -11299,7 +12714,7 @@ ui/desk/after/memory.ts → 5 | 2
 ui/desk/after/missed.ts → 1 | 0
 ui/desk/after/receipt.ts → 1 | 0
 ui/desk/asked.ts → 2 | 0
-ui/desk/boxes/Boxes.tsx → 1 | 1
+ui/desk/boxes/Boxes.tsx → 3 | 2
 ui/desk/boxes/desks.ts → 12 | 0
 ui/desk/boxes/glide.ts → 3 | 0
 ui/desk/boxes/kinds.ts → 1 | 0
@@ -11307,16 +12722,17 @@ ui/desk/boxes/layout.ts → 1 | 0
 ui/desk/boxes/say.ts → 8 | 0
 ui/desk/chart/Cards.tsx → 11 | 3
 ui/desk/chart/Chart.tsx → 8 | 6
-ui/desk/chart/Menus.tsx → 0 | 1
 ui/desk/chart/Lines.tsx → 0 | 1
+ui/desk/chart/Menus.tsx → 0 | 1
 ui/desk/chart/PointActions.tsx → 1 | 0
+ui/desk/chart/chart-sets.feature.ts → 0 | 1
 ui/desk/chart/feed.ts → 3 | 2
-ui/desk/chart/marks.ts → 7 | 1
+ui/desk/chart/marks.ts → 9 | 1
 ui/desk/chart/point.ts → 2 | 0
-ui/desk/chart/stage.ts → 21 | 6
+ui/desk/chart/stage.ts → 22 | 6
 ui/desk/core.tsx → 21 | 16
-ui/desk/drafts.ts → 2 | 0
-ui/desk/index.tsx → 13 | 6
+ui/desk/drafts.ts → 11 | 0
+ui/desk/index.tsx → 14 | 6
 ui/desk/last-picture.ts → 0 | 1
 ui/desk/look-up.ts → 0 | 1
 ui/desk/look/Field.tsx → 0 | 1
@@ -11328,11 +12744,11 @@ ui/desk/parts/DepthCost.tsx → 4 | 2
 ui/desk/parts/Exposure.tsx → 4 | 1
 ui/desk/parts/FlowTools.tsx → 4 | 7
 ui/desk/parts/Glance.tsx → 0 | 1
-ui/desk/parts/History.tsx → 7 | 11
+ui/desk/parts/History.tsx → 9 | 11
 ui/desk/parts/IfItMoves.tsx → 0 | 1
 ui/desk/parts/Keep.tsx → 6 | 6
 ui/desk/parts/LastVisit.tsx → 1 | 3
-ui/desk/parts/Ledger.tsx → 22 | 8
+ui/desk/parts/Ledger.tsx → 24 | 9
 ui/desk/parts/Levels.tsx → 3 | 2
 ui/desk/parts/Lists.tsx → 0 | 1
 ui/desk/parts/LookOnly.tsx → 3 | 3
@@ -11351,39 +12767,40 @@ ui/desk/parts/StopKeys.tsx → 2 | 3
 ui/desk/parts/Ticket.tsx → 12 | 3
 ui/desk/parts/Views.tsx → 1 | 1
 ui/desk/parts/flow-tools.ts → 2 | 1
+ui/desk/parts/history.feature.ts → 0 | 1
 ui/desk/parts/plan.ts → 11 | 5
 ui/desk/parts/portfolio-risk-sums.ts → 20 | 3
 ui/desk/parts/scanner-feed.ts → 1 | 0
 ui/desk/parts/scanner-rules.ts → 2 | 0
 ui/desk/parts/scans.ts → 9 | 9
 ui/desk/parts/tape-from.ts → 1 | 0
-ui/desk/protection.ts → 5 | 2
+ui/desk/protection.ts → 4 | 2
 ui/desk/shortcuts.ts → 1 | 0
 ui/desk/waits/index.tsx → 11 | 7
 ui/desk/wishes.ts → 3 | 0
 ui/door/back-in.tsx → 1 | 1
 ui/door/steps.tsx → 0 | 5
-ui/first/book.tsx → 19 | 28
-ui/first/entry.ts → 21 | 9
+ui/first/book.tsx → 19 | 27
+ui/first/entry.ts → 21 | 10
 ui/first/own.ts → 3 | 1
 ui/first/reading.tsx → 0 | 4
 ui/first/risk.tsx → 3 | 8
 ui/first/scenario.tsx → 8 | 8
-ui/first/trade-risks.tsx → 21 | 11
+ui/first/trade-risks.tsx → 25 | 11
 ui/first/welcome.tsx → 1 | 12
 ui/from-wallet/acts.ts → 0 | 5
 ui/from-wallet/form.ts → 0 | 1
 ui/from-wallet/glass.tsx → 0 | 6
 ui/from-wallet/phone.tsx → 0 | 8
 ui/from-wallet/words.ts → 7 | 7
-ui/glass/activity-best.tsx → 0 | 5
+ui/glass/activity-best.tsx → 0 | 8
 ui/glass/activity-clock.ts → 1 | 0
 ui/glass/activity-days.tsx → 9 | 3
-ui/glass/activity-list.tsx → 1 | 3
+ui/glass/activity-list.tsx → 1 | 4
 ui/glass/activity-look.ts → 0 | 1
 ui/glass/activity-story.tsx → 0 | 3
 ui/glass/activity.tsx → 1 | 1
-ui/glass/asked.tsx → 9 | 13
+ui/glass/asked.tsx → 13 | 13
 ui/glass/candles.tsx → 3 | 1
 ui/glass/cost-rows.ts → 3 | 0
 ui/glass/deal-chart.tsx → 1 | 3
@@ -11392,35 +12809,37 @@ ui/glass/found.tsx → 24 | 5
 ui/glass/hero-ink.ts → 2 | 0
 ui/glass/hero.tsx → 14 | 6
 ui/glass/home-detail.tsx → 0 | 1
-ui/glass/home.tsx → 8 | 19
-ui/glass/index.tsx → 4 | 0
+ui/glass/home.tsx → 8 | 18
+ui/glass/index.tsx → 8 | 0
 ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 12
 ui/glass/money-form.tsx → 2 | 18
 ui/glass/money-lately.tsx → 0 | 4
-ui/glass/money-picture.tsx → 0 | 9
+ui/glass/money-picture.tsx → 0 | 11
 ui/glass/money-routes.tsx → 4 | 1
-ui/glass/money.tsx → 15 | 5
+ui/glass/money.tsx → 16 | 5
 ui/glass/palette.tsx → 0 | 8
-ui/glass/parts.tsx → 4 | 5
+ui/glass/parts.tsx → 5 | 5
 ui/glass/reach.ts → 1 | 4
 ui/glass/read-told.tsx → 0 | 4
-ui/glass/since.ts → 17 | 4
-ui/glass/stage-ask.ts → 28 | 13
+ui/glass/since.ts → 20 | 6
+ui/glass/stage-ask.ts → 33 | 14
 ui/glass/stage-deal.tsx → 1 | 3
-ui/glass/stage-forms.tsx → 17 | 13
+ui/glass/stage-forms.tsx → 18 | 13
 ui/glass/stage-lists.tsx → 3 | 18
 ui/glass/stage-money.tsx → 3 | 0
-ui/glass/stage-own.tsx → 16 | 10
-ui/glass/stage-sure.tsx → 0 | 21
+ui/glass/stage-own.tsx → 21 | 10
+ui/glass/stage-sure.tsx → 0 | 22
 ui/glass/stage-taken.tsx → 1 | 6
-ui/glass/stage-told.ts → 75 | 95
+ui/glass/stage-told.ts → 80 | 102
 ui/glass/stage.tsx → 1 | 4
-ui/glass/sums.tsx → 5 | 5
+ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9
 ui/glass/way-back.ts → 5 | 0
 ui/glass/would.ts → 4 | 0
+ui/lab/alone/parts.tsx → 14 | 27
+ui/lab/alone/words.ts → 15 | 11
 ui/lab/index.tsx → 6 | 2
 ui/lab/parts.tsx → 6 | 14
 ui/lab/phone.tsx → 6 | 2
@@ -11433,42 +12852,46 @@ ui/night/missing.tsx → 0 | 4
 ui/night/picture.tsx → 0 | 2
 ui/night/rows.tsx → 0 | 6
 ui/night/verdict.tsx → 2 | 3
-ui/pay/acts.ts → 0 | 9
+ui/pay/acts.ts → 0 | 10
+ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/form.ts → 3 | 2
 ui/pay/glass.tsx → 2 | 6
 ui/pay/phone.tsx → 4 | 9
 ui/pay/shares.ts → 1 | 0
-ui/pay/all-between.ts → 1 | 0
 ui/pay/words.ts → 0 | 2
 ui/phone-around/arrives.ts → 1 | 0
 ui/phone-around/guide.ts → 1 | 0
 ui/phone-around/live.ts → 0 | 4
 ui/phone-around/scenes.ts → 1 | 0
 ui/phone/candles.tsx → 1 | 3
-ui/phone/coin.tsx → 19 | 18
+ui/phone/coin.tsx → 20 | 20
 ui/phone/compared.ts → 1 | 0
 ui/phone/dock.tsx → 2 | 4
-ui/phone/finds.tsx → 8 | 1
+ui/phone/finds.tsx → 10 | 1
 ui/phone/forms.tsx → 25 | 42
-ui/phone/home.tsx → 15 | 21
+ui/phone/home.tsx → 15 | 20
 ui/phone/index.tsx → 4 | 0
 ui/phone/opens.ts → 11 | 0
 ui/phone/pin.tsx → 3 | 1
 ui/phone/place.ts → 2 | 1
 ui/phone/results.tsx → 2 | 1
 ui/phone/roll.tsx → 0 | 1
-ui/phone/room-activity.tsx → 1 | 2
+ui/phone/room-activity.tsx → 2 | 6
 ui/phone/room-markets.tsx → 0 | 2
 ui/phone/room-money.tsx → 20 | 24
 ui/phone/scrub.tsx → 32 | 8
 ui/phone/sheet.tsx → 2 | 0
+ui/phone/study-stage.ts → 0 | 1
+ui/phone/study-thumb.ts → 0 | 5
+ui/phone/study.tsx → 3 | 3
 ui/phone/sure.tsx → 1 | 28
 ui/phone/taken.tsx → 3 | 7
 ui/phone/ten/ask.tsx → 2 | 0
 ui/phone/ten/offer.tsx → 1 | 2
 ui/phone/ten/room.tsx → 1 | 4
 ui/phone/there.tsx → 6 | 4
+ui/phone/unsent.ts → 1 | 0
 ui/replay/estimated.tsx → 0 | 1
 ui/replay/index.tsx → 2 | 11
 ui/replay/mobile-ticket.tsx → 0 | 2
@@ -11477,6 +12900,44 @@ ui/replay/own-trades.ts → 2 | 1
 ui/replay/receipt.ts → 1 | 0
 ui/replay/replay-plug.ts → 1 | 4
 ui/room-command.ts → 7 | 0
+ui/rooms/borrow/laptop.tsx → 1 | 1
+ui/rooms/borrow/parts.tsx → 3 | 4
+ui/rooms/borrow/phone.tsx → 1 | 1
+ui/rooms/borrow/words.ts → 0 | 3
+ui/rooms/card/collect.tsx → 0 | 3
+ui/rooms/card/parts.tsx → 8 | 10
+ui/rooms/card/refill.tsx → 2 | 2
+ui/rooms/card/shop-pass.tsx → 0 | 6
+ui/rooms/card/state.ts → 3 | 11
+ui/rooms/card/trouble.tsx → 1 | 1
+ui/rooms/get-paid/buying.tsx → 1 | 4
+ui/rooms/get-paid/kit.tsx → 0 | 1
+ui/rooms/get-paid/offer.tsx → 1 | 4
+ui/rooms/get-paid/receipt.tsx → 1 | 2
+ui/rooms/get-paid/room.tsx → 3 | 6
+ui/rooms/get-paid/says.ts → 0 | 2
+ui/rooms/get-paid/trading.tsx → 0 | 5
+ui/rooms/pay/bring.tsx → 1 | 1
+ui/rooms/pay/laptop.tsx → 0 | 1
+ui/rooms/pay/parts.tsx → 19 | 11
+ui/rooms/pay/phone.tsx → 2 | 2
+ui/rooms/pay/shop-pay.tsx → 0 | 14
+ui/rooms/pay/state.ts → 8 | 11
+ui/rooms/payday/plan.tsx → 13 | 25
+ui/rooms/payday/win-row.tsx → 1 | 0
+ui/rooms/savings/laptop.tsx → 1 | 1
+ui/rooms/savings/parts.tsx → 3 | 6
+ui/rooms/savings/phone.tsx → 1 | 1
+ui/rooms/savings/words.ts → 0 | 3
+ui/rooms/shop/arrivals.ts → 1 | 0
+ui/rooms/shop/book.tsx → 0 | 2
+ui/rooms/shop/shop.feature.ts → 0 | 1
+ui/rooms/shop/shop.tsx → 0 | 5
+ui/rooms/till-sound.tsx → 1 | 0
+ui/rooms/till/counter.tsx → 0 | 1
+ui/rooms/till/dollars.tsx → 0 | 2
+ui/rooms/till/sale.tsx → 21 | 15
+ui/rooms/till/today.tsx → 1 | 1
 ui/safe/picture.tsx → 1 | 7
 ui/sheet/engine.ts → 21 | 7
 ui/sheet/figures.ts → 0 | 1
@@ -11487,10 +12948,21 @@ ui/wallet/index.tsx → 2 | 1
 ui/you/begin.tsx → 0 | 2
 ui/you/closing.tsx → 0 | 2
 ui/you/form.tsx → 1 | 3
+ui/you/kept/hand-over.tsx → 2 | 0
+ui/you/kept/helping.tsx → 0 | 1
+ui/you/kept/index.tsx → 3 | 1
+ui/you/kept/main-key.tsx → 2 | 1
+ui/you/kept/money.tsx → 5 | 8
+ui/you/kept/order.tsx → 2 | 0
+ui/you/kept/rescue.tsx → 8 | 4
+ui/you/kept/send-in.tsx → 0 | 1
+ui/you/kept/which.tsx → 4 | 0
+ui/you/left.ts → 25 | 10
 ui/you/letters.tsx → 4 | 2
 ui/you/new-mark.tsx → 1 | 0
 ui/you/news.tsx → 9 | 3
-ui/you/parts.tsx → 8 | 7
+ui/you/parts.tsx → 11 | 9
+ui/you/room.tsx → 1 | 0
 ui/you/telling.tsx → 0 | 3
 ui/you/words.ts → 6 | 1
 `;
@@ -11564,32 +13036,87 @@ const cellsOf = (line: string): [words: string, figures: string[]] => [
   line.slice(0, line.lastIndexOf(' → ')),
   line.slice(line.lastIndexOf(' → ') + 3).split(' | '),
 ];
-/** What stands in the code now, put into the lists above. */
-function writeAgain(): void {
-  const lists = {
-    TOLD: [...all].flatMap(([file, { told }]) =>
-      told.size
-        ? [
+/** Only these files, when `pnpm check` asks for the ones somebody changed. */
+const ONLY = process.env.TOLD_FILES?.split(' ').filter(Boolean);
+/** A name of the code's own, which nobody reads: a variable, a field, a function, a tag. */
+const OWN_NAME = /^([\w-]+=)?(\.\w*|<\w*|=\w*|\w*\(\).*)$/;
+
+/** Each place that tells another figure than it told. */
+function otherFigures(): { readonly file: string; readonly words: string; readonly line: string }[] {
+  const other: { file: string; words: string; line: string }[] = [];
+  for (const [file, was] of listed(TOLD))
+    for (const [words, right] of was.map(cellsOf)) {
+      const here = all.get(file)?.told.get(words);
+      if (!here) continue;
+      const before = new Map(right.map((cell) => [cell.replace(/ ×\d+$/, ''), Number(/ ×(\d+)$/.exec(cell)?.[1] ?? 1)]));
+      // One that stands there once more is free, unless another left in the same go: then it took the other's place.
+      const left = [...before].some(([figure, times]) => (here.get(figure)?.times ?? 0) < times);
+      // Under a name of the code's own a new one beside all the others is free too, as it is under a new name. Under words that a person reads it never is.
+      if (!left && OWN_NAME.test(words)) continue;
+      for (const [figure, { start, times }] of here)
+        if (!before.has(figure) || (left && times > before.get(figure)!))
+          other.push({
             file,
-            ...[...told]
-              .map(
-                ([words, figures]) =>
-                  `  ${words} → ${[...figures].map(([figure, { times }]) => figure + (times > 1 ? ` ×${times}` : '')).join(' | ')}`,
-              )
-              .sort(),
-          ]
-        : [],
-    ),
-    READING: [...all].flatMap(([file, { asks, says }]) => (asks || says ? [`${file} → ${asks} | ${says}`] : [])),
+            words,
+            line: `${file}:${lineAt(texts.get(file)!, start)} “${words}” tells ${figure}; it told ${right.join(' | ')}`,
+          });
+    }
+  return other;
+}
+/** Each file that asks less often than before whether something is read, or says less often that it isn't. */
+function fellSilent(): { readonly file: string; readonly line: string }[] {
+  const silent: { file: string; line: string }[] = [],
+    list = listed(TOLD);
+  for (const [row] of listed(READING)) {
+    const [file, [asked, said]] = cellsOf(row) as [string, [string, string]];
+    const now = all.get(file);
+    // Where there are fewer words than before, a part of the page went, and its questions with it.
+    if (!now || now.told.size < (list.get(file)?.length ?? 0)) continue;
+    if (now.asks < Number(asked))
+      silent.push({ file, line: `${file} asks ${now.asks} times whether something is read; it asked ${asked} times` });
+    if (now.says < Number(said))
+      silent.push({ file, line: `${file} says ${now.says} times that something isn’t read; it said so ${said} times` });
+  }
+  return silent;
+}
+/** What stands in the code now, put into the lists above. Without `gladly`, what breaks a law keeps its old line. */
+function writeAgain(gladly: boolean): void {
+  const told = listed(TOLD),
+    reading = new Map([...listed(READING).keys()].map((row) => [cellsOf(row)[0], row]));
+  const kept = new Set(gladly ? [] : otherFigures().map(({ file, words }) => `${file} ${words}`)),
+    silent = new Set(gladly ? [] : fellSilent().map(({ file }) => file));
+  for (const file of ONLY ?? [...told.keys(), ...reading.keys()])
+    if (!all.has(file)) {
+      told.delete(file);
+      reading.delete(file);
+    }
+  for (const [file, now] of all) {
+    const old = new Map((told.get(file) ?? []).map((row) => [cellsOf(row)[0], row]));
+    const rows = [...now.told].map(([words, figures]) =>
+      kept.has(`${file} ${words}`)
+        ? old.get(words)!
+        : `${words} → ${[...figures].map(([figure, { times }]) => figure + (times > 1 ? ` ×${times}` : '')).join(' | ')}`,
+    );
+    if (rows.length) told.set(file, rows.sort());
+    else told.delete(file);
+    if (silent.has(file)) continue;
+    if (now.asks || now.says) reading.set(file, `${file} → ${now.asks} | ${now.says}`);
+    else reading.delete(file);
+  }
+  const sorted = <T>(list: ReadonlyMap<string, T>): [string, T][] => [...list].sort(([a], [b]) => (a < b ? -1 : 1));
+  const lists = {
+    TOLD: sorted(told).flatMap(([file, rows]) => [file, ...rows.map((row) => `  ${row}`)]),
+    READING: sorted(reading).map(([, row]) => row),
   };
-  const file = join(NEXT, 'laws-source.test.ts');
-  let text = readFileSync(file, 'utf8');
+  const file = join(NEXT, 'laws-source.test.ts'),
+    was = readFileSync(file, 'utf8');
+  let text = was;
   for (const [name, lines] of Object.entries(lists)) {
     const start = text.indexOf(`const ${name} = \``) + `const ${name} = \``.length;
     const safe = lines.join('\n').replaceAll('\\', '\\\\').replaceAll('`', '\\`').replaceAll('${', '\\${');
     text = `${text.slice(0, start)}\n${safe}\n${text.slice(text.indexOf('`;', start))}`;
   }
-  writeFileSync(file, text);
+  if (text !== was) writeFileSync(file, text);
 }
 beforeAll(() => {
   for (const it of (readdirSync(NEXT, { recursive: true }) as string[]).map((path) => path.split(sep).join('/')).sort())
@@ -11598,8 +13125,8 @@ beforeAll(() => {
   const figures = new Set<string>();
   for (const code of texts.values())
     for (const [, name] of code.matchAll(/\b(\w\w+)\??: (?:null \| )?Dec\b/g)) if (!ELSE.has(name!)) figures.add(name!);
-  for (const [file, code] of texts) if (SCREENS.test(file)) all.set(file, read(code, file, figures));
-  if (process.env.TOLD === 'write') writeAgain();
+  for (const [file, code] of texts) if (SCREENS.test(file) && (!ONLY || ONLY.includes(file))) all.set(file, read(code, file, figures));
+  if (process.env.TOLD) writeAgain(process.env.TOLD === 'write');
 }, 60_000);
 
 /** Everything of one kind that breaks a law, without what is known to be right. A place is known by its file and its text, so that it may move. */
@@ -11629,40 +13156,20 @@ it('says of what isn’t read that it isn’t, and never that there is none', ()
 // Catches: another figure than before beside the same words, its sign turned, what stood before instead of after, a digit less; also on lines that no page
 // of `laws-told.test.tsx` draws, and in seconds.
 it('tells under the same words the figure it told there', () => {
-  const list = listed(TOLD),
-    other: string[] = [];
-  let gone = 0,
-    lines = 0;
-  for (const [file, was] of list)
-    for (const [words, right] of was.map(cellsOf)) {
-      const here = all.get(file)?.told.get(words);
-      lines += 1;
-      if (!here) gone += 1;
-      if (!here) continue;
-      const before = new Map(right.map((cell) => [cell.replace(/ ×\d+$/, ''), Number(/ ×(\d+)$/.exec(cell)?.[1] ?? 1)]));
-      // One that stands there once more is free, unless another left in the same go: then it took the other's place.
-      const left = [...before].some(([figure, times]) => (here.get(figure)?.times ?? 0) < times);
-      for (const [figure, { start, times }] of here)
-        if (!before.has(figure) || (left && times > before.get(figure)!))
-          other.push(`${file}:${lineAt(texts.get(file)!, start)} “${words}” tells ${figure}; it told ${right.join(' | ')}`);
-    }
-  expect(other, HOW).toEqual([]);
+  expect(
+    otherFigures().map(({ line }) => line),
+    HOW,
+  ).toEqual([]);
   // Whoever renames a file or its words needs no new line. But a law that finds hardly any of them has gone blind.
-  expect(gone, HOW).toBeLessThan(lines / 4);
+  const places = [...listed(TOLD)].flatMap(([file, was]) => was.map((row) => all.get(file)?.told.has(cellsOf(row)[0])));
+  if (!ONLY) expect(places.filter((here) => !here).length, HOW).toBeLessThan(places.length / 4);
 });
 
 // Catches: a question "is it read?" that is gone, or its answer: what isn't read then reads as none, as nothing, or as now; it still draws, and every type
 // still fits.
 it('goes on asking whether something is read, and saying that it isn’t', () => {
-  const silent: string[] = [],
-    list = listed(TOLD);
-  for (const [file] of listed(READING)) {
-    const [name, [asked, said]] = cellsOf(file) as [string, [string, string]];
-    const now = all.get(name);
-    // Where there are fewer words than before, a part of the page went, and its questions with it.
-    if (!now || now.told.size < (list.get(name)?.length ?? 0)) continue;
-    if (now.asks < Number(asked)) silent.push(`${name} asks ${now.asks} times whether something is read; it asked ${asked} times`);
-    if (now.says < Number(said)) silent.push(`${name} says ${now.says} times that something isn’t read; it said so ${said} times`);
-  }
-  expect(silent, HOW).toEqual([]);
+  expect(
+    fellSilent().map(({ line }) => line),
+    HOW,
+  ).toEqual([]);
 });

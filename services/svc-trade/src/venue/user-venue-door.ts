@@ -22,7 +22,8 @@ import { upcomingMaintenanceFor, type UpcomingMaintenance } from '@intafaced/con
 import type { VenueActionReleased, VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { VenueOwnActions } from '@intafaced/contracts/trade-venue-own-actions-procedures';
 import { readOwnActions } from './own-actions.js';
-import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
+import { isSessionKeyName, type VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
+import { serverAgentKindOf } from './server-agent-approvals.js';
 import type { DayLinesReader } from './venue-day-lines.js';
 import { venueBoundPrice } from './venue-price.js';
 import { perpFactsOf } from './perp-facts.js';
@@ -57,6 +58,7 @@ import {
   takesTriggerEntry,
   trailProblem,
   trailsStops,
+  exitsOnFillProblem,
   isTriggerEntry,
   triggerEntryProblem,
   triggerFiresAbove,
@@ -153,7 +155,7 @@ import {
   type IdentityOrderGates,
   type TradingRestrictionRead,
 } from './trading-restriction.js';
-import type { LiveSignInsRead } from './live-sign-ins.js';
+import type { LiveSignInsRead } from '@intafaced/contracts/identity-live-sign-ins-client';
 import { KycGatesUnavailable, type KycGatesRead } from './kyc-gates.js';
 import type { Guard } from '@intafaced/contracts/actions/guard';
 import type { Ref } from '@intafaced/contracts/actions/ref';
@@ -385,6 +387,8 @@ export interface DoorCaller {
   readonly preloadedRow?: StoredVenueAction | null;
   /** Whoever sends what our own key signed says so. What opens something and isn't named here is not sent. */
   readonly sentBy?: SentBy;
+  /** For a stop that goes on in a frozen account: whether this very action is its sale. Asked at every step, and only where a freeze is in the way. */
+  readonly inFreeze?: (action: Pick<PreparedVenueAction, 'account' | 'intent'>) => Promise<boolean>;
   /** Of what a run's person signs about its money: how many moves on its account the figures count that they were shown. */
   readonly movesSeen?: number;
 }
@@ -521,6 +525,8 @@ export type UserVenueDoorCode =
   | 'trade.venue_several_targets_not_offered'
   | 'trade.venue_exits_protect_nothing'
   | 'trade.venue_entry_fires_now'
+  | 'trade.entry_exits_not_allowed'
+  | 'trade.entry_exits_not_kept'
   | 'trade.venue_order_holds_exits'
   | 'trade.protection_wrong_side'
   | 'trade.venue_order_not_resting'
@@ -666,8 +672,11 @@ function refusedApproval(row: StoredVenueAction): boolean {
   const o = row.lastOutcome;
   return row.signature !== null && o?.definite === true && !o.accepted;
 }
+/** The exchange never took this key: it turned the approval down, or the approval was withdrawn before anybody signed it. */
+const neverApproved = (row: StoredVenueAction): boolean => refusedApproval(row) || withdrawnOutcome(row) !== null;
 const refusedOrder = (row: StoredVenueAction): boolean => refusedApproval(row) || withdrawnOutcome(row) !== null;
 const ORDER_RETRY_INFIX = ':retry:';
+const tryNumber = (key: string, base: string): number => (key === base ? 1 : Number(key.slice(base.length + ORDER_RETRY_INFIX.length)));
 const WEEKLY_PAYMENT = /^pay-yourself:rule:[0-9a-f-]{36}:[0-9]{1,16}$/;
 /** It was made ready, and it can't go out any more. */
 const neverWent = (row: StoredVenueAction, at: number): boolean =>
@@ -1139,6 +1148,8 @@ function assertPlaceIntent(intent: PlaceUserOrderIntent): void {
   if (typeof i.clientOrderKey !== 'string') invalid('clientOrderKey must be the business key of this order');
   const follows = trailProblem(intent);
   if (follows) invalid(follows);
+  const brings = exitsOnFillProblem(intent);
+  if (brings) invalid(brings);
   if (i.label !== undefined && i.label !== null) {
     if (typeof i.label !== 'string' || !VENUE_ORDER_LABEL_RE.test(i.label)) {
       throw new UserVenueDoorError('A label is up to 36 letters, digits and . _ : - with no spaces.', 'trade.order_label_invalid', 400);
@@ -1576,6 +1587,7 @@ export class UserVenueDoor {
       exitsWithEntry: takesExitsWithEntry(venue.venue) && this.deps.closeSlippageBps != null,
       severalTargets: takesSeveralTargets(venue.venue) && this.deps.closeSlippageBps != null,
       entersOnTrigger: takesTriggerEntry(venue.venue),
+      exitsOnTriggerEntry: takesTriggerEntry(venue.venue) && this.deps.closeSlippageBps != null,
       tradesSignedBy: tradesSignedByOf(venue.venue),
       ownerSignsCloses: venue.venue.ownerSignsCloses === true,
       withdrawalChainId: withdrawalChainOf(venue.venue),
@@ -2967,6 +2979,11 @@ export class UserVenueDoor {
         'trade.no_reference_price',
       );
     }
+    if (order.exitsOnFill) {
+      requireCloseSlippageBps(this.deps.closeSlippageBps);
+      if (!order.exitsOnFill.every((exit) => (market.triggerSources ?? []).includes(exit.source)))
+        invalid(`${venue.venue.displayName} judges no stop or target of ${order.symbol} on that price`);
+    }
     const mark = market.mark.value;
     if (firesAtOnce(order, mark)) {
       const above = triggerFiresAbove(order.side, role);
@@ -3390,7 +3407,11 @@ export class UserVenueDoor {
     }
   }
 
-  private async assertIdentityAdmits(userId: string, { intent }: { readonly intent: VenueIntent }): Promise<IdentityOrderGates | null> {
+  private async assertIdentityAdmits(
+    userId: string,
+    { intent, account }: { readonly intent: VenueIntent; readonly account?: UserVenueAccount },
+    caller?: DoorCaller,
+  ): Promise<IdentityOrderGates | null> {
     const read = this.deps.tradingRestriction;
     const kycGates = this.deps.kycGates;
     const isOrder = addsExposure(intent);
@@ -3423,7 +3444,7 @@ export class UserVenueDoor {
           403,
         );
       }
-      if (gates.selfFrozen) {
+      if (gates.selfFrozen && !(isOrder && account && (await caller?.inFreeze?.({ account, intent })) === true)) {
         throw new UserVenueDoorError(
           isAgentGrant
             ? 'your account is frozen, so this browser can’t be allowed to trade. You can still close a trade and take back an order that waits. Your money stays in your wallet and your trading account'
@@ -3466,7 +3487,7 @@ export class UserVenueDoor {
   /** Asked right before it is handed in: the freeze can have come while it was checked and signed. Why it waits, or null. */
   private async heldByFreeze(row: StoredVenueAction, caller: DoorCaller): Promise<unknown> {
     const { userId, prepared } = row;
-    const asked = Promise.all([this.assertExitsStay(row, caller), this.assertIdentityAdmits(userId, prepared)]);
+    const asked = Promise.all([this.assertExitsStay(row, caller), this.assertIdentityAdmits(userId, prepared, caller)]);
     return asked.then(
       () => null,
       (error: unknown) => error,
@@ -3588,7 +3609,7 @@ export class UserVenueDoor {
       const address = (intent.agentAddress ?? '').toLowerCase();
       const earlier = await this.deps.store.agentApprovals(principal.userId, address);
       const retry = (row: StoredVenueAction) =>
-        !key.startsWith(SESSION_KEY_PREFIX) && refusedApproval(row) && approvalBase(row.businessKey) === approvalBase(key);
+        !key.startsWith(SESSION_KEY_PREFIX) && neverApproved(row) && approvalBase(row.businessKey) === approvalBase(key);
       if (earlier.some((row) => row.businessKey !== key && !retry(row))) {
         throw new UserVenueDoorError(
           `${address} was approved as an agent before; a key is approved once and never again`,
@@ -3648,7 +3669,8 @@ export class UserVenueDoor {
       sessionCheck = req.signer.role === 'agent' ? this.assertSessionKeyOfThisSignIn(principal, req.signer.address) : null;
       walletCheck = this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, signer: req.signer, caller });
       existingRead = this.deps.store.find(principal.userId, key);
-      identityCheck = addsExposure(intent) ? this.assertIdentityAdmits(principal.userId, { intent }) : null;
+      // Whether a stop goes on in a freeze is only known with its account, so that is asked below.
+      identityCheck = addsExposure(intent) && !caller.inFreeze ? this.assertIdentityAdmits(principal.userId, { intent }) : null;
       sessionCheck?.catch(() => undefined);
       walletCheck.catch(() => undefined);
       existingRead.catch(() => undefined);
@@ -3762,7 +3784,8 @@ export class UserVenueDoor {
       finalIntent = this.scheduleCancelIntent(venue, finalIntent, existing?.prepared.intent ?? null);
     if (!existing?.signature) await this.assertKeyKeepsStops(principal, venue, { account, intent: finalIntent });
     if (existing) {
-      if (existing.signature === null) await (identityCheck ?? this.assertIdentityAdmits(principal.userId, { intent: finalIntent }));
+      if (existing.signature === null)
+        await (identityCheck ?? this.assertIdentityAdmits(principal.userId, { intent: finalIntent, account }, caller));
       finalIntent = await this.storedFees(principal, existing, finalIntent);
       const again = this.reuse(existing, account, signer, finalIntent);
       if (existing.signature !== null) return again;
@@ -3796,7 +3819,7 @@ export class UserVenueDoor {
     let identityGates: Awaited<ReturnType<UserVenueDoor['assertIdentityAdmits']>> = null;
     await checkAll([
       triggerCheck ?? eachOrder(finalIntent, (order) => this.assertTriggerEntry(venue, order, req.slippageBps)),
-      (identityCheck ?? this.assertIdentityAdmits(principal.userId, { intent: finalIntent })).then((gates) => {
+      (identityCheck ?? this.assertIdentityAdmits(principal.userId, { intent: finalIntent, account }, caller)).then((gates) => {
         identityGates = gates;
       }),
       admitPlaceCheck ?? eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order)),
@@ -3843,8 +3866,9 @@ export class UserVenueDoor {
           await this.deps.store.signedSince(principal.userId, reviewedAt),
         );
       }
-      if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
       prepared = await venue.prepare(account, signer, finalIntent, landBy);
+      // Behind it, because only what will be signed can show that this is a way out. Nothing is kept or shown before it is allowed.
+      if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, { key, typedData: prepared.typedData });
       stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now(), {
         builderFeeBases: feeBases,
         guard,
@@ -4403,7 +4427,7 @@ export class UserVenueDoor {
     const n = (key: string) => (key === base ? 1 : Number(key.slice(base.length + 1)));
     const latest = tries.reduce<StoredVenueAction | null>((a, r) => (a === null || n(r.businessKey) > n(a.businessKey) ? r : a), null);
     if (latest === null) return base;
-    return refusedApproval(latest) ? `${base}:${n(latest.businessKey) + 1}` : latest.businessKey;
+    return neverApproved(latest) ? `${base}:${n(latest.businessKey) + 1}` : latest.businessKey;
   }
 
   /**
@@ -4417,20 +4441,39 @@ export class UserVenueDoor {
     return this.cannotLand(row.prepared, at);
   }
 
+  /** Every try of one action, the first one first. */
+  private async triesOf(userId: string, base: string): Promise<readonly StoredVenueAction[]> {
+    const first = await this.deps.store.find(userId, base);
+    if (first === null) return [];
+    const later = (await this.deps.store.listByPrefix(userId, `${base}${ORDER_RETRY_INFIX}`))
+      .filter((r) => Number.isInteger(tryNumber(r.businessKey, base)))
+      .sort((a, b) => tryNumber(a.businessKey, base) - tryNumber(b.businessKey, base));
+    return [first, ...later];
+  }
+
   private async retryOrderSlot(
     principal: Principal,
     base: string,
     next: (latest: StoredVenueAction) => boolean | Promise<boolean>,
   ): Promise<{ readonly key: string; readonly row: StoredVenueAction | null }> {
-    const prefix = `${base}${ORDER_RETRY_INFIX}`;
-    const first = await this.deps.store.find(principal.userId, base);
-    if (first === null) return { key: base, row: null };
-    const n = (key: string) => (key === base ? 1 : Number(key.slice(prefix.length)));
-    const tries = [first, ...(await this.deps.store.listByPrefix(principal.userId, prefix))].filter((r) =>
-      Number.isInteger(n(r.businessKey)),
-    );
-    const latest = tries.reduce((a, r) => (n(r.businessKey) > n(a.businessKey) ? r : a));
-    return (await next(latest)) ? { key: `${prefix}${n(latest.businessKey) + 1}`, row: null } : { key: latest.businessKey, row: latest };
+    const latest = (await this.triesOf(principal.userId, base)).at(-1);
+    if (!latest) return { key: base, row: null };
+    return (await next(latest))
+      ? { key: `${base}${ORDER_RETRY_INFIX}${tryNumber(latest.businessKey, base) + 1}`, row: null }
+      : { key: latest.businessKey, row: latest };
+  }
+
+  /** What became of an order is what became of its last signed try. A try before it was refused, or there would be no later one. */
+  private async lastSignedTry(row: StoredVenueAction): Promise<StoredVenueAction> {
+    const [base = row.businessKey] = row.businessKey.split(ORDER_RETRY_INFIX);
+    if (row.prepared.intent.kind !== 'place_order' || !refusedOrder(row)) return row;
+    return (await this.triesOf(row.userId, base)).findLast((one) => one.signature !== null) ?? row;
+  }
+
+  /** The key of the try that this signature was made for. One that fits none is judged by the newest. */
+  async keyOfSignedTry(principal: Principal, base: string, digest: string | undefined): Promise<string> {
+    const tries = await this.triesOf(principal.userId, base);
+    return (tries.find((one) => one.prepared.digest === digest) ?? tries.at(-1))?.businessKey ?? base;
   }
 
   private async retryOrderKey(
@@ -4891,7 +4934,7 @@ export class UserVenueDoor {
             signer: row.prepared.signer,
             caller,
           }),
-          this.assertIdentityAdmits(principal.userId, row.prepared),
+          this.assertIdentityAdmits(principal.userId, row.prepared, caller),
           this.assertExitsStay(row, caller ?? {}),
           // Asked again: another stop can have gone, or have been put closer, since this was made ready.
           this.assertKeyKeepsStops(principal, venue, row.prepared),
@@ -4909,6 +4952,13 @@ export class UserVenueDoor {
           prefetched: await riskPrefetch,
         });
         if (row.prepared.intent.kind === 'place_orders') await this.holdMarkets(venue, row, caller ?? {});
+        if (row.prepared.intent.kind === 'place_order' && row.prepared.intent.exitsOnFill && !caller?.beforeFirstSend) {
+          throw new UserVenueDoorError(
+            'nobody here would set the stop of this order once it fills. Nothing was sent',
+            'trade.entry_exits_not_kept',
+            409,
+          );
+        }
         await caller?.beforeFirstSend?.(row.prepared, key);
         const claim = await this.marketClaim(venue, row, caller);
         const sign = (held: MarketClaim | null) =>
@@ -4992,7 +5042,7 @@ export class UserVenueDoor {
       }
       const sent = signed.signature as VenueSignature;
       const removes = await this.removesAgent(venue, signed.prepared);
-      const held = await this.heldByFreeze(signed, caller ?? {});
+      const held = (await this.heldByFreeze(signed, caller ?? {})) ?? (await this.endsOurs(venue, signed));
       if (held !== null) {
         if (row.signature) {
           // It may have gone through before the freeze, so this is no refusal. It only isn't sent once more.
@@ -5164,6 +5214,36 @@ export class UserVenueDoor {
     }
   }
 
+  /**
+   * An approval takes the name of another key away. It was made ready for a browser's, and since then our own service can stand under it: a stop that
+   * waits would lose the key that sets it, so that approval isn't sent.
+   */
+  private async endsOurs(venue: ConnectedUserVenue, { userId, businessKey, prepared }: StoredVenueAction): Promise<Error | null> {
+    const { intent, account } = prepared;
+    if (intent.kind !== 'approve_agent' || account.subAccount !== null || !isSessionKeyName(intent.agentName)) return null;
+    const listed = await venue.agents(account, true).catch(() => null);
+    if (!listed) {
+      const words = 'the exchange did not say who holds that place, so this was not sent and nothing changed: try again in a moment';
+      return new UserVenueDoorError(words, 'trade.venue_permission_places_full', 503);
+    }
+    const holder = listed.value.find(
+      (one) =>
+        one.name.replace(/ valid_until \d+$/, '').trim() === intent.agentName &&
+        one.address.toLowerCase() !== intent.agentAddress.toLowerCase(),
+    );
+    if (!holder) return null;
+    const kinds = (await this.deps.store.agentApprovals(userId, holder.address.toLowerCase())).map((row) =>
+      serverAgentKindOf(row.businessKey),
+    );
+    const ours = kinds.find((kind) => kind !== null);
+    if (!ours || ours === serverAgentKindOf(businessKey)) return null;
+    return new UserVenueDoorError(
+      'another permission of yours took that place in the meantime, so this was not sent and nothing changed: allow it again',
+      'trade.venue_permission_places_full',
+      409,
+    );
+  }
+
   private notedRemoval(prepared: PreparedVenueAction, removes: boolean, answered: VenueSubmitOutcome): VenueSubmitOutcome {
     const pending = answered.definite && !answered.accepted && answered.refusal.code === 'agent_removal_pending';
     const now = this.deps.now().getTime();
@@ -5187,13 +5267,13 @@ export class UserVenueDoor {
     if (!row || !isOrder) {
       throw new UserVenueDoorError(`no order under ${JSON.stringify(key)}`, 'trade.venue_action_unknown', 404);
     }
-    return this.orderState(principal.userId, row);
+    return this.orderState(principal.userId, await this.lastSignedTry(row));
   }
 
   async ownOrderState(userId: string, actionKey: string): Promise<VenueOrderByKey | null> {
     const row = await this.deps.store.find(userId, actionKey);
     if (!row || row.prepared.intent.kind !== 'place_order') return null;
-    return this.orderState(userId, row);
+    return this.orderState(userId, await this.lastSignedTry(row));
   }
 
   async orders(principal: Principal, owner: string, cursor: string | undefined, limit: string | undefined): Promise<VenueOrderPage> {
@@ -5217,9 +5297,12 @@ export class UserVenueDoor {
     const rows = await this.deps.store.listSignedOrders(principal.userId, account, after, size + 1);
     const page = rows.slice(0, size);
     const open = page.some((row) => this.needsVenueOrderRead(row)) ? await this.openOrdersByClientId(account) : null;
-    const orders = await mapBounded(page, VENUE_ORDER_READ_CONCURRENCY, (row) => this.orderState(principal.userId, row, open));
+    // An order that was sent again after a refusal is one order: its last try stands for it.
+    const orders = await mapBounded(page, VENUE_ORDER_READ_CONCURRENCY, async (row) =>
+      (await this.lastSignedTry(row)).businessKey === row.businessKey ? this.orderState(principal.userId, row, open) : null,
+    );
     const last = page.at(-1);
-    return { orders, nextCursor: rows.length > size && last ? encodeCursor(last) : null };
+    return { orders: orders.filter((one) => one !== null), nextCursor: rows.length > size && last ? encodeCursor(last) : null };
   }
 
   async placedOrderKeys(
@@ -5603,7 +5686,9 @@ export class UserVenueDoor {
       this.deps.store.sentBuilderFeeOrders(account.venueId, account, [cloid]),
     ]);
     const order = this.enrichOrder(rawOrder, labels);
-    const charged = sent.has(cloid) ? ((await this.deps.store.builderFeeOrders(account.venueId, [cloid])).get(cloid) ?? null) : null;
+    const charged = sent.has(cloid)
+      ? ((await this.deps.store.builderFeeOrders(account.venueId, [cloid], account)).get(cloid) ?? null)
+      : null;
     let builderFee: VenueOrderRecordOfOurs['builderFee'] = null;
     if (charged !== null) {
       let published: Amount | null = this.deps.builder?.feeBps ?? null;

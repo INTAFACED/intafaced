@@ -32,11 +32,27 @@ describe('what nothing can take back', () => {
     await line.follow(block('a', 0n, 950n), 700n);
     expect([line.at(949n), line.at(820n), line.at(700n), line.at(950n)]).toEqual([null, null, null, hash('a', 950n)]);
     // The new blocks come from there as well: they don't lead up from what was final.
-    await line.follow(block('a', 0n, 1_000n), 700n);
-    expect([line.at(970n), line.at(820n)]).toEqual([null, null]);
+    await expect(line.follow(block('a', 0n, 1_000n), 700n)).rejects.toThrow('doesn’t follow the one before it');
+    expect([line.at(970n), line.at(820n), line.at(950n)]).toEqual([null, null, hash('a', 950n)]);
     read = node();
     await line.follow(block('a', 0n, 1_000n), 700n);
     expect([line.at(970n), line.at(820n), line.at(700n)]).toEqual([hash('a', 970n), hash('a', 820n), hash('a', 700n)]);
+  });
+
+  it.each([
+    ['in its very place', 950n],
+    ['a little later', 1_000n],
+    ['after a long time away', 9_000n],
+  ])('is never changed by a final block of another branch, %s, and goes on with the right one', async (_when, number) => {
+    let read = node();
+    const line = new Line((from, to) => read(from, to));
+    await line.follow(block('a', 0n, 950n), 900n);
+    read = node('b', 940n);
+    await expect(line.follow(block('b', 940n, number), 900n)).rejects.toThrow('doesn’t follow the one before it');
+    expect([line.at(950n), line.at(number)]).toEqual([hash('a', 950n), number === 950n ? hash('a', 950n) : null]);
+    read = node();
+    await line.follow(block('a', 0n, 9_001n), 9_001n);
+    expect(line.at(9_001n)).toBe(hash('a', 9_001n));
   });
 
   it('a gap inside of what a node hands out proves nothing', async () => {

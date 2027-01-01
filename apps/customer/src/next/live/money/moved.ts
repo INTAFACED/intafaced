@@ -149,6 +149,8 @@ export interface Apart {
   readonly accountFee?: string | undefined;
   /** What it added to the debt that is taken off what lies in trading, or took off it, below zero. */
   readonly debt?: string | undefined;
+  /** Of what was lent or borrowed: what of `amount` is interest. What is lent counts as theirs and what is owed doesn't, so the rest changes nothing. */
+  readonly interest?: string | undefined;
 }
 /** One coin that moved in or out of the wallet. `sure`: known by its contract, so it counts in the total. */
 export interface Passed {
@@ -364,7 +366,8 @@ const tradeOf = perObject((one: VenueFill): Moved => {
     };
   }
   const [first = one.symbol, second = 'USDC'] = one.symbol.split('-');
-  const [base, quote] = [coinName(first), coinName(second)];
+  // External: Hyperliquid trades one side of a prediction as `#14881` and lists what is held of it as `+14881`.
+  const [base, quote] = [coinName(first).replace(/^#(?=\d+$)/, '+'), coinName(second)];
   const [came, into] = buys ? [got, base] : [gave, quote];
   // A fee in another asset leaves what arrived as it is. An unread figure is no zero here: it would tell more than arrived.
   const whole = amount !== null && each !== null && venueFee !== null && builderFee !== null;
@@ -410,7 +413,7 @@ const fundingOf = perObject((one: VenueFundingPayment): Moved => ({
   where: 'trading',
   legs: [],
   funding: of(one.amount),
-  ...((one.samples ?? 1) > 1 ? { over: { side: one.side, samples: one.samples } } : {}),
+  ...(one.samples !== undefined ? { over: { side: one.side, samples: one.samples } } : {}),
 }));
 
 /** What an idea made. Its account has no record at the exchange that the past is counted from, so what it made is written in the dollars of its place. */
@@ -811,6 +814,21 @@ export function movedOf(all: Lists): Moved[] {
           { where: 'ideas', asset, amount: -did },
         ),
         fee: paid === ZERO ? null : { where: 'trading', asset, amount: paid },
+      });
+      continue;
+    }
+    if ((one.with === 'lending' || one.with === 'loan') && one.interest !== undefined) {
+      const interest = of(one.interest);
+      const leg: Leg = { where: 'trading', asset, amount: interest };
+      const costs = one.with === 'loan' && interest > ZERO;
+      out.push({
+        ...line,
+        kind: 'apart',
+        what: 'transfer',
+        words: besideWords(one.with, back, asset),
+        more: interest === ZERO ? null : costs ? 'With its interest' : 'With what it earned',
+        legs: legs(costs ? { ...leg, amount: -interest } : leg),
+        fee: costs ? leg : null,
       });
       continue;
     }

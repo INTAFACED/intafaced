@@ -242,6 +242,21 @@ describe('a day’s change', () => {
     expect(title(NVDA, 'which stock rose most today')).toBe(`NVIDIA rose most ${SINCE}`);
   });
 
+  // Catches: one that is up 4.55% in the answer to "coins up more than 5%".
+  it('names only what moved as far as they asked', () => {
+    const { plug } = world([
+        ['SEI', 'Sei', 'crypto', '0.1165'],
+        ['ADA', 'Cardano', 'crypto', '0.05'],
+        ['LDO', 'Lido', 'crypto', '0.0455'],
+        ['BTC', 'Bitcoin', 'crypto', '-0.1674'],
+      ]),
+      found = (text: string) => asked(plug, text, false)?.lines.map((one) => one.words);
+    expect(found('coins up more than 5%')).toEqual(['Sei']);
+    expect(found('up at least 5% today')).toEqual(['Sei', 'Cardano']);
+    expect(found('show me coins down more than 3%')).toEqual(['Bitcoin']);
+    expect(asked(plug, 'coins up more than 20%', false)?.title).toMatch(/^Nothing rose more than 20% /);
+  });
+
   // Catches: a share that fell since the close standing among those that rose, because the order went by another figure than the one beside it.
   it('orders what moved by the figure that is shown, and counts all of them over the same 24 hours', () => {
     const now = world([NVDA, DARK]).plug.daily!.moved().read();
@@ -307,6 +322,26 @@ describe('a coin’s own page', () => {
     await part(w, ['the column', (x: World) => outside(x, <Own id="BTC" />), '.own']);
     expect(box.querySelector('.has .g-lead span')!.textContent).toBe('+$1.00+1.00%in 24h');
     expect(box.querySelector('.has-where b:last-child')!.textContent).toBe('+$0.99');
+  });
+
+  // Catches: "You have nothing of Bitcoin yet" on the Mac, and the whole of it in Search and on the phone, while it goes from the wallet to trading.
+  it('says the same of a coin that is between two of their places as Search and the phone', async () => {
+    const w = world([OTHERS[0]!]),
+      coin = { asset: 'BTC', name: 'Bitcoin', price: '68', change24h: '0.01', day: '0.1', dayExact: '0.1' },
+      lies = { ...coin, amount: '0.5', value: '34', cents: '34', where: 'trading' },
+      goes = { ...coin, amount: '0.25', value: '17', cents: '17', where: 'trading', onItsWay: true };
+    for (const [all, amount, worth] of [
+      [[goes], '0.25', '$17.00'],
+      [[lies, goes], '0.75', '$51.00'],
+    ] as const) {
+      Object.assign(w.plug, { holdings: known(all) });
+      expect(asked(w.plug, 'how much btc do i have', false)?.title).toContain(amount);
+      await part(w, ['the column', (x: World) => outside(x, <Own id="BTC" />), '.own']);
+      expect(box.querySelector('.has .g-lead strong')!.textContent).toBe(worth);
+      expect(box.querySelector('.has-where')!.textContent).toContain('0.25 BTC on its way');
+      await act(async () => root.render(outside(w, <PhoneCoin id="BTC" at={0} />)));
+      expect(box.textContent).toContain('On its way');
+    }
   });
 
   // Catches: "Long" there to press again beside an order in the same coin that nobody has an answer to, or that was lost, and not a word of it.

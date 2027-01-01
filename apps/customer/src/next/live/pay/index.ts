@@ -168,6 +168,7 @@ interface Sealed {
   going: Promise<PayOutcome> | null;
 }
 const no = (refused: string, words: string): Refused => ({ refused, words });
+const UNCOLLECTED = no('next.not_loaded', 'A part of the app didn’t load, so this press did nothing. Reload the page and try again.');
 const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
 
@@ -314,6 +315,7 @@ export function createPay(deps: PayDeps): Pay {
       who: w.who === null ? null : { handle: w.who, was: null, lastPaid: null },
       amount: w.amount,
       note: w.note,
+      ...(w.made?.body['supplier'] === true ? { supplier: true as const } : {}),
       at: w.sentAt,
       state: left
         ? w.kind === 'links'
@@ -500,6 +502,8 @@ export function createPay(deps: PayDeps): Pay {
       ...asSaved(joins(get)),
       ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
       chainId: s.chainId,
+      // A wallet that somebody brought pays an address by itself (`moves/sending`).
+      ...(s.addresses && !deps.asksThem() ? { addresses: true as const } : {}),
       off: !get(deps.runs)
         ? AWAY
         : s.service === 'off'
@@ -543,12 +547,12 @@ export function createPay(deps: PayDeps): Pay {
   /**
    * Both asked anew, for the review of a payment that savings help with: what there is, and what it takes out of savings and leaves in each, by the
    * calculation the service moves it by. Null: one of them doesn't answer, so nobody could say what the yes would do.
+   * It is asked with the number this payment is signed with. What the service keeps under that one is its own, also after a lost answer or a new page.
    */
   const withSavingsNow = async (
-    payment: string,
     amount: Dec,
     list: Promise<ApiResult<Overview>>,
-  ): Promise<(Pick<PayReviewed, 'have' | 'saved'> & { readonly isWaitedFor?: boolean }) | null> => {
+  ): Promise<((pays: string | undefined) => Pick<PayReviewed, 'have' | 'saved'> & { readonly isWaitedFor?: boolean }) | null> => {
     const [there, wallet] = await Promise.all([savings.ask(), list]),
       free = wallet.ok ? freeOf(wallet.data, (one) => one.read(), there.ok ? there.data : null) : null;
     if (!there.ok || !there.data.savings || there.data.spokenFor === null || free === null) return null;
@@ -561,7 +565,7 @@ export function createPay(deps: PayDeps): Pay {
       came = sub(dec(wallet.data.free ?? null) ?? ZERO, dec(there.data.free) ?? ZERO);
     if (joined === null) return null;
     const can = compare(dec(joined)!, dec(s.canLeaveNow)!) > 0 ? s.canLeaveNow : joined;
-    const [need, mine, more, all, worth, keep, spoken, own] = [
+    const [need, mine, more, all, worth, keep, spoken] = [
         amount,
         free,
         can,
@@ -569,8 +573,7 @@ export function createPay(deps: PayDeps): Pay {
         s.worth,
         plan?.keep ?? '0',
         there.data.spokenFor,
-        savings.needOf(payment),
-      ].map((x) => dec(x)!) as [Scaled, Scaled, Scaled, Scaled, Scaled, Scaled, Scaled, Scaled],
+      ].map((x) => dec(x)!) as [Scaled, Scaled, Scaled, Scaled, Scaled, Scaled, Scaled],
       over = (a: Scaled, b: Scaled): Scaled => (a > b ? sub(a, b) : ZERO),
       coming = over(notHere, over(came, ZERO));
     /** `others`: what other payments still need. It is taken from what is coming, and from the wallet only where that isn't enough. */
@@ -592,12 +595,16 @@ export function createPay(deps: PayDeps): Pay {
     // comes out for them doesn't, also with what they take from the wallet, and the service says no to whoever wants it. It doesn't say who of them waits,
     // so while anything comes out nobody gives way here: rather a no for a moment than a yes that isn't kept.
     const isLeaving = there.data.moves.some((m) => m.way === 'out' && m.state === 'sending'),
-      one = split(over(spoken, own)) ?? (isLeaving ? null : split(ZERO));
-    if (one === null) return { have: null, isWaitedFor: isLeaving && split(ZERO) !== null };
-    const { after, before } = one;
-    return {
-      have: { before: str(before), after: str(sub(before, need)) },
-      ...(after.out === ZERO ? {} : { saved: { out: str(after.out), cash: str(after.wallet), earning: str(after.earning) } }),
+      { spokenBy } = there.data;
+    return (pays) => {
+      const own = dec(spokenBy?.find((one) => one.pays === pays)?.need ?? null) ?? ZERO,
+        one = split(over(spoken, own)) ?? (isLeaving ? null : split(ZERO));
+      if (one === null) return { have: null, isWaitedFor: isLeaving && split(ZERO) !== null };
+      const { after, before } = one;
+      return {
+        have: { before: str(before), after: str(sub(before, need)) },
+        ...(after.out === ZERO ? {} : { saved: { out: str(after.out), cash: str(after.wallet), earning: str(after.earning) } }),
+      };
     };
   };
   const asSaved = (saved: Dec | null): { saved?: Dec | null } => (saved !== null && dec(saved) === ZERO ? {} : { saved });
@@ -735,6 +742,7 @@ export function createPay(deps: PayDeps): Pay {
           d.note ?? '',
           ...(d.do === 'link' ? [d.days] : [d.to.handle.toLowerCase()]),
           ...(d.do === 'repeat' ? [d.every, d.times] : []),
+          ...(d.do === 'pay' && d.supplier ? ['supplier'] : []),
         );
   /** Makes it. Nothing leaves for it before it is signed. */
   async function make(user: string, d: PayDraft, saw: string | undefined): Promise<ApiResult<Made>> {
@@ -755,7 +763,9 @@ export function createPay(deps: PayDeps): Pay {
       return makeAt('/v1/links', { ...base, claimKey: key.address, openForDays: d.days });
     }
     const to = { ...base, to: d.to.handle, ...(saw ? { sawChange: saw } : {}) };
-    return d.do === 'pay' ? makeAt('/v1/sends', to) : makeAt('/v1/repeats', { ...to, every: d.every, times: d.times });
+    return d.do === 'pay'
+      ? makeAt('/v1/sends', { ...to, ...(d.supplier ? { supplier: true } : {}) })
+      : makeAt('/v1/repeats', { ...to, every: d.every, times: d.times });
   }
   /** The same call again gives the same answer. */
   async function makeAt(path: string, body: Readonly<Record<string, unknown>>): Promise<ApiResult<Made>> {
@@ -834,7 +844,7 @@ export function createPay(deps: PayDeps): Pay {
       aside = isAside(d),
       helps = lacks(d) !== null,
       reads = d.do === 'link' && !helps ? null : call(overviewSchema, 'GET', '/v1/overview'),
-      split = helps && takes !== null && reads ? withSavingsNow(d.do === 'answer' ? d.item : idFor(user, d), takes, reads) : null;
+      split = helps && takes !== null && reads ? withSavingsNow(takes, reads) : null;
     let one = await make(user, d, to?.saw);
     // The name is another one than when they last paid it. Who has it now is said here, and agreed to by name before anything is signed.
     if (!one.ok && one.code === NAME_CHANGED) {
@@ -874,7 +884,7 @@ export function createPay(deps: PayDeps): Pay {
     // The same for the name. A new one is agreed to above, and then `to` has it.
     if (to && m.to?.handle.toLowerCase() !== to.handle.toLowerCase())
       return no('next.pay_differs', 'The name that came back is another one. Nothing was signed.');
-    const shared = split && (await split);
+    const shared = split && ((await split)?.(numberOf(m.toSign)) ?? null);
     if (userId.read() !== user) return OTHER;
     if (split && !shared)
       return no('next.savings_unread', 'Your savings can’t be read right now. Nothing was sent. Try again in a moment.');
@@ -945,13 +955,44 @@ export function createPay(deps: PayDeps): Pay {
     links: (x: unknown): PayItem | null => ofLink(x as Link, urlOf(valueOf(deps.secrets.read()) ?? {}, x as Link)),
   };
   const SCHEMA: Record<Kind, ZodType<unknown>> = { payments: paymentSchema, repeats: repeatSchema, links: linkSchema };
+  /** What this page itself is at, by the names below. */
+  const mine = new Set<string>();
+  /**
+   * What only one tab of this browser may be at: this very payment, and one to this person. Whoever saw the one that is open and pays anyway wants two, so
+   * for them it is the payment alone. Its own names, because looking for a press that was cut off takes the lock of a payment for a moment.
+   */
+  const underWay = (r: PayReviewed, user: string, agreed: readonly string[]): readonly string[] => [
+    `intafaced.paying.${user}.${r.id}`,
+    ...(r.to && !agreed.includes(PAY_ANYWAY) ? [`intafaced.paying.${user}.@${r.to.handle.toLowerCase()}`] : []),
+  ];
+  /** Held from before anything is marked or signed until it is over. The browser gives it to one tab alone, and takes it back from a tab that goes. */
+  async function alone(names: readonly string[], r: PayReviewed, work: () => Promise<PayOutcome>): Promise<PayOutcome> {
+    const [name, ...others] = names;
+    if (!locks || name === undefined) return work();
+    return await locks.request(name, { ifAvailable: true }, async (lock) => {
+      if (lock === null) {
+        // What the other tab is at stands in the list then, to be looked at.
+        again();
+        const what = r.to ? `A payment to @${r.to.handle}` : 'This',
+          where = mine.has(name) ? '' : ' in another tab';
+        return refuse(no('next.under_way', `${what} is already under way${where}. Look at that one first. Nothing was sent from here.`));
+      }
+      mine.add(name);
+      try {
+        return await alone(others, r, work);
+      } finally {
+        mine.delete(name);
+      }
+    });
+  }
   async function send(r: PayReviewed, agreed: readonly string[]): Promise<PayOutcome> {
     const s = sealed.get(r);
     if (!s) return { result: 'refused', code: 'next.review_unknown', words: 'Review it again. Nothing was sent.' };
     if (s.going) return s.going;
-    const goes = (): Promise<PayOutcome> => go(r, s, agreed);
     // Held for as long as this tab is at it, so that no other one takes it for a press whose page has gone.
-    s.going = (locks ? (locks.request(lockOf(r.id), { ifAvailable: true }, goes) as Promise<PayOutcome>) : goes()).finally(() => {
+    const goes = async (): Promise<PayOutcome> =>
+      locks ? await locks.request(lockOf(r.id), { ifAvailable: true }, () => go(r, s, agreed)) : go(r, s, agreed);
+    s.going = alone(underWay(r, s.user, agreed), r, goes).finally(() => {
       s.going = null;
       // By now it is kept with its signature, or it was turned down. Of one that ends because the page does, the next page says it.
       if (pressing.delete(r.id) && userId.read() === s.user && !pageGoes()) keepMade({ id: r.id, ends: r.ends });
@@ -997,7 +1038,7 @@ export function createPay(deps: PayDeps): Pay {
     // The yes is given, so what the wallet lacks comes back from their savings now: what goes out at once, and not what a repeat takes later.
     if (!s.aside && comesFirst(r.amount) !== null) {
       // Of a repeat that is its first one: the others are signed after it, and go on a later day.
-      const short = await savings.bring(r.id, r.amount, s.toSign[0]?.typedData.message['nonce']);
+      const short = await savings.bring(r.id, r.amount, numberOf(s.toSign));
       if (userId.read() !== s.user) return refuse(OTHER);
       if (short) return refuse(short);
     }
@@ -1180,6 +1221,8 @@ export function createPay(deps: PayDeps): Pay {
     };
     if (what === 'no' || what === 'no for good')
       return done(await sure(() => post(paymentSchema, `/v1/payments/${id}/decline`, { forGood: what === 'no for good' })), 'payments');
+    // Asked again after a lost answer it is the same ask: our service raises one payment in its own place, and never sends another.
+    if (what === 'hurry') return done(await sure(() => post(paymentSchema, `/v1/payments/${id}/hurry`)), 'payments');
     if (what === 'remind') return done(await post(paymentSchema, `/v1/payments/${id}/remind`), 'payments');
     if (what === 'take back' && x.kind !== 'link')
       return done(await sure(() => post(paymentSchema, `/v1/payments/${id}/withdraw`)), 'payments');
@@ -1311,7 +1354,15 @@ export function createPay(deps: PayDeps): Pay {
   /** The link that they pressed for here. */
   const pressed = cell<{ user: string; is: string } | null>({ is: 'known', value: null, at: 0 });
   let collecting: Promise<PayOutcome> | null = null;
+  /** The code of the link whose yes went out with this press. Until then a part that doesn't load, as after a new version, has done nothing. */
+  let wentOut: string | null = null;
+  const notCertain = (code: string): PayOutcome => ({
+    result: 'unanswered',
+    item: code,
+    words: 'Not certain yet whether it got through. This page asks again by itself.',
+  });
   async function collectNow(): Promise<PayOutcome> {
+    wentOut = null;
     const link = cameLink.read(),
       user = userId.read();
     if (!link || user === null) return refuse(no('next.gone', 'There is no link open here.'));
@@ -1328,6 +1379,7 @@ export function createPay(deps: PayDeps): Pay {
     const signature = await signClaim(link.secret, claim);
     if (userId.read() !== user) return refuse(OTHER);
     pressed.set({ is: 'known', value: { user, is: link.code }, at: Date.now() });
+    wentOut = link.code;
     const answer = await post(linkSchema, `/v1/links/${link.code}/collect`, { signature });
     if (answer.ok || lost(answer)) {
       deps.again(`next-people-pay-link:${key}`);
@@ -1345,7 +1397,7 @@ export function createPay(deps: PayDeps): Pay {
         // Somebody else has it, or it went back. While it is open or nobody can say, theirs may still be on its way.
         if (l.state === 'collected' || l.state === 'leaving' || isBack(l)) return refuse(no('personal_pay.link_not_open', cameWords(l)!));
       }
-      return { result: 'unanswered', item: link.code, words: 'Not certain yet whether it got through. This page asks again by itself.' };
+      return notCertain(link.code);
     }
     return refuse(refusalOf(answer));
   }
@@ -1371,7 +1423,10 @@ export function createPay(deps: PayDeps): Pay {
     ask,
     act,
     came,
-    collect: () => (collecting ??= collectNow().finally(() => (collecting = null))),
+    collect: () =>
+      (collecting ??= collectNow()
+        .catch(() => (wentOut === null ? refuse(UNCOLLECTED) : notCertain(wentOut)))
+        .finally(() => (collecting = null))),
     forget: forgetLink,
     shown: letLinkGo,
   };
@@ -1379,6 +1434,8 @@ export function createPay(deps: PayDeps): Pay {
 /** Nothing is left to do with it for whoever opened it: it is their own, they have its money, or nobody can collect it any more. */
 const isOver = (l: Link): boolean =>
   l.from.me || isBack(l) || l.state === 'collected' || (l.state === 'leaving' && (l.arrived || !l.collectedBy?.me));
+/** The number the payment itself is signed with: of a repeat the first one's, which goes out at once. Savings keep its money under it. */
+const numberOf = (all: readonly ToSign[]): string | undefined => all[0]?.typedData.message['nonce'];
 /** "at 18:24" today, "on 30 Dec" later. */
 const whenOf = (at: number): string =>
   new Date(at).toDateString() === new Date().toDateString()

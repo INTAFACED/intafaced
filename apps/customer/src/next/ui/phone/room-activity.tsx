@@ -13,7 +13,7 @@ import { noteOf, useNoted } from '../../base/use-note.ts';
 import type { Trade } from '../../plug.ts';
 import type { ActivityAsk, Day, Line as Told } from '../../plug/money.ts';
 import { AsksTrading, useAsksTrading } from '../columns/asks-trading.tsx';
-import { booked, feeNotice, knownSubtotal, madeIn, missingFees } from '../columns/cents.ts';
+import { PENDING, booked, feeNotice, knownSubtotal, madeIn, missingFees, pendingIn, pendingNotice } from '../columns/cents.ts';
 import { paidOn, rowsOf } from '../columns/happened.ts';
 import { Made, swapped } from '../columns/home.tsx';
 import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug } from '../columns/kit.tsx';
@@ -121,6 +121,7 @@ export function ActivityRoom(): JSX.Element {
     lost = one ? one.lost : (days?.reduce((n, d) => n + d.lost, 0) ?? 0),
     seen = one ? [one] : (days ?? []),
     feesMissing = missingFees(seen),
+    pending = pendingIn(seen),
     known = feesMissing ? madeIn(seen) : null,
     figure = known ? knownSubtotal(known) : one ? one.cents : all,
     from = seen[0]?.at ?? Infinity,
@@ -170,13 +171,13 @@ export function ActivityRoom(): JSX.Element {
         ) : days && none && figure !== null ? (
           <>
             <span>{none}</span>
-            {Number(figure) ? <span>all fees inside</span> : null}
+            {pending ? <span>{pendingNotice(pending)}</span> : Number(figure) ? <span>all fees inside</span> : null}
           </>
         ) : days ? (
           <>
             <span>{won} won</span>
             <span>{lost} lost</span>
-            <span>{missing ? 'some trades missing' : 'all fees inside'}</span>
+            <span>{missing ? 'some trades missing' : pending ? pendingNotice(pending) : 'all fees inside'}</span>
           </>
         ) : (
           ' '
@@ -221,17 +222,25 @@ export function ActivityRoom(): JSX.Element {
           alone = whole && d.rows.length === 1 && !booked?.missingFees ? booked : undefined,
           // The day above says what it brought itself, and a trade from before it says all of what it made.
           before = own && d.rows.some(({ of }) => fromBefore(of[0]!, d.rows[0]!.at)),
-          sum = own ? booked?.cents : what === 'funding' && whole ? summed(d.rows.flatMap((r) => r.of)) : null;
+          told = d.rows.flatMap((r) => r.of.filter((l) => !l.pending)),
+          sum = own ? booked?.cents : what === 'funding' && whole ? summed(told) : null,
+          // a page of funding has no day of its own here, so its lines say what is missing
+          untoldYet = own ? (booked?.pending ?? 0) : d.rows.flatMap((r) => r.of).length - told.length;
         return (
           <Pane key={d.name} className="dayof" label={d.name}>
             <Title
               more={
                 booked?.missingFees ? (
                   <span>Fee unknown</span>
-                ) : sum && !isZero(sum) ? (
+                ) : untoldYet || (sum && !isZero(sum)) ? (
                   <>
-                    {isBesideCash(d.rows.flatMap((r) => r.of)) ? `${MADE_BY_TRADING} ` : null}
-                    <span className={tone(sum)}>{cash(sum, true)}</span>
+                    {untoldYet ? `${pendingNotice(untoldYet)} ` : null}
+                    {sum && !isZero(sum) ? (
+                      <>
+                        {isBesideCash(d.rows.flatMap((r) => r.of)) ? `${MADE_BY_TRADING} ` : null}
+                        <span className={tone(sum)}>{cash(sum, true)}</span>
+                      </>
+                    ) : null}
                   </>
                 ) : null
               }
@@ -321,6 +330,8 @@ const OneLine = memo(function OneLine({
           <span className="dim">{l.fee && !isZero(l.fee) ? `${booked(l.fee)} fee` : ''}</span>
         ) : l.what === 'trade' ? (
           <Did of={dayResult(madeBy(l, trade, part), alone)} />
+        ) : l.pending ? (
+          <span className="dim">{PENDING}</span>
         ) : (
           <Made what={l.what} words={l.words} amount={l.what === 'funding' ? dayResult(l.amount, alone) : l.amount} coin={inCoin(l)} />
         )

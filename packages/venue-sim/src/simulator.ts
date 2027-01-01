@@ -107,6 +107,8 @@ import {
   type UserVenueMarket,
   type UserVenueMarketStatus,
   type UserVenueOrder,
+  type UserVenueLentCoin,
+  type UserVenueOrderOverTime,
   type UserVenueOrderRecord,
   type UserVenuePosition,
   type UserVenueSubAccount,
@@ -2339,6 +2341,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return this.asOf(list);
   }
 
+  /** Hyperliquid offers this read. Nobody can start an order over time here, so the answer is none, never an error. */
+  async ordersOverTime(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderOverTime[]>> {
+    this.up();
+    this.account(account);
+    return this.asOf([]);
+  }
+
   async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
     this.up();
     return this.asOf(
@@ -2676,6 +2685,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         };
       }),
     );
+  }
+
+  /** Hyperliquid offers this read. Nobody can lend or borrow here, so the answer is that of an account that never did, never an error. */
+  async lentAndOwed(account: UserVenueAccount): Promise<AsOf<readonly UserVenueLentCoin[] | null>> {
+    this.up();
+    this.account(account);
+    return this.asOf(null);
   }
 
   async vaultHoldings(account: UserVenueAccount): Promise<AsOf<UserVenueVaultHoldings>> {

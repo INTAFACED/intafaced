@@ -1,5 +1,5 @@
 /** "What can hurt me?" and what stays when the last page closes, for the person's own account. Nothing here sends anything. */
-import { add, dec, str, sub, type Scaled } from '../../../data/decimal';
+import { dec, str, type Scaled } from '../../../data/decimal';
 import type { Bill, Danger, Dec, Draft, DraftImpact, Known, Live, MarketId, Preview } from '../../plug';
 import type { WorstDayMove } from '../../plug/lines';
 import type { Gap, Place } from '../../plug/money';
@@ -14,7 +14,7 @@ import { derive, has, live, map, type Get, type Pace } from '../store';
 import { billDangersOf, dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
 import { assessLiveDraft, openOrdersMarginHoldOf, safeOutsideCashFromHave, safeOutsideCashOf } from './impact-adapter';
 import { mostOf } from './most';
-import { atPrice, supposed } from './suppose';
+import { atPrice, sumsOnce, supposed } from './suppose';
 
 type WalkAwayModule = typeof import('./walk-away');
 
@@ -98,6 +98,22 @@ const heldNow = derive((get): readonly unknown[] => {
   ];
 });
 
+/**
+ * Which of what a warning rests on has come: the list of markets, the account, the fills and each trade's fee. Judged before, a trade has no stop to
+ * offer and a stop no cost, and that isn't left standing until the next price.
+ */
+const cameIn = derive((get): readonly boolean[] => {
+  const own = get(risked);
+  const trades = has(own) ? own.value.positions : [];
+  return [
+    valueOf(get(markets)) !== null,
+    valueOf(get(account)) !== null,
+    valueOf(get(positions)) !== null,
+    has(readFills(get)),
+    ...trades.map((one) => leaveBps(get, one.symbol) !== null),
+  ];
+});
+
 const sameRecord = (a: Readonly<Record<MarketId, Dec>>, b: Readonly<Record<MarketId, Dec>>): boolean => {
   const keysA = Object.keys(a);
   if (keysA.length !== Object.keys(b).length) return false;
@@ -126,7 +142,7 @@ function stopsCheck(
     return last;
   };
   // a trade, a stop or an order counts at once, and so does what this waits for
-  const but = derive((get): readonly unknown[] => [get(loader.loaded), worstDay && get(worstDay), get(holds), get(heldNow)]);
+  const but = derive((get): readonly unknown[] => [get(loader.loaded), worstDay && get(worstDay), get(holds), get(heldNow), get(cameIn)]);
   const check = (get: Get): Known<Readonly<Record<MarketId, Dec>>> => {
     if (!worstDay) return empty();
     const summary = get(leaving);
@@ -211,26 +227,21 @@ export function createRisk({
     };
   };
   const reading: Get = (one) => one.read();
-  const pace: Pace = { everyMs: DANGERS_EVERY_MS, but: derive((get): readonly unknown[] => [get(holds), get(heldNow)]) };
+  const pace: Pace = { everyMs: DANGERS_EVERY_MS, but: derive((get): readonly unknown[] => [get(holds), get(heldNow), get(cameIn)]) };
   const dangers: Live<readonly Danger[]> = live(whose, (get) => map(get(risked), (own) => dangersOf(around(get, own))), pace);
   // Home needs only what stays at the exchange.
   const leaving: Live<Leaving> = live(whose, (get) => map(get(risked), (own) => leavingOf(around(get, own))), pace);
   const loader = createWalkLoader();
   const walkAway = walkCheck(leaving, around, loader, worstDay);
   const sharedStops = stopsCheck(leaving, around, loader, holds, worstDay);
-  /** Where the market has money of its own behind it, the review counts that alone. What else there is stays as it is. */
-  const sumsOnce = ({ before, after }: Preview): After['sums'] => {
-    if (!after.apart) return after;
-    const [all, was, is] = [dec(valueOf(account.read())?.together?.equity), dec(before.equity), dec(after.equity)];
-    return { ...after, equity: all === null || was === null || is === null ? null : str(sub(add(all, is), was)), free: null };
-  };
   /** The account once this trade is through. Null: it isn't one, or what it does isn't all known. */
   const after = (draft: Draft | null | undefined): After | null => {
     const own = risked.read();
     if (!has(own) || draft?.do !== 'open') return null;
     const then = preview(draft);
     const made = supposed(own.value, draft, then, setting(draft.market, draft));
-    return made && { account: made, sums: sumsOnce(then) };
+    const now = valueOf(account.read());
+    return made && { account: made, sums: sumsOnce(then, draft.market, now), rates: now };
   };
   const impactFor = (draft: Draft, then: Preview): DraftImpact | undefined => {
     if (draft.do !== 'open') return undefined;

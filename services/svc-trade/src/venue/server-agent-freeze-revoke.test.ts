@@ -453,7 +453,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect(await agents()).toEqual(before);
 
     freeze.frozenUsers.add(USER);
-    await spot.applySelfFreeze(USER);
+    await spot.applySelfFreeze(USER, null);
     expect(await resting()).toEqual([]);
   });
 
@@ -527,10 +527,11 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       },
     );
 
-    // Catches: a person who trades in three browsers signs for the stops, and only then reads the exchange's own words that there is no place.
-    it('three devices leave no place for the stops: that is said before anybody signs, and one that ends makes the place', async () => {
+    // Catches: a person whose other programs hold all three places signs for the stops, and only then reads the exchange's own words that there is none.
+    // Three browsers of theirs make room instead: `permission-places.test.ts`.
+    it('three other programs leave no place for the stops: that is said before anybody signs, and one that ends makes the place', async () => {
       const { protections } = both();
-      for (const one of ['trade-session', 'trade-session2', 'trade-session3']) await device(one);
+      for (const one of ['grid', 'copier', 'journal']) await device(one);
       const asked = await protections.prepareAgent(person, owner).then(
         () => null,
         (e: unknown) => e as { code: string; status: number; message: string },
@@ -538,7 +539,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       expect(asked).toMatchObject({ code: 'trade.venue_permission_places_full', status: 409 });
       expect(asked!.message).toMatch(/3 permissions.*end one.*Nothing was sent/);
 
-      const last = (await agents()).find((one) => one.name === 'trade-session3')!;
+      const last = (await agents()).find((one) => one.name === 'journal')!;
       await signAndSend(
         await door.prepare(person, {
           owner,
@@ -549,10 +550,10 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       );
       await signAndSend(await protections.prepareAgent(person, owner));
       // All three places are held again, one of them by the stops themselves: asked for again, that is no new place.
-      expect(await names()).toEqual(['protections', 'trade-session', 'trade-session2']);
+      expect(await names()).toEqual(['copier', 'grid', 'protections']);
       clock = new Date(clock.getTime() + SERVER_AGENT_TTL_MS - SERVER_AGENT_RENEW_BEFORE_MS + 60_000);
       await signAndSend(await protections.prepareAgent(person, owner));
-      expect(await names()).toEqual(['protections', 'trade-session', 'trade-session2']);
+      expect(await names()).toEqual(['copier', 'grid', 'protections']);
     });
 
     // Catches: the permission was ended on the exchange's own page, and every press on Allow answers with the old approval, which never works again.
@@ -582,7 +583,15 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     it('names the stops of orders that have not filled at both sides, also when nothing else runs', async () => {
       const { protections, spot, exits } = both();
       await signAndSend(await protections.prepareAgent(person, owner));
-      const waits = { userId: USER, venueId, owner, entryKey: id('entry'), symbol: ETH, side: 'sell', region: REGION } as const;
+      const waits = {
+        userId: USER,
+        venueId,
+        owner,
+        entryKey: `manual:${owner}:${id('entry')}`,
+        symbol: ETH,
+        side: 'sell',
+        region: REGION,
+      } as const;
       await exits.save({ ...waits, clientKey: id('stop'), kind: 'stop_loss', triggerPrice: a('90'), triggerSource: 'mark' });
       for (const one of [spot, protections])
         expect(await one.agent(person, owner)).toMatchObject({ activeUses: 0, otherUses: 0, waitingExits: 1 });
@@ -626,7 +635,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       const had = await free(baseAsset);
       expect(await sell()).toMatchObject({ kind: 'done' });
       expect(await free(baseAsset)).toBe(sub(had, a('1')));
-      await spot.applySelfFreeze(USER);
+      await spot.applySelfFreeze(USER, null);
       expect(await sell()).toMatchObject({ kind: 'refused' });
       expect(await free(baseAsset)).toBe(sub(had, a('1')));
     });

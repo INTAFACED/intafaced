@@ -2,7 +2,9 @@ import {
   agentActionCompleted,
   agentActionRejected,
   personalTransferPosted,
+  billExpired,
   billToNewPayee,
+  otherShopNumber,
   moneyNotice,
   payDepositCreditPosted,
   coreOpsReconciliationAlertAccepted,
@@ -28,6 +30,8 @@ import {
   venueProfitLockReady,
   venueExitFailed,
   venueUrgentNotice,
+  venueUnwatched,
+  venueOrderStays,
   strategyPermissionEnds,
   strategyRunEnded,
   venueAutoTopUpEnded,
@@ -71,7 +75,7 @@ const VENUE_DEPOSIT_KIND = 'trade.venue.deposit';
 const VENUE_DEPOSIT_AMOUNT = /^(?!0+(?:\.0+)?$)\d+(?:\.\d+)?$/;
 
 function urgentNoticeTitleKey(payload: PayloadOf<'venueUrgentNotice'>): string {
-  if (payload.danger === 'forced_close') return 'notify.trade.urgent.forced_close.title';
+  if (payload.danger === 'forced_close') return `notify.trade.urgent.forced_close.title${payload.worse ? '_nearer' : ''}`;
   return `notify.trade.urgent.${payload.danger}.title_${payload.side}`;
 }
 
@@ -668,6 +672,42 @@ export async function subscribeNotificationEvents(
   );
 
   pendingAttachments.push(
+    attach(bus, 'otherShopNumber', otherShopNumber.subject, 'notify-other-shop-number', async ({ userId, name, number, yours }) => {
+      nakIfRetryable(
+        await notify.create({
+          userId,
+          kind: 'bank.shop.other_number',
+          titleKey: 'notify.bank.shop_other_number.title',
+          bodyKey: 'notify.bank.shop_other_number.body',
+          params: { name, number: number.slice(-4), yours: yours.slice(-4) },
+          href: '/my/shop',
+          severity: 'action',
+          sourceSubject: otherShopNumber.subject,
+          sourceIdempotencyKey: `${userId}:${number}`,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'billExpired', billExpired.subject, 'notify-bill-expired', async ({ billId, userId, scheduled }) => {
+      nakIfRetryable(
+        await notify.create({
+          userId,
+          kind: 'bank.bill.missed',
+          titleKey: scheduled ? 'notify.bank.bill_missed.title' : 'notify.bank.bill_missed.now.title',
+          bodyKey: 'notify.bank.bill_missed.body',
+          params: {},
+          href: `/my/pay/invoice/${billId}`,
+          severity: 'action',
+          sourceSubject: billExpired.subject,
+          sourceIdempotencyKey: billId,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
     attach(bus, 'moneyNotice', moneyNotice.subject, 'notify-money-notice', async ({ noticeKey, userId, kind, amount, holdsFrom }) => {
       const guards = kind === 'higher_limit' || kind === 'payments_on';
       const named = guards ? `money.guard.${kind}` : `money.${kind}`;
@@ -961,6 +1001,7 @@ export async function subscribeNotificationEvents(
             marketId: payload.symbol,
             side: payload.side,
             price: payload.price,
+            ...(payload.priceStep ? { priceStep: payload.priceStep } : {}),
             qty: payload.amount,
             ...(exit ? { exit: exit.as } : {}),
             ...(exit?.trigger ? { trigger: exit.trigger } : {}),
@@ -1002,6 +1043,8 @@ export async function subscribeNotificationEvents(
           venueRiskAlerted,
           venueExitFailed,
           venueUrgentNotice,
+          venueUnwatched,
+          venueOrderStays,
           strategyRunEnded,
           strategyPermissionEnds,
           venueAutoTopUpEnded,
@@ -1161,6 +1204,55 @@ export async function subscribeNotificationEvents(
   );
 
   pendingAttachments.push(
+    attach(bus, 'venueUnwatched', venueUnwatched.subject, 'notify-venue-unwatched', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.urgent.unwatched',
+          titleKey: 'notify.trade.urgent.unwatched.title',
+          bodyKey: 'notify.trade.urgent.unwatched.body',
+          params: { minutes: payload.minutes, since: payload.since },
+          href: '/trade/futures',
+          severity: 'action',
+          sourceSubject: venueUnwatched.subject,
+          sourceIdempotencyKey: payload.noticeKey,
+          outOfApp: true,
+          askedChannels: ['push'],
+          onlyAsked: true,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'venueOrderStays', venueOrderStays.subject, 'notify-venue-order-stays', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.urgent.order_stays',
+          titleKey: 'notify.trade.urgent.order_stays.title',
+          bodyKey: `notify.trade.urgent.order_stays.body_${payload.side}${payload.orders > 1 ? '_more' : ''}`,
+          params: {
+            symbol: payload.symbol,
+            coin: payload.symbol.replace(/^.*:/, '').replace(/-PERP$|[-/].*$/, ''),
+            amount: payload.amount,
+            price: payload.price,
+            orders: payload.orders,
+            noticeKey: payload.noticeKey,
+          },
+          href: `/trade/futures?symbol=${encodeURIComponent(payload.symbol)}`,
+          severity: 'action',
+          sourceSubject: venueOrderStays.subject,
+          sourceIdempotencyKey: payload.noticeKey,
+          outOfApp: true,
+          askedChannels: ['push'],
+          onlyAsked: true,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
     attach(bus, 'venueUrgentNotice', venueUrgentNotice.subject, 'notify-venue-urgent-notice', async (payload) => {
       const titleKey = urgentNoticeTitleKey(payload);
       const bodyKey = urgentNoticeBodyKey(payload);
@@ -1176,6 +1268,7 @@ export async function subscribeNotificationEvents(
             side: payload.side,
             ...(payload.cost !== null ? { cost: payload.cost } : {}),
             ...(payload.distancePct !== null ? { distancePct: payload.distancePct } : {}),
+            ...(payload.worse ? { worse: payload.worse } : {}),
             ...(payload.coveredShare !== null ? { coveredShare: payload.coveredShare } : {}),
           },
           href: `/trade/futures?symbol=${encodeURIComponent(payload.symbol)}&stop=1`,

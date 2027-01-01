@@ -11,6 +11,10 @@ const NOTHING: Heard = { is: 'nothing' };
 export interface Asked {
   readonly at?: Readonly<Record<string, string>>;
   readonly body?: unknown;
+  /** What stands behind the question mark. */
+  readonly query?: Readonly<Record<string, string>>;
+  /** Is told right before it gets to the service, which can be days after they pressed. Not at all if nobody is there. */
+  readonly goes?: () => void;
   /** Is told once the service has answered, whether the person hears it or not. */
   readonly done?: (heard: Heard) => void;
 }
@@ -44,18 +48,18 @@ export class Front<Who> {
     private readonly speaks: Speaks<Who>,
   ) {}
 
-  async ask(who: Who, record: ProcedureRecord, { at = {}, body, done = () => undefined }: Asked = {}): Promise<Heard> {
+  async ask(who: Who, record: ProcedureRecord, { done = () => undefined, ...asked }: Asked = {}): Promise<Heard> {
     const { dice, book } = this.town;
     const [late, lost] = [this.faults && dice.chance(0.03), this.faults && dice.chance(0.05)];
     const writes = record.transport === 'http' && record.method === 'POST';
     if (late && writes) {
       this.late.push(async () => {
         book.say(`(late) ${this.speaks.nameOf(who)} ${record.name}`);
-        done(await this.really(who, record, { at, body }));
+        done(await this.really(who, record, asked));
       });
       return NOTHING;
     }
-    const heard = await this.really(who, record, { at, body });
+    const heard = await this.really(who, record, asked);
     done(heard);
     return lost && writes ? NOTHING : heard;
   }
@@ -64,7 +68,7 @@ export class Front<Who> {
     await Promise.all(this.late.splice(0, Math.min(most, this.late.length)).map((send) => send()));
   }
 
-  private async really(who: Who, record: ProcedureRecord, { at = {}, body }: Asked): Promise<Heard> {
+  private async really(who: Who, record: ProcedureRecord, { at = {}, body, query = {}, goes }: Asked): Promise<Heard> {
     if (record.transport !== 'http') throw new Error('not an http call');
     const { dice, book } = this.town;
     const { prefix, stations, unsure = [] } = this.speaks;
@@ -73,7 +77,10 @@ export class Front<Who> {
     this.calls++;
     const path = record.path.replace(/:(\w+)/g, (_, name: string) => encodeURIComponent(at[name] ?? ''));
     const [post, url] = [record.method === 'POST', new URL(path, station.url)];
+    for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
     const sent = post ? JSON.stringify(body ?? {}) : '';
+    const [began, second] = [performance.now(), book.world.seconds];
+    goes?.();
     let status: number, text: string;
     try {
       const answer = await fetch(url, {
@@ -87,7 +94,7 @@ export class Front<Who> {
       });
       [status, text] = [answer.status, await answer.text()];
     } catch (err) {
-      if (err instanceof Error && err.name === 'TimeoutError') book.complain('8 settles', `${record.name} hung for 30 seconds`);
+      if (err instanceof Error && err.name === 'TimeoutError') book.complain('7 settles', `${record.name} hung for 30 seconds`);
       return NOTHING;
     }
     // Whoever asks about an id by its name gets it back: they learn nothing by that.
@@ -95,6 +102,9 @@ export class Front<Who> {
     const json: unknown = JSON.parse(text);
     if (status === 200) return { is: 'yes', json };
     const code = codeIn(json);
+    // What one of our services signs for another holds for a minute. Where a day went by in between, that signature was old before it got there.
+    const isOld = code?.endsWith('.service_only') === true && book.world.seconds - second > (performance.now() - began) / 1000 + 20;
+    if (isOld) return NOTHING;
     // Only a refusal that names its reason says something. What broke in the middle says nothing about what was done.
     return code === null || !code.startsWith(prefix) || code === `${prefix}.internal` || unsure.includes(code)
       ? NOTHING

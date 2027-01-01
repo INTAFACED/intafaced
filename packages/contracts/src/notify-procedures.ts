@@ -214,6 +214,23 @@ export const NOTIFY_REMOVE_TARGET = defineProcedure({
   ],
 });
 
+/** What a browser that hears us says when it opens: from now on it hears for the sign-in it is in, and ends with it. */
+export const NOTIFY_KEEP_DEVICE = defineProcedure({
+  ...base,
+  name: 'notify.keepDevice',
+  kind: 'mutation',
+  path: 'notify.keepDevice',
+  access: OWN_HAND,
+  refusals: refuse(),
+  /** The push device's endpoint. */
+  input: z.object({ device: z.string().min(8).max(4096) }),
+  output: z.object({ kept: z.boolean() }),
+  samples: [
+    { verdict: 'accept', input: { device: 'https://push.example.com/device' } },
+    { verdict: 'refuse', input: { device: '' } },
+  ],
+});
+
 export const NOTIFY_DELIVERIES = defineProcedure({
   ...base,
   name: 'notify.deliveries',
@@ -249,5 +266,6 @@ export const NOTIFY_PROCEDURES = [
   NOTIFY_REGISTER_TARGET,
   NOTIFY_VERIFY_TARGET,
   NOTIFY_REMOVE_TARGET,
+  NOTIFY_KEEP_DEVICE,
   NOTIFY_DELIVERIES,
 ] as const;

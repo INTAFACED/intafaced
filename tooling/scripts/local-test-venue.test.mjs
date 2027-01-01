@@ -17,6 +17,16 @@ test('only a practice stack with the account provider requests the extra wallet 
     assert.equal(venue(kind, 'turnkey').LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET, undefined);
 });
 
+// Catches: a switch that stands on the beta's list and never reaches the exchange that lends, or that says so to one that can't.
+test('only the practice exchange is told that it lends, and only where the switch is on', () => {
+  const lends = (kind, env) => testVenueEnv({ kind, hl: {}, env }).PRACTICE_VENUE_LENDS;
+  for (const kind of ['practice', 'practice-test']) {
+    assert.equal(lends(kind, { PRACTICE_VENUE_LENDS: 'on' }), 'on');
+    for (const off of [{}, { PRACTICE_VENUE_LENDS: '' }, { PRACTICE_VENUE_LENDS: 'off' }]) assert.equal(lends(kind, off), undefined);
+  }
+  for (const kind of ['sim', 'hl-testnet', 'hl-recorded']) assert.equal(lends(kind, { PRACTICE_VENUE_LENDS: 'on' }), undefined);
+});
+
 test('practice covers the confirmed account wallet and the TEST wallet, never a pasted address', async (t) => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());

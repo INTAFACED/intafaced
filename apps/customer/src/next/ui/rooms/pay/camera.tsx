@@ -54,14 +54,14 @@ export function Camera({ read }: { read: (value: string) => void }): JSX.Element
   }, [read]);
   return (
     <div className="py-camera">
-      <video ref={video} muted playsInline hidden={state !== 'looks'} aria-label="What the camera sees" />
+      <video ref={video} muted playsInline hidden={state !== 'looks'} aria-label="Camera view" />
       {state === 'looks' ? <i aria-hidden /> : null}
       <p className="rk-note">
         {state === 'none'
-          ? 'The camera didn’t open. Allow it in your browser, or paste the link into the line.'
+          ? 'Camera unavailable. Allow access in your browser, or paste the code instead.'
           : state === 'opens'
-            ? 'Opening the camera'
-            : 'Hold a code in front of it'}
+            ? 'Opening camera'
+            : 'Point the camera at a QR code'}
       </p>
     </div>
   );

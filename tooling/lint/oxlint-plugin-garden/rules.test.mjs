@@ -29,6 +29,25 @@ const CASES = [
     },
   },
   {
+    rule: 'no-unheard-send',
+    fault: { [TRADE]: 'export function go(venue, order) {\n  venue.placeOrder(order);\n}\n' },
+    right: { [TRADE]: 'export async function go(venue, order) {\n  await venue.placeOrder(order);\n}\n' },
+  },
+  {
+    rule: 'no-unheard-send',
+    fault: { [TRADE]: 'export async function go(door, key, sig) {\n  await door.submit(key, sig).catch(() => undefined);\n}\n' },
+    right: { [TRADE]: 'export async function go(door, key, sig, log) {\n  await door.submit(key, sig).catch((e) => log.warn(e));\n}\n' },
+  },
+  {
+    rule: 'no-unheard-send',
+    fault: { [NEXT]: 'export const go = (pay, r, say) => {\n  void pay.send(r).then((o) => say(o.words));\n};\n' },
+    right: {
+      [NEXT]:
+        'export const go = (pay, r, say) => {\n  void pay.send(r).catch(() => null).then((o) => say(o ? o.words : "No answer yet."));\n' +
+        '  void pay.send(r).then((o) => say(o.words), () => say("No answer yet."));\n};\n',
+    },
+  },
+  {
     rule: 'no-made-up-principal',
     fault: { [TRADE]: "export const a = (userId) => ({ userId, scopes: ['trade:write'], tier: 'basic' });\n" },
     right: { [TRADE]: "export const a = (userId, tier) => ({ userId, scopes: ['trade:write'], tier });\n" },
@@ -48,6 +67,20 @@ const CASES = [
     fault: { [TRADE]: 'export const fills = (v) => v.fills().catch(() => []);\n' },
     right: { [TRADE]: 'export const fills = (v) => v.fills();\n' },
   },
+  ...['known(x)?.list', 'useKnown(x)', 'valueOf(x)'].map((read) => ({
+    rule: 'unread-is-not-empty',
+    fault: { 'apps/customer/src/next/ui/planted.ts': `export const all = (x) => ${read} ?? [];\n` },
+    right: { 'apps/customer/src/next/ui/planted.ts': 'export const all = (x) => someRead(x);\n' },
+  })),
+  ...[
+    ['useKnown(x)?.length ?? 0', 'useKnown(x)?.length ?? null'],
+    ["'value' in x ? x.value.map((one) => one.id) : []", "'value' in x ? x.value.map((one) => one.id) : null"],
+    ["({ result: 'refused', code: 'next.no_answer', words: 'No.' })", "({ result: 'unanswered', item: null, words: 'No.' })"],
+  ].map(([fault, right]) => ({
+    rule: 'unread-is-not-empty',
+    fault: { 'apps/customer/src/next/ui/planted.ts': `export const all = (x) => ${fault};\n` },
+    right: { 'apps/customer/src/next/ui/planted.ts': `export const all = (x) => ${right};\n` },
+  })),
   {
     rule: 'prefer-redacted-config',
     fault: { [TRADE]: 'export const leak = (logger) => logger.error(process.env.API_SECRET);\n' },
@@ -144,6 +177,22 @@ const CASES = [
     fault: { [NEXT]: 'export const flip = (v: string) => String(-Number(v));\n' },
     right: { [NEXT]: "import { neg } from '../../base/dec.ts';\nexport const flip = (v: string) => neg(v);\n" },
   },
+  // An amount becomes cents in next/base/cents.ts alone. Each way somebody would write their own again:
+  ...[
+    "round(a, 2, 'floor')",
+    'roundScaled(a, 2)',
+    "toStep(a, '0.01', 'floor')",
+    "downTo(a, '0.01')",
+    "dec('0.01')",
+    '10n ** 16n',
+    'cash(a.toFixed(2))',
+    '`$${money(a)}`',
+    "'$' + money(a)",
+  ].map((own) => ({
+    rule: 'cents-in-one-place',
+    fault: { [NEXT]: `export const Free = (a) => ${own};\n` },
+    right: { [NEXT]: "export const Free = (a) => usd(noBetter(a)) + round(a, 6, 'floor');\n" },
+  })),
 ];
 
 // Every sample goes through one start of the linter, with the repository's whole config. Samples that name the same file

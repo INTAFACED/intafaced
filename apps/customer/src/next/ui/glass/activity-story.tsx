@@ -6,7 +6,7 @@ import { isZero, neg, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
 import { AGAIN, useAgain } from '../columns/again.ts';
-import { booked, listed } from '../columns/cents.ts';
+import { NOT_PUBLISHED, PENDING, booked, listed } from '../columns/cents.ts';
 import { paidOn } from '../columns/happened.ts';
 import { Did, summed, useMove, Why } from '../columns/state.tsx';
 import {
@@ -27,6 +27,7 @@ import {
   useOpen,
   usePlug,
   useSize,
+  useSomeRead,
 } from '../columns/kit.tsx';
 import { useRecordOf } from '../columns/made.ts';
 import { GuardedNow, OrderRows } from '../columns/record.tsx';
@@ -163,12 +164,14 @@ function Path({ c }: { c: Course }): JSX.Element {
         : null;
     tags = (
       <>
-        <span style={{ ...(inR ? { right: w - left } : { left: Math.max(0, left) }), top: inside(inTop) }}>In at {priced(m, c.entry)}</span>
+        <span style={{ ...(inR ? { right: w - left } : { left: Math.max(0, left) }), top: inside(inTop) }}>
+          Entry price {priced(m, c.entry)}
+        </span>
         <span
           className={won ? 'up' : 'down'}
           style={{ ...(outR ? { right: Math.max(0, w - end) } : { left: end + 8 }), top: inside(outTop) }}
         >
-          {c.running ? 'Now' : 'Out at'} {priced(m, c.exit)}
+          {c.running ? 'Now' : 'Exit price'} {priced(m, c.exit)}
         </span>
         {stop ? (
           <span className="warn" style={{ ...(stopR ? { right: w - left } : { left: stop.from }), top: stop.top }}>
@@ -223,7 +226,10 @@ function Steps({
     activity = useKnown(plug.money?.activity({ what: 'all', market, from, to: to + 1 })),
     complete = activity && !activity.more && !activity.gaps.length && !activity.coming,
     all = activity?.lines ?? [],
-    funding = all.filter((l) => l.what === 'funding' && l.at > from && l.at <= to);
+    paid = all.filter((l) => l.what === 'funding' && l.at > from && l.at <= to),
+    funding = paid.filter((l) => !l.pending),
+    waits = paid.length > funding.length,
+    came = own ? own.funding : complete ? summed(funding) : null;
   // A reversal belongs to both trades. Only the trade itself knows how much of its size, result and fee belongs here.
   const rest = plug.deal
     ? (own?.steps ?? []).flatMap((o) => {
@@ -289,13 +295,13 @@ function Steps({
         />
       ) : null}
       {between.length ? before.slice(3).map(line) : null}
-      {funding.length || (own && (own.funding === null || !isZero(own.funding))) ? (
+      {paid.length || (own && (own.funding === null || !isZero(own.funding))) ? (
         <Fact
           n="Funding"
-          more={complete && funding.length > 1 ? `${funding.length} times` : undefined}
+          more={waits && came !== null && !isZero(came) ? PENDING : complete && funding.length > 1 ? `${funding.length} times` : undefined}
           v={
             <>
-              <Did of={own ? own.funding : complete ? summed(funding) : null} />
+              {waits && (came === null || isZero(came)) ? <span className="dim">{PENDING}</span> : <Did of={came} />}
               <em />
             </>
           }
@@ -377,6 +383,8 @@ const andStop = (state: ReturnType<typeof coverOf>['is'], side: Side): string =>
       return `, with a ${guard} for only a part of it`;
     case 'late':
       return `, with a ${guard} that comes after its liquidation`;
+    case 'unsure':
+      return `, with a ${guard} that may not hold`;
     case 'fired':
       return `, its ${guard} fired`;
     case 'none':
@@ -439,8 +447,8 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
     l = of[0]!,
     made = useRecordOf(l.id),
     m = useMarket(l.market),
-    trades = useKnown(everyTrade(plug)) ?? [],
-    positions = useKnown(plug.positions) ?? [],
+    trades = useSomeRead(everyTrade(plug)),
+    positions = useSomeRead(plug.positions),
     { move } = useMove(l.move);
   const inside = (): JSX.Element => {
     if (of.length > 1)
@@ -476,6 +484,12 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
       );
     const t =
       trade ?? (l.market ? trades.find((x) => x.market === l.market && x.openedAt - 1000 <= l.at && l.at <= x.closedAt + 1000) : undefined);
+    if (l.pending)
+      return (
+        <div className="s-steps">
+          <p className="s-said">{NOT_PUBLISHED}</p>
+        </div>
+      );
     const order = <OfOrder line={l.id} />;
     if (t) return <OfTrade t={t}>{order}</OfTrade>;
     const p = l.market ? positions.find((x) => x.market === l.market && x.openedAt && l.at >= x.openedAt - 1000) : undefined;

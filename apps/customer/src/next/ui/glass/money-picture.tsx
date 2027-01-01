@@ -4,7 +4,7 @@
  * beside it is filled in.
  */
 import { useFrozen } from '../../base/frozen.ts';
-import { memo, useContext, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { Suspense, memo, useContext, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
@@ -30,9 +30,10 @@ import {
   useOpen,
   usePlug,
   useSize,
+  useSomeRead,
 } from '../columns/kit.tsx';
 import { useGap, useWhy } from '../columns/state.tsx';
-import { SELLS, SELLS_WHAT, useSells } from '../columns/sells.ts';
+import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
 import { baseOf, coinOf, known, placePage } from '../columns/trail.ts';
 import { Offers } from './home.tsx';
 import { Copy, NAME, SIGN, type Plan } from './money-form.tsx';
@@ -70,7 +71,7 @@ export function Picture({
     from = useRef<{ w: Where; x: number; y: number } | null>(null);
   const places = useKnown(plug.money?.places) ?? [],
     people = useKnown(plug.money?.people) ?? [],
-    ways = useKnown(plug.money?.ways) ?? [],
+    ways = useSomeRead(plug.money?.ways),
     [near, point] = useState<string | null>(null),
     of = (w: Where): Place | undefined => places.find((p) => p.where === w);
   // Whose trading holds only a line or two sees below it what could stand there.
@@ -315,6 +316,7 @@ const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = {
   positions: 'Behind trades',
   orders: 'Behind orders',
   loan: 'Borrowed',
+  lent: 'Lent out',
 };
 /** Its coins on one side, and on the other what holds its dollars: every trade and every order with what stands behind it. */
 function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: string }): JSX.Element {
@@ -437,7 +439,7 @@ function Held({
   const plug = usePlug(),
     open = useOpen(),
     by = marketsBy(plug),
-    trades = useKnown(plug.positions) ?? [],
+    trades = useSomeRead(plug.positions),
     most = Math.max(1e-9, ...(parts ?? []).map((x) => toPixel(x.amount)));
   return (
     <>
@@ -527,7 +529,7 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
 function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; lit: string; pour: Pour }): JSX.Element {
   const plug = usePlug(),
     ways = useKnown(plug.money?.ways),
-    gaps = useKnown(plug.money?.gaps) ?? [],
+    gaps = useSomeRead(plug.money?.gaps),
     full = (ways ?? []).some((w) => w.from === 'wallet' && w.to === 'spending' && Number(w.most) > 0),
     moves = placesOf(plug).includes('spending'),
     may = useLeaves(p),
@@ -604,7 +606,8 @@ function Apart({ places }: { places: readonly Place[] }): JSX.Element | null {
   ) : null;
 }
 function Sells(): JSX.Element | null {
-  const sell = useSells();
+  const sell = useSells(),
+    shops = useShops();
   return sell ? (
     <div className="aparts">
       <Pane className="vessel apart sells" edge={20} label={SELLS}>
@@ -620,6 +623,28 @@ function Sells(): JSX.Element | null {
           </header>
         </div>
       </Pane>
+      {shops ? (
+        <Suspense fallback={null}>
+          <ShopRow
+            more={shops}
+            draw={({ name, sub, go }) => (
+              <Pane className="vessel apart sells" edge={20} label={name}>
+                <div className="v-in">
+                  <header className="v-head">
+                    <button type="button" title={sub} onClick={go}>
+                      <Sign of="wallet" />
+                      <span>
+                        <b>{name}</b>
+                        <small>{sub}</small>
+                      </span>
+                    </button>
+                  </header>
+                </div>
+              </Pane>
+            )}
+          />
+        </Suspense>
+      ) : null}
     </div>
   ) : null;
 }
@@ -649,12 +674,12 @@ function Outside({ road, lit }: { road: Road | undefined; lit: string }): JSX.El
 function People({ lit, who }: { lit: string; who: string | null }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    all = useKnown(plug.money?.people) ?? [],
+    all = useSomeRead(plug.money?.people),
     pay = usePay();
   if (pay) return <PeopleByName lit={lit} />;
   return (
-    <Pane className={`people${lit}`} label="Send to somebody">
-      <Title press={() => open('', { k: 'people' })}>Send to somebody</Title>
+    <Pane className={`people${lit}`} label="Send money">
+      <Title press={() => open('', { k: 'people' })}>Send money</Title>
       <div className="p-in" data-end="somebody">
         {all.slice(0, 5).map((p) => (
           <button

@@ -22,7 +22,7 @@ import {
   soldOut,
 } from './month.testkit';
 import { movedOf, type Leg, type Lists, type Moved } from './moved';
-import { changeOf, driftOf, feesBefore, listedSince, madeOf, pastOf, readable, within } from './past';
+import { changeOf, driftOf, feesBefore, listedSince, madeOf, pastOf, readable, saidIn, within } from './past';
 
 describe('the same reading at different cutoffs', () => {
   // Catches: counting the movement at the opening instant twice, or counting the wallet in trading.
@@ -173,6 +173,41 @@ describe('what changed everything a person has', () => {
     expect(moments[0]!.t).toBe(ago(3));
     expect(past({ known: [{ from: ago(7), words: 'Not listed before then.' }] }).moments[0]!.t).toBe(ago(6));
     expect(pastOf({ ...input, known: [{ from: NOW, words: 'Not recorded.' }] })).toEqual({ why: 'Not recorded.' });
+  });
+});
+
+// Catches: every day off by the cents that the exchange's record of the futures leaves out: 13.87 where it wrote 14.528 for the whole account (35 of
+// 1,064 public accounts on 1 January 2027, $337.84 at the most).
+describe('the days the exchange wrote down', () => {
+  const at = (days: number, value: string) => ({ at: iso(ago(days)), value });
+  const arrived = { arrivalId: 'one', kind: 'deposit' as const, asset: 'USDC-PERP', amount: '1000', arrivedAt: iso(ago(20)) };
+  const moves = movedOf({ ...none, arrivals: [arrived] });
+  // ten cents more are left out at each change, and nothing was written for the whole of day 7
+  const futures = [at(19, '0'), at(10, '29.9'), at(7, '34.8'), at(1, '49.7'), at(0, '49.7')];
+  const whole = [at(21, '0'), at(19, '1000'), at(10, '1030'), at(1, '1050'), at(0, '1050')];
+  const said = { at: saidIn(whole), of: new Set(futures.map((one) => Date.parse(one.at))), within: d('1') };
+  const has = [{ where: 'trading' as const, asset: 'USDC', amount: d('1050') }];
+  const drift = driftOf(d('1050'), { at: -Infinity, worth: ZERO, made: d('49.7') }, moves, ZERO);
+  // and day 5 was worked out from now, trade by trade: 10 were made since
+  const made = [...madeOf([futures]), { at: ago(5), until: sub(d('10'), drift!) }].sort((a, b) => a.at - b.at);
+  const all = { ...input, has, worth: d('1050'), made, moved: moves, drift, said };
+  const told = (more: Partial<Parameters<typeof past>[0]> = {}) => past({ ...all, ...more }).moments.map((one) => str(one.worth));
+  const lists = ['1000', '1029.9', '1034.8', '1040', '1049.7', '1050'];
+
+  it('are worth what it wrote, and nothing was made since where nothing happened', () => {
+    expect(told()).toEqual(['1000', '1030', '1035.1', '1040', '1050', '1050']);
+    const { moments } = past(all);
+    expect(changeOf(moments.at(-2)!, moments.at(-1)!)).toMatchObject({ trading: '0', coins: '0' });
+    for (const a of moments) for (const b of moments) if (a.t < b.t) addsUp(changeOf(a, b));
+  });
+  it('are worth what the lists say where its figure counts something else', () => {
+    expect(told({ said: undefined })).toEqual(lists);
+    expect(told({ moved: [{ ...moves[0]!, beside: 'vault' }] }), 'a vault beside the account').toEqual(lists);
+    const vault = { ...moves[0]!, id: 'later', at: ago(6), legs: [], beside: 'vault' as const };
+    expect(told({ moved: [vault, ...moves] }), 'a vault since day 6').toEqual(['1000', '1030', '1034.8', '1040', '1049.7', '1050']);
+    expect(told({ unpriced: [{ where: 'trading', asset: 'ETH' }] }), 'a coin nobody has a price of').toEqual(lists);
+    const off = { ...said, at: new Map(said.at).set(ago(10), d('900')) };
+    expect(told({ said: off })[1], 'further off than what is left out: as the day after it').toBe('1030.2');
   });
 });
 

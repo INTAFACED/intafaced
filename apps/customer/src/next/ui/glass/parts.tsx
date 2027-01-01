@@ -208,7 +208,16 @@ function alike(a: string, b: string): boolean {
 /** What the left end says of it: how its stops were read, and "part 6%" where they close only that much. */
 function saidOf(p: Position): string {
   const c = coverOf(p);
-  const part = c.is === 'part' ? `part ${shareCovered(c, p.size)}` : c.is === 'late' ? 'part Late,' : c.is === 'fired' ? 'fired' : '';
+  const part =
+    c.is === 'part'
+      ? `part ${shareCovered(c, p.size)}`
+      : c.is === 'late'
+        ? 'part Late,'
+        : c.is === 'unsure'
+          ? 'part Unsure,'
+          : c.is === 'fired'
+            ? 'fired'
+            : '';
   return [part, p.guardsRead ?? 'unknown', several(p) ? 'split' : ''].join(':');
 }
 /** A trade between the two prices that end it. The bead is the price of now, or of the moment the line stands at; the notch is where they got in. */
@@ -278,7 +287,7 @@ export const Track = memo(function Track({
     x = at(price),
     xe = at(e);
   return (
-    <span className={`track${then || projected ? ' moved' : ''}${away ? ' away' : ''}`} title={`In at ${priced(m, entry)}`}>
+    <span className={`track${then || projected ? ' moved' : ''}${away ? ' away' : ''}`} title={`Entry price ${priced(m, entry)}`}>
       <i className={`rail${S && !part && !unsure ? '' : ' open-l'}${T ? '' : ' open-r'}`} />
       <i className={`run ${win ? 'up' : 'down'}`} style={{ left: `${Math.min(x, xe)}%`, width: `${Math.abs(x - xe)}%` }} />
       <i className="in" style={{ left: `${xe}%` }} />
@@ -302,7 +311,7 @@ export const Track = memo(function Track({
                     ? `${stopCap(side)} fired`
                     : noStopStatus(side)}
           </small>
-          <small className={T || unsure ? undefined : 'none'}>{T ? priced(m, target) : unsure ? 'Target –' : 'No target'}</small>
+          <small className={T || unsure ? undefined : 'none'}>{T ? priced(m, target) : unsure ? 'Take profit –' : 'No take profit'}</small>
         </>
       )}
     </span>

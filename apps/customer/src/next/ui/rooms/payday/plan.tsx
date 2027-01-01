@@ -1,7 +1,7 @@
 import { Fragment, useImperativeHandle, useRef, useState, type JSX, type ReactNode } from 'react';
 import { clockTime } from '../../../../shared/time.ts';
 import { billGoes, billSays, billTime, sameMiss } from '../../../base/bill-goes.ts';
-import { cmp, isDec, sub } from '../../../base/dec.ts';
+import { cmp, isDec, isZero, sub } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { useCovered } from '../../../base/veil.ts';
 import { NOT_YET } from '../../../base/known.ts';
@@ -245,6 +245,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
         <MissedPayment
           key={b.id + goes.freeze}
           bill={b}
+          bankAway={!!(b.bankRouted && desk.is?.home.unavailable)}
           account={b.bankRouted ? order?.payee : undefined}
           recipient={
             b.bankRouted
@@ -390,7 +391,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
             box={friday}
             mark={<Sign of="clock" />}
             name={rule ? 'Change my Friday' : 'Choose my Friday'}
-            under={rule ? <Friday rule={rule} /> : 'A part of your wins moves to Spending every Friday, once you say yes.'}
+            under={rule ? <Friday rule={rule} /> : 'Each Friday, confirm the transfer from your gains to Spending.'}
           >
             <p>
               Only net wins above the last high count. A loss has to be earned back first. You review each move to Spending, including the
@@ -444,6 +445,9 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
             ) : null}
           </Opens>
         ) : null}
+        {desk.is?.home.unavailable ? (
+          <p role="status">The bank is unavailable. You can still cancel payments that haven’t been sent.</p>
+        ) : null}
         {plan.bills ? null : <p>Your bills can’t be read right now. What is set aside stays set aside.</p>}
         {open.filter((b) => !off.includes(b)).map(line)}
         {off.length ? (
@@ -484,7 +488,9 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
           </p>
         ) : null}
         <Opens box={bill} mark={<Plus />} name="Set aside a bill" under="Check when it can leave. You can cancel before it goes.">
-          {desk.is?.open ? (
+          {desk.is?.home.unavailable ? (
+            <p>New bank payments will be available when the bank is back.</p>
+          ) : desk.is?.open ? (
             <BillAccount
               key={generation}
               form={form}
@@ -495,7 +501,13 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
               blocked={!!ask || busy || !!desk.lost}
             />
           ) : (desk.is === undefined && plug.more) || open.some((b) => b.bankRouted) ? (
-            <p>{desk.is ? 'The bank takes no new bills right now. Those on the list stay as they are.' : 'Checking your bank…'}</p>
+            <p>
+              {desk.is
+                ? 'The bank takes no new bills right now. Those on the list stay as they are.'
+                : desk.lost && money.inHand && isZero(money.inHand)
+                  ? 'Bills are paid from Spending, and nothing is there yet. Move dollars in, then set one aside.'
+                  : 'Checking your bank…'}
+            </p>
           ) : (
             <>
               <div className="pd-grid bill">
@@ -703,7 +715,7 @@ function Ready({
   return (
     <div className="pd-check pd-ready">
       <Row name="This week’s payday" when={<Sign of="in" />} amount={amount} brief={!review}>
-        {review || sent ? null : <p>Including fees. It moves from trading to Spending once you say yes.</p>}
+        {review || sent ? null : <p>Includes fees. Confirm to move funds from trading to Spending.</p>}
         {usable && selected !== null && cmp(selected, amount) < 0 && !sent ? (
           <p>
             Review <Money n={selected} /> now. The other <Money n={sub(amount, selected)} /> stays in trading. This closes the week.

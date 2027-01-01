@@ -122,7 +122,7 @@ function walkSymbol(symbol: string, fills: readonly VenueFill[], payments: reado
       return invalid;
     }
     const time = Date.parse(one.periodAt);
-    if (one.samples !== undefined && one.samples > 1) {
+    if (one.samples !== undefined) {
       dailyRows.push({ periodAtMs: time, side: one.side, samples: one.samples, paid: -amount });
     } else {
       hourlyPaid.set(time, (hourlyPaid.get(time) ?? ZERO) - amount);

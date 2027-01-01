@@ -8,6 +8,7 @@ export default {
     'A near forced close comes first.',
     'It never urges anybody to trade.',
     'Ignored three times, a line goes quiet, except for a forced close.',
+    'Putting one trade without a stop loss off never hides the next one.',
   ],
   reads: ['position', 'protection', 'rule', 'result', 'spendable'],
   changes: ['message'],

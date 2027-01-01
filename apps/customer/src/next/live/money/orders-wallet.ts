@@ -3,7 +3,8 @@
  * there is nothing to add. The engine that reads that wallet comes in a file of its own (`live/from-wallet`), so it is joined where the page is put
  * together (`live/index.ts`).
  */
-import { add, dec, ratio, roundScaled, str, ZERO, type Scaled } from '../../../data/decimal';
+import { add, dec, ratio, str, ZERO, type Scaled } from '../../../data/decimal';
+import { eachAt } from '../../base/cents.ts';
 import type { Dec } from '../../plug';
 import type { Sum, WalletNow, WalletTrade, WalletTrades } from '../../plug/from-wallet';
 import { owner, userId } from '../services';
@@ -109,7 +110,7 @@ const lineOf = perObject((one: WalletTrade & { readonly at: number }): Omit<Move
     what: 'trade',
     state: 'done',
     words: `${one.coin}-USDC ${one.side === 'buy' ? 'bought' : 'sold'}`,
-    more: each === null ? null : `${str(coins)} at ${str(roundScaled(each, 2))}`,
+    more: each === null ? null : `${str(coins)} at ${eachAt(str(each))}`,
     market: `${one.coin}-USDC`,
     asset: one.coin,
     amount: null,
@@ -129,19 +130,57 @@ const lineOf = perObject((one: WalletTrade & { readonly at: number }): Omit<Move
   };
 });
 const isTimed = (one: WalletTrade): one is WalletTrade & { readonly at: number } => one.at !== null;
+type Given = NonNullable<WalletTrades['given']>;
+/** What we put into it at one moment, a line for each coin: wrapped or not, ETH is one coin here. */
+const givenLines = perObject((given: Given): readonly Moved[] => {
+  const all = new Map<string, { at: number; asset: string; amount: Scaled }>();
+  for (const { at, asset, amount } of given) {
+    const id = `given:${at}:${asset}`;
+    all.set(id, { at, asset, amount: add(all.get(id)?.amount ?? ZERO, dec(amount) ?? ZERO) });
+  }
+  return [...all].map(([id, { at, asset, amount }]) => ({
+    id,
+    at,
+    kind: 'in',
+    what: 'deposit',
+    state: 'done',
+    grant: true,
+    name: 'INTAFACED',
+    words: `${asset} added`,
+    more: 'From us. It isn’t real money',
+    market: null,
+    asset,
+    amount: str(amount),
+    where: 'orders',
+    legs: [{ where: 'orders', asset, amount }],
+    fee: null,
+    closed: ZERO,
+    funding: ZERO,
+    to: null,
+    other: null,
+  }));
+});
 /** Two ask, with what answers now and with what was said before. Most of the time it is the same. */
-const orderedOf = kept(({ trades: { list, more }, on }: { trades: WalletTrades; on: string }): Ordered => {
+const orderedOf = kept(({ trades: { list, more, given }, on }: { trades: WalletTrades; on: string }): Ordered => {
   const timed = list.filter(isTimed);
   return {
-    rows: timed.map((one) => ({ ...lineOf(one), proof: { words: `On ${on}`, value: one.transaction, link: one.proof } })),
-    unread: timed.length < list.length ? 'When some trades from your wallet happened is still being read' : null,
+    rows: [
+      ...timed.map((one) => ({ ...lineOf(one), proof: { words: `On ${on}`, value: one.transaction, link: one.proof } })),
+      ...givenLines(given ?? []),
+    ],
+    unread:
+      given === null
+        ? 'What came into your wallet for orders couldn’t be read'
+        : timed.length < list.length
+          ? 'When some trades from your wallet happened is still being read'
+          : null,
     note: more
       ? `On ${on} only the last ${list.length} trades of your orders are listed, with every cost in their price`
-      : `On ${on} only what your orders traded is listed, with every cost in its price`,
+      : `On ${on} only what ${given ? 'we added and what ' : ''}your orders traded is listed, with every cost in its price`,
   };
 }, 2);
 /**
- * What orders from the person's own wallet traded, for the list of what happened. `isListed`: the wallet's own list has that network, and tells of the same
+ * What orders from the person's own wallet traded, and what we put into it, for the list of what happened. `isListed`: the wallet's own list has that network, and tells of the same
  * trades there. Null: there is nothing to tell, or it is told already.
  */
 export function ordersTraded(get: Get, isListed: (chainId: number) => boolean): Answer<Ordered> | null {

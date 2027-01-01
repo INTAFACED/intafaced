@@ -1,22 +1,23 @@
 /** What the door says to a refusal. */
 import { clockTime, dayIn, monthLong, weekdayLong } from '../../base/shared.ts';
 import type { Answer } from '../../plug/person';
-import { mayHaveHappened, refused, wordsOf, type Failed } from '../you/parts';
+import { mayHaveHappened, SIGN_IN_COPY, refused, wordsOf, type Failed } from '../you/parts';
 
 /** The same for a name nobody has, a wrong password and a passkey of somebody else: the door never says whether an address has an account. */
-const NO_MATCH = 'That didn’t match. Try again, or take a code by mail.';
+const NO_MATCH = 'That didn’t match. Try again or request an email code.';
+export const US_REQUIRED = 'Select Yes or No for US person status.';
 const WORDS: Readonly<Record<string, string>> = {
   'auth.invalid_credentials': NO_MATCH,
   'auth.not_found': NO_MATCH,
   'auth.webauthn_not_enrolled': NO_MATCH,
   'auth.webauthn_invalid': NO_MATCH,
-  'auth.code_invalid': 'That code didn’t match. Take the newest one.',
-  'auth.code_expired': 'That code has run out. Ask for a new one.',
+  'auth.code_invalid': 'That code didn’t match. Enter the latest code.',
+  'auth.code_expired': 'Code expired. Request a new code.',
   'auth.mfa_invalid': 'That code didn’t match, or it was used already. Take another one.',
   'auth.codes_unwired': 'Codes are switched off here. Use your password.',
   'vendor.email': 'Mail is switched off here, so no code can come. Use your password.',
   'vendor.sms': 'Texts are switched off here. Use your e-mail address.',
-  'identity.resend_too_soon': 'A code went out a moment ago. Wait a little for the next one.',
+  'identity.resend_too_soon': 'Code sent. Wait before requesting another.',
   'identity.challenge_unconfigured': 'Passwords can’t be checked here right now. Take a code by mail.',
   'auth.challenge_invalid': 'The check before your password didn’t go through. Try again.',
   'auth.challenge_expired': 'The check before your password took too long. Try again.',
@@ -27,22 +28,22 @@ const WORDS: Readonly<Record<string, string>> = {
   'identity.wallet_challenge_invalid': 'That took too long. Press Wallet again.',
   'identity.wallet_signature_invalid': 'Your wallet’s answer didn’t fit. Nobody was signed in.',
   'identity.wallet_kind_unsupported': 'That kind of wallet can’t sign in here. Use your e-mail address.',
-  'identity.registration_closed': 'New accounts are closed right now. Nothing was made.',
-  'identity.registration_open_unset': 'New accounts aren’t open yet. Nothing was made.',
-  'identity.signup_unwired': 'New accounts are switched off here. Nothing was made.',
-  'identity.age_rule_unset': 'New accounts are switched off here: we haven’t set how old somebody must be. Nothing was made.',
-  'identity.screening_unset': 'New accounts are switched off here: we haven’t set which countries we can’t serve. Nothing was made.',
-  'identity.date_of_birth_invalid': 'That isn’t a date. Type the day, the month and the year.',
-  'identity.underage': 'You are too young to open an account. Nothing was made.',
+  'identity.registration_closed': 'Sign-up is closed. No account was created.',
+  'identity.registration_open_unset': 'Sign-up isn’t open yet. No account was created.',
+  'identity.signup_unwired': 'Sign-up is unavailable. No account was created.',
+  'identity.age_rule_unset': 'Age checks are unavailable. No account was created. Try again later.',
+  'identity.screening_unset': 'Country checks are unavailable. You couldn’t sign in. Try again later.',
+  'identity.date_of_birth_invalid': 'Enter your date of birth as DD MM YYYY.',
+  'identity.underage': 'You don’t meet the minimum age to open an account.',
   'identity.country_invalid': 'Choose your country and your nationality from the list.',
-  'identity.subdivision_required': 'Choose the province you live in. Nothing was made.',
-  'identity.us_person_blocked': 'We can’t open accounts for US persons yet, and you said you are one. Nothing was made.',
-  'identity.us_person_unanswered': 'Say whether you are a US person. We never take silence for a no.',
-  'identity.signup_expired': 'That took too long, so nothing was made. Start again with your address.',
-  'identity.signup_code_used': 'That code was used already, so your account may be open. Sign in.',
+  'identity.subdivision_required': 'Choose your province. No account was created.',
+  'identity.us_person_blocked': 'You selected Yes. We can’t open accounts for US persons.',
+  'identity.us_person_unanswered': US_REQUIRED,
+  'identity.signup_expired': 'Sign-up expired. No account was created. Enter your email again.',
+  'identity.signup_code_used': 'Code already used. Your account may already exist. Try signing in.',
   'auth.email_taken': 'This address has an account already. Sign in.',
-  'auth.password_policy': 'Take 12 characters or more, at most 72, not one letter repeated, and not your address.',
-  'auth.password_breached': 'That password is in a list of stolen ones. Take another.',
+  'auth.password_policy': SIGN_IN_COPY.policy,
+  'auth.password_breached': SIGN_IN_COPY.breached,
   'auth.reset_unwired': 'New passwords by mail are switched off here. Nothing was sent.',
   'auth.reset_proof_invalid': 'That code doesn’t count any more, or it isn’t whole. Take the one from the newest mail.',
   'auth.reset_limit': 'You asked for as many mails as we send to one address. Nothing was sent. Try again later.',
@@ -61,16 +62,16 @@ const WORDS: Readonly<Record<string, string>> = {
   'identity.appeal_request_conflict': 'You sent this already in other words. Load the page again to send another.',
   'support.guest_rate_limited': 'Too many letters from this address. Nothing was sent. Try again later.',
   passkeySecure: 'This browser can’t use a passkey here.',
-  passkeySignInStopped: 'Your passkey wasn’t used. Press Passkey again, or take a code.',
-  passkeySignInFailed: 'Your passkey didn’t answer. Try again, or take a code.',
-  passkeyAssertion: 'Your passkey’s answer couldn’t be read. Take a code by mail.',
+  passkeySignInStopped: 'Passkey sign-in incomplete. Try again or request an email code.',
+  passkeySignInFailed: 'Passkey sign-in failed. Try again or request an email code.',
+  passkeyAssertion: 'Couldn’t read your passkey. Request an email code.',
 };
 export const WALLET_NOT_LINKED = 'No account signs in with that wallet. Use your e-mail address, then link it in Your account.';
 export const TOOK_TOO_LONG = 'That took too long, so nobody was signed in. Start again.';
 export const FROZEN = 'This account is frozen by us. Support can say why, and only they can open it.';
 export const CLOSED = 'This account is closed, and a closed account can’t be opened again.';
 
-export const RULE = 'Take 12 characters or more.';
+export const RULE = SIGN_IN_COPY.minimum;
 /** "3 days", "an hour", "90 minutes". */
 export function long(seconds: number): string {
   for (const [size, one, many] of [
@@ -104,11 +105,13 @@ const ABOUT: Readonly<Record<string, NonNullable<Field>>> = {
 const NO_REASON = 'We cannot open accounts for this country right now.';
 export function noAccount(one: Failed): Answer {
   const said = no(one, ABOUT[one.code ?? '']);
+  if (said.result === 'refused' && said.code === 'identity.screening_unset')
+    return { ...said, words: 'Country checks are unavailable. No account was created. Try again later.' };
   if (one.code !== 'identity.region_blocked' || said.result !== 'refused') return said;
   const reason = one.message.trim();
   return {
     ...said,
-    words: `We can’t open an account where you live. ${reason && reason !== NO_REASON ? `${reason} ` : ''}Nothing was made.`,
+    words: `We can’t open an account where you live. ${reason && reason !== NO_REASON ? `${reason} ` : ''}No account was created.`,
   };
 }
 export function no(one: Failed, field?: Field): Answer {

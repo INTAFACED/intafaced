@@ -25,6 +25,9 @@ import { clock, compact, pct, usePlug, useStored, val } from '../core';
 import { chartSettings, type ScanChart } from './scan-charts';
 import { HOUR, marked, sorted, SORTS, SPANS, type Row, type Sort, type Span } from './scanner-rules';
 
+export const SCAN_ALERT = 'Alert me to new matches even when the app is closed';
+export const SCAN_ACTIVE = 'Alerts on even when the app is closed';
+
 export const GROUPS: Record<Market['group'], string> = {
   crypto: 'Crypto',
   stock: 'Shares',
@@ -442,7 +445,7 @@ export function scanPlaces(
     const twins = named(one).filter((x) => !x.set.unsupported);
     if (twins.find((x) => alike(x.set, one.set) && JSON.stringify(x.charts) === JSON.stringify(one.charts)) !== one) return [];
     const watch = one.set.when.length ? notify?.(one) : undefined,
-      state = watch && (!watch.on ? 'Watch off' : watch.away ? 'Watched, also with the app closed' : 'Watching on this desk'),
+      state = watch && (!watch.on ? 'Watch off' : watch.away ? SCAN_ACTIVE : 'Watching on this desk'),
       { all: every, main } = wordsOf(one.set),
       others = twins.filter((x) => x !== one).map((x) => wordsOf(x.set).all),
       apart = every.filter((word) => !others.every((x) => x.includes(word))),

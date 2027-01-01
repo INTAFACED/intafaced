@@ -1,5 +1,5 @@
 import { changedHands, pageSession } from '../features/session/page-session';
-import { pageAt } from './next-paths';
+import { MANUAL, pageAt } from './next-paths';
 import { stopped } from './stopped';
 
 // One app, for everybody and at every address: nothing here asks or remembers which.
@@ -49,6 +49,8 @@ const says = () => () => undefined;
  * `stopped`, which loads the page again once and never in a circle.
  */
 export async function openTheApp(): Promise<void> {
+  // Anybody may read the manual, so nobody is asked who they are first.
+  if (MANUAL.test(location.pathname)) return void (await import('../next/boot').then((next) => next.openManual()).catch(stopped));
   const atOnce = standsAtOnce();
   const files = import('../next/boot');
   // The page that this address opens comes with them. A failed fetch is told below, where it is waited for.

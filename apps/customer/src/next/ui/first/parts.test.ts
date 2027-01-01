@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { add, round, sub, abs, cmp } from '../../base/dec.ts';
-import { centsOf, splitCents } from './parts.ts';
+import { centsOf } from '../../base/cents.ts';
+import { splitCents } from './parts.ts';
 
 it('keeps all four projected coin values and the two dollar rows equal to their combined value', () => {
   const rows = ['91.356', '10.738', '10.547', '0.719', '9320.1', '1.01'];

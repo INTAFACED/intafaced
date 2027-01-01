@@ -346,7 +346,20 @@ export const en = {
   'notify.trade.strategy_run.permission.title_over': '“{name}” waits for you',
   'notify.trade.strategy_run.permission.body_over':
     'Its permission to trade has run out, so it opens and closes nothing now. An open trade keeps its stop. One signature and it goes on.',
+  'notify.trade.urgent.unwatched.title': 'We can’t see your open trades',
+  'notify.trade.urgent.unwatched.body':
+    'We haven’t been able to read your account for {minutes} minutes, so we can’t warn you. Stops that are at the exchange work without us.',
+  'notify.trade.urgent.order_stays.title': 'Your {coin} order still waits',
+  'notify.trade.urgent.order_stays.body_buy':
+    'Your own rule lets nothing new open now, but we couldn’t cancel this order: buy {amount} {coin} at {price}. It can still fill until you cancel it.',
+  'notify.trade.urgent.order_stays.body_sell':
+    'Your own rule lets nothing new open now, but we couldn’t cancel this order: sell {amount} {coin} at {price}. It can still fill until you cancel it.',
+  'notify.trade.urgent.order_stays.body_buy_more':
+    'Your own rule lets nothing new open now, but we couldn’t cancel {orders} of your orders. One of them: buy {amount} {coin} at {price}. They can still fill until you cancel them.',
+  'notify.trade.urgent.order_stays.body_sell_more':
+    'Your own rule lets nothing new open now, but we couldn’t cancel {orders} of your orders. One of them: sell {amount} {coin} at {price}. They can still fill until you cancel them.',
   'notify.trade.urgent.forced_close.title': '{coin} is near liquidation',
+  'notify.trade.urgent.forced_close.title_nearer': '{coin} is now even nearer to liquidation',
   'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. Getting there would cost you ${cost}.',
   'notify.trade.urgent.forced_close.body_liquidation_most': '{coin} is {distancePct}% from liquidation. That would cost you up to ${cost}.',
   'notify.trade.urgent.forced_close.body_unread': '{coin} is {distancePct}% from liquidation.',
@@ -450,6 +463,12 @@ export const en = {
   'notify.bank.bill_new_payee.title': 'New bill of {amount} {assetId}',
   'notify.bank.bill_new_payee.body':
     '“{name}” is set up, and you’ve never paid them before. The money leaves on {leavesAt} (UTC) at the earliest. If this wasn’t you, cancel the bill and freeze your account.',
+  'notify.bank.shop_other_number.title': 'Look at the code at your till',
+  'notify.bank.shop_other_number.body':
+    'Somebody scanned a code that says “{name}” and pays a number ending in {number}. Yours ends in {yours}. If it stands at your till, take it away.',
+  'notify.bank.bill_missed.title': 'A scheduled bill didn’t go out',
+  'notify.bank.bill_missed.now.title': 'A bank payment didn’t go out',
+  'notify.bank.bill_missed.body': 'Check the payment.',
   'notify.trade.recurring_buy_suspended.title': 'Recurring buy paused: not enough {asset}',
   'notify.trade.recurring_buy_suspended.body':
     'Your recurring buy needed {amount} {asset} and your venue account had {free} {asset} free, so nothing was bought. It resumes by itself once the funds arrive.',
@@ -553,7 +572,7 @@ export const en = {
   'notify.alert.watch.crossed.fact.note.body': '{message} It is at {reading} now. The price is {markPrice}.',
   'notify.alert.scan.matched.title': '{scan}: {markets}',
   'notify.alert.scan.matched.one.body': 'It matches now: {reading}.',
-  'notify.alert.scan.matched.many.body': '{count} markets match now: {condition}.',
+  'notify.alert.scan.matched.many.body': '{count} markets newly match: {condition}.',
   'notify.alert.liquidation_proximity.crossed.title': 'Liquidation-proximity watch',
   'notify.alert.liquidation_proximity.crossed.body':
     'Liquidation-proximity watch on {marketId} crossed {direction} {targetPrice} (mark {markPrice}).',

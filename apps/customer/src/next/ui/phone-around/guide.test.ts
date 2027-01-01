@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { MARKETS as WELCOME } from '../first/words.ts';
 import type { Quote } from '../../plug';
 import type { Asset, Figures } from '../../plug/markets';
 import type { Shown, Tells, Told } from '../../base/phone-around';
@@ -74,6 +75,12 @@ const goes = (n: number) => {
   for (let i = 0; i < n; i += 1) press('.main');
   expect(host()!.dataset['page']).toBe(String(n));
 };
+
+// The phone welcome must ship alone. Check its words against Home without loading Home in the guide.
+it('names the same contracts as Home before the app loads', async () => {
+  await opens();
+  expect(host()!.querySelector('.pa-hello p')?.textContent).toBe(WELCOME);
+});
 
 // Catches: somebody new who is caught in the pictures. Every way out has to end at an app that hears the hand again, also when the app never came.
 it.each([

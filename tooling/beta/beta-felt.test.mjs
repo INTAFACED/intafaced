@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
-import { belongsTo, cleaned, FELT_PER_DAY, feltEvent, feltFile, feltText, fileFelt, keepAsked, stepsOf } from './beta-felt.mjs';
+import { cleaned, feltEvent, feltFile, keepAsked, stepsOf } from './beta-felt.mjs';
 import { FELT_PATH, frontApp, TOLD, WATCH_SCRIPT } from './beta-front.mjs';
 import { ownTemp } from '../scripts/own-temp.test-util.mjs';
 
@@ -13,7 +13,7 @@ process.env.TMPDIR = ownTemp();
 const own = () => fs.mkdtempSync(path.join(os.tmpdir(), 'beta-felt-'));
 const jwt = (email) => `CF_Authorization=h.${Buffer.from(JSON.stringify({ email })).toString('base64url')}.s`;
 
-// Catches: a login, a card, a payment link, an address or a wallet's words written into an issue.
+// Catches: a login, a card, a payment link, an address or a wallet's words written down.
 test('what may never be written down is taken out, and an ordinary sentence stays as it was said', () => {
   for (const said of [
     'weird: the stop jumped from 104250 to 103,900.50 when I pressed Half',
@@ -89,89 +89,13 @@ test('a place or a screen that is something else is left out', () => {
   assert.equal(feltEvent('nothing', {}), null);
 });
 
-const at = (time, words, more = {}) => ({
-  id: `${time}`,
-  time,
-  viewer: 'ann',
-  words,
-  where: '/trade/futures',
-  market: 'BTC-PERP',
-  ...more,
-});
-test('sentences about the same thing within minutes are one issue; others and later ones are not', () => {
-  const filed = [{ id: '1', issue: 7, time: 0, viewer: 'ann', where: '/trade/futures', market: 'BTC-PERP', about: ['jumpe', 'stop'] }];
-  assert.equal(belongsTo(at(60_000, 'weird: now the size is empty'), filed), 7, 'the same person goes on in the same place');
-  assert.equal(
-    belongsTo(at(600_000, 'my stop jumped too', { viewer: 'bob', where: '/home' }), filed),
-    7,
-    'somebody else says it from another room',
-  );
-  assert.equal(belongsTo(at(600_000, 'bug: it jumped again', { viewer: 'bob' }), filed), 7);
-  assert.equal(belongsTo(at(600_000, 'weird: the chart is black', { viewer: 'bob' }), filed), null);
-  assert.equal(belongsTo(at(3_600_000, 'it jumped again'), filed), null);
-});
-
-const deps = (over = {}) => {
-  const log = [];
-  let n = 100;
-  return {
-    log,
-    describe: async (e) => feltText(e),
-    find: async () => null,
-    isOpen: async () => true,
-    open: async ({ title }) => (log.push(['open', title]), ++n),
-    comment: async (to) => log.push(['comment', to]),
-    wake: async (to) => log.push(['wake', to]),
-    ...over,
-  };
-};
-const put = (root, ...events) => fs.appendFileSync(feltFile(root), events.map((e) => `${JSON.stringify(e)}\n`).join(''));
-test('each sentence is filed once and calls a chat; one that failed is filed by the next pass, and never twice', async () => {
-  const root = own(),
-    quiet = () => {};
-  put(root, at(1_000, 'weird: the stop jumped'), at(2_000, 'weird: it jumped again', { viewer: 'bob' }));
-  const down = deps({ open: async () => Promise.reject(new Error('no answer')) });
-  await assert.rejects(fileFelt({ root, deps: down, log: quiet }));
-  const up = deps();
-  assert.deepEqual(await fileFelt({ root, deps: up, log: quiet }), [101, 101]);
-  assert.deepEqual(
-    up.log.map((x) => x[0]),
-    ['open', 'wake', 'comment', 'wake'],
-  );
-  assert.match(up.log[0][1], /^Linux box: beta: “weird: the stop jumped”$/);
-  assert.deepEqual(await fileFelt({ root, deps: up, log: quiet }), []);
-  // GitHub took it, and then this machine stopped before it was written down.
-  put(root, at(9_000_000, 'bug: chart is black'));
-  await assert.rejects(fileFelt({ root, deps: down, log: quiet }));
-  const found = deps({ find: async () => 55 });
-  assert.deepEqual(await fileFelt({ root, deps: found, log: quiet }), [55]);
-  assert.deepEqual(found.log, [['wake', 55]]);
-  assert.equal(fs.existsSync(path.join(root, 'felt.lock')), false);
-});
-test('said again after its issue was closed, it gets a new one', async () => {
-  const root = own(),
-    quiet = () => {};
-  put(root, at(1_000, 'weird: the stop jumped'));
-  await fileFelt({ root, deps: deps(), log: quiet });
-  put(root, at(60_000, 'weird: it jumped again'));
-  const later = deps({ isOpen: async () => false });
-  await fileFelt({ root, deps: later, log: quiet });
-  assert.deepEqual(
-    later.log.map((x) => x[0]),
-    ['open', 'wake'],
-  );
-});
-test('a flood ends under one issue', async () => {
-  const root = own(),
-    up = deps();
-  put(
-    root,
-    ...Array.from({ length: FELT_PER_DAY + 5 }, (_, i) =>
-      at(1_000 + i * 1_000_000, `bug ${String.fromCharCode(97 + (i % 26)).repeat(5)}${i} thing`, { viewer: `v${i}` }),
-    ),
-  );
-  await fileFelt({ root, deps: up, log: () => {} });
-  assert.ok(up.log.filter((x) => x[0] === 'open').length <= FELT_PER_DAY);
+test('with the list of a wallet’s words at hand, somebody who talks without small words keeps what they said', () => {
+  const own = new Set('abandon ability able about above absent absorb abstract absurd abuse access accident'.split(' ')),
+    talk = 'chart jumps then stop moves again then price line stays there nobody knows why anymore',
+    seed = [...own].join(' ');
+  assert.match(cleaned(talk), /words taken out/, 'without it the stricter reading stands');
+  assert.equal(cleaned(talk, { own }), talk);
+  assert.doesNotMatch(cleaned(`look ${seed} there`, { own }), /abandon|accident/);
 });
 test('the last steps stand in it, without what was typed', () => {
   const until = 1_000_000,
@@ -262,11 +186,11 @@ const post = (port, body, email = 'ann@example.com') =>
     r.on('error', reject);
     r.end(body);
   });
-test('the page hands it to the front, which keeps it for its person alone, once, and files it', async () => {
+test('the page hands it to the front, which puts it into the quiet inbox, once, and starts nothing else', async () => {
   const dir = own();
-  let filed = () => {};
-  const files = new Promise((resolve) => (filed = resolve));
-  const front = frontApp({ dir, onFelt: () => filed(true), rewindEnabled: false });
+  let told = () => {};
+  const reached = new Promise((resolve) => (told = resolve));
+  const front = frontApp({ dir, onTold: () => told(true), rewindEnabled: false });
   await new Promise((r) => front.listen(0, '127.0.0.1', r));
   const { port } = front.address();
   try {
@@ -301,9 +225,14 @@ test('the page hands it to the front, which keeps it for its person alone, once,
     assert.equal(lines.length, 1);
     assert.match(lines[0].viewer, /^ann-example-com-[0-9a-f]{10}$/);
     assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    const inbox = fs.readdirSync(path.join(dir, 'inbox')).filter((name) => !name.startsWith('.'));
+    assert.equal(inbox.length, 1);
+    const message = fs.readFileSync(path.join(dir, 'inbox', inbox[0], 'message.txt'), 'utf8');
+    for (const part of ['ann@example.com', '/trade/futures, BTC-PERP in front, typed into Search', 'weird: the stop jumped', '1440×900 @2'])
+      assert.ok(message.includes(part), part);
     for (let i = 0; i < 12; i++) await post(port, JSON.stringify({ words: `bug number ${i} here`, where: '/' }));
     assert.ok(fs.readFileSync(file, 'utf8').trim().split('\n').length <= 10);
-    assert.equal(await files, true);
+    assert.equal(await reached, true);
   } finally {
     front.close();
   }

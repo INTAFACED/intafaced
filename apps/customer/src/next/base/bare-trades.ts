@@ -5,7 +5,8 @@
 import type { Dec, MarketId, Position } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
 import type { Walk } from '../plug/waits.ts';
-import { coverOf } from './cover.ts';
+import { rateIn, tradeAt } from './aside.ts';
+import { coverOf, unsureSays } from './cover.ts';
 import { add, cmp, isDec, min, mul, sign } from './dec.ts';
 import { stopNoun } from './stop-words.ts';
 import { cappedUsd, maxRealLossForPosition, unprotectedLine, type UnprotectedLineInput } from './worst-day.ts';
@@ -94,22 +95,26 @@ const listOf = (id: MarketId): string => (id.includes(':') ? id.slice(0, id.inde
 export interface Behind {
   /** What the money is worth that a cross trade in each market shares (`behindEach` in `aside.ts`). Null, or not there: not known, and no loss is said. */
   readonly backingEquity?: Readonly<Record<MarketId, Dec | null>> | null;
+  /** What one of the coin that each trade counts in is worth in dollars (`ratesEach` there). Not there: only what counts in USDC is known. */
+  readonly rates?: Readonly<Record<MarketId, Dec | null>> | null;
   /** Each list of markets has money of its own. Otherwise every cross trade shares the same, whatever list its market is on. */
   readonly apart?: boolean;
   readonly worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null;
 }
 /** The trades without a stop among these. One whose stops couldn't be read is none of them: nobody may say that it has none. */
-export function bareTradesOf(positions: readonly Position[], { backingEquity, apart = false, worstDay }: Behind): BareTrade[] {
+export function bareTradesOf(positions: readonly Position[], { backingEquity, rates, apart = false, worstDay }: Behind): BareTrade[] {
   return positions.flatMap((p) => {
     if (p.guardsRead !== 'known' || coverOf(p).is !== 'none') return [];
     const money = backingEquity?.[p.market] ?? null;
+    // Its worth, its margin and what it is held against are all dollars, or no loss is said.
+    const own = tradeAt(p, rateIn(rates, p));
     return [
       {
         coin: coin(p.market),
         side: p.side,
         bareSize: p.size,
-        mark: p.mark,
-        maxLoss: maxRealLossForPosition(p, p.size, money),
+        mark: own?.mark ?? p.mark,
+        maxLoss: own && maxRealLossForPosition(own, p.size, money),
         worstDay: worstDay?.[p.market] ?? null,
         pool: p.marginMode === 'isolated' ? null : { id: apart ? listOf(p.market) : '', money },
       },
@@ -145,6 +150,10 @@ export function lookedWalk(open: readonly Position[], behind: Behind, coming: bo
   if (fired) return say('not yet', `The ${stopNoun(fired.side)} on ${coin(fired.market)} fired, and a part of the trade is still open.`);
   if (late) return say('not yet', `The ${stopNoun(late.side)} on ${coin(late.market)} comes after the forced close.`);
   if (part) return say('not yet', `The ${stopNoun(part.side)} on ${coin(part.market)} covers only a part of it.`);
+  for (const p of open) {
+    const c = coverOf(p);
+    if (c.is === 'unsure') return say('not yet', `On ${coin(p.market)}, ${unsureSays(c, stopNoun(p.side))}.`);
+  }
   const sides = [...new Set(open.map(({ side }) => side))];
   const guard = sides.length > 1 ? 'stop loss' : stopNoun(sides[0]);
   if (by('unread')) return say('cant tell', `Its ${guard}es couldn’t be read.`);

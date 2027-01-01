@@ -12,6 +12,8 @@ import {
   type Notification,
 } from '../../../features/notifications/screen/notify-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import { sizeAfterFill } from '../../base/fill-words';
+import { stopNoun } from '../../base/stop-words';
 import type { Live } from '../../plug';
 import type { Inbox, MarketsPart, Message } from '../../plug/markets';
 import { cell } from '../cell';
@@ -34,11 +36,11 @@ const bare = (title: string): string => title.replace(/^(Practice|Test) · /, ''
 const cap = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 const coin = (market: string): string => market.replace(/^.*:/, '').replace(/-PERP$|[-/].*$/, '');
 const EXIT = { stop_loss: 'stop', take_profit: 'target', liquidation: 'liquidation' } as const;
-const HIT = { stop: 'Stop hit', target: 'Target hit', liquidation: 'Closed by the exchange' } as const;
+const HIT = { stop: 'Stop loss hit', target: 'Take profit hit', liquidation: 'Closed by the exchange' } as const;
 
 function about(kind: string): Message['about'] {
   if (/^(identity|protocol\.protected_account)\./.test(kind)) return 'security';
-  if (/^(wallet|pay|p2p)\.|deposit|profit_lock/.test(kind)) return 'money';
+  if (/^(wallet|pay|p2p|bank)\.|deposit|profit_lock/.test(kind)) return 'money';
   if (/alert/.test(kind)) return 'alert';
   if (/^(trade|quant)\./.test(kind)) return 'order';
   return 'news';
@@ -119,21 +121,21 @@ function fill({ params }: Notification): Own | null {
   const fills = parts
     ? { fills: parts.map(({ id, at: when, size, price: paid, left }) => ({ id, at: when, size, price: paid, left })) }
     : {};
-  const hitLabel = exit === 'stop' ? 'stop loss hit' : exit ? HIT[exit].toLowerCase() : null;
+  const hitLabel = exit ? HIT[exit].toLowerCase() : null;
   const title = hitLabel ? `${coin(market)}: ${hitLabel}` : what,
-    said = exit ? `${what} ${at}.` : `Your ${whole ? 'spread ' : ''}order filled ${at}.`;
+    said = exit ? `${what} ${at}.` : `${whole ? 'Spread order fill' : 'Filled'} ${at}.`;
   if (!result || !fee || !asset) return { title, words: said, ...fills };
   // What the price alone made would read as the result, so the fee goes off first. In another coin it can't, and then it stands beside it.
   const net = asset === 'USDC' ? str(sub(dec(result)!, dec(fee)!)) : null,
     made = net ?? result,
     plus = compare(dec(made)!, 0n) > 0 ? '+' : '',
-    sum = `${plus}${fmtAmount(made)}${net ? ' USDC after its fees' : `, before its fees of ${fmtAmount(fee)} ${asset}`}`;
-  if (!open) return { title, words: `${said} What it closed made ${sum}.`, ...fills };
-  const left = compare(dec(open)!, 0n) === 0 ? 'That closed the trade.' : `After it, ${fmtAmount(open)} ${coin(market)} was still open.`;
+    sum = `${plus}${fmtAmount(made)}${net ? ' USDC after closing fees' : ` before fees. Fee ${fmtAmount(fee)} ${asset}`}`;
+  if (!open) return { title, words: `${said} Realized PnL ${sum}.`, ...fills };
+  const left = sizeAfterFill(compare(dec(open)!, 0n) === 0 ? null : `${fmtAmount(open)} ${coin(market)}`);
   return {
     title,
     ...fills,
-    words: `${said} This alone made ${sum}. ${left}`,
+    words: `${said} Realized PnL ${sum}. ${left}`,
     ...(net ? { closes: { side: sold ? ('sell' as const) : ('buy' as const), size: qty, net, open, said } } : {}),
   };
 }
@@ -147,31 +149,31 @@ function warning({ kind, params }: Notification): Own | null {
     if (!use || !used || !value) return null;
     return {
       title: `Margin use reached ${fmtAmount(use)}%`,
-      words: `Your trades held ${dollars(used)} of the ${dollars(value)} you had for trading then. The closer that comes to 100%, the nearer the exchange is to closing them. More money there or a smaller trade brings it down.`,
+      words: `Margin used then: ${dollars(used)} of ${dollars(value)}. Higher margin use increases liquidation risk. Adding funds or reducing positions lowers margin use.`,
     };
   }
   const market = text(params.symbol),
     name = market && coin(market);
   if (!name) return null;
   if (kind === 'trade.exit_failed.stop_loss' || kind === 'trade.exit_failed.take_profit') {
-    const [price, amount, exit] = [of('price'), of('amount'), kind.endsWith('stop_loss') ? 'stop loss' : 'target'];
+    const [price, amount, exit] = [of('price'), of('amount'), kind.endsWith('stop_loss') ? stopNoun() : 'take profit'];
     if (!price || !amount) return null;
     return {
-      title: `${name}: your ${exit} didn’t work`,
-      words: `Your ${exit} at ${fmtPrice(price, null)} didn’t go through, and ${fmtAmount(amount)} ${name} was left without it. The page of ${name} says what protects it now.`,
+      title: `${name}: ${exit} failed`,
+      words: `${fmtAmount(amount)} ${name} was left without the ${exit} at ${fmtPrice(price, null)}. Check your current exit orders.`,
     };
   }
   const [level, reached, asked] = [of('level'), of('ratio'), of('asked')];
   if (!level || !reached || !asked) return null;
   if (kind === 'trade.risk.margin_call')
     return {
-      title: `${name}: more margin was needed`,
-      words: `Its margin ratio reached ${fmtAmount(reached)}%, past your mark of ${fmtAmount(level)}%. ${dollars(asked)} more would have brought it back to that.`,
+      title: `${name}: margin call`,
+      words: `Margin ratio reached ${fmtAmount(reached)}%. Restoring your ${fmtAmount(level)}% threshold would have required ${dollars(asked)} more margin.`,
     };
   if (kind === 'trade.risk.liquidation')
     return {
-      title: `${name} came close to being closed`,
-      words: `Its margin ratio reached ${fmtAmount(reached)}%, and at ${fmtAmount(level)}% the exchange closes a trade. ${dollars(asked)} more would have brought it back to that.`,
+      title: `${name}: liquidation risk`,
+      words: `Margin ratio reached ${fmtAmount(reached)}%. Liquidation threshold: ${fmtAmount(level)}%. Reaching that threshold would have required ${dollars(asked)} more margin.`,
     };
   return null;
 }

@@ -114,6 +114,25 @@ test('the phone says what is held behind the trades, in the figures of the lapto
   for (const x of says) expect(cover(x)).not.toMatch(/\d/);
 });
 
+// Catches: "$3,000.00 in protected money" under "Can leave now $7,009.74", which reads as money that can leave (#20554).
+test('a place of which nothing can leave says that its money is held, beside the ones that can', () => {
+  const sums = { protected: '3000', savings: '40', ideas: '30', orders: '20' } as const,
+    shut = (Object.keys(sums) as (keyof typeof sums)[]).map((where) => place(where, sums[where], '0', [held('other', sums[where])]));
+  const plug = plugOf({
+    places: [place('trading', '6500', '6500'), place('wallet', '509.74', '509.74'), ...shut],
+    mayLeave: '7009.74',
+    everything: '10099.74',
+  });
+  expect(phone(plug)).toEqual([
+    '$6,500.00 in trading',
+    '$509.74 in wallet',
+    '$3,000.00 held in protected money',
+    '$40.00 held in savings',
+    '$30.00 held with your ideas',
+    '$20.00 held for orders from your wallet',
+  ]);
+});
+
 test('waiting orders are named as on the laptop, and also where nothing at all can leave', () => {
   const orders = plugOf({
     places: [place('trading', '1000', '700', [held('positions', '200.5'), held('orders', '99.5')])],
@@ -151,7 +170,7 @@ test('without a trade nothing is said to be held, and what isn’t read says so'
   expect(phone(none)).toEqual([]);
 });
 
-// Catches: "$23.20 in wallet" under the big figure and "$23.21" under "Where it lies", on one screen (the beta, 30 Dec 2026).
+// Catches: "$23.20 in wallet" under the big figure and "$23.21" under "Balances", on one screen (the beta, 30 Dec 2026).
 test('a place has one sum on the whole screen, and its parts come to the figure above them', () => {
   const figure = () => texts('.lead-in strong')[0],
     below = () => texts('.place b').filter((x) => x.startsWith('$'));
@@ -316,7 +335,7 @@ test('beside money that can leave it is said as well, and a cent of rounding is 
   expect(under()).toBe('$500.00 can leave now, $300.00 more by name');
 });
 
-// Catches: the wallet's own page with "Can leave now $0.00", and "Send to somebody" as its only way, which asks for the network's coin first (#20463).
+// Catches: the wallet's own page with "Can leave now $0.00", and "Send money" as its only way, which asks for the network's coin first (#20463).
 test('the wallet’s own page offers paying by name first and names the coin only for an address', () => {
   const bare = plugOf({ places: [place('wallet', '300', '0', [noCoin('300')])], mayLeave: '0', everything: '300' }),
     way = partial<Way>({ asset: 'USDC', from: 'wallet', to: 'somebody', off: { words: 'TEST no coin', until: null } }),
@@ -326,8 +345,11 @@ test('the wallet’s own page offers paying by name first and names the coin onl
   expect(box.textContent).toContain('Sending to an address, or moving it, needs ETH on TEST net.');
   expect(box.textContent).not.toMatch(/Can leave now|Waiting for/);
   expect(box.textContent).toMatch(/Pay somebody by name.*Send to an address/);
+  // Catches: a coin that is asked for although an address is paid without it.
+  show(paying(ways, { most: '300', addresses: true }), <PlaceIs where="wallet" />);
+  expect(box.textContent).toContain('Moving it between your own places needs ETH on TEST net.');
   show(ways, <PlaceIs where="wallet" />);
-  expect(box.textContent).toMatch(/Can leave now\$0\.00.*Waiting for the network’s fee.*Send to somebody/);
+  expect(box.textContent).toMatch(/Can leave now\$0\.00.*Waiting for the network’s fee.*Send money/);
 });
 
 test('"You can spend" is the first figure on both, and only the laptop has all they have beside it, also while a place isn’t read', () => {

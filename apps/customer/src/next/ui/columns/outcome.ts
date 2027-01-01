@@ -1,10 +1,11 @@
 /** What a move of money comes to, written once: who got how much, and what it cost them. Its page, the lists and the way there all read these words. */
+import { bankAmount } from '../../base/bank-amount.ts';
 import { carried } from '../../base/carried.ts';
 import { cmp, isZero } from '../../base/dec.ts';
 import { A_LINK, YOUR_LINK } from '../../base/pay-link-names.ts';
 import type { Dec } from '../../plug.ts';
 import type { End, Move, MoneyPreview, Way } from '../../plug/money.ts';
-import { costs, exact } from './cents.ts';
+import { arrived, costs, exact } from './cents.ts';
 import { day, hour, many, plain, when } from './kit.tsx';
 
 export interface Outcome {
@@ -20,6 +21,8 @@ export interface Outcome {
 
 export const short = (a: string): string => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 export const sumIn = (asset: string, x: Dec): string => (asset === 'USDC' ? exact(x) : `${many(x, 8)} ${asset}`);
+/** The same to its last digit, where an amount stands for itself: what a network took goes down to the smallest piece of its coin. */
+const wholeIn = (asset: string, x: Dec): string => (asset === 'USDC' ? exact(x) : arrived({ amount: x, asset }));
 const AT = {
   trading: 'trading',
   wallet: 'your wallet',
@@ -39,21 +42,33 @@ export const endWords = (e: End): string =>
 const big = (w: string): string => (w.startsWith('0x') ? w : w.charAt(0).toUpperCase() + w.slice(1));
 
 /** "including the $1.00 fee". A wallet pays its network in that network's own coin, which no amount here holds. */
+const ownFee = (m: Move): boolean => m.from.where === 'wallet' && !m.weSend;
 function feeWords(m: Move): string {
   if (m.fee === null) return ', the fee isn’t known yet';
-  const beside = m.also ? ` and a ${sumIn(m.also.asset, m.also.amount)} fee` : '';
+  const beside = m.also ? ` and a ${wholeIn(m.also.asset, m.also.amount)} fee` : '';
+  if (m.atMost && !isZero(m.fee)) return `, including a fee of at most ${sumIn(m.asset, m.fee)}`;
   if (!isZero(m.fee)) return `, including the ${sumIn(m.asset, m.fee)} fee${beside}`;
-  return beside || (m.from.where === 'wallet' ? ' and the network’s own fee' : ', no fee');
+  return beside || (ownFee(m) ? ' and the network’s own fee' : ', no fee');
 }
+/** ", after the $1.00 fee". Nothing where none comes off, or nobody knows it. */
+export const afterFee = (m: Move): string =>
+  m.fee === null || isZero(m.fee)
+    ? ''
+    : m.atMost
+      ? `, after a fee of at most ${sumIn(m.asset, m.fee)}`
+      : `, after the ${sumIn(m.asset, m.fee)} fee`;
+/** A ceiling never stands there as what was paid. */
+const most = (m: Move): string => (m.atMost ? ' at most' : '');
 /** The same as a figure in a list of facts. It is never "None" where a network was paid. */
 export const feeOf = (m: Move): string =>
   m.fee === null
     ? 'Not known'
-    : [...(isZero(m.fee) ? [] : [sumIn(m.asset, m.fee)]), ...(m.also ? [sumIn(m.also.asset, m.also.amount)] : [])].join(' and ') ||
-      (m.from.where === 'wallet' ? 'The network’s own' : 'None');
+    : [...(isZero(m.fee) ? [] : [wholeIn(m.asset, m.fee) + most(m)]), ...(m.also ? [wholeIn(m.also.asset, m.also.amount)] : [])].join(
+        ' and ',
+      ) || (ownFee(m) ? 'The network’s own' : 'None');
 
-/** The wallet pays its network for this one, beside whatever comes off the amount. So it is never "free". */
-export const paysNetwork = (w: Pick<Way, 'from' | 'legs'>): boolean => w.from === 'wallet' || w.legs === 2;
+/** The wallet pays its network for this one, beside whatever comes off the amount. So it is never "free", unless we send it. */
+export const paysNetwork = (w: Pick<Way, 'from' | 'legs' | 'weSend'>): boolean => !w.weSend && (w.from === 'wallet' || w.legs === 2);
 /** The same before it leaves: what comes off the amount, and what the network takes beside it, as far as anybody knows by then. */
 export function feeAhead({ fee, gas, way }: Pick<MoneyPreview, 'fee' | 'gas' | 'way'>): string {
   if (fee === null || !way) return 'Not known';
@@ -77,20 +92,24 @@ const liesIn = (m: Move): string | null => (m.now.where in AT ? AT[m.now.where a
 export const hasLeft = (m: Move): boolean =>
   m.state === 'arrived' || m.state === 'not credited' || (m.state === 'moving' && liesIn(m) === null);
 
+const deliveryOf = (m: Move, inWords = sumIn) =>
+  m.bankDelivery ? bankAmount(m.bankDelivery.currency, m.bankDelivery.minor) : m.arrives === null ? null : inWords(m.asset, m.arrives);
+
 /** The exchange keeps its quote even on a failed withdrawal. A wallet can still have paid the network separately. */
 type MoveAmount = readonly [name: string, value: string | null, arrival?: true];
 export function moveAmounts(m: Move): MoveAmount[] {
   const facts: MoveAmount[] = [];
   if (m.state === 'came back' || m.state === 'stopped') {
-    facts.push(['Amount', sumIn(m.asset, m.amount)]);
-    if (m.also) facts.push(['Fee', sumIn(m.also.asset, m.also.amount)]);
+    facts.push(['Amount', wholeIn(m.asset, m.amount)]);
+    if (m.also) facts.push(['Fee', wholeIn(m.also.asset, m.also.amount)]);
     else if (m.from.where === 'trading' && m.now.where === 'trading') facts.push(['Fee', 'None']);
-    else if (m.state === 'came back' && m.now.where === 'wallet') facts.push(['Fee', 'The network’s own']);
+    else if (m.state === 'came back' && m.now.where === 'wallet') facts.push(['Fee', m.weSend ? 'None' : 'The network’s own']);
     return facts;
   }
-  if (m.from.where !== 'outside') facts.push([hasLeft(m) ? 'Left' : 'Leaves', sumIn(m.asset, m.amount)], ['Fee', feeOf(m)]);
+  if (m.from.where !== 'outside')
+    facts.push([hasLeft(m) ? 'Left' : 'Leaves', wholeIn(m.asset, m.left ?? m.amount) + most(m)], ['Fee', feeOf(m)]);
   const name = m.state === 'arrived' ? 'Arrived' : m.state === 'not credited' ? 'Credited' : 'Arrives';
-  facts.push([name, m.arrives === null ? null : sumIn(m.asset, m.arrives), true]);
+  facts.push([name, deliveryOf(m, wholeIn), true]);
   return facts;
 }
 
@@ -101,21 +120,26 @@ export function outcomeOf(m: Move): Outcome {
     there = `${out && !link ? 'at' : 'in'} ${to}`,
     from = endWords(m.from),
     left = sumIn(m.asset, m.amount),
-    got = m.arrives === null ? null : sumIn(m.asset, m.arrives),
+    upTo = m.atMost ? `at most ${left}` : left,
+    got = deliveryOf(m),
     sum = sumIn(m.asset, carried(m)),
     sentFrom = m.from.where === 'outside' ? 'Sent to you' : `Left ${from}`,
     /** Somebody else is paid. Between two places of their own it only leaves one of them. */
     paid = (m.to.where === 'somebody' || (m.to.where === 'outside' && m.to.name !== undefined)) && !link,
     /** Somebody they know by name, or a link: whom it came from says more than where it lies. */
     whose = m.kind === 'receive' && m.from.where === 'outside' && m.from.name !== undefined,
-    gone = m.kind === 'receive' ? `From ${from}` : `${paid ? `You paid ${left}` : `${left} left ${from}`}${feeWords(m)}`,
+    gone = m.kind === 'receive' ? `From ${from}` : `${paid ? `You paid ${upTo}` : `${big(upTo)} left ${from}`}${feeWords(m)}`,
     should =
       got === null
         ? 'How much arrives isn’t known yet'
-        : `${paid ? `${big(to)} should receive ${got}` : `${got} should arrive`}${m.fee === null || isZero(m.fee) ? '' : `, after the ${sumIn(m.asset, m.fee)} fee`}`,
+        : `${paid ? `${big(to)} should receive ${got}` : `${got} should arrive`}${afterFee(m)}`,
     /** Before it leaves: what will, and what of it is the fee. Halfway through two steps it left its first place already. */
     goes =
-      got === null ? should : m.now.where === m.from.where ? `${paid ? `You pay ${left}` : `${left} leaves ${from}`}${feeWords(m)}` : gone;
+      got === null
+        ? should
+        : m.now.where === m.from.where
+          ? `${paid ? `You pay ${upTo}` : `${big(upTo)} leaves ${from}`}${feeWords(m)}`
+          : gone;
   switch (m.state) {
     case 'arrived':
       // It is there, but nobody told how much of it: then the figure is what left, and says so.
@@ -139,6 +163,8 @@ export function outcomeOf(m: Move): Outcome {
       return { lead: 'Waits for you', figure: sum, under: goes, line: `${sum} to ${to}` };
     case 'came back':
     case 'stopped':
+      if (m.returned === 'undone')
+        return { lead: `Back in ${from}`, figure: left, under: m.now.words.replace(/\.$/, ''), line: `${left} for ${to} came back` };
       if (m.returned)
         return {
           lead: m.kind === 'receive' ? 'Taken back' : `${big(to)} gave it back`,

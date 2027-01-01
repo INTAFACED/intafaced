@@ -109,6 +109,9 @@ it('says that orders may be missing once the exchange named as many as it ever n
   });
   expect(await cut(some(100))).toBe(true);
   expect(await cut([...some(98), inside])).toBe(false);
+  // Every person's account with more than 100 was named whole, up to 2,000.
+  expect(await cut(some(171))).toBe(false);
+  expect(await cut(some(2_000))).toBe(true);
   expect(await cut([])).toBe(false);
 });
 
@@ -298,7 +301,7 @@ it('tells the funding of a stretch of time whole, in as many answers as it takes
 });
 
 // Catches: daily-aggregated Hyperliquid funding rows losing nSamples in address-reader so copied accounts cannot attribute opening-day funding.
-it('preserves nSamples >= 2 on daily-aggregated funding rows and omits samples on hourly or 1-sample rows', async () => {
+it('preserves nSamples on daily-aggregated funding rows and omits samples on hourly rows', async () => {
   const { exchange, reader } = reading();
   const day1 = Date.parse('2026-11-10T00:00:00.000Z');
   const day2 = day1 + 86_400_000;
@@ -314,7 +317,7 @@ it('preserves nSamples >= 2 on daily-aggregated funding rows and omits samples o
   expect(lines?.map((row) => [row.atMs, row.samples, 'samples' in row])).toEqual([
     [day1, 7, true],
     [day2, 24, true],
-    [day3, undefined, false],
+    [day3, 1, true],
     [day3 + 3_600_000, undefined, false],
     [day3 + 7_200_000, undefined, false],
   ]);

@@ -1,0 +1,473 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, expect, it, vi } from 'vitest';
+import { bookFile, monthOf, named } from '../../../live/rooms/shop/file.ts';
+import { HOLD } from '../../../base/use-hold.ts';
+import type { Plug } from '../../../plug.ts';
+import type { Book, Cashier, Gap, Guests, Shop, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import { YourShop } from './laptop.tsx';
+import { asCode } from './shop.tsx';
+import { leftOf } from './back.tsx';
+import { shareOf } from './split.tsx';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(fields: Partial<T>): T => fields as T;
+const id = '7b3f2222-30b9-4155-8813-ba61ff346495',
+  now = String(Date.now()),
+  open: ShopSale = {
+    id,
+    minor: '45000',
+    what: 'Two coffees',
+    code: '000201010212' + 'x'.repeat(60),
+    madeMs: now,
+    arrivedMs: null,
+    receipt: null,
+    by: null,
+    split: null,
+    closed: false,
+    refunded: '0',
+    refunds: [],
+  },
+  paid: ShopSale = { ...open, arrivedMs: now, receipt: '11111111-1111-4111-8111-111111111111' };
+afterEach(() => document.body.replaceChildren());
+
+async function draw(at: string, part: Partial<ShopPart>) {
+  const host = document.body.appendChild(document.createElement('div')),
+    root = createRoot(host),
+    to = vi.fn(),
+    engine = partial<ShopPart>({ owner: { read: () => 'alex', watch: () => () => {} }, ...part });
+  await act(async () => root.render(<YourShop plug={partial<Plug>({})} at={at} engine={engine} to={to} door={() => {}} />));
+  const write = (text: string, nth = 0) =>
+    act(async () => {
+      const field = host.querySelectorAll('input')[nth]!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  const send = () => act(async () => host.querySelector('form')!.requestSubmit());
+  const press = (words: string) => act(async () => [...host.querySelectorAll('button')].find((one) => one.textContent === words)!.click());
+  return { host, to, write, send, press, close: () => act(async () => root.unmount()) };
+}
+/** Holds the one button that is held, with Enter, until it is full. */
+const hold = async (host: HTMLElement) => {
+  const button = host.querySelector('.hold')!;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+  const press = (type: string) => act(async () => button.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', bubbles: true })));
+  try {
+    await press('keydown');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(HOLD + 50)));
+    await press('keyup');
+  } finally {
+    vi.useRealTimers();
+  }
+};
+const shop: Shop = { name: 'Kopi Satu', city: 'Ubud', number: 'ID9000000000001' };
+const till = (sales: ShopSale[], checked = true, is: Shop | null = shop): Pick<ShopPart, 'sell' | 'day'> => ({
+  sell: vi.fn(async () => {}),
+  day: async () => ({ checked, shop: is, me: null, staff: [], sales }),
+});
+
+// Catches: a sale without a name that the customer could check, and a name that no shop code can carry.
+it('opens a shop by its name and town, and then stands at its till', async () => {
+  let now: Shop | null = null;
+  const open = vi.fn<ShopPart['open']>(async (asked) => {
+      now = { ...shop, ...asked };
+    }),
+    { host, write, send, close } = await draw('', {
+      ...till([]),
+      open,
+      day: async () => ({ checked: true, shop: now, me: null, staff: [], sales: [] }),
+    });
+  expect(host.textContent).toContain('Open your shop');
+  expect(host.textContent).not.toContain('Amount');
+  expect(host.textContent).not.toMatch(/\$|USD|dollar|crypto/i);
+  await write('Warung 東京');
+  await write('Ubud', 1);
+  expect(host.textContent).toContain('plain letters');
+  await write('Café Ibu’s');
+  expect(host.textContent).toContain("Customers read “Cafe Ibu's, Ubud”");
+  await send();
+  expect(open).toHaveBeenCalledWith({ name: "Cafe Ibu's", city: 'Ubud' });
+  expect(host.textContent).toContain("Cafe Ibu's");
+  expect(host.textContent).toContain('Amount');
+  await close();
+  expect([asCode('  Kopi   Satu '), asCode('東')]).toEqual(['Kopi Satu', null]);
+});
+// Catches: 45.000 read as forty-five, and a second sale for a press that got no answer.
+it('takes whole rupiah as they are written there, and a second press stays one sale', async () => {
+  const sell = vi.fn<ShopPart['sell']>().mockRejectedValueOnce(new Error('No code yet.')).mockResolvedValue(undefined);
+  const { host, to, write, send, close } = await draw('', { ...till([]), sell });
+  for (const wrong of ['45000,50', '45.00', '0', '-1']) {
+    await write(wrong);
+    expect(host.textContent, wrong).toContain('Use whole rupiah');
+  }
+  await write('45.000');
+  expect(host.textContent).toContain('Show code for Rp 45,000');
+  await send();
+  expect(host.textContent).toContain('No code yet.');
+  expect(to).not.toHaveBeenCalled();
+  await send();
+  const [first, second] = sell.mock.calls.map(([sale]) => sale);
+  expect(first).toEqual(second);
+  expect(first).toMatchObject({ minor: '45000' });
+  expect(to).toHaveBeenCalledWith(first!.id);
+  await close();
+});
+// Catches: a screen that a cashier takes for real money, and a shop that reads of any money but rupiah.
+it('shows the code, then the rupiah that came, and never a dollar or a coin', async () => {
+  for (const [sale, words] of [
+    [open, ['Waiting for payment', 'Rp 45,000', 'not paid yet']],
+    [paid, ['Rp 45,000 received', '1 sale', 'Take another payment']],
+  ] as const) {
+    const { host, close } = await draw(id, till([sale]));
+    for (const each of [...words, 'Simulated money. Not a real payment.', 'Two coffees']) expect(host.textContent).toContain(each);
+    expect(host.textContent).not.toMatch(/\$|USD|dollar|crypto/i);
+    expect(!!host.querySelector('svg[aria-label="Scan in Pay"]')).toBe(sale === open);
+    await close();
+  }
+});
+it('says that a sale may have been paid when nobody can tell, and takes no rupiah where nobody pays it', async () => {
+  const unsure = await draw(id, till([open], false));
+  expect(unsure.host.textContent).toContain('don’t take it a second time');
+  expect(unsure.host.textContent).not.toContain('Waiting for payment');
+  await unsure.close();
+  const none = await draw('', { ...till([]), day: async () => null });
+  expect(none.host.querySelector('form')).toBeNull();
+  await none.close();
+});
+// Catches: a second cashier for a press that got no answer, and a link that isn't the one the service knows.
+it('adds a cashier once, and hands over their link', async () => {
+  let staff: Cashier[] = [];
+  const hire = vi
+      .fn<ShopPart['hire']>()
+      .mockRejectedValueOnce(new Error('Not added yet.'))
+      .mockImplementation(async ({ id, name }) => void (staff = [{ id, name }])),
+    dismiss = vi.fn<ShopPart['dismiss']>(async () => void (staff = [])),
+    day = async () => ({ checked: true, shop, me: null, staff, sales: [] }),
+    { host, write, send, press, close } = await draw('cashiers', { ...till([]), hire, dismiss, day });
+  await write('Made');
+  await write('12-34', 1);
+  expect(host.querySelector('form button')).toHaveProperty('disabled', true);
+  await write('482913', 1);
+  await send();
+  expect(host.textContent).toContain('Not added yet.');
+  await send();
+  const [first, second] = hire.mock.calls.map(([one]) => one);
+  expect(first).toEqual(second);
+  expect(first).toMatchObject({ name: 'Made', pin: '482913' });
+  expect(host.textContent).toContain('on their own phone');
+  expect(host.innerHTML).not.toContain('482913');
+  await press('Remove Made');
+  expect(dismiss).toHaveBeenCalledWith(first!.id);
+  await close();
+});
+// Catches: the owner's settings on a cashier's phone, and somebody whose shift ran out being asked to open a shop.
+it('gives a cashier the till after the PIN, and nothing of the owner', async () => {
+  let me: string | null = null;
+  const enter = vi.fn<ShopPart['enter']>(async () => void (me = 'Made')),
+    day = async () => ({ checked: true, shop: me ? shop : null, me, staff: [], sales: me ? [{ ...paid, by: 'Made' }] : [] }),
+    work = await draw('work-' + id, { ...till([]), enter, day });
+  expect(work.host.textContent).not.toContain('Open your shop');
+  await work.write('482913');
+  await work.send();
+  expect(enter).toHaveBeenCalledWith(id, '482913');
+  expect(work.to).toHaveBeenCalledWith('');
+  await work.close();
+  for (const at of ['', 'name', 'cashiers']) {
+    me = 'Made';
+    const leave = vi.fn<ShopPart['leave']>(async () => void (me = null)),
+      again = await draw(at, { ...till([]), day, leave });
+    expect(again.host.textContent).toContain('Made · End my shift');
+    expect(again.host.textContent).toContain('Today, by you');
+    expect(again.host.textContent).not.toMatch(/Change|Cashiers|National shop number/);
+    await again.press('End my shift');
+    expect(again.host.textContent).toContain('Your shift has ended');
+    expect(again.host.textContent).not.toContain('Open your shop');
+    await again.close();
+  }
+});
+// Catches: a cashier whose page loaded again, and who has to type the PIN in the middle of a shift or is offered a shop of their own.
+it('leads a cashier on shift straight back to the till with their own link, and to no other one', async () => {
+  const day = async () => ({ checked: true, shop, me: 'Made', link: id, staff: [], sales: [] }),
+    back = await draw('work-' + id, { ...till([]), day });
+  expect(back.host.textContent).toContain('Made · End my shift');
+  expect(back.host.textContent).toContain('Amount');
+  expect(back.host.textContent).not.toMatch(/PIN|Open your shop/);
+  await back.close();
+  const other = await draw('work-9b3f2222-30b9-4155-8813-ba61ff346495', { ...till([]), day });
+  expect(other.host.textContent).toContain('PIN');
+  await other.close();
+});
+// Catches: parts that add up to another sum than the bill, a part that is asked for twice, and a cancelled one that still counts as taken.
+it('splits a bill into parts that add up to it, to the rupiah', async () => {
+  const split = { id, minor: '100000' },
+    at = `split-${id}-100000`,
+    part = (n: number, minor: string, more: Partial<ShopSale>): ShopSale => ({
+      ...open,
+      id: `${n}b3f2222-30b9-4155-8813-ba61ff346495`,
+      minor,
+      split,
+      ...more,
+    }),
+    sell = vi.fn<ShopPart['sell']>().mockRejectedValueOnce(new Error('No code yet.')).mockResolvedValue(undefined);
+  const form = await draw('', till([]));
+  await form.write('100.000');
+  await form.press('Split this bill');
+  expect(form.to).toHaveBeenCalledWith(expect.stringMatching(/^split-[0-9a-f-]{36}-100000$/));
+  await form.close();
+  const some = [part(1, '33333', { arrivedMs: now }), part(2, '33333', {}), part(3, '50000', { closed: true })],
+    { host, to, write, send, press, close } = await draw(at, { ...till(some), sell });
+  expect(host.textContent).toContain('Rp 33,333 paid · Rp 66,667 open');
+  await write('33.335');
+  expect(host.textContent).toContain('Only Rp 33,334 of this bill has no code yet.');
+  await press('The rest Rp 33,334');
+  await send();
+  await send();
+  const [first, second] = sell.mock.calls.map(([sale]) => sale);
+  expect(first).toEqual(second);
+  expect(first).toMatchObject({ minor: '33334', split });
+  expect(to).toHaveBeenCalledWith(first!.id);
+  await close();
+  const all = await draw(at, till([...some.slice(0, 1), part(4, '66667', { arrivedMs: now })]));
+  expect(all.host.textContent).toContain('Paid in full');
+  expect(all.host.querySelector('form')).toBeNull();
+  await all.close();
+  expect([shareOf('100000', 3), shareOf('2', 3)]).toEqual(['33333', '0']);
+  // What went back of a part isn't hidden behind "paid".
+  const back = part(4, '66667', { arrivedMs: now, refunded: '66667' }),
+    after = [part(1, '33333', { arrivedMs: now }), back];
+  for (const [where, says] of [
+    [at, 'Paid in full · Rp 66,667 given back'],
+    [back.id, 'The whole bill was paid: Rp 100,000. Rp 66,667 of it went back.'],
+  ] as const) {
+    const page = await draw(where, till(after));
+    expect(page.host.textContent).toContain(says);
+    await page.close();
+  }
+});
+// Catches: a cancelled code that the shop goes on showing.
+it('calls a code off, and then shows no code', async () => {
+  let sale = open;
+  const cancel = vi.fn<ShopPart['cancel']>(async () => void (sale = { ...open, closed: true })),
+    { host, press, close } = await draw(id, { ...till([]), cancel, day: async () => ({ ...(await till([sale]).day())! }) });
+  await press('Cancel this code');
+  expect(cancel).toHaveBeenCalledWith(id);
+  expect(host.textContent).toContain('Cancelled');
+  expect(host.querySelector('svg[aria-label="Scan in Pay"]')).toBeNull();
+  await close();
+});
+// Catches: more going back than came, a part that goes back twice after a lost answer, and a cashier who gives the shop's money away.
+it('gives a sale back in parts, never more than is left, and only for the owner', () => {
+  const half = { id: '9b3f2222-30b9-4155-8813-ba61ff346495', sale: id, minor: '15000', atMs: now };
+  expect(leftOf({ minor: '45000', refunds: [] })).toBe('45000');
+  expect(leftOf({ minor: '45000', refunds: [{ ...half, state: 'checking' }] })).toBe('30000');
+  expect(leftOf({ minor: '45000', refunds: [{ ...half, state: 'refused' }] })).toBe('45000');
+});
+it('shows what went back, and offers the rest to the owner alone', async () => {
+  const sold: ShopSale = {
+    ...paid,
+    refunded: '15000',
+    refunds: [{ id: '9b3f2222-30b9-4155-8813-ba61ff346495', sale: id, minor: '15000', state: 'done', atMs: now }],
+  };
+  const giveBack = vi
+      .fn<ShopPart['giveBack']>()
+      .mockRejectedValueOnce(new Error('No answer yet. Press again: it goes back only once.'))
+      .mockResolvedValue('done'),
+    { host, write, press, close } = await draw(id, { ...till([sold]), giveBack });
+  expect(host.textContent).toContain('Rp 15,000 given back');
+  expect(host.textContent).toContain('1 sale · Rp 15,000 given back');
+  expect(host.querySelector('.till-today .sum, .till-today')!.textContent).toContain('Rp 30,000');
+  await press('Give money back');
+  expect(host.textContent).toContain('Hold to give back Rp 30,000');
+  await write('30.001');
+  expect(host.textContent).toContain('Only Rp 30,000 of this sale can still go back.');
+  await write('10.000');
+  await hold(host);
+  expect(host.textContent).toContain('No answer yet.');
+  await hold(host);
+  const [first, second] = giveBack.mock.calls.map(([one]) => one);
+  expect(first).toEqual(second);
+  expect(first).toMatchObject({ sale: id, minor: '10000' });
+  await close();
+  const cashier = await draw(id, { ...till([]), day: async () => ({ checked: true, shop, me: 'Made', staff: [], sales: [sold] }) });
+  expect(cashier.host.textContent).toContain('received');
+  expect(cashier.host.textContent).not.toContain('Give money back');
+  await cashier.close();
+});
+// Catches: a day that closes over a rupiah nobody can explain, and one press that makes two days.
+it('closes the day only when every rupiah is explained, and once after a lost answer', async () => {
+  const sums = { no: null, closedMs: null, sales: '2', gross: '145000', fee: '0', back: '45000', net: '100000' },
+    gap = { receipt: 'aaaaaaaa-0000-4000-8000-0000004ffca0', ours: '97500', theirs: '95700' };
+  for (const [gaps, words] of [
+    [[gap], 'Sale …4ffca0 Rp 1,800 is missing at the partner.'],
+    [[{ ...gap, theirs: null }], 'Sale …4ffca0 The partner hasn’t listed this Rp 97,500 sale.'],
+    [[{ ...gap, ours: null }], 'Sale …4ffca0 Only the partner shows this Rp 95,700 sale.'],
+    [[{ ...gap, ours: '-97500', theirs: '-95700' }], 'Refund …4ffca0 The partner shows Rp 1,800 less refunded.'],
+    [[{ ...gap, ours: '95700', theirs: '97500' }], 'Sale …4ffca0 The partner shows Rp 1,800 more than your book.'],
+    [[{ ...gap, ours: '-95700', theirs: '-97500' }], 'Refund …4ffca0 The partner shows Rp 1,800 more refunded.'],
+    [[{ ...gap, ours: '-97500', theirs: null }], 'Refund …4ffca0 The partner hasn’t listed this Rp 97,500 refund.'],
+    [[{ ...gap, ours: null, theirs: '-1' }], 'Refund …4ffca0 Only the partner shows this Rp 1 refund.'],
+    [null, 'The payment partner doesn’t answer right now'],
+  ] as const) {
+    const { host, close } = await draw('book', {
+      ...till([]),
+      book: async () => ({ open: sums, gaps: gaps as Gap[] | null, days: [], held: '97500' }),
+    });
+    expect(host.textContent).toContain(words);
+    expect(host.textContent).not.toContain('of yours is at the payment partner');
+    expect(host.textContent).toContain('automatically');
+    expect([...host.querySelectorAll('button')].find((one) => one.textContent === 'Close the day')).toHaveProperty('disabled', true);
+    await close();
+  }
+  const done = {
+    open: { ...sums, sales: '0', gross: '0', back: '0', net: '0' },
+    gaps: [],
+    days: [{ ...sums, no: '1', closedMs: now }],
+    held: '100000',
+  };
+  let book: Book = { open: sums, gaps: [], days: [] };
+  const closeDay = vi
+      .fn<ShopPart['closeDay']>()
+      .mockRejectedValueOnce(new Error('Not closed yet.'))
+      .mockImplementation(async () => (book = done)),
+    { host, press, close } = await draw('book', { ...till([]), book: async () => book, closeDay });
+  expect(host.textContent).toContain('Rp 100,000');
+  expect(host.textContent).not.toMatch(/\$|USD|dollar|crypto/i);
+  await press('Close the day');
+  await press('Close the day');
+  expect(closeDay.mock.calls[0]).toEqual(closeDay.mock.calls[1]);
+  expect(host.textContent).toContain('Day 1 ·');
+  expect(host.textContent).toContain('Nothing has come in since.');
+  expect(host.textContent).toContain('Rp 100,000 of yours is at the payment partner. Nothing has been paid out to a bank account.');
+  await close();
+});
+// Catches: an owner who can't tell where yesterday's rupiah are, and a cashier who reads what the shop has.
+it('says where the shop’s rupiah are, to the owner alone', async () => {
+  for (const [me, held] of [
+    [null, '137500'],
+    ['Made', null],
+  ] as const) {
+    const { host, close } = await draw('', { ...till([]), day: async () => ({ checked: true, shop, me, held, staff: [], sales: [] }) });
+    expect(host.textContent!.includes('Your book shows Rp 137,500 in sales after refunds')).toBe(me === null);
+    await close();
+  }
+});
+// Catches: a file whose sums aren't its lines, a note that a spreadsheet runs, and a month that loses its first hours.
+it('makes a file of whole rupiah that adds up', () => {
+  const line = { back: false, madeMs: '1798800000000', bankMs: '1798800001000', receipt: 'r1', of: null, fee: '0', by: 'Made', day: '1' },
+    text = bookFile(
+      [
+        { ...line, minor: '300000', what: '=1+1' },
+        { ...line, back: true, receipt: 'r2', of: 'r1', minor: '100000', what: '', by: null },
+      ],
+      'Asia/Makassar',
+    ).split('\r\n');
+  expect(text[0]).toContain('Time (Asia/Makassar)');
+  expect(text[1]).toBe("2027-01-01,18:40:00,r1,Sale,'=1+1,Made,300000,0,0,0,300000,2027-01-01,18:40:01,,1");
+  expect(text[2]).toBe('2027-01-01,18:40:00,r2,Given back,,,0,0,100000,0,-100000,2027-01-01,18:40:01,r1,1');
+  expect(text[3]).toBe(',,,Total,,,300000,0,100000,0,200000,,,,');
+  expect(text.join('\n')).not.toMatch(/\$|USD|dollar/i);
+  const january = monthOf('last', new Date(2027, 1, 1));
+  expect([january.name, january.to - january.from]).toEqual(['2027-01', 31 * 86_400_000]);
+  expect(named('Warung Makan!', january.name)).toBe('warung-makan-2027-01.csv');
+});
+// Catches: a second refund, or a second code, for a press whose answer got lost while the page had already read what it did.
+it('asks for a refund once, also when the sale was read again before the second press', async () => {
+  const sale = { ...paid, id: '5b3f2222-30b9-4155-8813-ba61ff346495' },
+    refunds: ShopSale['refunds'] = [],
+    giveBack = vi.fn<ShopPart['giveBack']>().mockRejectedValue(new Error('No answer yet. Press again: it goes back only once.')),
+    { host, write, press, close } = await draw(sale.id, { ...till([]), giveBack, day: till([{ ...sale, refunds }]).day }),
+    reread = () => act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+  await press('Give money back');
+  await write('10.000');
+  await hold(host);
+  // The page was left and opened again, with the answer still missing.
+  await press('Keep it');
+  await press('Give money back');
+  await write('10.000');
+  await hold(host);
+  const [first, second] = giveBack.mock.calls.map(([one]) => one);
+  expect(second).toEqual(first);
+  refunds.push({ ...first!, state: 'checking', atMs: null });
+  await reread();
+  expect(host.textContent).toContain('Rp 10,000 on its way back');
+  expect(host.querySelector('.hold')).toBeNull();
+  // The next one of the same size is meant, and is another refund.
+  await press('Give money back');
+  expect(host.textContent).not.toContain('No answer yet. Press again');
+  await write('10.000');
+  await hold(host);
+  expect(giveBack.mock.calls[2]![0].id).not.toBe(first!.id);
+  await close();
+});
+it('opens one code for a part, also when the bill was read again before the second press', async () => {
+  const split = { id, minor: '100000' },
+    sales: ShopSale[] = [],
+    sell = vi.fn<ShopPart['sell']>().mockRejectedValue(new Error('No code yet. Press again: it stays one sale.')),
+    { host, to, write, send, close } = await draw(`split-${id}-100000`, { sell, day: till(sales).day });
+  await write('40.000');
+  await send();
+  const first = sell.mock.calls[0]![0];
+  sales.push({ ...open, id: first.id, minor: '40000', split });
+  await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+  expect(host.textContent).toContain('Rp 40,000');
+  expect(to).toHaveBeenCalledWith(first.id);
+  await send();
+  expect(sell.mock.calls.every(([one]) => one.id === first.id)).toBe(true);
+  await close();
+});
+
+// Catches: a limit that isn't set, a stop that takes more than one press, a dollar or a name on the shop's side.
+it('switches new guests on with a limit, stops it with one press, and says what each one costs in rupiah', async () => {
+  let is: Guests = { offer: null, guests: [] };
+  const offer = vi.fn<ShopPart['offer']>(async (set) => {
+      is = {
+        offer: { ...set, spent: '30000' },
+        guests: [
+          { receipt: 'r', atMs: now, minor: '300000', cost: '30000', state: 'waiting', takenMs: String(Number(now) + 7 * 86_400_000) },
+        ],
+      };
+    }),
+    { host, write, send, press, close } = await draw('guests', { ...till([]), guests: async () => is, offer });
+  await write('4,999', 2);
+  await send();
+  expect(offer).not.toHaveBeenCalled();
+  await write('500,000', 2);
+  await send();
+  expect(offer.mock.calls[0]![0]).toMatchObject({ on: true, from: '14:00', to: '17:00', most: '500000' });
+  for (const words of ['Rp 30,000 of Rp 500,000 used', 'New guest · Rp 300,000', 'Will be taken on'])
+    expect(host.textContent).toContain(words);
+  expect(host.textContent).not.toMatch(/\$|USDC|dollar/i);
+  await send();
+  expect(offer).toHaveBeenCalledTimes(1);
+  await press('Stop');
+  expect(offer.mock.calls[1]![0]).toMatchObject({ on: false, most: '500000' });
+  expect(host.textContent).toContain('What you promised to earlier new guests stays.');
+  await close();
+});
+it('has what a new guest costs on a line and in a column of its own', async () => {
+  const day = { no: null, closedMs: null, sales: '1', gross: '300000', fee: '0', back: '100000', guests: '20000', net: '180000' },
+    { host, close } = await draw('book', {
+      ...till([]),
+      book: async () => ({ open: day, gaps: [], days: [] }),
+      guests: async () => ({ offer: null, guests: [] }),
+    });
+  expect(host.textContent).toContain('New guestsRp 20,000');
+  await close();
+  const line = {
+      back: true,
+      guest: true,
+      madeMs: now,
+      bankMs: now,
+      receipt: 'r',
+      of: 's',
+      minor: '20000',
+      fee: '0',
+      what: '',
+      by: null,
+      day: '1',
+    },
+    file = bookFile([line], 'UTC');
+  expect(file).toContain('New guest');
+  expect(file).toMatch(/"?0"?,"?0"?,"?0"?,"?20000"?,"?-20000"?/);
+});

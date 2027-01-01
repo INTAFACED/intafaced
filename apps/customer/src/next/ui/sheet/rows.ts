@@ -153,7 +153,7 @@ function accountCounted(plug: Plug): Counted {
 /** What stands where a move of everything can't be counted. Trades of a moment ago stand beside it, so "can't be read" would be wrong then. */
 export const uncountedWords = (plug: Plug): string =>
   countedOf(plug) === 'reading'
-    ? 'Reading your trades…'
+    ? 'Loading positions…'
     : accountCounted(plug) === 'all'
       ? `What your ${sortsOf(alsoNow(plug.also?.read()).ideas.map(({ run }) => run)) || 'ideas'} hold can’t be read right now, so this isn’t known.`
       : 'value' in plug.positions.read()

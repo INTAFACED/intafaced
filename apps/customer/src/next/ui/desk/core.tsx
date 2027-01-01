@@ -1,3 +1,4 @@
+import { nearest, usd } from '../../base/cents.ts';
 import { keptOnce, type Stored } from '../../base/kept';
 import { clockTime, dayDate, numberFormatter, shownZone } from '../../base/shared.ts';
 import { useRef, useLayoutEffect, useState, createContext, useContext, useSyncExternalStore, useMemo, type ReactNode } from 'react';
@@ -6,7 +7,7 @@ import { useLive, useNow } from '../../base/use-live';
 import { aged } from './protection';
 import { isWaking, onAwake } from './waking';
 import { price as stepped, age, money, percent, short } from '../../base/format';
-import { add, cmp, round, sub } from '../../base/dec';
+import { add, cmp, sub } from '../../base/dec';
 import { noBetter, noLess } from '../../base/dollars';
 export { useNow };
 import type { Account, Draft, Known, Live, Looking, Market, MarketId, Plug, Order, Position, Dec, Who } from '../../plug';
@@ -34,7 +35,7 @@ export type Popup =
   | { morning: import('../columns/morning').MorningOpen }
   | { receipt: import('./after/receipt').Kept }
   /** A price of another market than the ticket's. `from`: the ticket's market when it was pressed. */
-  | { pressed: { price: Dec; market: MarketId; side?: 'long' | 'short' | undefined }; from: MarketId };
+  | { pressed: { price: Dec; market: MarketId; side?: 'long' | 'short' | undefined; breaks?: boolean | undefined }; from: MarketId };
 export type Intent = {
   /** A shortcut addressed to an existing ticket stays there if another tab opens later. */
   ticket?: string;
@@ -51,7 +52,16 @@ export const Engine = createContext<Plug>(null!);
 export const usePlug = () => useContext(Engine);
 export type DeskEventState = {
   /** `stay`: its ticket was chosen by a press into a field, which keeps the keyboard. */
-  limit: { price: Dec; market: MarketId; seat?: string; review?: boolean; side?: 'long' | 'short'; stay?: boolean } | null;
+  /** `breaks`: the price of a stop entry, and no limit. */
+  limit: {
+    price: Dec;
+    market: MarketId;
+    seat?: string;
+    review?: boolean;
+    side?: 'long' | 'short' | undefined;
+    breaks?: boolean | undefined;
+    stay?: boolean;
+  } | null;
   accepted: Draft | null;
   /** What the open review asks about. */
   asking?: Draft | null;
@@ -82,7 +92,7 @@ export const Shell = createContext<
       layout(w: Workspace): void;
       settings: DeskOptions;
       setSettings(opt: DeskOptions): void;
-      at(price: Dec, market: MarketId, side?: 'long' | 'short'): void;
+      at(price: Dec, market: MarketId, side?: 'long' | 'short', breaks?: boolean): void;
       prepare(intent: Intent): void;
       /** The market on screen was chosen from a comparison, which one press brings back. */
       compared?: Compared | null;
@@ -367,7 +377,7 @@ export const cash = (v: Numeric, signed = false) =>
     : Math.abs(+v) < 0.005
       ? '$0.00'
       : typeof v === 'string'
-        ? money(v, { plus: signed }).replace(/^(−|\+)?/, '$1$$')
+        ? usd(v, { plus: signed })
         : (signed ? sign(v) : +v < 0 ? '−' : '') + '$' + number(Math.abs(+v));
 /** What a trade would make, in the cents of the sentence above it. What it did make is `cash`. */
 export const makes = (v: Dec | null | undefined) => cash(v && noBetter(v), true);
@@ -400,9 +410,9 @@ export function inTrading(a: Pick<Account, 'equity' | 'inTrading' | 'forCoins' |
   // Rounded each for itself, they can miss the sum above them by a cent. So each is what the sum so far grows by in whole cents.
   let sum: Dec = '0';
   const told = parts.map(([name, of]) => {
-    const before = round(sum, 2, 'half-up');
+    const before = nearest(sum);
     sum = add(sum, of);
-    return { name, of, cents: sub(round(sum, 2, 'half-up'), before) };
+    return { name, of, cents: sub(nearest(sum), before) };
   });
   return { all, parts: told.filter((one, i) => i === 0 || cmp(one.of, '0') !== 0) };
 }

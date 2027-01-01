@@ -16,6 +16,7 @@ import type {
   Seat,
   Trading,
   Why,
+  Undone,
 } from '@intafaced/get-paid-contract';
 import type { App } from './app.js';
 import { nowOf, sees } from './app.js';
@@ -23,7 +24,7 @@ import { stateOfPayment, type Verdict } from './judge.js';
 import { sumOf, toAmount } from './money.js';
 import { LASTS } from './months.js';
 import { saidNo } from './promises.js';
-import { freeAt, lies } from './purse.js';
+import { freeAt, liesNow } from './purse.js';
 import { EXAMPLE_TRADING } from './trading.js';
 import {
   caseOf,
@@ -34,6 +35,7 @@ import {
   isDearer,
   isGone,
   isIn,
+  isUndone,
   isNearEnd,
   isOnlyOnce,
   isProven,
@@ -81,7 +83,7 @@ function backsOf(pay: PaymentRow, backs: readonly PaymentRow[]) {
 
 function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdict; backs: readonly PaymentRow[] }): Payment {
   const byCard = p.how === 'card';
-  const { state, why } = stateOfPayment(payingOf(p), { verdict, now: byCard ? 1n : nowOf(app), sends: byCard || app.sends === 'on' });
+  const { state, why } = stateOfPayment(payingOf(p), { verdict, now: byCard ? 1n : verdict.at, sends: byCard || app.sends === 'on' });
   const { back, coming, backAt } = backsOf(p, backs);
   return {
     id: p.id,
@@ -91,6 +93,7 @@ function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdi
     state,
     why,
     final: p.outcome !== null,
+    ...(isUndone(p) ? { undone: true as const } : {}),
     startsAt: iso(p.valid_after === 0n ? BigInt(Math.floor(p.created_at.getTime() / 1000)) : p.valid_after + 1n),
     payBefore: iso(p.valid_before),
     covers: p.covers_from === null || p.covers_until === null ? null : { from: iso(p.covers_from), until: iso(p.covers_until) },
@@ -111,6 +114,8 @@ const givenUp = (b: PaymentRow) => (b.dead_at !== null && b.signature === null &
 /** Money that goes back waits until the payment itself is there for good. Otherwise the network could take the one back and keep the other. */
 export async function backOf(app: App, b: PaymentRow, pay: PaymentRow): Promise<Back> {
   const [who] = await app.sql<{ name: string }[]>`SELECT name FROM members WHERE id = ${b.member_id}`;
+  // Something else that was signed from the seller's wallet contradicts itself. Then it isn't the payment that this waits for.
+  const isContradicted = pay.outcome === 'paid' && b.asks && b.no_code === 'money.wallet_held';
   // svc-money has to see for itself that the payment is there for good, a moment after we do.
   const waits = pay.outcome !== 'paid' || (b.asks && b.problem === null);
   const kept = givenUp(b);
@@ -118,7 +123,7 @@ export async function backOf(app: App, b: PaymentRow, pay: PaymentRow): Promise<
     ? { state: 'stopped' as const, why: kept.why }
     : stateOfPayment(payingOf(b), {
         verdict: {
-          held: new Map(waits ? [[b.id, 'final' as const]] : []),
+          held: new Map(waits ? [[b.id, isContradicted ? ('paused' as const) : ('final' as const)]] : []),
           dies: new Set(isGone(pay) ? [b.id] : []),
           excuses: new Set(),
           send: new Set(),
@@ -238,7 +243,7 @@ async function addressOf(app: App, w: Whole, { state, next }: { state: Purchase[
   const { member, payments, rests } = w;
   // What a wallet has is nobody's to read here who merely names it.
   if (!member.by_address || member.wallet === null || !isProven(w)) return null;
-  const at = await lies(app, member.wallet);
+  const at = await liesNow(app, member.wallet);
   const first = state === 'to_fund' ? payments[0] : undefined;
   const wants = first ? BigInt(first.units) : next;
   const none = { held: new Map(), dies: new Set<string>(), excuses: new Set<string>(), send: new Set<string>() };
@@ -438,6 +443,20 @@ export const cameOf = (app: App, { w, p, at, back, coming, backAt }: Line): Came
   transaction: transactionOf(app, p.seen_tx),
   left: toAmount(cameUnits(p) - back - coming),
 });
+/** What had come and is gone again, the newest first: it stands in no list of what came, and its seller was told that it is paid. */
+export const undoneOf = (app: App, all: readonly Whole[]): Undone[] =>
+  all
+    .flatMap(({ offer, payments }) => payments.flatMap((p) => (isUndone(p) && p.undone_at ? [{ offer, p, at: p.undone_at }] : [])))
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .map(({ offer, p, at }) => ({
+      id: p.id,
+      for: offer.title,
+      kind: offer.kind,
+      code: offer.code,
+      amount: toAmount(BigInt(p.units)),
+      at: at.toISOString(),
+      again: p.outcome === null && p.stop_asked_at === null && p.dead_at === null && p.valid_before > (nowOf(app) ?? 0n),
+    }));
 const MOST_MOVED = 2_000;
 /**
  * What the newest transactions of this person were. Only one that somebody had said yes to here has a name, or whoever sends money by themselves would
@@ -564,6 +583,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
           },
     came,
     more: lines.length - came.length,
+    undone: undoneOf(app, mine).filter(({ at }) => Date.parse(at) >= since.getTime()),
     needs: needsOf(judged, { groups, lines }),
     short: judged
       .filter(({ v }) => v.state === 'short' && v.inUntil !== null)

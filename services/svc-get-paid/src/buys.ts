@@ -417,7 +417,7 @@ async function signOnce(app: App, buyer: Buyer, { id, signatures, payNow = false
   }
   const payer = buyer.userId;
   const { promises } = app;
-  if (payer !== null && promises?.told === false) throw unseen();
+  if (payer !== null && promises && !(await promises.hears())) throw unseen();
   const questions = new Set<bigint>();
   const said = (p: PaymentRow | undefined) => p && JSON.stringify(app.network.payData(termsOf(p)));
   await withMoney(app, wallet, async (tx, enough) => {

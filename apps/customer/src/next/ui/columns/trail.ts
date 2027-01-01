@@ -2,6 +2,7 @@
  * The one rule of this product: what you pick opens beside the thing you picked it in. A trail is the row of pages from Home to where you
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
+import { someRead } from '../../base/known.ts';
 import { failsWords, nameOf as walletOrder } from '../from-wallet/name.ts';
 import { known } from '../../base/use-live.ts';
 import { carried } from '../../base/carried.ts';
@@ -12,6 +13,7 @@ import { oldSince, readAt } from '../../base/old.ts';
 import { isReady, orderMarket, upFirst } from '../../base/wait-lines.ts';
 import { leftFor, nameHeld, nameTold } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
+import { selectionOf, type Selection } from '../../base/closed-summary.ts';
 import type { Room, Visit } from '../../base/house.ts';
 import { nowhereOf, type Nowhere } from '../../base/nowhere.ts';
 import { isPrivateRoom } from '../../places.ts';
@@ -48,7 +50,7 @@ export interface Compared {
   before: readonly Page[];
 }
 /** A payment whose money has to come over first: its form as it was filled in, or its review. */
-export type Paying = ({ k: 'pay' } & PayAsked) | { k: 'surepay'; draft: PayDraft };
+export type Paying = ({ k: 'pay' } & PayAsked) | { k: 'surepay'; draft: PayDraft; simulated?: true };
 export type Page =
   | { k: 'home' }
   | { k: 'worth' }
@@ -59,6 +61,7 @@ export type Page =
   | { k: 'taxes' }
   | { k: 'place'; where: Where }
   | { k: 'next' }
+  | { k: 'closed'; selection: Selection }
   | { k: 'away' }
   | { k: 'activity' }
   | { k: 'markets'; buy?: true }
@@ -84,6 +87,7 @@ export type Page =
       /** What a sentence said already: in dollars, how many times, the price it waits for, and where it ends. */ amount?: string;
       lever?: number;
       at?: Dec;
+      /** The price a stop entry waits for: buy above, sell below. */ when?: Dec;
       stop?: Dec;
       target?: Dec;
       /** In dollars, instead of an amount: what it may lose at its stop, which gives its size. Empty: as a share of what they trade with. */ risk?:
@@ -114,7 +118,7 @@ export type Page =
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
   /** Paying people, asking them and sharing a bill are one form; then its review, and the page of what became of it. */
   | ({ k: 'pay' } & PayAsked)
-  | { k: 'surepay'; draft: PayDraft }
+  | { k: 'surepay'; draft: PayDraft; simulated?: true }
   | { k: 'paid'; id: string }
   /** An order from their own wallet: its review, and the page of one. Without an `id`: all of them, and what the wallet allows. */
   | { k: 'surewallet'; ask: WalletAsk }
@@ -160,6 +164,7 @@ const PAGE_ROOM: Readonly<Record<Page['k'], Room | null>> = {
   next: 'activity',
   trades: 'activity',
   month: 'activity',
+  closed: 'activity',
   away: 'activity',
   line: 'activity',
   order: 'activity',
@@ -295,6 +300,10 @@ export function pageAt(at: Visit | undefined): Page | null {
   const none = at?.room === 'home' ? nowhereOf(at.part) : null;
   if (none) return nowherePage(none);
   // The desk has no such page of its own, and leads here.
+  if (at?.room === 'activity' && at.part?.startsWith('closed:')) {
+    const selection = selectionOf(at.part);
+    return selection ? { k: 'closed', selection } : null;
+  }
   if (at?.room === 'activity' && at.part === 'next') return { k: 'next' };
   if (at?.room === 'account' && at.part?.startsWith('kept:')) {
     const [, what, ...of] = at.part.split(':');
@@ -372,7 +381,7 @@ const about = (
 /** An order without an answer, one that never went through, and one of which only a part arrived, also after a reload: whoever sent it may have to do something. */
 function sent(plug: Plug): Need[] {
   return [
-    ...(known(plug.holds.read()) ?? []).map((x) =>
+    ...someRead(plug.holds.read()).map((x) =>
       about(plug, nameHeld(x), x.market, 'no answer yet', 'We are asking the exchange', x.since, x.review, x.words),
     ),
     ...answered(plug, false).map((x) =>
@@ -473,7 +482,7 @@ export function repairs(plug: Plug): Need[] {
   const out: Need[] = [],
     /** Of before: neither what it needed then nor what that could cost may stand here as if it were of now. The trade stays, and one press looks at it. */
     at = oldSince(plug.dangers, plug.positions, plug.orders);
-  for (const d of known(plug.dangers.read()) ?? []) {
+  for (const d of someRead(plug.dangers.read())) {
     if (at !== null) {
       const { market } = d;
       if (!market || d.draft || leftFor(plug).isLeft(d) || !(d.fix || d.kind === 'stop fired') || out.some((n) => n.market === market))
@@ -507,7 +516,7 @@ export function repairs(plug: Plug): Need[] {
       page,
     });
   }
-  const money = (known(plug.money?.moves.read()) ?? [])
+  const money = someRead(plug.money?.moves.read())
     .filter((m) => m.needs && !m.endedAt)
     .map((m): Need => {
       const sum = m.asset === 'USDC' ? `$${bare(carried(m))}` : `${bare(carried(m))} ${m.asset}`;

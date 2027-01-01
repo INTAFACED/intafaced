@@ -1,0 +1,419 @@
+// @vitest-environment happy-dom
+import { act, type ComponentProps } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, it, vi } from 'vitest';
+import { still } from '../../../base/still.ts';
+import type { Known, Plug } from '../../../plug.ts';
+import type { MoneyProblem, Move } from '../../../plug/money.ts';
+import type { BankOrder, BankPart, TillShop } from '../../../plug/rooms/bank.ts';
+import type { PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
+import { HouseIs } from '../../columns/kit.tsx';
+import type { Page } from '../../columns/trail.ts';
+import { ShopPay, scan } from './shop-pay.tsx';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(some: Partial<T>): T => some as T;
+const MARK = 'Simulated money. Not a real payment.';
+const shop: TillShop = {
+  payee: 'p',
+  name: 'Kopi Satu',
+  city: 'Jakarta',
+  tail: '0001',
+  minor: '45000',
+  charge: null,
+  asksTip: false,
+  once: true,
+  usual: null,
+  taken: false,
+  closed: false,
+  paid: null,
+};
+const order = (stage: BankOrder['stage']): BankOrder => ({
+  ...{ id: 'o', plan: 'sent', payee: 'p', shop: shop.name, minor: '45000', currency: 'IDR', debit: '243', fee: '0' },
+  ...{ cadence: 'once', times: '1', number: '1', dueMs: '1798776000000', stage },
+});
+const plug = partial<Plug>({
+  account: still({ is: 'loading' }),
+  positions: still({ is: 'loading' }),
+  person: partial<NonNullable<Plug['person']>>({ standing: still({ is: 'unknown', why: '' }) }),
+});
+async function draw(bank: Partial<BankPart>, id?: string, more: Partial<Plug> = {}) {
+  const host = document.body.appendChild(document.createElement('div')),
+    root = createRoot(host),
+    to = vi.fn<(where: string) => void>(),
+    bring = vi.fn<(page: Page | null) => void>();
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<ComponentProps<typeof HouseIs.Provider>['value']>({ plug: { ...plug, ...more } })}>
+        <ShopPay
+          engine={partial<PayPart>({
+            bank: partial<BankPart>(bank),
+            scan: (code) => (code.startsWith('QRIS') ? partial<ShopCode>({ scheme: 'QRIS' }) : null),
+          })}
+          id={id}
+          to={to}
+          bring={bring}
+          hold={({ off, go, words }) => (
+            <button type="button" className="holds" disabled={off} onClick={go}>
+              {words}
+            </button>
+          )}
+        />
+      </HouseIs.Provider>,
+    ),
+  );
+  await act(async () => undefined);
+  return {
+    text: () => host.textContent ?? '',
+    press: (words: string) => [...host.querySelectorAll('button')].find((one) => one.textContent === words)?.click(),
+    write: (label: string, text: string) => {
+      const input = host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    },
+    holds: () => host.querySelector<HTMLButtonElement>('.holds'),
+    to,
+    bring,
+    end: () => act(() => root.unmount()),
+  };
+}
+const quote: BankPart['quote'] = async (payee, minor) => ({
+  ...{ payee, minor, currency: 'IDR', debit: '243', fee: '0' },
+  preview: { atMs: '1', perDollar: '18522', dayLeft: '5000', nowLeft: '1000' },
+});
+
+it('says the price, the rate and the rounding before the hold, and looks a lost answer up instead of paying again', async () => {
+  scan('the code');
+  const schedule = vi.fn<BankPart['schedule']>().mockRejectedValue(new Error('No answer.')),
+    page = await draw({ shop: async () => shop, quote, schedule });
+  for (const words of [MARK, 'Rp 45,000', 'You pay$2.43', '$1 = Rp 18,522', 'Up to the next cent', 'Our partNone', 'Hold to pay $2.43'])
+    expect(page.text()).toContain(words);
+  await act(async () => page.holds()!.click());
+  expect(schedule).toHaveBeenCalledTimes(1);
+  const sent = schedule.mock.calls[0]![0];
+  expect(sent).toMatchObject({ minor: '45000', debit: '243', currency: 'IDR', firstMs: 'now', shopCode: 'the code' });
+  expect(page.to).toHaveBeenCalledWith(`shop/${sent.id}`);
+  page.end();
+});
+/** Trading has dollars, and a move from there costs a dollar. */
+function trading(most: string | null = '10000', problems: readonly Partial<MoneyProblem>[] = []) {
+  const first: Known<Move[]> = { is: 'known', at: 1, value: [] },
+    told = new Set<() => void>();
+  let now = first;
+  const moves = { read: () => now, watch: (f: () => void) => (told.add(f), () => told.delete(f)) },
+    preview = vi.fn(() => ({ way: { fee: '1', most }, problems }));
+  return {
+    money: partial<NonNullable<Plug['money']>>({
+      ways: still({ is: 'known', at: 1, value: [] }),
+      moves: moves as never,
+      preview: preview as never,
+    }),
+    preview,
+    turn: (value: Partial<Move>[]) =>
+      act(async () => {
+        now = { is: 'known', at: 2, value: value as Move[] };
+        for (const f of told) f();
+      }),
+  };
+}
+it('shows somebody without money in Spending the whole bill, and brings just what is missing from Trading', async () => {
+  scan('a code for somebody new');
+  let missing: string | undefined = '243';
+  const { money, preview, turn } = trading(),
+    page = await draw(
+      {
+        shop: async () => shop,
+        quote: async (payee, minor) => {
+          const price = await quote(payee, minor);
+          return { ...price, preview: { ...price.preview!, ...(missing ? { missing } : {}) } };
+        },
+      },
+      undefined,
+      { money },
+    );
+  for (const words of [
+    'Rp 45,000',
+    'You pay$2.43',
+    'From Spending$0.00',
+    'Spending is $2.43 short.',
+    'Includes a $1.00 fee, the same for any amount.',
+  ])
+    expect(page.text()).toContain(words);
+  expect(page.text()).not.toContain('can’t be checked');
+  expect(page.holds()).toBeNull();
+  await act(async () => page.press('Move $3.43 from Trading'));
+  expect(page.bring).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'spending', amount: '3.43' });
+  expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ amount: '3.43', to: 'spending' }));
+  // On its way: nobody is asked to bring it again.
+  await turn([{ id: 'm', from: { where: 'trading' }, to: { where: 'spending' }, state: 'moving', arrives: '2.43' } as Partial<Move>]);
+  expect(page.text()).toContain('$2.43 is on its way from Trading');
+  expect(page.text()).not.toContain('Move $3.43');
+  // It came: back to the same bill, ready to be paid.
+  missing = undefined;
+  await turn([]);
+  await act(async () => undefined);
+  expect(page.bring).toHaveBeenLastCalledWith(null);
+  expect(page.holds()!.disabled).toBe(false);
+  expect(page.holds()!.textContent).toBe('Hold to pay $2.43');
+  page.end();
+});
+it('offers no other way while it is still reading what Trading has', async () => {
+  scan('a code while Trading is read');
+  const page = await draw(
+    {
+      shop: async () => shop,
+      quote: async (payee, minor) => {
+        const price = await quote(payee, minor);
+        return { ...price, preview: { ...price.preview!, missing: '243' } };
+      },
+    },
+    undefined,
+    { money: { ...trading().money, ways: still({ is: 'loading' }) } },
+  );
+  expect(page.text()).toContain('Checking Trading…');
+  expect(page.text()).not.toContain('Add money');
+  page.end();
+});
+it('sends to Add money only who has too little in Trading, and says what else is in the way', async () => {
+  for (const [money, says, button] of [
+    [trading('3.42', [{ words: '3.42 USDC may leave trading now.', weight: 'stops' }]).money, 'Add money', 'Add money'],
+    [trading(null, [{ words: 'Still being read.', weight: 'stops', reading: true }]).money, 'Checking Trading…', 'Checking Trading…'],
+    [trading(null, [{ words: 'Trading can’t be read right now.', weight: 'stops' }]).money, 'Trading can’t be read right now.', null],
+  ] as const) {
+    scan('a code with Trading in question');
+    const page = await draw(
+      {
+        shop: async () => shop,
+        quote: async (payee, minor) => {
+          const price = await quote(payee, minor);
+          return { ...price, preview: { ...price.preview!, missing: '243' } };
+        },
+      },
+      undefined,
+      { money },
+    );
+    expect(page.text()).toContain('Spending is $2.43 short.');
+    expect(page.text()).toContain(says);
+    expect(page.text().includes('Add money')).toBe(button === 'Add money');
+    expect(page.text()).not.toContain('from Trading');
+    page.end();
+  }
+});
+it('asks nobody to move money for a bill that couldn’t be paid with it either', async () => {
+  for (const [more, words] of [
+    [{ nowLeft: '1' }, 'Only $1.00 more can leave Spending right now.'],
+    [{ notNow: true as const }, 'Shops can’t be paid right now.'],
+  ] as const) {
+    scan('a code above the limit');
+    const page = await draw(
+      {
+        shop: async () => shop,
+        quote: async (payee, minor) => {
+          const price = await quote(payee, minor);
+          return { ...price, preview: { ...price.preview!, missing: '243', ...more } };
+        },
+      },
+      undefined,
+      { money: trading().money },
+    );
+    expect(page.text()).toContain(words);
+    expect(page.text()).not.toContain('from Trading');
+    expect(page.holds()!.disabled).toBe(true);
+    page.end();
+  }
+});
+it('says before the hold that the shop can’t be paid right now', async () => {
+  scan('a third code');
+  const page = await draw({
+    shop: async () => shop,
+    quote: async (payee, minor) => {
+      const price = await quote(payee, minor);
+      return { ...price, preview: { ...price.preview!, notNow: true } };
+    },
+  });
+  expect(page.text()).toContain('Shops can’t be paid right now. Nothing was sent. Pay another way.');
+  expect(page.holds()!.disabled).toBe(true);
+  page.end();
+});
+it('warns of a known name with another number, and pays only after the shop has confirmed it', async () => {
+  scan('a sticker');
+  const schedule = vi.fn<BankPart['schedule']>().mockResolvedValue(order('arrived')),
+    page = await draw({ shop: async () => ({ ...shop, tail: '0005', usual: '0001' }), quote, schedule });
+  for (const words of ['This code may not be the shop’s.', 'ending in 0001', 'ending in 0005', 'Scan another code'])
+    expect(page.text()).toContain(words);
+  expect(page.holds()).toBeNull();
+  await act(async () => page.press('The shop says 0005 is right'));
+  await act(async () => page.holds()!.click());
+  expect(schedule.mock.calls[0]![0]).toMatchObject({ shopCode: 'a sticker', warned: '0001' });
+  page.end();
+});
+it('asks nobody to pay a shop it can’t pay, or a bill that is paid', async () => {
+  for (const [is, words] of [
+    [null, 'Only simulated shops can be paid so far. Nothing left your account.'],
+    [{ ...shop, taken: true }, 'This bill has already been paid. Nothing left your account.'],
+    [{ ...shop, closed: true }, 'The shop cancelled this code. Nothing left your account. Ask for a new one.'],
+  ] as const) {
+    scan('another code');
+    const page = await draw({ shop: async () => is, quote });
+    expect(page.text()).toContain(MARK);
+    expect(page.text()).toContain(words);
+    expect(page.holds()).toBeNull();
+    page.end();
+  }
+});
+it('says when it was paid, each fact once, and offers no second payment while nobody knows', async () => {
+  for (const [stage, words, paid] of [
+    ['arrived', 'Paid', true],
+    ['submitting', 'Don’t pay this again', false],
+    ['review', 'Don’t pay this again', false],
+    ['stopped', '$2.43 is back in your Spending', false],
+  ] as const) {
+    const page = await draw({ orders: async () => [order(stage)] }, 'sent');
+    expect(page.text()).toContain(MARK);
+    expect(page.text()).toContain(words);
+    expect(/Paid\s*\d{1,2} \w{3}, \d{2}:\d{2}/.test(page.text())).toBe(paid);
+    for (const once of ['Rp 45,000', 'Kopi Satu', MARK]) expect(page.text().split(once)).toHaveLength(2);
+    expect(page.holds()).toBeNull();
+    page.end();
+  }
+});
+it('says before anybody scans that shops can’t be paid right now', async () => {
+  scan(null);
+  const page = await draw({ shopCodes: async () => [], shopsOpen: async () => false });
+  expect(page.text()).toContain('Shops can’t be paid right now. Nothing was sent. Pay another way.');
+  page.end();
+});
+it('reads a code that was pasted where there is no camera, and only a whole one', async () => {
+  scan(null);
+  const asked = vi.fn<BankPart['shop']>(async () => shop),
+    page = await draw({ shopCodes: async () => [], shopsOpen: async () => true, shop: asked, quote }),
+    paste = (text: string) =>
+      act(async () => {
+        const field = document.querySelector<HTMLInputElement>('.py-paste input')!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+  await paste('half a code');
+  expect(page.text()).toContain('This isn’t a whole QRIS code yet.');
+  expect(asked).not.toHaveBeenCalled();
+  await paste(' QRIS whole ');
+  expect(asked).toHaveBeenCalledWith('QRIS whole');
+  expect(page.text()).toContain('Rp 45,000');
+  page.end();
+});
+it('lets somebody without an answer pay another way, and never shows that payment as the shop’s receipt', async () => {
+  let now: BankOrder = { ...order('submitting'), inDoubt: true };
+  const shopElsewhere = vi.fn<BankPart['shopElsewhere']>(async () => (now = { ...order('arrived'), elsewhere: true, backCents: '243' })),
+    page = await draw({ orders: async () => [now], shopElsewhere }, 'sent');
+  expect(page.text()).toContain('Pay another way. If this went through, you get it back.');
+  await act(async () => page.press('I paid another way'));
+  expect(shopElsewhere).toHaveBeenCalledWith('sent');
+  expect(page.text()).toContain('Money back');
+  expect(page.text()).toContain('$2.43 is back in your Spending');
+  expect(page.text()).not.toContain('received');
+  page.end();
+});
+it('says what the shop adds before the hold, and pays a tip only as the person typed it', async () => {
+  scan('a bill with service');
+  const withService = await draw({ shop: async () => ({ ...shop, minor: '49500', charge: '4500' }), quote });
+  for (const words of ['Rp 49,500', 'Rp 45,000, and the shop adds Rp 4,500.']) expect(withService.text()).toContain(words);
+  expect(withService.text()).not.toContain('Tip');
+  withService.end();
+
+  scan('a bill that asks for a tip');
+  const schedule = vi.fn<BankPart['schedule']>().mockResolvedValue(order('arrived')),
+    page = await draw({ shop: async () => ({ ...shop, asksTip: true }), quote, schedule });
+  expect(page.holds()!.disabled).toBe(false);
+  await act(async () => page.write('Tip in rupiah', '5x'));
+  expect(page.text()).toContain('Enter whole rupiah.');
+  expect(page.holds()!.disabled).toBe(true);
+  await act(async () => page.write('Tip in rupiah', '5.000'));
+  await act(async () => undefined);
+  expect(page.text()).toContain('The shop getsRp 50,000');
+  await act(async () => page.holds()!.click());
+  expect(schedule.mock.calls[0]![0]).toMatchObject({ minor: '50000', shopCode: 'a bill that asks for a tip' });
+  page.end();
+});
+it('says what the shop gave back', async () => {
+  const page = await draw({ orders: async () => [{ ...order('arrived'), backCents: '81' }] }, 'sent');
+  expect(page.text()).toContain('The shop gave back $0.81');
+  page.end();
+});
+
+it('says our part of the price before the hold, and why it is so', async () => {
+  const at =
+    (ours: string, free?: string): BankPart['quote'] =>
+    async (payee, minor) => ({
+      ...{ payee, minor, currency: 'IDR', debit: String(243 + Number(ours)), fee: '0' },
+      preview: { atMs: '1', perDollar: '18522', dayLeft: '5000', nowLeft: '1000', ours, ...(free ? { free } : {}) },
+    });
+  for (const [ours, free, words] of [
+    ['4', undefined, ['You pay$2.47', 'Our part$0.04 of it, at most 2%', 'If you trade here, your first $300 a month in shops has none']],
+    ['0', '29757', ['You pay$2.43', 'Our partNone', 'You trade here', '$297.57 of it is left']],
+    ['4', '0', ['You pay$2.47', 'You have paid shops $300 this month without our part']],
+  ] as const) {
+    scan('the code');
+    const page = await draw({ shop: async () => shop, quote: at(ours, free) });
+    for (const one of words) expect(page.text()).toContain(one);
+    await page.end();
+  }
+});
+
+it('says what comes back for a first bill before the hold and after it, and pays only for what was read', async () => {
+  scan('the code');
+  const at = String(Date.parse('2027-01-08T04:00:00Z')),
+    schedule = vi.fn<BankPart['schedule']>(async () => order('arrived')),
+    asked = vi.fn<BankPart['quote']>(async (payee, minor) => {
+      const price = await quote(payee, minor);
+      return { ...price, preview: { ...price.preview!, back: { cents: '12', atMs: at } } };
+    }),
+    page = await draw({ shop: async () => shop, quote: asked, schedule });
+  expect(asked).toHaveBeenCalledWith('p', '45000', 'the code');
+  expect(page.text()).toMatch(/Back to you\$0\.12 on 8 Jan/);
+  await act(async () => page.holds()!.click());
+  expect(schedule.mock.calls[0]![0]).toMatchObject({ back: '12' });
+  page.end();
+  for (const [state, words] of [
+    ['waiting', '$0.12 comes back to your Spending on 8 Jan'],
+    ['came', '$0.12 came back to your Spending on 8 Jan'],
+    ['none', 'Nothing comes back for your first bill'],
+    ['owed', 'the shop still owes you $0.12'],
+  ] as const) {
+    const paid = await draw({ orders: async () => [{ ...order('arrived'), newGuest: { cents: '12', state, atMs: at } }] }, 'sent');
+    expect(paid.text()).toContain(words);
+    paid.end();
+  }
+});
+it('lists the shops that give something for a first bill, with their hours', async () => {
+  scan(null);
+  const page = await draw({
+    shopOffers: async () => [{ name: 'Kopi Satu', city: 'Ubud', from: '14:00', to: '17:00', zone: '480', now: true, upTo: '5000000' }],
+  });
+  expect(page.text()).toContain('Kopi Satu, UbudNow · 14:00 to 17:00, Bali time · bills up to Rp 5,000,000');
+  page.end();
+});
+
+it('shows both refunds on the open receipt and stops asking after the last cent returns', async () => {
+  vi.useFakeTimers();
+  let now = order('arrived');
+  const orders = vi.fn(async () => [now]);
+  try {
+    const page = await draw({ orders }, 'sent');
+    try {
+      expect(page.text()).toContain('$2.43 left Spending. No fee.');
+      now = { ...now, backCents: '81' };
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      expect(page.text()).toContain('The shop gave back $0.81');
+      now = { ...now, backCents: '243' };
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      expect(page.text()).toContain('The shop gave back $2.43');
+      orders.mockClear();
+      await act(async () => vi.advanceTimersByTimeAsync(15_000));
+      expect(orders).not.toHaveBeenCalled();
+    } finally {
+      await page.end();
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+});

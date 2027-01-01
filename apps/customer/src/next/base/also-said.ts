@@ -2,10 +2,11 @@
  * What the screens and the answers say of what the ideas hold, and of what nobody can say. Apart from `also.ts`, which every page starts with: this comes
  * with the page that says it.
  */
+import { noBetter } from './cents.ts';
 import type { Dec } from '../plug.ts';
 import type { AloneRun, PermissionNow } from '../plug/alone.ts';
 import type { Also, AlsoRun, EndedIdea } from '../plug/also.ts';
-import { add, round, sign } from './dec.ts';
+import { add, sign } from './dec.ts';
 import { ALL_OF_IT, kindOf } from './also.ts';
 
 type Kind = Pick<AlsoRun, 'what'>;
@@ -24,7 +25,7 @@ export const yoursOf = (runs: readonly Kind[]): string => countOf(runs, (n, kind
 export const holdingOf = (holds: AloneRun['holds']): string | null =>
   holds && (holds.length ? holds.map((one) => `${one.size} ${one.coin} ${one.side === 'long' ? 'bought' : 'sold short'}`).join(', ') : '');
 /** What lies in the account of one that is over, in the whole cents that come back. Null: nobody can say it right now. */
-export const liesIn = ({ worth }: Pick<EndedIdea, 'worth'>): Dec | null => worth && round(worth, 2, 'floor');
+export const liesIn = ({ worth }: Pick<EndedIdea, 'worth'>): Dec | null => worth && noBetter(worth);
 /** What Home remembers once there is nothing more to say about it. One whose trade only their wallet can close is told again: that is news. */
 export const settledAs = (idea: Pick<EndedIdea, 'id' | 'needsThem'>): string => (idea.needsThem ? `${idea.id}:open` : idea.id);
 /** Its account was seen empty, so while it can't be read nobody is told that money may lie there. */

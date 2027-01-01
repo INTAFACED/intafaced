@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Candle, Dec, Fill, Live, MarketId, Trade } from '../../../plug';
 import type { Before } from '../../../plug/copy';
 import type { Measure } from '../../../plug/measured';
-import type { Results } from '../../../plug/money';
+import type { Activity as Happened, Results } from '../../../plug/money';
 import { NOT_YET, still } from '../../../base/known';
 import { age, show } from '../../../base/format';
 import { counted, riskSaid } from '../../../base/results-said';
@@ -34,9 +34,10 @@ import { dollars } from '../../../base/dollars';
 import { dayDate } from '../../../base/shared';
 import { riskedFor, tradeResults, type Closed } from '../../../base/trade-results';
 import { noteOf } from '../../../base/use-note';
-import { booked, listed } from '../../columns/cents.ts';
+import { NOT_PUBLISHED, PENDING, booked, listed } from '../../columns/cents.ts';
 import { keep } from '../../columns/paper.tsx';
-import { Note, usePlayed, Picture, Why } from '../after';
+import { Note, PayMyself, usePlayed, Picture, Why } from '../after';
+import { nothing } from '../after/memory';
 import { snapped } from '../chart/snap';
 import { pressRow } from '../look/walk';
 import { useBusiest } from './busiest';
@@ -60,7 +61,7 @@ function formatFunding(value: Dec | null | undefined): string | null {
 /** Under a cent, and not nothing: the fee of a small buy. */
 const small = (value: Dec): boolean => !isZero(value) && cmp(abs(value), '0.005') < 0;
 const feeOf = (r: Results) => formatFee(r.fees);
-const fundingOf = (r: Results) => formatFunding(r.funding);
+const fundingOf = (r: Results) => (r.pending && isZero(r.funding) ? 'pending' : formatFunding(r.funding));
 
 function ResultsSummary({ label, format }: { label: string; format: (r: Results) => string | null }) {
   const p = usePlug();
@@ -163,6 +164,9 @@ function Funding() {
     items = val(s)?.filter((e) => e.what === 'funding'),
     // What a borrowed account paid isn't read. The rates of the market are anybody's.
     guest = !!p.borrowed,
+    // Activity knows which hour was taken and has no amount yet. This list has only what was paid.
+    lately = useFeed<Happened | null>(useMemo(() => (guest ? nothing : (p.money?.activity({ what: 'funding' }) ?? nothing)), [p, guest])),
+    owed = val(lately)?.lines.filter((l) => l.pending) ?? [],
     [limit, extend] = useState(HISTORY_PAGE);
   const total = items?.length ?? 0;
   return (
@@ -178,7 +182,7 @@ function Funding() {
       <Buffered of={guest && !items ? EMPTY : s}>
         {guest && !items ? (
           <FundingRates />
-        ) : items?.length ? (
+        ) : items?.length || owed.length ? (
           <table>
             <thead>
               <tr>
@@ -189,7 +193,16 @@ function Funding() {
               </tr>
             </thead>
             <tbody>
-              {items.slice(0, limit).map((e) => (
+              {owed.map((l) => (
+                <tr key={l.id} title={NOT_PUBLISHED}>
+                  <td colSpan={2}>{l.words}</td>
+                  <td className="muted">{PENDING}</td>
+                  <td>
+                    {day(l.at)} · {clock(l.at)}
+                  </td>
+                </tr>
+              ))}
+              {items?.slice(0, limit).map((e) => (
                 <tr key={e.id}>
                   <td>{e.market ? <MarketLink id={e.market} /> : e.words}</td>
                   <td>{e.state === 'done' ? spell(e.words) : e.state}</td>
@@ -201,6 +214,9 @@ function Funding() {
               ))}
             </tbody>
           </table>
+        ) : s.is === 'known' && val(lately) === undefined ? (
+          // nobody knows yet whether an hour waits for its amount
+          <State of={lately} />
         ) : s.is === 'known' ? (
           <div className="historyEmpty">
             <small>No funding payments yet</small>
@@ -307,7 +323,7 @@ function Fills({ why }: { why?: string }) {
     <Table<Fill>
       source={usePlug().fills}
       empty={why ?? 'No fills yet'}
-      cols={['Market', 'Side', 'Size', 'Price', 'Fee', 'Realised', 'Time']}
+      cols={['Market', 'Side', 'Size', 'Price', 'Fee', 'Realized PnL', 'Time']}
       row={(r) => (
         <tr key={r.id}>
           <td>
@@ -393,7 +409,7 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
 }
 /** How far the price went from its entry while it was open. */
 const Reach = ({ of }: { of: Measure | undefined }) => (
-  <td title="How far the price went against it, and in its favour, from its average entry while it was open">
+  <td title="Maximum adverse and favorable price moves from average entry">
     {of?.against && of.favour ? `${pct(of.against, 2, false)} / ${pct(of.favour, 2, false)}` : <span className="muted">–</span>}
   </td>
 );
@@ -449,9 +465,9 @@ function ClosedTrades({ of }: { of: Live<readonly Trade[]> }) {
           'Size',
           'Entry',
           'Exit',
-          ...(said ? ['Said at stop', 'Was', 'Between them'] : ['Result']),
+          ...(said ? ['Est. at SL', 'PnL', 'Difference'] : ['PnL']),
           ...(risked ? ['R'] : []),
-          ...(reached ? ['Against / for'] : []),
+          ...(reached ? ['MAE / MFE'] : []),
           'Held',
           'Closed by',
           'Closed',
@@ -479,14 +495,14 @@ function ClosedTrades({ of }: { of: Live<readonly Trade[]> }) {
             {risked && (
               <td
                 className={tone(riskedFor(r))}
-                title={r.risk ? `Its first stop could have lost ${cash(r.risk)}` : 'It opened without a stop, or that isn’t known'}
+                title={r.risk ? `Initial risk at stop loss · ${cash(r.risk)}` : 'Initial stop loss missing or risk unknown'}
               >
                 {riskSaid(riskedFor(r))}
               </td>
             )}
             {reached && <Reach of={reach(r)} />}
             <td>{age(r.openedAt, r.closedAt)}</td>
-            <td>{r.ended === 'unknown' ? 'not known' : r.ended}</td>
+            <td>{r.ended === 'unknown' ? 'Unknown' : r.ended}</td>
             <td>
               {day(r.closedAt)} · {clock(r.closedAt)}
             </td>
@@ -496,6 +512,7 @@ function ClosedTrades({ of }: { of: Live<readonly Trade[]> }) {
               </td>
             )}
             <td>
+              <PayMyself of={[r]} as="word" />
               <Picture trade={r} short />
             </td>
           </tr>
@@ -529,8 +546,8 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
           kind="under"
         />
         {p.real && (tab === 'Results' || tab === 'Closed trades') ? (
-          <button className="resultsSave" title="What a public address you already trade with made and lost" onClick={() => popup('real')}>
-            See my real trades
+          <button className="resultsSave" title="View trading results for a public address" onClick={() => popup('real')}>
+            View address history
           </button>
         ) : null}
       </div>

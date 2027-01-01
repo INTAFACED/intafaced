@@ -188,6 +188,15 @@ describe('being asked for a way to be told with the app closed', () => {
     expect(one.asks()).toBe(1);
   });
 
+  // Catches: somebody who cancels a stop, closes the app and takes the silence for safety, because the settings promised a message for every such trade (#21974).
+  it('says which trade without a stop sends a message, and that any other gives no warning', async () => {
+    device(UA.iphone, { now: 'granted', home: true });
+    await stands(makePlug({ state: 'on' }));
+    const said = host.textContent ?? '';
+    expect(said).toContain('one without a stop that a bad day could liquidate. You get no warning about any other trade without a stop.');
+    expect(said).not.toMatch(/without protection|always reaches/);
+  });
+
   it('asks the browser from within the press, sends one real message, and says what to do when nobody sees it', async () => {
     const asked = device(UA.mac),
       one = makePlug();
@@ -370,11 +379,11 @@ describe('being asked for a way to be told with the app closed', () => {
   });
 
   it('promises an alert with the app closed only where it gets out of the app', () => {
-    expect(whileOpen(makePlug().plug)).toBe(', while the app is open');
-    expect(whileOpen({})).toBe(', while the app is open');
+    expect(whileOpen(makePlug().plug)).toBe('. Notifications only while the app is open');
+    expect(whileOpen({})).toBe('. Notifications only while the app is open');
     expect(whileOpen(makePlug({ state: 'on' }).plug)).toBe('');
     expect(whileOpen(makePlug({ state: 'on', here: false }).plug)).toBe('');
-    expect(whileOpen(makePlug({ state: 'on', on: false }).plug)).toBe(', while the app is open');
+    expect(whileOpen(makePlug({ state: 'on', on: false }).plug)).toBe('. Notifications only while the app is open');
   });
 
   it('turns the alerts on again where only they were switched off', async () => {

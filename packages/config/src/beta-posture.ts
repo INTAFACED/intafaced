@@ -1,19 +1,11 @@
 import { BETA_POSTURE_ENV, BETA_POSTURE_VALUE } from './app-env.js';
+import { BETA_TESTNET_CHAIN_IDS } from './test-networks.js';
 
 type Env = Record<string, unknown>;
 
 export const BETA_POSTURE_REFUSE_CODE = 'config.beta_posture_refused' as const;
 
-export const BETA_TESTNET_CHAIN_IDS: ReadonlyMap<number, string> = new Map([
-  [11155111, 'Ethereum Sepolia'],
-  [560048, 'Ethereum Hoodi'],
-  [17000, 'Ethereum Holesky'],
-  [84532, 'Base Sepolia'],
-  [421614, 'Arbitrum Sepolia'],
-  [11155420, 'OP Sepolia'],
-  [80002, 'Polygon Amoy'],
-  [998, 'HyperEVM testnet'],
-]);
+export { BETA_TESTNET_CHAIN_IDS };
 
 const MAINNET_HOSTS = new Set(['api.hyperliquid.xyz', 'cloudflare-eth.com', 'eth.llamarpc.com', 'base.llamarpc.com']);
 

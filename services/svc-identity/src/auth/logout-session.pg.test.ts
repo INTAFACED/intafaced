@@ -106,9 +106,16 @@ if (!available) {
       const phone = await auth.login({ identifier: handle, password: PASSWORD });
       const [laptopSignIn, phoneSignIn] = [await family(laptop.accessToken), await family(phone.accessToken)];
       await auth.refresh(laptop.refreshToken);
-      expect((await read(laptop.userId)).json()).toEqual({ userId: laptop.userId, signIns: [laptopSignIn, phoneSignIn].sort() });
+      const both = (await read(laptop.userId)).json<{ usedAt: Record<string, string> }>();
+      expect(both).toMatchObject({ userId: laptop.userId, signIns: [laptopSignIn, phoneSignIn].sort() });
+      // The laptop signed in first and was used last.
+      expect(Date.parse(both.usedAt[laptopSignIn]!)).toBeGreaterThan(Date.parse(both.usedAt[phoneSignIn]!));
       await auth.logout(phone.refreshToken);
-      expect((await read(laptop.userId)).json()).toEqual({ userId: laptop.userId, signIns: [laptopSignIn] });
+      expect((await read(laptop.userId)).json()).toEqual({
+        userId: laptop.userId,
+        signIns: [laptopSignIn],
+        usedAt: { [laptopSignIn]: both.usedAt[laptopSignIn] },
+      });
       expect((await read(laptop.userId, 'svc-pay')).statusCode).toBe(403);
       expect((await read('00000000-0000-4000-8000-000000000000')).statusCode).toBe(404);
       await app.close();

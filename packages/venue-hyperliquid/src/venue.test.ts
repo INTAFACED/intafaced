@@ -1265,6 +1265,11 @@ describe('preview reads the venue and sends nothing', () => {
       resting({ oid: 13, coin: 'ETH' }),
     ];
     expect(margin(await at('sell', '0.5'))).toEqual({ known: true, value: a('0') });
+    // The venue ended its list early: what the others take of the position isn't known, so no margin is made up (#19580).
+    const many = Array.from({ length: 150 }, (_, i) => resting({ oid: 100 + i, sz: '0.001' }));
+    fake.info.frontendOpenOrders = () => many.slice(0, 100);
+    fake.info.openOrders = () => many;
+    await refusedWith(at('sell', '0.5'), 'venue_down');
     expect(fake.exchangeBodies).toHaveLength(0);
   });
 
@@ -2139,6 +2144,8 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     if (!all.accountValue.known || !all.pnl.known) throw new Error('the recorded answer publishes both series');
     expect(all.accountValue.value).toHaveLength(perpAll.accountValueHistory.length);
     expect(all.pnl.value).toHaveLength(perpAll.pnlHistory.length);
+    const whole = answer.find(([k]) => k === 'allTime')![1].accountValueHistory;
+    expect(all.whole).toEqual({ known: true, value: whole.map(([at, value]) => ({ at: new Date(at), value: a(value) })) });
     expect(all.accountValue.value[0]).toEqual({ at: new Date(1761771600027), value: a('0') });
     expect(all.accountValue.value.at(-1)).toEqual({ at: new Date(1796094042145), value: a('1769.417') });
     expect(all.pnl.value.at(-1)).toEqual({ at: new Date(1796094042145), value: a('-13240.583') });
@@ -2509,6 +2516,98 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(markets.find((m) => m.symbol === 'PURR-USDC')!.triggerSources).toEqual([]);
   });
 
+  describe('a list of waiting orders that the venue ended early (#19580)', () => {
+    const STOP = 5_000;
+    const entry = (oid: number, over: Record<string, unknown> = {}) => ({
+      coin: 'BTC',
+      side: 'A',
+      limitPx: '61000',
+      sz: '0.001',
+      origSz: '0.001',
+      oid,
+      timestamp: NOW,
+      isTrigger: false,
+      reduceOnly: false,
+      orderType: 'Limit',
+      tif: 'Gtc',
+      children: [],
+      ...over,
+    });
+    const stop = (oid: number) =>
+      entry(oid, { sz: '0.5', origSz: '0.5', reduceOnly: true, isTrigger: true, triggerPx: '50000', orderType: 'Stop Market', tif: null });
+    const entries = (many: number) => Array.from({ length: many }, (_, i) => entry(1 + i));
+    /** The venue as it is: the detailed list ends at 100, the plain one names all without saying which are stops. */
+    const holding = (resting: readonly ReturnType<typeof entry>[], ended: readonly number[] = []) => {
+      const fake = fakeVenue();
+      const asked: unknown[] = [];
+      fake.info.frontendOpenOrders = () => resting.slice(0, 100);
+      fake.info.openOrders = () =>
+        resting.map(({ coin, side, limitPx, sz, oid, timestamp, origSz }) => ({ coin, side, limitPx, sz, oid, timestamp, origSz }));
+      fake.info.orderStatus = ({ oid }) => {
+        asked.push(oid);
+        const order = resting.find((one) => one.oid === oid);
+        return order
+          ? { status: 'order', order: { order, status: ended.includes(Number(oid)) ? 'canceled' : 'open', statusTimestamp: NOW } }
+          : { status: 'unknownOid' };
+      };
+      return { fake, asked };
+    };
+    const open = async (fake: Fake) => (await venueWith(fake).openOrders(account)).value;
+
+    it('under 100 nothing more is asked than before', async () => {
+      const { fake } = holding([...entries(98), stop(STOP)]);
+      expect(await open(fake)).toHaveLength(99);
+      expect(fake.infoTypes.filter((type) => /orders|orderStatus/i.test(type))).toEqual(['frontendOpenOrders']);
+    });
+
+    it('a list of 171 that the venue told whole is taken as it is', async () => {
+      const { fake } = holding([]);
+      fake.info.frontendOpenOrders = () => entries(171);
+      expect(await open(fake)).toHaveLength(171);
+      expect(fake.infoTypes).not.toContain('openOrders');
+    });
+
+    it('exactly 100 are all of them once the plain list names no other', async () => {
+      const { fake, asked } = holding([...entries(99), stop(STOP)]);
+      expect(await open(fake)).toHaveLength(100);
+      expect([fake.infoTypes.includes('openOrders'), asked]).toEqual([true, []]);
+    });
+
+    // Catches: "BTC has no stop", and a second stop sent, because the one that is there is number 105 of 110 orders.
+    it('the stop outside the first hundred is there, with its trigger', async () => {
+      const { fake } = holding([...entries(104), stop(STOP), ...entries(110).slice(105)]);
+      const orders = await open(fake);
+      expect(orders).toHaveLength(110);
+      expect(orders.find((o) => o.venueOrderId === String(STOP))).toMatchObject({
+        reduceOnly: true,
+        remaining: a('0.5'),
+        trigger: { role: 'stop_loss', price: a('50000'), state: 'waiting' },
+      });
+    });
+
+    it('an order placed between the two lists is there, and one that ended meanwhile is not', async () => {
+      const { fake } = holding([...entries(100), entry(7_001), entry(7_002)], [7_002]);
+      const ids = (await open(fake)).map((o) => o.venueOrderId);
+      expect([ids.length, ids.includes('7001'), ids.includes('7002')]).toEqual([101, true, false]);
+    });
+
+    // Catches: a part of the orders handed on as all of them.
+    it('where too many are missing to ask for each, nobody gets a part', async () => {
+      const { fake, asked } = holding(entries(1_750));
+      const refused = await refusedWith(open(fake), 'venue_down');
+      expect(refused.refusal.detail).toContain('1750 orders wait and the venue details 100 of them');
+      expect(asked).toEqual([]);
+    });
+
+    it('an order the venue does not know yet, or an entry that hides which stops wait for it, is no list either', async () => {
+      const late = holding([...entries(100), entry(7_001)]);
+      late.fake.info.orderStatus = () => ({ status: 'unknownOid' });
+      await refusedWith(open(late.fake), 'venue_down');
+      // The venue gives the exits in this answer the number of the entry itself.
+      await refusedWith(open(holding([...entries(100), entry(7_001, { children: [stop(7_001)] })]).fake), 'venue_down');
+    });
+  });
+
   // Catches: $30.76 told as kept for an order that the exchange holds $345.95 for, because most of it has filled.
   it('open orders: a spot buy holds what is left of its notional; a perp order the margin of all it was sent with, at the account leverage', async () => {
     const fake = fakeVenue();
@@ -2695,6 +2794,90 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     fake.infoTypes.length = 0;
     await venueWith(fake).liquidations(account, new Date(NOW));
     expect(fake.infoTypes).not.toContain('userTwapSliceFillsByTime');
+  });
+
+  describe('orders the venue works off over time', () => {
+    const STARTED = NOW - 120_000;
+    const state = (extra: Record<string, unknown> = {}) => ({
+      coin: 'ETH',
+      user: OWNER,
+      side: 'B',
+      sz: '3.0',
+      executedSz: '0.0',
+      executedNtl: '0.0',
+      minutes: 30,
+      reduceOnly: false,
+      randomize: false,
+      timestamp: STARTED,
+      trigger: null,
+      stopPx: null,
+      ...extra,
+    });
+    const row = (twapId: number, status: string, extra: Record<string, unknown> = {}) => ({
+      time: Math.ceil(STARTED / 1000),
+      state: state(extra),
+      status: { status },
+      twapId,
+    });
+    const piece = (twapId: number, tid: number, sz: string) => ({
+      twapId,
+      fill: { coin: 'ETH', px: '2000', sz, side: 'B', time: STARTED + tid, oid: tid, tid, crossed: true, fee: '0.1', feeToken: 'USDC' },
+    });
+
+    // Catches: a size done read from the row of the start, which says 0 for ever; the pieces of another order counted in; an ended one shown as running.
+    it('names each that runs with what its own pieces traded, and none that ended', async () => {
+      const fake = fakeVenue();
+      fake.info.twapHistory = () => [
+        row(9, 'waitingForTrigger', { side: 'A', reduceOnly: true, trigger: { px: '1900.5', above: false } }),
+        row(8, 'terminated', { executedSz: '0.5' }),
+        row(8, 'activated'),
+        row(7, 'activated'),
+      ];
+      fake.info.userTwapSliceFillsByTime = () => [piece(7, 1, '0.1'), piece(8, 2, '0.5'), piece(7, 3, '1.1')];
+      const [waits, runs, ...more] = (await venueWith(fake).ordersOverTime(account)).value;
+      expect(more).toEqual([]);
+      expect(runs).toEqual({
+        venueOrderId: '7',
+        symbol: 'ETH-PERP',
+        side: 'buy',
+        amount: a('3'),
+        filled: a('1.2'),
+        reduceOnly: false,
+        startedAt: new Date(STARTED),
+        endsAt: new Date(STARTED + 30 * 60_000),
+        startsAt: null,
+      });
+      expect(waits).toMatchObject({ side: 'sell', filled: ZERO, reduceOnly: true, startedAt: null, endsAt: null });
+      expect(waits?.startsAt).toEqual({ price: a('1900.5'), above: false });
+    });
+
+    // Catches: one row of an order from long ago, or of one its stop price ended, hiding those that run now (187 of 1,064 accounts on 1 January 2027).
+    it('reads the list of an account whose old orders have no number, and of one whose stop price ended an order', async () => {
+      const fake = fakeVenue();
+      const { twapId: _none, ...old } = row(0, 'activated', { timestamp: STARTED - 31 * 60_000 });
+      fake.info.twapHistory = () => [row(8, 'stopped', { stopPx: '1900' }), row(8, 'activated'), row(7, 'activated'), old];
+      fake.info.userTwapSliceFillsByTime = () => [piece(7, 1, '0.1')];
+      const list = (await venueWith(fake).ordersOverTime(account)).value;
+      expect(list.map(({ venueOrderId, filled }) => [venueOrderId, filled])).toEqual([['7', a('0.1')]]);
+    });
+
+    // Catches: a list nobody could read, or only half of it, told as "none runs".
+    it.each([
+      ['the list fails', { twapHistory: undefined }],
+      ['the pieces fail', { userTwapSliceFillsByTime: undefined }],
+      ['it is in a state we don’t know', { twapHistory: () => [row(7, 'paused')] }],
+      ['one without a number may still run', { twapHistory: () => [{ ...row(7, 'activated'), twapId: undefined }] }],
+      ['one without a number waits for its price', { twapHistory: () => [{ ...row(7, 'waitingForTrigger'), twapId: undefined }] }],
+      ['it is another account’s', { twapHistory: () => [row(7, 'activated', { user: `0x${'9'.repeat(40)}` })] }],
+      ['its pieces come to more than it was sent for', { userTwapSliceFillsByTime: () => [piece(7, 1, '3.1')] }],
+    ])('refuses when %s', async (_why, broken) => {
+      const fake = fakeVenue();
+      const info = { twapHistory: () => [row(7, 'activated')], userTwapSliceFillsByTime: () => [piece(7, 1, '0.1')], ...broken };
+      for (const [name, answer] of Object.entries(info))
+        if (answer) fake.info[name] = answer;
+        else delete fake.info[name];
+      await expect(venueWith(fake).ordersOverTime(account)).rejects.toBeInstanceOf(VenueRefusalError);
+    });
   });
 
   // Catches: userTwapSliceFillsByTime paginating infinitely on identical-ms boundaries or truncating at the 2,000-row venue cap.
@@ -3124,8 +3307,8 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     await expect(fundingRead(fake, new Date(NOW))).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
   });
 
-  // Catches: daily-aggregated Hyperliquid userFunding rows (nSamples >= 2) losing their sample count while hourly/1-sample rows stay backwards-compatible.
-  it('funding payments preserve nSamples >= 2 as samples and omit samples on hourly or 1-sample rows', async () => {
+  // Catches: daily-aggregated Hyperliquid userFunding rows losing their sample count, one hour's sum too: it stands at 00:00 and not at its hour.
+  it('funding payments preserve nSamples as samples and omit samples on hourly rows', async () => {
     const fake = fakeVenue();
     const day1 = Date.parse('2026-11-10T00:00:00.000Z');
     const day2 = day1 + 86_400_000;
@@ -3146,7 +3329,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(payments.map((p) => [p.periodAt.toISOString(), p.samples, 'samples' in p])).toEqual([
       ['2026-11-10T00:00:00.000Z', 7, true],
       ['2026-11-11T00:00:00.000Z', 17, true],
-      ['2026-11-12T00:00:00.000Z', undefined, false],
+      ['2026-11-12T00:00:00.000Z', 1, true],
       ['2026-11-12T01:00:00.000Z', undefined, false],
       ['2026-11-12T02:00:00.000Z', undefined, false],
     ]);

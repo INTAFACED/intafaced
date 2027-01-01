@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
+import { roomWords } from './orders/words';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient, type ApiClient } from '../../shared/api';
 import { accountChanged, accountHeard } from '../../shared/account-stands';
 import { inTime, soon } from '../../shared/test-clock.testkit';
 import { approveAgent, approveFee, endAgent } from '../../features/trade/venue/approvals.testkit';
-import { askedNext, createAccess } from './access';
+import { askedNext, createAccess, mayCancelAway, type Access } from './access';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
 const BUILDER = '0x00000000000000000000000000000000000000bb';
@@ -27,6 +28,8 @@ function stand(
   silent = 0,
   /** What our service says about a freeze, and whether the exchange takes a close from the wallet itself. */
   freeze: { frozen?: (ask: boolean | 'anew') => boolean | null; ownerSignsCloses?: boolean; startSays?: string } = {},
+  /** The device our service says will make room. */
+  replaces: unknown = null,
 ) {
   const asked: string[] = [];
   const ended: unknown[] = [];
@@ -50,7 +53,7 @@ function stand(
       return new Promise((go) => {
         const answer = (allowed: boolean) => {
           const current = { sessionId: 's1', actionKey: 'k1', agentAddress: agent, validUntil: null, state: 'live' };
-          go({ venueId: 'TEST', owner: OWNER, current: allowed ? current : null, elsewhere, asOf: '' });
+          go({ venueId: 'TEST', owner: OWNER, current: allowed ? current : null, elsewhere, next: { replaces }, asOf: '' });
         };
         waiting.push({ answer });
       });
@@ -137,6 +140,16 @@ function stand(
   };
   return { access, sign, waiting, missing, asked, ended, changes, kept, signedIn };
 }
+
+// Catches: a permission that nobody could read, taken for one that was given (#17515).
+it('knows whether INTAFACED may cancel for somebody who is away only once the exchange said so', () => {
+  const read = (over: Partial<Access>) => mayCancelAway({ is: 'known', value: { missing: [], unread: [], ...over }, at: 0 });
+  expect(read({})).toBe(true);
+  expect(read({ missing: [{ what: 'stops', words: '' }] })).toBe(false);
+  expect(read({ unread: ['stops'] })).toBeNull();
+  expect(read({ unread: ['fee'], missing: [{ what: 'trading', words: '' }] })).toBe(true);
+  expect(mayCancelAway({ is: 'loading' })).toBeNull();
+});
 
 describe('a permission that was just given', () => {
   // Catches: "Allow trading" back after the wallet signed, so that a second press signs again and replaces the session (#17263);
@@ -316,6 +329,51 @@ describe('the permissions of the other devices', () => {
     await inTime(access.end('trading'));
     expect(ended).toEqual([{ owner: OWNER, sessionId: 'phone.2' }, { owner: OWNER }]);
   });
+});
+
+// Catches: a fourth device that quietly takes the permission of another, or the step that names the wrong one (#21842).
+it('names the device that makes room, with when it was last used', async () => {
+  const used = '2026-12-29T09:00:00.000Z';
+  const replaces = {
+    sessionId: 'tablet.1.4',
+    startedAt: '2026-12-01T09:00:00.000Z',
+    lastUsedAt: used,
+    validUntil: null,
+    startedIn: 'another_sign_in',
+  };
+  const { access, waiting } = stand({}, [], undefined, undefined, 0, {}, replaces);
+  const look = access.look();
+  await vi.waitFor(() => expect(waiting).toHaveLength(1), QUICK);
+  waiting[0]!.answer(false);
+  await inTime(look);
+  const now = access.now.read();
+  expect('value' in now && now.value.makesRoom.trading).toEqual({ device: 'tablet.1', used: Date.parse(used) });
+  expect(roomWords('Safari on an iPad', Date.parse(used))).toBe(
+    ' Every place for a device is taken. Safari on an iPad, last used 29 Dec, has to be allowed again after this.',
+  );
+  expect(roomWords(null, null)).toBe(
+    ' Every place for a device is taken. The one you used longest ago has to be allowed again after this.',
+  );
+});
+
+// Catches: three browsers that may trade, and a press on Allow stops that ends one of them without a word, or that can only fail.
+it.each([
+  [
+    'the browser that goes',
+    { makesRoom: { replaces: { sessionId: 'tablet.1.4', startedAt: '', validUntil: null, startedIn: 'another_sign_in' } } },
+    { device: 'tablet.1', used: null },
+  ],
+  ['nobody, when it is signed out', { makesRoom: { replaces: null } }, null],
+  ['that there is no place, when nothing may go', { makesRoom: null, placesFull: true }, 'none'],
+])('says for the stops too who makes room: %s', async (_, agent, room) => {
+  const { access, waiting } = stand({ approved: false, ...agent });
+  const look = access.look();
+  await vi.waitFor(() => expect(waiting).toHaveLength(1), QUICK);
+  waiting[0]!.answer(true);
+  await inTime(look);
+  const now = access.now.read();
+  expect('value' in now && now.value.makesRoom).toEqual({ trading: null, stops: room });
+  expect('value' in now && now.value.missing.some(({ what }) => what === 'stops')).toBe(true);
 });
 
 describe('one balance for coins and futures', () => {

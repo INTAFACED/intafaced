@@ -33,7 +33,17 @@ export function services() {
   const sent: number[] = [];
   const asked: { readonly at: number; readonly path: string }[] = [];
   /** What the exchange says now. */
-  const now = { equity: '1000', size: '1', orders: ['a'], mark: '100', spending: '50', safe: 1, available: true };
+  const now = {
+    equity: '1000',
+    size: '1',
+    orders: ['a'],
+    mark: '100',
+    spending: '50',
+    safe: 1,
+    available: true,
+    practice: true,
+    overTime: '0.4',
+  };
   const sockets = new Set<FakeSocket>();
   /** The only sign-in that counts. Null: any. */
   let good: string | null = null;
@@ -74,7 +84,7 @@ export function services() {
             label: 'TEST',
             chainId: 84532,
             deposit: null,
-            venue: { id: 'TEST', displayName: 'Practice', proofLevel: 'simulator', practice: true },
+            venue: { id: 'TEST', displayName: 'Practice', proofLevel: 'simulator', practice: now.practice },
             walletReads: null,
             builder: null,
             tradesSignedBy: 'owner_wallet',
@@ -147,6 +157,20 @@ export function services() {
           reduceOnly: false,
         })),
       ),
+    'orders/over-time': () =>
+      read([
+        {
+          venueOrderId: '7',
+          symbol: MARKET,
+          side: 'buy',
+          amount: '1',
+          filled: now.overTime,
+          reduceOnly: false,
+          startedAt: new Date().toISOString(),
+          endsAt: new Date(Date.now() + 1_800_000).toISOString(),
+          startsAt: null,
+        },
+      ]),
     'orders/history': () => ({ status: 200, body: { venueId: 'TEST', orders: [], next: null, asOf: new Date().toISOString() } }),
     fills: () => read([]),
     deposits: () => read([]),
@@ -154,6 +178,7 @@ export function services() {
     arrivals: () => read([]),
     'funding-payments': () => read([]),
     'vault-holdings': () => ({ status: 422, body: { code: 'trade.venue.not_offered', message: 'TEST: none.' } }),
+    lending: () => ({ status: 422, body: { code: 'trade.venue.not_offered', message: 'TEST: none.' } }),
   };
   const ok = (body: unknown): Said => ({ status: 200, body });
   const at = () => new Date().toISOString();

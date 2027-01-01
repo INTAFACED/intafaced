@@ -1,3 +1,4 @@
+import { nearest } from '../../../base/cents.ts';
 import { useState, type JSX } from 'react';
 import { dayDate, dayHeading, clockTime } from '../../../../shared/time.ts';
 import { abs, cmp, round, sub } from '../../../base/dec.ts';
@@ -12,7 +13,7 @@ const date = (at: Time) => dayDate(at, 'UTC');
 const stamp = (at: Time) => date(at) + ' · ' + clockTime(at, 'UTC', { seconds: true });
 // A real review shows every unit that can go. The historical estimate below reads in cents.
 export function ReviewMoney({ n }: { n: Dec }): JSX.Element {
-  return <strong>{useCovered(cash(n, false, cmp(round(n, 2, 'half-up'), n) === 0 ? 2 : 6))}</strong>;
+  return <strong>{useCovered(cash(n, false, cmp(nearest(n), n) === 0 ? 2 : 6))}</strong>;
 }
 function Money({ n }: { n: Dec }): JSX.Element {
   const tiny = cmp(n, '0') !== 0 && cmp(abs(n), '0.01') < 0;

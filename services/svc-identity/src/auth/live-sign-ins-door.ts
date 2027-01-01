@@ -6,21 +6,29 @@ import type { ServiceBodyBindMode } from '@intafaced/contracts';
 import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 
 const UserRow = z.object({ id: z.string() });
-const SignInRow = z.object({ family_id: z.string() });
+const SignInRow = z.object({ family_id: z.string(), used_at: z.date() });
 
-async function readLiveSignIns(sql: Sql, userId: string): Promise<{ userId: string; signIns: string[] } | null> {
+async function readLiveSignIns(
+  sql: Sql,
+  userId: string,
+): Promise<{ userId: string; signIns: string[]; usedAt: Record<string, string> } | null> {
   const asked = IDENTITY_LIVE_SIGN_INS.params.safeParse({ userId });
   if (!asked.success) return null;
   const [user] = UserRow.array().parse(await sql`SELECT id FROM users WHERE id = ${asked.data.userId}`);
   if (!user) return null;
   const rows = SignInRow.array().parse(
     await sql`
-      SELECT DISTINCT family_id FROM sessions
+      SELECT family_id, max(coalesce(active_at, created_at)) AS used_at FROM sessions
       WHERE user_id = ${user.id} AND revoked = false AND expires_at > now()
+      GROUP BY family_id
       ORDER BY family_id
     `,
   );
-  return { userId: user.id, signIns: rows.map((row) => row.family_id) };
+  return {
+    userId: user.id,
+    signIns: rows.map((row) => row.family_id),
+    usedAt: Object.fromEntries(rows.map((row) => [row.family_id, row.used_at.toISOString()])),
+  };
 }
 
 export function registerLiveSignInsRoute(
@@ -37,7 +45,7 @@ export function registerLiveSignInsRoute(
     const { service } = serviceOfRequest(req, deps.internalSecret, deps.bodyBind, deps.s2s);
     if (service === null) return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
     if (!callers.includes(service))
-      return reply.code(403).send({ error: 'live sign-ins are read by svc-trade only', code: 'identity.forbidden' });
+      return reply.code(403).send({ error: 'live sign-ins are not read by this service', code: 'identity.forbidden' });
     try {
       const live = await readLiveSignIns(deps.sql, req.params.userId);
       return live ?? reply.code(404).send({ error: 'account not found', code: 'identity.account_not_found' });

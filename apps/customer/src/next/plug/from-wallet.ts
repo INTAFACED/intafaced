@@ -97,8 +97,8 @@ export type WalletOutcome =
   /** `item`: go on there, it says where the order is. */
   | { result: 'accepted'; item: string }
   | { result: 'refused'; code: string; words: string; /** Something went out before that and is kept there. */ item?: string }
-  /** Nobody knows yet, and `item` says so until somebody does. */
-  | { result: 'unanswered'; item: string; words: string };
+  /** Nobody knows yet, and `item` says so until somebody does. Null: the press broke off, so there is no page that could say it. */
+  | { result: 'unanswered'; item: string | null; words: string };
 
 export type WalletState =
   /** The permission or the order itself is on its way into the network. */
@@ -187,6 +187,8 @@ export interface WalletTrades {
   list: readonly WalletTrade[];
   /** There are older ones that aren't here. */
   more: boolean;
+  /** What we put into the wallet there, and when: its money isn't real. Null: that can't be read now. Left out: nobody keeps what came into it. */
+  given?: readonly (Sum & { at: Time })[] | null;
 }
 export interface WalletNow {
   /** The coins it can trade, against dollars. */

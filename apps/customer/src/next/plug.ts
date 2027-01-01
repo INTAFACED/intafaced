@@ -165,12 +165,13 @@ export interface Account {
   freeIsolated?: Dec | null;
   /** The same in a list of markets beside the exchange's own. A list that is missing isn't known. Not there: `free` holds in all of them. */
   freeOn?: readonly { dex: string; free: Dec | null }[];
-  /** Markets where a new trade may use this much less than those say, or more where it is below zero. Null: it isn't known there. */
-  heldAt?: readonly { symbol: MarketId; heldMore: Dec | null }[];
+  /** Markets where a new trade may use this much less than those say, or more where it is below zero. Null: it isn't known there. `side`: only on that side. */
+  heldAt?: readonly { symbol: MarketId; heldMore: Dec | null; side?: 'buy' | 'sell' }[];
   /** What may leave today. */
   withdrawable: Dec;
   marginUsed: Dec;
-  openProfit: Dec;
+  /** Of all open trades, in dollars. Null: one of them counts in another dollar coin, and at what rate isn't known. */
+  openProfit: Dec | null;
   /**
    * Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `holdings`, without those that are
    * `aside`: while a copied account stands, it is that account alone. Not there
@@ -183,6 +184,8 @@ export interface Account {
   unread?: readonly 'withdrawable'[];
   /** All that lies in the trading account, its coins too: the same figure as `money.places` has for trading. Null until it is known; not there where nobody counts it. */
   inTrading?: Dec | null;
+  /** Some of it is borrowed or lent out there, or nobody has said that none is: then `equity` isn't what is theirs, and only `inTrading` is. */
+  lends?: true;
   /** Only where the exchange keeps the dollars that buy coins apart from those behind futures, which `equity` and `free` count: how many there are, and how many can buy. */
   forCoins?: { all: Dec; free: Dec };
   /** The dollars that a coin can be bought with now, the same figure a purchase is judged by. Not there: the balances aren't read. */
@@ -196,6 +199,11 @@ export interface Account {
    * can be brought into the same dollars. Null: not known.
    */
   together?: Short & { lists: readonly (Short & { list: string; rate: Dec | null })[] };
+  /**
+   * Only where one balance stands behind every list: what one of each other dollar coin that a market there counts in is worth, by the coin's name. Null: not
+   * known. Ask `coinRate` (`base/aside.ts`), which knows both kinds of account.
+   */
+  rates?: Readonly<Record<string, Dec | null>>;
   /**
    * The margin of each trade in the cents Money writes for it, by market. Not there for a trade whose margin the account no longer covers:
    * `Position.margin` is the exact figure, and what a form works with.
@@ -227,6 +235,8 @@ export interface Exit {
   ahead?: Dec;
   /** Only when it closes a part: "0.4" is 40 % of the position. "0": the liquidation comes before it, so it closes nothing. */
   covers?: Dec;
+  /** They would close all of it, and not every one can be counted on. `limit`: it is a limit order, which a fast move can jump over. `end`: nobody knows whether the liquidation comes first. */
+  unsure?: 'limit' | 'end';
   /** Only beside `covers`: how much of the position none of them closes, in the coin and to the last digit. What a screen says of both comes from `base/cover.ts`. */
   bare?: Dec;
 }
@@ -324,6 +334,8 @@ export interface Order {
   trigger: Dec | null;
   trail?: Trail;
   closesOnly: boolean;
+  /** The coin its price counts in, where that isn't USDC, as `Position.dollar` says it. Null: nobody could read which. */
+  dollar?: string | null;
   at: Time;
   /** We don't know when it was placed; `at` is when it was read. */
   undated?: true;
@@ -331,7 +343,7 @@ export interface Order {
   role?: 'entry' | 'stop' | 'target';
   /** The order this one waits for. */
   waitsFor?: string;
-  /** For a limit order: the stop and the target that start the moment any part of it fills. */
+  /** For an entry that waits for its price: the stop and the target that are set the moment any part of it fills. Null: it has none. Absent: not read. */
   stop?: Dec | null;
   target?: Dec | null;
 }
@@ -444,6 +456,8 @@ export interface Trade {
   closingFillId?: string;
   /** What it earned, fees and funding included. The only answer to that question anywhere in the product. */
   result: Dec;
+  /** Already included in result, each negative when paid. Absent when the source has only the net amount. */
+  costs?: { fees: Dec; funding: Dec };
   /** `unknown`: the exchange no longer lists the order that ended it, so nobody can say whether that was a stop. */
   ended: 'by hand' | 'stop' | 'target' | 'liquidation' | 'unknown';
   /** What its own stop said it could cost. Null: it ended without a stop. Absent: not known, as on a public account. */
@@ -703,7 +717,7 @@ export interface Aim {
 export type Draft = /** `wait`: the waiting order it carries out. Once it went out, that one is over. */ { wait?: string } & (
   | {
       do: 'open';
-      spread?:SpreadTerms;
+      spread?: SpreadTerms;
       market: MarketId;
       side: Side;
       size: Size;
@@ -810,7 +824,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
   | { do: 'cancel'; orders: readonly string[] | 'all'; market?: MarketId }
   | { do: 'leverage'; market: MarketId; leverage: Dec; marginMode: 'cross' | 'isolated' }
   /** Money put into an open trade that has its own margin, or taken out of it. The trade itself keeps its size and its price. */
-  | { do: 'margin'; market: MarketId; change: 'add' | 'take'; amount: Dec }
+  /** `most`: of a `take`, all that can come out. `amount` is then the highest it may be, and where the limit fell since, less goes out (`Outcome.took`). */
+  | { do: 'margin'; market: MarketId; change: 'add' | 'take'; amount: Dec; most?: true }
   | { do: 'withdraw'; asset: string; amount: Dec; to: string }
 );
 
@@ -847,8 +862,14 @@ export interface Short {
 /** What the draft would do, from what is known this moment. Cheap: ask on every key press and every move of the pointer. */
 export interface Preview {
   /** For a review that already itemizes the stop outcomes. Keep any extra terms on the sealed order. */
+  orderSummary?: { terms: string; title: string; rows: readonly (readonly [string, string])[]; notes: readonly string[] };
   riskSummary?: { full: string; brief: string; market?: { terms: string; title: string; leverage: string } };
   problems: readonly Problem[];
+  /**
+   * Only where the market counts in another dollar coin and the amounts here were brought to dollars: at this rate. Null: it isn't known, and no amount is
+   * told. What a trade of the account says is in that coin still, so whoever holds it against these amounts asks `besideReview` first.
+   */
+  rate?: Dec | null;
   /** What it does to the position that is there now. */
   effect?: 'opens' | 'adds' | 'shrinks' | 'closes' | 'turns';
   /** Protection the person loses with it. Say it before they confirm. */
@@ -922,6 +943,7 @@ export interface Preview {
    * `ifTarget` are what the whole trade makes there, fees included. A limit order changes nothing here until it fills. */
   exits?: { stop: Dec | null; target: Dec | null } | null;
   /** Only with several targets, or one for a part: each with what it closes, the nearest first, and what that part alone makes there, fees paid.
+   * In cents already, so that together they are the figure for all of them as it is written.
    * `ahead`: counted from the price of now, as for a trade that is open. */
   targets?: readonly { at: Dec; size: Dec; makes: Dec | null; ahead?: true }[];
   /** The stop follows the price: `exits.stop` is where it begins. */
@@ -1049,6 +1071,8 @@ export interface DraftImpact {
     readonly belowMinOrder: boolean;
     readonly why?: string;
   };
+  /** Only where the market's list counts in another dollar coin: what one of it is worth, for a size that is said in dollars. Null: not known. */
+  readonly rate?: Dec | null;
 }
 
 /** Costs in dollars, zero or more. The three parts add up exactly to `total`. */
@@ -1157,6 +1181,8 @@ export type Outcome =
         /** Only of a part without an answer: the name its press goes by, under which `Told.review` says what became of it. */
         press?: string;
       }[];
+      /** Only of a margin whose `most` was taken out: what really came out, never more than the review said. */
+      took?: Dec;
       /** Several markets: what everything this press closed earned, fees and funding included, the sum of its `parts`. Of one market says `Plug.records`. */
       earned?: Dec;
     }
@@ -1211,7 +1237,7 @@ export interface Told {
 export interface WhatIf {
   /** Null, like `free`, while the account couldn't be read. */
   equity: Dec | null;
-  /** `equity` there, less what it is now. */
+  /** `equity` there, less what it is now. Not there: a trade that moves counts in another dollar coin, and at what rate isn't known. */
   change?: Dec;
   /** It can't be ruled out that the exchange closes some of it by force on the way. Say it: `ends` then only names what is sure. */
   unsure?: boolean;
@@ -1220,7 +1246,8 @@ export interface WhatIf {
    * that is isn't known.
    */
   worst?: Dec | null;
-  openProfit: Dec;
+  /** In dollars. Null: one of them counts in another dollar coin, and at what rate isn't known. */
+  openProfit: Dec | null;
   free: Dec | null;
   positions: readonly {
     market: MarketId;
@@ -1272,13 +1299,32 @@ export interface OwnWallet {
   address(): Promise<string | null>;
 }
 
-export interface SpreadTerms {minutes:number; vary:boolean}
-export type Spread=import('@intafaced/contracts/trade-spread-procedures').SpreadOrder;
+export interface SpreadTerms {
+  minutes: number;
+  vary: boolean;
+}
+export type Spread = import('@intafaced/contracts/trade-spread-procedures').SpreadOrder;
+/** An order that the exchange itself works off in small pieces over time (a TWAP), started in another app. We show it and never change it. */
+export interface OverTime {
+  readonly id: string;
+  readonly market: MarketId;
+  readonly side: 'buy' | 'sell';
+  /** In all, and how much of it has traded. Null: the exchange didn't say. */
+  readonly size: Dec;
+  readonly filled: Dec | null;
+  readonly closesOnly: boolean;
+  /** Null: it hasn't begun, and waits for `startsAt`. */
+  readonly ends: Time | null;
+  readonly startsAt: { readonly price: Dec; readonly above: boolean } | null;
+}
 export interface Plug {
+  overTime?: Live<readonly OverTime[]>;
   /** Schedules on this person's own account. Pausing or stopping leaves filled trades alone. */
-  spreads?:{orders:Live<readonly Spread[]>; change(row:Spread,action:'stop'|'pause'|'resume'):Promise<boolean>};
+  spreads?: { orders: Live<readonly Spread[]>; change(row: Spread, action: 'stop' | 'pause' | 'resume'): Promise<boolean> };
   payPlan?: Live<import('./plug/payday.ts').PaydayPlan>;
-  previewBill?(bill: Pick<import('./plug/payday.ts').DueBill, 'id'|'name'|'amount'|'dueAt'>): Promise<import('./plug/payday.ts').BillEstimate | null>;
+  previewBill?(
+    bill: Pick<import('./plug/payday.ts').DueBill, 'id' | 'name' | 'amount' | 'dueAt'>,
+  ): Promise<import('./plug/payday.ts').BillEstimate | null>;
   editPayday?(change: import('./plug/payday.ts').PaydayEdit): Promise<import('./plug/payday.ts').PaydayReply>;
   payFills?: Live<readonly Fill[]>;
   readPayHistory?(address: string, signal: AbortSignal): Promise<import('./plug/payday.ts').PastPay | null>;
@@ -1289,6 +1335,11 @@ export interface Plug {
   trails?: Live<boolean>;
   /** The exchange takes several targets, each for a part. Absent or false: no screen offers it. */
   manyTargets?: Live<boolean>;
+  /** The exchange holds an entry until the price breaks through, and its stop is set as it fills. Absent or false: no screen offers it. */
+  stopEntries?: Live<boolean> & {
+    /** What reads a typed one. It comes late, with the reader of every other line. */ reader?():
+      typeof import('./base/command/stop-entry.ts') | null;
+  };
 
   who: Live<Who>;
   markets: Live<readonly Market[]>;
@@ -1475,6 +1526,8 @@ export interface Plug {
    */
   toWatch?: Live<readonly Example[]>;
 
+  /** The orders they began to write and haven't sent, in this browser alone: `plug/unsent.ts`. Absent where nothing is kept. */
+  unsent?: import('./plug/unsent.ts').UnsentPart;
   /** What a person set up (layouts, keys, sizes, drawings). It belongs to their account and follows them to the next machine. */
   kept?<T>(name: string, first: T): Live<T> & { set(next: T): void };
   /**

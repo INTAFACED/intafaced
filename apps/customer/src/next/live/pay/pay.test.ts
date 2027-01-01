@@ -25,6 +25,7 @@ import {
 import type { Overview as SavingsNow } from '@intafaced/savings-contract';
 import { fills, overviews as savingsNow } from '@intafaced/savings-contract/examples';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { meansOf } from '../../ui/pay/words';
 import { pageSession } from '../../../features/session/page-session';
 import { createApiClient, type ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
@@ -93,6 +94,8 @@ function stand(
     came = box<LinkOpened | null>(null),
     address = box<string | null>(ME),
     linkReads: string[] = [],
+    /** So long goes by each time something is waited for. */
+    pace = { ms: 0 },
     moved = vi.fn(),
     secrets = keptOf<Readonly<Record<string, `0x${string}`>>>({});
   const usual = ({ path, body }: Call): ApiResult<unknown> => {
@@ -155,9 +158,27 @@ function stand(
     made,
     runs,
     saves,
-    wait: async () => undefined,
+    wait: async () => void (pace.ms > 0 && vi.setSystemTime(Date.now() + pace.ms)),
   };
-  return { pay: createPay(deps), calls, user, list, sign, secrets, waits, made, runs, one, came, moved, address, linkReads, saves, saved };
+  return {
+    pace,
+    pay: createPay(deps),
+    calls,
+    user,
+    list,
+    sign,
+    secrets,
+    waits,
+    made,
+    runs,
+    one,
+    came,
+    moved,
+    address,
+    linkReads,
+    saves,
+    saved,
+  };
 }
 const draftTo = { handle: 'nina', was: null, lastPaid: null };
 const draft = (more: Partial<Extract<PayDraft, { do: 'pay' }>> = {}): PayDraft => ({
@@ -180,7 +201,12 @@ const signs = (s: ReturnType<typeof stand>) => s.calls.filter((c) => c.path.ends
 describe('a payment that savings help with', () => {
   const withSavings = (bring: unknown, more: { wallet?: Partial<Overview>; fresh?: SavingsNow | null } = {}) => {
     const s = stand(
-      (c) => (c.path === '/v1/fills' ? { ok: true, data: bring } : null),
+      (c) =>
+        !c.path.startsWith('/v1/fills')
+          ? null
+          : bring === null
+            ? { ok: false, reason: 'uncertain', message: '' }
+            : { ok: true, data: bring },
       { ...emptyOverview, held: '0', free: '5', ...more.wallet },
       undefined,
       undefined,
@@ -325,15 +351,40 @@ describe('a payment that savings help with', () => {
     expect(await says('300', '400', told)).toMatchObject({ have: { before: '300', after: '0' } });
     expect(await says('400', '400', told)).toMatchObject({ have: { after: '0' } });
   });
+  // Catches: a payment whose own money stands in its way: looked at again after a no at the wallet, after a lost answer, or in a page that was loaded anew.
   it('never counts a payment’s own need against it when it is reviewed again', async () => {
     const savings = { ...savingsNow.on.savings!, worth: '300', canLeaveNow: '300' },
-      s = withSavings(there, { wallet: { free: '220' }, fresh: on('220', { savings, spokenFor: '20' }) }),
-      first = await reviewed(s);
+      pays = toSign(1).typedData.message['nonce']!,
+      says = async (spokenBy: SavingsNow['spokenBy']) =>
+        (await reviewed(withSavings(there, { wallet: { free: '220' }, fresh: on('220', { savings, spokenFor: '20', spokenBy }) }))).have;
+    expect(await says([{ pays, need: '20' }])).toMatchObject({ before: '220' });
+    // It is another one's, nobody said whose, or an older service doesn't say it: then it isn't this one's.
+    for (const by of [[{ pays: `0x${'e'.repeat(64)}`, need: '20' }], [], null, undefined])
+      expect(await says(by)).toMatchObject({ before: '200' });
+  });
+  // Catches: $20 that another payment needs, offered to this one because the page thought that the service still kept its own (#21514).
+  it.each([
+    ['it was still on its way when the page stopped waiting', fills[1], 'next.savings_slow'],
+    ['its answer was lost', null, 'next.uncertain'],
+  ] as const)('leaves to another payment all it needs once this one’s own is over: %s', async (_what, bring, code) => {
+    const savings = { ...savingsNow.on.savings!, worth: '300', canLeaveNow: '300' },
+      pays = toSign(1).typedData.message['nonce']!,
+      other = { pays: `0x${'e'.repeat(64)}`, need: '20' },
+      fresh = { ...on('220', { savings, spokenFor: '20', spokenBy: [other] }) },
+      says = (now: Partial<SavingsNow>) => Object.assign(fresh, { asOf: { block: '9', at: new Date().toISOString() }, ...now }),
+      s = withSavings(bring, { wallet: { free: '220' }, fresh });
+    s.pace.ms = 25_000;
+    const first = await reviewed(s);
     expect(first.have).toMatchObject({ before: '200' });
-    s.sign.mockResolvedValueOnce({ status: 'rejected' } as never);
-    await s.pay.send(first, []);
-    expect(asked(s)).toHaveLength(1);
-    expect((await reviewed(s)).have).toMatchObject({ before: '220' });
+    expect(await s.pay.send(first, [])).toMatchObject({ result: 'refused', code });
+    expect(signs(s)).toHaveLength(0);
+    // Both are kept now, and only the other one's is out of reach.
+    says({ spokenFor: '40', spokenBy: [{ pays, need: '20' }, other] });
+    expect((await reviewed(s)).have).toMatchObject({ before: '200' });
+    // Its money came later, and the two minutes it is kept are over. The other one still needs its own.
+    vi.setSystemTime(Date.now() + 125_000);
+    says({ spokenFor: '20', spokenBy: [other] });
+    expect((await reviewed(s)).have).toMatchObject({ before: '200' });
   });
   it('makes no review while the savings don’t answer, or when there is less by now', async () => {
     const silent = await withSavings(there, { fresh: null }).pay.review(draft());
@@ -1294,6 +1345,116 @@ describe('paying somebody', () => {
         vi.unstubAllGlobals();
       }
     });
+    // Catches: 20 to Nina shown to the wallet by both tabs, when both were pressed in the same second. Whoever says yes to both has paid her twice.
+    describe('with a wallet that asks', () => {
+      /** What the browser does with a name: one holder, and it is given back when the work is over or its tab goes. */
+      const held = new Map<string, object>();
+      beforeEach(() => {
+        held.clear();
+        vi.stubGlobal('navigator', {
+          locks: {
+            request: async (name: string, _how: unknown, work: (lock: object | null) => unknown) => {
+              if (held.has(name)) return work(null);
+              const mine = {};
+              held.set(name, mine);
+              return Promise.resolve(work(mine)).finally(() => held.get(name) === mine && held.delete(name));
+            },
+          },
+        });
+      });
+      afterEach(() => void vi.unstubAllGlobals());
+      /** Two tabs, each with the same payment in its review. Its wallet answers when the test says so. */
+      const both = async (two: Partial<Extract<PayDraft, { do: 'pay' }>> = { opened: 8 }, tabs = browser()) => {
+        const [a, b] = [tabs.tab(), tabs.tab()],
+          says: ((x: SignResult) => void)[] = [];
+        for (const s of [a, b]) s.sign.mockImplementation(() => new Promise((resolve) => says.push(resolve)));
+        tabs.goOn();
+        return { tabs, a, b, ra: await reviewed(a), rb: await reviewed(b, draft(two)), says };
+      };
+      const yes: SignResult = { status: 'signed', signature: SIG };
+      const UNDER_WAY = {
+        result: 'refused',
+        code: 'next.under_way',
+        words: expect.stringMatching(/^A payment to @nina is already under way in another tab\./),
+      };
+
+      it.each([
+        ['of two forms', { opened: 8 }],
+        ['of one form that stands in both', { opened: 7 }],
+      ])('asks it once when both are pressed in the same moment, %s', async (_what, second) => {
+        const { a, b, ra, rb, says } = await both(second),
+          outcomes = [a.pay.send(ra, []), b.pay.send(rb, [])] as const;
+        expect(await outcomes[1]).toMatchObject(UNDER_WAY);
+        await pressed(a);
+        says[0]!(yes);
+        // The first one isn't disturbed by it.
+        expect(await outcomes[0]).toMatchObject({ result: 'accepted' });
+        expect(b.sign).not.toHaveBeenCalled();
+        expect([signs(a).length, signs(b).length]).toEqual([1, 0]);
+      });
+      it('says so while the wallet there still asks, and marks nothing as pressed here', async () => {
+        const { a, b, ra, rb, says } = await both(),
+          first = a.pay.send(ra, []);
+        await pressed(a);
+        expect(await b.pay.send(rb, [])).toMatchObject(UNDER_WAY);
+        expect(b.calls.filter((c) => c.path === `/v1/reviews/${rb.id}/pressed`)).toEqual([]);
+        // Turned down there, it can be paid here.
+        says[0]!({ status: 'rejected' });
+        expect(await first).toMatchObject({ result: 'refused', code: 'next.wallet_rejected' });
+        const again = b.pay.send(await reviewed(b, draft({ opened: 9 })), []);
+        await pressed(b);
+        says[1]!(yes);
+        expect(await again).toMatchObject({ result: 'accepted' });
+      });
+      it('can be paid here once the tab that held it has gone', async () => {
+        const { tabs, a, b, ra, says } = await both();
+        void a.pay.send(ra, []);
+        await pressed(a);
+        // Its page goes without a word, and the browser gives back what it held.
+        held.clear();
+        const now = await reviewed(b, draft({ opened: 9 }));
+        // What that tab wrote down is still asked about: nobody is paid next to it without a look.
+        expect(now.open.map((x) => x.id)).toEqual([ra.id]);
+        const again = b.pay.send(now, ['pay anyway']);
+        await pressed(b);
+        says[1]!(yes);
+        expect(await again).toMatchObject({ result: 'accepted' });
+        expect(tabs.now().sent.length).toBeGreaterThan(0);
+      });
+      it('goes on for somebody else, and for whoever saw the first one and pays anyway', async () => {
+        const { a, b, ra, says } = await both();
+        void a.pay.send(ra, []);
+        await pressed(a);
+        const kim = b.pay.send(await reviewed(b, draft({ opened: 9, to: { handle: 'kim', was: null, lastPaid: null } })), []);
+        await pressed(b);
+        says[1]!(yes);
+        expect(await kim).toMatchObject({ result: 'accepted' });
+        const nina = await reviewed(b, draft({ opened: 10 }));
+        expect(nina.open.map((x) => x.id)).toContain(ra.id);
+        const more = b.pay.send(nina, ['pay anyway']);
+        await vi.waitFor(() => expect(says).toHaveLength(3));
+        says[2]!(yes);
+        expect(await more).toMatchObject({ result: 'accepted' });
+      });
+      // The same one is never a second payment that somebody can want.
+      it('never asks for the very same one twice, also not with a yes to pay anyway', async () => {
+        const { a, b, ra, rb } = await both({ opened: 7 });
+        expect(ra.id).toBe(rb.id);
+        void a.pay.send(ra, []);
+        await pressed(a);
+        expect(await b.pay.send(rb, ['pay anyway'])).toMatchObject(UNDER_WAY);
+        expect(b.sign).not.toHaveBeenCalled();
+      });
+      it('asks once in one tab alone', async () => {
+        const { a, ra, says } = await both(),
+          only = a.pay.send(ra, []);
+        await pressed(a);
+        says[0]!(yes);
+        expect(await only).toMatchObject({ result: 'accepted' });
+        expect(a.sign).toHaveBeenCalledTimes(1);
+        expect(held.size).toBe(0);
+      });
+    });
     it('sends at most one when both are pressed in the same moment', async () => {
       const { tab, goOn } = browser(),
         [one, two] = [tab(), tab()],
@@ -1775,6 +1936,28 @@ describe('what is said of it', () => {
       );
     expect(await s.pay.find(handle!)).toMatchObject({ handle, lastPaid: null, lastGot: Date.parse(got.createdAt) });
   });
+  // Catches: a payment that waits behind a fee that rose, and reads "usually under a minute" for an hour with nothing to press.
+  it('lets them raise the fee of a payment that waits for it, and asks once', async () => {
+    const stuck = (hurry?: 'offered' | 'asked') => payment(2, 'sending', { can: ['stop'], ...(hurry ? { hurry } : {}) }),
+      look = (hurry?: 'offered' | 'asked') => itemsOf({ ...emptyOverview, sent: [stuck(hurry)] }, () => null)[0]!;
+    expect([look(), look('offered'), look('asked')].map((x) => [x.slow, x.may])).toEqual([
+      [undefined, ['stop']],
+      ['offered', ['hurry', 'stop']],
+      ['asked', ['stop']],
+    ]);
+    expect(meansOf(look())).toBe('Usually under a minute. It isn’t there yet.');
+    expect(meansOf(look('offered'))).toContain('only one can arrive');
+    expect(meansOf(look('asked'))).toContain('we are raising ours');
+    const s = stand((c) => (c.path.endsWith('/hurry') ? { ok: true, data: stuck('asked') } : null), {
+        ...emptyOverview,
+        sent: [stuck('offered')],
+      }),
+      { id } = look('offered');
+    expect(await s.pay.act(id, 'hurry')).toEqual({ ok: true });
+    expect(s.calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual([`/v1/payments/${id}/hurry`]);
+    // Nothing is signed for it: what they signed is what goes.
+    expect(s.sign).not.toHaveBeenCalled();
+  });
   it('offers only what the service says can be done', () => {
     expect(of(20)?.may).toEqual(['yes', 'no', 'no for good']);
     expect(of(22)?.may).toEqual(['take back']);
@@ -1904,6 +2087,27 @@ describe('a link', () => {
         expect(s.calls.filter((c) => c.path.endsWith('/collect'))).toHaveLength(good ? 1 : 0);
       }
     } finally {
+      forgetLink();
+      stop();
+    }
+  });
+  // Catches: a press that never ends because a part of the app didn't load, as after a new version, and one that says so although it went out.
+  it('says that a press did nothing when a part of the app doesn’t load, and the next one collects', async () => {
+    const stop = open('sam').stop,
+      s = stand((c) => (c.path.endsWith('/collect') ? { ok: true, data: { ...linkForMe, state: 'leaving' } } : null)),
+      collected = () => s.calls.filter((c) => c.path.endsWith('/collect'));
+    try {
+      s.came.set({ link: linkForMe, claim: claimTypedData(at, `0x${'cd'.repeat(32)}`, ME) });
+      vi.doMock('viem/accounts', () => {
+        throw new Error('TEST: the file is gone');
+      });
+      expect(await s.pay.collect()).toMatchObject({ result: 'refused', code: 'next.not_loaded' });
+      expect(collected()).toHaveLength(0);
+      vi.doUnmock('viem/accounts');
+      expect((await s.pay.collect()).result).toBe('accepted');
+      expect(collected()).toHaveLength(1);
+    } finally {
+      vi.doUnmock('viem/accounts');
       forgetLink();
       stop();
     }

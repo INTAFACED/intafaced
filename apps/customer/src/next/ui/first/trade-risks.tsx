@@ -4,7 +4,7 @@ import { coverOf, shareCovered } from '../../base/cover.ts';
 import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { oldSince } from '../../base/old.ts';
 import { billGoes } from '../../base/bill-goes.ts';
-import { NOT_YET } from '../../base/known.ts';
+import { NOT_YET, someRead } from '../../base/known.ts';
 import { veil } from '../../base/veil.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { abs, cmp } from '../../base/dec.ts';
@@ -86,9 +86,11 @@ function reasons(p: Position, dangers: readonly Danger[], track = false) {
           ? `${cap} set`
           : cover.is === 'late'
             ? `${cap} after liquidation`
-            : cover.is === 'fired'
-              ? `${cap} still filling`
-              : `${cap} unknown`,
+            : cover.is === 'unsure'
+              ? `${cap} may not hold`
+              : cover.is === 'fired'
+                ? `${cap} still filling`
+                : `${cap} unknown`,
   ];
   if (p.room !== null && cmp(p.room, '0.1') <= 0) parts.push('Liquidation ' + pct(p.room, 1, false) + ' away');
   for (const d of dangers) {
@@ -144,7 +146,7 @@ function LiveRisks({ onLead, repairs, inTrades }: Choice) {
       onLead?.(market);
     }
   }, [ready, market, onLead]);
-  if (!rows.length) return <p className="words">Reading your trades…</p>;
+  if (!rows.length) return <p className="words">Loading positions…</p>;
   return (
     <Comparison
       updating={!ready}
@@ -250,9 +252,9 @@ function Comparison({
               : updating
                 ? 'Updating risk…'
                 : repairs.size > 1
-                  ? repairs.size + ' things need you'
+                  ? repairs.size + ' items to review'
                   : repairs.size
-                    ? 'One thing needs you'
+                    ? '1 item to review'
                     : 'Open risk'}
           </h2>
           <span>{scenario ? cash(forecast?.parts.trades, true) : percent + '% against each trade'}</span>
@@ -345,7 +347,7 @@ function Comparison({
             );
           })}
           {opens.map(({ market, ends, change }) => {
-            const ord = (known(plug.orders.read()) ?? []).find((o) => o.market === market && !o.closesOnly);
+            const ord = someRead(plug.orders.read()).find((o) => o.market === market && !o.closesOnly);
             const ordSide = ord ? (ord.side === 'buy' ? 'long' : 'short') : undefined;
             return (
               <div key={market} className="risk-row">

@@ -1,9 +1,10 @@
 /** The money behind one trade: what its form asks of the engine, the same on the Mac and the phone. The amount is what is typed; how far away the liquidation then is, is only another way to say it. */
+import { noBetter } from '../../base/cents.ts';
 import { useState } from 'react';
 import { abs, cmp, div, mul, sub, toStep } from '../../base/dec.ts';
 import type { Held } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Draft, Market, MarketId, Position, Preview, Problem } from '../../plug.ts';
+import type { Dec, Draft, Market, MarketId, Outcome, Position, Preview, Problem } from '../../plug.ts';
 import { gets } from './cents.ts';
 import { cash, good, priced, useHeld, useKnown, useMarket, usePlug } from './kit.tsx';
 import { known } from './trail.ts';
@@ -56,12 +57,13 @@ export const marginDone = (
   draft: Draft,
   m: Market | null,
   p: Position | undefined,
+  /** What the exchange did: of the most, less may have come out than was reviewed. */ out?: Outcome,
 ): { title: string; words: string; now: readonly (readonly [string, string])[] } | null =>
   draft.do !== 'margin'
     ? null
     : {
         title: draft.change === 'add' ? 'Margin added' : 'Margin taken out',
-        words: `${cash(draft.amount)} ${draft.change === 'add' ? 'went into' : 'came out of'} your ${m?.base ?? ''} ${p?.side ?? 'trade'}.`,
+        words: `${cash((out?.result === 'accepted' && out.took) || draft.amount)} ${draft.change === 'add' ? 'went into' : 'came out of'} your ${m?.base ?? ''} ${p?.side ?? 'trade'}.`,
         now: p
           ? [
               ['In this trade now', cash(p.margin)],
@@ -82,7 +84,7 @@ export function useMarginForm(market: MarketId, first: { way?: Way | undefined; 
     following = picked === 'Most',
     amount = good(text);
   useKnown(following ? plug.previewChanges : undefined);
-  const asked: Draft = { do: 'margin', market, change: way, amount: amount ?? '0' },
+  const asked: Draft = { do: 'margin', market, change: way, amount: amount ?? '0', ...(following && way === 'take' ? { most: true } : {}) },
     v = plug.preview(asked),
     own = v.ownMargin,
     // Nothing typed yet is no mistake.
@@ -100,7 +102,7 @@ export function useMarginForm(market: MarketId, first: { way?: Way | undefined; 
       x = plug.marginFor?.(market, there);
     return x && x.change === way && cmp(x.amount, own.most) <= 0 ? x.amount : '';
   };
-  const most = own && cmp(own.most, '0') > 0 ? toStep(own.most, '0.01', 'floor') : '';
+  const most = own && cmp(own.most, '0') > 0 ? noBetter(own.most) : '';
   // Only Most follows the limit. Keep the last amount while the limit is unread or nothing can come out.
   if (following && good(most) && most !== text) write(most);
   const picks: (readonly [string, string])[] = FAR[way].map((x) => [`${Math.round(x * 100)}%`, to(x)] as const).filter(([, x]) => x);

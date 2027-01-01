@@ -75,7 +75,7 @@ export const asksFor = (name) =>
 export const givenBy = (name, words) => [name, ...(/agree to the fee/.test(words) ? ['Agree to the fee'] : [])];
 /** Says on the wallet card that they trade with the wallet in their own browser. */
 export async function chooseWallet(page, how = 'click') {
-  const card = page.getByRole('dialog', { name: /^(A wallet of your own|Your wallet)$/ });
+  const card = page.getByRole('dialog', { name: /^(Set up your wallet|Your wallet)$/ });
   await card.getByRole('button', { name: new RegExp(`^${TEST_WALLET.name}\\b`) })[how]({ timeout: 30_000 });
   await expect(card, 'the wallet opened').toHaveCount(0, { timeout: 30_000 });
 }
@@ -335,8 +335,8 @@ export async function fillTicket(page, { market, side, size, price = null, stop,
   if (price !== null) await field(order, 'Limit price').fill(price);
   await field(order, 'Stop loss price').fill(stop);
   if (target) {
-    await order.getByRole('button', { name: '+ Target', exact: true }).click();
-    await order.getByRole('textbox', { name: 'Target price', exact: true }).fill(target);
+    await order.getByRole('button', { name: '+ Take profit', exact: true }).click();
+    await order.getByRole('textbox', { name: 'Take profit price', exact: true }).fill(target);
   }
 }
 const marginFace = (page) => page.getByRole('button', { name: 'Margin mode and leverage', exact: true });

@@ -70,7 +70,7 @@ const MARKETS_REFRESH_GRACE_MS = 60_000;
 const MARKETS_MISS_REFRESH_MS = 10_000;
 const MARKETS_FAILED_HOLD_MS = 15_000;
 const LIGHT_READS = new Set(['l2Book', 'allMids', 'clearinghouseState', 'orderStatus', 'spotClearinghouseState', 'exchangeStatus']);
-const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs']);
+const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs', 'twapHistory']);
 const HISTORY_READS = new Set(['historicalOrders', 'portfolio', 'predictedFundings']);
 export const HOUR_MS = 3_600_000;
 export const NO_ACCOUNT = '0x0000000000000000000000000000000000000000';
@@ -110,6 +110,7 @@ export const parseJson = (text: string): Json => JSON.parse(text);
 const PER_ITEM_READS = new Set([
   'recentTrades',
   'historicalOrders',
+  'twapHistory',
   'userFills',
   'userFillsByTime',
   'userTwapSliceFillsByTime',
@@ -282,6 +283,8 @@ export interface MarketIndex {
   readonly dexCollateral: ReadonlyMap<string, string | null>;
   /** Only unambiguous spot tokens from this listing. Never restore a name from a DEX whose latest listing failed. */
   readonly dexEquityAssets: ReadonlyMap<string, string>;
+  /** What the venue calls each spot token, by its number. */
+  readonly tokenNames: ReadonlyMap<number, string>;
 }
 
 export function refusal(venueId: string, code: VenueRefusalCode, detail: string): VenueRefusalError {
@@ -462,6 +465,23 @@ export abstract class HyperliquidCore {
    */
   protected async info(body: Record<string, Json>, how: { fresh?: boolean; withinMs?: number; forAll?: boolean } = {}): Promise<Json> {
     return parseJson(await this.infoText(body, how));
+  }
+
+  /** What only the live connection says: waited for a moment where it has just begun. Null: there is none, or it said nothing. */
+  protected async pushed(body: Record<string, Json>): Promise<Json | null> {
+    const stream = this.marketStream;
+    let text = stream?.answer(body);
+    if (text === undefined) {
+      await stream?.untilLive(body);
+      text = stream?.answer(body);
+    }
+    return text === undefined ? null : parseJson(text);
+  }
+
+  /** Asked at the venue now, and never answered with what was kept or pushed: for answers that have to follow one another. */
+  protected async infoNow(body: Record<string, Json>): Promise<Json> {
+    const caller = this.callerOf();
+    return parseJson(await this.readOnce(body, { retry429: true, wanted: () => caller?.aborted !== true }));
   }
 
   /** The answer, and when it was asked for: what happened after that can be missing from it, also where it was kept since. */
@@ -937,7 +957,8 @@ export abstract class HyperliquidCore {
         byCoin.set(market.coin, market);
       });
     }
-    return { bySymbol, byCoin, dexCollateral, dexEquityAssets };
+    const tokenNames = new Map([...tokens].map(([index, { name }]) => [index, name]));
+    return { bySymbol, byCoin, dexCollateral, dexEquityAssets, tokenNames };
   }
 
   /** External: A HIP-3 market's asset number is 100000 + the DEX's index × 10000 + its index in the DEX's own listing (Hyperliquid's asset-ids docs). */

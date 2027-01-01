@@ -20,10 +20,6 @@ export interface SavingsDeps {
 }
 type No = Extract<ApiResult<unknown>, { ok: false }>;
 const LOOKS_MS = 5_000,
-  /** So long the service keeps what is there for a payment that hasn't gone yet (`spokenFor` in its overview). */
-  PAYING_MS = 120_000,
-  /** A move that didn't happen by then never does. */
-  MOVE_MS = 180_000,
   /** So long somebody waits for their own money before they hear that it takes longer. */
   PATIENCE_MS = 60_000,
   LOOK_AGAIN_MS = 700,
@@ -157,7 +153,8 @@ export function asksSavings(deps: SavingsDeps) {
     mine: Dec,
     coming: Scaled = ZERO,
   ): Dec | null {
-    if (one && !one.wallet) return '0';
+    // What lies at the wallet they had before comes back there, and pays for nothing here.
+    if (one && (!one.wallet || one.elsewhere)) return '0';
     if (!one?.asOf || !one.savings || one.free === null) return null;
     if (Date.now() - at > (failure ? MISSED_MS : LATE_MS)) return null;
     const [can, free, there] = [one.savings.canLeaveNow, one.free, mine].map((x) => dec(x)!) as [Scaled, Scaled, Scaled];
@@ -198,46 +195,33 @@ export function asksSavings(deps: SavingsDeps) {
     if (!one?.asOf || now === null || then === null || !freeAt || Date.parse(one.freeAt ?? one.asOf.at) <= Date.parse(freeAt)) return '0';
     return now > then ? str(sub(now, then)) : '0';
   }
-  /** What each payment asked for lately. The service counts it among what other payments still need, and for the payment itself it isn't one of them. */
-  const needs = new Map<string, { readonly need: Dec; readonly until: number }>();
-  const needOf = (payment: string): Dec => {
-    const one = needs.get(payment);
-    return one && one.until > Date.now() ? one.need : '0';
-  };
   /** For which payment money is being brought back, and under which id. Once it is known what became of it, the next try is a new one. */
   const asking = new Map<string, string>();
   /**
    * So that `need` is free in the wallet before this payment goes out. Null: it is. Whoever asks again before there is an answer never brings it twice.
-   * `pays`: the number the payment is signed with. By it the service knows whose money that is, and when it has gone.
+   * `pays`: the number the payment is signed with. By it the service knows whose money that is, and when it has gone. How much it keeps for which payment,
+   * and for how long, only the service says (`spokenBy`).
    */
   async function bring(payment: string, need: Dec, pays?: string): Promise<Refused | null> {
     const user = deps.userId.read(),
       id = asking.get(payment) ?? crypto.randomUUID();
     asking.set(payment, id);
-    const began = Date.now(),
-      until = began + PATIENCE_MS;
-    needs.set(payment, { need, until: began + MOVE_MS + PAYING_MS });
+    const until = Date.now() + PATIENCE_MS;
     let one = await sure(() => call(fillSchema, '/v1/fills', { id, need, ...(pays === undefined ? {} : { pays }) }));
-    // The service keeps it from the moment it is there, and that is after the last look that still said "coming".
-    let notYet = began;
     while (one.ok && one.data.state === 'coming' && Date.now() < until) {
       await wait(LOOK_AGAIN_MS);
-      const asked = Date.now(),
-        next = await call(fillSchema, `/v1/fills/${id}`);
+      const next = await call(fillSchema, `/v1/fills/${id}`);
       if (next.ok || !lost(next)) one = next;
-      if (next.ok && next.data.state === 'coming') notYet = asked;
     }
     if (one.ok ? one.data.state !== 'coming' : !lost(one)) asking.delete(payment);
-    if (one.ok ? one.data.state === 'not_there' : !lost(one)) needs.delete(payment);
-    else if (one.ok && one.data.state !== 'coming') needs.set(payment, { need, until: notYet + PAYING_MS });
     if (!one.ok) return refusalOf(one);
     if (one.data.state === 'enough') return null;
     if (user !== null && one.data.move) cameHere.add(user, one.data.move);
     again();
     if (one.data.state === 'there') return null;
     return one.data.state === 'coming'
-      ? no('next.savings_slow', 'Your money is still on its way out of your savings. Nothing was paid. Try again in a moment.')
-      : no('next.savings_short', 'Your savings couldn’t pay it out just now. Nothing was paid, and nothing is lost. Try again.');
+      ? no('next.savings_slow', 'The withdrawal from Savings is still on its way. Nothing was paid. Try again in a moment.')
+      : no('next.savings_short', 'Withdrawal failed. No payment was made. Check available savings and try again.');
   }
-  return { call, sure, ask, reading, said, again, heardAt, canCome, comingOut, notHere, spare, cameSince, bring, needOf };
+  return { call, sure, ask, reading, said, again, heardAt, canCome, comingOut, notHere, spare, cameSince, bring };
 }

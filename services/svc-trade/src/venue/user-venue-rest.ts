@@ -707,6 +707,16 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return q.includeFigures === 'true' ? { ...read, figures: venueBalanceFigures(venue.venue, read, new Date()) } : read;
     },
     '/api/v1/venue/orders/open': async (d, _q, { account: a, principal: p }) => d.openOrders(p, a),
+    '/api/v1/venue/orders/over-time': async (d, _q, { account: a }) => {
+      const venue = await d.venue();
+      if (!venue.ordersOverTime)
+        throw new VenueRefusalError({
+          venueId: venue.venue.id,
+          code: 'not_offered',
+          detail: `${venue.venue.displayName} carries out no order over time`,
+        });
+      return venue.ordersOverTime(a);
+    },
     '/api/v1/venue/positions': async (d, q, { account: a }) => {
       const venue = await d.venue();
       const read = await venue.positions(a);
@@ -871,6 +881,16 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.vaultHoldings(a);
     },
+    '/api/v1/venue/lending': async (d, _q, { account: a }) => {
+      const venue = await d.venue();
+      if (!venue.lentAndOwed)
+        throw new VenueRefusalError({
+          venueId: venue.venue.id,
+          code: 'not_offered',
+          detail: `${venue.venue.displayName} lends and borrows nothing`,
+        });
+      return venue.lentAndOwed(a);
+    },
     '/api/v1/venue/staking-account': async (d, _q, { account: a }) => {
       const venue = await d.venue();
       if (!venue.stakingAccount)
@@ -976,6 +996,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   for (const path of [
     '/api/v1/venue/balances',
     '/api/v1/venue/orders/open',
+    '/api/v1/venue/orders/over-time',
     '/api/v1/venue/positions',
     '/api/v1/venue/agents',
     '/api/v1/venue/sub-accounts',
@@ -987,6 +1008,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     '/api/v1/venue/departures',
     '/api/v1/venue/own-moves',
     '/api/v1/venue/loan',
+    '/api/v1/venue/lending',
     '/api/v1/venue/withdrawal-terms',
     '/api/v1/venue/deposit-routes',
     '/api/v1/venue/leverage',
@@ -1262,6 +1284,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         session((s) => {
           const b = body<{ owner?: string; sessionId?: unknown }>(req);
           if (b.sessionId !== undefined && typeof b.sessionId !== 'string') throw new VenueWireError('sessionId is a text');
+          // The permission of a program that is not ours has no session. It is named by its address.
+          if (b.sessionId?.startsWith('0x')) return s.endOther(principal, b.owner ?? '', b.sessionId);
           return s.end(principal, b.owner ?? '', b.sessionId);
         }),
       );
@@ -1281,7 +1305,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         if (header !== undefined) {
           const fromHeader = orderKeyOfIdempotencyKey(header);
           if (key !== '' && key !== fromHeader) throw new VenueWireError('with an Idempotency-Key, leave actionKey out');
-          key = fromHeader;
+          key = await (await r.doorOfAction(principal, fromHeader)).keyOfSignedTry(principal, fromHeader, b.signature?.digest);
         }
         const cover = deps.coverParts?.(req, principal) ?? null;
         const { door: onVenue, answer: sent } = await r.submitWithDoor(principal, {

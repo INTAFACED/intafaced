@@ -8,6 +8,7 @@ export default {
     'Every change asks the proof its rule wants, used once.',
     'A new key or code comes out once and is kept nowhere.',
     'The last way in can’t be removed.',
+    'A device’s messages end with its sign-in, however that ended, and the one the person is on keeps its own.',
   ],
   reads: ['account'],
   changes: ['account', 'permission'],
@@ -46,11 +47,14 @@ export default {
     'apps/customer/src/next/ui/you/room.tsx',
     'apps/customer/src/next/ui/you/form.tsx',
     'services/svc-identity/src/auth/security-step-up.ts',
+    'services/svc-notify/src/device-hearing.ts#devicesThatHear',
   ],
   proof: [
     'apps/customer/src/next/live/you/you.test.ts',
     'apps/customer/src/next/live/you/answers.test.ts',
     'apps/customer/src/next/ui/you/form.test.tsx',
+    'services/svc-identity/src/auth/sign-in-ends.pg.test.ts',
+    'services/svc-notify/src/venue-urgent-notice-notify.test.ts',
     'apps/customer/tests/real-app/next-locks.pw.mjs',
   ],
 } satisfies Feature;

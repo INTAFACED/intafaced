@@ -7,7 +7,7 @@ it('brings the step that is missing with its no, and reviews the same order once
   const x = exchange();
   x.state.stopsAllowed = false;
   const start = vi.fn(async () => void (x.state.stopsAllowed = true));
-  const tab = x.tab({ offer: (what) => ({ words: what, start }) });
+  const tab = x.tab({ offer: (what) => ({ words: what, start }), makesRoom: (what) => ` The tablet makes room for ${what}.` });
   const draft: Draft = {
     do: 'open',
     market: 'BTC-PERP',
@@ -19,7 +19,11 @@ it('brings the step that is missing with its no, and reviews the same order once
     target: 'none',
   };
   const no = await tab.review(draft);
-  expect(no).toMatchObject({ refused: 'next.stops_not_allowed', next: { words: 'stops' } });
+  expect(no).toMatchObject({
+    refused: 'next.stops_not_allowed',
+    words: expect.stringMatching(/ The tablet makes room for stops\.$/),
+    next: { words: 'stops' },
+  });
   if ('refused' in no) await no.next?.start();
   expect(await tab.review(draft)).toMatchObject({ draft });
 });
@@ -29,7 +33,7 @@ it('asks for trading in the review, before anything can be sent, keeps the figur
   const x = exchange();
   let first = true;
   const start = vi.fn(async () => void (first = false));
-  const tab = x.tab({ offer: (what) => ({ words: what, start }), tradingFirst: () => first });
+  const tab = x.tab({ offer: (what) => ({ words: what, start }), tradingFirst: () => first, makesRoom: () => ' The tablet makes room.' });
   const open: Draft = {
     do: 'open',
     market: 'BTC-PERP',
@@ -41,7 +45,11 @@ it('asks for trading in the review, before anything can be sent, keeps the figur
   };
   const all: Draft[] = [open, { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market' }, { do: 'close all' }];
   for (const draft of all) {
-    expect(await tab.review(draft)).toMatchObject({ refused: 'trade.venue_session_needed', next: { words: 'trading' } });
+    expect(await tab.review(draft)).toMatchObject({
+      refused: 'trade.venue_session_needed',
+      words: expect.stringMatching(/never withdraw\. The tablet makes room\.$/),
+      next: { words: 'trading' },
+    });
     expect(tab.preview(draft).problems.some((one) => one.next || one.field === 'account')).toBe(false);
   }
   expect(tab.preview(open)).toMatchObject({ problems: [], size: '0.4' });

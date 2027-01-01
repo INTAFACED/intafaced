@@ -2,8 +2,9 @@ import { add, compare, dec, decOrNull, ratio, str, sub, sumOf, times, ZERO } fro
 import { wholeOnTheWay } from '../../features/trade/screen/futures/pointed-path';
 import { exitsOf } from '../../features/trade/risk/hurt';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
-import type { Known, MarketId, Short, WhatIf } from '../plug';
-import { account, heldPositions, leaveBps, openOrders, orNull, positions, risked, soFars, summary } from './account';
+import { inDollars } from '../base/aside';
+import type { Account, Known, MarketId, Short, WhatIf } from '../plug';
+import { account, dollarOf, heldPositions, leaveBps, openOrders, orNull, positions, risked, soFars, summary } from './account';
 import { opensWith, standsAt, standsWith, type Standing } from './figures';
 import { behindMarket, liesApart, setAside } from './orders/aside';
 import { wholeAt, type SoFar } from './orders/so-far';
@@ -35,13 +36,20 @@ function sumsOf(get: Get): Sums {
   return now?.together ? { equity: now.together.equity, free: null } : { equity: now?.equity ?? null, free: now?.free ?? null };
 }
 
-type Row = Standing & { readonly market: MarketId; readonly mark: string; readonly profit: string };
+type Row = Standing & { readonly market: MarketId; readonly mark: string; readonly profit: string; readonly dollar?: string | null };
 
 /** The same positions once a draft has gone through, as its review shows them. */
 export interface After {
   readonly account: Risked;
   readonly sums: Short;
+  /** What its lists of markets were converted with (`rateOf`). Not there: only what counts in USDC has a rate. */
+  readonly rates?: Pick<Account, 'together'> | null;
 }
+/** The coin its list counts in, where the market's own rules are here. Of an account that is only looked at they may come later, or not at all. */
+const dollarIn = (own: Risked | null, market: MarketId): Pick<Row, 'dollar'> => {
+  const rules = own?.markets?.find((one) => one.symbol === market);
+  return rules ? dollarOf(market, rules) : {};
+};
 const rowsOf = ({ account: own }: After): Row[] =>
   own.positions.map((one) => ({
     market: one.symbol,
@@ -50,6 +58,7 @@ const rowsOf = ({ account: own }: After): Row[] =>
     entry: one.entryPrice,
     mark: one.markPrice,
     profit: one.unrealisedPnl,
+    ...dollarIn(own, one.symbol),
     liquidation: one.liquidationPrice.known ? one.liquidationPrice.value : null,
     stop: null,
     target: null,
@@ -76,6 +85,7 @@ class Ground {
     readonly own: { readonly positions: readonly VenuePosition[] | null; readonly orders: readonly VenueOrder[] | null },
     readonly risk: Risked | null,
     readonly bps: ReadonlyMap<MarketId, { close: bigint | null; resting: bigint | null }>,
+    readonly rates: Pick<Account, 'together'> | null,
   ) {
     this.ownByMarket = own.positions ? positionsBySymbol(own.positions) : null;
   }
@@ -90,6 +100,7 @@ const ground = derive((get) => {
     { positions: orNull(heldPositions(get)), orders: orNull(openOrders(get)) },
     orNull(get(risked)),
     new Map(held.map((one) => [one.market, { close: leaveBps(get, one.market), resting: leaveBps(get, one.market, true) }])),
+    valueOf(get(account)),
   );
 });
 /** The same once a draft has gone through. */
@@ -102,6 +113,7 @@ function groundAfter(after: After): Ground {
     after.account,
     after.account,
     new Map(held.map((one) => [one.market, { close: leaveBps(read, one.market), resting: leaveBps(read, one.market, true) }])),
+    after.rates ?? null,
   );
 }
 
@@ -118,7 +130,7 @@ function roundedOff({ side, size, entry, mark, profit }: Row): bigint {
  * worked out for all that share a margin together: each one's own liquidation price only holds while nothing else moves.
  */
 export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After | null = null): WhatIf {
-  const { held, sums: now, soFars: sums, own, ownByMarket, risk, bps: rates } = after ? groundAfter(after) : ground.read();
+  const { held, sums: now, soFars: sums, own, ownByMarket, risk, bps: rates, rates: counted } = after ? groundAfter(after) : ground.read();
   const margins = risk && marginOnTheWay(risk, prices);
   const then = held.map((one) => {
     const margin = margins?.get(one.market);
@@ -163,32 +175,37 @@ export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After 
     const gap = stop === null ? null : ratio(distance(there.price, stop), dec(there.price) ?? ZERO);
     return { market: one.market, there, whole, toStop: decOrNull(gap), met };
   });
-  const fresh: MarginThen[] = [];
+  const fresh: [MarketId, MarginThen][] = [];
   const opened = (risk ? opensIn(risk, prices) : []).flatMap(({ symbol, mark, to, margin }) => {
     const one = opensWith(symbol, own.orders ?? [], mark, to);
     if (!one || one.profit === null || !margin) return one ?? [];
-    fresh.push(margin);
+    fresh.push([symbol, margin]);
     const ends = 'liquidation' as const;
     return margin.is === 'runs out' ? { ...one, met: [...one.met, { what: ends, price: to }], ends } : one;
   });
-  const openProfit = sumOf([...then.map((row) => row.there.profit), ...opened.map((one) => dec(one.profit) ?? ZERO)]);
-  const change = sub(openProfit, sumOf(held.map((one) => dec(one.profit) ?? ZERO)));
-  const all = [...new Set(margins?.values() ?? []), ...fresh];
-  const kept = all.flatMap((one) => (one.is === 'runs out' ? [one.kept] : []));
-  const unsure = margins ? all.some(({ is }) => is === 'unknown') : change < ZERO;
+  /** In dollars, whatever dollar coin its list counts in. Null: at no known rate. Nothing is nothing at any. */
+  const worth = (one: Pick<Row, 'market' | 'dollar'>, amount: bigint | null): bigint | null =>
+    amount === null || amount === ZERO ? amount : dec(inDollars(one, str(amount), counted));
+  const ofOpened = opened.map((one) => worth({ market: one.market, ...dollarIn(risk, one.market) }, dec(one.profit) ?? ZERO));
+  const openProfit = total([...then.map((row, i) => worth(held[i]!, row.there.profit)), ...ofOpened]);
+  const change = total([...then.map((row, i) => worth(held[i]!, sub(row.there.profit, dec(held[i]!.profit) ?? ZERO))), ...ofOpened]);
+  const all = [...new Map([...(margins ?? []), ...fresh].map(([market, one]) => [one, market]))];
+  // What lies behind trades that share a margin is one coin, so any of them says which.
+  const kept = all.flatMap(([one, market]) => (one.is === 'runs out' ? [worth({ market, ...dollarIn(risk, market) }, one.kept)] : []));
+  const unsure = margins ? all.some(([{ is }]) => is === 'unknown') : change === null || change < ZERO;
   const [equity, free] = [now.equity, now.free].map((one) => {
     const was = dec(one);
-    return was === null ? null : add(was, change);
+    return was === null || change === null ? null : add(was, change);
   }) as [bigint | null, bigint | null];
   return {
     equity: decOrNull(equity),
-    change: str(change),
+    ...(change === null ? {} : { change: str(change) }),
     ...(unsure ? { unsure } : {}),
     ...(kept.length > 0
-      ? { worst: kept.some((one) => one === null) ? null : str(sub(change, sumOf(kept.flatMap((one) => one ?? [])))) }
+      ? { worst: change === null || kept.some((one) => one === null) ? null : str(sub(change, sumOf(kept.flatMap((one) => one ?? [])))) }
       : {}),
     free: free === null ? null : str(free < ZERO ? ZERO : free),
-    openProfit: str(openProfit),
+    openProfit: decOrNull(openProfit),
     positions: then.map(({ market, there, whole, toStop, met }) => ({
       market,
       profit: str(there.profit),
@@ -202,6 +219,8 @@ export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After 
   };
 }
 
+/** Null as soon as one of them isn't known. */
+const total = (each: readonly (bigint | null)[]): bigint | null => (each.includes(null) ? null : sumOf(each as bigint[]));
 const distance = (a: string, b: string): bigint => {
   const gap = sub(dec(a) ?? ZERO, dec(b) ?? ZERO);
   return gap < ZERO ? -gap : gap;

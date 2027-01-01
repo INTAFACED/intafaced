@@ -52,10 +52,9 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
     /\b(?:invoices?|subscriptions?|checkout|payment (?:link|request)|monthly payment|membership|paid group|sell access)\b/,
     ['place:my-get-paid', 'place:people', 'place:money'],
   ],
-  [
-    /\b(?:salary|allowance|payday|pay myself|weekly payout|repeat payments?|standing order|schedules?)\b/,
-    ['place:my-pay', 'place:people', 'place:money'],
-  ],
+  // "Pay yourself" is a part of Money. Pay is for paying others.
+  [/\b(?:salary|allowance|payday|pay (?:myself|yourself)|weekly payout)\b|^pay me$/, ['place:money', 'place:my-pay']],
+  [/\b(?:repeat payments?|standing order|schedules?)\b/, ['place:my-pay', 'place:people', 'place:money']],
   [/\b(?:payroll|mass pay(?:ment|out)|pay (?:my )?(?:team|staff|people))\b/, ['place:next-door-payouts', 'place:people']],
   [
     /\b(?:split (?:a |the )?(?:bill|check)|iban|sepa|wire|bank transfer)\b/,
@@ -101,6 +100,9 @@ export const lostThing = (text: string): boolean =>
   /^(?:help[,!]? )?(?:i(?:['’]ve| have)? (?:just )?)?lost (?:my |the |a )?(?:\w+ )?(?:card|phone|device|passkey|2fa|password|keys?|wallet)[.!]*$/i.test(
     text.trim(),
   );
+
+/** "Pay myself", "pay myself 200": out of what they won. It is a payment to nobody else. */
+export const PAYS_SELF = /^(?:please )?pay (?:me|(?:myself|yourself)\b.*)$/i;
 
 /** The places such words lead to, the nearest first. None: nobody calls anything here that. */
 export const placesNamed = (text: string): readonly string[] => {

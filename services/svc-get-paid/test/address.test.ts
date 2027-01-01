@@ -28,6 +28,12 @@ const rest = async (sam: Stranger, id: string, to: string, amount: string, one =
   const { toSign } = await w.ok(sam, call.OPEN_REST_CREATE, { params: { id }, body: { id: one, to, amount } });
   return w.ok(sam, call.OPEN_REST_SIGN, { params: { id }, body: await w.signed(sam.wallet, toSign) });
 };
+/** An answer without its random values (ids, hashes, addresses, the code of the link): any four digits stand in one of those sooner or later. */
+const RANDOM = /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|0x[0-9a-f]+)$/i;
+const saidIn = (answer: unknown): string =>
+  JSON.stringify(answer, (key, value: unknown) =>
+    key === 'code' || (typeof value === 'string' && RANDOM.test(value)) ? undefined : value,
+  );
 const has = (wallet: { address: `0x${string}` }) => w.balance({ wallet: wallet as Human['wallet'] });
 
 describe('somebody pays from an exchange', () => {
@@ -97,7 +103,8 @@ describe('somebody pays from an exchange', () => {
     const body = { id, wallet: rich.wallet.address, later: true };
     const { purchase } = await w.ok(eve, call.OPEN_BUYS_CREATE, { params: { code: offer.code }, body });
     expect([purchase.address, (await w.read(eve, id)).address]).toEqual([null, null]);
-    expect(JSON.stringify(purchase)).not.toContain('1234');
+    // As dollars (1234.5) and in the smallest units (1234500000).
+    expect(saidIn(purchase)).not.toContain('1234');
     const asks = { params: { id }, body: { id: randomUUID(), to: eve.wallet.address, amount: '5000' } };
     expect(await w.no(eve, call.OPEN_REST_CREATE, asks)).toBe('404 get_paid.not_found');
   });
@@ -266,6 +273,21 @@ describe('a place in a group from an exchange', () => {
     await w.rounds(3);
     expect([(await w.read(sam, id)).state, await w.balance(maya)]).toEqual(['over', 0n]);
     expect((await w.ok(maya, call.MEMBERS_READ, { params: { id: offer.id } })).members).toEqual([]);
+  });
+
+  it('the money never comes, or they stop before it: each later month they signed ends for good too', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week', amount: '8' });
+    const [never, stopped] = [await opens(offer.code, 3), await opens(offer.code, 3)];
+    await w.ok(stopped.sam, call.OPEN_BUY_STOP, { params: { id: stopped.id }, body: {} });
+    await w.wait(BigInt(call.ADDRESS_WAITS_SECONDS.week) + 4n * 7n * 86_400n);
+    await w.chain.finish();
+    const ends = (p: call.Purchase) => p.payments.filter(({ state }) => state !== 'to_sign').map(({ state, final }) => [state, final]);
+    const isOver = (p: call.Purchase) => ends(p).every(([, final]) => final);
+    const over = await w.until('all three to be over', never.sam, never.id, isOver);
+    expect(ends(over)).toEqual(Array(3).fill(['missed', true]));
+    expect(ends(await w.until('what was stopped to be over', stopped.sam, stopped.id, isOver))).toEqual(Array(3).fill(['stopped', true]));
+    expect([over.state, await w.balance(maya)]).toEqual(['over', 0n]);
   });
 
   it('a kept place and a sale at a till take none', async () => {

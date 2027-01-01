@@ -17,6 +17,7 @@ import {
   agreesTo,
   COLLECTS,
   DOES,
+  ASKED_ONCE,
   factsOf,
   holds,
   GOING,
@@ -28,6 +29,7 @@ import {
   useLack,
   usePayItem,
   useSurePay,
+  noWord,
 } from './acts.ts';
 import { LINK_DAYS, MOST_TIMES, usePayForm, type PayAsked, type PayForm as Form } from './form.ts';
 import type { PayWay } from '../../base/pay-said.ts';
@@ -117,16 +119,19 @@ export function GlassPay({
     once.current = true;
     wait(true);
     refuse(null);
-    void plug.pay!.ask(f.request).then((o) => {
-      once.current = false;
-      wait(false);
-      if (o.result === 'accepted') open('done', { k: 'paid', id: o.item }, true);
-      else {
-        refuse(o.words);
-        // Who has the name now stands in the form before anybody is asked.
-        if (o.result === 'refused' && o.code === NAME_CHANGED) void f.lookAnew();
-      }
-    });
+    void plug
+      .pay!.ask(f.request)
+      .catch(noWord(ASKED_ONCE))
+      .then((o) => {
+        once.current = false;
+        wait(false);
+        if (o.result === 'accepted') open('done', { k: 'paid', id: o.item }, true);
+        else {
+          refuse(o.words);
+          // Who has the name now stands in the form before anybody is asked.
+          if (o.result === 'refused' && o.code === NAME_CHANGED) void f.lookAnew();
+        }
+      });
   };
   const stops = f.bad?.weight === 'stops',
     off = asking || (f.way === 'pay' ? !f.draft : !f.request),
@@ -136,12 +141,16 @@ export function GlassPay({
     };
   return (
     <div className="pay-mac">
-      <div className="pay-ways" role="tablist" aria-label="What you want to do">
-        {TABS.map(([k, w]) => (
-          <button key={k} type="button" role="tab" aria-selected={f.way === k} onClick={() => f.turn(k)}>
-            {w}
-          </button>
-        ))}
+      <div className="pay-ways" {...(asked.supplier ? {} : { role: 'tablist', 'aria-label': 'What you want to do' })}>
+        {asked.supplier ? (
+          <b>Pay a supplier</b>
+        ) : (
+          TABS.map(([k, w]) => (
+            <button key={k} type="button" role="tab" aria-selected={f.way === k} onClick={() => f.turn(k)}>
+              {w}
+            </button>
+          ))
+        )}
         <button type="button" className="pay-out" onClick={address}>
           To an address
         </button>
@@ -171,17 +180,18 @@ export function GlassPay({
       <Who f={f} enter={enter} />
       {f.way === 'split' && f.who.length ? <Shares f={f} /> : null}
       <label className="m-line">
-        <span>For</span>
+        <span>{f.supplier ? 'Invoice' : 'For'}</span>
         <input
           value={f.note}
           maxLength={120}
-          placeholder={f.way === 'split' ? 'Dinner' : 'Say what it is for'}
+          placeholder={f.supplier ? 'Its number, or what it is for' : f.way === 'split' ? 'Dinner' : 'Say what it is for'}
           autoComplete="off"
           onChange={(e) => f.write(e.target.value)}
           onKeyDown={enter}
         />
       </label>
-      {f.way === 'pay' && !f.link ? <Often f={f} /> : null}
+      {f.paidBefore ? <p className="m-warn">{f.paidBefore}</p> : null}
+      {f.way === 'pay' && !f.link && !f.supplier ? <Often f={f} /> : null}
       {f.bad && !f.stopped && !(f.who[0]?.noWallet && f.bad.field === 'to') ? (
         // Where the way to bring it stands right under this, a room that shows what the wallet has over the form needn't say it again (`has`).
         <p className={`${stops && !onItsWay ? 'm-warn' : 'm-note'}${lack !== null && bring && !onItsWay ? ' has' : ''}`}>
@@ -615,7 +625,7 @@ export function GlassPaid({ id }: { id: string }): JSX.Element {
             </button>
           )
         ) : null}
-        {(['remind', 'take back', 'stop', 'drop'] as const)
+        {(['remind', 'hurry', 'take back', 'stop', 'drop'] as const)
           .filter((k) => x.may.includes(k) && (k !== 'remind' || (x.reminded?.next ?? 0) <= Date.now()))
           .map((k) => (
             <button key={k} type="button" className="m-copy" disabled={!!a.busy} onClick={() => void a.act(x.id, k)}>

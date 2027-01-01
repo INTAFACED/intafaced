@@ -73,6 +73,7 @@ function desk() {
   const moves: AccountMove[] = [];
   const liveEvents: Array<[string, boolean]> = [];
   const ticks: (() => void)[] = [];
+  const waits: { begun: (end: () => void) => void } = { begun: () => {} };
   const reader = new Reader({
     fetch,
     clock: () => new Date(now),
@@ -89,7 +90,10 @@ function desk() {
           ticks.push(tick);
           return () => {};
         },
-        after: () => () => {},
+        after: (_ms, end) => {
+          waits.begun(end);
+          return () => {};
+        },
       },
     },
   });
@@ -99,6 +103,7 @@ function desk() {
     rest,
     asked,
     moves,
+    waits,
     sockets,
     socket: () => sockets.at(-1)!,
     pass: (ms: number) => {
@@ -174,6 +179,45 @@ describe("the trader's own account, as the venue pushes it", () => {
     expect(rooms()).toBe(3);
   });
 
+  // Catches: a long TWAP whose oldest pieces the venue no longer has, shown with the sum of the rest as if that were all of it (16 of 31 that ran on
+  // 1 January 2027, one with 51 of 144 done), and one that is whole made unknown.
+  it('what is done of a TWAP is never the sum of a part of its pieces: the live connection says it, and without that nobody knows', async () => {
+    const d = desk();
+    const START = 1_000_000 - 3_600_000;
+    const twap = (twapId: number, timestamp: number) => ({
+      time: 1,
+      twapId,
+      status: { status: 'activated' },
+      state: { coin: 'BTC', user: USER, side: 'B', sz: '200', executedSz: '0', minutes: 90, reduceOnly: false, timestamp, trigger: null },
+    });
+    const piece = (twapId: number, time: number, tid: number) => ({ twapId, fill: { ...fill(time, tid), sz: '10' } });
+    Object.assign(d.rest, {
+      meta: { universe: [{ name: 'BTC', szDecimals: 5, maxLeverage: 40 }] },
+      spotMeta: { tokens: [], universe: [] },
+      twapHistory: [twap(8, 500_000), twap(7, START)],
+      userTwapSliceFillsByTime: [piece(7, 400_000, 1), piece(8, 503_000, 2), piece(7, 510_000, 3)],
+    });
+    const account = { venueId: 'hyperliquid-testnet', owner: USER, subAccount: null };
+    const done = async () => (await d.reader.ordersOverTime(account)).value.map((one) => [one.venueOrderId, one.filled]);
+    d.waits.begun = (end) => end();
+    expect(await done(), 'nothing said within the second').toEqual([
+      ['8', parseAmount('10')],
+      ['7', null],
+    ]);
+    d.socket().goesLive();
+    expect(d.socket().sent).toContainEqual({ method: 'subscribe', subscription: { type: 'twapStates', user: USER, dex: 'ALL_DEXS' } });
+    const say = (executedSz: string) =>
+      d.socket().push('twapStates', { user: USER, dex: 'ALL_DEXS', states: [[7, { ...twap(7, START).state, executedSz }]] });
+    d.waits.begun = () => say('144.168');
+    expect(await done()).toEqual([
+      ['8', parseAmount('10')],
+      ['7', parseAmount('144.168')],
+    ]);
+    d.pass(10_000);
+    expect((await done())[1], 'the live connection went quiet').toEqual(['7', null]);
+    expect(d.asked).not.toContain('twapStates');
+  });
+
   // Catches: a push made before a fill drawn after it, so a position the trader just opened vanishes or never shows until the
   // next push; the shapes are the same and only their times tell them apart.
   it('after a fill, asks once for the state the fill made instead of serving an older push', async () => {
@@ -211,6 +255,19 @@ describe("the trader's own account, as the venue pushes it", () => {
     d.socket().push('openOrders', { user: USER, dex: '', orders: [order(5), order(6, '0.4')] });
     expect(await d.reader.read(ORDERS)).toEqual([order(6, '0.4')]);
     expect(d.askedSince(from)).toEqual([]);
+  });
+
+  // Catches: 2,000 pushed orders served as all 2,100, and a cut list that looks whole once one of its orders has ended (#19580).
+  it.each([100, 2_000])('a push of %i orders may lack some: it says that something moved, and the read asks the venue', async (many) => {
+    const d = await liveDesk(ORDERS);
+    d.rest.frontendOpenOrders = Array.from({ length: 2_100 }, (_, i) => order(i));
+    d.moves.length = 0;
+    const from = d.asked.length;
+    d.socket().push('openOrders', { user: USER, dex: '', orders: Array.from({ length: many }, (_, i) => order(i)) });
+    expect(d.moves).toEqual([{ user: USER, what: 'orders', outdated: ['frontendOpenOrders'] }]);
+    d.socket().push('orderUpdates', [{ order: { oid: 5, coin: 'BTC', sz: '1' }, status: 'canceled', statusTimestamp: 1 }]);
+    expect(await d.reader.read(ORDERS)).toHaveLength(2_100);
+    expect(d.askedSince(from)).toEqual(['frontendOpenOrders']);
   });
 
   // Catches: the second stop of a crash told as nothing or as an ordinary sale, because the order history kept from the first one

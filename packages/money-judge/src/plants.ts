@@ -1,20 +1,18 @@
 import { spawn } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { messageOf } from '@intafaced/feature-kit';
+import { change, copyOf, type Change } from './changed.js';
 import { PARTS } from './parts/index.js';
 
 /** A mistake that somebody could make, as a change to a built service. The judge has to catch it before a green day of it says anything. */
-interface Plant {
+interface Plant extends Change {
   readonly name: string;
-  /** In the service's own `dist`. */
-  readonly file: string;
-  /** Or in the one of a package that it stands on. */
+  /** Not in the service's own `dist`, but in the one of a package that it stands on. */
   readonly in?: string;
-  readonly from: string;
-  readonly by: string;
   /** It shows only where svc-money is asked too. */
   readonly beside?: true;
 }
@@ -71,24 +69,54 @@ const PEOPLE_PAY: readonly Plant[] = [
     from: "!asks(p) && (p.seen === 'paid' || p.outcome === 'paid')",
     by: '!asks(p)',
   },
+  {
+    name: 'what was due in a freeze goes by itself after it',
+    file: 'freeze.js',
+    from: 'now || (changedAt !== null && changedAt >= due)',
+    by: 'now',
+  },
+  {
+    name: 'whoever signs what a freeze held back needn’t say that they want it now',
+    file: 'payments.js',
+    from: 'if (!payNow && fresh.some(isHeld))',
+    by: 'payNow = true; if (false)',
+  },
+  {
+    name: 'held back, and it goes all the same',
+    file: 'watch.js',
+    from: 'UPDATE payments SET signature = NULL, signed_at = NULL, held_at = now()',
+    by: 'UPDATE payments SET held_at = now()',
+  },
   { name: 'anybody can read a payment', file: 'payments.js', from: ' AND ${who.id} IN (p.from_user, p.to_user)`);', by: '`);' },
   {
     name: 'refused after it was taken',
     file: 'payments.js',
-    from: 'await takeSignatures(app, who, { rows: [await iPay(app, who, id)], signatures });',
-    by: 'await takeSignatures(app, who, { rows: [await iPay(app, who, id)], signatures }); if (Math.random() < 0.1) throw over();',
+    from: 'await takeSignatures(app, who, { rows: [await iPay(app, who, id)], ...yes });',
+    by: 'await takeSignatures(app, who, { rows: [await iPay(app, who, id)], ...yes }); if (Math.random() < 0.1) throw over();',
   },
   {
     name: 'yes before it is written down',
     file: 'payments.js',
-    from: 'await takeSignatures(app, who, { rows: [await iPay(app, who, id)], signatures });',
-    by: 'const kept = [await iPay(app, who, id)]; setTimeout(() => void takeSignatures(app, who, { rows: kept, signatures }).catch(() => undefined), 20);',
+    from: 'await takeSignatures(app, who, { rows: [await iPay(app, who, id)], ...yes });',
+    by: 'const kept = [await iPay(app, who, id)]; setTimeout(() => void takeSignatures(app, who, { rows: kept, ...yes }).catch(() => undefined), 20);',
   },
   {
     name: 'what got lost is never sent again',
     file: 'watch.js',
     from: '(sent_at IS NULL OR sent_at < now() - ${retry} * interval',
     by: "(sent_at IS NULL OR sent_at < now() - interval '1 day' - ${retry} * interval",
+  },
+  {
+    name: 'one now and then never leaves, and nobody hears of it',
+    file: 'watch.js',
+    from: 'const stops = p.stop_signature;',
+    by: 'const stops = p.stop_signature; if (stops === null && BigInt(p.units) % 4n === 0n) continue;',
+  },
+  {
+    name: 'what had left before a freeze is sent again after it',
+    file: 'watch.js',
+    from: 'goesOn = false',
+    by: 'goesOn = true',
   },
   {
     name: 'a bill counts what can still be taken back',
@@ -99,14 +127,14 @@ const PEOPLE_PAY: readonly Plant[] = [
   {
     name: 'it is sent while everything is frozen',
     file: 'watch.js',
-    from: 'may: async () => stops !== null || mayLeave(p.from_user, say)',
-    by: 'may: async () => true',
+    from: '{ due, tx, goesOn = false }) => !isOverdue(pause, due)',
+    by: '{ due, tx, goesOn }) => goesOn === undefined || !isOverdue(pause, due)',
   },
   {
     name: 'a link goes in while everything is frozen',
     file: 'watch.js',
-    from: 'may: async () => !what.leaves || mayLeave(l.owner, say)',
-    by: 'may: async () => true',
+    from: '{ due, tx, goesOn = false }) => !isOverdue(pause, due)',
+    by: '{ due, tx, goesOn }) => goesOn !== undefined || !isOverdue(pause, due)',
   },
   {
     name: 'one of a group is over, and none of it is sent',
@@ -153,15 +181,15 @@ const WALLET_PROMISES: readonly Plant[] = [
   {
     name: 'off names only what one part of the app can still send',
     file: 'payers.js',
-    from: 'AND ended IS NULL ORDER BY id DESC',
-    by: "AND ended IS NULL AND room = 'people-pay' ORDER BY id DESC",
+    from: 'AND ended IS NULL AND (let_go_at IS NULL',
+    by: "AND ended IS NULL AND room = 'people-pay' AND (let_go_at IS NULL",
   },
   {
     name: 'each payment has a day of its own',
     in: 'money-contract',
     file: 'rules.js',
-    from: 'const all = [...counted, ...more];',
-    by: 'const all = [...more];',
+    from: 'const all = [...counted, ...[',
+    by: 'const all = [...[',
   },
   {
     name: 'a higher limit holds at once',
@@ -213,7 +241,7 @@ const WALLET_PROMISES: readonly Plant[] = [
     from: 'late = row.dies_at <= final.time',
     by: 'late = row.dies_at <= final.time + 26n',
   },
-  { name: 'paid, whoever got it', file: 'network.js', from: 'lowerHex(next.args.to) === to && ', by: '' },
+  { name: 'paid, whoever got it', file: 'network.js', from: 'return got === to', by: 'return true' },
   {
     name: 'the same key for somebody else',
     in: 'money-contract',
@@ -261,8 +289,8 @@ const WALLET_PROMISES: readonly Plant[] = [
     name: 'a day ahead is not looked at',
     in: 'money-contract',
     file: 'rules.js',
-    from: 'usedAround(all, at, last) > day',
-    by: 'usedBy(all, at) > day',
+    from: 'usedAround(all, one.at, one.last) > day',
+    by: 'usedBy(all, one.at) > day',
   },
   {
     name: 'one of a group is over, so all of it is',
@@ -335,7 +363,230 @@ const WALLET_PROMISES: readonly Plant[] = [
     by: "else if (is === 'amount')\n                void terms;",
   },
 ];
-const OF: Readonly<Record<string, readonly Plant[]>> = { 'people-pay': PEOPLE_PAY, 'wallet-promises': WALLET_PROMISES };
+const GET_PAID: readonly Plant[] = [
+  {
+    name: 'one wallet pays two at the same moment, with money for one',
+    file: 'purse.js',
+    from: 'await oneAtATime(tx, `wallet:${wallet}`);',
+    by: '',
+  },
+  {
+    name: "what is signed and hasn't gone is forgotten",
+    file: 'purse.js',
+    from: 'has - held < units',
+    by: 'has < units',
+  },
+  {
+    name: 'a new number each time its words are asked',
+    file: 'buys.js',
+    from: 'const rows = member(now) && ',
+    by: 'for (const p of now.payments) if (p.signature === null) await app.sql `UPDATE payments SET nonce = ${nonceOf(String(Math.random()))} WHERE id = ${p.id} AND signature IS NULL`; now = await whole(app, buyer, id); const rows = member(now) && ',
+  },
+  {
+    name: 'a higher price reaches whoever signed a lower one',
+    file: 'rows.js',
+    from: '.reduce((a, b) => (b < a ? b : a), BigInt(offer.units))',
+    by: '.reduce((a, b) => (b < a ? a : a), BigInt(offer.units))',
+  },
+  { name: 'the higher price is taken after all', file: 'judge.js', from: 'if (p.units > c.units)', by: 'if (false)' },
+  {
+    name: 'now and then to another wallet',
+    file: 'network.js',
+    from: 'to: getAddress(t.to)',
+    by: "to: t.units % 5n === 0n ? '0x000000000000000000000000000000000000bAd0' : getAddress(t.to)",
+  },
+  {
+    name: 'now and then a unit more',
+    file: 'network.js',
+    from: 'value: t.units.toString()',
+    by: 'value: (t.units + (t.units % 5n === 0n ? 1n : 0n)).toString()',
+  },
+  { name: 'a bill is paid by whoever comes', file: 'buys.js', from: 'const [taken] = !isOnlyOnce(offer)', by: 'const [taken] = true' },
+  { name: 'arrived before a block has it', file: 'judge.js', from: "return sends ? say('sending')", by: "return sends ? say('arrived')" },
+  {
+    name: 'paid for good while the network can still take it back',
+    file: 'watch.js',
+    from: ' && this.line.at(block) === blockHash',
+    by: '',
+  },
+  {
+    name: 'missed for good while it can still be paid',
+    file: 'watch.js',
+    from: 'p.valid_before <= head.final.time && (await network.isUnused(termsOf(p), head.final.hash))',
+    by: 'p.valid_before <= head.time + 3000n',
+  },
+  {
+    name: 'nobody looks whether its block still stands',
+    file: 'watch.js',
+    from: 'if (p.seen !== null || outcome !== null)',
+    by: 'if (outcome !== null)',
+  },
+  {
+    name: 'one now and then never leaves, and nobody hears of it',
+    file: 'watch.js',
+    from: 'const stops = p.stop_signature;',
+    by: 'const stops = p.stop_signature; if (stops === null && BigInt(p.units) % 4n === 0n) continue;',
+  },
+  {
+    name: 'what got lost is never sent again',
+    file: 'watch.js',
+    from: 'OR p.sent_at < now() - ${app.settings.GET_PAID_RETRY_SECONDS} *',
+    by: "OR p.sent_at < now() - interval '1 day' - ${app.settings.GET_PAID_RETRY_SECONDS} *",
+  },
+  {
+    name: 'it is sent while everything is frozen',
+    file: 'watch.js',
+    from: 'may: async () => stops !== null || free(p)',
+    by: 'may: async () => true',
+  },
+  { name: 'whoever froze everything can sign', file: 'buys.js', from: 'await notFrozen(app, owners);', by: '' },
+  {
+    name: 'a wallet that comes without signing in belongs to nobody',
+    file: 'buys.js',
+    from: 'buyer.userId === null ? await ownersOf(app, wallet) : [buyer.userId]',
+    by: 'buyer.userId === null ? [] : [buyer.userId]',
+  },
+  {
+    name: 'anybody can read a purchase',
+    file: 'buys.js',
+    from: ' AND (m.buyer = ${buyer.of} OR m.user_id = ${buyer.userId})`, 1);',
+    by: '`, 1);',
+  },
+  {
+    name: 'anybody can give back what came to somebody else',
+    file: 'backs.js',
+    from: " AND owner = ${who.id} AND kind = 'pay'",
+    by: " AND kind = 'pay'",
+  },
+  {
+    name: 'what was sent and then stopped leaves its dollars free',
+    file: 'purse.js',
+    from: '(dead_at IS NULL OR (was_sent AND valid_before > ${now}))',
+    by: '(dead_at IS NULL)',
+  },
+  // Two lines stand behind each other there, and either of them is enough.
+  {
+    name: 'two that go back side by side are more than came',
+    file: 'backs.js',
+    from: 'if (BigInt(back.units) > left)\n                throw more(left);\n            // On another device they may have given some of it back meanwhile. What they decided on here was more than is left now.\n            if (back.left_units !== null && left < BigInt(back.left_units))\n                throw changed(left);',
+    by: '',
+  },
+  {
+    name: 'what goes back is still called theirs',
+    file: 'views.js',
+    from: 'left: toAmount(cameUnits(p) - back - coming)',
+    by: 'left: toAmount(cameUnits(p) - coming)',
+  },
+  {
+    name: 'the sum on top forgets what went back',
+    file: 'views.js',
+    from: 'arrived: parts && toAmount(parts.wallet + parts.spending)',
+    by: 'arrived: parts && toAmount(parts.got)',
+  },
+  {
+    name: 'its seller reads that somebody froze their account',
+    file: 'views.js',
+    from: ".map((p) => (p.why === 'paused' || p.why === 'frozen' ? { ...p, state: p.state === 'to_sign' ? 'held' : p.state, why: null } : p))",
+    by: '',
+  },
+  {
+    name: 'what was due in a freeze goes by itself after it',
+    file: 'people.js',
+    from: 'now || (changedAt !== null && changedAt >= due)',
+    by: 'now',
+  },
+  {
+    name: 'whoever signs what a freeze kept back needn’t say that they want it now',
+    file: 'buys.js',
+    from: 'if (!payNow && all.some(',
+    by: 'if (false && all.some(',
+  },
+  {
+    name: 'somebody who stopped is charged for the next month',
+    file: 'buys.js',
+    from: "await tx `UPDATE members SET stop_asked_at = coalesce(stop_asked_at, now()) WHERE id = ${m.id}`;\n        // From here on none of it is sent. One that is out already may still arrive, and then it stands in the list.\n        await tx `UPDATE payments SET stop_asked_at = coalesce(stop_asked_at, now()) WHERE member_id = ${m.id} AND kind = 'pay' AND outcome IS NULL AND seen IS NULL`;",
+    by: '',
+  },
+  {
+    name: 'whoever has missed a month is charged for the ones after it',
+    file: 'judge.js',
+    from: 'if (now >= p.validBefore || over || c.stopAsked || (member && !mayBeIn) || isPaid)',
+    by: 'if (now >= p.validBefore)',
+  },
+  {
+    name: 'refused after it was taken',
+    file: 'buys.js',
+    from: 'for (const no of questions)',
+    by: "if (Math.random() < 0.1) throw over('no'); for (const no of questions)",
+  },
+  { name: 'free days are given a second time', file: 'free.js', from: 'return had !== undefined;', by: 'return false;' },
+  {
+    name: 'free days run from when the link was opened',
+    file: 'rows.js',
+    from: 'return now >= first.covers_from - (isTrial(whole) ? BigInt(whole.offer.free_days) * DAY : 0n);',
+    by: 'return false;',
+  },
+  {
+    name: 'what was signed for an exchange goes on the days of before',
+    file: 'rows.js',
+    from: 'covers_from !== null && covers_from - 1n > valid_after ? covers_from - 1n : valid_after',
+    by: 'valid_after',
+  },
+  {
+    name: 'it takes twice as much as it costs to be enough',
+    file: 'purse.js',
+    from: 'has - held < units',
+    by: 'has - held < units * 2n',
+  },
+  {
+    name: 'what goes back counts as spent',
+    file: 'promises.js',
+    from: 'p.pay !== null && p.pay.promise_no !== null && p.pay.to_wallet === p.from_wallet ? keyOf(p.pay) : null',
+    by: 'null',
+    beside: true,
+  },
+  {
+    name: 'nobody asks whoever keeps the promises',
+    file: 'buys.js',
+    from: 'if (promises !== null && payer !== null) {',
+    by: 'if (false) {',
+    beside: true,
+  },
+  {
+    name: 'nobody asks whoever keeps the promises about money that goes back',
+    file: 'backs.js',
+    from: 'no = promises === null ? null : await promises.next(tx)',
+    by: 'no = null',
+    beside: true,
+  },
+  {
+    name: 'it is sent before anybody has said yes',
+    // Written down as one that nobody has to be asked about. Three places look at that, so one of them alone changes nothing.
+    file: 'buys.js',
+    from: 'by_user = ${payer}, asks = ${no !== null}',
+    by: 'by_user = ${payer}, asks = false',
+    beside: true,
+  },
+  {
+    name: 'a no leaves the signature where it is',
+    file: 'promises.js',
+    from: "signature = NULL, signed_at = NULL, was_units = '{}', no_code = ${code}",
+    by: 'no_code = ${code}',
+    beside: true,
+  },
+  {
+    name: 'what is on its way reads as if it never goes',
+    file: 'judge.js',
+    from: 'if (p.stopAsked || p.dead || verdict.dies.has(p.id))',
+    by: 'if (p.stopAsked || p.dead || verdict.dies.has(p.id) || verdict.send.has(p.id))',
+  },
+];
+
+const OF: Readonly<Record<string, readonly Plant[]>> = {
+  'people-pay': PEOPLE_PAY,
+  'get-paid': GET_PAID,
+  'wallet-promises': WALLET_PROMISES,
+};
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const { values: v } = parseArgs({
@@ -379,17 +630,16 @@ function modulesWith(copy: string, name: string): string {
 let missed = 0;
 for (const [i, plant] of plants.entries()) {
   if (v.only === undefined ? i % parts !== part - 1 : i !== Number(v.only) - 1) continue;
-  const copy = mkdtempSync(join(tmpdir(), 'money-plant-'));
-  for (const what of ['dist', 'package.json']) cpSync(join(service, what), join(copy, what), { recursive: true });
-  if (plant.in === undefined) symlinkSync(join(service, 'node_modules'), join(copy, 'node_modules'));
-  const path = join(plant.in === undefined ? copy : modulesWith(copy, plant.in), 'dist', plant.file);
-  const text = readFileSync(path, 'utf8');
-  if (text.split(plant.from).length !== 2)
-    throw new Error(`"${plant.name}" fits ${text.split(plant.from).length - 1} places of ${plant.file}`);
-  writeFileSync(
-    path,
-    text.replace(plant.from, () => plant.by),
-  );
+  const copy = copyOf(service, { modules: plant.in === undefined });
+  try {
+    change(plant.in === undefined ? copy : modulesWith(copy, plant.in), plant.name, plant);
+  } catch (err) {
+    rmSync(copy, { recursive: true, force: true });
+    if (!v.fits) throw err;
+    process.stdout.write(`${i + 1}. ${messageOf(err)}\n`);
+    process.exitCode = 1;
+    continue;
+  }
   if (v.fits) {
     rmSync(copy, { recursive: true, force: true });
     continue;

@@ -329,6 +329,19 @@ pub fn with_clock(
 }
 
 pub fn principal(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
+    principal_in(user, scopes, "99999999-9999-4999-8999-999999999999")
+}
+/// The same person in another session, as on another phone.
+pub fn principal_in(user: &str, scopes: &[&str], sid: &str) -> Vec<(String, String)> {
+    principal_of(user, scopes, sid, sid)
+}
+/// A session of a sign-in. Loading the page again begins the next session of the same one.
+pub fn principal_of(
+    user: &str,
+    scopes: &[&str],
+    sign_in: &str,
+    sid: &str,
+) -> Vec<(String, String)> {
     let raw = Json::obj([
         ("sub", Json::str(user)),
         (
@@ -337,7 +350,8 @@ pub fn principal(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
         ),
         ("tier", Json::str("full")),
         ("mfa", Json::Bool(true)),
-        ("sid", Json::str("99999999-9999-4999-8999-999999999999")),
+        ("sid", Json::str(sid)),
+        ("fam", Json::str(sign_in)),
         ("userId", Json::str(user)),
         ("expiresAt", Json::str("2099-01-01T00:00:00.000Z")),
     ])
@@ -396,8 +410,10 @@ impl Answer {
 }
 
 pub fn call(k: &Kit, user: &str, scopes: &[&str], path: &str, input: &Json) -> Answer {
+    call_as(k, principal(user, scopes), path, input)
+}
+pub fn call_as(k: &Kit, mut headers: Vec<(String, String)>, path: &str, input: &Json) -> Answer {
     let input = input.compact();
-    let mut headers = principal(user, scopes);
     let (method, url, body) = match door::call(path).map(|c| c.kind) {
         Some(Kind::Query) => (
             "GET",

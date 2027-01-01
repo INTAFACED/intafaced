@@ -31,6 +31,7 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   // whether the exchange lets a stop follow the price
   trails: null,
   manyTargets: null,
+  stopEntries: null,
   markets: null,
   quotes: null,
   quote: null,
@@ -54,6 +55,7 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   orders: null,
   // A schedule reserves nothing. Each actual fill is already in the trading account.
   spreads: null,
+  overTime: null,
   fills: null,
   payPlan: null,
   previewBill: null,
@@ -91,6 +93,7 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   warmLasts: null,
   usualStop: null,
   usualSize: null,
+  unsent: null,
   fits: null,
   lived: null,
   say: null,

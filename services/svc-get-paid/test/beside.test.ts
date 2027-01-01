@@ -16,10 +16,13 @@ let line: Server;
 /** What happens to a question. `lost`: it was heard, and the answer never comes. `gone`: it never gets there. */
 let takes: 'heard' | 'lost' | 'gone' = 'heard';
 let asked = 0;
+/** Whether what was signed before gets there, or null: as it comes. */
+let carries: Promise<boolean> | null = null;
 beforeAll(async () => {
   w = await World.create();
   money = await w.withMoney();
-  line = createServer((req, res) => {
+  line = createServer(async (req, res) => {
+    if (req.url?.endsWith('/carry') === true && carries !== null && !(await carries)) return void res.destroy();
     const isTake = req.url?.endsWith('/takes') === true;
     if (isTake) asked++;
     if (isTake && takes === 'gone') return void res.destroy();
@@ -41,6 +44,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   takes = 'heard';
+  carries = null;
 });
 afterAll(async () => {
   await w?.stop();
@@ -78,6 +82,12 @@ const signs = async (who: Human, { id, toSign }: { id: string; toSign: readonly 
 });
 /** Whether the service has heard again that svc-money is there. */
 const heard = () => until('svc-money to answer', () => w.app.promises?.told, { good: (told) => told === true });
+/** Everything that was signed is told to svc-money once more, as after an answer that got lost. */
+const toldAgain = async () => {
+  if (!w.app.promises) throw new Error('nobody asks svc-money');
+  w.app.promises.told = false;
+  await heard();
+};
 
 // Catches: a dollar promised to a friend and to a seller, and one promised to a seller that a friend gets.
 it('a dollar that another part of the app has promised buys nothing, and the other way round', async () => {
@@ -288,6 +298,25 @@ it('while svc-money is away our own people sign nothing new, strangers buy as be
   expect(await w.balance(maya)).toBe(usd(12));
 });
 
+// Catches: somebody who can't pay, or can't give back, because one answer of svc-money was lost a moment ago.
+it('one lost answer of svc-money stops nobody: whoever presses waits for the next one', async () => {
+  const maya = await w.person('maya');
+  const offer = await w.offer(maya, { amount: '4' });
+  const kim = await w.person('kim', 10);
+  const press = await signs(kim, await opened(kim, offer.code));
+  carries = Promise.resolve(false);
+  await until('it to be missed', () => w.app.promises?.told, { good: (told) => told === false });
+  let comes!: (ok: boolean) => void;
+  carries = new Promise((ready) => (comes = ready));
+  const pressed = w.ask(kim, call.BUY_SIGN, press);
+  // They wait, and hear no "no" meanwhile.
+  expect(await Promise.race([pressed.then(({ status }) => status), w.rounds(5).then(() => 'waits')])).toBe('waits');
+  comes(true);
+  expect((await pressed).status).toBe(200);
+  await w.until('it to arrive', kim, press.params.id, (p) => p.state === 'on');
+  expect(await w.balance(maya)).toBe(usd(4));
+});
+
 // Catches: money that leaves the wallet of an account while nothing of it stands in that account, where its owner could stop it.
 it('the wallet of an account pays from the account alone, and what it had signed before stands there too', async () => {
   const maya = await w.person('maya');
@@ -363,11 +392,16 @@ const cheaper = async (handle: string, day: string, first: 'lost' | 'gone') => {
   await w.ok(who, call.BUY_SIGN, await signs(who, { id, toSign: words.toSign.slice(0, 1) }));
   return { maya, who, id, dear };
 };
-// Catches: a no to the old price that throws away what was signed at the new one, and an old signature that nobody was asked for.
+// Catches: a no to the old price that throws away what was signed at the new one, an old signature that nobody was asked for, and a refused amount that
+// holds the money in the wallet all the same.
 it('the price falls while a question is open: the new one is asked by itself, and the old one is never forgotten', async () => {
   const { maya, who, id } = await cheaper('ivy', '60', 'gone');
   const now = await w.until('a yes to the lower one', who, id, (p) => p.state === 'door');
   expect([now.amount, now.payments[0]?.amount, (await purse(who)).promised]).toEqual(['40', '40', '40']);
+  // Told again what was signed, svc-money hears nothing of the 80 that it refused. Twice, because one can be on its way already.
+  await toldAgain();
+  await toldAgain();
+  expect((await purse(who)).promised).toBe('40');
   await w.join(who, id);
   await w.until('the first week', who, id, (p) => p.state === 'on');
   expect(await w.balance(maya)).toBe(usd(40));
@@ -375,6 +409,8 @@ it('the price falls while a question is open: the new one is asked by itself, an
   for (const first of ['gone', 'lost'] as const) {
     const both = await cheaper(`jon_${first}`, '100', first);
     await w.until('a yes to both', both.who, both.id, (p) => p.state === 'door');
+    await toldAgain();
+    await toldAgain();
     expect((await purse(both.who)).promised).toBe('80');
     await w.chain.stranger(USD, both.dear);
     await w.until('the old one to arrive', both.who, both.id, (p) => p.payments[0]?.state === 'arrived');
@@ -423,7 +459,7 @@ it('what somebody said about their wallet holds for a purchase as well, and the 
 });
 
 // Catches: a seller who began to give all of it back, thought better of it, and can't give back some of it for a day.
-it('one to give back that nobody signed keeps its room, and another beside it goes as far as the day allows', async () => {
+it('one to give back that nobody signed holds no room, and another amount goes in its place beside the day', async () => {
   const [maya, sam] = [await w.person('maya'), await w.stranger(30)];
   const offer = await w.offer(maya, { amount: '30' });
   const payment = (await w.until('it to arrive', sam, await w.buy(sam, offer.code), (p) => p.state === 'on')).payments[0]?.id ?? '';
@@ -434,11 +470,9 @@ it('one to give back that nobody signed keeps its room, and another beside it go
     return { id, ...(await w.ok(maya, call.BACKS_CREATE, { params: { id: payment }, body: { id, amount, left: '30' } })) };
   };
   await opens('30');
-  const [some, less] = [await opens('10'), await opens('4')];
-  expect(await w.no(maya, call.BACK_SIGN, await signs(maya, some))).toBe('409 get_paid.over_day');
-  await w.ok(maya, call.BACK_SIGN, await signs(maya, less));
-  await until('the smaller one to be back', () => w.balance(sam), { good: (has) => has === usd(4) });
-  expect([await friend(maya, '1.000001'), (await friend(maya, '1')).ok]).toEqual([{ ok: false, code: 'money.over_day' }, true]);
+  await w.ok(maya, call.BACK_SIGN, await signs(maya, await opens('10')));
+  await until('the smaller one to be back', () => w.balance(sam), { good: (has) => has === usd(10) });
+  expect([await friend(maya, '5.000001'), (await friend(maya, '5')).ok]).toEqual([{ ok: false, code: 'money.over_day' }, true]);
 });
 
 // Catches: a refund that was signed before its seller stopped payments, and that goes by itself once they pay again.

@@ -31,8 +31,11 @@ export type Where = Holding['where'];
 
 /** Why some of the money in a place can't leave now. */
 export interface Stuck {
-  /** `loan`: what they borrowed on their coins, below zero. It is in what may leave, and no money of theirs. */
-  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'bills' | 'card' | 'loan' | 'other';
+  /**
+   * `loan`: what they borrowed on their coins, below zero. It is in what may leave, and no money of theirs. `lent`: dollars of theirs that the exchange lent on
+   * for them, which lie there again once they take them back.
+   */
+  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'bills' | 'card' | 'loan' | 'lent' | 'other';
   /** "Behind your open positions". */
   words: string;
   amount: Dec; // in dollars
@@ -146,6 +149,8 @@ export interface Way {
   fee: Dec | null;
   /** "1 USDC to Hyperliquid", "The network's fee is paid in ETH". */
   feeWords: string;
+  /** Out of the wallet, and we pay its network: it costs them nothing. */
+  weSend?: true;
   /** How long it normally takes, in seconds. */
   takes: number | null;
   /** What the person has to do on the way. */
@@ -193,6 +198,8 @@ export interface MoneyProblem {
   words: string;
   /** `stops`: it can't be reviewed. `warns`: shown, and it may go on. */
   weight: 'stops' | 'warns';
+  /** Nothing is wrong: what it takes to judge the draft is still being read. */
+  reading?: true;
 }
 /** What the draft would do, from what is known this moment. Cheap: ask on every key press. */
 export interface MoneyPreview {
@@ -281,8 +288,16 @@ export interface Move {
   amount: Dec;
   fee: Dec | null;
   arrives: Dec | null;
-  /** What it cost in another coin than its own, beside `fee`. */
+  /** Bank transfers can arrive in a different currency from the one that left Spending. */
+  bankDelivery?: { currency: string; minor: string };
+  /** What it cost beside `amount`: in another coin than its own, or what the wallet's network took, as its receipt says. */
   also?: { asset: string; amount: Dec };
+  /** All that left the wallet, where the network took its fee in the very coin that was sent: `amount` + `also`. */
+  left?: Dec;
+  /** `fee` is only what was kept back for the network, which takes less. So it is a ceiling, and `amount` with it, until the receipt says what it took (`also`). */
+  atMost?: true;
+  /** Out of the wallet, and we pay its network. */
+  weSend?: true;
   from: End;
   to: End;
   startedAt: Time;
@@ -298,8 +313,8 @@ export interface Move {
   late: boolean;
   /** It should be there by now, and the list that would say so isn't read yet. So nobody says that it is still coming. */
   unread?: true;
-  /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. */
-  returned?: true;
+  /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. `undone`: a payment to a shop ended without one, and the shop gave nothing back. */
+  returned?: true | 'undone';
   /** So much of `amount` is held or set aside where it comes from, and still counts there. */
   waits?: string;
   /** The payday it carries out, by the key of its week (`PaydayPlan.moves`). Missing: no payday, or it was sent on another device. */
@@ -335,6 +350,8 @@ export interface Results {
   /** What the coins gained or lost. */
   coins: Dec;
   funding: Dec; // below zero is paid
+  /** The same as in `Sums`. */
+  pending?: number;
   fees: Dec; // below zero is paid
   rows: readonly ResultRow[]; // the biggest effect first
   /** Closed trades in the range. */
@@ -360,6 +377,8 @@ export interface ResultRow {
 export interface Day {
   /** When present, fees and results count only known amounts. Trades and funding are independent. */
   missingFees?: number;
+  /** The same as in `Sums`: so many amounts of funding are still missing in its figures. */
+  pending?: number;
   /** Midnight where the person is. */
   at: Time;
   closed: Dec;
@@ -424,6 +443,8 @@ export interface Line extends Event {
   /** A coin bought or sold: what arrived for it, a fee in the same asset paid, as in `OrderRecord.arrives`. Absent: it is no such line, or nobody can say. */
   arrives?: { amount: Dec; asset: string };
   where: Where | null;
+  /** The exchange has booked it and not said yet how much it was: `amount` and `effect` are null until then. Say that, never $0. */
+  pending?: true;
   /** They did it beside a copied account (`Holding.aside`): it isn't in `effect`, which is "0", and so in no sum. `fee` is still what it cost. */
   aside?: true;
   /** The exchange closed it by force. The same as `Fill.liquidation`: also of a part of a trade, and of one whose trade isn’t read. */
@@ -438,6 +459,8 @@ export interface Line extends Event {
 export interface Sums {
   /** Number of missing network fees in these lines. Affected figures are subtotals. */
   missingFees?: number;
+  /** How many of these lines are `pending`: what they come to is in none of these sums. */
+  pending?: number;
   /** Deposits, whole: what was sent is never taken off it. The same figure as `Change.deposits`. */
   in: Dec;
   /** What was sent to somebody or to another address, below zero. The same as `Change.withdrawals`. */

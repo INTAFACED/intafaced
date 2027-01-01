@@ -27,11 +27,13 @@ import {
   venueCandlesReadSchema,
   venueBalanceSchema,
   venueOrderSchema,
+  venueOrderOverTimeSchema,
   venueHistoryPageSchema,
   type VenueHistoryQuery,
   venueFillSchema,
   venueArrivalSchema,
   venuePositionSchema,
+  venueLendingSchema,
   venueLoanReadSchema,
   venueLeverageChangeSchema,
   venueIsolatedMarginSchema,
@@ -130,6 +132,8 @@ export interface OrderIntent {
   clientOrderKey: string;
   parentClientOrderKey?: string;
   trigger?: { price: string; source: 'mark'; role: 'stop_loss' | 'take_profit'; trail?: { by: 'price' | 'percent'; retracement: string } };
+  /** Of an order that opens once a price is reached: our service sets these on what fills. */
+  exitsOnFill?: readonly { role: 'stop_loss' | 'take_profit'; price: string; source: 'mark' }[];
   builderFee: null;
 }
 export type VenueIntent =
@@ -362,6 +366,10 @@ function historyArgs(query: Record<string, string | undefined>): Record<string, 
   return filters;
 }
 
+const HOUR_MS = 3_600_000;
+/** `reportedAt`: the list holds every payment before it. It lies behind `asOf` at the first hour that still waits for its rate. */
+const fundingPaymentsRead = asOf(z.array(venueFundingPaymentSchema)).extend({ reportedAt: z.string().nullish() });
+
 export function isNotOffered(failure: { readonly code?: string } | null | undefined): boolean {
   return failure?.code === 'trade.venue.not_offered';
 }
@@ -544,8 +552,11 @@ export function venueApi(api: ApiClient) {
     departures: (owner: string, signal?: AbortSignal) => ownRead('departures', '/departures', venueDeparturesSchema, { owner }, signal),
     ownMoves: (owner: string, signal?: AbortSignal) => ownRead('ownMoves', '/own-moves', venueOwnMovesSchema, { owner }, signal),
     loan: (owner: string, signal?: AbortSignal) => ownRead('loan', '/loan', venueLoanReadSchema, { owner }, signal),
+    lending: (owner: string, signal?: AbortSignal) => ownRead('lending', '/lending', asOf(venueLendingSchema), { owner }, signal),
     openOrders: (owner: string, signal?: AbortSignal) =>
       ownRead('openOrders', '/orders/open', asOf(z.array(venueOrderSchema)), { owner }, signal),
+    ordersOverTime: (owner: string, signal?: AbortSignal) =>
+      ownRead('ordersOverTime', '/orders/over-time', asOf(z.array(venueOrderOverTimeSchema)), { owner }, signal),
     orderHistory: (owner: string, query: VenueHistoryQuery, signal?: AbortSignal) =>
       ownRead('orderHistory', '/orders/history', venueHistoryPageSchema, { ...query, owner }, signal),
     orderByClientId: (owner: string, clientOrderId: string, signal?: AbortSignal) =>
@@ -593,8 +604,21 @@ export function venueApi(api: ApiClient) {
       ownRead('accountMode', '/account-mode', asOf(venueAccountModeSchema), { owner, venueId }, signal),
     vaultHoldings: (owner: string, signal?: AbortSignal, venueId?: string) =>
       read('/vault-holdings', asOf(venueVaultHoldingsSchema), { owner, venueId }, signal),
-    fundingPayments: (owner: string, since: string, signal?: AbortSignal, venueId?: string) =>
-      ownRead('fundingPayments', '/funding-payments', asOf(z.array(venueFundingPaymentSchema)), { owner, since, venueId }, signal),
+    /** `pendingFrom`: the first full hour that was taken off the account while its rate, and so its amount, isn't published yet. */
+    fundingPayments: async (
+      owner: string,
+      since: string,
+      signal?: AbortSignal,
+      venueId?: string,
+    ): Promise<ApiResult<z.infer<typeof fundingPaymentsRead> & { pendingFrom?: string }>> => {
+      const read = await ownRead('fundingPayments', '/funding-payments', fundingPaymentsRead, { owner, since, venueId }, signal);
+      if (!read.ok) return read;
+      // the time of the read itself changes with each one, and an answer that says the same has to stay the same
+      const { reportedAt, ...data } = read.data;
+      const from = reportedAt ? Date.parse(reportedAt) : NaN;
+      const isOwed = from % HOUR_MS === 0 && from < Date.parse(data.asOf);
+      return { ...read, data: reportedAt && isOwed ? { ...data, pendingFrom: reportedAt } : data };
+    },
     leverage: (owner: string, symbol: string, signal?: AbortSignal, venueId?: string, fresh = false) =>
       ownRead('leverage', '/leverage', asOf(venueLeverageSchema.nullable()), { owner, symbol, venueId }, signal, ownReaderOf, fresh),
     /** Null where the browser doesn't read the exchange itself: nobody else has this figure newer than half an hour. */

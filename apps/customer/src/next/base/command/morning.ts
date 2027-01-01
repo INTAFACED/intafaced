@@ -6,6 +6,7 @@
 import type { Dec, Draft, Live, Market, MarketId } from '../../plug.ts';
 import { alsoNow } from '../also.ts';
 import { doubtsOf, heldWords, holdsNone } from '../also-said.ts';
+import { coverOf } from '../cover.ts';
 import { cmp, fromPixel, sign } from '../dec.ts';
 import { percent, price } from '../format.ts';
 import { clockAt, doneLine, limitLine } from './limits.ts';
@@ -15,6 +16,7 @@ import { watchLine } from './newer-lines.ts';
 import { list, marketsOf, val, type Do, type Row, type Seen, type Undo } from './rows.ts';
 import { alertLine, marketBy } from './typed.ts';
 import { cash } from './words.ts';
+import { morningKept } from './suggestion.ts';
 
 const TELL = /^(?:please )?(?:set |add |make )?(?:an? )?(?:alert|alarm|notify|ping|wake|tell|let me know)\b/i,
   BEGINS = String.raw`(?:alert|alarm|notify|ping|wake me|tell me|let me know|no (?:new |more )?trad|don['’]?t|do not|block|lock|risk|stop|max|day limit|daily|watch|open |show |charts?\b|same as)`,
@@ -329,8 +331,8 @@ function before(s: Seen): MorningLine | null {
     return { id: 'before', part: null, title: 'Still open from before', note: 'Your trades can’t be read right now.', off: null, next: [] };
   const names = marketsOf(s.plug),
     also = alsoNow(s.plug.also?.read()),
-    waits = list(s.plug.orders).filter((o) => !o.trigger).length,
-    bare = open.filter((p) => !p.stop && !p.fired && p.guardsRead === 'known'),
+    waits = list(s.plug.orders).filter((o) => !o.trigger || o.role === 'entry').length,
+    bare = open.filter((p) => coverOf(p).is === 'none'),
     stops = list(s.plug.dangers).filter((d) => d.kind === 'stop' && d.cost && sign(d.cost) > 0),
     name = (id: MarketId): string => names.by.get(id)?.base ?? id;
   return {
@@ -462,13 +464,14 @@ export interface Kept {
 }
 const NEVER: Kept = { parts: [], struck: [] };
 export function lastOf(s: Pick<Seen, 'plug'>): { read(): Kept; keep(next: Kept): void } {
-  const kept = s.plug.kept?.<Kept>('morning', NEVER);
+  const kept = morningKept(s.plug);
   return {
     read: () => {
       const now = kept && val(kept.read());
-      return now && Array.isArray(now.parts) && Array.isArray(now.struck) ? now : NEVER;
+      return now && Array.isArray(now.parts) && Array.isArray(now.struck) ? { parts: now.parts, struck: now.struck } : NEVER;
     },
-    keep: (next) => void kept?.set(next),
+    // When it was set, so that Search doesn't ask for it again today (`suggestion.ts`).
+    keep: (next) => void kept?.set({ parts: next.parts, struck: next.struck, on: Date.now() }),
   };
 }
 /** What a page begins with: the parts of the sentence it was opened with, or those of the last time. */

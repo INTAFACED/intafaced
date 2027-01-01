@@ -2,6 +2,8 @@
  * What all open trades put at risk together, for the desk's Exposure box. Nothing is guessed: what one trade costs, whether its stop holds and what a move
  * does come from the engine (`dangers`, `stopRisk`, `whatIf`). Here they are only added up, and what can't be counted is named. An incomplete sum stays unknown.
  */
+import { inDollars } from '../../../base/aside.ts';
+import { noBetter } from '../../../base/cents.ts';
 import { coverOf } from '../../../base/cover.ts';
 import { abs, add, cmp, div, mul, neg, sub } from '../../../base/dec.ts';
 import { waitingSize } from '../../../base/distance.ts';
@@ -9,14 +11,6 @@ import { stopRisk } from '../../../base/held.ts';
 import { coinIn, entry, forced, guarding, movesOf, resting, withWaits } from '../../../base/if-moved.ts';
 import { liquidationOf } from '../../../base/liquidation.ts';
 import type { Account, Danger, Dec, Known, Market, MarketId, Order, Owned, Plug, Position, Quote } from '../../../plug';
-
-const listOf = (market: MarketId): string => (market.includes(':') ? market.slice(0, market.indexOf(':')) : '');
-/** An amount of this trade in dollars. Null: it counts in another coin, and at what rate isn't known here. */
-export function inDollars(p: Pick<Position, 'market' | 'dollar'>, amount: Dec, a: Account | null): Dec | null {
-  if (p.dollar === undefined) return amount;
-  const rate = a?.together?.lists.find((one) => one.list === listOf(p.market))?.rate ?? null;
-  return rate === null ? null : mul(amount, rate, 'half-up');
-}
 
 export type Guarded =
   /** Its stops close all of it before the liquidation. */
@@ -133,7 +127,8 @@ export function sumsOf(rows: readonly Row[], a: Account | null): Sums {
     if (p.side === 'long') long = add(long, value);
     else short = add(short, value);
     if (bare !== null && r.bare !== null) bare = add(bare, inDollars(p, r.bare, a)!);
-    if (r.guarded === 'held') ahead = ahead === null || r.ahead === null ? null : add(ahead, inDollars(p, r.ahead, a)!);
+    // Each in the cents of its own row, or the sum would stand a cent beside them.
+    if (r.guarded === 'held') ahead = ahead === null || r.ahead === null ? null : add(ahead, noBetter(inDollars(p, r.ahead, a)!));
   }
   return {
     long: apart.length ? null : long,
@@ -158,7 +153,7 @@ export function waitingIn(orders: readonly Order[], markets: ReadonlyMap<MarketI
       left = waitingSize(o);
     if (!entry(o) || m?.kind === 'spot' || cmp(left, '0') <= 0) continue;
     count += 1;
-    const at = o.price ?? o.trigger;
+    const at = o.trigger ?? o.price;
     value = value === null || at === null || m?.quote !== 'USDC' ? null : add(value, mul(left, at, 'half-up'));
   }
   return { count, value };

@@ -3,6 +3,7 @@
  * lines that aren't an order: "alert btc 90000", "move 100 to trading", "convert 50 usdc to hype".
  * An answer never invents: no price, no position or no figure is said in words.
  */
+import { nearest } from '../cents.ts';
 import { dayOf, spanWords } from '../day.ts';
 import type { Dec, Known, Live, Market, MarketId, Plug, Order, Position, Quote, Range } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
@@ -20,7 +21,7 @@ import { whileOpen } from '../tell-here.ts';
 import { whileAway } from '../waits.ts';
 import { movePicture, type AccountPicture } from './account-picture.ts';
 import { ownedNow } from './beside.ts';
-import { sendMoney } from './deeds.ts';
+import { room, sendMoney } from './deeds.ts';
 import { clockTime } from '../shared.ts';
 import { doneLine, limitLine, moveLine } from './limits.ts';
 import { DOING } from './lines.ts';
@@ -32,6 +33,8 @@ import { myResults } from './my-results.ts';
 import { trailLine, watchLine } from './newer-lines.ts';
 import { targetsLine } from './several-targets.ts';
 import { term } from './terms.ts';
+import { asksSpend, canSpend, spendLive } from '../can-spend.ts';
+import { manual, pageAsked } from '../manual.ts';
 import { addLine, orderLine } from './what-is-there.ts';
 import { realMoney } from './plain-questions.ts';
 import { priceWord, whichDollars } from './numbers.ts';
@@ -39,6 +42,9 @@ import type { Act, Do, Row, Seen } from './rows.ts';
 import { askWord, val, wording } from './rows.ts';
 import { saleOf, type SaleAsk } from './sale.ts';
 import { amountOf, cap, cash } from './words.ts';
+
+/** The row of an order that the exchange holds until the price breaks through. */
+export const STOP_ENTRY = 'stop-entry';
 
 type Tone = 'up' | 'down';
 interface Said {
@@ -468,9 +474,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
     ...(coins?.left ?? []),
   ].join(', ');
-  /** In cents before they are added, so that both totals and the amount between them agree as they are written. */
-  const shown = (a: Dec): Dec => round(a, 2, 'half-up'),
-    held = here ? null : positionsNow(s).positions?.value,
+  const held = here ? null : positionsNow(s).positions?.value,
     /** Drawn only where a move of prices was asked about, and never beside a sum that leaves something out. */
     drawn = (from: Dec | null | undefined, change: Dec, own: Dec | null): { picture?: AccountPicture } => {
       const picture = held && from != null ? movePicture(held, w, { now: from, change, says: words, coins: own, to: prices }) : null;
@@ -482,7 +486,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
       places = cmp(abs(exact), '0.01') < 0 ? 6 : 2,
       both = round(exact, places, 'half-up'),
       trades = round(moved, places, 'half-up'),
-      from = now.value.everything == null ? null : round(now.value.everything, 2, 'half-up'),
+      from = now.value.everything == null ? null : nearest(now.value.everything),
       to = from && add(from, both);
     return {
       title: usd(both, true),
@@ -510,7 +514,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
         : isZero(moved)
           ? 'Nothing would change'
           : usd(moved, true),
-    note: [words, balance && `account ${usd(shown(balance.from))} → ${usd(add(shown(balance.from), shown(moved)))}`, how]
+    note: [words, balance && `account ${usd(nearest(balance.from))} → ${usd(add(nearest(balance.from), nearest(moved)))}`, how]
       .filter(Boolean)
       .join(' · '),
     tone: tone(makes ?? moved),
@@ -867,6 +871,30 @@ export function reckon(t: string): Dec | null {
   }
 }
 
+/** "What can I spend": their own sum, as Money says it. */
+function spending(s: Seen, asked: string): Said | null {
+  const x = asksSpend(asked) ? canSpend(s.plug, (v) => `$${cash(v)}`, s.now()) : null;
+  return (
+    x && {
+      title: x.title,
+      note: x.words,
+      from: spendLive(s.plug),
+      ...(x.sum && !isZero(x.sum) ? { copy: x.sum } : {}),
+      more: [
+        { id: 'money', title: 'Open Money', do: room(s, 'money') },
+        { id: 'manual', title: 'Read more', do: { to: 'go', run: () => manual.open('money') } },
+      ],
+    }
+  );
+}
+/** What a word means, and the way to its page in the manual. */
+function explained(asked: string): Said | null {
+  const word = term(asked),
+    page = pageAsked(asked) ?? (word && pageAsked(`what is ${word.title}`)),
+    more: readonly Act[] = page ? [{ id: 'manual', title: 'Read more', do: { to: 'go', run: () => manual.open(page.id) } }] : [];
+  return word ? { ...word, more } : page && { title: page.title, note: page.opens, more };
+}
+
 export function answer(s: Seen, names: Shelf, text: string): Row | null {
   const asked = text
       .trim()
@@ -888,7 +916,8 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
     ? mine(s, t)
     : n !== null
       ? { title: cash(n, false, 8), note: text.trim(), copy: n }
-      : (term(asked) ??
+      : (spending(s, asked) ??
+        explained(asked) ??
         realMoney(s, t) ??
         mine(s, t) ??
         myResults(s, names, t) ??
@@ -903,9 +932,11 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
         convert(s, names, t) ??
         atPrice(s, names, t));
   if (!a) return null;
+  const opensList = a.more?.[0]?.id === 'closed';
   const acts: Act[] = [
+    ...(opensList ? (a.more ?? []) : []),
     ...(a.copy ? [{ id: 'copy', title: 'Copy it', do: { to: 'copy' as const, text: a.copy } }] : []),
-    ...(a.more ?? []),
+    ...(opensList ? [] : (a.more ?? [])),
     { id: 'save', title: 'Save as a word…', key: 'mod+s', do: { to: 'ask', ask: askWord(wording(s), '', text.trim()) } },
   ];
   return {
@@ -1006,7 +1037,7 @@ export function alertLine(s: Seen, names: Shelf, text: string): Row | null {
               ? { to: 'told', words: r.words, good: false }
               : {
                   to: 'told',
-                  words: `You will hear when ${label(m, names.by)} reaches ${at(m, r.price)}${whileOpen(s.plug)}.`,
+                  words: `Alert set · ${label(m, names.by)} reaches ${at(m, r.price)}${whileOpen(s.plug)}.`,
                   good: true,
                   undo: {
                     words: `the ${label(m, names.by)} alert`,
@@ -1286,7 +1317,7 @@ function waitLine(s: Seen, names: Shelf, text: string): Row | null {
           mode === 'send'
             ? `Waits, and sends it by itself: ${w.act}.`
             : tell
-              ? `You will hear when it happens${whileOpen(s.plug)}.`
+              ? `Alert set${whileOpen(s.plug)}.`
               : 'It waits. You will be asked when it happens.',
         good: true,
         undo: {
@@ -1349,6 +1380,7 @@ function waitLine(s: Seen, names: Shelf, text: string): Row | null {
 export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
   doneLine(s, names, text) ??
   limitLine(s, text) ??
+  s.plug.stopEntries?.reader?.()?.stopEntryLine(s, names, text) ??
   trailLine(s, names, text) ??
   targetsLine(s, names, text) ??
   orderLine(s, names, text) ??
@@ -1361,3 +1393,12 @@ export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
   moneyLine(s, text) ??
   swapLine(s, names, text) ??
   answer(s, names, text);
+/** What the same words can mean too: an order that the exchange lets go by itself, or one that asks first. Both are shown, and each says which it is. */
+export function typedToo(s: Seen, names: Shelf, text: string, first: Row): Row | null {
+  if (first.off) return null;
+  const reader = s.plug.stopEntries?.reader?.();
+  if (!reader) return null;
+  if (first.id === 'wait') return reader.stopEntryIn(s, names, text);
+  const line = first.id === STOP_ENTRY ? reader.asksFirst(s, names, text) : null;
+  return line ? waitLine(s, names, line) : null;
+}

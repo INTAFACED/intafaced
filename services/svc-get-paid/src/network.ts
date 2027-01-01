@@ -63,6 +63,7 @@ export interface Terms {
 /** The newest block, and the newest one that nothing can take back. Times are the network's own, in seconds. */
 export interface Head {
   readonly block: bigint;
+  readonly hash: Hex;
   readonly time: bigint;
   readonly final: Header & { readonly time: bigint };
 }
@@ -163,24 +164,24 @@ export class Network {
       throw new Error('the network gave two answers for the same block');
     if (final.number > newest.number || final.timestamp > newest.timestamp) throw new Error('the final block is ahead of the latest');
     const { number, hash, parentHash, timestamp } = final;
-    return { block: newest.number, time: newest.timestamp, final: { number, hash, parentHash, time: timestamp } };
+    return { block: newest.number, hash: newest.hash, time: newest.timestamp, final: { number, hash, parentHash, time: timestamp } };
   }
   /** These blocks and all between them, in their order. */
   readonly headers = (from: bigint, to: bigint): Promise<Header[]> =>
     Promise.all(Array.from({ length: Number(to - from) + 1 }, (_, i) => this.client.getBlock({ blockNumber: from + BigInt(i) })));
-  /** What a wallet has, and at which block. */
-  async purse(of: Address): Promise<{ readonly has: bigint; readonly block: bigint }> {
-    const block = await this.client.getBlockNumber({ cacheTime: 0 });
-    return { has: await this.balance(of, block), block };
+  /** The newest block that the network has at this moment. */
+  async newest(): Promise<{ readonly block: bigint; readonly hash: Hex }> {
+    const { number, hash } = await this.client.getBlock({ blockTag: 'latest' });
+    return { block: number, hash };
   }
-  balance(of: Address, block?: bigint): Promise<bigint> {
+  balance(of: Address, blockHash?: Hex): Promise<bigint> {
     const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of] } as const;
-    return this.client.readContract(block === undefined ? asked : { ...asked, blockNumber: block });
+    return this.client.readContract(blockHash === undefined ? asked : { ...asked, blockHash });
   }
 
-  private readonly known = new Map<Address, { readonly block: bigint; readonly has: Promise<bigint> }>();
-  /** What a wallet has in the newest block that we have seen. Asked once for each block, however many look at it. */
-  balanceAt(of: Address, block: bigint): Promise<bigint> {
+  private readonly known = new Map<Address, { readonly block: Hex; readonly has: Promise<bigint> }>();
+  /** What a wallet has in this very block. Asked once for each block, however many look at it. A node that doesn't know the block refuses. */
+  balanceAt(of: Address, block: Hex): Promise<bigint> {
     const known = this.known.get(of);
     if (known?.block === block) return known.has;
     if (this.known.size > 5_000) this.known.clear();
@@ -230,12 +231,15 @@ export class Network {
     const used = logs.findIndex((l) => l.logIndex === log.logIndex);
     if (blockHash !== log.blockHash || used === -1) throw new Error('two nodes say different things about a payment');
     const [moved] = parseEventLogs({ abi: TOKEN_ABI, eventName: 'Transfer', logs: logs.slice(used + 1, used + 2), strict: true });
-    const paid =
-      moved !== undefined &&
-      isAddressEqual(moved.address, at.token) &&
-      isAddressEqual(moved.args.from, terms.from) &&
-      isAddressEqual(moved.args.to, terms.to) &&
-      [terms.units, ...(terms.was ?? [])].includes(moved.args.value);
+    // The token writes the two in one go, so a node that shows only the first hasn't got everything yet. That says nothing about where the money went.
+    if (
+      moved === undefined ||
+      moved.logIndex !== log.logIndex + 1 ||
+      !isAddressEqual(moved.address, at.token) ||
+      !isAddressEqual(moved.args.from, terms.from)
+    )
+      throw new Error('the token has taken the number, and the transfer that belongs to it isn’t shown');
+    const paid = isAddressEqual(moved.args.to, terms.to) && [terms.units, ...(terms.was ?? [])].includes(moved.args.value);
     return { is: paid ? 'paid' : 'stopped', units: paid ? moved.args.value : null, time, trace };
   }
 

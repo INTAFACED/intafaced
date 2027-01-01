@@ -15,14 +15,17 @@ import {
   type ReactNode,
 } from 'react';
 import { abs, cmp, isDec, places, round, sign, toPixel } from '../../base/dec.ts';
+import { noLess, usd } from '../../base/cents.ts';
 import { useBoxAhead, type Box } from '../../base/boxes-ahead.tsx';
-import { farTold, waitingSize } from '../../base/distance.ts';
+import { farTold, stopEntry, waitingSize } from '../../base/distance.ts';
+import { rateOf } from '../../base/aside.ts';
 import { freeAt, freeIn, modeIn } from '../../base/free-in.ts';
 import { dollars } from '../../base/dollars.ts';
 import { LOOK_FROM_HOME, LOOK_ON_DESK } from '../../base/where-orders.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
 import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { someRead, type SomeRead } from '../../base/known.ts';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
 import type {
   Account,
@@ -127,7 +130,7 @@ export function useFreeIn(
     set = useLive<Setting>(asked ?? NEVER);
   if (!account || !market || (asked && set.is === 'loading') || (!open && orders.is === 'loading')) return undefined;
   const now = known(set),
-    free = freeIn(account, market.id, sure ?? now?.marginMode ?? null);
+    free = freeIn(account, market.id, sure ?? now?.marginMode ?? null, side);
   if (open || (!waits && known(orders))) return free;
   return freeAt(free, market.id, {
     orders: known(orders),
@@ -135,9 +138,11 @@ export function useFreeIn(
     picked: leverage,
     side,
     adds: plug.mode === 'practice',
+    rate: rateOf(account, { market: market.id }),
   });
 }
 export const useKnown = <T,>(live: Live<T> | undefined): T | null => known(useLive<T>(live ?? NEVER));
+export const useSomeRead = <T,>(live: Live<readonly T[]> | undefined): SomeRead<T> => someRead(useLive<readonly T[]>(live ?? NEVER));
 /** Only a fresh trading balance can say how much there is to sell. A wallet or an incoming transfer cannot fill that gap. */
 export function useSaleBalance(plug: Plug, asset: string | undefined): { amount: Dec | null; words: string } {
   const holdings = useLive(plug.holdings),
@@ -212,8 +217,7 @@ export const tone = (of: Dec | null | undefined, places = 2): string => {
 export function cash(of: Dec | null | undefined, plus = false, places = 2): string {
   const a = seen(of);
   if (a === null) return '–';
-  const t = f.money(a, { plus, places });
-  return /^[+−]/.test(t) ? `${t[0]}$${t.slice(1)}` : `$${t}`;
+  return usd(a, { plus, places });
 }
 /** Whole dollars, to the nearest one: with the cents cut off, a trade of $3,599.89 on the desk was $3,599 on Home. */
 export const whole = (of: Dec | null | undefined, plus = false): string => cash(of, plus, 0);
@@ -224,7 +228,7 @@ export const rough = (d: Dec): string => (Math.abs(Number(d)) >= 100 ? whole(d, 
 /** What stands under a need: what it costs and in what case, or that nobody knows. Money that waits costs nothing. */
 export const costOf = (n: Need): string =>
   n.cost
-    ? `${cash(n.cost)}${n.when ? ` ${n.when}` : ''}`
+    ? `${cash(noLess(n.cost))}${n.when ? ` ${n.when}` : ''}`
     : (n.says ?? (n.market ? 'What that can cost isn’t known right now' : 'It stays where it is until then'));
 /** Up to this many figures an amount always stands whole, however little room its list asked for: a trade of 0.00998 BTC never reads 0.0099. */
 const WHOLE = 8;
@@ -241,7 +245,8 @@ export function many(of: Dec, most = 6): string {
   return keep < d.length ? `${whole}.${d.slice(0, keep)}…` : `${whole}.${d}`;
 }
 /** A waiting order on a chart, in a list or in the answer to a question. */
-export const waitingOrder = (o: Order): string => `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(waitingSize(o))}`;
+export const waitingOrder = (o: Order): string =>
+  `${stopEntry(o) ? `Stop entry, ${o.side}` : o.side === 'buy' ? 'Buy' : 'Sell'} ${many(waitingSize(o))}`;
 /** "+0.05 ETH": what moved where that was a coin and no dollars. Null: the line is about dollars. */
 export const inCoin = ({ coin, asset }: { coin?: Dec | undefined; asset: string }): string | null =>
   coin ? `${coin.startsWith('-') ? '' : '+'}${many(coin, 5)} ${asset}` : null;

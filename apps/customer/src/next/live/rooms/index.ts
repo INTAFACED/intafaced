@@ -14,6 +14,7 @@ import type { CardPart } from '../../plug/rooms/card';
 import type { GetPaidPart } from '../../plug/rooms/get-paid';
 import type { PayPart } from '../../plug/rooms/pay';
 import type { SavingsPart } from '../../plug/rooms/savings';
+import type { ShopPart } from '../../plug/rooms/shop';
 import type { TillPart } from '../../plug/rooms/till';
 import type { LimitsPart } from '../../plug/rooms/limits';
 import { later, type Later } from '../later';
@@ -71,8 +72,8 @@ export const ROOMS: readonly RoomOf[] = [
     name: 'till',
     title: ROOM_NAMES.till,
     called: ['take a payment', 'till', 'counter'],
-    also: 'sell shop checkout QR receipt refund',
-    tells: 'Show one price on your phone and see when it’s paid.',
+    also: 'sell shop checkout QR receipt refund supplier invoice',
+    tells: 'Take dollars with a code, keep them, and pay a supplier with them.',
     sign: 'in',
     under: 'pay',
     needs: ['get-paid'],
@@ -81,12 +82,23 @@ export const ROOMS: readonly RoomOf[] = [
       return { owner: deps.userId, sales: { ...createGetPaid(deps), cards: saleCards(deps) } };
     },
   }),
+  roomOf<ShopPart>({
+    name: 'shop',
+    title: ROOM_NAMES.shop,
+    called: ['my shop', 'your shop', 'shop', 'open a shop'],
+    also: 'qris rupiah indonesia merchant cafe warung till cashier sell counter',
+    tells: 'Take QRIS payments and get rupiah.',
+    sign: 'in',
+    under: 'pay',
+    needs: ['bank'],
+    engine: (deps) => import('./shop').then((m) => m.createShop(deps)),
+  }),
   roomOf<PayPart>({
     name: 'pay',
     title: ROOM_NAMES.pay,
     called: ['pay', 'scan', 'pay somebody'],
     also: 'send person name address link code qr bill split ask shop',
-    tells: 'A person, an address or a shop’s bill, all from one line.',
+    tells: 'Pay people, wallets and merchants.',
     sign: 'out',
     under: 'pay',
     needs: ['bank'],
@@ -97,7 +109,7 @@ export const ROOMS: readonly RoomOf[] = [
     title: ROOM_NAMES['get-paid'],
     called: ['get paid', 'sell', 'sell something', 'my sales', 'members'],
     also: 'invoice bill link group membership subscription telegram discord earn checkout customers refund',
-    tells: 'One link for what you sell. Members, invoices and what came in.',
+    tells: 'Payment links, memberships and invoices.',
     sign: 'in',
     under: 'pay',
     needs: ['get-paid'],
@@ -108,7 +120,7 @@ export const ROOMS: readonly RoomOf[] = [
     title: ROOM_NAMES.card,
     called: ['card', 'my card', 'cards'],
     also: 'freeze shop limit lost purchase spend refused',
-    tells: 'What it can spend, what it bought, and what it may do.',
+    tells: 'Balance, purchases, limits and freeze.',
     sign: 'card',
     under: 'pay',
     needs: ['bank'],
@@ -120,7 +132,7 @@ export const ROOMS: readonly RoomOf[] = [
     title: ROOM_NAMES.ai,
     called: ['your ai', 'my ai', 'assistant', 'connect my ai'],
     also: 'agent bot program mcp idea test pair',
-    tells: 'It finds the idea, you see it tested, and your yes lets it trade.',
+    tells: 'Review backtest results before you approve automated trading.',
     sign: 'link',
     under: 'keep',
     needs: [],
@@ -131,7 +143,7 @@ export const ROOMS: readonly RoomOf[] = [
     title: ROOM_NAMES.savings,
     called: ['savings', 'my savings', 'earn'],
     also: 'earn interest grow wait yield save pool',
-    tells: 'Dollars that wait earn interest, and come back when you pay.',
+    tells: 'Earn variable interest on spare dollars.',
     sign: 'line',
     under: 'keep',
     needs: ['savings'],
@@ -142,7 +154,7 @@ export const ROOMS: readonly RoomOf[] = [
     title: ROOM_NAMES.borrow,
     called: ['borrow', 'loan', 'my loan', 'pay back'],
     also: 'borrow dollars on bitcoin coins credit interest owe repay keep',
-    tells: 'Dollars on the BTC or HYPE you keep, without selling any.',
+    tells: 'Borrow dollars against your BTC or HYPE.',
     sign: 'dollar',
     under: 'keep',
     needs: [],

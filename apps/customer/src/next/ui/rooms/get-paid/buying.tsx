@@ -4,6 +4,7 @@ import { ChatWindow } from '../../../get-paid/chat.tsx';
 import { keepInvite } from '../../../get-paid/invite.ts';
 import {
   askStop,
+  boughtBefore,
   CHAT,
   counted,
   firstFree,
@@ -41,15 +42,14 @@ export function Buying({ code, invite, months }: { code: string; invite?: string
     [alone, come] = useState(false),
     now = useLive(engine.page(code)),
     page = known(now),
-    mine = known(useLive(engine.morning))?.buys.find(
-      (p) => p.code === code && !['over', 'to_sign'].includes(p.state) && p.kind === 'member',
-    );
-  if (mine) return <Mine purchase={mine} />;
+    mine = known(useLive(engine.morning))?.buys.find((p) => p.code === code && !['over', 'to_sign'].includes(p.state));
+  if (mine?.kind === 'member') return <Mine purchase={mine} />;
   if (page)
     return (
       <Buy
         key={alone ? 'new' : 'kept'}
         page={page}
+        before={mine}
         invite={page.kind === 'member' && !alone ? invite : undefined}
         first={months ?? AT_FIRST}
         alone={() => (keepInvite(code, null), come(true))}
@@ -58,7 +58,7 @@ export function Buying({ code, invite, months }: { code: string; invite?: string
   return (
     <div className="gr one">
       <Box>
-        <p className="rk-note">{now.is === 'unknown' ? now.why : 'Opening it'}</p>
+        <p className="rk-note">{now.is === 'unknown' ? now.why : 'Loading'}</p>
       </Box>
     </div>
   );
@@ -66,8 +66,10 @@ export function Buying({ code, invite, months }: { code: string; invite?: string
 /** Said once, and then it stands on the page. */
 const FREE_USED = 'next.free_used';
 const GONE = ['get_paid.over', 'get_paid.not_found', 'next.differs'];
-function Buy({ page: its, invite, first, alone }: { page: Page; invite: string | undefined; first: number; alone(): void }): JSX.Element {
-  const { engine, Box, Hold, to, money } = useHere(),
+/** `before`: they bought it once already. They can buy it again, and read that first. */
+function Buy(how: { page: Page; before: Purchase | undefined; invite: string | undefined; first: number; alone(): void }): JSX.Element {
+  const { page: its, before, invite, first, alone } = how,
+    { engine, Box, Hold, to, money } = useHere(),
     [picked, pick] = useState(first),
     [opened, open] = useState(() => Date.now()),
     [hadFree, had] = useState(false),
@@ -103,7 +105,7 @@ function Buy({ page: its, invite, first, alone }: { page: Page; invite: string |
           <span>
             <b>{page.shop ?? who(leader.handle)}</b>
             <small>
-              {page.shop === null ? 'Gets' : `${who(leader.handle)} gets`} paid here since {when(leader.since)}
+              {page.shop === null ? 'Seller' : `${who(leader.handle)}, seller`} since {when(leader.since)}
             </small>
           </span>
         </header>
@@ -111,9 +113,9 @@ function Buy({ page: its, invite, first, alone }: { page: Page; invite: string |
           <h2>{page.title}</h2>
           <Sum>{sum(page.amount)}</Sum>
           <p className="rk-note">
-            {page.every ? PER[page.every] : 'once'}
+            {page.every ? PER[page.every] : 'one-time'}
             {invite === undefined ? firstFree(page.freeDays) : ''}
-            {group ? `. You get into ${group.title ?? 'the group'} on ${CHAT[group.chat]}.` : ''}
+            {group ? `. Includes ${group.title ?? 'the group'} on ${CHAT[group.chat]}.` : ''}
           </p>
         </div>
         {invoice ? (
@@ -133,15 +135,15 @@ function Buy({ page: its, invite, first, alone }: { page: Page; invite: string |
           </p>
         ) : invite !== undefined && place === null ? (
           <>
-            <p className="rk-note">{no === null ? `${who(leader.handle)} keeps a place for you. Looking for its day.` : null}</p>
+            <p className="rk-note">{no === null ? `${who(leader.handle)} invited you. Loading your first payment date.` : null}</p>
             {no === null || no === INVITE_USED ? null : (
               <button type="button" className="press" disabled={busy} onClick={look}>
-                Look again
+                Try again
               </button>
             )}
             {no === null ? null : (
               <button type="button" className="press quiet" disabled={busy} onClick={alone}>
-                Join as somebody new
+                Join as a new member
               </button>
             )}
           </>
@@ -149,7 +151,7 @@ function Buy({ page: its, invite, first, alone }: { page: Page; invite: string |
           <>
             {place ? <p className="gr-first">{firstOf(place)}</p> : null}
             {member && page.every ? (
-              <div className="chips rk-chips" role="group" aria-label="For how long you sign">
+              <div className="chips rk-chips" role="group" aria-label="How long to authorize payments for">
                 {SOME.filter((n) => n <= page.months).map((n) => (
                   <button key={n} type="button" aria-pressed={n === months} disabled={busy} onClick={() => pick(n)}>
                     {counted[page.every!](n)}
@@ -157,13 +159,21 @@ function Buy({ page: its, invite, first, alone }: { page: Page; invite: string |
                 ))}
               </div>
             ) : null}
+            {before ? (
+              <>
+                <p className="gr-first">{boughtBefore(before)}</p>
+                <button type="button" className="press quiet" onClick={() => to(`mine-${before.id}`)}>
+                  See purchase
+                </button>
+              </>
+            ) : null}
             <p className="rk-note">
               <b>{most(page, months)}</b>
               {page.every === null
                 ? ''
                 : months === 1
-                  ? ` Before ${NEXT[page.every]} we ask you here.`
-                  : ', each on its day. Until then it stays in your wallet, and you can stop before any of them.'}
+                  ? ` We ask you again before ${NEXT[page.every]}.`
+                  : ', each on its date. The money stays in your wallet until then, and you can cancel before any payment.'}
             </p>
             <Hold
               off={busy}
@@ -185,7 +195,7 @@ function Buy({ page: its, invite, first, alone }: { page: Page; invite: string |
                 })
               }
             >
-              {busy ? (doing ?? 'One moment') : member ? 'Hold to join' : `Hold to pay ${sum(page.amount)}`}
+              {busy ? (doing ?? 'One moment') : member ? 'Hold to join' : `Hold to pay ${sum(page.amount)}${before ? ' again' : ''}`}
             </Hold>
           </>
         )}
@@ -243,7 +253,7 @@ export function Mine({ purchase: p }: { purchase: Purchase }): JSX.Element {
             <h2>{p.title}</h2>
             <Sum>{sum(p.amount)}</Sum>
             <p className="rk-note">
-              {p.every ? PER[p.every] : 'once'}, to {who(p.leader.handle)}
+              {p.every ? PER[p.every] : 'one-time'}, to {who(p.leader.handle)}
             </p>
           </div>
           <p>{standing(p)}</p>
@@ -260,30 +270,30 @@ export function Mine({ purchase: p }: { purchase: Purchase }): JSX.Element {
             button(`Pay ${sum(p.amount)} now`, () => void run(() => engine.renew(p, 1)))
           ) : asks === 'cheaper' ? (
             <>
-              <p className="rk-note">What you signed at the higher price is never taken.</p>
-              {button('Sign the lower price', () => void run(() => engine.renew(p, AT_FIRST)))}
+              <p className="rk-note">The higher price you authorized before is never charged.</p>
+              {button('Authorize lower price', () => void run(() => engine.renew(p, AT_FIRST)))}
             </>
           ) : asks === 'again' ? (
             <>
-              <p className="rk-note">Your last signed payment is near. Without a new one it ends by itself. {most(p, AT_FIRST)}.</p>
-              {button('Sign the next ones', () => void run(() => engine.renew(p, AT_FIRST)))}
+              <p className="rk-note">Your last authorized payment is coming up. Renew, or your membership ends. {most(p, AT_FIRST)}.</p>
+              {button('Renew', () => void run(() => engine.renew(p, AT_FIRST)))}
             </>
           ) : asks === 'stop' ? (
             <>
-              <p className="rk-note">You left the group, so nothing new is charged.</p>
-              {button('Stay a member', () => void run(() => engine.stay(p)))}
+              <p className="rk-note">You left the group, so no new payments are charged.</p>
+              {button('Keep membership', () => void run(() => engine.stay(p)))}
             </>
           ) : null}
           {!stops ? null : sure ? (
             <>
               <p className="rk-note">{askStop(p)}</p>
               <div className="gr-does">
-                {button('Stay', () => ask(false), false)}
-                {button('Stop it', () => void run(() => engine.stop(p)).then(() => ask(false)))}
+                {button('Back', () => ask(false), false)}
+                {button('Cancel membership', () => void run(() => engine.stop(p)).then(() => ask(false)))}
               </div>
             </>
           ) : (
-            button('Stop', () => ask(true), false)
+            button('Cancel membership', () => ask(true), false)
           )}
           <No words={no} />
         </Box>
@@ -297,7 +307,7 @@ export function Mine({ purchase: p }: { purchase: Purchase }): JSX.Element {
               <div key={x.id} className="gr-row">
                 <span>
                   <b>{when(x.startsAt, p.every)}</b>
-                  <small>{x.back === '0' ? paymentSays(x) : `${sum(x.back)} came back`}</small>
+                  <small>{x.back === '0' ? paymentSays(x) : `${sum(x.back)} refunded`}</small>
                 </span>
                 <span className="much">
                   <b className={x.back === x.amount || x.why === 'ours' ? 'none' : ''}>{sum(x.amount)}</b>
@@ -315,7 +325,7 @@ export function Mine({ purchase: p }: { purchase: Purchase }): JSX.Element {
               </span>
             </div>
           ) : (
-            <p className="rk-note">Nothing more goes by itself.</p>
+            <p className="rk-note">No more payments scheduled.</p>
           )}
         </Box>
       </div>

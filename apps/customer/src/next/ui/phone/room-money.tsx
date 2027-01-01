@@ -1,7 +1,7 @@
 import { Win } from '../rooms/payday/win.tsx';
 import { Payday, useBillsInPayday } from '../rooms/payday/index.tsx';
 /** Phone Money room: where balances lie, what moves, and who you send to. */
-import { useContext, useState, type JSX } from 'react';
+import { Suspense, useContext, useState, type JSX } from 'react';
 import { add, cmp, isDec, round, sub } from '../../base/dec.ts';
 import { money as fmtMoney } from '../../base/format.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
@@ -21,7 +21,7 @@ import { BecauseOf } from '../columns/because.tsx';
 import { EARNS_HERE, NOT_SAID, freePart, heldName, isWayIn, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
 import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
-import { SELLS, SELLS_WHAT, useSells } from '../columns/sells.ts';
+import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
 import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { useCountedOn } from '../from-wallet/form.ts';
@@ -54,14 +54,15 @@ const USABLE: Record<Where, string> = {
   ideas: 'with your ideas',
   orders: 'for orders',
 };
+/** It stands under "Can leave now", so each of them says itself that it can't. */
 const HELD_IN: Record<Where, string> = {
   wallet: 'held in wallet',
   trading: 'held in trading',
   spending: 'held in Spending',
-  savings: 'in savings',
-  protected: 'in protected money',
-  ideas: 'with your ideas',
-  orders: 'for orders from your wallet',
+  savings: 'held in savings',
+  protected: 'held in protected money',
+  ideas: 'held with your ideas',
+  orders: 'held for orders from your wallet',
 };
 const lower = (name: string): string => name.charAt(0).toLowerCase() + name.slice(1);
 const FaceOf = ({ m }: { m: Move }): JSX.Element => (
@@ -489,8 +490,8 @@ function PhoneTaxes(): JSX.Element | null {
     y = years?.[0];
   if (!plug.money?.years || years?.length === 0) return null;
   return (
-    <Pane label="For your taxes">
-      <Title to={{ k: 'taxes' }}>For your taxes</Title>
+    <Pane label="Tax reports">
+      <Title to={{ k: 'taxes' }}>Tax reports</Title>
       {y ? (
         <Line
           className="thin"
@@ -500,7 +501,7 @@ function PhoneTaxes(): JSX.Element | null {
           b={<span className={tone(y.booked)}>{cash(y.booked, true)}</span>}
         />
       ) : (
-        <Why what="Your years" of={[plug.money.years]} />
+        <Why what="Your tax reports" of={[plug.money.years]} />
       )}
     </Pane>
   );
@@ -511,6 +512,7 @@ export function MoneyRoom(): JSX.Element {
     none = useNoMoves(),
     open = useOpens(),
     sell = useSells(),
+    shops = useShops(),
     pay = usePay();
   useLines(plug);
   useLook();
@@ -535,7 +537,7 @@ export function MoneyRoom(): JSX.Element {
       .filter((p) => !p.aside)
       .map((p) => ({ where: p.where, amount: leavesOf(p, gaps).amount, worth: freePart(p) })),
     ready = says.flatMap((x) => (x.amount !== null && cmp(x.amount, '0') > 0 ? [{ ...x, amount: x.amount }] : [])),
-    /** A place has the sum here that it has under "Where it lies". The figure above promises no cent that isn't there: what it is less by is named. */ less =
+    /** A place has the sum here that it has under "Balances". The figure above promises no cent that isn't there: what it is less by is named. */ less =
       left ? sub(add(byName?.part ?? '0', ...ready.map((x) => x.worth)), add(byName?.amount ?? '0', ...ready.map((x) => x.amount))) : '0',
     /** What is there and can't leave, under the laptop's own names. Of a place that nobody could read, or whose limit nobody said, that is told below. */ held =
       places
@@ -663,8 +665,8 @@ export function MoneyRoom(): JSX.Element {
           ))}
         </Pane>
       ) : null}
-      <Pane className="places" label="Where it lies">
-        <Title to={{ k: 'worth' }}>Where it lies</Title>
+      <Pane className="places" label="Balances">
+        <Title to={{ k: 'worth' }}>Balances</Title>
         {places.map((p) => (
           <Line
             key={p.where}
@@ -704,6 +706,11 @@ export function MoneyRoom(): JSX.Element {
       {sell ? (
         <Pane label={SELLS}>
           <Line press={sell} face={<Sign of="in" />} name={SELLS} sub={SELLS_WHAT} />
+          {shops ? (
+            <Suspense fallback={null}>
+              <ShopRow more={shops} draw={({ name, sub, go }) => <Line press={go} face={<Sign of="wallet" />} name={name} sub={sub} />} />
+            </Suspense>
+          ) : null}
         </Pane>
       ) : null}
       <PhoneFromWallet />
@@ -711,7 +718,7 @@ export function MoneyRoom(): JSX.Element {
       <Win open={(id) => open({ k: 'move', id }, -1)} />
       <PhoneBills />
       {parts.length > 1 ? (
-        <Pane className="made" label="What it is made of">
+        <Pane className="made" label="Allocation">
           <Title
             to={{ k: 'worth' }}
             more={
@@ -722,7 +729,7 @@ export function MoneyRoom(): JSX.Element {
               </span>
             }
           >
-            What it is made of
+            Allocation
           </Title>
           <Tube />
           <div className="m-of">
@@ -748,7 +755,7 @@ export function MoneyRoom(): JSX.Element {
       ) : null}
       {pay ? null : (
         <Pane className="people" label="People">
-          <Title to={{ k: 'people' }}>Send to somebody</Title>
+          <Title to={{ k: 'people' }}>Send money</Title>
           <div className="faces" style={{ gridTemplateColumns: `repeat(${Math.max(4, Math.min(4, people.length) + 1)},minmax(0,1fr))` }}>
             {people.slice(0, 4).map((p) => (
               <button key={p.id} type="button" onClick={() => open({ k: 'send', to: p.address, name: p.name }, -1)}>
@@ -769,8 +776,8 @@ export function MoneyRoom(): JSX.Element {
           </div>
         </Pane>
       )}
-      <Pane label="Money you moved">
-        <Title>Money you moved</Title>
+      <Pane label="Transfers">
+        <Title>Transfers</Title>
         {done.map((m) => (
           <Line
             key={m.id}

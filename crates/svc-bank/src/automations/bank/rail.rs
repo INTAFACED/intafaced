@@ -1,0 +1,214 @@
+//! The partner that gives shops their rupiah: whether it has enough, and what somebody here has to hear about it.
+use super::{Bank, Deps, Json, Refusal, field, invalid, pg, refuse, with};
+
+/// The partner has too few rupiah for a payment, or it can't say. Either way nothing has left the customer.
+fn not_now() -> Refusal {
+    refuse(
+        "bank.shop_not_now",
+        "This shop can’t be paid right now. Nothing was sent. Pay another way.",
+    )
+}
+pub(super) fn whole(said: &Json, name: &str) -> Result<i64, Refusal> {
+    field(said, name)?
+        .parse()
+        .ok()
+        .filter(|n: &i64| *n >= 0)
+        .ok_or_else(invalid)
+}
+pub(super) fn rupiah(minor: i64) -> String {
+    let digits = minor.to_string();
+    let mut out = String::from("Rp ");
+    for (n, c) in digits.chars().enumerate() {
+        if n > 0 && (digits.len() - n).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+/// One alarm for one thing, until it is over.
+pub(super) fn alarm(
+    d: &Deps<'_>,
+    kind: &str,
+    about: &str,
+    says: Option<&str>,
+) -> Result<(), Refusal> {
+    let now = d.now().0;
+    with(d.store(), |c| {
+        match says {
+            Some(says) => c.execute(
+                "INSERT INTO bank.shop_alarms(kind,ref,says,at_ms) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+                &[&kind, &about, &says, &now],
+            ),
+            None => c.execute(
+                "UPDATE bank.shop_alarms SET ended_ms=GREATEST($3,at_ms) WHERE kind=$1 AND ref=$2 AND ended_ms IS NULL",
+                &[&kind, &about, &now],
+            ),
+        }
+        .map(|_| ())
+        .map_err(|e| pg(&e))
+    })
+}
+
+/// A payment was sent and no answer came. Two of them within a minute stop new ones, for everybody, until each has its end.
+pub(super) fn unsure(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
+    let now = d.now().0;
+    let others = with(d.store(), |c| {
+        c.execute(
+            "UPDATE bank.shop_payments SET unsure_ms=$2 WHERE plan=$1::text::uuid AND unsure_ms IS NULL",
+            &[&plan, &now],
+        )
+        .map_err(|e| pg(&e))?;
+        c.query_one(&format!("{UNSURE} AND s.unsure_ms>$1"), &[&(now - 60_000)])
+            .map(|r| r.get::<_, i64>(0))
+            .map_err(|e| pg(&e))
+    })?;
+    if others < 2 {
+        return Ok(());
+    }
+    alarm(d, "silence", "", Some(SILENCE))
+}
+const SILENCE: &str = "The partner that pays shops doesn’t answer. New payments have stopped until every open one has its end.";
+const UNSURE: &str =
+    "SELECT count(*) FROM bank.shop_payments s JOIN bank.bank_orders o ON o.plan=s.plan
+    WHERE s.unsure_ms IS NOT NULL AND o.stage NOT IN ('arrived','cancelled','returned','stopped')";
+/// Nobody starts a payment at a till while this is true.
+pub(super) fn stopped(d: &Deps<'_>) -> Result<bool, Refusal> {
+    with(d.store(), |c| {
+        c.query_one(
+            "SELECT EXISTS(SELECT 1 FROM bank.shop_alarms WHERE kind='silence' AND ended_ms IS NULL)",
+            &[],
+        )
+        .map(|r| r.get(0))
+        .map_err(|e| pg(&e))
+    })
+}
+/// They had been told to pay another way by the time we heard that it went through, so they can still say that they did.
+pub(super) fn settled_late(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
+    with(d.store(), |c| {
+        c.execute(
+            "UPDATE bank.shop_payments SET late_ms=$2 WHERE plan=$1::text::uuid AND late_ms IS NULL",
+            &[&plan, &d.now().0],
+        )
+        .map(|_| ())
+        .map_err(|e| pg(&e))
+    })
+}
+/// The shop was paid, and so was it another way: the customer has their dollars back, and somebody here asks the shop for its rupiah.
+pub(super) fn paid_twice(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
+    alarm(
+        d,
+        "paid_twice",
+        plan,
+        Some(&format!(
+            "Payment {plan} reached its shop after the customer had paid another way. They have their dollars back; ask the shop for the rupiah."
+        )),
+    )?;
+    with(d.store(), |c| {
+        c.execute(
+            "UPDATE bank.shop_payments SET back_ms=$2 WHERE plan=$1::text::uuid AND back_ms IS NULL",
+            &[&plan, &d.now().0],
+        )
+        .map(|_| ())
+        .map_err(|e| pg(&e))
+    })
+}
+
+impl Bank {
+    /// How many payments the partner has and which day it is there, before this one goes there for the first time.
+    pub(super) fn note_head(&self, d: &Deps<'_>, plan: &str, answer: &Json) -> Result<(), Refusal> {
+        let has = whole(answer, "orders")?;
+        let day = field(answer, "day")?;
+        with(d.store(), |c| {
+            c.execute(
+                "UPDATE bank.shop_payments s SET head=$2,sent_day=$3 WHERE plan=$1::text::uuid AND head IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM bank.bank_orders o WHERE o.plan=s.plan AND o.attempted)",
+                &[&plan, &has, &day],
+            )
+            .map(|_| ())
+            .map_err(|e| pg(&e))
+        })
+    }
+
+    fn note_rupiah(d: &Deps<'_>, said: &Json) -> Result<(), Refusal> {
+        let (balance, free) = (whole(said, "balance")?, whole(said, "free")?);
+        let low = said.get("low") == Some(&Json::Bool(true));
+        let now = d.now().0;
+        with(d.store(), |c| {
+            c.execute(
+                "INSERT INTO bank.shop_rail(balance,free,low,read_ms) VALUES($1,$2,$3,$4)
+                 ON CONFLICT(singleton) DO UPDATE SET balance=$1,free=$2,low=$3,read_ms=$4 WHERE shop_rail.read_ms<=$4",
+                &[&balance, &free, &low, &now],
+            )
+            .map_err(|e| pg(&e))
+        })?;
+        let says = low.then(|| {
+            format!(
+                "{} left for shops. Send rupiah before it runs out.",
+                rupiah(free)
+            )
+        });
+        if !low {
+            alarm(d, "rupiah_short", "", None)?;
+        }
+        alarm(d, "rupiah_low", "", says.as_deref())
+    }
+
+    /// The rupiah for one payment, set aside under its number before any dollars move. Asked again, it stays the same rupiah.
+    pub(super) fn set_aside(
+        &self,
+        d: &Deps<'_>,
+        id: &str,
+        code: &str,
+        minor: &str,
+    ) -> Result<(), Refusal> {
+        if stopped(d)? {
+            return Err(not_now());
+        }
+        let id = id.to_ascii_lowercase();
+        let said = self
+            .ask(Json::obj([
+                ("op", Json::str("hold")),
+                ("ref", Json::str(&id)),
+                ("code", Json::str(code)),
+                ("minor", Json::str(minor)),
+            ]))
+            .map_err(|_| not_now())?;
+        Self::note_rupiah(d, &said)?;
+        if field(&said, "state")? == "held" {
+            return Ok(());
+        }
+        let says = format!(
+            "A payment of {} was refused: the partner has too few rupiah. Nothing left the customer.",
+            rupiah(super::positive(minor)?)
+        );
+        alarm(d, "rupiah_short", "", Some(&says))?;
+        Err(not_now())
+    }
+
+    /// A payment that wasn't written down after all. Without an answer its rupiah come free by themselves in a few minutes.
+    pub(super) fn give_back(&self, id: &str) {
+        let _free = self.ask(Json::obj([
+            ("op", Json::str("release")),
+            ("ref", Json::str(id.to_ascii_lowercase())),
+        ]));
+    }
+
+    /// Twice no answer: phones say that shops can't be paid before anybody scans. It is over once the partner answers and every open payment has its end.
+    pub(super) fn watch(&self, d: &Deps<'_>) -> Result<(), Refusal> {
+        let ask = || self.ask(Json::obj([("op", Json::str("rupiah"))]));
+        let Ok(said) = ask().or_else(|_| ask()) else {
+            return alarm(d, "silence", "", Some(SILENCE));
+        };
+        Self::note_rupiah(d, &said)?;
+        let open = with(d.store(), |c| {
+            c.query_one(UNSURE, &[])
+                .map(|r| r.get::<_, i64>(0))
+                .map_err(|e| pg(&e))
+        })?;
+        if open == 0 {
+            alarm(d, "silence", "", None)?;
+        }
+        Ok(())
+    }
+}

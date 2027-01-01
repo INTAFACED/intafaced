@@ -3,7 +3,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
-import type { BankHome, BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
+import type { BankHome, BankOrder, BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import { Invoice } from './invoice.tsx';
@@ -24,62 +24,68 @@ const directory: BankHome['directory'] = [
   { name: 'Test Apartment', account: '0000000001', country: 'US', bank: '000000000', currency: 'USD' },
 ];
 
-it.each(['directory', 'history'])('a direct invoice link waits for the bank %s and keeps receipts readable', async (missing) => {
-  const home: BankHome = {
-    directory: missing === 'directory' ? [] : directory,
-    invoices: missing === 'history' ? undefined : [],
-    payees: [],
-    receiving: null,
-    orders: [
-      {
-        id: 'transfer',
-        plan: 'old',
-        payee: 'apartment',
-        number: '1',
-        reference: 'WATER-9',
-        minor: '16000',
-        fee: '0',
-        debit: '16000',
-        currency: 'USD',
-        cadence: 'once',
-        times: '1',
-        dueMs: '1893456000000',
-        stage: 'arrived',
-      },
-    ],
-  };
-  const bank: Partial<BankPart> = { home: async () => home, save: vi.fn(), schedule: vi.fn() };
-  const host = document.body.appendChild(document.createElement('div'));
-  const root = createRoot(host);
-  const show = async (id: string) =>
-    act(async () =>
-      root.render(
-        <HouseIs.Provider value={{ plug: bare } as House}>
-          <Invoice id={id} engine={{ bank } as PayPart} back={() => undefined} />
-        </HouseIs.Provider>,
-      ),
-    );
-  try {
-    await show('new');
-    expect(host.textContent).toContain('Invoice payments are unavailable right now.');
-    expect(host.querySelector('textarea, input[type="file"]')).toBeNull();
-    expect(host.textContent).not.toContain('Check account with bank');
-    await show('old');
-    expect(host.textContent).toContain('Invoice WATER-9');
-    expect(host.textContent).not.toContain('Invoice payments are unavailable');
-    await show('new');
-    home.directory = directory;
-    home.invoices = [];
-    const retry = [...host.querySelectorAll('button')].find((node) => node.textContent === 'Check again');
-    await act(async () => retry!.click());
-    expect(host.querySelector('textarea')).not.toBeNull();
-    expect(bank.save).not.toHaveBeenCalled();
-    expect(bank.schedule).not.toHaveBeenCalled();
-  } finally {
-    act(() => root.unmount());
-    host.remove();
-  }
-});
+it.each(['directory', 'history', 'unavailable'])(
+  'a direct invoice link waits for the bank %s and keeps receipts readable',
+  async (missing) => {
+    const home: BankHome = {
+      directory: missing === 'directory' ? [] : directory,
+      unavailable: missing === 'unavailable',
+      invoices: missing === 'history' ? undefined : [],
+      payees: [],
+      receiving: null,
+      orders: [
+        {
+          id: 'transfer',
+          plan: 'old',
+          payee: 'apartment',
+          number: '1',
+          reference: 'WATER-9',
+          minor: '16000',
+          fee: '0',
+          debit: '16000',
+          currency: 'USD',
+          cadence: 'once',
+          times: '1',
+          dueMs: '1893456000000',
+          stage: 'arrived',
+        },
+      ],
+    };
+    const bank: Partial<BankPart> = { home: async () => home, save: vi.fn(), schedule: vi.fn() };
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    const show = async (id: string) =>
+      act(async () =>
+        root.render(
+          <HouseIs.Provider value={{ plug: bare } as House}>
+            <Invoice id={id} engine={{ bank } as PayPart} back={() => undefined} />
+          </HouseIs.Provider>,
+        ),
+      );
+    try {
+      await show('new');
+      expect(host.textContent).toContain('Invoice payments are unavailable right now.');
+      expect(host.querySelector('textarea, input[type="file"]')).toBeNull();
+      expect(host.textContent).not.toContain('Check account with bank');
+      await show('old');
+      expect(host.textContent).toContain('Invoice WATER-9');
+      if (home.unavailable) expect(host.textContent).toContain('The bank is unavailable');
+      expect(host.textContent).not.toContain('Invoice payments are unavailable');
+      await show('new');
+      home.unavailable = false;
+      home.directory = directory;
+      home.invoices = [];
+      const retry = [...host.querySelectorAll('button')].find((node) => node.textContent === 'Check again');
+      await act(async () => retry!.click());
+      expect(host.querySelector('textarea')).not.toBeNull();
+      expect(bank.save).not.toHaveBeenCalled();
+      expect(bank.schedule).not.toHaveBeenCalled();
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  },
+);
 
 it.each(['now', 'later'])('keeps the review after a refused invoice for %s without promising a transfer', async (when) => {
   const original = 'From: Test Apartment\nAccount: 0000000001\nTotal: USD 160.00\nDue: 2099-01-15\nReference: WATER-9';
@@ -194,6 +200,72 @@ it('names no day for a payment that was missed in a freeze', async () => {
     );
     expect(host.textContent.includes('New recipient, so it can leave')).toBe(says);
     expect(host.textContent.includes('Not paid: your account was frozen.')).toBe(!says);
+    act(() => root.unmount());
+    host.remove();
+  }
+});
+
+// Catches: a message about a missed rent that opens another month or nothing, and a receipt that offers to pay while it may have left.
+it('opens the one month that didn’t go out, and says where its money is and whether the next one comes', async () => {
+  const monthly = { day: '31', timeZone: 'UTC', stopped: false, nextMs: '1803805200000' };
+  const january: BankOrder = {
+    id: 'jan',
+    plan: 'jan',
+    payee: 'apartment',
+    number: '1',
+    billLabel: 'Rent',
+    minor: '120000',
+    debit: '120000',
+    fee: '0',
+    currency: 'USD',
+    cadence: 'monthly',
+    times: 'ongoing',
+    dueMs: '1801386000000',
+    monthly,
+    stage: 'cancelled',
+    expired: true,
+  };
+  const february: BankOrder = {
+    ...january,
+    id: 'feb',
+    number: '2',
+    dueMs: '1803805200000',
+    stage: 'reserved',
+    expired: undefined,
+    monthly: { ...monthly, nextMs: '1806483600000' },
+  };
+  const home: BankHome = {
+    directory,
+    invoices: [],
+    receiving: null,
+    payees: [{ id: 'apartment', name: 'Test Apartment', country: 'US', currency: 'USD', tail: '0001' }],
+    orders: [february, january],
+  };
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const show = async (id: string) =>
+    act(async () =>
+      root.render(
+        <HouseIs.Provider value={{ plug: bare } as House}>
+          <Invoice key={id} id={id} engine={{ bank: { home: async () => home } as Partial<BankPart> } as PayPart} back={() => undefined} />
+        </HouseIs.Provider>,
+      ),
+    );
+  try {
+    await show('jan');
+    expect(host.textContent).toContain('Rent');
+    expect(host.textContent).toContain('$1200.00');
+    expect(host.textContent).toMatch(/Scheduled for .*31.*Jan/);
+    expect(host.textContent).toContain('It didn’t go out in time. What was set aside is back in Spending.');
+    expect(host.textContent).toMatch(/The next month stays scheduled, for .*28.*Feb/);
+    expect(host.textContent).toContain('Before you pay it now, check that it wasn’t paid another way.');
+    // While it may have left, the same address only says that it is being checked.
+    home.orders = [february, { ...january, stage: 'review', expired: undefined }];
+    await show('feb');
+    await show('jan');
+    expect(host.textContent).toContain('Don’t pay again.');
+    expect(host.textContent).not.toContain('Before you pay it now');
+  } finally {
     act(() => root.unmount());
     host.remove();
   }

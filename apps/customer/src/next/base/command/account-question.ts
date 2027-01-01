@@ -9,7 +9,7 @@ import { safeUnread } from '../safe-short.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { alsoNow } from '../also.ts';
-import { behindEach } from '../aside.ts';
+import { behindEach, ratesEach } from '../aside.ts';
 import { offeredStop, standsAlone } from '../worst-day.ts';
 import { askNoStopButton, stopAction } from '../stop-words.ts';
 import { asksRealTrades } from './desk-things.ts';
@@ -27,6 +27,7 @@ import { besideTheirs, lookedAtAnswer } from './looked-at.ts';
 import { FALLS, stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';
 import { wholeComes, wholeOf } from './whole.ts';
+import { asksWord } from '../manual.ts';
 import { current, questionsOn } from './suggestion.ts';
 
 /** Its answer of now is on its way: the first one, or a newer one than what stands there. Every read is asked again by itself. */
@@ -224,6 +225,7 @@ function read(s: Seen, names: Shelf, q: Question): Row {
     }
     facts.equity = a?.inTrading === undefined ? accountAmount(a, 'equity') : a.inTrading;
     facts.backingEquity = behindEach(a, facts.positions ?? []);
+    facts.rates = ratesEach(a, facts.positions ?? []);
     facts.apart = !!a?.together;
     facts.withdrawable = p.money ? current(p.money.mayLeave) : accountAmount(a, 'withdrawable');
     if (q.intent === 'bills' || q.intent === 'runway') {
@@ -281,7 +283,7 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       const safe = p.safeMoney?.status;
       const worst = current(p.lines?.worstDay);
       never =
-        [p.positions, p.orders, p.dangers, p.lines?.now, p.holds, p.rest?.rules, safe].some(first) ||
+        [p.positions, p.orders, p.dangers, p.markets, p.lines?.now, p.holds, p.rest?.rules, safe].some(first) ||
         // What a trade on shared money can cost at most stands in the account.
         (facts.positions?.some((one) => one.marginMode !== 'isolated') === true && first(p.account)) ||
         current(safe)?.coming === true ||
@@ -491,7 +493,8 @@ export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sle
 
 /** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */
 export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null {
-  if (!questionsOn(s.plug) || !text.trim() || lostThing(text)) return null;
+  // "What is a trailing stop" is about the word, and how their own trades stand answers something else.
+  if (!questionsOn(s.plug) || !text.trim() || lostThing(text) || asksWord(text)) return null;
   // The year's own figures answer it, and say that what is owed isn't worked out here.
   if (s.plug.money?.years && soundsLikeQuestion(text) && asksTaxes(text)) return null;
   // The whole market is no account, and what was really made elsewhere is read from an address: both have an answer of their own.

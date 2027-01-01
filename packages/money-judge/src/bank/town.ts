@@ -86,8 +86,6 @@ export class BankTown {
   readonly issuer: StandIn;
   /** Null: this bank knows no transfers to other banks, and no single limit for the day. */
   readonly rail: StandIn | null;
-  private readonly issuerPort: number;
-  private readonly railPort: number | null;
   private kept: KeptLoop | null = null;
   readonly said: string[] = [];
 
@@ -105,30 +103,27 @@ export class BankTown {
       /** Null: Spending is all that these people have. */
       readonly wallets: Wallets | null;
     },
-    ports: { readonly issuer: number; readonly rail: number | null; readonly bank: number; readonly env: Readonly<Record<string, string>> },
+    ports: { readonly hasRail: boolean; readonly bank: number; readonly env: Readonly<Record<string, string>> },
   ) {
-    this.issuerPort = ports.issuer;
-    this.railPort = ports.rail;
     this.lasts = readdirSync(join(options.root, 'crates/svc-bank/migrations')).some((name) => name.endsWith('_partner_moves.sql'));
     const here = (name: string): string => join(options.folder, name);
     const stands = (name: string, env: Readonly<Record<string, string>>): StandIn =>
       new StandIn({ name, script: join(options.root, `packages/pretend-rails/src/${name}.mjs`), env, said: this.said });
     this.issuer = stands('issuer', {
       RAIL_ISSUER: 'stand-in',
-      RAIL_ISSUER_URL: `http://127.0.0.1:${ports.issuer}`,
+      RAIL_ISSUER_URL: 'http://127.0.0.1:0',
       RAIL_ISSUER_SECRET_FILE: here('issuer.secret'),
       TEST_CARD_BANK_URL: doors.post.url,
       TEST_ISSUER_FILE: here('issuer.sqlite'),
     });
-    this.rail =
-      ports.rail === null
-        ? null
-        : stands('bank', {
-            RAIL_BANK: 'stand-in',
-            RAIL_BANK_URL: `http://127.0.0.1:${ports.rail}`,
-            RAIL_BANK_SECRET_FILE: here('rail.secret'),
-            TEST_BANK_FILE: here('rail.sqlite'),
-          });
+    this.rail = !ports.hasRail
+      ? null
+      : stands('bank', {
+          RAIL_BANK: 'stand-in',
+          RAIL_BANK_URL: 'http://127.0.0.1:0',
+          RAIL_BANK_SECRET_FILE: here('rail.secret'),
+          TEST_BANK_FILE: here('rail.sqlite'),
+        });
     this.bank = new Station({
       name: 'svc-bank',
       folder: options.root,
@@ -143,7 +138,7 @@ export class BankTown {
   static async open(options: TownOptions, listens: Listens): Promise<BankTown> {
     const secrets = keys();
     const has = (name: string): boolean => readdirSync(join(options.root, 'crates/svc-bank/migrations')).some((one) => one.endsWith(name));
-    const [issuerPort, bankPort, railPort] = [await freePort(), await freePort(), has('_bank_bill_receipts.sql') ? await freePort() : null];
+    const [bankPort, hasRail] = [await freePort(), has('_bank_bill_receipts.sql')];
     const [who, books, chain] = await Promise.all([identity(), ledger(), network(listens)]);
     const { exchange, door: trade } = await Exchange.open(listens.people, chain, listens);
     const secret = join(options.folder, 'issuer.secret');
@@ -174,7 +169,7 @@ export class BankTown {
       return how === 'its answer is lost' ? null : (all[0] ?? null);
     });
     const toIssuer = await door(async ({ path, body, request }) => {
-      const said = await reach(`http://127.0.0.1:${issuerPort}${path}`, {
+      const said = await reach(`${town?.issuer.url}${path}`, {
         method: request.method ?? 'POST',
         headers: { 'content-type': 'application/json', 'issuer-signature': String(request.headers['issuer-signature']) },
         ...(request.method === 'GET' ? {} : { body }),
@@ -182,11 +177,12 @@ export class BankTown {
       return listens.isHeard() ? said : null;
     });
     const toRail = await door(async ({ path, body, request }) => {
-      const said = await reach(`http://127.0.0.1:${railPort}${path}`, {
+      const said = await reach(`${town?.rail?.url}${path}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'bank-signature': String(request.headers['bank-signature']) },
         body,
       });
+      if (said?.status !== 200) town?.said.push(`the other bank says ${said === null ? 'nothing' : said.status} at ${town.rail?.url}`);
       return listens.isHeard() ? said : null;
     });
     const wallets = options.money === undefined ? null : await Wallets.open(options.money, { keys: secrets, identity: who.url });
@@ -224,6 +220,7 @@ export class BankTown {
       BANK_CARD_ISSUER: 'card-sim',
       BANK_TEST_PARTNER: 'test',
       BANK_WEEKLY_PAYDAY: 'on',
+      BANK_MONTHLY_BILLS: 'on',
       BANK_TEST_PAY_IN_RPC_URL: chain.url,
       BANK_TEST_PAY_IN_CHAIN_ID: '84532',
       BANK_TEST_PAY_IN_TOKEN: TOKEN,
@@ -235,14 +232,12 @@ export class BankTown {
       RAIL_ISSUER_URL: toIssuer.url,
       RAIL_ISSUER_SECRET_FILE: secret,
       ...(wallets === null ? {} : { BANK_MONEY_URL: toMoney.url }),
-      ...(railPort === null
-        ? {}
-        : { RAIL_BANK: 'stand-in', RAIL_BANK_URL: toRail.url, RAIL_BANK_SECRET_FILE: join(options.folder, 'rail.secret') }),
+      ...(!hasRail ? {} : { RAIL_BANK: 'stand-in', RAIL_BANK_URL: toRail.url, RAIL_BANK_SECRET_FILE: join(options.folder, 'rail.secret') }),
     };
     town = new BankTown(
       options,
       { keys: secrets, identity: who, post, issuer: toIssuer, rail: toRail, rest: [books, trade, toMoney], chain, exchange, wallets },
-      { issuer: issuerPort, rail: railPort, bank: bankPort, env },
+      { hasRail, bank: bankPort, env },
     );
     return town;
   }
@@ -268,7 +263,7 @@ export class BankTown {
   shop(notice: ShopNotice): Promise<Said | null> {
     if (!this.issuer.on) return Promise.resolve(null);
     const body = JSON.stringify(notice);
-    return reach(`http://127.0.0.1:${this.issuerPort}/events`, {
+    return reach(`${this.issuer.url}/events`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...asShop(this.doors.keys, body) },
       body,
@@ -279,7 +274,7 @@ export class BankTown {
   async statement(): Promise<readonly Readonly<Record<string, unknown>>[] | null> {
     if (this.rail === null || !this.rail.on) return null;
     const body = JSON.stringify({ op: 'statement' });
-    const said = await reach(`http://127.0.0.1:${this.railPort}/bank`, {
+    const said = await reach(`${this.rail.url}/bank`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...asBank(this.doors.keys, body) },
       body,

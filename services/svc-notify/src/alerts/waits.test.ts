@@ -1,6 +1,11 @@
 import { waitDraftSchema, type WaitDraft } from '@intafaced/contracts/alert-wait';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryDeliveryStore, MemoryTargetStore } from '../channel-store.js';
+import type { OutboundMessage } from '../channels/channel.js';
+import { InAppChannel, UnconfiguredChannel } from '../channels/gateway.js';
+import { ChannelRegistry } from '../channels/registry.js';
 import { renderInboxCopy } from '../channels/render.js';
+import { NotificationDispatcher } from '../dispatch.js';
 import { NotifyService } from '../notify-service.js';
 import { MemoryNotifyStore } from '../store.js';
 import { AlertService } from './service.js';
@@ -32,7 +37,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function rig(store = new MemoryAlertStore(), inbox = new MemoryNotifyStore()) {
+function rig(store = new MemoryAlertStore(), inbox = new MemoryNotifyStore(), notify = new NotifyService(inbox, { fanoutEnabled: true })) {
   const world = {
     price: '45000' as string | null,
     /** The hour candles by when they open, in seconds from the start; null when nobody can read them. */
@@ -67,7 +72,7 @@ function rig(store = new MemoryAlertStore(), inbox = new MemoryNotifyStore()) {
   const alerts = new AlertService(
     store,
     { kind: 'live', quote: async () => ({ kind: 'unavailable', reason: 'refused' }) },
-    new NotifyService(inbox, { fanoutEnabled: true }),
+    notify,
     undefined,
     { ...TEST_ALERT_LIMITS, triggerLogDays: 30 },
   );
@@ -122,7 +127,7 @@ describe('an order that waits for a candle to close', () => {
     const [message, ...more] = await messages();
     expect(more).toEqual([]);
     expect(message!.body).toBe(
-      'BTC closed the hour at 43999.5, below 44000. You asked: “if btc closes the hour below 44k, close half”. Nothing is sent until you confirm.',
+      'BTC closed the hour at 43,999.5, below 44,000. You asked: “if btc closes the hour below 44k, close half”. Nothing is sent until you confirm.',
     );
     expect(message!.href).toBe(`/trade/futures?symbol=BTC-PERP&wait=${id}`);
     expect((await alerts.get(USER, id))?.wait?.fired).toEqual({ price: '43999.5', at: at(CLOSE + HOUR).toISOString(), late: null });
@@ -177,6 +182,58 @@ describe('an order that waits for a candle to close', () => {
   });
 });
 
+describe('a phone while nobody can say who is signed in', () => {
+  // Catches: a message that is due once, closed for good in the seconds in which our own service gave no answer, so the phone never rings.
+  it.each(['a waiting order', 'a price alert'])('%s still rings once the answer is back, and then once', async (what) => {
+    const sent: OutboundMessage[] = [];
+    const targets = new MemoryTargetStore(),
+      deliveries = new MemoryDeliveryStore(),
+      inbox = new MemoryNotifyStore();
+    const push = {
+      channel: 'push' as const,
+      unavailableReason: null,
+      deliver: async (message: OutboundMessage) => {
+        sent.push(message);
+        return { reference: null };
+      },
+    };
+    const channels = new ChannelRegistry([
+      new InAppChannel(),
+      new UnconfiguredChannel('email', []),
+      push,
+      new UnconfiguredChannel('sms', []),
+    ]);
+    let silent = true;
+    const liveSignIns = async () => (silent ? ('unknown' as const) : new Set(['here']));
+    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, { maxAttempts: 3, outOfAppEnabled: true, liveSignIns });
+    const notify = new NotifyService(inbox, { fanoutEnabled: true }, { targets, deliveries, channels, dispatcher });
+    const verifyExpiresAt = at(HOUR);
+    await targets.upsert({
+      userId: USER,
+      channel: 'push',
+      address: 'phone',
+      locale: 'en',
+      verifyTokenHash: 'x',
+      verifyExpiresAt,
+      signIn: 'here',
+    });
+    await targets.markVerified(USER, 'push', 'x', at(0));
+
+    const { alerts, world, make, look } = rig(new MemoryAlertStore(), inbox, notify);
+    if (what === 'a waiting order') await make(REACHED);
+    else await alerts.create({ userId: USER, marketId: 'BTC-PERP', marketKind: 'venue', direction: 'below', targetPrice: '44000' }, at(0));
+    world.price = '43999';
+    // More looks than a delivery has tries.
+    for (let n = 1; n <= 5; n++) await look(30 * n);
+    expect(sent).toEqual([]);
+    silent = false;
+    world.price = '45000';
+    for (let n = 6; n <= 8; n++) await look(30 * n);
+    expect(sent.map((one) => one.address)).toEqual(['phone']);
+    expect((await inbox.list({ userId: USER, limit: 20, unreadOnly: false })).items).toHaveLength(1);
+  });
+});
+
 describe('an order that waits for a price', () => {
   // Catches: a touch during an outage that is never told because the price came back.
   it('reads back the minutes nobody watched', async () => {
@@ -186,7 +243,7 @@ describe('an order that waits for a price', () => {
     world.minutes = [{ openAt: at(600), high: '45000', low: '43990', close: '44900' }];
     expect(await look(1_200)).toBe(1);
     const [message] = await messages();
-    expect(message!.body).toContain('BTC reached 43990.');
+    expect(message!.body).toContain('BTC reached 43,990.');
     expect(message!.body).toContain('Nobody was watching');
   });
 });
@@ -220,7 +277,7 @@ describe('the position when it happens', () => {
     world.price = '43000';
     world.held = null;
     expect(await look(33)).toBe(1);
-    expect((await messages()).map((one) => one.body)).toEqual([expect.stringContaining('BTC reached 43999.')]);
+    expect((await messages()).map((one) => one.body)).toEqual([expect.stringContaining('BTC reached 43,999.')]);
     expect((await alerts.get(USER, id))?.wait?.fired?.price).toBe('43999');
     expect(await alerts.answerWait('someone-else', id, { answer: 'opened', by: 'first' })).toBeNull();
   });

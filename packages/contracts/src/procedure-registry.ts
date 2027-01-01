@@ -123,6 +123,7 @@ import * as m_protocol_procedures from './protocol-procedures.js';
 import * as m_protocol_protected_account_procedures from './protocol-protected-account-procedures.js';
 import * as m_protocol_protected_account_use_procedures from './protocol-protected-account-use-procedures.js';
 import * as m_protocol_wallet_procedures from './protocol-wallet-procedures.js';
+import * as m_protocol_wallet_send_procedures from './protocol-wallet-send-procedures.js';
 import * as m_support_account_freeze from './support-account-freeze.js';
 import * as m_support_customer_procedures from './support-customer-procedures.js';
 import * as m_support_desk_procedures from './support-desk-procedures.js';
@@ -251,6 +252,9 @@ const part_bank_ops_procedures: readonly ProcedureRecord[] = [
   m_bank_ops_procedures.BANK_OPS_CUSTOMER_BALANCE_ENTRIES,
   m_bank_ops_procedures.BANK_OPS_SET_CARD_STATUS,
   m_bank_ops_procedures.BANK_OPS_PARTNER_PAY_IN_RECON,
+  m_bank_ops_procedures.BANK_OPS_SHOP_RAIL,
+  m_bank_ops_procedures.BANK_OPS_SHOP_ALARMS,
+  m_bank_ops_procedures.BANK_OPS_SHOP_DAYS,
   m_bank_ops_procedures.BANK_OPS_TRANSFER_DETAIL,
 ];
 
@@ -271,6 +275,25 @@ const part_bank_pay_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_procedures.BANK_PAY_HOME,
   m_bank_pay_procedures.BANK_PAY_ORDERS,
   m_bank_pay_procedures.BANK_PAY_SAVE,
+  m_bank_pay_procedures.BANK_PAY_SHOP,
+  m_bank_pay_procedures.BANK_PAY_SHOP_CODES,
+  m_bank_pay_procedures.BANK_PAY_SHOPS_OPEN,
+  m_bank_pay_procedures.BANK_PAY_SHOP_ELSEWHERE,
+  m_bank_pay_procedures.BANK_PAY_TILL,
+  m_bank_pay_procedures.BANK_PAY_TILL_REFUND,
+  m_bank_pay_procedures.BANK_PAY_TILL_SALES,
+  m_bank_pay_procedures.BANK_PAY_TILL_SHOP,
+  m_bank_pay_procedures.BANK_PAY_TILL_VOID,
+  m_bank_pay_procedures.BANK_PAY_TILL_DAYS,
+  m_bank_pay_procedures.BANK_PAY_TILL_GUESTS,
+  m_bank_pay_procedures.BANK_PAY_TILL_OFFER,
+  m_bank_pay_procedures.BANK_PAY_SHOP_OFFERS,
+  m_bank_pay_procedures.BANK_PAY_TILL_CLOSE,
+  m_bank_pay_procedures.BANK_PAY_TILL_BOOK,
+  m_bank_pay_procedures.BANK_PAY_TILL_HIRE,
+  m_bank_pay_procedures.BANK_PAY_TILL_FIRE,
+  m_bank_pay_procedures.BANK_PAY_TILL_ENTER,
+  m_bank_pay_procedures.BANK_PAY_TILL_LEAVE,
   m_bank_pay_procedures.BANK_PAY_QUOTE,
   m_bank_pay_procedures.BANK_PAY_SCHEDULE,
   m_bank_pay_procedures.BANK_PAY_CANCEL,
@@ -858,6 +881,7 @@ const part_notify_procedures: readonly ProcedureRecord[] = [
   m_notify_procedures.NOTIFY_REGISTER_TARGET,
   m_notify_procedures.NOTIFY_VERIFY_TARGET,
   m_notify_procedures.NOTIFY_REMOVE_TARGET,
+  m_notify_procedures.NOTIFY_KEEP_DEVICE,
   m_notify_procedures.NOTIFY_DELIVERIES,
 ];
 
@@ -1014,6 +1038,15 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_SPEND,
   m_protocol_wallet_procedures.PROTOCOL_TEST_GIFT_STATUS,
+];
+
+const part_protocol_wallet_send_procedures: readonly ProcedureRecord[] = [
+  m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_MAY_SIGN,
+  m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_HANDED_IN,
+  m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_OPEN,
+  m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_CLOSE,
+  m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_SEND,
+  m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_AGAIN,
 ];
 
 const part_support_account_freeze: readonly ProcedureRecord[] = [
@@ -1500,6 +1533,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_protocol_protected_account_procedures,
   ...part_protocol_protected_account_use_procedures,
   ...part_protocol_wallet_procedures,
+  ...part_protocol_wallet_send_procedures,
   ...part_support_account_freeze,
   ...part_support_customer_procedures,
   ...part_support_desk_procedures,

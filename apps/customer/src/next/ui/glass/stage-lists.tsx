@@ -1,7 +1,11 @@
+import { someRead } from '../../base/known.ts';
+import { useClosedList } from '../columns/closed-list.ts';
+import type { Selection } from '../../base/closed-summary.ts';
 /** The pages without a coin: everything he has, one place, what comes next, one line of what happened, what was said, and the coins to buy. Each in one narrow column, with one figure or one word that leads. */
 import { dayGainOf, madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { byForce } from '../../base/activity-amounts.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
+import { drawn } from '../../base/cents.ts';
 import { toIdeaPage } from '../../base/lab-of.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { type CSSProperties, type JSX, type ReactNode, useContext, useId, useMemo, useRef, useState } from 'react';
@@ -42,6 +46,7 @@ import {
   usePlug,
   when,
   seenOf,
+  useSomeRead,
 } from '../columns/kit.tsx';
 import { baseOf, coinOf, known, placePage, type Page } from '../columns/trail.ts';
 import { brought, onlyPaid } from '../columns/trade-line.ts';
@@ -151,7 +156,7 @@ function Past({ points, range, of }: { points: readonly Point[] | null; range: R
           <i className="dot" style={{ left: `${(all.x(p.t) / W) * 100}%`, top: `${all.y(p.v)}px` }} />
           <b className={p.t > (all.t0 + all.t1) / 2 ? 'left' : ''} style={{ left: `${(all.x(p.t) / W) * 100}%` }}>
             {range === '1D' ? hour(p.t) : range === '1W' ? `${day(p.t)}, ${hour(p.t)}` : day(p.t)}
-            <strong>{cash(p.v.toFixed(2))}</strong>
+            <strong>{cash(drawn(p.v))}</strong>
           </b>
         </>
       ) : null}
@@ -283,7 +288,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
     may = useLeaves(p),
     byName = useByName(p),
-    ways = useKnown(plug.money?.ways) ?? [],
+    ways = useSomeRead(plug.money?.ways),
     trades = where === 'trading',
     points = useKnown(trades ? plug.worth(range, 'place') : undefined),
     today = useMadeInADay(trades ? 'place' : null, p?.value),
@@ -431,12 +436,12 @@ export function NextIs(): JSX.Element {
     leaving = useKnown(plug.leaving),
     timed = all.filter(byTime),
     near = all.filter((x) => !byTime(x)),
-    funded = [...(known(plug.positions.read()) ?? [])]
+    funded = [...someRead(plug.positions.read())]
       .filter((p) => p.carry)
       .sort((a, b) => Math.abs(Number(b.carry!.day)) - Math.abs(Number(a.carry!.day)));
   return (
     <div className="lists">
-      <Head name="What comes next" more="By itself, whether you look or not" />
+      <Head name="Upcoming" more="Scheduled activity and price triggers" />
       {leaving ? <Say>{leaving.words}</Say> : null}
       {timed.length ? (
         <Group name="At a time" more="in">
@@ -446,7 +451,7 @@ export function NextIs(): JSX.Element {
         </Group>
       ) : null}
       {near.length ? (
-        <Group name="At a price, the nearest first" more="from now, and how far">
+        <Group name="Nearest price triggers" more="Change · Distance">
           {near.map((x) => (
             <Then key={x.id} x={x} />
           ))}
@@ -500,7 +505,7 @@ export function ToldIs({ words, good, title }: { words: string; good: boolean; t
         </div>
       )}
       {all.length ? (
-        <Group name="Comes next" more="from now, and how far">
+        <Group name="Upcoming" more="Change · Distance">
           {all.map((x) => (
             <Then key={x.id} x={x} />
           ))}
@@ -516,7 +521,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
     l = useKnown(plug.money?.activity({ id }))?.lines[0] ?? null,
     e = useKnown(plug.events)?.find((x) => x.id === id),
     x = l ?? e,
-    t = (useKnown(everyTrade(plug)) ?? []).find((y) => l?.trade === y.id),
+    t = useSomeRead(everyTrade(plug)).find((y) => l?.trade === y.id),
     made = useRecordOf(id),
     m = useMarket(x?.market),
     b = x?.market ? baseOf(plug, x.market) : null;
@@ -587,32 +592,28 @@ export function LineIs({ id }: { id: string }): JSX.Element {
         >
           <div className="g-lead">
             <strong className={tone(t.result)}>{cash(t.result, true)}</strong>
-            <span>all costs inside</span>
+            <span>after fees and funding</span>
           </div>
           <div className="l-trip">
             <span>
-              In at<b>{priced(m, t.entry)}</b>
+              Entry price<b>{priced(m, t.entry)}</b>
             </span>
             <i className={away < 0 ? 'down' : 'up'}>
               <em>{pct(String(away), 1)}</em>
             </i>
             <span>
-              Out at<b>{priced(m, t.exit)}</b>
+              Exit price<b>{priced(m, t.exit)}</b>
             </span>
           </div>
-          {t.said ? <Tell name={`Its ${stopNoun(t.side)} had promised`}>{cash(t.said.amount, true)}</Tell> : null}
+          {t.said ? <Tell name={`Planned PnL at ${stopNoun(t.side)}`}>{cash(t.said.amount, true)}</Tell> : null}
         </Group>
       ) : null}
       <div className="from-here">
         {plug.deal && made && trades(x.market) ? (
-          <Line
-            to={{ k: 'deal', market: x.market, id: made.record!.id }}
-            face={<Sign of="chart" />}
-            name="This trade, from its first order on"
-          />
+          <Line to={{ k: 'deal', market: x.market, id: made.record!.id }} face={<Sign of="chart" />} name="View trade history" />
         ) : null}
         {x.market ? (
-          <Line to={coinOf(plug, x.market)} face={<Face of={b!} share={m?.group === 'stock'} />} name={`Look at ${m?.name ?? b}`} />
+          <Line to={coinOf(plug, x.market)} face={<Face of={b!} share={m?.group === 'stock'} />} name={`Open market · ${m?.name ?? b}`} />
         ) : (
           <Line to={{ k: 'worth' }} face={<Sign of="wallet" />} name="Everything you have" />
         )}
@@ -624,7 +625,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
 /** The page behind the card on Home: the same sum, and every part of it. */
 export function AwayIs(): JSX.Element {
   const plug = usePlug(),
-    { from, away: was, is, checking, blank, without, last, why, of } = useSince(),
+    { from, away: was, is, checking, blank, without, last, still, why, of } = useSince(),
     away = useKnown(plug.daily?.away),
     events = useKnown(plug.events) ?? [],
     did = events.filter((e) => e.at > from && (was || e.what !== 'funding')).slice(0, 40),
@@ -668,11 +669,7 @@ export function AwayIs(): JSX.Element {
             {trades ? (
               <Line to={{ k: 'activity' }} face={<Sign of="chart" />} name="Your trades and other fees" a={sum(is.trades)} b="" />
             ) : null}
-            {without ? (
-              <Say>{without}</Say>
-            ) : !t.each.length && !Number(t.rest) && !trades ? (
-              <Say>{checking ? 'Checking what changed…' : 'Nothing changed.'}</Say>
-            ) : null}
+            {without ? <Say>{without}</Say> : !t.each.length && !Number(t.rest) && !trades ? <Say>{still}</Say> : null}
           </Group>
         </>
       ) : why ? (
@@ -766,6 +763,32 @@ export function Buy(): JSX.Element {
           />
         ) : null}
       </div>
+    </div>
+  );
+}
+
+export function ClosedList({ selection }: { selection: Selection }): JSX.Element {
+  const list = useClosedList(selection),
+    sum = (v: string | undefined) => (v === undefined ? 'Unknown' : <span className={tone(v)}>{booked(v, true)}</span>);
+  return (
+    <div className="lists">
+      <Head name="Closed trades" more={list.subtitle} />
+      {list.why || list.gap ? <Say>{list.why || list.gap}</Say> : null}
+      {list.total != null ? (
+        <Group name="Net PnL" more={sum(list.total)}>
+          {list.facts?.map((x) => (
+            <Line key={x.name} name={x.name} more={x.more} b={sum(x.amount)} />
+          ))}
+        </Group>
+      ) : null}
+      {list.count ? (
+        <Group name={list.count} more="Net PnL">
+          {list.rows?.map((t) => (
+            <Line key={t.id} name={t.name} more={t.more} {...(t.to ? { to: t.to } : {})} b={sum(t.amount)} />
+          ))}
+          {list.older ? <Line name="Show older" press={list.older} /> : null}
+        </Group>
+      ) : null}
     </div>
   );
 }

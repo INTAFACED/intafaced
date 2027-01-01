@@ -24,6 +24,7 @@ import type { Leg, Moved } from './moved';
 import {
   cameIn,
   changeOf,
+  byPrice,
   driftOf,
   feesBefore,
   HOLE,
@@ -34,6 +35,7 @@ import {
   madeOf,
   pastOf,
   readable,
+  saidIn,
   touches,
   unread,
   within,
@@ -41,6 +43,7 @@ import {
   type Moment,
   type Past,
   type PastIn,
+  type Said,
   type WayKept,
 } from './past';
 import { spending, wallet } from './reads';
@@ -272,6 +275,9 @@ const emptyOf = (get: Get, lists: Listed) =>
     return !!net && has(net.coins) && net.unread.length === 0 && !holdsOn(get, net.chainId);
   });
 
+/** What isn't in the total, because it couldn't be read. What may leave a place is another question than what lies there. */
+const hiddenIn = ({ gaps, stands }: Pick<Have, 'gaps' | 'stands'>) =>
+  gaps.filter((one) => one.where !== null && one.amount === null && !one.id.startsWith('leaves-') && !stands?.without.includes(one.id));
 /** Networks of the wallet that aren't in the total, each with its coins that can't be read. `null`: all of it. */
 const darkOf = (get: Get, out: ReadonlySet<string>): string =>
   JSON.stringify(
@@ -287,7 +293,7 @@ const positive = (one: Scaled) => (one < ZERO ? -one : one);
 const PROTECTED_AS_NOW = 'Not everything that came into protected money or left it is listed, so the rest of it counts here as it is now.';
 const IDEAS_AS_NOW = 'Not everything your ideas made is listed, so the rest of it counts here as it is now.';
 const SAVINGS_AS_NOW = 'What your savings earned counts here as it is now, and not on the day it came.';
-const ORDERS_AS_NOW = 'Your wallet for orders counts here as it is now, except for its trades: what else was in it before isn’t recorded.';
+const ORDERS_AS_NOW = 'Your wallet for orders counts here as it is now, except for what is listed of it: when the rest came isn’t known.';
 const SPENDING_AS_NOW = 'Spending counts here as it is now: what was in it before isn’t recorded.';
 /** What is no part of the total, though it is theirs or owed by them, for whoever ever moved something there. */
 const NOT_COUNTED: Readonly<Record<string, readonly NonNullable<Moved['beside']>[]>> = {
@@ -297,9 +303,9 @@ const NOT_COUNTED: Readonly<Record<string, readonly NonNullable<Moved['beside']>
   'What is borrowed there isn’t taken off here.': ['loan'],
 };
 const PASSES: ReadonlySet<Moved['kind']> = new Set(['in', 'out', 'own', 'swap']);
-/** When money last went from one place to another. Null: it never did. */
+/** When money last went from one place to another. Null: it never did. What we put somewhere came through no network that could be silent. */
 const lastPassed = perObject((moved: readonly Moved[]): Time | null =>
-  moved.reduce<Time | null>((last, one) => (PASSES.has(one.kind) && (last === null || one.at > last) ? one.at : last), null),
+  moved.reduce<Time | null>((last, one) => (PASSES.has(one.kind) && !one.grant && (last === null || one.at > last) ? one.at : last), null),
 );
 /** When anything first came into the wallet or left it, but for what is known to have moved on another network than this one. */
 const firstInWallet = perObject((moved: readonly Moved[]) =>
@@ -308,8 +314,11 @@ const firstInWallet = perObject((moved: readonly Moved[]) =>
     return here.reduce((least, { at }) => Math.min(least, at), Infinity);
   }),
 );
-/** Where the wallet can't be followed back, and what to say about it. */
-function reaches(get: Get, lists: Listed, now: Time): PastIn['known'] {
+const LACKS = 'Something moved in your wallet that its list of payments doesn’t show, so what you had before then isn’t known.';
+/** What was told before a payment was missing doesn't go on standing beside that. */
+export const overBy = (why: string): { readonly over?: true } => (why === LACKS ? { over: true } : {});
+/** Where the wallet can't be followed back, and what to say about it. `range`: whose first moment may lie a hole later than it should. */
+function reaches(get: Get, lists: Listed, now: Time, range: Range = 'ALL'): PastIn['known'] {
   const seen = answer(get(have));
   if (!has(seen)) return [];
   const known: { from: Time; words: string }[] = [];
@@ -326,6 +335,9 @@ function reaches(get: Get, lists: Listed, now: Time): PastIn['known'] {
       if (other) known.push({ from: now, words: `What moved of ${other.asset} in your wallet isn’t listed.` });
     } else if (holdsOn(get, one.chainId)) known.push({ from: now, words });
   }
+  const lacks = get(behind);
+  // what moved in that hole would be missing in the sum, which then begins after it, and nobody would be told
+  if (typeof lacks === 'number') known.push({ from: lacks + (range === 'ALL' ? 0 : HOLE[range]), words: LACKS });
   // The last time money went between the wallet and any other place, the silent network may have been the one: a deposit out of it would
   // read as money from outside. Since then nothing did, so since then the rest is known.
   const passed = lastPassed(lists.moved);
@@ -340,6 +352,15 @@ const spent = (get: Get, holdings: readonly Holding[]): boolean =>
 /** The moves don't come to what lies there: somebody else sent something, it was there before it was theirs, or a list is behind. */
 const isUnlisted = (place: 'protected' | 'ideas' | 'savings', holdings: readonly Holding[], moved: readonly Moved[]): boolean =>
   [...unexplained(place, holdings, moved).values()].some((one) => one !== ZERO);
+
+/** More lies in the wallet for orders than its lists tell of. Up to a dollar is what the network took there for a transaction, which none tells. */
+const isOlderInOrders = (holdings: readonly Holding[], moved: readonly Moved[]): boolean => {
+  const left = unexplained('orders', holdings, moved);
+  return holdings.some((one) => {
+    const [amount, value, more] = [dec(one.amount) ?? ZERO, dec(one.value) ?? ZERO, left.get(one.asset) ?? ZERO];
+    return one.where === 'orders' && amount > ZERO && positive((value * more) / amount) > ONE;
+  });
+};
 
 export const usesSpending = perObject((moved: readonly Moved[]) => moved.some((one) => one.legs.some((leg) => leg.where === 'spending')));
 
@@ -361,7 +382,7 @@ interface Ground {
   readonly partial: boolean;
   /** What it counts: while a copy stands, everything is what lies in the trading account. */
   readonly of: Of;
-  readonly in: Pick<PastIn, 'now' | 'has' | 'unpriced' | 'worth' | 'drift' | 'moved' | 'only' | 'notes'>;
+  readonly in: Pick<PastIn, 'now' | 'has' | 'unpriced' | 'worth' | 'drift' | 'said' | 'moved' | 'only' | 'notes'>;
   /** What lies there now, while the rest is what was known before something moved. */
   readonly lies?: Scaled;
 }
@@ -386,12 +407,13 @@ interface Records {
   readonly one: boolean;
 }
 const inWallet = perObject((moved: readonly Moved[]) => {
-  const lines: (Leg & { at: Time })[] = [];
-  for (const { at, legs } of moved) {
-    for (const leg of legs) if (leg.where === 'wallet') lines.push({ ...leg, at });
+  const lines: (Leg & { at: Time; on: string | undefined })[] = [];
+  for (const { at, on, legs } of moved) {
+    for (const leg of legs) if (leg.where === 'wallet') lines.push({ ...leg, at, on });
   }
   return lines;
 });
+const lit = kept(readable);
 const isBehind = createBehind(ONE);
 let turn = { whose: '', count: 0 };
 /** Another person stands here, also one whose past nobody can read: what was remembered of the wallet goes, even when the one before comes back. */
@@ -403,31 +425,37 @@ const turns = derive((get): number => {
 const walletIn = ({ places }: Pick<Have, 'places'>) => places.find((one) => one.where === 'wallet');
 /** The wallet had answered and doesn't now, so what lies there is what it said last. */
 const isOld = (one: Pick<Have, 'places'>): boolean => walletIn(one)?.read === 'old';
-/** The wallet and the lists of what moved in it don't agree yet: one of them knows of a move before the other. */
-const behind = derive((get): boolean => {
+/** What is on its way into the wallet can't be read, so it can be missing beside a list that has it already. */
+const isBlind = ({ gaps }: Pick<Have, 'gaps'>): boolean => gaps.some((one) => one.id === 'between');
+/** The wallet and the lists of what moved in it don't agree yet: one of them knows of a move before the other. A time: until then a list lacks one for good. */
+const behind = derive((get): boolean | Time => {
   const [lists, seen] = [get(listed), answer(get(have))];
   if (!has(lists) || !has(seen) || seen.value.copied) return false;
-  // a part of the wallet that isn't in the total can't be compared. One that had answered still stands there with what it said (`stands.ts`)
-  const { gaps, stands } = seen.value;
-  const isLeftOut = ({ id, where, amount }: (typeof gaps)[number]) =>
-    where === 'wallet' && amount === null && !id.startsWith('leaves-') && !stands?.without.includes(id);
-  if (gaps.some(isLeftOut)) return false;
+  // A network that isn't in the total is left out on both sides, as in the past itself, and the others are compared all the same. One that had answered
+  // still stands there with what it said (`stands.ts`).
+  const dark = darkOf(get, new Set(hiddenIn(seen.value).map((one) => one.id)));
+  const lines = inWallet(lit({ moved: lists.value.moved, dark }));
   const lies = seen.value.holdings.flatMap(({ where, asset, amount, value }) => {
     const [much, worth] = [dec(amount) ?? ZERO, dec(value)];
-    if (where !== 'wallet' || worth === null) return [];
-    return [{ asset, amount: much, each: isDollar(asset) ? ONE : much > ZERO ? ratio(worth, much) : null }];
+    // a coin whose price isn't here right now still lies there, and one that no list follows needs no comparing
+    if (where !== 'wallet' || (worth === null && !lines.some((one) => one.asset === asset))) return [];
+    return [{ asset, amount: much, each: isDollar(asset) ? ONE : worth !== null && much > ZERO ? ratio(worth, much) : null }];
   });
   // a list that answers for the first time brings its whole past along, and that is no move
   const silent = lists.value.gaps.map((one) => one.words);
   return isBehind(
-    [get(turns), ...silent].join('\n'),
+    [get(turns), dark, ...silent].join('\n'),
     lies,
-    inWallet(lists.value.moved),
+    lines,
     undefined,
     walletIn(seen.value)?.at,
-    isOld(seen.value),
+    isOld(seen.value) || isBlind(seen.value),
+    // each network that answers now is as new as its own answer, however long ago another one last said something
+    new Map(wallet(get).flatMap(({ name, coins }): [string, Time][] => (has(coins) ? [[name, coins.at]] : []))),
   );
 });
+const openIn = (held: readonly VenuePosition[]): Scaled =>
+  sumOf(held.map((one) => positive(times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO))));
 /**
  * Everything the lists tell has to explain the dollars that lie in the trading account now: what nothing explains of them, and null when a move is missing.
  * `traded`: what was bought and sold since the exchange's record, for the result of that isn't in it yet.
@@ -437,21 +465,24 @@ function driftNow(
   holdings: readonly Holding[],
   held: readonly VenuePosition[],
   all: VenueAccountHistory,
-  traded = ZERO,
-) {
+  { traded = ZERO, interest = '0' }: { readonly traded?: Scaled; readonly interest?: string | undefined } = {},
+): Scaled | null {
   const dollars = sumOf(
     holdings.filter((one) => one.where === 'trading' && !one.onItsWay && isDollar(one.asset)).map((one) => dec(one.amount) ?? ZERO),
   );
-  const open = add(sumOf(held.map((one) => positive(times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO)))), traded);
+  // no list tells of interest before it is paid, so it is explained and still belongs to what lately came
+  const unpaid = dec(interest) ?? ZERO;
+  const told = sub(dollars, unpaid);
+  const open = add(openIn(held), traded);
   const pnl = pnlOf(all);
   const [first, last] = [dec(pnl[0]?.value) ?? ZERO, dec(pnl.at(-1)?.value) ?? ZERO];
   const began = all.accountValue.known ? all.accountValue.value[0] : undefined;
-  return (
+  const drift =
     // the record counts from nothing, also where its first point already holds the first trade
-    driftOf(dollars, { at: -Infinity, worth: ZERO, made: last }, there, open) ??
+    driftOf(told, { at: -Infinity, worth: ZERO, made: last }, there, open) ??
     // an account that didn't start empty, such as one with play money: from what the exchange recorded first
-    (began ? driftOf(dollars, { at: Date.parse(began.at), worth: dec(began.value) ?? ZERO, made: sub(last, first) }, there, open) : null)
-  );
+    (began ? driftOf(told, { at: Date.parse(began.at), worth: dec(began.value) ?? ZERO, made: sub(last, first) }, there, open) : null);
+  return drift === null ? null : add(drift, unpaid);
 }
 /**
  * Whether the exchange's lists explain what lies in the trading account. If they don't, money left that no list tells of, and profit from before it reads
@@ -465,18 +496,26 @@ export const explained = derive((get): boolean | 'loading' => {
   const until = Date.parse(all.value.pnl.value.at(-1)?.at ?? '');
   const traded = lists.value.fills.filter((one) => !(Date.parse(one.filledAt) <= until));
   const worth = sumOf(traded.map((one) => times(dec(one.amount) ?? ZERO, dec(one.price) ?? ZERO)));
-  return driftNow(cameIn(lists.value.moved), seen.value.holdings, held.value, all.value, worth) !== null;
+  return (
+    driftNow(cameIn(lists.value.moved), seen.value.holdings, held.value, all.value, { traded: worth, interest: seen.value.interest }) !==
+    null
+  );
 });
 const reached = kept(({ moved, passages }: Pick<Listed, 'moved' | 'passages'>) => cameBefore(moved, passages));
-/** What is borrowed on their coins, below zero. */
-const owedIn = (places: Have['places']): Scaled =>
-  sumOf(places.flatMap((one) => one.stuck.flatMap(({ why, amount }) => (why === 'loan' ? [dec(amount) ?? ZERO] : []))));
 function groundNow(key: string, firstOnly: boolean) {
   const [range, asked] = key.split(' ') as [Range, Of];
   /** `one`: the account's own worth counts all its dollars. */
   const recorded = kept(({ whole, moved, one, ...rest }: Records & { [of: number]: VenueAccountHistory }) => {
     const all = Object.values<VenueAccountHistory>(rest).filter(({ pnl }) => pnl.known);
     return madeOf(all.map(pnlOf), pnlOf(whole), (i) => (one ? aheadOf(all[i]!, whole, moved) : ZERO));
+  });
+  const wrote = kept(({ open, ...rest }: { open: Scaled } & { [of: number]: VenueAccountHistory }): Said => {
+    const all = Object.values<VenueAccountHistory>(rest);
+    return {
+      at: new Map(all.flatMap(({ whole }) => (whole?.known ? [...saidIn(whole.value)] : []))),
+      of: new Set(all.flatMap((one) => pnlOf(one).map(({ at }) => Date.parse(at)))),
+      within: open,
+    };
   });
   const seenOnly = kept(readable);
   const dollarsOf = perObject((moved: readonly Moved[]) =>
@@ -497,15 +536,14 @@ function groundNow(key: string, firstOnly: boolean) {
     if (gap) return { missing: 'unread', why: `${gap.words}.` };
     if (get(unlisted)) return LOADING;
     if (!all.value.pnl.known) return { missing: 'unread', why: 'The exchange doesn’t say what trading made.' };
-    const { everything, holdings, stands } = seen.value;
-    // what may leave a place is another question than what lies there
-    const hidden = seen.value.gaps.filter(
-      (one) => one.where !== null && one.amount === null && !one.id.startsWith('leaves-') && !stands?.without.includes(one.id),
-    );
+    const { everything, holdings } = seen.value;
+    const hidden = hiddenIn(seen.value);
     const unread = hidden.map((one) => `${one.words}, so it isn’t counted here.`);
-    // The exchange counts borrowed dollars into its worth, for they stand behind trades. Theirs is what is left without them.
-    const [gross, owes] = [dec(account.worthNow(now.value)), owedIn(seen.value.places)];
-    const equity = gross === null ? null : add(gross, owes);
+    // The exchange counts borrowed dollars into its worth, for they stand behind trades. Theirs is what is left without them, and what is lent out. Where the
+    // account has two sides, both lie on the other one.
+    const isOneSided = coinName(now.value.asset) === now.value.asset;
+    const gross = dec(account.worthNow(now.value));
+    const equity = gross === null ? null : isOneSided ? add(gross, dec(seen.value.beside ?? '0') ?? ZERO) : gross;
     if (
       equity === null ||
       (!atExchange(of) && everything === null) ||
@@ -517,7 +555,12 @@ function groundNow(key: string, firstOnly: boolean) {
     const known = reached({ moved, passages: lists.value.passages });
     const there = cameIn(moved);
     const here = holdings.filter((one) => one.where === 'trading' && !one.onItsWay);
-    const drift = driftNow(there, holdings, held.value, all.value);
+    const drift = driftNow(there, holdings, held.value, all.value, { interest: seen.value.interest });
+    // On paper the lists alone say what a month that is over was worth, as on the day it was told.
+    const said =
+      of === 'recorded'
+        ? undefined
+        : wrote({ open: byPrice(openIn(held.value)), ...[all, ...written].flatMap((one) => (has(one) ? [one.value] : [])) });
 
     const time = Date.now();
     const silent = !atExchange(of) && spent(get, holdings);
@@ -581,6 +624,7 @@ function groundNow(key: string, firstOnly: boolean) {
           worth: of === 'trading' ? equity : of === 'place' ? sumOf(counts.map((one) => one.value ?? ZERO)) : sub(dec(everything)!, aside),
           moved: counted,
           drift,
+          ...(said ? { said } : {}),
           // a place that nobody can read isn't in the total, and so not in its change either
           notes: [
             ...(atExchange(of) ? [] : [...unread, ...empty.map((one) => `${one.words}, so it isn’t counted here.`)]),
@@ -588,7 +632,7 @@ function groundNow(key: string, firstOnly: boolean) {
             ...(!atExchange(of) && isUnlisted('protected', holdings, moved) ? [PROTECTED_AS_NOW] : []),
             ...(!atExchange(of) && isUnlisted('ideas', holdings, moved) ? [IDEAS_AS_NOW] : []),
             ...(!atExchange(of) && isUnlisted('savings', holdings, moved) ? [SAVINGS_AS_NOW] : []),
-            ...(!atExchange(of) && holdings.some((one) => one.where === 'orders') ? [ORDERS_AS_NOW] : []),
+            ...(!atExchange(of) && isOlderInOrders(holdings, moved) ? [ORDERS_AS_NOW] : []),
             ...Object.entries(NOT_COUNTED).flatMap(([words, places]) =>
               moved.some((one) => one.beside !== undefined && places.includes(one.beside)) ? [words] : [],
             ),
@@ -611,17 +655,18 @@ function groundFor(key: string, firstOnly = false) {
     // the coins and whose turn it is are asked first and always: they remember since when each lies there, and for whom
     const [coins, , is, whose] = [get(coinsBehind), get(turns), get(now), whichOne(get)];
     // the wallet only once there is a past, also while the coins wait: before that nobody was told anything that has to stand
-    const lags = has(is) && !atExchange(of) && get(behind);
+    const lags = has(is) && !atExchange(of) && get(behind) === true;
     const waits = has(is) && (coins || lags);
     if (waits && coins === 'over') return { missing: 'unread', why: OLDER, over: true };
     // the next read may be minutes away, so nobody is told that it is on its way
     const seen = lags ? answer(get(have)) : LOADING;
     const isSilent = has(seen) && isOld(seen.value);
+    const isLate = coins === 'late' || isSilent || (has(seen) && isBlind(seen.value));
     // what was known before something moved is still true of every moment before it
     if (waits && last?.whose !== whose) return isSilent ? { missing: 'unread', why: SILENT } : LOADING;
     if (waits) {
       const was = last!.is;
-      return { ...was, value: { ...was.value, lies: is.value.in.worth }, ...(coins === 'late' || isSilent ? { late: true } : {}) };
+      return { ...was, value: { ...was.value, lies: is.value.in.worth }, ...(isLate ? { late: true } : {}) };
     }
     last = has(is) ? { whose, is } : null;
     return is;
@@ -696,7 +741,7 @@ export const pastFor = perKey((key) => {
       {
         ...all,
         made: pinned ? pinnedIn(made, pinned, end) : made,
-        known: atExchange(of) ? [] : reaches(get, lists, time),
+        known: atExchange(of) ? [] : reaches(get, lists, time, range),
         price: costs,
         paid,
         ...(paper ? { end } : {}),
@@ -704,11 +749,13 @@ export const pastFor = perKey((key) => {
       },
       way,
     );
-    if ('why' in past) return { missing: 'unread', why: past.why };
+    if ('why' in past) return { missing: 'unread', why: past.why, ...overBy(past.why) };
     const older = of === 'everything' && firstMove(lists.moved) < past.moments[0]!.t - HOLE[range];
     // the first month that is kept begins where the past does: not where a price is missing for a while
     const early = 'unpriced' in past && pinned?.made.size === 0;
-    const left = paper && (partial || on.value.partial || early || anySilent(get, coins, STEPS[range]));
+    // nor is one kept that begins where a payment is missing: its list can still tell of it
+    const lacks = typeof get(behind) === 'number';
+    const left = paper && (partial || on.value.partial || early || lacks || anySilent(get, coins, STEPS[range]));
     return {
       ...on,
       value: {
@@ -819,7 +866,7 @@ const ends = perKey((of) => {
       {
         ...all,
         made: made.filter((one) => one === start || one.at === start.at || one === nearest),
-        known: atExchange(counted) ? [] : reaches(get, lists, time),
+        known: atExchange(counted) ? [] : reaches(get, lists, time, '1D'),
         price: steadyEndsPrice(start.at, inHole, looked, dayAgos),
         paid,
       },
@@ -983,7 +1030,7 @@ const changes = perKey((key) =>
     if (!has(now)) return now;
     const why = unread(now.value, range);
     // prices that are still on their way aren't missing
-    if (why !== null) return now.value.waiting ? LOADING : { missing: 'unread', why };
+    if (why !== null) return now.value.waiting ? LOADING : { missing: 'unread', why, ...overBy(why) };
     const rows = within(now.value, range);
     return { ...now, value: changeFrom(get, key, [rows[0]!, rows.at(-1)!], now.value.note) };
   }),
@@ -1003,7 +1050,10 @@ export const fees = perKey((range) =>
     const { time, lists, records, of, in: all } = on.value;
     const paid = pricesAt(get, feesUnpriced(lists.moved), STEPS.ALL);
     if (paid === 'loading') return LOADING;
-    const sum = feesBefore({ ...all, made: records, known: atExchange(of) ? [] : reaches(get, lists, time), paid }, range as Range);
+    const sum = feesBefore(
+      { ...all, made: records, known: atExchange(of) ? [] : reaches(get, lists, time, range as Range), paid },
+      range as Range,
+    );
     // a new account's record can begin only after its first trade: then what that trade cost isn't in this sum, and "no fees" would be wrong
     const isAfter = tradesUntil(lists.moved, records[0]?.at ?? time).some(({ at }) => at > dayFrom(time));
     if (sum !== null && !isAfter) return { ...on, value: str(sum) };
@@ -1082,25 +1132,48 @@ export function changeUntil(range: Range, until: Time, of: Of = 'trading'): Chan
   const first = (has(day) ? day.value?.first : null) ?? rows[0]!;
   return Math.abs(end.t - until) > HOLE[range] / 2 ? null : changeOf(first, end, now.value.note);
 }
-/** From the moment nearest to `from` until now, everything together. */
+/** Whether something that the sum counts happened after the one moment, and no later than the other. */
+const movedIn = (moved: readonly Moved[], after: Time, until: Time): boolean =>
+  moved.some(({ kind, at }) => kind !== 'own' && kind !== 'apart' && at > after && at <= until);
+/**
+ * Where a sum since `from` begins: at the moment nearest to it. What happened between `from` and a later moment would be in no sum, while it is listed as
+ * having happened since then (a stop of $36.49 beside "$0.00", #22003). So then it begins at the last moment before `from`. Where that one is too far
+ * away too, or would count what happened before they left, it `lacks` something, and has to say from when it counts.
+ */
+function beginOf(rows: readonly Moment[], from: Time, moved: readonly Moved[], reach: number): { first: Moment; lacks: boolean } | null {
+  const near = nearestTo(rows, from);
+  if (!near || Math.abs(near.t - from) > reach) return null;
+  if (!movedIn(moved, from, near.t)) return { first: near, lacks: false };
+  const before = rows.findLast((one) => one.t <= from);
+  return before && from - before.t <= reach && !movedIn(moved, before.t, from)
+    ? { first: before, lacks: false }
+    : { first: near, lacks: true };
+}
+/** From `from` until now, everything together, or from the nearest moment that is known. */
 export const changeSince = (from: Time): Live<Change> => sinces(String(from));
 const sinces = perKey((key) =>
   live<Change>(whichOne, (get): Answer<Change> => {
     const from = Number(key);
     const range = (Object.keys(LONG) as Range[]).find((one) => Date.now() - from <= LONG[one])!;
     if (!isHere(get, from - HOLE[range])) return LOADING;
+    const on = get(ground(`${range} everything`));
+    const moved = has(on) ? on.value.in.moved : [];
     const short = get(ends('everything'));
     if (!has(short) && short.missing === 'loading') return short;
     if (has(short) && short.value) {
-      const near = nearestTo(short.value.moments.slice(0, -1), from);
-      if (near && Math.abs(near.t - from) <= LOOKED)
-        return { ...short, value: changeOf(near, short.value.moments.at(-1)!, short.value.note) };
+      const begin = beginOf(short.value.moments.slice(0, -1), from, moved, LOOKED);
+      if (begin && !begin.lacks) return { ...short, value: changeOf(begin.first, short.value.moments.at(-1)!, short.value.note) };
     }
     const now = answer(get(pastFor(`${range} everything`)));
     if (!has(now)) return now;
-    const near = nearestTo(now.value.moments, from);
-    if (!near || Math.abs(near.t - from) > HOLE[range] / 2)
-      return now.value.waiting ? LOADING : { missing: 'unread', why: now.value.stopped ?? 'Some prices of that time are missing.' };
-    return { ...now, value: changeOf(near, now.value.moments.at(-1)!, now.value.note) };
+    const begin = beginOf(now.value.moments, from, moved, HOLE[range] / 2);
+    const why = now.value.stopped ?? 'Some prices of that time are missing.';
+    if (!begin) return now.value.waiting ? LOADING : { missing: 'unread', why, ...overBy(why) };
+    const { first, lacks } = begin;
+    const last = now.value.moments.at(-1)!;
+    // the prices that tell of an earlier moment can still be on their way
+    if (lacks && now.value.waiting) return LOADING;
+    const change = changeOf(first, last, now.value.note);
+    return { ...now, value: lacks ? { ...change, misses: { from: first.t < last.t ? first.t : null, trade: null } } : change };
   }),
 );

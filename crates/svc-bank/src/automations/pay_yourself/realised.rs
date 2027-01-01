@@ -41,6 +41,10 @@ pub trait RealisedSource: Send + Sync {
     fn weekly_enabled(&self) -> bool {
         false
     }
+    /// Whether they bought or sold anything since then. Nothing: nobody could say.
+    fn trades(&self, _user_id: &str, _since: Instant) -> Option<bool> {
+        None
+    }
     fn net(
         &self,
         _user_id: &str,
@@ -80,9 +84,13 @@ impl TradeRealised {
             form_encode(user_id),
             form_encode(key)
         );
+        self.get(&target)
+    }
+    /// Nothing: no answer, or a no.
+    fn get(&self, target: &str) -> Option<Json> {
         let mut headers = self
             .signer
-            .sign("", "GET", &target, "application/json")
+            .sign("", "GET", target, "application/json")
             .ok()?;
         headers.insert(
             0,
@@ -217,6 +225,16 @@ impl RealisedSource for TradeRealised {
     }
     fn weekly_enabled(&self) -> bool {
         self.weekly
+    }
+    fn trades(&self, user_id: &str, since: Instant) -> Option<bool> {
+        let said = self.get(&format!(
+            "/internal/venue/realised?userId={}&asset=USDC&since={}",
+            form_encode(user_id),
+            form_encode(&since.iso())
+        ))?;
+        said.get("trades")
+            .and_then(Json::as_whole)
+            .map(|trades| trades > 0)
     }
     fn net(
         &self,
@@ -390,6 +408,29 @@ mod tests {
         };
         assert_eq!(r.realised, parse_amount("-12.5").unwrap());
         assert_eq!(r.accounts.len(), 1);
+    }
+
+    #[test]
+    fn who_trades_is_said_or_not_known() {
+        let asks = |reply| {
+            let answer: &'static Answer = Box::leak(Box::new(Answer {
+                reply,
+                asked: Mutex::new(Vec::new()),
+            }));
+            let signer = CallSigner::new(
+                "svc-bank",
+                "svc-trade",
+                "a-bank-to-trade-internal-secret-long-enough",
+                None,
+            );
+            TradeRealised::new("http://trade:4003", signer, Box::new(answer))
+                .trades("user 1", Instant(1_763_337_600_000))
+        };
+        assert_eq!(asks(Ok((200, r#"{"trades":2}"#))), Some(true));
+        assert_eq!(asks(Ok((200, r#"{"trades":0}"#))), Some(false));
+        for reply in [Ok((200, GOOD)), Ok((503, "{}")), Err("down")] {
+            assert_eq!(asks(reply), None);
+        }
     }
 
     #[test]

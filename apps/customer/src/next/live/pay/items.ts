@@ -40,6 +40,8 @@ export function ofPayment(p: Payment): PayItem | null {
   const asked = p.kind === 'ask' || p.kind === 'share';
   // An ask that somebody is about to pay is still an ask: until it is signed nothing has happened.
   if (p.state === 'to_sign' && !asked && !p.heldBack) return null;
+  // Out to an address it is a payment of the wallet, and stands among those (`moves/sending`).
+  if (p.toAddress !== undefined) return null;
   // Whoever is asked is the one who pays, so the request goes the other way than the money.
   const fromMe = p.from.me,
     way = asked ? (fromMe ? 'in' : 'out') : fromMe ? 'out' : 'in';
@@ -51,15 +53,21 @@ export function ofPayment(p: Payment): PayItem | null {
     ...onceOf(fromMe ? p.to : p.from),
     amount: p.amount,
     note: p.note || p.bill?.title || null,
+    ...(p.supplier ? { supplier: true as const } : {}),
     at: time(((p.heldBack || p.paidLate) && p.startsAt) || p.createdAt),
     state: p.state !== 'to_sign' ? PAYMENT[p.state] : asked ? 'asked' : 'not paid',
     final: p.final,
     waits: p.waitsFor,
+    ...(p.hurry ? { slow: p.hurry } : {}),
     ...(p.heldBack ? { heldBack: true as const } : {}),
     ...(p.setAside ? { setAside: true as const } : {}),
     ends: time(p.payBefore),
     // Its words were asked for and nobody signed: it can still be paid.
-    may: [...(fromMe && p.can.includes('sign') && !p.can.includes('pay') ? ([asked ? 'yes' : 'finish'] as const) : []), ...actsOf(p.can)],
+    may: [
+      ...(fromMe && p.can.includes('sign') && !p.can.includes('pay') ? ([asked ? 'yes' : 'finish'] as const) : []),
+      ...(p.hurry === 'offered' ? (['hurry'] as const) : []),
+      ...actsOf(p.can),
+    ],
     ...(p.reminders ? { reminded: { times: p.reminders.count, next: p.reminders.nextAt === null ? null : time(p.reminders.nextAt) } } : {}),
     proof: p.transaction?.url ?? null,
   };

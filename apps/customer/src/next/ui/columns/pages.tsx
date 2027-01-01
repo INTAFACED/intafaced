@@ -1,7 +1,7 @@
 /** Which page stands in a column, and what it is called where you see your way. */
 import type { JSX } from 'react';
 import type { Plug } from '../../plug.ts';
-import { Activity, AwayIs, LineIs, Next, OrderIs, Told } from './lists.tsx';
+import { Activity, ClosedList, AwayIs, LineIs, Next, OrderIs, Told } from './lists.tsx';
 import { Everything, MoveIs, NAME, People, PlaceIs } from './money.tsx';
 import { Trades } from './mine.tsx';
 import { later } from './later.tsx';
@@ -22,6 +22,8 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
       return <PlaceIs where={p.where} />;
     case 'next':
       return <Next />;
+    case 'closed':
+      return <ClosedList selection={p.selection} />;
     case 'away':
       return <AwayIs />;
     case 'activity':
@@ -91,11 +93,13 @@ export function titleOf(plug: Plug, p: Page): string {
     case 'money':
       return 'Money';
     case 'taxes':
-      return 'For your taxes';
+      return 'Tax reports';
     case 'place':
       return NAME[p.where];
     case 'next':
-      return 'What comes next';
+      return 'Upcoming';
+    case 'closed':
+      return 'Closed trades';
     case 'away':
       return 'Since you left';
     case 'activity':

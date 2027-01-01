@@ -71,7 +71,7 @@ export async function reviewed(page, one, figures) {
   const { sends, words } = await review(one);
   page.off('request', watch);
   expect(sends, `reviewed: ${words}`).toBe(true);
-  const named = numbersIn(words);
-  for (const figure of figures) expect(named, `the review names ${figure}: ${words}`).toContain(figure);
+  const named = numbersIn(words).map(toUnits);
+  for (const figure of figures) expect(named, `the review names ${figure}: ${words}`).toContain(toUnits(figure));
   expect(sent, 'a review sends nothing').toEqual([]);
 }

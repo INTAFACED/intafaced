@@ -104,6 +104,25 @@ describe('1. "not placed" needs proof', () => {
     expect(s).toMatchObject({ result: 'adds_up', totals: { orders: 1, earned: '0.25' } });
     expect(s.recipients[0]!.check).toMatchObject({ difference: '0', differences: [] });
   });
+
+  // Catches: an order that waits in the book offered for a retry, because the lists of waiting orders ended before it came.
+  it.each([
+    ['the overall view ends after 2,000', { webData2: 2_000 }],
+    ['both detailed lists end early', { webData2: 2_000, frontendOpenOrders: 2_000 }],
+  ])('%s, and the order that waits is number 2,101: it is found, and never offered for a retry', async (_what, endsAfter) => {
+    world = await World.open(TWO_LOOKS_SOON);
+    const { member } = await world.desk();
+    await world.set({ answer: 'dropped', answerFor: 1, blind: ['orderStatus', 'historicalOrders'], waitingElsewhere: 2_100, endsAfter });
+    const order = await member.trade('k', { tif: 'Gtc', limitPrice: '40000' });
+    expect(order.state).toBe('sent');
+    await world.set({ clockOffsetMs: offsetTo(order.expiresAt, 10_000) });
+    const found = await until(
+      'an end of the search',
+      () => member.order(order.id),
+      (o) => o.state === 'not_placed' || o.state === 'open',
+    );
+    expect(found).toMatchObject({ state: 'open', mayRetryWithNewKey: false });
+  });
 });
 
 describe('2. many fills in one millisecond', () => {

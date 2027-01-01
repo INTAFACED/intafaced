@@ -1,7 +1,9 @@
 #!/usr/bin/env node
+import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const EVENTS = path.join(ROOT, 'packages', 'events');
@@ -66,6 +68,17 @@ export async function ensureLocalStreams({ url, prefix, monitorUrl } = {}) {
     ensure: (jsm, m) => ensureStream(jsm, m, resolvedPrefix),
   });
   return modules;
+}
+
+/** The same in a process of its own, which reads every file anew. */
+export async function streamsAnew({ url, prefix }, file = fileURLToPath(import.meta.url)) {
+  const env = { ...process.env, NATS_URL: url, NATS_STREAM_PREFIX: prefix ?? '' };
+  try {
+    const { stdout } = await promisify(execFile)(process.execPath, [file], { env, timeout: 60_000 });
+    return stdout.trim().split(',');
+  } catch (err) {
+    throw new Error(`again in a new process: ${String(err.stderr || err.message).trim()}`);
+  }
 }
 
 async function main() {

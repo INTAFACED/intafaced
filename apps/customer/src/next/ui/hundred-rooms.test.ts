@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /** The same hundred requests on Home and on the phone: what each of the two would show first. */
 import { expect, it, vi } from 'vitest';
+import { closedPart, selectionOf, selectionAt } from '../base/closed-summary.ts';
 import { notYet } from '../base/command/not-yet.ts';
 import { onDesk } from '../base/command/desk-things.ts';
 import type { Row } from '../base/command/index.ts';
@@ -12,6 +13,7 @@ import { ROOMS } from '../live/rooms/index.ts';
 import { createSay } from '../live/say/index.ts';
 import { asked, endsHere, titleOf, understood } from './glass/asked.tsx';
 import { formsOf } from './glass/stage-ask.ts';
+import { chartSaid } from './phone/study-said.ts';
 import { createRoomCommand } from './room-command.ts';
 
 await import('./glass/stage-told.ts');
@@ -21,7 +23,15 @@ const live = <T>(value: T): Live<T> => {
   },
   known = <T>(one: Known<T>): T => (one as { value: T }).value;
 function first(phone: boolean, text: string, who: Plug = plug): string {
-  const { c } = createRoomCommand({ plug: who, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone });
+  const { c } = createRoomCommand({
+    plug: who,
+    here: () => null,
+    go: () => {},
+    visit: () => {},
+    onColours: () => {},
+    phone,
+    chart: (t) => chartSaid(who, null, t),
+  });
   c.open();
   c.type(text);
   const seen = (): readonly Row[] => c.read().rows.filter((r) => !endsHere(r)),
@@ -54,11 +64,12 @@ it.each([
   for (const [typed] of Object.values(HUNDRED).flat()) {
     if (UNREAD.includes(typed)) continue;
     const said = first(phone, typed),
-      want = !onDesk(typed)
-        ? /^(?!NOTHING|I don’t know that yet|(?:told|form): I (?:can’t|don’t))/
-        : phone
-          ? /^That is on the desk, on a computer\. Here: (?:Markets|Trade on the phone|BTC ·|ETH ·)/
-          : /^Your desk: Go on with “.+” on the desk · It opens there/;
+      want =
+        !onDesk(typed) || (phone && chartSaid(plug, null, typed))
+          ? /^(?!NOTHING|I don’t know that yet|(?:told|form): I (?:can’t|don’t))/
+          : phone
+            ? /^That is on the desk, on a computer\. Here: (?:Markets|Trade on the phone|BTC ·|ETH ·)/
+            : /^Your desk: Go on with “.+” on the desk · It opens there/;
     if (!want.test(said)) missed.push(`“${typed}” → ${said}`);
   }
   expect(missed).toEqual([]);
@@ -302,9 +313,13 @@ it('makes a trade that goes out over time', () => {
     expect(first(phone, 'long btc $5000 over 30 minutes', with_())).not.toMatch(/^Trade: Long/);
   }
 });
-// Catches: a chart asked for on the phone that leads to anything but its coin.
-it('opens the coin on the phone where a chart of it was asked for', () => {
-  expect(first(true, 'show me btc on the 15 minute chart')).toMatch(/^That is on the desk, on a computer\. Here: BTC/);
+// Catches: candles or an indicator that the phone has, answered with "that is on the desk"; and one it hasn't, promised (a trader's walk, 1 Jan 2027).
+it('opens the chart on the phone where one was asked for', () => {
+  expect(first(true, 'show me btc on the 15 minute chart')).toMatch(/: (?:Bitcoin|BTC), candles of 15m · Opens its chart$/);
+  expect(first(true, 'btc 4h')).toMatch(/: (?:Bitcoin|BTC), candles of 4h/);
+  expect(first(true, 'add ema 200')).toMatch(/: Add EMA 200 · On Ethereum, candles of 15m$/);
+  for (const typed of ['btc 3m', 'log scale', 'draw a trendline'])
+    expect(first(true, typed), typed).toMatch(/^That is on the desk, on a computer/);
 });
 // Catches: an order offered without the end that was said for it.
 it('never offers a trade without the exit that was said', () => {
@@ -340,11 +355,17 @@ it('knows what the rooms are called elsewhere', () => {
     ['subscription', 'Room get-paid'],
     ['split a bill', 'Room pay'],
     ['iban', 'Room pay'],
+    ['standing order', 'Room pay'],
+    // Where no win waits to be paid out, and so there is no amount to offer.
+    ['pay myself', 'Money'],
+    ['pay myself 200', 'Money'],
+    ['pay me', 'Money'],
+    ['weekly payout', 'Money'],
     ['staking', 'Room savings'],
     ['interest on dollars', 'Room savings'],
     ['developers', 'Room ai'],
     ['merchant', 'Room till'],
-    ['capital gains', 'For your taxes'],
+    ['capital gains', 'Tax reports'],
     ['forgot password', 'Make new recovery codes'],
     ['sessions', 'Your account'],
     ['kyc', 'Your account'],
@@ -391,6 +412,78 @@ it.each([
 it('makes no price out of an indicator', () => {
   for (const typed of ['alert me when eth rsi below 30', 'tell me when btc funding is above 0.01']) {
     expect(formsOf(plug, typed)).toEqual([]);
-    expect(first(false, typed)).toMatch(/^Do: Tell me when (?:ETH: RSI 14 is below 30|· Percent an hour\?)/);
+    expect(first(false, typed)).toMatch(/^Do: Tell me when (?:ETH: RSI 14 next goes below 30|· Percent an hour\?)/);
+  }
+});
+
+// Catches a trade counted twice, ranking by absolute move, or a filtered answer opening unrelated activity.
+it('shows the same closed trades net of costs on Home and phone, with the matching time and no order', () => {
+  const day = 86_400_000,
+    now = Date.now();
+  const one = (i: number, market: string, side: 'long' | 'short', result: string, days = 1) =>
+    partial<Trade>({
+      id: `t${i}`,
+      market,
+      side,
+      result,
+      closedAt: now - days * day,
+      costs: { fees: '-0.125', funding: '0.01' },
+    });
+  const trades = live([
+    ...Array.from({ length: 18 }, (_, i) => one(i, 'BTC-PERP', 'long', '0.005')),
+    one(18, 'SOL-PERP', 'short', '5'),
+    one(19, 'ETH-PERP', 'short', '-20.50'),
+    one(20, 'BTC-PERP', 'long', '200', 31),
+  ]);
+  const mine = { ...plug, money: { ...plug.money!, trades } };
+  for (const phone of [true, false]) {
+    const ask = (s: string) => first(phone, s, mine);
+    expect(ask('what do I earn by?')).toContain(
+      'Net PnL −15.41 USDC · last 30 days · 20 closed trades · Best SOL +5.00 USDC (1) · Worst ETH −20.50 USDC (1)',
+    );
+    expect(ask('my worst coin')).toMatch(/^Answer: Worst ETH −20.50 USDC/);
+    expect(ask('which coin makes me money')).toMatch(/^Answer: Best SOL \+5.00 USDC/);
+    expect(ask('am I better long or short')).toMatch(/^Answer: Long \+0.09 USDC \(18\) · Short −15.50 USDC \(2\)/);
+    expect(ask('what costs me the most')).toMatch(/^Answer: Fees −2.50 USDC · Funding \+0.20 USDC/);
+    expect(ask('pnl by coin last 90 days')).toMatch(/^Answer: Best BTC \+200.09 USDC/);
+    expect(ask('win rate last 30 days')).toMatch(/^Answer: 95% · Win rate last 30 days · 19 of 20 won/);
+    expect(ask('pnl by coin today')).toMatch(/^Answer: No closed trades/);
+    expect(ask('pnl by coin last quarter')).not.toContain('Net PnL');
+    const visit = vi.fn(),
+      { c } = createRoomCommand({ plug: mine, here: () => null, go: () => {}, visit, onColours: () => {}, phone });
+    c.open();
+    c.type('win rate this month');
+    const row = c.read().rows[0]!;
+    expect(row.acts?.[0]?.title).toBe('View closed trades');
+    c.run(row);
+    expect(visit).toHaveBeenCalledWith({ room: 'activity', part: 'closed:This month::' }, expect.any(Function), false);
+    c.close();
+  }
+});
+
+// Catches a calendar month silently widened to 30 days, or another account's last trade shown as a fresh answer.
+it('keeps calendar boundaries and never ranks old, incomplete or public history', () => {
+  const selection = { span: 'Last month', market: 'xyz:GOLD-PERP', side: 'short' } as const;
+  const restored = selectionOf(closedPart(selection));
+  expect(restored).toEqual(selection);
+  expect(selectionAt(restored!, new Date(2027, 0, 20).getTime())).toEqual({
+    from: new Date(2026, 11, 1).getTime(),
+    to: new Date(2027, 0, 1).getTime(),
+    market: selection.market,
+    side: selection.side,
+  });
+  expect(selectionOf('closed:All:wrong:BTC-PERP')).toBeNull();
+  const value = Array.from({ length: 24 }, (_, i) =>
+    partial<Trade>({ market: i % 2 ? 'BTC-PERP' : 'ETH-PERP', side: 'long', closedAt: Date.now(), result: i % 2 ? '12.34' : '-5' }),
+  );
+  const mine = { ...plug, money: { ...plug.money!, trades: live(value), untold: live([{ market: 'ETH-PERP', at: Date.now() }]) } };
+  const old: Live<readonly Trade[]> = { read: () => ({ is: 'old', value, at: 1 }), watch: () => () => {} };
+  for (const phone of [false, true]) {
+    const ask = (p: Plug) => first(phone, 'my worst coin', p);
+    const incomplete = ask(mine);
+    expect(incomplete).toContain('1 trade excluded');
+    expect(incomplete).not.toContain('Worst');
+    expect(ask({ ...mine, money: { ...mine.money, trades: old } })).toMatch(/^Answer: Closed trades out of date/);
+    expect(ask({ ...mine, mode: 'watching' })).not.toMatch(/Net PnL|148\.08/);
   }
 });

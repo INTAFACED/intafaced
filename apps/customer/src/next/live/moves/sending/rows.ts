@@ -83,6 +83,13 @@ const PLACE: Record<Where, string> = {
   ideas: 'your ideas',
   orders: 'your wallet for orders',
 };
+const ASKS: Record<Entry['kind'], string> = {
+  withdraw: 'the exchange',
+  payout: 'the bank',
+  deposit: 'the network',
+  send: 'the network',
+  fill: 'the network',
+};
 const BY_WALLET = 'Your wallet is sending it.';
 const ASKED: Record<Entry['kind'], string> = {
   withdraw: 'The exchange is being asked to send it.',
@@ -90,6 +97,18 @@ const ASKED: Record<Entry['kind'], string> = {
   deposit: BY_WALLET,
   send: BY_WALLET,
   fill: BY_WALLET,
+};
+
+/**
+ * Whether what is over still lies where it was. How it ended says so first. Without that it is one that nothing was asked for. `doubt` from before
+ * that was written down says nothing of where it is.
+ */
+const isHere = ({ count, ended, doubt }: Entry): boolean => ended === 'never' || (ended === null && count === null && !doubt);
+/** Of what is over and may not lie there: what is known of it. */
+const ENDED: Readonly<Record<string, string>> = {
+  once: 'It went out once, as the later one.',
+  replaced: 'Another payment took its place.',
+  unseen: 'The network doesn’t have it. Your wallet may, and then it can still go through.',
 };
 
 function stateOf(one: Entry, seen: Seen, busy: boolean): State {
@@ -224,13 +243,19 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
               where: 'on its way',
               words: late ? LATE : due === null ? `On its way to ${to === null ? name[there] : them}.` : lands(due, now),
             },
-    asking: { where: 'not known', words: one.kind === 'payout' ? UNANSWERED.replace('the exchange', 'the bank') : UNANSWERED },
+    asking: { where: 'not known', words: UNANSWERED.replace('the exchange', ASKS[one.kind]) },
     arrived:
       to === null
         ? { where: there, words: `It is in ${name[there]}.` }
         : { where: 'somebody', words: `It arrived at ${called === null ? 'the address you sent it to' : `${called}’s address`}.` },
     'came back': { where: here, words: stands },
-    stopped: { where: here, words: stands },
+    stopped: isHere(one)
+      ? { where: here, words: stands }
+      : {
+          where: 'not known',
+          words:
+            ENDED[one.ended ?? (one.doubt ? 'not known' : one.tx === null ? 'replaced' : 'once')] ?? 'Nobody can say what became of it.',
+        },
     'not credited': { where: 'outside', words: 'It lies at the exchange’s address and doesn’t come back.' },
   };
   const over = state === 'arrived' || state === 'came back' || state === 'stopped' || state === 'not credited';
@@ -250,7 +275,10 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
             : to === null
               ? 'Moving'
               : 'Sending';
-  const costs = dec(one.fee) === ZERO || state === 'stopped' || state === 'came back' ? '' : ` · ${many(one.fee, one.coin)} fee`;
+  const isBack = state === 'stopped' || state === 'came back';
+  // of a network's own coin it is only what was kept back: the network takes less, and its receipt says how much (`listed.ts`)
+  const atMost = one.kind === 'send' && one.door?.token === null && dec(one.fee) !== ZERO && !isBack;
+  const costs = dec(one.fee) === ZERO || isBack || atMost ? '' : ` · ${many(one.fee, one.coin)} fee`;
   // called by what arrives, as on every screen
   const arrives = state === 'not credited' ? '0' : str(sub(amount, dec(one.fee) ?? ZERO));
   const words = `${verb} ${many(carried({ amount: one.amount, arrives, state }), one.coin)} to ${to === null ? name[there] : them}${costs}`;
@@ -273,6 +301,8 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       amount: one.amount,
       fee: one.fee,
       arrives,
+      ...(atMost ? { atMost } : {}),
+      ...(one.by === null ? {} : { weSend: true as const }),
       from: { where: start },
       to: to === null ? { where: there } : { where: 'somebody', address: to, name: called },
       startedAt: one.at,

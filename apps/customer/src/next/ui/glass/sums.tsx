@@ -1,9 +1,11 @@
 /** What a sentence would do, in a few figures: the strip on the Mac and the panel on the phone say the same. */
+import { someRead } from '../../base/known.ts';
 import { Affords } from '../columns/afford.tsx';
 import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { add, neg, round, sign, sub } from '../../base/dec.ts';
+import { goesItself } from '../../base/distance.ts';
 import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { draftExitSide } from '../../base/stop-words.ts';
 import { kindOf } from '../../base/also.ts';
@@ -93,11 +95,12 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     b = about ? baseOf(plug, about) : '',
     what = draft.do,
     /** It waits at a price of theirs. */ own = what === 'change order' || ('kind' in draft && draft.kind === 'limit'),
+    waitsFor = draft.do === 'open' ? (draft.when ?? null) : null,
     stop = stopOf(v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
-    openPos = (known(positions) ?? []).find((p) => p.market === market),
+    openPos = someRead(positions).find((p) => p.market === market),
     leverage = draft.do === 'open' && m?.kind === 'perp' ? (draft.leverage ?? openPos?.leverage) : null,
     mode = draft.do === 'open' ? (draft.marginMode ?? openPos?.marginMode) : null,
     stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot');
@@ -105,6 +108,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
   return (
     <>
       {trouble ? <p className="a-words warn">{plain(trouble.words)}</p> : null}
+      {waitsFor && !trouble ? <p className="a-words">{goesItself(draft.do === 'open' && draft.side === 'long')}</p> : null}
       <dl className="a-sum">
         {v.size && what !== 'protect' ? (
           <Pair name="Size">
@@ -117,7 +121,9 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {v.value && what !== 'protect' ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
-        {v.price && what !== 'protect' ? (
+        {waitsFor ? <Pair name="Trigger price">{priced(m, waitsFor)}</Pair> : null}
+        {waitsFor && own && 'price' in draft && draft.price ? <Pair name="Limit price">{priced(m, draft.price)}</Pair> : null}
+        {v.price && what !== 'protect' && !waitsFor ? (
           <Pair name={own ? 'Your price' : 'Price now'} dated={own ? undefined : about}>
             {priced(m, v.price)}
           </Pair>
@@ -162,7 +168,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         ))}
         {target.at && !v.targets ? (
           <Pair
-            name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target ${priced(m, target.at)}`}
+            name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Take profit ${priced(m, target.at)}`}
             t={tone(target.makes ?? v.bare?.target)}
           >
             <Makes of={target.makes} bare={v.bare?.target} />
@@ -269,7 +275,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     coins = all === null || trades === null ? null : sub(sub(all, trades), byIdeas),
     sum = (v: Dec | null): string => (v === null ? wait : cash(v, true, 0));
   useLive(plug.account);
-  const openPosList = known(useLive(plug.positions)) ?? [];
+  const openPosList = someRead(useLive(plug.positions));
   useLive((plug.seen ?? plug).holdings);
   const stopSides = [
     ...ends.filter((q) => q.ends === 'stop').map((q) => openPosList.find((p) => p.market === q.market)?.side),

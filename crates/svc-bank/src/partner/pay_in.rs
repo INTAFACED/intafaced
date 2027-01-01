@@ -585,13 +585,16 @@ impl PayInRail {
             if head.saturating_sub(k.block).saturating_add(1) < CONFIRMATIONS {
                 continue;
             }
-            if let Ok(m) = partner.lock().receive_from(
+            let mut state = partner.lock();
+            if let Ok(m) = state.receive_from(
                 &AccountRef::main(&k.user_id, ASSET),
                 &k.key,
                 k.amount,
                 Some((&k.from, k.block)),
                 now(),
             ) {
+                // The first one opens their account now, as the next start of the bank would. A switch somebody set stays.
+                state.restore_spending(&k.user_id);
                 k.move_id = Some(m.id);
                 k.available_at = Some(m.moved_at);
             }
@@ -791,6 +794,34 @@ mod tests {
         assert_eq!(seen.len(), 3);
         assert!(seen.iter().all(|k| k.available_at.is_some()));
         assert_eq!(start(&chain, &paper).1.lock().book.moves_held(), 3);
+    }
+
+    /// Catches: a first payment that is credited and stands in no account of theirs until the bank starts again.
+    #[test]
+    fn a_first_payment_opens_their_account_and_never_turns_a_switch_back() {
+        let here = |set: Option<&str>| {
+            let (chain, paper) = (
+                Chain(std::sync::Arc::new(Mutex::new((5, vec![]))), "0x01"),
+                Paper::default(),
+            );
+            let (rail, partner) = start(&chain, &paper);
+            if let Some(custody) = set {
+                let mut state = partner.lock();
+                let mut sw = state.board.get("ada");
+                custody.clone_into(&mut sw.custody);
+                state.board.set("ada", sw);
+            }
+            rail.route("ada");
+            rail.poll(&partner, now).unwrap();
+            assert_eq!(partner.lock().holds_money_for("ada"), set == Some("off"));
+            *chain.0.lock().unwrap() = (40, vec![10]);
+            rail.poll(&partner, now).unwrap();
+            assert_eq!(has(&partner), "1");
+            partner.lock().holds_money_for("ada")
+        };
+        assert!(here(None));
+        assert!(here(Some("off")));
+        assert!(!here(Some("on")));
     }
 
     /// Catches: a first payment that lands while the bank starts again and is never credited, however often it starts afterwards.

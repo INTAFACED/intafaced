@@ -2,6 +2,8 @@
  * The hand of the money room: move, send, add, and the review that follows. It stands beside the picture all the time, and what is typed here is
  * poured there at once. What may be typed, what it costs and what a review asks for comes from the engine, as in every other form.
  */
+import { TestMoney } from '../rooms/test-money.tsx';
+import { noBetter } from '../../base/cents.ts';
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { carried } from '../../base/carried.ts';
 import { did, type Did } from '../../base/command/did.ts';
@@ -30,6 +32,7 @@ import {
   useStep,
   when,
   type Step,
+  useSomeRead,
 } from '../columns/kit.tsx';
 import { Called, nameAt, personAt } from '../columns/called.tsx';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
@@ -40,7 +43,7 @@ import { Why, useMove } from '../columns/state.tsx';
 import { NO_WAY_IN } from '../columns/money.tsx';
 import { BEGIN, useBegin } from '../you/begin-way.ts';
 import { Anew, useReview } from '../columns/sure.tsx';
-import { dueWords, endWords, feeAhead, moveAmounts, outcomeOf, short, sumIn } from '../columns/outcome.ts';
+import { afterFee, dueWords, endWords, feeAhead, moveAmounts, outcomeOf, short, sumIn } from '../columns/outcome.ts';
 import { keyOf, known, paysOf, type Page, type Paying } from '../columns/trail.ts';
 import { askedOf, type PayAsked } from '../pay/form.ts';
 import { usePay } from '../pay/here.ts';
@@ -388,7 +391,7 @@ const toAmount = (): void => {
   requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.m-form .m-amount input')?.focus({ preventScroll: true }));
 };
 /** Never more than there is, and no thousandths of a cent. */
-const cents = (x: Dec | null | undefined): Dec => (x ? toStep(x, '0.01', 'floor') : '0');
+const cents = (x: Dec | null | undefined): Dec => (x ? noBetter(x) : '0');
 const Chips = ({ of, on, set }: { of: readonly (readonly [string, string])[]; on: string; set(v: string): void }): JSX.Element => (
   <div className="m-chips">
     {of.map(([w, v]) => (
@@ -517,7 +520,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
     v = d ? money.preview(d) : null,
     bad = v?.problems.find((p) => p.weight === 'stops') ?? v?.problems[0],
     ok = !!d && bad?.weight !== 'stops' && !way?.off,
-    places = useKnown(money.places) ?? [],
+    places = useSomeRead(money.places),
     m = useMarket(v?.risk?.market),
     frozen = useFrozen(plug),
     safeOn = oneLineOn() && Boolean(plug.safeMoney);
@@ -1219,7 +1222,7 @@ export function Waits({ m }: { m: Move }): JSX.Element {
         </b>
         <small>
           From {endWords(m.from)} to {endWords(m.to)}
-          {m.arrives && m.fee && !isZero(m.fee) ? `, after the ${sumIn(m.asset, m.fee)} fee` : ''}
+          {m.arrives ? afterFee(m) : ''}
         </small>
       </button>
       {need.what === 'code' ? (
@@ -1294,6 +1297,7 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
   const o = outcomeOf(m);
   return (
     <div className="m-form review">
+      {m.bankDelivery?.currency === 'IDR' ? <TestMoney /> : null}
       <h3>{o.lead}</h3>
       <strong className="m-sum">{o.figure}</strong>
       <p className="m-lead">{o.under}</p>

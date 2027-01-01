@@ -11,10 +11,13 @@ export default {
     'Speech never leaves the device. Unanswered requests are kept on the beta alone, without who, where or how much.',
   ],
   note: 'Desk, Home and phone supply their own places. A coin comes first.',
-  reads: ['position', 'price', 'balance', 'account', 'selection'],
+  reads: ['result', 'position', 'price', 'balance', 'account', 'selection'],
   changes: ['ticket', 'selection'],
   on: { desktop: 'apps/customer/src/next/ui/desk/Commands.tsx', phone: 'apps/customer/src/next/ui/phone/finds.tsx' },
   code: [
+    'apps/customer/src/next/base/command/my-results.ts',
+    'apps/customer/src/next/base/closed-summary.ts',
+    'apps/customer/src/next/ui/columns/closed-list.ts',
     'apps/customer/src/next/base/command/rows.ts',
     'apps/customer/src/next/base/command/typed.ts',
     'apps/customer/src/next/base/command/deeds.ts',
@@ -30,6 +33,7 @@ export default {
     'apps/customer/src/next/ui/desk/Commands.tsx',
     'apps/customer/src/next/ui/room-command.ts',
     'apps/customer/src/next/ui/phone/dock.tsx',
+    'apps/customer/src/next/ui/phone/study-said.ts',
   ],
   proof: [
     'apps/customer/src/next/ui/desk/hundred.test.tsx',
@@ -42,6 +46,7 @@ export default {
     'apps/customer/src/next/base/command/command.test.ts',
     'apps/customer/src/next/live/say/spoken.test.ts',
     'apps/customer/src/next/ui/room-command.test.ts',
+    'apps/customer/src/next/ui/phone/study-said.test.ts',
     'apps/customer/src/next/ui/desk/search-return.test.tsx',
   ],
 } satisfies Feature;

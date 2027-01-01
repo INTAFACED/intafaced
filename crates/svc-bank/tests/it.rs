@@ -36,6 +36,8 @@ mod guard_grid;
 mod input_parity;
 #[path = "many_people_db.rs"]
 mod many_people_db;
+#[path = "new_guests_db.rs"]
+mod new_guests_db;
 #[path = "ops_approval_golden.rs"]
 mod ops_approval_golden;
 #[path = "ops_desk_db.rs"]
@@ -60,6 +62,18 @@ mod ramps_book_db;
 mod ramps_offramp_db;
 #[path = "ramps_onramp_db.rs"]
 mod ramps_onramp_db;
+#[path = "shop_days_db.rs"]
+mod shop_days_db;
+#[path = "shop_number_db.rs"]
+mod shop_number_db;
+#[path = "shop_payments_db.rs"]
+mod shop_payments_db;
+#[path = "shop_price_db.rs"]
+mod shop_price_db;
+#[path = "shop_refunds_db.rs"]
+mod shop_refunds_db;
+#[path = "shop_sure_ends_db.rs"]
+mod shop_sure_ends_db;
 #[path = "spaces_db.rs"]
 mod spaces_db;
 #[path = "spending_day_db.rs"]
@@ -68,6 +82,10 @@ mod spending_day_db;
 mod spending_list_db;
 #[path = "store_pg.rs"]
 mod store_pg;
+#[path = "till_days_db.rs"]
+mod till_days_db;
+#[path = "till_db.rs"]
+mod till_db;
 #[path = "transfers_guards_db.rs"]
 mod transfers_guards_db;
 #[path = "transfers_schedules_db.rs"]

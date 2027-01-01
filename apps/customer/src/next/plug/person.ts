@@ -222,6 +222,8 @@ export interface Wallets {
     /** A second way back to it that can be had now. */ backup: readonly ('key' | 'second passkey')[];
     backedUp: Time | null;
     /** When it was made. */ since: Time;
+    /** What it can still confirm this month, how many times beside that it can still end something, and when all of it is back. Null: there is no such limit. */
+    left?: { more: number; ends: number; again: Time } | null;
   } | null;
   /** Theirs opens only with its passkey, and one that opens with their sign-in can be made beside it. */
   second?: true;
@@ -400,8 +402,10 @@ export interface Keys {
 }
 /** What may place orders for this person without asking them each time, because their wallet allowed it. None of it can take money out. */
 export interface Trader {
-  /** `app`: this device, for the orders they press. `stops`: the exits INTAFACED sets for them. Any other: another device of theirs. */
+  /** `app`: this device, for the orders they press. `stops`: the exits INTAFACED sets for them. Any other: another device of theirs, or a `program`. */
   id: string;
+  /** Another program than ours, by the name it has at the exchange. Absent: a device of theirs, or the stops. */
+  program?: string;
   /** Of another device: the `id` it has among `devices`, also after it was signed out. */
   device: string | null;
   /** Of another device: false once it is signed out, and then no order of it is taken. Null: nobody could say. */
@@ -562,6 +566,8 @@ export interface LeftStanding {
   stops: readonly { id: string; coin: string; holds: 'long' | 'short' | 'coin'; size: Dec; price: Dec }[];
   /** Orders that can still open something. `stopCannotFollow`: we were to set its stop once it fills, and can't now. */
   orders: readonly { id: string; coin: string; side: 'buy' | 'sell'; size: Dec; price: Dec; stopCannotFollow: boolean }[];
+  /** Stops on a coin that go on: each was set more than a day before, and only sells that coin into dollars on the same account. */
+  keeps: readonly { id: string; coin: string; size: Dec; price: Dec }[];
   /** An account of theirs couldn't be read, so there may be more. */
   unread: boolean;
 }

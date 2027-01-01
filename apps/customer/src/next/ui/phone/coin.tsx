@@ -8,8 +8,9 @@ import { several, shareCovered } from '../../base/cover.ts';
 import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
-import { useEffect, useMemo, useState, type JSX } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
+import { makes } from '../columns/cents.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { short } from '../../base/format.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -53,16 +54,13 @@ import { useOpens, type Any } from './opens.ts';
 import { contractOf } from '../columns/contract.ts';
 import { apart, placeOf } from './place.ts';
 import { RollPrice } from './roll.tsx';
+import { STEPS, SPANS, Study, StudyMenu, setChoice, useChoice, type Choice, type StudyStep } from './study-way.ts';
 import { There, ThereActs, ThereSays, makeSpot, useSpot, type Spot } from './there.tsx';
 
-const SPANS: readonly (readonly [Span, string])[] = [
-  ['1D', 'Day'],
-  ['1W', 'Week'],
-  ['1M', 'Month'],
-  ['1Y', 'Year'],
-];
-/** A long phone gives its chart more. */
-const HIGH = Math.round(Math.max(220, Math.min(300, innerHeight * 0.29)));
+/** Candles of one length, and beside them the ranges of time: one row says both. */
+/** A long phone gives its chart more. Each strip under the prices comes on top of that. */
+const HIGH = Math.round(Math.max(232, Math.min(310, Math.max(innerHeight, innerWidth) * 0.315))),
+  STRIP = 58;
 const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 const NO_BOARD: Live<import('../../plug/markets.ts').Board> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /** A button at the foot: its word, where it leads, and its look. */
@@ -73,12 +71,16 @@ const coinOf = (x: Owned | undefined): string | null => (x ? `${x.market}|${x.st
 export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const a = useAsset(id),
     m = useMarket(a?.main),
-    [span, set] = useState<Span>('1D'),
     [spot] = useState(makeSpot),
     /** What lies behind the three dots. Opened while the page still reads, it stays as it was, so that nothing in it moves under the finger. */
     [more, turn] = useState<boolean | readonly Act[]>(false),
     open = useOpens(),
     plug = usePlug(),
+    choice = useChoice(plug),
+    page = useRef<HTMLDivElement>(null),
+    /** The chart has the page to itself: they asked for it, or lay the phone on its side. */ [grown, grow] = useState(false),
+    lies = useGlass(LIES),
+    large = grown || lies,
     rowId = a?.id ?? id;
   usePart(plug.daily?.board ?? NO_BOARD, (b) => {
     const r = b.rows[rowId];
@@ -119,6 +121,15 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const lo = known(usePart(plug.quote(a?.main ?? ''), (x) => x.low24h)),
     hi = known(usePart(plug.quote(a?.main ?? ''), (x) => x.high24h)),
     day = usePart(plug.quote(a?.main ?? ''), (x) => x.change24h);
+  useLayoutEffect(() => {
+    const sheet = page.current?.closest<HTMLElement>('.sh');
+    if (!sheet || !large) return;
+    sheet.dataset['large'] = '';
+    if (page.current) page.current.scrollTop = 0;
+    return () => {
+      delete sheet.dataset['large'];
+    };
+  }, [large]);
   // A touch anywhere else puts the further presses away.
   useEffect(() => {
     if (!more) return;
@@ -178,14 +189,14 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             { k: 'exit', id: a.id, market: owned, what: 'stop' },
             held || read !== 'known' || market ? '' : 'main',
           ],
-          [market ? `Target of your ${a.symbol}` : 'Target', { k: 'exit', id: a.id, market: owned, what: 'target' }],
+          [market ? `Take profit · ${a.symbol}` : 'Take profit', { k: 'exit', id: a.id, market: owned, what: 'target' }],
         ]
       : [];
   const rest: Act[] = market
     ? [
         ...own,
         ['Close part', { k: 'close', id: a.id, market, share: '0.5' }],
-        ['Target', { k: 'exit', id: a.id, market, what: 'target' }],
+        ['Take profit', { k: 'exit', id: a.id, market, what: 'target' }],
         ...ends,
         ...(mode === 'isolated' ? [['Margin', { k: 'margin', id: a.id, market }] as [string, Any]] : []),
         ['Turn around', sure({ do: 'flip', market })],
@@ -206,7 +217,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   return (
     <>
       <WarmUsual plug={plug} />
-      <div className="sh-body">
+      <div className="sh-body" ref={page}>
         <div className="c-head">
           <span className="c-face">
             <Face of={a.symbol} share={a.group === 'stock'} />
@@ -236,26 +247,25 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             ) : null}
           </span>
         </div>
-        {future && <SpreadRows plug={plug} market={future} />}
+        <SpreadRows plug={plug} markets={a.markets} />
         <Aged id={a.main} told />
         <LateHere markets={a.markets} />
         <ScanHere markets={a.markets} />
         <ReadyHere markets={a.markets} review={(draft) => go(sure(draft))} />
         <Risk a={a} at={at} primary={market} />
         <div className="c-chart">
-          <Picture a={a} market={future} span={span} spot={spot} />
+          <Picture a={a} market={future} choice={choice} spot={spot} height={large ? null : HIGH} go={go} />
+          <Tools
+            choice={choice}
+            set={(next) => setChoice(plug, next)}
+            grown={grown}
+            grow={lies ? null : () => grow(!grown)}
+            tell={() => go({ k: 'alert', id: a.id, market: a.main })}
+          />
         </div>
         <There a={a} market={future} spot={spot} />
         <div className="spans">
-          <Lens<Span> of={SPANS} on={span} set={set} label="How far back" />
-          <button
-            type="button"
-            className="c-tell"
-            aria-label="Set price alert"
-            onClick={() => go({ k: 'alert', id: a.id, market: a.main })}
-          >
-            <Sign of="bell" />
-          </button>
+          <Lengths choice={choice} set={(next) => setChoice(plug, next)} />
         </div>
         <dl className="cells">
           {cells.map(([w, v, t]) => (
@@ -342,15 +352,183 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   );
 }
 /** The chart with what is his on it, and the price he points at. Only this is drawn again while the finger moves. */
-function Picture({ a, market, span, spot }: { a: Asset; market: string | null; span: Span; spot: Spot }): JSX.Element {
+function Picture({
+  a,
+  market,
+  choice,
+  spot,
+  height,
+  go,
+}: {
+  a: Asset;
+  market: string | null;
+  choice: Choice;
+  spot: Spot;
+  /** Null: as high as the page lets it. */ height: number | null;
+  go(page: Any): void;
+}): JSX.Element {
   const m = useMarket(a.main),
     own = useMarks(a),
     at = useSpot(spot),
-    marks = useMemo<readonly Mark[]>(() => (at ? [...own, { price: at, word: '', kind: 'new' }] : own), [own, at]);
+    marks = useMemo<readonly Mark[]>(() => (at ? [...own, { price: at, word: '', kind: 'new' }] : own), [own, at]),
+    way = Study.useWay(choice.step !== null),
+    { step, span } = choice;
+  if (step) {
+    const high = height === null ? null : height + choice.strips * STRIP;
+    // Its place is there before it is, as high as it will be.
+    if (!way.is || !m)
+      return (
+        <div className="finger study" style={high === null ? undefined : { height: high }}>
+          <p className="st-none">
+            {way.failed ? (
+              <button type="button" className="press" onClick={way.again}>
+                Open the chart again
+              </button>
+            ) : (
+              'Reading prices…'
+            )}
+          </p>
+        </div>
+      );
+    return (
+      <way.is
+        id={a.id}
+        m={m}
+        name={a.name ?? a.symbol}
+        step={step}
+        studies={choice.studies}
+        volume={choice.volume}
+        own={own}
+        spot={spot}
+        at={at}
+        height={high}
+        says={<ThereSays a={a} market={market} spot={spot} />}
+        go={go}
+      />
+    );
+  }
   return (
     <Finger m={m} marks={marks} span={span} point={spot.set} says={<ThereSays a={a} market={market} spot={spot} />}>
-      <PhoneCandles market={a.main} m={m} span={span} marks={marks} grip height={HIGH} />
+      <PhoneCandles market={a.main} m={m} span={span} marks={marks} grip height={height ?? '100%'} />
     </Finger>
+  );
+}
+const LIES = '(orientation: landscape) and (max-height: 520px)';
+function useGlass(asked: string): boolean {
+  return useSyncExternalStore(
+    (f) => {
+      const q = matchMedia(asked);
+      q.addEventListener('change', f);
+      return () => q.removeEventListener('change', f);
+    },
+    () => matchMedia(asked).matches,
+  );
+}
+/** Candles of one length, or how far back. Standing there is room for one of the two, and a press brings the other; lying down both stand there by name. */
+function Lengths({ choice, set }: { choice: Choice; set(next: Partial<Choice>): void }): JSX.Element {
+  const both = useGlass(`${LIES} and (min-width: 760px)`),
+    steps = (
+      <Lens<StudyStep>
+        of={STEPS}
+        on={choice.step}
+        set={(step) => set({ step })}
+        near={() => void Study.near()}
+        label="Candles of this length"
+      />
+    ),
+    spans = <Lens<Span> of={SPANS} on={choice.step ? null : choice.span} set={(span) => set({ step: null, span })} label="How far back" />;
+  return both ? (
+    <>
+      <span>Candles</span>
+      {steps}
+      <span>Range</span>
+      {spans}
+    </>
+  ) : (
+    <>
+      {choice.step ? steps : spans}
+      <button type="button" onPointerDown={() => void Study.near()} onClick={() => set({ step: choice.step ? null : choice.last })}>
+        {choice.step ? 'Range' : 'Candles'}
+      </button>
+    </>
+  );
+}
+/** Over the corner of the chart: tell me at a price, the indicators, and the chart alone. */
+export function Tools({
+  choice,
+  set,
+  grown,
+  grow,
+  tell,
+}: {
+  choice: Choice;
+  set(next: Partial<Choice>): void;
+  grown: boolean;
+  /** Null: the phone lies on its side, and standing it up is the way back. */ grow: (() => void) | null;
+  tell(): void;
+}): JSX.Element {
+  const [open, turn] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent): void => {
+      if (!(e.target as Element | null)?.closest('.st-menu, .c-tools')) turn(false);
+    };
+    const key = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      turn(false);
+    };
+    addEventListener('pointerdown', away, true);
+    addEventListener('keydown', key, true);
+    return () => {
+      removeEventListener('pointerdown', away, true);
+      removeEventListener('keydown', key, true);
+    };
+  }, [open]);
+  return (
+    <>
+      <div className="c-tools">
+        <button type="button" aria-label="Set price alert" onClick={tell}>
+          <Sign of="bell" />
+        </button>
+        <button
+          type="button"
+          aria-label="Indicators"
+          aria-expanded={open}
+          className={choice.step && choice.studies.length ? 'on' : ''}
+          onPointerDown={() => {
+            Study.near();
+          }}
+          onClick={() => {
+            // An indicator stands on candles of one length. From a range it goes back to theirs first, with the ones they have: what the list shows is what is drawn.
+            if (!open && !choice.step) set({ step: choice.last });
+            turn(!open);
+          }}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden>
+            <path d="M2 11.500c2.500 0 2.500-7 5-7s2.500 5 4.500 5 1.500-3 2.500-3M2 14h12" />
+          </svg>
+        </button>
+        {grow ? (
+          <button
+            type="button"
+            aria-label={grown ? 'Make the chart small' : 'Make the chart large'}
+            onClick={() => {
+              turn(false);
+              grow();
+            }}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden>
+              <path
+                d={grown ? 'M7 3v4H3M9 13V9h4M7 7L2.500 2.500M9 9l4.500 4.500' : 'M9.500 3H13v3.500M6.500 13H3V9.500M13 3L9 7M3 13l4-4'}
+              />
+            </svg>
+          </button>
+        ) : null}
+      </div>
+      {open ? <StudyMenu choice={choice} set={set} /> : null}
+    </>
   );
 }
 /** What may go wrong with his trade here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
@@ -444,6 +622,8 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
     <button type="button" onClick={() => go({ k: 'exit', id: a.id, market, what })}>
       {what === 'stop' && c.is === 'late' ? (
         <b className="warn">{stopCap(p.side)} after liquidation</b>
+      ) : what === 'stop' && c.is === 'unsure' ? (
+        <b className="warn">{stopCap(p.side)} may not hold</b>
       ) : what === 'stop' && c.is === 'fired' ? (
         <b className="warn">{stopCap(p.side)} fired</b>
       ) : p.guardsRead !== 'known' ? (
@@ -458,7 +638,7 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
           {several(p, what) ? (
             `first at ${priced(m, e.trigger)}`
           ) : (
-            <b className={tone(atExit(e))}>{atExit(e) === null ? priced(m, e.trigger) : cash(atExit(e), true)}</b>
+            <b className={tone(atExit(e))}>{atExit(e) === null ? priced(m, e.trigger) : makes(atExit(e))}</b>
           )}
           {e.ahead && !several(p, what) ? ' from now' : ''}
           {e.trail && !several(p, what) ? `, follows by ${trailShown(e.trail, (x) => priced(m, x))}` : ''}
@@ -467,7 +647,7 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
       ) : what === 'stop' ? (
         stopAction(false, p.side)
       ) : (
-        `Set a ${what}`
+        'Set take profit'
       )}
       <Sign of="go" />
     </button>
@@ -486,7 +666,7 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
       <Track id={market} />
       <p>
         {end('stop', stopCap(p.side), p.stop)}
-        {end('target', 'Target', p.target)}
+        {end('target', 'Take profit', p.target)}
       </p>
     </div>
   );

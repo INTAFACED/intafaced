@@ -462,6 +462,9 @@ it('one to an address that got stuck holds its place in the day for ten minutes 
   await w.ok(una, call.PAYMENT_SIGN, stuck);
   await until('it to be on its way', () => w.payment(una, stuck.at.id), { good: (p) => p.state === 'sending' && p.waitsFor === null });
   expect(await shop(una, '8')).toMatchObject({ ok: false, code: 'money.over_day' });
+  // What can still leave names where it goes.
+  const open = await fetch(`${money.url}/v1/open`, { headers: w.door.says(una.key) });
+  expect(await open.json()).toMatchObject({ open: [{ amount: '8', what: { kind: 'person', payee: '0xa3a3…a3a3' } }] });
   await w.wait(601n);
   await w.chain.automine(true);
   await w.chain.finish();

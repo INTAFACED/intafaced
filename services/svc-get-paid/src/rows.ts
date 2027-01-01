@@ -110,6 +110,10 @@ export interface PaymentRow {
   readonly seen_block: bigint | null;
   readonly seen_block_hash: Hex | null;
   readonly outcome: 'paid' | 'stopped' | 'missed' | null;
+  /** When the network took it back, after it had been in a block. Null: never, or it is in one again. */
+  readonly undone_at: Date | null;
+  /** The network's time when it last said that nobody had used this one. Null: it wasn't read yet. */
+  readonly unused_at: bigint | null;
   readonly sent_at: Date | null;
   readonly was_sent: boolean;
   readonly excused_at: Date | null;
@@ -164,6 +168,8 @@ export const isIn = (p: Pick<PaymentRow, 'outcome' | 'seen'>): boolean => p.outc
 export const isStray = (p: PaymentRow): boolean => p.kind === 'pay' && isIn(p) && !isSaid(p);
 /** It came, and it bought something. */
 export const isSold = (p: PaymentRow): boolean => isIn(p) && isSaid(p);
+/** It had come, and the network took it back: whoever was told that it is paid has to hear that it isn't. */
+export const isUndone = (p: PaymentRow): boolean => p.undone_at !== null && !isIn(p) && isSaid(p);
 /** Why something isn't sent, where that is ours or the network's. Whatever else stands there is up to whoever pays. */
 const OURS: ReadonlySet<string | null> = new Set([null, 'network', 'unasked']);
 /** It is certain that this money never moves. */
@@ -227,10 +233,30 @@ export const priceOf = ({ offer, payments }: Pick<Whole, 'offer' | 'payments'>):
     .filter(isSaid)
     .map((p) => BigInt(p.units))
     .reduce((a, b) => (b < a ? b : a), BigInt(offer.units));
+/**
+ * As far as the network was read. A payment that we haven't read since its time was over may have come in that time, and so may one that looked short: its
+ * money was gone because it had been taken. Until it is read, the purchase is judged as it stood right before.
+ */
+function readUntil(payments: readonly Paying[], { rows, trust, now }: { rows: readonly PaymentRow[]; trust: bigint; now: bigint }): bigint {
+  const ends = payments.flatMap((p, i) => {
+    const row = rows[i];
+    if (row === undefined || row.how !== 'wallet' || row.signature === null || row.waits) return [];
+    if (p.stopAsked || p.dead || p.seen !== null || p.outcome !== null) return [];
+    const unusedAt = row.unused_at ?? 0n;
+    return [p.validBefore, ...(p.shortSince === null ? [] : [p.shortSince + trust])].filter((end) => end <= now && unusedAt < end);
+  });
+  return ends.reduce((a, end) => (end - 1n < a ? end - 1n : a), now);
+}
 /** `heardIn`: so many seconds what the chat said about somebody still counts. */
 export function caseOf(whole: Whole, now: bigint | null, heardIn = Infinity): Case {
   const { member, offer, group, payments, backs } = whole;
   const { grace, trust } = LASTS[offer.every ?? 'month'];
+  const all = payments.map((p) => {
+    const paying = payingOf(p, backs);
+    // A later month is taken as long after its first day as any other, however long what was signed for it lasts.
+    const last = offer.kind === 'member' && p.n > 1 && p.covers_from !== null ? p.covers_from + grace : paying.validBefore;
+    return last < paying.validBefore ? { ...paying, validBefore: last } : paying;
+  });
   return {
     kind: offer.kind,
     units: priceOf(whole),
@@ -242,16 +268,11 @@ export function caseOf(whole: Whole, now: bigint | null, heardIn = Infinity): Ca
     freeUntil: member.free_until,
     isTrial: isTrial(whole),
     stopAsked: member.stop_asked_at !== null,
-    payments: payments.map((p) => {
-      const paying = payingOf(p, backs);
-      // A later month is taken as long after its first day as any other, however long what was signed for it lasts.
-      const last = offer.kind === 'member' && p.n > 1 && p.covers_from !== null ? p.covers_from + grace : paying.validBefore;
-      return last < paying.validBefore ? { ...paying, validBefore: last } : paying;
-    }),
+    payments: all,
     waitsUntil: isUnfunded(whole) && payments[0] ? payments[0].valid_before - addressWaits(offer.every).more : null,
     grace,
     trust,
-    now,
+    now: now === null ? null : readUntil(all, { rows: payments, trust, now }),
   };
 }
 /** Somebody looked at what to sign and signed nothing of it, so they have bought nothing. */

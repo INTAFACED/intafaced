@@ -12,7 +12,6 @@ import {
   type OpenPayments,
   type Receipt,
   type Receipts,
-  type NeverSent,
   type Sending,
   type SignedAlone,
   type SignedPayment,
@@ -85,30 +84,22 @@ interface Now {
   readonly beside: readonly Elsewhere[];
   readonly now: number;
 }
-/** What counts for the day. `but`: a number that is just being asked about, so it counts as what is asked. */
-const countedIn = ({ numbers, beside, now }: Now, but?: string): Counted[] =>
+/** What counts for the day. `but`: the numbers that are just being asked about. What stands under them is joined with what is asked, and never left out. */
+const countedIn = ({ numbers, beside, now }: Now, ...but: readonly string[]): Counted[] =>
   countedOf(
-    [...numbers].filter(([name]) => name !== but).map(([, one]) => one),
+    [...numbers].filter(([name]) => !but.includes(name)).map(([, one]) => one),
     beside,
     now,
   );
 /** A number of the token, and one of the wallet's own transactions. */
 const tokenNumber = (wallet: string, nonce: string): string => `${wallet}:${nonce}`;
 const ownNumber = (wallet: string, number: number | bigint): string => `${wallet}#${number}`;
-/** What is being asked about counts as what is asked, and not beside it as what stood there before. */
-interface But {
-  /** What was signed under these is spoken for by what is promised now. */
-  readonly signed?: { readonly wallet: string; readonly nonces: readonly string[] };
-  /** Of a move that nobody here can look up. */
-  readonly key?: string;
-}
 interface SendRow {
   readonly wallet: string;
   readonly number: bigint;
   readonly pay_to: string | null;
   readonly units: string;
   readonly at: Date;
-  readonly never_at: Date | null;
   readonly went: string | null;
   readonly went_at: bigint | null;
 }
@@ -133,8 +124,11 @@ interface BesideRow {
   readonly until: Date | null;
 }
 const secondsOf = (at: bigint | null): string | null => (at === null ? null : toInstant(at));
-/** By the clock of the database, which is one for all of us. What can still go is decided by the network's. */
-async function read(db: Db, app: App, { userId, but }: { userId: string; but?: But }): Promise<Now> {
+/**
+ * By the clock of the database, which is one for all of us. What can still go is decided by the network's. `but`: a move that nobody here can look up, and
+ * that is asked about again. It counts as what is asked.
+ */
+async function read(db: Db, app: App, { userId, but }: { userId: string; but?: string }): Promise<Now> {
   const [payers, recent, elsewhere, sends, signatures, refunds, [clock]] = await Promise.all([
     db<PayerRow[]>`SELECT * FROM payers WHERE user_id = ${userId}`,
     // `countOf` decides. These are all that it can count: whatever can still go, however long ago it was agreed to, and what went in the last two days.
@@ -143,14 +137,14 @@ async function read(db: Db, app: App, { userId, but }: { userId: string; but?: B
         AND (ended IS NULL OR to_timestamp(COALESCE(seen_at, other_at)) > now() - interval '2 days')`,
     db<BesideRow[]>`
       SELECT counts, units, back, at, until FROM elsewhere
-      WHERE user_id = ${userId} AND COALESCE(until, at) > now() - interval '2 days' AND key <> ${but?.key ?? ''}`,
+      WHERE user_id = ${userId} AND COALESCE(until, at) > now() - interval '2 days' AND key <> ${but ?? ''}`,
     db<SendRow[]>`
-      SELECT * FROM sends WHERE user_id = ${userId} AND ((went IS NULL AND never_at IS NULL) OR COALESCE(to_timestamp(went_at), at) > now() - interval '2 days')`,
+      SELECT * FROM sends WHERE user_id = ${userId} AND (went IS NULL OR COALESCE(to_timestamp(went_at), at) > now() - interval '2 days')`,
     db<SignatureRow[]>`
-      SELECT * FROM signatures WHERE user_id = ${userId} AND over_at IS NULL AND (went IS NULL OR to_timestamp(went_at) > now() - interval '2 days')
-        AND NOT (wallet = ${but?.signed?.wallet ?? ''} AND nonce = ANY (${[...(but?.signed?.nonces ?? [])]}))`,
+      SELECT * FROM signatures WHERE user_id = ${userId} AND over_at IS NULL AND (went IS NULL OR to_timestamp(went_at) > now() - interval '2 days')`,
+    // What came in can still be taken back until it is sure, and then what goes out is a payment like any other.
     db<RefundRow[]>`
-      SELECT * FROM refunds WHERE user_id = ${userId} AND over_at IS NULL AND (went IS NULL OR to_timestamp(went_at) > now() - interval '3 days')`,
+      SELECT * FROM refunds WHERE user_id = ${userId} AND sure AND over_at IS NULL AND (went IS NULL OR to_timestamp(went_at) > now() - interval '3 days')`,
     db<{ now: Date; final: bigint | null }[]>`SELECT clock_timestamp() AS now, (SELECT final_time FROM network) AS final`,
   ]);
   const now = (clock?.now ?? new Date()).getTime();
@@ -170,10 +164,11 @@ async function read(db: Db, app: App, { userId, but }: { userId: string; but?: B
       went: went(row.went, { to: row.went_to, at: Number(row.went_at) * 1000 }),
     });
   }
-  // Nothing says until when one can go that nobody has seen yet.
+  // Nothing says until when one can go that nobody has seen yet, and a node that didn’t take it proves nothing: whoever has what was signed can hand it in
+  // anywhere. So no word of ours frees it, and only the network does: by its number, which it takes once.
   for (const row of sends)
     add(ownNumber(row.wallet, row.number), {
-      ways: row.never_at === null ? [{ at: now, last: now, hangs: true, to: row.pay_to, units: BigInt(row.units) }] : [],
+      ways: [{ at: now, last: now, hangs: true, to: row.pay_to, units: BigInt(row.units) }],
       went: went(row.went, { to: null, at: row.went_at === null ? row.at.getTime() : Number(row.went_at) * 1000 }),
     });
   for (const row of refunds) add(tokenNumber(row.wallet, row.nonce), { back: goesBackOf(row) });
@@ -192,11 +187,19 @@ async function read(db: Db, app: App, { userId, but }: { userId: string; but?: B
   };
 }
 
-/** What they allow at all, and what of theirs counts. Read under their lock. `but`: what is about to be promised. */
-export async function allowed(tx: Db, app: App, { userId, but }: { userId: string; but: { wallet: string; nonces: readonly string[] } }) {
-  const it = await read(tx, app, { userId, but: { signed: but } });
+/** What they allow at all, and what of theirs counts. Read under their lock. `nonces`: what is about to be promised. */
+export async function allowed(tx: Db, app: App, { userId, wallet, nonces }: { userId: string; wallet: string; nonces: readonly string[] }) {
+  const it = await read(tx, app, { userId });
   const { said, onSince, now } = it;
-  return { off: said.offSince !== null, onSince, day: dayNow(said, { now, most: app.most }), counted: countedIn(it), now };
+  return {
+    off: said.offSince !== null,
+    onSince,
+    day: dayNow(said, { now, most: app.most }),
+    counted: countedIn(it, ...nonces.map((nonce) => tokenNumber(wallet, nonce))),
+    under: new Map(nonces.map((nonce) => [nonce, it.numbers.get(tokenNumber(wallet, nonce)) ?? NO_WAY] as const)),
+    all: countedIn(it),
+    now,
+  };
 }
 
 /** What gave money back of these, by the payment that it gives back. */
@@ -279,7 +282,7 @@ async function signedAlone(db: Db, userId: string): Promise<SignedAlone[]> {
 /** What the wallet was let send by itself, and the network hasn't shown. */
 async function sending(db: Db, userId: string): Promise<Sending[]> {
   const rows = await db<(SendRow & { id: bigint })[]>`
-    SELECT * FROM sends WHERE user_id = ${userId} AND went IS NULL AND NOT seen AND never_at IS NULL ORDER BY at DESC, id`;
+    SELECT * FROM sends WHERE user_id = ${userId} AND went IS NULL AND NOT seen ORDER BY at DESC, id`;
   return rows.map(({ id, wallet, pay_to: to, units, at }) => ({
     id: `sending/${id}`,
     wallet,
@@ -427,7 +430,7 @@ export async function leaves(app: App, { userId, send }: Leaves) {
   const isSeen = send !== null && (send.from === 'trading' || send.coin === null || app.network.isOurs(send.coin));
   return app.sql.begin(async (tx) => {
     await onePerson(tx, userId);
-    const it = await read(tx, app, { userId, ...(send && !isSeen && { but: { key: unseenKey(send) } }) });
+    const it = await read(tx, app, { userId, ...(send && !isSeen && { but: unseenKey(send) }) });
     if (it.said.offSince !== null) return { ...goes, no: 'off' as const };
     if (send === null || send.amount === null) return goes;
     const day = { ...it, most: app.most };
@@ -453,52 +456,22 @@ function oneMore(it: Day, name: string, way: Way) {
     ...(count !== null && !count.hangs && { goes: count }),
   });
 }
-async function sendsItself(
-  tx: Db,
-  it: Day,
-  one: { userId: string; wallet: string; nonce: number; to: string; amount: string; try?: string | undefined },
-) {
+async function sendsItself(tx: Db, it: Day, one: { userId: string; wallet: string; nonce: number; to: string; amount: string }) {
   const { userId, wallet, nonce, to } = one;
   const known = await proven(tx);
   if (known === null) throw new Refusal('money.unseen', 'Nobody has seen the network yet, and nothing was counted.');
-  const before = await tx<
-    (SendRow & { user_id: string; try: string })[]
-  >`SELECT * FROM sends WHERE wallet = ${wallet} AND number = ${nonce}`;
+  const before = await tx<(SendRow & { user_id: string })[]>`SELECT * FROM sends WHERE wallet = ${wallet} AND number = ${nonce}`;
   if (before.some((row) => row.user_id !== userId)) throw notTheirs();
   // Its number is gone for good, so whatever is signed under it now goes nowhere.
   if (before.some((row) => row.went !== null)) return { no: null, left: null, again: null };
-  const name = one.try ?? '';
-  if (name !== '' && before.some((row) => row.try === name && row.never_at !== null))
-    throw new Refusal('money.input_invalid', 'This try was said to be over. Another one takes another name.');
   const units = toUnits(one.amount);
   const { ok, left, again } = oneMore(it, ownNumber(wallet, nonce), { at: it.now, last: it.now, hangs: true, to, units });
   if (!ok) return { no: 'over_day' as const, left, again };
   await tx`
-    INSERT INTO sends (wallet, number, user_id, units, after_block, pay_to, try)
-    VALUES (${wallet}, ${nonce}, ${userId}, ${units.toString()}, ${known.final.number}, ${to}, ${name})
+    INSERT INTO sends (wallet, number, user_id, units, after_block, pay_to)
+    VALUES (${wallet}, ${nonce}, ${userId}, ${units.toString()}, ${known.final.number}, ${to})
     ON CONFLICT (wallet, number, pay_to, units, try) DO UPDATE SET at = now()`;
   return { no: null, left, again: null };
-}
-/**
- * No node ever got this try. The others under its number stay as they are, and the network keeps the last word. A coin that nobody here looks at counts
- * for a day at most, and nothing frees that sooner.
- */
-export async function neverSent(app: App, one: NeverSent): Promise<{ ok: true }> {
-  const { userId, coin, wallet, nonce, to, amount } = one;
-  if (!app.network.isOurs(coin)) return { ok: true };
-  return app.sql.begin(async (tx) => {
-    await onePerson(tx, userId);
-    const known = await proven(tx);
-    // Nothing was ever let go without it.
-    if (known === null) return { ok: true };
-    const [other] = await tx`SELECT 1 FROM sends WHERE wallet = ${wallet} AND number = ${nonce} AND user_id <> ${userId} LIMIT 1`;
-    if (other) throw notTheirs();
-    await tx`
-      INSERT INTO sends (wallet, number, user_id, units, after_block, pay_to, try, never_at)
-      VALUES (${wallet}, ${nonce}, ${userId}, ${toUnits(amount).toString()}, ${known.final.number}, ${to}, ${one.try}, now())
-      ON CONFLICT (wallet, number, pay_to, units, try) DO UPDATE SET never_at = COALESCE(sends.never_at, now())`;
-    return { ok: true };
-  });
 }
 /**
  * A payment that others hand in. It counts from the moment it may be signed, whoever takes a promise for it later or doesn't: whoever has the signature can

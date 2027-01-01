@@ -11,6 +11,7 @@ import type { Leaving, Walk } from '../../plug/waits.ts';
 import { cell } from '../../live/cell.ts';
 import { GlassHome, While as WhileOnMac } from '../glass/home.tsx';
 import { PhoneHome, While as WhileOnPhone } from '../phone/home.tsx';
+import { Opens } from '../phone/opens.ts';
 import { BehindSheet } from '../phone/pool.tsx';
 import { Line } from '../sheet/moment.ts';
 import { HouseIs, type House } from './kit.tsx';
@@ -149,7 +150,7 @@ describe.each([true, false])('the phone’s Home, the one sentence switched on: 
       await answer(null);
       expect(parts(box)).toEqual(['trades', 'line']);
       expect(box.querySelector('.quiet-line')).toBe(line);
-      expect(line.textContent).toBe('Nothing needs you now');
+      expect(line.textContent).toBe('No pending tasks');
     });
   });
 
@@ -167,11 +168,52 @@ describe.each([true, false])('the phone’s Home, the one sentence switched on: 
     });
   });
 
+  // Catches: a card that says a trade has no stop loss and leaves no way to set one.
+  it('sets the missing stop loss from Home, at the price the check found, and moves nothing for it', async () => {
+    const walk: Walk = {
+        is: 'not yet',
+        words: 'Not yet',
+        line: 'Your ETH trade has no stop loss.',
+        fix: { do: 'protect', market: 'ETH-PERP', stop: '2850', target: 'keep' },
+        bare: ['ETH-PERP'] as never,
+      },
+      naked = live([{ ...HELD, stop: null }]),
+      away = live(partial<Leaving>({ words: '', bare: [], walk }));
+    for (const [said, place] of [
+      [false, ['trades', 'line']],
+      [true, oneLine ? ['card: Before you leave', 'trades'] : ['trades', 'line']],
+    ] as const) {
+      const { plug, answer } = visit(said),
+        opened: unknown[] = [];
+      await on(
+        { ...plug, positions: naked, walkAway: away },
+        () => <Opens.Provider value={(page) => void opened.push(page)}>{phone(false)}</Opens.Provider>,
+        async (box) => {
+          await answer(null);
+          expect(parts(box)).toEqual(place);
+          const buttons = [...box.querySelectorAll('button')].filter((b) => b.textContent === 'Set stop loss' && !b.closest('.trades'));
+          expect(buttons).toHaveLength(1);
+          await act(async () => buttons[0]!.click());
+          expect(opened).toEqual([expect.objectContaining({ k: 'exit', market: 'ETH-PERP', what: 'stop', at: '2850' })]);
+        },
+      );
+      // Whose stops aren't read is never told that one is missing.
+      await on(
+        { ...plug, positions: live([{ ...HELD, stop: null, guardsRead: 'unknown' as never }]), walkAway: away },
+        phone,
+        async (box) => {
+          await answer(null);
+          expect([...box.querySelectorAll('button')].filter((b) => b.textContent === 'Set stop loss' && !b.closest('.trades'))).toEqual([]);
+        },
+      );
+    }
+  });
+
   if (!oneLine) return;
   it('keeps the card over the trades where a sentence comes', async () => {
     const { plug, answer } = visit(true);
     await on(plug, phone, async (box) => {
-      expect(parts(box)).toEqual(['card: What needs you', 'trades']);
+      expect(parts(box)).toEqual(['card: Account status', 'trades']);
       await answer(partial<Sentence>({ id: 'day:reached', moment: 'day', words: 'Your limit is reached.', press: null }));
       expect(parts(box)).toEqual(['card: Needs you', 'trades']);
     });
@@ -180,7 +222,7 @@ describe.each([true, false])('the phone’s Home, the one sentence switched on: 
     const { plug, answer } = visit(true);
     await on(plug, phone, async (box, cover) => {
       await answer(null);
-      expect(parts(box)).toEqual(['card: Nothing needs you now', 'trades']);
+      expect(parts(box)).toEqual(['card: No pending tasks', 'trades']);
       await cover();
       expect(parts(box)).toEqual(['trades', 'line']);
     });
@@ -195,7 +237,18 @@ describe.each<[string, () => JSX.Element]>([
     sold = partial<Event>({ id: 'last', at, what: 'trade', words: 'ETH-PERP sold', market: 'ETH-PERP', amount: '-50', state: 'done' });
   const row = async (trade: Partial<Trade> | null, event = sold): Promise<string> => {
     const trades = trade
-      ? [partial<Trade>({ id: 't', market: 'ETH-PERP', side: 'long', openedAt: at - 1000, closedAt: at, closingFillId: 'last', ...trade })]
+      ? [
+          partial<Trade>({
+            id: 't',
+            market: 'ETH-PERP',
+            side: 'long',
+            openedAt: at - 1000,
+            closedAt: at,
+            closingFillId: 'last',
+            result: '-50',
+            ...trade,
+          }),
+        ]
       : [];
     let said = '';
     await on(
@@ -252,8 +305,8 @@ describe('the right side of the computer’s Home on the next visit, before the 
     await on(plug, home, async (box) => {
       const movers = card(box, 'Moving most');
       expect(movers).not.toBeNull();
-      expect(card(box, 'Comes next')!.className).toContain('short');
-      expect(card(box, 'Open trades')).toBeNull();
+      expect(card(box, 'Upcoming')!.className).toContain('short');
+      expect(card(box, 'Open positions')).toBeNull();
       await act(async () => positions.set({ is: 'unknown', why: 'It could not be read.' }));
       expect(card(box, 'Moving most')).toBe(movers);
       await act(async () => {
@@ -263,12 +316,12 @@ describe('the right side of the computer’s Home on the next visit, before the 
       expect(card(box, 'Moving most')).toBe(movers);
     });
   });
-  it('has the orders of last time in "Comes next" and says that the newest are being read', async () => {
+  it('has the orders of last time in "Upcoming" and says that the newest are being read', async () => {
     const waits = partial<Order>({ id: 'o', market: 'ETH-PERP', side: 'buy', price: '2500', size: '1', filled: '0' });
     const { plug } = visit({ positions: old([]), orders: old([waits]) });
     await on(plug, home, async (box) => {
-      expect(card(box, 'Comes next')!.querySelectorAll('.soon')).toHaveLength(1);
-      expect(card(box, 'Comes next')!.textContent).toMatch(/As of|Reading the newest/);
+      expect(card(box, 'Upcoming')!.querySelectorAll('.soon')).toHaveLength(1);
+      expect(card(box, 'Upcoming')!.textContent).toMatch(/As of|Reading the newest/);
     });
   });
   it('waits with it where nothing is known of a last visit', async () => {

@@ -1,8 +1,9 @@
 import { clockTime, dayDate } from '../../../../shared/time.ts';
 import { billSays } from '../../../base/bill-goes.ts';
 import type { BankHome, BankOrder, BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
+import { monthDay } from '../payday/monthly.ts';
 
-export const canStartInvoice = (home: BankHome | null | undefined) => Boolean(home?.directory.length && home.invoices);
+export const canStartInvoice = (home: BankHome | null | undefined) => Boolean(home?.directory.length && home.invoices && !home.unavailable);
 
 const labels = {
   name: /^(?:from|supplier|beneficiary|recipient|biller|creditor|landlord|pay to|payee|name|vendor|account name)(?: name)?$/i,
@@ -161,4 +162,17 @@ const LEFT: Partial<Record<BankOrder['stage'], string>> = {
   cancelled: 'Cancelled.',
 };
 export const receiptLine = (o: BankOrder, frozen = false): string =>
-  billSays(o, Date.now(), frozen) ?? LEFT[o.stage] ?? 'Checking with the bank.';
+  billSays(o, Date.now(), frozen) ??
+  (o.expired ? 'It didn’t go out in time. What was set aside is back in Spending.' : (LEFT[o.stage] ?? 'Checking with the bank.'));
+
+/** Whether a monthly bill goes on after this one. Null: it was for one time. */
+export function monthsAfter(order: BankOrder, orders: readonly BankOrder[]): string | null {
+  const newest = orders.filter((o) => o.plan === order.plan).reduce((a, b) => (Number(b.dueMs) > Number(a.dueMs) ? b : a), order),
+    { monthly } = newest;
+  if (!monthly) return null;
+  // A later month that still waits is the next one. One that is over has the one after it.
+  const at = newest.id !== order.id && (newest.stage === 'waiting' || newest.stage === 'reserved') ? newest.dueMs : monthly.nextMs;
+  return monthly.stopped || at === null
+    ? 'The monthly bill is stopped. No other month will leave.'
+    : `The next month stays scheduled, for ${monthDay(at, monthly.timeZone)}.`;
+}

@@ -4,12 +4,13 @@
  * place and another in the next. It is arithmetic and words only: what is true is read by the engine that asks.
  */
 import { yoursOf } from './also-said.ts';
+import { noBetter } from './cents.ts';
 import { waitingSize } from './distance.ts';
 import { coverOf } from './cover.ts';
 import type { Dec, Draft, Order, Position, Preview, Time } from '../plug';
 import type { AlsoRun } from '../plug/also';
 import type { RestOrder, Rules } from '../plug/rest';
-import { abs, add, cmp, div, isDec, mul, places, plain, round, sign, sub } from './dec';
+import { abs, add, cmp, div, isDec, mul, places, plain, sign, sub } from './dec';
 import { money, price } from './format';
 import { HOUR, lasting, MINUTE, moment, said } from './moment.ts';
 
@@ -85,28 +86,31 @@ export function entries(orders: readonly Order[], positions: readonly Position[]
 /** "buy 0.1 BTC at 44,310" */
 export function orderWords(o: Pick<Order, 'market' | 'side' | 'size' | 'filled' | 'price' | 'trigger'>, names: Names): string {
   const m = names(o.market);
-  const p = o.price ?? o.trigger;
+  const p = o.trigger ?? o.price;
   return `${o.side} ${coins(waitingSize(o))} ${m.base}${p ? ` at ${at(m, p)}` : ''}`;
 }
 /** What stays open. A position without a whole stop is always named: that is what somebody has to know before they leave. */
 function staysOpen(all: readonly Position[], names: Names): string {
   const called = (p: Position): string => `${names(p.market).base} ${p.side}`;
   const one = all.length === 1;
-  const dark = (p: Position): boolean => p.guardsRead === 'unknown' || (p.guardsRead === 'old' && !p.stop && !p.fired);
+  const dark = (p: Position): boolean => coverOf(p).is === 'unread';
   const unread = all.filter(dark);
   const known = all.filter((p) => !dark(p));
-  const fired = known.filter((p) => !p.stop && p.fired);
-  const bare = known.filter((p) => !p.stop && !p.fired);
+  const fired = known.filter((p) => coverOf(p).is === 'fired');
+  const bare = known.filter((p) => coverOf(p).is === 'none');
   const part = known.filter((p) => /part|late/.test(coverOf(p).is));
+  const unsure = known.filter((p) => coverOf(p).is === 'unsure');
   const who = all.length <= 3 ? list(all.map(called), 3) : `${all.length} positions`;
   const stays = `${who} ${one ? 'stays' : 'stay'} open`;
-  if (!unread.length && !part.length && !bare.length && !fired.length) return `${stays}, ${one ? 'with its stop' : 'each with its stop'}.`;
+  if (!unread.length && !part.length && !unsure.length && !bare.length && !fired.length)
+    return `${stays}, ${one ? 'with its stop' : 'each with its stop'}.`;
   if (bare.length === all.length) return `${stays}, ${one ? 'without a stop' : 'none of them with a stop'}.`;
   return said([
     `${stays}.`,
     bare.length && `Without a stop: ${list(bare.map(called), 6)}.`,
     fired.length && `Its stop fired and isn’t done: ${list(fired.map(called), 6)}.`,
     part.length && `With a stop for only a part: ${list(part.map(called), 6)}.`,
+    unsure.length && `With a stop that may not hold: ${list(unsure.map(called), 6)}.`,
     unread.length && `Stop can’t be read: ${list(unread.map(called), 6)}.`,
   ]);
 }
@@ -141,8 +145,8 @@ export interface DoneNow extends Seen {
   until: Time;
   /** Until when somebody is done already. */
   was: Time | null;
-  /** Nobody may cancel for this person once they have left. */
-  alone?: boolean;
+  /** Nobody may cancel for this person once they have left. Null: nobody can say whether somebody may. */
+  alone: boolean | null;
   ideas?: Trading | undefined;
 }
 /** Why it can't be done, or what it does: the first line is the sentence, the others are what goes with it. */
@@ -158,9 +162,11 @@ export function doneSays(x: DoneNow): { refused: string } | { lines: string[] } 
       `No new trades until ${moment(until, now)}, ${lasting(until - now)} from now.`,
       cancels === null
         ? `Your waiting orders can’t be read right now. ${
-            x.alone
-              ? 'Cancel those that open something yourself: INTAFACED may not do it for you yet.'
-              : 'Those placed here that open something are cancelled as soon as they can be.'
+            x.alone === null
+              ? 'Cancel those that open something yourself: whether INTAFACED may do it for you can’t be read either.'
+              : x.alone
+                ? 'Cancel those that open something yourself: INTAFACED may not do it for you yet.'
+                : 'Those placed here that open something are cancelled as soon as they can be.'
           }`
         : cancels.length > 0 && `Cancels ${some(cancels.length, 'waiting order')}: ${goes(cancels, names)}.`,
       positions === null
@@ -201,7 +207,7 @@ function nowSays(runs: readonly Trades[]): string {
     held = runs.flatMap((one) => one.holds ?? []),
     holds = held.map((one) => `${coins(one.size)} ${one.coin}${one.side === 'short' ? ' sold short' : ''}`),
     made = runs.reduce<Dec | null>((all, one) => (all === null || one.inAll === null ? null : add(all, one.inAll)), '0'),
-    cents = made === null ? null : round(made, 2, 'floor'),
+    cents = made === null ? null : noBetter(made),
     result =
       cents === null
         ? `What ${alone ? 'it' : 'they'} made can’t be read right now.`
@@ -288,8 +294,8 @@ export interface LimitNow extends Seen {
   tomorrow?: boolean;
   /** When it was reached today. Null: it wasn't, or nobody can say when. */
   reachedAt?: Time | null;
-  /** Nobody may cancel for this person once they have left. */
-  alone?: boolean;
+  /** Nobody may cancel for this person once they have left. Null: nobody can say whether somebody may. */
+  alone: boolean | null;
   ideas?: Trading | undefined;
 }
 export function limitSays(x: LimitNow): string[] {
@@ -338,9 +344,11 @@ export function limitSays(x: LimitNow): string[] {
   return [
     `When today’s loss reaches ${usdc(most)}, new trades wait until ${end}. The same every day.`,
     left(),
-    x.alone
-      ? 'Orders that wait to open something stay until you cancel them: INTAFACED may not do it for you yet.'
-      : 'Orders placed here that wait to open something are cancelled then.',
+    x.alone === null
+      ? 'Orders that wait to open something may stay: whether INTAFACED may cancel them for you can’t be read right now.'
+      : x.alone
+        ? 'Orders that wait to open something stay until you cancel them: INTAFACED may not do it for you yet.'
+        : 'Orders placed here that wait to open something are cancelled then.',
     ...endsSay(x.ideas, 'then', end),
     ...always,
   ];

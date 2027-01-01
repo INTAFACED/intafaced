@@ -11,9 +11,12 @@ import {
   http,
   keccak256,
   numberToHex,
+  parseTransaction,
+  recoverTransactionAddress,
   zeroAddress,
   type Address,
   type Hex,
+  type TransactionSerialized,
 } from 'viem';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -82,6 +85,8 @@ export interface Fact {
   readonly ok: boolean;
   readonly told: readonly Told[];
 }
+/** How far the clock of our service and of every page is ahead by now, where a story plays with a wallet that we made. */
+export const clock = { aheadMs: 0, runs: false };
 /** Holds every question of our service up for a while, each time another one, to play one story in many orders. */
 const HOLD = Number(process.env.HOLD ?? 0);
 const PIECE = 10_800;
@@ -111,6 +116,13 @@ export class StoryNet {
   facts: Fact[] = [];
   /** How often blocks were taken back. */
   turned = 0;
+  /** What a wallet of ours hands in gets lost on the way, and nobody hears so. */
+  loses = false;
+  /** Somebody of ours hands this in now, whatever becomes of it. */
+  tap: ((raw: Hex) => void) | null = null;
+  tell: ((what: string) => void) | null = null;
+  /** How many questions the nodes got from our side. */
+  asked = 0;
   private readonly raws = new Map<Hex, Hex>();
   private saved: { id: Hex; block: bigint }[] = [];
   private blocks: { at: bigint; hash: string }[] = [];
@@ -134,10 +146,55 @@ export class StoryNet {
   async give(raw: Hex): Promise<string | null> {
     this.raws.set(keccak256(raw), raw);
     await this.turning;
+    const [isHeld, why] = await this.tooCheap(raw);
+    if (isHeld) return why;
     return this.client.sendRawTransaction({ serializedTransaction: raw }).then(
       () => null,
       (err: unknown) => String(err),
     );
+  }
+  /** What a wallet that our side runs asks its node. What it hands in can hang or get lost, and so can the answer. */
+  async asksNode(method: string, params: unknown[]): Promise<unknown> {
+    const luck = this.luck();
+    if (method === 'eth_sendRawTransaction') {
+      const raw = hexOf.parse(params[0]);
+      this.tap?.(raw);
+      if (this.loses) {
+        this.hold(raw);
+        throw new Error('no answer in time');
+      }
+      if (luck < 0.03) throw new Error('the node is away');
+      if (luck < 0.1) {
+        this.hold(raw);
+        this.tell?.(`      node: ${keccak256(raw).slice(0, 8)} is held somewhere`);
+      } else {
+        const wrong = await this.give(raw);
+        this.tell?.(
+          `      node: ${keccak256(raw).slice(0, 8)} number ${parseTransaction(raw).nonce}: ${wrong?.slice(0, 160) ?? 'in'} (${luck.toFixed(2)})`,
+        );
+        // The node itself says so.
+        if (wrong !== null) throw Object.assign(new Error(wrong), { isAnswer: true });
+      }
+      if (luck < 0.14) throw new Error('no answer in time');
+      return keccak256(raw);
+    }
+    this.asked += 1;
+    if (luck < 0.01) throw new Error('the node is away');
+    return this.withHanging(
+      method,
+      params,
+      await this.client.request(z.custom<Parameters<typeof this.client.request>[0]>().parse({ method, params })),
+    );
+  }
+  /** What a node says that also knows of what hangs. */
+  async withHanging(method: string, params: unknown[], result: unknown): Promise<unknown> {
+    const one: z.infer<typeof answers>[number] = { id: 1, result };
+    await this.withCheap([{ id: 1, method, params }], [one]);
+    return one.result;
+  }
+  numberOf(hash: Hex): number | null {
+    const raw = this.raws.get(hash);
+    return raw ? (parseTransaction(raw).nonce ?? 0) : null;
   }
   hold(raw: Hex): void {
     this.raws.set(keccak256(raw), raw);
@@ -164,6 +221,8 @@ export class StoryNet {
     const calls = callsSchema.parse(Array.isArray(asked) ? asked : [asked]);
     if (this.luck() < 0.01) throw new TypeError('the node is away');
     const sends = calls.filter((one) => one.method === 'eth_sendRawTransaction');
+    for (const one of sends) this.tap?.(hexOf.parse(one.params?.[0]));
+    this.asked += calls.length - sends.length;
     const said = await this.forward(calls.filter((one) => !sends.includes(one)));
     // Behind one address stand many nodes. One that lags knows nothing of the newest blocks, and that is no error.
     for (const one of said)
@@ -185,8 +244,16 @@ export class StoryNet {
       } else if (luck < 0.24) {
         this.limbo.push(raw);
         said.push(Object.assign({ id: one.id, jsonrpc: '2.0' }, { result: keccak256(raw) }));
+      } else if (this.dear) {
+        const why = await this.give(raw);
+        said.push({
+          id: one.id,
+          jsonrpc: '2.0',
+          ...(why === null ? { result: keccak256(raw) } : { error: { code: -32_000, message: why } }),
+        });
       } else said.push(...(await this.forward([one])));
     }
+    await this.withCheap(calls, said);
     return Response.json(Array.isArray(asked) ? said : said[0]);
   }
 
@@ -200,6 +267,7 @@ export class StoryNet {
     return { block: number, now: Number(timestamp) };
   }
   async pass(much: number): Promise<void> {
+    if (clock.runs) clock.aheadMs += much * 1000;
     await this.tester().increaseTime({ seconds: much });
     await this.tester().mine({ blocks: 1 });
   }
@@ -267,6 +335,96 @@ export class StoryNet {
     const { block: now } = await this.head();
     if (now <= head) await this.blocksOn(Number(head - now) + 1);
     return Number(head - to.block);
+  }
+
+  // ---- what the network forgets, and what hangs in it
+  /** A place that it can go back to. */
+  mark = () => this.still(async () => ({ block: (await this.head()).block, id: await this.tester().snapshot() }));
+  /**
+   * The blocks since then never were, and no node knows any more what this key sent in them. Whoever has it can still hand it in: it comes back in the
+   * order in which it was sent. What others sent is in the chain again at once.
+   */
+  async forget(to: { readonly id: Hex; readonly block: bigint }, key: Address): Promise<Hex[]> {
+    const { block: head } = await this.head();
+    const [gone, others]: [Hex[], Hex[]] = [[], []];
+    for (let at = to.block + 1n; at <= head; at++)
+      for (const { hash, from } of (await this.client.getBlock({ blockNumber: at, includeTransactions: true })).transactions) {
+        const raw = this.raws.get(hash);
+        if (raw) (getAddress(from) === key ? gone : others).push(raw);
+      }
+    this.turned += 1;
+    await this.still(async () => {
+      await this.tester().revert({ id: to.id });
+      await this.dropAll();
+    });
+    this.saved = [];
+    this.turned += 1;
+    for (const raw of others) await this.give(raw);
+    const { block: now } = await this.head();
+    if (now <= head) await this.blocksOn(Number(head - now) + 1);
+    return gone;
+  }
+  private dropAll = () => this.tester().request<{ Parameters?: undefined; ReturnType: null }>({ method: 'anvil_dropAllTransactions' });
+  /** Whose transactions hang when they give less than this for their gas. The node keeps them, and no block takes them or what comes behind them. */
+  private dear: { readonly key: Address; readonly least: bigint } | null = null;
+  private readonly cheap = new Map<number, { readonly raw: Hex; readonly fee: bigint }>();
+  hangs(key: Address, least: bigint): void {
+    this.dear = { key, least };
+  }
+  /** It is cheap again, and whatever hung goes in by itself. */
+  async flows(): Promise<void> {
+    this.dear = null;
+    const all = [...this.cheap].toSorted(([a], [b]) => a - b);
+    this.cheap.clear();
+    await this.costs(0n);
+    for (const [, { raw }] of all) await this.give(raw);
+  }
+  get hanging(): number {
+    return this.cheap.size;
+  }
+  /** Whether it stays outside of the blocks, and what the node answers then. As real nodes do: another one with that number has to give a tenth more. */
+  private async tooCheap(raw: Hex): Promise<[boolean, string | null]> {
+    const { dear, cheap } = this;
+    const signed = z.custom<TransactionSerialized>().parse(raw);
+    if (!dear || (await recoverTransactionAddress({ serializedTransaction: signed })) !== dear.key) return [false, null];
+    const { nonce = 0, maxFeePerGas: fee = 0n } = parseTransaction(signed);
+    const used = await this.client.getTransactionCount({ address: dear.key, blockTag: 'latest' });
+    const before = cheap.get(nonce);
+    if (nonce < used) return [true, 'nonce too low'];
+    if (before?.raw === raw) return [true, 'already known'];
+    if (before && fee * 10n < before.fee * 11n) return [true, 'replacement transaction underpriced'];
+    if (nonce > used || fee < dear.least) {
+      cheap.set(nonce, { raw, fee });
+      return [true, null];
+    }
+    cheap.delete(nonce);
+    return [false, null];
+  }
+  /** What the node says of those that hang: it has them, and counts them among what waits. */
+  private async withCheap(calls: Calls, said: z.infer<typeof answers>): Promise<void> {
+    const { dear, cheap } = this;
+    if (!dear || cheap.size === 0) return;
+    for (const { id, method, params = [] } of calls) {
+      const one = said.find((x) => x.id === id);
+      if (!one) continue;
+      if (method === 'eth_getTransactionCount' && params[1] === 'pending' && getAddress(String(params[0])) === dear.key) {
+        let next = await this.client.getTransactionCount({ address: dear.key, blockTag: 'latest' });
+        while (cheap.has(next)) next += 1;
+        one.result = numberToHex(next);
+      }
+      const its = method === 'eth_getTransactionByHash' ? [...cheap.values()].find(({ raw }) => keccak256(raw) === params[0]) : undefined;
+      if (!its) continue;
+      const { nonce = 0, to, data = '0x', gas = 0n } = parseTransaction(z.custom<TransactionSerialized>().parse(its.raw));
+      const [fee, nothing] = [numberToHex(its.fee), { blockHash: null, blockNumber: null, transactionIndex: null }];
+      const about = { hash: params[0], from: dear.key, to, input: data, nonce: numberToHex(nonce), gas: numberToHex(gas) };
+      one.result = { ...nothing, ...about, value: '0x0', type: '0x2', gasPrice: fee, maxFeePerGas: fee, maxPriorityFeePerGas: '0x1' };
+    }
+  }
+  /** From now on a block costs this much, until it is said anew. Each block that is nearly empty is an eighth cheaper than the one before. */
+  async costs(each: bigint): Promise<void> {
+    await this.tester().setNextBlockBaseFeePerGas({ baseFeePerGas: each });
+    await this.tester().mine({ blocks: 1 });
+    await this.tester().setNextBlockBaseFeePerGas({ baseFeePerGas: each });
   }
 
   // ---- the judge

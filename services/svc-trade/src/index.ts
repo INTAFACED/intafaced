@@ -446,6 +446,9 @@ const urgentNoticeWatch = new UrgentNoticeWatch({
   publish: async (notice) => {
     await bus.publish('venueUrgentNotice', notice, { idempotencyKey: notice.alertKey });
   },
+  unwatched: async (notice) => {
+    await bus.publish('venueUnwatched', notice, { idempotencyKey: notice.noticeKey });
+  },
   now: () => new Date(),
   restPerMinute:
     2 *
@@ -500,6 +503,10 @@ const ownRuleWatch =
         door: userVenue,
         limits: dailyLossStore,
         coolDowns: coolDownStore,
+        orderedSince: (venueId, since) => userVenueStore.orderedSince(venueId, since),
+        tellStays: async (notice) => {
+          await bus.publish('venueOrderStays', notice, { idempotencyKey: notice.noticeKey });
+        },
         keys: new ServerAgentKeys({ store: serverAgentKeys, keySeed: env.TRADE_AGENT_KEY_SEED, now: () => new Date() }),
         now: () => new Date(),
         days: personDays,

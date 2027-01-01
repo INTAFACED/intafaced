@@ -1,11 +1,12 @@
-import { useEffect, useState, useSyncExternalStore, type JSX } from 'react';
+import { useContext, useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { cmp, plain } from '../../../base/dec.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash, HouseIs, useKnown, useOpen } from '../../columns/kit.tsx';
+import { CHOOSE_SHOP, isGiven } from '../../pay/my-name.tsx';
 import { useOne } from '../family.tsx';
 import { SellAgain } from './again.tsx';
 import type { ScreenProps } from '../screen.ts';
-import { Buyer, Seller } from './sale.tsx';
+import { Buyer, Seller, TakenBack } from './sale.tsx';
 import './till.css';
 
 /** What stands in the form: the laptop shows it beside it, as whoever pays will read it. */
@@ -18,9 +19,12 @@ export function Counter({ engine, at, to, door, plug, typing }: CounterProps): J
   const { owner, sales } = engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read);
   const path = /^(sale|pay)\/([A-Za-z0-9_-]{12,40})$/.exec(at),
-    code = path?.[2];
+    code = path?.[2],
+    me = useKnown(plug.person?.me),
+    [later, wait] = useState(false);
   return (
     <div className="till" key={JSON.stringify([user, at])}>
+      {user && path?.[1] !== 'pay' ? <TakenBack sales={sales} but={code} /> : null}
       {!user ? (
         <>
           <h2>{path?.[1] === 'pay' ? 'Pay a shop' : 'Take a payment'}</h2>
@@ -28,8 +32,10 @@ export function Counter({ engine, at, to, door, plug, typing }: CounterProps): J
             Sign in
           </button>
         </>
+      ) : at === '' && me && isGiven(me) && !later ? (
+        <NameFirst handle={me.handle} later={() => wait(true)} />
       ) : at === '' ? (
-        <Start sales={sales} to={to} typing={typing} />
+        <Start sales={sales} to={to} typing={typing} plug={plug} />
       ) : !code ? (
         <p>This isn’t a shop link.</p>
       ) : path?.[1] === 'pay' ? (
@@ -41,13 +47,50 @@ export function Counter({ engine, at, to, door, plug, typing }: CounterProps): J
   );
 }
 
-type StartProps = Pick<TillPart, 'sales'> & Pick<CounterProps, 'to' | 'typing'>;
+/** Whoever pays reads a name before the price. One that nobody chose looks like somebody else's. */
+function NameFirst({ handle, later }: { handle: string; later(): void }): JSX.Element {
+  const open = useOpen();
+  return (
+    <>
+      <header>
+        <h2>What is your shop called?</h2>
+        <p>Your customers read who they pay. Now that is @{handle}.</p>
+      </header>
+      <button type="button" className="press" onClick={() => open('', CHOOSE_SHOP)}>
+        Choose a name
+      </button>
+      <button type="button" className="till-back" onClick={later}>
+        Not now
+      </button>
+    </>
+  );
+}
+
+type StartProps = Pick<TillPart, 'sales'> & Pick<CounterProps, 'to' | 'typing' | 'plug'>;
 export function price(typed: string): string | null {
   const amount = typed.trim().replace(',', '.');
   return /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(amount) && cmp(amount, '0') > 0 ? plain(amount) : null;
 }
-function Start({ sales, to, typing }: StartProps): JSX.Element {
-  const [opened] = useState(Date.now),
+/** What the shop has stands behind a press: whoever stands at the counter reads the price and nothing else. */
+function ToDollars({ to, plug }: Pick<StartProps, 'to' | 'plug'>): JSX.Element | null {
+  return useKnown(plug.pay?.here) ? (
+    <button type="button" className="till-back" onClick={() => to('dollars')}>
+      Your dollars and suppliers
+    </button>
+  ) : null;
+}
+/** Whoever wants rupiah has a shop of their own, where nothing else is spoken of. */
+function ToShop(): JSX.Element | null {
+  const { leave } = useContext(HouseIs);
+  return leave ? (
+    <button type="button" className="till-back" onClick={() => leave({ room: 'more', part: 'shop' })}>
+      Sell in Indonesia and get rupiah
+    </button>
+  ) : null;
+}
+function Start({ sales, to, typing, plug }: StartProps): JSX.Element {
+  const hasShop = useKnown(plug.more?.rooms)?.some((one) => one.name === 'shop'),
+    [opened] = useState(Date.now),
     [typed, type] = useState(''),
     [what, say] = useState(''),
     amount = price(typed),
@@ -58,7 +101,7 @@ function Start({ sales, to, typing }: StartProps): JSX.Element {
     <>
       <header>
         <h2>Take a payment</h2>
-        <p>Your buyer scans one code. You get USDC.</p>
+        <p>Your buyer scans one code. The dollars (USDC) land in your wallet.</p>
       </header>
       <form
         className="till-form"
@@ -120,6 +163,8 @@ function Start({ sales, to, typing }: StartProps): JSX.Element {
           {busy ? 'Making code…' : amount ? 'Show code for ' + cash(amount) : 'Show code'}
         </button>
       </form>
+      <ToDollars to={to} plug={plug} />
+      {hasShop ? <ToShop /> : null}
     </>
   );
 }

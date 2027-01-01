@@ -1361,8 +1361,16 @@ export class SignalRuns {
         return;
       }
       const { open, seen } = await this.lookAt(venue, r);
-      for (const one of open) await this.close(r, one, { venue, hands, key: `${endKey(r.runId)}:${one.symbol}`, kind: 'liquidate', seen });
-      if (error !== null) throw error;
+      let first = error;
+      for (const one of open) {
+        // One that can't be closed right now holds up none of the others.
+        try {
+          await this.close(r, one, { venue, hands, key: `${endKey(r.runId)}:${one.symbol}`, kind: 'liquidate', seen });
+        } catch (failed) {
+          first ??= failed;
+        }
+      }
+      if (first !== null) throw first;
       // Noted in the look that closed the last of it: until then its person could still be asked for a permission that closes nothing.
       const isDone = open.length === 0 || ((await this.openOf(venue, r)).length === 0 && (await this.store.unsettled(r)).length === 0);
       if (!isDone || !isSettled) return;

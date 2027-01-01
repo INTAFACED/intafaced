@@ -69,7 +69,7 @@ export function useCommand({ plug, go, room, here }: Props): { c: HeldLine } {
         onColours: () => turn(true),
         own: () => toOwnTrades(plug, () => now.current.room('home'), false),
         visit: (v, to, looking) => {
-          if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
+          if (v.room === 'deal' || (v.room === 'activity' && v.part?.startsWith('closed:'))) to(pageAt(v) ?? { k: 'activity' });
           else if (v.room === 'lab') {
             if (looking) return;
             labLeads(v);

@@ -40,8 +40,12 @@ export const playSum = ({ amount, months }: Pick<Page, 'amount' | 'months'>): st
   const [whole = '0', rest = ''] = amount.split('.');
   return String(Math.max(500, (Number(whole) + (/[1-9]/.test(rest) ? 1 : 0)) * months));
 };
-/** The same link in our own app. A place that waits for them is kept in this browser and doesn't stand in the address. */
-export const inOurApp = (code: string): string => `/my/get-paid/buy-${code}`;
+/**
+ * The same link in our own app. A place that waits for them is kept in this browser and doesn't stand in the address. What a shop sells at its till
+ * is paid where a scan in Pay leads too.
+ */
+export const inOurApp = ({ code, kind }: Pick<Page, 'code' | 'kind'>): string =>
+  kind === 'sale' ? `/my/till/pay/${code}` : `/my/get-paid/buy-${code}`;
 /** Nobody has free days a second time, and whoever has a place kept for them gets in when nobody new does. */
 const forThem = (page: Page, { invited, hadFree }: Pick<Now, 'invited' | 'hadFree'>): Page =>
   page.kind !== 'member' || !(invited || hadFree)
@@ -162,7 +166,7 @@ export function usePayPage(code: string | null) {
       if (latest.current.doing !== null) return;
       latest.current = { ...latest.current, doing };
       put({ doing, no: null });
-      const no = await work().catch(() => 'Something went wrong here. Nothing was sent. Try again.');
+      const no = await work().catch(() => 'Something went wrong. Nothing was sent. Try again.');
       put({ doing: null, no });
     },
     [put],
@@ -171,7 +175,7 @@ export function usePayPage(code: string | null) {
     const done: Signed[] = [];
     for (const [i, one] of toSign.entries()) {
       if (payer.asks)
-        put({ doing: toSign.length === 1 ? `Say yes in ${payer.name}` : `Say yes in ${payer.name}, ${i + 1} of ${toSign.length}` });
+        put({ doing: toSign.length === 1 ? `Approve in ${payer.name}` : `Approve in ${payer.name}, ${i + 1} of ${toSign.length}` });
       const said = await payer.sign(one);
       if ('no' in said) return said.no;
       done.push({ id: one.id, signature: said.signature });
@@ -189,7 +193,7 @@ export function usePayPage(code: string | null) {
         return openPlace(page, opened);
       }
       const made = await openMade();
-      put({ doing: 'Putting dollars in it' });
+      put({ doing: 'Adding dollars' });
       const has = await ask(get.PRACTICE_DOLLARS, { body: { wallet: made.address, amount: playSum(page) } });
       if (!has.ok) return has.words;
       put({ payer: made });
@@ -197,7 +201,7 @@ export function usePayPage(code: string | null) {
     });
   /** They pay from an exchange: it can only send, so this page makes an address that signs for them. */
   const byAddress = () =>
-    act('Making an address', async () => {
+    act('Creating your address', async () => {
       const { page } = latest.current;
       if (page !== null) put({ payer: await openAddress(page.code) });
       return null;
@@ -224,7 +228,7 @@ export function usePayPage(code: string | null) {
     // One that is over is no reason not to come back by a new place.
     const { invited, bought } = latest.current;
     if (!invited || invite === undefined || (bought !== null && bought.state !== 'over')) return null;
-    put({ doing: 'Looking for your place' });
+    put({ doing: 'Finding your invite' });
     const { own, made } = await make(page, payer, { invite });
     if (made.ok) {
       if (isBought(made.value.purchase)) return take(own, page, made.value.purchase);
@@ -238,7 +242,7 @@ export function usePayPage(code: string | null) {
     return INVITE_USED;
   };
   const seePlace = () =>
-    act('Looking for your place', async () => {
+    act('Finding your invite', async () => {
       const { page, payer } = latest.current;
       return page === null || payer === null ? null : openPlace(page, payer);
     });
@@ -261,7 +265,7 @@ export function usePayPage(code: string | null) {
 
   /** `months`: so many of them are signed now. */
   const buy = ({ months, name }: { months: number; name: string }) =>
-    act('Getting it ready', async () => {
+    act('Preparing', async () => {
       const { page, payer, invited, place } = latest.current;
       if (page === null || payer === null) return null;
       if (invited) {
@@ -272,7 +276,7 @@ export function usePayPage(code: string | null) {
           making.current = null;
           put({ place: null });
           await readPage();
-          return 'The price has just changed. Look at your place again. Nothing was signed.';
+          return 'The price just changed. Review your invite again. Nothing was signed.';
         }
         const toSign = place.toSign.slice(0, months),
           wrong = await wrongToBuy(toSign, place.purchase, {
@@ -306,7 +310,7 @@ export function usePayPage(code: string | null) {
       };
       if (purchase.amount !== page.amount) {
         await readPage();
-        return anew('The price has just changed. Look at it again. Nothing was signed.');
+        return anew('The price just changed. Review it again. Nothing was signed.');
       }
       if ((purchase.freeDays ?? 0) < page.freeDays) {
         latest.current = { ...latest.current, hadFree: true };
@@ -336,7 +340,7 @@ export function usePayPage(code: string | null) {
     { signatures, ...yes }: { signatures: readonly Signed[] | string; payNow?: true },
   ): Promise<string | null> => {
     if (typeof signatures === 'string') return signatures;
-    put({ doing: 'Sending it' });
+    put({ doing: 'Sending' });
     const signed = await ask(get.OPEN_BUY_SIGN, { params: { id }, body: { signatures, ...yes }, key: by });
     // Signed and unanswered may still have been taken: it is looked up under the same number, and never made anew.
     if (signed.ok) return take({ id, key: by }, page, signed.value);
@@ -365,7 +369,7 @@ export function usePayPage(code: string | null) {
       browser: await browserOf(opens),
       network: page.network,
     });
-    if (payer.asks) put({ doing: `Say yes in ${payer.name}` });
+    if (payer.asks) put({ doing: `Approve in ${payer.name}` });
     const said = await payer.sign({ id: crypto.randomUUID(), typedData });
     if ('no' in said) return said.no;
     const found = await ask(get.OPEN_BUY_FIND, {
@@ -375,14 +379,14 @@ export function usePayPage(code: string | null) {
     });
     if (!found.ok)
       return found.code === 'get_paid.not_found'
-        ? 'This wallet bought nothing here without an account. Look in your INTAFACED account.'
+        ? 'No purchase found for this wallet without an account. Check your INTAFACED account.'
         : found.words;
     rememberBought(page.code, { id: found.value.id, key: opens });
     put({ bought: found.value });
     return null;
   };
   const find = () =>
-    act('Looking for it', async () => {
+    act('Finding your purchase', async () => {
       const { page, payer } = latest.current;
       return page === null || payer === null ? null : openTheirs(page, payer);
     });
@@ -401,7 +405,7 @@ export function usePayPage(code: string | null) {
   };
   /** Another link, and the old one opens nothing any more. */
   const anew = () =>
-    act('Making a new link', async () => {
+    act('Creating a new link', async () => {
       const has = code === null ? null : boughtHere(code);
       if (code === null || has === null) return null;
       const next = has.next ?? mark();
@@ -423,7 +427,7 @@ export function usePayPage(code: string | null) {
   };
   const renew = (months: number) =>
     act(
-      'Getting it ready',
+      'Preparing',
       withPayer(async (page, bought, payer) => {
         const said = await ask(get.OPEN_BUY_WORDS, { params: { id: bought.id }, key: key() });
         if (!said.ok) return said.words;
@@ -433,7 +437,7 @@ export function usePayPage(code: string | null) {
         }
         if (said.value.purchase.amount !== bought.amount) {
           put({ bought: said.value.purchase });
-          return 'The price has just changed. Look at it again. Nothing was signed.';
+          return 'The price just changed. Review it again. Nothing was signed.';
         }
         const toSign = toGoOn(said.value.toSign, { now: said.value.purchase, shown: bought, months });
         if (toSign.length === 0) {
@@ -455,7 +459,7 @@ export function usePayPage(code: string | null) {
       }),
     );
   const stop = () =>
-    act('Stopping', async () => {
+    act('Canceling', async () => {
       const { page, bought } = latest.current,
         payer = holder();
       if (page === null || bought === null) return null;
@@ -478,14 +482,13 @@ export function usePayPage(code: string | null) {
     });
   /** What is left at the address that this page made goes where they say. */
   const sendOn = ({ to, amount }: { to: string; amount: string }) =>
-    act('Sending it', async () => {
+    act('Sending', async () => {
       const { page, bought } = latest.current,
         payer = holder();
       if (page === null || bought === null) return null;
-      if (payer?.made === undefined)
-        return 'Only the browser that made this address can send it on, or one that you opened by your private link.';
+      if (payer?.made === undefined) return 'Withdraw it from the browser that made this address, or open your private link.';
       const { isAddress } = await import('viem');
-      if (!isAddress(to)) return 'That isn’t an address. Copy it again from where you want the money.';
+      if (!isAddress(to)) return 'Invalid address. Copy it again from your wallet or exchange.';
       // Pressed again after a lost answer, it is the same one.
       if (sending.current?.to !== to || sending.current.amount !== amount) sending.current = { id: crypto.randomUUID(), to, amount };
       const by = { params: { id: bought.id }, key: key() };
@@ -512,7 +515,7 @@ export function usePayPage(code: string | null) {
     });
   /** Where the money is made up there is an exchange that is made up too. It sends what they say, and knows as little as a real one. */
   const pretend = (amount: string) =>
-    act('The exchange sends it', async () => {
+    act('The exchange is sending it', async () => {
       const at = latest.current.bought?.address;
       if (!at || at.has === null) return null;
       const sent = await ask(get.PRACTICE_DOLLARS, { body: { wallet: at.wallet, amount: total([at.has, amount]) } });

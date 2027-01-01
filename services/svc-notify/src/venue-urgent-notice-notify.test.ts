@@ -13,19 +13,22 @@ import { deviceOf, MemoryDeliveryStore, MemoryTargetStore } from './channel-stor
 import { ChannelDeliveryError, ChannelRefusal, type NotificationChannel, type OutboundMessage } from './channels/channel.js';
 import { InAppChannel } from './channels/gateway.js';
 import { ChannelRegistry, channelsFromEnv } from './channels/registry.js';
+import type { LiveSignIns } from './device-hearing.js';
 import { NotificationDispatcher, tagOf } from './dispatch.js';
 import { subscribeNotificationEvents } from './events.js';
 import { NotifyService, type CreateResult } from './notify-service.js';
 import { MemoryCommandLog } from './preferences/account.js';
 import { CategoryPrefs, type CategoryPrefStore } from './preferences/categories.js';
 import { planOutOfApp } from './preferences/gate.js';
-import { renderInboxCopy, renderQuiet } from './channels/render.js';
+import { renderInboxCopy, renderNotification, renderQuiet } from './channels/render.js';
 import { EMPTY_MUTE_PREFS, type ChannelMutePrefs } from './preferences/mute.js';
 import { pushKeyPolicy } from './push-key.js';
 import { MemoryNotifyStore, type Notification } from './store.js';
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
+/** The sign-in a device hears for in these tests. */
+const HERE = '55555555-5555-4555-8555-555555555555';
 const WALLET_A = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
 class SpyChannel implements NotificationChannel {
@@ -49,7 +52,7 @@ class SpyChannel implements NotificationChannel {
   }
 }
 
-async function setup(muteByUser: Record<string, ChannelMutePrefs> = {}) {
+async function setup(muteByUser: Record<string, ChannelMutePrefs> = {}, liveSignIns: LiveSignIns = async () => new Set([HERE])) {
   const push = new SpyChannel('push');
   const email = new SpyChannel('email');
   const sms = new SpyChannel('sms');
@@ -60,17 +63,22 @@ async function setup(muteByUser: Record<string, ChannelMutePrefs> = {}) {
   const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
     maxAttempts: 3,
     outOfAppEnabled: true,
+    liveSignIns,
     mutePrefsOf: (userId) => muteByUser[userId] ?? EMPTY_MUTE_PREFS,
   });
   const notify = new NotifyService(store, { fanoutEnabled: true }, { targets, deliveries, channels, dispatcher });
   const bus = new MemoryEventBus('svc-trade');
   await subscribeNotificationEvents(bus, notify);
-  return { push, email, sms, store, targets, deliveries, notify, bus };
+  return { push, email, sms, store, targets, deliveries, dispatcher, notify, bus };
 }
 
-async function verifyTarget(targets: MemoryTargetStore, input: { userId: string; channel: 'push' | 'email' | 'sms'; address: string }) {
+async function verifyTarget(
+  targets: MemoryTargetStore,
+  input: { userId: string; channel: 'push' | 'email' | 'sms'; address: string; signIn?: string | null },
+) {
   const now = new Date();
   await targets.upsert({
+    signIn: HERE,
     ...input,
     locale: 'en',
     verifyTokenHash: 'hash',
@@ -98,6 +106,21 @@ function makeUrgent(over: Partial<PayloadOf<'venueUrgentNotice'>> = {}): Payload
     ...over,
   };
 }
+
+const makeNote = (id: string): Notification => ({
+  id,
+  userId: ALICE,
+  kind: 'trade.fill',
+  titleKey: 'notify.trade.fill.title',
+  bodyKey: 'notify.trade.fill.body',
+  params: {},
+  href: null,
+  severity: 'info',
+  readAt: null,
+  sourceSubject: 's',
+  sourceIdempotencyKey: 'k',
+  createdAt: new Date(),
+});
 
 describe('every device that said yes', () => {
   const PHONE = JSON.stringify({ endpoint: 'https://web.push.apple.com/phone', keys: { p256dh: 'p', auth: 'a' } });
@@ -156,24 +179,64 @@ describe('every device that said yes', () => {
     expect((await targets.verified(ALICE)).map((t) => t.address)).toEqual([LAPTOP]);
   });
 
+  // Catches: a device that goes on being told after its sign-in ended, and the one the person is on going silent with it.
+  it('hears for the sign-in it is in, ends with it, and is named to nobody as one that hears', async () => {
+    const live = new Set([HERE, 'phone-sign-in']);
+    let silent = 0;
+    const { push, targets, deliveries, dispatcher, notify, bus } = await setup({}, async () => (silent-- > 0 ? 'unknown' : live));
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: PHONE, signIn: 'phone-sign-in' });
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: LAPTOP });
+    const ring = async (n: number) => {
+      push.sent.length = 0;
+      await bus.publish('venueUrgentNotice', makeUrgent({ alertKey: `urgent:follows:${n}` })).catch(() => undefined);
+      return [...new Set(heard(push))];
+    };
+    expect(await ring(1)).toEqual(['laptop', 'phone']);
+
+    // Nobody can say who is still signed in: none is told for now, none is thrown out, and the same message is asked for again.
+    silent = 2;
+    const note = makeNote('follows');
+    push.sent.length = 0;
+    expect((await dispatcher.dispatch(note)).retry).toBe(true);
+    expect(heard(push)).toEqual([]);
+    expect((await dispatcher.dispatch(note)).retry).toBe(false);
+    expect(heard(push)).toEqual(['laptop', 'phone']);
+    expect((await deliveries.listForNotification(note.id)).find((d) => d.channel === 'push')).toMatchObject({ status: 'accepted' });
+
+    live.delete('phone-sign-in');
+    expect(await ring(2)).toEqual(['laptop']);
+    expect((await notify.listTargets(ALICE)).map((t) => t.devices)).toEqual([[deviceOf(LAPTOP)]]);
+
+    // Ended before anything was sent: the list alone already leaves it out.
+    live.delete(HERE);
+    expect(await notify.listTargets(ALICE)).toEqual([]);
+    expect(await ring(3)).toEqual([]);
+  });
+
+  // Catches: a device from before this was known that goes on being told, or that stays silent after the app was opened on it.
+  it('tells a device that names no sign-in nothing, until it says which one it is in', async () => {
+    const { push, targets, notify, bus } = await setup();
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: PHONE, signIn: null });
+    await bus.publish('venueUrgentNotice', makeUrgent({ alertKey: 'urgent:unnamed:1' }));
+    expect(heard(push)).toEqual([]);
+    // It isn't shown as one that hears either.
+    expect(await notify.listTargets(ALICE)).toEqual([]);
+    expect(await notify.keepDevice(BOB, deviceOf(PHONE), HERE)).toBe(false);
+    expect(await notify.keepDevice(ALICE, deviceOf(PHONE), HERE)).toBe(true);
+    expect((await notify.listTargets(ALICE)).map((t) => t.devices)).toEqual([[deviceOf(PHONE)]]);
+    await bus.publish('venueUrgentNotice', makeUrgent({ alertKey: 'urgent:unnamed:2' }));
+    expect(heard(push)).toEqual(['phone']);
+  });
+
   it('asks a device again that gave no answer, with the same key as before', async () => {
     const { push, email, sms, targets, deliveries } = await both();
     const channels = new ChannelRegistry([new InAppChannel(), email, push, sms]);
-    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, { maxAttempts: 3, outOfAppEnabled: true });
-    const note = {
-      id: 'n-1',
-      userId: ALICE,
-      kind: 'trade.fill',
-      titleKey: 'notify.trade.fill.title',
-      bodyKey: 'notify.trade.fill.body',
-      params: {},
-      href: null,
-      severity: 'info',
-      readAt: null,
-      sourceSubject: 's',
-      sourceIdempotencyKey: 'k',
-      createdAt: new Date(),
-    } as Notification;
+    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
+      maxAttempts: 3,
+      outOfAppEnabled: true,
+      liveSignIns: async () => new Set([HERE]),
+    });
+    const note = makeNote('n-1');
     const deliver = push.deliver.bind(push);
     let down = true;
     push.deliver = async (message) => {
@@ -197,6 +260,91 @@ describe('every device that said yes', () => {
     down = false;
     expect((await dispatcher.dispatch({ ...note, id: 'n-2' })).retry).toBe(false);
     expect(heard(push)).toEqual(['laptop', 'phone', 'phone']);
+  });
+});
+
+it('says on the phone that nobody can see their trades, and what stands without us', async () => {
+  const { push, targets, bus } = await setup();
+  await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/one' });
+  const at = '2027-01-01T00:00:00.000Z';
+  const blind = { noticeKey: 'urgent:blind:0', userId: ALICE, since: at, minutes: 16, raisedAt: at };
+  await bus.publish('venueUnwatched', blind);
+  await bus.publish('venueUnwatched', blind);
+  expect(push.sent.map((m) => [m.tag, m.title, m.body])).toEqual([
+    [
+      'unwatched:29979360',
+      'We can’t see your open trades',
+      'We haven’t been able to read your account for 16 minutes, so we can’t warn you. Stops that are at the exchange work without us.',
+    ],
+  ]);
+});
+
+// Catches: one of the two on somebody else's phone, where it says that the other person has a trade, and one that tells its reader to trade.
+it('tells a nearer forced close and an account that can’t be read to their owner alone, and suggests no trade', async () => {
+  const { push, targets, store, bus } = await setup();
+  await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice' });
+  await verifyTarget(targets, { userId: BOB, channel: 'push', address: 'https://push.example.invalid/bob' });
+  const near = { danger: 'forced_close', basis: 'liquidation', cost: '120', distancePct: '1.6', worse: 3 } as const;
+  await bus.publish('venueUrgentNotice', makeUrgent(near));
+  const at = '2027-01-01T00:00:00.000Z';
+  await bus.publish('venueUnwatched', { noticeKey: 'urgent:blind:0', userId: ALICE, since: at, minutes: 16, raisedAt: at });
+  expect(push.sent.map((m) => m.address)).toEqual(Array(2).fill('https://push.example.invalid/alice'));
+  expect((await store.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toEqual([]);
+  for (const { title, body, href } of push.sent) {
+    expect(`${title} ${body}`).not.toMatch(
+      /\b(buy|sell|open a|close (it|your)|add (money|to)|go (long|short)|reduce|chance|opportunity)\b/i,
+    );
+    expect(href ?? '').not.toMatch(/side=|size=|order=/);
+  }
+});
+
+// Catches: somebody who set a limit, closed the app and never hears that an order of theirs still waits. Or somebody else who hears it.
+it('tells its owner alone which order still waits, once, and hides the size where they hide amounts', async () => {
+  const { push, targets, store, bus } = await setup();
+  await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice' });
+  await verifyTarget(targets, { userId: BOB, channel: 'push', address: 'https://push.example.invalid/bob' });
+  const stays = {
+    noticeKey: 'order-stays:1',
+    userId: ALICE,
+    symbol: 'BTC-PERP',
+    side: 'buy',
+    amount: '0.5',
+    price: '49950',
+    orders: 1,
+    raisedAt: '2027-01-01T00:00:00.000Z',
+  } as const;
+  await bus.publish('venueOrderStays', stays);
+  await bus.publish('venueOrderStays', stays);
+  await bus.publish('venueOrderStays', { ...stays, noticeKey: 'order-stays:2', side: 'sell', orders: 3 });
+  expect(push.sent.map((m) => [m.address, m.title, m.body])).toEqual([
+    [
+      'https://push.example.invalid/alice',
+      'Your BTC order still waits',
+      'Your own rule lets nothing new open now, but we couldn’t cancel this order: buy 0.5 BTC at 49950. It can still fill until you cancel it.',
+    ],
+    [
+      'https://push.example.invalid/alice',
+      'Your BTC order still waits',
+      'Your own rule lets nothing new open now, but we couldn’t cancel 3 of your orders. One of them: sell 0.5 BTC at 49950. They can still fill until you cancel them.',
+    ],
+  ]);
+  expect(push.sent[0]?.quiet?.body).not.toContain('0.5');
+  expect(new Set(push.sent.map((m) => m.tag)).size).toBe(2);
+  expect((await store.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toEqual([]);
+});
+
+describe('a forced close that got nearer', () => {
+  // Catches: the second warning that takes the place of the first on the phone without a sound.
+  it('has a name of its own on the phone, and says that it is nearer', async () => {
+    const { push, targets, bus } = await setup();
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/one' });
+    const near = { danger: 'forced_close', basis: 'liquidation', cost: '120', distancePct: '8' } as const;
+    await bus.publish('venueUrgentNotice', makeUrgent(near));
+    await bus.publish('venueUrgentNotice', makeUrgent({ ...near, distancePct: '1.6', worse: 3, alertKey: 'urgent:nearer' }));
+    expect(push.sent.map((m) => [m.tag, m.title])).toEqual([
+      ['forced', 'BTC is near liquidation'],
+      ['forced:3', 'BTC is now even nearer to liquidation'],
+    ]);
   });
 });
 
@@ -420,7 +568,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
           new ChannelRegistry([new InAppChannel(), email, push, new SpyChannel('sms')]),
           targets,
           deliveries,
-          { maxAttempts: 3, outOfAppEnabled: true },
+          { maxAttempts: 3, outOfAppEnabled: true, liveSignIns: async () => new Set([HERE]) },
         ),
       },
     );
@@ -480,7 +628,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     push.sent.length = 0;
 
     // Verification code (`notify.channel.verify`) and urgent trade warnings (`trade.urgent.*`) still send over push.
-    const reg = await notifyWithVerify.registerTarget({ userId: ALICE, channel: 'push', address: sub, locale: 'en' });
+    const reg = await notifyWithVerify.registerTarget({ userId: ALICE, channel: 'push', address: sub, locale: 'en', signIn: HERE });
     expect(reg.status).toBe('sent');
     expect(push.sent).toHaveLength(1);
     expect(push.sent[0]?.kind).toBe('notify.channel.verify');
@@ -645,7 +793,11 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     const store = new MemoryNotifyStore();
     const targets = new MemoryTargetStore();
     const deliveries = new MemoryDeliveryStore();
-    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, { maxAttempts: 3, outOfAppEnabled: true });
+    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
+      maxAttempts: 3,
+      outOfAppEnabled: true,
+      liveSignIns: async () => new Set([HERE]),
+    });
     const notify = new NotifyService(
       store,
       {
@@ -663,7 +815,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       endpoint: 'https://fcm.googleapis.com/fcm/send/beta-walk-device-1',
       keys: { p256dh: 'P'.repeat(40), auth: 'A'.repeat(22) },
     });
-    const reg = await notify.registerTarget({ userId: ALICE, channel: 'push', address: sub, locale: 'en' });
+    const reg = await notify.registerTarget({ userId: ALICE, channel: 'push', address: sub, locale: 'en', signIn: HERE });
     expect(reg.status).toBe('sent');
     expect(delivered).toHaveLength(1);
     expect(delivered[0]?.body['kind']).toBe('notify.channel.verify');
@@ -755,7 +907,7 @@ describe('what a phone is told', () => {
       was: '2.5',
     });
     const quiet = renderQuiet(waited, 'en');
-    expect(quiet?.body).toContain('ETH closed the hour at 2890, below 2900. You asked: “sell •••• ETH if it closes below ••••”.');
+    expect(quiet?.body).toContain('ETH closed the hour at 2,890, below 2,900. You asked: “sell •••• ETH if it closes below ••••”.');
     expect(quiet?.body).not.toMatch(/2\.5|1\.5/);
     const rang = { marketId: 'ETH', direction: 'below', targetPrice: '2900', markPrice: '2890' };
     expect(renderQuiet(row('notify.alert.price.crossed.title', 'notify.alert.price.crossed.body', rang), 'en')).toBeNull();
@@ -837,6 +989,69 @@ describe('one order is one notice', () => {
     // (1 × 3.02 + 3 × 3.05) / 4 = 3.0425
     expect(one!.params).toMatchObject({ qty: '4', price: '3.043', result: '0.3', fee: '0.04', stillOpen: '6' });
     expect(one!.params.fills).toHaveLength(2);
+  });
+
+  // Catches: "at 60001.741212355716805443" on a phone, and the exact price lost where only the words should be shorter.
+  it('says an average price as the app shows it in that market, and keeps the exact one', async () => {
+    const { bus, byOrder } = await inbox();
+    const exact = '60001.741212355716805443';
+    let n = 0;
+    const said = async (price: string, priceStep: string | undefined, order: string) => {
+      await bus.publish('venueOrderFilled', {
+        ...filled(order, [fill(++n, '9'), fill(++n, '8')]),
+        price,
+        ...(priceStep ? { priceStep } : {}),
+      });
+      const row = (await byOrder()).get(order)!;
+      expect(row.params['price']).toBe(price);
+      return / at ([\d.,]+)\. /.exec(renderNotification(row, 'en', 'push').body)?.[1];
+    };
+    expect(await said(exact, '1', 'btc')).toBe('60,002');
+    expect(await said('3000.05', '0.1', 'eth')).toBe('3,000.1');
+    expect(await said('0.123', '0.00001', 'doge')).toBe('0.12300');
+    // told by a service from before this
+    expect(await said('3.02', undefined, 'old')).toBe('3.02');
+  });
+
+  // Catches: "The price was 49161." on the phone or in What happened, and a digit lost on the way.
+  it('says the price an alert rang at with its thousands apart, digit for digit', () => {
+    const said = (kind: string, bodyKey: string, markPrice: string, targetPrice = '49000') => {
+      const row = partial<Notification>({
+        kind,
+        titleKey: 'notify.alert.price.crossed.title',
+        bodyKey,
+        params: { market: 'ETH', markPrice, targetPrice },
+      });
+      const { body } = renderNotification(row, 'en', 'push');
+      expect(renderInboxCopy(row, 'en').body).toBe(body);
+      return body;
+    };
+    const fact = (price: string) => said('alert.watch.crossed', 'notify.alert.watch.crossed.fact.body', price);
+    expect(fact('1597.5')).toContain('The price is 1,597.5.');
+    expect(fact('1600.34')).toContain('The price is 1,600.34.');
+    expect(fact('0.00001234')).toContain('The price is 0.00001234.');
+    expect(said('alert.watch.crossed', 'notify.alert.watch.crossed.closed.body', '49161')).toContain('The price was 49,161.');
+    expect(said('alert.price.crossed', 'notify.alert.price.fired.body', '49161.5')).toMatch(/ 49,000\. The price was 49,161\.5\.$/);
+  });
+
+  it('says a margin call in figures a person can read, and never too little to add', () => {
+    const row = partial<Notification>({
+      kind: 'trade.risk.margin_call',
+      titleKey: 'notify.trade.risk.margin_call.title',
+      bodyKey: 'notify.trade.risk.margin_call.body',
+      params: {
+        symbol: 'BTC-PERP',
+        asset: 'USDC',
+        level: '80',
+        margin: '150',
+        ratio: '83.339333333333333333',
+        asked: '1206.250000000000000001',
+      },
+    });
+    expect(renderNotification(row, 'en', 'push').body).toBe(
+      'Your BTC-PERP margin ratio reached 83.33%, at or above your level of 80%. Add 1,206.26 USDC of margin to bring it back to 80%.',
+    );
+    expect(renderQuiet(row, 'en')?.body).toContain('Add •••• USDC');
   });
 
   // Catches: a buzz every half minute for three hours, and an order over time that ends without a word.

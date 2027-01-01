@@ -5,6 +5,9 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { bankBook } from './bank-book.mjs';
+import { onlyForADay } from './daily.mjs';
+import { rehearsal } from './rehearsal.mjs';
+import { isSilent } from './shops.mjs';
 
 const env = process.env;
 if (!['dev', 'test'].includes(env.APP_ENV) || env.RAIL_BANK !== 'stand-in' || env.LOCAL_STACK_PUBLIC_ORIGIN)
@@ -14,10 +17,14 @@ if (origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || !origin.po
   throw new Error('Test bank needs its local address');
 const key = readFileSync(env.RAIL_BANK_SECRET_FILE);
 if (key.length !== 32) throw new Error('Test bank signing file missing');
+// SQLite creates its own book and journal in this process.
+process.umask(0o077);
 const db = new DatabaseSync(env.TEST_BANK_FILE);
 db.exec('CREATE TABLE IF NOT EXISTS clock(id INTEGER PRIMARY KEY,offset INTEGER NOT NULL); INSERT OR IGNORE INTO clock VALUES(1,0)');
 const clock = () => Date.now() + db.prepare('SELECT offset FROM clock WHERE id=1').get().offset;
 const book = bankBook(db, clock);
+const goesWrong = rehearsal(db, clock);
+const daily = onlyForADay(book.request, clock);
 const sign = (raw) => createHmac('sha256', key).update(raw).digest();
 let drop = null;
 const send = (res, status, value) => {
@@ -46,14 +53,17 @@ async function handle(req, res) {
   } catch {
     return send(res, 400, {});
   }
-  const result = book.request(q);
+  if (goesWrong.isSilent() || goesWrong.isNow('deaf', q.op)) return void res.destroy();
+  const result = (goesWrong.isDaily() ? daily : book.request)(q);
   if (!result) return send(res, 400, {});
-  if (q.op === 'submit' && q.ref === drop) {
-    drop = null;
+  if (goesWrong.isQuiet()) delete result.margin;
+  if (goesWrong.isNow('lose', q.op)) return void res.destroy();
+  if (q.op === 'submit' && (q.ref === drop || isSilent(q.token))) {
+    if (q.ref === drop) drop = null;
     res.destroy();
     return;
   }
-  const body = JSON.stringify(result);
+  const body = JSON.stringify(q.op === 'daybook' ? goesWrong.statement(result) : result);
   send(res, 200, { body, signature: sign('reply.' + auth + '.' + body).toString('hex') });
 }
 const server = createServer((req, res) => {
@@ -67,6 +77,7 @@ server.listen(Number(origin.port), '127.0.0.1', () => {
 process.on('message', (m) => {
   if (m?.incoming) return process.send?.({ ok: book.incoming(m.incoming) });
   if (typeof m?.drop === 'string') drop = m.drop;
+  if (typeof m?.leave === 'string' && /^\d{1,12}$/.test(m.leave)) book.leave(m.leave);
   if (Number.isSafeInteger(m?.advance) && m.advance >= 0 && m.advance <= 366 * 86400000)
     db.prepare('UPDATE clock SET offset=offset+? WHERE id=1').run(m.advance);
   process.send?.({ ok: true });

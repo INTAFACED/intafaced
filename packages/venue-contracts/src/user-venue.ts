@@ -85,6 +85,12 @@ export function withOwnOrderLabel(
   return { ...order, type, origin: orderOriginOf(order), originRef: order.originRef ?? null, label };
 }
 
+export interface ExitOnFill {
+  readonly role: VenueTrigger['role'];
+  readonly price: Amount;
+  readonly source: VenueTrigger['source'];
+}
+
 export interface PlaceUserOrderIntent {
   readonly kind: 'place_order';
   readonly symbol: string;
@@ -102,6 +108,11 @@ export interface PlaceUserOrderIntent {
    * only to a venue that says `countsExitsByEntry`.
    */
   readonly closesEntryKey?: string | null;
+  /**
+   * The stop and the target of an entry that waits for its price. External: a venue takes such an entry only on its own (Hyperliquid signs exits with
+   * a plain entry), so our service keeps them and sets them on what fills. It never sends the entry before they are kept.
+   */
+  readonly exitsOnFill?: readonly ExitOnFill[];
   /** Practice only. The schedule's start, even on a retry after a close. */
   readonly practiceSpreadSinceMs?: number;
   /** A whole market exit also closes any piece of the same trade that just landed. */
@@ -748,6 +759,22 @@ export interface UserVenueOrderRecord {
   readonly placedAt: Date;
 }
 
+/** An order the venue itself carries out in small pieces over a set time (a TWAP), while it runs or waits for its price. */
+export interface UserVenueOrderOverTime {
+  readonly venueOrderId: string;
+  readonly symbol: string;
+  readonly side: 'buy' | 'sell';
+  /** What it was sent for. More than `filled` may never trade: the venue doesn't make up every piece it missed. */
+  readonly amount: Amount;
+  /** What its pieces have traded. Null: the venue no longer has them all, and nothing else says it. Never a part of it as if it were all. */
+  readonly filled: Amount | null;
+  readonly reduceOnly: boolean;
+  /** Null for both: it waits for `startsAt`, and its time hasn't begun. */
+  readonly startedAt: Date | null;
+  readonly endsAt: Date | null;
+  readonly startsAt: { readonly price: Amount; readonly above: boolean } | null;
+}
+
 export interface UserVenueOrderTrigger extends VenueTrigger {
   readonly state: 'waiting' | 'triggered' | 'failed';
   readonly triggeredAt: Date | null;
@@ -801,6 +828,8 @@ export interface UserVenueAccountHistory {
   readonly asset: string;
   readonly accountValue: MaybeKnown<readonly UserVenueHistoryPoint[]>;
   readonly pnl: MaybeKnown<readonly UserVenueHistoryPoint[]>;
+  /** What all of the account was worth, coins and vaults too, where the venue records that beside the futures. Left out: it doesn't. */
+  readonly whole?: MaybeKnown<readonly UserVenueHistoryPoint[]>;
 }
 
 export interface UserVenueAccountSummary {
@@ -836,9 +865,10 @@ export interface UserVenueAccountSummary {
   readonly freeOn?: readonly { readonly dex: string; readonly free: Amount | null }[];
   /**
    * Markets where the venue holds more for a new order than the figures above say, or less where that is below zero: those with an open
-   * trade and own orders that rest against it. Null: it isn't known. A market that isn't named has nothing apart.
+   * trade and own orders that rest against it. Null: it isn't known. A market that isn't named has nothing apart. `side`: only for a new order
+   * on that side, beside what an entry without one says.
    */
-  readonly heldAt?: readonly { readonly symbol: string; readonly heldMore: Amount | null }[];
+  readonly heldAt?: readonly { readonly symbol: string; readonly heldMore: Amount | null; readonly side?: 'buy' | 'sell' }[];
   readonly usedMargin: Amount;
   readonly maintenanceMargin: Amount;
   readonly marginRatio: MaybeKnown<Amount>;
@@ -1220,6 +1250,8 @@ export interface UserVenueOwnMove {
   readonly accountFee?: Amount;
   /** What it added to the debt that the balances name (`owed`), or took off it, below zero, in the asset that is owed. */
   readonly debt?: Amount;
+  /** Of what was lent or borrowed (`lending`, `loan`): what of `amount` is interest. The rest stayed theirs, or was owed before as after. */
+  readonly interest?: Amount;
 }
 
 /** A coin that can stand behind a loan. */
@@ -1256,6 +1288,21 @@ export interface UserVenueLoan {
    * where that is, while a single coin stands behind it. Null inside: a price isn't known. Null: nothing is owed.
    */
   readonly sells: { readonly fall: Amount | null; readonly price: Amount | null } | null;
+}
+
+/**
+ * One coin of an account that lends out at the venue or borrowed there. All of it is of one moment, because the venue tells what lies in an account and
+ * what it lends and owes in two answers: theirs is `total` and `lentOut` less `owed`.
+ */
+export interface UserVenueLentCoin {
+  readonly asset: string;
+  /** What lies in the account. What was borrowed lies in it, and what is lent out doesn't. */
+  readonly total: Amount;
+  /** What is lent out, and what is owed, each with its interest until now. */
+  readonly lentOut: Amount;
+  readonly owed: Amount;
+  /** What of the two is interest that no move has told yet: below zero where the debt costs more than the lending brings. */
+  readonly interest: Amount;
 }
 
 export function venueDepositRef(chainId: number, txHash: string, logIndex: number): string {
@@ -1441,7 +1488,7 @@ export interface UserVenueFundingPayment {
   readonly amount: Amount;
   readonly asset: string;
   readonly periodAt: Date;
-  /** Number of hourly funding settlements summed into this UTC-day row (`>= 2`). Absent on single-hour rows. */
+  /** Number of hourly funding settlements summed into this UTC-day row (`1..24`). Absent on a row of one hour that stands at its own hour. */
   readonly samples?: number;
 }
 
@@ -1992,6 +2039,8 @@ export interface UserVenue {
    * venue that publishes no order history leaves it out, and the door refuses the read `not_offered`.
    */
   orderHistory?(account: UserVenueAccount, opts?: { readonly fresh?: boolean }): Promise<AsOf<readonly UserVenueOrderRecord[]>>;
+  /** Left out by a venue that carries out no order over time. */
+  ordersOverTime?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderOverTime[]>>;
   deposits?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>>;
   /** `past`: as for `fills`, with what came and left there before the account was copied. So for the next two. */
   arrivals?(account: UserVenueAccount, past?: boolean): Promise<AsOf<readonly UserVenueArrival[]>>;
@@ -2028,6 +2077,11 @@ export interface UserVenue {
   positionMode?(account: UserVenueAccount, symbol: string): Promise<AsOf<VenuePositionMode>>;
   vaults?(): Promise<AsOf<readonly UserVenueVault[]>>;
   vaultHoldings?(account: UserVenueAccount): Promise<AsOf<UserVenueVaultHoldings>>;
+  /**
+   * Every coin of an account that ever lent or borrowed here. Null: it never did, or its balances count both already. Where the two answers can't be brought
+   * to one moment it is refused, and never told without one of them.
+   */
+  lentAndOwed?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueLentCoin[] | null>>;
   staking?(): Promise<AsOf<UserVenueStaking>>;
   stakingAccount?(account: UserVenueAccount): Promise<AsOf<UserVenueStakingAccount>>;
 

@@ -2,6 +2,7 @@
  * What can really be done from here. The screens ask this file before they offer something, so a choice that would be refused is left out in one place,
  * and where a person looks for it, the same sentence says why. The play engine of the private pages takes everything the screens can draw.
  */
+import { someRead } from '../../base/known.ts';
 import { add, cmp, isDec, sub } from '../../base/dec.ts';
 import { mayHold, unreadOf } from '../../base/total.ts';
 import type { Account, Dec, Holding, Plug } from '../../plug.ts';
@@ -72,7 +73,7 @@ export function staysHome(plug: Plug): string | null {
  * listed: then it is no zero.
  */
 export const isUnread = (plug: Plug, where: Where, asset: string): boolean =>
-  (known(plug.money?.gaps.read()) ?? []).some(
+  someRead(plug.money?.gaps.read()).some(
     (g) => g.where === where && g.amount === null && /^(trading|spending)$|^wallet-/.test(g.id) && mayHold(g, asset),
   );
 

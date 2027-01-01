@@ -4,6 +4,7 @@
  */
 import { afterEach, expect, it } from 'vitest';
 import { throughout, until } from '@intafaced/feature-test-kit';
+import { ApiError } from '../support/api-error.js';
 import type { Person } from '../support/client.js';
 import { World } from '../support/world.js';
 
@@ -71,3 +72,51 @@ it('more trades than this service may ask for at once: the order stays in doubt,
   await closesAfterItsDay(all);
   expect(await all.member.order(all.lost.id)).toMatchObject({ state: 'unconfirmed', inDoubt: true, mayRetryWithNewKey: false });
 });
+
+// Catches (#19679): a quiet order that never arrived waits a day as well, only because an earlier one of its account can never be settled.
+it.each([
+  ['once that is known of the first one', true],
+  ['before anybody could look for the first one', false],
+])(
+  'a later order is lost %s: the first stays in doubt, and the later one is "not placed"',
+  async (_when, known) => {
+    world = await World.open({
+      SYNC_EVERY_MS: '1000',
+      DEEP_READ_MS: '60000',
+      TOTAL_READ_EVERY_MS: '20000',
+      STATEMENT_READ_GAP_MS: '30000',
+    });
+    const { member, lost } = await lostOrder();
+    await world.service.kill();
+    await tradesOn(member, 6_000);
+    await clockAt(start + 11 * HOUR);
+    world.settings.VENUE_WEIGHT_PER_MINUTE = '700';
+    await world.start();
+    const stateOfFirst = () => world.sql`SELECT state, contradiction FROM partner_desk.order_intents WHERE id = ${lost.id}`;
+    if (known) await until('the first one to be given up', stateOfFirst, { good: ([o]) => o?.contradiction === 'hole', seconds: 180 });
+
+    // The looks for the first one can use up a minute's room, before it is prepared or before it is sent. Then nothing was sent, and it is tried anew.
+    let tries = 0;
+    const loseLater = async () => {
+      const p = await member.prepare(`later-${(tries += 1)}`);
+      await world.set({ loseOrders: [(JSON.parse(p.actionJson) as { orders: { c: string }[] }).orders[0]!.c] });
+      return member.submit(p.order.id, await member.sign(p));
+    };
+    const later = await until(
+      'room for a later order',
+      () =>
+        loseLater().catch((error: unknown) => {
+          if (error instanceof ApiError && error.code === 'venue.unavailable') return null;
+          throw error;
+        }),
+      { good: (o) => o !== null, seconds: 150, everyMs: 2_000 },
+    );
+    if (later === null) throw new Error('never sent');
+    await clockAt(Date.parse(later.expiresAt) + 10_000);
+    const end = await until('the later one', () => member.order(later.id), { good: (o) => o.state === 'not_placed', seconds: 240 });
+    expect(end.mayRetryWithNewKey).toBe(true);
+    await until('the first one', stateOfFirst, { good: ([o]) => o?.contradiction === 'hole', seconds: 60 });
+    expect(await member.order(lost.id)).toMatchObject({ state: 'unconfirmed', mayRetryWithNewKey: false });
+  },
+  600_000,
+);

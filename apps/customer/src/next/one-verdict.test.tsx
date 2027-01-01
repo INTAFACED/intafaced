@@ -108,7 +108,7 @@ function everywhere(
       'the public page': { yes: night.is === 'go', words: `${night.words} ${night.line}` },
       'the command line': line(plugOf('test', mine)),
       'the window': window(plugOf('test', mine)),
-      Home: { yes: aloneTitle(true, mine) === 'You can leave it alone', words: aloneTitle(true, mine) + aloneBut(mine) },
+      Home: { yes: aloneTitle(true, mine) === 'No action pending', words: aloneTitle(true, mine) + aloneBut(mine) },
       'the phone': phone(plugOf('test', mine)),
     },
     looked: { 'its command line': line(plugOf('watching', theirs)), 'its window': window(plugOf('watching', theirs)) },

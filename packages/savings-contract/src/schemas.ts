@@ -127,6 +127,11 @@ export const overviewSchema = z.object({
   asOf: z.object({ block: z.string().regex(/^\d+$/), at: instantSchema }).nullable(),
   /** Whether they have a wallet here that savings can belong to. Without one there are none, and nothing that couldn't be read. */
   wallet: z.boolean(),
+  /**
+   * They have another wallet since, and their savings lie at this one, the one before it. All of it stays there and comes back there, so none of it can be
+   * paid with from the new one, and what this says of a wallet (`free`, `coming`, `spokenFor`) is null. Left out: they lie at the wallet they have now.
+   */
+  elsewhere: addressSchema.optional(),
   coin: z.string(),
   network: z.string(),
   /** Which dollars these are. What the wallet signs is held against it. */
@@ -151,6 +156,11 @@ export const overviewSchema = z.object({
    * `free`. Another payment has only what is left. Null: nobody can say right now.
    */
   spokenFor: sumSchema.nullable(),
+  /**
+   * Of `spokenFor`, what is for which payment, by the number it is signed with. A payment that is looked at again leaves out its own by it, and nobody has to
+   * guess how long it is kept. One that was asked for without a number is only in the sum. Null: nobody can say right now. Left out by an older service.
+   */
+  spokenBy: z.array(z.object({ pays: numberSchema, need: amountSchema })).nullish(),
   /** Null: nobody can say right now. That is never the same as nothing. */
   savings: holdingSchema.nullable(),
   rate: rateSchema.nullable(),

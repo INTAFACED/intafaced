@@ -30,7 +30,7 @@ it('says that a target stands only while it is read', () => {
   const trade = (p: Position) => heldIn(part.market, { positions: [p], owned: null })!;
   const aims = short({ target: exit({ trigger: '140' }) });
   expect(edit(trade(aims))).toBe('Your target stands here');
-  expect(edit(trade(aged(aims)))).toBe('Target not checked');
+  expect(edit(trade(aged(aims)))).toBe('Take profit not checked');
   expect(edit({ ...trade(aims), coin: true, read: 'unknown' })).toBe('Your target stands here');
 });
 
@@ -91,6 +91,12 @@ it('fails closed on stale, unread, missing or fired stops and honestly classifie
   const partialStop = short({ size: '100', stop: exit({ covers: '0.4' }), guards: [guard('158.8', '40')] });
   expect(coverOf(partialStop)).toEqual({ is: 'part', at: '158.8', covered: '40', bare: '60', one: true });
   expect(isWithout(partialStop)).toBe(false);
+  // Catches: "Every open trade has a stop for the full size" over a stop that a fast move can jump over, or that may come after the liquidation.
+  for (const unsure of ['limit', 'end'] as const) {
+    expect(coverOf(short({ stop: exit({ unsure }) }))).toEqual({ is: 'unsure', at: '158.8', why: unsure });
+    expect(coverAll(short({ stop: exit({ unsure }) }))).toBeNull();
+  }
+  expect(coverOf(short({ stop: exit(), guardsRead: 'unknown' }))).toEqual({ is: 'unread' });
   const lateStop = short({ size: '100', stop: exit({ covers: '0' }) });
   expect(coverOf(lateStop)).toEqual({ is: 'late', at: '158.8' });
   expect(isWithout(lateStop)).toBe(false);

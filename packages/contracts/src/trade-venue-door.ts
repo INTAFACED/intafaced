@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { unsignedAmountSchema as decimalSchema, signedAmountSchema as signedDecimalSchema } from './wire-amount.js';
 import { marketAnalyticsSchema } from './trade-market-analytics.js';
 import { accountRead, venueWithdrawalNetworkSchema } from './protocol-venue-account.js';
+import { tradingSessionReplacedSchema } from './protocol-trading-session.js';
 
 export const venueUpcomingMaintenanceSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('none') }),
@@ -82,6 +83,8 @@ export const venueStatusSchema = z.union([
     exitsWithEntry: z.boolean().optional(),
     severalTargets: z.boolean().optional(),
     entersOnTrigger: z.boolean().optional(),
+    /** Our service keeps the stop and the target of such an entry, and sets them as it fills. */
+    exitsOnTriggerEntry: z.boolean().optional(),
     tradesSignedBy: z.enum(['owner_wallet', 'session_key']).optional(),
     ownerSignsCloses: z.boolean().optional(),
     withdrawalChainId: z.number().int().positive().nullable().optional(),
@@ -300,7 +303,7 @@ export const venueFundingPaymentSchema = z.object({
   asset: z.string(),
   periodAt: isoTime,
   /** Number of hourly funding settlements summed into this UTC-day row (`>= 2`). Absent on single-hour rows. */
-  samples: z.number().int().min(2).optional(),
+  samples: z.number().int().min(1).optional(),
 });
 export type VenueFundingPayment = z.infer<typeof venueFundingPaymentSchema>;
 
@@ -462,6 +465,20 @@ export const venueLoanSchema = z.object({
 export type VenueLoan = z.infer<typeof venueLoanSchema>;
 export const venueLoanReadSchema = asOf(venueLoanSchema);
 
+/** Every coin of an account that lends or borrowed at the exchange, all of one moment. Null: it never did, or its balances count both already. */
+export const venueLendingSchema = z
+  .array(
+    z.object({
+      asset: z.string().min(1),
+      total: signedDecimalSchema,
+      lentOut: decimalSchema,
+      owed: decimalSchema,
+      interest: signedDecimalSchema,
+    }),
+  )
+  .nullable();
+export type VenueLending = z.infer<typeof venueLendingSchema>;
+
 export const venueBalanceSchema = unsignedBalance.or(bookedDebt);
 export type VenueBalance = z.infer<typeof venueBalanceSchema>;
 
@@ -515,6 +532,20 @@ export const venueOrderSchema = z.object({
   label: z.string().nullable().optional(),
 });
 export type VenueOrder = z.infer<typeof venueOrderSchema>;
+
+/** An order the venue itself carries out in small pieces over a set time. `startsAt`: it waits for that price, and its time hasn't begun. */
+export const venueOrderOverTimeSchema = z.object({
+  venueOrderId: z.string(),
+  symbol: z.string(),
+  side: z.enum(['buy', 'sell']),
+  amount: decimalSchema,
+  filled: decimalSchema.nullable(),
+  reduceOnly: z.boolean(),
+  startedAt: isoTime.nullable(),
+  endsAt: isoTime.nullable(),
+  startsAt: z.object({ price: decimalSchema, above: z.boolean() }).nullable(),
+});
+export type VenueOrderOverTime = z.infer<typeof venueOrderOverTimeSchema>;
 
 export const venueHistoryPageSchema = z.object({
   venueId: z.string().optional(),
@@ -667,8 +698,10 @@ export const venueAccountSummarySchema = z.object({
   freeIsolated: decimalSchema.nullable().optional(),
   /** For an order in another list of markets. Not there: `free` holds in every list. A list that is missing isn't known. */
   freeOn: z.array(z.object({ dex: z.string().min(1), free: decimalSchema.nullable() })).optional(),
-  /** Markets where a new order may use this much less than those say, or more where it is below zero. Null: it isn't known there. */
-  heldAt: z.array(z.object({ symbol: z.string().min(1), heldMore: signedDecimalSchema.nullable() })).optional(),
+  /** Markets where a new order may use this much less than those say, or more where it is below zero. Null: it isn't known there. `side`: only on that side. */
+  heldAt: z
+    .array(z.object({ symbol: z.string().min(1), heldMore: signedDecimalSchema.nullable(), side: z.enum(['buy', 'sell']).optional() }))
+    .optional(),
   usedMargin: decimalSchema,
   maintenanceMargin: decimalSchema,
   marginRatio: maybeKnown(decimalSchema),
@@ -734,6 +767,7 @@ export const venueAccountHistorySchema = z.object({
   asset: z.string(),
   accountValue: maybeKnown(z.array(venueHistoryPointSchema)),
   pnl: maybeKnown(z.array(venueHistoryPointSchema)),
+  whole: maybeKnown(z.array(venueHistoryPointSchema)).optional(),
 });
 export type VenueAccountHistory = z.infer<typeof venueAccountHistorySchema>;
 
@@ -1233,6 +1267,10 @@ export const protectionAgentSchema = z.object({
   otherUses: z.number().int().nonnegative().optional(),
   waitingExits: z.number().int().nonnegative().optional(),
   revokePending: z.boolean().optional(),
+  /** Every place at the exchange is taken, so allowing this ends trading in `replaces`. Null there: nobody trades with the one that goes. */
+  makesRoom: z.object({ replaces: tradingSessionReplacedSchema.nullable() }).nullable().optional(),
+  /** Every place is taken, and by nothing that can make room. */
+  placesFull: z.boolean().optional(),
 });
 export type ProtectionAgent = z.infer<typeof protectionAgentSchema>;
 

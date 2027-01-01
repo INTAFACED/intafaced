@@ -1,3 +1,4 @@
+import { someRead } from '../../base/known.ts';
 import { useHomeDollars } from '../columns/home-dollars.ts';
 import { usePay } from '../pay/here.ts';
 import { BetweenYou } from '../pay/between.tsx';
@@ -20,7 +21,7 @@ import { coverOf } from '../../base/cover.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import type { Line } from '../../plug/lines.ts';
-import { pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard } from '../columns/one-line.ts';
+import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard } from '../columns/one-line.ts';
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastVisit } from '../columns/last-trades.ts';
@@ -60,6 +61,7 @@ import {
   whole,
 } from '../columns/kit.tsx';
 import { AllEnds } from '../columns/all-ends.tsx';
+import { ToEntry } from '../columns/to-entry.tsx';
 import { EndedIdeas } from '../columns/ended-idea.tsx';
 import { aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote, useUnconfirmed, type SafeNote } from '../columns/alone.ts';
 import { leads } from '../columns/can.ts';
@@ -86,6 +88,7 @@ import { Today, useVisits } from '../columns/today.tsx';
 import { Fits, Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { Below } from './below.tsx';
+import { AGAIN, useAgainSince } from '../columns/again.ts';
 import { notYet } from './reach.ts';
 import { hasTrades, told, useSince } from './since.ts';
 import { Small, SmallOf } from './small.tsx';
@@ -261,7 +264,7 @@ function GlassBody({
     tall = size.h > 1200,
     vast = size.w > 2900,
     few = waits || (holdings !== null && coins.length < 5),
-    // What moves most fills what "Comes next" leaves free: under more than four lines only where three more fit whole, also when the cards above are at their highest.
+    // What moves most fills what "Upcoming" leaves free: under more than four lines only where three more fit whole, also when the cards above are at their highest.
     rows = next.length,
     above = 166 + 11 + 52 + 30 * (innerHeight > 1300 ? 10 : 5) + 11,
     quiet =
@@ -370,7 +373,7 @@ function GlassBody({
             ) : (
               <>
                 {reading ? (
-                  <Pane className="ft-focus" label="What needs you">
+                  <Pane className="ft-focus" label="Account status">
                     <reading.parts.Finding />
                   </Pane>
                 ) : first.visible && !trades.length && !need.length ? (
@@ -402,8 +405,8 @@ function GlassBody({
       {vast ? <Movers /> : null}
       <div className="mid">
         {expected && !visits ? (
-          <Pane className="trades" label="Open trades">
-            <Title more={last ? <span className="dim">{last.from}</span> : null}>Open trades</Title>
+          <Pane className="trades" label="Open positions">
+            <Title more={last ? <span className="dim">{last.from}</span> : null}>Open positions</Title>
             {last ? (
               <div className="list" style={{ '--said': Math.max(...last.all.map(lengthOf)) } as CSSProperties}>
                 {last.all.map((p) => (
@@ -411,14 +414,14 @@ function GlassBody({
                 ))}
               </div>
             ) : (
-              <p className="words">Reading your trades…</p>
+              <p className="words">Loading positions…</p>
             )}
             <Holds name="trades" waits />
           </Pane>
         ) : null}
         {trades.length ? (
-          <Pane className="trades" label="Open trades">
-            <Title more={<Sum />}>Open trades</Title>
+          <Pane className="trades" label="Open positions">
+            <Title more={<Sum />}>Open positions</Title>
             <div className="list" style={{ '--said': Math.max(...trades.map(lengthOf)) } as CSSProperties}>
               {trades.map((p) => (
                 <Trade key={p.market} id={p.market} />
@@ -426,6 +429,7 @@ function GlassBody({
               {!reading ? <Coming1 /> : null}
             </div>
             <Below rows={trades.map((p) => p.market)} />
+            {!reading && !scenario ? <ToEntry review={(draft) => open('', { k: 'sure', draft })} /> : null}
             {!reading && !scenario ? <AllEnds close={(draft) => open('', { k: 'sure', draft })} /> : null}
             <Holds name="trades" waits={false} />
           </Pane>
@@ -480,11 +484,7 @@ function GlassBody({
                 ),
               )}
               {coins.length || dollars.length ? null : (
-                <Why
-                  what={holdingsTitle}
-                  of={[plug.holdings]}
-                  none={out ?? (reading?.borrowed ? 'No holdings.' : 'Nothing yet. What you add or buy stands here.')}
-                />
+                <Why what={holdingsTitle} of={[plug.holdings]} none={out ?? (reading?.borrowed ? 'No holdings.' : 'No holdings yet.')} />
               )}
               {/* From when it is stands in the title. A line of its own would push what stands under this card, and once more when the answer is back. */}
               {(coins.length || dollars.length) && !again && !listedThen ? (
@@ -507,7 +507,7 @@ function GlassBody({
   );
 }
 
-/** What everything is made of, as shades of the liquid in one glass tube. */
+/** Allocation, as shades of the liquid in one glass tube. */
 const Vial = memo(function Vial({ hideDollars = false }: { hideDollars?: boolean }): JSX.Element | null {
   const plug = usePlug(),
     open = useOpen();
@@ -603,13 +603,23 @@ function Received(): JSX.Element | null {
 }
 /** The place of the one sentence, as high as it, until it is there. */
 function LineRoom(of: { trades: boolean; calm: boolean }): JSX.Element {
-  const { title, words } = useRoomCard(usePlug(), of);
+  const { title, words, press } = useRoomCard(usePlug(), of),
+    open = useOpen();
   return (
-    <Pane className="needs calm one-line-pane" label="What needs you">
+    <Pane className="needs calm one-line-pane" label="Account status">
       <Title>{title}</Title>
-      <div className="list">
-        <p className="words">{words}</p>
-      </div>
+      {press ? (
+        <div className="one-line-body">
+          <p className="one-line-copy">{words}</p>
+          <button type="button" className="press one-line-cta" onClick={() => open('', press.page)}>
+            {press.act}
+          </button>
+        </div>
+      ) : (
+        <div className="list">
+          <p className="words">{words}</p>
+        </div>
+      )}
     </Pane>
   );
 }
@@ -620,11 +630,7 @@ function CalmLeaving({ why, walk, safe }: { why: string | null; walk: Walk | nul
     asked = useAsked(plug);
   return (
     <p className="words">
-      {why ??
-        safe.words +
-          ((leaving && staysWords(leaving, walk)) ??
-            (plug.money ? `Nothing ${asked ? 'else' : 'of yours'} waits.` : 'None of your trades needs you.')) +
-          aloneBut(walk)}
+      {why ?? safe.words + ((leaving && staysWords(leaving, walk)) ?? pendingNote(!!plug.money, asked)) + aloneBut(walk)}
     </p>
   );
 }
@@ -695,7 +701,7 @@ function Needs({ all, place = false }: { all: readonly Need[]; place?: boolean }
     return (
       <Pane className={`needs warm${place ? ' one-line-pane' : ''}`} needs label="Needs you">
         <Title more={all.some((n) => n.cost) ? <span className="dim">could cost</span> : null}>
-          {all.length === 1 ? 'One thing needs you' : `${all.length} things need you`}
+          {all.length === 1 ? '1 item to review' : `${all.length} items to review`}
         </Title>
         <div className="list">
           {all.map((n) => (
@@ -706,8 +712,8 @@ function Needs({ all, place = false }: { all: readonly Need[]; place?: boolean }
     );
   const starts = !trades && todo.length > 0 && !why && plug.positions.read().is === 'known' && plug.holdings.read().is === 'known';
   return (
-    <Pane className={`needs calm${place ? ' one-line-pane' : ''}`} label="What needs you">
-      <Title>{why && !starts ? 'What needs you' : trades || !todo.length ? aloneTitle(trades, walk, safe, asked) : 'Where to begin'}</Title>
+    <Pane className={`needs calm${place ? ' one-line-pane' : ''}`} label="Account status">
+      <Title>{why && !starts ? 'Account status' : trades || !todo.length ? aloneTitle(trades, walk, safe, asked) : 'Where to begin'}</Title>
       <div className="list">
         {!starts ? (
           <CalmLeaving why={why} walk={walk} safe={safe} />
@@ -772,15 +778,15 @@ function Coming({
   return (
     <Pane
       className={`coming${short ? ' short' : ''}${short && all.length > 4 ? ' many' : ''}`}
-      label="Comes next"
+      label="Upcoming"
       style={{ '--rows': all.length } as CSSProperties}
     >
       <Title
         opens="next"
         press={() => open('', { k: 'next' })}
-        more={<span className="dim">{from ?? (h && all.length > fit ? `the next ${fit} of ${all.length}` : 'by itself, from now')}</span>}
+        more={<span className="dim">{from ?? (h && all.length > fit ? `the next ${fit} of ${all.length}` : 'Change from now')}</span>}
       >
-        Comes next
+        Upcoming
       </Title>
       <div className="list" ref={box} data-ahead="coming">
         {all.slice(0, fit).map((x) => (
@@ -810,9 +816,10 @@ function Coming({
 export function While(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    { from, away, came, is, checking, blank, without, last, why, of } = useSince(),
+    { from, away, came, is, checking, blank, without, last, still, why, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     ended = useKnown(plug.trades),
+    again = useAgainSince(from, came),
     big = innerHeight > 1300,
     slim = innerWidth < 1300,
     t = is ? told(is, big ? 5 : 3) : null;
@@ -832,6 +839,13 @@ export function While(): JSX.Element {
       <span className="n far">{when(e.at)}</span>
     </Item>
   ));
+  // The way back into the largest loss of that time, once ten minutes of prices have followed it.
+  const lived = again ? (
+    <Item press={again} className="soon">
+      <Sign of="clock" />
+      <span className="name">{AGAIN}</span>
+    </Item>
+  ) : null;
   return (
     <Pane className="while" label="Since you left">
       <Title
@@ -852,6 +866,7 @@ export function While(): JSX.Element {
         {!is || !t ? (
           <>
             {happened}
+            {lived}
             {why ? <p className="words">{notYet(why)}.</p> : <WhatChanged of={[plug.account, of]} />}
           </>
         ) : (
@@ -889,10 +904,11 @@ export function While(): JSX.Element {
               </Item>
             ) : null}
             {happened}
+            {lived}
             {without ? (
               <p className="words">{without}</p>
             ) : !t.each.length && !Number(t.rest) && !trades && !did.length ? (
-              <p className="words">{checking ? 'Checking what changed…' : 'Nothing changed.'}</p>
+              <p className="words">{still}</p>
             ) : null}
           </>
         )}
@@ -910,14 +926,15 @@ function Sum(): JSX.Element {
     made = 'value' in a ? a.value : null;
   if (scenario) return <span className={tone(scenario.result?.profit)}>{cash(scenario.result?.profit, true)}</span>;
   if (reading?.project && reading.account && reading.answer?.trades) {
-    const amount = add(reading.account.openProfit, heldOnly(reading.answer, reading.answer.trades));
+    const open = reading.account.openProfit,
+      amount = open === null ? null : add(open, heldOnly(reading.answer, reading.answer.trades));
     return <span className={tone(amount)}>{cash(amount, true)}</span>;
   }
   return (
     <At
       of={(t) =>
         money(
-          (known(plug.positions.read()) ?? []).reduce<number | null>((n, p) => {
+          someRead(plug.positions.read()).reduce<number | null>((n, p) => {
             const v = t.trade(p.market).made;
             return v === null ? n : (n ?? 0) + v;
           }, null),
@@ -1255,7 +1272,7 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
           <Why
             what="What moved"
             of={[plug.daily?.assets, plug.daily?.board]}
-            none={moves ? 'Nothing moved much in 24 hours.' : 'The moves of the last 24 hours aren’t known yet.'}
+            none={moves ? 'No major moves in 24h.' : '24h changes unavailable.'}
           />
         )}
       </div>

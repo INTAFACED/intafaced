@@ -1,6 +1,7 @@
 import { absentRules } from './absent-rule.js';
 import { assetIdRules } from './asset-id-rule.js';
 import { boxOwnReadRules } from './box-own-read-rule.js';
+import { centsRules } from './cents-rule.js';
 import { composeOnlyRules } from './compose-only-rule.js';
 import { copyRules } from './copy-rules.js';
 import { deepEntryRules } from './deep-entry-rule.js';
@@ -19,6 +20,7 @@ import { redactedConfigRules } from './redacted-config-rule.js';
 import { serviceSentenceRules } from './service-sentence-rule.js';
 import { staleReadRules } from './stale-read-rule.js';
 import { tradingWalletRules } from './trading-wallet-rule.js';
+import { unheardSendRules } from './unheard-send-rule.js';
 import { unlockedReadRules } from './unlocked-read-rule.js';
 import { unreadReadRules } from './unread-read-rule.js';
 import { useSharedHelper } from './duplicate-rules.js';
@@ -211,6 +213,7 @@ export default {
     ...holdReleaseDoorRules,
     ...journeySqlReadRules,
     ...boxOwnReadRules,
+    ...centsRules,
     ...ownMarketReadRules,
     ...tradingWalletRules,
     ...kitLookRules,
@@ -222,6 +225,7 @@ export default {
     ...redactedConfigRules,
     ...serviceSentenceRules,
     ...staleReadRules,
+    ...unheardSendRules,
     ...unlockedReadRules,
     ...unreadReadRules,
     ...venueNumberRules,

@@ -1,8 +1,8 @@
 /** What is said where a tested idea trades by itself: why it may not, what the typed limits come to, and how it does against its test. Pure. */
+import { hundredths, nearest, noBetter, noLess } from '../../../base/cents.ts';
 import { abs, add, cmp, div, inUnits, isDec, isZero, max, mul, plain, round, sign, sub } from '../../../base/dec.ts';
 import { holdingOf } from '../../../base/also-said.ts';
 import { stopNoun, stopNouns } from '../../../base/stop-words.ts';
-import { centsTo } from '../../../base/total.ts';
 import type { Dec, Known, Side, Time } from '../../../plug.ts';
 import type {
   AloneActs,
@@ -123,7 +123,7 @@ const HUNDRED = '100';
 export function lossOf(each: Dec, test: Pick<LabTest, 'asRun' | 'rates'>): Dec | null {
   if (!test.asRun) return null;
   const fees = div(mul(add(test.rates.fee, test.rates.app ?? '0'), '2', 'ceil'), HUNDRED, 'ceil');
-  return round(div(mul(each, add(test.asRun.stop, WORSE, fees), 'ceil'), HUNDRED, 'ceil'), 2, 'ceil');
+  return noLess(div(mul(each, add(test.asRun.stop, WORSE, fees), 'ceil'), HUNDRED, 'ceil'));
 }
 /**
  * How many trades that end at their stop fit into a limit: easier to picture than an amount, so it stands beside that. The service opens none that could go
@@ -157,7 +157,7 @@ export function shortOf(money: Dec, room: Pick<Room, 'leaves' | 'held' | 'lies'>
   // `more` goes up to the next cent, so that it never reads as something they have.
   return cmp(there, '0.01') < 0
     ? haveWords(room)
-    : `${exact(round(there, 2, 'floor'), false)} is in its account from an earlier idea, so ${exact(round(more, 2, 'ceil'), false)} more has to go in. ${room.held ?? `You have ${cut(room.leaves)} free.`}`;
+    : `${exact(noBetter(there), false)} is in its account from an earlier idea, so ${exact(noLess(more), false)} more has to go in. ${room.held ?? `You have ${cut(room.leaves)} free.`}`;
 }
 /** What stands wrong in a field, said beside it. An empty one is no fault: it only isn't filled in yet. */
 export function wrongIn(form: Form, test: LabTest, room: Room): Partial<Record<Field, string>> {
@@ -192,7 +192,7 @@ export function haveWords({ leaves, lies, held }: Pick<Room, 'leaves' | 'lies' |
     : `${has} From ${exact(left, false)} on, what an earlier idea left counts too.`;
 }
 /** Down to the cent, as every amount that somebody has. */
-const cut = (amount: Dec): string => exact(round(amount, 2, 'floor'), false);
+const cut = (amount: Dec): string => exact(noBetter(amount), false);
 const isNothing = (amount: Dec): boolean => cmp(amount, '0.01') < 0;
 /** What stands around the money that can't go to an idea. */
 export interface Around {
@@ -210,7 +210,7 @@ export interface Around {
  * answer to the same question. So this says what holds the money and what to do about it. Null: it isn't less, or nobody can say.
  */
 export function heldWords(leaves: Dec | null, { free, open, bare, told }: Around): string | null {
-  if (leaves === null || free === null || cmp(round(free, 2, 'floor'), round(max(leaves, '0'), 2, 'floor')) <= 0) return null;
+  if (leaves === null || free === null || cmp(noBetter(free), noBetter(max(leaves, '0'))) <= 0) return null;
   if (!isNothing(leaves)) return open > 0 ? `${cut(leaves)} can go to it now. Your open trades need the rest of your ${cut(free)}.` : null;
   const none = `None of your ${cut(free)} can go to it`,
     says = told.is === 'known' || told.is === 'old' ? told.value : null;
@@ -240,7 +240,7 @@ export function picksFor(what: Field, form: Form, test: LabTest, room: Room, tes
   const [money, each] = [amountIn(form.typed.money), amountIn(form.typed.each)],
     one = each && lossOf(each, test),
     of = (whole: Dec | null): Quick[] =>
-      whole === null ? [] : SHARES.map(([part, name]) => ({ name, value: round(mul(whole, part, 'floor'), 2, 'floor') }));
+      whole === null ? [] : SHARES.map(([part, name]) => ({ name, value: noBetter(mul(whole, part, 'floor')) }));
   let all: readonly Quick[];
   if (what === 'money') {
     const left = leftIn(room.lies);
@@ -248,7 +248,7 @@ export function picksFor(what: Field, form: Form, test: LabTest, room: Room, tes
       ? [...of(room.leaves).filter((one) => cmp(one.value, left) !== 0), { name: 'What an earlier idea left', value: left }]
       : of(room.leaves);
   } else if (what === 'each') {
-    const same = money && tested.each && round(div(mul(money, tested.each, 'floor'), tested.money, 'floor'), 2, 'floor');
+    const same = money && tested.each && noBetter(div(mul(money, tested.each, 'floor'), tested.money, 'floor'));
     // The same amount under two names would light up twice.
     all = [
       ...of(money)
@@ -336,7 +336,7 @@ export function amountsOf(form: Form, test: LabTest, room: Room): AloneAsk | nul
     accepts: null,
     bigger: false,
     // After it lost all it may, it still has to be allowed the trade it began with, so the leverage follows from the other amounts.
-    limits: { open: each, times: round(div(each, sub(money, total), 'ceil'), 2, 'ceil'), day, total },
+    limits: { open: each, times: hundredths(div(each, sub(money, total), 'ceil'), 'ceil'), day, total },
   };
 }
 /** Its own test once more, with the amounts they typed: what it stood at after each closed trade, and where a limit would have ended it. */
@@ -393,8 +393,8 @@ const LEAST_MOVE = '0.000001';
 /** `there` is cut toward less, as every amount that somebody has. Null: more would lie there than it starts with, so one of the two is wrong. */
 export function goesOf(money: Dec, there: Dec): Goes | null {
   if (sign(there) < 0 || cmp(there, money) > 0) return null;
-  const all = round(money, 2, 'half-up'),
-    lies = cmp(sub(money, there), LEAST_MOVE) < 0 ? all : round(there, 2, 'floor');
+  const all = nearest(money),
+    lies = cmp(sub(money, there), LEAST_MOVE) < 0 ? all : noBetter(there);
   return { there: lies, more: sub(all, lies) };
 }
 /** What lies in the account that the service would give it: the fullest free one that holds no more than this. '0': a new one. Null: nobody can say. */
@@ -407,7 +407,7 @@ function liesNext(money: Dec, free: readonly (Dec | null)[] | null): Dec | null 
 function leftIn(free: readonly (Dec | null)[] | null): Dec | null {
   if (free === null || free.includes(null)) return null;
   const most = (free as readonly Dec[]).reduce((a, b) => max(a, b), '0');
-  return cmp(most, '0.01') < 0 ? null : round(most, 2, 'ceil');
+  return cmp(most, '0.01') < 0 ? null : noLess(most);
 }
 /** What goes in, as far as anybody can say before the service was asked. Null: nobody can. */
 export function goesNext(money: Dec, free: readonly (Dec | null)[] | null): Goes | null {
@@ -557,7 +557,7 @@ export function besideWords(
   const lane = laneOf(test, n).at(-1)!,
     all = sum(run),
     pace = `${pct(mine, 2)} a trade, and its test ${pct(its, 2)}`,
-    diff = cmp(round(mine, 2, 'half-up'), round(its, 2, 'half-up'));
+    diff = cmp(hundredths(mine, 'half-up'), hundredths(its, 'half-up'));
   if (n >= SOON && cmp(all, lane.low) < 0)
     return { tone: 'down', words: `Much worse than its test: ${pace}. Its test would have a stretch that bad once in 20 times at most.` };
   // The headline over it begins with that doubt only where it made something (`madeOf`).
@@ -576,7 +576,7 @@ export const firstLook = (began: Time, candleMs: number): Time => (Math.floor(be
  * green only once there are enough of them, and until then the doubt comes first. A loss is red from its first dollar.
  */
 export function madeOf(total: Dec, closed: number | null, isOver: boolean): { readonly tone: '' | 'up' | 'down'; readonly begins: string } {
-  const tone = toneOf(madeCents(total)),
+  const tone = toneOf(noBetter(total)),
     begins = isOver ? 'It' : 'It has';
   if (tone !== 'up') return { tone, begins };
   // Nobody can say yet how many trades stand behind it, so nobody can call it sure either.
@@ -698,7 +698,7 @@ export function leftOf(run: Pick<AloneRun, 'left' | 'worth' | 'unread'>): string
   const { left, worth, unread } = run;
   if (!left) return null;
   if (left.arrives) return 'taken back, and what you signed for it has no answer yet';
-  const lies = worth === null ? null : round(worth, 2, 'floor'),
+  const lies = worth === null ? null : noBetter(worth),
     has = [
       lies !== null && sign(lies) > 0 ? `${exact(lies, false)} waits in its account` : '',
       lies === null && unread ? 'what waits in its account can’t be read' : '',
@@ -837,10 +837,8 @@ export function onlyLeaving(now: AloneNow, runs: readonly AloneRun[]): { readonl
  * What an idea made, in the whole cents that are written: cut toward less, as the money it brings back is. So a loss never reads smaller than it is, and
  * what it got, what it made and what comes back always add up.
  */
-export const madeCents = (of: Dec): Dec => round(of, 2, 'floor');
-export const madeZero = (of: Dec): boolean => isZero(madeCents(of));
-/** What each of its trades made, in the cents that come to all of them together as its headline writes that. */
-export const tradesInCents = (nets: readonly Dec[]): Dec[] => centsTo(nets, madeCents(add('0', ...nets)));
+
+export const madeZero = (of: Dec): boolean => isZero(noBetter(of));
 
 /** The line of a trade that the exchange closed by force. What it covered or kept is in what the trade made, and no price explains it. */
 export const forcedWords = (settled: Dec): string =>
@@ -849,7 +847,7 @@ export const forcedWords = (settled: Dec): string =>
     : `The exchange closed it by force and kept the last ${exact(abs(settled), false)} that stood behind it.`;
 /** Where the trades don't come to what its account made. Null: they do, to the cent. */
 export function unexplainedWords({ unexplained }: Pick<AloneResult, 'unexplained'>): string | null {
-  if (unexplained === undefined || isZero(round(unexplained, 2, 'half-up'))) return null;
+  if (unexplained === undefined || isZero(nearest(unexplained))) return null;
   const [way, much] = [sign(unexplained) > 0 ? 'more' : 'less', exact(abs(unexplained), false)];
   return `Its account made ${much} ${way} than its trades and what is open now come to. The sum above is what the account really made.`;
 }

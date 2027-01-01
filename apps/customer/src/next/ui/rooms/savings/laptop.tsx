@@ -4,7 +4,7 @@ import type { SavingsPart } from '../../../plug/rooms/savings.ts';
 import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
-import { BadDay, isAsking, Level, Moves, State, Tells, There, useSavings } from './parts.tsx';
+import { Acts, BadDay, isNew, Moves, State, Tells, There, useSavings } from './parts.tsx';
 
 export function Savings({ engine, door }: ScreenProps<SavingsPart>): JSX.Element {
   const is = useSavings(engine),
@@ -25,17 +25,17 @@ export function Savings({ engine, door }: ScreenProps<SavingsPart>): JSX.Element
     return (
       <div className="sv one">
         <Pane className="sv-main" label="Savings">
-          <p className="rk-note">{is.unread ?? 'Reading your savings'}</p>
+          <p className="rk-note">{is.unread ?? 'Loading savings'}</p>
         </Pane>
       </div>
     );
-  const never = now.state === 'off' && now.moves.length === 0;
+  const never = isNew(now);
   return (
     <div className="sv">
       <Pane className="sv-main" label="Savings">
         {never ? <Tells /> : <There is={is} now={now} old={is.old} />}
         <State now={now} />
-        {isAsking(now) ? <Level key={now.plan?.keep ?? 'off'} is={is} engine={engine} now={now} /> : null}
+        <Acts is={is} engine={engine} now={now} />
         {never && is.bad ? (
           <p className="rk-warn" role="alert">
             {is.bad}
@@ -43,13 +43,13 @@ export function Savings({ engine, door }: ScreenProps<SavingsPart>): JSX.Element
         ) : null}
       </Pane>
       <div className="sv-side">
-        <Pane label="What moved">
-          <Title>What moved</Title>
+        <Pane label="Deposits and withdrawals">
+          <Title>Deposits and withdrawals</Title>
           <Moves now={now} />
         </Pane>
         {now.practiceDay === null || never ? null : (
-          <Pane label="Try a bad day">
-            <Title>Try a bad day</Title>
+          <Pane label="Simulate">
+            <Title>Simulate</Title>
             <BadDay is={is} engine={engine} now={now} />
           </Pane>
         )}

@@ -1,4 +1,5 @@
 /** The pieces of the account room, the same on the Mac and on the phone: how safe, how far a stranger gets, the ways in, who is in, and the way out of trouble. */
+import { PUBLIC_ACCOUNT } from '../../base/first-words.ts';
 import { useContext, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { Plug } from '../../plug.ts';
 import type { CopyPart } from '../../plug/copy.ts';
@@ -340,6 +341,7 @@ function traderOf(t: Trader, devices: Devices | null): readonly [name: string, d
     return t.here
       ? ['This device', 'sends the orders you confirm', 'sends your orders']
       : ['This device', 'still allowed, though this browser lost its key', 'lost its key'];
+  if (t.program !== undefined) return [t.program, 'another program, not ours. You allowed it to trade at the exchange', 'not ours'];
   const name = devices?.list.find((d) => d.id === t.device)?.name;
   return t.signedIn === false
     ? [
@@ -403,11 +405,11 @@ function YourAI({ now }: { now: number }): JSX.Element | null {
         more={
           on === null
             ? all.is === 'loading'
-              ? 'Reading its connections'
-              : 'Its connections can’t be read right now'
+              ? 'Loading connections…'
+              : 'Connections unavailable'
             : on
-              ? `${on === 1 ? 'One is' : `${on} are`} connected. It writes ideas and payments down, and nothing starts or is paid without your yes`
-              : 'None is connected. It may write down an idea or a payment, and nothing starts or is paid without your yes'
+              ? `${on} connected. You approve strategies and payments.`
+              : 'No connections. Your AI can draft strategies and payments for your approval.'
         }
         end="Open"
         press={() => leave({ room: 'more', part: 'ai' })}
@@ -673,7 +675,7 @@ function Borrow({ borrow, home }: { borrow: NonNullable<CopyPart['borrow']>; hom
   return (
     <Row
       face="find"
-      name="Borrow a public account"
+      name={PUBLIC_ACCOUNT}
       more={<span role="status">{busy ? 'Reading it…' : (says ?? 'Look only, your own account stays as it is')}</span>}
       press={() => void press()}
     />

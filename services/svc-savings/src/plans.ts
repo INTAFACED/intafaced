@@ -12,7 +12,7 @@ import { letAllGo, nowBy, stopIns } from './moves.js';
 import { pictureOf } from './holding.js';
 import { signedBy } from './network.js';
 import type { Who } from './people.js';
-import { overviewOf } from './views.js';
+import { overviewFor, overviewOf } from './views.js';
 
 const DAY = 86_400n;
 /** Whoever has the words needs this long at most to sign them. */
@@ -66,6 +66,9 @@ export async function words(
   const now = nowBy(picture.head);
   const row = await transact(sql, async (tx) => {
     await onePersonAtATime(tx, person.user_id);
+    // They have another wallet since we looked, so these would be the words of the one before it.
+    const [still] = await tx`SELECT 1 FROM people WHERE user_id = ${person.user_id} AND wallet = ${person.wallet}`;
+    if (still === undefined) throw unseen();
     const [last] = await tx<{ number: bigint | null }[]>`SELECT max(number) AS number FROM plans WHERE user_id = ${person.user_id}`;
     const highest = last?.number ?? 0n;
     const [made] = await tx<PlanRow[]>`
@@ -117,7 +120,9 @@ export async function sign(
     const stopped = await transact(sql, async (tx) => {
       await onePersonAtATime(tx, person.user_id);
       const now = await planNow(tx, person.user_id);
-      if (row.runner !== app.runner || (now !== undefined && now.number > row.number)) throw over();
+      // Its words went with the wallet they were for.
+      const [still] = await tx`SELECT 1 FROM plans WHERE id = ${row.id}`;
+      if (still === undefined || row.runner !== app.runner || (now !== undefined && now.number > row.number)) throw over();
       await tx`UPDATE plans SET signature = ${signature}, signed_at = now(), for_dollars = ${given.get('dollars') ?? null}, for_shares = ${given.get('shares') ?? null}
         WHERE id = ${row.id} AND signature IS NULL`;
       await tx`UPDATE people SET over_since = NULL WHERE user_id = ${person.user_id}`;
@@ -134,9 +139,13 @@ const stopWords = (app: App, row: PlanRow): ToSign[] =>
   row.stop_signature === null ? [{ part: 'stop', typedData: stopTypedData(app.network.here, row.wallet, row.number) }] : [];
 const notOn = () => new Refusal('savings.not_on', 'Your savings aren’t on.');
 
-/** Off at once. What is inside comes back by itself, and what they sign afterwards holds even without us. */
+/**
+ * Off at once. What is inside comes back by itself, and what they sign afterwards holds even without us. Both are for the wallet their savings lie at, also
+ * when they have another one since.
+ */
 export async function off(app: App, who: Who): Promise<{ toSign: ToSign[]; overview: Overview }> {
-  const person = await app.people.me(who);
+  const holder = await app.people.mine(who);
+  const { person } = holder;
   const { row, stopped } = await transact(app.sql, async (tx) => {
     await onePersonAtATime(tx, person.user_id);
     const now = await planNow(tx, person.user_id);
@@ -146,15 +155,16 @@ export async function off(app: App, who: Who): Promise<{ toSign: ToSign[]; overv
   });
   await letAllGo(app, stopped);
   app.hurry();
-  return { toSign: stopWords(app, row), overview: await overviewOf(app, person) };
+  return { toSign: stopWords(app, row), overview: await overviewFor(app, holder) };
 }
 export async function signOff(app: App, who: Who, given: string): Promise<Overview> {
-  const person = await app.people.me(who);
+  const holder = await app.people.mine(who);
+  const { person } = holder;
   const row = await planNow(app.sql, person.user_id);
   if (row === undefined || row.off_at === null) throw notOn();
   const signature = lowerHex(given);
   if (!(await signedBy(row.wallet, stopTypedData(app.network.here, row.wallet, row.number), signature))) throw wrong();
   await app.sql`UPDATE plans SET stop_signature = ${signature} WHERE id = ${row.id} AND stop_signature IS NULL`;
   app.hurry();
-  return overviewOf(app, person);
+  return overviewFor(app, holder);
 }

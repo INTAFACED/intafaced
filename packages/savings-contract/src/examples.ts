@@ -49,6 +49,7 @@ const on: Overview = {
   freeAt: T0,
   coming: '0',
   spokenFor: '0',
+  spokenBy: [],
   savings: holding(),
   rate: { percent: '3.3', paidBy: 'practice', poolHas: '100802.18', poolLent: '66529.43' },
   next: null,
@@ -62,7 +63,7 @@ const nothing = holding({ worth: '0', canLeaveNow: '0', earned: '0', putIn: '0' 
 
 /** What somebody can meet, by a name for it. */
 export const overviews = {
-  /** Never switched on. `offers.keep` is what left the wallet in the last fourteen days. */
+  /** Never switched on. `offers.keep` is what they paid in the last fourteen days. */
   off: { ...on, state: 'off', plan: null, free: '1000', savings: nothing, moves: [] },
   starting: { ...on, state: 'starting', free: '1000', savings: nothing, moves: [] },
   on,
@@ -90,8 +91,18 @@ export const overviews = {
     savings: holding({ canLeaveNow: '0', why: 'on_its_way' }),
     moves: [move(1, 'sending', { way: 'out', because: 'off', amount: '802.181243' }), move(60, 'done')],
   },
+  /** They have another wallet since, and their savings lie at the one before it. */
+  elsewhere: {
+    ...on,
+    elsewhere: `0x${'e1'.repeat(20)}`,
+    free: null,
+    freeAt: null,
+    coming: null,
+    spokenFor: null,
+    spokenBy: null,
+  },
   /** The network can't be seen. No sum is said, and none is nothing. */
-  unseen: { ...on, asOf: null, free: null, freeAt: null, coming: null, spokenFor: null, savings: null, rate: null },
+  unseen: { ...on, asOf: null, free: null, freeAt: null, coming: null, spokenFor: null, spokenBy: null, savings: null, rate: null },
   /** Their wallet is one of another app, and savings only belong to one of ours. */
   noWallet: {
     ...on,
@@ -103,6 +114,7 @@ export const overviews = {
     freeAt: null,
     coming: null,
     spokenFor: null,
+    spokenBy: null,
     savings: null,
     rate: null,
     moves: [],

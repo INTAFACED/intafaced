@@ -414,7 +414,7 @@ describe('what a finished trade earned', () => {
   it('keeps the minus of a loss under one dollar', () => {
     expect([cents('-0.5'), cents('-0.001'), cents('0.009'), cents('-1234.561')]).toEqual(['-0.50', '-0.01', '0.00', '-1,234.57']);
   });
-  // Catches: Hyperliquid daily-aggregated funding rows (00:00 UTC, samples >= 2) dropped on opening day, misattributed when multiple trades share a UTC
+  // Catches: Hyperliquid daily-aggregated funding rows (00:00 UTC) dropped on opening day, misattributed when multiple trades share a UTC
   // day, or left out without a word: 319 of 4,029 real trades showed a result that lacked funding they had paid.
   it('attributes unambiguous daily-aggregated funding (opening/middle/closing days) and gives no result where a row is shared', () => {
     const dayFill = (iso: string, side: 'buy' | 'sell', positionBefore: string, realisedPnl: string) => ({
@@ -480,17 +480,19 @@ describe('what a finished trade earned', () => {
     );
     expect(mixedClose.ended).toEqual([]);
     expect([mixedClose.unshared.length, mixedClose.running[0]?.funding]).toEqual([1, null]);
-    // 4) Hourly rows (no samples or samples: 1) keep exact periodAt > openedAt && periodAt <= closedAt rule
+    // 4) Hourly rows (no samples) keep exact periodAt > openedAt && periodAt <= closedAt rule
     const hourlyOnly = tradesOf(
       [dayFill('2026-11-10T16:29:00.000Z', 'buy', '0', '0'), dayFill('2026-11-10T19:10:00.000Z', 'sell', '1', '10')] as never,
       [
         daily('2026-11-10T00:00:00.000Z', '-9'),
-        daily('2026-11-10T00:00:00.000Z', '-8', 1),
         daily('2026-11-10T17:00:00.000Z', '-0.5'),
-        daily('2026-11-10T18:00:00.000Z', '-0.3', 1),
+        daily('2026-11-10T18:00:00.000Z', '-0.3'),
       ] as never,
     );
     expect(hourlyOnly[0]?.result).toBe('9.2');
+    // 5) Held for one full hour of the day: the day's sum of that one hour stands at 00:00, before the trade began
+    const oneHour = [dayFill('2026-11-10T16:29:00.000Z', 'buy', '0', '0'), dayFill('2026-11-10T17:10:00.000Z', 'sell', '1', '10')] as never;
+    expect(tradesOf(oneHour, [daily('2026-11-10T00:00:00.000Z', '-0.5', 1)] as never)[0]?.result).toBe('9.5');
   });
 });
 
@@ -513,7 +515,7 @@ describe('the stop that a position shows', () => {
       size: '1',
       entryPrice: '100',
       markPrice: '100',
-      liquidationPrice: end === null ? { known: false } : { known: true, value: end },
+      liquidationPrice: end === null ? { known: false, none: true } : { known: true, value: end },
     }) as VenuePosition;
   const sum = { net: '-0.05', parted: false } as SoFar;
   // Leaving costs 5 hundredths of a percent, and coming in cost 0.05.
@@ -537,6 +539,17 @@ describe('the stop that a position shows', () => {
       ...(result === null ? {} : { ahead: str(add(dec(result)!, dec('0.05')!)) }),
       ...(covers === undefined ? {} : { covers, bare }),
     });
+  });
+  // Catches: one stop that the risk list and the notice of the closed app call no protection, and every row calls whole (`coverOfStops` is the one judge).
+  it('says of a stop that would close all of it when nobody can count on that', () => {
+    const unsure = (position: VenuePosition, ...orders: VenueOrder[]) =>
+      exitTold(position, orders, 'stop_loss', { sum, bps: dec('5') })?.unsure;
+    const unknown = { ...held(), liquidationPrice: { known: false } } as VenuePosition;
+    const limit = { ...rests('95', '1'), type: 'limit' } as VenueOrder;
+    expect([unsure(held(), rests('95', '1')), unsure(held('90'), rests('95', '1'))]).toEqual([undefined, undefined]);
+    expect([unsure(held(), limit), unsure(unknown, rests('95', '1')), unsure(unknown, limit)]).toEqual(['limit', 'end', 'limit']);
+    // One that counts stands behind it, for all of it.
+    expect(unsure(held(), limit, rests('80', '0'))).toBeUndefined();
   });
   // Catches: "Comes next: stop −$2,247.37" beside "$2,248.80 from now" for the same stop, on one page (seen on the beta).
   it('counts what lies ahead from the price of now', () => {

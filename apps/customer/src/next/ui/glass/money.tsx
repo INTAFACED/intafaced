@@ -16,7 +16,7 @@ import { gapLine, inCents, placesRead, pricesRead, tenthsText } from '../../base
 import { Guard } from '../columns/guard.tsx';
 import { freePart, heldName, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
 import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
-import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
+import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House, useSomeRead } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { keyOf, known, paysOf, placePage, type Page } from '../columns/trail.ts';
 import {
@@ -313,6 +313,7 @@ const SHORT: Readonly<Record<string, string>> = {
   'Dollars less your loan': 'Less your loan',
   'Behind your trades': 'Trades',
   'Behind your orders': 'Orders',
+  'Wallet for orders': 'For orders',
 };
 /** What can leave. "Dollars in trading" is the name of all that lies there, on Home too, with what is behind the open trades. */
 const FREE: Record<Where, string> = {
@@ -328,8 +329,8 @@ const FREE: Record<Where, string> = {
 function useSlices(): readonly Slice[] {
   const plug = usePlug(),
     places = useKnown(plug.money?.places) ?? [],
-    holdings = useKnown(plug.holdings) ?? [],
-    moves = useKnown(plug.money?.moves) ?? [],
+    holdings = useSomeRead(plug.holdings),
+    moves = useSomeRead(plug.money?.moves),
     gaps = useKnown(plug.money?.gaps) ?? [],
     byName = useByName(places.find((p) => p.where === 'wallet')),
     frozen = useFrozen(plug),
@@ -497,8 +498,14 @@ function Total(): JSX.Element {
               <button key={x.id} type="button" title={x.words ?? x.name} onClick={() => open('', x.to)}>
                 <span>
                   <i className={x.is} style={{ '--i': i } as CSSProperties} />
-                  <em className="whole">{x.name}</em>
-                  <em className="brief">{SHORT[x.name] ?? x.name}</em>
+                  {/* Listened to, a part has its whole name also where the eye gets the short one. */}
+                  <em className="name">{x.name}</em>
+                  <em className="whole" aria-hidden>
+                    {x.name}
+                  </em>
+                  <em className="brief" aria-hidden>
+                    {SHORT[x.name] ?? x.name}
+                  </em>
                 </span>
                 <b>{cash(x.amount)}</b>
                 <small>

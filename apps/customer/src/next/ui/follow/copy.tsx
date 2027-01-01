@@ -25,7 +25,7 @@ export function Offer({ copying: c, phone = false }: { copying: Copying; phone?:
             aria-expanded={c.view === 'copy'}
             onClick={() => c.open(c.view === 'copy' ? null : 'copy')}
           >
-            {c.view === 'copy' ? 'Back to the days before' : 'Your copy'}
+            {c.view === 'copy' ? 'View history' : 'Your copy'}
           </button>
         )}
         <span>
@@ -90,7 +90,7 @@ export function Begin({ copying: c }: { copying: Copying }): JSX.Element | null 
       }}
     >
       <section>
-        <h3>What you say yes to</h3>
+        <h3>Copy settings</h3>
         {first ? (
           <>
             <p className="lead">{first.says}</p>
@@ -101,9 +101,11 @@ export function Begin({ copying: c }: { copying: Copying }): JSX.Element | null 
             </span>
           </>
         ) : (
-          <p className="lead">It would have been a gain after every cost, from {spanWords(answer)}. The next days can be others.</p>
+          <p className="lead">
+            Copying these trades would have earned a net gain after costs ({spanWords(answer)}). Future results may differ.
+          </p>
         )}
-        <p>Your yes counts for these numbers alone: this trader, this money, these limits and this delay.</p>
+        <p>You approve only this trader, amount, limits and delay.</p>
       </section>
       <section>
         <h3>What the copy does</h3>
@@ -116,7 +118,7 @@ export function Begin({ copying: c }: { copying: Copying }): JSX.Element | null 
         </ul>
       </section>
       <section>
-        <h3>What your wallet may be asked for</h3>
+        <h3>Wallet approvals</h3>
         <ol className="fo-signs">
           {SIGNS.map((step, i) => (
             <li key={step} className={i < now ? 'done' : i === now ? 'on' : ''} aria-current={i === now ? 'step' : undefined}>
@@ -126,7 +128,7 @@ export function Begin({ copying: c }: { copying: Copying }): JSX.Element | null 
         </ol>
         <footer>
           <button type="submit" className="press" disabled={!c.knows || c.waits} aria-busy={busy !== null}>
-            {busy?.is === 'start' ? (busy.step ? 'Waiting for your wallet' : 'Starting it') : c.begun ? 'Go on' : 'Yes, follow them'}
+            {busy?.is === 'start' ? (busy.step ? 'Waiting for your wallet' : 'Starting it') : c.begun ? 'Go on' : 'Start copying'}
           </button>
           {c.begun ? (
             <button type="button" className="press quiet" disabled={c.waits} onClick={() => void c.takeBack()}>
@@ -165,9 +167,9 @@ export function Runs({ copying: c, copy }: { copying: Copying; copy: FollowCopy 
           <footer>
             {sure ? (
               <>
-                <p className="said">Close what it holds and end it for good?</p>
+                <p className="said">Stop copying permanently and close all copied positions?</p>
                 <button type="button" className="press" disabled={c.waits} onClick={() => void c.stop()}>
-                  {c.busy?.is === 'stop' ? 'Stopping it' : 'Yes, stop it'}
+                  {c.busy?.is === 'stop' ? 'Stopping…' : 'Close positions and stop'}
                 </button>
                 <button type="button" className="press quiet" disabled={c.waits} onClick={() => ask(false)}>
                   Keep it
@@ -192,7 +194,7 @@ export function Runs({ copying: c, copy }: { copying: Copying; copy: FollowCopy 
         )}
       </section>
       <section>
-        <h3>What it holds</h3>
+        <h3>Open positions</h3>
         {copy.holds === null ? (
           <p>That can’t be read right now. Something may be open.</p>
         ) : copy.holds.length ? (
@@ -228,7 +230,7 @@ export function Runs({ copying: c, copy }: { copying: Copying; copy: FollowCopy 
         ) : null}
       </section>
       <section>
-        <h3>Beside what the page would have said</h3>
+        <h3>Actual vs. estimated</h3>
         <Beside key={copy.id} copying={c} copy={copy} />
       </section>
     </div>
@@ -290,7 +292,7 @@ function Beside({ copying: c, copy }: { copying: Copying; copy: FollowCopy }): J
     <>
       <dl className="fo-two">
         <div>
-          <dt>The page</dt>
+          <dt>Estimate</dt>
           <dd className="n">{dollars(b.byPage)}</dd>
         </div>
         <div>

@@ -415,6 +415,16 @@
     gap: 9px;
     min-width: 0;
   }
+  /* The beta's own button stands beside the search; the rest keeps the corner. */
+  & .status:has(> .feedback) {
+    justify-self: stretch;
+  }
+  & .status .feedback {
+    margin-right: auto;
+    color: var(--fg);
+    border-radius: var(--corner);
+    box-shadow: var(--hair);
+  }
   & .mode {
     gap: 7px;
     font-size: var(--sm);
@@ -1474,6 +1484,7 @@
     outline: none;
   }
   & .primary kbd {
+    flex: none;
     margin-left: 6px;
     color: inherit;
     background: #ffffff1a;
@@ -1860,6 +1871,11 @@
   }
   & .method > button.active {
     color: var(--accent);
+  }
+  & .whenNote {
+    display: block;
+    color: var(--soft);
+    line-height: 1.4;
   }
   & .keptDraft .minor {
     margin: 0;
@@ -2441,6 +2457,27 @@
   }
 }
 .summit {
+  & .guestAccount {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 2px 12px 6px;
+  }
+  & .guestAccount > span {
+    color: var(--fg);
+    font-weight: 540;
+  }
+  & .guestAccount > small {
+    margin-top: 3px;
+  }
+  & .guestAccount > button {
+    flex: none;
+    width: calc(100% + 12px);
+    height: 28px;
+    margin-inline: -6px;
+    padding: 0 6px;
+  }
   & .offlineWallet {
     padding: 0 12px;
     display: flex;
@@ -2750,6 +2787,10 @@
     flex-wrap: nowrap;
     align-items: center;
     line-height: 1;
+  }
+  & .offerRow span.offer {
+    gap: 12px;
+    white-space: nowrap;
   }
   & .offerRow kbd {
     position: absolute;

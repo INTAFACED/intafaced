@@ -28,10 +28,14 @@ const GOES = [
   // How the list of a public address stands. Held in memory only, and gone with another address.
   'desk:realSort',
   'desk:realTab',
+  // Trades whose offer to move the stop to the entry they left, by market and stop price.
+  'entry-left',
   'from-wallet-goings',
   'from-wallet-halts',
   'lab-going',
   'last-risk',
+  // Which lost trades they played again.
+  'lived-again',
   'pay-links',
   'pay-made',
   'pay-waits',
@@ -44,6 +48,8 @@ const GOES = [
   'safe-money',
   'safe-money-silence',
   'typed',
+  // Orders they began to write, with their amounts.
+  'unsent-orders',
   'upcoming-bills',
   'usual-size',
 ];
@@ -192,6 +198,8 @@ const NEEDED_MS = 15 * 60_000,
 /** One as `moves/sending/send.ts` writes it down. */
 const move = (id: string, more: Partial<Entry>): Entry => ({
   id,
+  call: null,
+  by: null,
   kind: 'deposit',
   to: null,
   into: null,
@@ -224,6 +232,7 @@ const move = (id: string, more: Partial<Entry>): Entry => ({
   why: null,
   back: false,
   doubt: false,
+  ended: null,
   ...more,
 });
 const book = (...moves: readonly Entry[]): (() => string[]) => {

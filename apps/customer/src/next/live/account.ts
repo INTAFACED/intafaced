@@ -13,6 +13,7 @@ import type {
   VenueFill,
   VenueFundingPayment,
   VenueHistoryRange,
+  VenueLending,
   VenueMarket,
   VenueOrder,
   VenuePosition,
@@ -21,14 +22,16 @@ import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import { createVenueAccountApi, type VenueListedWithdrawal } from '../../features/protocol/venue-wallet/venue-account-api';
 import { accountStanding, accountTurn, watchAccountTurns } from '../../shared/account-stands';
 import type { ApiResult } from '../../shared/api';
-import type { Account, Event, Fill, Guard, Live, Order, Past, Known, Point, Position, Quote, Range, Who } from '../plug';
+import { atRate, coinRate } from '../base/aside';
+import type { Account, Event, Fill, Guard, Live, Order, Past, Known, Point, Position, Quote, Range, Time, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
 import { settledOf } from './fill-result';
 import { quote } from './market';
 import { tradesInCents } from './money/cents';
+import { LENDING_UNREAD } from './money/have';
 import { HOLE, holed, isDollar } from './money/past';
 import { liesApart } from './orders/aside';
-import { firedOf, orderFill } from './orders/guards';
+import { exitsOnceIn, firedOf, orderFill, waitsToEnter, type OwedExit } from './orders/guards';
 import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
 import { trailOf } from './orders/trail';
 import { endedBy } from './orders/words';
@@ -53,7 +56,7 @@ import {
   venue,
   venueStatus,
 } from './services';
-import { all, derive, has, live, LOADING, map, perKey, perObject, type Answer, type Get } from './store';
+import { all, derive, has, live, LOADING, map, perKey, perObject, reached, type Answer, type Get } from './store';
 import { dollarFee } from './trades-of';
 
 // ---------------------------------------------------------------- whose
@@ -148,11 +151,27 @@ const history = perKey((range) =>
   ),
 );
 export const historyOf = (get: Get, range: VenueHistoryRange) => history(range)(get);
-export const funding = own<VenueFundingPayment[]>(
-  (one) => `next-funding:${one}`,
-  (from, one, signal) => from.fundingPayments(one, since, signal),
-  SLOW_MS,
+const HOUR_MS = 3_600_000;
+const fundingKey = (one: string) => `next-funding:${one}`;
+type FundingRead = { value: VenueFundingPayment[]; asOf: string; pendingFrom?: string };
+const readFunding = (from: VenueApi, one: string, signal: AbortSignal): Promise<ApiResult<FundingRead>> =>
+  from.fundingPayments(one, since, signal);
+export const funding = own<VenueFundingPayment[]>(fundingKey, readFunding, SLOW_MS);
+const fundingOf = perKey((address) =>
+  read<FundingRead>(fundingKey(address), (signal) => readFunding(venue.read(), address, signal), SLOW_MS, undefined, SLOW_MS),
 );
+/**
+ * Funding is taken off the account when the hour strikes, and its rate is published some minutes later. Until then nobody knows the amount: `from` is
+ * the first hour of which that is so, and `to` the last one that has struck since. Null: every amount is there. It goes with the same answer
+ * that brings the payment.
+ */
+export function fundingPending(get: Get): { readonly from: Time; readonly to: Time } | null {
+  const { address } = get(owner);
+  if (address === null) return null;
+  const { data, at } = get(fundingOf(address));
+  const from = data?.pendingFrom ? Date.parse(data.pendingFrom) : NaN;
+  return Number.isNaN(from) ? null : { from, to: from + Math.max(0, Math.floor((at - from) / HOUR_MS)) * HOUR_MS };
+}
 export const placed = own(
   (one) => `next-placed:${one}`,
   async (from, one, signal) => {
@@ -257,6 +276,31 @@ export const vaults = own(
   },
   TERMS_MS,
 );
+/** Each reading of who lends or owes weighs as much as ten of the balances. */
+const LENDING_MS = 10_000;
+const lendingRead = own<VenueLending>(
+  (one) => `next-lending:${one}`,
+  async (from, one, signal) => {
+    const now = await from.lending(one, signal);
+    if (now.ok || !/not_offered/.test(`${now.code ?? ''} ${now.message}`)) return now;
+    return { ok: true, data: { value: null, asOf: new Date().toISOString() } };
+  },
+  LENDING_MS,
+);
+/** So long what one reading says stands for now. That somebody never lent or borrowed is told by a list that is given out again for a while. */
+const [LENDING_STANDS_MS, NEVER_STANDS_MS] = [30_000, 60_000];
+/**
+ * Every coin in the account with what is lent out and owed of it, all of one moment: theirs is added up from nothing else. Null: nothing is lent or owed
+ * that the balances don't count. It runs out as a whole, because an older one beside a newer balance says $700 to who has $1,200 (#19586).
+ */
+export function lending(get: Get): Answer<VenueLending> {
+  const now = lendingRead(get);
+  if (!has(now)) return now;
+  const isOver = get(reached(now.at + (now.value === null ? NEVER_STANDS_MS : LENDING_STANDS_MS)));
+  const there = balances(get);
+  // while the whole exchange is silent nothing newer lies beside it: then all of it is of the last time, and told as that
+  return isOver && !(has(there) && there.late) ? { missing: 'unread', why: LENDING_UNREAD } : now;
+}
 /** What the trading account is worth in dollars, open profit included. Null: the exchange gives no such figure for this kind of account. */
 export const worthNow = ({ equity, whole }: Pick<VenueAccountSummary, 'equity' | 'whole'>): string | null =>
   whole === undefined ? equity : whole.known ? whole.value : null;
@@ -275,6 +319,8 @@ export function withdrawable(get: Get, now: VenueAccountSummary): string | null 
 }
 
 const markIn = (one: Known<Quote>) => ('value' in one ? one.value.mark : null);
+/** What one of a dollar coin trades for here. Null: nobody knows, and then nobody takes it for 1. */
+export const dollarRate = (get: Get, asset: string): string | null => (asset === 'USDC' ? '1' : markIn(get(quote(`${asset}-USDC`))));
 /**
  * The same three figures of every list of markets that has money of its own, and of all of them together, in dollars. Undefined: one balance is behind all of them.
  * A list that lies in another dollar coin counts at what that coin trades for here.
@@ -288,9 +334,11 @@ export function listsOf(get: Get, now: VenueAccountSummary): Account['together']
     ...now.dexEquity.value.map(({ dex, asset, equity, usedMargin }) => {
       const own = [equity, now.freeOn?.find((one) => one.dex === dex)?.free, usedMargin].map((one) => dec(one));
       const nothing = own.every((one) => one === ZERO);
-      const price = asset === 'USDC' || nothing ? '1' : markIn(get(quote(`${asset}-USDC`)));
+      // An empty list has nothing to convert, and the first order into it still has to know the rate.
+      const rate = dollarRate(get, asset);
+      const price = nothing ? '1' : rate;
       const [is, free, used] = own.map((one) => (one === null || dec(price) === null ? null : str(times(one, dec(price)!))));
-      return { list: dex, equity: is!, free: free!, marginUsed: used!, rate: nothing && asset !== 'USDC' ? null : price };
+      return { list: dex, equity: is!, free: free!, marginUsed: used!, rate };
     }),
   ];
   const all = (of: 'equity' | 'free' | 'marginUsed'): string | null => {
@@ -300,22 +348,57 @@ export function listsOf(get: Get, now: VenueAccountSummary): Account['together']
   return { equity: all('equity'), free: all('free'), marginUsed: all('marginUsed'), lists };
 }
 
-/** The trading account, as the venue counts it. Open profit is the sum of the positions' own figures. */
+/** The dollar coins other than USDC that a market counts in. */
+const otherDollars = perObject((rules: readonly VenueMarket[]) => [
+  ...new Set(rules.flatMap((one) => (one.kind === 'perpetual' ? (dollarOf(one.symbol, one).dollar ?? []) : []))),
+]);
+/** What the account says of its rates, and the coin each market counts in. The rules can come after the account: until then a market of another list says neither. */
+function ratesIn(get: Get, now: VenueAccountSummary, together: Account['together']) {
+  const rules = orNull(get(ownListing)) ?? [];
+  const coins = together || liesApart(now) ? [] : otherDollars(rules);
+  const rates = {
+    ...(together ? { together } : {}),
+    ...(coins.length > 0 ? { rates: Object.fromEntries(coins.map((one) => [one, dollarRate(get, one)])) } : {}),
+  };
+  const named = new Map(rules.map((one) => [one.symbol, one]));
+  return { rates, rateAt: (market: string) => coinRate(rates, { market, ...dollarOf(market, named.get(market)) }) };
+}
+/** What all open trades make, in dollars. Null: what one of them counts in has no known rate. One that makes nothing makes nothing at any. */
+function madeBy(positions: readonly VenuePosition[], rateAt: (market: string) => string | null): string | null {
+  const each = positions.map((one) => {
+    const profit = dec(one.unrealisedPnl) ?? ZERO;
+    return profit === ZERO ? ZERO : dec(atRate(str(profit), rateAt(one.symbol)));
+  });
+  return each.some((one) => one === null) ? null : str(sumOf(each as Scaled[]));
+}
+/** The trading account, as the venue counts it. Open profit is the sum of the positions' own figures, in dollars. */
 export const account: Live<Account> = live(whose, (get) =>
   all([summary(get), heldPositions(get)], (now, positions) => {
     const [leaves, worth] = [withdrawable(get, now), worthNow(now)];
     const together = listsOf(get, now);
+    const { rates, rateAt } = ratesIn(get, now, together);
     return {
       ...(now.hasPlacedOrder === undefined ? {} : { hasPlacedOrder: now.hasPlacedOrder }),
       equity: worth,
       free: now.free,
       ...(now.freeIsolated === undefined ? {} : { freeIsolated: now.freeIsolated }),
-      ...(now.freeOn ? { freeOn: now.freeOn } : {}),
-      ...(now.heldAt ? { heldAt: now.heldAt } : {}),
+      // In dollars, like every figure here: what the exchange says of a list is in the coin that list counts in.
+      ...(now.freeOn
+        ? {
+            freeOn: together
+              ? now.freeOn.map(({ dex }) => ({ dex, free: together.lists.find((one) => one.list === dex)?.free ?? null }))
+              : now.freeOn,
+          }
+        : {}),
+      ...(now.heldAt
+        ? {
+            heldAt: now.heldAt.map((one) => (one.heldMore === null ? one : { ...one, heldMore: atRate(one.heldMore, rateAt(one.symbol)) })),
+          }
+        : {}),
       withdrawable: leaves ?? '0',
       marginUsed: now.usedMargin,
-      openProfit: str(sumOf(positions.map((one) => dec(one.unrealisedPnl) ?? ZERO))),
-      ...(together ? { together } : {}),
+      openProfit: madeBy(positions, rateAt),
+      ...rates,
       ...(leaves === null ? { unread: ['withdrawable'] as const } : {}),
     };
   }),
@@ -398,7 +481,7 @@ const comesSoon = (market: string): boolean => performance.now() - (sentAfter.ge
 const BPS = dec('10000')!;
 
 /** Only where a trade counts in another coin than USDC. The practice exchange names none, because everything there lies in the one balance. */
-function dollarOf(symbol: string, market: VenueMarket | undefined): Pick<Position, 'dollar'> {
+export function dollarOf(symbol: string, market: Pick<VenueMarket, 'marginAccount'> | undefined): Pick<Position, 'dollar'> {
   if (!market) return symbol.includes(':') ? { dollar: null } : {};
   const coin = market.marginAccount?.known ? market.marginAccount.value.collateralAsset : 'USDC';
   return coin === 'USDC' ? {} : { dollar: coin };
@@ -491,6 +574,8 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
   const open = openOrders(get);
   const sums = get(soFars);
   const rules = orNull(get(ownListing)) ?? [];
+  const worth = get(account);
+  const rates = 'value' in worth ? worth.value : null;
   return map(held, (rows) =>
     tradesInCents(
       rows.map((one) =>
@@ -502,6 +587,8 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
           leaveBps(get, one.symbol),
         ),
       ),
+      // They come to the account's open profit, which is in dollars. Where nobody knows the rate, that has no sum, and the trade keeps its own figure.
+      (one) => atRate(one.profit, coinRate(rates, one)) ?? one.profit,
     ),
   );
 });
@@ -615,6 +702,9 @@ interface Placed {
   readonly placedAt: string;
 }
 const timesOf = perObject((rows: readonly Placed[]) => new Map(rows.map((one) => [orderId(one.order), Date.parse(one.placedAt)])));
+/** An entry whose price came and that rests at its limit since: nothing of it waits for a breakout any more, and it fills at its limit or better. */
+const openOrderOf = (one: VenueOrder, at: number): Order =>
+  one.trigger && !one.reduceOnly && !waitsToEnter(one) ? { ...orderOf(one, at), kind: 'limit', trigger: null } : orderOf(one, at);
 /** Each open order as it came out last. It is made again only once the exchange says something else about it, or its time is another one. */
 const madeOrders = new WeakMap<VenueOrder, Order>();
 /** What waits, each with the time it was placed. One whose time isn't among the last placed carries the time of this read, and says so. */
@@ -626,16 +716,45 @@ export function ordersOf(rows: readonly VenueOrder[], readAt: number, last: read
     const undated = placedAt === undefined;
     const made = madeOrders.get(one);
     if (made && Object.is(made.at, at) && (made.undated === true) === undated) return made;
-    const now: Order = undated ? { ...orderOf(one, at), undated } : orderOf(one, at);
+    const now: Order = undated ? { ...openOrderOf(one, at), undated } : openOrderOf(one, at);
     madeOrders.set(one, now);
     return now;
   });
 }
 
+/** What our service sets on an entry once it fills. Asked only while one waits for its price. */
+const onceIn = own<readonly OwedExit[]>(
+  (one) => `next-once-in:${one}`,
+  async (from, one, signal) => {
+    const now = await from.entryExits(one, signal);
+    return now.ok ? { ok: true, data: { value: now.data.exits, asOf: new Date().toISOString() } } : now;
+  },
+);
+/** The same order with the stop and the target that our service sets once it fills. */
+const withExits = perObject((one: Order) =>
+  perKey((exits): Order => ({ ...one, ...(JSON.parse(exits) as Pick<Order, 'stop' | 'target'>) })),
+);
+const exitsNamed = (one: Order, owed: readonly OwedExit[]): Order => {
+  const own = exitsOnceIn(owed, one.id);
+  const at = (kind: OwedExit['kind']) => own.find((exit) => exit.kind === kind)?.triggerPrice ?? null;
+  return withExits(one)(JSON.stringify({ stop: at('stop_loss'), target: at('take_profit') }));
+};
+/** The same order with the coin its market counts in, where that isn't USDC. */
+const inCoin = perObject((one: Order) => perKey((dollar): Order => ({ ...one, dollar: dollar || null })));
 export const orders: Live<readonly Order[]> = live(whose, (get) => {
   const open = openOrders(get);
   const last = orNull(placed(get));
-  return has(open) ? map(open, (rows) => ordersOf(rows, open.at, last)) : open;
+  if (!has(open)) return open;
+  const waits = new Set(open.value.filter((one) => one.trigger && !one.reduceOnly).map(orderId));
+  const owed = waits.size > 0 ? orNull(onceIn(get)) : null;
+  const rules = new Map((orNull(get(ownListing)) ?? []).map((one) => [one.symbol, one]));
+  return map(open, (rows) => {
+    const made = ordersOf(rows, open.at, last).map((one) => {
+      const { dollar } = dollarOf(one.market, rules.get(one.market));
+      return dollar === undefined ? one : inCoin(one)(dollar ?? '');
+    });
+    return owed ? made.map((one) => (waits.has(one.id) ? exitsNamed(one, owed) : one)) : made;
+  });
 });
 
 const ENDED: Readonly<Record<VenueOrderStatus, Past['ended'] | null>> = {

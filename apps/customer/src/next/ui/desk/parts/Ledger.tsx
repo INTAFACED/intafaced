@@ -1,13 +1,16 @@
-import { SpreadRows, useSpreads } from '../../columns/spread';
+import { SpreadRows, useOverTime, useSpreads } from '../../columns/spread';
 import { workingSpread } from '../../../base/spread';
 import { trailShown } from '../../../base/trail.ts';
 import { guestTitle } from './guest-title';
 import { madeInCents } from '../../../base/total.ts';
-import { coverAll, coverOf } from '../../../base/cover.ts';
+import { coverAll, coverOf, unsureSays } from '../../../base/cover.ts';
 import { stopNoun } from '../../../base/stop-words.ts';
 import { cmp } from '../../../base/dec';
+import { stopEntry } from '../../../base/distance.ts';
+import { TO_ENTRY, useEntryOffer, type EntryOffer } from '../../../base/stop-to-entry.ts';
 import { listed } from '../../../base/keys';
 import { usePart } from '../../../base/use-live';
+import { ManualMark } from '../../../base/manual-mark';
 import { useStopKeys, useStopMove } from './StopKeys';
 import { RowExit } from './RowExit';
 import { watchRows } from './steady';
@@ -61,12 +64,14 @@ const PositionRow = memo(function PositionRow({
   stopKeys,
   coming,
   against,
+  offer,
 }: {
   row: Position;
   spread: boolean;
   /** Only on a borrowed account: what the trade makes if its price moves against it. Null: it can't be told. */ against?: string | null;
   old?: boolean;
   /** Waiting for the current position or its stop. */ coming: boolean;
+  /** This trade is ahead by what it risked, and its stop can go to the entry. */ offer?: EntryOffer | null;
   stopKeys: ReturnType<typeof useStopKeys>;
 }) {
   const { market, go, popup, review } = useShell(),
@@ -87,9 +92,11 @@ const PositionRow = memo(function PositionRow({
     part = !old && !watching && !coming && cover.is === 'part' ? cover : null,
     rest = part && coverAll(r);
   const usual =
-    bare && !result
-      ? usualFor(p, m, habit, r.side, r.entry, (at) => ({ do: 'protect', market: r.market, stop: at, target: 'keep' }))
-      : null;
+      bare && !result
+        ? usualFor(p, m, habit, r.side, r.entry, (at) => ({ do: 'protect', market: r.market, stop: at, target: 'keep' }))
+        : null,
+    // A stop that is being moved already needs no offer.
+    toEntry = !old && !coming && !result ? offer : null;
   return (
     <>
       <tr
@@ -155,23 +162,26 @@ const PositionRow = memo(function PositionRow({
         <td>
           <button
             disabled={watching}
-            className={old ? 'past' : !stop.full && !stop.all && p.replayAt === undefined ? 'warn' : ''}
+            className={old ? 'past' : (stop.unsure || (!stop.full && !stop.all)) && p.replayAt === undefined ? 'warn' : ''}
             title={
               old
                 ? 'Not checked'
                 : !stop.full && stop.status === 'After liquidation'
                   ? 'Liquidation comes before this stop'
-                  : `Edit exits · ${listed(stopKeys.key)} to move stop`
+                  : stop.unsure
+                    ? 'This stop may not hold: ' + unsureSays({ is: 'unsure', at: '', why: stop.unsure }, 'stop')
+                    : `Edit exits · ${listed(stopKeys.key)} to move stop`
             }
             aria-label={'Edit ' + base(r.market) + ' exits'}
             onClick={() => popup({ edit: r })}
           >
+            {stop.unsure && 'Unsure '}
             {stop.full
               ? price(stop.trigger, m) + (r.stop?.trail ? ` trails ${trailShown(r.stop.trail, (x) => price(x, m))}` : '')
               : stop.status === 'After liquidation'
                 ? 'Late ' + price(stop.trigger, m)
                 : stop.status}{' '}
-            / {target.full ? price(target.trigger, m) : target.status === 'No target' ? 'None' : target.status}{' '}
+            / {target.full ? price(target.trigger, m) : target.status === 'No take profit' ? 'None' : target.status}{' '}
             {!watching && <Icon name="edit" size={11} />}
           </button>
         </td>
@@ -202,11 +212,11 @@ const PositionRow = memo(function PositionRow({
       {spread && (
         <tr>
           <td colSpan={10}>
-            <SpreadRows plug={p} market={r.market} />
+            <SpreadRows plug={p} markets={[r.market]} />
           </td>
         </tr>
       )}
-      {(usual || rest) && (
+      {(usual || rest || toEntry) && (
         <tr className="offerRow">
           {/* The same columns as the row above it, so it stands under the stop at every width. */}
           <td />
@@ -219,6 +229,16 @@ const PositionRow = memo(function PositionRow({
           <td className="extra" />
           <td>
             {usual && <UsualLine of={usual} m={m} tab={!tabbed} take={() => review(usual.draft)} />}
+            {toEntry && (
+              <span className="offer">
+                <button type="button" onClick={() => review(toEntry.draft)}>
+                  {TO_ENTRY}, {price(toEntry.at, m)} with fees
+                </button>
+                <button type="button" className="muted" onClick={toEntry.leave}>
+                  Leave it
+                </button>
+              </span>
+            )}
             {part && rest && (
               <button type="button" className="offer" onClick={() => review(rest)}>
                 <span className="keep" data-own>
@@ -259,7 +279,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
       </td>
       <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
       <td className="capitalize">
-        {r.role === 'entry' && r.kind === 'stop' ? 'Entry trigger' : r.kind}
+        {stopEntry(r) ? 'Stop entry' : r.kind}
         {r.waitsFor ? ' · Waiting' : ''}
       </td>
       <td>
@@ -280,7 +300,11 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
       {watching && r.undated ? null : <td title={ref || undefined}>{r.undated ? 'Unknown' : doneAt(r.at)}</td>}
       <td>
         {!watching && (
-          <Tool name="close" label={'Cancel ' + base(r.market) + ' ' + r.kind} click={() => review({ do: 'cancel', orders: [r.id] })} />
+          <Tool
+            name="close"
+            label={'Cancel ' + base(r.market) + ' ' + (stopEntry(r) ? 'stop entry' : r.kind)}
+            click={() => review({ do: 'cancel', orders: [r.id] })}
+          />
         )}
       </td>
     </tr>
@@ -346,11 +370,13 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
   }, [visibleList, order]);
   const os = val(orders);
   const spreads = useSpreads(p);
-  const working = !!val(spreads)?.some(workingSpread);
+  const timed = useOverTime(p);
+  const working = [...(val(spreads)?.filter(workingSpread) ?? []).map((s) => s.symbol), ...(val(timed) ?? []).map((t) => t.market)];
   // What stands in an empty table comes in files of its own, and a hidden desk runs no effects: asked for only once somebody saw the desk, it stood last.
   if (isPositions && !ps?.length) FirstSteps.near();
   const comingMarkets = useMemo(() => (isPositions && os?.length ? marketsComing(os) : null), [isPositions, os]);
   const against = useAgainst(isPositions ? ps : undefined);
+  const offer = useEntryOffer(p, isPositions && !watching ? ps : null);
   const missing = ps?.find((r) => urgency(r) === -1)?.market;
   const scroll = useRef<HTMLDivElement>(null),
     panel = useRef<HTMLElement>(null);
@@ -399,8 +425,8 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                   ? visible.is === 'known'
                     ? ps?.length
                     : null
-                  : orders.is === 'known' && os
-                    ? os.length + waits.length
+                  : orders.is === 'known' && os && timed.is === 'known'
+                    ? os.length + waits.length + working.length
                     : null}
               </small>
             </>
@@ -425,7 +451,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
               <>
                 {!then && !guest && (
                   <>
-                    <small>Open P&amp;L</small>
+                    <small>Unrealized PnL</small>
                     {(pnl != null || account.is === 'known') && <b className={tone(pnl)}>{cash(pnl, true)}</b>}
                     <State of={account} />
                   </>
@@ -473,7 +499,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
               extend((n) => Math.min(Math.max(n, ps?.length ?? 0, os?.length ?? 0), n + 32));
           }}
         >
-          {(!isPositions || (working && !ps?.length)) && <SpreadRows plug={p} />}
+          {(!isPositions || (working.length > 0 && !ps?.length)) && <SpreadRows plug={p} />}
           {!online && !(type === 'Positions' ? ps : os) ? (
             <SavedHours orders={type === 'Open orders'} />
           ) : guest && isPositions && !ps ? (
@@ -515,12 +541,16 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <th className="entryPrice">Entry</th>
                         <th>Mark</th>
                         <th>
-                          Open P&amp;L<span className="roe"> / ROE</span>
+                          Unrealized PnL<span className="roe"> / ROE</span>
                         </th>
-                        <th>Liquidation</th>
+                        <th>
+                          Liquidation <ManualMark page="leverage" what="liquidation" />
+                        </th>
                         <th className="extra">Margin</th>
-                        <th>Stop / target</th>
-                        <th title={against ? 'Each trade by itself, from now, before fees' : undefined}>
+                        <th>
+                          SL / TP <ManualMark page="stop-loss" what="a stop loss" />
+                        </th>
+                        <th title={against ? 'Change from now per position, before fees' : undefined}>
                           {against ? `If ${against.percent}% against it` : watching ? '' : 'Exit'}
                         </th>
                       </tr>
@@ -528,13 +558,14 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                     <tbody>
                       {ps.slice(0, rows).map((r) => (
                         <PositionRow
-                          spread={!!val(spreads)?.some((s) => s.symbol === r.market && workingSpread(s))}
+                          spread={working.includes(r.market)}
                           stopKeys={stopKeys}
                           key={r.market}
                           coming={visible.is !== 'known' || !os || (comingMarkets?.has(r.market) ?? false)}
                           row={visible.is === 'known' ? r : aged(r)}
                           old={visible.is === 'old'}
                           against={against?.of.get(r.market)}
+                          offer={offer?.market === r.market ? offer : null}
                         />
                       ))}
                     </tbody>
@@ -544,7 +575,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
             )
           ) : type === 'Open orders' ? (
             os && !(os.length + waits.length) ? (
-              working ? null : (
+              working.length || timed.is === 'unknown' ? null : (
                 <FirstSteps orders age={<State of={orders} />} />
               )
             ) : restedThen ? (

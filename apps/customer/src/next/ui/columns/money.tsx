@@ -1,4 +1,5 @@
 /** Money: everything together, one place, people, and where a move is on its way. */
+import { TestMoney } from '../rooms/test-money.tsx';
 import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
 import { cmp } from '../../base/dec.ts';
@@ -46,6 +47,7 @@ import {
   useOpen,
   usePlug,
   when,
+  useSomeRead,
 } from './kit.tsx';
 import { gets } from './cents.ts';
 import { dueWords, moveAmounts, outcomeOf } from './outcome.ts';
@@ -180,7 +182,7 @@ export function Everything(): JSX.Element {
           </Words>
         ))}
       <Row id="add" to={{ k: 'add' }} face={<Sign of="in" />} name="Add money" />
-      <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name="Send to somebody" />
+      <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name="Send money" />
     </>
   );
   const months = papers?.length ? (
@@ -243,7 +245,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     may = useLeaves(p),
     byName = useByName(p),
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.where === where && !h.onItsWay),
-    ways = useKnown(plug.money?.ways) ?? [],
+    ways = useSomeRead(plug.money?.ways),
     /** The span Home opens with: its prices are there already, and a month reads those of every coin first. */ [range, set] =
       useState<Range>('1W'),
     trades = where === 'trading',
@@ -325,7 +327,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
           ))}
         {byName ? <Row id="pay" to={{ k: 'pay' }} face={<Sign of="person" />} name="Pay somebody by name" /> : null}
         {ways.some((w) => w.from === where && w.to === 'somebody') ? (
-          <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name={byName ? 'Send to an address' : 'Send to somebody'} />
+          <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name={byName ? 'Send to an address' : 'Send money'} />
         ) : null}
         {where === 'ideas' && leave ? (
           <Row id="ideas" press={() => toIdeaPage(leave)} face={<Sign of="find" />} name="Open your ideas" />
@@ -568,6 +570,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
           />
         ))}
         <Part name="The sum" />
+        {m.bankDelivery?.currency === 'IDR' ? <TestMoney /> : null}
         {moveAmounts(m).map(([name, value]) => (
           <Fact key={name} name={name}>
             {value ?? 'Not known'}

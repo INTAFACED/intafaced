@@ -3,7 +3,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, TOKEN_USDC, chainBalance, fundOnTestChain, testChain } from './dex.mjs';
-import { chainTransfers, chainUsd, mineBlocks } from './chain-node.mjs';
+import { chainFee, chainTransfers, chainUsd, mineBlocks } from './chain-node.mjs';
 import { enrolOnAccount } from './next-authenticator.mjs';
 import { nextCode } from './identity-factors.mjs';
 import { totp } from './person-door.mjs';
@@ -43,7 +43,8 @@ test('move dollars to trading and back once, matching the review to the chain an
     await expect(panel.getByRole('heading', { name: lead, exact: true })).toBeVisible({ timeout: 60_000 });
     const fact = (name) => panel.getByText(name, { exact: true }).locator('..').locator('b');
     await expect(fact('Arrived')).toHaveText(expected);
-    await expect(fact('Fee')).toHaveText(fee);
+    // The network's own fee is named once our list has its receipt. The open page reads that list again by itself.
+    await expect(fact('Fee')).toHaveText(fee, { timeout: 60_000 });
     await panel.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(panel.getByRole('tab', { name: /^(Move|Withdraw)$/ })).toBeVisible(wait);
   };
@@ -74,7 +75,7 @@ test('move dollars to trading and back once, matching the review to the chain an
     expect(await read('/deposits')).toMatchObject([{ asset: 'USDC', amount: '25', status: 'credited', txHash: sent[0].hash }]);
   await credited();
   expect(await chainUsd(owner)).toBe(before - 25_000_000n);
-  await receipt('Arrived in trading', '$25.00', 'The network’s own');
+  await receipt('Arrived in trading', '$25.00', `${await chainFee(owner, sent[0].hash)} ETH`);
   await open('$1,025.00');
   await move(false);
   const code = page.getByRole('textbox', { name: 'The six digits from your authenticator' });
@@ -152,12 +153,12 @@ test('send dollars to the checked address once and reconcile both wallets on the
   expect(browserWallet.sends).toHaveLength(1);
 
   // Catches: a sliver of the recent address above Spending (#18179). A clipped button still passes toBeVisible.
-  const card = page.getByRole('region', { name: 'Send to somebody', exact: true });
+  const card = page.getByRole('region', { name: 'Send money', exact: true });
   const address = new RegExp(`${friend.slice(0, 6)}…${friend.slice(-4)}`, 'i');
   const recent = card.getByRole('button', { name: address });
   await expect(recent).toBeInViewport({ ...wait, ratio: 1 });
   await page.setViewportSize({ width: 1280, height: 720 });
-  const heading = card.getByRole('button', { name: 'Send to somebody', exact: true });
+  const heading = card.getByRole('button', { name: 'Send money', exact: true });
   await expect(heading).toBeInViewport({ ratio: 1 });
   if (await recent.isVisible()) await expect(recent).toBeInViewport({ ratio: 1 });
   const spending = page.getByRole('region', { name: 'Spending', exact: true });

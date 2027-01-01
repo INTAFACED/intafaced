@@ -255,7 +255,7 @@ it('says of a start that was taken back only that what is left of it can’t be 
   expect(buttons()).toContain('Stop everything and close');
 });
 
-// Catches: "It trades by itself" over an idea whose permission ended after 90 days, which opens and closes nothing, and no way to let it go on.
+// Catches: "Automated trading active" over an idea whose permission ended after 90 days, which opens and closes nothing, and no way to let it go on.
 it('says when its permission ends, and lets it go on from two weeks before that', async () => {
   const until = Date.parse('2026-03-31T00:00:00.000Z'),
     may = (over: boolean, renews: boolean): AloneRun => ({ ...RUN, state: 'running', permission: { until, over, renews } }),
@@ -264,15 +264,15 @@ it('says when its permission ends, and lets it go on from two weeks before that'
   expect(buttons()).toEqual(['Stop it']);
   await show(<Stops run={may(false, true)} />);
   expect(buttons()).toEqual(['Let it go on', 'Stop it']);
-  expect(await says(may(false, true))).toMatch(/It trades by itself.* lets it trade only until 3\d Mar/);
+  expect(await says(may(false, true))).toMatch(/Automated trading active.* lets it trade only until 3\d Mar/);
   expect(await says(may(true, true))).toMatch(/permission to trade ended .*opens and closes nothing/);
-  expect(await says(may(true, true))).not.toContain('It trades by itself');
+  expect(await says(may(true, true))).not.toContain('Automated trading active');
 });
 
 // Catches: money that seems gone, because what it made today can't be counted.
 it('says what lies in its account while nobody can count what it made', async () => {
   await show(<RunHead run={{ ...RUN, state: 'running', made: null, inAll: null }} result={null} />);
-  expect(box.textContent).toMatch(/can’t be read right now.*\$512\.50 lies in its account/);
+  expect(box.textContent).toMatch(/PnL unavailable\..*Strategy balance \$512\.50\./);
 });
 
 // Catches: "It has made $12.50." as if that were sure, while nobody can say how many trades stand behind it.
@@ -305,8 +305,8 @@ it('says what an older one made from its own trades', async () => {
   // Our service still knows the last figure of its account, with every trade and all funding in it.
   expect(await head({ ...old, inAll: '-3.35' })).toBe('It lost $3.35 on $500.');
   // Its own account can't be read, so what stands there may differ from its trades.
-  expect(await head({ ...old, unread: true })).toBe('What it made can’t be read right now.');
-  expect(await head({ ...old, state: 'running' })).toBe('What it made can’t be read right now.');
+  expect(await head({ ...old, unread: true })).toBe('PnL unavailable.');
+  expect(await head({ ...old, state: 'running' })).toBe('PnL unavailable.');
 });
 
 // Catches: a trade that lost $20.68 by its prices beside an idea that lost $14.96, and nobody says that the exchange covered the rest.

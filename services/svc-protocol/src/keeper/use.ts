@@ -118,16 +118,16 @@ export function protectedAccountUse({
   }
 
   const ofNumber = async (of: Of, nonce: number) => (await sends.from(of, nonce)).filter((one) => one.nonce === nonce);
-  /** Noted before it goes. True: it stands there since this very moment. */
-  async function noted({ client }: Keeper, of: Of, one: OneSend): Promise<boolean> {
+  /** Noted before it goes. `new`: it stands there since this very moment. Null: nobody could write down that it goes. */
+  async function noted({ client }: Keeper, of: Of, one: OneSend): Promise<'new' | 'again' | null> {
     try {
       const verdict = await sends.note(of, one, one.urgent ? () => true : await whatIsOver(client, sends, { ...of, call: one.call }));
       if (verdict === 'twin' || verdict === 'gave way') throw new Refused(STAYS[verdict]());
-      return verdict === 'new';
+      return verdict;
     } catch (err) {
       if (err instanceof Refused) throw err;
       // Nobody can say whether the same thing is still out there. A stop waits for no answer.
-      if (one.urgent) return false;
+      if (one.urgent) return null;
       throw new Refused(
         refusal('BAD_REQUEST', 'protocol.protected_account_call_refused', 'what went before it can’t be read, so it wasn’t handed in.'),
       );
@@ -182,7 +182,7 @@ export function protectedAccountUse({
     /** Whether a call takes nothing out of protected money and loosens nothing. */
     tightens: ({ chainId, data }: On & { data: string }) => on(chainId, async (at) => whileFrozen.protects(at, hexOf(data))),
 
-    /** For a wallet of ours that signs and sends by itself: asked right before it does. */
+    /** For a wallet that we made: asked right before it hands anything in to this contract. */
     keptBack: (userId: string, { chainId, from, data }: On & { from: string; data: string }) =>
       on(chainId, async (at): Promise<Held | NotWith | null> => {
         const call = { by: userId, from: getAddress(from), data: hexOf(data) };
@@ -206,14 +206,14 @@ export function protectedAccountUse({
             ),
           );
         const of = { chainId, signer: from };
-        let isNew = false;
+        let note: Awaited<ReturnType<typeof noted>> = null;
         const sent = await handIn(client, raw, async () => {
           const not = await whichWallet.against({ client, keeper }, { by: userId, from, data });
           if (not) throw new Refused(NOT_WITH[not]());
-          isNew = await noted({ client, keeper }, of, one);
+          note = await noted({ client, keeper }, of, one);
           return whileFrozen.heldFor({ client, keeper, chainId }, { by: userId, from, data });
         }).catch(async (err: unknown) => {
-          const lost = one.urgent && isNew ? lostItsPlace(err) : null;
+          const lost = one.urgent && note === 'new' ? lostItsPlace(err) : null;
           if (lost === 'too low') {
             await sends.tooLow(of, one.hash).catch(() => undefined);
             throw new Refused(
@@ -227,8 +227,8 @@ export function protectedAccountUse({
           if (lost === 'over') throw no('its number is over');
           throw err;
         });
-        // Only what this very call wrote down: the same one may have gone in before.
-        if (isNew && ('held' in sent || 'refused' in sent)) await sends.forget(of, one.hash).catch(() => undefined);
+        // Only the try of this very call: the same one may have gone in before, or from another device.
+        if (note !== null && ('held' in sent || 'refused' in sent)) await sends.forget(of, one.hash).catch(() => undefined);
         if ('held' in sent) throw new Refused(HELD[sent.held]());
         if ('refused' in sent) throw no(sent.refused);
         return sent;

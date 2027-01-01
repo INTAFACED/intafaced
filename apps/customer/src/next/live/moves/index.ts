@@ -90,8 +90,10 @@ export function createMoves({
   feels,
   access,
   asksThem,
+  makesRoom,
   offer,
   turnedDown,
+  isFrozen,
   changed,
   waiting,
   holdings,
@@ -102,9 +104,12 @@ export function createMoves({
   readonly access: ReturnType<typeof createAccess>;
   /** Their wallet is one they brought, and asks them about each thing it signs. */
   readonly asksThem: () => boolean;
+  readonly makesRoom?: (what: Offered) => string;
   readonly offer: (what: Offered) => NonNullable<Problem['next']>;
   /** Why it didn't come when it was last asked for. */
   readonly turnedDown: (what: Offered) => string | null;
+  /** Whether their account is known to be frozen this moment. */
+  readonly isFrozen: () => boolean;
   /** Something may have been written into the memory of what was sent: whoever shows it looks again. */
   readonly changed: () => void;
   readonly waiting: (draft: Draft) => Preview;
@@ -135,7 +140,10 @@ export function createMoves({
     missing: () => permissions()?.missing.flatMap(({ what }) => (lacksFor(what) ? [what] : [])) ?? null,
     unread: () => permissions()?.unread ?? null,
     mayTrade: access.mayTrade,
+    isFrozen,
+    frozenNow: access.frozenNow,
     asksThem,
+    ...(makesRoom ? { makesRoom } : {}),
     offer,
     turnedDown,
     standing,
@@ -220,7 +228,7 @@ export function createMoves({
           : what === 'stops'
             ? ALLOW.stops
             : `${ALLOW.stops} The same step agrees to our fee. ${feeWords(access.status())}`;
-      return { words: turnedDown(what) ?? words, next: offer(what) };
+      return { words: turnedDown(what) ?? words + (makesRoom?.(what) ?? ''), next: offer(what) };
     },
     moved: reloadAllVenueReads,
     glance(symbol) {

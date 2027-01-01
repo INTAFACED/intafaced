@@ -9,7 +9,18 @@ import { useNoted } from '../../base/use-note.ts';
 import { add, isZero } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import type { Day } from '../../plug/money.ts';
-import { booked, feeNotice, groupedCents, knownSubtotal, madeIn, missingFees, partsIn, withRest } from '../columns/cents.ts';
+import {
+  booked,
+  feeNotice,
+  groupedCents,
+  knownSubtotal,
+  madeIn,
+  missingFees,
+  partsIn,
+  pendingIn,
+  pendingNotice,
+  withRest,
+} from '../columns/cents.ts';
 import { AsksTrading, useAsksTrading } from '../columns/asks-trading.tsx';
 import { Face, Sign, cash, day, everyTrade, pct, tone, useKnown, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
@@ -245,6 +256,7 @@ export function Lead({
     gap = useGap(plug.seen?.activity),
     sums = useMemo(() => (read ? madeIn(days) : null), [read, days]),
     missing = missingFees(days),
+    pending = pendingIn(days),
     [closed, funding, fees] = !sums
       ? [gap, gap, gap]
       : missing
@@ -275,7 +287,13 @@ export function Lead({
           {whole}
           {cents ? <i>{`.${cents}`}</i> : null}
         </strong>
-        {missing ? <span>{feeNotice(missing)}</span> : few ? <span className="a-fewer">{few}</span> : null}
+        {missing ? (
+          <span>{feeNotice(missing)}</span>
+        ) : pending ? (
+          <span>{pendingNotice(pending)}</span>
+        ) : few ? (
+          <span className="a-fewer">{few}</span>
+        ) : null}
       </div>
       {missing || !days.length ? (
         <div className="a-course" aria-hidden />
@@ -297,7 +315,10 @@ export function Lead({
           sums && !isZero(sums.sold) ? 'Closed and sold' : parts && !ended.length && !left.length ? 'Parts closed' : 'Trades closed',
           <span className={tone(sums?.closed)}>{closed}</span>,
         )}
-        {fact('Funding', <span className={tone(sums?.funding)}>{funding}</span>)}
+        {fact(
+          pending && sums && !isZero(sums.funding) ? 'Funding so far' : 'Funding',
+          pending && sums && isZero(sums.funding) ? 'Pending' : <span className={tone(sums?.funding)}>{funding}</span>,
+        )}
         {fact(
           missing ? 'Known fees' : 'Fees',
           <span className={tone(sums?.fees)}>{missing && sums && isZero(sums.fees) ? '–' : fees}</span>,
@@ -371,9 +392,13 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
           : by === 'setup'
             ? key
             : by === 'end'
-              ? { target: 'Target reached', stop: 'Stopped', 'by hand': 'Ended by hand', liquidation: 'Liquidated', unknown: 'Not known' }[
-                  key
-                ]!
+              ? {
+                  target: 'Take profit reached',
+                  stop: 'Stopped',
+                  'by hand': 'Ended by hand',
+                  liquidation: 'Liquidated',
+                  unknown: 'Not known',
+                }[key]!
               : key === 'long'
                 ? 'Long'
                 : 'Short',

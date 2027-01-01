@@ -12,15 +12,19 @@ import {
 } from './channels/channel.js';
 import { normaliseLocale, renderNotification, renderQuiet } from './channels/render.js';
 import { deviceOf, type ChannelTarget, type DeliveryRecord, type DeliveryStore, type TargetStore } from './channel-store.js';
+import { devicesThatHear, type LiveSignIns } from './device-hearing.js';
 import type { Notification } from './store.js';
 import { withNotifySpan } from './tracing.js';
 import { EMPTY_MUTE_PREFS, isChannelMuted, type ChannelMutePrefs, type MuteableChannel, type NotifySeverity } from './preferences/mute.js';
+
+const LIST_WAITS_MS = 1_000;
 
 const MAILED_KINDS: ReadonlySet<string> = new Set(['support.rate_request']);
 
 export interface DispatchOptions {
   readonly maxAttempts: number;
   readonly outOfAppEnabled: boolean;
+  readonly liveSignIns: LiveSignIns;
   readonly disabledChannels?: () => Promise<ReadonlySet<ChannelId>>;
   readonly mutePrefsOf?: (userId: string) => Promise<ChannelMutePrefs> | ChannelMutePrefs;
   readonly planOutOfApp?: (input: {
@@ -49,6 +53,8 @@ export interface ChannelOutcome {
   readonly code: RefusalCode | null;
   readonly detail: string | null;
   readonly retryable: boolean;
+  /** Nothing was sent and no delivery row says so, because nobody could say who hears. Whoever tries again by the rows has to look here too. */
+  readonly untold?: true;
 }
 
 export interface DispatchReport {
@@ -87,7 +93,7 @@ export class NotificationDispatcher {
         const outOfApp = opts.outOfApp !== false;
         const asked = new Set<ChannelId>(opts.asked ?? []);
         const verified = await this.targets.verified(notification.userId);
-        const devices = verified.filter((t) => t.channel === 'push');
+        let devices: readonly ChannelTarget[] = verified.filter((t) => t.channel === 'push');
         const outcomes: ChannelOutcome[] = [];
         const ownerDisabled = outOfApp && this.options.disabledChannels ? await this.options.disabledChannels() : new Set<ChannelId>();
 
@@ -134,6 +140,16 @@ export class NotificationDispatcher {
               outcomes.push(await this.refuse(notification, channel, 'channel.disabled', `a phone is not told of ${notification.kind}`));
             }
             continue;
+          }
+
+          let unsure = false;
+          if (channel === 'push' && target) {
+            const hear = await this.hearing(notification.userId, devices);
+            if (hear === 'unknown') unsure = true;
+            else {
+              devices = hear;
+              target = hear[0];
+            }
           }
 
           const noSender = this.channels.get(channel).unavailableReason === 'channel.not_configured';
@@ -205,6 +221,18 @@ export class NotificationDispatcher {
 
           if (owed) {
             outcomes.push(await this.waitUnsent(notification, channel, null));
+            continue;
+          }
+
+          if (unsure) {
+            outcomes.push({
+              channel,
+              status: 'failed',
+              code: null,
+              detail: 'nobody could say which sign-ins are live',
+              retryable: true,
+              untold: true,
+            });
             continue;
           }
 
@@ -351,7 +379,22 @@ export class NotificationDispatcher {
     devices: readonly ChannelTarget[],
   ): Promise<readonly ChannelTarget[]> {
     if (first.status !== 'abandoned') return devices.filter((one) => one !== target);
-    return (await this.targets.verified(target.userId)).filter((one) => one.channel === 'push');
+    const left = (await this.targets.verified(target.userId)).filter((one) => one.channel === 'push');
+    const hear = await this.hearing(target.userId, left);
+    return hear === 'unknown' ? [] : hear;
+  }
+
+  private hearing(userId: string, devices: readonly ChannelTarget[]): Promise<readonly ChannelTarget[] | 'unknown'> {
+    return devicesThatHear(this.targets, this.options.liveSignIns, userId, devices);
+  }
+
+  /** Ends the devices whose sign-in has ended, so that a list of them names only who hears. */
+  async endSilentDevices(userId: string): Promise<void> {
+    const devices = (await this.targets.verified(userId)).filter((one) => one.channel === 'push');
+    let late: ReturnType<typeof setTimeout> | undefined;
+    // The list is part of the app's start, so a slow answer doesn't hold it up. Nobody is told anything by it.
+    await Promise.race([this.hearing(userId, devices), new Promise((resolve) => (late = setTimeout(resolve, LIST_WAITS_MS)))]);
+    clearTimeout(late);
   }
 
   /** One more device of theirs. The gateway sends nothing twice under one key, so another round reaches only whoever heard nothing. True: ask it again. */
@@ -497,7 +540,14 @@ function outbound(
 /** The order's own name holds the wallet's address, so a phone gets only its fingerprint. */
 export function tagOf({ kind, params }: Notification): { tag?: string } {
   // The device adds the market (`push-sw.js`), and a page of the app names its own notice the same way (`urgent-notice.ts`).
-  if (kind.startsWith('trade.urgent.')) return { tag: kind === 'trade.urgent.forced_close' ? 'forced' : 'unprotected' };
+  // One that got nearer has a name of its own, else it would take the place of the first without a sound.
+  const worse = typeof params['worse'] === 'number' ? `:${params['worse']}` : '';
+  // And so has each time we couldn't look: the next one rings again.
+  if (kind === 'trade.urgent.unwatched') return { tag: `unwatched:${Math.floor(Date.parse(String(params['since'])) / 60_000) || 0}` };
+  // An order that stays is no missing stop, and never takes the place of one.
+  if (kind === 'trade.urgent.order_stays')
+    return { tag: `stays:${createHash('sha256').update(String(params['noticeKey'])).digest('hex').slice(0, 16)}` };
+  if (kind.startsWith('trade.urgent.')) return { tag: kind === 'trade.urgent.forced_close' ? `forced${worse}` : 'unprotected' };
   const order = kind === 'trade.fill' ? params['order'] : null;
   // The end of an order over time is news of its own, so it doesn't take the place of its first piece without a sound.
   const name = typeof order === 'string' && params['done'] === true ? `${order}:done` : order;

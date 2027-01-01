@@ -4190,7 +4190,8 @@
       "t": "object",
       "shape": [
         ["payee", 3],
-        ["minor", 481]
+        ["minor", 481],
+        ["shopCode", 527]
       ]
     },
     {
@@ -4222,7 +4223,10 @@
         ["invoiceDueDay", 505],
         ["billLabel", 507],
         ["timeZone", 505],
-        ["nextMs", 505]
+        ["nextMs", 505],
+        ["shopCode", 527],
+        ["warned", 549],
+        ["back", 553]
       ]
     },
     {
@@ -4379,7 +4383,163 @@
       "t": "object",
       "shape": [["day", 524]],
       "catchall": "strict"
-    }
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[\\x20-\\x7e]{20,512}$/"
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 526
+    },
+    {
+      "t": "object",
+      "shape": [["code", 526]]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[1-9]\\d{0,11}$/"
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["minor", 529],
+        ["what", 530],
+        ["split", 541]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[!-~](?:[ -~]{0,23}[!-~])?$/"
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[!-~](?:[ -~]{0,13}[!-~])?$/"
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["name", 532],
+        ["city", 533]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 40
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^\\d{6,8}$/"
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["name", 535],
+        ["pin", 536]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [["id", 3]]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["staff", 3],
+        ["pin", 536]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["minor", 529]
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 540
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["sale", 3],
+        ["minor", 529]
+      ]
+    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[1-9]\\d{0,8}$/" }] },
+    { "t": "optional", "in": 543 },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^\\d{1,15}$/" }] },
+    { "t": "optional", "in": 545 },
+    {
+      "t": "object",
+      "shape": [
+        ["day", 544],
+        ["fromMs", 546],
+        ["toMs", 546]
+      ]
+    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[0-9A-Z]{4}$/" }] },
+    { "t": "optional", "in": 548 },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^(?:[01]\\d|2[0-3]):[0-5]\\d$/" }] },
+    { "t": "enum", "values": ["420", "480", "540"] },
+    {
+      "t": "object",
+      "shape": [
+        ["on", 9],
+        ["from", 550],
+        ["to", 550],
+        ["zone", 551],
+        ["most", 529]
+      ]
+    },
+    { "t": "optional", "in": 481 }
   ],
   "inputs": {
     "addMoney.methods": 10,
@@ -4492,6 +4652,18 @@
     "bankPay.quote": 500,
     "bankPay.save": 501,
     "bankPay.schedule": 502,
+    "bankPay.shop": 528,
+    "bankPay.shopElsewhere": 482,
+    "bankPay.till": 531,
+    "bankPay.tillRefund": 542,
+    "bankPay.tillOffer": 552,
+    "bankPay.tillShop": 534,
+    "bankPay.tillHire": 537,
+    "bankPay.tillVoid": 538,
+    "bankPay.tillClose": 538,
+    "bankPay.tillBook": 547,
+    "bankPay.tillFire": 538,
+    "bankPay.tillEnter": 539,
     "partnerPast": 517,
     "cards.sale": 520
   }

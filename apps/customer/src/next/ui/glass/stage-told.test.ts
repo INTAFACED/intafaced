@@ -37,6 +37,7 @@ import { HouseIs, type House } from '../columns/kit.tsx';
 import { ANY_COINS } from '../../base/total.ts';
 import { countedOf, uncountedWords } from '../sheet/rows.ts';
 import { asked } from './asked.tsx';
+import { bringManual } from '../../base/manual.ts';
 import { formsOf } from './stage-ask.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T,
@@ -296,6 +297,22 @@ it('tells the same figures when they are known', () => {
   expect(title(lit, 'is btc up today')).toBe('Bitcoin is up 1.23% in 24 hours');
 });
 
+// Catches: three days of $0.01 each under "made $0.01", where each line was rounded by itself.
+it('writes the days of a coin in cents that come to the sum above them', () => {
+  const now = new Date(),
+    days = [11, 12, 13].map((n) =>
+      partial<Day>({
+        at: new Date(now.getFullYear(), now.getMonth() - 1, n).getTime(),
+        booked: '0.005',
+        markets: [{ market: 'BTC-PERP', booked: '0.005' }],
+      }),
+    ),
+    plug: Plug = { ...plugWith('5000', {}), money: partial<Money>({ people: live([]), places: live([]), days: () => live(days) }) },
+    said = asked(plug, 'how much did i make on btc last month', false)!,
+    cents = said.lines.slice(0, 3).map((x) => Number(/\d+\.\d\d/.exec(x.text ?? '')![0]) * 100);
+  expect(said.title).toBe('Your BTC trades made $0.02 last month, costs inside');
+  expect(cents.reduce((a, b) => a + b)).toBe(2);
+});
 // Catches: "You never traded Bitcoin" and "you made $0 in all" to somebody whose trades ended more than seven days ago: the list of single trades holds only
 // the last seven, and the first version of these answers took it for all there is.
 it('answers for a longer time from everything that was booked, never from the seven days of single trades', () => {
@@ -326,6 +343,36 @@ it('answers for a longer time from everything that was booked, never from the se
   expect(title(plugWith('5000', {}), 'how much did i make on btc')).toBe('Your past trades can’t be read right now');
 });
 
+// Catches: "No trade of yours ended yet" and "Nothing was booked" from a list of before, while the trade that ended just now isn't on it yet.
+it('says none of their past trades only of what was read just now', () => {
+  const day = {
+      at: Date.now() - 30 * 86_400_000,
+      booked: '0',
+      cents: '0',
+      closed: '0',
+      fees: '0',
+      funding: '0',
+      won: 0,
+      lost: 0,
+      markets: [],
+    },
+    plug = (is: <T>(value: T) => Live<T>): Plug => {
+      const base = plugWith('5000', {});
+      return { ...base, money: partial({ ...base.money, people: is([]), trades: is([]), days: () => is([day]) }) as never };
+    };
+  for (const [ask, none] of [
+    ['my last trade', 'No trade of yours ended yet'],
+    ['worst trade', 'No trade of yours ended'],
+    ['win rate', 'No trade of yours ended'],
+    ['win rate today', 'No trade of yours ended today'],
+    ['which coin made me most', 'No coin made you money'],
+    ['how much did i make last week', 'Nothing was booked last week'],
+    ['how much did i make on btc today', 'Nothing was booked on BTC today'],
+  ] as const) {
+    expect(title(plug(live), ask)).toBe(none);
+    expect(title(plug(staleRows), ask)).toMatch(/^Your (past|ended) trades are being checked$/);
+  }
+});
 // Catches: "No trade ended −$132,357.47" for a half that was closed, and a coin that was sold told as nothing or as its fees alone.
 it('keeps what a closed part and a sold coin brought apart from the count of trades', () => {
   const day = partial<Day>({
@@ -829,13 +876,13 @@ it('says whether the account can be left alone, and what needs the person', () =
     ['BTC has no stop.'],
     'Set a stop loss for BTC',
   ]);
-  expect(asks({ leaving: live(leaving) })).toEqual(['Your account is still being read', [leaving.words], 'What comes next']);
+  expect(asks({ leaving: live(leaving) })).toEqual(['Your account is still being read', [leaving.words], 'Upcoming']);
   expect(title(plug({ leaving: { read: () => ({ is: 'loading' }), watch: () => () => undefined } }), 'can i walk away')).toBe(
     'Your trades are still being read',
   );
   const hurts = asked(plug({ dangers: live([bare]) }), 'what can hurt me', false);
   expect([hurts?.title, hurts?.lines.map((l) => [l.words, l.text])]).toEqual([
-    'One thing needs you',
+    '1 item to review',
     [['BTC has no stop', '$2,090.92 if it falls 50%']],
   ]);
 
@@ -887,7 +934,7 @@ it('says whether the account can be left alone, and what needs the person', () =
     };
   const waits = '“Buy the dip” on BTC ended by itself. $999.13 waits in its account.';
   expect(nowOf([])).toEqual(['An idea of yours ended', [waits]]);
-  expect(nowOf([], bare)).toEqual(['One thing needs you', ['BTC has no stop', waits]]);
+  expect(nowOf([], bare)).toEqual(['1 item to review', ['BTC has no stop', waits]]);
   // Put away on Home is put away here.
   expect(nowOf(['r1'])).toEqual(['Nothing of yours needs you now', []]);
 
@@ -977,7 +1024,7 @@ it('counts a move of everything only once the account, the trades and the coins 
   const old = { ...live([]), read: () => ({ is: 'old' as const, value: [], at: 0 }) };
   expect(uncountedWords({ ...all, positions: old })).toContain('Waiting for the newest figures');
   expect(uncountedWords({ ...all, positions: none('unknown') })).toContain('can’t be read right now');
-  expect(uncountedWords({ ...all, positions: none('loading') })).toContain('Reading your trades');
+  expect(uncountedWords({ ...all, positions: none('loading') })).toContain('Loading positions');
 });
 
 // Catches: a coin with a stop or a waiting sale told as falling or rising past it, a waiting buy told as "nothing changes for you", and "falls to 0" told
@@ -1145,7 +1192,7 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
     expect(answer(live([split]))?.foot).toContain('before fees');
   });
   it('what can be lost begins with the stop of the coin', () => {
-    expect(title(both, 'how much can i lose on xrp')).toBe('From now, your XRP can lose about $1,498.95 at its stop loss');
+    expect(title(both, 'how much can i lose on xrp')).toBe('From now, your XRP can lose about $1,498.96 at its stop loss');
   });
   // Catches: "$52.56" over coins of $25.74 and $26.81, and "$50.73" over $25.45 and $25.29 (both seen on 31 Dec 2026, play money).
   it('what coins can lose at their stop losses is the sum of the lines under it, to the cent', () => {
@@ -1172,10 +1219,11 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
       );
       return [/about (\S+) at/.exec(said?.title ?? '')?.[1], ...(said?.lines.map((l) => l.text) ?? [])];
     };
-    expect(lose('25.744', '26.814')).toEqual(['$52.55', '−$25.74', '−$26.81']);
+    expect(lose('25.744', '26.814')).toEqual(['$52.57', '−$25.75', '−$26.82']);
     expect(lose('25.445', '25.285')).toEqual(['$50.74', '−$25.45', '−$25.29']);
+    // Each as on its own page, where a loss goes up to the next cent (#21962).
     // Those that share the last line are in it with the cents they would have alone.
-    expect(lose(...Array<string>(8).fill('1.004'))).toEqual(['$8.00', ...Array<string>(5).fill('−$1.00'), '−$3.00']);
+    expect(lose(...Array<string>(8).fill('1.004'))).toEqual(['$8.08', ...Array<string>(5).fill('−$1.01'), '−$3.03']);
   });
 });
 
@@ -1537,4 +1585,42 @@ it('dates what open trades made when they were read last, and is of now again af
     expect(JSON.stringify(then), ask).toContain('can’t be confirmed');
     expect(JSON.stringify(asked(fresh, ask, false)), ask).not.toContain('can’t be confirmed');
   }
+});
+
+// Catches: "what is a trailing stop" answered with how the person's own trades stand, or with no way to the page that explains it.
+it('answers a question about a word with the word, and leads to its page', async () => {
+  const plug = plugWith('1', {});
+  await bringManual();
+  expect(asked(plug, 'what is a trailing stop', false)).toMatchObject({ manual: 'stop-loss', title: 'Stop loss and trailing stop' });
+  expect(asked(plug, 'what is leverage?', false)).toMatchObject({ manual: 'leverage' });
+  expect(asked(plug, 'what is my leverage', false)?.manual).toBeUndefined();
+});
+
+// Catches: Search denying orders shown on Home, or treating an unread schedule or missing progress as zero.
+it('answers both open lists with the exchange’s TWAPs alongside ordinary orders', () => {
+  const plug = plugWith(null, {});
+  const row = { id: 'a', market: BTC.id, side: 'sell', size: '0.5', filled: '0.2', ends: null, startsAt: null, closesOnly: false } as const;
+  const waiting = { ...row, id: 'b', startsAt: { above: true, price: '51000' }, closesOnly: true, filled: null };
+  const order = partial<Order>({ market: BTC.id, role: 'entry', side: 'buy', price: '48500', size: '1', filled: '0' });
+  for (const t of ['my orders', 'what do i have open']) {
+    const view = (change: Partial<Plug>) => asked({ ...plug, ...change }, t, false)!;
+    expect(view({ overTime: live([row]) }).title).toContain('1 order');
+    const all = view({ overTime: live([row, waiting]), orders: live([order, { ...order, role: 'stop' }]) });
+    expect(all.title).toContain('3 orders');
+    expect(all.lines).toHaveLength(3);
+    const text = all.lines.map((x) => x.words + ' ' + x.text).join(' ');
+    for (const part of ['Buy 1 BTC', 'Sell BTC TWAP', '0.3 left', 'filled unknown', 'above 51,000', 'Reduce only'])
+      expect(text).toContain(part);
+    for (const state of ['loading', 'unknown', 'old'] as const) {
+      const overTime: Plug['overTime'] = state === 'old' ? staleRows([]) : { ...live([]), read: () => ({ is: state, why: 'TEST' }) };
+      const answer = view({ overTime });
+      expect(answer.title).not.toMatch(/No order waits|Nothing of yours is open/);
+      expect(answer.foot).toContain('TWAP');
+      expect(view({ overTime, orders: live([order]) }).lines[0]?.words).toContain('Buy 1 BTC');
+    }
+    for (const hidden of [{ borrowed: {} as never }, { replayAt: 1 }]) {
+      expect(view({ ...hidden, overTime: live([row]) }).lines).toEqual([]);
+    }
+  }
+  expect(title({ ...plug, orders: live([order]), overTime: live([]) }, 'my orders')).toBe('1 order waits for a price');
 });

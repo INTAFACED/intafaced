@@ -12,6 +12,7 @@ import { room } from './deeds.ts';
 import { label, type Shelf } from './markets.ts';
 import { val, type Row, type Seen } from './rows.ts';
 import { marketBy } from './typed.ts';
+import { whichOf } from './which.ts';
 import { amountOf } from './words.ts';
 
 export const make = (id: string, title: string, note: string, off: string | null, means: string, more: Partial<Row> = {}): Row => ({
@@ -101,11 +102,13 @@ export function trailLine(s: Seen, names: Shelf, text: string): Row | null {
     base = (p: Position): string => (names.by.get(p.market)?.base ?? p.market).toLowerCase();
   if (!open.length || (m && !held))
     return off(m ? `You have no ${m.base} trade.` : 'You have no trade open. A trailing stop follows one that is.');
-  if (!held)
-    return off(
+  if (!held) {
+    const which = whichOf(
       'Which trade?',
-      open.slice(0, 4).map((p) => `trail ${base(p)}${by ? ` ${by.by === 'percent' ? `${by.away}%` : `$${by.away}`}` : ''}`),
+      open.map((p) => `trail ${base(p)}${by ? ` ${by.by === 'percent' ? `${by.away}%` : `$${by.away}`}` : ''}`),
     );
+    return off(which.words, which.next);
+  }
   const on = names.by.get(held.market),
     name = base(held);
   if (twice) return off('Two distances in one line. Keep one.');
@@ -248,7 +251,8 @@ export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
   const size = number && amountOf(number[2]!),
     // Whoever says "down 5%" means below minus five.
     typed = size && `${number![1] || (move && way === 'below') ? '-' : ''}${plainDec(size)}`,
-    crosses = way === 'through' ? 'crosses' : `is ${way}`,
+    // It rings on the way there, and never because it is so already.
+    crosses = way === 'through' ? 'next crosses' : `next goes ${way}`,
     study = (id: string, set: readonly number[], line = 0): WatchSide => ({ is: 'study', id, set: [...set], line });
   let what: WatchSide,
     than: WatchSide,
@@ -265,7 +269,7 @@ export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
   if (famous) {
     if (number) return off('One condition at a time.');
     [what, than, side] = [study('sma', [50]), study('sma', [200]), famous === 'golden' ? 'above' : 'below'];
-    says = `SMA 50 is ${side} SMA 200`;
+    says = `SMA 50 next goes ${side} SMA 200`;
   } else if (averages.length) {
     const read = averages.map((x) => {
       const id = x[3] === 'vwap' ? 'vwap' : x[3] === 'ema' ? 'ema' : 'sma',
@@ -320,7 +324,7 @@ export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
   return make(
     'alert',
     `Tell me when ${name}: ${says}`,
-    [fact ? 'As soon as it is so' : `Judged when a ${frame} candle closes`, again ? 'every time' : ''].filter(Boolean).join(' · '),
+    [fact ? 'As soon as it happens' : `Judged when a ${frame} candle closes`, again ? 'every time' : ''].filter(Boolean).join(' · '),
     same ? 'You have this alert already.' : null,
     `${m.id}|${JSON.stringify(watch)}|${again}`,
     {
@@ -342,7 +346,7 @@ export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
                 ? { to: 'told', words: r.words, good: false }
                 : {
                     to: 'told',
-                    words: `You will hear when ${name}: ${says}${whileOpen(s.plug)}.`,
+                    words: `Alert set · ${name} · ${says}${whileOpen(s.plug)}.`,
                     good: true,
                     undo: {
                       words: `the ${name} alert`,

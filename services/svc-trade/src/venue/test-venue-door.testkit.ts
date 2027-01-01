@@ -43,7 +43,7 @@ const principal: Principal = {
   expiresAt: new Date(START + 600_000),
 };
 
-type Wire = 'through' | 'answer lost' | 'never arrives';
+type Wire = 'through' | 'answer lost' | 'never arrives' | 'refuses cancels';
 
 interface AskedOfTheDoor {
   readonly as?: PrivateKeyAccount;
@@ -151,6 +151,13 @@ export class TestVenueDoor {
           return async (prepared: PreparedVenueAction, signature: VenueSignature) => {
             this.sends += 1;
             if (this.wire === 'never arrives') return lost;
+            if (this.wire === 'refuses cancels' && prepared.intent.kind === 'cancel_order')
+              return {
+                definite: true,
+                accepted: false,
+                refusal: { venueId: prepared.venueId, code: 'venue_rejected', detail: 'TEST: not now' },
+                asOf: new Date(this.clock),
+              } satisfies VenueSubmitOutcome;
             const answered = await target.submit(prepared, signature);
             return this.wire === 'answer lost' ? lost : answered;
           };

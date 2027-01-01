@@ -13,17 +13,16 @@ import { nonceOf, ownId } from './ids.js';
 import { judge } from './judge.js';
 import { toAmount } from './money.js';
 import { DAY, LASTS } from './months.js';
-import type { Head } from './network.js';
 import { positive } from './offers.js';
 import type { Buyer } from './people.js';
-import { freeAt, heldBy, lies, oneAtATime, seenNow, type At } from './purse.js';
+import { unseen } from './promises.js';
+import { freeAt, heldBy, liesNow, oneAtATime, seenNow, type At } from './purse.js';
 import { caseOf, isProven, isUnfunded, termsOf, wholes, type PaymentRow } from './rows.js';
 import { settle } from './settle.js';
 import { purchaseOf } from './views.js';
 
 const notFound = () => new Refusal('get_paid.not_found', 'There is nothing here.');
 const over = (why: string) => new Refusal('get_paid.over', why);
-const unseen = () => new Refusal('get_paid.network_unseen', 'We can’t see the network right now. Nothing was sent. Try again in a moment.');
 /** So often what is left can go on, for one purchase. Each time costs us a fee. */
 const MOST_RESTS = 20;
 
@@ -32,7 +31,7 @@ const MOST_RESTS = 20;
  * waits hours sometimes, so the time they pay for begins only now, and every later month with it. What is signed for those lasts so much longer from the
  * start (`months`), and what isn't signed yet gets the new days.
  */
-export async function fund(app: App, id: string, { has, head, came }: { has: bigint; head: Head; came: boolean }): Promise<void> {
+export async function fund(app: App, id: string, { at, came }: { at: At; came: boolean }): Promise<void> {
   const [before] = await wholes(app.sql, app.sql`m.id = ${id}`, 1);
   const wallet = before?.member.wallet;
   if (!before || !wallet) return;
@@ -44,14 +43,14 @@ export async function fund(app: App, id: string, { has, head, came }: { has: big
     const [first] = now?.payments ?? [];
     if (!now || !first || !isUnfunded(now)) return;
     if (!came) {
-      if (judge(caseOf(now, head.time)).state !== 'to_fund') return;
+      if (judge(caseOf(now, at.time)).state !== 'to_fund') return;
       const taken = await takenBy(tx, now.offer);
       // Somebody else was faster. What was sent stays theirs, and this never takes it.
       if (taken === 'paid') await noMore(tx, id);
       if (taken !== null) return;
-      if (has - (await heldBy(tx, wallet, { now: head.time, after: head.block })) < BigInt(first.units)) return;
+      if (at.has - (await heldBy(tx, wallet, at)) < BigInt(first.units)) return;
     }
-    const late = first.covers_from === null || first.covers_from > head.time ? 0n : head.time - first.covers_from;
+    const late = first.covers_from === null || first.covers_from > at.time ? 0n : at.time - first.covers_from;
     await tx`UPDATE members SET funded_at = now() WHERE id = ${id}`;
     const { grace } = LASTS[now.offer.every ?? 'month'];
     await tx`
@@ -96,7 +95,7 @@ export async function createRest(
     throw new Refusal('get_paid.address_wrong', 'Nobody would get it there. Look at the address again.');
   const id = ownId(buyer.of, asked.id);
   const { time } = seenNow(app);
-  const at = await lies(app, wallet);
+  const at = await liesNow(app, wallet);
   if (at === null) throw unseen();
   await transact(app.sql, async (tx) => {
     await oneAtATime(tx, `wallet:${wallet}`);
@@ -132,7 +131,7 @@ export async function signRest(
   if (rows.some((p) => p.outcome !== null || p.valid_before <= seenNow(app).time)) throw over('This took too long. Start again.');
   const good = await fitting(rows, signatures, (p) => app.network.payData(termsOf(p)));
   if (rows.length > 0) {
-    const at = await lies(app, wallet);
+    const at = await liesNow(app, wallet);
     if (at === null) throw unseen();
     await transact(app.sql, async (tx) => {
       await oneAtATime(tx, `wallet:${wallet}`);

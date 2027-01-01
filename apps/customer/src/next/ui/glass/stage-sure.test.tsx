@@ -195,13 +195,13 @@ test('what is held stands last, alone in the foot, before the words come, with t
   }
 });
 
-// Catches: a limit sale of coins somebody owns called "Make your HYPE long smaller", on the laptop and on the phone (#18751).
+// Catches: a limit sale of coins somebody owns called "Reduce your HYPE long", on the laptop and on the phone (#18751).
 test.each([
   ['spot', 'shrinks', 'Sell part of your HYPE'],
   ['spot', 'closes', 'Sell all of your HYPE'],
-  ['perp', 'shrinks', 'Make your HYPE long smaller'],
+  ['perp', 'shrinks', 'Reduce your HYPE long'],
   ['perp', 'closes', 'Close your HYPE long'],
-] as const)('a %s order that %s what is there is titled "%s", on its button too', async (kind, effect, title) => {
+] as const)('a %s limit order that %s a position keeps "%s" in the heading and on the button', async (kind, effect, title) => {
   const market = kind === 'spot' ? 'HYPE-USDC' : 'HYPE-PERP',
     draft: Draft = {
       do: 'open',
@@ -231,7 +231,8 @@ test.each([
       review: async () => partial<Reviewed>({ id: 'r', draft, words: 'TEST', until: Date.now() + 30_000, preview }),
     });
     await act(async () => {});
-    expect(box.querySelector('.r-title b, .s-head b')!.textContent).toBe(title);
+    expect(box.querySelector('.r-title b, .s-head b')!.textContent).toBe(`${title} · Limit order`);
+    expect(box.textContent).toContain('Sell at 70.000 or higher.');
     expect(box.textContent).toContain(`Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}`);
   }
 });
@@ -566,7 +567,21 @@ test('a close shows what the trade made after fees, and never its size in that p
     draft = { do: 'close', market: 'SOL-PERP', share: '1', kind: 'market' } as Draft,
     out = { result: 'accepted', filled: '0.99', price: '60.367', orders: ['0x1'], protected: false } as Outcome,
     figure = (): string => box.querySelector('.slip > strong')?.textContent ?? '';
-  show(draft, out, { records, markets: cell([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', priceStep: () => '0.001' })]) });
+  const trades = cell<readonly Trade[]>([
+    partial<Trade>({
+      market: 'SOL-PERP',
+      closingFillId: 'another',
+      entry: '70.123',
+      result: '-9.81',
+      openedAt: SENT - 60_000,
+      closedAt: SENT,
+    }),
+  ]);
+  show(draft, out, {
+    records,
+    trades,
+    markets: cell([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', priceStep: () => '0.001' })]),
+  });
   expect(figure()).toBe('');
   expect(box.textContent).toContain('Realized PnLChecking…');
   act(() =>
@@ -585,7 +600,22 @@ test('a close shows what the trade made after fees, and never its size in that p
     ]),
   );
   expect(figure()).toBe('−$0.15');
-  for (const says of ['Net PnL', 'Value$59.76', 'Fee$0.0598', 'Final close PnL−$0.02']) expect(box.textContent).toContain(says);
+  expect(box.textContent).not.toContain('70.123');
+  act(() =>
+    trades.set([
+      partial<Trade>({
+        market: 'SOL-PERP',
+        closingFillId: 'a',
+        entry: '60.327',
+        result: '-0.151776',
+        openedAt: SENT - 900_000,
+        closedAt: SENT,
+      }),
+    ]),
+  );
+  expect(box.textContent).toContain('Entry60.327');
+  expect(box.textContent).toContain('Time held15 min');
+  for (const says of ['Net PnL', 'Value$59.76', 'Closing fee$0.0598', 'Close PnL after fee−$0.02']) expect(box.textContent).toContain(says);
 });
 
 // Catches: the receipt of a trade that lost saying nothing about living it again, on the laptop and on the phone, while Activity offers it (seen on the
@@ -807,12 +837,12 @@ test('a trade that isn’t in the list yet is not known yet, and never closed', 
   // The stop that went out with it hasn't been read, and that isn't "none".
   expect(box.textContent).toContain('SL coversUnknown');
   expect(seen(opens, { left: { side: 'long', size: '2.46' } })).toBe('SOL long is open');
-  expect(seen({ ...opens, side: 'short' } as Draft, { left: { side: 'long', size: '1' } })).toBe('SOL is smaller now');
+  expect(seen({ ...opens, side: 'short' } as Draft, { left: { side: 'long', size: '1' } })).toBe('SOL position reduced');
   expect(seen({ ...opens, side: 'short' } as Draft, { left: null })).toBe('SOL is closed');
   // A close says what is left, also while the page still shows the trade as it was.
   expect(seen(half, {}, [long])).toBe('Your order filled');
   expect(seen(half, {})).toBe('Your order filled');
-  expect(seen(half, { left: { side: 'long', size: '2.46' } })).toBe('SOL is smaller now');
+  expect(seen(half, { left: { side: 'long', size: '2.46' } })).toBe('SOL position reduced');
   expect(seen(half, { left: null }, [long])).toBe('SOL is closed');
   expect(box.textContent).not.toContain('SL covers');
 });

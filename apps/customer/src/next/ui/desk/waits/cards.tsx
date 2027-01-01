@@ -5,7 +5,7 @@ import { aheadAt, atStop, atTarget } from '../../../base/exits.ts';
 import { canOfferFix, coversRest, currentPosition } from '../../../base/cover.ts';
 import { draftExitSide, stopAction, stopNoun, type ExitSide } from '../../../base/stop-words.ts';
 import { still } from '../../../base/still';
-import { whileAway } from '../../../base/waits.ts';
+import { waitScope, whileAway } from '../../../base/waits.ts';
 import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { staysWords } from '../../columns/alone.ts';
 import type { Danger, Draft, Live, Preview, Step } from '../../../plug';
@@ -106,7 +106,9 @@ function Candles({ market, when }: { market: string; when: When }) {
 function Does({ does, market, side }: { does: Preview; market: string; side?: ExitSide | undefined }) {
   const m = useMarket(market),
     out = does.effect === 'closes' || does.effect === 'shrinks',
-    guard = stopNoun(side);
+    guard = stopNoun(side),
+    stopScope = waitScope(does, base(market), 'stop'),
+    targetScope = waitScope(does, base(market), 'target');
   return (
     <>
       {does.size && (
@@ -120,23 +122,45 @@ function Does({ does, market, side }: { does: Preview; market: string; side?: Ex
         </Pair>
       ) : null}
       {!out && does.value && <Pair name="Value">{cash(does.value)}</Pair>}
+      {stopScope && does.ownIfStop != null && (
+        <Pair
+          name={`This order · SL${does.ownAt?.stop ? ' ' + price(does.ownAt.stop, m) : ''}${does.worst ? ' · worst entry' : ' · est.'}`}
+        >
+          <b className={tone(does.ownIfStop)}>{makes(does.ownIfStop)}</b>
+        </Pair>
+      )}
+      {stopScope && atStop(does) != null && does.exits?.stop && does.exits.stop !== does.ownAt?.stop && (
+        <Pair name="First stop loss">{price(does.exits.stop, m)}</Pair>
+      )}
       {!out && atStop(does) != null && (
         <Pair
           name={
-            does.exits?.stop
-              ? `At ${guard} ` + price(does.exits.stop, m) + (aheadAt(does, 'stop') === null ? ' · est.' : ' · from now')
-              : `At ${guard}`
+            stopScope
+              ? `${stopScope} · ${aheadAt(does, 'stop') === null ? 'est.' : 'from now'} SL PnL`
+              : does.exits?.stop
+                ? `At ${guard} ` + price(does.exits.stop, m) + (aheadAt(does, 'stop') === null ? ' · est.' : ' · from now')
+                : `At ${guard}`
           }
         >
           <b className={tone(atStop(does))}>{makes(atStop(does))}</b>
         </Pair>
       )}
+      {targetScope && does.ownIfTarget != null && (
+        <Pair name={`This order · TP${does.ownAt?.target ? ' ' + price(does.ownAt.target, m) : ''} · est.`}>
+          <b className={tone(does.ownIfTarget)}>{makes(does.ownIfTarget)}</b>
+        </Pair>
+      )}
+      {targetScope && atTarget(does) != null && does.exits?.target && does.exits.target !== does.ownAt?.target && (
+        <Pair name="First take profit">{price(does.exits.target, m)}</Pair>
+      )}
       {!out && atTarget(does) != null && (
         <Pair
           name={
-            does.exits?.target
-              ? 'At target ' + price(does.exits.target, m) + (aheadAt(does, 'target') === null ? ' · est.' : ' · from now')
-              : 'At target'
+            targetScope
+              ? `${targetScope} · ${aheadAt(does, 'target') === null ? 'est.' : 'from now'} TP PnL`
+              : does.exits?.target
+                ? 'At take profit ' + price(does.exits.target, m) + (aheadAt(does, 'target') === null ? ' · est.' : ' · from now')
+                : 'At take profit'
           }
         >
           <b className={tone(atTarget(does))}>{makes(atTarget(does))}</b>

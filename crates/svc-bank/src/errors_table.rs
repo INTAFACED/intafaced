@@ -12,7 +12,7 @@ pub struct Row {
     pub suffix: bool,
 }
 
-pub static CODES: [Row; 262] = [
+pub static CODES: [Row; 271] = [
     Row {
         code: "bank.space_not_found",
         trpc: "NOT_FOUND",
@@ -662,6 +662,36 @@ pub static CODES: [Row; 262] = [
         suffix: false,
     },
     Row {
+        code: "bank.till_split_over",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.till_day_open",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.till_book_long",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.till_pin_wrong",
+        trpc: "FORBIDDEN",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.till_pin_locked",
+        trpc: "TOO_MANY_REQUESTS",
+        copy: None,
+        suffix: false,
+    },
+    Row {
         code: "bank.partner_move_conflict",
         trpc: "CONFLICT",
         copy: None,
@@ -669,6 +699,30 @@ pub static CODES: [Row; 262] = [
     },
     Row {
         code: "bank.partner_insufficient_funds",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.shop_refund_refused",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.shop_other_number",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.shop_not_now",
+        trpc: "SERVICE_UNAVAILABLE",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.shop_back_changed",
         trpc: "CONFLICT",
         copy: None,
         suffix: false,

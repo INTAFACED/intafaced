@@ -28,7 +28,7 @@ import {
   type VenueStatus,
   type VenueUp,
 } from '../../features/trade/plain';
-import type { Refused } from '../plug';
+import type { Known, Refused } from '../plug';
 import { feeFirst, notSent, refusedAs } from './orders/words';
 import { cell } from './cell';
 import { wentNowhere, type ApiClient, type ApiResult } from '../../shared/api';
@@ -92,6 +92,13 @@ export interface Elsewhere {
   /** False: signed out there, so we take no order from it any more. Null: nobody could say. */
   readonly signedIn: boolean | null;
 }
+/** The device that loses its permission when this one gets one, because every place is taken: the one used longest ago, as our service picks it. */
+export interface MakesRoom {
+  /** Its sign-in. */
+  readonly device: string;
+  /** Its last order or last visit. Null: our service didn't say. */
+  readonly used: number | null;
+}
 export interface Access {
   readonly wallet: string | null;
   readonly missing: readonly { readonly what: Allow; readonly words: string }[];
@@ -103,6 +110,18 @@ export interface Access {
   readonly given: readonly Given[] | null;
   /** Null: not answered yet, or our service hasn't seen this wallet's proof, so it didn't look. */
   readonly elsewhere: readonly Elsewhere[] | null;
+  /** A permission of a program that isn't ours. It takes a place at the exchange too. Null as with `elsewhere`. */
+  readonly others: readonly OtherProgram[] | null;
+  /** For each that is missing. `none`: every place is taken by something that runs. Null: nobody has to, or it isn't known yet. */
+  readonly makesRoom: Readonly<Record<Given['what'], MakesRoom | 'none' | null>>;
+}
+/** Whether INTAFACED may cancel for them while they are away: the same permission as for their stops. Null: nobody could read it. */
+export const mayCancelAway = (now: Known<Pick<Access, 'missing' | 'unread'>>): boolean | null =>
+  !('value' in now) || now.value.unread.includes('stops') ? null : now.value.missing.every(({ what }) => what !== 'stops');
+export interface OtherProgram {
+  readonly address: string;
+  readonly name: string;
+  readonly until: number | null;
 }
 
 export const ALLOW: Readonly<Record<Exclude<Allow, 'fee'>, string>> = {
@@ -131,6 +150,8 @@ const usesOf = (one: { activeUses?: number; otherUses?: number; waitingExits?: n
   one.activeUses === undefined || one.otherUses === undefined || one.waitingExits === undefined
     ? null
     : one.activeUses + one.otherUses + one.waitingExits;
+const roomOf = (one: { readonly sessionId: string; readonly lastUsedAt?: string | undefined } | null | undefined): MakesRoom | null =>
+  one ? { device: one.sessionId.slice(0, one.sessionId.lastIndexOf('.')), used: endOf(one.lastUsedAt ?? null) } : null;
 const signedOn = ({ venue, test }: VenueUp): SignedOn => ({ venueId: venue.id, test });
 const LOOK_MS = 4_000;
 /** What the wallet is to sign is only asked for here, nothing is signed or sent yet. The same key gets the same answer, however often it is asked. */
@@ -217,6 +238,8 @@ export function createAccess(person: Person, wallet: Wallet) {
     /** Absent: not answered yet. Null: nothing was allowed. */
     given: { [K in Given['what']]?: Given | null };
     elsewhere: readonly Elsewhere[] | null;
+    others: readonly OtherProgram[] | null;
+    makesRoom: { [K in Given['what']]: MakesRoom | 'none' | null };
   } | null = null;
   const asks: Record<Allow, number> = { trading: 0, fee: 0, stops: 0 };
   /** The last question whose answer counts: whatever was asked up to it, and answers later, is out of date. */
@@ -254,6 +277,12 @@ export function createAccess(person: Person, wallet: Wallet) {
         answer.data.elsewhere?.map(({ sessionId, validUntil, signedIn }) => ({ session: sessionId, until: endOf(validUntil), signedIn })) ??
           null,
       );
+      if (of?.who === whose(userId, mine)) {
+        of.others =
+          answer.data.others?.map(({ agentAddress, name, validUntil }) => ({ address: agentAddress, name, until: endOf(validUntil) })) ??
+          null;
+        of.makesRoom.trading = answer.data.places?.full ? 'none' : roomOf(answer.data.next?.replaces);
+      }
       return here;
     }
     if (what === 'fee') {
@@ -266,6 +295,8 @@ export function createAccess(person: Person, wallet: Wallet) {
     const answer = await venue.protectionAgent(mine, signal);
     if (!answer.ok) return null;
     const { approved, validUntil } = answer.data;
+    if (!late() && of?.who === whose(userId, mine))
+      of.makesRoom.stops = answer.data.placesFull ? 'none' : roomOf(answer.data.makesRoom?.replaces);
     if (!late()) gave(userId, mine, 'stops', approved ? { what, until: endOf(validUntil), here: true, uses: usesOf(answer.data) } : null);
     return approved;
   }
@@ -326,6 +357,8 @@ export function createAccess(person: Person, wallet: Wallet) {
       has,
       given: { trading, stops },
       elsewhere,
+      others: programs,
+      makesRoom,
     } = of;
     const missing = ALL.filter((what) => has[what] === false).map((what) => ({
       what,
@@ -335,7 +368,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     const given = trading === undefined || stops === undefined ? null : [trading, stops].filter((one) => one !== null);
     now.set({
       is: 'known',
-      value: { wallet: mine, missing, unread, unsure: unread.length > 0, given, elsewhere },
+      value: { wallet: mine, missing, unread, unsure: unread.length > 0, given, elsewhere, others: programs, makesRoom: { ...makesRoom } },
       at: Date.now(),
     });
   }
@@ -427,7 +460,16 @@ export function createAccess(person: Person, wallet: Wallet) {
     if (!mine || !userId)
       return now.set({
         is: 'known',
-        value: { wallet: wallet.address(), missing: [], unread: ALL, unsure: true, given: null, elsewhere: null },
+        value: {
+          wallet: wallet.address(),
+          missing: [],
+          unread: ALL,
+          unsure: true,
+          given: null,
+          elsewhere: null,
+          others: null,
+          makesRoom: { trading: null, stops: null },
+        },
         at: Date.now(),
       });
     const who = whose(userId, mine);
@@ -439,6 +481,8 @@ export function createAccess(person: Person, wallet: Wallet) {
         most: null,
         given: {},
         elsewhere: null,
+        others: null,
+        makesRoom: { trading: null, stops: null },
       };
       current = null;
       held = null;
@@ -558,13 +602,16 @@ export function createAccess(person: Person, wallet: Wallet) {
         if (tries > 0) await new Promise((go) => setTimeout(go, 700));
         if (!done || (await learn(what, on, userId, mine, true))) break;
       }
+      // One more place is taken now, so another browser may be the one that makes room for the next permission. That is read before it is offered.
+      const other = what === 'trading' ? 'stops' : what === 'stops' ? 'trading' : null;
+      if (done && other && of?.who === whose(userId, mine) && of.has[other] === false) await learn(other, on, userId, mine);
       tell(userId, mine);
     }
   }
 
   /**
    * Takes back what the wallet allowed. The wallet signs that too. What stands on the exchange stays there, so the stops' own permission stays as
-   * long as an exit needs it: without it nobody would place that exit. `session`: the one of another device, by its name in `elsewhere`.
+   * long as an exit needs it: without it nobody would place that exit. `session`: the one of another device, by its name in `elsewhere`, or of another program, by its address in `others`.
    */
   async function end(what: Given['what'], session?: string): Promise<Refused | null> {
     const mine = owner();
@@ -602,7 +649,10 @@ export function createAccess(person: Person, wallet: Wallet) {
     };
     const no = await taken();
     if (no) return no;
-    const over = () => (session === undefined ? of?.given[what] === null : of?.elsewhere?.some((one) => one.session === session) === false);
+    const over = () =>
+      session === undefined
+        ? of?.given[what] === null
+        : of?.elsewhere?.some((one) => one.session === session) === false && !of.others?.some((one) => one.address === session);
     for (let tries = 0; tries < 20; tries += 1) {
       if (tries > 0) await new Promise((go) => setTimeout(go, 700));
       await learn(what, on, userId, mine);

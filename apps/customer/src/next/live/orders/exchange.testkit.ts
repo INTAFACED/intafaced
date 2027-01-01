@@ -39,6 +39,7 @@ interface Intent {
   venueClientOrderId?: string;
   parentClientOrderKey?: string;
   trigger?: Pick<Trigger, 'price' | 'source' | 'role' | 'trail'> | null;
+  exitsOnFill?: readonly { role: 'stop_loss' | 'take_profit'; price: string; source: 'mark' }[];
   orders?: Intent[];
   direction?: 'add' | 'remove';
   changeKey?: string;
@@ -98,6 +99,8 @@ export function exchange() {
     /** It lets a stop follow the price. */
     trails: false,
     severalTargets: false,
+    /** It holds an order that opens once a price is reached, and our service sets its stop then. */
+    breakouts: true,
     cancelsPerAction: 20,
     /** The exchange turns down the cancel of this one order, and takes the others that were asked for with it. */
     keeps: null as string | null,
@@ -260,6 +263,23 @@ export function exchange() {
       if (dec(o.locked)! > sub(owned[asset], aside(asset))) return refusal('insufficient_balance', `not enough ${asset}`);
     }
     const held = size.get(symbol) ?? ZERO;
+    if (intent.trigger && !intent.reduceOnly) {
+      if (!state.breakouts || fires(o)) return refusal('bad', 'it would fire at once');
+      // It keeps nothing aside until it fires.
+      const entry = { ...o, locked: '0' };
+      orders.set(id, entry);
+      for (const one of intent.exitsOnFill ?? [])
+        state.owed.push({
+          id: `${id}:${one.role}`,
+          symbol,
+          kind: one.role,
+          triggerPrice: one.price,
+          status: 'waiting',
+          unprotected: '0',
+          entryId: id,
+        });
+      return accepted(entry);
+    }
     if (intent.trigger) {
       // An exchange may refuse this: a stop that isn't part of an opening order, for more than is open.
       if (!intent.parentClientOrderKey && amount > abs(held)) return refusal('reduce_only', 'larger than the position');
@@ -317,6 +337,30 @@ export function exchange() {
     return (amount / lot) * lot;
   };
 
+  const fires = (o: VenueOrder): boolean => {
+    const [at, level] = [price.get(o.symbol)!, dec(o.trigger!.price)!];
+    return (o.side === 'sell') === /stop/.test(o.trigger!.role) ? at <= level : at >= level;
+  };
+  /** Our service sets what an entry brought on what filled of it. */
+  function setExits(entry: VenueOrder): void {
+    const own = state.owed.filter((one) => one.entryId === entry.venueClientOrderId);
+    state.owed = state.owed.filter((one) => !own.includes(one));
+    if (dec(entry.filled) === ZERO) return;
+    for (const one of own)
+      place({
+        kind: 'place_order',
+        symbol: entry.symbol,
+        side: entry.side === 'buy' ? 'sell' : 'buy',
+        type: 'market',
+        timeInForce: 'IOC',
+        reduceOnly: true,
+        amount: entry.filled,
+        price: one.triggerPrice,
+        clientOrderKey: `exit:${OWNER}:${one.id.replaceAll(':', '-')}`,
+        trigger: { price: one.triggerPrice, source: 'mark', role: one.kind },
+      });
+  }
+
   function cancel(id: string, symbol: string): Leg {
     if (faults.get(symbol) === 'cancels' || state.keeps === id) return refusal('bad', 'cancels are down');
     const [key = id, o] = [...orders].find(([name, one]) => name === id || one.venueOrderId === id) ?? [];
@@ -325,6 +369,7 @@ export function exchange() {
     if (!live(o)) return refusal('order_final', `the order is already ${o.status}`);
     const gone: VenueOrder = { ...o, status: 'canceled', locked: '0' };
     orders.set(key, gone);
+    if (o.trigger && !o.reduceOnly) setExits(gone);
     for (const [child, one] of orders) if (one.parentClientOrderId === key && live(one)) orders.set(child, { ...one, status: 'canceled' });
     return accepted(gone);
   }
@@ -798,6 +843,7 @@ export function exchange() {
         builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1' },
         closeSlippageBps: 1000,
         exitsWithEntry: true,
+        ...(state.breakouts ? { entersOnTrigger: true, exitsOnTriggerEntry: true } : {}),
         ...(state.trails ? { trailsStops: true } : {}),
         ...(state.severalTargets ? { severalTargets: true } : {}),
         cancelsPerAction: state.cancelsPerAction,
@@ -826,9 +872,10 @@ export function exchange() {
     for (const [id, o] of orders) {
       if (o.symbol !== symbol || !live(o)) continue;
       const at = price.get(symbol)!;
-      if (!o.trigger) {
+      if (!o.trigger || (!o.reduceOnly && o.trigger.state === 'triggered')) {
         const limit = dec(o.price)!;
         if (o.side === 'buy' ? at <= limit : at >= limit) orders.set(id, trade(o, limit, dec(o.remaining)!));
+        if (o.trigger && !live(orders.get(id)!)) setExits(orders.get(id)!);
         for (const [child, one] of orders)
           if (one.parentClientOrderId === id && orders.get(id)!.status === 'filled') orders.set(child, { ...one, waitsForEntry: false });
         continue;
@@ -841,6 +888,18 @@ export function exchange() {
           orders.set(id, { ...o, trigger: { ...o.trigger, price: next } });
           continue;
         }
+      }
+      if (!o.reduceOnly) {
+        if (!fires(o)) continue;
+        const reaches = o.side === 'buy' ? at <= dec(o.price)! : at >= dec(o.price)!;
+        // A limit the price jumped past rests there from now on, like any other.
+        const rests = !reaches && o.type === 'limit';
+        const done = reaches ? trade(o, at, dec(o.remaining)!) : rests ? o : { ...o, status: 'rejected' as const };
+        const entered = { ...done, trigger: { ...o.trigger, state: reaches || rests ? 'triggered' : 'failed' } } as VenueOrder;
+        orders.set(id, entered);
+        if (rests) continue;
+        setExits(entered);
+        continue;
       }
       const level = dec(o.trigger.price)!;
       const falls = (o.side === 'sell') === /stop/.test(o.trigger.role);

@@ -48,12 +48,17 @@ export const ALLOWED_PUSH_KINDS = new Set([
   'trade.urgent.no_stop',
   'trade.urgent.part_stop',
   'trade.urgent.late_stop',
+  'trade.urgent.unwatched',
+  'trade.urgent.order_stays',
   'trade.exit_failed.stop_loss',
   'trade.exit_failed.take_profit',
   'trade.position.liquidated',
   'trade.risk.margin',
   'trade.risk.margin_call',
   'trade.risk.liquidation',
+  // Urgent and about their own account (project-state decision PR #6092).
+  'bank.bill.missed',
+  'bank.shop.other_number',
   'trade.fill',
   'trade.wait.ready',
   'trade.wait.ended',
@@ -230,7 +235,7 @@ export function buildWirePayload({ title, body, quiet, calm, tag, at, data }) {
     ...(calm === true ? { calm: true } : {}),
     // A phone that was off shows it later, and then says when it happened (`push-sw.js`).
     ...(Number.isSafeInteger(at) && at > 0 ? { at } : {}),
-    ...(typeof tag === 'string' && /^(?:order:[0-9a-f]{16}|forced|unprotected)$/.test(tag) ? { tag } : {}),
+    ...(typeof tag === 'string' && /^(?:order:[0-9a-f]{16}|forced(?::[23])?|unprotected|unwatched:\d{1,9})$/.test(tag) ? { tag } : {}),
   };
 }
 

@@ -184,3 +184,37 @@ it('a signed-in return visit keeps only that copy’s chart, and only until it i
   forgotten.leave();
   expect(localStorage.getItem('intafaced.next.ann.last-seen')).not.toContain(history.words);
 });
+
+// Catches: a tab that didn't hear of the sign-out in another one writes the page back when it is left.
+it('a sign-out in another tab also holds where this tab never hears of it', () => {
+  const name = 'intafaced.next.ann.last-seen';
+  const userId = here<string | null>('ann');
+  const sum = cell<string>();
+  const { remembered, start } = createRemembered({ userId, wallet: () => '0xann', venue: () => 'one', account: () => null });
+  remembered('sum', sum);
+  sum.set(known('11000'));
+  const leave = start();
+  const away = () => window.dispatchEvent(new Event('pagehide'));
+  const fromAnotherTab = (value: string | null) => {
+    if (value === null) localStorage.removeItem(name);
+    else localStorage.setItem(name, value);
+    window.dispatchEvent(new StorageEvent('storage', { key: name, newValue: value }));
+  };
+  away();
+  const kept = localStorage.getItem(name)!;
+  expect(kept).toContain('11000');
+  fromAnotherTab(null);
+  away();
+  expect(localStorage.getItem(name)).toBeNull();
+  // signed in again, there and then here
+  fromAnotherTab(kept);
+  sum.set({ ...known('12000'), at: NOW + 1 } as Known<string>);
+  away();
+  expect(localStorage.getItem(name)).toContain('12000');
+  fromAnotherTab(null);
+  userId.set(null);
+  userId.set('ann');
+  away();
+  expect(localStorage.getItem(name)).toContain('12000');
+  leave();
+});

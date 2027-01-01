@@ -1,6 +1,7 @@
 /** "You can spend" for the person's own account. The sums are the package's; here is only what they are asked about. */
 import { leaves, leaving, mayLeave, spendable, type Way as Leaving } from '@intafaced/spendable';
 import { coinName } from '@intafaced/contracts/coin-name';
+import { CENT, centsDown, usd } from '../../base/cents.ts';
 import { dec, str, ZERO, type Scaled } from '../../../data/decimal';
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import type { WorstDay } from '../../night/rows';
@@ -9,8 +10,8 @@ import type { Place, Way } from '../../plug/money';
 import type { PayNow } from '../../plug/pay';
 import type { PaydayPlan } from '../../plug/payday';
 import type { Behind, FromTrading, Pocket, SpendNow, SpendPart } from '../../plug/spend';
-import { money, price } from '../../base/format';
-import { stopNoun, stopNouns } from '../../base/stop-words';
+import { price } from '../../base/format';
+import { marginAtStops, stopNoun, stopNouns } from '../../base/stop-words';
 import { byNameIn } from '../../base/by-name';
 import type { Have, Network } from '../money/have';
 import type { Around } from '../risk/dangers';
@@ -38,10 +39,9 @@ export interface SpendDeps {
   readonly pace: Pace;
 }
 
-const CENT = dec('0.01')!;
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 /** Down to a cent, so that a payment of what is written goes through. */
-const written = (x: Scaled): Dec => str(x > ZERO ? (x / CENT) * CENT : ZERO);
+const written = (x: Scaled): Dec => str(x > ZERO ? centsDown(x) : ZERO);
 const isDollar = (asset: string): boolean => PAR_ASSETS.has(coinName(asset));
 
 /** An older figure is no promise. */
@@ -258,7 +258,8 @@ export function createSpend({
     if (!out) return known({ ...UNREAD, words: 'I can’t read right now how money leaves trading.' });
     if ('shut' in out) return known({ ...UNREAD, most: '0', arrives: '0', held: 'shut', words: out.shut });
     const walk = walkOf(own, days);
-    if (walk.is === 'cant tell') return known({ ...UNREAD, words: walk.line });
+    // Alone its reason, such as a program that may trade here, reads as if it had nothing to do with what can be spent.
+    if (walk.is === 'cant tell') return known({ ...UNREAD, words: `Available transfer from Trading unknown. ${walk.line}` });
     const { sight, marketOf } = lookAt(own);
     const { amount, arrives, held, reason, kept, next } = leaves(sight, out.way, { worstDay: days });
     if (sells(walk, sight))
@@ -268,7 +269,7 @@ export function createSpend({
     const words = {
       // Where something can still leave, each part that stays says why. Where nothing can, it is the line of "Can I walk away?".
       missing: amount !== ZERO && kept.length > 0 ? kept.map((one) => one.words).join(' ') : walk.line,
-      unread: `I can’t read right now how much may leave trading.${reason ? ` ${reason.words}` : ''}`,
+      unread: `Available transfer from Trading unknown.${reason ? ` ${reason.words}` : ''}`,
     };
     return known({
       most: amount === null ? null : str(amount),
@@ -314,18 +315,18 @@ export function createSpend({
       const does = leaving(sight, amount);
       if (does.is === 'unread' || walk.is === 'cant tell') return null;
       if (does.is === 'missing' && way && !('shut' in way) && mayLeave(sight, way.way, amount))
-        return { holds: true, words: 'Enough stays for all that your open trades and waiting orders can lose.' };
+        return { holds: true, words: 'Remaining funds cover potential losses on positions and open orders.' };
       if (does.is === 'missing' || walk.is === 'not yet')
-        return { holds: false, words: `${walk.line} The more leaves, the sooner the exchange closes a trade.` };
+        return { holds: false, words: `${walk.line} A larger transfer increases liquidation risk.` };
       const sides = own.positions.map(({ side }) => side);
-      if (does.is === 'holds') return does.open ? { holds: true, words: `Every trade still reaches its ${stopNouns(sides)}.` } : null;
+      if (does.is === 'holds') return does.open ? { holds: true, words: `${marginAtStops(stopNouns(sides))}.` } : null;
       const { over, late } = does;
       const trade = late && own.positions.find(({ symbol }) => symbol === marketOf(late.market));
       const first =
         trade && late
-          ? `The exchange could then close your ${late.market} ${trade.side} before its ${stopNoun(trade.side)}${late.stop === null ? '' : ` at ${price(str(late.stop), str(late.stop))}`}.`
-          : `If the price reaches every ${stopNouns(sides)} at once, the exchange could close one of them first.`;
-      return { holds: false, words: `That’s $${money(written(over))} more than your trades can spare. ${first}` };
+          ? `The exchange could liquidate your ${late.market} ${trade.side} before its ${stopNoun(trade.side)}${late.stop === null ? '' : ` at ${price(str(late.stop), str(late.stop))}`}.`
+          : `If the price reaches every ${stopNouns(sides)} at once, the exchange could liquidate a position first.`;
+      return { holds: false, words: `That’s ${usd(written(over))} above the estimated transfer limit. ${first}` };
     },
     mayLeave(out) {
       const now = asked((one) => one.read());

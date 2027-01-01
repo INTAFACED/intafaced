@@ -15,6 +15,7 @@ import { GoesOut, useDue } from './next.tsx';
 import { usePrepared } from './prepared.ts';
 import { AtShop, Bill, Examples, Line, People, useHasCard, Ways, type Begins } from './parts.tsx';
 import { Invoice } from './invoice.tsx';
+import { ShopPay, scan } from './shop-pay.tsx';
 import './pay.css';
 
 export function PayPhone(props: ScreenProps<PayPart>): JSX.Element {
@@ -32,8 +33,12 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
     [kind, id] = at.split('/'),
     begins: Begins = {
       people: (asked) => open({ k: 'pay', ...asked }, -1),
-      address: (address) => open({ k: 'send', to: address, name: null }, -1),
+      address: (address, amount) => open({ k: 'send', to: address, name: null, ...(amount ? { asset: 'USDC', amount } : {}) }, -1),
       bill: (one) => to(`bill/${one}`),
+      shop(code) {
+        scan(code);
+        to('shop');
+      },
       bring: (page) => open(page, -1),
     },
     asked = useRef(''),
@@ -54,9 +59,26 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         <Invoice key={id} activity={() => open({ k: 'activity' }, -1)} engine={engine} id={id} back={() => to('')} />
       </Pane>
     );
+  if (kind === 'shop')
+    return (
+      <Pane className="py-main" label="Pay a shop">
+        <ShopPay
+          key={at}
+          engine={engine}
+          id={id}
+          to={to}
+          bring={(page) => open(page, -1)}
+          hold={({ off, go, words }) => (
+            <Hold off={off} go={go} thumb>
+              {words}
+            </Hold>
+          )}
+        />
+      </Pane>
+    );
   if (kind === 'bill' && id)
     return (
-      <Pane className="py-main" label="A bill">
+      <Pane className="py-main" label="Bill">
         <Bill
           engine={engine}
           id={id}
@@ -79,7 +101,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         ) : null}
         <Line engine={engine} begins={begins} figure={!!pay}>
           {!pay ? (
-            <p className="rk-note">People can’t be paid by name right now. An address or a link still works.</p>
+            <p className="rk-note">Payments by name are unavailable. You can still use an address or a link.</p>
           ) : people?.length ? (
             <People begins={begins} most={8} />
           ) : people ? (
@@ -88,11 +110,11 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         </Line>
       </Pane>
       {pay && people && !people.length ? (
-        <Pane label="How others pay you">
+        <Pane label="Receive money">
           <div className="ttl">
-            <h2>How others pay you</h2>
+            <h2>Receive money</h2>
           </div>
-          <MyCode says="Say it to them, or let them scan this." go={(page) => open(page, -1)} />
+          <MyCode says="Share your name or QR code." go={(page) => open(page, -1)} />
         </Pane>
       ) : null}
       {pay ? <Between /> : null}
@@ -106,14 +128,14 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         </Pane>
       ) : null}
       {card ? (
-        <Pane className="py-shop-pane" label="At a shop">
+        <Pane className="py-shop-pane" label="Pay by card">
           <AtShop engine={engine} />
         </Pane>
       ) : null}
       {pay ? (
-        <Pane label="Also between people">
+        <Pane label="Payment options">
           <div className="ttl">
-            <h2>Also between people</h2>
+            <h2>Payment options</h2>
           </div>
           <Ways begins={begins} bank={engine.bank} invoice={(invoiceId) => to('invoice/' + invoiceId)} />
         </Pane>
@@ -131,11 +153,11 @@ function Between(): JSX.Element | null {
     shown = all ? [...stands, ...all.done.slice(0, Math.max(0, FEW - stands.length))] : [];
   if (said.is !== 'unknown' && !shown.length) return null;
   return (
-    <Pane className="people" label="Between you and others">
+    <Pane className="people" label="Payments">
       <div className="ttl">
-        <h2>Between you and others</h2>
+        <h2>Payments</h2>
       </div>
-      {said.is === 'unknown' ? <p className="words">This can’t be read right now. Everything else works.</p> : null}
+      {said.is === 'unknown' ? <p className="words">Payments unavailable right now.</p> : null}
       {shown.map((x) => (
         <PayLine key={x.id} x={x} />
       ))}
@@ -145,7 +167,7 @@ function Between(): JSX.Element | null {
 function Outside({ door }: { door(): void }): JSX.Element {
   return (
     <Pane className="py-main" label="Pay">
-      <h2 className="py-says">Pay a friend, a wallet or a shop, all from one line.</h2>
+      <h2 className="py-says">Pay people, wallets and merchants</h2>
       <Examples />
       <button type="button" className="press" onClick={door}>
         Sign in to pay

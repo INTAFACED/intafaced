@@ -198,6 +198,31 @@ it('opens the second wallet at once, and keeps the first one in the list', async
   expect(at.choice).toBe('com.intafaced.wallet.first');
 });
 
+// Catches: savings at the wallet they had before that the open one signs for, a wallet that closes for it, or one of somebody else that is asked.
+it('has the wallet before sign one thing while the open one stays open', async () => {
+  const [now, before] = ['0x1111111111111111111111111111111111111111', `0x${'e1'.repeat(20)}`];
+  Object.assign(at, { said: { ...HAS_OURS, first: { provider: {}, wallet: { address: before } } }, address: now });
+  const { connect, sign } = await import('./wallet');
+  await connect();
+  const asks = (answer: string) => {
+    const asked: string[] = [];
+    const request = async ({ method }: { method: string }) => {
+      asked.push(method);
+      return method === 'eth_chainId' ? '0x1' : method === 'personal_sign' ? '0x5161' : [answer];
+    };
+    return { asked, request };
+  };
+  const [first, open] = [asks(before), asks(now)];
+  FIRST.provider.request = first.request as never;
+  OURS.provider.request = open.request as never;
+  expect(await sign({ kind: 'message', message: 'TEST' }, 1, before)).toEqual({ status: 'signed', signature: '0x5161' });
+  expect([first.asked.includes('personal_sign'), open.asked, at.held]).toEqual([true, [], OURS]);
+  first.asked.length = 0;
+  const other = `0x${'c'.repeat(40)}`;
+  expect(await sign({ kind: 'message', message: 'TEST' }, 1, other)).toMatchObject({ status: 'failed', reason: 'not_connected' });
+  expect([first.asked, open.asked]).toEqual([[], []]);
+});
+
 // Catches: "You turned it down in your wallet" as the last word to somebody whose passkey is on another device.
 it.each([
   ['a second one is offered', 'offered' as const, true],
@@ -233,6 +258,29 @@ it('shows the card before it asks for a passkey that never opened here, and asks
   await use(OURS as never);
   expect(await sign({ kind: 'message', message: 'TEST' }, 1)).toMatchObject({ status: 'rejected' });
   expect(asked).toHaveBeenCalled();
+});
+
+// Catches: a press that needs a signature and leads nowhere, because another wallet was chosen on this device and stays shut.
+it('shows the card when a signature is needed and no wallet is open, and goes on once ours was opened there', async () => {
+  Object.assign(at, { said: HAS_OURS, choice: 'io.metamask', address: '0x1111111111111111111111111111111111111111' });
+  const { pick, sign, use } = await import('./wallet');
+  expect(await sign({ kind: 'message', message: 'TEST' }, 1)).toMatchObject({
+    reason: 'not_connected',
+    message: 'Your wallet isn’t open here. Open it on the card, then press again.',
+  });
+  expect(await isPicking()).toMatchObject({ value: true });
+  const asked = vi.fn(async () => {
+    throw Object.assign(new Error('TEST'), { code: 4001 });
+  });
+  OURS.provider.request = asked;
+  await use(OURS as never);
+  expect(await sign({ kind: 'message', message: 'TEST' }, 1)).toMatchObject({ status: 'rejected' });
+  expect(asked).toHaveBeenCalled();
+  // Nobody is signed in: there is no card to show.
+  pick(false);
+  Object.assign(at, { user: null, held: null });
+  expect(await sign({ kind: 'message', message: 'TEST' }, 1)).toMatchObject({ message: 'No wallet is connected.' });
+  expect(await isPicking()).toMatchObject({ value: false });
 });
 
 // Catches: "Show my trades" that asks a visitor's wallet before the press, wants a signature from it, or takes it as the wallet of this tab.

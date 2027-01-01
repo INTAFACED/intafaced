@@ -1,7 +1,7 @@
 /** The review of an order from somebody's own wallet, and what can be done about one that is under way: once, for the phone and for the Mac. */
 import { useRef, useState } from 'react';
 import type { Dec, Refused } from '../../plug.ts';
-import type { Permit, Put, WalletAct, WalletAsk, WalletOrder, WalletReviewed } from '../../plug/from-wallet.ts';
+import type { Permit, Put, WalletAct, WalletAsk, WalletOrder, WalletOutcome, WalletReviewed } from '../../plug/from-wallet.ts';
 import { useKnown, usePlug, useStep } from '../columns/kit.tsx';
 import { useReview } from '../columns/sure.tsx';
 import { holds } from './words.ts';
@@ -12,6 +12,7 @@ export function useFuelPrice(): Dec | null {
     market = useKnown(plug.daily?.asset('ETH'))?.main;
   return useKnown(market ? plug.quote(market) : undefined)?.mark ?? null;
 }
+const NO_WORD = 'No answer yet. It may be there already, so look at your orders before you order it again.';
 /** The press of the review. `asks`: what the wallet is asked at this moment. */
 export function useSureWallet(ask: WalletAsk, done: (item: string) => void) {
   const it = usePlug().fromWallet!,
@@ -19,6 +20,7 @@ export function useSureWallet(ask: WalletAsk, done: (item: string) => void) {
     [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
     [asks, tell] = useState<string | null>(null),
     [bad, fail] = useState<string | null>(null),
+    /** The press ended without an answer, so nobody may say that nothing went out. */ [unsure, wonder] = useState(false),
     [anyway, goOn] = useState(false),
     once = useRef(false),
     look = useReview<WalletAsk, WalletReviewed>(ask, (a) => it.review(a), state !== 'read', 0),
@@ -34,20 +36,17 @@ export function useSureWallet(ask: WalletAsk, done: (item: string) => void) {
     navigator.vibrate?.(12);
     void it
       .send(r, anyway ? ['order anyway'] : [], (words) => tell(words))
+      // It ended without saying how. Whether it got out is known only to the list of their orders, which the next review reads again.
+      .catch((): WalletOutcome => ({ result: 'unanswered', item: null, words: NO_WORD }))
       .then((o) => {
         // Also without an answer it goes on there: its page says that nobody is certain, and nothing here can be pressed a second time.
-        if (o.result !== 'refused') {
-          put('sent');
-          done(o.item);
-          return;
-        }
-        if (o.item) {
-          done(o.item);
-          return;
-        }
+        if (o.item && o.result !== 'refused') put('sent');
+        if (o.item) done(o.item);
+        if (o.item || o.result === 'accepted') return;
         once.current = false;
         put('read');
         tell(null);
+        wonder(o.result === 'unanswered');
         fail(o.words);
       });
   };
@@ -58,6 +57,7 @@ export function useSureWallet(ask: WalletAsk, done: (item: string) => void) {
     waits,
     step: look.retired ? look.step : bad !== null ? look.afresh : no ? (step ?? look.afresh) : undefined,
     state,
+    unsure: bad !== null && unsure,
     asks,
     ready,
     before: bad === null ? before : [],

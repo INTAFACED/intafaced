@@ -240,6 +240,8 @@ const EVERY_ROOM = [
       PERSONAL_PAY_TOKEN: '0x000000000000000000000000000000000000d011',
       PERSONAL_PAY_COIN: 'USDC',
       PERSONAL_PAY_MONEY_URL: here(4062),
+      // Dollars to a plain address, signed once and over after ten minutes, with test money (project-state decision PR #6078).
+      PERSONAL_PAY_ADDRESSES: 'on',
       IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
     },
@@ -249,6 +251,7 @@ const EVERY_ROOM = [
   },
   {
     // The rooms named in MONEY_ROOMS ask it before they agree to a payment, and through the front door people ask what of theirs can still go.
+    // On the beta with test money, ahead of the rooms that can't be without it (project-state decision PR #6078).
     name: 'money',
     is: 'What is promised out of a wallet',
     edge: 'MONEY_URL',
@@ -259,7 +262,6 @@ const EVERY_ROOM = [
     heapMb: 256,
     reaches: [],
     shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
-    waitsOnBeta: 'it decides what can be sent, and has to pass on a test machine first',
     settings: {
       // As people-pay: the only one that may stand on a chain of this machine.
       APP_ENV: 'dev',
@@ -288,7 +290,6 @@ const EVERY_ROOM = [
     connections: 3,
     heapMb: 384,
     reaches: [],
-    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
     settings: {
       // As people-pay: the only one that may stand on a chain of this machine.
       APP_ENV: 'dev',
@@ -310,6 +311,7 @@ const EVERY_ROOM = [
   {
     name: 'get-paid',
     is: 'Get paid',
+    // On the beta with test money, and only beside `money` (project-state decision PR #6078).
     edge: 'GET_PAID_URL',
     port: 4064,
     service: 'svc-get-paid',
@@ -317,7 +319,6 @@ const EVERY_ROOM = [
     connections: 4,
     heapMb: 384,
     reaches: [],
-    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
     settings: {
       GET_PAID_PRACTICE: 'on',
       GET_PAID_COIN: 'USDC',
@@ -356,7 +357,7 @@ const EVERY_ROOM = [
   {
     name: 'onchain',
     is: 'On-chain orders',
-    // On the beta with test money since its repairs were checked (project-state decision PR #5925).
+    // On the beta with test money since its repairs were checked (project-state decision PRs #5925 and #6078).
     edge: 'ONCHAIN_DESK_URL',
     port: 4039,
     service: 'svc-onchain-desk',
@@ -497,14 +498,15 @@ export const PARTS = Object.freeze([
     // The contract is put on that chain by `ensureAccountKeeper` in services/svc-protocol/scripts/seed-test-chain.ts, with waits of one to three
     // minutes, so that a whole bad day fits into ten. The page says that they are shorter than for real.
     switch: 'LOCAL_STACK_PROTECTED_ACCOUNT',
-    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
+    // On the beta with test money since its repairs were checked (project-state decision PRs #5925 and #6078).
+    // Only a wallet that we made with somebody begins here. Our service refuses one that they brought, and the room says that it comes later.
   },
   {
     name: 'ideas-alone',
     is: 'A tested idea that trades by itself',
     service: 'svc-trade',
     // Read by tooling/scripts/local-stack-services/trade.mjs. It trades on the practice exchange, with practice money. On the beta since its
-    // repairs were checked (project-state decision PR #5925).
+    // repairs were checked (project-state decision PRs #5925 and #6078).
     switch: 'LOCAL_STACK_STRATEGY_RUNS',
   },
   {
@@ -514,6 +516,17 @@ export const PARTS = Object.freeze([
     // Read there as well. It asks svc-follow what to hold, and it needs the switch above beside its own.
     switch: 'LOCAL_STACK_FOLLOW_RUNS',
     waitsOnBeta: 'it trades by itself, and has to pass on a test machine first',
+  },
+  // The test bank prepares Friday paydays and dated bills. Monthly orders also need the test transfer bank (project-state decision PR #6078).
+  { name: 'payday', is: 'Friday payday and dated bills', service: 'svc-bank', switch: 'LOCAL_STACK_WEEKLY_PAYDAY' },
+  { name: 'monthly-bills', is: 'Monthly bills', service: 'svc-bank', switch: 'LOCAL_STACK_MONTHLY_BILLS' },
+  {
+    name: 'borrowing',
+    is: 'Dollars borrowed on the coins you keep',
+    service: 'test-venue',
+    // The practice exchange lends, with practice money (tooling/scripts/local-test-venue.mjs). svc-protocol is told the same, so that a loan can be
+    // paid back out of a frozen account. On the beta since its repairs were checked (project-state decision PR #6078).
+    switch: 'PRACTICE_VENUE_LENDS',
   },
 ]);
 

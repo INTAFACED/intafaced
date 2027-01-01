@@ -602,7 +602,7 @@ it('says before a rule is set that nothing is sent without a yes', () => {
   box.open();
   box.type('if eth falls to 1400 close it');
   expect(box.read().rows[0]?.note).toMatch(
-    /^Loses \$5\. We watch until .+, also while this page is closed\. Then we ask you: nothing is sent without your yes\. A stop needs none\.$/,
+    /^Loses \$5\. Monitoring continues until .+, even with the app closed\. Orders require your confirmation\. A stop loss triggers automatically\.$/,
   );
 });
 
@@ -1357,10 +1357,17 @@ it('borrows a public account by what somebody types, and goes Home before it sho
     open: () => undefined,
     visit: ({ room }) => void done.push(room),
   });
-  for (const text of ['borrow', 'public account', 'someone else’s trades', "somebody else's trades", 'borrow a public account']) {
+  for (const text of [
+    'borrow',
+    'public account',
+    'someone else’s trades',
+    "somebody else's trades",
+    'borrow a public account',
+    'view a public account',
+  ]) {
     box.open();
     box.type(text);
-    expect(box.read().rows[0], text).toMatchObject({ title: 'Borrow a public account' });
+    expect(box.read().rows[0], text).toMatchObject({ title: 'View a public account' });
   }
   box.run(box.read().rows[0]!);
   expect(box.read().hint).toContain('takes a few seconds');
@@ -1371,7 +1378,7 @@ it('borrows a public account by what somebody types, and goes Home before it sho
   for (const [text, title] of [
     ['first look', 'First look'],
     ['public address', 'See any account'],
-    ['again', 'Again: Borrow a public account, do it'],
+    ['again', 'Again: View a public account, do it'],
   ]) {
     box.open();
     box.type(text!);
@@ -1380,7 +1387,7 @@ it('borrows a public account by what somebody types, and goes Home before it sho
   // The second time it stands there once, not a second time as "Again".
   box.open();
   box.type('borrow');
-  expect(box.read().rows.map((r) => r.title)).not.toContain('Again: Borrow a public account, do it');
+  expect(box.read().rows.map((r) => r.title)).not.toContain('Again: View a public account, do it');
   vi.unstubAllGlobals();
 });
 

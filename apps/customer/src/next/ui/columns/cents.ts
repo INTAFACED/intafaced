@@ -2,11 +2,10 @@
  * Cents as the engine's own sentences say them, so that a figure in the list under a sentence is the same one: what a trade makes is never shown
  * better than it is, and what something costs never smaller.
  */
-import { abs, add, cmp, isDec, isZero, places, round, sub } from '../../base/dec.ts';
+import { centsTo, nearest, noBetter, noLess } from '../../base/cents.ts';
+import { abs, add, cmp, isDec, isZero, places, sub } from '../../base/dec.ts';
 import { cut } from '../../base/activity-amounts.ts';
-import { noBetter, noLess } from '../../base/dollars.ts';
 import { money } from '../../base/format.ts';
-import { centsTo } from '../../base/total.ts';
 import type { Dec } from '../../plug.ts';
 import { cash } from './kit.tsx';
 
@@ -54,14 +53,14 @@ export function withRest(lines: readonly Dec[], whole: Dec, exact: Dec): { lines
     const near = centsTo(lines, whole);
     if (cmp(add('0', ...near), whole) === 0) return { lines: near, rest: null };
   }
-  const each = lines.map((x) => round(x, 2, 'half-up')),
+  const each = lines.map((x) => nearest(x)),
     rest = sub(whole, add('0', ...each));
   return { lines: each, rest: isZero(rest) ? null : rest };
 }
 /** Keep the cents of a single trade where a group of trades can take the rounding in the same direction. */
 export function groupedCents(groups: readonly { sum: Dec; all: { readonly length: number } }[], whole: Dec, exact: Dec) {
   const sums = groups.map((g) => g.sum);
-  const rounded = sums.map((x) => round(x, 2, 'half-up'));
+  const rounded = sums.map((x) => nearest(x));
   const left = sub(whole, add('0', ...rounded));
   if (isZero(left) || cmp(add('0', ...sums), exact) !== 0) return withRest(sums, whole, exact);
   const eligible = groups.flatMap((g, i) => (g.all.length > 1 && cmp(g.sum, rounded[i]!) === cmp(left, '0') ? [i] : []));
@@ -84,6 +83,11 @@ type Booked = {
   readonly fees: Dec;
   readonly cents: Dec;
 };
+/** How many amounts the exchange has booked and not told yet, and how a line and a sum say so. */
+export const pendingIn = (days: readonly { readonly pending?: number }[]): number => days.reduce((n, day) => n + (day.pending ?? 0), 0);
+export const PENDING = 'amount pending';
+export const NOT_PUBLISHED = 'The exchange hasn’t published the rate yet. The amount comes here by itself.';
+export const pendingNotice = (n: number): string => (n === 1 ? '1 amount pending' : `${n} amounts pending`);
 const totalOf = (all: readonly Dec[]): Dec => add('0', ...all);
 export const missingFees = (days: readonly Booked[]): number => days.reduce((n, day) => n + (day.missingFees ?? 0), 0);
 export const feeNotice = (n: number): string => (n === 1 ? '1 network fee missing' : `${n} network fees missing`);
