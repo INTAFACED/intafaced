@@ -228,6 +228,11 @@ const PORTFOLIO_RANGE: Record<UserVenueHistoryRange, string> = {
   month: 'perpMonth',
   all: 'perpAllTime',
 };
+/**
+ * External: the same record for all of the account. That of the futures leaves cents out at every change, up to $337.85 in all, and has no dollar of a
+ * balance that stands behind everything (1,064 accounts, 1 January 2027).
+ */
+const PORTFOLIO_WHOLE: Record<UserVenueHistoryRange, string> = { day: 'day', week: 'week', month: 'month', all: 'allTime' };
 
 const ABSTRACTION_MODE: Readonly<Record<string, VenueAccountMode>> = {
   default: 'standard',
@@ -1255,14 +1260,15 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   async accountHistory(account: UserVenueAccount, range: UserVenueHistoryRange): Promise<AsOf<UserVenueAccountHistory>> {
     const answer = arr(await this.info({ type: 'portfolio', user: this.user(account) }), 'portfolio');
-    const key = PORTFOLIO_RANGE[range];
-    let found: { [key: string]: Json } | null = null;
-    for (const row of answer) {
-      const pair = arr(row, 'portfolio row');
-      if (pair[0] === key) found = obj(pair[1], `portfolio ${key}`);
-    }
-    const series = (field: string): MaybeKnown<readonly UserVenueHistoryPoint[]> => {
-      const raw = found?.[field];
+    const records = new Map(
+      answer.map((row) => {
+        const pair = arr(row, 'portfolio row');
+        return [pair[0], pair[1]] as const;
+      }),
+    );
+    const series = (field: string, key = PORTFOLIO_RANGE[range]): MaybeKnown<readonly UserVenueHistoryPoint[]> => {
+      const record = records.get(key);
+      const raw = record === undefined ? undefined : obj(record, `portfolio ${key}`)[field];
       if (raw === undefined) return { known: false };
       const points = arr(raw, `portfolio ${key} ${field}`).map((p): UserVenueHistoryPoint => {
         const [at, value] = arr(p, `portfolio ${key} ${field} point`);
@@ -1270,7 +1276,13 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       });
       return { known: true, value: points.sort((a, b) => a.at.getTime() - b.at.getTime()) };
     };
-    return this.asOf({ range, asset: PERP_COLLATERAL_ASSET, accountValue: series('accountValueHistory'), pnl: series('pnlHistory') });
+    return this.asOf({
+      range,
+      asset: PERP_COLLATERAL_ASSET,
+      accountValue: series('accountValueHistory'),
+      pnl: series('pnlHistory'),
+      whole: series('accountValueHistory', PORTFOLIO_WHOLE[range]),
+    });
   }
 
   private async toOrder(
@@ -1912,9 +1924,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const coin = str(delta.coin, 'funding coin');
       const m = await this.marketOfCoin(coin);
       const szi = amt(delta.szi, 'funding szi');
-      // External: Hyperliquid aggregates funding older than ~11-12 days into one 00:00 UTC row with `delta.nSamples` (`1..24`).
+      // External: Hyperliquid aggregates funding older than ~11-12 days into one 00:00 UTC row with `delta.nSamples` (`1..24`). One hour's sum stands at
+      // midnight too, whichever hour it was: an hourly row has none (165 of 165, and 0 of 45,893, 1 January 2027).
       const samples =
-        typeof delta.nSamples === 'number' && Number.isInteger(delta.nSamples) && delta.nSamples > 1 ? delta.nSamples : undefined;
+        typeof delta.nSamples === 'number' && Number.isInteger(delta.nSamples) && delta.nSamples > 0 ? delta.nSamples : undefined;
       list.push({
         paymentId,
         symbol: perpSymbolOf(m, coin),

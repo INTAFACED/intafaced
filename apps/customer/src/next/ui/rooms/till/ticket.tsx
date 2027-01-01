@@ -22,7 +22,7 @@ export function Code({ url, words, copy = 'Copy link' }: { url: string; words?: 
           <path fill="black" d={rows.map((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : '')).join('')).join('')} />
         </svg>
       ) : null}
-      <p>{words ?? (rows ? 'Scan in Pay or open the link.' : 'Open the link to pay.')}</p>
+      <p>{words ?? (rows ? 'Press Scan in Pay, or open the link.' : 'Open the link to pay.')}</p>
       <button
         className="press"
         type="button"

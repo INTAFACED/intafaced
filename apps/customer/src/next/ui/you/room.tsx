@@ -20,7 +20,7 @@ import { News } from './news.tsx';
 import { Acting, In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
 import { WhatIsLeft } from './left.tsx';
 import { Telling } from './telling.tsx';
-import { midway, titleOfAct } from './words.ts';
+import { fromTill, midway, titleOfAct } from './words.ts';
 import './mark.css';
 import './you.css';
 
@@ -153,7 +153,8 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
                   ) : act.do === 'close account' ? (
                     <Closing back={shut} go={go} />
                   ) : (
-                    <AccountForm act={act} back={shut} go={go} />
+                    // Whoever came from the till to name the shop goes on selling there.
+                    <AccountForm act={act} back={fromTill(act) ? () => house.leave?.({ room: 'more', part: 'till' }) : shut} go={go} />
                   )}
                 </Guard>
               </div>

@@ -344,6 +344,24 @@
     padding-inline-start: 39px;
   }
 }
+/* What somebody sells and their own shop, on the line of their savings: each as wide as its name, and the rest is for the amount. */
+.money .m-pair:has(.aparts + .aparts) .aparts:has(.sells + .sells) {
+  flex: 0 0 210px;
+  flex-wrap: nowrap;
+  & .vessel {
+    flex: 111 1 0;
+  }
+  & .vessel:first-child {
+    flex-grow: 88;
+  }
+}
+.money .m-pair:has(.sells + .sells) .savings .v-head {
+  gap: 3px;
+  & > button,
+  & strong {
+    padding-inline-end: 0;
+  }
+}
 /* Two on a laptop: beside its sign the longer names would be cut, so the sign goes. */
 @container vessel (max-width: 192px) {
   .money .aparts:has(.vessel + .vessel) .v-head {
@@ -2634,6 +2652,15 @@
 @media (max-height: 940px) {
   .money .p-one:nth-child(n + 4):not(:last-child) {
     display: none;
+  }
+}
+/* Three don't fit in a small window: whoever has a shop sells there. */
+@media (max-width: 1400px) {
+  .money .m-pair:has(.aparts + .aparts) .aparts:has(.sells + .sells) {
+    flex-basis: 112px;
+    & .vessel:first-child {
+      display: none;
+    }
   }
 }
 /* Beside a long amount its sign gives way, never its name. */

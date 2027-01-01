@@ -297,6 +297,22 @@ it('tells the same figures when they are known', () => {
   expect(title(lit, 'is btc up today')).toBe('Bitcoin is up 1.23% in 24 hours');
 });
 
+// Catches: three days of $0.01 each under "made $0.01", where each line was rounded by itself.
+it('writes the days of a coin in cents that come to the sum above them', () => {
+  const now = new Date(),
+    days = [11, 12, 13].map((n) =>
+      partial<Day>({
+        at: new Date(now.getFullYear(), now.getMonth() - 1, n).getTime(),
+        booked: '0.005',
+        markets: [{ market: 'BTC-PERP', booked: '0.005' }],
+      }),
+    ),
+    plug: Plug = { ...plugWith('5000', {}), money: partial<Money>({ people: live([]), places: live([]), days: () => live(days) }) },
+    said = asked(plug, 'how much did i make on btc last month', false)!,
+    cents = said.lines.slice(0, 3).map((x) => Number(/\d+\.\d\d/.exec(x.text ?? '')![0]) * 100);
+  expect(said.title).toBe('Your BTC trades made $0.02 last month, costs inside');
+  expect(cents.reduce((a, b) => a + b)).toBe(2);
+});
 // Catches: "You never traded Bitcoin" and "you made $0 in all" to somebody whose trades ended more than seven days ago: the list of single trades holds only
 // the last seven, and the first version of these answers took it for all there is.
 it('answers for a longer time from everything that was booked, never from the seven days of single trades', () => {

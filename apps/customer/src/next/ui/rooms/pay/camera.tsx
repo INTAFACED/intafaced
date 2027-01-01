@@ -58,7 +58,7 @@ export function Camera({ read }: { read: (value: string) => void }): JSX.Element
       {state === 'looks' ? <i aria-hidden /> : null}
       <p className="rk-note">
         {state === 'none'
-          ? 'Camera unavailable. Allow access in your browser, or paste the link instead.'
+          ? 'Camera unavailable. Allow access in your browser, or paste the code instead.'
           : state === 'opens'
             ? 'Opening camera'
             : 'Point the camera at a QR code'}

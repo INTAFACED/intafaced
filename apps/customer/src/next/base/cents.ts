@@ -80,3 +80,5 @@ export function centsTo(parts: readonly Dec[], whole: Dec): Dec[] {
     toAtoms(whole),
   ).map(fromAtoms);
 }
+/** The rows of one list in cents that come to its total, as `way` writes that: whoever shows both takes both from here. */
+export const centsOf = (rows: readonly Dec[], way: (a: Dec) => Dec = nearest): Dec[] => centsTo(rows, way(add('0', ...rows)));

@@ -366,7 +366,8 @@ const tradeOf = perObject((one: VenueFill): Moved => {
     };
   }
   const [first = one.symbol, second = 'USDC'] = one.symbol.split('-');
-  const [base, quote] = [coinName(first), coinName(second)];
+  // External: Hyperliquid trades one side of a prediction as `#14881` and lists what is held of it as `+14881`.
+  const [base, quote] = [coinName(first).replace(/^#(?=\d+$)/, '+'), coinName(second)];
   const [came, into] = buys ? [got, base] : [gave, quote];
   // A fee in another asset leaves what arrived as it is. An unread figure is no zero here: it would tell more than arrived.
   const whole = amount !== null && each !== null && venueFee !== null && builderFee !== null;
@@ -412,7 +413,7 @@ const fundingOf = perObject((one: VenueFundingPayment): Moved => ({
   where: 'trading',
   legs: [],
   funding: of(one.amount),
-  ...((one.samples ?? 1) > 1 ? { over: { side: one.side, samples: one.samples } } : {}),
+  ...(one.samples !== undefined ? { over: { side: one.side, samples: one.samples } } : {}),
 }));
 
 /** What an idea made. Its account has no record at the exchange that the past is counted from, so what it made is written in the dollars of its place. */

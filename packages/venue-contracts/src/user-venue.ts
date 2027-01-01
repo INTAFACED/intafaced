@@ -828,6 +828,8 @@ export interface UserVenueAccountHistory {
   readonly asset: string;
   readonly accountValue: MaybeKnown<readonly UserVenueHistoryPoint[]>;
   readonly pnl: MaybeKnown<readonly UserVenueHistoryPoint[]>;
+  /** What all of the account was worth, coins and vaults too, where the venue records that beside the futures. Left out: it doesn't. */
+  readonly whole?: MaybeKnown<readonly UserVenueHistoryPoint[]>;
 }
 
 export interface UserVenueAccountSummary {
@@ -1485,7 +1487,7 @@ export interface UserVenueFundingPayment {
   readonly amount: Amount;
   readonly asset: string;
   readonly periodAt: Date;
-  /** Number of hourly funding settlements summed into this UTC-day row (`>= 2`). Absent on single-hour rows. */
+  /** Number of hourly funding settlements summed into this UTC-day row (`1..24`). Absent on a row of one hour that stands at its own hour. */
   readonly samples?: number;
 }
 

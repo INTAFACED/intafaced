@@ -274,11 +274,13 @@ export function fromSpending(till: TillFacts, onward: InFacts | null): Way {
   };
 }
 
+/** No answer yet, and that is no refusal: whoever offers a way tells the two apart. */
+export const READING = 'Still being read. One moment.';
 const empty = { amount: null, fee: null, arrives: null, takes: null, from: null, to: null, risk: null } as const;
 export const stopped = (field: MoneyProblem['field'], words: string, way: Way | null = null): MoneyPreview => ({
   ...empty,
   way,
-  problems: [{ field, words, weight: 'stops' }],
+  problems: [{ field, words, weight: 'stops', ...(words === READING ? { reading: true as const } : {}) }],
 });
 
 /** A move this road doesn't take, in one sentence. */

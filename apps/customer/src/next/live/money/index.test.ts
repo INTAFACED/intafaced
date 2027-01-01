@@ -1448,6 +1448,56 @@ describe('whose money it is', () => {
     for (const range of ranges)
       expect(change(range, 'everything').read()).toMatchObject({ value: { by: [{ asset: 'SOL', exact: '-0.00921344' }] } });
   });
+  // Catches: "Since you left $0.00" right over the stop that filled seconds after they left and cost $35.66 (#22003).
+  it.each([
+    ['at the prices they saw', { 'SOL-PERP': '150.2' }, 12, { trading: '-37', fees: '-0.66' }, null],
+    ['from the last moment before they left, where those are missing', {}, 12, { trading: '-35', fees: '-0.66' }, null],
+    ['or says from when it counts, where no moment before is known', {}, null, { trading: '0', fees: '0' }, 40],
+  ])('counts a stop that filled seconds after they left, %s', async (_, prices, minutes, parts, since) => {
+    account('0xann', 'ann', '963.665');
+    history('0xann');
+    const now = Date.now();
+    const left = now - 9 * 3_600_000;
+    const iso = (at: number) => new Date(at).toISOString();
+    const pnl = [
+      [now - 1.01 * 86_400_000, '0'],
+      ...(minutes === null ? [] : [[left - minutes * 60_000, '-0.675']]),
+      [left + 40_000, '-36.335'],
+      [now, '-36.335'],
+    ].map(([at, value]) => ({ at: iso(at as number), value: value as string }));
+    const record = ok({ pnl: { known: true, value: pnl }, accountValue: { known: false } });
+    for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, record);
+    const fill = (fillId: string, side: string, price: string, realisedPnl: string, venueFee: string, at: number) => ({
+      fillId,
+      venueClientOrderId: null,
+      symbol: 'SOL-PERP',
+      side,
+      price,
+      amount: '10',
+      role: 'taker',
+      venueFee,
+      builderFee: '0',
+      feeAsset: 'USDC',
+      realisedPnl,
+      filledAt: iso(at),
+    });
+    const fills = [fill('b', 'sell', '146.5', '-35', '0.66', left + 10_000), fill('a', 'buy', '150', '0', '0.675', left - 1_800_000)];
+    w.answers.set('next-fills-all:0xann', { ...ok(fills), at: now });
+    const last = Math.floor(now / 900_000) * 900_000;
+    const candles = Array.from({ length: 372 }, (_, i) => last - (371 - i) * 900_000).map((at) => {
+      const [openPrice, closePrice] = [at, at + 900_000].map((one) => (one > left ? '146.5' : '150'));
+      return { openAt: iso(at), openPrice, closePrice, highPrice: '150', lowPrice: '146.5' };
+    });
+    w.answers.set('next-past:SOL-PERP 15m', { ...ok('SOL-PERP' in prices ? candles : []), at: now });
+    w.tickers = { 'SOL-PERP': { mark: '146.5', last: '146.5', changePct: '0' } };
+
+    const { lastVisit } = await load('../markets/visit');
+    lastVisit.set({ is: 'known', value: { user: 'ann', seen: { at: left, prices } }, at: now });
+    const then = await load('./then');
+    const change = then.changeSince(left).read();
+    expect(change).toMatchObject({ is: 'known', value: parts });
+    expect('value' in change && change.value.misses).toEqual(since === null ? undefined : { from: left + since * 1_000, trade: null });
+  });
   // Catches: "In the last 24 hours" standing empty until the price history of every coin was read, and a coin's own day that is another figure than
   // its line under that sum.
   it('knows the last 24 hours without any price history, and each coin says the same as the sum', async () => {

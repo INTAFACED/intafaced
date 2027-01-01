@@ -52,7 +52,7 @@ export function ShopPay({ engine, id, to, hold, bring }: Props): JSX.Element {
       ) : code ? (
         <Bill key={code} engine={engine} code={code} to={to} hold={hold} bring={bring} back={() => take(null)} />
       ) : (
-        <Scan bank={engine.bank} read={take} back={() => to('')} />
+        <Scan engine={engine} read={take} back={() => to('')} />
       )}
     </div>
   );
@@ -70,8 +70,10 @@ const Top = ({ title, city, press, words }: { title: string; city?: string; pres
     </button>
   </header>
 );
-function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back(): void }): JSX.Element {
-  const [camera, look] = useState(false),
+function Scan({ engine, read, back }: { engine: PayPart; read(code: string): void; back(): void }): JSX.Element {
+  const { bank } = engine,
+    [camera, look] = useState(false),
+    [pasted, paste] = useState(''),
     codes = useAsked(
       useCallback(() => bank.shopCodes(), [bank]),
       null,
@@ -103,6 +105,27 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
       <button type="button" className="press" onClick={() => look(!camera)}>
         {camera ? 'Close camera' : 'Scan QRIS code'}
       </button>
+      <label className="py-paste">
+        <span>No camera? Paste the code</span>
+        <input
+          value={pasted}
+          maxLength={512}
+          placeholder="000201…"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          onChange={(e) => {
+            const code = e.target.value.trim();
+            if (engine.scan(code)?.scheme === 'QRIS') read(code);
+            else paste(e.target.value);
+          }}
+        />
+      </label>
+      {pasted.trim() ? (
+        <p className="rk-note" role="status">
+          This isn’t a whole QRIS code yet.
+        </p>
+      ) : null}
       {offers?.length ? (
         <section className="py-tries py-firsts">
           <h3>5% of your first bill comes back</h3>
@@ -145,7 +168,7 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
               >
                 {shown === one.code ? 'Hide code' : 'Show code to scan'}
               </button>
-              {shown === one.code ? <Code url={one.code} words="Scan it in Pay on your phone." copy="Copy code" /> : null}
+              {shown === one.code ? <Code url={one.code} words="On your phone, open Pay and press Scan." copy="Copy code" /> : null}
             </div>
           ))}
         </section>
@@ -247,6 +270,8 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       began.current = false;
       void asked.again();
     }),
+    brings = move && typeof move === 'object' && 'leaves' in move ? move : null,
+    why = move && typeof move === 'object' && 'why' in move ? move.why : null,
     goBring = (page: Page): void => {
       began.current = true;
       bring(page);
@@ -401,23 +426,27 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           {bad}
         </p>
       ) : null}
-      {lacks ? (
+      {lacks && !coming && why ? (
+        <p className="rk-warn">{why}</p>
+      ) : lacks ? (
         <>
           <button
             type="button"
             className="press"
-            disabled={!coming && move === undefined}
+            disabled={!coming && move === null}
             onClick={() =>
               coming
                 ? goBring({ k: 'move', id: coming.id })
-                : move
-                  ? goBring(topUpPage(move.leaves))
+                : brings
+                  ? goBring(topUpPage(brings.leaves))
                   : leave?.({ room: 'money', part: 'add' })
             }
           >
-            {coming ? 'View transfer' : move ? `Move ${cash(move.leaves)} from Trading` : move === null ? 'Add money' : 'Checking Trading…'}
+            {coming ? 'View transfer' : brings ? `Move ${cash(brings.leaves)} from Trading` : move ? 'Add money' : 'Checking Trading…'}
           </button>
-          {!coming && move && !isZero(move.fee) ? <p className="rk-note">Includes a {sumIn('USDC', move.fee)} fee.</p> : null}
+          {!coming && brings && !isZero(brings.fee) ? (
+            <p className="rk-note">Includes a {sumIn('USDC', brings.fee)} fee, the same for any amount.</p>
+          ) : null}
         </>
       ) : (
         hold({ off: !ready, go: pay, words: busy ? 'Paying…' : costs ? `Hold to pay ${cash(costs)}` : 'Hold to pay' })

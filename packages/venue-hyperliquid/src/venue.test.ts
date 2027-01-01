@@ -2144,6 +2144,8 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     if (!all.accountValue.known || !all.pnl.known) throw new Error('the recorded answer publishes both series');
     expect(all.accountValue.value).toHaveLength(perpAll.accountValueHistory.length);
     expect(all.pnl.value).toHaveLength(perpAll.pnlHistory.length);
+    const whole = answer.find(([k]) => k === 'allTime')![1].accountValueHistory;
+    expect(all.whole).toEqual({ known: true, value: whole.map(([at, value]) => ({ at: new Date(at), value: a(value) })) });
     expect(all.accountValue.value[0]).toEqual({ at: new Date(1761771600027), value: a('0') });
     expect(all.accountValue.value.at(-1)).toEqual({ at: new Date(1796094042145), value: a('1769.417') });
     expect(all.pnl.value.at(-1)).toEqual({ at: new Date(1796094042145), value: a('-13240.583') });
@@ -3305,8 +3307,8 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     await expect(fundingRead(fake, new Date(NOW))).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
   });
 
-  // Catches: daily-aggregated Hyperliquid userFunding rows (nSamples >= 2) losing their sample count while hourly/1-sample rows stay backwards-compatible.
-  it('funding payments preserve nSamples >= 2 as samples and omit samples on hourly or 1-sample rows', async () => {
+  // Catches: daily-aggregated Hyperliquid userFunding rows losing their sample count, one hour's sum too: it stands at 00:00 and not at its hour.
+  it('funding payments preserve nSamples as samples and omit samples on hourly rows', async () => {
     const fake = fakeVenue();
     const day1 = Date.parse('2026-11-10T00:00:00.000Z');
     const day2 = day1 + 86_400_000;
@@ -3327,7 +3329,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(payments.map((p) => [p.periodAt.toISOString(), p.samples, 'samples' in p])).toEqual([
       ['2026-11-10T00:00:00.000Z', 7, true],
       ['2026-11-11T00:00:00.000Z', 17, true],
-      ['2026-11-12T00:00:00.000Z', undefined, false],
+      ['2026-11-12T00:00:00.000Z', 1, true],
       ['2026-11-12T01:00:00.000Z', undefined, false],
       ['2026-11-12T02:00:00.000Z', undefined, false],
     ]);

@@ -23,6 +23,7 @@ const PARTS = {
   './then': () => import('./then'),
   '../account': () => import('../account'),
   '../copy/words': () => import('../copy/words'),
+  '../markets/visit': () => import('../markets/visit'),
   '../moves/sending': () => import('../moves/sending'),
   '../rest': () => import('../rest'),
   '../rooms/savings': () => import('../rooms/savings'),

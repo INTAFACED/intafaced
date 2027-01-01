@@ -2,7 +2,7 @@ import { useContext, useEffect, useState, useSyncExternalStore, type JSX } from 
 import { cmp, plain } from '../../../base/dec.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { cash, HouseIs, useKnown, useOpen } from '../../columns/kit.tsx';
-import { CHOOSE, isGiven } from '../../pay/my-name.tsx';
+import { CHOOSE_SHOP, isGiven } from '../../pay/my-name.tsx';
 import { useOne } from '../family.tsx';
 import { SellAgain } from './again.tsx';
 import type { ScreenProps } from '../screen.ts';
@@ -56,7 +56,7 @@ function NameFirst({ handle, later }: { handle: string; later(): void }): JSX.El
         <h2>What is your shop called?</h2>
         <p>Your customers read who they pay. Now that is @{handle}.</p>
       </header>
-      <button type="button" className="press" onClick={() => open('', CHOOSE)}>
+      <button type="button" className="press" onClick={() => open('', CHOOSE_SHOP)}>
         Choose a name
       </button>
       <button type="button" className="till-back" onClick={later}>

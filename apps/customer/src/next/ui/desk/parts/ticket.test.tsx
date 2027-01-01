@@ -267,6 +267,38 @@ test.each(['12', ''])('a fresh ticket offers a spread under Details with loss "%
   expect(review).not.toHaveBeenCalled();
 });
 
+// Catches: an order that pays more to the book than in fees, with the one thing that helps hidden under Details, and a line that flickers with the book.
+test('a ticket says what the whole order slips at once, beside the spread, where that is more than its fee', async () => {
+  document.getElementById('root')!.dataset.moneyMode = 'test';
+  left = {
+    mode: 'practice',
+    book: () => NOT_YET,
+    spreads: { orders: live([]), change: async () => true },
+    quote: () => live({ ...quote, high24h: '104', low24h: '96' }),
+    account: live({ ...account, hasPlacedOrder: false }),
+  };
+  await showTicket();
+  const field = document.querySelector<HTMLInputElement>('.field:has(.unitNow) input')!,
+    said = () => document.querySelector('.spreadField')?.textContent;
+  act(() => field.focus());
+  const slips = async (slippage: string | null, loss: string) => {
+    says = { slippage, fee: '20' };
+    await typeIntoFocus(loss);
+    return said();
+  };
+  // Not a cent more than the fee, unknown, and then it is.
+  expect(await slips('20', '11')).toBeUndefined();
+  expect(await slips(null, '12')).toBeUndefined();
+  expect(await slips('38.191', '13')).toBe('Spread over timeEst. slippage $38.20');
+  // It stays while the book moves a little, and goes when it is over.
+  expect(await slips('12', '14')).toBe('Spread over timeEst. slippage $12.00');
+  expect(await slips('10', '15')).toBeUndefined();
+  await slips('38.191', '16');
+  await act(async () => document.querySelector<HTMLInputElement>('.spreadField input')!.click());
+  expect(said()).not.toContain('slippage');
+  expect(review).not.toHaveBeenCalled();
+});
+
 // Catches: the key doing nothing where a price was taken out, so that nobody finds what the order still needs.
 test('Review puts the cursor into the limit or the trigger price that is missing', async () => {
   await showTicket();

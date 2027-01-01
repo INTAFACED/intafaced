@@ -625,7 +625,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
 /** The page behind the card on Home: the same sum, and every part of it. */
 export function AwayIs(): JSX.Element {
   const plug = usePlug(),
-    { from, away: was, is, checking, blank, without, last, why, of } = useSince(),
+    { from, away: was, is, checking, blank, without, last, still, why, of } = useSince(),
     away = useKnown(plug.daily?.away),
     events = useKnown(plug.events) ?? [],
     did = events.filter((e) => e.at > from && (was || e.what !== 'funding')).slice(0, 40),
@@ -669,11 +669,7 @@ export function AwayIs(): JSX.Element {
             {trades ? (
               <Line to={{ k: 'activity' }} face={<Sign of="chart" />} name="Your trades and other fees" a={sum(is.trades)} b="" />
             ) : null}
-            {without ? (
-              <Say>{without}</Say>
-            ) : !t.each.length && !Number(t.rest) && !trades ? (
-              <Say>{checking ? 'Checking what changed…' : 'Nothing changed.'}</Say>
-            ) : null}
+            {without ? <Say>{without}</Say> : !t.each.length && !Number(t.rest) && !trades ? <Say>{still}</Say> : null}
           </Group>
         </>
       ) : why ? (

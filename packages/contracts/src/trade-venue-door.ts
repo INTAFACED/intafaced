@@ -303,7 +303,7 @@ export const venueFundingPaymentSchema = z.object({
   asset: z.string(),
   periodAt: isoTime,
   /** Number of hourly funding settlements summed into this UTC-day row (`>= 2`). Absent on single-hour rows. */
-  samples: z.number().int().min(2).optional(),
+  samples: z.number().int().min(1).optional(),
 });
 export type VenueFundingPayment = z.infer<typeof venueFundingPaymentSchema>;
 
@@ -765,6 +765,7 @@ export const venueAccountHistorySchema = z.object({
   asset: z.string(),
   accountValue: maybeKnown(z.array(venueHistoryPointSchema)),
   pnl: maybeKnown(z.array(venueHistoryPointSchema)),
+  whole: maybeKnown(z.array(venueHistoryPointSchema)).optional(),
 });
 export type VenueAccountHistory = z.infer<typeof venueAccountHistorySchema>;
 

@@ -414,7 +414,7 @@ describe('what a finished trade earned', () => {
   it('keeps the minus of a loss under one dollar', () => {
     expect([cents('-0.5'), cents('-0.001'), cents('0.009'), cents('-1234.561')]).toEqual(['-0.50', '-0.01', '0.00', '-1,234.57']);
   });
-  // Catches: Hyperliquid daily-aggregated funding rows (00:00 UTC, samples >= 2) dropped on opening day, misattributed when multiple trades share a UTC
+  // Catches: Hyperliquid daily-aggregated funding rows (00:00 UTC) dropped on opening day, misattributed when multiple trades share a UTC
   // day, or left out without a word: 319 of 4,029 real trades showed a result that lacked funding they had paid.
   it('attributes unambiguous daily-aggregated funding (opening/middle/closing days) and gives no result where a row is shared', () => {
     const dayFill = (iso: string, side: 'buy' | 'sell', positionBefore: string, realisedPnl: string) => ({
@@ -480,17 +480,19 @@ describe('what a finished trade earned', () => {
     );
     expect(mixedClose.ended).toEqual([]);
     expect([mixedClose.unshared.length, mixedClose.running[0]?.funding]).toEqual([1, null]);
-    // 4) Hourly rows (no samples or samples: 1) keep exact periodAt > openedAt && periodAt <= closedAt rule
+    // 4) Hourly rows (no samples) keep exact periodAt > openedAt && periodAt <= closedAt rule
     const hourlyOnly = tradesOf(
       [dayFill('2026-11-10T16:29:00.000Z', 'buy', '0', '0'), dayFill('2026-11-10T19:10:00.000Z', 'sell', '1', '10')] as never,
       [
         daily('2026-11-10T00:00:00.000Z', '-9'),
-        daily('2026-11-10T00:00:00.000Z', '-8', 1),
         daily('2026-11-10T17:00:00.000Z', '-0.5'),
-        daily('2026-11-10T18:00:00.000Z', '-0.3', 1),
+        daily('2026-11-10T18:00:00.000Z', '-0.3'),
       ] as never,
     );
     expect(hourlyOnly[0]?.result).toBe('9.2');
+    // 5) Held for one full hour of the day: the day's sum of that one hour stands at 00:00, before the trade began
+    const oneHour = [dayFill('2026-11-10T16:29:00.000Z', 'buy', '0', '0'), dayFill('2026-11-10T17:10:00.000Z', 'sell', '1', '10')] as never;
+    expect(tradesOf(oneHour, [daily('2026-11-10T00:00:00.000Z', '-0.5', 1)] as never)[0]?.result).toBe('9.5');
   });
 });
 
