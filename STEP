@@ -1,2 +1,7 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n));
-await s(45000); await t.draws(90); await s(20000); await t.draws(60); await t.snap('payday-arrived'); const d = page.getByRole('dialog').last(); print((await d.innerText()).slice(0,600)); print((await kit.pressable(page)).slice(-500));
+const c = page.getByRole('button',{name:'Close',exact:true}); if (await c.count()) await c.first().click().catch(()=>{});
+await kit.price('SOL', 150); await s(6000); await t.go('/money'); await t.draws(30);
+print(await t.long('SOL', 5000, { stop:false })); await kit.price('SOL', 200); await s(4000); print(await t.close('SOL'));
+await kit.clock('2027-01-08T10:00:00Z'); await s(45000);
+const base = new URL(page.url()).origin;
+t = await home('phone'); const p = t.page; await p.goto(base+'/money'); await t.draws(90); await s(15000); await t.draws(30); const x = await p.locator('body').innerText(); print(x.match(/[^\n]*(Pay yourself|payday|is ready|wallet\?)[^\n]*\n?[^\n]*/gi)); print((await kit.pressable(p)).slice(0,900));
