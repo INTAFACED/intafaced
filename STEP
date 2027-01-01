@@ -1,3 +1,0 @@
-await page.goto(U + '/my/limits'); await page.waitForTimeout(3000); print('LIMITS', (await txt(page)).match(/can still go now.{0,330}/)?.[0]); await t.snap('several-limits');
-const ph = await home('phone'), q = ph.page; await q.goto(U + '/money'); await q.waitForTimeout(5000); print('phone', (await txt(q)).match(/You can spend.{0,330}/)?.[0]); await ph.snap('several');
-await q.evaluate(() => localStorage.setItem('if.speech', 'es')); await q.goto(U + '/money'); await q.waitForTimeout(5000); print('ES', (await txt(q)).match(/Puedes gastar.{0,330}/)?.[0]);
