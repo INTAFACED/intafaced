@@ -51,7 +51,7 @@ import type { WalletAsk, WalletOutcome, WalletReviewed } from '../../plug/from-w
 import { keeper } from '../kept';
 import { alone, type Locks } from '../moves/sending/alone';
 import { bookOf } from '../moves/sending/book';
-import { LATE } from '../../money/moves';
+import { LATE } from '../money/moves';
 import { rowOf } from '../moves/sending/rows';
 import type { createSending, SendingDeps } from '../moves/sending/send';
 import type { Reading } from '../services';
