@@ -1,6 +1,6 @@
-await page.getByRole('button',{name:'Close'}).last().click().catch(()=>{});
-await kit.price('BTC', 62500); await page.waitForTimeout(6000);
-await page.mouse.click(512, 806); await t.draws(60);
-const dlg = page.getByRole('dialog').last();
-const unit = async () => await dlg.evaluate(d=>d.innerText + ' || ' + [...d.querySelectorAll('input')].map(i=>i.value).join(',') + ' || ' + [...d.querySelectorAll('button')].map(b=>(b.getAttribute('aria-label')||b.textContent)).join(';'));
-return [await unit()]
+await page.getByRole('tab',{name:/Open orders/}).or(page.getByRole('button',{name:/Open orders/})).first().click().catch(()=>{}); await t.draws(30);
+const r = page.locator('tr',{hasText:'Stop'}).filter({hasText:'61,740'}).first();
+const bb = await r.boundingBox();
+await page.mouse.click(506, bb.y+bb.height/2); await t.draws(60);
+await t.snap('d10-edit-again');
+return [await page.locator('body').evaluate(()=>{const h=[...document.querySelectorAll('*')].find(e=>e.childElementCount===0&&e.textContent==='Change BTC stop'); let p=h; for(let i=0;i<3&&p;i++) p=p.parentElement; return p? p.innerText+' || '+[...p.querySelectorAll('input')].map(i=>i.value)+' || '+[...p.querySelectorAll('button,select')].map(b=>(b.getAttribute('aria-label')||b.textContent)).join(';') : null})]
