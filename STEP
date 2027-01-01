@@ -1,0 +1,9 @@
+for (const [i, w] of ['alert me when btc funding below 1%','eth rsi below 99 on 1m','btc open interest above $1000'].entries()) {
+  print(w, '=>', (await t.ask(w)).slice(0,260));
+  await t.snap('typed-'+i);
+  await page.keyboard.press('Enter');
+  await new Promise(r=>setTimeout(r,2500));
+  print('after Enter:', (await page.locator('body').innerText()).split('\n').filter(x=>/alert set|Waits|not known/i.test(x)).join(' | '));
+  await t.snap('set-'+i);
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
