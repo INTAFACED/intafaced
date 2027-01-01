@@ -1,0 +1,31 @@
+await t.long('BTC', 1000, { stop: 50000 });
+await t.short('ETH', 800, { stop: 3600 });
+await t.go('/trade/futures');
+await page.keyboard.press('Escape');
+const look = async (name, w, h) => {
+  await page.setViewportSize({ width: w, height: h });
+  await page.waitForTimeout(1200);
+  const tab = page.getByRole('tab', { name: /^Exposure/ }).first();
+  if (await tab.count()) await tab.click();
+  await page.waitForTimeout(800);
+  print(name, w + 'x' + h, await page.evaluate(() => [...document.querySelectorAll('.riskBox')].map((box) => {
+    const b = box.getBoundingClientRect(), totals = box.querySelector('.riskTotals'), e = totals.getBoundingClientRect(), s = box.querySelector('.scroll').getBoundingClientRect();
+    return { box: [b.width, b.height], totals: [totals.clientHeight, totals.scrollHeight, totals.dataset.low ?? 'usual'], table: s.height, end: box.lastElementChild.getBoundingClientRect().bottom <= b.bottom + 1,
+      stats: [...totals.children].map((c) => { const r = c.getBoundingClientRect(); return [c.innerText.replace(/\s+/g, ' '), r.bottom <= Math.min(e.bottom, b.bottom) + 1 && r.right <= e.right + 1 ? 'seen' : 'HIDDEN']; }) };
+  })));
+  await t.snap(name + '-' + w);
+};
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.getByRole('button', { name: 'Add a box', exact: true }).click();
+const add = page.getByRole('dialog', { name: 'Add a box' });
+await add.getByRole('button', { name: /^Exposure/ }).first().click();
+await look('added', 1440, 900);
+await look('added', 1280, 720);
+await look('added', 1710, 980);
+for (const desk of ['Execution', 'Portfolio']) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('button', { name: 'Desks', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Desks', exact: true }).getByRole('button', { name: new RegExp('^' + desk) }).first().click();
+  await look(desk, 1440, 900);
+  await look(desk, 1710, 980);
+}
