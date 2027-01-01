@@ -1,4 +1,1 @@
-// The app on the home screen, as Apple asks for it: Share, View More / Add to Home Screen, Add.
-await t.turn('upright').catch(() => {}); await kit.wait(1500);
-await t.js(() => location.assign('/home') ?? 1); await kit.wait(4000);
-await t.native.tap('More'); await kit.wait(1500); print(t.snap('40-more'), (await t.native.says(1500)));
+await t.device.touch(343, 815, 80); await kit.wait(2000); print(t.snap('41-more'), (await t.native.says(4000)).slice(-900));
