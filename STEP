@@ -1,7 +1,7 @@
-const p = t.page;
-await p.getByRole('combobox').first().click({timeout:5000}).catch(async()=>{ await p.getByText('Am I safe?').click(); });
+t = await open('phone'); const p = t.page; await p.waitForTimeout(1000);
+await p.getByText('Am I safe?').click({timeout:5000}).catch(async()=>{ await p.getByRole('combobox').last().click(); });
 await p.waitForTimeout(600);
-await p.keyboard.type('what is a trailing stop'); await p.waitForTimeout(1500);
+await p.keyboard.type('what is a trailing stop'); await p.waitForTimeout(1800);
 await t.snap('p02-search');
 await p.getByText('Read more').click(); await p.waitForTimeout(1500);
 await t.snap('p03-sheet');
@@ -14,5 +14,5 @@ for (let i=0;i<names.length;i++){
   await sheet.getByRole('button',{name:'Manual',exact:true}).click();
   await sheet.locator('nav.mn-list a').nth(i).click(); await p.waitForTimeout(500);
   print(JSON.stringify(await p.evaluate(()=>{const a=document.querySelector('aside.manual'); const w=document.documentElement.clientWidth; const off=[...a.querySelectorAll('td,th,code,kbd,b,p,li,button,a,h1,h2,dd,dt')].filter(e=>{const r=e.getBoundingClientRect(); return r.width&&(r.right>w+0.5||r.left<-0.5)}).map(e=>e.tagName+' '+e.textContent.slice(0,30)); const small=[...a.querySelectorAll('button,.mn-list a,.mn-next a')].filter(e=>{const r=e.getBoundingClientRect(); return r.height&&r.height<43}).map(e=>e.textContent.slice(0,25)+':'+Math.round(e.getBoundingClientRect().height)); return {h:a.querySelector('h1').textContent, act:a.querySelector('.mn-act')?.textContent||null, off:off.slice(0,4), small:small.slice(0,4)}})));
-  if (i===0||i===3||i===5||i===7||i===10) await t.snap('p05-page'+i);
+  if ([0,3,5,7,10].includes(i)) await t.snap('p05-page'+i);
 }
