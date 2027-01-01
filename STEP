@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","630","1336"]);
+await globalThis.nc.do(print, ["say","35","So many losses: -$100.00, then -$81.64, the chart says -$76, and -$471.29 'if the stop loss only fills at 43,209'?? Which one is it? Also the size changed from 0.07818 to 0.07739 BTC. 'Loss at the stop loss if filled at 48,997' - but 48,997 is the price now, not the stop. I don't really get it, but it says Est. loss if stopped out $100 and Nothing is sent yet. I'll press Review."]);
