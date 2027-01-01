@@ -1,4 +1,3 @@
-await t.go('/'); await page.waitForTimeout(1500);
-await t.ask('limit what goes out in 24 hours'); await page.waitForTimeout(2000);
-await t.snap('z9-ask-limit');
-return (await page.locator('[role=dialog], [role=listbox]').first().innerText().catch(()=>page.locator('body').innerText())).replace(/\n+/g,' | ').slice(0,700);
+await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
+await t.snap('z10-limits');
+return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,300}24 hours.{0,400}/)?.[0], await kit.pressable(page).then(x=>JSON.stringify(x).slice(0,1500))];
