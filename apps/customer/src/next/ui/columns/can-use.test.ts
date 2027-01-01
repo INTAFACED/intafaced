@@ -50,6 +50,9 @@ test('says which part of a coin can’t be sold, and where the same coin can', (
 // Catches: "From: Trading, Trading" on a form that sends dollars to somebody: the exchange has a quick and a slow way out, and it is one place.
 test('a place that has two ways to somebody is offered once', () => {
   const ways = ['trading', 'trading', 'wallet'].map((from) => ({ from, to: 'somebody', asset: 'USDC', most: '5' }) as Way);
-  const plug = { money: { ways: { read: () => ({ is: 'known', value: ways, at: 0 }), watch: () => () => undefined } } } as unknown as Plug;
+  const money = { ways: { read: () => ({ is: 'known', value: ways, at: 0 }), watch: () => () => undefined } } as Partial<
+    NonNullable<Plug['money']>
+  >;
+  const plug = { money } as Plug;
   expect(payers(plug, 'USDC')).toEqual(['wallet', 'trading']);
 });
