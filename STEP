@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Allow","trading"]);
+await globalThis.nc.do(print, ["say","20","The numbers changed again, before it was 0.04005, now 0.03951. '1x Cross', 'SL' - I don't know these. 'A stop can fail to fill' - oh dear. The button says 'Hold to long BTC'. I'll press it."]);
