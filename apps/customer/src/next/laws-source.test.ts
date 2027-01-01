@@ -1803,14 +1803,18 @@ live/money/reads.ts
   .at → value
   .data → value
   .into → value
+  .label → value
   .leaves → value ×2
   .unread → value
   .value → value ×3
+  =aside → value
   =block → value
   =coins → value
+  =day → value
   =held → value
   =known → value
   =late → value
+  =made → min#0:everyMs | min#1:FAILED_MS
   =of → min#0:everyMs | min#1:FAILED_MS
   =up → value
   mayLeaveOf() → withdrawable
@@ -11233,6 +11237,94 @@ ui/rooms/get-paid/room.tsx
 ui/rooms/get-paid/says.ts
   .amount → add#0:amount | add#1:amount
   You keep #. → sub#0:left | sub#1:amount
+ui/rooms/pay/laptop.tsx
+  # left after this. → sub#0:most | sub#1:leaves
+  .amount → amount
+  .from → from
+  .to → to
+  =due → open
+  =fresh → open | all.done
+  =most → most
+  hidden=<div → bare
+  more=<Title → sum
+  of=<OpenOnes → open
+ui/rooms/pay/parts.tsx
+  # more is in Spending. → besides
+  # more than your wallet ba → lack
+  .amount → sub#0:most | sub#1:saved | saved
+  =besides → amount
+  =day → today
+  =lack → asked.amount
+  =none → most ×2 | amount
+  =take → to | amount
+  =today → today
+  =useHasCard → closed
+  Bill Cancel Done → amount
+  Formerly @# → was
+  Hold to pay # → amount
+  Hold to retry # → amount
+  Send #to → amount
+  You can send now → left | most
+  onChange=Pay to → target.value | target
+  to # → to
+ui/rooms/pay/phone.tsx
+  =shown → done | max·0
+  =stands → needs
+  Receive money → sum
+ui/rooms/pay/state.ts
+  # bills → many
+  # in Savings, withdrawn au → amount
+  # in → amount ×2
+  # more in your wallet is i → elsewhere
+  # more is set aside for → amount
+  # more reserved for links → promised
+  .amount → amount
+  .cardsLost → lost
+  .code → value
+  .id → value
+  .lost → lost
+  .name → value
+  .to → value ×2
+  =ADDRESS → raw
+  =NAME → raw
+  =SENDS → raw ×3
+  =SUM → raw
+  =WORTH → raw
+  =much → amount
+  =room → lost
+  =there → amount ×2
+  =unread → amount
+  Amount → amount ×2
+ui/rooms/payday/plan.tsx
+  .amount → amount
+  .cap → cap ×2
+  .fill → current.open
+  .plan → value
+  =reminderError → safeMoney
+  =selected → preview.amount
+  =trading → spend.trading | trading
+  Fee included · To Spending → value
+  Friday() → cap
+  Plan() setAmount#0 → rent
+  Plan() type#0 → amount
+  Plan() useImperativeHandle#1 → current.open ×2
+  act() done#0 → move
+  amount=<Ready → amount
+  amount=<Row → amount ×3
+  amount=This week’s payday → amount
+  blocked=<BillAccount → lost
+  n=<Dollars → rewardedHigh
+  n=<Money → cap ×2 | amount ×2 | sub#0:amount | sub#1:selected | preview.fee | preview.arrives
+  onChange=<input → target.value ×4 | target ×4
+  onClick=<button → value
+  question() → cap
+ui/rooms/payday/win-row.tsx
+  .amount → out
+  .least → least
+  .net → result
+  =arrives → noBetter#0:arrives
+  =trading → spend.trading
+  =way → from | to
 ui/rooms/savings/laptop.tsx
   key=<Level → plan.keep
 ui/rooms/savings/parts.tsx
@@ -11585,7 +11677,7 @@ live/money/named.ts → 3 | 2
 live/money/names.ts → 2 | 3
 live/money/once.ts → 11 | 0
 live/money/past.ts → 5 | 4
-live/money/reads.ts → 31 | 14
+live/money/reads.ts → 34 | 15
 live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 59 | 18
 live/money/settled.ts → 4 | 1
@@ -11663,6 +11755,7 @@ live/rooms/card/notices.ts → 0 | 5
 live/rooms/card/try.ts → 0 | 2
 live/rooms/get-paid/index.ts → 11 | 11
 live/rooms/index.ts → 10 | 5
+live/rooms/pay/identify.ts → 0 | 1
 live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
 live/say/coming.ts → 3 | 6
@@ -11974,6 +12067,12 @@ ui/rooms/get-paid/receipt.tsx → 1 | 2
 ui/rooms/get-paid/room.tsx → 3 | 6
 ui/rooms/get-paid/says.ts → 0 | 2
 ui/rooms/get-paid/trading.tsx → 0 | 5
+ui/rooms/pay/laptop.tsx → 0 | 1
+ui/rooms/pay/parts.tsx → 18 | 11
+ui/rooms/pay/phone.tsx → 2 | 2
+ui/rooms/pay/state.ts → 8 | 11
+ui/rooms/payday/plan.tsx → 13 | 25
+ui/rooms/payday/win-row.tsx → 1 | 0
 ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1

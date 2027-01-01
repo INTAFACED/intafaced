@@ -89,6 +89,41 @@ it('names no day for a bill to somebody new that a freeze holds back', async () 
     el.remove();
   }
 });
+// Catches: "Checking your bank…" for good, for somebody whose account opens only with their first dollars.
+it.each([
+  ['0', 'Move dollars in, then set one aside.'],
+  ['12', 'Checking your bank…'],
+])('says what a first bill needs while the bank knows no account, with $%s in Spending', async (amount, words) => {
+  const el = document.body.appendChild(document.createElement('div')),
+    root = createRoot(el),
+    plan: PaydayPlan = { weekly: true, rule: null, moves: [], bills: [] },
+    plug = partial<Plug>({
+      mode: 'practice',
+      payPlan: still({ is: 'known', value: plan, at: Date.now() }),
+      editPayday: async () => true,
+      spend: partial<NonNullable<Plug['spend']>>({
+        now: still({
+          is: 'known',
+          at: Date.now(),
+          value: partial({ now: amount, atShop: null, parts: [{ pocket: 'spending' as const, amount }], stillComing: '0', bills: null }),
+        }),
+      }),
+      more: partial<NonNullable<Plug['more']>>({ part: async () => ({ bank: { home: async () => null } }) as never }),
+    });
+  try {
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={{ plug } as House}>
+          <PracticePlan />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(el.textContent).toContain(words);
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+  }
+});
 it('requires a separate yes and keeps the same request after an unknown reply', async () => {
   const el = document.body.appendChild(document.createElement('div'));
   const root = createRoot(el);

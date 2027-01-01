@@ -29,7 +29,7 @@ export function identify(raw: string, origin: string): PayTarget {
   if (/^(?:DE|GB|UK|US|ID)[: -]*\d/i.test(value)) return unknown;
   const shop = counter.inspect(value);
   if (shop) return { kind: 'shop', value: '', shop };
-  if (/^0x/i.test(value))
+  if (/^0x\S*$/i.test(value))
     return isAddress(value) && !/^0x0{36}(?:0000|dead)$/i.test(value)
       ? { kind: 'address', value }
       : { ...unknown, why: 'Check the wallet address and its capital letters.' };
