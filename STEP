@@ -2,9 +2,9 @@ await page.setViewportSize({ width: 3440, height: 1440 });
 const o = new URL(page.url()).origin;
 await page.context().clearCookies();
 await page.evaluate(async () => { localStorage.clear(); sessionStorage.clear(); for (const d of await indexedDB.databases()) indexedDB.deleteDatabase(d.name); });
-await page.goto(o + '/trade/futures', { waitUntil: 'load' });
+await page.goto(o + '/trade/futures?around', { waitUntil: 'load' });
 await page.waitForTimeout(9000);
-await t.snap('welcome-3440');
+await t.snap('welcome-around-3440');
 const steps = [];
 await page.getByRole('button', { name: 'Watch the tour' }).filter({ visible: true }).first().click({ timeout: 10000 }).catch((e) => steps.push('watch: ' + e.message.slice(0, 100)));
 for (let i = 0; i < 14; i++) {
@@ -16,5 +16,5 @@ for (let i = 0; i < 14; i++) {
   if (!ok) { steps.push('stuck'); break; }
 }
 const names = (await page.getByRole('button').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
-await t.snap('tour-end-3440');
+await t.snap('tour-end2-3440');
 return JSON.stringify({ steps, url: page.url(), on: await page.evaluate(() => [...document.querySelectorAll('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"]')].map((e) => e.textContent.trim()).filter(Boolean).slice(0, 3)), buttons: names.slice(0, 12), tail: names.slice(-8) });
