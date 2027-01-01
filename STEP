@@ -1,6 +1,7 @@
-const S = kit.wait;
-globalThis.X = { log: [], text: async (p, n = 3000) => (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, n), btn: async (p) => (await p.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | '),
-  hold: async (p, name) => { const b = p.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded().catch(() => {}); const r = await b.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await S(2400); await p.mouse.up(); } };
-const [g, s] = await Promise.all([kit.another('phone', 'guest'), kit.another('laptop', 'supplier')]); X.g = g; X.s = s;
-print('in ' + g.page.url() + ' ' + s.page.url());
-await page.goto(kit.PUBLIC + '/my/till'); await S(3500); print(await X.text(page, 2500)); await t.snap('a1-till');
+const S = kit.wait, g = X.g, s = X.s; page.setDefaultTimeout(9000); g.page.setDefaultTimeout(9000); s.page.setDefaultTimeout(9000);
+await page.getByPlaceholder('0').first().fill('12.40').catch(async () => { await page.getByLabel(/Amount/).first().fill('12.40'); });
+await page.getByLabel(/What for/).first().fill('Two dinners').catch((e) => print('what for ' + e.message.slice(0, 80)));
+await page.getByRole('button', { name: 'Show code' }).click(); await S(4000); print('CODE ' + page.url() + ' ' + (await X.text(page, 1500))); await t.snap('a2-code');
+const link = await page.evaluate(() => (document.body.innerHTML.match(/https?:\/\/[^"'<> ]*\/pay\/[\w-]+/) || document.body.innerHTML.match(/\/pay\/[\w-]{5,}/) || [])[0]); X.link = link; print('LINK ' + link);
+await Promise.all([kit.home(g, g.who), s.page.goto(kit.PUBLIC + '/money')]); await S(3000);
+print('GUEST ' + (await X.text(g.page, 400))); print('SUPPLIER ' + (await X.btn(s.page)).slice(0, 700)); print('handle ' + JSON.stringify(s.who.handle ?? null) + ' ' + Object.keys(s.who));
