@@ -1,6 +1,0 @@
-t = await home('laptop').catch(() => t);
-const say = async (n, f) => { try { print('\n' + n + ' ' + String(await f()).replace(/\n+/g,' | ').slice(0,1800)); } catch (e) { print('\n' + n + ' FAIL ' + e.message.slice(0,300)); } };
-await say('CLOSE', () => t.close('BTC', { half: true }));
-const base = new URL(page.url()).origin;
-await page.goto(base + '/'); await page.waitForTimeout(3000);
-await page.evaluate(() => { try { return Object.keys(localStorage).join(','); } catch { return ''; } }).then((x) => print(x.slice(0,600)));
