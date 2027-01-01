@@ -3519,4 +3519,5 @@ export default {
   'Can’t be read right now': 'No se puede leer ahora',
   'Open until {fullDay}': 'Abierta hasta {fullDay}',
   'about a cent': 'cerca de un centavo',
+  'Buy {coin} for {gives}': 'Comprar {coin} por {gives}',
 };
