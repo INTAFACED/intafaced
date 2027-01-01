@@ -1,6 +1,4 @@
-const said = async (pg) => (await pg.locator('body').innerText()).split('\n').filter(l=>/shall we|Yes, tell me|This is how|tell you|Set\. |app is open|app closed|too\?|Tell me on|code|didn|couldn|6 digits/i.test(l)).join(' | ');
-await page.getByRole('button', { name: /Tell me on this/ }).click();
-await page.waitForTimeout(6000);
+const said = async (pg) => (await pg.locator('body').innerText()).split('\n').filter(l=>/shall we|Yes, tell me|This is how|tell you|Set\. |app is open|app closed|too\?|Tell me|code|didn|couldn|digits|message|first|arrive/i.test(l)).join(' | ');
+await page.waitForTimeout(15000);
 print('laptop =>', await said(page));
-await t.snap('yes-laptop');
-print(JSON.stringify(kit.phone()).slice(-900));
+await t.snap('yes-laptop-later');
