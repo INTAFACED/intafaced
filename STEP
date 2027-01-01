@@ -1,6 +1,11 @@
-await page.getByRole('dialog').last().getByRole('button',{name:'Close'}).click().catch(()=>{}); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(6000);
-await t.snap('l2-link-review');
-const txt = await page.locator('body').innerText();
-const i = txt.search(/In your wallet|From savings|Hold to/);
-return txt.slice(Math.max(0,i-500), i+700)+'\n'+(await page.getByRole('button').allInnerTexts()).filter(x=>/Hold|Confirm|Send|Back/.test(x)).join(' | ');
+const ph = await open('phone');
+await ph.page.bringToFront().catch(()=>{});
+const fig = async()=> ((await ph.page.locator('body').innerText()).match(/You can spend[^\n]*\n\$[\d,.]+\n?[^\n]*/)||['?'])[0].replace(/\n/g,' ').slice(0,150);
+const seen=[]; let last=''; const t0=Date.now();
+const watch = async(s)=>{ const end=Date.now()+s*1000; while(Date.now()<end){ const f=await fig(); const w=((await page.locator('body').innerText()).match(/You can spend[^\n]*\n\$[\d,.]+\n?[^\n]*/)||['?'])[0].replace(/\n/g,' ').slice(0,120); const both='PH '+f+' || LT '+w; if(both!==last){seen.push(((Date.now()-t0)/1000).toFixed(1)+'s '+both); last=both;} await page.waitForTimeout(700);} };
+await watch(2);
+const h = page.getByRole('button',{name:'Hold to make the link'}); const b = await h.boundingBox();
+await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2600); await page.mouse.up();
+await watch(70);
+await ph.snap('phone2-pay-after'); await t.snap('l2-link-made');
+return seen.join('\n');
