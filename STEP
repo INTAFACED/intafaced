@@ -1,4 +1,5 @@
 await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(7000)
-await page.getByRole('button',{name:/^EthereumETH/}).first().click(); await page.waitForTimeout(5000)
+await t.ask('buy ethereum'); await page.waitForTimeout(3000)
+await page.keyboard.press('Enter'); await page.waitForTimeout(6000)
 await t.snap('110-eth')
 return {url:page.url(), s:(await page.locator('body').innerText()).slice(0,900), p:(await kit.pressable(page)).slice(-900)}
