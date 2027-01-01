@@ -3726,6 +3726,7 @@ live/protected/index.ts
   .means → waits ×2
   .mine → value
   .offer → value
+  .out → out
   .owner → to
   .perPayee → perPayee
   .price → price
@@ -3747,6 +3748,8 @@ live/protected/index.ts
   =every → value
   =flying → from
   =follows → value
+  =goesOut → out
+  =going → out
   =had → from
   =heard → value
   =is → value
@@ -3784,6 +3787,30 @@ live/protected/index.ts
   straysNow() standsKey#1 → value
   straysNow() → value
   up to # → round·4·ceil
+live/protected/later.ts
+  .fuel → fuel
+  =runs → here
+live/protected/stop-all.ts
+  =valueOf → value
+live/protected/view.ts
+  .aDay → amount ×2
+  .amount → decimals
+  .coins → aDay
+  .decimals → decimals ×2
+  .from → next.from | from
+  .inside → worth
+  .left → amount | left
+  .perPayee → amount | perPayee
+  .whole → whole
+  =each → asset
+  =holds → amount
+  =today → left
+  =worth → decimals
+  leave .to → to
+  limit .perPayee → amount | perPayee
+  pay . → amount
+  pay .to → to
+  stopped all .who → by
 live/protected/words.ts
   More than today’s limit. # can still go to this add → left
   Too early. It can be done from # on. → from
@@ -13330,6 +13357,23 @@ ui/you/left.ts
   for # → gives.amount | gives
   leftOf() → each | add#0:id | stops | keeps
   open trades, each with its # → bare
+ui/you/left.tsx
+  .value → value
+  =alone → alone
+  =approved → part
+  =cards → part ×2
+  =here → protected.here
+  =none → value
+  =offered → value
+  =pay → part
+  =saved → part
+  =sells → fromWallet.here
+  =words → stopped
+  Pay # for → amount
+  Waits for its day → waits | stop
+  We couldn’t check → of
+  how=<StopOne → stop
+  of=Waits for its day → waits
 ui/you/letters.tsx
   =words → current.value
   =write → current.value
@@ -13534,6 +13578,9 @@ live/pay/pay.feature.ts → 0 | 1
 live/pay/words.ts → 0 | 8
 live/protected/check.ts → 0 | 2
 live/protected/index.ts → 66 | 14
+live/protected/later.ts → 0 | 1
+live/protected/stop-all.ts → 0 | 1
+live/protected/view.ts → 1 | 1
 live/protected/words.ts → 4 | 18
 live/reading/choose.ts → 1 | 0
 live/reading/habits.ts → 4 | 0
@@ -13613,6 +13660,7 @@ live/you/notices.feature.ts → 0 | 1
 live/you/orders.ts → 10 | 12
 live/you/parts.ts → 0 | 16
 live/you/reads.ts → 0 | 1
+live/you/somebody-got-in.feature.ts → 0 | 1
 live/you/telling-sends.ts → 0 | 5
 live/you/telling-words.ts → 2 | 0
 live/you/told.ts → 0 | 1
@@ -13973,6 +14021,7 @@ ui/you/kept/said.ts → 0 | 2
 ui/you/kept/send-in.tsx → 0 | 1
 ui/you/kept/which.tsx → 4 | 0
 ui/you/left.ts → 25 | 10
+ui/you/left.tsx → 9 | 18
 ui/you/letters.tsx → 4 | 2
 ui/you/new-mark.tsx → 1 | 0
 ui/you/news.tsx → 9 | 3
