@@ -1,2 +1,0 @@
-print(JSON.stringify(await page.evaluate(async () => { const r = performance.getEntriesByType('resource').map((e) => e.name.replace(location.origin, '')).filter((n) => /day|past|candle|histor|board/i.test(n) && !/assets/.test(n)); return [...new Set(r)].slice(0, 20); })));
-await kit.wait(30000); await t.ask('SOL'); print((await page.locator('.coin-look dl').first().innerText()));
