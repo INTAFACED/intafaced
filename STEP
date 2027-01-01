@@ -1,3 +1,1 @@
-globalThis.mm = await kit.metamask();
-const m = mm.t; await m.go('/money'); await m.draws(20); await m.snap('k1-mm-money');
-return Object.keys(mm).join(',')+' | '+JSON.stringify(await kit.pressable(m.page)).slice(0,1500);
+return Object.keys(mm.t).join(',')+' || '+Object.keys(mm).join(',')+' url '+mm.t.page.url();
