@@ -966,7 +966,6 @@ export default {
     'Una parte de la app no cargó, así que no se cambió nada. Recarga la página e inténtalo de nuevo.',
   'Another account is open now. Nothing was changed.': 'Ahora hay otra cuenta abierta. No se cambió nada.',
   'Signed out.': 'Sesión cerrada.',
-  'It is over already.': 'Ya está cerrada.',
   'That can’t be done right now. Nothing was sent. Try again in a minute.':
     'Ahora no se puede hacer eso. No se envió nada. Inténtalo de nuevo en un minuto.',
   'Write something first.': 'Escribe algo primero.',
@@ -2129,7 +2128,5 @@ export default {
   'Close your {coin} short': 'Cerrar tu short de {coin}',
   '{heading} · Stop entry': '{heading} · Entrada stop',
   '{heading} · Spread order': '{heading} · Orden repartida',
-  'How much {coin} your own wallet holds isn’t known until you show that it’s yours.':
-    'No se sabe cuánto {coin} tiene tu propia billetera hasta que demuestres que es tuya.',
   'Press Buy, then “From my wallet”.': 'Pulsa Comprar y luego “Desde mi billetera”.',
 };

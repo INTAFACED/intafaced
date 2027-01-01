@@ -513,7 +513,10 @@ async function everyPayout({ got, note, fail }) {
     );
 }
 
-/** Everybody whose stop went off has to hear of it, also of one that went off while we were gone. */
+/**
+ * For every stop that went off our server has to create a notification, also for one that went off while we were gone. Measured is the time from its last
+ * fill to that row. No customer's phone is part of this: only the founders' alarms are received here.
+ */
 async function told({ stops, note, fail, back }) {
   const fired = stops.filter((one) => one.fired);
   const read = () =>
@@ -532,13 +535,17 @@ async function told({ stops, note, fail, back }) {
   for (const one of fired) {
     const mine = hears(rows, one);
     one.told = mine.length ? Math.min(...mine.map(([, at]) => Number(at))) - one.filledAt : null;
-    if (!mine.length) fail(`nobody told ${one.owner} that their stop went off at ${new Date(one.fired).toISOString()}`);
+    if (!mine.length) fail(`no notification created for ${one.owner}, whose stop went off at ${new Date(one.fired).toISOString()}`);
     else waits.push(one.told);
   }
-  if (waits.length === fired.length && waits.length)
-    note(
-      `all ${fired.length} people whose stop went off were told; half within ${s(middle(waits))}, the last after ${s(Math.max(...waits))}; of the ${fired.filter((one) => one.gone).length} that went off while we were gone the last heard ${s(Math.max(0, ...fired.filter((one) => one.gone).map((one) => one.filledAt + one.told - back)))} after we were back`,
-    );
+  if (waits.length !== fired.length || !waits.length) return;
+  const gone = fired.filter((one) => one.gone);
+  const after = gone.length
+    ? `${gone.length} of them went off while we were gone, and the last of those was created ${s(Math.max(...gone.map((one) => one.filledAt + one.told - back)))} after we were back`
+    : 'none of them went off while we were gone';
+  note(
+    `notifications created for all ${fired.length} stops that went off: half within ${s(middle(waits))} of their last fill, the last after ${s(Math.max(...waits))}; ${after}. Whether a customer's phone got one isn't measured here`,
+  );
 }
 
 const booked = () =>
@@ -583,6 +590,16 @@ async function planted({ got, moved, lost, back, note, fail }) {
   );
   if (booked() === before) fail('planted, and nobody saw it: a fee lost from our ledger');
   else note(`planted, and each was seen: ${[...seen, 'a fee lost from our ledger'].join(', ')}`);
+}
+
+/** Which trades the leaders' desk never heard of. */
+async function unknownToTheDesk(got) {
+  const knows = new Set(sql(`SELECT cloid FROM partner_desk.order_intents`).map(([id]) => id));
+  const lacks = [];
+  for (const { owner } of got.came)
+    for (const one of await record(owner, '/fills', { since: new Date(0).toISOString() }))
+      if (units(one.builderFee) > 0n && !knows.has(one.venueClientOrderId)) lacks.push(`${one.filledAt} ${owner} fee ${one.builderFee}`);
+  return lacks.length === 0 ? '' : ` Trades their desk doesn't know: ${lacks.slice(0, 20).join(', ')}`;
 }
 
 async function ourFee({ got, head, note, fail }) {
@@ -639,7 +656,7 @@ async function ourFee({ got, head, note, fail }) {
   }
   if (units(closed.earned) !== theirs)
     fail(
-      `the exchange gave the leader ${dollars(theirs)}, and their statement says ${closed.earned} earned and ${closed.recipients[0]?.credited} credited (${closed.result}): ${closed.words}`,
+      `the exchange gave the leader ${dollars(theirs)}, and their statement says ${closed.earned} earned and ${closed.recipients[0]?.credited} credited (${closed.result}): ${closed.words}${await unknownToTheDesk(got)}`,
     );
   else
     note(

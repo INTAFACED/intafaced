@@ -40,7 +40,10 @@ async function draw(
       account: still({ is: 'loading' }),
       positions: still({ is: 'loading' }),
       person: partial<NonNullable<Plug['person']>>({ standing: still({ is: 'unknown', why: '' }) }),
-      pay: partial<Pay>({ now: still({ is: 'known', value: partial<PayNow>({ most: '100', off: null, links: false, ...now }), at: 0 }) }),
+      pay: partial<Pay>({
+        now: still({ is: 'known', value: partial<PayNow>({ most: '100', off: null, links: false, ...now }), at: 0 }),
+        reread: () => undefined,
+      }),
       ...more,
     });
   await act(async () =>

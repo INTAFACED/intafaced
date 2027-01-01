@@ -1,10 +1,10 @@
 /** The pieces of an idea that trades by itself, shared by the desktop and the phone: the offer, the form, how it does, and what stops it. */
-import { centsOf, noBetter } from '../../../base/cents.ts';
+import { centsOf, nearest, noBetter } from '../../../base/cents.ts';
 import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, div, isZero, max, min, mul, round, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
-import { ARRIVES, holdingOf } from '../../../base/also-said.ts';
+import { ARRIVES, holdingOf, isBooked, madeCents } from '../../../base/also-said.ts';
 import { opensAt } from '../../../base/reviews.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { AloneResult, AloneRun } from '../../../plug/alone.ts';
@@ -40,7 +40,6 @@ import {
   lossOf,
   madeOf,
   madeWith,
-  madeZero,
   mayStop,
   meanOf,
   namedOf,
@@ -413,7 +412,7 @@ export function Start({
 export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | null }): JSX.Element {
   const on = result ? ` on ${dollars(result.money)}` : '',
     isOver = run.state === 'over',
-    made = run.inAll,
+    made = run.inAll && madeCents(run, run.inAll),
     // Nobody can count what it made, and still its money is there.
     lies = run.made === null && run.worth !== null ? `Strategy balance ${exact(noBetter(run.worth), false)}. ` : '',
     may = run.permission,
@@ -435,7 +434,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
           'It never traded.'
         ) : made === null ? (
           'PnL unavailable.'
-        ) : madeZero(made) ? (
+        ) : isZero(made) ? (
           done ? (
             `It made nothing${on}.`
           ) : (
@@ -445,7 +444,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
           <>
             {head.begins}{' '}
             <b className={head.tone}>
-              {sign(made) < 0 ? 'lost' : 'made'} {exact(abs(noBetter(made)), false)}
+              {sign(made) < 0 ? 'lost' : 'made'} {exact(abs(made), false)}
             </b>
             {on}.
           </>
@@ -651,7 +650,7 @@ function Holds({ run }: { run: AloneRun }): JSX.Element {
 }
 /** What is used of each limit, drawn and said. */
 export function Limits({ run }: { run: AloneRun }): JSX.Element {
-  const lost = (of: Dec | undefined): Dec | null => (of === undefined ? null : sign(of) < 0 ? abs(noBetter(of)) : '0'),
+  const lost = (of: Dec | undefined): Dec | null => (of === undefined ? null : sign(of) < 0 ? abs(madeCents(run, of)) : '0'),
     line = (name: string, of: Dec | null, most: Dec): JSX.Element => {
       const part =
         of === null || isZero(most) ? 0 : Math.min(100, Number(round(mul(div(of, most, 'half-up'), '100', 'half-up'), 1, 'half-up')));
@@ -726,13 +725,15 @@ export function LeftOut({ result }: { result: AloneResult | null }): JSX.Element
     </ul>
   );
 }
-export function RunTrades({ result, isOver }: { result: AloneResult | null; isOver: boolean }): JSX.Element {
+export function RunTrades({ result, run }: { result: AloneResult | null; run: AloneRun | null | undefined }): JSX.Element {
   if (!result?.trades.length)
-    return <p className="words">{!result ? 'This can’t be read right now.' : isOver ? 'It made no trade.' : 'No trade yet.'}</p>;
+    return (
+      <p className="words">{!result ? 'This can’t be read right now.' : run?.state === 'over' ? 'It made no trade.' : 'No trade yet.'}</p>
+    );
   const rows = [...result.trades].reverse(),
     cents = centsOf(
       rows.map(({ net }) => net ?? '0'),
-      noBetter,
+      run && isBooked(run) ? nearest : noBetter,
     );
   return (
     <table className="lab-trades">
@@ -942,7 +943,7 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
       <span className="n">
         {run.state === 'waiting' ? null : run.inAll !== null ? (
           // A line doesn't know how many trades stand behind it, so a gain has its colour only on its own page.
-          <b className={madeOf(run.inAll, null, false).tone}>{exact(noBetter(run.inAll))}</b>
+          <b className={madeOf(madeCents(run, run.inAll), null, false).tone}>{exact(madeCents(run, run.inAll))}</b>
         ) : run.state === 'over' && !run.unread ? (
           // Its account went to a newer one. Its own page counts it from its trades.
           <small>{run.began === null ? 'Never traded' : 'See what it made'}</small>
@@ -967,7 +968,9 @@ export function AloneList({ alone, most = 4, stops = true }: { alone: Alone; mos
   const all = alone.list ?? [],
     on = all.filter((one) => one.state !== 'over' || one.closing),
     // Where money still lies is never cut off the end of the list.
-    lies = all.filter((one) => !on.includes(one) && (one.unread || !!one.holds?.length || (one.worth !== null && !madeZero(one.worth)))),
+    lies = all.filter(
+      (one) => !on.includes(one) && (one.unread || !!one.holds?.length || (one.worth !== null && !isZero(noBetter(one.worth)))),
+    ),
     first = [...on, ...lies],
     shown = [...first, ...all.filter((one) => !first.includes(one))].slice(0, Math.max(first.length, most)),
     now = known(alone.now),

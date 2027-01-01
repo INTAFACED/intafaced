@@ -16,6 +16,7 @@ import { rateOf } from '../../../base/aside';
 import { freeAt, freeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
 import { whenLaidOut } from '../../../base/rest';
+import { heldBy } from '../../../base/held-by';
 import { beginReview } from '../../../base/warm-review';
 import { startsAt, stopFor } from '../../../base/their-stop';
 import { ONE_TARGET } from '../../../base/targets';
@@ -936,12 +937,14 @@ export function usePlan(m: Market, seat: Seat = '') {
     draft,
     preview,
     issue,
+    /** It is written out, and their own daily limit or "done" holds it. The button is off and still hears that they wanted it to go. */
+    shut: !!draft && !blocked && !invalid && !!heldBy(wrong?.code),
     /** Nothing else is in the way: only the order as it stands can't be placed. */
     turnedDown: !blocked && !invalid && !!wrong,
     fits,
     warning,
     submit: () => {
-      if (!draft || issue || !preview) return;
+      if (!draft || issue || !preview) return draft && heldBy(wrong?.code) ? p.tried?.(asMeant(draft)) : undefined;
       drafts?.asks(draft, seat, keeps());
       shell.review(draft);
     },
