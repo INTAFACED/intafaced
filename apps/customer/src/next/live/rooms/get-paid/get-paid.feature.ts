@@ -48,5 +48,7 @@ export default {
     'services/svc-get-paid/test/free.test.ts',
     'services/svc-get-paid/test/address.test.ts',
     'services/svc-get-paid/test/trading.test.ts',
+    'services/svc-get-paid/test/nodes.test.ts',
+    'services/svc-get-paid/test/undone.test.ts',
   ],
 } satisfies Feature;

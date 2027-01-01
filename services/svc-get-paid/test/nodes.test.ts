@@ -3,7 +3,7 @@ import * as call from '@intafaced/get-paid-contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FINAL_AFTER } from './support/chain.js';
 import { nodesBefore, type Nodes } from './support/nodes.js';
-import { until, usd, World } from './support/world.js';
+import { until, usd, World, type Human } from './support/world.js';
 
 /** How a node is asked what is in a wallet: `balanceOf(address)`. */
 const BALANCE = '0x70a08231';
@@ -27,7 +27,52 @@ const asksAgain = (times: number) => {
   return until('the service to ask again', () => nodes.heads, { good: (n) => n >= before + times });
 };
 
+const givesBack = async (leader: Human, payment: string, amount: string) => {
+  const id = randomUUID();
+  const { toSign } = await w.ok(leader, call.BACKS_CREATE, { params: { id: payment }, body: { id, amount, left: amount } });
+  return w.ok(leader, call.BACK_SIGN, { params: { id }, body: await w.signed(leader.wallet, toSign) });
+};
+
 describe('several nodes behind one address', () => {
+  // Catches: a buyer who is asked to pay again, and a seller who gives back twice, because a node didn't say where the money went.
+  it('a payment that is there and whose transfer isn’t shown is never called stopped, neither when it comes nor when it goes back', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya);
+    const sam = await w.stranger(50);
+    const cutShort = async () => {
+      await w.chain.finish();
+      await asksAgain(8);
+      expect(nodes.cut).toBeGreaterThan(0);
+    };
+    nodes.partial = true;
+    let id = '';
+    let payment = '';
+    try {
+      id = await w.buy(sam, offer.code);
+      await until('it to be on the chain', () => w.balance(maya), { good: (has) => has === usd(50) });
+      await cutShort();
+      const { state, payments } = await w.read(sam, id);
+      expect([state, payments[0]?.state]).toEqual(['going', 'sending']);
+      payment = payments[0]?.id ?? '';
+    } finally {
+      nodes.partial = false;
+    }
+    await w.until('it to be certain', sam, id, (p) => p.payments[0]?.state === 'paid');
+    nodes.partial = true;
+    try {
+      await givesBack(maya, payment, '50');
+      await until('it to be back on the chain', () => w.balance(sam), { good: (has) => has === usd(50) });
+      await cutShort();
+      await expect(givesBack(maya, payment, '50')).rejects.toThrow('get_paid.more_than_came');
+    } finally {
+      nodes.partial = false;
+    }
+    const all = async () => (await w.ok(maya, call.MORNING_READ)).came[0];
+    await until('it to be told', all, { good: (c) => c?.back === '50' });
+    expect(await w.chain.transfers(sam.wallet.address, maya.wallet.address)).toEqual([usd(50)]);
+    expect(await w.chain.transfers(maya.wallet.address, sam.wallet.address)).toEqual([usd(50)]);
+  });
+
   it('a paid week and its next signed week wait for matching block times', async () => {
     const maya = await w.person('maya');
     const { offer } = await w.club(maya, { every: 'week' });
@@ -174,5 +219,27 @@ describe('several nodes behind one address', () => {
     await until('it to go by itself', () => w.balance(maya), { good: (has) => has === usd(50) });
     await w.rounds(3);
     expect(await w.chain.transfers(sam.wallet.address, maya.wallet.address)).toEqual([usd(50)]);
+  });
+
+  // Last in this file: afterwards nothing on this chain counts any more.
+  // Catches: a buyer who is asked to pay again, because a final block that contradicts the one before it is believed.
+  it('a final block that doesn’t follow the one before it is never believed, and nothing is said to be over by it', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya);
+    const sam = await w.stranger(100);
+    await w.chain.finish();
+    const id = await w.buy(sam, offer.code);
+    await w.until('it to arrive', sam, id, (p) => p.payments[0]?.state === 'arrived');
+    await w.rounds(3);
+    const { final } = w.app.head ?? {};
+    await w.chain.replace(FINAL_AFTER * 2);
+    await w.chain.wait(3n * 3_600n);
+    await w.chain.finish();
+    await asksAgain(8);
+    const [row] = await w.app.sql<
+      { outcome: string | null }[]
+    >`SELECT outcome FROM payments WHERE from_wallet = ${sam.wallet.address.toLowerCase()}`;
+    expect(row).toEqual({ outcome: null });
+    expect(w.app.head?.final).toEqual(final);
   });
 });

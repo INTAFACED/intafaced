@@ -230,12 +230,15 @@ export class Network {
     const used = logs.findIndex((l) => l.logIndex === log.logIndex);
     if (blockHash !== log.blockHash || used === -1) throw new Error('two nodes say different things about a payment');
     const [moved] = parseEventLogs({ abi: TOKEN_ABI, eventName: 'Transfer', logs: logs.slice(used + 1, used + 2), strict: true });
-    const paid =
-      moved !== undefined &&
-      isAddressEqual(moved.address, at.token) &&
-      isAddressEqual(moved.args.from, terms.from) &&
-      isAddressEqual(moved.args.to, terms.to) &&
-      [terms.units, ...(terms.was ?? [])].includes(moved.args.value);
+    // The token writes the two in one go, so a node that shows only the first hasn't got everything yet. That says nothing about where the money went.
+    if (
+      moved === undefined ||
+      moved.logIndex !== log.logIndex + 1 ||
+      !isAddressEqual(moved.address, at.token) ||
+      !isAddressEqual(moved.args.from, terms.from)
+    )
+      throw new Error('the token has taken the number, and the transfer that belongs to it isn’t shown');
+    const paid = isAddressEqual(moved.args.to, terms.to) && [terms.units, ...(terms.was ?? [])].includes(moved.args.value);
     return { is: paid ? 'paid' : 'stopped', units: paid ? moved.args.value : null, time, trace };
   }
 

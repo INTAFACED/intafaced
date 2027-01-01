@@ -13,7 +13,9 @@ const A_ROUND = 2_000n;
 /**
  * The blocks that nothing can take back, each held to the next one by the hash that it names. Several nodes can stand behind one address, and while one
  * of them calls a block final, another one may still show a branch that is gone. Side by side their answers would make a payment of that branch final.
- * So no block counts for its number alone: only what the final block itself follows from, whoever handed it out.
+ * So no block counts for its number alone: only what the final block itself follows from, whoever handed it out. And each final block has to follow from
+ * the one before it. One that doesn't is believed by nobody here: which of the two was wrong can't be told from inside, so nothing is concluded until they
+ * agree again or somebody starts the service anew.
  */
 export class Line {
   /** Every block from `low` to `high`. */
@@ -28,13 +30,9 @@ export class Line {
   /** The block that stands there for good. Null: that isn't proven, or not yet. */
   at = (number: bigint): Hex | null => this.hashes.get(number) ?? null;
 
-  /** Follows this final block back to `down`, as far as one round goes. What lies under `down` is forgotten. */
+  /** Follows this final block back to `down`, as far as one round goes. What lies under `down` is forgotten. Fails where it contradicts an earlier one. */
   async follow(final: Header, down: bigint): Promise<void> {
-    if (this.at(final.number) !== final.hash && !(await this.goesOn(final))) {
-      this.hashes.clear();
-      this.hashes.set(final.number, final.hash);
-      [this.low, this.high, this.below] = [final.number, final.number, final.parentHash];
-    }
+    if (this.at(final.number) !== final.hash) await this.goOn(final);
     for (let left = A_ROUND; this.low > down && left > 0n; left -= PAGE) {
       const page = await this.read(this.low - PAGE > down ? this.low - PAGE : down, this.low - 1n);
       const [first] = page;
@@ -49,15 +47,26 @@ export class Line {
     }
   }
   /** From the last final block up to this one. */
-  private async goesOn(final: Header): Promise<boolean> {
-    if (this.hashes.size === 0 || final.number <= this.high || final.number - this.high > A_ROUND) return false;
-    const blocks: Header[] = [];
-    for (let from = this.high + 1n; from <= final.number; from += PAGE)
-      blocks.push(...(await this.read(from, from + PAGE > final.number ? final.number : from + PAGE - 1n)));
-    if (!linked(blocks) || blocks[0]?.parentHash !== this.at(this.high) || blocks.at(-1)?.hash !== final.hash) return false;
-    for (const b of blocks) this.hashes.set(b.number, b.hash);
-    this.high = final.number;
-    return true;
+  private async goOn(final: Header): Promise<void> {
+    if (this.hashes.size > 0) {
+      const last = this.at(this.high);
+      if (final.number <= this.high) throw contradicts();
+      if (final.number - this.high <= A_ROUND) {
+        const blocks: Header[] = [];
+        for (let from = this.high + 1n; from <= final.number; from += PAGE)
+          blocks.push(...(await this.read(from, from + PAGE > final.number ? final.number : from + PAGE - 1n)));
+        if (!linked(blocks) || blocks[0]?.parentHash !== last || blocks.at(-1)?.hash !== final.hash) throw contradicts();
+        for (const b of blocks) this.hashes.set(b.number, b.hash);
+        this.high = final.number;
+        return;
+      }
+      // After a long time away the way between them is too long for one round. The earlier one has to stand where it stood.
+      if ((await this.read(this.high, this.high))[0]?.hash !== last) throw contradicts();
+      this.hashes.clear();
+    }
+    this.hashes.set(final.number, final.hash);
+    [this.low, this.high, this.below] = [final.number, final.number, final.parentHash];
   }
 }
+const contradicts = (): Error => new Error('a block that is called final doesn’t follow the one before it, so nothing is concluded');
 const linked = (blocks: readonly Header[]): boolean => blocks.every((b, i) => i === 0 || b.parentHash === blocks[i - 1]?.hash);
