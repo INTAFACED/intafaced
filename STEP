@@ -1,4 +1,5 @@
-// The alert, from where the order left them, then the trade from Home.
-await t.tap('Set price alert'); await kit.wait(1500);
-print(t.snap('11-alert'), await t.names());
-print(await t.text());
+await t.type('When it reaches $', '50000').catch((e) => print(e.message));
+await kit.wait(800);
+print(t.snap('12-alert-keys'), JSON.stringify(await t.state()));
+await t.tap('Save alert'); await kit.wait(2500);
+print(t.snap('13-alert-saved'), await t.names()); print((await t.text()).slice(-500));
