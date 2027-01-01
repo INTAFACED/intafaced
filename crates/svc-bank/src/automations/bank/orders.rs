@@ -1110,7 +1110,7 @@ fn tell_expired(d: &Deps<'_>) -> Result<(), Refusal> {
                 .and_then(|()| {
                     with(d.store(), |c| {
                         c.execute(
-                            "UPDATE bank.bank_orders SET expiry_told=true WHERE id=$1::text::uuid",
+                            "UPDATE bank.bank_orders SET expiry_told=false WHERE id=$1::text::uuid",
                             &[&bill_id],
                         )
                         .map(|_| ())
