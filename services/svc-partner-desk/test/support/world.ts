@@ -224,6 +224,11 @@ export class World {
     );
   }
 
+  /** Until it is started again, only the test itself works on this database. */
+  async stop(): Promise<void> {
+    await this.service.kill();
+  }
+
   async restart(stopAt?: StopPoint): Promise<void> {
     this.showErrors();
     await this.service.kill();

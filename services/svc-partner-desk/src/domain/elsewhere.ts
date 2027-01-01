@@ -3,6 +3,7 @@ import type { DeskTerms, OrdersPlacedElsewhere } from '@intafaced/partner-desk-c
 import type { Context } from '../context.js';
 import { Refusal } from '../errors.js';
 import { endEarlyTimes } from './early.js';
+import { ordersAlone } from './settle.js';
 import { splitOf } from './split.js';
 
 /** After so long an order that the exchange took, and that no question ever finds, is no longer waited for. */
@@ -37,6 +38,7 @@ export async function placedElsewhere(ctx: Context, told: OrdersPlacedElsewhere)
   const account = told.account.toLowerCase();
   const preparedMs = Date.parse(told.preparedAt);
   const result = await ctx.sql.begin(async (tx) => {
+    await ordersAlone(tx, account);
     // Who has left since had still said yes to these terms when they signed.
     const [member] = await tx<{ id: string }[]>`
       SELECT m.id FROM partner_desk.members m JOIN partner_desk.desk_splits s ON s.desk_id = m.desk_id AND s.version = ${told.termsVersion}
