@@ -7,9 +7,9 @@ const rpc = async (method, params=[]) => { const r = await (await fetch(chain.rp
 const w = (h)=>h.replace(/^0x/,'').toLowerCase().padStart(64,'0');
 const holder = Object.keys(chain).join(',');
 // the token's own holder on the test chain: the exchange's deposit address
-const from = '0x00000000000000000000000000000000de905170';
+const from = out.at(-1).realised.owner;
 const bal = async a => BigInt(await rpc('eth_call',[{to:pay.token,data:'0x70a08231'+w(a)},'latest']));
-print('chain keys '+holder+' exchange holds '+(await bal(from)));
+print(await t.out(60).catch(e=>String(e).slice(0,300))); await page.waitForTimeout(3000);
 await rpc('anvil_impersonateAccount',[from]); await rpc('anvil_setBalance',[from,'0xde0b6b3a7640000']);
 const hash = await rpc('eth_sendTransaction',[{from,to:pay.token,data:'0xa9059cbb'+w(pay.address)+w((50_000_000n).toString(16)),gas:'0x30d40'}]);
 await rpc('anvil_mine',['0xf']);
