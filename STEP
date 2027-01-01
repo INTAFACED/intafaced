@@ -1,4 +1,2 @@
-const { spawn } = await import('node:child_process');
-const env = { ...process.env, ANVIL: `${process.env.RUNNER_TEMP}/anvil` };
-spawn('bash', ['-c', 'cd /home/runner/work/intafaced/intafaced/services/svc-savings && npx vitest run test/fee.test.ts > /tmp/fee.log 2>&1; echo DONE >> /tmp/fee.log'], { env, detached: true, stdio: 'ignore' }).unref();
-print('started');
+const fs = await import('node:fs');
+print(fs.readFileSync('/tmp/fee.log', 'utf8').replace(/\x1b\[[0-9;]*m/g, '').slice(-6000));
