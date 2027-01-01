@@ -101,12 +101,12 @@ it('the lines of a year come to its sum, to the cent', () => {
   }
   // The file says −0.02, −0.005 and −1.386: each line is that one in cents, and what they leave over is named.
   expect(yearLines(YEAR)).toEqual([
-    ['Trades', '-0.02'],
+    ['Closed trades', '-0.02'],
     ['Coins you sold', '-0.01'],
     ['Funding', '0'],
     ['Fees', '-1.39'],
     ['Rounding', '0.01'],
-    ['So far', '-1.41'],
+    ['Net result so far', '-1.41'],
   ]);
 });
 
@@ -125,8 +125,8 @@ it.each([true, false])('opens from Money on a laptop, and each year gives its ow
     act(() => buttons('Tax reports')[0]!.click());
     expect(open.mock.calls[0]).toContainEqual({ k: 'taxes' });
     show(<PageOf page={{ k: 'taxes' }} />);
-    expect(box.textContent).toContain('What you made on the HYPE you sold isn’t in it.');
-    for (const b of buttons('Every trade as a file')) await act(async () => b.click());
+    expect(box.textContent).toContain('Not included: gains or losses on the HYPE you sold.');
+    for (const b of buttons('Download all trades')) await act(async () => b.click());
     expect(file.mock.calls).toEqual([[{ year: '2026' }], [{ year: '2025' }]]);
     // It says so where the file didn't come.
     expect(buttons('No file here')).toHaveLength(2);

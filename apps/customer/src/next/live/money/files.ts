@@ -119,22 +119,22 @@ export function yearFile(one: Year, trades: readonly Trade[], unshared: readonly
         trade.ended,
       ]),
     [],
-    ['Booked in the year, USD'],
+    ['Totals for the year, USD'],
     ['Closed futures trades', str(sub(dec(one.closed)!, dec(one.sold ?? '0')!))],
-    ['Coins you sold, against what they cost on average', one.sold ?? '0'],
+    ['Coins you sold, minus their average cost', one.sold ?? '0'],
     ['Funding', one.funding],
     ['Fees', one.fees],
-    ['Together', one.booked],
+    ['Net result', one.booked],
     [],
     [
       one.blind
-        ? `Not in these figures: what you made on the ${one.blind.join(', ')} you sold. Some of it wasn’t bought here, so its cost isn’t known.`
-        : 'Every sale of a coin is in your activity list.',
+        ? `Not included: gains or losses on the ${one.blind.join(', ')} you sold. Some of it wasn’t bought here, so its cost isn’t known.`
+        : 'Your activity list has every coin sale.',
     ],
     ...(some
       ? [
           [
-            'Where a result isn’t known, the exchange lists that trade’s funding only as one sum for the day. All of it is in the year’s funding above.',
+            'Where a result isn’t known, the exchange reports that trade’s funding only as a daily total. All of it is included in Funding above.',
           ],
         ]
       : []),

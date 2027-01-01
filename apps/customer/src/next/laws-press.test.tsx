@@ -5499,7 +5499,7 @@ it('the Mac: on a wide screen each year gives its own file', async () => {
   happy.setViewport({ width: 5120, height: 1440 });
   try {
     await show(mac(<MoneyRoom trail={[]} {...way0} />, plugOf()));
-    const files = (): HTMLElement[] => here('button').filter((b) => /^(Every trade as a file|No file here)$/.test(wordsOf(b)));
+    const files = (): HTMLElement[] => here('button').filter((b) => /^(Download all trades|No file here)$/.test(wordsOf(b)));
     opened.length = 0;
     for (const n of files().keys()) await press(files()[n]!);
     await settle();

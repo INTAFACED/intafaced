@@ -2211,7 +2211,7 @@ function taxes(plug: Plug, t: string): Asked | null {
   const page = ['Open your tax figures', { k: 'taxes' }] as const,
     got = live.read(),
     all = known(got);
-  if (!all?.length) return read('Tax reports', [whyNow({ what: 'Your years', of: [live], none: NO_YEAR })], page);
+  if (!all?.length) return read('Tax reports', [whyNow({ what: 'Your tax reports', of: [live], none: NO_YEAR })], page);
   const now = new Date().getFullYear(),
     id = /\b20\d\d\b/.exec(t)?.[0] ?? (/\blast year\b/.test(t) ? String(now - 1) : null),
     y = id ? all.find((x) => x.id === id) : all[0];
