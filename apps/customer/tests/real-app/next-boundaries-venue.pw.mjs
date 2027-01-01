@@ -80,7 +80,7 @@ test('J-wallet-24 #3 the last cent under the deposit minimum and the first over 
   await open(false);
   await amount.fill(fromUnits(toUnits(withdrawable) + cent));
   const dollars = BigInt(withdrawable).toLocaleString('en-US');
-  await expect(panel).toContainText('$' + dollars + ' may leave trading now.', wait);
+  await expect(panel).toContainText('Available in trading now: $' + dollars + '.', wait);
   await expect(review).toBeDisabled();
   await untouched();
   await amount.fill(withdrawable);
