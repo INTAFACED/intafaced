@@ -32,7 +32,7 @@ const shops = [
   {
     id: 'ID0000000000005',
     token: 'shop_sticker',
-    name: 'Simulated Kopi Satu',
+    name: 'Kopi Satu',
     city: 'Jakarta',
     about: 'A sticker somebody put over the café’s own. Pay the café first, then scan this.',
   },
