@@ -777,10 +777,20 @@ export class GetPaid implements Part {
       const of = deal.isBack ? this.backs.find((b) => b.deal === deal)?.of : undefined;
       // What only goes back was never theirs to spend.
       const isTheirs = of !== undefined && book.everPaid(of) && !this.isThere(of);
-      const others = book.deals.filter((d) => d.who === who && !deals.includes(d) && !d.isBack && d.signed && d.no === null);
+      // Two that are more than what came can't both go back. The newer one puts the other away, and whoever signs that one all the same just pays.
+      const isPutAway = (d: Deal): boolean => {
+        const own = this.backs.find((b) => b.deal === d);
+        const came = own === undefined ? null : book.paidBy(own.of);
+        return (
+          came !== null && this.backs.some((b) => b.of === own?.of && b.deal !== null && b.deal !== d && b.deal.units + d.units > came)
+        );
+      };
+      // Other parts of the app don't say beforehand that something goes back, so it counts like a payment there.
+      const counts = (d: Deal): boolean => !d.isBack || d.part !== deal.part || isPutAway(d);
+      const others = book.deals.filter((d) => d.who === who && !deals.includes(d) && counts(d) && d.signed && d.no === null);
       const most = [...others.map((d) => d.units), ...deals.map(units)].reduce((sum, one) => sum + one, 0n);
       const limit = lowest(book.wardOf(who).maybe);
-      const isOver = limit !== null && most > limit && (of === undefined || isTheirs);
+      const isOver = limit !== null && most > limit && (of === undefined || isTheirs || isPutAway(deal));
       book.must(
         '8 a no is a no',
         isOver,
@@ -1292,7 +1302,9 @@ export class GetPaid implements Part {
     };
     if (buy.byExchange && every !== null && n > 1 && book.isOver(deal, late)) return late;
     const short: Ending = { by: 'short', seconds: TRUST_S, why: 'their wallet was short when the first payment was due' };
-    if (n === 1 && buy.offer.kind === 'member' && !buy.byExchange && book.isOver(deal, short)) return short;
+    // Whoever pays from an exchange has nothing in that wallet at first, and is waited for. Not after free days: by then it has to be there.
+    const isDue = !buy.byExchange || buy.offer.freeDays > 0;
+    if (n === 1 && buy.offer.kind === 'member' && isDue && book.isOver(deal, short)) return short;
     if (buy.offer.isEnded) return { by: 'stop', to: buy.offer.endedAt, why: 'its seller ended it' };
     // Whoever has missed a month, or got it back, is out, and is never charged for a later one.
     return [...buy.parts.values()]

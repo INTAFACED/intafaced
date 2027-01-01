@@ -42,8 +42,8 @@ interface Began {
   readonly from: number;
   /** What could leave in a day by what they had heard, when this got to the service. */
   limit: bigint | null;
-  /** Nobody had asked the service about one of them before. */
-  isNew: boolean;
+  /** Since when the service can have known them all. */
+  there: number;
 }
 /** One payment that a part of the app wants to send, and its promise. */
 interface Order {
@@ -57,8 +57,10 @@ interface Order {
   readonly gives: Order | null;
   /** The newest block when it was asked first. */
   first: Block | null;
-  /** One who asked about it got to the service, whatever came of that. */
-  isThere: boolean;
+  /** When somebody first got to the service with it, whatever came of that. */
+  there: number | null;
+  /** The most that could leave in a day at any time they got there with it. Null: there was no limit once. */
+  most: bigint | null;
   /** Asked, and not answered yet. */
   under: number;
   sent: boolean;
@@ -76,6 +78,7 @@ interface Against {
   readonly who: Human;
   readonly number: Hex;
   readonly dies: bigint;
+  readonly from: number;
 }
 
 export const WALLET_PROMISES: PartKind = {
@@ -268,7 +271,8 @@ export class WalletPromises implements Part {
       asked: [units],
       gives,
       first: null,
-      isThere: false,
+      there: null,
+      most: 0n,
       under: 0,
       sent: false,
       final: false,
@@ -351,7 +355,7 @@ export class WalletPromises implements Part {
     const once = (): Promise<Heard> => {
       const asked = world.newest;
       const ward = this.wardOf(who);
-      const at: Began = { from: Date.now(), limit: mostOf(ward, Date.now()), isNew: false };
+      const at: Began = { from: Date.now(), limit: mostOf(ward, Date.now()), there: Date.now() };
       for (const o of all) {
         o.first ??= asked;
         o.early ??= o.gives !== null && !o.gives.final;
@@ -367,8 +371,13 @@ export class WalletPromises implements Part {
       return this.front.ask(ROOMS[one.room], call.MONEY_TAKE, {
         body: input,
         goes: () => {
-          [at.limit, at.isNew] = [mostOf(ward, Date.now()), all.some((o) => !o.isThere)];
-          for (const o of all) o.isThere = true;
+          const most = mostOf(ward, Date.now());
+          // The one that was agreed to can have been an earlier one whose answer got lost, and they have said less since.
+          for (const o of all) o.most = most === null || o.most === null ? null : most > o.most ? most : o.most;
+          at.limit = all.some((o) => o.most === null)
+            ? null
+            : all.reduce((top, { most: one }) => (one !== null && one > top ? one : top), 0n);
+          at.there = Math.max(...all.map((o) => (o.there ??= Date.now())));
         },
         done: (heard) => this.answered(all, heard, { ...at, units }),
       });
@@ -407,7 +416,7 @@ export class WalletPromises implements Part {
       // What was signed before anybody was asked was never judged, and less of it is no new promise.
       if (first !== null && isMore) book.taken(deal.who, first, { what: name, deals: all.map((o) => o.deal) });
       this.backNotAbove(all);
-      if (isMore) this.keepsWard(all, at);
+      this.keepsWard(all, at, isMore);
       return;
     }
     if (heard.is === 'nothing') for (const o of all) o.unheard ??= at.from;
@@ -427,20 +436,20 @@ export class WalletPromises implements Part {
     this.noIsRight(all, heard.code, at);
   }
   /** Once "off" is answered nothing new is agreed to, and never more in a day than they said. */
-  private keepsWard(all: readonly Order[], { from, limit, isNew }: Began): void {
+  private keepsWard(all: readonly Order[], { from, limit, there }: Began, isMore: boolean): void {
     const { who } = sure(all[0]).deal;
     const name = all.map((o) => o.deal.name).join(', ');
     this.book.must('5 off', who.frozen.between(from, Date.now()).includes(false), () => `${name} got a yes while everything is frozen`);
-    // One that had been there before can have been agreed to then, before any of this.
-    if (isNew) {
-      const isOn = this.wardOf(who).off.between(from, Date.now()).includes(false);
-      this.book.must(
-        '3 free',
-        !this.isHeld(who),
-        () => `${name} was agreed to, and something that contradicts it can still leave the wallet`,
-      );
-      this.book.must('5 off', isOn, () => `${name} was agreed to while all is off`);
-    }
+    // One that had been there before can have been agreed to then, and its answer got lost. So every yes needs a moment since then when it was right.
+    const isOn = this.wardOf(who).off.between(Math.min(from, there), Date.now()).includes(false);
+    this.book.must('5 off', isOn, () => `${name} was agreed to while all is off`);
+    this.book.must(
+      '3 free',
+      !this.isHeld(who, there),
+      () => `${name} was agreed to, and something that contradicts it can still leave the wallet`,
+    );
+    // Said again it is nothing more, and the limit may be a lower one by now.
+    if (!isMore) return;
     const today = (o: Order): boolean => o.gives === null && o.terms.validFrom === null;
     if (limit !== null)
       this.book.keepsDays(
@@ -827,8 +836,10 @@ export class WalletPromises implements Part {
     return promise;
   }
   /** What one wallet is said to have free, held against the network and against what was promised. */
-  private isHeld = (who: Human): boolean =>
-    this.against.some((one) => one.who === who && one.dies > this.now && this.town.usdc.fate(who.address, one.number) === null);
+  private isHeld = (who: Human, before = Infinity): boolean =>
+    this.against.some(
+      (one) => one.who === who && one.from < before && one.dies > this.now && this.town.usdc.fate(who.address, one.number) === null,
+    );
   private async purse(who: Human): Promise<call.Purse | null> {
     const { book, town } = this;
     const before = book.deals.filter((d) => d.yes);
@@ -939,7 +950,7 @@ export class WalletPromises implements Part {
           said = await this.front.ask(ROOMS[room], call.MONEY_CARRY, { body: { rows: part, last } });
         book.must('7 settles', said.is === 'yes', () => `what ${room} had promised before was not taken over: ${JSON.stringify(said)}`);
       }
-      for (const o of all) [o.deal.yes, o.first] = [true, book.world.newest];
+      for (const o of all) [o.deal.yes, o.first, o.there] = [true, book.world.newest, Date.now()];
       book.say(`${room} has said what it had promised before: ${all.map((o) => `${o.deal.note} ${o.terms.amount}`).join(', ')}`);
     }
     if (dice.chance(0.3)) await this.contradicts();
@@ -963,7 +974,7 @@ export class WalletPromises implements Part {
       ['other_owner', { ...row, ...own, userId: other.id }],
     ] as const);
     const number = lower(hexOf(bad.nonce));
-    this.against.push({ who, number, dies: why === 'other_owner' ? dies : o.deal.validBefore });
+    this.against.push({ who, number, dies: why === 'other_owner' ? dies : o.deal.validBefore, from: Date.now() });
     book.moments.push(why === 'other_owner' ? dies : o.deal.validBefore);
     let said: Heard = { is: 'nothing' };
     for (let left = 30; left > 0 && said.is !== 'yes'; left--)
