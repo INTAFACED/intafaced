@@ -23,7 +23,7 @@ One person, one account, one day. Every row uses the money, the trades and the w
 ## What ties it together
 
 - **What they meant is what happens.** Name the person, the account, the market and the amount before anything moves. A new selection, a late answer, another window or a closed panel never changes an order somebody is writing. When it is unclear which one they mean, ask; never guess about money.
-- **One action, many ways in.** A button, a key, Search (⌘K), the phone and a saved word run the same code and reach the same review. What a button does on the desktop, Search does too, if need be in a later change. The approved ways past the review are in [its record](../../apps/customer/src/next/ui/desk/review.feature.ts): holding Close or Half, and one-click limit orders for whoever switched them on.
+- **One action, many ways in.** A button, a key, Search (⌘K), the phone and a saved word run the same code and reach the same review. What a button does on the desktop, Search does too, if need be in a later change. The approved ways past the review are in [its record](../../apps/customer/src/next/ui/desk/review.feature.ts): holding Close or Half, and [one-click trading](../../apps/customer/src/next/ui/desk/one-click.feature.ts) for whoever switched it on, where market orders need a yes of their own.
 - **Sent, placed, filled and protected are four things,** and each needs its own evidence. A stop that waits for a fill protects nothing yet, and no stop guarantees its price.
 - **Old, loading and unknown are said.** A fresh price doesn't make an old balance fresh.
 - **The app holds only what people can use.** A room that waits for something shows its full layout and what is really missing.
