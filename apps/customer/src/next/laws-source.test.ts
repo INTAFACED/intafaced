@@ -13628,7 +13628,8 @@ ui/rooms/pay/abroad.tsx
   =part → of | nearest#0:of
   =pay → price
   =price → price
-  AbroadReceipt() → total
+  AbroadReceipt() dollars#0 → amount
+  AbroadReceipt() → total ×2
   Ask() local#1 → total | amount
   From your wallet → amount
   Hold to pay # → amount
@@ -13806,7 +13807,6 @@ ui/rooms/pay/shop-pay.tsx
   …on → cents
 ui/rooms/pay/shops-paid.ts
   .amount → amount
-  .says → total ×2
   =lost → lost ×2
 ui/rooms/pay/state.ts
   # bills → many

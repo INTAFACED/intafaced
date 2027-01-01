@@ -18,6 +18,9 @@ it('has every shop once, from the wallet and from Spending, the newest first and
       spend('back', { at: 20, state: 'returned' }),
       spend('rupiah', { at: 10, way: 'shop', total: 'Rp 45,000' }),
       spend('invoice', { at: 5, way: 'bill', total: '€5.00' }),
+      spend('own card', { at: 4, way: 'card', total: 'Coffee' }),
+      spend('their card', { at: 3, way: 'card', total: 'Rice', state: 'sending', sharedBy: 'ada' }),
+      spend('untitled', { at: 2, way: 'card', total: 'untitled' }),
     ],
     [
       order('rupiah', { fromWallet: true }),
@@ -36,5 +39,8 @@ it('has every shop once, from the wallet and from Spending, the newest first and
     ['going', 'Paying · Rp 45,000', '2.43', false, 'shop/going'],
     ['rupiah', 'Rp 45,000', '5.05', false, 'shop/rupiah'],
     ['invoice', '€5.00', '5.05', false, 'invoice/invoice'],
+    ['own card', 'Coffee', '5.05', false, 'shop/from-wallet-own card'],
+    ['their card', 'Paying · Rice · @ada’s card', '5.05', false, 'shop/from-wallet-their card'],
+    ['untitled', 'Paid', '5.05', false, 'shop/from-wallet-untitled'],
   ]);
 });
