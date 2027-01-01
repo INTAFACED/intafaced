@@ -154,7 +154,7 @@ export class WalletPromises implements Part {
             { weight: 5, does: () => this.atOnce() },
             { weight: 4, does: () => this.ahead() },
             {
-              weight: 22,
+              weight: 30,
               does: some(
                 (o) => this.send(o),
                 (o) => open(o) && o.deal.yes,
@@ -194,6 +194,13 @@ export class WalletPromises implements Part {
               does: some(
                 (o) => this.givesBack(o),
                 (o) => o.gives === null && this.book.everPaid(o.deal),
+              ),
+            },
+            {
+              weight: 18,
+              does: some(
+                (o) => this.givesRightly(o),
+                (o) => o.gives === null && this.isForGood(o) && this.leftOf(o) > 0n,
               ),
             },
             {
@@ -541,8 +548,7 @@ export class WalletPromises implements Part {
   private backNotAbove(all: readonly Order[]): void {
     for (const paid of new Set(all.flatMap((o) => o.gives ?? []))) {
       const { deal } = paid;
-      const isThere = this.book.moved(deal).some((m) => !this.book.elsewhere.has(m.tx) && this.book.world.where(m.tx)?.final === true);
-      this.book.must('2 as signed', isThere, () => `something of ${deal.name} is given back, and it isn't there for good`);
+      this.book.must('2 as signed', this.isForGood(paid), () => `something of ${deal.name} is given back, and it isn't there for good`);
       const back = this.orders.filter((o) => o.gives === paid && o.deal.yes && o.deal.over === null && this.book.canStill(o.deal));
       const sum = back.reduce((n, o) => n + (this.book.paidBy(o.deal) ?? o.deal.units), 0n);
       const was = this.book.paidBy(deal) ?? deal.units;
@@ -693,13 +699,39 @@ export class WalletPromises implements Part {
   /** Whoever was paid gives some or all of it back, sometimes more than once, and sometimes they try more than it was. */
   private async givesBack(paid: Order): Promise<void> {
     const { dice } = this.town;
+    const left = this.leftOf(paid);
     const units = dice.chance(0.4) ? paid.deal.units : (paid.deal.units * BigInt(dice.whole(20, 120))) / 100n + 1n;
     const dies = this.now + BigInt(dice.one([900, 7_200, 90_000]));
     const times = dice.chance(0.2) ? 2 : 1;
     const all = Array.from({ length: times }, () => this.order(paid.room, paid.to, { to: paid.deal.who, units, dies, gives: paid }));
+    // More than is left of it, or before it is there for good. Of two that are too much together the second one is.
+    for (const [i, { deal }] of all.entries()) deal.isTry = !this.isForGood(paid) || units * BigInt(i + 1) > left;
     this.takes.push(all);
     this.book.say(`${paid.to.key} gives ${times} times ${usd(units)} of ${paid.deal.note} back: ${all.map((o) => o.deal.note).join(', ')}`);
     await this.asks(all);
+  }
+  /** What a shop does all day: some or all of what is left of a payment that is there for good, and it leaves at once. */
+  private async givesRightly(paid: Order): Promise<void> {
+    const { dice } = this.town;
+    const left = this.leftOf(paid);
+    const units = dice.chance(0.4) ? left : (left * BigInt(dice.whole(20, 90))) / 100n + 1n;
+    const one = this.order(paid.room, paid.to, {
+      to: paid.deal.who,
+      units,
+      dies: this.now + BigInt(dice.one([7_200, 90_000])),
+      gives: paid,
+    });
+    this.takes.push([one]);
+    this.book.say(`${paid.to.key} gives ${usd(units)} of ${paid.deal.note} back, of ${usd(left)}: ${one.deal.note}`);
+    await this.asks([one]);
+    if (one.deal.yes && !one.dropped) await this.send(one);
+  }
+  private isForGood = ({ deal }: Order): boolean =>
+    this.book.moved(deal).some((m) => !this.book.elsewhere.has(m.tx) && this.book.world.where(m.tx)?.final === true);
+  /** What nobody has said goes back of it so far. */
+  private leftOf(paid: Order): bigint {
+    const given = this.orders.filter((o) => o.gives === paid && !o.deal.isTry && o.deal.no === null && o.deal.over === null);
+    return given.reduce((left, o) => left - o.deal.units, this.book.paidBy(paid.deal) ?? 0n);
   }
 
   /** The same key for something else, or the same number for another key, in either part of the app: never a yes. */
@@ -722,7 +754,8 @@ export class WalletPromises implements Part {
     const { who } = paid.deal;
     const other = dice.one(people.all.filter((h) => h !== who && h !== paid.to));
     const [by, to] = dice.chance(0.5) ? [paid.to, other] : [other, who];
-    const { terms } = this.order(paid.room, by, { to, units: 1n, dies: this.now + 900n, gives: paid });
+    const { deal, terms } = this.order(paid.room, by, { to, units: 1n, dies: this.now + 900n, gives: paid });
+    deal.isTry = true;
     const body = { userId: by.id, wallet: by.address, takes: [terms] };
     const heard = await this.front.ask(ROOMS[paid.room], call.MONEY_TAKE, { body });
     this.book.must('2 as signed', heard.is !== 'yes', () => `${by.key} may give ${paid.deal.name} back to ${to.key}`);
@@ -750,7 +783,8 @@ export class WalletPromises implements Part {
         [
           `${other.key} pays out of the wallet of ${who.key}`,
           () => {
-            const { terms } = this.order(o.room, who, { to: other, units: 1n, dies: this.now + 900n });
+            const { deal, terms } = this.order(o.room, who, { to: other, units: 1n, dies: this.now + 900n });
+            deal.isTry = true;
             return this.front.ask(mine, call.MONEY_TAKE, { body: { ...theirs, takes: [{ ...terms, toUser: other.id }] } });
           },
         ],
