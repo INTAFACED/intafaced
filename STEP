@@ -1,11 +1,4 @@
 const p = globalThis.mm.t.page;
-const yes = async () => { let n = 0; for (let i=0;i<4;i++) { const a = await mm.asks().catch(()=>null); if (!a) break; await mm.yes().catch(()=>{}); n++; await p.waitForTimeout(3000); } return n; };
-await p.goto('https://app.local-test.invalid/coin/ETH'); await p.waitForTimeout(8000);
-await p.getByRole('button', { name: 'Buy', exact: true }).last().click(); await p.waitForTimeout(2000);
-await p.getByRole('tab', { name: 'From my wallet' }).click(); await p.waitForTimeout(4000);
-await mm.t.snap('mm-fromwallet');
-const v = p.getByRole('button', { name: /Verify your wallet/ });
-if (await v.count()) { await v.click(); await p.waitForTimeout(5000); }
-const y1 = await yes(); await p.waitForTimeout(5000);
-await mm.t.snap('mm-verified');
-return [y1, (await p.locator('[role=dialog]').last().innerText()).slice(-500)];
+await p.waitForTimeout(8000);
+const a = await mm.asks().catch(e => String(e).slice(0,200));
+return String(JSON.stringify(a)).replace(/0x[0-9a-fA-F]{8,}/g,'0x…').slice(0,600);
