@@ -3,7 +3,7 @@
 // Its parts stand in day/<part>.mjs: the rows that go on from each other. A new part also goes in the list `part` of the job "The day"
 // (.github/workflows/real-app-journeys.yml), which walks each on its own machine, on every version that comes to main.
 // A row gets `part(what, work)`, and `work` may answer with why it isn't open yet; `proof(t, room)` takes the picture that shows the row is so.
-// By hand: a file with `return kit.day('trade', { home, user, print })` for `walk.mjs run <file> --own-prices`.
+// By hand: a file with `return kit.day('trade', { home, user: () => user, print })` for `walk.mjs run <file> --own-prices`.
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as kit from './kit.mjs';
@@ -42,6 +42,11 @@ export async function until(what, look, ms = 15_000) {
   return fail(`${what}. Instead: ${String(last).slice(0, 300)}`);
 }
 
+/** Opens a room by its address. Where the app was changing pages itself at that moment the browser drops the first try. */
+export async function visit(t, room) {
+  await t.page.goto(kit.PUBLIC + room).catch((e) => (/ERR_ABORTED/.test(e) ? t.page.goto(kit.PUBLIC + room) : Promise.reject(e)));
+  await settlePage(t.page);
+}
 /** Everything a row needs of this one person. */
 function person(user, lt, ph) {
   const read = (route, more) => record(user(), route, more);
@@ -53,12 +58,13 @@ function person(user, lt, ph) {
     entries: async (coin) =>
       (await read('/order-history')).filter(({ order: o }) => o.symbol === `${coin}-PERP` && !o.reduceOnly && !o.trigger).length,
     fills: () => read('/fills', { since: new Date(0).toISOString() }),
+    /** What holding a trade over the full hour cost them (below zero) or brought them. */
+    funding: () => read('/funding-payments', { since: new Date(0).toISOString() }),
     equity: async () => signed((await read('/account-summary')).equity),
   };
   /** A page says this, wherever it stands. */
   const shows = async (t, room, words) => {
-    await t.page.goto(kit.PUBLIC + room);
-    await settlePage(t.page);
+    await visit(t, room);
     const said = () => t.page.evaluate(() => document.body.innerText);
     await until(
       `The ${t.size} shows ${words.join(' and ')} on ${room}`,
@@ -137,17 +143,19 @@ export async function day(name, { home, elsewhere, user, print }) {
       }
     };
     const taken = {};
+    // A picture that fails is no fault of the row.
     const proof = async (t, room) => {
-      if (room) {
-        await t.page.goto(kit.PUBLIC + room);
-        await settlePage(t.page);
+      try {
+        if (room) await visit(t, room);
+        taken[t.size] = await picture(t, `day-${row}`);
+      } catch (e) {
+        print(`no picture of ${row} on the ${t.size}: ${why(e)}`);
       }
-      taken[t.size] = await picture(t, `day-${row}`);
     };
     await walk({ lt, ph, part, proof, elsewhere, print, user, ...person(user, lt, ph) }).catch((e) =>
       parts.push({ what: row, state: 'broken', why: why(e) }),
     );
-    for (const t of [lt, ph]) if (!taken[t.size]) await proof(t).catch((e) => print(`no picture: ${why(e)}`));
+    for (const t of [lt, ph]) if (!taken[t.size]) await proof(t);
     const pictures = [taken.laptop, taken.phone].filter(Boolean);
     done.push({ row, parts, pictures, seconds: Math.round((performance.now() - began) / 1000) });
     for (const { what, state, why: said } of parts) print(`${state} | ${row} | ${what}${said ? ` | ${said}` : ''}`);
