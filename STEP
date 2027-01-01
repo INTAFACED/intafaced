@@ -1,14 +1,3 @@
-const ready = async (p, re, n = 60) => { for (let i = 0; i < n; i++) { if (re.test(await words(p))) return true; await kit.wait(700); } return false; };
-const say = async (p) => (await words(p)).slice(50, 620);
-await page.goto(new URL('/my/pay', page.url()).href); await ready(page, /Pay a shop in Indonesia/); await page.getByRole('button', { name: /Pay a shop in Indonesia/ }).first().click();
-await ready(page, /Kopi Satu/); const rows = page.locator('.py-hit').filter({ hasText: 'Kopi Satu' }); print('CODES', await rows.allInnerTexts());
-await rows.last().click(); print('BEFORE ANY PAYMENT', await ready(page, /From Spending|may not be/), await say(page)); await page.getByRole('button', { name: 'Cancel' }).first().click();
-await page.locator('.py-hit').filter({ hasText: 'Kopi Satu' }).first().click(); await ready(page, /after/);
-if (await page.getByLabel('Amount in rupiah').count()) await page.getByLabel('Amount in rupiah').fill('45000');
-await ready(page, /now, \$[\d.]+ after/); print('REAL', await say(page)); await holdOn(page, /^Hold to pay/); print('PAID', await ready(page, /received/), await say(page));
-await page.getByRole('button', { name: 'Done' }).first().click(); await ready(page, /Try one of these/);
-await page.locator('.py-hit').filter({ hasText: 'Kopi Satu' }).last().click(); print('STICKER', await ready(page, /may not be/), await say(page)); await t.snap('sticker-laptop');
-print('HOLDS WHILE WARNED', await page.getByRole('button', { name: /^Hold to pay/ }).count());
-const ph = await home('phone'), p = ph.page; await p.goto(new URL('/my/pay/shop', page.url()).href); await p.locator('.py-hit').filter({ hasText: 'Kopi Satu' }).last().click({ timeout: 60000 }); print('PHONE', await ready(p, /may not be/), await say(p)); await ph.snap('sticker-phone');
-await page.getByRole('button', { name: 'Scan another code' }).click(); print('BACK', await ready(page, /Try one of these/));
-await page.locator('.py-hit').filter({ hasText: 'Kopi Satu' }).last().click(); await ready(page, /may not be/); await page.getByRole('button', { name: /is right$/ }).click(); await ready(page, /From Spending/); print('SURE', await say(page));
+const ready = async (p, re, n = 30) => { for (let i = 0; i < n; i++) { if (re.test(await words(p))) return true; await kit.wait(700); } return false; };
+await page.goto(new URL('/my/till', page.url()).href); await kit.wait(4000); print('TILL', (await words(page)).slice(50, 900));
+print('FIELDS', await page.locator('input').evaluateAll((a) => a.map((i) => i.getAttribute('aria-label') || i.placeholder || i.name || i.closest('label')?.innerText)), 'BUTTONS', (await page.getByRole('button').allInnerTexts()).slice(0, 40));
