@@ -50,7 +50,7 @@ test('J-identity-22 #1 a known trader is refused as well as a new one when the l
     expect(reply.status()).toBe(412);
     const data = (await reply.json()).error.data;
     expect(data.intafacedCode ?? data.cause?.code ?? data.code).toBe('identity.screening_unset');
-    await expect(page.getByRole('alert')).toContainText(/haven.t set which countries/, wait);
+    await expect(page.getByRole('alert')).toHaveText('Country checks are unavailable. You couldn’t sign in. Try again later.', wait);
     expect(await session(page)).toBe(false);
     await expect(page).toHaveURL(/\/login/);
   } finally {

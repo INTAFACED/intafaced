@@ -32,7 +32,7 @@ const WORDS: Readonly<Record<string, string>> = {
   'identity.registration_open_unset': 'Sign-up isn’t open yet. No account was created.',
   'identity.signup_unwired': 'Sign-up is unavailable. No account was created.',
   'identity.age_rule_unset': 'Age checks are unavailable. No account was created. Try again later.',
-  'identity.screening_unset': 'Country checks are unavailable. No account was created. Try again later.',
+  'identity.screening_unset': 'Country checks are unavailable. You couldn’t sign in. Try again later.',
   'identity.date_of_birth_invalid': 'Enter your date of birth as DD MM YYYY.',
   'identity.underage': 'You don’t meet the minimum age to open an account.',
   'identity.country_invalid': 'Choose your country and your nationality from the list.',
@@ -105,6 +105,8 @@ const ABOUT: Readonly<Record<string, NonNullable<Field>>> = {
 const NO_REASON = 'We cannot open accounts for this country right now.';
 export function noAccount(one: Failed): Answer {
   const said = no(one, ABOUT[one.code ?? '']);
+  if (said.result === 'refused' && said.code === 'identity.screening_unset')
+    return { ...said, words: 'Country checks are unavailable. No account was created. Try again later.' };
   if (one.code !== 'identity.region_blocked' || said.result !== 'refused') return said;
   const reason = one.message.trim();
   return {
