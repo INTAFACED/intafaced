@@ -23,7 +23,7 @@ const shop: TillShop = {
   paid: null,
 };
 const order = (stage: BankOrder['stage']): BankOrder => ({
-  ...{ id: 'o', plan: 'sent', payee: 'p', shop: shop.name, minor: '45000', currency: 'IDR', debit: '282', fee: '0' },
+  ...{ id: 'o', plan: 'sent', payee: 'p', shop: shop.name, minor: '45000', currency: 'IDR', debit: '243', fee: '0' },
   ...{ cadence: 'once', times: '1', number: '1', dueMs: '1798776000000', stage },
 });
 const plug = partial<Plug>({
@@ -60,20 +60,20 @@ async function draw(bank: Partial<BankPart>, id?: string) {
   };
 }
 const quote: BankPart['quote'] = async (payee, minor) => ({
-  ...{ payee, minor, currency: 'IDR', debit: '282', fee: '0' },
-  preview: { atMs: '1', perDollar: '16000', dayLeft: '5000', nowLeft: '1000' },
+  ...{ payee, minor, currency: 'IDR', debit: '243', fee: '0' },
+  preview: { atMs: '1', perDollar: '18522', dayLeft: '5000', nowLeft: '1000' },
 });
 
 it('says the price, the rate and the rounding before the hold, and looks a lost answer up instead of paying again', async () => {
   scan('the code');
   const schedule = vi.fn<BankPart['schedule']>().mockRejectedValue(new Error('No answer.')),
     page = await draw({ shop: async () => shop, quote, schedule });
-  for (const words of [MARK, 'Rp 45,000', 'You pay$2.82', '$1 = Rp 16,000', 'Up to the next cent', 'FeeNone', 'Hold to pay $2.82'])
+  for (const words of [MARK, 'Rp 45,000', 'You pay$2.43', '$1 = Rp 18,522', 'Up to the next cent', 'FeeNone', 'Hold to pay $2.43'])
     expect(page.text()).toContain(words);
   await act(async () => page.holds()!.click());
   expect(schedule).toHaveBeenCalledTimes(1);
   const sent = schedule.mock.calls[0]![0];
-  expect(sent).toMatchObject({ minor: '45000', debit: '282', currency: 'IDR', firstMs: 'now', shopCode: 'the code' });
+  expect(sent).toMatchObject({ minor: '45000', debit: '243', currency: 'IDR', firstMs: 'now', shopCode: 'the code' });
   expect(page.to).toHaveBeenCalledWith(`shop/${sent.id}`);
   page.end();
 });
@@ -95,7 +95,7 @@ it('tells both sides what came, and offers no second payment while nobody knows'
     ['arrived', 'Paid', true],
     ['submitting', 'Don’t pay again', false],
     ['review', 'Don’t pay again', false],
-    ['stopped', '$2.82 is back in your Spending', false],
+    ['stopped', '$2.43 is back in your Spending', false],
   ] as const) {
     const page = await draw({ orders: async () => [order(stage)] }, 'sent');
     expect(page.text()).toContain(MARK);

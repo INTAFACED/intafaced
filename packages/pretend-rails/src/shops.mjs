@@ -2,7 +2,7 @@
  * here, and is refused before anybody is asked for money. Whole rupiah, and the same rate as the rest of this pretend bank. */
 import { randomInt } from 'node:crypto';
 
-export const RUPIAH_PER_DOLLAR = 16000n;
+export const RUPIAH_PER_DOLLAR = 18522n;
 const shops = [
   {
     id: 'ID0000000000001',

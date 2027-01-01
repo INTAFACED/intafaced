@@ -58,7 +58,7 @@ fn one_bill_is_paid_once_and_its_shop_reads_rupiah_alone() {
         id: &first,
         code: &code,
         minor: "45000",
-        debit: "282",
+        debit: "243",
     };
     assert_ne!(
         pay(
@@ -66,7 +66,7 @@ fn one_bill_is_paid_once_and_its_shop_reads_rupiah_alone() {
             HOLDER,
             &shop,
             &Pay {
-                debit: "281",
+                debit: "242",
                 ..bill
             }
         )
@@ -91,7 +91,7 @@ fn one_bill_is_paid_once_and_its_shop_reads_rupiah_alone() {
         .code(),
         "bank.partner_move_conflict"
     );
-    assert_eq!(has(&k, HOLDER), "37.18");
+    assert_eq!(has(&k, HOLDER), "37.57");
 
     // The shop has its rupiah with the customer's receipt number, and no dollars came to it or are spoken of.
     for _ in 0..2 {
@@ -102,7 +102,7 @@ fn one_bill_is_paid_once_and_its_shop_reads_rupiah_alone() {
         assert_eq!(text(&sold[0], "receipt"), first);
         assert_ne!(sold[0].get("arrivedMs"), Some(&Json::Null));
         let words = sold[0].compact();
-        assert!(!words.contains("282") && !words.contains("USD"), "{words}");
+        assert!(!words.contains("243") && !words.contains("USD"), "{words}");
     }
     assert_eq!(has(&k, OTHER), "40");
     // Nobody else reads them, not even who paid.
@@ -113,13 +113,13 @@ fn one_bill_is_paid_once_and_its_shop_reads_rupiah_alone() {
 fn a_frozen_seller_opens_no_code_and_still_reads_what_came() {
     let bank = PretendBank::start();
     let Some(mut k) = open(&bank) else { return };
-    let before = till(&k, HOLDER, &uuid(), "16000").ok();
+    let before = till(&k, HOLDER, &uuid(), "18522").ok();
     k.door = {
         let frozen = identity(&k, true);
         k.door.with_transfers(frozen)
     };
     let late = uuid();
-    assert_ne!(till(&k, HOLDER, &late, "16000").0, 200);
+    assert_ne!(till(&k, HOLDER, &late, "18522").0, 200);
     let (checked, sold) = sales(&k, HOLDER);
     assert!(checked);
     assert_eq!(sold, vec![before]);
@@ -129,7 +129,7 @@ fn a_frozen_seller_opens_no_code_and_still_reads_what_came() {
         k.door.with_transfers(free)
     };
     assert_eq!(sales(&k, HOLDER).1.len(), 1);
-    assert_eq!(text(&till(&k, HOLDER, &late, "16000").ok(), "id"), late);
+    assert_eq!(text(&till(&k, HOLDER, &late, "18522").ok(), "id"), late);
 }
 
 #[test]
@@ -138,8 +138,8 @@ fn a_shop_hears_when_nobody_can_say_and_two_shops_never_share_a_sale() {
     let Some(k) = open(&bank) else { return };
     // Two people may use the same number. Each has their own sale.
     let id = uuid();
-    let ours = text(&till(&k, HOLDER, &id, "16000").ok(), "code");
-    let theirs = text(&till(&k, OTHER, &id, "16000").ok(), "code");
+    let ours = text(&till(&k, HOLDER, &id, "18522").ok(), "code");
+    let theirs = text(&till(&k, OTHER, &id, "18522").ok(), "code");
     assert_ne!(ours, theirs);
     // Whoever tries both sides alone pays their own till.
     let shop = scan(&k, HOLDER, &ours);
@@ -147,7 +147,7 @@ fn a_shop_hears_when_nobody_can_say_and_two_shops_never_share_a_sale() {
     let bill = Pay {
         id: &paid,
         code: &ours,
-        minor: "16000",
+        minor: "18522",
         debit: "100",
     };
     assert_eq!(
@@ -162,5 +162,5 @@ fn a_shop_hears_when_nobody_can_say_and_two_shops_never_share_a_sale() {
     for wrong in ["0", "45000.5", "-1", ""] {
         assert_ne!(till(&k, HOLDER, &uuid(), wrong).0, 200);
     }
-    assert_ne!(till(&k, HOLDER, &uuid(), "16000").0, 200);
+    assert_ne!(till(&k, HOLDER, &uuid(), "18522").0, 200);
 }

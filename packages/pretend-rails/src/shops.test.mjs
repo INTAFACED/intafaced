@@ -16,8 +16,8 @@ test('a shop has its rupiah at once, and one bill is paid once whoever asks', ()
   const book = open();
   const code = codeOf('shop_one');
   const price = book.request({ op: 'quote', token: 'shop_one', minor: '45000' });
-  // 45,000 / 16,000 = 2.8125 dollars, rounded up to the next cent.
-  assert.deepEqual([price.debit, price.currency, price.perDollar], ['282', 'IDR', '16000']);
+  // 45,000 / 18,522 = 2.4296 dollars, rounded up to the next cent.
+  assert.deepEqual([price.debit, price.currency, price.perDollar], ['243', 'IDR', '18522']);
   assert.equal(book.request({ op: 'shop', code }).taken, false);
   const first = pay(book, code, 'first');
   assert.deepEqual([first.state, first.minor], ['arrived', '45000']);
