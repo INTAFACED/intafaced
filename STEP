@@ -1,3 +1,0 @@
-await page.goto(new URL('/money/activity', page.url()).href); await page.setViewportSize({width:1710,height:980}); await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,1300)); await t.snap('activity');
-await page.setViewportSize({width:5120,height:1440}); await page.waitForTimeout(1500); await t.snap('uw-activity'); await page.setViewportSize({width:1710,height:980});
