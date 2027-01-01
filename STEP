@@ -1,5 +1,16 @@
-print(await t.out(800));
-await page.goto(new URL('/more/limits', page.url()).href);
-await page.waitForTimeout(4000);
-print('AT', page.url(), (await page.evaluate(() => document.body.innerText)).slice(0, 1500));
+await page.getByText('Protect your money').filter({ visible: true }).first().click();
+await page.waitForTimeout(3000);
+print('AT', page.url(), (await page.evaluate(() => document.body.innerText)).slice(0, 900));
+const few = page.getByRole('button', { name: /^\$100$/ }).or(page.getByRole('radio', { name: /^\$100$/ })).filter({ visible: true }).first();
+if (await few.count()) await few.click();
+else {
+  await page.getByRole('button', { name: 'Another' }).or(page.getByRole('radio', { name: 'Another' })).first().click();
+  await page.getByRole('textbox', { name: 'Another limit in dollars' }).fill('100');
+}
+await page.getByRole('button', { name: /^\$100 a day$/ }).filter({ visible: true }).first().click();
+await page.waitForTimeout(3000);
 await t.snap('limits');
+await t.go('/money');
+await page.waitForTimeout(6000);
+print('MONEY NOW', (await page.locator('.m-spend').innerText()).replace(/\n/g, ' '));
+await t.snap('money-limit-now');
