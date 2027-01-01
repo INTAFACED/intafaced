@@ -1,5 +1,2 @@
-await page.waitForTimeout(150000);
-await t.go('/'); await page.waitForTimeout(3000); await t.snap('48-home-later');
-const txt = await page.locator('body').innerText(); const i = txt.indexOf('Upcoming');
 const ph = await kit.phone();
-return [new Date().toISOString(), txt.slice(i-400, i+400), ph.map(x=>x.kind)];
+return ph.slice(4).map(x=>JSON.stringify({kind:x.kind,title:x.title,body:x.body.slice(75),quiet:x.quiet&&x.quiet.body,href:x.href,at:x.at}));
