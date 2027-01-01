@@ -1,7 +1,4 @@
-const inp=page.locator('input:visible:not([type=checkbox])');
-await inp.nth(1).fill('1000');
-await page.waitForTimeout(500);
-const rb=page.locator('button:visible',{hasText:/review/i}).last(); const label=await rb.evaluate(e=>e.outerHTML.slice(0,300)); await rb.click();
-await page.waitForTimeout(1500);
-await t.snap('se-review');
-return label+'\n'+(await page.locator('[role=dialog]:visible, .review:visible').allInnerTexts()).join('\n---\n').slice(0,2000);
+await page.getByRole('button',{name:'Allow stops'}).click();
+await page.waitForTimeout(3000);
+await t.snap('se-allowed');
+return (await kit.pressable(page)).slice(0,0) + (await page.locator('body').innerText()).split('Stop Entry').pop().slice(0,1500);
