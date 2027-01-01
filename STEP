@@ -1,5 +1,7 @@
 await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(9000);
-await page.getByRole('button',{name:/^Freeze everything/}).click(); await page.waitForTimeout(3000);
-await t.snap('l-freeze-ask');
-const s = await page.locator('body').ariaSnapshot();
-return [s.slice(-1200), await kit.pressable(page).then(x=>x.slice(-600))];
+const cdp = await page.context().newCDPSession(page);
+await cdp.send('WebAuthn.enable').catch(()=>{});
+const r = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol:'ctap2', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, automaticPresenceSimulation:true } }).then(()=>'added').catch(e=>e.message);
+await page.getByRole('button',{name:/^Add a passkey this/}).click(); await page.waitForTimeout(6000);
+await t.snap('l-passkey');
+return [r, (await page.locator('body').ariaSnapshot()).slice(-900)];
