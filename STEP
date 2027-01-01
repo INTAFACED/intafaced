@@ -1,0 +1,4 @@
+await t.ask('alert eth funding above 0.01');
+await t.snap('ask');
+print(await kit.pressable(page));
+print(page.url());
