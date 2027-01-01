@@ -1,8 +1,0 @@
-const { a } = mm; const p = a.page;
-await p.getByRole('button', { name: 'Open MetaMask' }).first().click(); await kit.wait(2000);
-print('1 page:', (await mm.text()).match(/Everything you have.{0,140}/)?.[0]);
-const n = await mm.ask(); print('MM:', (await mm.words(n)).slice(0, 120)); await n.getByTestId('confirm-btn').click(); await kit.wait(5000);
-print('2 page:', (await mm.text()).match(/(Everything you have|What could be read).{0,140}/)?.[0]); await a.snap('b8-23-open-again');
-await mm.card(); await p.getByRole('dialog').getByRole('button', { name: /^INTAFACED wallet/ }).click(); await kit.wait(2500);
-await a.go('/home'); await kit.wait(4000);
-print('3 own wallet:', (await mm.text()).match(/(Everything you have|What could be read).{0,140}/)?.[0]); await a.snap('b8-24-own-wallet');
