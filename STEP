@@ -1,9 +1,6 @@
 t = await open('phone'); const ph = t.page;
-await ph.reload(); await ph.waitForTimeout(8000);
-await ph.getByRole('button', { name: /Your account/ }).first().click(); await ph.waitForTimeout(2500);
-await ph.getByText('Notifications', { exact: true }).first().click(); await ph.waitForTimeout(5000);
+await ph.waitForTimeout(3000);
 await t.snap('p-both');
 const s = await ph.locator('body').innerText();
-await page.reload(); await page.waitForTimeout(8000);
-const l = await page.locator('body').innerText();
-return { phone: s.slice(s.indexOf('On this device'), s.indexOf('In the app', s.indexOf('On this device'))), laptopUrl: page.url() };
+const sub = await ph.evaluate(() => ({ p: Notification.permission, kept: !!localStorage.getItem('standin'), keys: Object.keys(localStorage).filter(k => /push|standin/.test(k)) }));
+return { phone: s.slice(s.indexOf('On this device') - 400, s.indexOf('On this device') + 400), sub };
