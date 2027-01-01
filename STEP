@@ -1,3 +1,4 @@
-const q = mm.t.page; q.setDefaultTimeout(7000); const b = q.locator('input').last(); print('field ' + (await b.getAttribute('placeholder')) + ' ' + (await b.getAttribute('aria-label'))); await b.fill('Owner'); await q.getByRole('button', { name: 'Save', exact: true }).last().click(); for (let i = 0; i < 4; i++) { await q.waitForTimeout(1500); const a = await mm.yes(); print('ASKS ' + String(a).slice(0, 450)); if (!a) break; }
-await q.bringToFront(); await q.waitForTimeout(2500); const x = await txt(q); print(x.slice(x.indexOf('People you help')).slice(0, 1100)); await mm.t.snap('helped');
-print(await q.locator('input').evaluateAll((a) => a.map((e) => e.getAttribute('aria-label') + ':' + e.type).join(' | ')));
+const q = mm.t.page; q.setDefaultTimeout(9000); await q.bringToFront();
+const added = q.evaluate(() => window.ethereum.request({ method: 'wallet_addEthereumChain', params: [{ chainId: '0x14a34', chainName: 'Base Sepolia', rpcUrls: ['http://127.0.0.1:17531'], nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 } }] }).then(() => 'added', (e) => 'NO ' + e.message));
+for (let i = 0; i < 3; i++) { await q.waitForTimeout(1200); const a = await mm.yes(); print('ASKS ' + String(a).slice(0, 300)); if (!a) break; } print(await added);
+await q.bringToFront(); await q.getByLabel('Amount in USDC').last().fill('1.5'); await q.getByRole('button', { name: /^Review/ }).last().click(); await q.waitForTimeout(3500); const x = await txt(q); print(x.slice(x.indexOf('Left today')).slice(0, 700)); await mm.t.snap('draw-review');
