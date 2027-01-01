@@ -1,9 +1,21 @@
-await t.snap('tour-last-3440');
-await page.getByRole('button', { name: 'Open my desk' }).filter({ visible: true }).first().click({ timeout: 8000 });
-await page.waitForTimeout(7000);
-const st = () => page.evaluate(() => [...document.querySelectorAll('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"]')].map((e) => e.textContent.trim()).filter(Boolean).slice(0, 2));
-const a = { url: page.url(), on: await st() };
-await page.reload(); await page.waitForTimeout(9000);
-await t.snap('tour-opened-3440');
-const vis = (await page.getByRole('button').filter({ visible: true }).allInnerTexts()).filter((x) => /Watch the tour|Open my desk/.test(x));
-return JSON.stringify({ a, reload: { url: page.url(), on: await st() }, vis });
+await page.setViewportSize({ width: 5120, height: 1440 });
+const o = new URL(page.url()).origin;
+await page.context().clearCookies();
+await page.evaluate(async () => { localStorage.clear(); sessionStorage.clear(); for (const d of await indexedDB.databases()) indexedDB.deleteDatabase(d.name); });
+await page.goto(o + '/trade/futures?around', { waitUntil: 'load' });
+await page.waitForTimeout(9000);
+const steps = [];
+for (let i = 0; i < 8; i++) {
+  const go = page.getByRole('button', { name: /^(Continue|Open my desk)$/ }).filter({ visible: true }).first();
+  if (i === 0 && !(await go.count())) await page.getByRole('button', { name: 'Watch the tour' }).filter({ visible: true }).first().click({ timeout: 5000 }).catch(() => steps.push('nowatch'));
+  if (!(await go.count())) break;
+  const name = await go.innerText();
+  steps.push(name);
+  await go.click({ timeout: 8000 });
+  await page.waitForTimeout(1500);
+  if (name === 'Open my desk') break;
+}
+await page.waitForTimeout(20000);
+const tx = await page.locator('body').innerText();
+await t.snap('tour-opened-5120');
+return JSON.stringify({ steps, on: await page.evaluate(() => [...document.querySelectorAll('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"]')].map((e) => e.textContent.trim()).filter(Boolean).slice(0, 2)), late: (tx.match(/candles are late/gi)||[]).length, depth: /\bDepth\b/.test(tx), flow: /Trade flow/.test(tx), scanner: /Scanner/.test(tx) });
