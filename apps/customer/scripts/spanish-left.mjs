@@ -11,6 +11,7 @@ import { parseSync } from 'vite';
 const SRC = fileURLToPath(new URL('../src/next/', import.meta.url));
 const { ALL } = await import('../src/next/speech/app/spanish/all.ts');
 const { childrenSaid, saidBy } = await import('../src/next/speech/app/says.ts');
+const { NAMES } = await import('../src/next/live/markets/words.ts');
 
 /** What these get is no text. */
 const MUTE =
@@ -194,7 +195,7 @@ export function isSaid(text, said) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const only = process.argv.slice(2).filter((one) => !one.startsWith('--')),
     count = process.argv.includes('--count'),
-    said = saidBy(ALL),
+    said = saidBy(ALL, Object.values(NAMES)),
     left = new Map();
   let all = 0;
   const files = readdirSync(SRC, { recursive: true }).filter(

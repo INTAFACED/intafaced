@@ -9,3 +9,7 @@
     color: var(--w1);
   }
 }
+/* "Llave de acceso" is longer than its neighbours, and three equal parts would cut it off. */
+.dr .dr-ways:lang(es) {
+  grid-auto-columns: auto;
+}

@@ -564,7 +564,7 @@ export default {
   'No chart history': 'Sin historial del gráfico',
   'Chart unavailable': 'Gráfico no disponible',
   'Waiting for history': 'Esperando el historial',
-  '{t}× usual': '{t}× lo habitual',
+  '{t}× usual': '{t}× habitual',
   'Moves a lot': 'Se mueve mucho',
   'from {x} last week': 'desde {x} la semana pasada',
   Night: 'Noche',

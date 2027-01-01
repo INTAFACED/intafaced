@@ -256,7 +256,7 @@ export default {
     'Comprobamos tu nombre y tu país antes de tu primera operación. No hace falta subir un documento ni una selfie.',
   'About you': 'Sobre ti',
   'Full legal name': 'Nombre legal completo',
-  'Birth date · DDMMYYYY': 'Fecha de nacimiento · DDMMAAAA',
+  'Birth date · DDMMYYYY': 'Nacimiento · DDMMAAAA',
   Nationality: 'Nacionalidad',
   'Country of residence': 'País de residencia',
   country: 'país',

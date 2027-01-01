@@ -45,7 +45,7 @@ it('every gap and every figure of a sentence is in its Spanish', () => {
 it('no text that moves money says the opposite, and none is called like a coin', () => {
   /** Each word in English, and the one that has to stand in its Spanish, and only there. */
   const sides: readonly (readonly [RegExp, RegExp])[] = [
-      [/\b(buy|buys|buying|bought|buyer|purchases?)\b/i, /\b(re)?compr(?!ob|ueb|end|omet)/i],
+      [/\b(buy|buys|buying|bought|buyer|purchases?)\b/i, /\b(re)?compr(?!ob|ueb|uéb|end|omet)/i],
       [/\b(sells?|selling|sold|sellers?|sales?)\b/i, /\b(v(e|i)nd(?!r)|ventas?\b)/i],
     ],
     moves: readonly (readonly [RegExp, RegExp])[] = [
@@ -55,7 +55,13 @@ it('no text that moves money says the opposite, and none is called like a coin',
     ],
     time =
       /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|^— |\b(is|are)\s+short( together|\.| —)/i,
+    /** In an order book a bid buys and an ask sells. Everywhere else somebody asks for something. */
+    book = /^(Bid|Ask)s?( \{|$)|\bbids?\b.*\basks?\b/i,
     wrong = rows.filter(({ en: whole, es: said }) => {
+      if (book.test(whole))
+        return ([/\bbids?\b/i, /\basks?\b/i] as const).some(
+          (side, i) => side.test(whole) !== [/\bcompras?\b/i, /\bventas?\b/i][i]!.test(said),
+        );
       // What is filled in says itself.
       const [en, es] = [whole, said].map((text) => text.replace(/\{\w+\}/g, '')) as [string, string];
       return (
@@ -94,6 +100,30 @@ it('says a sentence whole with every figure as it stands, and what it doesn’t 
   expect(some('Closes 2 of SOL. Your stop is at 61,000.5.')).toBe('Cierra 2 de SOL. Tu stop está en 61,000.5.');
   expect(some('Closes 2 of SOL. Nobody knows this one.')).toBe('Closes 2 of SOL. Nobody knows this one.');
   expect(some('1,000.50')).toBe('1,000.50');
+});
+// Catches: a screen nobody has translated yet, half in Spanish, with a word of the sentence taken for the name of a coin.
+it('nothing that is filled in is a word of the sentence, and two words are no sentence', () => {
+  const strict = saidBy(
+    {
+      '{coin} order': 'orden de {coin}',
+      'Open {name}': 'Abrir {name}',
+      'Last {when}': 'Último {when}',
+      'Me{badge}': 'Yo{badge}',
+      day: 'día',
+      'Strategy review of it, here': '',
+      'a strategy, a week': '',
+    },
+    ['Strategy'],
+  );
+  expect(['BTC order', 'Strategy order', 'Open Will', 'Last 24h', 'Me2'].map(strict)).toEqual([
+    'orden de BTC',
+    'orden de Strategy',
+    'Abrir Will',
+    'Último 24h',
+    'Yo2',
+  ]);
+  const ours = ['Review order', 'Open it here', 'Last week', 'Last day', 'Meta'];
+  expect(ours.map(strict)).toEqual(ours);
 });
 it('a day keeps its figures', () => {
   expect(['2 Jan', 'Fri 2 Jan, 14:05', '1 Dec, 00:00 UTC', '2 January 2027', 'Mon', 'March'].map(some)).toEqual([
