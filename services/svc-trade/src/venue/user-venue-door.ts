@@ -201,7 +201,7 @@ import {
 } from './market-claim.js';
 import { assertNotSentAlready, SameOrderSent } from './same-order.js';
 import { takesStopOff } from './stops-by-key.js';
-import { requestLane } from './venue-lane.js';
+import { inExitLane, requestLane } from './venue-lane.js';
 
 const TOUCHES_STOPS: ReadonlySet<VenueIntent['kind']> = new Set(['cancel_order', 'cancel_orders', 'move_trigger', 'schedule_cancel']);
 
@@ -1441,6 +1441,14 @@ function isProtectionClientKey(owner: string, key: string): boolean {
     (key.startsWith(`order:${owner}:`) && (key.endsWith(':take_profit') || key.endsWith(':stop_loss')))
   );
 }
+
+/** It can only make a trade smaller, guard it, or take an order back. */
+const getsOut = (intent: VenueIntent): boolean =>
+  intent.kind === 'cancel_order' ||
+  intent.kind === 'cancel_orders' ||
+  intent.kind === 'move_trigger' ||
+  (intent.kind === 'place_order' && intent.reduceOnly === true) ||
+  (intent.kind === 'place_orders' && Array.isArray(intent.orders) && intent.orders.every((one) => one?.reduceOnly === true));
 
 export class UserVenueDoor {
   private venuePromise: Promise<ConnectedUserVenue> | null = null;
@@ -3642,6 +3650,7 @@ export class UserVenueDoor {
   async prepare(principal: Principal, req: PrepareRequest, opts: PrepareOptions = {}): Promise<PreparedAnswer> {
     let intent = req.intent;
     if (!intent || typeof intent !== 'object' || typeof intent.kind !== 'string') invalid('intent is required');
+    if (getsOut(intent) && requestLane() !== 'exit') return inExitLane(() => this.prepare(principal, req, opts));
     if (req.idempotencyKey !== undefined && req.idempotencyKey !== null) {
       if (intent.kind !== 'place_order') invalid('an Idempotency-Key is taken on an order (kind place_order)');
       const key = orderKeyOfIdempotencyKey(req.idempotencyKey);
@@ -4895,6 +4904,8 @@ export class UserVenueDoor {
     const row = caller?.preloadedRow ?? (await this.deps.store.find(principal.userId, key));
     if (!row)
       throw new UserVenueDoorError(`no prepared action under ${JSON.stringify(key)}: prepare it first`, 'trade.venue_action_unknown', 404);
+    if (getsOut(row.prepared.intent) && requestLane() !== 'exit')
+      return inExitLane(() => this.submit(principal, actionKey, signature, caller));
     assertDoorMay(row.prepared.intent, caller, key);
     assertLiveRunKey(key, caller);
     assertConvertKey(key, caller);
@@ -5941,7 +5952,7 @@ export class UserVenueDoor {
   /** Its answer was lost, and the exchange holds it under a number that nobody here has heard: it is found by what it is and when it went out. */
   private async unnamedStop(
     venue: UserVenue,
-    { account, intent, nonce, signedExpiryMs }: PreparedVenueAction,
+    { account, intent, preparedAt, signedExpiryMs }: PreparedVenueAction,
   ): Promise<AsOf<UserVenueOrder | null>> {
     const trail = intent.kind === 'place_order' ? intent.trigger?.trail : null;
     if (!venue.trailingStopPlaced || intent.kind !== 'place_order' || !trail)
@@ -5950,13 +5961,13 @@ export class UserVenueDoor {
         code: 'venue_down',
         detail: 'a stop without a name cannot be looked up here',
       });
-    const signedAt = Number(nonce);
+    const madeAt = preparedAt.getTime();
     return venue.trailingStopPlaced(
       account,
       { symbol: intent.symbol, side: intent.side, amount: intent.amount, trail },
       {
-        since: new Date(signedAt - CLOCKS_APART_MS),
-        until: new Date((signedExpiryMs ?? signedAt + UNNAMED_LANDS_MS) + CLOCKS_APART_MS),
+        since: new Date(madeAt - CLOCKS_APART_MS),
+        until: new Date((signedExpiryMs ?? madeAt + UNNAMED_LANDS_MS) + CLOCKS_APART_MS),
       },
     );
   }

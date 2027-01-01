@@ -4701,7 +4701,7 @@ body {
   & .lossDetails[aria-expanded='true']::before {
     content: '▾ ';
   }
-  &[data-loss='simple'] > :is(.f-chips, .f-row, .f-ends, .f-chart, .facts, .f-when:not(:has(input))) {
+  &[data-loss='simple'] > :is(.f-chips.small, .f-row, .f-ends, .f-chart, .facts, .f-when:not(:has(input))) {
     display: none;
   }
   & + .f-go .f-note {

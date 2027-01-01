@@ -59,13 +59,17 @@ export function fundingMatchesTrade(
 /**
  * A day's sum that can hold some of this trade's funding and that `fundingMatchesTrade` can't give it whole. Whoever adds
  * up what the trade paid has to say "not known" then: a total without the row looks right and is wrong.
+ *
+ * External: a market has one such row a day, whatever was open there. Where a short and a long both were, it holds the funding of both, and its size is
+ * their mean: 2 hours of 17,500 short and 5 of 5,000 long read -1,428.57 over 7 (1,473 days of 87 public accounts, none with two rows, 1 January 2027).
+ * So the other side on it doesn't make it another trade's.
  */
 export function fundingUnclear(
   payment: FundingPaymentWindow,
   trade: FundingTradeWindow,
   otherSameSideTrades: readonly Pick<FundingTradeWindow, 'openedAt' | 'closedAt'>[],
 ): boolean {
-  if (payment.samples === undefined || (payment.side !== undefined && payment.side !== trade.side)) return false;
+  if (payment.samples === undefined) return false;
   const day = payment.periodAtMs - (payment.periodAtMs % DAY_MS);
   return dailyHourlyMarks(day, trade.openedAt, trade.closedAt) > 0 && !fundingMatchesTrade(payment, trade, otherSameSideTrades);
 }

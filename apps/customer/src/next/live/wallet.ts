@@ -54,7 +54,7 @@ function unhear(): void {
 }
 /**
  * The wallet they chose may be locked, and nobody else finds out: the front waits for it, and their balance with it. It is asked once whether it lets
- * this page in, which opens no window. Shut, it is said, and it connects by itself as soon as they unlock it.
+ * this page in, which opens no window. Shut, it is said, and it connects by itself as soon as they unlock it. Open, as in a second tab, it connects.
  */
 function hear(): void {
   const { status, wallets } = walletNow.read(),
@@ -82,7 +82,9 @@ function hear(): void {
     if (lets) await new Promise((resolve) => setTimeout(resolve, OPENS_MS));
     if (heard !== mine) return;
     mine.over = true;
-    hear();
+    // It lets this page in and nobody opened it: it isn't closed, so it is opened, which asks them nothing. Only when that fails is it said.
+    if (lets && walletNow.read().status === 'disconnected' && userId.read() === user) await wallet.connect(one);
+    if (heard === mine) hear();
   });
 }
 
@@ -144,24 +146,34 @@ export async function connect(): Promise<Refused | null> {
  * The wallet they chose stands shut. `name`: which one. `line`: the same as `words`, for where the balance itself stands beside it. `other`: the one we made opens at once, and where there is none the card has every way on.
  * Null: nothing stands shut.
  */
-export function shutNow(
-  get: Get = (one) => one.read(),
-): { name: string; line: string; words: string; other: { words: string; start(): Promise<void> } } | null {
+export function shutNow(get: Get = (one) => one.read()): { name: string; line: string; words: string; other: OtherWay } | null {
   const { wallets, status, connecting } = get(walletNow),
     one = chosenOf(wallets, get(choice));
   get(shutWallet);
   if (!one || (status !== 'connecting' && status !== 'disconnected') || !isShut(one.info.rdns)) return null;
-  const name = walletName(one.info.name),
-    own = wallets.find(isOurs);
+  const name = walletName(one.info.name);
   const asked = connecting?.provider === one.provider ? `Waiting for ${name}. Confirm there.` : null;
   return {
     name,
     line: asked ?? `${name} is closed.`,
     words: asked ?? shutWords(name),
-    other: own
-      ? { words: `Use your ${OWN}`, start: async () => void (await use(own)) }
-      : { words: 'Use another wallet', start: async () => pick(true) },
+    other: otherWay(wallets),
   };
+}
+type OtherWay = { words: string; start(): Promise<void> };
+/** Beside what their open or chosen wallet asks: the one we made opens at once, and where that one is open or there is none the card has every way on. */
+function otherWay(wallets: readonly DiscoveredWallet[]): OtherWay {
+  const own = wallets.find(isOurs);
+  return own && walletNow.read().connected?.provider !== own.provider
+    ? { words: `Use your ${OWN}`, start: async () => void (await use(own)) }
+    : { words: 'Use another wallet', start: async () => pick(true) };
+}
+/** The open wallet was never connected for trading, so the exchange's answer for it is nobody's to see: said where the balance would stand. */
+export function neverConnected(get: Get): { words: string; other: OtherWay } | null {
+  const { wallets, connected: held } = get(walletNow);
+  return held
+    ? { words: `${isOurs(held) ? `Your ${OWN}` : walletName(held.info.name)} isn’t connected for trading yet.`, other: otherWay(wallets) }
+    : null;
 }
 
 /** They trade from this one from now on, also the next time on this device. When it says no, the wallet before it stays. */

@@ -126,7 +126,12 @@ export function observePress() {
         /Bitcoin/.test(text(first(phone ? '.fr.on' : '.fline.on'))) && (name !== 'two more letters' || /Yours BTC long/.test(words)),
       ];
     }
-    if (name.startsWith('Close ')) return [!sheet, !sheet && (desk ? !!form && !!first('[aria-label^="Close half of"]') : home())];
+    if (name.startsWith('Close '))
+      return [
+        // The phone's sheet slides away: it answers once it is seen leaving, and the page behind stands once it is gone.
+        !sheet || (phone && sheet.getBoundingClientRect().top > pending.top + 8),
+        !sheet && (desk ? !!form && !!first('[aria-label^="Close half of"]') : home()),
+      ];
     const dialogs = {
       'a coin': ['Buy BTC', /Type how much/],
       Buy: ['Buy a coin', /Bitcoin/],
@@ -140,7 +145,8 @@ export function observePress() {
     return [open, open && words.test(text(sheet)) && !!first('button:enabled,input:enabled', sheet)];
   };
   window.__arm = (spec) => {
-    const one = (pending = { spec, at: null, answered: null, stands: null, error: null });
+    const top = first('dialog[open],[role=dialog]')?.getBoundingClientRect().top;
+    const one = (pending = { spec, top, at: null, answered: null, stands: null, error: null });
     if (state(spec)[0]) one.error = 'already true';
     const expected = {
       'Close the review': 'Review · Close half',
@@ -156,7 +162,10 @@ export function observePress() {
   window.__result = () => pending;
   const begin = (event) => {
     const one = pending;
-    if (!one || one.error || one.at !== null || !event.isTrusted) return;
+    if (!one || one.error || !event.isTrusted) return;
+    // Several letters in a row are several presses: what counts is how long the last one waits for its answer.
+    if (one.at !== null && one.spec.letters && event.type === 'keydown' && one.answered === null) one.at = event.timeStamp;
+    if (one.at !== null) return;
     one.at = event.timeStamp;
     if (one.spec.pointer && !event.type.startsWith('pointer')) {
       one.error = 'no pointer input';
@@ -256,7 +265,15 @@ export async function presses(page, prices, screen, size, recording, mode) {
       );
     }
     ticks = 0;
-    const spec = { name, first: all.length === 0, live: mode === 'live', desk: screen.name === 'desk', phone: size === 'phone', candle };
+    const spec = {
+      name,
+      first: all.length === 0,
+      live: mode === 'live',
+      desk: screen.name === 'desk',
+      phone: size === 'phone',
+      letters: !!step[1].type,
+      candle,
+    };
     all.push(await measure(page, step, spec, mode === 'live' ? () => ticks : null));
   }
   return all;

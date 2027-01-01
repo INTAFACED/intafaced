@@ -34,8 +34,8 @@ const standing = async () =>
 // Catches: a stop whose answer was lost and that is sent a second time, or given up while it stands; and one that can't be taken off.
 it('is found by what it is after a lost answer, moves with the price, and is taken off by its number', async () => {
   kit.wire = 'answer lost';
-  const { actionKey, prepared } = await kit.prepare(door, follows('stop:unnamed:one'));
-  const signature = await kit.sign(prepared);
+  const { actionKey, prepared } = await kit.prepare(door, follows('stop:unnamed:one'), { as: kit.wallet });
+  const signature = await kit.sign(prepared, kit.wallet);
   expect((await door.submit(kit.principal, actionKey, signature)).outcome.definite).toBe(false);
   kit.wire = 'through';
   expect(await door.settleUnanswered(kit.principal, actionKey)).toEqual({ state: 'accepted', detail: null });
@@ -49,7 +49,13 @@ it('is found by what it is after a lost answer, moves with the price, and is tak
   const [stop] = (await kit.sim.openOrders(kit.account)).value;
   const off = { kind: 'cancel_orders' as const, orders: [{ symbol: 'ETH-PERP', venueClientOrderId: stop!.venueOrderId! }] };
   const signer = { role: 'agent' as const, address: kit.agent.address.toLowerCase() };
-  const taken = await door.prepare(kit.principal, { owner: kit.owner, signer, intent: off, removesStop: true });
+  const taken = await door.prepare(kit.principal, {
+    owner: kit.owner,
+    signer,
+    intent: off,
+    actionKey: 'cancel:unnamed:one',
+    removesStop: true,
+  });
   expect((await door.submit(kit.principal, taken.actionKey, await kit.sign(taken.prepared))).outcome).toMatchObject({ accepted: true });
   expect(await standing()).toEqual([]);
 });

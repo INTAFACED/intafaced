@@ -7,7 +7,7 @@ export default {
   never: [
     'It only ever moves in the trade’s favour, and only closes.',
     'The exchange moves it where it can (trailsStops). Screens say who holds it.',
-    'Without that it is refused, never sent as a plain stop.',
+    'Where it can’t be had it is refused, never sent as a plain stop.',
     'Where it goes alone (trailsStopsAlone), a plain stop leaves with the entry and stays until it stands.',
   ],
   note: 'Hyperliquid names it by number only. Read currentTrigger. Another distance is a new stop.',
