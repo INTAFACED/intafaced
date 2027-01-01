@@ -20,7 +20,7 @@ const pace = (usual: number) =>
       return z.NEVER;
     });
 
-const schema = serviceEnvSchema
+export const tradeEnvSchema = serviceEnvSchema
   .merge(edgeEnvSchema)
   .merge(internalServiceEnvSchema)
   .merge(s2sEnvSchema)
@@ -208,4 +208,4 @@ const schema = serviceEnvSchema
       TRADE_FEE_SCHEDULE: z.string().default(''),
     }),
   );
-export const env = loadEnv(schema);
+export const env = loadEnv(tradeEnvSchema);
