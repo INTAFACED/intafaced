@@ -110,7 +110,6 @@ export default {
   '{coin}, the last one you closed': '{coin}, la última que cerraste',
   'Up or down?': '¿Sube o baja?',
   'Turn off: {title}': 'Apagar: {title}',
-  'It’s solved': 'Está resuelto',
   'On-device voice isn’t available in this browser. Use keyboard dictation or type here.':
     'La voz en el dispositivo no está disponible en este navegador. Usa el dictado del teclado o escribe aquí.',
   'Microphone access was blocked. Allow it in your browser settings.':

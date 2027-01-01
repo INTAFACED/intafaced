@@ -42,7 +42,8 @@ export function personLater(
     if (!now) return refused('not_loaded', LOST);
     return userId.read() === user ? go(now) : refused('other_account', 'Another account is open now. Nothing was changed.');
   };
-  const lines = perKey((id) => live((now) => now.letters.lines(id)));
+  const lines = perKey((id) => live((now) => now.letters.lines(id))),
+    rated = perKey((id) => live((now) => now.letters.rated(id)));
   const order = (what: PersonOrder): Promise<Answer> => {
     const user = userId.read();
     if (acts.here()) return work(acts, (now) => now.do(what));
@@ -69,6 +70,8 @@ export function personLater(
       write: (about, words) => work(person, (now) => now.letters.write(about, words)),
       answer: (id, words) => work(person, (now) => now.letters.answer(id, words)),
       settle: (id) => work(person, (now) => now.letters.settle(id)),
+      rated,
+      rate: (id, helped) => work(person, (now) => now.letters.rate(id, helped)),
     },
     leftStanding: () => import('./left-standing').then((it) => it.leftStanding(api())),
     async closing() {
