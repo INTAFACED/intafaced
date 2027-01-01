@@ -1,1 +1,1 @@
-print((await sq(page,420)).slice(60))
+print((await sq(page,6000))); print(await kit.pressable(page)); await page.screenshot({path:kit.here.state+'/r.png'}).catch(()=>{}); await t.snap('record-done');
