@@ -2118,7 +2118,7 @@ live/money/past.ts
   .value → value
   .where → fee
   .withdrawals → add#0:withdrawals | add#1:withdrawals
-  .worth → add#0:worth | add#1:value | sub#0:rest | sub#1:result | add#1:dollars | worth
+  .worth → add#0:worth | add#1:value | sub#0:worth | sub#0:rest | sub#1:result | add#1:dollars | sub#1:priced | worth
   =all → sub#0:deposits | sub#0:withdrawals | sub#0:apart | sub#0:fees
   =alone → min#0:beside
   =both → value
@@ -2142,17 +2142,20 @@ live/money/past.ts
   =isSame → moved ×2 | price ×2 | told ×2 | amount ×2 | from ×2
   =last → value
   =lay → add#0:then | add#1:by
-  =left → sub#0:dollars | sub#1:worth | sub#1:made
+  =left → sub#0:left | sub#1:own | sub#0:dollars | sub#1:worth | sub#1:made
   =made → sub#0:worth | sub#1:worth
   =more → add#0:until | add#1:drift | sub#1:wrote
   =names → each ×2
   =others → sub#0:sum | sub#1:coins | add#1:fees
+  =own → worth
+  =priced → sub#0:more | sub#1:off
   =put → add#0:put | add#1:value
   =rest → sub#0:all | sub#1:dollars | add#0:rest | add#1:value
   =result → add#0:until | add#1:drift
   =rows → each ×2
   =sum → add#0:sum | add#1:amount
   =takes → max·0 | max#1:amount
+  =there → worth
   =times → sub#1:value | sub#0:end | sub#1:last
   =told → value
   =touches → fee
