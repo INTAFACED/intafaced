@@ -153,6 +153,43 @@ it('a supplier that stays silent keeps nothing, and its late code changes nothin
   });
 });
 
+// Catches: passes that nobody answers for, in front of everybody else's. Anybody could stop a shop's till with twenty of them.
+it('twenty silent passes, and a supplier that hangs, keep nobody else waiting', async () => {
+  const hal = await w.person('hal', { dollars: 200 });
+  for (let i = 0; i < 21; i++) await buys(hal, chosen('cinema-five', '5'));
+  await until('all of them to wait', () => w.app.sql`SELECT 1 FROM spends WHERE owner = ${hal.id} AND seen = 'held'`, {
+    good: (rows) => rows.length === 21,
+  });
+  const supplier = passes().supplier;
+  const make = supplier.make.bind(supplier);
+  // Of these no answer comes at all, not even a no.
+  supplier.make = (order) => (order.agreed.includes('cinema-five') ? new Promise(() => undefined) : make(order));
+  try {
+    const ivy = await w.person('ivy', { dollars: 20 });
+    await is(ivy, await buys(ivy, chosen('coffee-two', '10')), 'paid');
+    expect(await w.balance(ivy)).toBe(usd(10));
+  } finally {
+    supplier.make = make;
+  }
+  await w.wait(301n);
+  await until('the dollars to be back', () => w.balance(hal), { good: (now) => now === usd(200) });
+}, 120_000);
+
+// Catches: what became of somebody else's payment, told through a pass that was refused.
+it('a pass under the number of another payment doesn’t stay, and tells nothing', async () => {
+  const [jon, kim] = [await w.person('jon', { dollars: 20 }), await w.person('kim', { dollars: 20 })];
+  const body = chosen('coffee-two', '10');
+  const id = await buys(jon, body);
+  await is(jon, id, 'paid');
+  await w.app.sql`DELETE FROM shop_passes WHERE id = ${id}`;
+  for (let i = 0; i < 2; i++) expect(await w.no(kim, call.PASS_BUY, { body })).toBe('409 personal_pay.id_used');
+  expect(await w.app.sql`SELECT 1 FROM shop_passes WHERE id = ${id}`).toEqual([]);
+  await w.app
+    .sql`INSERT INTO shop_passes (id, owner, shop, name, price, face) VALUES (${id}, ${kim.id}, 'coffee-two', 'Coffee Two', 1000, 1000)`;
+  expect(await w.no(kim, call.PASS_CODE, { at: { id } })).toBe('404 personal_pay.not_found');
+  expect(await w.no(kim, call.PASS_USED, { at: { id }, body: { was: '0', used: '1' } })).toBe('404 personal_pay.not_found');
+});
+
 it('two servers that ask for the same pass at once get one, with one code', async () => {
   const fay = await w.person('fay', { dollars: 30 });
   const id = await buys(fay, chosen('station-books', '10'));
