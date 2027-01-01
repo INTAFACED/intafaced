@@ -79,7 +79,7 @@ test('the first-trade prompt needs a fresh empty account, the missing results be
   });
   expect(text('.a-made')).toContain('Known subtotal');
   expect(text('.a-made')).toContain('1 network fee missing');
-  expect(text('.a-facts')).toContain('Trades closed+$10.00');
+  expect(text('.a-facts')).toContain('Closed before fees+$10.00');
   expect(text('.a-facts')).toContain('Funding−$1.00');
   expect(text('.a-facts')).toContain('Known fees−$2.25');
   expect(text(`[data-day="${today}"]`)).toContain('Unknown');

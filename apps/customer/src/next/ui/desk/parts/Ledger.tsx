@@ -456,7 +456,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
               <>
                 {!then && !guest && (
                   <>
-                    <small>Unrealized PnL</small>
+                    <small>Unrealized PnL before fees</small>
                     {(pnl != null || account.is === 'known') && <b className={tone(pnl)}>{cash(pnl, true)}</b>}
                     <State of={account} />
                   </>
@@ -545,8 +545,9 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <th className="extra">Value</th>
                         <th className="entryPrice">Entry</th>
                         <th>Mark</th>
-                        <th>
+                        <th title="Before fees and funding. “At each level” counts them.">
                           Unrealized PnL<span className="roe"> / ROE</span>
+                          <small> before fees</small>
                         </th>
                         <th>
                           Liquidation <ManualMark page="leverage" what="liquidation" />

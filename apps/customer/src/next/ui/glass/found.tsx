@@ -14,7 +14,7 @@ import { withSuggested } from '../../base/command/suggested.ts';
 import { STOP_ENTRY } from '../../base/command/typed.ts';
 import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index.ts';
 import { goesItself } from '../../base/distance.ts';
-import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
+import { STOP_SAYS, aheadAt, reviewStop, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopAction } from '../../base/stop-words.ts';
 import { NOT_YET, someRead } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -1159,7 +1159,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
     trouble = v.problems.find((p) => p.weight === 'stops') ?? v.problems[0],
     b = about ? baseOf(plug, about) : '',
     waitsFor = draft.do === 'open' ? (draft.when ?? null) : null,
-    stop = stopOf(v),
+    stop = reviewStop(draft, v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
@@ -1199,9 +1199,9 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
             <Makes of={stop.makes} bare={v.bare?.stop} />
           </Pair>
         ) : null}
-        {stop.near ? (
-          <Pair name={STOP_SAYS.opened(priced(m, v.price))} t={tone(stop.near)}>
-            {makes(stop.near)}
+        {stop.other ? (
+          <Pair name={stop.other.label(priced(m, stop.other.price))} t={tone(stop.other.makes)}>
+            {makes(stop.other.makes)}
           </Pair>
         ) : null}
         {stop.reach ? (
