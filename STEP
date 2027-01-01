@@ -1,0 +1,15 @@
+// shared helpers, kept on globalThis
+const G = globalThis;
+G.sq = async (p, n = 900) => (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, n);
+G.press = async (p, name, exact = true) => { const b = p.getByRole('button', { name, exact }).filter({ visible: true }).last(); await b.click({ timeout: 8000 }); };
+const o = (G.o = await kit.another('laptop', 'otto'));
+const o2 = (G.o2 = await kit.openTester({ shotName: (x) => `fresh-${x}.webp` }));
+const p = o2.page;
+await p.goto(`${kit.PUBLIC}/login`); await o2.settle(); await o2.snap('login');
+print('LOGIN', await sq(p)); print(await kit.pressable(p));
+// unknown and known with wrong password
+const tryPw = async (who, pw) => { await p.goto(`${kit.PUBLIC}/login?redirect=/home`); await o2.settle(); await press(p, 'Password'); await p.getByLabel('Email, phone or handle', { exact: true }).fill(who); await p.getByLabel('Password', { exact: true }).fill(pw); await press(p, 'Sign in'); await kit.wait(3500); return `${new URL(p.url()).pathname} :: ` + await sq(p, 500); };
+print('UNKNOWN', await tryPw('nobody-at-all@local-test.invalid', 'TEST-wrong-pass-123'));
+print('WRONGPW', await tryPw(o.who.email, 'TEST-wrong-pass-123'));
+print('EMPTY', await tryPw('', ''));
+print('HANDLE?', await tryPw(o.who.handle, o.who.password)); await o2.snap('newdevice');
