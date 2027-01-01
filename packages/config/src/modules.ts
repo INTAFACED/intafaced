@@ -97,11 +97,3 @@ export const MODULES: Readonly<Record<ModuleId, ModuleDef>> = {
 export function isModuleId(value: string): value is ModuleId {
   return (MODULE_IDS as readonly string[]).includes(value);
 }
-
-export function moduleDef(id: ModuleId): ModuleDef {
-  return MODULES[id];
-}
-
-export function protocolPlaneOnlyModules(): ModuleDef[] {
-  return Object.values(MODULES).filter((m) => m.planes.length === 1 && m.planes[0] === 'protocol');
-}

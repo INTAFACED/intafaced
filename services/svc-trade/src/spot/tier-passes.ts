@@ -15,9 +15,6 @@ export interface TierPassRow {
   readonly replacedBy: string | null;
 }
 
-export const TIER_PASS_MAX_SECONDS = 366 * 86_400;
-export const TIER_PASS_MIN_SECONDS = 60;
-
 const tierPassKey = (campaignId: string, userId: string): string => `trial-pass:${campaignId}:${userId}`;
 
 interface DbRow {

@@ -51,7 +51,6 @@ export type WatchlistValue = z.infer<typeof watchlistSchema>;
 export const watchlistsPreferenceSchema = z
   .object({ namespace: z.literal(WATCHLISTS_NAMESPACE), version: z.number().int(), value: watchlistsValueSchema.nullable() })
   .strict();
-export type WatchlistsPreference = z.infer<typeof watchlistsPreferenceSchema>;
 
 export const savedScreenFiltersSchema = z
   .object({
@@ -90,12 +89,10 @@ export const savedScreensValueSchema = z
     'each screen id once',
   );
 export type SavedScreensValue = z.infer<typeof savedScreensValueSchema>;
-export type SavedScreen = z.infer<typeof savedScreenSchema>;
 
 export const savedScreensPreferenceSchema = z
   .object({ namespace: z.literal(SAVED_SCREENS_NAMESPACE), version: z.number().int(), value: savedScreensValueSchema.nullable() })
   .strict();
-export type SavedScreensPreference = z.infer<typeof savedScreensPreferenceSchema>;
 
 export function recordDigest(text: string): string {
   let hash = 0xcbf29ce484222325n;
@@ -108,7 +105,4 @@ export function recordDigest(text: string): string {
 
 export function watchlistsRequestId(userId: string, ifVersion: number, value: WatchlistsValue): string {
   return `watchlists:${userId.toLowerCase()}:${ifVersion}:${recordDigest(JSON.stringify(value))}`;
-}
-export function savedScreensRequestId(userId: string, ifVersion: number, value: SavedScreensValue): string {
-  return `saved-screens:${userId.toLowerCase()}:${ifVersion}:${recordDigest(JSON.stringify(value))}`;
 }

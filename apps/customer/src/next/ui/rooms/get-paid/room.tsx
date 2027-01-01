@@ -149,7 +149,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
                   {sum(shown.amount)} {shown.every ? PER[shown.every] : 'one-time'}
                 </span>
               </p>
-              <Link url={engine.urlOf(shown.code)} />
+              <Link url={engine.urlOf(shown)} />
             </div>
           ) : null}
           <Sell first={!sells} text={line} type={type} asks={asks} chosen={reading} choose={read} />

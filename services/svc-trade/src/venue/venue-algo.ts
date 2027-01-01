@@ -650,11 +650,15 @@ export class VenueAlgoOrders {
   private async sliceDue(row: VenueAlgoOrder, now: Date): Promise<boolean> {
     if (row.paused || row.nextSlice >= row.plan.length) return false;
     // A restart or a pause never bunches overdue pieces together.
-    if (row.spreadBps !== undefined) return row.nextSlice === 0 || now.getTime() - row.updatedAt.getTime() >= PIECE_MS;
+    const apart = (ms: number) => row.nextSlice === 0 || now.getTime() - row.updatedAt.getTime() >= ms;
+    if (row.spreadBps !== undefined) return apart(PIECE_MS);
     const from = row.triggeredAt ?? row.createdAt;
-    const reached = (ms: number) => row.nextSlice <= Math.floor(ms / row.sliceIntervalMs);
+    const due = (ms: number) => Math.floor(ms / row.sliceIntervalMs);
     const passed = now.getTime() - from.getTime();
-    return reached(passed) && reached(passed - (await this.deps.pauses.symbolPausedMs(row.symbol, from, now)));
+    if (row.nextSlice > due(passed)) return false;
+    const reached = due(passed - (await this.deps.pauses.symbolPausedMs(row.symbol, from, now)));
+    // With a later one due as well, this one was missed.
+    return row.nextSlice === reached || (row.nextSlice < reached && apart(row.sliceIntervalMs));
   }
 
   async tick(): Promise<{ readonly sent: number }> {

@@ -146,14 +146,3 @@ export function enabledFiat(): FiatCurrency[] {
 export function isSupportedFiat(code: string): boolean {
   return BY_CODE.get(code.toUpperCase())?.enabled === true;
 }
-
-export function formatFiat(amount: number, code: string, locale = 'en-US'): string {
-  const cur = fiat(code);
-  if (!cur) return `${amount} ${code}`;
-  return new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency: cur.code,
-    minimumFractionDigits: cur.minorUnits,
-    maximumFractionDigits: cur.minorUnits,
-  }).format(amount);
-}

@@ -52,4 +52,3 @@ export function createProtectedAccountApi(api: Pick<ApiClient, 'call'>) {
       api.call(PROTOCOL_PROTECTED_ACCOUNT_VOUCH, input),
   };
 }
-export type ProtectedAccountApi = ReturnType<typeof createProtectedAccountApi>;
