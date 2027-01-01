@@ -1,27 +1,6 @@
-globalThis.trade = async (side, typed) => {
-  const holdOf = () => page.getByRole('button', { name: /^Hold to (buy|sell)/i }).last();
-  if (!(await holdOf().isVisible().catch(() => false))) {
-    await page.goto(`${new URL(page.url()).origin}/coin/BTC`); await page.waitForTimeout(3000);
-    await page.getByRole('button', { name: side, exact: true }).last().click();
-    await page.waitForTimeout(1500);
-    const box = page.getByRole('textbox').filter({ visible: true }).last();
-    await box.fill(typed); await page.waitForTimeout(1500);
-    await page.getByRole('button', { name: /^Review\b/, disabled: false }).last().click();
-  }
-  await holdOf().waitFor();
-  await holdOf().click({ delay: 1300 });
-  await page.getByRole('heading', { name: side === 'Buy' ? /^Bought\b/ : /^Sold\b/ }).waitFor();
-  const words = (await page.getByRole('heading', { name: side === 'Buy' ? /^Bought\b/ : /^Sold\b/ }).locator('xpath=..').innerText()).replace(/\s+/g, ' ');
-  await page.waitForTimeout(4000);
-  return words;
-};
-globalThis.read = async (name) => {
-  await page.goto(`${new URL(page.url()).origin}/coin/BTC`); await page.waitForTimeout(6000);
-  await t.snap(name);
-  const body = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
-  return body.slice(body.lastIndexOf('BTC perpetual')).slice(0, 1400);
-};
-print(await globalThis.trade('Buy', '2000'));
-print(await globalThis.read('after-buy'));
-print(await globalThis.trade('Sell', '0.02'));
-print(await globalThis.read('after-sell'));
+const pnl = (s) => [/You own.{0,160}/.exec(s)?.[0], /Realized PnL.{0,60}/.exec(s)?.[0]];
+print(await globalThis.trade('Buy', '100')); print(pnl(await globalThis.read('after-buy-2')));
+print(await globalThis.trade('Buy', '60')); print(pnl(await globalThis.read('after-buy-3')));
+const origin = new URL(page.url()).origin;
+await page.goto(`${origin}/activity`); await page.waitForTimeout(6000); await t.snap('activity');
+const a = (await page.locator('body').innerText()).replace(/\s+/g, ' '); const i = a.search(/Closed and sold/); print(a.slice(Math.max(0, i - 400), i + 900)); print('MADE BY', /Made by.{0,300}/.exec(a)?.[0]);
