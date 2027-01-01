@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","15","Risk $100, stop loss 2%, size 0.07612 BTC. So I'd buy about $3,700 of Bitcoin and lose at most $100 if it drops to 48,434? That sounds OK for a first try. 'Stop loss · worst entry' label is a bit confusing. Let me tap View order."]);
+await globalThis.nc.do(print, ["press","View","order"]);
