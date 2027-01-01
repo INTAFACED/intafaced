@@ -1,3 +1,5 @@
-t = await open('phone'); await t.page.waitForTimeout(4000);
-await t.snap('ph-home');
-return { size: t.size, btns: (await t.page.getByRole('button').allInnerTexts()).slice(0,20) };
+const p = t.page;
+await p.getByRole('button', { name: 'Pay', exact: true }).click(); await p.waitForTimeout(3000);
+await t.snap('ph-pay-open');
+const a = await p.locator('body').innerText();
+return { s: a.slice(-700), inputs: await p.locator('input:visible').evaluateAll(x => x.map(e => e.placeholder)), btns: (await p.getByRole('button').allInnerTexts()).slice(-20) };
