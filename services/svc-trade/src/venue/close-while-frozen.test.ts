@@ -27,6 +27,7 @@ import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
 const a = parseAmount;
 const START = Date.parse('2026-12-31T12:00:00.000Z');
 const ETH = 'ETH-PERP';
+const COIN = 'BTC-USDC';
 const USER = '11111111-1111-4111-8111-1111111c105e';
 const principal = {
   sub: USER,
@@ -103,6 +104,7 @@ beforeEach(async () => {
     store,
     markets: [
       { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 25, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 25 }] },
+      { coin: 'BTC', dex: null, szDecimals: 5, maxLeverage: 40, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 40 }] },
     ],
     start: a('100000'),
     lends: true,
@@ -139,21 +141,22 @@ beforeEach(async () => {
     },
   });
   const listings = new MemoryVenueListingStore();
-  await listings.appendListing({
-    venueId: 'practice',
-    symbol: ETH,
-    version: 1,
-    change: 'listing',
-    opensAt: new Date('2026-01-01T00:00:00.000Z'),
-    delistsAt: null,
-    routing: 'show',
-    approvalId: `test-stack-listing:practice:${ETH}`,
-    proposerId: 'TEST fixture',
-    approverId: 'TEST fixture approval',
-    executorId: 'TEST fixture',
-    reason: 'TEST fixture listing',
-    recordedAt: new Date('2026-01-01T00:00:00.000Z'),
-  });
+  for (const symbol of [ETH, COIN])
+    await listings.appendListing({
+      venueId: 'practice',
+      symbol,
+      version: 1,
+      change: 'listing',
+      opensAt: new Date('2026-01-01T00:00:00.000Z'),
+      delistsAt: null,
+      routing: 'show',
+      approvalId: `test-stack-listing:practice:${symbol}`,
+      proposerId: 'TEST fixture',
+      approverId: 'TEST fixture approval',
+      executorId: 'TEST fixture',
+      reason: 'TEST fixture listing',
+      recordedAt: new Date('2026-01-01T00:00:00.000Z'),
+    });
   restriction = new MemoryTradingRestrictionRead();
   wallets = new MemoryWalletConnectionGate();
   wallets.connect(USER, owner);
@@ -516,6 +519,51 @@ describe('a proof of the wallet that has run out', () => {
   it('doesn’t stop a close that the wallet signs itself', async () => {
     expect((await press(close('2'))).outcome).toMatchObject({ accepted: true });
     expect(await held()).toEqual([]);
+  });
+  // Catches: somebody in a frozen account who sees what they owe and can't pay it back, while it costs more every hour.
+  it('doesn’t stop a loan from being paid back, made ready or sent, and gives no new one', async () => {
+    wallets.connect(USER, owner);
+    restriction.selfFrozenUsers.clear();
+    const none = { dayOpen: null, funding: null, openInterest: null, dayBaseVolume: null, dayVolume: null };
+    practice.onBook({ coin: 'BTC', timeMs: clock, bids: [{ px: '60000', sz: '100' }], asks: [{ px: '60010', sz: '100' }] });
+    practice.onPrices({ coin: 'BTC', mark: '60000', oracle: '60000', ...none });
+    practice.onLoanRate('0.05');
+    const coins = order({ symbol: COIN, amount: a('0.05'), price: a('60020'), type: 'limit', timeInForce: 'GTC' });
+    expect((await press(coins)).outcome).toMatchObject({ accepted: true });
+    const act = async (intent: VenueIntent, signer: typeof byWallet | typeof byKey = byWallet, between = () => {}) => {
+      const { actionKey, prepared } = await door.prepare(principal, { owner, signer, intent });
+      between();
+      return (await door.submit(principal, actionKey, await signed(prepared))).outcome;
+    };
+    const loan = (amount: string) =>
+      ({
+        kind: 'borrow',
+        asset: 'USDC',
+        amount: a(amount),
+        behind: { asset: 'BTC', amount: a('0.03') },
+        moveKey: `loan:${(made += 1)}`,
+      }) as const;
+    const pays = (amount: string) => ({ kind: 'repay', asset: 'USDC', amount: a(amount), moveKey: `repay:${(made += 1)}` }) as const;
+    const owed = async () => (await practice.balances(account)).value.find(({ asset }) => asset === 'USDC')?.owed;
+    expect(await act(loan('300'))).toMatchObject({ accepted: true });
+    const runsOut = () => void wallets.expired.add(`${USER}:${owner}`);
+    expect(await act(pays('100'), byWallet, runsOut)).toMatchObject({ accepted: true });
+    restriction.selfFrozenUsers.add(USER);
+    expect(await act(pays('50'))).toMatchObject({ accepted: true });
+    expect(await owed()).toBe(a('150'));
+
+    const no = (code: string) => ({ code });
+    await expect(act(loan('10'))).rejects.toMatchObject(no('trade.wallet_connection_expired'));
+    await expect(act(pays('10'), byKey)).rejects.toMatchObject({ refusal: no('agent_not_permitted') });
+    wallets.disconnect(USER, owner);
+    await expect(act(pays('10'))).rejects.toMatchObject(no('trade.wallet_connection_none'));
+    wallets.connect(USER, owner);
+    wallets.sanctioned.add(owner);
+    await expect(act(pays('10'))).rejects.toMatchObject(no('trade.wallet_sanctioned'));
+    wallets.sanctioned.clear();
+    wallets.down = true;
+    await expect(act(pays('10'))).rejects.toMatchObject(no('trade.wallet_connection_unavailable'));
+    expect(await owed()).toBe(a('150'));
   });
   // Catches: the same way open for any other order, for a key, or for a wallet that this person never proved.
   it('stops everything else as before', async () => {

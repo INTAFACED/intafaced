@@ -54,7 +54,6 @@ vi.mock('./after', () => ({ Pulse: () => null }));
 vi.mock('./Moved', () => ({ LeftToday: () => null }));
 vi.mock('./parts/ActivityNotice', () => ({ ActivityNotice: () => null }));
 vi.mock('./parts/Exposure', () => ({ Exposure: () => null }));
-vi.mock('../glass/wake.ts', () => ({ useWake: () => {} }));
 
 import Desktop from './index.tsx';
 

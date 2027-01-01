@@ -416,6 +416,8 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
     </div>
   );
 }
+/** Whether the card for the shops has a place here: not while nobody can get one and this person has none. */
+export const useHasCard = (): boolean => !useKnown(usePlug().more?.rooms)?.find((one) => one.name === 'card')?.closed;
 /** The card they pay shops with: pressed, it opens its own room. */
 export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
   const { leave } = useContext(HouseIs),

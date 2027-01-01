@@ -58,6 +58,7 @@ function world() {
     owner: MINE as string | null,
     user: `u${(people += 1)}` as string | null,
     terms: { lev: 5n * ONE, mode: 'cross' } as { lev: bigint; mode: 'cross' | 'isolated' } | null,
+    usual: undefined as { lev: bigint; mode: 'cross' | 'isolated' } | undefined,
     held: [long('0.25')] as readonly Held[] | null,
     /** What is held was read a while ago, and is being asked for again. */
     old: false,
@@ -169,6 +170,7 @@ function world() {
           orders: [],
           watch: [],
           setting: () => state.terms,
+          ...(state.usual ? { usual: () => state.usual! } : {}),
           lastRisk: null,
           money: { equity: amount('10000'), free: () => amount('10000') },
         },
@@ -276,7 +278,11 @@ describe('what the service is asked to keep', () => {
     expect(says(open)).toContain('Currently 5× cross.');
     expect(says('if btc drops to 44k, close half')).not.toContain('leverage');
     state.held = [];
-    expect(says(open)).toContain('The order uses the leverage in effect when sent. Currently 20× isolated.');
+    expect(says(open)).toContain('The order uses the leverage on your ticket when sent. Currently 20× isolated.');
+    // A fresh market is set to its highest at the exchange, and the ticket beside it says 1×: that is what goes out.
+    state.usual = { lev: ONE, mode: 'cross' };
+    expect(says(open)).toContain('Currently 1× cross.');
+    state.usual = undefined;
     expect(says(open)).toContain('nothing is sent without your yes');
     state.old = true;
     expect(says(open)).toContain('Current leverage unavailable.');
