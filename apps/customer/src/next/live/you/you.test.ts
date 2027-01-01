@@ -536,8 +536,12 @@ describe('a change to the account', () => {
 
   it('says before a freeze that nobody without a second factor can end it', () => {
     expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('only Support can unfreeze your account');
-    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('set or moved more than a day ago stays active');
-    expect(orders(facts(1)).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).not.toContain('only Support can unfreeze your account');
+    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain(
+      'set or moved more than a day ago stays active',
+    );
+    expect(orders(facts(1)).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).not.toContain(
+      'only Support can unfreeze your account',
+    );
   });
 });
 

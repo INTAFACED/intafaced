@@ -88,7 +88,7 @@ export const SENTENCES = {
     Good: 'Listo, seguir',
     'This can’t be done here.': 'Esto no se puede hacer acá.',
     'Your account can’t be read right now.': 'No podemos leer tu cuenta ahora.',
-    'No answer came, so it may have happened. The list here is read again and shows how it stands.':
+    'No response, so it may have gone through. This list reloads and shows the current state.':
       'No llegó respuesta, así que puede que el cambio ya esté hecho. Fijate qué nombre figura antes de probar de nuevo.',
   },
   /** Giving back all of a sale or a part of it. */
@@ -996,19 +996,19 @@ export const REFUSED = {
   'auth.account_frozen': ['Your account is frozen. Nothing changed.', 'Tu cuenta está congelada. No cambió nada.'],
   'auth.not_found': ['There is no such account.', 'Esta cuenta no existe.'],
   'identity.delegated_refused': [
-    'Sign in yourself to do this. A program or somebody who acts for you can’t.',
+    'Sign in yourself to do this. Programs and delegates can’t.',
     'Para hacer esto tenés que iniciar sesión vos. No lo puede hacer un programa ni otra persona por vos.',
   ],
   'identity.handle_change_cap_reached': ['You can’t change your name any more.', 'Ya no podés cambiar tu nombre.'],
   'identity.handle_change_cap_unset': ['Names can’t be changed here yet.', 'Acá todavía no se puede cambiar el nombre.'],
   'identity.handle_changed_elsewhere': [
-    'Your name was changed somewhere else a moment ago. Look again.',
+    'Your name was just changed elsewhere. Check it again.',
     'Tu nombre se cambió recién en otro lado. Miralo de nuevo.',
   ],
-  'identity.handle_characters': ['A name takes only letters, digits and _.', 'Un nombre solo puede tener letras, números y _.'],
+  'identity.handle_characters': ['Use only letters, digits and _.', 'Un nombre solo puede tener letras, números y _.'],
   'identity.handle_length': ['A name has 3 to 32 characters.', 'Un nombre tiene de 3 a 32 caracteres.'],
-  'identity.handle_taken': ['Somebody has that name already. Take another.', 'Ese nombre ya está usado. Elegí otro.'],
-  'identity.handle_unchanged': ['That is your name already.', 'Ese ya es tu nombre.'],
+  'identity.handle_taken': ['That name is taken. Choose another.', 'Ese nombre ya está usado. Elegí otro.'],
+  'identity.handle_unchanged': ['That is already your name.', 'Ese ya es tu nombre.'],
   'identity.session_not_live': ['This sign-in has ended. Sign in again.', 'Tu sesión terminó. Iniciá sesión de nuevo.'],
   'get_paid.account_unseen': [
     'We can’t check this account right now. Nothing was sent. Try again in a moment.',

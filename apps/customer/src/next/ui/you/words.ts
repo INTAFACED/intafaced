@@ -189,9 +189,7 @@ export function deedOf(
         on ? 'Turn it on' : 'Hold to stop it',
         () => ({ do: 'ask for my passkey', on }),
         {
-          lead: on
-            ? 'Your email or password alone is then no longer enough.'
-            : 'An email code or your password is then enough to sign in.',
+          lead: on ? 'Your email or password alone is then no longer enough.' : 'An email code or your password is then enough to sign in.',
           asks: true,
           ...(on ? {} : { grave: true as const }),
         },

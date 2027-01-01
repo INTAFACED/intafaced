@@ -30,10 +30,7 @@ export interface Approved {
 export type OrProof<T = Answer> = T | 'proof';
 
 const STORAGE = refused('storage', 'This browser can’t save data, so nothing was sent. Private windows often can’t.');
-const STILL_OPEN = refused(
-  'still_open',
-  'An earlier change is still unconfirmed. Reload the page in a minute.',
-);
+const STILL_OPEN = refused('still_open', 'An earlier change is still unconfirmed. Reload the page in a minute.');
 
 const record = (owner: string, kind: SecurityKind, more: Partial<SecurityRecord> = {}): SecurityRecord => ({
   owner,

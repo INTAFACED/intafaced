@@ -175,9 +175,7 @@ export function News({ most, open }: { most?: number; open(page: Page): void }):
         })}
         {!list.length ? (
           <p className="y-say">
-            {kind === 'all'
-              ? 'No activity yet. Fills and deposits show here.'
-              : 'No matches in the history loaded so far.'}
+            {kind === 'all' ? 'No activity yet. Fills and deposits show here.' : 'No matches in the history loaded so far.'}
           </p>
         ) : null}
         {whole && box.list.length >= PAGE && more !== 'none' ? (

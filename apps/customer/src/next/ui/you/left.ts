@@ -169,9 +169,7 @@ function underWaySays({ state, until }: UnderWay, frozen: boolean): string {
     return until === null
       ? 'Sent from your wallet and being paid. If that fails, it returns to your wallet.'
       : `It has left your wallet and is being paid. If that fails, it comes back to your wallet by itself, from ${billTime(until)}.`;
-  return frozen
-    ? 'You signed it. It may already be sent. If not, it needs your approval again.'
-    : 'You signed it. It may already be sent.';
+  return frozen ? 'You signed it. It may already be sent. If not, it needs your approval again.' : 'You signed it. It may already be sent.';
 }
 
 /**
@@ -342,8 +340,7 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
         ...(!frozen && b.missed && { missed: b.missed }),
       });
     else if (!frozen) return;
-    else if (goes.is === 'ending')
-      waits.push({ ...it, more: 'It won’t be paid. The money stays reserved until you unfreeze.' });
+    else if (goes.is === 'ending') waits.push({ ...it, more: 'It won’t be paid. The money stays reserved until you unfreeze.' });
     else
       waits.push({
         ...it,

@@ -200,7 +200,6 @@ export default {
   'Not on your device.': 'No en tu dispositivo.',
   'We can’t send mail right now.': 'Ahora no podemos enviar correos.',
   'Confirm your email address in your settings first.': 'Primero confirma tu correo en los ajustes.',
-  'Not by mail.': 'No por correo.',
   'Sign in to see how an alert reaches you.': 'Inicia sesión para ver cómo te llega una alerta.',
   'The app itself always tells you.': 'La propia app siempre te avisa.',
   'We can’t read how alerts reach you right now.': 'Ahora no podemos leer cómo te llegan las alertas.',

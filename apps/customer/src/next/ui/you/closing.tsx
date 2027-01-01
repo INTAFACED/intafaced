@@ -69,9 +69,7 @@ export function Closing({ phone = false, back, go }: { phone?: boolean; back(): 
       ) : null}
       {inTheWay.length ? (
         <>
-          <p className="y-lead">
-            {inTheWay.length === 1 ? 'One step' : `${inTheWay.length} steps`} left before you can close it.
-          </p>
+          <p className="y-lead">{inTheWay.length === 1 ? 'One step' : `${inTheWay.length} steps`} left before you can close it.</p>
           <div className="y-rows y-told">
             {inTheWay.map((x) => {
               const press = settle(x.to);

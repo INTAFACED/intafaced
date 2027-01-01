@@ -91,18 +91,12 @@ export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Ge
       if (other || (order.id !== 'app' && order.id !== 'stops'))
         return {
           refused: null,
-          takes: [
-            'That device needs your wallet’s approval before its next order.',
-            'Your open trades and orders stay at the exchange.',
-          ],
+          takes: ['That device needs your wallet’s approval before its next order.', 'Your open trades and orders stay at the exchange.'],
         };
       if (order.id === 'app')
         return {
           refused: null,
-          takes: [
-            'Your next order needs your wallet’s approval again.',
-            'Your open trades and orders stay at the exchange.',
-          ],
+          takes: ['Your next order needs your wallet’s approval again.', 'Your open trades and orders stay at the exchange.'],
         };
       return {
         refused: one?.uses ? inUse(one.uses) : null,

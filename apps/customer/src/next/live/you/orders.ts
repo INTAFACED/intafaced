@@ -716,9 +716,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     'stop the reset': async () => {
       const answer = await api().call(IDENTITY_MFA_RESET_CANCEL, {});
       again('reset', 'factors', 'totp');
-      return told(answer, ({ cancelled }) =>
-        cancelled ? 'Stopped. Your authenticator stays.' : 'It had already ended. Nothing to stop.',
-      );
+      return told(answer, ({ cancelled }) => (cancelled ? 'Stopped. Your authenticator stays.' : 'It had already ended. Nothing to stop.'));
     },
     'add authenticator': newAuthenticator,
     'replace authenticator': otherAuthenticator,

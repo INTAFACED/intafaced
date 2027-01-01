@@ -69,8 +69,7 @@ function updates(path: string, token: string, api: Api): MailLink {
         }
       : {
           title: 'Stop these emails?',
-          words:
-            path === '/status/manage' ? 'You can stop all of them here.' : 'You will get no more service status emails.',
+          words: path === '/status/manage' ? 'You can stop all of them here.' : 'You will get no more service status emails.',
           act: 'Stop them',
         }),
     dead: token ? null : NO_UPDATES,
