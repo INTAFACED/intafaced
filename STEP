@@ -1,0 +1,46 @@
+// A copied account stands in trading, with $500 of their own in the wallet beside it. Then the line gets the longer sentence of #22236.
+print(await t.out(500));
+await t.long('BTC', 1000);
+const urls = new Set();
+page.on('request', (r) => urls.add(new URL(r.url()).pathname + (r.url().includes('together') ? ' ' + new URL(r.url()).searchParams.getAll('ask').map((x) => x.split('?')[0]).join(' ') : '')));
+const copy = {
+  address: null, at: new Date().toISOString(), steady: true, there: '9500', here: '9500', elsewhere: null, left: [], leftInAll: 0, turned: [],
+  reading: 'walk-1', copiedAt: new Date(Date.now() - 60000).toISOString(), positions: 0, orders: 0, coins: 0, past: null,
+};
+let seen = 0;
+const put = (one) => {
+  if (!one || typeof one !== 'object') return;
+  for (const k of Object.keys(one)) if (typeof one[k] === 'string' && one[k].includes('"stands"')) { const v = JSON.parse(one[k]); put(v); one[k] = JSON.stringify(v); }
+  if ('stands' in one && 'refused' in one && 'copy' in one && 'reading' in one) { one.copy = copy; seen++; return; }
+  for (const v of Object.values(one)) put(v);
+};
+const handler = async (route) => {
+  if (!/accountCopy|account-copy|together/.test(route.request().url())) return route.fallback();
+  const response = await route.fetch();
+  const json = await response.json().catch(() => null);
+  if (!json) return route.fulfill({ response });
+  const text = JSON.stringify(json), at = text.indexOf('stands');
+  if (at >= 0 || /accountCopy/.test(decodeURIComponent(route.request().url()))) print('copy answer', text.slice(Math.max(0, at - 250), at + 250));
+  put(json);
+  return route.fulfill({ response, json });
+};
+const long = 'Your own wallet, ideas and copies and wallet for orders, $22,654.22, aren’t counted here';
+const look = async (p, name) => {
+  await p.route('**/api/**', (r) => handler(r).catch((e) => (print('route', e.message.slice(0, 200)), r.fallback()).catch(() => {})));
+  await p.goto(new URL('/home', p.url()).href);
+  const line = p.locator('.beside', { hasText: /counted here$/ }).first();
+  await line.waitFor({ timeout: 30000 }).catch(() => {});
+  print(name, 'copies answered', seen, 'line there', await line.count());
+  if (!(await line.count())) {  await t.snap('none'); return; }
+  const measure = () => line.evaluate((el) => {
+    const r = document.createRange(); r.selectNodeContents(el);
+    const t = r.getBoundingClientRect(), b = el.getBoundingClientRect(), c = (el.closest('.pane') ?? el).getBoundingClientRect();
+    return { words: el.textContent, high: b.height, cut: t.right > b.right + 0.5 || t.bottom > b.bottom + 0.5 || b.bottom > c.bottom + 0.5, card: c.width };
+  });
+  print(name, JSON.stringify(await measure()));
+  await line.evaluate((el, words) => { el.firstChild.nodeValue = words; }, long);
+  await p.waitForTimeout(1500);
+  print(name, JSON.stringify(await measure()));
+};
+await look(page, 'here');
+await t.snap('home-beside');
