@@ -1,3 +1,4 @@
-print(await t.long('BTC', 1000));
-print(await t.close('BTC'));
-for (const q of ['my last trade','worst trade','win rate','how much did i make on btc today','how much btc do i have']) { await t.ask(q); await page.waitForTimeout(1500); print(q, '=>', (await page.locator('body').innerText()).slice(0, 0)); await t.snap(q.replace(/ /g,'-')); }
+await t.both('/money'); await t.snap('money');
+await t.ask('am i safe'); await page.waitForTimeout(1500); await t.snap('am-i-safe');
+await t.ask('how much btc do i have'); await page.waitForTimeout(1000);
+await page.goto(new URL('/money/coin/BTC', page.url()).href).catch(e=>print(String(e).slice(0,200))); await page.waitForTimeout(2500); print(page.url()); await t.snap('coin-btc');
