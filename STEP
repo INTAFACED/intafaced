@@ -1,4 +1,0 @@
-await page.getByRole('button',{name:'All of it'}).click(); await page.waitForTimeout(2000); await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/^Hold/}).last().click({delay:2500}); await page.waitForTimeout(12000);
-await page.keyboard.press('Escape'); await page.waitForTimeout(3000); await t.go('/money'); await page.waitForTimeout(4000);
-await t.snap('closed-money'); let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('Everything you have'), x.indexOf('Coins you can own'))); print(x.slice(x.indexOf('Month by month'), x.indexOf('Tax reports')));
