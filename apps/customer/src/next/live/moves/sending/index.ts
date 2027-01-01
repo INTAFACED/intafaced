@@ -41,10 +41,10 @@ import { sign } from '../../wallet';
 import type { Entry } from './book';
 import { books, its, mine } from './own';
 import { soonOf, type Soon } from './pace';
-import { became, landed, next, nodeFor, pay, paysItself, stays } from './pay';
+import { became, landed, looksFor, next, pay, paysItself, stays } from './pay';
 import type { Known, Purse } from './person';
 import { depositIn, rowOf, type Row } from './rows';
-import { handsIn, isHandedIn } from './hands-in';
+import { goesThroughUs, handsIn, isHandedIn, isHandedInHome } from './hands-in';
 import { createSending, gone, networkOf, outFacts, type Passed, type SendingDeps, type Why } from './send';
 import { keeperOf, READING as BEING_READ, type InFacts, type OutFacts, type TillFacts } from './ways';
 
@@ -54,6 +54,8 @@ const hides = (chainId: number): boolean => walletHides(walletNow.read().connect
 /** Whether the wallet that is open here says itself that it is on another network than that one. */
 const isElsewhere = (get: Get, address: string | null, chainId: number): boolean => {
   const now = get(walletNow);
+  // where we read it ourselves, switching it would change nothing
+  if (address !== null && goesThroughUs(get, address, chainId) !== false) return false;
   return !!now.connected && now.address?.toLowerCase() === address?.toLowerCase() && now.chainId !== null && now.chainId !== chainId;
 };
 const AWAY = 'Your wallet can’t be read right now.';
@@ -90,6 +92,7 @@ const inNow = derive((get): InFacts | Why => {
     };
   }
   const gas = nativeCurrency(route.chainId)?.symbol ?? on.gas ?? 'coin';
+  const [{ address }, hands] = [get(owner), get(handsIn)];
   if (on.unread.includes(coin) || on.unread.includes(gas)) return { why: AWAY };
   const holds = (asset: string) =>
     dec(
@@ -104,6 +107,7 @@ const inNow = derive((get): InFacts | Why => {
     network,
     may: sub(holds(coin), gone(route, rows, [], Date.now())),
     gas: { coin: gas, has: holds(gas) },
+    byUs: !route.circle && address !== null && has(hands) && isHandedInHome(hands.value, address, route),
   };
 });
 
@@ -174,7 +178,7 @@ async function pursesNow(address: string): Promise<readonly Purse[] | Refusal> {
   const rows = await Promise.all(
     [...new Set(tokens.map((one) => one.chainId))].map(async (chainId): Promise<Purse[]> => {
       const here = tokens.filter((one) => one.chainId === chainId);
-      const node = nodeFor(address, chainId);
+      const node = looksFor(address, chainId);
       // each under its own name: two coins can be called the same
       const asked = here.map((one) => ({ address: one.token, symbol: one.token ?? 'own', decimals: one.decimals }));
       const now = node ? await readWallet(node, chainId, address, asked) : null;
@@ -399,7 +403,8 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
     account: () => createVenueAccountApi(api.read()),
     allowed: (address, action) => createVenueWalletApi(api.read()).authorize(address, action),
     confirm: confirmWithStepUp,
-    node: nodeFor,
+    node: looksFor,
+    onlyByUs: (address, chainId) => goesThroughUs((one) => one.read(), address, chainId) !== false,
     elsewhere: (address, chainId) => isElsewhere((one) => one.read(), address, chainId),
     pay,
     sign,
