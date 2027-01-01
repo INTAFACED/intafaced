@@ -72,6 +72,7 @@ import { keepTyped } from './typed.ts';
 import { askReview } from './ask-review.ts';
 import { useOn, useSlow, waitsWords } from './kept.ts';
 import { AGAIN, useAgainAfter } from './again.ts';
+import { EndNote } from './note.tsx';
 import { becameOf, becameWords, closed, countsWords, turnedWords, useMade, useTurned } from './made.ts';
 import { useStands } from './stands.ts';
 import { takesAway, useWaiting } from './waiting.ts';
@@ -946,6 +947,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
             />
           </>
         ) : null}
+        <EndNote market={market} closedAt={r?.did === 'closed' ? r.at : null} />
         <Part name="Actions" />
         {again ? <Row id="again" press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
         {plug.deal && deal ? next('deal', 'line', 'View trade history', deal) : null}
