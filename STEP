@@ -1,8 +1,14 @@
-await page.getByRole('button', { name: /Confirm buy BTC/ }).first().click();
-await page.waitForTimeout(7000);
-await t.snap('l09-open');
-const pos = (await page.locator('body').innerText()).split('Live prices')[0];
+await page.getByRole('button', { name: 'Done' }).first().click();
+const c = page.getByRole('button', { name: 'Close', exact: true }).last();
+await page.waitForTimeout(800);
 await page.getByText('Open orders', { exact: false }).first().click();
 await page.waitForTimeout(1500);
 await t.snap('l10-orders');
-return [pos.slice(pos.indexOf('Positions'), pos.indexOf('Positions')+700), (await page.locator('body').innerText()).split('Open orders')[1]?.slice(0,900)]
+const body = await page.locator('body').innerText();
+const orders = body.slice(body.indexOf('Positions'), body.indexOf('Positions')+900);
+await page.getByText('Positions', { exact: false }).first().click();
+await page.waitForTimeout(600);
+await page.getByRole('button', { name: 'Edit exits' }).first().click();
+await page.waitForTimeout(2000);
+await t.snap('l11-edit-exits');
+return [orders, await page.locator('dialog, [role=dialog]').last().innerText().catch(()=>null), await kit.pressable(page).catch(()=>null)]
