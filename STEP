@@ -1,5 +1,11 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-print('REFUSED', await t.long('BTC', 90000, { leverage: 20, stop: 54020, send: false }).catch((e) => e.message.slice(0, 600)));
-await t.snap('01-refused-at-liq');
-const use = page.getByRole('button', { name: /^Use \$/ });
-print('use buttons', await use.count(), await use.first().innerText().catch(() => ''));
+await page.keyboard.press('Escape');
+print('CLOSE', await t.long('BTC', 90000, { leverage: 20, stop: 54280, send: false }).catch((e) => e.message.slice(0, 600)));
+await t.snap('02-review-close');
+await page.keyboard.press('Escape');
+print(await t.long('BTC', 90000, { leverage: 20, stop: 54280 }).catch((e) => e.message.slice(0, 600)));
+await page.waitForTimeout(3000);
+await page.setViewportSize({ width: 1710, height: 980 }); await page.waitForTimeout(1200);
+await t.snap('03-desk-close');
+print(await page.locator('table.openPositions').innerText());
+await page.setViewportSize({ width: 5120, height: 1440 }); await page.waitForTimeout(1500);
+await t.snap('04-desk-close-wide');
