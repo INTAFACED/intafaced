@@ -1,4 +1,6 @@
-await page.getByRole('textbox').last().fill('dead'); await page.waitForTimeout(1500);
-const h = page.getByRole('button', { name: /^Hold/ }).last(); await h.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(30000); await t.snap('c4-sent');
-print((await page.locator('body').innerText()).split('\n').filter(l=>/sent|arriv|\$133/i.test(l)).slice(-10).join(' | '));
+await page.keyboard.press('Escape');
+print(await t.back(500));
+await page.waitForTimeout(8000); await t.go('/money'); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: 'Savings', exact: true }).first().click(); await page.waitForTimeout(8000); await t.snap('c5-savings');
+print((await page.locator('body').innerText()).split('\n').filter(Boolean).slice(-40).join(' | ').slice(-900));
+print((await kit.pressable(page)).slice(-700));
