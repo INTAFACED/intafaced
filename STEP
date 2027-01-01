@@ -1,10 +1,2 @@
-t = await home('phone');
-await t.go('/money');
-await page.waitForTimeout(3000);
-const b = page.getByRole('button', { name: /Set up|Protected/ });
-const names = await b.allInnerTexts();
-if (names.length) await b.first().click();
-else await page.getByText(/Protected money/).first().click();
-await page.waitForTimeout(3000);
-await t.snap('protected-phone');
-return { names, text: (await page.locator('body').innerText()).slice(0, 2200), press: String(await kit.pressable(page)).slice(0,1500) };
+t = await open('phone');
+return { keys: Object.keys(t), kit: Object.keys(kit), hasPage: !!t.page };
