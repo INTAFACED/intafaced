@@ -1,2 +1,0 @@
-const nap=(ms)=>new Promise(r=>setTimeout(r,ms)); const flat=(x)=>String(x).replace(/\s*\n\s*/g,' / ');
-const b=flat(await page.locator('body').innerText()); const i=b.lastIndexOf('Pay yourself'); print('tail => '+b.slice(Math.max(0,i-200),i+1600));
