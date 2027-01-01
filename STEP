@@ -1,18 +1,6 @@
-print(JSON.stringify(await t.long("BTC", 1000, { stop: 48400, target: 50900 }))?.slice(-200));
 const ph = await home('phone'), p = ph.page; const s=(ms)=>p.waitForTimeout(ms);
 const cdp = await p.context().newCDPSession(p); const T=(type,pts)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:pts.map(([x,y],id)=>({x,y,id}))});
-// The moves go out at a finger's pace, whether the page has answered the last one or not.
-const go=async(steps,ms)=>{const all=[T('touchStart',steps[0])];for(const at of steps.slice(1)){await new Promise(r=>setTimeout(r,ms));all.push(T('touchMove',at))} all.push(T('touchEnd',[]));await Promise.all(all)};
-const at=async()=>await p.evaluate(()=>/At\s[\d,]/.test(document.querySelector('.sh')?.innerText??'')?'POINTS AT A PRICE':'no price');
-await p.goto('/coin/BTC'); await p.locator('.c-chart').first().waitFor(); await s(1500);
-await p.getByRole('button',{name:'Candles'}).tap(); await s(3000); await ph.snap('1-candles');
-const b=await p.locator('.finger.study').boundingBox(), x=b.x+150,y=b.y+130, line=(from,to,n)=>Array.from({length:n+1},(_,i)=>[[from[0]+(to[0]-from[0])*i/n,from[1]+(to[1]-from[1])*i/n]]);
-await go(line([x-60,y],[x+140,y],12),14); await s(1500); print('drag: away', await p.locator('.st-now').count(), await at()); await ph.snap('2-drag');
-await go(Array.from({length:15},(_,i)=>[[x-(35+5*i),y],[x+(35+5*i),y]]),16); await s(700); print('pinch:', await at()); await ph.snap('3-pinch');
-if(await p.locator('.st-now').count()){await p.locator('.st-now').tap(); await s(900)}
-await p.getByRole('button',{name:'Indicators'}).tap(); await s(900); for(const n of ['EMA 21','EMA 200','VWAP','RSI 14']){await p.locator('.st-menu button',{hasText:n}).tap();await s(200)} await p.getByRole('button',{name:'Indicators'}).tap(); await s(2500); await ph.snap('4-ind');
-await p.getByRole('button',{name:'Make the chart large'}).tap(); await s(1500); await ph.snap('5-large'); await p.getByRole('button',{name:'Make the chart small'}).tap(); await s(600);
-await p.setViewportSize({width:844,height:390}); await s(1500); await ph.snap('6-lying'); await p.setViewportSize({width:430,height:932}); await s(900); await ph.snap('7-430'); await p.setViewportSize({width:390,height:844}); await s(900);
+await p.goto('/coin/BTC'); await p.locator('.finger.study').waitFor(); await s(3000);
 const c=await p.locator('.finger.study').boundingBox(); await T('touchStart',[[c.x+150,c.y+150]]); await s(420); for(let i=1;i<=12;i++){await T('touchMove',[[c.x+150,c.y+150+i*6]]);await s(20)} await s(150); await ph.snap('8-pull'); await T('touchEnd',[]); await s(900);
 await p.locator('.c-acts .act').first().tap(); await s(1500); await ph.snap('9-review');
 const allow=p.getByRole('button',{name:'Allow trading'}); if(await allow.count()){await allow.tap(); await s(5000);}
