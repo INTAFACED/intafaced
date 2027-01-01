@@ -1,7 +1,7 @@
 export default {
   name: 'Bank money',
   called: ['spaces', 'pots', 'shared pot', 'bank transfer', 'schedules', 'iban', 'auto invest'],
-  for: 'Everyday money at a partner bank: spaces, shared pots, transfers, schedules and money added from a bank.',
+  for: 'Everyday money at a partner bank: spaces, shared pots, transfers, schedules and money from a bank.',
   never: [
     'We hold none of it: a balance is the sum of its moves at the partner.',
     'A schedule pays once for each date.',
