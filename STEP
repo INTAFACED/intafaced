@@ -1,11 +1,7 @@
 const p = await home('phone'), pg = p.page;
-const posts=[]; pg.on('request', r=>{ if(r.method()==='POST') posts.push(new URL(r.url()).pathname)});
-await pg.getByRole('button',{name:'Sign it'}).locator('visible=true').first().click(); await pg.waitForTimeout(6000);
-await p.snap('pay-sign');
-const mid = await pg.locator('body').innerText();
-const h = pg.getByRole('button',{name:/^Hold/}).locator('visible=true').first();
-if (await h.count()) { await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox(); await pg.mouse.move(b.x+b.width/2,b.y+b.height/2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up(); }
-await pg.waitForTimeout(25000);
-await p.snap('pay-sent');
-const txt = await pg.locator('body').innerText();
-return JSON.stringify(posts) + '\nMID ' + mid.slice(-600) + '\nEND ' + (txt.match(/All your moves[\s\S]{0,200}/)?.[0]) + '\n' + txt.slice(0,200) + (txt.match(/[^\n]*(Arrived|arrived at|Sent|on its way)[^\n]*/g)||[]).slice(0,5).join('|');
+const log=[]; const a=r=>log.push(r.method()+' '+new URL(r.url()).pathname); pg.on('request', a); pg.on('console', m=>{ if(m.type()==='error'||m.type()==='warning') log.push('console '+m.text().slice(0,200))}); pg.on('pageerror', e=>log.push('pageerror '+e.message.slice(0,200)));
+const b = pg.getByRole('button',{name:'Sign it'});
+const n = await b.count(); const vis = await b.locator('visible=true').count();
+await b.locator('visible=true').last().click(); await pg.waitForTimeout(12000);
+await p.snap('pay-sign2');
+return n+'/'+vis+' ' + JSON.stringify(log.filter(x=>!/\.js|\.css|woff|\.png|\/together/.test(x)).slice(0,30));
