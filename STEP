@@ -1,3 +1,0 @@
-const S = kit.wait, g = X.g;
-await g.page.goto(kit.PUBLIC + '/my/till'); await S(3500); print('PHONE ' + (await X.text(g.page, 500))); await g.snap('11-name');
-await g.page.getByRole('button', { name: 'Choose a name' }).last().click(); await S(2500); print('OPEN ' + (await X.text(g.page, 400))); await g.snap('12-choose');
