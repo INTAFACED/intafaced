@@ -55,10 +55,10 @@ const paidOf = ({ way, state, final, amount, agreed, refunded, payee, title, cre
     ours: said && ofUnits(said.price.ours),
   };
 };
-/** The shops a wallet paid last, in Indonesia too. What was never signed or never left isn't one of them. */
+/** The shops and the invoices a wallet paid last, in Indonesia too. What was never signed or never left isn't one of them. */
 export const shopsIn = (spends: readonly Spend[]): readonly (AbroadPaid & { readonly id: string })[] =>
   spends
-    .filter(({ way, state }) => (way === 'shop' || way.startsWith('shop-')) && state !== 'to_sign' && state !== 'missed')
+    .filter(({ way, state }) => (way === 'bill' || way === 'shop' || way.startsWith('shop-')) && state !== 'to_sign' && state !== 'missed')
     .map((one) => ({ id: one.id, ...paidOf(one) }));
 /** What somebody signed and that can still leave, be paid or come back. */
 export const underWayIn = (spends: readonly Spend[]): readonly UnderWay[] =>
