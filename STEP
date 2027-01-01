@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(8000); await t.snap('desk');
+await page.keyboard.press('Escape'); await page.waitForTimeout(4000); await t.snap('desk-line');
 const btns=(await page.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean)));
 const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-const i=a.indexOf('Later');
-return {later: btns.filter(x=>/later/i.test(x)), near: i<0?null:a.slice(Math.max(0,i-400), i+100), head:a.slice(0,500), btns: btns.slice(0,30)};
+const i=a.indexOf('Positions');
+return {later: btns.filter(x=>/later/i.test(x)), near: a.slice(i, i+600)};
