@@ -1,3 +1,4 @@
-t = open('phone');
-const ph = page.context().pages();
-print(Object.keys(t).join(' '), 'pages', ph.length);
+await page.goto(page.url()); await page.waitForTimeout(5000);
+await t.ask('long sol $500 limit 55 stop 50'); await page.waitForTimeout(2500);
+print((await kit.squash(page.locator('body'))).slice(0,420));
+await t.snap('z-limit-long');
