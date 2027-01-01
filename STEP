@@ -1,7 +1,1 @@
-globalThis.look=async(p,tag)=>{
- await p.goto('/money');await p.waitForTimeout(6000);const m=(await txt(p)); print(tag,'MONEY',m.match(/Free in trading \$[\d,.]+|Can move now \$[\d,.]+|Borrowed[^$]{0,20}\$[\d,.]+|Everything you have \$[\d,. ]+/g));
- await p.goto('/home');await p.waitForTimeout(6000);const h=(await txt(p)); print(tag,'HOME',h.match(/Dollars in trading \$[\d,.]+|Borrowed[^$]{0,20}\$[\d,.]+|Everything you have \$[\d,. ]+/g));
-};
-await look(page,'laptop');print(await t.snap('home'));
-const ph=await home('phone');await look(ph.page,'phone');
-await ph.page.getByText('Borrowed',{exact:true}).first().scrollIntoViewIfNeeded({timeout:4000}).catch(()=>print('no line'));print(await ph.snap('home'));
+const ph=await home("phone");const q=ph.page;await q.goto('/money');await q.waitForTimeout(7000);print('URL',q.url());print('PHONE MONEY',(await txt(q)).slice(0,900));print(await ph.snap('money'));
