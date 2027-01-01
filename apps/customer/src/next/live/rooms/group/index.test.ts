@@ -159,8 +159,8 @@ describe('a leader’s link inside the app', () => {
     expect(connect).toHaveBeenCalledTimes(1);
     expect(door.join).toHaveBeenCalledTimes(1);
     const no = setUp({ proven: false });
-    no.connect.mockResolvedValueOnce({ ok: false, detail: 'You turned it down in your wallet.' } as never);
-    expect(await no.plug.join(await read(no.plug))).toMatchObject({ words: 'You turned it down in your wallet.' });
+    no.connect.mockResolvedValueOnce({ ok: false, detail: 'Rejected in your wallet.' } as never);
+    expect(await no.plug.join(await read(no.plug))).toMatchObject({ words: 'Rejected in your wallet.' });
     expect(no.agree).not.toHaveBeenCalled();
   });
 

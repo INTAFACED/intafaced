@@ -57,7 +57,7 @@ describe('the embedded wallet as an EIP-1193 provider', () => {
     for (const [failure, words] of [
       ['off', 'You stopped payments from your wallet. Nothing left it.'],
       ['over_day', 'That is more than your limit for a day lets go now. Nothing left your wallet.'],
-      ['frozen', 'Your account is frozen. Nothing leaves your wallet.'],
+      ['frozen', 'Your account is frozen. Nothing can be sent from your wallet.'],
     ] as const)
       expect(await asks(connected(client({ signTypedData: fail(failure) })))).toMatchObject({ status: 'failed', message: words });
     const theirs = connected(client());

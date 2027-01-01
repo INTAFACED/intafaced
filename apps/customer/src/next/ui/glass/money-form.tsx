@@ -1387,7 +1387,7 @@ const backOf = (money: Money, id: string, d: MoneyDraft): Pick<Did, 'undo' | 'wh
         const r = await money.reply(id, 'stop').catch(() => ({ refused: 'x', words: 'No answer. Look again in a moment.' }));
         return 'refused' in r
           ? { to: 'told', words: r.words, good: false }
-          : { to: 'told', words: 'Called back. Nothing left.', good: true };
+          : { to: 'told', words: 'Called back. Nothing was sent.', good: true };
       },
     },
   },
@@ -1553,7 +1553,7 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
       </ol>
       {m.canStop && !m.endedAt ? (
         <button type="button" className="m-quiet" onClick={() => void reply('stop')}>
-          {say('Call it back, nothing has left yet')}
+          {say('Call it back, nothing sent yet')}
         </button>
       ) : null}
       {m.raise && !m.endedAt ? (

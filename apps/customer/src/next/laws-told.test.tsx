@@ -3836,7 +3836,7 @@ Your entry → 48,700
 You have # → $14,168.73
 You have # ETH → 0
 You have # SOL → 6.25
-You have # SOL free to sell. → 6.25
+Available to sell: # SOL. → 6.25
 You have # in dollars → $13,123.34
 You have now → $14,168.73
 You made # since ~ → $608.70
@@ -6336,7 +6336,7 @@ Your entry → 49,800
 You got, after the fee → $90.17
 You have # → $5,648.23
 You have # SOL → 0.9
-You have # SOL free to sell. → 0.9
+Available to sell: # SOL. → 0.9
 You have # in dollars → $5,512.15
 You lost # today. Your own limit is #. → $31.45 $25
 You lost # today. Your own limit is #. New trades open again tomorrow  → $544.67 $500
@@ -6471,6 +6471,7 @@ Amount @ glass add → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
  @ glass people → 6,543.21 | 1.2
 `;
 const TRUE_EMPTY = `
+Available in trading now: #. → $0
  @ glass alert → 45,225 | 1.2
  @ glass money → 1.2
  @ glass send → 6,543.21 | 1.2
@@ -6761,7 +6762,7 @@ You get @ phone swap → $183.21
 Minimum received → $183.20
 You have # → $0.00
 You have # SOL → 0
-You have # SOL free to sell. → 0
+Available to sell: # SOL. → 0
 You have # in dollars → $0.00
 You have now → $0.00
 You made # since ~ → $0.00
@@ -7448,7 +7449,7 @@ const UNREAD =
   /\b(un)?read(ing)?\b|unknown|(not|isn’t|aren’t) known|couldn|loading|check(ing|ed)|unconfirmed|a moment|can’t be (ruled|read|shown)|fresh|not counted/i;
 /** True whether or not anything was read. */
 const ANYWAY =
-  /^Not (moved|sent|credited): |\?$|^Stop # not placed yet\. |^The time, or a move of every price|^Only dollars can be sent from here\. |^(I can’t answer that yet|Nothing is sent yet\.|Only your own money|Open your wallet first: it signs\..*|The account changed\. Nothing was sent\.|Nobody can tell you that|We give no advice .*|(Bitcoin|Ethereum|Solana) never (rose|fell) # or more from the daily open in the last ~\.|It waits until the price is there\. Nothing is traded before that\.|We watch until .* Then we ask you: nothing is sent without your yes\.|(If the stop loss only fills at|.*# if it only fills at) #|The exchange doesn’t say how much may leave, .*|Waiting for the day’s price range\. You can set a stop yourself\.|Digital money that no company .*|There will never be more than # million of them\.|If everything goes to zero, you lose #|SOL has no stop loss at the exchange\. .*)$/;
+  /^Not (moved|sent|credited): |\?$|^Stop # not placed yet\. |^The time, or a move of every price|^Only dollars can be sent from here\. |^(I can’t answer that yet|Nothing is sent yet\.|Only your own money|Open your wallet first to sign\..*|The account changed\. Nothing was sent\.|Nobody can tell you that|We give no advice .*|(Bitcoin|Ethereum|Solana) never (rose|fell) # or more from the daily open in the last ~\.|It waits until the price is there\. Nothing is traded before that\.|We watch until .* Then we ask you: nothing is sent without your yes\.|(If the stop loss only fills at|.*# if it only fills at) #|The exchange isn’t reporting how much you can withdraw, .*|Waiting for the day’s price range\. You can set a stop yourself\.|Digital money that no company .*|There will never be more than # million of them\.|If everything goes to zero, you lose #|SOL has no stop loss at the exchange\. .*)$/;
 /** A heading beside its figure, or the choice of a form. */
 const HEADING = /^(Can leave now|Spending, can leave now|# can leave your trading account|Post only)$/;
 /** Real faults of the app that these laws found, and lines that are true, each only in the states where it stands. Whoever repairs a fault takes its line out. */
@@ -7469,11 +7470,7 @@ const KNOWN: readonly (readonly [view: RegExp, line: RegExp, only: RegExp])[] = 
   // True, and the same page says so with an amount once all is read.
   [/ answer am i safe$/, /^ETH has no stop loss\.$/, /\{\}/],
   // A review opens from what is read, so nobody meets it before their account is.
-  [
-    / sure /,
-    /^((BTC|SOL): )?Connect the wallet you trade with first\.( SOL: Connect the wallet you trade with first\.)?$/,
-    /"\*"|"days|"fees/,
-  ],
+  [/ sure /, /^((BTC|SOL): )?Connect your trading wallet first\.( SOL: Connect your trading wallet first\.)?$/, /"\*"|"days|"fees/],
   // True of the trade it opens, whose side isn’t read yet.
   [/^desk sure flip$/, /^No stop loss$/, /coin stops|positions|"old"/],
   // True: ETH has none.

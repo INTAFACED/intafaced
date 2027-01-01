@@ -40,7 +40,7 @@ export const lands = (due: Time, now: Time): string => {
 function ends(one: Moved): { from: End; to: End } {
   if (one.kind === 'own' && one.to !== null) {
     const out = one.legs.find((leg) => leg.amount < ZERO && leg.where !== one.to);
-    // nothing has left yet: it still lies in the place that the row names
+    // nothing sent yet: it still lies in the place that the row names
     const still = one.where !== one.to ? one.where : null;
     return { from: { where: out?.where ?? still ?? 'wallet' }, to: { where: one.to } };
   }

@@ -131,7 +131,7 @@ describe('close everything', () => {
   it.each([
     ['orders', 'refused: ETH: Not today.'],
     ['half', 'refused: ETH short: only 1 of 2 closed. The rest is still open.'],
-    ['nothing', 'refused: ETH: The price moved before the exchange could fill it. Nothing was bought or sold.'],
+    ['nothing', 'refused: ETH: Not filled: the price moved. Nothing was bought or sold.'],
   ] as const)('names the market that did not close: %s', async (fault, said) => {
     const x = exchange();
     const tab = x.tab();
@@ -220,7 +220,7 @@ describe('another account comes to stand behind the wallet', () => {
     expect(await tab.send(before)).toMatchObject({
       result: 'refused',
       code: 'next.other_account',
-      words: 'Another account stands here now. Review it again. Nothing was sent.',
+      words: 'You switched accounts. Review it again. Nothing was sent.',
     });
     stands('1', 2);
     expect(await tab.send(before)).toMatchObject({ result: 'refused', code: 'next.other_account' });

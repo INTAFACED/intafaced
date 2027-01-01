@@ -61,7 +61,7 @@ const isElsewhere = (get: Get, address: string | null, chainId: number): boolean
   return !!now.connected && now.address?.toLowerCase() === address?.toLowerCase() && now.chainId !== null && now.chainId !== chainId;
 };
 const AWAY = 'Your wallet can’t be read right now.';
-const UNKEPT: Why = { why: 'This browser can’t show what it sent before, so nothing can leave from here.' };
+const UNKEPT: Why = { why: 'This browser can’t show earlier transfers, so nothing can be sent from here.' };
 
 const outNow = derive((get): OutFacts | Why => {
   const [now, rows, { up }] = [account.summary(get), get(its), get(venueStatus)];
@@ -75,7 +75,7 @@ const outNow = derive((get): OutFacts | Why => {
   const open = account.heldPositions(get);
   const trades = has(open) && !open.late ? open.value : null;
   const facts = outFacts(now.value, cost.value, { waits, exchange: keeperOf(up) ?? 'The exchange', hides, trades });
-  return facts ?? { why: 'The exchange doesn’t say how much may leave, so nothing can leave right now.' };
+  return facts ?? { why: 'The exchange isn’t reporting how much you can withdraw, so withdrawals are unavailable right now.' };
 });
 const inNow = derive((get): InFacts | Why => {
   const [to, rows, { up }] = [depositRoute(get), get(mine), get(venueStatus)];
@@ -135,14 +135,14 @@ function tillFacts({ into, leaves }: Told, rows: readonly Entry[], { takes, mine
     mined,
   };
 }
-const NO_TILL: Refusal = { refused: 'next.no_route', words: 'Spending takes no money in and pays none out right now.' };
+const NO_TILL: Refusal = { refused: 'next.no_route', words: 'Spending deposits and withdrawals are unavailable right now.' };
 const tillGlance = derive((get): TillFacts | Why => {
   if (spending(get) === null) return { why: 'You have no Spending yet.' };
   const [now, rows, { address }] = [till(get), get(mine), get(owner)];
   if (!has(now)) return why(now);
   if (rows === null) return UNKEPT;
   if (now.value === null) return { why: NO_TILL.words };
-  if (address === null) return { why: 'Open your wallet first: it signs.' };
+  if (address === null) return { why: 'Open your wallet first to sign.' };
   get(venueStatus);
   return tillFacts(now.value, rows, soonOf(now.value.into, get));
 });
@@ -215,7 +215,7 @@ export function pursesFromReads(
 /** Reuses `money/reads.ts`'s shared `next-wallet:...` RPC reads instead of running a duplicate `next-purses` poll. */
 const pursesGlance = derive((get): readonly Purse[] | Why => {
   const { address } = get(owner);
-  if (address === null) return { why: 'Open your wallet first: it signs.' };
+  if (address === null) return { why: 'Open your wallet first to sign.' };
   if (get(userId) === null) return { why: 'Sign in first.' };
   const read = walletReads(get);
   if (read === null || read.chains.some((one) => !has(one.state) && one.state.missing === 'loading')) return READING;
