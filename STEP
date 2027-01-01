@@ -75,4 +75,4 @@ K.try = async ({ name, act, moment, how = 'rollback', press, also, pg = page, mo
 };
 print('healthy ' + (await K.health()), 'cmd ' + K.trade.argv.map((a) => a.split('/').slice(-3).join('/')).join(' '), 'history ' + (await K.history()).length);
 ; const f = await K.front(); await page.keyboard.press('Escape');
-await K.try({ name: '5 close of everything, killed on the way (exchange slow)', act: f.closeAll(page, 'BTC-PERP'), moment: 'out', how: 'freeze', shot: 'k5' });
+await K.try({ name: '4b market+stop, send time written but it never went out (the worst case)', act: (await t.long('BTC', 500, { stop: 45000, send: false }), await page.keyboard.press('Escape'), f.theTrade(page)), moment: 'out', how: 'commit', shot: 'k8' });
