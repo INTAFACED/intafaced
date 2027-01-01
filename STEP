@@ -1,9 +1,5 @@
-const s = page.locator('select');
-await s.nth(await s.count() - 2).selectOption({ label: 'First in, first out' });
-await s.last().selectOption({ label: 'USD' });
-await page.waitForTimeout(3000);
-const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByRole('button', { name: 'Download tax report' }).click()]);
-const fs = await import('node:fs');
-const text = fs.readFileSync(await dl.path(), 'utf8');
-await t.snap('l31-tax-fifo');
-return text
+await page.getByRole('button', { name: 'Back', exact: true }).first().click().catch(()=>{});
+await page.waitForTimeout(800);
+const r = await t.out(500, { send: false }).catch(e => 'ERR ' + e.message);
+await t.snap('l32-out-review');
+return r
