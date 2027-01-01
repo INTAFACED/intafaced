@@ -17,6 +17,7 @@ import { Network } from './network.js';
 import { Directory, People, whoReader } from './people.js';
 import { Promises } from './promises.js';
 import { registerRoutes } from './routes.js';
+import { Savings } from './savings.js';
 import { serviceReader } from './services.js';
 import { Watch, type StopPoint } from './watch.js';
 
@@ -58,6 +59,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
             pay: network.pay,
             log: server.log,
           }),
+    savings: settings.savingsUrl === null ? null : new Savings(settings.savingsUrl, { log: server.log }),
     network,
     directory: new Directory(settings),
     freeze: freezeReader({ url: settings.identityUrl, service: 'svc-personal-pay', secret: settings.word }),
@@ -70,6 +72,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     links: await network.isThere(network.vault),
     spends: await network.spendsThere(),
     cards: await network.isThere(network.card),
+    together: settings.savingsUrl !== null && (await network.isThere(network.together)),
     moreCards: await network.isThere(network.moreCards),
     wake: () => undefined,
     nextRound: async () => undefined,
