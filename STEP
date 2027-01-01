@@ -1,3 +1,4 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); const q = globalThis.friend; await q.bringToFront(); await s(1000);
-const b = q.getByRole('button',{name:'Hold to refund $2.00'}); await b.evaluate(e=>e.scrollIntoView({block:'center'})); await s(500); const box = await b.boundingBox(); await q.mouse.move(box.x+box.width/2, box.y+box.height/2); await q.mouse.down(); await s(4000); await q.mouse.up(); await s(20000);
-const a = await q.locator('body').innerText(); const i = a.indexOf('$7.00'); print('SELLER', a.slice(Math.max(0,i-100), i+600)); print((await kit.pressable(q)).slice(-400));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page; await pg.bringToFront(); await pg.goto(globalThis.sale); await t.draws(90); await s(12000); await t.draws(30);
+const op = pg.getByRole('button',{name:'Open it in your INTAFACED account'}); if (await op.count()) { await op.click(); await t.draws(90); await s(12000); await t.draws(30); }
+await t.snap('card-receipt-refunded'); print(pg.url().replace(/0x[0-9a-f]+/gi,'0x…')); print('BUYER', (await pg.locator('body').innerText()).slice(-600)); print((await kit.pressable(pg)).slice(-300));
+const q = globalThis.friend; await q.bringToFront(); await s(8000); print('SELLER', (await q.locator('body').innerText()).match(/Refund on the way|\$2\.00 (given back|refunded|returned)|Refunded[^\n]*/g)); await pg.bringToFront();
