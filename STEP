@@ -1,1 +1,8 @@
-return [String(kit.another).slice(0,900), String(kit.freshTester).slice(0,500), String(kit.openTester).slice(0,500)];
+globalThis.b = await kit.another('laptop', 'second');
+const B = globalThis.b;
+await B.go('/money');
+await B.page.getByRole('button', { name: 'People', exact: true }).first().click();
+await B.page.getByRole('button', { name: /Let others find me/ }).click();
+await B.page.waitForTimeout(3000);
+const s = await B.page.locator('body').innerText();
+return (s.match(/You are (@\S+)/)||[])[1] ?? s.slice(-1500);
