@@ -4397,6 +4397,32 @@
     {
       "t": "object",
       "shape": [["code", 526]]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[1-9]\\d{0,11}$/"
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["minor", 529],
+        ["what", 530]
+      ]
     }
   ],
   "inputs": {
@@ -4511,6 +4537,7 @@
     "bankPay.save": 501,
     "bankPay.schedule": 502,
     "bankPay.shop": 528,
+    "bankPay.till": 531,
     "partnerPast": 517,
     "cards.sale": 520
   }

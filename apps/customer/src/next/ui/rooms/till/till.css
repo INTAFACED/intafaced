@@ -77,6 +77,9 @@
     gap: 6px;
     font-size: 24px;
   }
+  & .till-amount > span {
+    flex: none;
+  }
   & .till-amount input {
     font-size: inherit;
     background: none;
@@ -104,6 +107,18 @@
     font-size: 38px;
     letter-spacing: -0.035em;
     line-height: 1.05;
+    /* An amount with its word is longer than "Paid", and stays on one line on a phone. */
+    &.long {
+      font-size: 27px;
+    }
+  }
+  /* Leaving a code that waits is the lesser way. */
+  & .till-back {
+    min-height: 44px;
+    color: var(--w2);
+    &:hover {
+      color: var(--w1);
+    }
   }
   & details {
     font-size: var(--rk-small);
@@ -201,9 +216,32 @@
   & strong {
     font-variant-numeric: tabular-nums;
   }
+  & strong.open {
+    color: var(--w3);
+  }
   & strong.dim {
     color: var(--w3);
     text-decoration: line-through;
+  }
+}
+/* Dollars or rupiah: two halves of one line, the chosen one lit. */
+.till-in {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgba(var(--t3), 0.06);
+  & button {
+    min-height: 44px;
+    border-radius: 8px;
+    text-align: center;
+    color: var(--w2);
+    &[aria-checked='true'] {
+      background: rgba(var(--t3), 0.14);
+      font-weight: 560;
+      color: var(--w1);
+    }
   }
 }
 /* What was sold lately, one press each: quieter than the price it fills in. */
