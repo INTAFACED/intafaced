@@ -1,41 +1,4 @@
-const { spawn } = await import('node:child_process');
-const t = await open('laptop');
-const load = Array.from({ length: 10 }, () => spawn(process.execPath, ['-e', 'for(;;){}'], { stdio: 'ignore' }));
-try {
-for (const size of ['laptop']) for (let run = 0; run < 2; run++) {
-  const ctx = await t.page.context().browser().newContext({ storageState: { cookies: await t.page.context().cookies(), origins: [{ origin: kit.PUBLIC, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] }, viewport: { width: 1710, height: 980 }, ignoreHTTPSErrors: true });
-  const p = await ctx.newPage(); const cdp = await ctx.newCDPSession(p);
-  await p.addInitScript(() => { for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
-    window.__log = []; let was = ''; setInterval(() => { const text = document.body?.innerText ?? ''; const now = (/Everything you have\s+\$[\d,]+/.test(text) ? 'TOTAL ' : '') + [...new Set(text.split('\n').filter((l) => /\b(Reading|Loading|Opening|Waiting for|Checking)\b|…$/.test(l)).map((l) => l.slice(0, 40)))].join('|'); if (now !== was) window.__log.push([Math.round(performance.now()), now.slice(0, 200)]); was = now; }, 50); });
-  const ev = []; cdp.on('Tracing.dataCollected', (e) => ev.push(...e.value));
-  await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline', 'toplevel', 'blink.user_timing', 'disabled-by-default-v8.cpu_profiler', 'v8.execute', 'disabled-by-default-v8.compile', 'v8'] } });
-  await p.goto(kit.PUBLIC + '/', { waitUntil: 'commit' });
-  await kit.wait(7500);
-  const { log, files } = await p.evaluate(() => ({ log: window.__log, files: 0 }));
-  const done = new Promise((go) => cdp.once('Tracing.tracingComplete', go)); await cdp.send('Tracing.end'); await done;
-  print('=== run', run); for (const [m, l] of log) print(String(m).padStart(6), l);
-  const nav = ev.filter((e) => e.name === 'navigationStart' && /:\d|https?/.test(e.args?.data?.documentLoaderURL ?? '')).pop() ?? ev.find((e) => e.name === 'FunctionCall');
-  const z = nav.ts, pid = nav.pid;
-  const byT = new Map(); for (const e of ev) if (e.pid === pid && e.name === 'FunctionCall') byT.set(e.tid, (byT.get(e.tid) ?? 0) + 1);
-  const tid = [...byT].sort((a, b) => b[1] - a[1])[0]?.[0];
-  // per 250 ms: wall of tasks and cpu of tasks
-  const tasks = ev.filter((e) => e.pid === pid && e.tid === tid && e.ph === 'X' && /RunTask/.test(e.name) && e.ts >= z);
-  const top = []; let end = 0; for (const e of tasks.sort((a, b) => a.ts - b.ts || b.dur - a.dur)) if (e.ts >= end) { top.push(e); end = e.ts + e.dur; }
-  print('tasks >= 60 ms: from, wall, cpu, biggest inside');
-  const main = ev.filter((e) => e.pid === pid && e.tid === tid && e.ph === 'X' && e.ts >= z);
-  for (const e of top.filter((x) => x.dur > 60000)) {
-    const inside = main.filter((x) => x.ts >= e.ts && x.ts + x.dur <= e.ts + e.dur && !/RunTask/.test(x.name)).sort((a, b) => b.dur - a.dur).slice(0, 5).map((x) => `${x.name} ${(x.args?.data?.functionName ?? '')} ${((x.args?.data?.url ?? x.args?.fileName ?? '') + '').split('/').pop().slice(0, 40)}:${x.args?.data?.lineNumber ?? ''} ${Math.round(x.dur / 1000)}`);
-    print(String(Math.round((e.ts - z) / 1000)).padStart(6), String(Math.round(e.dur / 1000)).padStart(5), String(Math.round((e.tdur ?? 0) / 1000)).padStart(5), inside.join(' ; '));
-  }
-  let wall = 0, cpu = 0; for (const e of top) if (e.ts - z < 5e6) { wall += e.dur; cpu += e.tdur ?? 0; } print('first 5 s: wall', Math.round(wall / 1000), 'cpu', Math.round(cpu / 1000));
-  // self time by function from the cpu profile, in windows
-  const chunks = ev.filter((e) => e.pid === pid && e.name === 'ProfileChunk'), start = ev.find((e) => e.pid === pid && e.name === 'Profile' && e.tid === tid);
-  const mine = chunks.filter((c) => !start || c.id === start.id).sort((a, b) => a.ts - b.ts), nodes = new Map(), parent = new Map(); let at = start?.args?.data?.startTime ?? 0;
-  const wins = [[0, 1500], [1500, 3000], [3000, 5000]], acc = wins.map(() => new Map()), incl = wins.map(() => new Map());
-  for (const c of mine) { const d = c.args.data; for (const n of d.cpuProfile?.nodes ?? []) { nodes.set(n.id, n.callFrame); if (n.parent) parent.set(n.id, n.parent); }
-    (d.cpuProfile?.samples ?? []).forEach((s, i) => { at += d.timeDeltas[i]; const ms = (at - z) / 1000, w = wins.findIndex(([a, b]) => ms >= a && ms < b); if (w < 0) return; const f = nodes.get(s); const k = `${f.functionName || '(anon)'} ${(f.url ?? '').split('/').pop().slice(0, 34)}:${f.lineNumber}`; acc[w].set(k, (acc[w].get(k) ?? 0) + d.timeDeltas[i]);
-      const seen = new Set(); for (let n = s; n; n = parent.get(n)) { const g = nodes.get(n), q = `${g.functionName || '(anon)'} ${(g.url ?? '').split('/').pop().slice(0, 34)}:${g.lineNumber}`; if (!seen.has(q)) { seen.add(q); incl[w].set(q, (incl[w].get(q) ?? 0) + d.timeDeltas[i]); } } }); }
-  wins.forEach((w, i) => { print('self', w.join('-'), [...acc[i]].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${k} ${Math.round(v / 1000)}`).join(' | ')); print('incl', w.join('-'), [...incl[i]].sort((a, b) => b[1] - a[1]).slice(0, 45).map(([k, v]) => `${k} ${Math.round(v / 1000)}`).join(' | ')); });
-  await t.page.context().addCookies(await ctx.cookies()); await ctx.close();
-}
-} finally { for (const l of load) l.kill('SIGKILL'); }
+const { execSync } = await import('node:child_process');
+const sh = (c) => { try { return execSync(c, { encoding: 'utf8', maxBuffer: 1e8 }); } catch (e) { return 'ERR ' + e.stdout + e.stderr; } };
+print(sh('pwd; git log --oneline -1; ls apps/customer | head -40; ls -d apps/customer/dist* ; ps aux --sort=-%cpu | head -14 | cut -c1-180; ps aux | grep -iE "gateway|edge|vite|static|caddy" | grep -v grep | cut -c1-220'));
+print(kit.PUBLIC);
