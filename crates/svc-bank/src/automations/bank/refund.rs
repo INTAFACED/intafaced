@@ -98,6 +98,11 @@ impl Bank {
                     super::rail::rupiah(whole - before)
                 )));
             }
+            tx.execute(
+                "SELECT 1 FROM bank.shop_payments s JOIN bank.bank_orders o ON o.plan=s.plan WHERE o.id::text=$1 FOR UPDATE OF s",
+                &[&paid],
+            )
+            .map_err(|e| pg(&e))?;
             // Dollars that came back already, because they paid another way too, don't come back a second time.
             let debit = tx
                 .query_opt(

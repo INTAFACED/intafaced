@@ -41,10 +41,12 @@ pub(super) fn came_back(m: &Move) -> Option<&str> {
     if m.from.user_id == CARD_HOLDS_OWNER || m.from.user_id == CARD_NETWORK_OWNER {
         return purchase(&m.key);
     }
-    // `dated-bill:<id>:return` came out of the pot of that id.
+    // `dated-bill:<id>:return` came out of the pot of that id. `dated-bill:<id>:refund:<number>` is what the shop gave back of it, all or a part.
     m.key
-        .strip_prefix("dated-bill:")
-        .and_then(|k| k.strip_suffix(":return"))
+        .strip_prefix("dated-bill:")?
+        .split_once(':')
+        .filter(|(_, leg)| *leg == "return" || leg.starts_with("refund:"))
+        .map(|(id, _)| id)
 }
 
 /// Which bill or transfer a pot is for. `None`: the account is no pot.
@@ -1117,8 +1119,34 @@ mod tests {
         )
         .unwrap();
         assert_eq!(room(), Some(Amount::ZERO));
+        // A shop can give its sale back in parts.
+        for (part, amount, left) in [("1", "200", "200"), ("2", "400", "600")] {
+            go(
+                &format!("dated-bill:now:refund:{part}"),
+                payouts_account("USDC"),
+                main(),
+                amount,
+            )
+            .unwrap();
+            assert_eq!(room(), Some(amt(left)));
+        }
         go(
-            "dated-bill:now:return",
+            "dated-bill:again:reserve",
+            main(),
+            at("bank-pay:again"),
+            "600",
+        )
+        .unwrap();
+        go(
+            "dated-bill:again:pay",
+            at("bank-pay:again"),
+            payouts_account("USDC"),
+            "600",
+        )
+        .unwrap();
+        assert_eq!(room(), Some(Amount::ZERO));
+        go(
+            "dated-bill:again:return",
             payouts_account("USDC"),
             main(),
             "600",

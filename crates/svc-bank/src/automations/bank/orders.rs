@@ -34,7 +34,7 @@ fn select() -> String {
         (SELECT to_char(i.invoice_due_day,'YYYY-MM-DD') FROM bank.received_invoices i WHERE i.plan=o.plan),
         p.monthly_zone,extract(day from p.monthly_start)::int8,p.monthly_stopped,
         bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
-        CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,
+        CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,s.late_ms,
         CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND f.back_ms IS NOT NULL) ELSE p.debit END
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id")
 }
@@ -46,6 +46,8 @@ const SHOP_MS: i64 = 120_000;
 const SHOP_RETRY_MS: i64 = 5_000;
 /// From then on they may pay another way, at our risk.
 const DOUBT_MS: i64 = 20_000;
+/// Having been told so, they can still say that they did, also when the answer comes meanwhile.
+const TELLS_MS: i64 = 1_800_000;
 /// Also protect older requests that supplied a timestamp even for Pay now.
 pub(super) fn immediate(due: i64, at: i64) -> bool {
     due <= at.saturating_add(1_000)
@@ -85,6 +87,7 @@ struct Order {
     shop: Option<String>,
     code: Option<String>,
     elsewhere: bool,
+    late: Option<i64>,
     back: i64,
 }
 fn over_the_day(e: &Refusal) -> bool {
@@ -125,7 +128,8 @@ impl Order {
             shop: r.get(29),
             code: r.get(30),
             elsewhere: r.get(31),
-            back: r.get(32),
+            late: r.get(32),
+            back: r.get(33),
         }
     }
     fn too_late(&self, now: i64) -> bool {
@@ -138,7 +142,11 @@ impl Order {
         )
     }
     fn in_doubt(&self, now: i64) -> bool {
-        self.code.is_some() && self.open() && now >= self.due.saturating_add(DOUBT_MS)
+        let told = match self.late {
+            Some(late) => self.back == 0 && now < late.saturating_add(TELLS_MS),
+            None => self.open() && now >= self.due.saturating_add(DOUBT_MS),
+        };
+        self.code.is_some() && told
     }
     fn amount(&self) -> Amount {
         Amount::from_scaled(i128::from(self.debit) * CENT)
@@ -710,6 +718,9 @@ impl Order {
                 held.move_(&back, d.now())?;
             }
         }
+        if next == "arrived" && self.open() && self.in_doubt(d.now().0) {
+            super::rail::settled_late(d, &self.plan)?;
+        }
         if next == "arrived" && self.elsewhere {
             let back = self.leg(
                 "refund:elsewhere",
@@ -940,22 +951,34 @@ pub(super) fn cancel(
 pub(super) fn elsewhere(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Result<Json, Refusal> {
     let plan = id.to_ascii_lowercase();
     with_lock(d.store(), "bank-pay", &plan, || {
-        with(d.store(), |c| {
+        super::in_tx(d.store(), |c| {
+            let now = d.now().0;
+            // A refund of the same payment waits for this row too, so its dollars come back one way only.
+            c.execute(
+                "SELECT 1 FROM bank.shop_payments WHERE plan=$1::text::uuid AND user_id=$2 FOR UPDATE",
+                &[&plan, &user],
+            )
+            .map_err(|e| pg(&e))?;
+            // Whoever had the rupiah back from the shop already has their dollars.
             c.execute(
                 "UPDATE bank.shop_payments s SET elsewhere_ms=$3 FROM bank.bank_orders o
                  WHERE s.plan=$1::text::uuid AND s.user_id=$2 AND o.plan=s.plan AND s.elsewhere_ms IS NULL
-                 AND o.stage NOT IN ('arrived','cancelled','returned','stopped') AND o.due_ms+$4::int8<=$3",
-                &[&plan, &user, &d.now().0, &DOUBT_MS],
+                 AND (o.stage NOT IN ('arrived','cancelled','returned','stopped') AND o.due_ms+$4::int8<=$3
+                   OR o.stage='arrived' AND s.late_ms+$5::int8>$3)
+                 AND NOT EXISTS(SELECT 1 FROM bank.shop_refunds f WHERE f.paid=o.id AND f.refused_ms IS NULL)",
+                &[&plan, &user, &now, &DOUBT_MS, &TELLS_MS],
             )
             .map_err(|e| pg(&e))?;
             c.execute(
                 "UPDATE bank.bank_orders o SET retry_ms=0 FROM bank.shop_payments s WHERE s.plan=o.plan AND s.plan=$1::text::uuid
-                 AND s.user_id=$2 AND s.elsewhere_ms IS NOT NULL AND s.back_ms IS NULL AND o.stage NOT IN ('arrived','cancelled','returned','stopped')",
+                 AND s.user_id=$2 AND s.elsewhere_ms IS NOT NULL AND s.back_ms IS NULL AND o.stage NOT IN ('cancelled','returned','stopped')",
                 &[&plan, &user],
             )
             .map_err(|e| pg(&e))
         })
     })?;
+    process(Some(bank), d, user, &plan, 0)?;
+    // What came back stands in the row only now.
     process(Some(bank), d, user, &plan, 0)
 }
 // A saved cancellation can predate the receipt for its reserve.

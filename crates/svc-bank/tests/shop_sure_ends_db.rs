@@ -153,9 +153,14 @@ fn who_paid_another_way_has_their_dollars_back_whatever_became_of_it() {
         tick(&k);
     }
     assert!(alarms(&k).iter().any(|a| text(a, "kind") == "paid_twice"));
-    // That one was settled by the timer before they said it, so it is simply paid.
+    // The other one was settled by the timer before they said it. They had been told that they would get it back, so they do.
     assert_eq!(stage(&k, &went), "arrived");
     assert_eq!(has(&k, HOLDER), "37.3");
+    assert_eq!(order(&k, &went).get("inDoubt"), Some(&Json::Bool(true)));
+    for _ in 0..2 {
+        assert_eq!(text(&elsewhere(&k, &went), "backCents"), "270");
+        assert_eq!(has(&k, HOLDER), "40");
+    }
 
     // It never reached the shop: called off there, so it can't arrive later either.
     bank.rehearse(&["deaf", "submit", "1"]);
@@ -163,13 +168,13 @@ fn who_paid_another_way_has_their_dollars_back_whatever_became_of_it() {
     waited(&k, &never);
     assert_eq!(text(&elsewhere(&k, &never), "stage"), "cancelled");
     tick(&k);
-    assert_eq!(has(&k, HOLDER), "37.3");
+    assert_eq!(has(&k, HOLDER), "40");
     assert_eq!(
         count(
             &k,
             "SELECT count(*) FROM bank.partner_moves WHERE key LIKE '%:refund:elsewhere'"
         ),
-        1
+        2
     );
 }
 

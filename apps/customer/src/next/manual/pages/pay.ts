@@ -50,12 +50,11 @@ export default {
         {
           steps: [
             'Open Pay and scan the QRIS code at the till, or press **Pay a shop in Indonesia**.',
-            'Read the price in rupiah, what it costs you in dollars, and the rate. Dollars are rounded up to the next cent.',
+            'Read the price in rupiah, what it costs you in dollars, and the rate. Cents are rounded up.',
             'Hold the button. The dollars leave Spending and the shop gets rupiah.',
           ],
         },
-        'Only simulated shops can be paid so far, with simulated money. Every screen of such a payment says so. If the shop can’t be paid, your dollars come back. If no answer comes, the app looks the payment up and never pays twice.',
-        'After 20 seconds without an answer you can pay another way: press **I paid another way**. A payment that went through after all comes back to Spending.',
+        'Only simulated shops can be paid so far, and every screen says so. If the shop can’t be paid, your dollars come back. If no answer comes, the app looks it up and never pays twice. After 20 seconds you can press **I paid another way**, and you get it back.',
       ],
     },
     {
