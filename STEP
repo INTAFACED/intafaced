@@ -1,6 +1,5 @@
 t = await open('phone'); page = t.page;
-await page.goto(new URL(page.url()).origin + '/money'); await page.waitForTimeout(9000);
-let b = await page.locator('body').innerText(); print(b.slice(0,250).replace(/\n+/g,' | ')); const i = b.indexOf('Balances'); print(b.slice(i, i+420).replace(/\n+/g,' | '));
-await t.go('/home'); await page.waitForTimeout(3000);
-b = await page.locator('body').innerText(); print('HOME', b.slice(0,200).replace(/\n+/g,' | ')); const c = b.indexOf('What you own'); print(b.slice(c, c+450).replace(/\n+/g,' | '));
-await t.snap('p-home-strategy');
+await page.goto(new URL(page.url()).origin + '/lab'); await page.waitForTimeout(10000);
+await t.snap('p-lab');
+print(String(await kit.pressable(page)).slice(-900));
+const b = await page.locator('body').innerText(); print(b.slice(-600).replace(/\n+/g,' | '));
