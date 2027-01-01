@@ -1,7 +1,10 @@
 const ph = await home('phone');
-const box = ph.page.getByRole('combobox',{name:/Search or say/});
-await box.click(); await box.fill('done 1h'); await ph.page.waitForTimeout(2500);
-await box.press('Enter'); await ph.page.waitForTimeout(3000);
-await ph.snap('c4-phone-done-review');
-print((await ph.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-400));
-print((await ph.page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-8).join(' / '));
+const txt=async()=>(await ph.page.locator('body').innerText()).replace(/\n+/g,' | ');
+await ph.page.getByRole('button',{name:'Stop new trades'}).first().click(); await ph.page.waitForTimeout(6000);
+print('after stop:', (await txt()).match(/Done for now.{0,200}/)?.[0]);
+// the phone's own trade form, reached as a person does
+for(let i=0;i<2;i++){await ph.page.keyboard.press('Escape'); await ph.page.waitForTimeout(500);}
+await ph.page.getByRole('button',{name:'Home'}).first().click(); await ph.page.waitForTimeout(2000);
+await ph.page.getByRole('button',{name:/^Ethereum 3,000/}).first().click(); await ph.page.waitForTimeout(3000);
+print('BUTTONS', (await ph.page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-14).join(' / '));
+await ph.snap('c5-phone-eth');
