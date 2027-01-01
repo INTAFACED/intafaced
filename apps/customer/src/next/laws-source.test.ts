@@ -1893,7 +1893,6 @@ live/money/stands.ts
   =trading → trading ×2
   createStands() → value
 live/money/then.ts
-  .amount → amount
   .asset → value
   .at → min#0:at | min#1:at | min#2:at | min#3:at
   .day → made
@@ -1901,26 +1900,31 @@ live/money/then.ts
   .end → value ×2 | pnl.value
   .first → min#0:at | min#1:first
   .from → from
+  .keptAt → made
   .last → max#0:at | max#1:last
   .legs → fee
+  .lies → in.worth | value
   .lists → value
   .made → sub#0:last | sub#1:first
   .mark → markPrice
-  .moved → moved ×4
+  .moved → value.moved | value | moved ×4
   .one → value.whole | value
+  .passages → value
   .past → value
   .size → size
   .together → value
   .v → worth
-  .value → value ×13 | value.fees | max#0:first | max#1:value | max#2:from
+  .value → value ×14 | value.fees | max#0:first | max#1:value | max#2:from
   .whole → value
   .why → value
   .worth → value ×2 | sub#1:aside
   =aside → value
   =assetsIn → fee
   =began → accountValue.value | value
-  =behind → value ×4 | value.moved
+  =behind → value ×2
   =by → value ×2 | value.by
+  =counts → value
+  =dark → value
   =dayAgo → mark | change24h | add#0:ONE | add#1:change
   =dollars → amount
   =drift → value ×2
@@ -1935,12 +1939,15 @@ live/money/then.ts
   =firstMove → min#0:least | min#1:at
   =gap → value
   =held → value
-  =hidden → value | amount
+  =hidden → value
+  =hiddenIn → amount
   =holdings → value
   =holdsOn → coins.value | amount
+  =inSpending → value
   =isAfter → moved
   =isSame → size ×4
   =isSilent → value
+  =isUnknown → value ×2
   =joined → value.whole | value
   =known → value ×5
   =lastDay → value
@@ -1979,6 +1986,8 @@ live/money/then.ts
   changeUntil() changeOf#2 → value
   driftNow() dec#0 → value ×2
   groundNow() derive#0 → value ×2
+  groundNow() owedIn#0 → value
+  groundNow() worthNow#0 → value
   missedOf() set#1 → add#0:was | add#1:size
   pricesAt() set#1 → value
   seenBy() seenAt#0 → value
@@ -11952,7 +11961,7 @@ live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 60 | 18
 live/money/settled.ts → 4 | 1
 live/money/stands.ts → 10 | 1
-live/money/then.ts → 123 | 34
+live/money/then.ts → 125 | 34
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 8
 live/moves/coin-ask.ts → 3 | 4
