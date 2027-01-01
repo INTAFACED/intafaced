@@ -17,6 +17,7 @@ import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api'
 import { chosenOf } from './chosen';
 import { keeper } from './kept';
 import { EXCHANGE_AWAY } from './orders/words';
+import { forgetTyped } from '../../shared/typed-names';
 import { derive, has, LOADING, perKey, type Answer, type Get, type Store } from './store';
 import { isShut, shutWallet, walletName } from './wallet-shut';
 
@@ -72,6 +73,12 @@ export function flushHandovers(): void {
   for (const end of Array.from(handovers)) end();
 }
 userId.watch(flushHandovers);
+let whoseNames = userId.read();
+userId.watch(() => {
+  const was = whoseNames;
+  whoseNames = userId.read();
+  if (was !== null && was !== whoseNames) forgetTyped();
+});
 
 /**
  * A newer time over the same figures changes nothing anybody can see, and every read brings one every few seconds. So it wakes whoever

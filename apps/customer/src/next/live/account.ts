@@ -24,8 +24,8 @@ import { createVenueAccountApi, type VenueListedWithdrawal } from '../../feature
 import { accountStanding, accountTurn, watchAccountTurns } from '../../shared/account-stands';
 import type { ApiResult } from '../../shared/api';
 import { atRate, coinRate } from '../base/aside';
-import { forAll } from '../base/cover';
-import type { Account, Event, Fill, Guard, Live, Order, Past, Known, Point, Position, Quote, Range, Time, Who } from '../plug';
+import { coverOf, forAll, knowingOurs, type Cover } from '../base/cover';
+import type { Account, Event, Fill, Guard, Live, MarketId, Order, Past, Known, Point, Position, Quote, Range, Time, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
 import { settledOf } from './fill-result';
 import { quote } from './market';
@@ -139,10 +139,20 @@ export const balances = own(
 export const loanKey = (one: string): string => `next-loan:${one.toLowerCase()}`;
 /** What is owed on coins. Borrow reads it under the same key. */
 export const loan = own(loanKey, (from, one, signal) => from.loan(one, signal), 10_000);
-export const summary = own(
+const summaryThere = own(
   (one) => `perps-account-summary:${one}`,
   (from, one, signal) => from.accountSummary(one, signal),
 );
+/** The exchange says why money stays from its own list of stops. What our server holds is named here, for every screen that shows those sentences. */
+export function keptSaid<T extends Pick<VenueAccountSummary, 'heldBack'>>(now: T, covers: () => Covers['by']): T {
+  if (!now.heldBack?.some(({ what }) => what === 'trade')) return now;
+  const by = covers();
+  return {
+    ...now,
+    heldBack: now.heldBack.map((one) => ({ ...one, words: knowingOurs(one.words, one.symbol ? by.get(one.symbol) : undefined) })),
+  };
+}
+export const summary = (get: Get): Answer<VenueAccountSummary> => map(summaryThere(get), (now) => keptSaid(now, () => covers(get).by));
 const SLOW_MS = 15_000;
 /**
  * What came, went and moved at the exchange. Its answer is kept for fifteen seconds for whoever asks again (`READ_FRESH_MS.heavy`), so asked every fifteen
@@ -578,6 +588,23 @@ export function positionOf(
     ...(unread.length > 0 ? { unread } : {}),
   };
 }
+
+export interface Covers {
+  readonly by: ReadonlyMap<MarketId, Cover>;
+  /** The list of our server is still on its way, and one of them may be protected by what it says. */
+  readonly coming: boolean;
+}
+/** What protects each open trade, the same verdict as on its own row. For whoever reads the exchange's orders alone and would call it bare. */
+export const covers = (get: Get): Covers => {
+  const [held, open, ours] = [heldPositions(get), openOrders(get), kept(get)];
+  const by = new Map(
+    (has(held) ? held.value : []).map((one): [MarketId, Cover] => [
+      one.symbol,
+      has(open) ? coverOf(positionOf(one, open, null, undefined, null, ours)) : { is: 'unread' },
+    ]),
+  );
+  return { by, coming: !has(ours) && ours.missing === 'loading' && [...by.values()].some(({ is }) => is === 'unread') };
+};
 
 export const orNull = <T>(one: Answer<T>): T | null => (has(one) ? one.value : null);
 

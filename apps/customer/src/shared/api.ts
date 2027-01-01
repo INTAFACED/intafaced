@@ -10,6 +10,7 @@ import { rememberStepUpBegin, signStepUpComplete } from './step-up-device';
 import { canWaitForPolls, gatherer, readParsedBody, waitsLike } from './together';
 import { isAside, isLineSilent, joinLine, overLine } from './silent-line';
 import { trpcBatcher } from './trpc-batch';
+import { noteTyped } from './typed-names';
 import {
   deviceAuthorisationSchema,
   errorEnvelopeSchema,
@@ -345,6 +346,8 @@ export function createApiClient(
           { key: method === 'GET' ? 'unverifiedRead' : 'unverifiedWrite' },
           response.status,
         );
+      if (method !== 'GET') noteTyped(url, input);
+      noteTyped(url, data.data);
       return { ok: true, data: data.data };
     } catch {
       if (method === 'GET' && requestOptions.signal?.aborted) return authoredRefusal('aborted', { key: 'stopped' });

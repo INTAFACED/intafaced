@@ -301,6 +301,10 @@ it('shows the seller everything that came for a sale, and the buyer why nothing 
   expect(mine('money')).toContain('Not paid yet.');
   expect(mine('paused')).toContain('Not paid. Nothing leaves your wallet');
   expect(open('pay', { page: { ...page, shut: 'busy' } })).toContain('Somebody is paying this right now.');
+  // After a no of a card's owner nobody is paying, and whoever stands there next learns from when they can.
+  expect(open('pay', { page: { ...page, shut: 'busy', freeAt: '2027-01-02T10:05:00Z' } })).toMatch(
+    /Nobody paid this\. You can pay it here from .*05/,
+  );
   close();
 });
 it('shows a receipt and a return to the seller and the buyer alone, even after the code expires', () => {

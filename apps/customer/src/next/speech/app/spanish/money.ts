@@ -995,6 +995,7 @@ export default {
   'Pay {name} {cash}': 'Pagar {cash} a {name}',
   'Pay a shop': 'Pagar a una tienda',
   'Pay an invoice': 'Pagar una factura',
+  'Pay it from your wallet.': 'Págala desde tu billetera.',
   'Pay and get paid': 'Pagar y cobrar',
   'Pay another way. If this went through, you get it back.': 'Paga de otra forma. Si esto llegó a salir, lo recuperas.',
   'Pay anywhere.': 'Paga en cualquier lugar.',
@@ -1202,6 +1203,7 @@ export default {
   'Skip {day}': 'Saltar el {day}',
   'Skip this month': 'Saltar este mes',
   'Skip this week': 'Saltar esta semana',
+  'Nobody paid this. You can pay it here from {time}.': 'Nadie ha pagado esto. Puedes pagarlo aquí desde {time}.',
   'Somebody is paying this right now.': 'Alguien está pagando esto ahora mismo.',
   'Somebody is to take this account over. Nothing was sent.': 'Alguien va a tomar esta cuenta. No se envió nada.',
   'Something small you can hand over now. For something valuable, wait until this says Paid.':

@@ -13,6 +13,7 @@ import type { Behind, FromTrading, Pocket, SpendNow, SpendPart } from '../../plu
 import { price } from '../../base/format';
 import { marginAtStops, stopNoun, stopNouns } from '../../base/stop-words';
 import { byNameIn } from '../../base/by-name';
+import { knowingOurs } from '../../base/cover';
 import type { Have, Network } from '../money/have';
 import type { Around } from '../risk/dangers';
 import { reading } from '../risk/own';
@@ -311,6 +312,9 @@ export function createSpend({
         }
       : undefined;
   };
+  // What the exchange lets go stands beside this on the Trading card, which follows every reading of the account. Judged only at its own pace, this said
+  // $5,483.32 under a card of $5,483.41 (#22837). That figure changes with a reading of the account and not with every price, so it is heard of at once.
+  const paced: Pace = { ...pace, but: derive((get): readonly unknown[] => [get(pace.but), withdrawable(get)]) };
   const trading = derive((get): Known<FromTrading | null> => {
     if (get(mine) === null) return NOBODY;
     const now = asked(get);
@@ -331,7 +335,10 @@ export function createSpend({
     const after = leaving(sight, amount ?? ZERO);
     const words = {
       // Where something can still leave, each part that stays says why. Where nothing can, it is the line of "Can I walk away?".
-      missing: amount !== ZERO && kept.length > 0 ? kept.map((one) => one.words).join(' ') : walk.line,
+      missing:
+        amount !== ZERO && kept.length > 0
+          ? kept.map((one) => knowingOurs(one.words, own.covers.get(marketOf(one.market)))).join(' ')
+          : walk.line,
       unread: `Available transfer from Trading unknown.${reason ? ` ${reason.words}` : ''}`,
     };
     return known({
@@ -344,7 +351,7 @@ export function createSpend({
       words: held === 'missing' || held === 'unread' ? words[held] : after.is === 'missing' ? walk.line : null,
       next: next && { market: marketOf(next.market), stop: str(next.price), first: next.first, more: written(next.more) },
     });
-  }, pace);
+  }, paced);
   let last: { readonly whose: string; readonly at: number; readonly of: SpendNow } | null = null;
   const now = derive((get): Known<SpendNow | null> => {
     const whose = get(mine);

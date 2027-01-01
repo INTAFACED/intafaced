@@ -4009,7 +4009,7 @@ describe('whose money it is', () => {
     const [{ answersFrom, createRest }, { moneyWith }, whole] = [await load('../rest'), await load('./rooms'), await load('../say/whole')];
     const none = { read: () => ({ is: 'known', value: [], at: 1 }), watch: () => () => undefined };
     const who = { ...none, read: () => ({ is: 'known', value: { as: 'person' }, at: 1 }) };
-    const { paid } = createRest(none as never, () => ({}) as never, {} as never);
+    const { paid } = createRest(none as never, () => ({}) as never, {} as never, none as never, none as never);
     const { told, uncounted } = answersFrom({ who, positions: none, events: none, paid, reach: 0, now: Date.now } as never, () => whole);
     expect(moneyWith().results('1W').read()).toMatchObject({ value: { fees: '-3.24' } });
     const asks = 'what did I pay in fees in the last 7 days?';

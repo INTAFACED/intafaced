@@ -2,6 +2,7 @@
 import { TestMoney } from '../rooms/test-money.tsx';
 import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
+import { canGo } from '../../base/can-go.ts';
 import { cmp } from '../../base/dec.ts';
 import { useFrozen } from '../../base/frozen.ts';
 import { AlonePages } from './alone-pages.tsx';
@@ -22,7 +23,7 @@ import { Why, useMove } from './state.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { useMadeInADay } from '../glass/reach.ts';
-import { NOT_SAID, heldAt, heldShort, useByName, useLeaves } from './leaves.ts';
+import { heldAt, heldShort, notSaid, useByName, useLeaves } from './leaves.ts';
 import { BecauseOf } from './because.tsx';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
 import {
@@ -291,7 +292,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         ) : null}
         {/* "Can leave now $0.00" over money that can be paid this moment would read as a no */}
         {byName && may.amount !== null && cmp(may.amount, '0') <= 0 ? null : (
-          <Fact name={may.label} b={may.amount === null ? NOT_SAID : cash(may.amount)} />
+          <Fact name={may.label} b={may.amount === null ? notSaid(p) : cash(may.amount)} />
         )}
         <BecauseOf of={p.because} />
         {byName ? (
@@ -402,7 +403,7 @@ function NothingToSend(): JSX.Element {
   const money = usePlug().money,
     unread = useKnown(money?.gaps)?.find((g) => g.id.startsWith('wallet-')),
     trading = useKnown(money?.ways)?.find((w) => w.from === 'trading' && w.to === 'somebody');
-  if (trading) return <Words>{trading.off?.words ?? `You can send up to ${gets(trading.most)} from your trading account.`}</Words>;
+  if (trading) return <Words>{trading.off?.words ?? `You can send up to ${gets(canGo(trading))} from your trading account.`}</Words>;
   return unread ? (
     <Words warn>{`${unread.words}. Funds there can’t be sent until it can be.`}</Words>
   ) : (
@@ -465,7 +466,7 @@ export function People({ asset, amount, from = 'wallet' }: { asset?: string; amo
             id={`can:${w.id}`}
             face={<Face of={w.asset} />}
             name={w.asset === 'USDC' ? 'Dollars' : w.asset}
-            b={!w.most ? '–' : w.asset === 'USDC' ? gets(w.most) : many(w.most)}
+            b={!w.most ? '–' : w.asset === 'USDC' ? gets(canGo(w)) : many(w.most)}
           />
         ))}
         {stays ? <Words>{stays}</Words> : null}

@@ -26,6 +26,7 @@ import { LASTS } from './months.js';
 import type { Row, Who } from './people.js';
 import { saidNo } from './promises.js';
 import { freeAt, liesNow } from './purse.js';
+import { takenNow } from './taken.js';
 import { EXAMPLE_TRADING } from './trading.js';
 import {
   caseOf,
@@ -229,12 +230,22 @@ async function keptUntil({ sql }: App, { id }: OfferRow): Promise<string | null>
     WHERE offer_id = ${id} AND kind = 'pay' AND own_send AND signature IS NOT NULL AND dead_at IS NULL AND outcome IS NULL AND seen IS NULL`;
   return row?.until == null ? null : new Date(Number(row.until) * 1000).toISOString();
 }
+/**
+ * The same of a payment with a card that won't be made any more. `null`: somebody may still be paying. `over`: the sale has run out by then, so nobody can pay
+ * it any more.
+ */
+async function refusedUntil({ sql }: App, offer: OfferRow): Promise<string | null> {
+  const { refusedUntil: until } = await takenNow(sql, offer);
+  if (until === null) return null;
+  return offer.due_at !== null && Number(until) >= Math.floor(offer.due_at.getTime() / 1000) ? 'over' : iso(until);
+}
 export async function pageOf(
   app: App,
   offer: OfferRow,
   { group, shut, backTo }: { group: GroupRow | null; shut: Page['shut']; backTo: Page['backTo'] },
 ): Promise<Page> {
   const leader = await leaders(app, [offer]);
+  const refused = shut === 'busy' ? await refusedUntil(app, offer) : null;
   return {
     code: offer.code,
     kind: offer.kind,
@@ -249,8 +260,9 @@ export async function pageOf(
     shop: offer.shop,
     dueAt: offer.due_at?.toISOString() ?? null,
     backTo,
-    shut,
-    busyUntil: shut === 'busy' ? await keptUntil(app, offer) : null,
+    shut: refused === 'over' ? 'overdue' : shut,
+    busyUntil: shut === 'busy' && refused !== 'over' ? await keptUntil(app, offer) : null,
+    freeAt: refused === 'over' ? null : refused,
     sends: theySend(app, offer) ? 'buyer' : 'us',
     signed: offer.signed,
     network: networkOf(app),
