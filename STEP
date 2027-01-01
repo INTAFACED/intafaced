@@ -1,5 +1,10 @@
 const p = mm.t.page, a = mm.t;
-const ask = p.getByRole('form', { name: /^Order for / }).getByRole('button', { name: /^(Allow|Agree)/ });
-for (let i = 0; i < 6; i++) { const said = await mm.yes(); if (said) { print('asks:', said.match(/Kind: \w+ Nonce: \d+/)?.[0]); await kit.wait(1500); continue; } if (await kit.vis(ask)) { print('press:', await ask.innerText()); await ask.click(); await kit.wait(800); continue; } break; }
-print('form:', await mm.says()); print('calls', mm.calls.splice(0));
-print('trade:', await a.long('BTC', 1000).catch((e) => 'FAILED ' + kit.why(e))); await a.snap('trade');
+const said = async () => (await mm.text()).match(/[^.]{0,90}(said no|eclined|Nothing (left|was|changed|moved)|didn’t)[^.]{0,90}\./)?.[0];
+const went = a.out(150).then((x) => 'done ' + x, (e) => 'failed: ' + kit.why(e)); await kit.wait(4500);
+print('7 withdrawal, no:', String(await mm.no()).match(/"amount".{0,40}/)?.[0]); await kit.wait(1500);
+print('  page:', await said()); await a.snap('withdraw-no');
+await Promise.race([went, kit.wait(21000)]);
+const x = p.getByRole('dialog').getByRole('button', { name: 'Close' }); if (await kit.vis(x)) await x.click();
+const again = a.out(150).then((x) => 'done ' + x, (e) => 'failed: ' + kit.why(e)); await kit.wait(4500);
+print('8 withdrawal, yes:', String(await mm.yes()).match(/"amount".{0,40}/)?.[0]); print('  ', await Promise.race([again, kit.wait(20000).then(() => 'still waits')])); await a.snap('withdraw-yes');
+await a.go('/money'); await kit.wait(9000); print('  money:', (await mm.text()).match(/Your wallet Only you.{0,160}/)?.[0]); await a.snap('money-after');
