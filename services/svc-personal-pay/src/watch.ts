@@ -309,7 +309,8 @@ export class Watch {
     const line = () => (read ??= this.line(relayer, head));
     const placeIn = async (row: Handed, call: Call) => (row.sent_tx === null ? null : placeOf(await line(), row, call));
     // They go by either hash: of the last one the answer may have got lost, and then the one before still has the place.
-    const first = await this.inFront(line, due);
+    // While nobody knows, nothing is raised: each that waits finds out the same by itself, and is tried again.
+    const first = (await this.inFront(line, due)) ?? [];
     const holdsUp = ({ sent_tx, before_tx }: Handed): boolean => [sent_tx, before_tx].some((tx) => tx !== null && first.includes(tx));
     const isFirst = sql`coalesce(sent_tx = ANY(${first}) OR before_tx = ANY(${first}), false)`;
     // Once nobody answers, nobody is asked again in this round, so that what may go out without asking isn't kept waiting.
@@ -440,8 +441,8 @@ export class Watch {
     }
   }
 
-  /** What holds somebody up who asked for a higher fee: each that offers too little, theirs or one in front of it. None when the line can't be read. */
-  private async inFront(line: () => Promise<Line>, due: PendingQuery<Row[]>): Promise<Hex[]> {
+  /** What holds somebody up who asked for a higher fee: each that offers too little, theirs or one in front of it. Null: the line can't be read, so nobody knows. */
+  private async inFront(line: () => Promise<Line>, due: PendingQuery<Row[]>): Promise<Hex[] | null> {
     const { sql, network, log } = this.app;
     const asked = await sql<PaymentRow[]>`
       SELECT * FROM payments WHERE hurried_at IS NOT NULL AND signature IS NOT NULL AND stop_signature IS NULL AND outcome IS NULL AND seen IS NULL
@@ -455,7 +456,7 @@ export class Watch {
       return [...all.values()].filter((one) => one.tooLow && one.number <= Math.max(...last)).map((one) => one.tx);
     } catch (err) {
       log.warn({ err: messageOf(err) }, 'what waits on the network could not be read');
-      return [];
+      return null;
     }
   }
 

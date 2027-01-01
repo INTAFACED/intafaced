@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import * as call from '@intafaced/personal-pay-contract';
 import postgres from 'postgres';
@@ -73,6 +72,13 @@ const waiting = async (from: Human, amount = '10'): Promise<{ id: string; tx: He
 };
 const offered = (who: Human, id: string) =>
   until('the press to be offered', () => w.payment(who, id), { good: (p) => p.hurry === 'offered' });
+/** Its next tries are due at once, and the service has made them. */
+const triesAgain = async (id: string, times = 2) => {
+  for (let i = 0; i < times; i++) {
+    await w.app.sql`UPDATE payments SET sent_at = sent_at - interval '1 minute' WHERE given = ${id}`;
+    await w.rounds(2);
+  }
+};
 const hurry = (who: Human, id: string) => w.ok(who, call.PAYMENT_HURRY, { at: { id } });
 /** The next block costs what the service was told, so only what offers enough gets in. */
 const block = async (fee = HIGH) => {
@@ -94,7 +100,7 @@ it('goes again in its own place with a higher fee, and only one of the two can e
   line.fee = HIGH;
   expect(await offered(ada, id)).toMatchObject({ state: 'sending', waitsFor: null, can: ['stop'] });
   // It wasn't handed in again behind itself meanwhile.
-  await sleep(2_500);
+  await triesAgain(id);
   expect([line.handedIn.length, (await count('pending')) - number, (await rowOf(id)).sent_tx]).toEqual([1, 1, tx]);
 
   // Pressed twice in the same moment.
@@ -102,7 +108,7 @@ it('goes again in its own place with a higher fee, and only one of the two can e
   expect(both.map((p) => p.state)).toEqual(['sending', 'sending']);
   const now = await until('it to be raised', () => rowOf(id), { good: (row) => row.sent_tx !== tx && row.hurried_at === null });
   expect(now.before_tx).toBe(tx);
-  await sleep(1_500);
+  await triesAgain(id);
   expect(line.handedIn.map((one) => one.took)).toEqual([true, true]);
   const [first, second] = line.handedIn.map((one) => parseTransaction(one.raw));
   if (!first || !second) throw new Error('two were handed in');
@@ -131,7 +137,7 @@ it('changes nothing where the fee is enough', async () => {
   const { ada } = people();
   const { id, tx } = await waiting(ada, '1');
   expect((await hurry(ada, id)).hurry).toBeUndefined();
-  await sleep(2_500);
+  await triesAgain(id);
   expect((await w.payment(ada, id)).hurry).toBeUndefined();
   expect(await rowOf(id)).toMatchObject({ sent_tx: tx, before_tx: null, hurried_at: null, problem: null });
   expect(line.handedIn).toHaveLength(1);
@@ -153,7 +159,7 @@ it('is only for whoever pays it', async () => {
   // Whoever is paid sees the payment, and neither reads that it is stuck nor does anything about it.
   const theirs = await w.ok(ben, call.PAYMENT_HURRY, { at: { id: inside } }).catch(() => null);
   expect(theirs?.hurry).toBeUndefined();
-  await sleep(1_500);
+  await triesAgain(id);
   expect(await rowOf(id)).toMatchObject({ hurried_at: null, before_tx: null });
   await hurry(ada, id);
   await until('it to be raised', () => rowOf(id), { good: (row) => row.before_tx !== null && row.hurried_at === null });
@@ -187,7 +193,7 @@ it('isn’t raised once it was stopped, or while the account is frozen', async (
   w.frozen.add(ada.id);
   const now = await hurry(ada, one.id);
   expect([now.hurry, now.waitsFor]).toEqual([undefined, 'left_before_freeze']);
-  await sleep(2_500);
+  await triesAgain(one.id);
   expect((await rowOf(one.id)).sent_tx).toBe(one.tx);
   w.frozen.delete(ada.id);
 
@@ -218,7 +224,7 @@ it.each(['answer', 'question'] as const)('settles it in the same place when the 
   await until('it to be settled', () => rowOf(id), {
     good: (row) => row.hurried_at === null && row.sent_tx !== tx && row.problem === null,
   });
-  await sleep(1_500);
+  await triesAgain(id);
   expect([await count('latest'), await count('pending')]).toEqual([number, number + 1]);
   expect(line.handedIn.map((one) => parseTransaction(one.raw).nonce)).toEqual(line.handedIn.map(() => number));
   await block();
@@ -255,7 +261,7 @@ it.each(['written', 'sent'])('goes on in the same place when the service is kill
 
   await w.start();
   await until('it to be settled', () => rowOf(id), { good: (row) => row.hurried_at === null && row.problem === null });
-  await sleep(1_500);
+  await triesAgain(id);
   expect([await count('latest'), await count('pending')]).toEqual([number, number + 1]);
   const raws = line.handedIn.filter((one) => one.took).map((one) => one.raw);
   expect(new Set(raws.map((raw) => parseTransaction(raw).nonce))).toEqual(new Set([number]));
