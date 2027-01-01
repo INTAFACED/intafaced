@@ -97,15 +97,15 @@ it('a phone form with several targets has their rows and no price beside them', 
       </HouseIs.Provider>,
     ),
   );
-  expect(box.textContent).toContain('Change the targets');
-  expect(box.textContent).toContain('Your targets stand like this');
+  expect(box.textContent).toContain('Edit take profits');
+  expect(box.textContent).toContain('Take-profit orders');
   expect(box.textContent).toContain('+$2,500.00');
   expect(box.textContent).not.toContain('That is where it already is.');
   expect([...box.querySelectorAll('input')].map((one) => one.getAttribute('aria-label'))).toEqual([
-    'Target 1, a price',
-    'Target 1, how much it closes',
-    'Target 2, a price',
-    'Target 2, how much it closes',
+    'Take profit 1, a price',
+    'Take profit 1, how much it closes',
+    'Take profit 2, a price',
+    'Take profit 2, how much it closes',
   ]);
   act(() => root.unmount());
 });

@@ -576,11 +576,11 @@ export function usePlan(m: Market, seat: Seat = '') {
                                   (protect && !trail ? stepProblem('Stop', stopValue) : null) ??
                                   (targets.draft
                                     ? targets.fields.reduce<string | null>(
-                                        (was, one, i) => was ?? stepProblem(`Target ${i + 1}`, one.at),
+                                        (was, one, i) => was ?? stepProblem(`Take profit ${i + 1}`, one.at),
                                         null,
                                       )
                                     : !spread && targetEnabled
-                                      ? stepProblem('Target', targetValue)
+                                      ? stepProblem('Take profit', targetValue)
                                       : null))
                                 : null));
   const order = { market: m.id, kind, ...(kind === 'limit' ? { price: ref } : {}) };

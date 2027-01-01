@@ -570,12 +570,12 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
               </Fact>
             ))}
             {v?.targets && target.makes !== null ? (
-              <Fact name={near ? 'At all targets, estimated from now' : 'At all targets'}>
+              <Fact name={near ? 'At all take profits, estimated from now' : 'At all take profits'}>
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}
             {target.at && !v?.targets ? (
-              <Fact name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`}>
+              <Fact name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Take profit at ${priced(m, target.at)}`}>
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}

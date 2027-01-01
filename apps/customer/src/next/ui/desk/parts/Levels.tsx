@@ -96,7 +96,7 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
     if (pos) {
       const stop = coverage(pos),
         target = coverage(pos, 'target');
-      if (target.full) point('Target', target.trigger);
+      if (target.full) point('Take profit', target.trigger);
       if (stop.full) point(stopCap(pos.side), stop.trigger);
       point('Entry', pos.entry);
       point('Break-even', pos.breakEven);
@@ -105,7 +105,7 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
       point('Liquidation', pos.liquidation);
     } else if (opens) {
       if (opens.stop !== 'none') point(stopCap(opens.side), opens.stop, exits?.ifStop);
-      if (opens.target !== 'none') point('Target', opens.target, exits?.ifTarget);
+      if (opens.target !== 'none') point('Take profit', opens.target, exits?.ifTarget);
     }
     if (opens?.do === 'ladder') point('Average', t.preview?.average);
     else if (t.kind === 'limit' && t.draft) point('Limit', t.ref);

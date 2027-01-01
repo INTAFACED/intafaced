@@ -2430,10 +2430,10 @@ At or below @ phone swap → −2.0% | −1% | −2% | −3% | −5% | −1.0%
 At or below @ phone trade → −2.0%
 At or below, a price: # @ phone swap → 148.18 | 149.69
 At or below, a price: # @ phone trade → 3064.9
-At target → +$1,829.34
-At target from entry → +$1,195.53
+At take profit → +$1,829.34
+At take profit from entry → +$1,195.53
 At the entry limit of # → 3,143.1 | +$56.41
-At the target → +$293.55
+At take profit → +$293.55
 At this price → 3,400.0 | 8.7%
 Limit price → 3,200.0
 At worst @ asked what → −$288.40
@@ -3022,7 +3022,7 @@ If everything falls #, you’d lose about #. Of your trades, one would e → 10%
 If everything goes to zero, you make # → $318.01
 If it fires, your SOL makes @ glass exit → −$1.09 | −$40.44 | +$50.01
 If it fires, your SOL makes @ phone exit → −$1.09 | +$50.01
-If it gets there, you make → +$186.63 | +$116.40
+Est. PnL at take profit → +$186.63 | +$116.40
 If it gets there, your SOL makes → +$186.63
 If the stop loss fires, # → +2.6% | −2.0% | −$12.98 | −2.2% | −$74.90 | −$60.93 | −$59.23 | −$1.18
 If the stop loss only fills at # → 159.58 | −$192.46 | 2,979.9 | −$37.10 | 46,629 | −$116.62 | 2,772.0 | −$61.74
@@ -3239,11 +3239,11 @@ No answer came, so nobody knows yet whether this was saved. @ glass alert → 8.
 No answer came, so nobody knows yet whether this was saved. @ glass coin → 3,400.0 | 8.7%
 No answer came, so nobody knows yet whether this was saved. @ glass home → 3,400.0 | 8.7%
 No answer came, so nobody knows yet whether this was saved. @ phone coin → 3,400.0 | 8.7%
-No target @ glass home → −$48.30 | −9.9% | −$539.90
-No target @ glass if → −$48.30 | −9.9% | −$539.90
-No target @ glass own → −$48.30 | −9.9% | −$539.90
-No target @ phone home → −$48.30 | −9.9%
-No target @ phone own → −$48.30 | −9.9%
+No take profit @ glass home → −$48.30 | −9.9% | −$539.90
+No take profit @ glass if → −$48.30 | −9.9% | −$539.90
+No take profit @ glass own → −$48.30 | −9.9% | −$539.90
+No take profit @ phone home → −$48.30 | −9.9%
+No take profit @ phone own → −$48.30 | −9.9%
 None shown → 46,000
 Not all of it is done → +$258.51
 Not known → 1
@@ -3485,30 +3485,30 @@ Take half → +$277.30 | +$219.62
 Take out of this trade: # → 16.59 | 1.2
 Take profit → +$551.95 | +$438.34
 Take the stop loss at # off your BTC long. Your position then has no a → 47,100
-Target # → 3,400.0 | +$59.88
-Target # · est. → 3,400.0 | +$59.88
-Target # · from now → 55,500 | +$443.65 | 140.00 | +$258.12
-Target #. Arrows move it, Enter reviews. → 55,500
-Target @ desk a → 3,002.3
-Target @ desk whole → 55,500 | +$1,146.63
-Target @ glass coin → 55,500 | +$887.31
-Target @ glass home → 55,500 | +$887.31
-Target @ glass share → 55,500
-Target @ glass sure → +$443.65 | +$59.88 | +$887.31
-Target @ glass trade → +$665.48
-Target @ phone coin → +$887.31
-Target @ phone home → +$887.31
-Target @ phone share → 55,500
-Target @ phone trade → 3% | 5% | 8% | 12% | −1% | −2% | −3% | −5% | +1% | +2% | +3% | +5%
-Target at # → 3,400.0 | +$59.88
-Target at # estimated from now @ glass if → 55,500, | +$443.65 | +$887.31
-Target at # estimated from now @ phone sure → 55,500, | +$443.65 | +$887.31
-Target at #, estimated from now → 140.00 | +$258.12
-Target price: # → 55,500 | 1.2
-Target set at # → 55,500
-Target · Active → 0.17
-Target, from now → 55,500 | +$887.31 | 10.4%
-Target, not set yet → +$258.12
+Take profit # → 3,400.0 | +$59.88
+Take profit # · est. → 3,400.0 | +$59.88
+Take profit # · from now → 55,500 | +$443.65 | 140.00 | +$258.12
+Take profit #. Arrows move it, Enter reviews. → 55,500
+Take profit @ desk a → 3,002.3
+Take profit @ desk whole → 55,500 | +$1,146.63
+Take profit @ glass coin → 55,500 | +$887.31
+Take profit @ glass home → 55,500 | +$887.31
+Take profit @ glass share → 55,500
+Take profit @ glass sure → +$443.65 | +$59.88 | +$887.31
+Take profit @ glass trade → +$665.48
+Take profit @ phone coin → +$887.31
+Take profit @ phone home → +$887.31
+Take profit @ phone share → 55,500
+Take profit @ phone trade → 3% | 5% | 8% | 12% | −1% | −2% | −3% | −5% | +1% | +2% | +3% | +5%
+Take profit at # → 3,400.0 | +$59.88
+Take profit at # estimated from now @ glass if → 55,500, | +$443.65 | +$887.31
+Take profit at # estimated from now @ phone sure → 55,500, | +$443.65 | +$887.31
+Take profit at #, estimated from now → 140.00 | +$258.12
+Take profit price: # → 55,500 | 1.2
+Take profit set at # → 55,500
+Take profit · Active → 0.17
+Take profit, from now → 55,500 | +$887.31 | 10.4%
+Take profit, not set yet → +$258.12
 Price alert → 3,400.0 | 8.7%
 Alert · ETH → 3,400.0 | 8.7%
 That is # away. → 10.9%
@@ -4093,7 +4093,7 @@ If every price falls # → 10%
 If every price rises # → 14%
 If it fires, your SOL makes @ glass exit → −$1.09
 If it fires, your SOL makes @ phone exit → −$1.09
-If it gets there, you make → +$186.63
+Est. PnL at take profit → +$186.63
 If the stop loss fires, # → +2.6% | −2.0% | −$12.98
 In a day @ glass trade → −$17.22 | +$14.11
 In a week @ glass trade → +$1.61 | +$32.60
@@ -4132,9 +4132,9 @@ Margin + fee @ desk ticket → $71.09 | $0.28
 Margin used @ desk whole → 18.0%
 Month @ phone home → 6
 Month @ phone markets → 6
-No target @ glass if → +$299.69 | −$429.18
-No target @ glass own → +$299.69 | −$429.18
-No target @ phone own → +$299.69 | −$429.18
+No take profit @ glass if → +$299.69 | −$429.18
+No take profit @ glass own → +$299.69 | −$429.18
+No take profit @ phone own → +$299.69 | −$429.18
 Only you have the key @ glass home → $817.56
 Open → +$347.99
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2
@@ -4169,10 +4169,10 @@ Solana @ glass own → 6.7% | −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 13
 Solana @ phone markets → 151.30 | −3.07%
 Spread # · Slippage # · Both fees # @ desk a → $0.03 $0.00 $0.53
 Spread # · Slippage # · Both fees # @ desk ticket → $0.07 $0.00 $0.55
-Target @ glass sure → +$443.65 | +$59.88
-Target @ phone trade → 3% | 5% | 8% | 12%
-Target at # estimated from now @ phone sure → 55,500, | +$443.65
-Target hit → +$892.50
+Take profit @ glass sure → +$443.65 | +$59.88
+Take profit @ phone trade → 3% | 5% | 8% | 12%
+Take profit at # estimated from now @ phone sure → 55,500, | +$443.65
+Take profit hit → +$892.50
 The exchange then closes it by force at → 169.98 | 167.43
 The time, or a move of every price · If everything falls # → 10%
 The time, or a move of every price · If everything rises # → 14%
@@ -4357,7 +4357,7 @@ Highest ever @ glass coin → 211.82 | 4,378.4
 Highest ever @ glass home → 70,350
 If it fires, your SOL makes @ glass exit → −$1.09
 If it fires, your SOL makes @ phone exit → −$1.09
-If it gets there, you make → +$186.63
+Est. PnL at take profit → +$186.63
 If the stop loss fires, # → +2.6% | −2.0% | −$12.98
 In a day @ glass trade → −$17.22 | +$14.11
 In a week @ glass trade → +$1.61 | +$32.60
@@ -4422,9 +4422,9 @@ Solana @ glass own → −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 135.02 | 
 Solana @ phone markets → 151.30 | −3.07%
 Spread # · Slippage # · Both fees # @ desk a → $0.03 $0.00 $0.53
 Spread # · Slippage # · Both fees # @ desk ticket → $0.07 $0.00 $0.55
-Target @ glass sure → +$443.65 | +$59.88
-Target @ phone trade → 3% | 5% | 8% | 12%
-Target at # estimated from now @ phone sure → 55,500, | +$443.65
+Take profit @ glass sure → +$443.65 | +$59.88
+Take profit @ phone trade → 3% | 5% | 8% | 12%
+Take profit at # estimated from now @ phone sure → 55,500, | +$443.65
 The exchange then closes it by force at → 169.98 | 167.43
 Final close PnL @ glass line → +$85.91
 Final close PnL @ phone line → +$85.91
@@ -4666,7 +4666,7 @@ At or above @ phone swap → +1.0% | +1% | +2% | +3% | +5%
 At or above, a price: # → 152.71
 At or below @ phone swap → −1.0% | −1% | −2% | −3% | −5%
 At or below, a price: # @ phone swap → 149.69
-At the target, # → −6.4%
+At take profit, # → −6.4%
 At worst @ asked what → −$1,375.79 | −$4,666.80 | −$846.41 | −$2,247.64
 At worst @ glass if → −$1,376
 Stop loss @ desk a → +1% | +2% | +3% | +5%
@@ -4979,7 +4979,7 @@ If everything falls #, you lose # → 10% $1,233.61 | 25% $2,052.18
 If everything goes to zero, you lose # → $4,471.34
 If it fires, your SOL makes @ glass exit → +$50.01
 If it fires, your SOL makes @ phone exit → +$50.01
-If it gets there, you make → +$116.40
+Est. PnL at take profit → +$116.40
 If the stop loss fires, # → −0.1% | −2.2%
 If the stop loss only fills at # → 2,979.9 | −$37.10 | 2,772.0 | −$61.74
 If you get in at # → 3,127.5 | −$26.92
@@ -5077,11 +5077,11 @@ Monday ~, #, # of # won @ glass activity → −$64.53 0 1 | +$59.30 1 1 | +$116
 Monday ~, #, no trade ended → $0.00
 Money lands → +$73.40
 Month @ phone markets → 8
-No target @ glass home → −$330.79 | −42.2% | +$331.50 | +39.4%
-No target @ glass if → −$330.79 | −42.2% | +$331.50 | +39.4%
-No target @ glass own → −$330.79 | −42.2% | +$331.50 | +39.4%
-No target @ phone home → −$330.79 | −42.2% | +$331.50 | +39.4%
-No target @ phone own → −$330.79 | −42.2% | +$331.50 | +39.4%
+No take profit @ glass home → −$330.79 | −42.2% | +$331.50 | +39.4%
+No take profit @ glass if → −$330.79 | −42.2% | +$331.50 | +39.4%
+No take profit @ glass own → −$330.79 | −42.2% | +$331.50 | +39.4%
+No take profit @ phone home → −$330.79 | −42.2% | +$331.50 | +39.4%
+No take profit @ phone own → −$330.79 | −42.2% | +$331.50 | +39.4%
 Not credited: # → $3.20
 Not known → 1 | 14
 Not moved: # to your wallet → $87.80
@@ -5222,7 +5222,7 @@ Sunday ~, #, # of # won → +$50.30 1 1 | +$95.80 1 1 | −$53.20 0 1
 Sunday ~, #, no trade ended → $0.00 | −$2.29
 Take half → +$294.70
 Take profit → +$587.97
-Target @ phone trade → 3% | 5% | 8% | 12% | −6.4% | +1% | +2% | +3% | +5%
+Take profit @ phone trade → 3% | 5% | 8% | 12% | −6.4% | +1% | +2% | +3% | +5%
 The stop loss on SOL covers # of #. # lower · Liquidation: → 12 30 21.7% | −$677.40
 The stop loss on SOL covers # of #. # lower · Liquidation: about −⁠# b → 12 30 21.7% $677.40 $828.78 7%
 The exchange keeps it back → $2,818.39
@@ -5862,7 +5862,7 @@ If everything falls #, you lose # → 10% $190.61 | 25% $512.52
 If everything goes to zero, you lose # → $2,122.08
 If it fires, your SOL makes @ glass exit → +$6.59
 If it fires, your SOL makes @ phone exit → +$6.59
-If it gets there, you make → +$16.15
+Est. PnL at take profit → +$16.15
 If the stop loss fires, # → +2.6% | −2.2% | −$1.18
 If the stop loss only fills at # → 2,979.9 | −$37.10 | 2,772.0 | −$61.74
 If you get in at # → 3,127.5 | −$26.92
@@ -5924,11 +5924,11 @@ Monday ~ @ phone home → −$1.10
 Monday ~, #, no trade ended → $0.00 | −$1.10
 Month @ phone home → 6
 Month @ phone markets → 8
-No target @ glass home → +$9.00 | +0.9%
-No target @ glass if → $503 | +$4.21
-No target @ glass own → +$9.00 | +0.9%
-No target @ phone home → +$9.00 | +0.9%
-No target @ phone own → +$9.00 | +0.9%
+No take profit @ glass home → +$9.00 | +0.9%
+No take profit @ glass if → $503 | +$4.21
+No take profit @ glass own → +$9.00 | +0.9%
+No take profit @ phone home → +$9.00 | +0.9%
+No take profit @ phone own → +$9.00 | +0.9%
 Nov @ glass activity → 17 | 18 | 19 | −$0.69 | 20 | +$18.31
 Nov @ glass home → 17 | 18 | 19 | −$0.69 | 20 | +$18.31 | 21 | 22 | +$17.62
 Now @ desk a → $4,256.40
@@ -6025,8 +6025,8 @@ Stop here → −$58.97
 Sunday ~, #, no trade ended → $0.00
 Take half → +$21.64
 Take profit → +$42.97
-Target @ phone trade → 3% | 5% | 8% | 12%
-Target price: # → 1.2
+Take profit @ phone trade → 3% | 5% | 8% | 12%
+Take profit price: # → 1.2
 The price since then → +$9.00
 The week → 16
 The week from ~ was your worst week, # → −$42.42
@@ -6290,7 +6290,7 @@ At or above @ phone swap → +1.0% | +1% | +2% | +3% | +5%
 At or above, a price: # → 152.71
 At or below @ phone swap → −1.0% | −1% | −2% | −3% | −5%
 At or below, a price: # @ phone swap → 149.69
-At the target, # → −6.4%
+At take profit, # → −6.4%
 Stop loss @ desk a → +1% | +2% | +3% | +5% | 3,189.9
 Stop loss @ desk ticket → 154.33
 Stop loss @ phone trade → −0.1% | +2.6% | −2.2%
@@ -6453,8 +6453,8 @@ Solana @ phone markets → 151.30 | +3.80% | −3.1%
 Solana @ phone own → 151.30 | −3.07%
 Solana fell # or more within a day on none of the last ~. → 14.1%
 Solana rose # or more within a day on none of the last ~. @ phone there → 5.8%
-Target @ phone trade → 3% | 5% | 8% | 12% | −6.4% | +1% | +2% | +3% | +5%
-Target price: # → 1.2
+Take profit @ phone trade → 3% | 5% | 8% | 12% | −6.4% | +1% | +2% | +3% | +5%
+Take profit price: # → 1.2
 The week → 14
 Today @ glass activity → 17 | 18 | 19 | 20 | $0.00
 Today, #, no trade ended → $0.00
@@ -6587,7 +6587,7 @@ At a price → 1 | 5
 At stop loss from entry → −$293.58
 At stop loss from now · est. after fees → −$539.91
 At or above @ glass trade → $11 | 1
-At the target, # → −4.5% | −6.4%
+At take profit, # → −4.5% | −6.4%
 At worst @ asked what → −$11,533.23 | −$3,325.49
 Stop loss @ phone trade → +1.9% | −0.1%
 Stop loss price: # → 51,200 | 51,758
@@ -6691,8 +6691,8 @@ Solana fell # or more within a day on none of the last ~. → 14.1%
 Stop → −$269.96
 Stop # not placed yet. Arrows move it, Enter reviews. → 49,245,
 Sunday ~, #, checking… → $0.00 | −$2.29
-Target @ phone trade → −4.5% | −6.4% | +1% | +2% | +3% | +5%
-Target price: # → 48,000
+Take profit @ phone trade → −4.5% | −6.4% | +1% | +2% | +3% | +5%
+Take profit price: # → 48,000
 That is # away. → 21.7%
 The stop loss on SOL covers # of #. # lower · Liquidation: about −⁠# b → 12 30 21.7% $677.40 $828.78
 The exchange closes it by force at → 118.40
@@ -7298,13 +7298,13 @@ phone home › BBTC bought# Dec → 0 0 0 0 0 4 0
 phone home › BBTC#Long ##### → 0 0 0 0 0 3 0
 phone home › Buy → 0 0 0 0 0 2 0
 phone home › Day → 0 0 0 0 0 2 2
-phone home › EETH#Long #No stop lossNo target## → 0 0 0 0 0 0 3
+phone home › EETH#Long #No stop lossNo take profit## → 0 0 0 0 0 0 3
 phone home › Got it → 0 0 0 0 0 0 3
 phone home › EETH: your order is readyClose # of ETHReview → 0 0 0 0 0 0 3
 phone home › In the last ~# → 0 0 0 0 0 4 0
 phone home › Later → 0 0 0 0 0 0 3
 phone home › SSOL sold#:# → 0 0 0 0 0 4 0
-phone home › SSOL#Short #No stop lossNo target## → 0 0 0 0 0 4 0
+phone home › SSOL#Short #No stop lossNo take profit## → 0 0 0 0 0 4 0
 phone home › What needs you → 0 0 0 0 0 4 0
 phone home › Your trades and other fees# → 0 0 0 0 0 4 0
 phone home › typed 1.2 → 0 0 0 0 0 2 0

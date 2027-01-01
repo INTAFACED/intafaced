@@ -49,7 +49,9 @@ export function TakenForm(): JSX.Element {
                 ),
               ]
             : []),
-          ...(t.target ? [line('new:target', t.target, target.makes ? `Target ${makes(target.makes)}` : 'Target', 'target')] : []),
+          ...(t.target
+            ? [line('new:target', t.target, target.makes ? `Take profit ${makes(target.makes)}` : 'Take profit', 'target')]
+            : []),
         ]
       : [],
     bands: t
@@ -115,7 +117,7 @@ export function TakenForm(): JSX.Element {
             {stop.makes ? <span className={tone(stop.makes)}>{makes(stop.makes)}</span> : '–'}
           </Tell>
           {t.target ? (
-            <Tell name="At the target">{target.makes ? <span className={tone(target.makes)}>{makes(target.makes)}</span> : '–'}</Tell>
+            <Tell name="At take profit">{target.makes ? <span className={tone(target.makes)}>{makes(target.makes)}</span> : '–'}</Tell>
           ) : null}
           {x.trouble ? <Say warn>{plain(x.trouble)}</Say> : x.note ? <Say>{plain(x.note)}</Say> : null}
           <Press press={review} off={!!x.trouble || x.busy || !v?.size} step={x.step}>
@@ -165,7 +167,7 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
       </Head>
       <Tell name="You got in at">{priced(m, p.entry)}</Tell>
       <Tell name={stopCap(p.side)}>{g.stop ? priced(m, g.stop) : g.none}</Tell>
-      <Tell name="Target">{g.target ? priced(m, g.target) : g.none}</Tell>
+      <Tell name="Take profit">{g.target ? priced(m, g.target) : g.none}</Tell>
       <Say>
         Not how much, not what it made, and not who you are. Whoever opens it says what they can lose, and gets their own size and their own
         review.

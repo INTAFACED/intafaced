@@ -84,7 +84,7 @@ export function exitChange(p: Held | null, what: 'stop' | 'target', price: Dec |
     changed || !previous
       ? 'Review'
       : stale
-        ? `${what === 'stop' ? stopCap(p?.side) : 'Target'} not checked`
+        ? `${what === 'stop' ? stopCap(p?.side) : 'Take profit'} not checked`
         : `Your ${what === 'stop' ? stopNoun(p?.side) : 'target'} stands here`;
   return { part, changed, action, now: stale ? undefined : previous };
 }

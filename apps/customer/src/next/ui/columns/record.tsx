@@ -199,7 +199,7 @@ export function GuardedNow({
           </One>
         </>
       ) : null}
-      {p.target && p.guardsRead === 'known' ? <One name="Target">{covers(p.target, 'target')}</One> : null}
+      {p.target && p.guardsRead === 'known' ? <One name="Take profit">{covers(p.target, 'target')}</One> : null}
     </>
   );
 }

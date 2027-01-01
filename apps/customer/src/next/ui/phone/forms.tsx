@@ -789,8 +789,10 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       ...(stopAt && stopAt !== 'none'
         ? [{ price: stopAt, word: stopCap(side), kind: edit === 'stop' ? ('new' as const) : ('stop' as const) }]
         : []),
-      ...targets.fields.flatMap(({ at }) => (at !== targetAt && good(at) ? [{ price: at, word: 'Target', kind: 'target' as const }] : [])),
-      ...(targetAt ? [{ price: targetAt, word: 'Target', kind: edit === 'target' ? ('new' as const) : ('target' as const) }] : []),
+      ...targets.fields.flatMap(({ at }) =>
+        at !== targetAt && good(at) ? [{ price: at, word: 'Take profit', kind: 'target' as const }] : [],
+      ),
+      ...(targetAt ? [{ price: targetAt, word: 'Take profit', kind: edit === 'target' ? ('new' as const) : ('target' as const) }] : []),
       // Only the price that is being set has a handle: the finger moves that one, wherever it is put.
       ...(limit
         ? [
@@ -960,7 +962,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                 />
                 {!spread && (
                   <End
-                    name="Target"
+                    name="Take profit"
                     on={edit === 'target'}
                     pick={() => turn('target')}
                     text={targets.fields.length > 0 ? targetAt : target}
@@ -1010,7 +1012,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                       )
                     ) : t ? (
                       <>
-                        at the target <b className={tone(t)}>{makes(t)}</b>
+                        at take profit <b className={tone(t)}>{makes(t)}</b>
                       </>
                     ) : (
                       <>
@@ -1082,7 +1084,11 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                   '–'
                 )}
               </Fact>
-              <Fact name={targets.fields.length > 0 ? 'At all targets' : targetAt ? `At the target, ${far(targetAt, from)}` : 'Target'}>
+              <Fact
+                name={
+                  targets.fields.length > 0 ? 'At all take profits' : targetAt ? `At take profit, ${far(targetAt, from)}` : 'Take profit'
+                }
+              >
                 {targetAt ? t ? <span className={tone(t)}>{makes(t)}</span> : '–' : <span className="old">none</span>}
               </Fact>
             </>
@@ -1547,24 +1553,20 @@ export function ExitForm({
       : several || standing
         ? JSON.stringify(targets.fields) !== JSON.stringify(standing ?? [])
         : was.changed || (follows.changed && !!price),
-    action = changed
-      ? 'Review'
-      : trail
-        ? `Your ${stopNoun(p?.side)} follows like this`
-        : standing
-          ? 'Your targets stand like this'
-          : was.action,
+    action = changed ? 'Review' : trail ? `Your ${stopNoun(p?.side)} follows like this` : standing ? 'Take-profit orders' : was.action,
     ready = !!draft && changed && trouble?.weight !== 'stops',
     brings = p ? endMakes(p, what, v) : null,
     ahead = p ? endAhead(p, what, v) : null,
     past = p && !p.coin ? sinceAt(v, what) : null,
     none = useNoneInTrading(a?.symbol ?? id),
     it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade',
-    reached = several ? 'At all targets, you make' : 'If it gets there, you make';
+    reached = several ? 'Est. PnL at all take profits' : 'Est. PnL at take profit';
   const lines = useMemo<readonly Mark[]>(
     () => [
       ...all.filter((x) => x.kind !== what || x.of !== market),
-      ...targets.fields.flatMap(({ at }) => (at !== price && good(at) ? [{ price: at, word: 'Target', kind: 'target' as const }] : [])),
+      ...targets.fields.flatMap(({ at }) =>
+        at !== price && good(at) ? [{ price: at, word: 'Take profit', kind: 'target' as const }] : [],
+      ),
       ...(price
         ? [{ price, word: onLine(what, changed ? { moves: !!now } : null, null, false, p?.coin ? 'coin' : p?.side), kind: 'new' as const }]
         : []),
@@ -1599,11 +1601,11 @@ export function ExitForm({
                     : `${stopCap(p.coin ? 'coin' : p.side)} of ${a?.symbol ?? id}`
               : p.target
                 ? several || standing
-                  ? 'Change the targets'
-                  : 'Move the target'
+                  ? 'Edit take profits'
+                  : 'Move take profit'
                 : p.read === 'known'
-                  ? 'Set a target'
-                  : `Target of ${a?.symbol ?? id}`
+                  ? 'Set take profit'
+                  : `Take profit · ${a?.symbol ?? id}`
           }
           sub={
             p.coin
@@ -1679,7 +1681,7 @@ export function ExitForm({
             says={
               brings ? (
                 <>
-                  {ahead ? 'from now' : stops ? 'if it fires' : 'at the target'} <b className={tone(brings)}>{makes(brings)}</b>
+                  {ahead ? 'from now' : stops ? 'if it fires' : 'at take profit'} <b className={tone(brings)}>{makes(brings)}</b>
                 </>
               ) : (
                 <>{far(price, mark)} from now</>

@@ -314,5 +314,5 @@ export const exitWord = (end: string | null | undefined, side?: ExitSide | null)
         ? `${stopCap(side)} hit`
         : 'Stop loss hit'
       : end === 'target'
-        ? 'Target hit'
+        ? 'Take profit hit'
         : 'Open';

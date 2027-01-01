@@ -30,7 +30,7 @@ it('says that a target stands only while it is read', () => {
   const trade = (p: Position) => heldIn(part.market, { positions: [p], owned: null })!;
   const aims = short({ target: exit({ trigger: '140' }) });
   expect(edit(trade(aims))).toBe('Your target stands here');
-  expect(edit(trade(aged(aims)))).toBe('Target not checked');
+  expect(edit(trade(aged(aims)))).toBe('Take profit not checked');
   expect(edit({ ...trade(aims), coin: true, read: 'unknown' })).toBe('Your target stands here');
 });
 

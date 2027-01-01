@@ -107,7 +107,7 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
   };
 }
 function exitWords(s: DealExit, d: Deal, b: string, m: Market | null): Omit<Said, 'id' | 'at'> {
-  const n = s.what === 'stop' ? stopCap(d.side) : 'Target',
+  const n = s.what === 'stop' ? stopCap(d.side) : 'Take profit',
     price = at(m, s.to ?? s.from),
     base = { sign: s.what === 'stop' ? 'pin' : 'check', figure: null, warn: false },
     part = s.covers ? `for ${big(b, s.covers)} of it` : '';

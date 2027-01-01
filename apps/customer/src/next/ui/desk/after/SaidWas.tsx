@@ -9,7 +9,7 @@ import { Picture } from './Picture';
 const ENDED: Record<Trade['ended'], string> = {
   'by hand': 'Closed',
   stop: 'Stopped',
-  target: 'Target hit',
+  target: 'Take profit hit',
   liquidation: 'Liquidated',
   unknown: 'Closed',
 };

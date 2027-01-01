@@ -161,7 +161,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         ))}
         {target.at && !v.targets ? (
           <Pair
-            name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target ${priced(m, target.at)}`}
+            name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Take profit ${priced(m, target.at)}`}
             t={tone(target.makes ?? v.bare?.target)}
           >
             <Makes of={target.makes} bare={v.bare?.target} />

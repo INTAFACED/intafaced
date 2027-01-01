@@ -144,7 +144,7 @@ it('says that exits are being checked only while something asks for them', () =>
   try {
     expect(said('watching', 'unknown')).toEqual(['Exits not read']);
     // late prices make nothing of what was read once unknown
-    expect(said('watching', 'known', 'old')).toEqual(['No stop loss', 'No target']);
+    expect(said('watching', 'known', 'old')).toEqual(['No stop loss', 'No take profit']);
     expect(said('test', 'unknown')).toEqual(['Checking exits']);
     expect(said('test', 'known', 'old')).toEqual(['Checking exits']);
   } finally {

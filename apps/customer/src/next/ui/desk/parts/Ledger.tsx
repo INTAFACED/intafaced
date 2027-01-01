@@ -171,7 +171,7 @@ const PositionRow = memo(function PositionRow({
               : stop.status === 'After liquidation'
                 ? 'Late ' + price(stop.trigger, m)
                 : stop.status}{' '}
-            / {target.full ? price(target.trigger, m) : target.status === 'No target' ? 'None' : target.status}{' '}
+            / {target.full ? price(target.trigger, m) : target.status === 'No take profit' ? 'None' : target.status}{' '}
             {!watching && <Icon name="edit" size={11} />}
           </button>
         </td>

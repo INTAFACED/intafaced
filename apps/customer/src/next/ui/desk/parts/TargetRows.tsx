@@ -8,7 +8,7 @@ import { makes, Pair, price, tone, units } from '../core';
 
 export function TargetRow({ i, targets, step }: { i: number; targets: Targets; step: (at: string) => Dec }) {
   const { at, percent } = targets.fields[i]!,
-    name = `Target ${i + 1}`;
+    name = `Take profit ${i + 1}`;
   return (
     <div className="targetRow">
       <Field label={name} step={step(at)} value={at} change={(to) => targets.set(i, { at: to })} />

@@ -46,16 +46,21 @@ export function TargetList({ targets, parts, here }: { targets: Targets; parts: 
           <div className="targetLine" key={i}>
             <label>
               <span>
-                Target {i + 1}
+                Take profit {i + 1}
                 <small className={made ? tone(made) : ''}>
                   {made ? makes(made) : '–'}
                   {made && part?.ahead ? ' from now' : ''}
                 </small>
               </span>
-              <Typed name={`Target ${i + 1}, a price`} value={at} set={(to) => targets.set(i, { at: to })} {...(here ? { here } : {})} />
+              <Typed
+                name={`Take profit ${i + 1}, a price`}
+                value={at}
+                set={(to) => targets.set(i, { at: to })}
+                {...(here ? { here } : {})}
+              />
             </label>
             <label className="much">
-              <Typed name={`Target ${i + 1}, how much it closes`} value={percent} set={(to) => targets.set(i, { percent: to })} />
+              <Typed name={`Take profit ${i + 1}, how much it closes`} value={percent} set={(to) => targets.set(i, { percent: to })} />
               <span>%</span>
             </label>
             <button type="button" aria-label={`Take off target ${i + 1}`} onClick={() => targets.drop(i)}>

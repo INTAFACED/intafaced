@@ -34,7 +34,7 @@ const bare = (title: string): string => title.replace(/^(Practice|Test) · /, ''
 const cap = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 const coin = (market: string): string => market.replace(/^.*:/, '').replace(/-PERP$|[-/].*$/, '');
 const EXIT = { stop_loss: 'stop', take_profit: 'target', liquidation: 'liquidation' } as const;
-const HIT = { stop: 'Stop hit', target: 'Target hit', liquidation: 'Closed by the exchange' } as const;
+const HIT = { stop: 'Stop hit', target: 'Take profit hit', liquidation: 'Closed by the exchange' } as const;
 
 function about(kind: string): Message['about'] {
   if (/^(identity|protocol\.protected_account)\./.test(kind)) return 'security';

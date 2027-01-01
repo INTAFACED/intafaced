@@ -615,6 +615,8 @@ const replaced = (one: ExitChange, all: readonly ExitChange[]) =>
 function sayExit(one: ExitChange, position: VenuePosition): string {
   const coin = coinOf(position.symbol);
   const what = `the ${nameOf(one.role, position.side)} of your ${coin} ${position.side}`;
+  if (one.kind === 'move' && one.role === 'take_profit')
+    return `Move take profit for ${coin} ${position.side} from ${shown(one.order.trigger!.price)} to ${shown(one.at)}.`;
   if (one.kind === 'move') return `Move ${what} from ${shown(one.order.trigger!.price)} to ${shown(one.at)}.`;
   if (one.kind === 'place' && one.trail)
     return `Set ${what} to follow the price, for ${one.size === undefined ? 'all' : shown(one.size)} of it. It begins at ${shown(one.at)}. ${trailWords(one.trail, position.side, coin)}`;
@@ -670,7 +672,7 @@ function shareSteps({ aims, parts, old, of }: KeptShares, position: VenuePositio
       at,
       after: position.size,
       share: { at: i, of: aims, lot: f.market.lotSize },
-      words: `Set a target on ${shown(parts[i]!)} of your ${shown(of)} ${coin} ${position.side} at a mark price of ${shown(at)}.`,
+      words: `Set take profit on ${shown(parts[i]!)} of your ${shown(of)} ${coin} ${position.side} at a mark price of ${shown(at)}.`,
     })),
     ...goes,
   ];

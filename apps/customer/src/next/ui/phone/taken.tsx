@@ -41,7 +41,7 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
     () => [
       ...(t ? [{ price: t.entry, word: 'Entry', kind: 'entry' as const }] : []),
       ...(stopAt ? [{ price: stopAt, word: stopCap(t?.side), kind: needs ? ('new' as const) : ('stop' as const) }] : []),
-      ...(t?.target ? [{ price: t.target, word: 'Target', kind: 'target' as const }] : []),
+      ...(t?.target ? [{ price: t.target, word: 'Take profit', kind: 'target' as const }] : []),
     ],
     [t, stopAt, needs],
   );
@@ -123,7 +123,7 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
                 {stop.makes ? <span className={tone(stop.makes)}>{makes(stop.makes)}</span> : '–'}
               </Fact>
               {t.target ? (
-                <Fact name="At the target">{target.makes ? <span className={tone(target.makes)}>{makes(target.makes)}</span> : '–'}</Fact>
+                <Fact name="At take profit">{target.makes ? <span className={tone(target.makes)}>{makes(target.makes)}</span> : '–'}</Fact>
               ) : null}
               <Fact name="So your size is">{v?.size ? `${many(v.size)} ${a.symbol} · ${cash(v.value)}` : '–'}</Fact>
             </div>
@@ -184,7 +184,7 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
         <div className="facts">
           <Fact name="You got in at">{priced(m, p.entry)}</Fact>
           <Fact name={stopCap(p.side)}>{g.stop ? priced(m, g.stop) : <span className="old">{g.none}</span>}</Fact>
-          <Fact name="Target">{g.target ? priced(m, g.target) : <span className="old">{g.none}</span>}</Fact>
+          <Fact name="Take profit">{g.target ? priced(m, g.target) : <span className="old">{g.none}</span>}</Fact>
         </div>
         <p className="f-say">
           Not how much, not what it made, and not who you are. Whoever opens it says what they can lose, and gets their own size and their

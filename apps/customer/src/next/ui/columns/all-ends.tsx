@@ -24,8 +24,8 @@ const endOf = (all: readonly Position[], what: 'stop' | 'target'): AllEnd => {
     figures = whole.map((x) => x.ahead ?? null),
     stay = all.length - whole.length;
 
-  const noun = what === 'stop' ? 'stop loss' : 'target';
-  const capPlural = what === 'stop' ? 'Stop losses' : 'Targets';
+  const noun = what === 'stop' ? 'stop loss' : 'take profit';
+  const capPlural = what === 'stop' ? 'Stop losses' : 'Take profits';
   if (all.some((p) => p.guardsRead !== 'known') || figures.some((x) => x === null)) return { sum: null, words: `${capPlural} not known` };
   if (!whole.length) return { sum: null, words: what === 'stop' && all.some((p) => p.fired) ? `No ${noun} to count on` : `No ${noun}` };
   return {

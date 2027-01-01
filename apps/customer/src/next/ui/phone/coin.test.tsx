@@ -64,18 +64,18 @@ function renderMine(more: Partial<Position>): { text: string; buttons: string[];
 it('fails closed on both unknown and old guard reads instead of showing "Set stop loss"', () => {
   for (const guardsRead of ['unknown', 'old'] as const) {
     const view = renderMine({ guardsRead });
-    expect(view.buttons, guardsRead).toEqual(['Stop loss not read', 'Target not read']);
+    expect(view.buttons, guardsRead).toEqual(['Stop loss not read', 'Take profit not read']);
     expect(view.className, guardsRead).toBe('own-trade unread');
     expect(view.text, guardsRead).not.toContain('Set stop loss');
-    expect(view.text, guardsRead).not.toContain('Set a target');
+    expect(view.text, guardsRead).not.toContain('Set take profit');
   }
 
   const bare = renderMine({ guardsRead: 'known' });
-  expect(bare.buttons).toEqual(['Set stop loss', 'Set a target']);
+  expect(bare.buttons).toEqual(['Set stop loss', 'Set take profit']);
   expect(bare.className).toBe('own-trade');
 
   const shortBare = renderMine({ side: 'short', guardsRead: 'known' });
-  expect(shortBare.buttons).toEqual(['Set stop loss', 'Set a target']);
+  expect(shortBare.buttons).toEqual(['Set stop loss', 'Set take profit']);
   expect(shortBare.text).not.toContain('auto-sell');
 
   // A fired stop still reports "Stop loss fired" / "Stop loss fired" even when guardsRead is stale or unknown, matching coverOf.

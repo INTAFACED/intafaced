@@ -110,7 +110,7 @@ export const Head = ({ children, more }: { children: ReactNode; more?: ReactNode
 /** One of several targets on the chart, with what its own part makes. */
 const partWord = (v: Preview | null | undefined, at: Dec, i: number): string => {
   const one = v?.targets?.find((x) => cmp(x.at, at) === 0);
-  return `Target ${i + 1}${one?.makes ? ` ${makes(one.makes)}${one.ahead ? ' from now' : ''}` : ''}`;
+  return `Take profit ${i + 1}${one?.makes ? ` ${makes(one.makes)}${one.ahead ? ' from now' : ''}` : ''}`;
 };
 /** One end of a trade: what it brings when it gets there, where that is, and how to move it. The same line lies on the chart. */
 function End({
@@ -125,7 +125,7 @@ function End({
   go,
   wrong,
 }: {
-  what: 'Stop' | 'Target';
+  what: 'Stop' | 'Take profit';
   label?: string;
   brings: Dec | null;
   price: string;
@@ -403,7 +403,7 @@ export function TradeForm({
             {
               id: 'new:target',
               price: targetAt,
-              word: v?.targets ? partWord(v, targetAt, 0) : wins ? `Target ${makes(wins)}` : 'Target',
+              word: v?.targets ? partWord(v, targetAt, 0) : wins ? `Take profit ${makes(wins)}` : 'Take profit',
               kind: 'target' as const,
               bright: true,
               drag: spot ? (targets.fields.length > 0 ? targets.pull : aim) : undefined,
@@ -564,7 +564,7 @@ export function TradeForm({
           />
           {targets.fields.length === 0 ? (
             <End
-              what="Target"
+              what="Take profit"
               brings={wins}
               price={target || (targetAt ?? '')}
               away={far(targetAt)}
@@ -1158,13 +1158,7 @@ function One({
       : several || standing
         ? JSON.stringify(targets.fields) !== JSON.stringify(standing ?? [])
         : was.changed || (follows.changed && !!price),
-    action = changed
-      ? 'Review'
-      : trail
-        ? `Your ${stopNoun(p?.side)} follows like this`
-        : standing
-          ? 'Your targets stand like this'
-          : was.action;
+    action = changed ? 'Review' : trail ? `Your ${stopNoun(p?.side)} follows like this` : standing ? 'Take-profit orders' : was.action;
   const draft: Draft | null = trail
       ? follows.draft(market)
       : several
@@ -1251,7 +1245,7 @@ function One({
           label="Edit exit"
           of={[
             ['stop', 'Edit stop loss'],
-            ['target', 'Target'],
+            ['target', 'Take profit'],
           ]}
           on={what}
           set={turn}
@@ -1315,7 +1309,7 @@ function One({
                 : stops
                   ? `If it fires, ${it} makes`
                   : several
-                    ? `At all targets, ${it} makes`
+                    ? `At all take profits, ${it} makes`
                     : `If it gets there, ${it} makes`}
             </span>
             <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>

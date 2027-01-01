@@ -237,7 +237,7 @@ function Details({ sealed, sums }: { sealed: Reviewed; sums: ShownOpenSums }) {
       {childExits.length > 0 && (
         <Pair name={childExits.length > 1 ? 'Waiting exits' : 'Waiting exit'}>
           {childExits
-            .map((e) => `${e.role === 'target' ? 'Target' : 'Stop'} ${price(e.trigger ?? e.price)} (${e.venueId ?? e.id})`)
+            .map((e) => `${e.role === 'target' ? 'Take profit' : 'Stop'} ${price(e.trigger ?? e.price)} (${e.venueId ?? e.id})`)
             .join(', ')}
         </Pair>
       )}
@@ -672,8 +672,8 @@ function Confirm({
               <Pair
                 name={
                   d.target === 'none'
-                    ? 'Target'
-                    : 'Target ' + price(d.target) + (opens && v.ownIfTarget != null ? those : told('target', ' · est.'))
+                    ? 'Take profit'
+                    : 'Take profit ' + price(d.target) + (opens && v.ownIfTarget != null ? those : told('target', ' · est.'))
                 }
               >
                 {d.target === 'none' ? (
@@ -710,7 +710,7 @@ function Confirm({
             {left.stop && since('stop')}
             {v.targets && <TargetResults list={v.targets} m={m} />}
             {left.target && !v.targets && (
-              <Pair name={'Target ' + price(left.target) + told('target', ' · est.')}>
+              <Pair name={'Take profit ' + price(left.target) + told('target', ' · est.')}>
                 <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>
               </Pair>
             )}
@@ -719,7 +719,7 @@ function Confirm({
         {!left && d.do === 'close' && d.stopTo && (
           <Pair name="Stop on remainder">{d.stopTo === 'entry' ? 'Break-even' : price(d.stopTo)}</Pair>
         )}
-        {!left && d.do === 'close' && d.targetTo && <Pair name="Target on remainder">{price(d.targetTo)}</Pair>}
+        {!left && d.do === 'close' && d.targetTo && <Pair name="Take profit on remainder">{price(d.targetTo)}</Pair>}
         {d.do === 'close' && d.kind === 'limit' && <Pair name="Limit">{price(d.price)}</Pair>}
         {(priced || v.fee != null) && (
           <Pair name={v.worst ? 'Worst price · Est. fee' : 'Est. fee'}>
@@ -1403,7 +1403,7 @@ function Receipt({
 function ends(pos: Position, kind: 'stop' | 'target'): ReactNode {
   const { status, full, all, trigger, none } = coverage(pos, kind);
   if (UNREAD.test(status)) return 'Checking';
-  if (kind === 'stop' ? Boolean(none) : status === 'No target') return <span className={kind === 'stop' ? 'warn' : ''}>None</span>;
+  if (kind === 'stop' ? Boolean(none) : status === 'No take profit') return <span className={kind === 'stop' ? 'warn' : ''}>None</span>;
   if (full && trigger) return <span className="pos">{price(trigger)}, all of it</span>;
   if (all) return <span className="pos">{status}, all of it</span>;
   const part = /^Partial · (\S+)/.exec(status)?.[1];
@@ -1435,7 +1435,7 @@ function Rest({
       ) : null}
       <Pair name={left ? 'Still ' + left.side : 'Still open'}>{left ? units(left.size) + ' ' + b : 'Checking'}</Pair>
       <Pair name={stopCap(left?.side ?? now?.side)}>{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
-      <Pair name="Target">{now && read ? ends(now, 'target') : 'Checking'}</Pair>
+      <Pair name="Take profit">{now && read ? ends(now, 'target') : 'Checking'}</Pair>
       {now?.room && <Pair name="To liquidation">{pct(now.room, 1, false)}</Pair>}
     </div>
   );
@@ -2450,7 +2450,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
         <Pair
           key={g.orderId}
           name={
-            (g.kind === 'stop' ? 'Stop' : 'Target') +
+            (g.kind === 'stop' ? 'Stop' : 'Take profit') +
             ' · ' +
             { armed: 'Active', waiting: 'Waiting', asked: 'Sent', lost: 'Missing' }[g.state]
           }

@@ -123,7 +123,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           {act('Close', () => go({ k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } }))}
           {all ? act('Cover all of it', () => go({ k: 'sure', draft: all }), true) : null}
           {act(stopAction(Boolean(p.stop), p.side), () => go({ k: 'exit', id: name, market, what: 'stop' }), isWithout(p))}
-          {act('Target', () => go({ k: 'exit', id: name, market, what: 'target' }))}
+          {act('Take profit', () => go({ k: 'exit', id: name, market, what: 'target' }))}
         </nav>
       ) : null}
       <div className="own">

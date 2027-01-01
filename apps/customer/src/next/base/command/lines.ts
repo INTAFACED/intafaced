@@ -80,7 +80,7 @@ const ASKS: Readonly<Record<Blank, string>> = {
   amount: 'How much?',
   price: 'At which price?',
   stop: 'Stop where?',
-  target: 'Target where?',
+  target: 'Take profit where?',
 };
 
 /** Takes out what changes from trade to trade. "long btc risk 200 stop 1%" becomes "long {market} risk {amount} stop 1%". */
