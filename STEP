@@ -1,11 +1,8 @@
 const body = async (p = page) => (await p.locator('body').innerText()).replace(/\s+/g,' ');
-const said = async (p = page) => { const s = await body(p); const i = s.indexOf('Needs you'); return i < 0 ? 'no line' : s.slice(i, i + 190); };
 const from = kit.phone().length;
 const tell = () => JSON.stringify(kit.phone().slice(from).map((m) => m.title + ' / ' + m.body + ' / ' + m.href));
-const until = async (n, ms) => { const end = Date.now() + ms; while (kit.phone().length < from + n && Date.now() < end) await page.waitForTimeout(2000); return tell(); };
-const go = async (to) => { await page.goto(new URL(to, page.url()).href); await page.waitForTimeout(5000); };
-await kit.price('BTC', 16300); print('16300 PHONE', await until(1, 220000));
-await kit.price('BTC', 15900); print('15900 PHONE', await until(2, 130000)); await page.waitForTimeout(65000); print('a minute later', tell());
-await go('/my/borrow'); let s = await body(); print('BORROW', s.slice(s.indexOf('Amount owed'), s.indexOf('Amount owed') + 520)); print('LINE', /Liquidated.{0,120}/.exec(s)?.[0]); await t.snap('borrow-sold');
-await go('/activity'); s = await body(); const i = s.indexOf('pay back your loan'); print('ACTIVITY', s.slice(Math.max(0, i - 200), i + 200)); await t.snap('activity-sold');
-await go('/home'); s = await body(); const w = s.indexOf('In the last 24 hours'); print('HOME CARD', w < 0 ? s.slice(60, 800) : s.slice(w, w + 300)); await t.snap('home-sold');
+const go = async (to, p = page) => { await p.goto(new URL(to, page.url()).href); await p.waitForTimeout(5000); };
+await kit.price('BTC', 9000); const end = Date.now() + 130000; while (kit.phone().length < from + 1 && Date.now() < end) await page.waitForTimeout(2000); await page.waitForTimeout(65000); print('9000 PHONE', tell());
+await go('/my/borrow'); let s = await body(); print('BORROW', s.slice(60, 420)); print('LINE', /Liquidated.{0,120}/.exec(s)?.[0]); await t.snap('borrow-all-sold');
+await go('/money'); print('MONEY', (await body()).slice(60, 700)); await go('/home'); print('HOME', (await body()).slice(60, 900)); await t.snap('home-all-sold');
+const ph = await home('phone'); await go('/my/borrow', ph.page); print('ON PHONE', /Liquidated.{0,120}/.exec(await body(ph.page))?.[0]); await ph.snap('phone-borrow-sold');
