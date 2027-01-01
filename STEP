@@ -1,0 +1,4 @@
+await page.goto(kit.PUBLIC + '/my/passes/shop/grocer-one/23.47'); await kit.settlePage(page); await kit.wait(2500);
+print('empty wallet:', await kit.squash(page.locator('main.rm .pane').first())); await t.snap('a-empty');
+const b = page.getByRole('button', { name: /^Review \$?[\d.,]+ transfer/ }).first(); print('bring', await b.count());
+if (await b.count()) { await b.click(); await kit.wait(2000); print('then', page.url().replace(/^https:\/\/[^/]+/, ''), (await kit.squash(page.locator('main'))).slice(0, 900)); await t.snap('a-bring'); }
