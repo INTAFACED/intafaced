@@ -10,7 +10,7 @@ import { sumOf, toUnits } from './money.js';
 import { signedBy } from './network.js';
 import { askee, nameChanged, otherPerson, payee, remember, walletOf, type Row, type Who } from './people.js';
 import { onePersonAtATime, seenNow, withMoney } from './purse.js';
-import { isHeld, isStill, paymentId, paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
+import { FEE, isHeld, isStill, paymentId, paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
 import { billOf, DAY_MS, MOST_REMINDERS, nextReminder, paymentOf, readBy, type BillRow } from './views.js';
 
 export type Wallet = Row & { readonly wallet: Address };
@@ -312,8 +312,16 @@ export async function takeStops(tx: Db, rows: readonly PaymentRow[], good: Reado
   for (const { id } of rows)
     await tx`
       UPDATE payments SET stop_signature = coalesce(stop_signature, ${good.get(id) ?? null}), stop_asked_at = coalesce(stop_asked_at, now()), sent_at = NULL,
-        problem = nullif(problem, ${FROZEN})
+        hurried_at = NULL, problem = nullif(problem, ${FROZEN})
       WHERE id = ${id} AND outcome IS NULL`;
+}
+/** It only says that they asked. Whoever sends (`watch.ts`) does it, in the place of the one that waits. Pressed twice, it is asked once. */
+export async function hurry(app: App, who: Who, id: string): Promise<Payment> {
+  const { id: row } = await mine(app, who, id);
+  await app.sql`
+    UPDATE payments SET hurried_at = now() WHERE id = ${row} AND from_user = ${who.id} AND hurried_at IS NULL AND problem = ${FEE}
+      AND sent_tx IS NOT NULL AND stop_asked_at IS NULL AND seen IS NULL AND outcome IS NULL`;
+  return answer(app, who, id);
 }
 export async function stopPayment(app: App, who: Who, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Payment> {
   const rows = stoppable([await iPay(app, who, id)]);

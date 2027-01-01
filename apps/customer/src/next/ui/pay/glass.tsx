@@ -615,7 +615,7 @@ export function GlassPaid({ id }: { id: string }): JSX.Element {
             </button>
           )
         ) : null}
-        {(['remind', 'take back', 'stop', 'drop'] as const)
+        {(['remind', 'hurry', 'take back', 'stop', 'drop'] as const)
           .filter((k) => x.may.includes(k) && (k !== 'remind' || (x.reminded?.next ?? 0) <= Date.now()))
           .map((k) => (
             <button key={k} type="button" className="m-copy" disabled={!!a.busy} onClick={() => void a.act(x.id, k)}>

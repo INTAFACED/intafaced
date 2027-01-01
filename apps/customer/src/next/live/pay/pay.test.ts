@@ -25,6 +25,7 @@ import {
 import type { Overview as SavingsNow } from '@intafaced/savings-contract';
 import { fills, overviews as savingsNow } from '@intafaced/savings-contract/examples';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { meansOf } from '../../ui/pay/words';
 import { pageSession } from '../../../features/session/page-session';
 import { createApiClient, type ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
@@ -1824,6 +1825,28 @@ describe('what is said of it', () => {
         { ...emptyOverview, received: [got] },
       );
     expect(await s.pay.find(handle!)).toMatchObject({ handle, lastPaid: null, lastGot: Date.parse(got.createdAt) });
+  });
+  // Catches: a payment that waits behind a fee that rose, and reads "usually under a minute" for an hour with nothing to press.
+  it('lets them raise the fee of a payment that waits for it, and asks once', async () => {
+    const stuck = (hurry?: 'offered' | 'asked') => payment(2, 'sending', { can: ['stop'], ...(hurry ? { hurry } : {}) }),
+      look = (hurry?: 'offered' | 'asked') => itemsOf({ ...emptyOverview, sent: [stuck(hurry)] }, () => null)[0]!;
+    expect([look(), look('offered'), look('asked')].map((x) => [x.slow, x.may])).toEqual([
+      [undefined, ['stop']],
+      ['offered', ['hurry', 'stop']],
+      ['asked', ['stop']],
+    ]);
+    expect(meansOf(look())).toBe('Usually under a minute. It isn’t there yet.');
+    expect(meansOf(look('offered'))).toContain('only one can arrive');
+    expect(meansOf(look('asked'))).toContain('we are raising ours');
+    const s = stand((c) => (c.path.endsWith('/hurry') ? { ok: true, data: stuck('asked') } : null), {
+        ...emptyOverview,
+        sent: [stuck('offered')],
+      }),
+      { id } = look('offered');
+    expect(await s.pay.act(id, 'hurry')).toEqual({ ok: true });
+    expect(s.calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual([`/v1/payments/${id}/hurry`]);
+    // Nothing is signed for it: what they signed is what goes.
+    expect(s.sign).not.toHaveBeenCalled();
   });
   it('offers only what the service says can be done', () => {
     expect(of(20)?.may).toEqual(['yes', 'no', 'no for good']);

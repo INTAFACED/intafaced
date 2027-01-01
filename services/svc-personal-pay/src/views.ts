@@ -7,6 +7,7 @@ import { FROZEN, pausedNow } from './freeze.js';
 import { sumOf, toAmount } from './money.js';
 import { otherPerson } from './people.js';
 import {
+  FEE,
   isHeld,
   linkRowId,
   linksWhere,
@@ -51,7 +52,7 @@ const waiting = (row: Tried, app: App): Payment['waitsFor'] =>
     ? 'left_before_freeze'
     : row.problem === 'money'
       ? 'money'
-      : row.problem !== null || row.asked_signature !== null || app.sends !== 'on'
+      : (row.problem !== null && row.problem !== FEE) || row.asked_signature !== null || app.sends !== 'on'
         ? 'service'
         : null;
 /** What would go by itself doesn't while they have frozen their account: it is kept back, unless it had been handed to the network. */
@@ -72,6 +73,8 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
   const nextAt = nextReminder(p);
   // One time of a repeat goes with all the others, until it was kept back: from then on it is a payment of its own.
   const alone = p.repeat_id === null || p.held_at !== null;
+  /** It lies on the network, and nothing else is the matter with it. */
+  const needsFee = pays && state === 'sending' && !frozen && p.problem === FEE && waiting(p, app) === null;
   const can: Payment['can'] = [];
   if (state === 'to_sign' && pays && alone) can.push('sign');
   if (state === 'asked') can.push(...(pays ? (['pay', 'decline'] as const) : (['withdraw'] as const)));
@@ -109,6 +112,7 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
     repeatId: pays ? p.repeat_given : null,
     payBefore: iso(p.valid_before),
     transaction: transactionOf(app, p.seen_tx),
+    ...(needsFee ? { hurry: p.hurried_at === null ? ('offered' as const) : ('asked' as const) } : {}),
     can,
     createdAt: p.created_at.toISOString(),
   };

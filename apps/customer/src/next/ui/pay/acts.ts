@@ -202,6 +202,7 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
 export const DOES: Record<Exclude<PayAct, 'yes' | 'again' | 'finish' | 'no for good'>, string> = {
   no: 'Say no',
   remind: 'Remind',
+  hurry: 'Raise the fee',
   'take back': 'Take back',
   stop: 'Stop',
   drop: 'Leave it',

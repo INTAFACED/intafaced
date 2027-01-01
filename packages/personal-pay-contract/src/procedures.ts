@@ -307,6 +307,20 @@ export const PAYMENT_REMIND = defineProcedure({
   refusals: { ...CALL, ...NOT_FOUND, 'personal_pay.cannot_remind': 'CONFLICT' },
   output: paymentSchema,
 });
+/**
+ * Sends the very same payment again with a higher fee, in the place of the one that waits (`hurry`), so only one of the two can ever arrive. Nothing is
+ * signed for it and the fee is ours. Where nothing waits for a fee it changes nothing, and the answer is always the payment as it is.
+ */
+export const PAYMENT_HURRY = defineProcedure({
+  ...base,
+  name: 'personal_pay.payments.hurry',
+  method: 'POST',
+  path: '/v1/payments/:id/hurry',
+  params: byId,
+  access,
+  refusals: { ...CALL, ...NOT_FOUND },
+  output: paymentSchema,
+});
 /** What to sign so that a payment which is signed and isn't final can't be taken any more. */
 export const PAYMENT_STOP_WORDS = defineProcedure({
   ...base,

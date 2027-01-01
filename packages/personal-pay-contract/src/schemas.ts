@@ -151,6 +151,11 @@ export const paymentSchema = z.object({
   /** After this it can't be paid any more. */
   payBefore: instantSchema,
   transaction: transactionSchema.nullable(),
+  /**
+   * For whoever pays: the network's fee rose after it went out, so it lies there until the fee falls again. `offered`: `PAYMENT_HURRY` sends the very same
+   * one with a higher fee, in the place of the first. `asked`: they pressed, and that is being done. Left out: its fee is enough, or nothing can be done.
+   */
+  hurry: z.enum(['offered', 'asked']).optional(),
   /** What the person who reads this can do now. A screen offers these and works out nothing itself. */
   can: z.array(z.enum(['sign', 'pay', 'decline', 'withdraw', 'remind', 'stop'])),
   createdAt: instantSchema,
