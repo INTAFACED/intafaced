@@ -1,0 +1,13 @@
+globalThis.words = (p) => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
+globalThis.until = async (p, re, n = 50) => { for (let i = 0; i < n && !re.test(await words(p)); i++) await kit.wait(400); return re.test(await words(p)); };
+// A Spanish browser: the language it asks for is the browser's own, as in its settings.
+globalThis.spanish = async (one) => { const ua = await one.page.evaluate(() => navigator.userAgent); const s = await one.page.context().newCDPSession(one.page); await s.send('Network.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'es-AR,es' }); await one.page.reload(); return one.page.evaluate(() => navigator.languages.join()); };
+print('LANG', await spanish(t)); await page.goto(new URL('/my/till', page.url()).href); await until(page, /Cobrar|comercio/); await kit.wait(600);
+const later = page.getByRole('button', { name: 'Ahora no' }); if (await later.count()) await later.click();
+await page.getByLabel('Importe en dólares').fill('1,500'); await kit.wait(500); await t.snap('1-which');
+await page.getByLabel('Importe en dólares').fill('730'); await page.getByPlaceholder('Heladera con freezer').fill('Heladera Patrick 388 L'); await kit.wait(500); await t.snap('2-form');
+await page.getByRole('button', { name: /^Mostrar el código por/ }).click(); await until(page, /Esperando el pago/); await kit.wait(600); await t.snap('3-code'); const link = page.url().replace('/my/till/sale/', '/pay/');
+globalThis.b = await kit.openTester({ size: 'phone', shotName: (x) => `customer-${x}.webp` }); await spanish(b); await b.page.goto(link); await until(b.page, /Cómo querés/); await kit.wait(800); await b.snap('1-page');
+globalThis.ph = await home('phone'); await spanish(ph); const q = ph.page; await q.goto(page.url().replace(/\/sale.*/, '')); await until(q, /Cobrar|comercio/); const l2 = q.getByRole('button', { name: 'Ahora no' }); await kit.wait(500); if (await l2.count()) await l2.click();
+await q.getByLabel('Importe en dólares').fill('1.500,50'); await kit.wait(500); await ph.snap('1-form');
+await q.getByRole('button', { name: 'English' }).click(); await kit.wait(500); print((await words(q)).slice(0, 300)); await ph.snap('2-english');
