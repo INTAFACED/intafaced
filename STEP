@@ -1,14 +1,19 @@
-await page.getByRole('button', { name: /Set the alert/ }).click();
-await kit.wait(2500);
-await t.snap('alert-set');
 const chat = page.context().pages().find((p) => p.url().includes('practice_bot'));
-await kit.price('SOL', 161);
-let words = '';
-for (let i = 0; i < 40; i++) { await chat.goto(kit.TELEGRAM + '/practice_bot?as=1'); words = await chat.locator('main').innerText(); if (/160/.test(words)) break; await kit.wait(1500); }
-print(words.replace(/[0-9a-f]{64}/, '…'));
-await kit.price('SOL', 139);
-for (let i = 0; i < 40; i++) { await chat.goto(kit.TELEGRAM + '/practice_bot?as=1'); words = await chat.locator('main').innerText(); if (/stop/i.test(words)) break; await kit.wait(1500); }
-print('---\n' + words.replace(/[0-9a-f]{64}/, '…'));
-await chat.setViewportSize({ width: 640, height: 900 });
-await chat.screenshot({ path: '/tmp/chat-told.png', fullPage: true });
-print(JSON.stringify(kit.phone()));
+await chat.getByLabel('Message').fill('/pnl'); await chat.getByRole('button', { name: 'Send' }).click(); await chat.waitForLoadState(); await kit.wait(1500);
+await chat.goto(kit.TELEGRAM + '/practice_bot?as=1');
+await chat.getByRole('button', { name: 'Block', exact: true }).click(); await chat.getByRole('button', { name: 'Unblock' }).waitFor();
+const ph = await home('phone');
+await ph.page.goto(kit.PUBLIC + '/account'); await kit.wait(4000);
+await ph.page.getByRole('button', { name: /^Notifications/ }).first().click(); await kit.wait(2000);
+await ph.snap('phone-blocked');
+await t.long('ETH', 1000);
+await kit.wait(18000);
+await chat.goto(kit.TELEGRAM + '/practice_bot?as=1');
+print('blocked:\n' + (await chat.locator('main').innerText()).split('\n').slice(-8).join('\n'));
+await chat.getByRole('button', { name: 'Unblock' }).click(); await chat.getByRole('button', { name: 'Block', exact: true }).waitFor();
+await kit.wait(17000);
+await chat.goto(kit.TELEGRAM + '/practice_bot?as=1');
+print('unblocked:\n' + (await chat.locator('main').innerText()).split('\n').slice(-6).join('\n'));
+await ph.page.reload(); await kit.wait(4000);
+await ph.snap('phone-after');
+print(await kit.pressable(ph.page));
