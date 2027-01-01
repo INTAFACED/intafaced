@@ -1,8 +1,10 @@
-const { a, h, ctx } = mm;
-const cdp = await ctx.newCDPSession(a.page);
-print((await cdp.send('Target.getTargets')).targetInfos.map((x) => x.type + ' ' + x.url.replace(mm.id, 'MM').slice(0, 90)));
-print('MM home tab:', await mm.ids(h));
-const n = (mm.n = await ctx.newPage()); n.setDefaultTimeout(12000);
-await n.setViewportSize({ width: 400, height: 640 });
-await n.goto(`chrome-extension://${mm.id}/notification.html`); await kit.wait(2500);
-print('MM window:', await mm.ids(n)); await n.screenshot({ path: kit.here.out + '/b7-7-metamask-window.png' });
+const { a } = mm; const p = a.page;
+mm.text = async () => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+await p.getByRole('dialog').getByRole('button', { name: 'Close' }).click(); await kit.wait(800);
+await a.go('/home'); await kit.wait(6000);
+print('HOME:', (await mm.text()).slice(0, 700)); await a.snap('b7-8-home-while-asked');
+await a.go('/trade/futures'); await kit.wait(4000);
+const form = p.getByRole('form', { name: /^Order for / });
+print('FORM:', (await form.innerText()).replace(/\s+/g, ' ').slice(0, 500)); await a.snap('b7-9-desk-while-asked');
+print('close:', await a.close('BTC', { half: true }).catch((e) => 'FAILED ' + kit.why(e)));
+await a.snap('b7-10-close-while-asked');
