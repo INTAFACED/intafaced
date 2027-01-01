@@ -1,15 +1,6 @@
-const cp = await import('node:child_process'); const fs = await import('node:fs'); const rl = await import('node:readline')
-const path = '/tmp/assistant-conn.mjs'
-globalThis.child?.kill()
-const src = fs.readFileSync(path,'utf8').replace(/https:\/\/app\.local-test\.invalid/g,'http://127.0.0.1:6210')
-fs.writeFileSync(path, src)
-const child = cp.spawn(process.execPath, [path]); globalThis.child = child; globalThis.replies=[]; globalThis.err=''
-child.stderr.on('data', d=>globalThis.err+=d)
-rl.createInterface({input:child.stdout}).on('line', x=>globalThis.replies.push(JSON.parse(x)))
-let id=0
-globalThis.rpc = async (method, params) => { const i=++id; child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:i,method,params})+'\n'); for (let n=0;n<100;n++){ const r=globalThis.replies.find(r=>r.id===i); if(r) return r.result?.content?.[0]?.text ?? JSON.stringify(r); await new Promise(r=>setTimeout(r,200)) } return 'no reply' }
-await rpc('initialize',{protocolVersion:'2025-06-18'})
-const access = await rpc('tools/call',{name:'access',arguments:{}})
-await page.waitForTimeout(5000)
-await t.snap('72-words')
-return {err:globalThis.err, access:access.slice(0,400), s:(await page.locator('body').innerText()).slice(0,900), p:(await kit.pressable(page)).slice(-400)}
+await page.getByRole('button',{name:'4 hours',exact:true}).click()
+await page.getByRole('button',{name:/They match/}).click(); await page.waitForTimeout(5000)
+const r = await rpc('tools/call',{name:'test',arguments:{market:'BTC',interval:'1m',days:2,rule:'sma_above_hold',fast:2,slow:3,money:'100',order:'20',stopPercent:'5'}})
+await page.waitForTimeout(6000)
+await t.snap('73-drafted')
+return {r:r.slice(0,600), s:(await page.locator('body').innerText()).slice(0,1200), p:(await kit.pressable(page)).slice(-600)}
