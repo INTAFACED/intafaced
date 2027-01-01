@@ -1,4 +1,12 @@
-await t.native.pick('Germany'); await kit.wait(1000);
-print((await t.see('Nationality', { box: true })).value, (await t.see('Country of residence', { box: true })).value);
-await t.tap('Create account'); await t.there(/^Join /, { most: 60000 }); await kit.wait(1500);
-print(t.snap('06-account'), (await t.native.says(9000)).match(/Save Password[^]{0,400}/)?.[0]);
+const q = (u, v) => t.native.hand('POST', '/elements', { using: u, value: v });
+const rect = async (e) => JSON.stringify(await t.native.hand('GET', `/element/${Object.values(e)[0]}/rect`));
+print(t.snap('k0'));
+if (!(await q('class name', 'XCUIElementTypeCollectionView')).length) { await t.tap('Nationality', { box: true }); await kit.wait(1500); }
+print(t.snap('k1'), await rect((await q('xpath', '//XCUIElementTypeCollectionView/..'))[0]));
+const box = JSON.parse(await rect((await q('xpath', '//XCUIElementTypeCollectionView/..'))[0]));
+for (let i = 0; i < 14; i++) {
+  const [g] = await q('xpath', '//XCUIElementTypeCollectionView//XCUIElementTypeButton[@name="Germany"]');
+  if (g) { const r = JSON.parse(await rect(g)); print(i, 'Germany', JSON.stringify(r), t.snap('k2'));
+    if (r.y > box.y + 10 && r.y + r.height < box.y + box.height - 10) { await t.device.touch(r.x + r.width / 2, r.y + r.height / 2, 80); await kit.wait(1200); print(t.snap('k3'), (await t.see('Nationality', { box: true })).value); break; } }
+  await t.device.drag({ x: box.x + 100, y: box.y + box.height - 60 }, { x: box.x + 100, y: box.y + 60 }, 500); await kit.wait(700);
+}
