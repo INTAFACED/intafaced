@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","5","BTC long is open, filled at 48,997, and 'Stop loss covers all 0.01015 BTC, at 47,530'. The stop line on the chart went dashed though, not sure if that means pending. But the box says it covers, so I'm done."]);
+await globalThis.nc.do(print, ["report"]);
