@@ -3,6 +3,7 @@ import { IDENTITY_ASSISTANT_LIST } from '@intafaced/contracts/identity-assistant
 import { IDENTITY_ACCOUNT_CLOSURE_STATUS } from '@intafaced/contracts/identity-account-closure-procedures';
 import { IDENTITY_ACCOUNT_COMPROMISED_MINE } from '@intafaced/contracts/identity-account-procedures';
 import { IDENTITY_AUTH_SELF_FREEZE_STATUS } from '@intafaced/contracts/identity-auth-procedures';
+import { IDENTITY_EMBEDDED_WALLET_KEPT, IDENTITY_EMBEDDED_WALLET_RECOVERY } from '@intafaced/contracts/identity-embedded-wallet-procedures';
 import { IDENTITY_FACTOR_STATUS } from '@intafaced/contracts/identity-factor-status-procedures';
 import { IDENTITY_HANDLE_GET } from '@intafaced/contracts/identity-handle-procedures';
 import { IDENTITY_LIST_PASSKEYS } from '@intafaced/contracts/identity-list-passkeys-procedures';
@@ -68,6 +69,19 @@ export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => st
       why('Whether it closes'),
     ),
     handle: own('handle', (signal) => api().call(IDENTITY_HANDLE_GET, undefined, { signal }), SLOW_MS, why('Your name')),
+    /** Who opens the wallet we made with them, as its provider has it. Each look costs several questions there, so it is read only while its card is open. */
+    walletKept: own(
+      'wallet-kept',
+      (signal) => api().call(IDENTITY_EMBEDDED_WALLET_KEPT, undefined, { signal }),
+      SLOW_MS,
+      why('Who opens your wallet'),
+    ),
+    walletBack: own(
+      'wallet-back',
+      (signal) => api().call(IDENTITY_EMBEDDED_WALLET_RECOVERY, undefined, { signal }),
+      SOON_MS,
+      why('Whether somebody asked for a new passkey'),
+    ),
     told: createTold(own, api),
     assistant: own('assistant', (signal) => api().call(IDENTITY_ASSISTANT_LIST, undefined, { signal }), 5_000, why('Your assistant')),
     keys: own('dev-keys', (signal) => readDeveloperKeys(api(), signal), SLOW_MS, why('Your keys')),

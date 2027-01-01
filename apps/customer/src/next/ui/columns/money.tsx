@@ -549,6 +549,15 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
             </Go>
           </>
         ) : null}
+        {bad && !need ? <Words warn>{heard(bad)}</Words> : null}
+        {m.raise && !m.endedAt ? (
+          <>
+            <Words>{say('The network hasn’t taken it yet. It stays one payment and goes through once.')}</Words>
+            <Go off={busy} press={() => void reply({ raise: m.raise!.most })}>
+              {say('Raise the fee to at most {amount}', { amount: speech.money(sumIn(m.raise.asset, m.raise.most)) })}
+            </Go>
+          </>
+        ) : null}
         <Part name={say('Step by step')} c={speech.lang === 'en' ? 'at' : ''} />
         {m.steps.map((s, i) => (
           <Fact
@@ -592,15 +601,6 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
             name={say('Call it back')}
             more={say('nothing has left yet')}
           />
-        ) : null}
-        {m.raise && !m.endedAt ? (
-          <>
-            {bad ? <Words warn>{heard(bad)}</Words> : null}
-            <Words>{say('The network hasn’t taken it yet. It stays one payment and goes through once.')}</Words>
-            <Go off={busy} press={() => void reply({ raise: m.raise!.most })}>
-              {say('Raise the fee to at most {amount}', { amount: speech.money(sumIn(m.raise.asset, m.raise.most)) })}
-            </Go>
-          </>
         ) : null}
         {m.proof ? <Fact name={proofSays(m.proof.words, speech)} /> : null}
         {speech.lang === 'en' ? <Moves name="All your moves" /> : null}

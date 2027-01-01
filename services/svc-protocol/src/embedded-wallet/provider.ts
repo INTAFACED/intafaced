@@ -263,7 +263,7 @@ export const OWNER_PROVIDER_INFO: ProtocolEmbeddedWalletProvider = Object.freeze
   id: 'turnkey',
   displayName: 'Turnkey',
   test: false,
-  capabilities: Object.freeze({ export: false, recovery: false }),
+  capabilities: Object.freeze({ export: true, recovery: true }),
 });
 
 export function testProviderInfo(offers: { export: boolean } = { export: true }): ProtocolEmbeddedWalletProvider {

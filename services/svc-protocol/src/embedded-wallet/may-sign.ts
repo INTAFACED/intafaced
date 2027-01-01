@@ -1,6 +1,7 @@
 import { WALLET_NODE_NO_WALLET } from '@intafaced/contracts/protocol-embedded-wallet';
 import {
   WALLET_SEND_REAL_NETWORK,
+  WALLET_KEY_SIGN_IN_AGAIN,
   WALLET_SEND_REFUSED,
   type ProtocolEmbeddedWalletMaySignInput,
 } from '@intafaced/contracts/protocol-embedded-wallet-send';
@@ -111,9 +112,15 @@ export function signatureCounter({
      * Nothing for an account that is paused. Otherwise it counts one for good, before the provider is asked for it: whatever is lost after that, none is made
      * that isn't counted. Each time it is asked is one more, also for the same thing, because each is paid for.
      */
-    async maySign(userId: string, input: ProtocolEmbeddedWalletMaySignInput, now: Date): Promise<PaidSignatureSpent> {
+    async maySign(userId: string, input: ProtocolEmbeddedWalletMaySignInput, now: Date, sessionId?: string): Promise<PaidSignatureSpent> {
       if (input.what === 'transaction') return transaction(userId, input, { now, isSigned: false });
       const { address } = await paidWallet(userId);
+      if (input.what === 'key') {
+        // Only right after signing in, so the sign-in itself is asked, as it is where a ticket stands for it.
+        const ticket = sessionId === undefined ? null : { at: now, sessionId };
+        await leaves((who, act) => staysHere(who, act, ticket), userId, { is: 'key' });
+        return { counted: false };
+      }
       const at = { userId, address, now };
       if (input.what === 'message') {
         await leaves(staysHere, userId, { is: 'message', bytes: Buffer.byteLength(input.message) });

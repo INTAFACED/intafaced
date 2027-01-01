@@ -5,7 +5,8 @@ import { base64url } from '../../session/plain';
 import { onWalletLeaving, visitNow } from './leaving';
 import type { WalletDoor } from './owner-transaction';
 import type { ClientFailure, ClientResult, NodeRead, OwnerProviderWallet, SendResult, WalletTransaction } from './provider-client';
-import { assertWalletPasskey } from './wallet-passkey';
+import type { Machines } from './owner-ways';
+import { assertWalletPasskey, type createWalletPasskey } from './wallet-passkey';
 
 export { createWalletPasskey } from './wallet-passkey';
 
@@ -17,9 +18,9 @@ const SIGN_RAW_PAYLOAD = 'ACTIVITY_TYPE_SIGN_RAW_PAYLOAD_V2';
 const SIGN_TRANSACTION = 'ACTIVITY_TYPE_SIGN_TRANSACTION_V2';
 const PROVIDER_TIMEOUT_MS = 15_000;
 /** So long until the same request is asked again. To the provider that is the same signature, neither a new one nor paid twice. */
-const PROVIDER_AGAIN_MS = [500, 1_500, 3_000];
+export const PROVIDER_AGAIN_MS = [500, 1_500, 3_000];
 
-type Fetcher = (
+export type Fetcher = (
   url: string,
   init: { method: 'POST'; headers: Record<string, string>; body: string; signal?: AbortSignal },
 ) => Promise<Response>;
@@ -46,6 +47,20 @@ export function joinSignature(result: unknown): `0x${string}` | null {
  */
 const opens = new Map<string, string | null>();
 onWalletLeaving(() => opens.clear());
+/** A new passkey took the place of the ones before it. Everything here that still names an old one asks for this one from now on. */
+const replaced = new Map<string, string>();
+onWalletLeaving(() => replaced.clear());
+export function opensWith(organizationId: string, credentialId: string): void {
+  replaced.set(organizationId, credentialId);
+  for (const its of opens.keys()) if (its.split('/')[0] === organizationId) opens.delete(its);
+}
+
+/** One thing that the provider does for a wallet's owner. */
+export interface Asked {
+  readonly path: string;
+  readonly type: string;
+  readonly parameters: Record<string, unknown>;
+}
 
 /** Whoever asked for it isn't signed in any more. A signature that was still made is given to nobody. */
 const LEFT = { ok: false, failure: 'refused', nothingSent: true } as const;
@@ -58,6 +73,76 @@ export interface OwnerSignerDeps {
   readonly door?: WalletDoor;
   readonly now?: () => number;
   readonly wait?: (ms: number) => Promise<void>;
+  /** For a test: another provider's own signatures, and how a passkey is made. */
+  readonly machines?: Machines;
+  readonly createWith?: typeof createWalletPasskey;
+}
+
+/** Hands one signed request in. While it has no answer the same one is asked again, which to the provider is the same act. */
+export async function askProvider({
+  send,
+  path,
+  body,
+  stamp,
+  again,
+  wait,
+  left,
+  hears,
+}: {
+  send: Fetcher;
+  path: string;
+  body: string;
+  stamp: Record<string, string>;
+  again: readonly number[];
+  wait: (ms: number) => Promise<void>;
+  left: () => boolean;
+  hears?: (said: ClientResult<Record<string, unknown>>) => void;
+}): Promise<ClientResult<Record<string, unknown>>> {
+  for (let n = 0; ; n += 1) {
+    const said = await answerOf(send, path, body, stamp);
+    if (!left()) hears?.(said);
+    const ms = again[n];
+    if (said.ok || said.failure !== 'down' || ms === undefined) return said;
+    await wait(ms);
+    // The provider may have done it by now.
+    if (left()) return { ok: false, failure: 'down' };
+  }
+}
+
+async function answerOf(
+  send: Fetcher,
+  path: string,
+  body: string,
+  stamp: Record<string, string>,
+): Promise<ClientResult<Record<string, unknown>>> {
+  let res: Response;
+  let answer: unknown;
+  try {
+    res = await send(`${OWNER_PROVIDER_API}/public/v1/submit/${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...stamp },
+      body,
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+    });
+    if (res.status >= 500) return { ok: false, failure: 'down' };
+    // External: it checks the stamp before anything else, and one from a passkey that this wallet doesn't have is a 401.
+    if (res.status === 401) return { ok: false, failure: 'other_passkey' };
+    if (res.status !== 200 && res.status !== 429) return { ok: false, failure: 'refused' };
+    const text = await res.text();
+    // External: its "rate limited" and "over its allotted quota" are both a 429, and only the second lasts until the next month.
+    if (res.status === 429) return { ok: false, failure: /allotted quota/i.test(text) ? 'spent' : 'busy' };
+    answer = JSON.parse(text);
+  } catch {
+    return { ok: false, failure: 'down' };
+  }
+  const activity = (answer as { activity?: { status?: unknown; result?: unknown } } | null)?.activity;
+  if (activity?.status === 'ACTIVITY_STATUS_PENDING' || activity?.status === 'ACTIVITY_STATUS_CREATED')
+    return { ok: false, failure: 'down' };
+  if (activity?.status !== 'ACTIVITY_STATUS_COMPLETED') return { ok: false, failure: 'refused' };
+  return {
+    ok: true,
+    data: typeof activity.result === 'object' && activity.result !== null ? (activity.result as Record<string, unknown>) : {},
+  };
 }
 
 /** `visit`: the one it was asked in, by the number of `visitNow`. */
@@ -72,7 +157,7 @@ export function ownerSigner(deps: OwnerSignerDeps & { readonly loadViem: () => P
    */
   async function submit(
     path: string,
-    request: { type: string; organizationId: string; parameters: Record<string, string> },
+    request: { type: string; organizationId: string; parameters: Record<string, unknown> },
     { again = [], count, visit }: { again?: readonly number[]; count: () => Promise<ClientFailure | null>; visit: number },
   ): Promise<ClientResult<Record<string, unknown>>> {
     const { type, organizationId, parameters } = request;
@@ -81,8 +166,11 @@ export function ownerSigner(deps: OwnerSignerDeps & { readonly loadViem: () => P
     const challenge = await stampChallenge(body);
     if (left()) return LEFT;
     const its = deps.wallet?.providerWalletId ?? organizationId;
-    const known = opens.has(its) ? opens.get(its) : deps.wallet?.credentialId;
-    const assertion = await assert(challenge, known ? [known] : []);
+    const first = replaced.get(organizationId) ?? deps.wallet?.credentialId;
+    const known = opens.has(its) ? opens.get(its) : first;
+    // Before anybody opened it here, any of its passkeys may be the one on this device.
+    const any = !opens.has(its) && !replaced.has(organizationId) ? (deps.wallet?.passkeys ?? []) : [];
+    const assertion = await assert(challenge, any.length > 1 ? any : known ? [known] : []);
     if (left()) return LEFT;
     if (!assertion.ok) {
       // It may not be on this device any more. After a second no it is offered again: then it was the person who said it.
@@ -99,47 +187,19 @@ export function ownerSigner(deps: OwnerSignerDeps & { readonly loadViem: () => P
       credentialId: assertion.data.credentialId,
       signature: assertion.data.signature,
     });
-    for (let n = 0; ; n += 1) {
-      const said = await answerOf(path, body, stamp);
-      if (!left() && said.ok) opens.set(its, assertion.data.credentialId);
-      if (!left() && !said.ok && said.failure === 'other_passkey') opens.set(its, null);
-      const ms = again[n];
-      if (said.ok || said.failure !== 'down' || ms === undefined) return said;
-      await wait(ms);
-      // The provider may have signed it by now.
-      if (left()) return { ok: false, failure: 'down' };
-    }
-  }
-
-  async function answerOf(path: string, body: string, stamp: string): Promise<ClientResult<Record<string, unknown>>> {
-    let res: Response;
-    let answer: unknown;
-    try {
-      res = await send(`${OWNER_PROVIDER_API}/public/v1/submit/${path}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'X-Stamp-WebAuthn': stamp },
-        body,
-        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-      });
-      if (res.status >= 500) return { ok: false, failure: 'down' };
-      // External: it checks the stamp before anything else, and one from a passkey that this wallet doesn't have is a 401.
-      if (res.status === 401) return { ok: false, failure: 'other_passkey' };
-      if (res.status !== 200 && res.status !== 429) return { ok: false, failure: 'refused' };
-      const text = await res.text();
-      // External: its "rate limited" and "over its allotted quota" are both a 429, and only the second lasts until the next month.
-      if (res.status === 429) return { ok: false, failure: /allotted quota/i.test(text) ? 'spent' : 'busy' };
-      answer = JSON.parse(text);
-    } catch {
-      return { ok: false, failure: 'down' };
-    }
-    const activity = (answer as { activity?: { status?: unknown; result?: unknown } } | null)?.activity;
-    if (activity?.status === 'ACTIVITY_STATUS_PENDING' || activity?.status === 'ACTIVITY_STATUS_CREATED')
-      return { ok: false, failure: 'down' };
-    if (activity?.status !== 'ACTIVITY_STATUS_COMPLETED') return { ok: false, failure: 'refused' };
-    return {
-      ok: true,
-      data: typeof activity.result === 'object' && activity.result !== null ? (activity.result as Record<string, unknown>) : {},
-    };
+    return askProvider({
+      send,
+      path,
+      body,
+      stamp: { 'X-Stamp-WebAuthn': stamp },
+      again,
+      wait,
+      left,
+      hears(said) {
+        if (said.ok) opens.set(its, assertion.data.credentialId);
+        else if (said.failure === 'other_passkey') opens.set(its, null);
+      },
+    });
   }
 
   async function sendTransaction(walletId: string, transaction: WalletTransaction, visit: number): Promise<SendResult> {
@@ -235,8 +295,29 @@ export function ownerSigner(deps: OwnerSignerDeps & { readonly loadViem: () => P
     return { ok: true, data: { signature, address: checksummed } };
   }
 
+  /** Its ways in. None of them signs anything for the wallet, so none is counted. */
+  async function waysOf(walletId: string, visit: number) {
+    const { wallet, door } = deps;
+    const organizationId = walletId.split('/')[0];
+    if (!wallet || !door?.kept || wallet.providerWalletId !== walletId || !organizationId) return null;
+    const { ownerWays } = await import('./owner-ways');
+    return ownerWays({
+      wallet: { address: wallet.address, organizationId },
+      door,
+      visit,
+      ask: ({ path, type, parameters }) =>
+        submit(path, { type, organizationId, parameters }, { again: PROVIDER_AGAIN_MS, count: async () => null, visit }),
+      ...(deps.createWith ? { create: deps.createWith } : {}),
+      ...(deps.machines ? { machines: deps.machines } : {}),
+    });
+  }
+  const NO_WAY = { ok: false, failure: 'unsupported', nothingSent: true } as const;
+
   return {
     sendTransaction,
+    exportKey: async (walletId: string, visit: number) => (await waysOf(walletId, visit))?.exportKey() ?? NO_WAY,
+    addRecoveryPasskey: async (walletId: string, visit: number) => (await waysOf(walletId, visit))?.addRecoveryPasskey() ?? NO_WAY,
+    letMailIn: async (walletId: string, mail: string | null, visit: number) => (await waysOf(walletId, visit))?.letMailIn(mail) ?? NO_WAY,
     signMessage: (walletId: string, message: string, visit: number) =>
       signHash(
         walletId,
