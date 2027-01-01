@@ -1,19 +1,13 @@
-let last = '';
-L.proof = async (scope, purpose, fields) => {
-  const b = await L.call('stepUp.begin', { scope, purpose, fields, target: Object.values(fields)[0] });
-  if (b.status !== 200) return b;
-  let c;
-  for (let i = 0; i < 40; i++) {
-    const code = L.totp(L.secret);
-    if (code !== L.last) { L.last = code; c = await L.call('stepUp.complete', { challengeId: b.data.challengeId, totpCode: code }); if (c.status === 200) break; }
-    await new Promise((r) => setTimeout(r, 2000));
-  }
-  return c?.data ? { id: c.data.approvalId ?? c.data.stepUpApprovalId, keys: Object.keys(c.data) } : c;
-};
-print('change asked', JSON.stringify(await L.change(L.fresh)));
+L.third = 'third' + Date.now().toString(36) + '@local-test.invalid';
+print('a change asked before the lock', JSON.stringify(await L.change(L.third)));
+const held = await L.proof('identity.step_up.email_change', 'account.email.change', { newEmail: 'x' + L.third });
 await new Promise((r) => setTimeout(r, 1500));
-print('mail to the new address', JSON.stringify(L.mails(L.fresh).map((m) => [m.purpose, m.code?.length])));
-const done = await L.call('account.email.confirm', { code: String(L.mails(L.fresh).at(-1)?.code) });
-print('change confirmed', done.status, done.code, done.said);
-await new Promise((r) => setTimeout(r, 8000));
-print('mail to the old address', L.mails(L.old).map((m) => m.purpose));
+const code = String(L.mails(L.third).at(-1)?.code);
+const set = await L.call('securityLock.set'); print('locked', set.status, set.data?.setBy);
+const say = (n, r) => print(n, r.status, r.code ?? '', r.said ?? '');
+say('begin a change', await L.call('account.email.begin', { newEmail: 'x' + L.third, stepUpApprovalId: held.id }));
+say('confirm the waiting change', await L.call('account.email.confirm', { code }));
+await new Promise((r) => setTimeout(r, 4000));
+print('mail after the refusal: third', L.mails(L.third).map((m) => m.purpose), 'second', L.mails(L.fresh).map((m) => m.purpose));
+const p = await L.proof('identity.step_up.security_lock_unlock', 'security_lock.unlock', { clientRequestId: 'walk-open-1' });
+print('proof', JSON.stringify(p).slice(0, 200));
