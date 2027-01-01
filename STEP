@@ -1,8 +1,5 @@
 t = await open('phone'); page = t.page;
-await page.goto(page.url()); await page.waitForTimeout(6000);
-await t.go('/money'); await page.waitForTimeout(3000);
-const b = await page.locator('body').innerText(); print(b.slice(0,500));
-await page.getByRole('button', { name: /^Pay yourself/ }).click(); await page.waitForTimeout(4000);
+await page.getByText('What your wins can pay for', {exact:false}).first().click(); await page.waitForTimeout(4000);
 await t.snap('p-payday');
-const d = page.getByRole('dialog');
-print((await d.innerText()).slice(0,900));
+const b = await page.locator('body').innerText(); const i = b.lastIndexOf('Comes in'); print(b.slice(i, i+900));
+print(String(await kit.pressable(page)).slice(0,700));
