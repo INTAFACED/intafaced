@@ -106,9 +106,9 @@ export function useTopUp(lacks: Dec | null, readAt: number | null, landed: () =>
     isFree =
       cmp(lacks, SMALL) <= 0 &&
       safe !== null &&
+      // Every open trade still reaches its stop without it.
       !!plug.spend?.mayLeave(add(round, safe)) &&
-      // Here a warning is enough: what nobody asked for is offered only where nothing speaks against it.
-      !money.preview(toSpending(round)).problems.length;
+      !money.preview(toSpending(round)).problems.some((one) => one.weight === 'stops');
   return {
     ...none,
     move: { leaves, fee },

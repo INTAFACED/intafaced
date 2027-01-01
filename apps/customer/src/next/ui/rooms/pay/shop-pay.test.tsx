@@ -163,7 +163,8 @@ it('shows somebody without money in Spending the whole bill, and brings just wha
 // Catches: two moves for one bill, a second fee with them, and money offered that open trades or safe money need.
 it('offers $50 in the same move, and nothing more once either of the two was sent', async () => {
   scan('a small bill');
-  const { money, turn } = trading(),
+  // Every move out of Trading comes with a notice like this one. It is no reason against either amount.
+  const { money, turn } = trading('10000', [{ words: 'It leaves the exchange.', weight: 'warns' }]),
     short = async (payee: string, minor: string) => {
       const price = await quote(payee, minor);
       return { ...price, preview: { ...price.preview!, missing: '243' } };
