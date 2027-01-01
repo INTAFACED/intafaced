@@ -312,7 +312,11 @@ export function Lead({
       )}
       <div className="a-facts">
         {fact(
-          sums && !isZero(sums.sold) ? 'Closed and sold' : parts && !ended.length && !left.length ? 'Parts closed' : 'Trades closed',
+          sums && !isZero(sums.sold)
+            ? 'Closed and sold before fees'
+            : parts && !ended.length && !left.length
+              ? 'Parts closed before fees'
+              : 'Closed before fees',
           <span className={tone(sums?.closed)}>{closed}</span>,
         )}
         {fact(
@@ -324,7 +328,7 @@ export function Lead({
           <span className={tone(sums?.fees)}>{missing && sums && isZero(sums.fees) ? '–' : fees}</span>,
         )}
         {fact(
-          'Won',
+          'Won after fees',
           ended.length ? `${label ? '' : `${pct(results.winRate, 0, false)}, `}${won} of ${ended.length}${label}` : '–',
           ended.length && !label ? (
             <i className="a-split">

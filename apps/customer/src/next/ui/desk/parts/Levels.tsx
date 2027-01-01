@@ -10,12 +10,11 @@ import { PriceStudy, usePricePoint } from './PriceStudy';
 import { coverage } from '../protection';
 import { shifted, type Plan } from './plan';
 
-// Loss sizes a new trade at the book price. Review also shows the entry limit.
+// Both count a new trade from the book price, as the review leads with. The review also says the loss at the worst entry.
 // On an addition, filled covers only the new order and cannot stand for the whole trade.
-// Its gain counts from the book price in every unit, like the figure at the target over the button.
 function studyExits(t: Plan, v = t.preview) {
   if (v?.effect !== 'opens' || !v.filled) return v;
-  return t.unit === 'loss' ? v.filled : { ifStop: v.ifStop, ifTarget: winsAt(v) };
+  return { ifStop: v.filled.ifStop, ifTarget: winsAt(v) };
 }
 
 /** Ask the account at each price. It can hit a stop or liquidation on the way there. The whole trade counts, as in the review and beside the size. */
@@ -168,8 +167,8 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
               : 'Price move only · before costs'
             : pos
               ? pos.taken != null
-                ? 'Whole trade, closed there'
-                : 'If closed there'
+                ? 'Whole trade, after fees'
+                : 'From entry, after fees'
               : readOnly
                 ? 'Market'
                 : 'Try exit · net'}

@@ -421,7 +421,15 @@ function GlassBody({
         ) : null}
         {trades.length ? (
           <Pane className="trades" label="Open positions">
-            <Title more={<Sum />}>Open positions</Title>
+            <Title
+              more={
+                <>
+                  <span className="dim">before fees</span> <Sum />
+                </>
+              }
+            >
+              Open positions
+            </Title>
             <div className="list" style={{ '--said': Math.max(...trades.map(lengthOf)) } as CSSProperties}>
               {trades.map((p) => (
                 <Trade key={p.market} id={p.market} />

@@ -104,15 +104,16 @@ export function stopOf(v: Preview | null | undefined): {
   };
 }
 /**
- * Loss sizes from the current book. Lead with that estimate in Review and keep
- * the adverse entry beside its own price. Other units still lead with the limit.
+ * The one loss a screen leads with: everything lost if it gets in at the price that is shown and the stop fills at its own price, both fees included. Once it
+ * is open its row, its levels and the receipt say the same. What a worse entry or a worse stop would cost stands beside it, by the price it counts.
+ * Only where somebody typed what they want to risk it is that amount first, counted from the worst entry, because the size was made from it.
  */
-export function reviewStop(draft: Draft, v: Preview | null | undefined, itemized = false) {
+export function reviewStop(draft: Draft | null | undefined, v: Preview | null | undefined, itemized = false) {
   const { near, ...stop } = stopOf(v);
-  if (itemized && v?.riskSummary?.market && near && v.worst)
+  const market = draft?.do === 'open' && draft.kind === 'market';
+  const byRisk = market && draft.size.in === 'risk' && draft.size.atReach !== false;
+  if (near && v?.worst && ((itemized && v.riskSummary?.market) || (market && !byRisk)))
     return { ...stop, makes: near, other: { price: v.worst, makes: stop.makes, label: (price: string) => `Loss at worst entry ${price}` } };
-  if (draft.do === 'open' && draft.kind === 'market' && draft.size.in === 'risk' && draft.size.atReach === false && near && v?.worst)
-    return { ...stop, makes: near, other: { price: v.worst, makes: stop.makes, label: STOP_SAYS.limit } };
   return { ...stop, other: near ? { price: v?.price, makes: near, label: STOP_SAYS.opened } : null };
 }
 
@@ -140,6 +141,9 @@ export function targetOf(v: Preview | null | undefined): {
     limit: near !== null && v?.worst && noBetter(near) !== noBetter(worst!) ? { price: v.worst, makes: worst! } : null,
   };
 }
+/** The loss at the stop for a list that has room for one figure: of the whole trade, also where the order adds to one. `filled` is of the new order alone. */
+export const lossAtStop = (v: Preview | null | undefined): Dec | null =>
+  (v?.ifStop != null && v.effect === 'opens' ? v.filled?.ifStop : null) ?? v?.ifStop ?? null;
 /** The figure at the target for a form, which speaks of the whole trade: also where the order adds to one. */
 export const winsAt = (v: Preview | null | undefined): Dec | null => (v?.effect === 'opens' ? targetOf(v).makes : atTarget(v));
 

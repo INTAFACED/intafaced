@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { marketReview, reviewLine, reviewStop, stopOf, targetOf } from '../../base/exits';
-import type { Draft } from '../../plug';
+import { lossAtStop, marketReview, reviewLine, reviewStop, stopOf, targetOf } from '../../base/exits';
+import type { Draft, Preview } from '../../plug';
 import { exchange } from './exchange.testkit';
 
 const long = (stop: string, over: Partial<Extract<Draft, { do: 'open' }>> = {}): Draft => ({
@@ -81,4 +81,35 @@ it('says of a near target what it makes at the price that is shown, and names th
   const waits = await tab.review(long('49500', { kind: 'limit', price: '49900', target: '50150' }));
   if ('refused' in waits) throw new Error(waits.words);
   expect(targetOf(waits.preview).limit).toBeNull();
+});
+
+// Catches: one stop with three losses. The review of an order typed by its size led with the worst entry, its levels and the position afterwards with the real one.
+it('leads with the loss at the price that is shown, and says what the other one counts', async () => {
+  const x = exchange();
+  x.alone('BTC-PERP', '10000');
+  const tab = x.tab();
+  const made = await tab.review(long('49500', { size: { in: 'base', amount: '0.05' } }));
+  if ('refused' in made) throw new Error(made.words);
+  const { filled, ifStop, worst } = made.preview;
+  for (const summarized of [true, false]) {
+    const rows = reviewStop(made.draft, made.preview, summarized);
+    expect(rows.makes).toBe(filled?.ifStop);
+    expect(rows.other).toMatchObject({ price: worst, makes: ifStop });
+  }
+  const [, first, then] = /you lose about ([\d.]+) USDC, fees included, or about ([\d.]+) USDC if the order gets in at/.exec(made.words)!;
+  // The sentence rounds a loss up to the cent.
+  expect(Number(first)).toBeCloseTo(-Number(filled?.ifStop), 1);
+  expect(Number(then)).toBeCloseTo(-Number(ifStop), 1);
+  expect(Number(first)).toBeLessThan(Number(then));
+});
+
+// Catches: the loss of an added part shown as the loss of the whole trade, in a list that has room for one figure.
+it('a list counts the whole trade where an order adds to one, and says nothing while that is unread', () => {
+  const v = (over: Partial<Preview>) => {
+    const some: Partial<Preview> = { effect: 'opens', ifStop: '-12', filled: { ifStop: '-10', ifTarget: null }, ...over };
+    return some as Preview;
+  };
+  expect(lossAtStop(v({}))).toBe('-10');
+  expect(lossAtStop(v({ effect: 'adds', ifStop: '-293' }))).toBe('-293');
+  expect(lossAtStop(v({ ifStop: null }))).toBeNull();
 });

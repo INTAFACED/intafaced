@@ -55,7 +55,7 @@ export default {
         {
           facts: [
             ['Where it stands:', 'in **Positions** on the Desk, and on Home and the phone under your money.'],
-            ['Unrealized PnL', 'is what it has made or lost so far. It counts for good only once you close.'],
+            ['Unrealized PnL', 'is what it has made or lost so far, before fees. It counts for good only once you close.'],
             ['The stop loss', 'stays at the exchange, so you can close the app. [Check it](walk-away) before you leave.'],
             ['To get out,', 'press **Close**. [Half or all of it](close) is up to you.'],
           ],
