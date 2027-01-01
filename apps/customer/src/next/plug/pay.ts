@@ -177,7 +177,7 @@ export interface PayItem {
   got?: Dec;
   every?: Every;
   /** For a repeat: each time, in order. One that a freeze kept back is an item of its own as well, with this `id`. */
-  each?: readonly { id: string; at: Time; state: PayState; waits?: 'frozen'; heldBack?: true }[];
+  each?: readonly { id: string; at: Time; state: PayState; final?: boolean; waits?: 'frozen'; heldBack?: true }[];
   /** For a link that can still be collected, in the browser it was made in. Null: it was made in another one, and only that one has it. */
   url?: string | null;
 }

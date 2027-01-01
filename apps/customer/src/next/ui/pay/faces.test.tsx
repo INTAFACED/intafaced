@@ -1314,6 +1314,27 @@ describe('there is no wrong field', () => {
     expect(box.querySelector<HTMLInputElement>(NAME)!.value).toBe('test_zoe');
     await vi.waitFor(() => expect(find).toHaveBeenCalledWith('test_zoe'));
   });
+  // Catches: "Say who" under a name that is typed whole and found (a cold walk of the beta, 1 Jan 2027), and the wrong one of two that are called nearly the same.
+  test.each([
+    ['the phone', (asked: object) => <PhonePay asked={asked} at={0} />],
+    ['the Mac', (asked: object) => <GlassPay asked={asked} address={went} line={line} flows={() => undefined} />],
+  ] as const)('a whole name is who it goes to, and of two that are nearly the same they choose, on %s', async (_face, form) => {
+    const zoe = { ...ana, handle: 'test_zoe' },
+      known = (people: readonly (typeof ana)[]) =>
+        plugOf(payOf({ people: live(people), find: async (handle) => (handle === zoe.handle ? zoe : null) }));
+    const asks = { way: 'pay', amount: '25' };
+    await show(known([ana]), form(asks));
+    await paste(NAME, '@test_zoe');
+    await vi.waitFor(() => expect(box.textContent).not.toContain('Say who'), 3000);
+    expect(box.textContent).toContain('Review');
+    await paste(NAME, '@test_zo');
+    expect(box.textContent).toContain('Say who');
+    // Somebody they know is called nearly that.
+    await show(known([{ ...ana, handle: 'test_zoe_2' }]), form(asks));
+    await paste(NAME, '@test_zoe');
+    await vi.waitFor(() => expect(box.querySelectorAll('.pay-found button, .pay-hits button')).toHaveLength(2), 3000);
+    expect(box.textContent).toContain('Say who');
+  });
   // Catches: 0.5 ETH that becomes $0.50, or 500 of a cheap coin that becomes $500, because a name was written where an address is asked for.
   test.each([
     [undefined, { amount: '0.5' }],

@@ -117,6 +117,7 @@ export function ofRepeat(r: Repeat): PayItem | null {
             id: payment.id,
             at: time(startsAt),
             state: payment.state === 'to_sign' ? ('not paid' as const) : PAYMENT[payment.state],
+            final: payment.final,
             ...(payment.waitsFor === 'frozen' ? { waits: payment.waitsFor } : {}),
             ...(payment.heldBack ? { heldBack: true as const } : {}),
           },

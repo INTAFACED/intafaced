@@ -149,6 +149,8 @@ export interface Way {
   least: Dec | null;
   /** All fees together, in `asset`. Null: not known, and the screen says so. */
   fee: Dec | null;
+  /** What the network is expected to take now of this very coin, where it takes its fee in it. The form and the review say the most of it. Missing: it takes none, or nobody knows yet. */
+  ownFee?: Dec;
   /** "1 USDC to Hyperliquid", "The network's fee is paid in ETH". */
   feeWords: string;
   /** Out of the wallet, and we pay its network: it costs them nothing. */
@@ -334,7 +336,7 @@ export interface Move {
   steps: readonly MoveStep[];
   /** When it should be there. */
   expected: Time | null;
-  /** In a block that the network can still take back, so nobody says yet that it arrived. */ inBlock?: true;
+  /** It is there, and the network can still take it back: "Received", and not "Paid" yet. */ inBlock?: true;
   needs: { what: 'code' | 'signature' | 'go on'; words: string; until: Time | null; /** Wrong codes left. */ tries?: number } | null;
   /** Why it failed or waits, in plain words. */
   problem: string | null;

@@ -70,6 +70,7 @@ import { baseOf, known } from '../columns/trail.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
 import { feeSays, lasts, NOT_NOW, reviewSays, riskSays, stepSays, useBroughtBy } from '../pay/brought.ts';
+import { carried } from '../../base/carried.ts';
 import { feeAhead } from '../columns/outcome.ts';
 import { costs, exact, gets, makes, afterwards } from './cents.ts';
 import { afterLift, useOpens } from './opens.ts';
@@ -584,7 +585,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
               : state === 'sent'
                 ? say('Sent')
                 : draft.do === 'send'
-                  ? `Hold to send ${amountIs(asks.amount, typed)}`
+                  ? `Hold to send ${amountIs(carried(asks), typed)}`
                   : speech.lang === 'en'
                     ? `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${amountIs(asks.amount, typed)}`
                     : asks.amount === null

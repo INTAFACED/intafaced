@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { carried } from '../../base/carried.ts';
 import type { Move, Way } from '../../plug/money.ts';
 import { listed } from './cents.ts';
-import { dueWords, feeAhead, feeOf, hasLeft, outcomeOf, sumIn, whenEnded } from './outcome.ts';
+import { dueWords, feeAhead, feeOf, hasLeft, moveAmounts, outcomeOf, sumIn, whenEnded } from './outcome.ts';
 
 const MARA = { where: 'somebody', address: '0x1234567890abcdef1234567890abcdef12345678', name: 'Mara' } as const;
 const move = (x: Partial<Move> = {}): Move => ({
@@ -131,7 +131,7 @@ test('one time, and only a clock’s', () => {
   const now = new Date(2026, 11, 24, 12).getTime();
   expect(dueWords(move({ ...FLIES, expected: now + 60 * 60_000 }), now)).toBe('Should arrive at 13:00');
   expect(dueWords(move(FLIES), now)).toBe('Arrival time unknown');
-  expect(dueWords(move({ ...FLIES, inBlock: true }), now)).toBe('In a block, not final yet');
+  expect(dueWords(move({ ...FLIES, inBlock: true }), now)).toBe('Received. For a few more minutes the network could still undo it.');
   expect(dueWords(move({ ...FLIES, late: true }), now)).toContain('Don’t send it again');
 });
 
@@ -222,4 +222,13 @@ test('a receipt for another account of yours never says it arrived here', () => 
     lead: 'Arrived in another account of yours',
     line: '$24.00 arrived in another account of yours',
   });
+});
+
+// Catches: one wallet with two rules. By name a payment was there after nine seconds, and the same one to an address only minutes later.
+test('what somebody is sent is received at once, and paid once nothing can undo it', () => {
+  const names = (m: Move) => moveAmounts(m).at(-1)![0],
+    there = move({ ...FLIES, inBlock: true });
+  expect([outcomeOf(there).lead, names(there)]).toEqual(['Mara received', 'Received']);
+  expect(names(move())).toBe('Paid');
+  expect([outcomeOf(move(FLIES)).lead, names(move(FLIES))]).toEqual(['Mara should receive', 'Arrives']);
 });

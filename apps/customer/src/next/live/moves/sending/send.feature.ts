@@ -9,7 +9,7 @@ export default {
     'What was sent can’t be called back, so an unanswered one is never sent again.',
     'The fee is “at most” until its receipt tells it.',
     'A made wallet signs no fee above its review’s.',
-    '“Arrived” only once its block is final.',
+    '“Received” as soon as it is there, with the sentence that the network could still undo it. “Paid” only once its block is final.',
     'A raised fee keeps the number: one payment goes through.',
   ],
   reads: ['balance', 'account', 'price'],

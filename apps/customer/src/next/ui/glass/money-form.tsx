@@ -1221,7 +1221,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
               : state === 'sent'
                 ? say('Sent')
                 : draft.do === 'send'
-                  ? `Hold to send ${amountIs(asks.amount, typed)}`
+                  ? `Hold to send ${amountIs(carried(asks), typed)}`
                   : speech.lang === 'en'
                     ? `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${amountIs(asks.amount, typed)}`
                     : asks.amount === null
