@@ -9,19 +9,23 @@ import android.os.Bundle
 import android.os.SystemClock
 import app.intafaced.tap.Bill
 
+private const val DARK = 2
+
 /**
  * Opens a page in the person's own browser, as a sheet over this app. There they are signed in already, and there their passkey works: this app never
  * sees either, and can't pay anything by itself.
  */
 internal fun Context.show(address: String): Boolean =
     try {
-        // The two extras ask for the browser's sheet (Custom Tabs). A browser that has none opens its usual window.
-        val sheet = Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) }
-        startActivity(
-            Intent(Intent.ACTION_VIEW, Uri.parse(address))
-                .putExtras(sheet)
-                .putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", getColor(R.color.night)),
-        )
+        // These ask for the browser's sheet (Custom Tabs) in our colour. A browser that has none opens its usual window.
+        val night = getColor(R.color.night)
+        val sheet = Bundle().apply {
+            putBinder("android.support.customtabs.extra.SESSION", null)
+            putInt("androidx.browser.customtabs.extra.COLOR_SCHEME", DARK)
+            putInt("android.support.customtabs.extra.TOOLBAR_COLOR", night)
+            putInt("androidx.browser.customtabs.extra.NAVIGATION_BAR_COLOR", night)
+        }
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)).putExtras(sheet))
         true
     } catch (_: ActivityNotFoundException) {
         false

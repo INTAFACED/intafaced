@@ -25,12 +25,14 @@ import java.io.IOException
 
 /** Waits for a till. What it reads there is a link, and only a bill of ours opens. */
 class PayActivity : Activity() {
+    private lateinit var title: TextView
     private lateinit var says: TextView
     private lateinit var settings: Button
     private val nfc: NfcAdapter? by lazy { NfcAdapter.getDefaultAdapter(this) }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
+        title = words(34f, 0xFFFFFFFF.toInt())
         says = words(16f, 0xB3FFFFFF.toInt())
         settings = button(R.string.on) { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }
         setContentView(
@@ -47,7 +49,7 @@ class PayActivity : Activity() {
                     LinearLayout.LayoutParams(dp(44), dp(44)),
                 )
                 addView(Space(context), LinearLayout.LayoutParams(0, 0, 1f))
-                addView(words(34f, 0xFFFFFFFF.toInt()).apply { setText(R.string.hold) })
+                addView(title)
                 addView(says, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
                 addView(settings, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
                 addView(Space(context), LinearLayout.LayoutParams(0, 0, 1f))
@@ -60,6 +62,7 @@ class PayActivity : Activity() {
     override fun onResume() {
         super.onResume()
         say(nfc.let { if (it == null) R.string.none else if (it.isEnabled) R.string.next else R.string.off })
+        title.setText(if (nfc == null) R.string.scan else R.string.hold)
         settings.visibility = if (nfc?.isEnabled == false) View.VISIBLE else View.GONE
         val kinds = NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B
         // Android's own sound would say "done", and nothing is paid yet.
@@ -123,6 +126,10 @@ class PayActivity : Activity() {
         isAllCaps = false
         textSize = 16f
         gravity = Gravity.CENTER
+        setTextColor(0xFFFFFFFF.toInt())
+        setBackgroundResource(R.drawable.press)
+        stateListAnimator = null
+        setPadding(dp(20), 0, dp(20), 0)
         setOnClickListener { press() }
     }
 
