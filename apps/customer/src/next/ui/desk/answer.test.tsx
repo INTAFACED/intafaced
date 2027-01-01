@@ -833,11 +833,9 @@ test('"pay myself" finds the newest win that still pays, and opens the review of
 test('the desk’s own answer stands above a page of the manual with the same words', async () => {
   await import('../glass/stage-told');
   await bringManual();
-  orders = { is: 'known', value: [], at: 0 };
-  await type('upcoming');
-  await vi.waitFor(() => expect(says()).toMatch(/^No scheduled activity or pending price triggers\..*Home, and what happened/), {
-    interval: 1,
-  });
+  await type('worst case');
+  await vi.waitFor(() => expect(says()).toContain('You have no open trade that can lose'), { interval: 1 });
+  expect(says().indexOf('Ask about your own account')).toBeGreaterThan(says().indexOf('no open trade'));
   await type('everything you can do');
   await vi.waitFor(() => expect(says()).toContain('Home, and what happened'), { interval: 1 });
   expect(says()).not.toMatch(/No matches|don’t understand/);
