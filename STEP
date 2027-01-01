@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","25","Long Bitcoin, you earn when it rises. OK, that's buying. Loss at the stop loss 48,298, so there is a stop already? Worth, Loss... I just want to buy a small amount. The big buttons say 50, 100, 200 dollars. I'll buy 100 dollars."]);
+await globalThis.nc.do(print, ["press",".00"]);
