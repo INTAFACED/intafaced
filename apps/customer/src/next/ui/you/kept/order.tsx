@@ -15,9 +15,23 @@ export const Heard = ({ of }: { of: Said }): JSX.Element => (
     {of.words}
   </p>
 );
+/** From when it holds. What the friends or the heir ask for has no second press here, so those two say it themselves. */
+function whenWords(of: ProtectedOrder['do'], waits: number | null): { readonly when: string; readonly then: string | null } {
+  if (waits === null) return { when: 'Immediately', then: null };
+  return {
+    when: `In ${long(waits)}`,
+    then:
+      of === 'bring back'
+        ? 'Your new key can take the account then.'
+        : of === 'inherit'
+          ? 'You can take it then. One press of theirs before that ends it.'
+          : 'You confirm it then. You can stop it until you do.',
+  };
+}
 /** Which account it is and what happens to it: said of the very thing that is confirmed, and not of the page it stands on. */
-function What({ of }: { of: ProtectedOrder }): JSX.Element {
-  const part = usePlug().protected,
+function What({ review }: { review: ProtectedReviewed }): JSX.Element {
+  const of = review.order,
+    part = usePlug().protected,
     all: readonly Account[] = [
       ...useSomeRead(part?.accounts),
       ...useSomeRead(part?.looked),
@@ -34,8 +48,16 @@ function What({ of }: { of: ProtectedOrder }): JSX.Element {
       <dd>
         {at === null ? 'A new one of yours' : `${account ? `${calledOf(account)}, ` : unread ? '' : 'Not in your list, '}${short(at)}`}
       </dd>
-      <dt>What happens</dt>
+      <dt>Action</dt>
       <dd>{orderWords(of, account, key, noHeirs)}</dd>
+      <dt>{of.do === 'pay' ? 'Available' : 'Effective'}</dt>
+      <dd>{whenWords(of.do, review.waits).when}</dd>
+      <dt>Signed by</dt>
+      <dd>{review.signs === 'main key' ? 'Main key' : 'The wallet open here'}</dd>
+      <dt>Network fee</dt>
+      <dd>
+        Up to {atMost(review.fee.amount)} {review.fee.asset}
+      </dd>
     </dl>
   );
 }
@@ -46,7 +68,7 @@ function useWaiting(of: ProtectedOrder): number {
 }
 export function Order({
   order,
-  look = 'Look at it once more',
+  look = 'Review',
   hold,
   phone,
   off,
@@ -75,7 +97,8 @@ export function Order({
     [busy, setBusy] = useState(false),
     here = useRef(true),
     // What was looked at counts only for what stands there now.
-    review = seen?.key === key ? seen.is : null;
+    review = seen?.key === key ? seen.is : null,
+    then = review && whenWords(order.do, review.waits).then;
   useEffect(() => {
     here.current = true;
     return () => void (here.current = false);
@@ -109,24 +132,21 @@ export function Order({
     <div className="k-order">
       {review ? (
         <>
-          <What of={review.order} />
+          <What review={review} />
           {review.means ? <p className="k-means">{review.means}</p> : null}
-          <p className="y-say">
-            {review.waits === null
-              ? 'It counts at once. '
-              : order.do === 'bring back'
-                ? `Your new key can take the account after ${long(review.waits)}. `
-                : order.do === 'inherit'
-                  ? `You can take it after ${long(review.waits)}. One press of theirs until then ends that. `
-                  : `It counts after ${long(review.waits)}. Until then you can stop it. `}
-            {review.instead ? 'What you confirmed before it hasn’t gone through yet. This takes its place, so that one won’t go. ' : ''}
-            {review.signs === 'main key' ? 'Your main key signs it. ' : 'The wallet that is open here signs it. '}
-            The network takes at most {atMost(review.fee.amount)} {review.fee.asset}
-            {review.gift
-              ? `, and the wallet that is open here ${review.gift.first ? 'first' : 'then'} gives your main key up to ${atMost(review.gift.amount)} ${review.gift.asset} for ${review.gift.first ? 'it' : 'the next time'}`
-              : ''}
-            .
-          </p>
+          {then || review.instead || review.gift ? (
+            <p className="y-say">
+              {[
+                then,
+                review.instead ? 'What you confirmed before it hasn’t gone through yet. This takes its place, so that one won’t go.' : null,
+                review.gift
+                  ? `The wallet that is open here ${review.gift.first ? 'first' : 'then'} gives your main key up to ${atMost(review.gift.amount)} ${review.gift.asset} for ${review.gift.first ? 'this fee' : 'the next one'}.`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            </p>
+          ) : null}
         </>
       ) : null}
       {said ? <Heard of={said} /> : null}

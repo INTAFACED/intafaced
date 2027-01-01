@@ -49,7 +49,7 @@ export function FindKey({ account, small }: { account: Account | null; small?: b
         </p>
       ) : null}
       <Press quiet off={busy} {...(small ? { small } : {})} press={() => void find()}>
-        {busy ? 'Your device asks you…' : 'My main key is on this device'}
+        {busy ? 'Your device asks you…' : 'Connect main key'}
       </Press>
     </>
   );
@@ -146,7 +146,7 @@ export function MainKey({ account, phone }: { account: Account; phone: boolean }
         </p>
         {said ? <Heard of={said} /> : null}
         <Press off={busy} press={() => void work(part!.makeKey())}>
-          {busy ? 'Your phone asks you twice…' : 'Make a main key here'}
+          {busy ? 'Your phone asks you twice…' : 'Create main key here'}
         </Press>
         <Press quiet off={busy} press={() => void work(part!.findKey())}>
           It came along with my Apple or Google account

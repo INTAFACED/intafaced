@@ -80,10 +80,10 @@ export default {
       has: [
         {
           steps: [
-            'Type `protected money` in Search.',
-            'On a laptop, choose **A day out of it** and how many **Friends who bring you back**. The table shows what happens on each bad day, and after how long. Then point your phone’s camera at the code.',
-            'On the phone, press **Make my main key**. It asks for your face or finger twice.',
-            'Say who your friends are, and hold to protect.',
+            'Open Money and press **Protected money**, or type `protected money` in Search.',
+            'On a laptop, choose the **Daily limit** and how many **Friends**. The table shows what happens on each bad day, and after how long. Then point your phone’s camera at the code.',
+            'On the phone, press **Create main key**. It asks for your face or finger twice.',
+            'Name three friends or more, and hold to protect. Of three, two bring you back, so you can lose one.',
           ],
         },
       ],
