@@ -1,0 +1,50 @@
+globalThis.S ??= {};
+print(await t.out(500));
+[S.b, S.h] = await Promise.all([kit.another('laptop', 'shop'), kit.another('laptop', 'holder')]);
+S.body = async (p) => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+S.sell = async (title, amount) => {
+  await S.b.go('/my/till');
+  const p = S.b.page;
+  const x = p.getByRole('button', { name: 'Not now', exact: true });
+  await p.getByLabel('Amount in dollars').or(x).first().waitFor();
+  if (await x.isVisible()) await x.click();
+  await p.getByLabel('Amount in dollars').fill(amount);
+  await p.getByPlaceholder('Coffee and a pastry').fill(title);
+  await p.getByRole('button', { name: /^Show code for/ }).click();
+  await p.waitForURL(/\/sale\//);
+  return new URL(p.url()).pathname.split('/').at(-1);
+};
+S.pay = async (p, code, which) => {
+  await p.goto(`${kit.PUBLIC}/my/till/pay/${code}`);
+  const way = p.getByRole('radio', { name: which });
+  await way.waitFor({ timeout: 30000 });
+  await way.click();
+  const six = p.getByLabel('Last 6 characters');
+  if (await six.isVisible()) await six.fill(S.b.user.slice(-6));
+  await p.getByRole('button', { name: /^Hold to/ }).click({ delay: 1400, timeout: 10000 });
+  await p.waitForFunction(() => !document.body.innerText.includes('Hold to') && /Paid/.test(document.body.innerText), null, { timeout: 60000 });
+};
+S.refund = async (code, part) => {
+  const p = S.b.page;
+  await p.goto(`${kit.PUBLIC}/my/till/sale/${code}`);
+  const hold = p.getByRole('button', { name: /^Hold to refund/ });
+  await hold.waitFor({ timeout: 90000 });
+  if (part) { await p.getByRole('button', { name: 'Refund a part' }).click(); await p.getByLabel('Amount to refund in dollars').fill(part); }
+  await p.waitForTimeout(500);
+  await hold.click({ delay: 1400, timeout: 30000 });
+  await p.waitForFunction(() => !/Checking the refund|Checking…|One moment/.test(document.body.innerText), null, { timeout: 60000 }).catch(() => print('still: '));
+  await p.waitForTimeout(1500);
+};
+S.recent = async (p) => (await S.body(p)).match(/(Recent payments|Payments Others).{0,420}/)?.[0];
+S.c2 = await S.sell('Bread', '4');
+await S.pay(page, S.c2, /^Your wallet/);
+await t.go('/my/pay');
+await page.getByRole('button', { name: /Bread/ }).first().waitFor({ timeout: 40000 }).catch(() => print('NO Bread on Pay'));
+print(await S.recent(page));
+await S.h.go('/my/card');
+await S.h.page.waitForTimeout(3000);
+print('HOLDER: ' + (await S.body(S.h.page)).slice(0, 900));
+await t.go('/my/card');
+await page.getByRole('button', { name: 'Share a card' }).click({ timeout: 60000 });
+await page.waitForTimeout(1500);
+print('SHARE: ' + (await S.body(page)).slice(0, 1800));
