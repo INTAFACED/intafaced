@@ -1,0 +1,9 @@
+print(await t.long('SOL', 1000, { stop: 140 }));
+await kit.price('SOL', 139);
+await t.go('/home');
+await t.settle();
+print('at 139:', await kit.squash(page.locator('main')).then(s=>s.slice(0,700)));
+await kit.price('SOL', 132.5);
+await t.settle();
+print('at 132.5:', await kit.squash(page.locator('main')).then(s=>s.slice(0,700)));
+await t.snap('long-stop-below');
