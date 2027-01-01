@@ -1,13 +1,10 @@
-await page.getByRole('button', { name: 'Review exits' }).click(); await page.waitForTimeout(2000);
-await t.snap('09-trail-review');
-await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
-await page.keyboard.press('Escape');
-for (const at of [59800, 59600, 59400]) { await kit.price('BTC', at); await page.waitForTimeout(2500); }
-for (const at of [59700, 59800]) { await kit.price('BTC', at); await page.waitForTimeout(2500); }
-await page.waitForTimeout(4000);
-print('ROW', await page.locator('table.openPositions').innerText());
-print('LEVELS', await page.locator('.levels').first().innerText());
-await page.getByRole('button', { name: 'Edit BTC exits' }).click(); await page.waitForTimeout(1500);
-print('WINDOW', await page.locator('.window').last().innerText());
-await t.snap('10-trail-untouched');
-await page.keyboard.press('Escape');
+await t.go('/'); await page.waitForTimeout(2500);
+print('HOME', await page.getByText('Upcoming').first().locator('xpath=ancestor::*[3]').innerText().catch(() => ''));
+await kit.price('BTC', 59960); await page.waitForTimeout(3000);
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(5000);
+await page.setViewportSize({ width: 1710, height: 980 });
+print('CLOSE', (await t.close('BTC').catch((e) => e.message)).slice(0, 700));
+await page.waitForTimeout(3000);
+await t.go('/activity').catch(async () => { await page.goto('https://app.local-test.invalid/activity'); }); await page.waitForTimeout(4000);
+await t.snap('11-activity');
+print('FACTS', await page.locator('.a-facts').innerText().catch((e) => e.message));
