@@ -1,3 +1,5 @@
-const p = t.page; const f = p.locator('[data-label="Risk $"] input, [data-label="Size"] input').first();
-for (const v of ['20','400']) { await f.click(); await f.fill(v); await p.waitForTimeout(2500); print(v, (await p.locator('.spreadField').allInnerTexts()).join('|') || 'nothing', (await p.locator('form').first().innerText()).replace(/\s+/g,' ').slice(0,700)); await p.mouse.move(700,300); await t.snap('l2-ticket-'+v); }
-await p.locator('.spreadField input').first().click().catch(e=>print('no tick')); await p.waitForTimeout(2500); await t.snap('l3-ticket-ticked'); print((await p.locator('.spreadField').allInnerTexts()).join('|'));
+const p = t.page; 
+print(await p.evaluate(()=>[...document.querySelectorAll('form input')].map(i=>i.closest('[data-label]')?.dataset.label+'/'+i.getAttribute('aria-label')+'/'+i.placeholder+'/'+i.checkVisibility()).join(' ; ')));
+const f = p.locator('.field:has(.unitNow) input:visible').first();
+for (const v of ['20','400']) { await f.click(); await f.fill(v); await p.waitForTimeout(2500); print(v, (await p.locator('.spreadField').allInnerTexts()).join('|') || 'nothing', (await p.locator('form').first().innerText()).replace(/\s+/g,' ').slice(0,600)); await t.snap('l2-ticket-'+v); }
+if (await p.locator('.spreadField input').count()) { await p.locator('.spreadField input').first().click(); await p.waitForTimeout(2500); await t.snap('l3-ticket-ticked'); print((await p.locator('.spreadField').allInnerTexts()).join('|')); }
