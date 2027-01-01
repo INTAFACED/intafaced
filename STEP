@@ -1,4 +1,3 @@
-globalThis.n1 = kit.phone().length;
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
-await t.snap('m-spread-review');
-return { head: (await page.locator('body').innerText()).slice(0,700), press: String(await kit.pressable(page)).slice(0,500) }
+await page.getByRole('button',{name:/^Allow stops/}).click(); await page.waitForTimeout(6000);
+await t.snap('m-spread-allowed');
+return { press: String(await kit.pressable(page)).slice(-600), btns: await page.getByRole('button').filter({hasText:/Buy|Start|Spread|Allow|Confirm/}).allInnerTexts() }
