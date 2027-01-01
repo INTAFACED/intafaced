@@ -1,3 +1,4 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n));
-await page.getByRole('button',{name:'Make my passkey'}).click(); await t.draws(90); await s(8000); await t.draws(30);
-const txt = await page.locator('body').innerText(); const i = txt.indexOf('How you get in'); print(txt.slice(i, i+600)); const j = txt.search(/code|sent|Confirm/); print(txt.slice(j-200,j+300)); print((await kit.pressable(page)).slice(-400));
+await page.getByRole('button',{name:'Not now',exact:true}).click().catch(()=>{}); await t.draws(30);
+await page.getByRole('button',{name:/^Freeze everything/}).first().click(); await t.draws(90); await s(4000); await t.draws(30);
+const txt = await page.locator('body').innerText(); const i = txt.lastIndexOf('Freeze everything'); print(txt.slice(i, i+900)); print((await kit.pressable(page)).slice(-300));
