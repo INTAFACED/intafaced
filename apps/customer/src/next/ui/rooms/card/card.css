@@ -751,7 +751,16 @@
   overflow: hidden auto;
 }
 .ph .cd-more {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   padding: 18px;
+  & .press {
+    align-self: stretch;
+  }
+  & :is(.m-copy, .cd-act) {
+    min-height: 44px;
+  }
 }
 .cd-in {
   display: flex;
