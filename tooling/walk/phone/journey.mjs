@@ -1,0 +1,87 @@
+// The way of somebody new who comes through a leader's link, on a phone: `const j = await t.journey(print)`, then `j.signUp()` and so on. Each
+// part presses what a person presses and takes pictures on the way.
+import { leader } from './index.mjs';
+
+const { mailedCode, wait } = await import('../kit.mjs');
+
+export function journey(t, print) {
+  const began = performance.now();
+  const say = (...said) => print(`${Math.round((performance.now() - began) / 1000)} s`, ...said);
+  const still = async (name) => {
+    await wait(1200);
+    return t.snap(name);
+  };
+  return {
+    say,
+    still,
+    async invited() {
+      let led = null;
+      // On a busy machine the partner desks come up last.
+      for (let i = 0; !led; i++)
+        led = await leader().catch((e) => {
+          if (i === 12) throw e;
+          return wait(5000);
+        });
+      const { desk, name } = led;
+      await t.go(`/join/${desk.inviteCode}`);
+      await t.there('Create an account to join');
+      say('the link opens:', name, await still('01-invite'));
+      return desk;
+    },
+    async signUp() {
+      await t.tap('Create an account to join');
+      await t.type('Email', t.who.email);
+      say('the mail address:', await still('02-email'));
+      await t.tap('Send code');
+      const code = await mailedCode(t.who.email, 'signup-code');
+      await t.there('6-digit code', { box: true });
+      say('the code is asked for:', await still('03-code'));
+      // The field has the keyboard already, or the person has to touch it first.
+      if ((await t.native.keyboard?.()) === false) {
+        say('NO KEYBOARD: the code box waits without one');
+        await t.type('6-digit code', code);
+      } else await t.keys(code);
+      await t.type('Full legal name', 'TEST Walk Person');
+      await t.type('Birth date · DDMMYYYY', '01051990');
+      for (const list of ['Nationality', 'Country of residence']) {
+        await t.tap(list, { box: true });
+        await wait(900);
+        if (list === 'Nationality') t.snap('04-list');
+        await t.native.pick('Germany');
+        await wait(900);
+      }
+      await t.tap('No');
+      await t.type('Choose a password', t.who.password);
+      say('about you:', await still('05-about'));
+      await t.tap('Create account');
+      await t.there(/^Join /, { most: 60_000 });
+      say('they have an account:', await still('06-account'));
+    },
+    async join() {
+      await t.tap(/^Join /);
+      await t.says('You’re in', 40_000);
+      say('joined:', await still('07-joined'));
+    },
+    /** Holds what sends and waits until the exchange has it. */
+    async holds(name, ms = 1500) {
+      await t.there(/^Hold to/, { most: 30_000 });
+      t.snap(`${name}-before`);
+      await t.js(() => window.__heard && (window.__heard.length = 0));
+      const one = await t.hold(/^Hold to/, ms);
+      await wait(2500);
+      say(`held "${one.name}":`, t.snap(name), 'selected:', JSON.stringify(await t.js(() => String(getSelection()))));
+      return (await t.heard()).filter((x) => !/focusin|resize/.test(x)).join(' / ');
+    },
+    async order(risk = '100') {
+      await t.tap('Trade Bitcoin');
+      await t.type('Risk', risk);
+      say('the risk, with the keyboard up:', await still('08-risk'));
+      await t.tap('Review');
+      await t.there('Allow trading', { most: 20_000 });
+      say('the review:', await still('09-review'));
+      await t.tap('Allow trading');
+      say(await this.holds('10-order'));
+      say((await t.text()).slice(-500));
+    },
+  };
+}
