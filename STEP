@@ -1,10 +1,7 @@
-print(await t.short('ETH', 2000, { stop: 3060 }));
-const off = async (x) => (await x.page.locator('body').innerText()).match(/.{0,60}[Ss]top loss to entry[\s\S]{0,70}/)?.[0]?.replace(/\s+/g,' ') ?? 'no offer';
-await kit.price('ETH', 2950); await t.page.waitForTimeout(5000); print('2950 desk:', await off(t));
-await kit.price('ETH', 2930); await t.page.waitForTimeout(5000); print('2930 desk:', await off(t)); await t.snap('y1-short-desk');
-t = await home(); await t.page.waitForTimeout(5000); print('Home:', await off(t)); await t.snap('y2-short-home');
-const ph = await home('phone'); await ph.page.waitForTimeout(6000); print('phone:', await off(ph)); await ph.snap('y3-short-phone');
-await t.go('/trade/futures'); await t.page.waitForTimeout(4000);
-await t.page.locator('button:visible',{hasText:/^Stop loss to entry/}).first().click(); await t.page.waitForTimeout(3000); await t.snap('y4-short-review');
-print('REVIEW', (await t.page.locator('dialog:visible, [role=dialog]:visible').last().innerText()).replace(/\s+/g,' ').slice(0,600));
-await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(6000); print('BOOK', await t.book(), '| desk:', await off(t)); await t.snap('y5-short-after');
+const off = async (x) => (await x.page.locator('body').innerText()).match(/.{0,60}[Ss]top loss to entry[\s\S]{0,40}/)?.[0]?.replace(/\s+/g,' ') ?? 'no offer';
+await t.short('SOL', 1500, { stop: 153 }); await kit.price('SOL', 146); await t.page.waitForTimeout(5000);
+print('desk:', await off(t)); await t.page.locator('button:visible',{hasText:/^Leave it$/}).first().click(); await t.page.waitForTimeout(1500); print('desk after Leave it:', await off(t));
+await t.page.reload(); await t.page.waitForTimeout(7000); print('desk after reload:', await off(t));
+t = await home(); await t.page.waitForTimeout(5000); print('Home:', await off(t));
+await t.go('/money'); await t.page.waitForTimeout(5000); await t.snap('x1-money');
+const b = await t.page.locator('button:visible').allInnerTexts(); print(b.filter(x=>/bill|safe|payday|yourself/i.test(x)).join(' | '));
