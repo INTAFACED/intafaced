@@ -198,9 +198,11 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       store: exitStore,
       keys: new ServerAgentKeys({ store: keys, keySeed, now }),
       notices: {
-        failed: async (e) => {
+        failed: async (e, goesOn) => {
           if (busDown) throw new Error('TEST: the bus is down');
-          told.push(`${e.kind} ${formatAmount(e.triggerPrice)}: ${formatAmount(e.unprotected)} of ${e.symbol}`);
+          told.push(
+            `${goesOn ? 'still trying: ' : ''}${e.kind} ${formatAmount(e.triggerPrice)}: ${formatAmount(e.unprotected)} of ${e.symbol}`,
+          );
         },
       },
       closeSlippageBps: CLOSE_BPS,
@@ -1977,7 +1979,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     });
 
     describe('#16490: the mark is already past the stop or target when the entry fills', () => {
-      type Step = 'land_then_lose' | 'refuse' | 'half';
+      type Step = 'land_then_lose' | 'refuse' | 'refuse_for_good' | 'half';
       let plan: Step[] = [];
       let closes: { amount: string; reduceOnly: boolean }[] = [];
       const size = async () =>
@@ -1999,11 +2001,15 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
                   return target.submit(prepared, signature);
                 closes.push({ amount: formatAmount(intent.amount), reduceOnly: intent.reduceOnly });
                 const step = plan.shift();
-                if (step === 'refuse')
+                if (step === 'refuse' || step === 'refuse_for_good')
                   return {
                     definite: true as const,
                     accepted: false as const,
-                    refusal: { venueId: target.venue.id, code: 'venue_rejected' as const, detail: 'TEST: no match' },
+                    refusal: {
+                      venueId: target.venue.id,
+                      code: step === 'refuse' ? ('venue_rejected' as const) : ('market_delisted' as const),
+                      detail: 'TEST: no match',
+                    },
                     asOf: new Date(testNowMs),
                   };
                 if (step === 'half') {
@@ -2100,12 +2106,26 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         expect(await armed()).toEqual([]);
       });
 
-      it('a refused close is said on the desk and told once, also when the bus was down', async () => {
+      it('a close refused for now goes out again a moment later, and nobody is told of it', async () => {
         await restWithExits();
         await approve();
         await fill('0.5');
         sim.setMark(ETH, a('2840'));
         plan = ['refuse'];
+        await pass();
+        expect(closes).toHaveLength(1);
+        await pass();
+        expect(closes.map((c) => c.amount)).toEqual(['0.5', '0.5']);
+        expect(await size()).toBe('0');
+        expect(told).toEqual([]);
+      });
+
+      it('a close refused for good is said on the desk and told once, also when the bus was down', async () => {
+        await restWithExits();
+        await approve();
+        await fill('0.5');
+        sim.setMark(ETH, a('2840'));
+        plan = ['refuse_for_good'];
         busDown = true;
         await pass();
         expect((await exits.list(person, owner)).exits.find((e) => e.kind === 'stop_loss')).toMatchObject({
@@ -2138,6 +2158,154 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         expect(closes.map((c) => c.amount)).toEqual(['0.5', '0.5']);
         expect(await size()).toBe('0');
         expect(told).toEqual([]);
+      });
+    });
+
+    describe('when the exchange says no to the stop of a part that filled', () => {
+      let asked: string[] = [];
+      let no: 'venue_rejected' | 'market_delisted' | 'lost' | null = null;
+      let spy: { mockRestore: () => void } | null = null;
+      beforeEach(() => {
+        asked = [];
+        no = 'venue_rejected';
+        const submit = HttpUserVenue.prototype.submit;
+        spy = vi.spyOn(HttpUserVenue.prototype, 'submit').mockImplementation(async function (this: HttpUserVenue, ...args) {
+          const { intent } = args[0];
+          if (intent.kind !== 'place_order' || !intent.clientOrderKey.includes(':stop_loss:')) return submit.apply(this, args);
+          asked.push(intent.clientOrderKey.split(':stop_loss:')[1]!.split(':').slice(1).join(':'));
+          if (no === 'lost') return { definite: false, reason: 'connection_lost' };
+          if (no === null) return submit.apply(this, args);
+          return {
+            definite: true,
+            accepted: false,
+            refusal: { venueId: 'test', code: no, detail: 'TEST: no' },
+            asOf: new Date(testNowMs),
+          };
+        });
+      });
+      afterEach(() => spy?.mockRestore());
+
+      const look = async (ms = 5_000) => {
+        tickClock(ms);
+        await exits.tick();
+      };
+      const restart = () => {
+        exits = new VenueEntryExits(Reflect.get(exits, 'deps') as ConstructorParameters<typeof VenueEntryExits>[0]);
+      };
+      const stopRow = () => [...exitStore.rows.values()].find((row) => row.kind === 'stop_loss');
+      const stops = async () => (await armed()).filter(([kind]) => kind === 'stop_loss').map(([, , size]) => size);
+
+      // Catches: one busy moment at the exchange that leaves what filled without its stop for good.
+      it('sets it at the next look under a name of its own, also after a restart, and only once', async () => {
+        await restWithExits();
+        await approve();
+        await fill('0.5');
+        await look();
+        expect(asked).toEqual(['1:0.5']);
+        expect(stopRow()).toMatchObject({ status: 'waiting', unprotected: a('0.5') });
+        no = null;
+        restart();
+        await look();
+        await look();
+        await look();
+        expect(asked).toEqual(['1:0.5', '2:0.5']);
+        expect(await stops()).toEqual(['0.5']);
+        expect(stopRow()).toMatchObject({ status: 'waiting', unprotected: a('0') });
+        expect(told).toEqual([]);
+      });
+
+      it('asks ever less often, says once what stands without its stop, and ends with the reason after two hours', async () => {
+        await restWithExits();
+        await approve();
+        await fill('0.5');
+        busDown = true;
+        await look();
+        await look();
+        expect(told).toEqual([]);
+        busDown = false;
+        for (let i = 0; i < 12; i += 1) await look();
+        expect(told).toEqual(['still trying: stop_loss 2850: 0.5 of ETH-PERP']);
+        expect(asked.length).toBeLessThanOrEqual(8);
+        for (let i = 0; i < 130; i += 1) await look(60_000);
+        expect(asked.length).toBeLessThan(40);
+        expect(new Set(asked).size).toBe(asked.length);
+        expect(stopRow()).toMatchObject({ status: 'failed', unprotected: a('0.5'), failure: 'TEST: no' });
+        expect(told).toEqual(['still trying: stop_loss 2850: 0.5 of ETH-PERP', 'stop_loss 2850: 0.5 of ETH-PERP']);
+        const sent = asked.length;
+        no = null;
+        await look();
+        expect(asked).toHaveLength(sent);
+      });
+
+      it('a lasting no ends it at once, and the person is told', async () => {
+        await restWithExits();
+        await approve();
+        await fill('0.5');
+        no = 'market_delisted';
+        await look();
+        expect(asked).toHaveLength(1);
+        expect(stopRow()).toMatchObject({ status: 'failed', unprotected: a('0.5'), failure: 'TEST: no' });
+        expect(told).toEqual(['stop_loss 2850: 0.5 of ETH-PERP']);
+      });
+
+      it('sends nothing more once the person closed the trade themselves', async () => {
+        await restWithExits();
+        await approve();
+        await fill('0.5');
+        await look();
+        await flat();
+        no = null;
+        await look();
+        await look();
+        expect(asked).toEqual(['1:0.5']);
+        expect((await sim.positions(await door.account(owner))).value.find((x) => x.symbol === ETH && x.size !== a('0'))).toBeUndefined();
+      });
+
+      it('sends nothing more after a freeze, and says what the freeze left without its stop', async () => {
+        handOverMs = 50;
+        build(id('intafaced unit TEST entry exits seed'));
+        await restWithExits();
+        await approve();
+        await fill('0.5');
+        await look();
+        freeze.frozenUsers.add(USER);
+        await p.applySelfFreeze(USER);
+        const sent = asked.length;
+        no = null;
+        for (let i = 0; i < 4; i += 1) await look(15_000);
+        expect(asked).toHaveLength(sent);
+        expect(told).toEqual(['still trying: stop_loss 2850: 0.5 of ETH-PERP']);
+      });
+
+      it('an answer that got lost is asked for under the same name, and no other goes out before it is known', async () => {
+        await restWithExits();
+        await approve();
+        await fill('0.5');
+        await look();
+        no = 'lost';
+        await look();
+        await look();
+        await look();
+        expect(new Set(asked)).toEqual(new Set(['1:0.5', '2:0.5']));
+        no = null;
+        await look();
+        await look();
+        expect(new Set(asked)).toEqual(new Set(['1:0.5', '2:0.5']));
+        expect(await stops()).toEqual(['0.5']);
+      });
+
+      it('closes the part at once when the price passes the stop while it waits to ask again', async () => {
+        await restWithExits();
+        await approve();
+        await fill('0.5');
+        for (let i = 0; i < 6; i += 1) await look();
+        const before = asked.length;
+        sim.setMark(ETH, a('2840'));
+        no = null;
+        await look(1_000);
+        await look();
+        expect(asked).toHaveLength(before + 1);
+        expect((await sim.positions(await door.account(owner))).value.find((x) => x.symbol === ETH && x.size !== a('0'))).toBeUndefined();
       });
     });
 
