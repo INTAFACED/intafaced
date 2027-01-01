@@ -21,7 +21,7 @@ export default {
     'No rule, pause or missing fee agreement keeps somebody from getting out.',
     'In “close everything” each market is judged and answered alone: one that refuses keeps its trade and its stop.',
   ],
-  note: 'A waiting entry can open the trade again after it closed. In a frozen account the wallet itself signs one closing order at the market; stop and target stay. Hyperliquid takes none from a wallet: there, once TRADE_CLOSE_WHILE_FROZEN is on, the wallet confirms once and our service signs what only closes, for five minutes.',
+  note: 'A waiting entry can open the trade again after it closed. In a frozen account the wallet itself signs one closing order at the market; stop and target stay. On Hyperliquid our service signs it, once TRADE_CLOSE_WHILE_FROZEN is on.',
   reads: ['position', 'price', 'permission'],
   changes: ['position', 'order', 'result'],
   keys: ['Close market', 'Close half', 'Close all'],

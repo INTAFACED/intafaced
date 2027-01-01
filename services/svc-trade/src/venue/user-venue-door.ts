@@ -1365,6 +1365,8 @@ function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(canonical(encodeVenueWire(a))) === JSON.stringify(canonical(encodeVenueWire(b)));
 }
 
+/** What is signed: an adapter made it, so it has the shape a wallet reads. */
+const typedOf = ({ typedData }: PreparedVenueAction) => typedData as TypedDataDefinition;
 async function assertSignatureRecovers(
   prepared: PreparedVenueAction,
   signature: VenueSignature,
@@ -1372,7 +1374,7 @@ async function assertSignatureRecovers(
 ): Promise<void> {
   let recovered: string | null = null;
   try {
-    const digest = hashTypedData(prepared.typedData as TypedDataDefinition);
+    const digest = hashTypedData(typedOf(prepared));
     if (digest.toLowerCase() === prepared.digest.toLowerCase()) {
       recovered = await recoverSigner(digest, signature.signature as Hex);
     }
@@ -1636,7 +1638,7 @@ export class UserVenueDoor {
 
   /** What our service signs for somebody whose account is frozen: with the key their wallet let in, for as long as it lasts, and only what closes. */
   private async signedToClose(principal: Principal, { prepared }: StoredVenueAction): Promise<VenueSignature | null> {
-    const { signer, intent, typedData, digest } = prepared;
+    const { signer, intent, digest } = prepared;
     if (signer.role !== 'agent') return null;
     const same = (a: UserVenueAccount, b: UserVenueAccount) =>
       a.venueId === b.venueId && a.owner.toLowerCase() === b.owner.toLowerCase() && a.subAccount === b.subAccount;
@@ -1660,7 +1662,7 @@ export class UserVenueDoor {
         409,
       );
     }
-    return { digest, signature: await key.signTypedData(typedData as TypedDataDefinition), signedBy: signer.address };
+    return { digest, signature: await key.signTypedData(typedOf(prepared)), signedBy: signer.address };
   }
 
   async venue(): Promise<ConnectedUserVenue> {

@@ -242,7 +242,7 @@ describe('a close in a frozen account, where the exchange takes none from the wa
     for (const [intent, actionKey] of [
       [entry, ''],
       [close('1', { type: 'limit', timeInForce: 'GTC', price: a('3200') }), ''],
-      [close('2', { trigger: { kind: 'stop_loss', price: a('2000') } } as Partial<PlaceUserOrderIntent>), ''],
+      [close('2', { trigger: { role: 'stop_loss', price: a('2000'), source: 'mark' } }), ''],
       [{ kind: 'update_leverage', symbol: ETH, leverageBps: 250_000, marginMode: 'cross' } as VenueIntent, `leverage:${owner}:k1`],
       [{ kind: 'usd_send', destination: thief.address.toLowerCase(), amount: a('5') } as VenueIntent, `usd-send:${owner}:k1`],
     ] as const)

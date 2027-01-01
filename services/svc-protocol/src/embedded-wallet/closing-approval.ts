@@ -1,4 +1,5 @@
-import { hashTypedData, type TypedDataDefinition } from 'viem';
+import { hashTypedData } from 'viem';
+import { z } from 'zod';
 import { callHttpRecord } from '@intafaced/contracts/procedure-http';
 import { serviceCallSigner, type ServiceAuthMode } from '@intafaced/contracts/service-auth-http';
 import type { ServiceSigner } from '@intafaced/contracts/service-keys';
@@ -8,6 +9,7 @@ import type { Act } from './while-paused.js';
 export type ClosesFor = (userId: string, act: Extract<Act, { is: 'typed' }>) => Promise<boolean>;
 
 const ASKS_MS = 3_000;
+const FIELDS = z.record(z.string(), z.array(z.object({ name: z.string(), type: z.string() })));
 
 /**
  * Whether this is the permission with which our own service closes trades while its person's account is frozen, where the exchange takes no close from the
@@ -26,8 +28,8 @@ export function closesForThem(at: {
   const fetcher: typeof fetch = (input, init) => fetchFn(input, { ...init, redirect: 'error', signal: AbortSignal.timeout(ASKS_MS) });
   return async (userId, { from, domain, types, primaryType, message }) => {
     try {
-      const { EIP712Domain: _, ...own } = types;
-      const digest = hashTypedData({ domain, types: own, primaryType, message } as TypedDataDefinition);
+      const { EIP712Domain: _, ...own } = FIELDS.parse(types);
+      const digest = hashTypedData({ domain: { ...domain }, types: own, primaryType, message: { ...message } });
       const said = await callHttpRecord(TRADE_CLOSING_APPROVAL, {
         baseUrl: url,
         input: undefined,
