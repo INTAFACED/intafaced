@@ -1,5 +1,1 @@
-const H=two.page,S=shop.page;
-await page.getByRole('button',{name:'Stop now',exact:true}).click(); await page.waitForTimeout(3000); print('STOPPED '+((await txt(page,2500)).match(/Stop new payments.*/)?.[0]||'').slice(0,300));
-await sale('2','Milk'); let u=await linkOf(); await H.goto(here(u).replace('/pay/','/my/till/pay/')); await H.waitForTimeout(4000); await payIt('2 while stopped');
-print('ENDSTATE '+(await txt(H,500)).split('Español | ')[1]);
-const go=page.getByRole('button',{name:/Let payments go again/}); print('again '+await go.count());
+const H=two.page,S=shop.page; await S.goto(B+'/my/till'); await S.waitForTimeout(3000); print('TODAY '+(await txt(S,900)).split('Today')[1]); await S.getByRole('button',{name:/Bread/}).first().click().catch(e=>print(String(e).slice(0,100))); await S.waitForTimeout(1200); print('SALE '+(await txt(S,1200)).split('Today')[1]);
