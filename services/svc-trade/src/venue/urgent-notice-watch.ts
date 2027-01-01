@@ -488,7 +488,7 @@ export class UrgentNoticeWatch {
     const openPositions = posRead.value.filter((p) => p.size > ZERO);
     // A loan that can't be read leaves the trades beside it watched. Without one the whole look failed.
     if (failed && (openPositions.length === 0 || refusedForNow(failed.err))) throw failed.err;
-    const knownLoan = /^loan:\d+/.exec(last?.fingerprint ?? '')?.[0];
+    const knownLoan = loanIn(last?.fingerprint ?? '');
     /** One is known to stand there, and this look didn't see it. */
     const isLoanLost = failed !== null && (knownLoan !== undefined || this.blind.has(tag));
     const loanPart = loan ? loanPrint(loan) : isLoanLost ? knownLoan : undefined;
@@ -497,7 +497,7 @@ export class UrgentNoticeWatch {
     if (isBlind) this.blind.add(tag);
     else this.blind.delete(tag);
 
-    const sales = await this.tellSales(venue, watched, loan);
+    const sales = failed ? 0 : await this.tellSales(venue, watched, loan);
     if (openPositions.length === 0 && loan === null) {
       // No open trades and no loan: rearm any previously fired marks for these users and skip openOrders/accountSummary/candles.
       this.near.delete(tag);

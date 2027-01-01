@@ -54,7 +54,7 @@ export interface BorrowSold {
   readonly at: Time;
   readonly coins: readonly { readonly coin: string; readonly amount: Dec }[];
   /** What is owed less for it. The coins can have been worth less than that. */
-  readonly paid: Dec;
+  readonly offLoan: Dec;
 }
 export interface BorrowPart {
   readonly owner: Store<string | null>;

@@ -335,10 +335,11 @@ export function loanSales(moves: readonly UserVenueOwnMove[], since: Date): read
   return [...by]
     .sort(([a], [b]) => a - b)
     .map(([at, all]) => {
+      const [id = ''] = all.map((one) => one.moveId).sort();
       const coins = new Map<string, Amount>();
       for (const one of all) coins.set(one.asset, add(coins.get(one.asset) ?? ZERO, one.amount));
       return {
-        id: all.map((one) => one.moveId).sort()[0]!,
+        id,
         at: new Date(at),
         sold: [...coins].map(([coin, amount]) => ({ coin, amount: formatAmount(amount) })),
         paid: all.reduce((sum, one) => add(sum, neg(one.debt ?? ZERO)), ZERO),

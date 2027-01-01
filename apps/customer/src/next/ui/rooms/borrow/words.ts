@@ -89,8 +89,8 @@ export function sellsSays(now: BorrowNow): string | null {
 }
 
 /** What the exchange did, after it happened. */
-export const soldSays = ({ coins, paid }: BorrowSold, at: string): string =>
-  `Liquidation ${at}: ${coins.map((one) => many(one.amount, one.coin)).join(' and ')} sold, ${cash(nearest(paid))} off your loan.`;
+export const soldSays = ({ coins, offLoan }: BorrowSold, at: string): string =>
+  `Liquidated ${at}: ${coins.map((one) => many(one.amount, one.coin)).join(' and ')} sold, ${cash(nearest(offLoan))} off your loan.`;
 
 /** What stops this amount, in words. Null: nothing does. */
 export function stops(now: BorrowNow, coin: BorrowCoin, amount: Dec): string | null {
