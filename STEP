@@ -1,17 +1,7 @@
-await page.unroute('**/api/savings/**');
-await page.reload(); await page.waitForTimeout(12000);
+await page.unroute('**/api/savings/**'); await page.reload(); await page.waitForTimeout(12000);
 t = await home('laptop'); await t.go('/money'); await page.waitForTimeout(6000);
-await page.getByRole('button', { name: /^Savings/ }).first().click(); await page.waitForTimeout(5000);
-const calls = []; let sent = false;
-await page.route('**/api/savings/**', async (route) => { const q = route.request(); const u = q.url().split('?')[0].replace(/^https?:\/\/[^/]+/,''); calls.push(q.method()+' '+u.replace(/[0-9a-f-]{16,}/g,':id'));
-  if (q.method() === 'GET') return sent ? route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"unavailable"}' }) : route.continue();
-  if (/sign|confirm|submit/.test(u)) { sent = true; await route.fetch().catch(()=>{}); return route.abort('failed'); }
-  return route.continue(); });
-await page.getByRole('button', { name: 'Turn on savings' }).click(); await page.waitForTimeout(4000);
-const room = (await page.locator('body').innerText()).slice(0, 500).replace(/\n/g,' ');
-await page.getByRole('tab', { name: 'Money' }).click();
-const read = async () => { const b = await page.locator('body').innerText(); const i = Math.max(b.indexOf('Everything you have'), b.indexOf('What could be read'), b.indexOf('What you had')); const s = b.indexOf('You can spend'); const k = b.match(/Savings\n([^\n]+)/); const c = b.match(/[^\n]*savings couldn’t[^\n]*/i); return [b.slice(i, i+60).replace(/\n/g,' '), b.slice(s, s+70).replace(/\n/g,' '), 'row '+(k && k[1]), c && c[0]].join(' | '); };
-const seen = []; let last=''; const t0=Date.now();
-while (Date.now()-t0 < 50000) { const now = await read(); if (now!==last) { seen.push(((Date.now()-t0)/1000).toFixed(1)+'s '+now); last=now; } await page.waitForTimeout(300); }
-await t.snap('lost-signed');
-return JSON.stringify({ calls: [...new Set(calls)], sent, room, seen }, null, 1);
+const money = (await page.locator('body').innerText()); const s = money.indexOf('You can spend');
+await page.getByRole('button', { name: /^Get paid/ }).first().click(); await page.waitForTimeout(4000);
+await page.getByRole('button', { name: /^Try an example/ }).click(); await page.waitForTimeout(6000);
+await t.snap('example');
+return JSON.stringify({ money: money.slice(s, s+300).replace(/\n/g,' '), text: (await page.locator('body').innerText()).slice(0, 2500), press: (await kit.pressable(page)).slice(-1500) }, null, 1);
