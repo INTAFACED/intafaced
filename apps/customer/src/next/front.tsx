@@ -53,7 +53,7 @@ import { Settled } from './base/way';
 import { BoxesAhead } from './base/boxes-ahead';
 import { freeMoments, thinLine } from './base/free';
 import { askNow } from './base/ask-ahead';
-import { askPublic, publicRead } from './base/figures';
+import { askPublic, figuresRead } from './base/figures';
 import { manual } from './base/manual';
 import { lendFold, RESULT, whenDeskHere } from './base/fold-desk';
 import type { Way } from './desk-way';
@@ -369,7 +369,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       home = async (): Promise<void> => {
         await bring('home');
         // An empty one would fill in the middle of the way there.
-        await publicRead(plug, FIGURES_MS, over.signal);
+        await figuresRead(plug, FIGURES_MS, over.signal, !visitor);
         if (!over.signal.aborted) startTransition(() => setKept((was) => (was.desk && !was.home ? { ...was, home: true } : was)));
       };
     let soon: ReturnType<typeof setTimeout> | undefined;

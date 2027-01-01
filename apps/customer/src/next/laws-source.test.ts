@@ -14519,16 +14519,20 @@ ui/sheet/moment.ts
   =placeOf → min#0:REACH | min#1:move
 ui/sheet/rows.ts
   .amount → add#0:amount ×2 | add#1:amount ×2 | amount
+  .byIdeas → change | byIdeas
   .cents → cents
-  .change → change
+  .change → change ×3
   .lying → mark
   .mark → mark
   .value → value ×5
   .worst → worst ×2 | change
+  =by → toFixed·12
+  =ideas → mark
   =madeOf → value
   =markOf → mark
   =sumKnown → add#0:a | add#1:b
-  projector() at#0 → toFixed·12
+  =touches → byIdeas ×2
+  What your # hold can’t be read right → ideas
 ui/spend/glass.tsx
   Transfer from Trading → free
   onClick=<button → free
@@ -15606,7 +15610,7 @@ ui/sheet/engine.ts → 21 | 7
 ui/sheet/figures.ts → 0 | 1
 ui/sheet/histories.ts → 7 | 2
 ui/sheet/moment.ts → 8 | 0
-ui/sheet/rows.ts → 7 | 10
+ui/sheet/rows.ts → 10 | 14
 ui/spend/said.ts → 8 | 10
 ui/wallet/index.tsx → 2 | 1
 ui/wallet/need.ts → 3 | 0
