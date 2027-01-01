@@ -16,4 +16,4 @@ const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); re
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
 const T = await import(process.cwd() + '/apps/customer/tests/real-app/twap-fixture.mjs');
-await err('twap', async () => JSON.stringify(await T.checkTwaps(t.page, 'laptop', async (n) => { await t.snap('twap-' + n); })));
+const ph = await home('phone'); await err('twap phone', async () => JSON.stringify(await T.checkTwaps(ph.page, 'phone', async (n) => { await ph.snap('twap-' + n); })));
