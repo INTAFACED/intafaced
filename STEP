@@ -1,1 +1,3 @@
-const { readdirSync } = await import('node:fs'); print(readdirSync('/tmp/active-account/past').length, 'of 25'); print((await import('node:fs')).existsSync('/tmp/active-account/lived.sqlite'));
+const { execSync } = await import('node:child_process');
+print(execSync("ps aux | grep -E 'active-account|test-venue|local-test-stack' | grep -v grep | cut -c1-220").toString().slice(0, 1500));
+print(execSync("ls -la /tmp/active-account").toString());
