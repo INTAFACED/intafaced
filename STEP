@@ -1,4 +1,4 @@
 const lap=await open('laptop'); t=lap; const q=lap.page;
-await q.getByRole('tab',{name:'From my wallet'}).click(); await q.waitForTimeout(7000);
-await lap.snap('g-buywallet');
-const x=await q.locator('body').innerText(); return [x.slice(x.indexOf('Buy ETH'), x.indexOf('Buy ETH')+900), await q.evaluate(()=>[...document.querySelectorAll('button,[role=tab]')].filter(b=>b.offsetParent).map(b=>(b.innerText||'').replace(/\n/g,' ')).filter(s=>s&&s.length<50).slice(-14).join(' | '))];
+await q.getByRole('tab',{name:'Limit'}).click(); await q.getByRole('button',{name:/Verify your wallet/}).click(); await q.waitForTimeout(10000);
+await lap.snap('g-limit');
+const x=await q.locator('body').innerText(); const i=x.indexOf('From my wallet'); return [x.slice(i,i+900), await q.evaluate(()=>[...document.querySelectorAll('button,[role=tab],input')].filter(b=>b.offsetParent).map(b=>(b.innerText||b.getAttribute('aria-label')||'').replace(/\n/g,' ')).filter(s=>s&&s.length<60).slice(-14).join(' | '))];
