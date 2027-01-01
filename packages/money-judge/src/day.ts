@@ -36,8 +36,6 @@ export interface DayOptions {
   /** So many days in a row, each with `steps` of its own. In the evening nothing goes wrong, and the night is a day long. */
   readonly nights?: number;
   readonly evening?: (one: NetworkEvening) => void;
-  /** One of the scenes of a part, in place of the random steps. Nothing goes wrong in it but what it does itself. */
-  readonly scene?: string | undefined;
 }
 /** What the network holds in one evening, in millionths of a dollar. */
 export interface NetworkEvening {

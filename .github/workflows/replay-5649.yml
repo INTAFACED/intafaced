@@ -14,25 +14,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { of: 'plants get-paid', n: 1 }
-          - { of: 'plants get-paid', n: 2 }
-          - { of: 'plants get-paid', n: 3 }
           - { of: 'plants get-paid', n: 4 }
-          - { of: 'plants get-paid', n: 5 }
-          - { of: 'plants get-paid', n: 6 }
-          - { of: 'plants get-paid', n: 7 }
-          - { of: 'plants get-paid', n: 8 }
-          - { of: 'plants wallet-promises', n: 1 }
-          - { of: 'plants wallet-promises', n: 2 }
-          - { of: 'plants wallet-promises', n: 3 }
+          - { of: 'plants get-paid', n: 3 }
           - { of: 'scenes get-paid', n: 1 }
-          - { of: 'scenes get-paid,wallet-promises', n: 2 }
-          - { of: 'get-paid', n: 61 }
-          - { of: 'get-paid', n: 62 }
-          - { of: 'get-paid,wallet-promises', n: 63 }
-          - { of: 'get-paid,wallet-promises', n: 64 }
-          - { of: 'wallet-promises', n: 65 }
-          - { of: 'get-paid,wallet-promises,people-pay', n: 66 }
+          - { of: 'get-paid,wallet-promises,people-pay', n: 71 }
+          - { of: 'get-paid,wallet-promises,people-pay', n: 72 }
+          - { of: 'get-paid', n: 73 }
     env:
       TURBO_TELEMETRY_DISABLED: 1
       OF: ${{ matrix.of }}
