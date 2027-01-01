@@ -1,5 +1,6 @@
 const S = kit.wait, p = X.ph.page;
-await X.hold(p, /^Hold to pay/); await S(6000); await X.ph.snap('p6-sent'); await p.goto(kit.PUBLIC + '/my/till/dollars'); await S(3000); print('LIST ' + (await X.text(p, 900))); await X.ph.snap('p7-list');
-await g_paid(); async function g_paid() { await X.g.page.reload(); await S(3000); print('RECEIPT ' + (await X.text(X.g.page, 900))); await X.g.snap('b4-receipt'); }
-await page.goto(kit.PUBLIC + '/my/till/dollars'); await S(3000); await t.snap('a12-list');
-await page.getByRole('button', { name: 'Pay a supplier', exact: true }).click(); await S(2000); await page.getByPlaceholder('0').first().fill('4'); await page.locator('button:visible', { hasText: X.name }).last().click(); await S(1000); await page.getByPlaceholder('Its number, or what it is for').fill('INV 77'); await S(1500); print('AGAIN ' + (await X.text(page, 1500)).slice(-200)); await t.snap('a13-again');
+await page.goto(kit.PUBLIC + '/my/till/supplier'); await S(3000); await page.getByPlaceholder('0').first().fill('4'); await page.getByPlaceholder('Their @handle').fill(X.name); await S(2500); await page.locator('button:visible', { hasText: 'paid' }).last().click().catch(() => print('hit?')); await S(800); print((await X.btn(page)));
+await page.getByPlaceholder('Its number, or what it is for').fill('INV 77'); await S(1500); print('AGAIN ' + (await X.text(page, 1500)).slice(-200)); await t.snap('a13-again');
+// the review is open on the phone, then the laptop freezes everything
+await p.goto(kit.PUBLIC + '/my/till/dollars'); await S(2500); await p.getByRole('button', { name: 'Pay a supplier', exact: true }).click(); await S(1500); await p.getByLabel('They get').fill('5'); await p.locator('.pay-who button:visible', { hasText: X.name.slice(1) }).last().click(); await S(800); await p.getByPlaceholder('Its number, or what it is for').fill('INV-90'); await S(1500); await p.getByRole('button', { name: /^Review/ }).last().click(); await S(2000); print('REVIEW ' + (await X.btn(p)).slice(-60));
+print('who ' + Object.keys(t.who ?? {}) + ' ' + typeof who);
