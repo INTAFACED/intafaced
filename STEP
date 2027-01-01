@@ -1,6 +1,5 @@
-await page.getByRole('button',{name:'Allow stops'}).click(); await page.waitForTimeout(8000);
-await t.snap('allow-stops');
-const b = page.getByRole('button',{name:/^Review/}).first();
-if (await b.count() && await b.isEnabled()) { await b.click(); await page.waitForTimeout(2500); }
-await t.snap('spread-review2');
-return (await page.locator('[role=dialog]').last().innerText({timeout:5000}).catch(()=>'-no dialog-')).slice(0,900);
+const b = page.getByRole('button',{name:/^Confirm buy ETH/});
+if (!(await b.count())) { await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(2000); }
+await page.getByRole('button',{name:/^Confirm buy ETH/}).click(); await page.waitForTimeout(40000);
+await t.snap('spread-running');
+return (await page.locator('body').innerText()).split('\n').filter(x=>/piece|spread|filled|TWAP|Stop spread|ETH/i.test(x)).slice(0,30).join(' | ');
