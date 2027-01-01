@@ -1,0 +1,6 @@
+{
+  "builds": { "main": "aa483a6e21aba670b1dcbcd4abc3b8a6107842fc" },
+  "rounds": 3,
+  "machines": [1],
+  "what": ["visit", "open", "profile", "chain"]
+}
