@@ -146,7 +146,7 @@ function Effect({ draft }: { draft: Draft }) {
               ? ahead
                 ? STOP_SAYS.ahead('stop', price(stop.at), draftSide)
                 : STOP_SAYS.at(price(stop.at), draftSide)
-              : `At the ${draftSide ? stopNoun(draftSide) : 'auto-exit'}, ${ahead ? 'from now ' : ''}about`
+              : `At the ${draftSide ? stopNoun(draftSide) : 'stop loss'}, ${ahead ? 'from now ' : ''}about`
           }
         >
           <span className={tone(stop.makes)}>{makes(stop.makes)}</span>

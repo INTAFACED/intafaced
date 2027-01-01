@@ -154,7 +154,7 @@ function Four({ r, m, now }: { r: Position; m: Market; now: RecordedDesk }) {
         facts={[
           ['Keeps', `${units(r.size)} ${m.base}`],
           ['Liquidation', r.liquidation === null ? 'None' : price(r.liquidation, m)],
-          ['Open P&L now', <b className={tone(r.profit)}>{cash(r.profit, true)}</b>],
+          ['Unrealized PnL now', <b className={tone(r.profit)}>{cash(r.profit, true)}</b>],
         ]}
       />
     </div>

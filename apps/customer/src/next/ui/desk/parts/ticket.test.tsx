@@ -698,14 +698,14 @@ test('adding to a position labels both whole-position estimates from entry', asy
   await showTicket([held]);
   const shown = document.querySelector('.wholeRisk')!.textContent;
   expect(shown).toContain('Whole position');
-  expect(shown).toContain('At auto-sell from entry−$16.85');
+  expect(shown).toContain('At stop loss from entry−$16.85');
   expect(shown).toContain('At target from entry+$18.50');
 });
 
-// Catches: "At auto-sell" over a short's auto-close, because the word followed the buy that closes it (#19688). Both words are text to a type.
+// Catches a label that follows the closing order instead of the position (#19688).
 test.each([
-  ['short', 'long', 'At auto-close from now−$4.05'],
-  ['long', 'short', 'At auto-sell from now−$4.05'],
+  ['short', 'long', 'At stop loss from now−$4.05'],
+  ['long', 'short', 'At stop loss from now−$4.05'],
 ] as const)('taking part of a %s off names its own protection, whichever way the order goes', async (held, order, words) => {
   const [stop, target] = held === 'short' ? ['102', '96'] : ['98', '104'];
   const position = partial<Position>({
@@ -770,6 +770,15 @@ test('what waiting orders on the other side keep already is a line of its own', 
   expect(shown).toContain('Margin · fee on fill$4,838.16 · $0.97');
   expect(shown).toMatch(/Kept for waiting (sales|purchases) already−\$4,000\.00/);
   expect(shown).toContain('Available after$5,701.67');
+});
+
+test('the ticket leads with the loss at the estimated fill and labels the loss at the worst entry', async () => {
+  await showTicket();
+  says = { filled: { ifStop: '-10.25', ifTarget: null } };
+  await act(async () => box().focus());
+  await typeIntoFocus('500');
+  expect(document.querySelector('.resultScale b')?.textContent).toBe('−$10.25');
+  expect(document.querySelector('.resultScale small')?.textContent).toBe('−$12.75 at worst entry 100.55');
 });
 
 // Catches: "−$2,597 if it only fills at 52,326" where the exchange closes the trade by force: the stop never fills there.
@@ -1244,8 +1253,7 @@ describe('the margin and the leverage in the head of the ticket', () => {
   });
 });
 
-const priceField = (name: 'Auto-sell price' | 'Auto-close price' | 'Target price') =>
-  document.querySelector<HTMLInputElement>(`[data-label="${name}"] input`)!;
+const priceField = (name: 'Stop loss price' | 'Target price') => document.querySelector<HTMLInputElement>(`[data-label="${name}"] input`)!;
 const distances = () => [...document.querySelectorAll('.exitChips button')].map((one) => one.textContent);
 const tick = (words: string) => [...document.querySelectorAll('label')].find((one) => one.textContent === words)?.querySelector('input');
 
@@ -1254,7 +1262,7 @@ test.each([
   [
     'Buy / Long',
     {
-      stopLabel: 'Auto-sell price' as const,
+      stopLabel: 'Stop loss price' as const,
       stop: ['−1%', '−2%', '−3%', '−5%'],
       target: ['+1%', '+2%', '+3%', '+5%'],
       at: { stop: '97', target: '103' },
@@ -1263,7 +1271,7 @@ test.each([
   [
     'Sell / Short',
     {
-      stopLabel: 'Auto-close price' as const,
+      stopLabel: 'Stop loss price' as const,
       stop: ['+1%', '+2%', '+3%', '+5%'],
       target: ['−1%', '−2%', '−3%', '−5%'],
       at: { stop: '103', target: '97' },
@@ -1308,24 +1316,24 @@ test('the distances of the stop stand under both fields, and say whose they are'
   await nextFrame();
   const chips = () => document.querySelector('.exitChips')!;
   expect(chips().querySelector('small')!.textContent).toBe('Target');
-  await act(async () => priceField('Auto-sell price').focus());
-  expect(chips().querySelector('small')!.textContent).toBe('Auto-sell');
+  await act(async () => priceField('Stop loss price').focus());
+  expect(chips().querySelector('small')!.textContent).toBe('Stop loss');
   expect(distances()).toEqual(['−1%', '−2%', '−3%', '−5%']);
   expect(priceField('Target price').compareDocumentPosition(chips()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(chips().previousElementSibling).toBe(priceField('Target price').closest('.exitFields > div'));
-  const stood = priceField('Auto-sell price').value;
+  const stood = priceField('Stop loss price').value;
   await pointer('pointerdown', priceField('Target price'));
   await act(async () => priceField('Target price').focus());
   await pointer('pointerup', priceField('Target price'));
   await act(async () => priceField('Target price').click());
   expect(document.activeElement).toBe(priceField('Target price'));
   expect(chips().querySelector('small')!.textContent).toBe('Target');
-  expect(priceField('Auto-sell price').value).toBe(stood);
+  expect(priceField('Stop loss price').value).toBe(stood);
   // With the target gone they stand under the stop, and none are left of a field that went.
   await press('− Target');
   expect(distances()).toEqual([]);
-  await act(async () => priceField('Auto-sell price').focus());
-  expect(chips().previousElementSibling).toBe(priceField('Auto-sell price').closest('.exitFields > div'));
+  await act(async () => priceField('Stop loss price').focus());
+  expect(chips().previousElementSibling).toBe(priceField('Stop loss price').closest('.exitFields > div'));
 });
 
 // Catches: + Target in one ticket that puts the cursor in another, where the next key changes an order nobody looks at.
@@ -1380,26 +1388,26 @@ test('the distances count from the limit, and from the trigger where there is on
   await press('limit');
   await act(async () => document.querySelector<HTMLInputElement>('[data-label="Limit price"] input')!.focus());
   await typeIntoFocus('80');
-  await act(async () => priceField('Auto-sell price').focus());
+  await act(async () => priceField('Stop loss price').focus());
   await press('−5%');
-  expect(priceField('Auto-sell price').value).toBe('76');
+  expect(priceField('Stop loss price').value).toBe('76');
   await press('stop entry');
   // It starts a little past the price of now. One that was emptied is no price to count from.
   const trigger = document.querySelector<HTMLInputElement>('[data-label="Trigger price"] input')!;
   expect(trigger.value).toBe('101');
   await act(async () => trigger.focus());
   await typeIntoFocus('');
-  await act(async () => priceField('Auto-sell price').focus());
+  await act(async () => priceField('Stop loss price').focus());
   expect(distances()).toEqual([]);
   await act(async () => trigger.focus());
   await typeIntoFocus('200');
-  await act(async () => priceField('Auto-sell price').focus());
+  await act(async () => priceField('Stop loss price').focus());
   await press('−5%');
-  expect(priceField('Auto-sell price').value).toBe('190');
+  expect(priceField('Stop loss price').value).toBe('190');
 });
 
-// Catches: a limit past the open trade's auto-sell that kept it as its own, so that it couldn't be reviewed though nobody had typed an auto-sell.
-test('a limit past the auto-sell of the open trade gets one of its own, and a typed one stays', async () => {
+// Catches: a limit past the open trade's stop loss that kept it as its own, so that it couldn't be reviewed though nobody had typed a stop loss.
+test('a limit past the stop loss of the open trade gets one of its own, and a typed one stays', async () => {
   await showTicket([
     partial<Position>({
       market: market.id,
@@ -1418,17 +1426,17 @@ test('a limit past the auto-sell of the open trade gets one of its own, and a ty
   };
   await press('limit');
   await limitTo('95');
-  expect(priceField('Auto-sell price').value).toBe('90');
+  expect(priceField('Stop loss price').value).toBe('90');
   await limitTo('80');
-  expect(Number(priceField('Auto-sell price').value)).toBeLessThan(80);
-  await act(async () => priceField('Auto-sell price').focus());
+  expect(Number(priceField('Stop loss price').value)).toBeLessThan(80);
+  await act(async () => priceField('Stop loss price').focus());
   await typeIntoFocus('70');
   await limitTo('85');
-  expect(priceField('Auto-sell price').value).toBe('70');
+  expect(priceField('Stop loss price').value).toBe('70');
 });
 
-// Catches: a limit past the price whose suggested auto-sell lies past the price too, so that it couldn't be reviewed though nobody had typed one.
-test('a limit that would trade at once gets its auto-sell and its distances from the price now', async () => {
+// Catches: a limit past the price whose suggested stop loss lies past the price too, so that it couldn't be reviewed though nobody had typed one.
+test('a limit that would trade at once gets its stop loss and its distances from the price now', async () => {
   await showTicket();
   const limitTo = async (price: string) => {
     await act(async () => document.querySelector<HTMLInputElement>('[data-label="Limit price"] input')!.focus());
@@ -1436,12 +1444,12 @@ test('a limit that would trade at once gets its auto-sell and its distances from
   };
   await press('limit');
   await limitTo('90');
-  expect(priceField('Auto-sell price').value).toBe('88.2');
+  expect(priceField('Stop loss price').value).toBe('88.2');
   await limitTo('110');
-  expect(priceField('Auto-sell price').value).toBe('98');
-  await act(async () => priceField('Auto-sell price').focus());
+  expect(priceField('Stop loss price').value).toBe('98');
+  await act(async () => priceField('Stop loss price').focus());
   await press('−5%');
-  expect(priceField('Auto-sell price').value).toBe('95');
+  expect(priceField('Stop loss price').value).toBe('95');
 });
 
 // Catches: picking a new price silently removing the trader's maker-only constraint.
@@ -1470,7 +1478,7 @@ test('Post only stands beside Stop and Target on a limit order, and is what goes
   expect(tick('Post only')).toBeUndefined();
   await press('limit');
   const post = tick('Post only')!;
-  expect(post.closest('.toggles')).toBe(tick('Auto-sell')!.closest('.toggles'));
+  expect(post.closest('.toggles')).toBe(tick('Stop loss')!.closest('.toggles'));
   expect(post.checked).toBe(false);
   await send();
   expect(review.mock.lastCall?.[0]).toMatchObject({ kind: 'limit', lasts: 'rests' });
@@ -1517,13 +1525,13 @@ test.each([
 // Catches: a unit that needs a second press, or a risk without a stop to count it by (#5686).
 test('one press changes the unit: down, over to Risk, up', async () => {
   await showTicket();
-  await act(async () => tick('Auto-sell')!.click());
-  expect(tick('Auto-sell')!.checked).toBe(false);
+  await act(async () => tick('Stop loss')!.click());
+  expect(tick('Stop loss')!.checked).toBe(false);
   expect(units()).toEqual([]);
   await slideTo('Risk');
   expect(units()).toEqual([]);
   expect(sizeIn().textContent).toBe('Risk');
-  expect(tick('Auto-sell')!.checked).toBe(true);
+  expect(tick('Stop loss')!.checked).toBe(true);
   expect(document.activeElement).toBe(document.querySelector('[data-label="Risk $"] input'));
   expect(box().value).toBe('');
 });
@@ -1883,10 +1891,10 @@ describe('a stop that follows the price', () => {
     await trails();
     await size();
     act(() => tick('Trailing')!.click());
-    expect(document.querySelector<HTMLInputElement>('[data-label="Auto-sell distance"] input')!.value).toBe('2');
+    expect(document.querySelector<HTMLInputElement>('[data-label="Stop loss distance"] input')!.value).toBe('2');
     await send();
     expect(reviewed()).toMatchObject({ do: 'open', side: 'long', stop: '98', trail: { by: 'percent', away: '2' } });
-    act(() => document.querySelector<HTMLInputElement>('[data-label="Auto-sell distance"] input')!.focus());
+    act(() => document.querySelector<HTMLInputElement>('[data-label="Stop loss distance"] input')!.focus());
     await typeIntoFocus('3.5');
     await send();
     expect(reviewed()).toMatchObject({ stop: '96.5', trail: { by: 'percent', away: '3.5' } });

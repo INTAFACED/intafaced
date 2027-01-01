@@ -1524,7 +1524,7 @@ export const coverWords = (
   side?: 'long' | 'short',
 ): string => {
   const noun = side ? stopNoun(side) : 'stop';
-  const stops = `${rests ? `Once ${fills}, the` : 'The'} ${noun}s cover`;
+  const stops = `${rests ? `Once ${fills}, the` : 'The'} ${noun}${side ? 'es' : 's'} cover`;
   return closes < of
     ? `${stops} ${shown(str(closes))} of ${shown(str(of))} ${coin}. The rest has no ${noun}.`
     : `${stops} all ${shown(str(of))} ${coin}.`;

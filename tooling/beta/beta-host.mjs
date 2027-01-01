@@ -2368,6 +2368,8 @@ export const FRONT_FILES = Object.freeze([
   'beta-rewind-store.mjs',
   'beta-rewind-worker.mjs',
   'beta-rooms-list.mjs',
+  'beta-tell-page.js',
+  'beta-tell.mjs',
 ]);
 
 const FRONT_DEP_FILES = Object.freeze([

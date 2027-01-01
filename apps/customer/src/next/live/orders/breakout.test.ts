@@ -56,11 +56,11 @@ describe('an entry that waits for a breakout', () => {
     const made = await reviewed(tab, buyAbove());
     expect(made.words).toContain('Once the price rises to 52,000: buy 0.1 BTC at market, at no more than 52,260.');
     expect(made.words).toContain('goes by itself, also with this page closed');
-    expect(made.words).toContain('We set the auto-sell the moment it fills.');
+    expect(made.words).toContain('We set the stop loss the moment it fills.');
     const out = await sent(tab, made);
     expect(out).toMatchObject({ result: 'accepted', filled: '0', protected: false });
     expect(out.result === 'accepted' && out.parts?.map((one) => one.words).join(' ')).toContain(
-      'The auto-sell at 51,000 is set the moment it fills.',
+      'The stop loss at 51,000 is set the moment it fills.',
     );
     expect([x.held(BTC), waits(x)]).toEqual(['0', ['buy 0.1 opens at 52000']]);
     x.priceTo(BTC, '52010');
@@ -168,7 +168,7 @@ describe('an entry that waits for a breakout', () => {
     const id = x.resting(BTC)[0]!.venueClientOrderId!;
     const made = await reviewed(tab, { do: 'change order', orderId: id, price: '52500' });
     expect(made.words).toContain('from 52,000 to 52,500');
-    expect(made.words).toContain('Auto-sell at 51,000');
+    expect(made.words).toContain('Stop loss at 51,000');
     await sent(tab, made);
     expect(waits(x)).toEqual(['buy 0.1 opens at 52500']);
     x.priceTo(BTC, '52500');
@@ -201,7 +201,7 @@ describe('an entry that waits for a breakout', () => {
     await press(tab, buyAbove());
     const id = x.resting(BTC)[0]!.venueClientOrderId!;
     const made = await reviewed(tab, { do: 'cancel', market: BTC, orders: [id] });
-    expect(made.words).toBe('Cancel your order: buy 0.1 BTC once the price rises to 52,000. Its auto-sell at 51,000 goes with it.');
+    expect(made.words).toBe('Cancel your order: buy 0.1 BTC once the price rises to 52,000. Its stop loss at 51,000 goes with it.');
     await sent(tab, made);
     x.priceTo(BTC, '53000');
     expect([x.held(BTC), waits(x), x.state.owed]).toEqual(['0', [], []]);

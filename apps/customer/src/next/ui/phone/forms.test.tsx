@@ -557,8 +557,8 @@ test.each(['trade', 'buy'] as const)('the safe size of a %s stands in the bar wi
   }
 });
 
-// Catches: a breakout that is bought at once, waits on the wrong side, or has its auto-sell counted from the price of now.
-test('a stop entry waits past the price of now, and its auto-sell is counted from there', () => {
+// Catches: a breakout that is bought at once, waits on the wrong side, or has its stop loss counted from the price of now.
+test('a stop entry waits past the price of now, and its stop loss is counted from there', () => {
   const partial = <T,>(some: Partial<T>): T => some as T,
     live = <T,>(value: T): Live<T> => {
       const now = { is: 'known', value, at: 1 } as const;
@@ -631,7 +631,7 @@ test('a stop entry waits past the price of now, and its auto-sell is counted fro
   }
 });
 
-// Catches: a first order that can't be placed, because the auto-sell the form had suggested for a loss stayed where it was when the buying price went below it.
+// Catches: a first order that can't be placed, because the stop loss the form had suggested for a loss stayed where it was when the buying price went below it.
 test.each([
   ['long', '−2%'],
   ['short', '+2%'],
@@ -679,7 +679,7 @@ test.each([
       if (!button) throw new Error(`No button ${name}`);
       act(() => button.click());
     },
-    field = () => box.querySelector<HTMLInputElement>(`[aria-label="Auto-${side === 'long' ? 'sell' : 'close'}, a price"]`)!,
+    field = () => box.querySelector<HTMLInputElement>(`[aria-label="Stop loss, a price"]`)!,
     write = (input: HTMLInputElement, value: string) =>
       act(() => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);

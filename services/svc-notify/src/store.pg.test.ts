@@ -182,6 +182,7 @@ describe.skipIf(!available)('PostgresTargetStore — verified and unverified are
 
   beforeEach(async () => {
     await sql!`DELETE FROM notify.channel_targets WHERE user_id IN (${USER}, ${OTHER_USER})`;
+    await sql!`DELETE FROM notify.push_devices WHERE user_id IN (${USER}, ${OTHER_USER})`;
   });
 
   it('an unconfirmed address is absent from verified() and named by unverifiedChannels()', async () => {
@@ -239,6 +240,48 @@ describe.skipIf(!available)('PostgresTargetStore — verified and unverified are
 
     expect(await s.verified(USER)).toEqual([]);
     expect((await s.verified(OTHER_USER)).map((t) => t.channel)).toEqual(['push']);
+  });
+
+  // Catches: the phone that goes silent because the laptop said yes after it.
+  it('keeps every device that said yes, ends one alone, and lets the newest push the eleventh out', async () => {
+    const s = store();
+    const at = (n: number) => `https://fcm.googleapis.com/fcm/send/many-${n}`;
+    const sub = (n: number) => JSON.stringify({ endpoint: at(n), keys: { p256dh: 'a'.repeat(20), auth: 'b'.repeat(16) } });
+    const ask = (n: number) =>
+      s.upsert({
+        userId: USER,
+        channel: 'push',
+        address: sub(n),
+        locale: 'en',
+        verifyTokenHash: String(n).padStart(64, 'f'),
+        verifyExpiresAt: new Date('2099-01-01T00:00:00.000Z'),
+      });
+    const yes = (n: number) => s.markVerified(USER, 'push', String(n).padStart(64, 'f'), new Date(Date.UTC(2026, 5, n)));
+    const hears = async () => (await s.verified(USER)).map((t) => t.address);
+    await ask(1);
+    expect(await yes(1)).toBe(true);
+    await ask(2);
+    // Asked and without an answer yet: the first one still hears, and nobody is told that nothing reaches them.
+    expect(await hears()).toEqual([sub(1)]);
+    expect(await s.unverifiedChannels(USER)).toEqual([]);
+    expect(await s.list(USER)).toMatchObject([{ address: sub(2), verifiedAt: null, devices: [at(1)] }]);
+    expect(await yes(2)).toBe(true);
+    expect(await hears()).toEqual([sub(2), sub(1)]);
+    // Asked once more, the first one is still a device that said yes.
+    expect((await ask(1)).verifiedAt).not.toBeNull();
+
+    expect(await s.remove(OTHER_USER, 'push', at(2))).toBe(false);
+    expect(await s.remove(USER, 'push', at(2))).toBe(true);
+    expect(await s.list(USER)).toMatchObject([{ address: sub(1), devices: [at(1)] }]);
+
+    for (let n = 2; n <= 11; n++) {
+      await ask(n);
+      await yes(n);
+    }
+    expect(await hears()).toHaveLength(10);
+    expect(await hears()).not.toContain(sub(1));
+    expect(await s.remove(USER, 'push')).toBe(true);
+    expect(await s.list(USER)).toEqual([]);
   });
 
   it('removeIfAddress deletes only when the stored address still matches', async () => {

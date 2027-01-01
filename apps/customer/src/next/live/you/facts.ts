@@ -186,7 +186,7 @@ const WHY = {
   personal: 'You froze it.',
 } as const;
 const TODO = {
-  password: ['password', 'Take a new password'],
+  password: ['password', 'Change password'],
   second_factor: ['second step', 'Add a passkey or an authenticator'],
   devices: ['devices', 'Look over your devices'],
   api_keys: ['keys', 'End the keys you don’t know'],

@@ -15,7 +15,7 @@ import { goesItself } from '../../base/distance.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
-import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
+import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { LOSS_LEVERAGE } from '../../base/loss.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
@@ -1268,9 +1268,9 @@ function One({
         }
       >
         <Lens<'stop' | 'target'>
-          label="Which end"
+          label="Edit exit"
           of={[
-            ['stop', stopFormLabel(p.coin ? 'coin' : p.side)],
+            ['stop', 'Edit stop loss'],
             ['target', 'Target'],
           ]}
           on={what}
@@ -1370,7 +1370,7 @@ function One({
           {p.fired
             ? `Its ${stopNoun(p.coin ? 'coin' : p.side)} fired, and ${stillGoes({ side: p.side, fired: p.fired }, a?.symbol ?? id, (x) => many(x, 8))}. A new ${stopNoun(p.coin ? 'coin' : p.side)} is for what is left by then.`
             : isWithout({ stop: p.stop, fired: p.fired, guardsRead: p.read })
-              ? `${withoutStop(dangers, { market, value: p.value, coin: p.coin, side: p.side })} ${p.coin ? 'We watch the price for you' : `An ${stopNoun(p.side)} stays at the exchange`}, even with this page closed.`
+              ? `${withoutStop(dangers, { market, value: p.value, coin: p.coin, side: p.side })} ${p.coin ? 'We watch the price for you' : `A ${stopNoun(p.side)} stays at the exchange`}, even with this page closed.`
               : `Its ${stopNoun(p.coin ? 'coin' : p.side)} can’t be read right now, so it may have one already.`}
         </Say>
       ) : null}

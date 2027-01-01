@@ -26,8 +26,8 @@ async function signUp(page, person) {
     .click({ timeout: 15_000 })
     .catch(() => page.goto(`${SITE}/register`));
   await page.getByLabel('Email', { exact: true }).fill(person.email, wait);
-  await page.getByRole('button', { name: 'Send me a code', exact: true }).click();
-  await page.getByLabel('The 6 digits', { exact: true }).fill((await post(person.email)).code, wait);
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
+  await page.getByLabel('6-digit code', { exact: true }).fill((await post(person.email)).code, wait);
   await page.locator('input[name="legal name"]').fill('Rehearsal Person', wait);
   await page.locator('input[name="born"]').fill('01 05 1990');
   await page.locator('select[name="nationality"]').selectOption('DE');
@@ -47,16 +47,16 @@ async function secondDevice(page, person, front) {
     return mail.code;
   };
   await page.getByLabel('Email, phone or handle').fill(person.email, wait);
-  await page.getByRole('button', { name: 'Send me a code', exact: true }).click();
-  await page.getByLabel('The 6 digits', { exact: true }).fill(await next(), wait);
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
+  await page.getByLabel('6-digit code', { exact: true }).fill(await next(), wait);
   // A browser this account never used is asked for one more code.
   const inside = page.waitForURL((url) => !/login/.test(url.pathname), { timeout: 60_000 });
   await Promise.race([
     inside,
     page
-      .getByRole('heading', { name: 'New on this browser' })
+      .getByRole('heading', { name: 'Verify this browser' })
       .waitFor(wait)
-      .then(async () => page.getByLabel('The 6 digits', { exact: true }).fill(await next(), wait)),
+      .then(async () => page.getByLabel('6-digit code', { exact: true }).fill(await next(), wait)),
   ]).catch(() => {});
   await inside;
   await front.expectFront(page, 'next');

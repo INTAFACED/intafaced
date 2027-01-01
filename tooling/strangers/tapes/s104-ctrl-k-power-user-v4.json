@@ -57,7 +57,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Enter",
-      "once": "Send me a code",
+      "once": "Send code",
       "screenChanged": false,
       "alertsAfter": []
     },

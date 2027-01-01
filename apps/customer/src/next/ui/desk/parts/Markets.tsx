@@ -239,7 +239,7 @@ export function Wallet() {
                   {flat ? (
                     // The panel has room for five rows. What lies apart in it comes first, and "Withdrawable" stands in the account's details as well.
                     <>
-                      {lies!.parts.length > 2 ? null : <Pair name="Open P&L">{cash(v.openProfit, true)}</Pair>}
+                      {lies!.parts.length > 2 ? null : <Pair name="Unrealized PnL">{cash(v.openProfit, true)}</Pair>}
                       {!lies!.parts.length && !v.unread?.includes('withdrawable') && (
                         <Pair name="Withdrawable">{unread ?? gets(v.withdrawable)}</Pair>
                       )}
