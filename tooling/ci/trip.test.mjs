@@ -65,3 +65,11 @@ test('a command that changes files says so', () => {
   t.step('run');
   assert.equal(t.answer().same, false);
 });
+
+// A cache entry saved on main is restored by every pull request and by the merge checks.
+test('code that nobody reviewed never runs on main', () => {
+  const workflow = readFileSync('.github/workflows/trip.yml', 'utf8');
+  assert.match(workflow, /^ {2}trip:\n(?: {4}.*\n)*? {4}if: github\.ref == 'refs\/heads\/trips'\n/m);
+  assert.equal(workflow.match(/^ {4}runs-on:/gm).length, 1);
+  assert.match(workflow, /^permissions:\n {2}contents: read\n\n/m);
+});

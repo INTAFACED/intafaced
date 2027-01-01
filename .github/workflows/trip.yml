@@ -24,6 +24,9 @@ env:
 jobs:
   trip:
     name: Trip
+    # What runs here nobody has reviewed. On a branch of its own it can read what main has built, and what it stores reaches only that branch,
+    # never main, a pull request or a check.
+    if: github.ref == 'refs/heads/trips'
     runs-on: ubuntu-24.04
     timeout-minutes: 30 # healthy: 20 seconds and the command itself
     steps:
