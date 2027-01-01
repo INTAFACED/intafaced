@@ -1,4 +1,5 @@
-await page.getByRole('button', { name: 'Confirm with my passkey' }).click(); await page.waitForTimeout(8000); await t.draws(40);
-await t.snap('l-unfrozen');
+await page.getByRole('button', { name: 'Good' }).click(); await page.waitForTimeout(2000); await t.draws(20);
+await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(6000); await t.draws(30);
+await t.snap('l-home');
 const s = await page.locator('body').innerText();
-return { body: s.slice(0,900), tail: s.slice(-300) };
+return { body: s.slice(0,1200), c: (await kit.pressable(page)).slice(0,1200) };
