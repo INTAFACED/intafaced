@@ -1,7 +1,5 @@
 const T = async (pg) => (await pg.locator('body').innerText()).replace(/\n+/g,' | ');
-await s.page.goto('https://app.local-test.invalid/my/get-paid'); await s.page.waitForTimeout(4000);
-await s.page.getByRole('button', { name: /Example group/ }).last().click(); await s.page.waitForTimeout(5000); await s.snap('member2');
-const a = (await T(s.page)).slice(0,1500);
-await page.goto('https://app.local-test.invalid/my/get-paid'); await page.waitForTimeout(3000); if (await page.locator('.veil').count()) await page.keyboard.press('Escape');
-await page.locator('button', { hasText: 'Example group' }).filter({ hasText: 'members' }).first().click(); await page.waitForTimeout(4000); await t.snap('seller-members');
-return { a, seller: (await T(page)).slice(0,1600) };
+await s.page.getByRole('button', { name: 'Cancel membership' }).click(); await s.page.waitForTimeout(2500); await s.snap('cancel1');
+const a = (await T(s.page)).slice(0,1000); const p = (await kit.pressable(s.page)).slice(-300);
+const b = s.page.getByRole('button', { name: /cancel/i }).last(); const label = await b.innerText(); await b.click(); await s.page.waitForTimeout(8000); await s.snap('cancel2');
+return { a, p, label, b: (await T(s.page)).slice(0,1000) };
