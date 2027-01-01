@@ -11545,6 +11545,27 @@ ui/rooms/get-paid/room.tsx
 ui/rooms/get-paid/says.ts
   .amount → add#0:amount | add#1:amount
   You keep #. → sub#0:left | sub#1:amount
+ui/rooms/pay/bring.tsx
+  # leaves → amount
+  $ All → takes
+  , including a # fee. → fee
+  .fee → noLess#0:fee
+  .from → from
+  .most → noBetter#0:most
+  =coming → from | to
+  =fee → noLess#0:fee
+  =isFree → fee
+  =lands → sub#0:most | sub#1:fee
+  =leaves → noLess#0:lacks
+  =leavesFor → add#0:arrives | add#1:fee
+  =way → from | to
+  Quick amounts → one
+  Review # transfer → arrives
+  You receive # → arrives
+  key=<Much → from
+  onBlur=Amount to receive in your wallet → left
+  value=Amount to receive in your wallet → value
+  …available → most
 ui/rooms/pay/flowing.tsx
   # left after this. → sub#0:most | sub#1:leaves
   .amount → amount
@@ -11553,6 +11574,9 @@ ui/rooms/pay/flowing.tsx
   =most → most
   hidden=<div → bare
 ui/rooms/pay/laptop.tsx
+  .amount → amount
+  .from → from
+  .to → to
   =due → open
   =fresh → open | all.done
   more=<Title → sum
@@ -11580,6 +11604,20 @@ ui/rooms/pay/phone.tsx
   =shown → done | max·0
   =stands → needs
   Receive money → sum
+ui/rooms/pay/shop-pay.tsx
+  # is on its way from Tradi → arrives
+  =here → elsewhere
+  =ready → lost
+  From Spending → sub#0:costs | sub#1:missing
+  Hold to pay # → costs
+  Includes a → fee
+  Move # from Trading → leaves
+  Only # more can leave Spending → nowLeft
+  Spending is # short. → lacks
+  You pay → costs
+  onChange=Amount in rupiah → target.value | target
+  onClick=<button → leaves
+  …Hide code Show code to scan → about
 ui/rooms/pay/state.ts
   # bills → many
   # in Savings, withdrawn au → amount
@@ -12458,9 +12496,11 @@ ui/rooms/get-paid/receipt.tsx → 1 | 2
 ui/rooms/get-paid/room.tsx → 3 | 6
 ui/rooms/get-paid/says.ts → 0 | 2
 ui/rooms/get-paid/trading.tsx → 0 | 5
+ui/rooms/pay/bring.tsx → 1 | 1
 ui/rooms/pay/laptop.tsx → 0 | 1
 ui/rooms/pay/parts.tsx → 18 | 11
 ui/rooms/pay/phone.tsx → 2 | 2
+ui/rooms/pay/shop-pay.tsx → 0 | 14
 ui/rooms/pay/state.ts → 8 | 11
 ui/rooms/payday/plan.tsx → 13 | 25
 ui/rooms/payday/win-row.tsx → 1 | 0
