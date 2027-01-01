@@ -1,0 +1,2 @@
+const { spawnSync } = await import('node:child_process');
+const r = spawnSync('node', ['tooling/beta/active-account.mjs','read'], { encoding:'utf8', maxBuffer:1e8 }); print(r.status, (r.stdout+r.stderr).slice(-300));
