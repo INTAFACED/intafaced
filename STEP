@@ -1,3 +1,3 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page;
-await pg.getByRole('button',{name:'Unfreeze account',exact:true}).click(); await t.draws(90); await s(4000); await t.draws(30);
-print((await kit.pressable(pg)).slice(-500)); const txt = await pg.locator('body').innerText(); const i = txt.search(/Unfreeze|Open/); print(txt.slice(-600));
+const dlg = pg.getByRole('button',{name:'Unfreeze account',exact:true}).last(); await dlg.click(); await t.draws(90); await s(9000); await t.draws(30);
+const txt = await pg.locator('body').innerText(); print(pg.url()); print(txt.slice(0,900)); print((await kit.pressable(pg)).slice(0,600));
