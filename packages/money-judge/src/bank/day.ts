@@ -488,7 +488,7 @@ async function outside(
           await story.listsWires(who);
           return wire.stage === ENDS[wire.payee.token] || wire.stage === 'cancelled';
         },
-        110_000,
+        300_000,
       );
     }
   // Its day can have come just now, and then it is on its way over there while this looks.
