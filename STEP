@@ -1,7 +1,3 @@
-const q = globalThis.friend; const crypto = await import('node:crypto'); const s=(n)=>new Promise(r=>setTimeout(r,n));
-const pw = 'Aa1!' + crypto.randomBytes(12).toString('base64url');
-await q.getByLabel('Full legal name',{exact:true}).fill('TEST Walk Person'); await q.getByLabel('Birth date · DDMMYYYY',{exact:true}).fill('01051990');
-for (const l of ['Nationality','Country of residence']) await q.getByLabel(l,{exact:true}).selectOption('DE');
-await q.getByRole('radio',{name:'No',exact:true}).check({force:true});
-await q.getByLabel('Choose a password',{exact:true}).fill(pw); await q.getByRole('button',{name:'Create account'}).click({force:true}); await s(20000);
-print(q.url()); print((await q.locator('body').innerText()).slice(0,200));
+const q = globalThis.friend; const s=(n)=>new Promise(r=>setTimeout(r,n)); const base = new URL(q.url()).origin;
+await q.goto(base+'/money'); await s(15000);
+print((await q.locator('body').innerText()).slice(0,300)); print((await kit.pressable(q)).slice(0,900));
