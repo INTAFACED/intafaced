@@ -291,6 +291,8 @@ export const Review = (p: OrderAsk): JSX.Element => (
   </Anew>
 );
 function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     /** Made smaller here, so that it endangers nothing else. What was typed no longer says this order. */ [cut, cutTo] =
       useState<Draft | null>(null),
@@ -482,7 +484,13 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
             {null}
           </Press>
         ) : (
-          <Hold off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} red={red} go={go}>
+          <Hold
+            off={!r || !awake || state !== 'read'}
+            why={state === 'read' ? NOT_READY : undefined}
+            unsent={state === 'read' ? unsent : undefined}
+            red={red}
+            go={go}
+          >
             {state === 'read' ? `Hold to ${low(title)}` : GOING[state]}
           </Hold>
         )}
@@ -498,6 +506,8 @@ export const ReviewSale = (p: { ask: SaleAsk; back?: () => void }): JSX.Element 
   </Anew>
 );
 function Sale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     sale = plug.money!.sale!,
     after = useAfter(),
@@ -575,7 +585,12 @@ function Sale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
             {null}
           </Press>
         ) : (
-          <Hold off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} go={go}>
+          <Hold
+            off={!r || !awake || state !== 'read'}
+            why={state === 'read' ? NOT_READY : undefined}
+            unsent={state === 'read' ? unsent : undefined}
+            go={go}
+          >
             {state === 'sending'
               ? 'Selling…'
               : state === 'sent'
