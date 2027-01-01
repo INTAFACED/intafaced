@@ -1,3 +1,1 @@
-const rectOf = async (e) => t.native.hand('GET', `/element/${Object.values(e)[0]}/rect`);
-await t.device.touch(343, 815, 80); await kit.wait(2000); await t.device.touch(204, 542, 80);
-for (let i = 0; i < 3; i++) { await kit.wait(1500); print(t.snap('5' + i)); for (const l of ['View More', 'Add to Home Screen']) for (const e of await t.native.find(l)) print(i, l, JSON.stringify(await rectOf(e))); }
+await t.device.touch(333, 777, 80); await kit.wait(2000); await t.device.touch(160, 641, 80); await kit.wait(3000); print(t.snap('44-add'));
