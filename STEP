@@ -1,7 +1,8 @@
+await page.getByRole('button',{name:/Done/}).first().click().catch(()=>{});
 await page.waitForTimeout(3000);
-const before=(await page.getByRole('dialog').last().innerText().catch(()=>'')).slice(-400);
-await page.getByRole('dialog').last().getByRole('button',{name:/Confirm|Check again|again/i}).last().click().catch(e=>e.message);
-await page.waitForTimeout(8000);
-await t.snap('25-after-click');
-const b = await t.book().catch(e=>String(e.message));
-return before+'\n=== '+JSON.stringify(b)+'\n'+(await page.getByRole('dialog').last().innerText().catch(()=> '')).slice(-700);
+await t.snap('26-open-stop-entry');
+t = await home('phone');
+await t.page.waitForTimeout(4000);
+await t.snap('27-home-stop-entry');
+const s=await t.page.locator('body').innerText();
+return s.slice(0,1600);
