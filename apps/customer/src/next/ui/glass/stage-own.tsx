@@ -363,6 +363,8 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
       <small>
         {c?.is === 'late' ? (
           <b className="warn">closes by force first</b>
+        ) : c?.is === 'unsure' ? (
+          <b className="warn">may not hold</b>
         ) : e ? (
           <>
             <Off id={h.market} to={e.trigger} />
@@ -445,7 +447,7 @@ export function TradeCard({
         </>
       )}
       <dl className="cells">
-        {cell('In at', priced(m, p.entry))}
+        {cell('Entry price', priced(m, p.entry))}
         {cell('Liquidation', p.liquidation ? priced(m, p.liquidation) : p.noLiquidation ? 'None at this size' : 'Not known')}
         {p.carry && !quiet
           ? cell(

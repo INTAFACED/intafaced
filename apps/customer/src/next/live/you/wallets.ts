@@ -49,12 +49,19 @@ const NO_KEY: Readonly<Record<ClientFailure, string>> = {
   down: 'Whoever keeps the wallets isn’t answering. Nothing was made. Try again in a moment.',
   refused: 'Your passkey wasn’t taken. Nothing was made.',
   spent: 'Nothing was made.',
+  share_used: 'Nothing was made.',
   chain: 'Nothing was made.',
   in_doubt: 'Nothing was made.',
   twice: 'Nothing was made.',
   frozen: 'Your account is frozen. Nothing was made.',
   freeze_unread: 'We couldn’t check whether your account is frozen. Nothing was made. Try again in a moment.',
   sign_in_again: 'Nothing was made.',
+  replaced: 'Nothing was made.',
+  fee_rose: 'Nothing was made.',
+  real_network: 'Nothing was made.',
+  fee: 'Nothing was made.',
+  not_as_shown: 'Nothing was made.',
+  changed: 'Something changed since you pressed. Press again. Nothing was made.',
   off: 'Nothing was made.',
   over_day: 'Nothing was made.',
   limit_unread: 'Nothing was made.',
@@ -67,6 +74,7 @@ const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   down: 'Whoever keeps your wallet isn’t answering. Nothing changed. Try again in a moment.',
   refused: 'Whoever keeps your wallet didn’t take that passkey. Nothing changed.',
   spent: 'Its key was shown once already. It isn’t shown a second time.',
+  share_used: 'Nothing changed.',
   chain: 'Nothing changed.',
   in_doubt: 'Nothing changed.',
   twice: 'Nothing changed.',
@@ -74,6 +82,12 @@ const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   freeze_unread: 'We couldn’t check whether your account is frozen. Nothing changed. Try again in a moment.',
   sign_in_again:
     'This goes only within ten minutes of signing in, so that nobody who finds your device open can do it. Sign out, sign in and press again. Nothing changed.',
+  replaced: 'Nothing changed.',
+  fee_rose: 'Nothing changed.',
+  real_network: 'Nothing changed.',
+  fee: 'Nothing changed.',
+  not_as_shown: 'Nothing changed.',
+  changed: 'Something changed since you pressed. Press again. Nothing changed.',
   off: 'You stopped payments, so your wallet gives nobody its key. “What can leave” turns them on again. Nothing changed.',
   over_day: 'Nothing changed.',
   limit_unread: 'We couldn’t check whether you stopped payments. Nothing changed. Try again in a moment.',
@@ -82,8 +96,8 @@ const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
 const opensWith = (provider: NonNullable<MadeBefore['provider']>): 'passkey' | 'sign-in' => (provider.noPasskey ? 'sign-in' : 'passkey');
 /** Who signs for it, or null when nothing here can. */
 const clientOf = ({ provider, wallet }: MadeBefore, own: NonNullable<Made>, api: () => ApiClient) => {
-  const { read, ticketFor } = createEmbeddedWalletApi(api());
-  return provider?.id === own.provider ? embeddedWalletClient(provider, wallet, read, ticketFor) : null;
+  const { read, door, ticketFor } = createEmbeddedWalletApi(api());
+  return provider?.id === own.provider ? embeddedWalletClient(provider, wallet, read, door, ticketFor) : null;
 };
 
 export function createWallets({ api, said, readAgain, settle, mine }: WalletsDeps): Pick<Person, 'wallets'> & {
@@ -116,6 +130,7 @@ export function createWallets({ api, said, readAgain, settle, mine }: WalletsDep
               : [],
           backedUp: it.backedUpAt ? Date.parse(it.backedUpAt) : null,
           since: Date.parse(wallet.createdAt),
+          left: it.signatures ? { more: it.signatures.left, ends: it.signatures.exits, again: Date.parse(it.signatures.again) } : null,
         },
         make: provider && client ? { opens: opensWith(provider) } : { no: NONE },
         ...(it.second ? { second: true as const } : {}),

@@ -3,9 +3,9 @@ import type { Feature } from '../../feature';
 export default {
   name: 'Urgent notices',
   called: ['closed app warning', 'liquidation warning', 'push warning', 'unprotected trade notice'],
-  for: 'Tells somebody whose app is closed that a forced close is near or a trade has no stop.',
+  for: 'Tells somebody whose app is closed that a forced close is near, a trade has no stop, or we can’t see their trades.',
   never: [
-    'Each danger is told once, even with the page open, and only to who allowed it.',
+    'Each danger is told once, and again when a forced close gets much nearer, only to who allowed it.',
     'Switching other messages off never silences these.',
     'The service’s sum equals the screen’s.',
   ],

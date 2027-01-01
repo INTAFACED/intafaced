@@ -1,7 +1,8 @@
 /** Everything that is open, by what can go wrong with it: how far each trade is from being closed by force, whether its stop holds, and what that costs. */
+import { hundredths } from '../../../base/cents.ts';
 import { memo, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { shareCovered, several } from '../../../base/cover';
-import { abs, cmp, div, max, min, round, toPixel } from '../../../base/dec';
+import { abs, cmp, div, max, min, toPixel } from '../../../base/dec';
 import { money } from '../../../base/format';
 import { wholeOf } from '../../../base/aside';
 import { still } from '../../../base/known';
@@ -297,7 +298,7 @@ type Size = 'wide' | 'usual' | 'narrow' | 'least';
 
 /** `of` as a multiple of what the account is worth, never shown smaller than it is. Null: that isn't known, or there is nothing. */
 const times = (of: Dec, equity: Dec | null | undefined): string | null =>
-  equity && cmp(equity, '0') > 0 ? money(round(div(of, equity, 'ceil'), 2, 'ceil')) + '×' : null;
+  equity && cmp(equity, '0') > 0 ? money(hundredths(div(of, equity, 'ceil'), 'ceil')) + '×' : null;
 
 function Stat({ name, title, children }: { name: string; title?: string | undefined; children: ReactNode }) {
   return (

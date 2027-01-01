@@ -384,8 +384,13 @@ export function usePlan(m: Market, seat: Seat = '') {
   const protect =
     byLoss ||
     (protected0 ??
-      (m.kind === 'perp' && !theirStop?.status.startsWith('Partial') && (p.replayAt === undefined || !pos || !!theirStop?.all)));
-  const oldStop = theirStop?.status === 'After liquidation' ? null : (theirStop?.trigger ?? (theirStop?.all ? pos?.stop?.trigger : null));
+      (m.kind === 'perp' &&
+        (!theirStop?.status.startsWith('Partial') || !!theirStop.lateToo) &&
+        (p.replayAt === undefined || !pos || !!theirStop?.all)));
+  const oldStop =
+    theirStop?.status === 'After liquidation' || theirStop?.lateToo
+      ? null
+      : (theirStop?.trigger ?? (theirStop?.all ? pos?.stop?.trigger : null));
   // It may lie before the price this order waits for, or between the orders of a ladder, where it would fire before all of them filled.
   const nextStop = stopFor(oldStop, side, (kind === 'limit' || when != null) && reference && valid(reference) ? reference : null);
   const stopValue =

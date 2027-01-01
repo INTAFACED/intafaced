@@ -1,4 +1,5 @@
 /** "From my wallet", where somebody buys or sells a coin: what is typed, what it would come to, and what stands in the way. Once, for the phone and the Mac. */
+import { noBetter } from '../../base/cents.ts';
 import { useEffect, useRef, useState } from 'react';
 import { add, cmp, div, isDec, isZero, mul, round, sub, toStep } from '../../base/dec.ts';
 import type { Dec, Market, MarketId, Refused } from '../../plug.ts';
@@ -122,7 +123,7 @@ export function useWalletForm(it: FromWallet, { coin, side, amount, price: first
   } else if (ask && 'price' in ask)
     gets = {
       asset: comes,
-      amount: buys ? round(div(ask.give, ask.price, 'floor'), 6, 'floor') : round(mul(ask.give, ask.price, 'floor'), 2, 'floor'),
+      amount: buys ? round(div(ask.give, ask.price, 'floor'), 6, 'floor') : noBetter(mul(ask.give, ask.price, 'floor')),
     };
 
   const run = (work: () => Promise<{ ok: true } | Refused>): void => {

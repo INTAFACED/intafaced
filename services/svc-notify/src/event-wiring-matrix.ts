@@ -256,6 +256,12 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'One inbox row for the person when a strategy of theirs stopped without them, once per run, sent out of app',
   },
   {
+    event: 'venueUnwatched',
+    durable: 'notify-venue-unwatched',
+    subject: 'intafaced.trade.venue_unwatched.triggered',
+    effect: 'Urgent notice (push) that an account with an open trade can’t be read, once until it can again',
+  },
+  {
     event: 'strategyPermissionEnds',
     durable: 'notify-strategy-permission-ends',
     subject: 'intafaced.trade.strategy_permission.triggered',
@@ -267,7 +273,7 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     durable: 'notify-venue-urgent-notice',
     subject: 'intafaced.trade.venue_urgent_notice.triggered',
     effect:
-      'One inbox row and push-only delivery (when push is allowed) for an open trade without a protective stop or near liquidation, once per trade and danger',
+      'One inbox row and push-only delivery (when push is allowed) for an open trade without a protective stop or near liquidation, once per trade and danger, and again when a forced close gets nearer (5%, 2%)',
   },
   {
     event: 'coreOpsReconciliationAlertOpened',

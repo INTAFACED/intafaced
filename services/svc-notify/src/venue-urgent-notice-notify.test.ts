@@ -200,6 +200,56 @@ describe('every device that said yes', () => {
   });
 });
 
+it('says on the phone that nobody can see their trades, and what stands without us', async () => {
+  const { push, targets, bus } = await setup();
+  await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/one' });
+  const at = '2027-01-01T00:00:00.000Z';
+  const blind = { noticeKey: 'urgent:blind:0', userId: ALICE, since: at, minutes: 16, raisedAt: at };
+  await bus.publish('venueUnwatched', blind);
+  await bus.publish('venueUnwatched', blind);
+  expect(push.sent.map((m) => [m.tag, m.title, m.body])).toEqual([
+    [
+      'unwatched:29979360',
+      'We can’t see your open trades',
+      'We haven’t been able to read your account for 16 minutes, so we can’t warn you. Stops that are at the exchange work without us.',
+    ],
+  ]);
+});
+
+// Catches: one of the two on somebody else's phone, where it says that the other person has a trade, and one that tells its reader to trade.
+it('tells a nearer forced close and an account that can’t be read to their owner alone, and suggests no trade', async () => {
+  const { push, targets, store, bus } = await setup();
+  await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice' });
+  await verifyTarget(targets, { userId: BOB, channel: 'push', address: 'https://push.example.invalid/bob' });
+  const near = { danger: 'forced_close', basis: 'liquidation', cost: '120', distancePct: '1.6', worse: 3 } as const;
+  await bus.publish('venueUrgentNotice', makeUrgent(near));
+  const at = '2027-01-01T00:00:00.000Z';
+  await bus.publish('venueUnwatched', { noticeKey: 'urgent:blind:0', userId: ALICE, since: at, minutes: 16, raisedAt: at });
+  expect(push.sent.map((m) => m.address)).toEqual(Array(2).fill('https://push.example.invalid/alice'));
+  expect((await store.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toEqual([]);
+  for (const { title, body, href } of push.sent) {
+    expect(`${title} ${body}`).not.toMatch(
+      /\b(buy|sell|open a|close (it|your)|add (money|to)|go (long|short)|reduce|chance|opportunity)\b/i,
+    );
+    expect(href ?? '').not.toMatch(/side=|size=|order=/);
+  }
+});
+
+describe('a forced close that got nearer', () => {
+  // Catches: the second warning that takes the place of the first on the phone without a sound.
+  it('has a name of its own on the phone, and says that it is nearer', async () => {
+    const { push, targets, bus } = await setup();
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/one' });
+    const near = { danger: 'forced_close', basis: 'liquidation', cost: '120', distancePct: '8' } as const;
+    await bus.publish('venueUrgentNotice', makeUrgent(near));
+    await bus.publish('venueUrgentNotice', makeUrgent({ ...near, distancePct: '1.6', worse: 3, alertKey: 'urgent:nearer' }));
+    expect(push.sent.map((m) => [m.tag, m.title])).toEqual([
+      ['forced', 'BTC is near liquidation'],
+      ['forced:3', 'BTC is now even nearer to liquidation'],
+    ]);
+  });
+});
+
 describe('closed-app urgent notices (venueUrgentNotice)', () => {
   it('delivers the exact screen sentence via push only, dedupes on alertKey, and never leaks across users', async () => {
     const { push, email, sms, targets, notify, bus } = await setup();

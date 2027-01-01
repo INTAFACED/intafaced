@@ -1,7 +1,8 @@
 /** What somebody does in this room, the same on the desktop and on the phone. It only ever asks for a reading: nothing here follows or trades. */
+import { noBetter } from '../../base/cents.ts';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { addressIn, followLook, followRuns } from '../../base/follow-of.ts';
-import { cmp, isDec, round } from '../../base/dec.ts';
+import { cmp, isDec } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Known, Plug } from '../../plug.ts';
@@ -102,7 +103,7 @@ export function useFollow(plug: Plug, part: FollowPart, door: () => void) {
     setNo(null);
     setSaid(null);
     const done = await part
-      .ask(address, { ...how, money: round(how.money, 2, 'floor') }, again)
+      .ask(address, { ...how, money: noBetter(how.money) }, again)
       .catch((): FollowNo => ({ ok: false, words: 'That didn’t work, and nothing was read. Try again.' }));
     if (turn.current !== mine) return;
     setBusy(null);

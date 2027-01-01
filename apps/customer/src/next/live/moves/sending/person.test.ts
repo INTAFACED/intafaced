@@ -6,6 +6,7 @@ import type { MoneyDraft } from '../../../plug/money';
 import type { WalletChainState } from '../../money/reads';
 import { pursesFromReads } from './index';
 import { purseFor, type Purse } from './person';
+import { rowOf } from './rows';
 import { DOLLAR, FAST, FRIEND, into, KNOWS, out, OWNER, reviewed, T0, toFriend, world, type Tab } from './sending.testkit';
 
 const MINUTE = 60_000;
@@ -80,6 +81,8 @@ describe('sending to somebody out of the wallet', () => {
 
   it.each(['lost after', 'lost before'] as const)('answer %s it reached the network: nothing goes out twice', async (way) => {
     const w = world({ wallet: '80' });
+    // One that they brought: only what the network shows can tell.
+    w.state.ours = false;
     w.state.wallet_ = way;
     const tab = w.tab();
     expect(await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS)).toMatchObject({ result: 'unanswered' });
@@ -100,6 +103,8 @@ describe('sending to somebody out of the wallet', () => {
     ['another coin', { token: `0x${'cd'.repeat(20)}` }],
   ])('never takes a payment of %s for the one that got no answer', async (_, other) => {
     const w = world({ wallet: '80' });
+    // One that they brought: only what the network shows can tell.
+    w.state.ours = false;
     w.state.wallet_ = 'lost before';
     const tab = w.tab();
     await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
@@ -114,6 +119,8 @@ describe('sending to somebody out of the wallet', () => {
 
   it('finds one payment for one confirmation: the second of two alike isn’t the first', async () => {
     const w = world({ wallet: '80' });
+    // One that they brought: only what the network shows can tell.
+    w.state.ours = false;
     const tab = w.tab();
     await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
     w.state.wallet_ = 'lost before';
@@ -127,15 +134,131 @@ describe('sending to somebody out of the wallet', () => {
     ).toEqual(['asking', 'left']);
   });
 
+  // Catches: "it is in your wallet" about one that waits under another number than the wallet was asked to give it.
+  it('asks for one of a brought wallet only by the number that the network shows', async () => {
+    const w = world({ wallet: '80' });
+    w.state.ours = false;
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    const { hash, count } = w.chain.sent[0]!;
+    // The network hasn't shown it, so what is free under the number it was asked to have says nothing.
+    w.became.mockImplementation(async (_, __, { nonce }) => (nonce === null ? { is: 'waits', hash, words: null } : { is: 'unseen' }));
+    for (const minutes of [1, 30]) {
+      vi.setSystemTime(T0 + minutes * MINUTE);
+      await tab.look();
+      expect(w.kept(), `${minutes}`).toMatchObject([{ is: 'left', tx: hash, count: null }]);
+    }
+    w.became.mockResolvedValueOnce({ is: 'waits', hash, words: null, nonce: count + 3 });
+    vi.setSystemTime(T0 + 31 * MINUTE);
+    await tab.look();
+    expect(w.kept()).toMatchObject([{ is: 'left', count: count + 3 }]);
+    vi.setSystemTime(T0 + 32 * MINUTE);
+    await tab.look();
+    expect(w.became.mock.lastCall?.[2]).toMatchObject({ nonce: count + 3, hash });
+  });
+
+  // Catches: a payment that stands as on its way for good, because no network ever showed it.
+  it('says after an hour that nobody knows what became of one that no network ever showed', async () => {
+    const w = world({ wallet: '80' });
+    w.state.ours = false;
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    w.became.mockResolvedValue({ is: 'waits', hash: w.chain.sent[0]!.hash, words: null });
+    vi.setSystemTime(T0 + 61 * MINUTE);
+    await tab.look();
+    expect(w.kept()).toMatchObject([{ is: 'over', ended: 'not known', doubt: true }]);
+    expect(w.row().move?.words).not.toMatch(/in your wallet/);
+  });
+
   it('never says that it didn’t leave on a network nobody lists, once the network took a payment', async () => {
     const w = world({ wallet: '80' });
-    Object.assign(w.state, { wallet_: 'lost after', lists: false });
+    // One that they brought: only what the network shows can tell.
+    w.state.ours = false;
+    Object.assign(w.state, { wallet_: 'lost after', lists: false, keepsBlocks: false });
     const tab = w.tab();
     await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
     vi.setSystemTime(T0 + 30 * MINUTE);
     await tab.look();
     expect(w.row().move).toMatchObject({ state: 'asking', problem: expect.stringContaining('most likely went out') });
     expect(await tab.review(toFriend('wallet'))).toMatchObject({ refused: 'next.held' });
+  });
+
+  // Catches: a screen that works out by itself what became of a payment from the wallet we made.
+  it.each([
+    ['lost after', { is: 'left' }, 1],
+    ['lost before', { is: 'over', why: 'It never left. The money is in your wallet.', doubt: false }, 0],
+  ] as const)('answer %s our service has it: that service says so, and at once', async (way, then, out) => {
+    const w = world({ wallet: '80' });
+    // Whatever the network lists or counts is no answer here.
+    Object.assign(w.state, { wallet_: way, tells: false });
+    w.state.others = [{ hash: '0xother', to: FRIEND, token: DOLLAR, units: 20_000_000n, at: T0 }];
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    await tab.look();
+    vi.setSystemTime(T0 + 30 * MINUTE);
+    await tab.look();
+    expect(w.kept(), 'without an answer nobody says anything').toMatchObject([{ is: 'asking', tx: null }]);
+    expect(await tab.review(toFriend('wallet'))).toMatchObject({ refused: 'next.held' });
+    w.state.tells = true;
+    vi.setSystemTime(T0 + 31 * MINUTE);
+    await tab.look();
+    expect(w.kept()).toMatchObject([then]);
+    expect(w.chain.sent).toHaveLength(out);
+  });
+
+  // Catches: "send it again" for one whose number another payment has, or two rows for one payment.
+  it('says of one that another took the place of that it is over, and of one pressed twice that it went out once', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    w.state.wallet_ = 'lost before';
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    const first = w.kept()[0]!;
+    w.became.mockResolvedValueOnce({ is: 'replaced' });
+    await tab.look();
+    expect(w.kept()).toMatchObject([{ is: 'over', why: expect.stringContaining('Another payment of your wallet went in instead of it') }]);
+
+    vi.setSystemTime(T0 + MINUTE);
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    w.state.wallet_ = 'signs';
+    vi.setSystemTime(T0 + 62 * MINUTE);
+    w.state.tells = false;
+    await tab.look();
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    w.state.tells = true;
+    vi.setSystemTime(T0 + 63 * MINUTE);
+    await tab.look();
+    const now = w.kept().filter(({ id }) => id !== first.id);
+    expect(now.map(({ is }) => is).sort()).toEqual(['left', 'over']);
+    expect(now.find(({ is }) => is === 'over')).toMatchObject({ why: expect.stringContaining('went out only once') });
+    // Catches: "it is in your wallet" about money that left under the later row.
+    const old = now.find(({ is }) => is === 'over')!;
+    expect(rowOf(old, {}, Date.now()).move).toMatchObject({
+      state: 'stopped',
+      now: { where: 'not known', words: expect.not.stringContaining('in your wallet') },
+    });
+    expect(w.chain.sent).toHaveLength(1);
+  });
+
+  // Catches: "it is in your wallet" about money that another payment, or this very one, may have taken along.
+  it('says that the money is in the wallet only where that is certain, however it ended', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    w.state.wallet_ = 'lost before';
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    const over = { ...w.kept()[0]!, is: 'over' as const };
+    const told = (more: Partial<typeof over>): string => rowOf({ ...over, ...more }, {}, Date.now()).move.now.words;
+    expect(over.count).not.toBe(null);
+    for (const tx of [null, `0x${'ab'.repeat(32)}`]) {
+      for (const ended of ['replaced', 'once', 'unseen', 'not known', null] as const)
+        for (const count of [null, 0])
+          expect(told({ ended, tx, count, ...(ended ? {} : { count: 0 }) }), `${ended}`).not.toMatch(/in your wallet/);
+      expect(told({ ended: 'never', tx })).toMatch(/in your wallet/);
+      expect(told({ ended: 'turned down', back: true, tx })).toMatch(/in your wallet/);
+    }
+    // From before it was written down how it ended.
+    expect(told({ ended: null, count: null, doubt: true })).toBe('Nobody can say what became of it.');
+    // It never came as far as the wallet.
+    expect(told({ ended: null, count: null })).toMatch(/in your wallet/);
   });
 
   // Catches: a row that offers to confirm once more what went out already: as soon as the first one is in, that pays twice.
@@ -145,7 +268,7 @@ describe('sending to somebody out of the wallet', () => {
     w.state.wallet_ = 'had it';
     expect(await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS)).toMatchObject({ result: 'refused', code: 'wallet.twice' });
     const { move } = w.row();
-    expect(move).toMatchObject({ state: 'stopped', needs: null, canStop: false });
+    expect(move).toMatchObject({ state: 'stopped', needs: null, canStop: false, now: { where: 'not known' } });
     expect(await tab.reply(move.id, { passkey: true } as never)).toMatchObject({ refused: 'next.not_here' });
     expect(w.state.prompts).toBe(1);
 

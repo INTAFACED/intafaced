@@ -328,21 +328,27 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '9fd8e9190f1d365b6c792f6703242f21b229b1006d612b781f40451355485353';
-const EXPECTED_INPUTS_SHA256 = '1a7a1ceaf664957cb96fceeee0d4f80f15c4fc5d05fe9b62acda783e3e7f0b29';
+const EXPECTED_CALLERS_SHA256 = 'b22ae2957bd87e4d993ae78ffd29b73108bae749538c0a497de688d776e895a6';
+const EXPECTED_INPUTS_SHA256 = '60d51f14318ffa1edb287a9bc1eaad267080362168059975cedba61ebaf274bb';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'amm.pairs': '7c31eb100f7966230e736fc8e284ccbbb402d142b7629a3e8bd4988269c65e60',
   buildSessionGrant: '0b1641097fea5ffe5cb64daae37d83320053f57b1eef4fb195c464b781e8f36b',
   buildSessionRevoke: 'ab5edd7be1a39b2ea5caf5ac676e78fa3067dfd5e34ee85e506757bd77286b73',
   chainStatus: '102042f4a6e48e89eccc99152b252807562e23b624ba02f5149c2d2f93026b8e',
   'deployments.list': '7b42af32ec203e6b643388b616e5f44722e5f9868181671dbc9010692ede1901',
+  'embeddedWallet.again': '1e213406dfbc0b2c7a39f37a385c5904a42b0f950bb16b055d22ac654aa7d183',
   'embeddedWallet.backedUp': '25badbf348851f1a3db5ef475f6ad24bd0a79ec3720a33d896f15d7e52c3495b',
+  'embeddedWallet.close': '7bdb1f9e5f259f4b6f73116a3e260e235a575f403c2b3ed2b0d76fedf04afe57',
   'embeddedWallet.create': 'e04e8f3f0ab8e7b18a6e8d824355a1a5af310559c37e6b12dfa0b57c74d7709d',
+  'embeddedWallet.handedIn': 'fd3ec3f8d436245f64777b275957b3e195c5052e6bd78600bbdbf9d93f0cd538',
+  'embeddedWallet.maySign': 'eac90fc9cd19e64394f4c0cad0bad0cc9c1eb4a58dc77b49828e530c393bbafc',
+  'embeddedWallet.open': '809e83be853edbd086d11f0294e151edfeee5c71852c553a739a6fe7217e7b60',
   'embeddedWallet.outcome': 'c7f8759f456bb761d992e928787ef36418897f5b157ae5ea22f4fda23430b74a',
-  'embeddedWallet.read': '1cfc3fa40a65fac0ae4eba81c495696f9f442c5c9ca03e7169e28fd6f52d3bdf',
+  'embeddedWallet.read': '8d82b2602989ecbed1a1c54be0f3b10ac2dd795456bbcd6b22daf07fc94a6dc8',
+  'embeddedWallet.send': 'ea0020579b480c42bbcee7045d560cd09b9d5e3b7276bf79ca40a429118ed407',
   'embeddedWallet.spend': '42b116a8766bbd3845707c9e8fc07ff3b8cd8feaf51587d8d4593bb3d801927d',
   'embeddedWallet.status': '5c0bd9c25cbdb82657ce8fcb366ed95f5507afe717565276d4971e2fd109f687',
-  'embeddedWallet.ticket': '34cb48d5d49c6c2c0a7a975be539655eec4e5ba17ac7ede4919add906a413558',
+  'embeddedWallet.ticket': '30aa11347c2f6e1cf61a37ab1aaa0e3eed6ef2ceaa838f5eb41e234e2d158c60',
   'escrow.build': '1a6111cd3a8e15941ea4032f72f30e2e7f1e9e1e6b5fbbe397ca053539eaba28',
   'escrow.deal': '3677841d7baae5ce78a4f77456b41e4f80ffc75c6281d07e89f7ac1c7351648f',
   'escrow.status': 'd93609b951ae1273f29f63435f5c799c5f7a44b2fd2851febdf76993ff2183f3',
