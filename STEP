@@ -1,12 +1,9 @@
 const o={};
-await page.setViewportSize({width:1440,height:900});
-await t.go('/'); await page.waitForTimeout(1500);
 const b=async()=>(await page.innerText('body'));
-o.close=await t.close('ETH').catch(e=>String(e).slice(0,500));
-await page.keyboard.press('Escape');
-o.out=await t.out(500).catch(e=>String(e).slice(0,700));
-await page.keyboard.press('Escape');
-await t.go('/money'); await page.waitForTimeout(3500); await t.snap('money-2');
-let H=await b(); o.money=H.slice(H.indexOf('You can spend')-100, H.indexOf('You can spend')+700)+'\n...'+H.slice(H.indexOf('Your wallet'), H.indexOf('Your wallet')+900);
-for (const q of ['how much can I spend','how much did I make in the last 30 days','how much did I make in the last 7 days','how much did I make on ETH today','my last trade']) { try { await t.ask(q); await page.waitForTimeout(2500); await t.snap('q-'+q.replace(/\W+/g,'-').slice(-22)); o[q]=(await b()).split('Your account')[0].slice(0,500);} catch(e) {o[q]=String(e).slice(0,200)} await page.keyboard.press('Escape'); }
+await t.go('/'); await page.waitForTimeout(1000); await t.go('/money'); await page.waitForTimeout(12000); await t.snap('money-3');
+let H=await b(); o.spend=H.slice(H.indexOf('You can spend'), H.indexOf('You can spend')+500); o.wallet=H.slice(H.indexOf('Your wallet'), H.indexOf('Your wallet')+900);
+for (const q of ['how much can I spend','how much ETH do I have','how much do I have','what changed since yesterday']) { try { await t.ask(q); await page.waitForTimeout(2500); await t.snap('q-'+q.replace(/\W+/g,'-').slice(-22)); o[q]=(await b()).split('Your account')[0].slice(0,600);} catch(e) {o[q]=String(e).slice(0,200)} await page.keyboard.press('Escape'); }
+await t.go('/'); await page.waitForTimeout(1500); await t.snap('home-3'); H=await b(); o.home=H.slice(0,300)+'...'+H.slice(H.indexOf('What you own'), H.indexOf('What you own')+200);
+await t.go('/money/pay'); await page.waitForTimeout(3500); await t.snap('pay'); o.pay=(await b()).slice(0,1500);
+o.url=page.url().replace(/https?:\/\/[^/]+/,'');
 return JSON.stringify(o,null,1)
