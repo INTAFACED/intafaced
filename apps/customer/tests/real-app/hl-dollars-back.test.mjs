@@ -1,13 +1,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { decodeFunctionData, keccak256, numberToHex, parseAbi, parseTransaction } from 'viem';
+import {
+  decodeFunctionData,
+  encodeAbiParameters,
+  keccak256,
+  numberToHex,
+  parseAbi,
+  parseTransaction,
+  recoverTypedDataAddress,
+  serializeSignature,
+} from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { REFILLS, spareEtherSold, testDollarsBackAlone } from './hl-test-purse.mjs';
+import { fetched, REFILLS, spareEtherSold, testDollarsBackAlone } from './hl-test-purse.mjs';
 
 // The daily run's money steps by hand (hl-venue-daily.yml, only_return and only_gather), on a made-up chain and exchange: nothing here reaches a network.
 const NODE = 'http://test-chain.invalid';
 const owner = privateKeyToAccount(`0x${'7'.repeat(64)}`);
+const somebody = privateKeyToAccount(`0x${'8'.repeat(64)}`);
+const USDC = '0x75faf114eafb1bdbe2f0316df893fd58ce46aa4d';
 const abi = parseAbi([
+  'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)',
   'function approve(address, uint256) returns (bool)',
   'function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96)) payable returns (uint256)',
   'function depositForBurnWithHook(uint256 amount, uint32 destinationDomain, bytes32 mintRecipient, address burnToken, bytes32 destinationCaller, uint256 maxFee, uint32 minFinalityThreshold, bytes hookData)',
@@ -26,10 +38,12 @@ async function withNetwork(over, work) {
     fee: 200_000,
     status: '0x1',
     price: 4_800n,
+    theirs: 0n,
     ...over,
   };
   const burns = [];
   const swaps = [];
+  const fetches = [];
   const signed = [];
   // One of the same amount is there from before.
   const credits = [usd(17.27)];
@@ -43,7 +57,9 @@ async function withNetwork(over, work) {
     eth_call: ([{ data }]) =>
       data.startsWith('0xc6a5026a')
         ? `${numberToHex((BigInt(`0x${data.slice(138, 202)}`) * at.price) / 10n ** 12n, { size: 32 })}${'0'.repeat(192)}`
-        : numberToHex(at.dollars, { size: 32 }),
+        : data === '0x06fdde03' || data === '0x54fd4d50'
+          ? encodeAbiParameters([{ type: 'string' }], [data === '0x06fdde03' ? 'USD Coin' : '2'])
+          : numberToHex(data.includes(somebody.address.slice(2).toLowerCase()) ? at.theirs : at.dollars, { size: 32 }),
     eth_estimateGas: () => numberToHex(200_000),
     eth_gasPrice: () => numberToHex(10n ** 8n),
     eth_maxPriorityFeePerGas: () => '0x0',
@@ -60,6 +76,12 @@ async function withNetwork(over, work) {
         if (at.lost) return Promise.reject(new Error('TEST the answer got lost'));
         at.dollars -= args[0];
         for (let n = 0; n < (at.credited ?? 1); n += 1) credits.push(args[0] - args[5]);
+      }
+      if (functionName === 'transferWithAuthorization') {
+        fetches.push({ to, args });
+        if (at.lost) return Promise.reject(new Error('TEST the answer got lost'));
+        at.theirs -= args[2];
+        at.dollars += args[2];
       }
       if (functionName === 'exactInputSingle') {
         swaps.push({ to, value, ...args[0] });
@@ -113,10 +135,11 @@ async function withNetwork(over, work) {
     }
   };
   const said = [];
+  const fetch9 = () => fetched(somebody, owner, { node: NODE, say: (text) => said.push(text) });
   const sell = () => spareEtherSold(owner, { node: NODE, say: (text) => said.push(text) });
   const back = () => testDollarsBackAlone(owner, { node: NODE, say: (text) => said.push(text), looks: 1, every: 1 });
   try {
-    return await work({ at, back, burns, credits, said, sell, signed, swaps });
+    return await work({ at, back, burns, credits, fetch9, fetches, said, sell, signed, swaps });
   } finally {
     globalThis.fetch = real;
   }
@@ -199,3 +222,40 @@ test('a swap that is unsure, lost, failed or too small ends with an error, after
       assert.equal(swaps.length, times, String(why));
     });
 }, 60_000);
+
+// Catches: a permission that lets more go, or to somebody else, or that stays open; one that the coin would refuse; and a second payment.
+test('what the walks paid to somebody else comes back once, by a signature for exactly that much', async () => {
+  await withNetwork({ theirs: usd(2.58) }, async ({ at, fetch9, fetches }) => {
+    assert.equal(await fetch9(), usd(2.58));
+    assert.equal(at.dollars, usd(23.05));
+    const [from, to, value, validAfter, validBefore, nonce, v, r, s] = fetches[0].args;
+    assert.deepEqual([fetches[0].to, from, to, value], [USDC, somebody.address, owner.address, usd(2.58)]);
+    assert.ok(Number(validBefore) - Date.now() / 1000 <= 600);
+    // The coin's own domain and words, as EIP-3009 writes them.
+    const field = (name, type) => ({ name, type });
+    const signer = await recoverTypedDataAddress({
+      domain: { name: 'USD Coin', version: '2', chainId: 421_614, verifyingContract: USDC },
+      types: {
+        TransferWithAuthorization: [
+          field('from', 'address'),
+          field('to', 'address'),
+          field('value', 'uint256'),
+          field('validAfter', 'uint256'),
+          field('validBefore', 'uint256'),
+          field('nonce', 'bytes32'),
+        ],
+      },
+      primaryType: 'TransferWithAuthorization',
+      message: { from, to, value, validAfter, validBefore, nonce },
+      signature: serializeSignature({ r, s, v: BigInt(v) }),
+    });
+    assert.equal(signer, somebody.address);
+    assert.equal(await fetch9(), 0n);
+    assert.equal(fetches.length, 1);
+  });
+  for (const over of [{ waiting: 1 }, { lost: true }])
+    await withNetwork({ theirs: usd(2.58), ...over }, async ({ fetch9, fetches }) => {
+      await assert.rejects(fetch9(), /still under way|answer got lost/);
+      assert.equal(fetches.length, over.lost ? 1 : 0);
+    });
+});
