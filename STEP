@@ -1,0 +1,2 @@
+const m = await import('/home/runner/work/intafaced/intafaced/apps/customer/tests/real-app/test-wallet.mjs');
+return [Object.keys(m), typeof kit, Object.keys(kit)];
