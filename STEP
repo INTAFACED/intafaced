@@ -1,5 +1,6 @@
+print(await page.locator('table.openPositions').allInnerTexts());print((await page.getByRole('button').allTextContents()).slice(-80));
 const f = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-for (const size of ['laptop','phone']) {
+for (const size of ['phone']) {
   const tester = await open(size);
   const p = tester.page;
   const phone = size === 'phone';
