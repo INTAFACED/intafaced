@@ -1,0 +1,13 @@
+print(await t.out(600).catch((e) => String(e)));
+await page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await page.goto('https://app.local-test.invalid/money');
+await page.waitForTimeout(4000);
+await t.snap('es-money-laptop');
+print((await page.locator('.m-form, .m-ends').allInnerTexts()).join(' | '));
+print(await page.locator('[role=radio],[role=tab]').evaluateAll((a) => a.map((x) => (x.getAttribute('aria-label') || x.textContent)).join(',')));
+const p = await open('phone');
+await p.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await p.page.goto('https://app.local-test.invalid/money');
+await p.page.waitForTimeout(4000);
+await p.snap('es-money');
+print(await p.page.locator('button').evaluateAll((a) => a.map((x) => x.getAttribute('aria-label') || x.textContent).join(' | ').slice(0, 1500)));
