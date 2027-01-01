@@ -1,7 +1,11 @@
-await page.getByRole('button', { name: 'I know that is too little to go by' }).click();
-for (const [n, v] of [['It gets', '1000'], ['One trade is worth', '500'], ['Stop after losing in a day', '50'], ['Stop after losing in all', '100']]) await page.getByLabel(n, { exact: true }).fill(v);
-const more = page.getByRole('button', { name: /is right$|^I want them that large$/ });
-for (const one of await more.all()) await one.click();
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
-await page.getByRole('button', { name: /^Stop/ }).first().waitFor({ timeout: 45000 }).catch(() => print('not started'));
-print((await page.locator('main.lab').innerText()).slice(0, 700), await t.snap('runs'));
+for (const size of ['laptop', 'phone']) {
+  const one = await open(size);
+  await one.go('/lab');
+  await one.page.getByRole('button', { name: 'Stop everything', exact: true }).first().waitFor({ timeout: 15000 });
+  const pane = () => one.page.locator('main.lab').innerText().then((s) => s.match(/(Trading|What traded) by itself[\s\S]{0,260}/)?.[0]);
+  print(size, 'READ:', await pane(), await one.snap('idea-read'));
+  const h = await one.holdBack('strategyRuns.list', { fail: 503 });
+  await one.page.reload();
+  await one.page.getByText('so nobody can say that nothing trades').first().waitFor({ timeout: 20000 });
+  print(size, 'FAILS:', await pane(), await one.snap('idea-unread'), await h.letGo());
+}
