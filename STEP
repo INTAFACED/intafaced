@@ -1,1 +1,5 @@
-const m=mm.t; await m.snap('k2-login'); return JSON.stringify(await kit.pressable(m.page)).slice(0,900);
+const m=mm.t; const out=[];
+await m.page.getByRole('button',{name:'Wallet',exact:true}).click(); await new Promise(r=>setTimeout(r,5000));
+await m.snap('k3-wallet'); out.push(JSON.stringify(await kit.pressable(m.page)).slice(0,600));
+out.push('asks: '+JSON.stringify(await mm.asks().catch(e=>String(e.message).slice(0,200))).slice(0,500));
+return out.join('\n');
