@@ -1,1 +1,1 @@
-const j = await t.journey(print); await j.closes('Half','15-half'); await j.closes('Close','17-close'); await j.money();
+await t.go('/activity'); await kit.wait(15000); print(t.snap('fund'), (await t.text()).slice(0,2200));
