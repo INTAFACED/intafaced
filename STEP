@@ -1,17 +1,21 @@
 const s=kit.here.shop
-kit.here.saleOne=new URL(s.page.url()).pathname.split('/').pop()
-const phone=await home('phone')
-const screens=[t,phone]
-const log=[]
-await Promise.all(screens.map(async (a,i)=>{
-const p=a.page
-await a.go('/my/till/pay/'+kit.here.saleOne)
-const choice=p.getByRole('radio',{name:i?/^Your wallet/:/Card ••/})
-await choice.click({timeout:9500})
-await a.snap('chosen')
-p.on('response', r=>{if(r.request().method()==='POST' && /\/wallet-card|\/spends\/|\/buys|signature/.test(r.url()))log.push([i,r.status(),r.url().includes('wallet-card')?'card':'step'])})
-}))
-await Promise.all(screens.map(a=>a.page.getByRole('button',{name:/Hold to pay/}).first().click({delay:1200,timeout:4400}).catch(()=>null)))
-await kit.wait(6600)
-await Promise.all([...screens,s].map(a=>a.snap('same-sale')))
-return [log,await Promise.all([...screens,s].map(a=>a.page.locator('body').innerText().then(x=>x.slice(-320))))]
+const {GATE_URL}=await import(process.cwd()+'/tooling/scripts/local-test-facts.mjs')
+const bal=async who=>String(BigInt((await (await fetch(GATE_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_call',params:[{to:'0x000000000000000000000000000000000000d011',data:'0x70a08231'+who.slice(2).padStart(64,'0')},'latest']})})).json()).result))
+
+const paid=[await bal(user),await bal(s.user)]
+await t.go('/my/card/wallet')
+await page.getByRole('button',{name:'Freeze',exact:true}).click({timeout:6500})
+await page.getByRole('button',{name:'Unfreeze',exact:true}).waitFor({timeout:12500})
+await t.snap('frozen')
+await s.page.getByRole('button',{name:'Take another payment'}).click({timeout:4200})
+await s.page.getByLabel('Amount in dollars').fill('3.25',{timeout:4500})
+await s.page.getByLabel('What for?').fill('Sandwich')
+await s.page.getByRole('button',{name:/Show code for/}).click({timeout:4000})
+await kit.wait(2200)
+kit.here.nextCode=new URL(s.page.url()).pathname.split('/').pop()
+const h=await open('phone');await h.go('/my/till/pay/'+kit.here.nextCode)
+await h.page.getByRole('radio',{name:/Card ••/}).click({timeout:6600})
+await h.page.getByRole('button',{name:/Hold to pay/}).click({delay:1250,timeout:5300})
+await kit.wait(2100)
+await h.snap('refused')
+return [paid,await bal(user),await bal(s.user),(await h.page.locator('body').innerText()).slice(-370)]
