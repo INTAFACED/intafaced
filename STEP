@@ -1,7 +1,7 @@
+await page.unroute('**/*')
 const p = ph.page
-await ph.snap('117-phone-order')
-const open = (await p.locator('dialog[open]').allInnerTexts()).join('|').slice(0,600)
-await p.getByRole('button',{name:'Put it away'}).evaluate(e=>e.click()); await p.waitForTimeout(6000)
-await ph.snap('118-put-away-phone')
-const a = await p.locator('dialog[open]').allInnerTexts()
-return {open, after:(a.join('|')||(await p.locator('body').innerText())).slice(0,800)}
+await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(9000)
+await p.getByRole('button',{name:/^Ethereum/}).first().evaluate(e=>e.click()); await p.waitForTimeout(5000)
+const buy = p.getByRole('button',{name:/^Buy/}).last()
+await ph.snap('119-phone-eth')
+return {p:(await kit.pressable(p)).slice(-900)}
