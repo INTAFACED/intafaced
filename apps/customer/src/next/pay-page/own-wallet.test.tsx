@@ -338,6 +338,18 @@ test.each([
   await reads('Don’t pay here');
   expect(at.querySelectorAll('.gp-act button, .gp-steps')).toHaveLength(0);
 });
+// Catches: somebody with an account, in whose app nobody compares the address any more. The app is another page, so nothing in memory gets there.
+test('the address in the link comes along into the app', async () => {
+  const assign = vi.spyOn(location, 'assign').mockImplementation(() => undefined);
+  await open(`#to=${seller.address}`);
+  await press('Pay with your INTAFACED account');
+  expect(assign.mock.calls).toEqual([[`/my/till/pay/${CODE}`]]);
+  vi.resetModules();
+  const { scannedWith, rememberLink } = await import('../get-paid/whose');
+  expect(scannedWith(CODE)).toBe(`#to=${seller.address}`);
+  rememberLink(CODE, '');
+  expect(scannedWith(CODE)).toBe('');
+});
 const signedBy = (by: typeof seller, amount: string): Promise<string> => {
   const { domain, types, primaryType, message } = offerData({ wallet: seller.address, code: CODE, title: 'Two coffees', amount, network }),
     { EIP712Domain: _, ...own } = types;

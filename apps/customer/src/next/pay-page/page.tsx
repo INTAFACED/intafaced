@@ -37,7 +37,7 @@ import { ReceiptFile } from '../ui/rooms/receipt-file';
 import { ask } from './calls';
 import { Fund, isEnough, Left, TopUp } from './from-exchange';
 import { asksSix, lastSix } from '../get-paid/whose';
-import { codeOf, inOurApp, playSum, usePayPage, type PayPage } from './use-page';
+import { codeOf, goToOurApp, playSum, usePayPage, type PayPage } from './use-page';
 import { hasMade, MAY_MAKE } from './wallets';
 
 /** The build says which money it is for (`moneyMode` in deployment/test-banner.mjs), so this stands there before anything is read. */
@@ -309,7 +309,7 @@ function Buy({
                   {w.info.name}
                 </button>
               ))}
-              <button type="button" className="press quiet" onClick={() => location.assign(inOurApp(page))}>
+              <button type="button" className="press quiet" onClick={() => goToOurApp(page)}>
                 {say('Open it in your INTAFACED account')}
               </button>
             </div>
@@ -357,7 +357,7 @@ function Buy({
               Pay from an exchange
             </button>
           ) : null}
-          <button type="button" className="press quiet" onClick={() => location.assign(inOurApp(page))}>
+          <button type="button" className="press quiet" onClick={() => goToOurApp(page)}>
             {say('Pay with your INTAFACED account')}
           </button>
         </div>

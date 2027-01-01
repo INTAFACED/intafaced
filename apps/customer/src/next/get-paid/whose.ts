@@ -17,10 +17,31 @@ export function linkSays(hash: string): string | null | undefined {
   const [, to] = /^#to=(.*)$/.exec(hash) ?? [];
   return to === undefined ? undefined : /^0x[0-9a-fA-F]{40}$/.test(to) ? to.toLowerCase() : null;
 }
-/** What a link that was scanned in this app said, until its payment is reviewed. Only the code goes on from there. */
+/**
+ * What a link said that was scanned in this app, or opened here and then paid with an account, until its payment is reviewed. Only the code goes on from
+ * there, so this tab keeps it, also over a sign-in. A browser that keeps nothing knows it as long as the page is open.
+ */
 const scanned = new Map<string, string>();
-export const rememberLink = (code: string, hash: string): void => void (hash === '' ? scanned.delete(code) : scanned.set(code, hash));
-export const scannedWith = (code: string): string => scanned.get(code) ?? '';
+const KEPT = 'if.getpaid.to.';
+export function rememberLink(code: string, hash: string): void {
+  if (hash === '') scanned.delete(code);
+  else scanned.set(code, hash);
+  try {
+    if (hash === '') sessionStorage.removeItem(KEPT + code);
+    else sessionStorage.setItem(KEPT + code, hash);
+  } catch {
+    /* only this page has it */
+  }
+}
+export function scannedWith(code: string): string {
+  const here = scanned.get(code);
+  if (here !== undefined) return here;
+  try {
+    return sessionStorage.getItem(KEPT + code) ?? '';
+  } catch {
+    return '';
+  }
+}
 /** The link that a seller gives out. The address behind the # is the wallet that is open in their app, never what our server says. */
 export const linkWith = (wallet: string): string => `#to=${wallet.toLowerCase()}`;
 export async function isSwapped(page: Page, hash: string): Promise<boolean> {
