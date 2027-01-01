@@ -97,7 +97,17 @@ async function door(ports, beside) {
   mkdirSync(dir, { recursive: true });
   const [key, cert] = [path.join(dir, 'key.pem'), path.join(dir, 'cert.pem')];
   const made = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-keyout', key, '-out', cert];
-  sh('openssl', ['req', '-x509', ...made, '-subj', `/CN=${kit.HOST}`, '-addext', `subjectAltName=DNS:*.${kit.ZONE}`]);
+  sh('openssl', [
+    'req',
+    '-x509',
+    ...made,
+    '-subj',
+    `/CN=${kit.HOST}`,
+    '-addext',
+    `subjectAltName=DNS:*.${kit.ZONE}`,
+    '-addext',
+    'extendedKeyUsage=serverAuth',
+  ]);
   const { appRequestHeaders } = await app('tooling/beta/beta-front.mjs');
   const site = { upstreamHost: `localhost:${ports.customer}`, upstreamOrigin: `http://localhost:${ports.customer}` };
   const headers = (req, upgrade) =>

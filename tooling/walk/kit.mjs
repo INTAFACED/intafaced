@@ -310,6 +310,8 @@ export async function mailedCode(email, purpose, before = null) {
  * for motion (it gives up at 200 ms), and then not at all until the next call. Its prices and its state go on meanwhile. Between two steps the
  * whole browser stands still, as in a laptop that is closed for a moment.
  */
+/** A Mac's browser can't be told when to draw, so there it draws as it always does. */
+const MAC = process.platform === 'darwin';
 const FPS = 8;
 const AFTER = 2000;
 /** A press waits until what it is meant for stands still over two pictures, so there they come quicker. */
@@ -330,16 +332,20 @@ async function start(options) {
     ...options,
     // Our own addresses don't exist here, however a step puts one together.
     args: [
-      '--disable-gpu',
-      '--enable-begin-frame-control',
-      '--run-all-compositor-stages-before-draw',
-      // With these the browser waits for every part of a picture, and once in ten changes of room it waited for ever: a colour that moves beside
-      // the page's own thread held the picture up, and the picture held the colour up.
-      '--disable-threaded-animation',
-      '--disable-threaded-scrolling',
-      '--disable-checker-imaging',
-      // Words as wide as in everybody's browser: without it the spaces between them nearly close.
-      '--font-render-hinting=none',
+      ...(MAC
+        ? []
+        : [
+            '--disable-gpu',
+            '--enable-begin-frame-control',
+            '--run-all-compositor-stages-before-draw',
+            // With these the browser waits for every part of a picture, and once in ten changes of room it waited for ever: a colour that moves beside
+            // the page's own thread held the picture up, and the picture held the colour up.
+            '--disable-threaded-animation',
+            '--disable-threaded-scrolling',
+            '--disable-checker-imaging',
+            // Words as wide as in everybody's browser: without it the spaces between them nearly close.
+            '--font-render-hinting=none',
+          ]),
       `--host-resolver-rules=MAP *.${ZONE}:443 ${here.door}, MAP *.intafaced.com 127.0.0.1:1`,
       `--ignore-certificate-errors-spki-list=${here.spki}`,
     ],
@@ -350,6 +356,7 @@ async function start(options) {
     for (const page of pages.keys()) if (page.context().browser() === mine) pages.delete(page);
   });
   root = await browser.newBrowserCDPSession();
+  if (MAC) return ctx;
   // Every call a step makes goes through here, so this is where it shows which page somebody uses.
   const calls = browser._connection;
   // A second browser, after the first was closed, speaks through the same one.
@@ -429,6 +436,14 @@ async function windowOf(options) {
   const before = await known();
   const ctx = first ?? (await browser.newContext(options));
   const browserContextId = (await known()).find((id) => !before.includes(id));
+  if (MAC) {
+    const page = ctx.pages()[0] ?? (await ctx.newPage());
+    const cdp = await ctx.newCDPSession(page);
+    hearsAsking(page);
+    pages.set(page, { page, cdp, last: performance.now() });
+    page.once('close', () => pages.delete(page));
+    return { ctx, page, cdp, draws: noop };
+  }
   const empty = ctx.pages();
   const watched = new WeakMap();
   ctx.on('page', (page) => watched.set(page, watch(page).catch(noop)));
@@ -466,7 +481,7 @@ async function processOf(cdp, renderers) {
 }
 /** Between two steps nobody looks: the browser stands still and costs nothing. */
 export async function rest() {
-  if (!root || stopped.length) return;
+  if (MAC || !root || stopped.length) return;
   const mine = ++rests;
   await turn.catch(noop);
   const all = (await root.send('SystemInfo.getProcessInfo')).processInfo;
