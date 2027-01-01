@@ -382,7 +382,11 @@ test('"how did my ETH trades go" is answered on the desk with Home’s own sum, 
     await type('how did my ETH trades go');
     await vi.waitFor(() => expect(says()).toContain('Your past trades are still being read'), { interval: 1 });
     await act(async () => {
-      list = { is: 'known', value: [partial<Day>({ at: 0, booked: '-1.01', markets: [{ market: 'ETH-PERP', booked: '-1.01' }] })], at: 0 };
+      list = {
+        is: 'known',
+        value: [partial<Day>({ at: 0, booked: '-1.01', markets: [{ market: 'ETH-PERP', booked: '-1.01', made: '-1.01' }] })],
+        at: 0,
+      };
       for (const run of heard) run();
     });
     for (const words of ['how did my ETH trades go', 'How did my Ethereum trades go?', 'how much did I lose on ETH']) {
@@ -417,8 +421,8 @@ test('what one coin lost is never answered with the sum of all of them, also whe
     { money } = plug,
     before = told.getMockImplementation()!,
     markets = [
-      { market: 'ETH-PERP', booked: '-1.01' },
-      { market: 'BTC-PERP', booked: '-40' },
+      { market: 'ETH-PERP', booked: '-1.01', made: '-1.01' },
+      { market: 'BTC-PERP', booked: '-40', made: '-40' },
     ];
   told.mockImplementation((words) => answered(reads, words));
   Object.assign(own, { money: { ...money, days: () => live([partial<Day>({ at: day, booked: '-41.01', cents: '-41.01', markets })]) } });

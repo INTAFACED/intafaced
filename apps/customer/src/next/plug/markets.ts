@@ -157,7 +157,7 @@ export interface Facts {
   alike: readonly { asset: Asset; like: Dec }[];
   against: readonly { asset: Asset; like: Dec }[];
 }
-/** What one asset did for this person, in dollars: the trades that are over, fees and funding inside, and in `sold` what came of the coins they sold, with every fee of buying and selling them. What is open says itself what it stands at. */
+/** What one asset did for this person, in dollars: the trades that are over, fees and funding inside, and in `sold` what came of the coins they sold, with the fees of buying and selling them and of no coin still held. What is open says itself what it stands at. */
 export interface Did {
   closed: Dec;
   sold?: Dec;

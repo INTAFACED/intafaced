@@ -6,8 +6,10 @@ import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
 import type { Known, Live, Plug } from '../../../plug.ts';
 import type { Came, Morning, Offer, Page, Payment, Purchase, Sale } from '../../../plug/rooms/get-paid.ts';
+import type { Move } from '../../../plug/money.ts';
+import type { PayNow } from '../../../plug/pay.ts';
 import type { Me } from '../../../plug/person.ts';
-import type { TillPart } from '../../../plug/rooms/till.ts';
+import type { TillChoice, TillPart } from '../../../plug/rooms/till.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
 import { dayOf } from './today.tsx';
 import { rememberLink } from '../../../get-paid/whose.ts';
@@ -230,6 +232,31 @@ it('never puts the question for a name over a form that somebody has begun, and 
   }
   act(() => root.unmount());
 });
+// Catches: a question that is back each time the page is loaded, and one that stands there before anybody knows what they said to it.
+it('keeps "Not now" for the next visit', () => {
+  const host = document.createElement('div'),
+    set = vi.fn(),
+    sales = partial<TillPart['sales']>({ morning: live(partial<Morning>({ buys: [] })), doing: live(null) }),
+    person = partial<NonNullable<Plug['person']>>({
+      me: live(partial<Me>({ handle: 'trader_29691ef02340', findable: true, handleChanges: null })),
+    }),
+    // Each visit is somebody else, so that only what is kept can answer.
+    visit = (user: string, said: Known<boolean>) => {
+      const root = createRoot(host),
+        kept = { ...still(said), set },
+        plug = partial<Plug>({ person, kept: <T,>() => kept as Live<T> & { set(next: T): unknown } }),
+        engine: TillPart = { owner: { read: () => user, watch: () => () => {} }, sales };
+      act(() => root.render(<Counter plug={plug} at="" engine={engine} to={vi.fn()} door={vi.fn()} />));
+      const asks = host.textContent!.includes('What is your shop called?');
+      if (asks) act(() => [...host.querySelectorAll('button')].find((one) => one.textContent === 'Not now')!.click());
+      act(() => root.unmount());
+      return asks;
+    };
+  expect(visit('ada', { is: 'known', value: false, at: 1 })).toBe(true);
+  expect(set).toHaveBeenCalledWith(true);
+  expect(visit('ben', { is: 'known', value: true, at: 1 })).toBe(false);
+  expect(visit('cleo', { is: 'loading' })).toBe(false);
+});
 it('shows the buyer who, what and how much, with no payment on open or rounding a smaller unit', () => {
   const { open, close, buy } = draw(),
     review = open('pay');
@@ -288,7 +315,7 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
     root = createRoot(host),
     send = vi.fn(async () => 'taken' as const),
     buy = vi.fn(async () => ({ done: partial<Purchase>({}) }));
-  const draw = async (spending: string | null, wallet: string) => {
+  const draw = async (spending: string | null, wallet: string, card: Partial<TillChoice> = {}) => {
     const plug = partial<Plug>({
         spend: {
           now: live(
@@ -317,7 +344,7 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
           giveBack: vi.fn(),
           sendBack: vi.fn(),
           buy,
-          cards: { offer: async () => ({ id: 'k1', tail: '4821' }), send },
+          cards: { offer: async () => ({ id: 'k1', tail: '4821', ...card }), send },
         },
       };
     await act(async () => root.render(<Counter key={wallet} plug={plug} at={'pay/' + code} engine={engine} to={vi.fn()} door={vi.fn()} />));
@@ -332,8 +359,80 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
   await act(async () => (way('Your wallet') as HTMLButtonElement).click());
   expect(way('Your wallet').getAttribute('aria-checked')).toBe('true');
   expect(way('Your wallet').textContent).toContain('$25.50 after');
+  // Seen on the beta: a card over its limit was chosen, and its dead button stood over a wallet that could pay.
+  for (const [wallet, card] of [
+    ['31', { limit: 'This costs more than your limit per purchase.' }],
+    ['32', { frozen: true }],
+  ] as const) {
+    await draw('146.5', wallet, card);
+    expect(way('Your wallet').getAttribute('aria-checked')).toBe('true');
+  }
   expect(send).not.toHaveBeenCalled();
   expect(buy).not.toHaveBeenCalled();
+  act(() => root.unmount());
+});
+// Catches: somebody whose dollars are all in Trading stands at a counter with a refusal and no way on, or is offered the same move twice.
+it('fills the wallet from Trading for a sale, and offers no card that draws on a Spending nobody has', async () => {
+  const host = document.createElement('div'),
+    root = createRoot(host),
+    bring = vi.fn(),
+    told = new Set<() => void>();
+  let moves: Known<readonly Move[]> = { is: 'known', value: [], at: 1 };
+  const plug = partial<Plug>({
+      pay: partial<NonNullable<Plug['pay']>>({ now: live(partial<PayNow>({ most: '1', saved: '0' })) }),
+      spend: {
+        now: live(partial<SpendNow>({ parts: [{ pocket: 'wallet', amount: '1' }] })),
+        trading: live(null),
+        mayLeave: () => false,
+      },
+      money: partial<NonNullable<Plug['money']>>({
+        ways: live([]),
+        moves: { read: () => moves, watch: (f: () => void) => (told.add(f), () => told.delete(f)) } as never,
+        preview: (() => ({ way: { fee: '1', most: '100' }, problems: [] })) as never,
+      }),
+    }),
+    engine = partial<TillPart>({
+      owner: { read: () => 'alex', watch: () => () => {} },
+      sales: partial<TillPart['sales']>({
+        morning: live(partial<Morning>({ buys: [] })),
+        page: () => live(page),
+        doing: live(null),
+        cards: { offer: async () => ({ id: 'k1', tail: '4821' }), send: vi.fn() },
+      }),
+    });
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, open: vi.fn() })}>
+        <Counter plug={plug} at={'pay/' + code} engine={engine} to={vi.fn()} door={vi.fn()} bring={bring} />
+      </HouseIs.Provider>,
+    ),
+  );
+  const button = (words: string) => [...host.querySelectorAll('button')].find((one) => one.textContent === words);
+  expect(host.textContent).not.toContain('4821');
+  expect(host.textContent).toContain('$1.00, $3.50 short');
+  await act(async () => button('Move $4.50 from Trading')!.click());
+  expect(bring).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'wallet', amount: '4.5' });
+  const turn = (value: readonly Partial<Move>[]) =>
+    act(async () => {
+      moves = { is: 'known', value: value as Move[], at: 2 };
+      for (const f of told) f();
+    });
+  await turn([
+    { id: 'm', asset: 'USDC', from: { where: 'trading' }, to: { where: 'wallet' }, state: 'moving', arrives: '3.5' } as Partial<Move>,
+  ]);
+  expect(host.textContent).toContain('on its way from Trading');
+  expect(button('Move $4.50 from Trading')).toBeUndefined();
+  // It hasn't left as long as they haven't signed it.
+  await turn([
+    { id: 'm', asset: 'USDC', from: { where: 'trading' }, to: { where: 'wallet' }, state: 'needs you', arrives: '3.5' } as Partial<Move>,
+  ]);
+  expect(host.textContent).toContain('Your transfer from Trading waits for you.');
+  expect(host.textContent).not.toContain('on its way');
+  // It landed, and the wallet stands there as it was read before.
+  await turn([]);
+  expect(bring).toHaveBeenLastCalledWith(null);
+  expect(host.textContent).toContain('Checking your wallet…');
+  expect(button('Move $4.50 from Trading')).toBeUndefined();
   act(() => root.unmount());
 });
 // Catches: a page that only says "Checking" after a press nobody answered, and a wallet that pays what the card may have paid.

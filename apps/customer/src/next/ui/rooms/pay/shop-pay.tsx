@@ -10,7 +10,7 @@ import type { BankOrder, BankPlan, TillShop } from '../../../plug/rooms/bank.ts'
 import type { Dec } from '../../../plug.ts';
 import type { Move } from '../../../plug/money.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
-import { HouseIs, Sign, cash, usePlug } from '../../columns/kit.tsx';
+import { HouseIs, Sign, cash, usePlug, useKnown } from '../../columns/kit.tsx';
 import { sumIn } from '../../columns/outcome.ts';
 import type { Page } from '../../columns/trail.ts';
 import { FROZEN } from '../../pay/words.ts';
@@ -214,16 +214,18 @@ const comingSays = ({ state, arrives }: Move): string =>
     ? 'Your transfer from Trading waits for you.'
     : `${arrives === null ? 'Your money' : cash(arrives)} is on its way from Trading. You can pay as soon as it’s here.`;
 /** One move either way, so one fee. What the larger one leaves for the next bill is said before anything is pressed. */
-function MoveCosts({ fee, more }: { fee: Dec; more: More | null }): JSX.Element | null {
+function MoveCosts({ fee, more, isOwn }: { fee: Dec; more: More | null; isOwn: boolean }): JSX.Element | null {
   const isFree = isZero(fee),
     each = isFree
       ? ''
       : more
         ? `Each includes the same ${sumIn('USDC', fee)} fee.`
         : `Includes a ${sumIn('USDC', fee)} fee, the same for any amount.`,
-    then = more
-      ? `With ${brief(more.arrives)}, ${isFree ? '' : `${cash(more.leaves)} leaves Trading and `}${cash(more.left)} stays in Spending after this bill.`
-      : '';
+    then = !more
+      ? ''
+      : isOwn
+        ? `With ${brief(more.arrives)}, ${isFree ? '' : `${cash(more.leaves)} leaves Trading and `}${cash(more.left)} stays in your wallet after this bill.`
+        : `With ${brief(more.arrives)}, ${isFree ? '' : `${cash(more.leaves)} leaves Trading and `}${cash(more.left)} stays in Spending after this bill.`;
   return each || then ? <p className="rk-note">{[each, then].filter(Boolean).join(' ')}</p> : null;
 }
 interface BillProps {
@@ -296,6 +298,8 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     preview = price?.preview,
     costs = price ? fromMinor(price.debit) : null,
     has = useSpending(),
+    // Whoever keeps their dollars in their wallet has no Spending to choose.
+    onlyOwn = !!useKnown(usePlug().spend?.now) && has === undefined,
     missing = preview?.missing ? fromMinor(preview.missing) : null,
     short = missing !== null,
     over = !!preview && !!costs && (cmp(costs, preview.nowLeft) > 0 || !!preview.leavesMs),
@@ -310,14 +314,14 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     // The bank has the money already, and the list of what is there is read a moment later: until then it isn't called short.
     still = !!preview && !short && !!costs && !!has && cmp(has, costs) < 0,
     // Nobody moves money for a bill that can't be paid afterwards either.
-    lacks = short && !isOwn && !over && !notNow && !frozen ? missing : null,
+    lacks = notNow || frozen ? null : isOwn ? (costs ? own.lacks(costs) : null) : over ? null : missing,
     began = useRef(false),
     {
       coming,
       settling,
       move,
       more: fifty,
-    } = useTopUp(lacks, asked.is?.at ?? null, () => {
+    } = useTopUp(lacks, isOwn ? own.at : (asked.is?.at ?? null), from, () => {
       if (began.current) bring(null);
       began.current = false;
       void asked.again();
@@ -467,7 +471,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           ) : null}
         </dl>
       ) : null}
-      {partner ? <PayFrom is={from} set={choose} off={!!busy} has={[own.has, has]} /> : null}
+      {partner && !onlyOwn ? <PayFrom is={from} set={choose} off={!!busy} has={[own.has, has]} /> : null}
       {first ? <p className="rk-note">Your first bill at this shop. It is yours after seven days, if the bill isn’t given back.</p> : null}
       {preview ? <Terms {...preview} /> : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
@@ -475,10 +479,10 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       {notNow ? <p className="rk-warn">{NOT_NOW}</p> : null}
       {lacks && !settling ? (
         <p className={coming ? 'rk-note' : 'rk-warn'} role="status">
-          {coming ? comingSays(coming) : `Spending is ${cash(lacks)} short.`}
+          {coming ? comingSays(coming) : isOwn ? ownNo : `Spending is ${cash(lacks)} short.`}
         </p>
       ) : null}
-      {isOwn && ownNo ? (
+      {isOwn && ownNo && !lacks ? (
         <p className="rk-warn" role="status">
           {ownNo}
         </p>
@@ -507,7 +511,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
               coming
                 ? goBring({ k: 'move', id: coming.id })
                 : brings
-                  ? goBring(topUpPage(brings.leaves))
+                  ? goBring(topUpPage(brings.leaves, from))
                   : leave?.({ room: 'money', part: 'add' })
             }
           >
@@ -522,11 +526,16 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
                     : 'Checking Trading…'}
           </button>
           {brings && fifty ? (
-            <button type="button" className="press quiet" disabled={asked.lost !== null} onClick={() => goBring(topUpPage(fifty.leaves))}>
-              Bring {brief(fifty.arrives)} to Spending
+            <button
+              type="button"
+              className="press quiet"
+              disabled={asked.lost !== null}
+              onClick={() => goBring(topUpPage(fifty.leaves, from))}
+            >
+              {isOwn ? `Bring ${brief(fifty.arrives)} to your wallet` : `Bring ${brief(fifty.arrives)} to Spending`}
             </button>
           ) : null}
-          {brings ? <MoveCosts fee={brings.fee} more={fifty} /> : null}
+          {brings ? <MoveCosts fee={brings.fee} more={fifty} isOwn={isOwn} /> : null}
         </>
       ) : (
         hold({ off: !ready, go: pay, words: busy ? 'Paying…' : costs ? `Hold to pay ${cash(costs)}` : 'Hold to pay' })
