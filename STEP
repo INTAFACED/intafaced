@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'60,600'}).click();
+await page.locator('button[title="Change order"]:visible').click();
 await page.waitForTimeout(800);
 await t.snap('se-move');
 const ins=page.locator('input:focus');
