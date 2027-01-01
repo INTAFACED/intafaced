@@ -1,7 +1,16 @@
 /** Protected money as it is now: what is in it, what a stolen everyday wallet could take today, whatever waits, and everything that can be changed about it. */
 import { useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../../base/dec.ts';
-import { closedWords, FROZEN_HOLDS, FROZEN_REACH, FROZEN_WORKS, protectedWords, restsWords } from '../../../base/protected-said.ts';
+import {
+  closedWords,
+  FROZEN_HOLDS,
+  FROZEN_REACH,
+  FROZEN_WORKS,
+  protectedWords,
+  restsWords,
+  stopsWith,
+  toStop,
+} from '../../../base/protected-said.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Account, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { many, useKnown, usePlug } from '../../columns/kit.tsx';
@@ -358,6 +367,22 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
           </div>
         ))}
       </div>
+      {toStop(account) && stopsWith(account, offer.onlySigns === true) ? (
+        <div className="k-takes">
+          <Order
+            order={{ do: 'stop all', account: account.address }}
+            look="Stop everything"
+            hold="Hold to stop everything"
+            phone={phone}
+            red
+            quiet
+          />
+          <p className="y-say">
+            Ends the everyday wallet and everything pending, on the network itself. Only{' '}
+            {account.key === 'wallet' ? 'the wallet that owns it' : 'your main key'} names a wallet again.
+          </p>
+        </div>
+      ) : null}
       <div className="y-doors">
         <button type="button" className="press quiet" onClick={() => go({ do: 'key lost', id: account.address })}>
           <Mark of="key" />

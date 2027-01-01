@@ -94,6 +94,8 @@ export function orderWords(it: ProtectedOrder, account: Account | null, key: str
     }
     case 'stop':
       return 'Cancel everything that is pending';
+    case 'stop all':
+      return 'End the everyday wallet, every allowance and everything pending. Only your main key can pay then';
     case 'alive':
       return 'You are there. Nobody inherits it now';
     case 'leave':

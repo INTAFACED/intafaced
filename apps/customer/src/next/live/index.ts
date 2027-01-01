@@ -1231,13 +1231,14 @@ const person = later(() =>
   ),
 );
 const acts = later(async () => {
-  const [{ createActs }, now] = await Promise.all([import('./you/acts'), person.get()]);
+  const [{ createActs }, { stopsToo }, now] = await Promise.all([import('./you/acts'), import('./protected/stop-all'), person.get()]);
   return createActs({
     api: () => api.read(),
     userId,
     changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
     settings: settings.set,
     freezesHere,
+    stopsToo: stopsToo(protectedMoney),
     person: now,
   });
 });

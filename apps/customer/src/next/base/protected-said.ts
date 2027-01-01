@@ -37,10 +37,10 @@ export const ONLY_OPEN_FRIEND =
 /** While they have frozen everything: what our service holds back until they open it again, and what works all the same. */
 export const FROZEN_HOLDS =
   'You froze everything. Until you open it again, our app takes nothing out of your protected money and loosens nothing.';
-export const FROZEN_WORKS = 'You can still stop something, switch the everyday wallet off and get back in with your friends.';
-/** A freeze is ours and the network knows nothing of it, so nobody may count on more. */
+export const FROZEN_WORKS = 'You can still stop everything here, which holds on the network too, and get back in with your friends.';
+/** A freeze is ours and the network knows nothing of it, so nobody may count on more. The wallet on a phone asks nobody of us before it signs. */
 export const FROZEN_REACH =
-  'The wallet we made for you gives nothing away meanwhile. Whoever has your main key and goes to the network without our app isn’t stopped by this: they can take your limit a day, and more after the wait if you don’t stop it. The same goes for a wallet that you brought, or whose key you took out. If somebody may have that one, switch it off as well.';
+  'Whoever goes to the network without our app, with your main key, your everyday wallet or a phone of yours that they can unlock, isn’t stopped by a freeze: they can take your limit a day, and with the main key more after the wait. “Stop everything” holds there too.';
 /** At an account that is there, where the wallet that is open here only signs. */
 export const CANT_SEND = 'Your wallet can’t send this yet.';
 /** Before the first step, by the one rule in the engine: nothing begins with a wallet that can't send, or of which nobody knows it. */
@@ -116,4 +116,13 @@ export function restsWords(
   return now < next.from
     ? `Nothing leaves now. The new key can take the account over from ${at(next.from)}. If it doesn’t, ${lapses}.`
     : `Nothing leaves until the new key takes the account over. It can now. If it doesn’t, ${lapses}.`;
+}
+
+/** Something is in it, and somebody else than its owner's key can take it out now, or soon. That is what the one stop ends on the network. */
+export const toStop = ({ inside, everyday, waiting, next }: Pick<Account, 'inside' | 'everyday' | 'waiting' | 'next'>): boolean =>
+  (inside === null || cmp(inside, '0.01') >= 0) && (everyday !== null || waiting.length > 0 || next?.by === 'main key');
+/** What this device can stop it with: the key that owns it, or the everyday wallet itself. Null: with nothing. `onlySigns`: the wallet here can't send. */
+export function stopsWith(one: Pick<Account, 'key' | 'everydayHere'>, onlySigns: boolean): 'main key' | 'wallet' | null {
+  if (one.key === 'main') return 'main key';
+  return (one.key === 'wallet' || one.everydayHere) && !onlySigns ? 'wallet' : null;
 }

@@ -265,9 +265,9 @@ const Lines = ({
             />
             {one.off ? (
               <Order
-                order={{ do: 'everyday', account: one.off, wallet: null }}
-                look="Switch my everyday wallet off"
-                hold="Hold to switch it off"
+                order={{ do: 'stop all', account: one.off }}
+                look="Stop it on the network"
+                hold="Hold to stop it"
                 phone={phone}
                 red
                 quiet
@@ -290,9 +290,10 @@ const Waits = ({ of }: { of: Left & { again(): void } }): JSX.Element | null => 
 const Unread = ({ of }: { of: readonly string[] }): JSX.Element | null =>
   of.length ? <p className="y-say y-unread">We couldn’t check {listed(of)}, so something may be missing here. We keep asking.</p> : null;
 
-/** Before the press: only what no freeze could stop. They read it while they still wonder whether to press. */
-export function CantStop(): JSX.Element | null {
-  const { runs, unread } = useLeft('before');
+/** Before the press: only what it can't stop. They read it while they still wonder whether to press. `all`: it also stops protected money on the network. */
+export function CantStop({ all }: { all: boolean }): JSX.Element | null {
+  const { runs: every, unread } = useLeft('before'),
+    runs = every.filter((one) => !(all && one.ends));
   return runs.length || unread.length ? (
     <div className="y-left-over" role="status">
       <Lines title="This goes on, also after a freeze" of={runs} />

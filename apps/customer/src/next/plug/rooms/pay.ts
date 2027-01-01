@@ -1,4 +1,4 @@
-import type {BankPart,Destination} from './bank.ts';
+import type { BankPart, Destination } from './bank.ts';
 import type { CardPart } from './card.ts';
 export interface Terms {
   id: string;
@@ -14,16 +14,16 @@ export interface TillBill extends Terms {
   cardId: string | null;
 }
 export interface ShopWay {
-  way:'qr'|'card'|'bank';
-  totalMinor:string|null;
-  why:string|null;
+  way: 'qr' | 'card' | 'bank';
+  totalMinor: string | null;
+  why: string | null;
 }
 export interface ShopCode {
-  ways:readonly ShopWay[];
+  ways: readonly ShopWay[];
   scheme: string;
   currency: string;
   name: string | null;
-  recipient:string;
+  recipient: string;
   amount: string | null;
   /** What the shop adds to its bill, in its own money or as a part of it. */
   charge?: { readonly fixed: string } | { readonly percent: string } | null;
@@ -33,17 +33,17 @@ export interface ShopCode {
   until?: string | null;
 }
 export interface PayTarget {
-  kind:'bank'|'bill'|'person'|'address'|'shop'|'checkout'|'unknown';
-  value:string;
-  account?:Destination;
-  shop?:ShopCode;
-  why?:string;
+  kind: 'bank' | 'bill' | 'person' | 'address' | 'shop' | 'checkout' | 'unknown';
+  value: string;
+  account?: Destination;
+  shop?: ShopCode;
+  why?: string;
 }
 export interface PayPart {
   bank: BankPart;
-  ways(bill:TillBill):readonly ShopWay[];
-  identify(text:string):PayTarget;
-  tillReady():Promise<boolean>;
+  ways(bill: TillBill): readonly ShopWay[];
+  identify(text: string): PayTarget;
+  tillReady(): Promise<boolean>;
   card: CardPart;
   scan(code: string): ShopCode | null;
   open(terms: Terms): Promise<TillBill>;

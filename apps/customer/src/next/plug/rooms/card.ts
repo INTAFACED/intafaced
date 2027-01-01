@@ -13,9 +13,9 @@ export interface PocketCard {
   replacedByCardId: string | null;
 }
 export interface CardNotice {
-  description:string;
-  state:'approved'|'collected'|'refused'|'returned'|'released'|'checking'|'review'|'disputed'|'won'|'lost';
-  repair:'unfreeze'|'limit'|'fund'|'none';
+  description: string;
+  state: 'approved' | 'collected' | 'refused' | 'returned' | 'released' | 'checking' | 'review' | 'disputed' | 'won' | 'lost';
+  repair: 'unfreeze' | 'limit' | 'fund' | 'none';
   id: string;
   purchase: string;
   kind: string;
@@ -42,66 +42,66 @@ export interface NewCard {
   replacesCardId?: string;
 }
 export interface CardSettings {
-  purpose:string;
-  perAuthorizationLimit:string;
-  onlyMerchant:string|null;
-  onlyCategory:string|null;
+  purpose: string;
+  perAuthorizationLimit: string;
+  onlyMerchant: string | null;
+  onlyCategory: string | null;
 }
 export interface CardReport {
   /** Decimal USDC. available is the most the next purchase can take. */
-  available:string|null;
-  spending:string|null;
-  held:string|null;
-  limit:string;
-  why:string;
-  notices:CardNotice[];
+  available: string | null;
+  spending: string | null;
+  held: string | null;
+  limit: string;
+  why: string;
+  notices: CardNotice[];
 }
-export type SampleAction='read'|'order'|'send'|'receive'|'activate';
-export type Collection={state:'none'|'making'|'sent'|'delivered'|'active'|'locked';left:number};
-export type SampleState='none'|'ordered'|'sent'|'delivered'|'activated';
-export type TestTill='cafe'|'market';
-type TapState='idle'|'pending'|'paid'|'refused';
+export type SampleAction = 'read' | 'order' | 'send' | 'receive' | 'activate';
+export type Collection = { state: 'none' | 'making' | 'sent' | 'delivered' | 'active' | 'locked'; left: number };
+export type SampleState = 'none' | 'ordered' | 'sent' | 'delivered' | 'activated';
+export type TestTill = 'cafe' | 'market';
+type TapState = 'idle' | 'pending' | 'paid' | 'refused';
 export interface OfflineBalance {
-  simulated:true;
-  available:string;
-  held:string;
-  paid:string;
-  cafe:TapState;
-  market:TapState;
+  simulated: true;
+  available: string;
+  held: string;
+  paid: string;
+  cafe: TapState;
+  market: TapState;
 }
 export interface TestPhoneBill {
-  simulated:true;
-  id:string;
-  minor:string;
-  state:'waiting'|'accepted'|'declined';
-  left:string;
+  simulated: true;
+  id: string;
+  minor: string;
+  state: 'waiting' | 'accepted' | 'declined';
+  left: string;
 }
 export interface CardPart {
   readonly approved: import('../../plug').Live<readonly { id: string; to: string; amount: string; since: string }[]>;
-  passPrice?():string;
-  shopPass?(cardId:string,action:'open'|'pay'|'back'|'read'):Promise<import('./pay.ts').TillBill>;
-  collection?(cardId:string,action:'metalRead'|'metalOrder'|'metalActivate',proof?:string):Promise<Collection>;
-  sample(cardId:string,action:SampleAction):Promise<SampleState>;
+  passPrice?(): string;
+  shopPass?(cardId: string, action: 'open' | 'pay' | 'back' | 'read'): Promise<import('./pay.ts').TillBill>;
+  collection?(cardId: string, action: 'metalRead' | 'metalOrder' | 'metalActivate', proof?: string): Promise<Collection>;
+  sample(cardId: string, action: SampleAction): Promise<SampleState>;
   /** Isolated exercises with 20 test dollars each. No NFC and no access to Spending. */
-  offline():{
-    snapshot():OfflineBalance;
-    reserve(minor:string):OfflineBalance;
-    tap(till:TestTill):OfflineBalance;
-    reconnect(till:TestTill):OfflineBalance;
+  offline(): {
+    snapshot(): OfflineBalance;
+    reserve(minor: string): OfflineBalance;
+    tap(till: TestTill): OfflineBalance;
+    reconnect(till: TestTill): OfflineBalance;
   };
-  phone():{
-    freeze(value:boolean):void;
-    request(id:string,minor:string):TestPhoneBill;
-    present(id:string,minor:string):TestPhoneBill;
-    view(id:string):TestPhoneBill;
+  phone(): {
+    freeze(value: boolean): void;
+    request(id: string, minor: string): TestPhoneBill;
+    present(id: string, minor: string): TestPhoneBill;
+    view(id: string): TestPhoneBill;
   };
   tillReady(): Promise<boolean>;
-  trial(): {shop:string;minor:string};
-  tryOut(cardId:string,medium?:'metal'): Promise<void>;
+  trial(): { shop: string; minor: string };
+  tryOut(cardId: string, medium?: 'metal'): Promise<void>;
   first(): Promise<string>;
-  settings(card:PocketCard,next:CardSettings):Promise<void>;
-  report(cardId:string):Promise<CardReport>;
-  categories:readonly {name:string;code:string}[];
+  settings(card: PocketCard, next: CardSettings): Promise<void>;
+  report(cardId: string): Promise<CardReport>;
+  categories: readonly { name: string; code: string }[];
   owner: { read(): string | null; watch(fn: () => void): () => void };
   list(): Promise<readonly PocketCard[]>;
   issue(draft: NewCard): Promise<string>;

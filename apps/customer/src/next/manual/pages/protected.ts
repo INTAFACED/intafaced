@@ -31,6 +31,7 @@ export default {
           steps: [
             'Type `freeze` in Search, and press Enter. If it asks for your password, type it.',
             'Hold **Hold to freeze**. Every device is signed out, this one too.',
+            'If you have protected money here, your device asks for your face or finger once: that signs the stop on the network.',
             'If you think a stranger was in, type `somebody got in` instead. That also goes through what they could have changed.',
           ],
         },
@@ -52,7 +53,11 @@ export default {
               'It doesn’t stop',
               'your open trades. Their [stop loss](stop-loss) stays at the exchange, and you can still close them at the market.',
             ],
-            ['It can’t reach', 'what has left already, or a thief who has the key of your wallet itself.'],
+            [
+              'It stops on the network too',
+              'your protected money: its everyday wallet and everything pending there, if its main key or that wallet is open on this device. Only your main key names a wallet again.',
+            ],
+            ['It can’t reach', 'what has left already, or what somebody with the key of a wallet takes out of that wallet itself.'],
           ],
         },
         'The page lists what goes on and what doesn’t for your own account.',

@@ -217,10 +217,22 @@ it('says what a freeze does here and what it can’t, and only while everything 
   expect(await page('open')).not.toContain('froze');
   const said = await page('frozen');
   expect(said).toContain('our app takes nothing out of your protected money and loosens nothing');
-  expect(said).toContain('You can still stop something, switch the everyday wallet off');
-  expect(said).toContain('without our app isn’t stopped by this');
+  expect(said).toContain('You can still stop everything here, which holds on the network too');
+  expect(said).toContain('isn’t stopped by a freeze');
   // Catches: "send money in" while the wallet it would come from gives nothing away.
   expect(said).not.toContain('send money in');
+});
+// Catches: a stop that leaves the everyday wallet paying, and "stop" where nothing here can do it.
+it('offers to stop everything only where this device can and something is to stop', async () => {
+  const offers = async (more: Partial<Account>, offer: Partial<Offer> = {}): Promise<boolean> =>
+    (await show({ accounts: some(account(more)), offer: is(partial<Offer>({ waits, ...offer })) }, 'kept money')).includes(
+      'Stop everything',
+    );
+  expect(await offers({ key: 'main', everyday: '0xday' })).toBe(true);
+  expect(await offers({ key: null, everydayHere: true, everyday: '0xday' })).toBe(true);
+  expect(await offers({ key: null, everydayHere: true, everyday: '0xday' }, { onlySigns: true })).toBe(false);
+  expect(await offers({ key: null, everyday: '0xday' })).toBe(false);
+  expect(await offers({ key: 'main', everyday: null })).toBe(false);
 });
 const telling = (state: 'on' | 'not set up' | 'off', here: boolean, others = 0) =>
   partial<NonNullable<Plug['person']>>({
