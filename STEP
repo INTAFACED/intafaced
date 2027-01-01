@@ -1,6 +1,7 @@
-await mm.t.page.getByRole('button',{name:'Pay somebody'}).first().click(); await mm.t.page.waitForTimeout(3000);
-const l = mm.t.page.getByRole('button',{name:/Let others find me/}).first();
-const had = await l.count();
-if(had) { await l.click(); await mm.t.page.waitForTimeout(3000); }
-await mm.t.snap('x-other-find');
-return [had, (await mm.t.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,300}(find|Found|@trader).{0,300}/i)?.[0]];
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Pay somebody'}).first().click(); await page.waitForTimeout(2000);
+await page.getByLabel('To',{exact:true}).first().fill('@trader_3bef784a0b07').catch(async()=>{ await page.getByPlaceholder('Their @handle').first().fill('@trader_3bef784a0b07'); });
+await page.getByLabel(/They get/).first().fill('5').catch(()=>{});
+await page.waitForTimeout(1500);
+await t.snap('y-pay5');
+return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/They get.{0,400}/)?.[0], await kit.pressable(page).then(x=>JSON.stringify(x).slice(-900))];
