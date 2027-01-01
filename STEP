@@ -1,3 +1,4 @@
-const bp = globalThis.b.page; await bp.bringToFront(); await bp.waitForTimeout(3000);
-const s = await bp.locator('body').innerText();
-return { s: s.split('Between you and others')[1]?.slice(0,300) };
+const bp = globalThis.b.page; await bp.bringToFront(); await bp.goto('https://app.local-test.invalid/money'); await bp.waitForTimeout(8000);
+await bp.getByRole('tab', { name: 'People' }).click().catch(()=>{}); await bp.waitForTimeout(3000);
+await globalThis.b.snap('b-list-split');
+return (await bp.getByRole('button').allInnerTexts()).filter(x => /asks|\$1\.66|split/i.test(x));
