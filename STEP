@@ -1,6 +1,6 @@
 const out = {};
 await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.getByRole('button', { name: 'Desk', exact: true }).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Open the desk' }).click(); await page.waitForTimeout(3000);
 out.long = await t.long('BTC', 1000).catch(e=>e.message.slice(0,300));
 await page.keyboard.press('Escape'); await page.waitForTimeout(800);
 await t.ask('buy btc $500'); await page.waitForTimeout(3000);
