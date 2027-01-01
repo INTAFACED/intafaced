@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","4","I'm in. Didn't sign anything though, fine. Let me see what else is in the app before bed."]);
+await globalThis.nc.do(print, ["press","Back"]);
