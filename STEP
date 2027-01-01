@@ -1,5 +1,4 @@
-const s = globalThis.shop; const p = s.page; const phone = await home('phone');
-await phone.page.getByRole('button', { name: 'English', exact: true }).click(); await kit.wait(800);
+const s = globalThis.shop; const p = s.page; 
 const hold = page.getByRole('button', { name: /Hold to pay \$9.40/ });
 await page.getByRole('radio').filter({ hasText: /Concert tickets/ }).click();
 const box = await hold.boundingBox();
