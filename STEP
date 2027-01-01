@@ -1,7 +1,8 @@
 const o={};
 const b=async()=>(await page.innerText('body'));
-await t.go('/'); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'Buy',exact:true}).first().click(); await page.waitForTimeout(3000); await t.snap('buy');
-const d=page.getByRole('dialog').first(); o.d=await d.innerText().catch(async()=>(await b()).slice(-900)); o.buttons=(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-15);
-o.url=page.url().replace(/https?:\/\/[^/]+/,'');
+const d=page.getByRole('dialog').first();
+await d.getByRole('button',{name:/Solana/}).click(); await page.waitForTimeout(2000);
+await d.locator('input').first().fill('100'); await page.waitForTimeout(1500);
+await d.getByRole('button',{name:/Review|Buy/}).last().click(); await page.waitForTimeout(5000); await t.snap('buy-review'); o.review=await d.innerText();
+o.buttons=(await d.getByRole('button').allInnerTexts()).filter(x=>x);
 return JSON.stringify(o,null,1)
