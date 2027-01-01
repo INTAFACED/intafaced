@@ -1,3 +1,0 @@
-const nap=(ms)=>new Promise(r=>setTimeout(r,ms));
-await t.go('/trade/futures'); await nap(1500);
-for (const q of ['buy sol $600 in 3 steps from 59 to 57 stop 55','long btc 500000 stop 2%']) { const x=await t.ask(q); print('#Desk '+q+' => '+String(typeof x==='string'?x:JSON.stringify(x)).replace(/\s*\n\s*/g,' / ').slice(0,300)); await nap(1200); print('   effect: '+(await page.locator('.effect').filter({visible:true}).last().innerText().catch(()=>'-')).replace(/\s*\n\s*/g,' / ')); await t.snap('desk-'+q.slice(0,8).replace(/[ $]/g,'')); }
