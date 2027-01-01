@@ -35,7 +35,10 @@ import { protectedAccountUse } from './use.js';
 import { keeperPlaces, SAFE_CODE_HASHES } from './where.js';
 
 // The chain of these stories is on this machine, and no list of test networks knows it.
-vi.mock('@intafaced/contracts/made-wallet-networks', () => ({ madeWalletSendsOn: (chainId: number) => chainId === 31337 }));
+vi.mock('@intafaced/contracts/made-wallet-networks', () => ({
+  madeWalletSendsOn: (chainId: number) => chainId === 31337,
+  mostFeeOn: () => 10n ** 17n,
+}));
 /**
  * One payment goes once. Past every page: whoever has the signed bytes hands them in, from two devices at once, while a freeze or a stop begins, while the
  * network turns a payment down and then takes that very block back. Our service is as it is, with its own database. Both keys are played: the main key of a
