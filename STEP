@@ -1,4 +1,5 @@
 const o = globalThis.froz;
-await o.page.getByRole('button', { name: /Your account/ }).first().click(); await o.page.waitForTimeout(8000);
-await o.snap('frozen-account-l');
-return (await o.page.locator('body').innerText()).slice(0,2500) + '\nURL ' + new URL(o.page.url()).pathname;
+await o.snap('frozen-dialog-l');
+const s = await o.page.locator('body').innerText();
+const d = (await o.page.locator('[role=dialog],[role=alertdialog]').allInnerTexts()).join('\n');
+return 'DIALOG:\n' + d.slice(0,2500);
