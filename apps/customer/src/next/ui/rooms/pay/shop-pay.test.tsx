@@ -168,7 +168,7 @@ it('offers $50 in the same move, and nothing more once either of the two was sen
       const price = await quote(payee, minor);
       return { ...price, preview: { ...price.preview!, missing: '243' } };
     };
-  let answer: () => ReturnType<typeof short> = () => short('p', '45000');
+  let answer: () => ReturnType<BankPart['quote']> = () => short('p', '45000');
   const mayLeave = vi.fn(() => true),
     page = await draw({ shop: async () => shop, quote: () => answer() }, undefined, {
       money,
@@ -195,14 +195,14 @@ it('offers $50 in the same move, and nothing more once either of the two was sen
     expect(page.text()).toContain('View transfer');
   }
   // It landed, and the bill still stands there as it was read before: what it lacked then is offered to nobody again.
-  let tell: (price: Awaited<ReturnType<typeof short>>) => void = () => undefined;
+  let tell: (price: Awaited<ReturnType<BankPart['quote']>>) => void = () => undefined;
   answer = () => new Promise((done) => (tell = done));
   await turn([{ id: 'm', from: { where: 'trading' }, to: { where: 'spending' }, state: 'arrived', arrives: '50' } as Partial<Move>]);
   gone();
   expect(page.text()).toContain('Checking the bill…');
   expect(page.text()).not.toContain('short');
-  const paid = await quote('p', '45000');
-  await act(async () => tell({ ...paid, preview: paid.preview! }));
+  const price = await quote('p', '45000');
+  await act(async () => tell(price));
   expect(page.holds()!.textContent).toBe('Hold to pay $2.43');
   page.end();
 });
