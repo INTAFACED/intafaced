@@ -1,16 +1,21 @@
-globalThis.M = { missing: null };
-const ok = (data) => ({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: { data } }) });
-M.wire = async (q) => q.route(/bankPay\.(shop|shopCodes|shopsOpen|quote|tillSales)(\?|$)/, async (route) => {
-  const u = route.request().url();
-  if (/shopCodes/.test(u)) return route.fulfill(ok([])); if (/shopsOpen/.test(u)) return route.fulfill(ok({ open: true }));
-  if (/tillSales/.test(u)) return route.fulfill(ok({ checked: true, shop: { name: 'Kopi Satu', city: 'Ubud', number: 'ID0000000000001' }, me: null, link: null, staff: [], held: '0', sales: [] }));
-  if (/quote/.test(u)) return route.fulfill(ok({ payee: 'a0000000-0000-4000-8000-000000000001', minor: '45000', currency: 'IDR', debit: '243', fee: '0', preview: { atMs: String(Date.now()), perDollar: '18522', dayLeft: '5000', nowLeft: '1000', missing: '243' } }));
-  return route.fulfill(ok({ shop: { payee: 'a0000000-0000-4000-8000-000000000001', name: 'Kopi Satu', city: 'Jakarta', tail: '0001', minor: '45000', once: true, taken: false, closed: false, paid: null } }));
-});
-globalThis.P = await home('phone'); const q = P.page; await M.wire(q); await M.wire(page);
-M.txt = async (p) => (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
-await q.goto(new URL('/money', q.url()).href); await q.waitForTimeout(6000); const s = await M.txt(q); print('MONEY ' + s.slice(0, 500) + ' ... ' + (s.match(/Get paid.{0,140}/)?.[0]));
-await P.snap('money'); await q.getByText('Kopi Satu').first().scrollIntoViewIfNeeded({ timeout: 4000 }).catch((e) => print('no shop row')); await q.waitForTimeout(600); await P.snap('money-shop');
-await q.getByRole('button', { name: 'Pay', exact: true }).first().click({ timeout: 5000 }); await q.waitForTimeout(4500); print('PAY ' + q.url().slice(-12) + ' ' + (await M.txt(q)).slice(0, 900)); await P.snap('pay-room');
-await q.getByRole('button', { name: /Scan a shop/ }).click({ timeout: 5000 }).catch((e) => print('no row')); await q.waitForTimeout(1500); print('SCAN ' + (await M.txt(q)).slice(0, 400)); await P.snap('scan-page');
-await page.setViewportSize({ width: 1710, height: 980 }); await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(7000); print('LAPTOP ' + /Your shop/.test(await M.txt(page))); await t.snap('money-laptop');
+// Types a size, reloads many times, and says how often the ticket came back empty while the browser still held it.
+await t.long('BTC', 500);
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
+await kit.settlePage(page);
+const form = () => page.getByRole('form', { name: /^Order for / }).first();
+const size = () => form().getByRole('textbox', { name: 'Size', exact: true });
+await size().fill('777');
+await new Promise((r) => setTimeout(r, 500));
+const held = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith('.unsent-orders')).map((k) => localStorage.getItem(k).includes('777')));
+print('held before', JSON.stringify(await held()));
+let lost = 0, n = 0;
+const end = Date.now() + 60_000;
+while (Date.now() < end && n < 60) {
+  n++;
+  await page.reload();
+  let ok = false;
+  for (const stop = Date.now() + 7000; Date.now() < stop && !ok; await new Promise((r) => setTimeout(r, 100)))
+    ok = (await size().inputValue({ timeout: 500 }).catch(() => '')) === '777';
+  if (!ok) { lost++; print('reload', n, 'empty; browser holds it:', JSON.stringify(await held())); }
+}
+print('reloads', n, 'came back empty', lost);
