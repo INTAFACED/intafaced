@@ -1,19 +1,5 @@
-const press=async(pg,b)=>{await b.scrollIntoViewIfNeeded({timeout:4000});const r=await b.boundingBox();await pg.mouse.move(r.x+r.width/2,r.y+r.height/2);await pg.mouse.down();await pg.waitForTimeout(2300);await pg.mouse.up();};
-const log=[];let traded=false;
-const url=/strategyRuns\.start/,seen=r=>{if(/start_refused/.test(r.postData()||''))log.push('reason passed on');};
-const heard=async r=>{if(url.test(r.url()))log.push(`start ${r.status()} ${(await r.text().catch(()=>'?')).slice(0,170)}`);};page.on('response',heard);
-const gate=async route=>{
- const signed=/"signed":\{/.test(route.request().postData()||'');
- if(signed&&!traded){traded=true;
-  try{await press(ph.page,ph.page.getByRole('button',{name:/^Hold to long/i}).last());await ph.page.waitForTimeout(3500);log.push('phone: '+kit.bookLine(await kit.venueBook(user)));}catch(e){log.push('phone failed '+e.message.slice(0,90));}}
- await route.continue();
-};
-await page.getByRole('button',{name:'Review trading limits'}).click({timeout:9000});
-const h=page.getByRole('button',{name:/^Hold to (trade|start)/}).last();await h.waitFor({timeout:12000});
-await ph.long('BTC',8000,{stop:false,send:false});
-page.on('request',seen);await page.route(url,gate);
-try{await press(page,h);await page.getByText('Strategy didn’t start').first().waitFor({timeout:25000});log.push('laptop says it');}catch(e){log.push('no sentence: '+e.message.slice(0,80));}
-await page.waitForTimeout(1500);await page.unroute(url,gate);page.off('request',seen);page.off('response',heard);
-print(log.join('\n'));
-print('laptop:',(await page.locator('.ai').innerText()).replace(/\n+/g,' | ').slice(0,1300));
-await t.snap('05-refused');
+await page.reload();await ph.page.goto('/my/ai');await ph.page.waitForTimeout(2500);await page.waitForTimeout(6000);
+for(const [who,p] of [['laptop',page],['phone',ph.page]]){const s=(await p.locator(who==='laptop'?'.ai':'body').first().innerText()).replace(/\n+/g,' | ');print(who,'unknown:',/status unknown/i.test(s),'not listed:',/isn’t listed/.test(s),'leaves running:',/leaves the strategy running/.test(s),'| ',(s.match(/[^|]*didn’t start[^|]*/g)||[]).join(' // '));}
+const a=await t.me.module('identity','read')('assistant.list');print('kept reason',JSON.stringify(a.jobs.map(j=>j.refused)));
+const s=await t.me.module('trade','read')('strategyRuns.list',{});print('runs',s.runs.length);
+await t.snap('06-laptop');await ph.snap('06-phone');
