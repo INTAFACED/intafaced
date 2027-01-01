@@ -10320,7 +10320,7 @@ ui/glass/stage-forms.tsx
   .equity → equity ×2
   .exactAfterFree → after.free ×2 | after ×2
   .from → entry
-  .price → price
+  .price → trigger | price
   .room → room
   .sizeStep → sizeStep ×2
   .sized → size ×2
@@ -10353,6 +10353,7 @@ ui/glass/stage-forms.tsx
   =safeSetting → value ×2
   =safeSettingFeed → safeMoney ×2
   =sale → money.sale
+  =says → many·8 | x ×2
   =share → sub#0:div·half-up | div#0:price | div#1:mark
   =sizingPx → worst | price ×2
   =standing → size ×2
@@ -10365,6 +10366,7 @@ ui/glass/stage-forms.tsx
   =then → after
   =usual → usual
   =value → away
+  =was → changed
   =way → sub#0:div·half-up | div#0:p | div#1:from
   Begins at #, then → price
   Behind() → plain#0:words
@@ -10406,7 +10408,7 @@ ui/glass/stage-forms.tsx
   placeholder=Trigger price At or below At or above → mark
   taking # away# .still → price ×2
   to=<Away → price
-  under=<Big → x | pct·1 | share
+  under=First of # stop losses# → x | pct·1 | share
   under=Put into this trade Take out of this trade → most
   under=Worth → size
   under=You sell → gets
@@ -11766,6 +11768,7 @@ ui/phone/finger.tsx
   translate(#px, → max·0
   translate3d(#px, → max·10
 ui/phone/forms.tsx
+  # # of ### until now → many·8 | x ×2
   # USDC → most ×2
   # away → pct·1 | far
   # fired# → many·8 | x
@@ -11782,12 +11785,13 @@ ui/phone/forms.tsx
   .equity → equity ×2
   .exactAfterFree → after.free ×2 | after ×2
   .from → entry
+  .price → trigger
   .room → room
   .shares → pct·1 | x
   .sizeStep → sizeStep ×2
   .sized → size ×2
   .stands → stop.trigger | stop
-  .stop → stop ×2
+  .stop → stop ×3
   .value → add#0:value | add#1:adds | value ×2
   .words → keeps ×2
   =Say → plain#0:words
@@ -11806,6 +11810,7 @@ ui/phone/forms.tsx
   =hasSafeTarget → target ×4
   =inDollars → mul·floor | mul#0:amount
   =lever → leverage
+  =lines → stop
   =loss → makes
   =lossIs → sum
   =m → risk
@@ -11839,7 +11844,7 @@ ui/phone/forms.tsx
   =usual → equity
   =value → away | trigger
   =wallet → money.sale
-  =was → was
+  =was → was | changed
   =way → from ×2 | to
   =ways → to | most | from
   All it costs, fees included → cost
@@ -11906,7 +11911,7 @@ ui/phone/forms.tsx
   off=<GoBar → ready
   onBlur=<input → left ×3
   onChange=<input → target ×3 | target.value ×2
-  onClick=<button → safeQuote
+  onClick=<button → safeQuote | stop.trigger | stop
   open, #× → leverage
   press=<GoBar → ready
   says=<Finger → many·5 | size | s | t | brings

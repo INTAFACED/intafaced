@@ -1754,7 +1754,7 @@ export function ExitForm({
     const moves = { moves: !!now },
       // Of several each speaks for itself: one that stands never reads as new because another is edited.
       nearest = targets.fields.find((one) => one.at === price),
-      each = (stops && p && splitStops({ side: p.side, stop: p.stop, guards: p.guards })) || [];
+      each = (stops && splitStops({ side: p?.side, stop: p?.stop, guards: p?.guards })) || [];
     return [
       ...all.filter((x) => x.kind !== what || x.of !== market),
       ...each.flatMap((g) => (g.trigger === price ? [] : [{ price: g.trigger, word: stopCap(p?.side), kind: 'stop' as const }])),

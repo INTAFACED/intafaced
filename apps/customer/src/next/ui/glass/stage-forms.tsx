@@ -1192,6 +1192,16 @@ function One({
     /** Its stops stand at several prices, and nobody named another one yet. */ stays = !!split && !changed && !!price,
     /** They follow by distances of their own, so neither one price nor one distance says how they stand. */ mixed =
       stays && !trail && split.some((g) => g.trail);
+  /** "Stop loss 1 of 2: 284 XRP at 2.0000". */
+  const standsAt = split?.map((g, i) => {
+    const says = splitSays(
+      g,
+      a?.symbol ?? id,
+      (x) => many(x, 8),
+      (x) => priced(m, x),
+    );
+    return `${stopCap(p?.side)} ${i + 1} of ${split.length}${changed ? ' until now' : ''}: ${says}`;
+  });
   const draft: Draft | null = trail
       ? follows.draft(market)
       : several
@@ -1380,15 +1390,8 @@ function One({
             <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>
           </>
         ) : null}
-        {split?.map((g, i) => (
-          <small key={g.orderId}>
-            {`${stopCap(p.side)} ${i + 1} of ${split.length}${changed ? ' until now' : ''}: ${splitSays(
-              g,
-              a?.symbol ?? id,
-              (x) => many(x, 8),
-              (x) => priced(m, x),
-            )}`}
-          </small>
+        {standsAt?.map((line) => (
+          <small key={line}>{line}</small>
         ))}
         {past ? (
           <small>

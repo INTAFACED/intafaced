@@ -80,10 +80,12 @@ export function currentStop(p: Position | Held): Cover {
  * Its stops at the exchange, where they stand at several prices and close all of it together: the one the price meets first comes first. No one price says
  * what stands then, and what they lose is the sum of each at its own. Null: one price says it, or a part has none.
  */
-export function splitStops(p: Pick<Held, 'side' | 'stop' | 'guards'> | null): readonly Guard[] | null {
-  if (!p?.stop || !several(p) || !forAll(p.stop) || p.stop.unsure === 'server') return null;
-  return p
-    .guards!.filter((g) => g.kind === 'stop' && g.state === 'armed' && g.rests !== 'ours')
+export function splitStops(
+  p: { side?: Side | undefined; stop?: Exit | null | undefined; guards?: readonly Guard[] | undefined } | null,
+): readonly Guard[] | null {
+  if (!p?.stop || !p.guards || !several({ guards: [...p.guards] }) || !forAll(p.stop) || p.stop.unsure === 'server') return null;
+  return p.guards
+    .filter((g) => g.kind === 'stop' && g.state === 'armed' && g.rests !== 'ours')
     .sort((a, b) => cmp(a.trigger, b.trigger) * (p.side === 'long' ? -1 : 1));
 }
 /** "284 XRP at 2.0000", and how it follows where it does. */
