@@ -81,7 +81,7 @@ function untilField(raw: string, now: Date): Date {
   return until;
 }
 
-function ordersOf(intent: VenueIntent): readonly PlaceUserOrderIntent[] {
+export function ordersOf(intent: VenueIntent): readonly PlaceUserOrderIntent[] {
   if (intent.kind === 'place_order') return [intent];
   if (intent.kind === 'replace_order') return [intent.order];
   if (intent.kind === 'place_orders') return intent.orders;

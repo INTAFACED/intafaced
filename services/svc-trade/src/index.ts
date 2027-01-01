@@ -100,6 +100,7 @@ import { ReachedByAccount } from './venue/reached-by-account.js';
 import { busRiskAlertNotices, VenueRiskAlerts } from './venue/risk-alerts.js';
 import { MarginUseLevelsUnsetError, MarginUseWatch, marginUseLevels } from './venue/margin-use-watch.js';
 import { SqlMarginUseStore } from './venue/margin-use-store.js';
+import { registerNewOrdersStop, SqlNewOrdersStop } from './venue/new-orders-stop.js';
 import { UrgentNoticeWatch } from './venue/urgent-notice-watch.js';
 import { SqlUrgentNoticeStore } from './venue/urgent-notice-store.js';
 import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
@@ -252,6 +253,7 @@ const userVenueWiring = wireUserVenue({
   doorS2s,
   stopSpreads: async (exit) => venueAlgoRef?.stopSpreads(exit),
 });
+registerNewOrdersStop(app, { stop: new SqlNewOrdersStop(sql), secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, venueLeft: userVenueWiring.venueLeft });
 const {
   userVenueDoors,
