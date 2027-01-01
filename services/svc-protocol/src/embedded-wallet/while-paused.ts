@@ -58,12 +58,18 @@ const fieldsOf = (fields: unknown): string | null =>
 
 const isNothing = (value: string): boolean => /^0x0*$/.test(value);
 /** `approve(somebody, 0)`: from then on nobody can fetch that coin with it. */
-const ENDS_A_RIGHT = /^0x095ea7b30{24}[0-9a-f]{40}0{64}$/i;
+const ENDS_A_RIGHT = /^0x095ea7b30{24}([0-9a-f]{40})0{64}$/i;
+/** Of a contract that we don't know, 0 can also be the name of a thing, and then this gives it away. To nobody it takes back in both. */
+function endsRight({ value, data, chainId, to }: Transaction, isDollars: IsDollars): boolean {
+  const who = isNothing(value) ? ENDS_A_RIGHT.exec(data)?.[1] : undefined;
+  return who !== undefined && (/^0+$/.test(who) || isDollars({ chainId, token: to.toLowerCase() }));
+}
+type IsDollars = (coin: { readonly chainId: number; readonly token: string }) => boolean;
 
-function takesBack(act: Act): boolean {
+function takesBack(act: Act, isDollars: IsDollars): boolean {
   if (act.is === 'typed')
     return Object.hasOwn(TAKES_BACK, act.primaryType) && fieldsOf(act.types[act.primaryType]) === TAKES_BACK[act.primaryType];
-  return act.is === 'transaction' && isNothing(act.value) && ENDS_A_RIGHT.test(act.data);
+  return act.is === 'transaction' && endsRight(act, isDollars);
 }
 
 /**
@@ -77,6 +83,8 @@ export function whilePaused(deps: {
   readonly now?: () => number;
   /** Somebody can borrow on their coins at the practice exchange. */
   readonly isLent?: boolean;
+  /** Whether that contract is dollars we know. */
+  readonly isDollars: IsDollars;
   /** The contract for protected accounts on that network. It has a rule of its own for what goes there. */
   readonly keeperOn: (chainId: number) => string | undefined;
   /** Whether a call to that contract takes nothing out and loosens nothing. */
@@ -107,7 +115,7 @@ export function whilePaused(deps: {
       return isOpen && known?.now === true ? 'frozen' : 'unanswered';
     if (isKeeper) return (await deps.keptBack(userId, act)) ?? deps.pays(userId, act);
     const now = (deps.now ?? Date.now)();
-    if (takesBack(act) || (deps.isLent === true && paysLoanBack(act, now))) return null;
+    if (takesBack(act, deps.isDollars) || (deps.isLent === true && paysLoanBack(act, now))) return null;
     if (known === null || signIn === 'unanswered') return 'unanswered';
     if (known.now) return closesOrTakesBack(act, now) ? null : 'frozen';
     const isFresh = signIn !== null && now - Date.parse(signIn.since) <= FRESH_MS;

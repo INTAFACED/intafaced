@@ -155,6 +155,7 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
           },
         },
         signIns: { signInOf: async () => ({ userId: ALICE, since: new Date(0).toISOString(), isOpen: frozen.isSignedIn }) },
+        isDollars: () => false,
         keeperOn: () => KEEPER,
         tightens: ({ data }) => protects({ client: { readContract: never } as never, keeper: KEEPER }, data as Hex),
         keptBack: async () => null,

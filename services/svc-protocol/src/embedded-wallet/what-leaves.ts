@@ -352,6 +352,10 @@ function paidBySignature(act: Typed, { keeper, known }: { keeper: string | undef
   return WITHIN_PRACTICE.test(kind) || (kind === 'vault_transfer' && direction === 'withdraw') ? null : 'lets fetch';
 }
 
+/** Trading takes in dollars, on each of its networks, so whatever it takes in counts as dollars wherever else it goes. */
+export function dollarsIn({ dollars, own }: { readonly dollars: Dollars | null; readonly own: OwnPlaces }): readonly Dollars[] {
+  return dollars === null ? [] : [dollars, ...own.trading.map(({ chainId, token }) => ({ chainId, token }))];
+}
 /**
  * Asked of svc-money right before a wallet that we made signs. Decided by what is signed: a plain transfer to an address, a payment that others hand in,
  * what trading pays out to somebody else, and whatever lets others fetch money. While payments are stopped nothing else is signed than what is known to
@@ -370,8 +374,7 @@ export function whatLeaves(deps: {
   readonly tightens?: (call: { readonly chainId: number; readonly data: string }) => Promise<boolean>;
 }) {
   const { door, dollars, own, keeperOn, ownAccount, tightens } = deps;
-  // Trading takes in dollars, on each of its networks, so whatever it takes in counts as dollars wherever else it goes.
-  const all = dollars === null ? [] : [dollars, ...own.trading.map(({ chainId, token }) => ({ chainId, token }))];
+  const all = dollarsIn({ dollars, own });
   const isDollars = (coin: Payment['coin']) => coin === 'usd' || all.some((one) => isSame(one, coin));
   const knownOf = (userId: string): Known => {
     const shares = own.savings && dollars && { chainId: dollars.chainId, token: own.savings.poolOf(userId.toLowerCase()).toLowerCase() };

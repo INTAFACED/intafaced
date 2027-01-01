@@ -213,6 +213,7 @@ describe('while somebody has frozen their account', () => {
       whilePaused({
         pauses: { paused: async () => (now === null ? Promise.reject(new Error('no answer')) : { now, changedAt: null }) },
         signIns: { signInOf: async () => null },
+        isDollars: () => false,
         keeperOn: () => KEEPER,
         tightens: one.tightens,
         keptBack: one.keptBack,

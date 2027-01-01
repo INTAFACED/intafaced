@@ -28,7 +28,7 @@ import { createProtocolHotDoorsHttpInterceptor } from './venue-wallet/hot-doors-
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting, noPasskeyProvider } from './embedded-wallet/provider.js';
 import { registerSigningDoor } from './embedded-wallet/signing-door.js';
-import { leavesFromSetting, paysNobody, whatLeaves } from './embedded-wallet/what-leaves.js';
+import { dollarsIn, leavesFromSetting, paysNobody, whatLeaves } from './embedded-wallet/what-leaves.js';
 import { whilePaused } from './embedded-wallet/while-paused.js';
 import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
 import { nodesBehindLock, walletNodesFromSetting } from './embedded-wallet/node-read.js';
@@ -204,6 +204,7 @@ const staysHere = whilePaused({
   pauses,
   signIns: pauses,
   isLent: env.PRACTICE_VENUE_LENDS === 'on',
+  isDollars: ({ chainId, token }) => dollarsIn(leaves).some((one) => one.chainId === chainId && one.token === token),
   keeperOn: (chainId) => keepers.get(chainId),
   tightens: async (call) => (isHex(call.data) && isUrgent(call.data)) || protectedAccountUses.tightens(call),
   keptBack: protectedAccountUses.keptBack,
