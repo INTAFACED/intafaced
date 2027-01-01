@@ -1,8 +1,12 @@
-await page.unrouteAll({ behavior: 'ignoreErrors' });
-await page.keyboard.press('Escape');
-const a = await t.holdBack('orders/open', { fail: 503 });
-await page.reload(); await page.waitForTimeout(6000);
-await t.ask('what happened while I was away?'); await page.waitForTimeout(5000);
-await t.snap('search-away-orders');
-print('answer:', (await page.locator('[role=dialog], .inkAnswer, [role=status]').allInnerTexts()).join(' // ').slice(-600));
-await page.unrouteAll({ behavior: 'ignoreErrors' });
+for(const [j,screen] of [t,await home('phone')].entries()){
+ await screen.go('/home')
+ const response=await screen.ask('alert me when bitcoin is near '+(j?89000:90000))
+ print({initial:response.slice(0,260)})
+ const p=screen.page
+ await p.getByRole('combobox').filter({visible:true}).last().press('Enter')
+ await p.waitForTimeout(1100)
+ const all=await p.locator('body').innerText()
+ const at=all.indexOf('Alert set')
+ print({saved:at>=0,what:at>-1?all.slice(at,at+170):all.slice(-315)})
+ await screen.snap('post-alert')
+}
