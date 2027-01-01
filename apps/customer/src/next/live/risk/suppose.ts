@@ -2,8 +2,24 @@
 import { add, dec, ratio, str, sub, times, ZERO } from '../../../data/decimal';
 import type { HurtAccount } from '../../../features/trade/risk/hurt';
 import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
-import type { Draft, Preview } from '../../plug';
+import { inDollars } from '../../base/aside';
+import type { Account, Draft, MarketId, Preview, Short } from '../../plug';
 import { projectCrossAfter } from './impact-adapter';
+
+/**
+ * The whole account once this is through, in dollars. Where the market has money of its own behind it, the review counts that alone, in the dollar coin of its
+ * list: what it does there comes on top of the rest at the rate that money was counted with. Null: one of them isn't known.
+ */
+export function sumsOnce(
+  { before, after }: Pick<Preview, 'before' | 'after'>,
+  market: MarketId,
+  own: Pick<Account, 'together'> | null,
+): Short {
+  if (!after.apart) return after;
+  const [all, was, is] = [dec(own?.together?.equity), dec(before.equity), dec(after.equity)];
+  const change = was === null || is === null ? null : dec(inDollars({ market }, str(sub(is, was)), own));
+  return { ...after, equity: all === null || change === null ? null : str(add(all, change)), free: null };
+}
 
 type Open = Extract<Draft, { do: 'open' }>;
 type Setting = Pick<VenuePosition, 'leverageBps' | 'marginMode'>;

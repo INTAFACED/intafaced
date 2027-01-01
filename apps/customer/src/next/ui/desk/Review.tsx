@@ -400,7 +400,7 @@ function Confirm({
     last && d.do === 'protect' && valid(d.stop)
       ? last.guardsRead === 'old'
         ? lessThanStood(last, v.stood, d.stop, v.ifStop)
-        : lessAtStop(last, d.stop, v.ifStop)
+        : lessAtStop(last, d.stop, v)
       : null;
   const [acknowledged, acknowledge] = useState(false);
   const quoteSource = useMemo<Live<Quote>>(() => (market ? p.quote(market) : NOT_YET), [p, market]);
@@ -2422,7 +2422,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
     review(exits);
   };
   const trial = canEdit && current && !changedPosition ? p.preview(exits) : null;
-  const wider = trial && current && stopChanged && valid(shownStop) ? lessAtStop(current, shownStop, trial.ifStop) : null;
+  const wider = trial && current && stopChanged && valid(shownStop) ? lessAtStop(current, shownStop, trial) : null;
   if (changedPosition || (positions.is === 'known' && !current))
     return (
       <Card title={base(r.market) + ' · Position changed'}>

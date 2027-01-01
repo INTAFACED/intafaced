@@ -21,6 +21,7 @@ import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
 import { hrefOf, visitAt } from '../places';
+import { rateOf } from '../base/aside';
 import type { Visit } from '../base/house';
 import { manual } from '../base/manual';
 import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
@@ -180,6 +181,12 @@ const orders = createOrders({
     reloadAfterOrder(market);
   },
   standing,
+  rate(market, coin) {
+    const now = account.account.read(),
+      own = 'value' in now ? now.value : null;
+    // a list that nothing of theirs lies in yet has the coin's own rate, which is where the account has its rates from as well
+    return rateOf(own, { market, dollar: coin }) ?? account.dollarRate((one) => one.read(), coin);
+  },
   whole: account.whole,
   ownRule: () => {
     const now = ownRules.rules.read();

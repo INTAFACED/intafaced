@@ -4,6 +4,7 @@ export { aged } from '../../base/held.ts';
 import { bareOf, comesLate, forAll, several } from '../../base/cover.ts';
 import { add, cmp, isZero, sub, mul } from '../../base/dec.ts';
 import { OVER_TIME } from '../../base/spread.ts';
+import { besideReview } from '../../base/exits.ts';
 import { noStopStatus, stopCap } from '../../base/stop-words.ts';
 import type { Dec, Exit, Guard, Order, Position, Preview } from '../../plug';
 
@@ -116,17 +117,16 @@ export function useNearLiquidation(p: Position | undefined) {
 
 /** Compare the same position at two stops. A changed size, missing exit
  * cost or unverified stop does not support an incremental loss figure. */
-export function lessAtStop(p: Position, next: string, result: string | null) {
-  const current = coverage(p);
+export function lessAtStop(p: Position, next: string, v: Pick<Preview, 'ifStop' | 'rate'>) {
+  const [current, previous, result] = [coverage(p), besideReview(v, p.stop?.result), v.ifStop];
   // Several stops have no one price to compare. What they lose together has, once they cover everything.
   if (several(p)) {
-    const was = current.full || current.all ? p.stop?.result : null;
-    return was != null && result != null && cmp(was, result) > 0 ? { less: sub(was, result) } : null;
+    const was = current.full || current.all ? previous : null;
+    return was !== null && result != null && cmp(was, result) > 0 ? { less: sub(was, result) } : null;
   }
   if (!current.full || !current.trigger || !p.stop || cmp(p.stop.trigger, current.trigger) !== 0) return null;
   if (cmp(next, current.trigger) * (p.side === 'long' ? 1 : -1) >= 0) return null;
-  const previous = p.stop.result;
-  return { less: result != null && previous != null && cmp(previous, result) > 0 ? sub(previous, result) : null };
+  return { less: result != null && previous !== null && cmp(previous, result) > 0 ? sub(previous, result) : null };
 }
 
 /** The same against the stop that was read together with the review, where the page's own look at it is of a moment ago. */

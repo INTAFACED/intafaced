@@ -47,6 +47,7 @@ import { aimsOf, allOf, inParts, partsOf, sharesWrong, standingShares, tooSmallF
 import { beginTrail, legWith, sameTrail, trailOf } from './trail';
 import { carriedBy, evenAt, leaves, ourWayOut, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
 import { afterClosing, besideStop } from './still-trades';
+import { paidIn } from './names';
 import { cents, coinOf, feeFirst, feeWords, passedWords, shown, waitsForPrices } from './words';
 
 /** A problem with the stable code it is reported under. */
@@ -297,7 +298,7 @@ export function heldTooMuch(f: Facts, to: NonNullable<Facts['leverage']>): [code
   const [now, then] = [dec(freeFor(f, to.marginMode)), dec(freeFor(atLeverage(f, to), to.marginMode))];
   if (now === null || then === null || then >= ZERO || then >= now) return null;
   const coin = coinOf(f.market.symbol);
-  const lacks = `${shown(centsUp(str(-then)))} ${f.market.quoteAsset} more than you have free`;
+  const lacks = `${shown(centsUp(str(-then)))} ${paidIn(f.market)} more than you have free`;
   return [
     'next.leverage_short',
     `At ${to.leverageBps / 10_000}× what already waits in ${coin} needs ${lacks}. Cancel some of it first, or pick a higher leverage.`,
@@ -554,7 +555,7 @@ export function riskAt({ market, status }: Facts, side: 'buy' | 'sell', entry: s
 function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrder> {
   const { market, best, status, summary } = f;
   const coin = coinOf(market.symbol);
-  const quote = market.quoteAsset;
+  const quote = paidIn(market);
   const side = draft.side === 'long' ? 'buy' : 'sell';
   const problems: Found[] = [];
   const stops = (field: Problem['field'], code: string, words: string) => void problems.push({ field, code, words, weight: 'stops' });
@@ -1126,7 +1127,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
     stops(
       'size',
       'trade.below_min_notional',
-      `That is worth less than the smallest order, ${shown(small.least)} ${market.quoteAsset}. Close all of it${limit ? ' at the market' : ''}.`,
+      `That is worth less than the smallest order, ${shown(small.least)} ${paidIn(market)}. Close all of it${limit ? ' at the market' : ''}.`,
     );
   const also = limit ? f.orders.filter((o) => o.symbol === market.symbol && o.reduceOnly && !o.trigger && o.side === side) : [];
   if (also.length > 0)
@@ -1592,7 +1593,7 @@ export function evenOf(position: VenuePosition, f: Facts, first?: First): Placed
   const costs = cents(str(wholeAt(position, sum, position.entryPrice, bps, first))).replace('-', '');
   return no(
     'next.not_even_yet',
-    `With its fees and funding this trade comes out even at ${loses ? 'no price' : shown(at)}, and the price is ${shown(mark)}. A stop at your entry of ${shown(position.entryPrice)} would still cost about ${costs} ${market.quoteAsset}.`,
+    `With its fees and funding this trade comes out even at ${loses ? 'no price' : shown(at)}, and the price is ${shown(mark)}. A stop at your entry of ${shown(position.entryPrice)} would still cost about ${costs} ${paidIn(market)}.`,
   );
 }
 

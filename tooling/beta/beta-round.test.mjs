@@ -28,6 +28,7 @@ import {
 } from './beta-host.mjs';
 import * as host from './beta-host.mjs';
 import { holdOf } from './beta-front.mjs';
+import { RewindStore } from './beta-rewind-store.mjs';
 import { ownTemp } from '../scripts/own-temp.test-util.mjs';
 
 process.env.TMPDIR = ownTemp();
@@ -994,6 +995,22 @@ test('the newest goes at once; a restart waits three minutes after the last move
   const end = await round(paths, io);
   assert.deepEqual(end.rests, { sha: THIRD, until: new Date(minutes(5)).toISOString() });
   assert.equal(host.nextRoundIn(end, 30, minutes(4)), 60_000, 'the round that takes it starts when their hands are off');
+});
+
+// Catches: a tab somebody left open, which reports by itself every minute, and holds every restart back for hours (1 January 2027).
+test('a tab left open is nobody; a press is somebody', () => {
+  const paths = home();
+  const at = Date.parse('2026-11-23T09:30:00Z');
+  const store = new RewindStore({ dir: path.join(paths.root, 'rewind'), now: () => at });
+  const tab = { sessionId: 'a'.repeat(24), actor: `a_${'b'.repeat(16)}` };
+  const told = (ts, kind) => assert.equal(store.appendEvents({ ...tab, ts, events: [{ kind, ts }] }).written, 1, kind);
+  told(at, 'ui.press');
+  for (let minute = 1; minute <= 5; minute += 1) told(at + minute * 60_000, 'belief');
+  told(at + 5 * 60_000, 'ui.visibility');
+  assert.equal(host.handsOff(paths, at + 2 * 60_000), at + host.HANDS_OFF_MS, 'from the press, not from what the tab said since');
+  assert.equal(host.handsOff(paths, at + 5 * 60_000), null);
+  told(at + 6 * 60_000, 'ui.key');
+  assert.equal(host.handsOff(paths, at + 7 * 60_000), at + 6 * 60_000 + host.HANDS_OFF_MS, 'they are back');
 });
 
 // Catches: a restart that waits for somebody taken for main moving on, which ends a hold or a refusal, so the beta goes back to the

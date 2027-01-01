@@ -14,6 +14,7 @@ import { positionIn, type Facts } from './facts';
 import { pastHalf, same, type Plan } from './plan';
 import type { Turned } from './plans';
 import { leverageFor, PASSED, standing } from './rules';
+import { paidIn } from './names';
 import { coinOf, shown } from './words';
 
 /** After this long a review is a first look again. */
@@ -71,7 +72,7 @@ function leverageMoved(draft: Draft, was: Facts, is: Facts): string[] {
 const far = (before: Scaled, now: Scaled): boolean => (now > before ? sub(now, before) : sub(before, now)) * 20n > before;
 
 function pricesMoved({ plan: before }: Judged['made'], { plan: now }: Judged['made'], was: Facts, is: Facts): string[] {
-  const { symbol, lotSize, quoteAsset } = is.market;
+  const { symbol, lotSize } = is.market;
   const lines: string[] = [];
   const [size, sized] = [dec(before.preview.size), dec(now.preview.size)];
   // On its smallest steps a size can only jump.
@@ -92,7 +93,7 @@ function pricesMoved({ plan: before }: Judged['made'], { plan: now }: Judged['ma
   }
   const [fee, fees] = [dec(before.preview.fee), dec(now.preview.fee)];
   if (fee !== null && fees !== null && fees > fee && far(fee, fees) && paysCents(fee) !== paysCents(fees))
-    lines.push(`The fee went from ${paysCents(fee)} to ${paysCents(fees)} ${quoteAsset}.`);
+    lines.push(`The fee went from ${paysCents(fee)} to ${paysCents(fees)} ${paidIn(is.market)}.`);
   return lines;
 }
 

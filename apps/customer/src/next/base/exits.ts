@@ -5,6 +5,7 @@
  */
 import type { Dec, Draft, Exit, Preview, Reviewed } from '../plug.ts';
 import { sub } from './dec.ts';
+import { atRate } from './aside.ts';
 import { noBetter } from './cents.ts';
 import { OVER_TIME } from './spread.ts';
 import { stopCap, stopNoun, type ExitSide } from './stop-words.ts';
@@ -47,6 +48,10 @@ function entryAt(v: Preview | null | undefined, what: 'stop' | 'target'): Dec | 
 export const sinceAt = (v: Preview | null | undefined, what: 'stop' | 'target'): Dec | null =>
   aheadAt(v, what) === null ? null : entryAt(v, what);
 
+/** An amount of the open trade in the same dollars as a review's: a review of a list that counts in another coin was brought to dollars, at the rate it names. Null: not known. */
+export const besideReview = ({ rate }: Pick<Preview, 'rate'>, amount: Dec | null | undefined): Dec | null =>
+  amount == null ? null : rate === undefined ? amount : atRate(amount, rate);
+
 /**
  * What the whole position makes at its stop from the price of now, once this is through: for the lists that say "from now" over every trade. An order that
  * adds knows only what the trade makes from its entry; what `held` made until now goes off that. Null: nobody can say.
@@ -55,7 +60,8 @@ export function wholeAhead(v: Preview | null | undefined, held: Exit | null | un
   const ahead = aheadAt(v, 'stop');
   if (ahead !== null || v?.effect !== 'adds') return ahead ?? atStop(v);
   const [then, was] = v.restIfStop != null && held?.rest !== undefined ? [v.restIfStop, held.rest] : [v.ifStop, held?.result];
-  return then != null && was != null && held?.ahead !== undefined ? sub(then, sub(was, held.ahead)) : null;
+  const [began, now] = [besideReview(v, was), besideReview(v, held?.ahead)];
+  return then != null && began !== null && now !== null ? sub(then, sub(began, now)) : null;
 }
 
 /** The stop and the target a review speaks of: what stands once it is through, or what an order brings that still waits for its price. Null: neither. */
