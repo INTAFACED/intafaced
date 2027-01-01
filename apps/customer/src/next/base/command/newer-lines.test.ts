@@ -88,6 +88,18 @@ it.each([
   expect(row.off).toBeNull();
   expect(row.acts?.[0]?.do).toEqual({ to: 'review', draft: { do: 'protect', market: id, stop, target: 'keep', trail } });
 });
+// Catches: "begins at 98" about a stop that follows at that distance already and stands at 99 (#22040).
+it('says where the stop stands that follows at that distance already', () => {
+  const trade = { ...held('ETH-PERP', 'long'), stop: { trigger: '99', trail: { by: 'percent', away: '2' } } as Position['stop'] },
+    plug = {
+      ...plugOf([trade]),
+      preview: () => partial<Preview>({ problems: [{ field: 'stop', words: 'That is where it already is.', weight: 'stops' }] }),
+    },
+    { row } = first('trail eth 2%', plug);
+  expect(row.off).toBe('That is where it already is.');
+  expect(row.note).toMatch(/stands at 99(?:\.0+)?$/);
+  expect(row.note).not.toContain('begins');
+});
 it.each([
   ['trailing stop', ONE, 'How far behind the price?', ['trail eth 1%', 'trail eth 2%', 'trail eth 5%']],
   ['trail eth 2', ONE, 'Percent or dollars?', ['trail eth 2%', 'trail eth $2']],

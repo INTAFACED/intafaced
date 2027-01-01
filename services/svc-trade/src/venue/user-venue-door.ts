@@ -37,6 +37,7 @@ import {
   encodeVenueWire,
   lastingWire,
   isTestVenue,
+  refuseRealVenueOutsideProd,
   refuseTestVenueOutsideTest,
   type PlaceUserOrderIntent,
   type PlaceUserOrdersIntent,
@@ -128,7 +129,7 @@ import {
   type VenueRouteRefusalCode,
   type VenueRoutingGate,
 } from './venue-listing.js';
-import { BuilderFeeVersionError, builderFeeOf, type BuilderFeeBook } from './builder-fee-versions.js';
+import { BuilderFeeVersionError, builderFeeOf, highestBuilderFee, type BuilderFeeBook } from './builder-fee-versions.js';
 import { mostOfOurs, onlyWaits, ourRate, ratesProblem, type OurRates } from './our-fee.js';
 import { requireCloseSlippageBps, stopWorstPrice } from './close-slippage.js';
 import {
@@ -1565,6 +1566,7 @@ export class UserVenueDoor {
             500,
           );
         }
+        refuseRealVenueOutsideProd(v.venue, this.deps.appEnv, this.deps.betaPosture);
         this.connectedVenueId = v.venue.id;
         return v;
       });
@@ -3551,6 +3553,10 @@ export class UserVenueDoor {
         });
       }
       if (finalIntent.builder.toLowerCase() !== builder) invalid(`the builder to approve is ours, ${builder}`);
+      const book = (await this.deps.builderFeesAt?.(this.deps.now())) ?? null;
+      const most = highestBuilderFee(book, venue.venue.id, this.deps.builder ? mostOfOurs(this.deps.builder) : null);
+      if (most !== null && compare(finalIntent.maxFeeBps, most) > 0)
+        invalid(`our fee is at most ${formatAmount(most)} bps, so nobody is asked to agree to more`);
     }
     return finalIntent;
   }

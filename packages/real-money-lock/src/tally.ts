@@ -30,6 +30,8 @@ export interface Tally {
   /** The same question, and nothing is counted. */
   fits(entry: TallyEntry, atMost: Amount): Promise<void>;
   giveBack(entry: Pick<TallyEntry, 'purpose' | 'key'>): Promise<void>;
+  /** Whether a try counted it, so that it may be on its way or done. */
+  counted(entry: Pick<TallyEntry, 'purpose' | 'key'>): Promise<boolean>;
 }
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS taken (
@@ -70,6 +72,10 @@ export class TallyFile implements Tally {
 
   async giveBack({ purpose, key }: Pick<TallyEntry, 'purpose' | 'key'>): Promise<void> {
     this.inOneStep(() => void this.db.prepare('DELETE FROM taken WHERE purpose = ? AND key = ?').run(purpose, key));
+  }
+
+  async counted({ purpose, key }: Pick<TallyEntry, 'purpose' | 'key'>): Promise<boolean> {
+    return this.inOneStep(() => this.db.prepare('SELECT 1 FROM taken WHERE purpose = ? AND key = ?').get(purpose, key) !== undefined);
   }
 
   close(): void {
