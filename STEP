@@ -1,0 +1,14 @@
+print(await t.out(500));
+t.page.on('response', async (r) => { if (/\/days\//.test(r.url())) print(r.status(), r.url(), (await r.text().catch((e) => String(e))).slice(0, 400)); });
+await t.page.route(/\/v1\/days\//, async (route) => {
+  try {
+    const response = await route.fetch();
+    const text = await response.text();
+    print('fetched', response.status(), text.slice(0, 300));
+    await route.fulfill({ response, json: { ...JSON.parse(text), opens: null, earned: null } });
+  } catch (e) { print('stub failed', String(e).slice(0, 400)); await route.fallback(); }
+});
+await t.go('/money/activity');
+await t.page.locator('.cash-day > summary').filter({ visible: true }).first().click();
+await new Promise((r) => setTimeout(r, 15000));
+print(await t.page.locator('.cash-day').filter({ visible: true }).first().innerText());
