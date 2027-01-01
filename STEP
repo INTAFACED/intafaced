@@ -1,7 +1,5 @@
-const idea=JSON.parse(await globalThis.call('test',{market:'BTC',interval:'1m',days:2,rule:'sma_above_hold',fast:2,slow:3,money:'9000',order:'50',stopPercent:'2'}));
-print('test proposed',idea.ok,idea.reason);
-const run=JSON.parse(await globalThis.call('prepare_run',{maxOpen:'100',maxLeverage:'2',dailyLoss:'10',totalLoss:'25',ordersPerMinute:4,until:new Date(Date.now()+50*60000).toISOString()}));
-print('run proposed',run.ok,run.reason);
-await page.waitForTimeout(3000);
+const test=page.getByRole('button',{name:/^(Test|Backtest|Run).*first/i}).first();
+print('press',await test.textContent({timeout:15000}));await test.click();
+await page.getByRole('button',{name:'Review trading limits'}).waitFor({timeout:60000}).catch(()=>print('no review yet'));
 print('buttons',await page.locator('.ai button').allTextContents());
-await t.snap('02-proposed');
+await t.snap('03-tested');
