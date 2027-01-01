@@ -1,6 +1,11 @@
+await page.waitForTimeout(20000)
 await t.go('/money'); await page.waitForTimeout(1500)
-await page.getByRole('button',{name:'Savings',exact:true}).click(); await page.waitForTimeout(5000)
-await page.getByRole('button',{name:'Turn off and withdraw all'}).click(); await page.waitForTimeout(2000)
-const b = page.getByRole('button',{name:/^Hold|Turn off|Withdraw all/})
-const ask = (await page.locator('body').innerText()).slice(0,900)
-return {ask, p:(await kit.pressable(page)).slice(-300)}
+await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(1500)
+const a0 = await page.locator('body').innerText()
+const lately = a0.slice(a0.indexOf('Choose a name'), a0.indexOf('Pay yourself'))
+await t.snap('28-lately')
+await page.getByRole('button',{name:/every week/}).first().click(); await page.waitForTimeout(1500)
+const s = await part()
+await t.snap('29-stopped-sheet')
+const sv = async()=>0
+return {lately, s}
