@@ -1,9 +1,17 @@
 const p = await open('phone'), pg = p.page;
-const noteBtn = () => pg.getByRole('button',{name:/Write why you took it/}).or(pg.getByText('Write why you took it')).count();
-const h = await p.close('ETH', { half: true }).catch(e=>e.message.slice(0,300));
-await pg.waitForTimeout(3000); await p.snap('m-half-receipt');
-const halfNote = await noteBtn();
-await pg.getByRole('button',{name:'Done'}).click().catch(()=>{}); await pg.waitForTimeout(800);
-const f = await p.close('ETH').catch(e=>e.message.slice(0,300));
-await pg.waitForTimeout(5000); await p.snap('n-full-receipt');
-return { h, halfNote, f, fullNote: await noteBtn() };
+await pg.getByRole('button',{name:'Write why you took it'}).or(pg.getByText('Write why you took it')).first().click(); await pg.waitForTimeout(1500);
+await pg.getByLabel('Why this trade').or(pg.locator('textarea')).first().fill('Rode the move to one and a half risk');
+await p.snap('o-note-writing');
+await pg.getByRole('button',{name:/^Save/}).click(); await pg.waitForTimeout(3000);
+await p.snap('p-note-saved');
+const saved = (await pg.locator('body').innerText()).includes('Rode the move');
+await pg.getByRole('button',{name:'Close this page'}).last().click(); await pg.waitForTimeout(800);
+// laptop: a second coin, its offer, and Leave it
+await page.getByText('Home', {exact:true}).first().click().catch(()=>{});
+const a = await t.long('SOL', 1500, { stop: 147 }).catch(e=>e.message.slice(0,200));
+await kit.price('SOL', 152.5); await page.waitForTimeout(6000);
+const below = (await page.locator('body').innerText()).match(/stop loss to entry[^\n]*(\n[^\n]*){0,3}/gi);
+await kit.price('SOL', 153.6); await page.waitForTimeout(7000);
+await t.snap('q-sol-offer');
+const above = (await page.locator('body').innerText()).match(/stop loss to entry[^\n]*(\n[^\n]*){0,3}/gi);
+return { saved, a, below, above, url: page.url() };
