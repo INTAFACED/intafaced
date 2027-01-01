@@ -13,6 +13,5 @@ const left = async (p, name) => {
   const big = all.filter((a) => !all.some((b) => b !== a && b.includes(a)));
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
-const p = t.page; await p.getByRole('button', { name: 'Add an address' }).click(); await p.waitForTimeout(800);
-print(await p.evaluate(() => [...document.querySelectorAll('button,input')].filter((e) => e.checkVisibility()).slice(-12).map((e) => `${e.tagName}:${e.getAttribute('aria-label') || e.textContent.trim().slice(0, 70)}=${e.value ?? ''}`)));
-await t.snap('desks-form');
+const p = t.page; await p.locator('.sheet-over').getByRole('button', { name: 'Sign in' }).click(); await p.waitForTimeout(5000);
+await t.snap('desks-signed'); print(await p.evaluate(() => [location.href, document.body.innerText.slice(0, 1200), [...document.querySelectorAll('button,a,input')].filter((e) => e.checkVisibility()).map((e) => `${e.tagName}:${e.getAttribute('aria-label') || e.textContent.trim().slice(0, 50)}=${e.value ?? ''}`).slice(-14), t?.x]).catch((e) => String(e)));
