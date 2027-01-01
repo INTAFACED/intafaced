@@ -1,7 +1,4 @@
-const p = t.phone; await p.go('/money'); await kit.wait(4000);
-const txt = async (n) => print(n, (await p.page.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(0, 1200));
-await txt('money');
-await p.page.getByText('Transfer from Trading').first().click({timeout:8000}).catch(e=>print('ERR',String(e).slice(0,300))); await kit.wait(2500);
-await txt('after');
-print(JSON.stringify(await p.page.evaluate(() => [...document.querySelectorAll('button,input,[role=dialog]')].filter(e=>e.offsetParent).map(e=>[e.tagName,(e.innerText||e.getAttribute('aria-label')||e.placeholder||'').slice(0,60),e.value?.slice?.(0,20),e.disabled]))).slice(0,2500));
-await p.page.screenshot({path: 'transfer-phone.png'}).catch(()=>{});
+const p = await home('phone'); const pg = p.page; const txt = async () => (await pg.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1400);
+const btn = async () => (await pg.locator('button:visible, input:visible').evaluateAll((a) => a.map((e) => (e.ariaLabel || e.innerText || e.placeholder || '').replace(/\s+/g, ' ').slice(0, 60)))).slice(0, 40).join(' | ');
+await p.go('/money'); await kit.wait(4000);
+await pg.getByRole('button', { name: 'Transfer from Trading' }).first().click({ timeout: 8000 }); await kit.wait(2500); await pg.screenshot({ path: kit.here.out + '/move-phone.png' }); print('NEXT', await txt()); print(await btn());
