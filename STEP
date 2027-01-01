@@ -1,7 +1,5 @@
-await t.go('/money');
-await page.waitForTimeout(3000);
+await page.goto(new URL('/money', page.url()).href);
+await page.waitForTimeout(9000);
 await t.snap('money-before-pay');
-const add = page.getByRole('button', { name: /Add \$100|Add money to this account|Add \$/ });
-const n = await add.count();
 const labels = (await page.getByRole('button').allInnerTexts()).map((x)=>x.replace(/\n/g,' ')).filter(Boolean);
-return {n, labels: labels.slice(0,70)};
+return {url: page.url().replace(/^https?:\/\/[^/]+/,''), labels: labels.slice(0,70)};
