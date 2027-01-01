@@ -539,6 +539,8 @@ export interface Statement {
   apart?: Dec;
   trading: Dec;
   coins: Dec;
+  /** What savings made, or lost. Left out: nothing. */
+  savings?: Dec;
   funding: Dec;
   fees: Dec;
   /** What the rounding of the other lines leaves over, where no price has a part in it that could take it. Left out: nothing. */

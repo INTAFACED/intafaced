@@ -36,6 +36,8 @@ export const keptMonthSchema = z
     apart: cents,
     trading: cents,
     coins: cents,
+    /** What savings made. Left out: nothing. */
+    savings: cents.optional(),
     funding: cents,
     fees: cents,
     corrected: cents,

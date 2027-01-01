@@ -88,6 +88,8 @@ export interface Moment extends Parts {
   readonly each?: Readonly<Record<string, Coin>>;
   /** What trading had made until then, on the exchange's own scale. Only where `end` was said. */
   readonly made?: Scaled;
+  /** What savings made from then until now, which `worth` is without. Only on paper (`months-savings.ts`). */
+  readonly savings?: Scaled;
 }
 export interface Past {
   /** Oldest first. The last one is now. */
@@ -107,6 +109,8 @@ export interface Past {
   readonly costs?: { readonly coins: readonly string[]; readonly price: PastIn['price'] };
   /** What lies there now, while the moments are still those of before something moved that no list explains yet. Left out: the last moment. */
   readonly lies?: Scaled;
+  /** What savings made since the beginning. Every moment but the last one has all of it in its worth, as if it had lain there already. */
+  readonly grown?: Dec;
   /** When the wallet paid a network fee that nobody can say. It is in no sum here, so each moment before it is too low by that fee. Left out: never. */
   readonly feesUnsaid?: readonly Time[];
 }

@@ -1622,6 +1622,7 @@ live/money/files.ts
   Not listed yet → unlisted
   Opened (UTC) Closed (UTC) Market Side Size Entry Exit Net re → size | entry | exit | result | risk | against | favour
   Rounding → rounding
+  Savings → savings
   Sent → out
   Time (UTC) What Detail Market Asset Amount Fee, USD Changed  → amount | fee
   To (UTC) → to
@@ -1785,25 +1786,56 @@ live/money/lots.ts
   firstInFirstOut() → many
 live/money/months-kept.ts
   .months → value
+live/money/months-savings.ts
+  =point → value
+live/money/months-spending.ts
+  .fees → sub#0:fees | sub#1:fees | fees
+  .in → add#0:net | add#1:gone
+  .moved → moved
+  .out → sub#0:out | sub#1:wentOut | sub#1:gone | out
+  =all → from | add#1:start | add#1:end
+  =came → add#0:came
+  =cameIn → add#0:cameIn | add#1:seen
+  =endOf → to
+  =fee → fee.amount | fee
+  =fees → add#0:fees | add#1:fee
+  =into → add#0:into | add#1:moves
+  =lay → sub#0:came | sub#1:left
+  =left → add#0:left | add#1:left
+  =momentsOf → from
+  =moves → amount
+  =net → sub#0:end | sub#1:start | sub#0:into | sub#1:out
+  =out → sub#0:out | sub#1:moves
+  =over → sub#0:ends | add#0:begins
+  =own → from | to
+  =paid → sub#0:left | sub#1:left | sub#1:out
+  =rounding → add#0:rounding | add#1:over
+  =seen → add#0:moves | add#1:fee
+  =there → amount
+  =wentOut → add#0:wentOut | add#1:seen
+  inSpendingNow() dec#0 → value
 live/money/months.ts
   .apart → apart
   .at → to
+  .coins → sub#1:savings | add#0:coins | add#1:rounding
   .fees → fees
   .funding → funding
   .out → out
-  .coins → add#0:coins | add#1:rounding
+  .savings → savings
   .trading → trading
-  .until → sub#0:end | sub#1:was
   .value → worth
+  .worth → sub#0:worth | sub#1:since
   = → add#1:over
-  =at → to
   =corrected → sub#0:worth | sub#1:start
   =end → worth
-  =pinsOf → made
-  =price → asset | t
-  =start → value
+  =madeAt → made
   =over → sub#0:end | sub#1:corrected
+  =price → asset | t
+  =savings → sub#0:savings | sub#1:savings
+  =since → sub#0:now
+  =start → value
   What happened since # can’t be told right now. → to
+  edgesSince() → add#0:begins
 live/money/moved.ts
   # at → amount
   .amount → amount ×5 | sub#0:came | sub#1:cost | gross | fee.beside | fee | add#0:did | add#1:owes | sub#0:amount | sub#1:paid
@@ -2077,6 +2109,22 @@ live/money/stands.ts
   =same → trading
   =trading → trading ×2
   createStands() → value
+live/money/statements.ts
+  .from → to
+  .holdings → value
+  .months → value
+  .moved → value.moved | value
+  .past → value
+  .said → value
+  .why → value ×3
+  =began → value
+  =counted → value
+  =lies → value ×2 | worth
+  =paper → value ×2
+  =statements → value
+  =unlisted → sub#0:end
+  =waits → corrected
+  standingNow() → value
 live/money/tax-file.ts
   .cost → own.cost
   .fees → own.fee
@@ -2157,6 +2205,7 @@ live/money/then.ts
   =firstMove → min#0:least | min#1:at
   =gap → value
   =gross → value
+  =grown → value.grown | value
   =held → value
   =hidden → value
   =hiddenIn → amount
@@ -9269,6 +9318,7 @@ ui/glass/money-lately.tsx
   Went out → out
   What moved lately → many·5 | size | plain#0:more
   You have now It ended with → to | end
+  Your savings → savings
   Your trades → trading
   move .id → move
   not known network’s free → takes
@@ -13249,7 +13299,9 @@ live/money/ideas.ts → 13 | 6
 live/money/index.ts → 81 | 15
 live/money/lists.ts → 38 | 12
 live/money/months-kept.ts → 1 | 4
-live/money/months.ts → 1 | 2
+live/money/months-savings.ts → 4 | 2
+live/money/months-spending.ts → 1 | 0
+live/money/months.ts → 0 | 4
 live/money/moved.ts → 15 | 0
 live/money/moves.ts → 7 | 7
 live/money/named.ts → 3 | 2
@@ -13265,9 +13317,10 @@ live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 3
 live/money/stands.ts → 12 | 2
+live/money/statements.ts → 15 | 7
 live/money/tax-file.ts → 1 | 5
 live/money/tax-report.feature.ts → 0 | 1
-live/money/then.ts → 129 | 36
+live/money/then.ts → 130 | 36
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 8
 live/moves/coin-ask.ts → 3 | 4

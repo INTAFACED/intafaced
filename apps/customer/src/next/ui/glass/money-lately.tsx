@@ -212,6 +212,7 @@ function Month({ s, low, taxes }: { s: Statement; low?: boolean; taxes?: boolean
     ['Went out', s.out],
     ['Your trades', s.trading],
     ['Your coins', s.coins],
+    ...(s.savings ? [['Your savings', s.savings] as const] : []),
     ['Funding', s.funding],
     ['Fees', s.fees],
     ...(s.apart ? [['Not counted here', s.apart] as const] : []),

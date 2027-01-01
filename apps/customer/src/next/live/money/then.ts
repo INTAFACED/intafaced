@@ -47,6 +47,7 @@ import {
   type WayKept,
 } from './past';
 import { spending, wallet } from './reads';
+import { inSavings } from './savings';
 import { isHere, whichOne } from './settled';
 import { unlisted } from './unlisted';
 
@@ -382,6 +383,8 @@ interface Ground {
   readonly partial: boolean;
   /** What it counts: while a copy stands, everything is what lies in the trading account. */
   readonly of: Of;
+  /** What savings made since the beginning, read with what lies there. Only on paper. */
+  readonly grown?: Dec;
   readonly in: Pick<PastIn, 'now' | 'has' | 'unpriced' | 'worth' | 'drift' | 'said' | 'moved' | 'only' | 'notes'>;
   /** What lies there now, while the rest is what was known before something moved. */
   readonly lies?: Scaled;
@@ -601,9 +604,12 @@ function groundNow(key: string, firstOnly: boolean) {
     });
     const inside = records.filter((one) => one.at > time - LONG[range]);
     const late = parts.some((one) => has(one) && one.late);
+    const savings = of === 'recorded' ? inSavings(get) : null;
+    const grown = savings && has(savings) ? savings.value.grown : undefined;
     return {
       value: {
         time,
+        ...(grown === undefined ? {} : { grown }),
         lists: lists.value,
         holdings: lying,
         records,
@@ -631,7 +637,7 @@ function groundNow(key: string, firstOnly: boolean) {
             ...(without ? [WITHOUT_SPENDING] : silent ? [SPENDING_AS_NOW] : []),
             ...(!atExchange(of) && isUnlisted('protected', holdings, moved) ? [PROTECTED_AS_NOW] : []),
             ...(!atExchange(of) && isUnlisted('ideas', holdings, moved) ? [IDEAS_AS_NOW] : []),
-            ...(!atExchange(of) && isUnlisted('savings', holdings, moved) ? [SAVINGS_AS_NOW] : []),
+            ...(!atExchange(of) && grown === undefined && isUnlisted('savings', holdings, moved) ? [SAVINGS_AS_NOW] : []),
             ...(!atExchange(of) && isOlderInOrders(holdings, moved) ? [ORDERS_AS_NOW] : []),
             ...Object.entries(NOT_COUNTED).flatMap(([words, places]) =>
               moved.some((one) => one.beside !== undefined && places.includes(one.beside)) ? [words] : [],
@@ -717,7 +723,7 @@ export const pastFor = perKey((key) => {
       if (on.missing === 'loading' && key !== `${range} trading`) askCoins(get, range);
       return on;
     }
-    const { time, lists, records, dense, trades, together, end, of, lies, in: all } = on.value;
+    const { time, lists, records, dense, trades, together, end, of, lies, grown, in: all } = on.value;
     const { drift, has: counts, moved } = all;
     const coins = [...new Set([...counts.map((one) => one.asset), ...assetsIn(moved)])].filter((one) => !isDollar(one));
     const price = pricesAt(get, coins, STEPS[range], true, steady);
@@ -765,6 +771,7 @@ export const pastFor = perKey((key) => {
         ...(left ? { partial: true } : {}),
         ...(paper ? { costs: { coins, price: costs } } : {}),
         ...(lies === undefined ? {} : { lies }),
+        ...(grown === undefined ? {} : { grown }),
       },
     };
   });
