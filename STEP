@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","12","'Allow trading in this browser' - like the agent approval on the perps site, which needed a MetaMask signature. Mine is locked, so this might die here. Also Reserved says $497.05 but the top says $497.03. I'll press it."]);
+await globalThis.nc.do(print, ["press","Allow","trading"]);
