@@ -1,9 +1,0 @@
-const out = [];
-await page.goto(new URL('/trade/futures', page.url()).href); await page.waitForTimeout(4500);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(900);
-for (const w of ['win rate','profit factor','what is a win rate']) {
-  await page.locator('input:focus').fill(w); await page.waitForTimeout(1500);
-  await t.snap('l-desk-' + w.replace(/ /g,'-'));
-  out.push(w + ': ' + await page.evaluate(() => [...document.querySelectorAll('[role="option"]')].filter(o => o.closest('[role="listbox"]')).map(o => o.innerText.replace(/\n+/g,' ').slice(0,80)).slice(0,6).join(' · ')));
-}
-return out.join('\n');
