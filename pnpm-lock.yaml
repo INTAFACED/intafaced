@@ -2149,9 +2149,15 @@ importers:
       '@intafaced/money-contract':
         specifier: workspace:*
         version: link:../../packages/money-contract
+      '@intafaced/money-math':
+        specifier: workspace:*
+        version: link:../../packages/money-math
       '@intafaced/onchain-desk-contract':
         specifier: workspace:*
         version: link:../../packages/onchain-desk-contract
+      '@intafaced/real-money-lock':
+        specifier: workspace:*
+        version: link:../../packages/real-money-lock
       '@intafaced/savings-pool':
         specifier: workspace:*
         version: link:../../packages/savings-pool

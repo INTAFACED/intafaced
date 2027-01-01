@@ -5,7 +5,7 @@
  * in and isn't over counts, at every number: the same thing never goes out under a second one. Only a stop for protected money waits for nothing.
  */
 import { callWords } from '@intafaced/contracts/protocol-embedded-wallet';
-import { madeWalletSendsOn } from '@intafaced/contracts/made-wallet-networks';
+import { madeWalletSendsOn, mostFeeOn } from '@intafaced/contracts/made-wallet-networks';
 import type { ProtocolEmbeddedWalletMaySignInput } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import { isUnder, itself, quantityOf as quantity } from '@intafaced/contracts/in-a-block';
 import { standing, waitsUntil, withRoom, type Ask, type Handed, type Hex } from './last-sent';
@@ -48,8 +48,6 @@ export interface OwnerSendDeps {
   readonly now?: () => number;
 }
 
-/** More than any transaction of this app takes. A node that asks for more is wrong, and nobody has to pay for that. */
-const MOST_FEE = 10n ** 17n;
 const AGAIN_MS = [500, 1_500, 4_000];
 /** A node takes another one under the same number only for a tenth more. */
 const dearer = (fee: bigint): bigint => (fee * 9n) / 8n + 1n;
@@ -510,7 +508,7 @@ async function sendAlone(
     over(holds, (one) => one.maxFeePerGas),
   );
   if (can < least || can === 0n) return nothing('fee');
-  const most = MOST_FEE / gas;
+  const most = mostFeeOn(chainId) / gas;
   if (least > most) return nothing('chain');
   const offers = (these: readonly Handed[]) => {
     const maxFeePerGas = smallest(
@@ -617,7 +615,7 @@ async function sendUrgent(
   if (has < value) return nothing('fee');
   if (!needs) return nothing(has === 0n ? 'fee' : 'chain');
   const gas = withRoom(needs);
-  const [can, most] = [(has - value) / gas, MOST_FEE / gas];
+  const [can, most] = [(has - value) / gas, mostFeeOn(chainId) / gas];
   if (can < price || can === 0n) return nothing('fee');
   if (price > most) return nothing('chain');
   const isBlind = here.little === nonce || (!isSome(there) && (next === null || next > BigInt(nonce)));

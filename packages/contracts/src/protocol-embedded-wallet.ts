@@ -77,6 +77,8 @@ export const protocolEmbeddedWalletStatusOutputSchema = z.object({
   wallet: protocolEmbeddedWalletRecordSchema.nullable(),
   gasSponsor: z.object({ set: z.literal(false), code: z.literal(GAS_SPONSOR_UNSET) }),
   backedUpAt: z.string().optional(),
+  /** Networks where money is real and this wallet may send, behind the lock on real money. Left out: none. */
+  sendsOn: z.array(z.number().int().positive()).optional(),
   /** Only on the beta: their wallet opens with its passkey alone, and one that opens with their sign-in can be made beside it if they ask. */
   second: z.literal('offered').optional(),
   /** Only where signatures are paid for: how many more this wallet may make this month, how many are kept beside them to end things, and when all are back. */

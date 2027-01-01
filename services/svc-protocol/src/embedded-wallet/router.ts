@@ -56,7 +56,15 @@ import {
 } from './embedded.js';
 import { signatureCounter } from './may-sign.js';
 import { walletNodeReader, type NodePost, type WalletNodes } from './node-read.js';
-import { closedAlready, nodeThatSends, theirs, walletNodeSender, walletSendsAgain, walletsOf } from './node-send.js';
+import {
+  closedAlready,
+  nodeThatSends,
+  theirs,
+  walletNodeSender,
+  walletSendsAgain,
+  walletsOf,
+  type WalletNodeSendDeps,
+} from './node-send.js';
 import {
   MemoryPaidSignatureStore,
   PAID_SIGNATURE_CEILING_UNSET,
@@ -79,6 +87,8 @@ export interface EmbeddedWalletRouterDeps extends EmbeddedWalletDeps {
   paidLog?: (line: PaidSignaturesLine) => void;
   nodes?: () => WalletNodes;
   nodePost?: NodePost;
+  /** So many a person may hand in within an hour. */
+  mayHandIn?: WalletNodeSendDeps['mayHandIn'];
   /** Every press that sends from a made wallet, and what became of it. */
   sends?: SendStore;
   /** Where protected accounts are kept on a network, and whether a key is one this person showed us as theirs. */
@@ -156,13 +166,14 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
     ...node,
     walletOf,
     sends,
+    ...(deps.mayHandIn ? { mayHandIn: deps.mayHandIn } : {}),
     counted: counter.sent,
     keeperOn: deps.keeperOn ?? (() => null),
     isOwnKey: deps.isOwnKey ?? (async () => false),
     staysHere,
     now,
   });
-  const again = walletSendsAgain({ ...node, walletOf, sends, staysHere, now });
+  const again = walletSendsAgain({ ...node, walletOf, sends, staysHere, keeperOn: deps.keeperOn ?? (() => null), now });
   const whatWentIn = async (of: { wallet: Address; chainId: number }, from: number) => ({
     handedIn: (await sends.handedIn(of, from)).map((one) => ({
       hash: one.hash,
@@ -187,8 +198,11 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
         const { userId } = ctx.principal;
         const { provider, wallet, second, first } = await embeddedWalletStatus(deps, userId);
         const signatures = wallet && !wallet.test ? await paidSignaturesLeft(paid, { userId, now: now() }) : null;
+        const nodes = node.nodes();
+        const real = nodes.kind === 'set' && wallet && !wallet.test ? [...(nodes.real?.urls.keys() ?? [])] : [];
         return {
           provider,
+          ...(real.length ? { sendsOn: real } : {}),
           wallet: wallet ? embeddedWalletOut(wallet) : null,
           gasSponsor: deps.gasSponsor ?? gasSponsorFromSetting(undefined),
           ...(wallet?.backedUpAt ? { backedUpAt: wallet.backedUpAt.toISOString() } : {}),
