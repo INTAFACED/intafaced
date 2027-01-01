@@ -237,6 +237,36 @@
     inset: -14px -12px;
   }
 }
+/* A day's book: a word and its rupiah on one line. */
+.rm .till .till-sums {
+  display: grid;
+  gap: 2px;
+  & > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 28px;
+    align-items: center;
+  }
+  & dt {
+    color: var(--w2);
+  }
+  & dd {
+    font-variant-numeric: tabular-nums;
+  }
+}
+.rm .till .till-gaps {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  list-style: none;
+}
+.rm .till .till-files {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 24px;
+}
 /* Everybody who works at the till. */
 .rm .till .till-staff {
   display: grid;

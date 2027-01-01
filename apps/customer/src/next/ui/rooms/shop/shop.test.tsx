@@ -2,9 +2,10 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
+import { bookFile, monthOf, named } from '../../../live/rooms/shop/file.ts';
 import { HOLD } from '../../../base/use-hold.ts';
 import type { Plug } from '../../../plug.ts';
-import type { Cashier, Shop, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import type { Book, Cashier, Gap, Shop, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { YourShop } from './laptop.tsx';
 import { asCode } from './shop.tsx';
 import { leftOf } from './back.tsx';
@@ -269,4 +270,53 @@ it('shows what went back, and offers the rest to the owner alone', async () => {
   expect(cashier.host.textContent).toContain('received');
   expect(cashier.host.textContent).not.toContain('Give money back');
   await cashier.close();
+});
+// Catches: a day that closes over a rupiah nobody can explain, and one press that makes two days.
+it('closes the day only when every rupiah is explained, and once after a lost answer', async () => {
+  const sums = { no: null, closedMs: null, sales: '2', gross: '145000', fee: '0', back: '45000', net: '100000' },
+    gap = { receipt: 'aaaaaaaa-0000-4000-8000-0000004ffca0', ours: '97500', theirs: '95700' };
+  for (const [gaps, words] of [
+    [[gap], '…4ffca0 Your book says Rp 97,500, the bank says Rp 95,700.'],
+    [[{ ...gap, theirs: null }], 'the bank says nothing.'],
+    [null, 'The bank doesn’t answer right now'],
+  ] as const) {
+    const { host, close } = await draw('book', { ...till([]), book: async () => ({ open: sums, gaps: gaps as Gap[] | null, days: [] }) });
+    expect(host.textContent).toContain(words);
+    expect([...host.querySelectorAll('button')].find((one) => one.textContent === 'Close the day')).toHaveProperty('disabled', true);
+    await close();
+  }
+  const done = { open: { ...sums, sales: '0', gross: '0', back: '0', net: '0' }, gaps: [], days: [{ ...sums, no: '1', closedMs: now }] };
+  let book: Book = { open: sums, gaps: [], days: [] };
+  const closeDay = vi
+      .fn<ShopPart['closeDay']>()
+      .mockRejectedValueOnce(new Error('Not closed yet.'))
+      .mockImplementation(async () => (book = done)),
+    { host, press, close } = await draw('book', { ...till([]), book: async () => book, closeDay });
+  expect(host.textContent).toContain('Rp 100,000');
+  expect(host.textContent).not.toMatch(/\$|USD|dollar|crypto/i);
+  await press('Close the day');
+  await press('Close the day');
+  expect(closeDay.mock.calls[0]).toEqual(closeDay.mock.calls[1]);
+  expect(host.textContent).toContain('Day 1 ·');
+  expect(host.textContent).toContain('Nothing has come in since.');
+  await close();
+});
+// Catches: a file whose sums aren't its lines, a note that a spreadsheet runs, and a month that loses its first hours.
+it('makes a file of whole rupiah that adds up', () => {
+  const line = { back: false, madeMs: '1798800000000', bankMs: '1798800001000', receipt: 'r1', of: null, fee: '0', by: 'Made', day: '1' },
+    text = bookFile(
+      [
+        { ...line, minor: '300000', what: '=1+1' },
+        { ...line, back: true, receipt: 'r2', of: 'r1', minor: '100000', what: '', by: null },
+      ],
+      'Asia/Makassar',
+    ).split('\r\n');
+  expect(text[0]).toContain('Time (Asia/Makassar)');
+  expect(text[1]).toBe("2027-01-01,18:40:00,r1,Sale,'=1+1,Made,300000,0,0,300000,2027-01-01,18:40:01,,1");
+  expect(text[2]).toBe('2027-01-01,18:40:00,r2,Given back,,,0,0,100000,-100000,2027-01-01,18:40:01,r1,1');
+  expect(text[3]).toBe(',,,Total,,,300000,0,100000,200000,,,,');
+  expect(text.join('\n')).not.toMatch(/\$|USD|dollar/i);
+  const january = monthOf('last', new Date(2027, 1, 1));
+  expect([january.name, january.to - january.from]).toEqual(['2027-01', 31 * 86_400_000]);
+  expect(named('Warung Makan!', january.name)).toBe('warung-makan-2027-01.csv');
 });

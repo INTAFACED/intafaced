@@ -275,7 +275,7 @@ impl Bank {
     }
 
     /// Writes down which of this seller's open bills have their rupiah. What is written stays, whoever asks again.
-    fn collect(&self, d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
+    pub(super) fn collect(&self, d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
         let open = with(d.store(), |c| {
             c.query(
                 "SELECT s.owner::text,t.bill FROM bank.till_sales t JOIN bank.till_shops s USING(user_id)

@@ -1,5 +1,8 @@
 import {
   BANK_PAY_TILL,
+  BANK_PAY_TILL_BOOK,
+  BANK_PAY_TILL_CLOSE,
+  BANK_PAY_TILL_DAYS,
   BANK_PAY_TILL_ENTER,
   BANK_PAY_TILL_FIRE,
   BANK_PAY_TILL_HIRE,
@@ -48,6 +51,30 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       throw new Error(
         isFrozen(back.code) ? 'Your account is frozen, so nothing goes back.' : 'No answer yet. Press again: it goes back only once.',
       );
+    },
+    async book() {
+      const read = await asMe(() => api().call(BANK_PAY_TILL_DAYS, undefined));
+      if (!read.ok) throw new Error('The book can’t be read right now.');
+      return read.data;
+    },
+    async closeDay(id) {
+      const done = await asMe(() => api().call(BANK_PAY_TILL_CLOSE, { id }));
+      if (done.ok) return done.data;
+      throw new Error(done.code === 'bank.till_day_open' && done.message ? done.message : 'Not closed yet. Press again: it stays one day.');
+    },
+    async file(of, shop) {
+      const { bookFile, monthOf, named } = await import('./file'),
+        month = 'month' in of ? monthOf(of.month) : null,
+        lines = await asMe(() =>
+          api().call(BANK_PAY_TILL_BOOK, 'day' in of ? { day: of.day } : { fromMs: String(month!.from), toMs: String(month!.to) }),
+        );
+      if (!lines.ok)
+        throw new Error(lines.code === 'bank.till_book_long' && lines.message ? lines.message : 'The file can’t be made right now.');
+      return {
+        name: named(shop, 'day' in of ? `day-${of.day}` : month!.name),
+        type: 'text/csv;charset=utf-8',
+        text: bookFile(lines.data),
+      };
     },
     async hire(cashier) {
       const made = await asMe(() => api().call(BANK_PAY_TILL_HIRE, cashier));

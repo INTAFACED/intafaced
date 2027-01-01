@@ -59,7 +59,6 @@ impl Bank {
 
     /// Every rupiah of this shop that the partner's newest statement doesn't say as our book does. Empty: all of it is explained. An error
     /// means that the partner didn't say, and then nobody knows.
-    #[allow(dead_code, reason = "a shop asks this when it closes its day")]
     pub(super) fn unexplained(&self, d: &Deps<'_>, shop: &str) -> Result<Vec<Gap>, Refusal> {
         self.look(d)?;
         with(d.store(), |c| {
@@ -163,16 +162,16 @@ ORDER BY 1,2";
 /// The same for one shop, from every day. A refund that is still under way counts as ours, so nothing closes over it.
 const OF_SHOP: &str = "
 WITH ours AS (
-  SELECT 'paid' AS kind,receipt AS ref,minor FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL
+  SELECT 'paid' AS kind,receipt AS ref,minor FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL AND day IS NULL
   UNION ALL
-  SELECT 'refund',ref::text,-minor FROM bank.shop_refunds WHERE user_id=$1 AND refused_ms IS NULL
+  SELECT 'refund',ref::text,-minor FROM bank.shop_refunds WHERE user_id=$1 AND refused_ms IS NULL AND day IS NULL
 ), theirs AS (
   SELECT l.kind,l.ref,-l.minor AS minor FROM bank.shop_lines l WHERE l.kind='paid' AND EXISTS(
     SELECT 1 FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan JOIN bank.till_sales t ON t.code=s.code
-    WHERE o.id::text=l.ref AND t.user_id=$1)
+    WHERE o.id::text=l.ref AND t.user_id=$1 AND t.day IS NULL)
   UNION ALL
   SELECT l.kind,l.ref,-l.minor FROM bank.shop_lines l WHERE l.kind='refund' AND EXISTS(
-    SELECT 1 FROM bank.shop_refunds f WHERE f.ref::text=l.ref AND f.user_id=$1)
+    SELECT 1 FROM bank.shop_refunds f WHERE f.ref::text=l.ref AND f.user_id=$1 AND f.day IS NULL)
 )
 SELECT COALESCE(u.ref,t.ref),u.minor,t.minor FROM ours u FULL JOIN theirs t ON t.kind=u.kind AND t.ref=u.ref
   WHERE u.minor IS DISTINCT FROM t.minor ORDER BY 1";

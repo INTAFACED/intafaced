@@ -37,6 +37,28 @@ export interface Split {
  id:string;
  minor:string;
 }
+/** What came and went in whole rupiah. `no` and `closedMs` null: since the last close. */
+export interface BookDay {
+ no:string|null;
+ closedMs:string|null;
+ sales:string;
+ gross:string;
+ fee:string;
+ back:string;
+ net:string;
+}
+/** One payment or refund that the partner's statement has otherwise than the shop's book. Null: that side doesn't have it. */
+export interface Gap {
+ receipt:string;
+ ours:string|null;
+ theirs:string|null;
+}
+export interface Book {
+ open:BookDay;
+ /** Null: the partner doesn't say. Empty: every rupiah is explained. */
+ gaps:Gap[]|null;
+ days:BookDay[];
+}
 /** Somebody who works at the till. */
 export interface Cashier {
  id:string;
@@ -71,6 +93,12 @@ export interface ShopPart {
  /** Begins a shift from the cashier's own account. */
  enter(staff:string,pin:string):Promise<void>;
  leave():Promise<void>;
+ /** The owner's book, and the days that are closed. */
+ book():Promise<Book>;
+ /** Closes what came since the last close. The same number is the same day. */
+ closeDay(id:string):Promise<Book>;
+ /** One closed day, or the month that somebody is in now or was in before, for a spreadsheet. */
+ file(of:{day:string}|{month:'this'|'last'},shop:string):Promise<{name:string;type:string;text:string}>;
  /** Null: nobody takes rupiah here. */
  day():Promise<ShopDay|null>;
 }
