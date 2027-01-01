@@ -274,7 +274,7 @@ export function Line({
             <div className="py-says-code">
               {meant.code && codeSays(meant.code).length ? (
                 <>
-                  <b>The code says</b>
+                  <b>Payment details</b>
                   <dl>
                     {codeSays(meant.code).map(([name, is]) => (
                       <div key={name}>
@@ -359,9 +359,9 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
     hasTill = useKnown(plug.more?.rooms)?.some((one) => one.name === 'till'),
     { leave } = useContext(HouseIs),
     all: readonly (readonly [string, string, string, PayAsked])[] = [
-      ['in', 'Ask for money', 'They pay it with one press, or say no.', { way: 'ask' }],
-      ['people', 'Split a bill', 'Each their share, and you see who paid.', { way: 'split' }],
-      ...(links ? ([['link', 'Money in a link', 'For somebody who isn’t here yet.', { way: 'pay', link: true }]] as const) : []),
+      ['in', 'Ask for money', 'The recipient can pay or decline.', { way: 'ask' }],
+      ['people', 'Split a bill', 'Set each share and see who paid.', { way: 'split' }],
+      ...(links ? ([['link', 'Money in a link', 'Send to someone without an account.', { way: 'pay', link: true }]] as const) : []),
     ];
   return (
     <div className="py-ways">
@@ -426,7 +426,7 @@ export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
     <button type="button" className="py-shop" onClick={() => leave?.({ room: 'more', part: 'card' })}>
       <Plate engine={engine.card} card={card ?? undefined} name={card ? card.purpose?.trim() || 'Everyday' : undefined} />
       <span>
-        <b>At a shop</b>
+        <b>Pay by card</b>
         <small>
           {card
             ? cards.lost !== null || report.lost !== null
@@ -436,9 +436,9 @@ export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
                 : shopSays(card, report.is)
             : cards.is
               ? makes.is === true
-                ? 'Your card lies ready. One press makes it yours.'
+                ? 'Create a card to pay from Spending.'
                 : makes.is === false
-                  ? 'Cards aren’t open yet.'
+                  ? 'Cards are unavailable.'
                   : 'Reading your card'
               : cards.lost !== null
                 ? 'Your card can’t be read right now.'

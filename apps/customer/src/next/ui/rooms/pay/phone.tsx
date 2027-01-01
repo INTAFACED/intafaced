@@ -88,11 +88,11 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         </Line>
       </Pane>
       {pay && people && !people.length ? (
-        <Pane label="How others pay you">
+        <Pane label="Receive money">
           <div className="ttl">
-            <h2>How others pay you</h2>
+            <h2>Receive money</h2>
           </div>
-          <MyCode says="Say it to them, or let them scan this." go={(page) => open(page, -1)} />
+          <MyCode says="Share your name or QR code." go={(page) => open(page, -1)} />
         </Pane>
       ) : null}
       {pay ? <Between /> : null}
@@ -106,14 +106,14 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         </Pane>
       ) : null}
       {card ? (
-        <Pane className="py-shop-pane" label="At a shop">
+        <Pane className="py-shop-pane" label="Pay by card">
           <AtShop engine={engine} />
         </Pane>
       ) : null}
       {pay ? (
-        <Pane label="Also between people">
+        <Pane label="Payment options">
           <div className="ttl">
-            <h2>Also between people</h2>
+            <h2>Payment options</h2>
           </div>
           <Ways begins={begins} bank={engine.bank} invoice={(invoiceId) => to('invoice/' + invoiceId)} />
         </Pane>

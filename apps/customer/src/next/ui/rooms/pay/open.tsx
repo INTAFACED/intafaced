@@ -67,8 +67,8 @@ export function OpenOnes({
       </button>
     );
   return (
-    <Pane className="py-open" label="Open between you">
-      <Title>Open between you</Title>
+    <Pane className="py-open" label="Pending payments">
+      <Title>Pending payments</Title>
       {a.bad ? (
         <p className="rk-warn" role="alert">
           {a.bad}
@@ -83,14 +83,14 @@ export function OpenOnes({
                 {head(
                   x,
                   capital(`${withOf(x)} asks you for ${short(x.amount)}`),
-                  [x.note, x.ends ? `until ${fullDay(x.ends)}` : null].filter(Boolean).join(' · ') || 'No reason given',
+                  [x.note, x.ends ? `until ${fullDay(x.ends)}` : null].filter(Boolean).join(' · ') || 'No note',
                   null,
                 )}
                 <div className="py-does">
                   <button type="button" className="m-copy yes" onClick={() => answer(x.id)}>
                     Pay {short(x.amount)}
                   </button>
-                  {x.may.includes('no') ? act(x.id, 'no', 'Say no') : null}
+                  {x.may.includes('no') ? act(x.id, 'no', 'Decline') : null}
                 </div>
               </div>
             );
@@ -153,8 +153,8 @@ export function Lately({ all }: { all: Between | null }): JSX.Element {
     open = useOpen(),
     done = all?.done ?? [];
   return (
-    <Pane className="py-lately" label="Lately">
-      <Title>Lately</Title>
+    <Pane className="py-lately" label="Recent payments">
+      <Title>Recent payments</Title>
       {me ? <MyName className="rk-note" go={(to) => open('', to)} /> : null}
       {said?.is === 'unknown' ? (
         <p className="rk-note">What went between you and others can’t be read right now. Paying still works.</p>

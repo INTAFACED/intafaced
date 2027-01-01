@@ -78,8 +78,8 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   const fresh = !!pay && !!people && !people.length && !!between.all && !between.open.length && !between.all.done.length;
   const card = useHasCard(),
     ways = (
-      <Pane label="Also between people">
-        <Title>Also between people</Title>
+      <Pane label="Payment options">
+        <Title>Payment options</Title>
         <Ways
           begins={begins}
           bank={engine.bank}
@@ -152,20 +152,20 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
       )}
       <div className="py-side">
         {card ? (
-          <Pane className="py-shop-pane" label="At a shop">
+          <Pane className="py-shop-pane" label="Pay by card">
             <AtShop engine={engine} />
           </Pane>
         ) : null}
         {pay && people && !people.length ? (
-          <Pane label="How others pay you">
-            <Title>How others pay you</Title>
-            <MyCode says="Say it to them, or let them scan this." go={(page) => open('me', page)} />
+          <Pane label="Receive money">
+            <Title>Receive money</Title>
+            <MyCode says="Share your name or QR code." go={(page) => open('me', page)} />
           </Pane>
         ) : null}
         {fresh && !card ? ways : null}
         {pay && !fresh ? (
-          <Pane label="Also between people">
-            <Title>Also between people</Title>
+          <Pane label="Payment options">
+            <Title>Payment options</Title>
             <Ways
               begins={begins}
               bank={engine.bank}

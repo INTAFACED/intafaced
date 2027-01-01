@@ -148,7 +148,7 @@ export function Places({ now }: { now: CardsNow }): JSX.Element {
           <strong>{cash(one.amount)}</strong>
         </div>
       ))}
-      {isZero(cameBack) ? null : <p className="rk-note cd-back">{cash(cameBack)} came back and is already taken off.</p>}
+      {isZero(cameBack) ? null : <p className="rk-note cd-back">{cash(cameBack)} in refunds already deducted.</p>}
     </div>
   );
 }
@@ -367,7 +367,7 @@ export function WhereIt({
   return (
     <div className="cd-where">
       <Chips
-        label="Where it works"
+        label="Allowed merchants"
         of={[
           ['any', 'Any shop'],
           ['kind', 'One kind'],
@@ -468,7 +468,7 @@ export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(a
       )}
       {row(
         'where',
-        'Where it works',
+        'Allowed merchants',
         whereWords(card, engine.categories),
         <>
           <WhereIt value={where} set={setWhere} engine={engine} shops={shops} />
@@ -633,7 +633,7 @@ export function Make({
         <Most value={draft.most} set={(most) => set({ most })} />
       </section>
       <section>
-        <h3>Where it works</h3>
+        <h3>Allowed merchants</h3>
         <WhereIt
           value={draft.where}
           set={(where) =>
@@ -668,9 +668,9 @@ export function Face({ now, engine, draft }: { now: CardsNow; engine: CardPart; 
 }
 /** What it is, for whoever has none yet or hasn't used it. */
 const TELLS: readonly (readonly [string, string, string])[] = [
-  ['shield', 'Your trades stay out of it', 'It pays from Spending and never closes a trade for a coffee.'],
-  ['dollar', 'It has a limit from the start', 'You decide the most that goes in one purchase.'],
-  ['bell', 'You see it the second it happens', 'Each purchase, and why one was refused.'],
+  ['shield', 'Separate from Trading', 'Card purchases don’t close positions.'],
+  ['dollar', 'Purchase limit', 'Set a maximum for each purchase.'],
+  ['bell', 'Purchase history', 'See purchases and reasons for declines.'],
 ];
 export const Tells = (): JSX.Element => (
   <>

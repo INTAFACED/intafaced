@@ -84,8 +84,8 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
         <Bad now={now} />
       </Pane>
       {making ? (
-        <Pane label={lost ? 'A new one for it' : 'One more card'}>
-          <Head>{lost ? 'A new one for it' : 'One more card'}</Head>
+        <Pane label={lost ? 'Replacement card' : 'New card'}>
+          <Head>{lost ? 'Replacement card' : 'New card'}</Head>
           <Make now={now} engine={engine} old={lost} shops={shops} {...form} />
         </Pane>
       ) : (
@@ -117,14 +117,14 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
             <Pile now={now} engine={engine} to={to} making={making} />
           </Pane>
           {now.makes === false ? null : (
-            <Pane label="A card for one thing">
-              <Head>A card for one thing</Head>
+            <Pane label="Card purposes">
+              <Head>Card purposes</Head>
               <Purposes to={to} at={at} />
             </Pane>
           )}
           {shops.length > 1 ? (
-            <Pane label="Where it goes">
-              <Head>Where it goes</Head>
+            <Pane label="Spending by merchant">
+              <Head>Spending by merchant</Head>
               <Places now={now} />
             </Pane>
           ) : null}
@@ -166,8 +166,8 @@ function First({
           </p>
         ) : null}
       </Pane>
-      <Pane className="cd-tells" label="What it does">
-        <h2>Spend what you made. Your trades don’t notice.</h2>
+      <Pane className="cd-tells" label="How the card works">
+        <h2>Pay from Spending</h2>
         <Tells />
       </Pane>
     </div>
