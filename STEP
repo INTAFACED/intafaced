@@ -1,11 +1,8 @@
-t=await home('phone'); const pp0=t.page;
-let q=t.ctx.pages().find(p=>p.__prot)||null;
-const url=pp0.url(); const np=await t.ctx.newPage(); await np.setViewportSize({width:390,height:844});
-const cdp=await t.ctx.newCDPSession(np); await cdp.send('WebAuthn.enable'); 
-const r=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}});
-print('added', !!r.authenticatorId);
-await np.goto(new URL('/',url).href); await np.waitForTimeout(12000);
-await np.getByRole('button',{name:/Protect your money/}).click(); await np.waitForTimeout(4000);
-await np.getByRole('dialog').last().getByRole('button',{name:'Make my main key'}).click(); await np.waitForTimeout(10000);
-await np.screenshot({path:'/tmp/w5860/gh/x.png'}).catch(e=>print(e.message));
-const d=np.getByRole('dialog').last(); print((await d.innerText()).slice(0,1600)); print((await d.getByRole('button').allInnerTexts()).join('|')); print((await d.getByRole('textbox').evaluateAll(n=>n.map(e=>(e.labels?.[0]?.innerText||e.getAttribute('aria-label')||e.placeholder)))).join('|'));
+t=await home('phone'); const np=t.ctx.pages().filter(p=>p!==t.page).pop(); await np.bringToFront();
+const dd=()=>np.getByRole('dialog').last();
+const sent=[]; np.on('request',(r)=>{const m=r.url().match(/embeddedWallet\.(send|open|close|again)/g); if(m) sent.push(...m);});
+print(t.ctx.pages().length, np.url().replace(/\?.*/,''));
+await dd().getByRole('button',{name:'$500'}).click();
+for (const a of ['0x1111111111111111111111111111111111111111','0x2222222222222222222222222222222222222222','0x3333333333333333333333333333333333333333']) { await dd().getByRole('textbox',{name:/A friend/}).fill(a); await dd().getByRole('button',{name:'Add'}).first().click(); await np.waitForTimeout(1500); }
+await dd().getByRole('button',{name:'Look at it once more'}).click(); await np.waitForTimeout(5000);
+await np.screenshot({path:'/tmp/w5860/gh/p-prot-review.png'}); print((await dd().innerText()).slice(0,1500)); print((await dd().getByRole('button').allInnerTexts()).join('|'));
