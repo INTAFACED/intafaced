@@ -1,2 +1,10 @@
-const fs = await import('node:fs');
-print(fs.readFileSync('/tmp/iphone-hand/hand2.log', 'utf8').slice(-1800)); print(fs.readdirSync('/tmp/iphone-hand').join(' ')); await S('now');
+const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
+globalThis.step = async (name, f) => { try { const r = await f(); print(name, r ?? '', at()); return true; } catch (e) { print('NO ' + name, e.message.slice(0, 160), at()); return false; } };
+globalThis.seen = async (words, ms = 20000) => { const end = Date.now() + ms; for (;;) { const l = await labels(); if (l.includes(words)) return l; if (Date.now() > end) throw new Error(`no "${words}": ${l.slice(0, 500)}`); await nap(400); } };
+if (!(await step('register', () => seen('Email', 15000).then((l) => l.slice(0, 300))))) return S('8-stuck');
+if (!(await step('email', () => P.press('Email', { seconds: 5 })))) return;
+await nap(500); await step('type', () => P.type(guest.email));
+await step('send', () => P.press('Send code', { seconds: 5 }));
+const code = await kit.mailedCode(guest.email, 'signup-code'); await seen('6-digit code', 10000).catch((e) => print(e.message));
+await step('code field', () => P.press('6-digit code', { seconds: 3 })); await step('code', () => P.type(code));
+await step('about', () => seen('Full legal name', 15000)); await S('8-about');
