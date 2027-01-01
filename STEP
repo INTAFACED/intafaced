@@ -1,0 +1,3 @@
+const t = await home('laptop');
+const v = await t.page.context().browser()?.newContext?.({ viewport: { width: 1710, height: 980 } }).catch((e) => String(e));
+print(typeof v, v && v.newPage ? 'ctx' : v, Object.keys(t).join(','), Object.keys(kit).join(','));
