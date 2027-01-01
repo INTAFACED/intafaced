@@ -460,6 +460,8 @@ export async function setMorning(
 export interface Kept {
   readonly parts: readonly string[];
   readonly struck: readonly string[];
+  /** When that was. */
+  readonly on?: number;
 }
 const NEVER: Kept = { parts: [], struck: [] };
 export function lastOf(s: Pick<Seen, 'plug'>): { read(): Kept; keep(next: Kept): void } {
@@ -469,7 +471,8 @@ export function lastOf(s: Pick<Seen, 'plug'>): { read(): Kept; keep(next: Kept):
       const now = kept && val(kept.read());
       return now && Array.isArray(now.parts) && Array.isArray(now.struck) ? now : NEVER;
     },
-    keep: (next) => void kept?.set(next),
+    // When it was set, so that Search doesn't ask for it again today (`suggestion.ts`).
+    keep: (next) => void kept?.set({ parts: next.parts, struck: next.struck, on: Date.now() }),
   };
 }
 /** What a page begins with: the parts of the sentence it was opened with, or those of the last time. */

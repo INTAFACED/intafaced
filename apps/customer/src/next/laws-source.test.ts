@@ -12367,7 +12367,7 @@ ui/desk/wishes.ts → 3 | 0
 ui/door/back-in.tsx → 1 | 1
 ui/door/steps.tsx → 0 | 5
 ui/first/book.tsx → 19 | 27
-ui/first/entry.ts → 21 | 9
+ui/first/entry.ts → 21 | 10
 ui/first/own.ts → 3 | 1
 ui/first/reading.tsx → 0 | 4
 ui/first/risk.tsx → 3 | 8
