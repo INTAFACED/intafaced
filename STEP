@@ -1,8 +1,8 @@
-const ph = (await open('phone')).page;
-const o = new URL(page.url()).origin;
-await ph.goto(o + '/money'); await ph.waitForTimeout(6000); await (await open('phone')).snap('ph-money');
-let s = await kit.squash(ph.locator('body'));
-const r = ph.getByRole('button', { name: /Recent transfers|Transfers/ });
-let tr = '';
-if (await r.count()) { await r.first().click(); await ph.waitForTimeout(3000); await (await open('phone')).snap('ph-transfers'); tr = await kit.squash(ph.locator('body')); }
-return { s: s.slice(-1200), tr: tr.slice(-1200), c: /Correction/i.test(s + tr), p: (await kit.pressable(ph)).slice(0,900) };
+const o = new URL(page.url()).origin; const out = [];
+for (let k = 0; k < 3; k++) {
+  await page.goto(o + '/money'); await page.waitForTimeout(6000);
+  const s = await kit.squash(page.locator('body'));
+  out.push(new Date().toISOString().slice(11,19) + ' ' + s.match(/Opening balance.{0,200}/)?.[0]);
+  await page.waitForTimeout(25000);
+}
+return out;
