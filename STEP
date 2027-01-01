@@ -1,7 +1,5 @@
-globalThis.nina = await kit.another('laptop','nina');
-const p = nina.page;
-await p.goto(`${kit.PUBLIC}/my/pay`); await p.waitForTimeout(5000);
-await p.getByRole('button',{name:'Choose a name'}).first().click(); await p.waitForTimeout(1500);
-await nina.snap('choose-name');
-print((await p.locator('body').innerText()).slice(0,1500));
-print(await p.locator('input').evaluateAll(a=>a.map(i=>[i.name,i.placeholder,i.ariaLabel,i.id].join('|'))));
+await page.goto(`${kit.PUBLIC}/my/pay`); await page.waitForTimeout(5000);
+await page.getByText('Pay someone').first().click(); await page.waitForTimeout(1500);
+print((await page.locator('body').innerText()).slice(0,1800));
+print(await page.locator('input').evaluateAll(a=>a.map(i=>[i.name,i.placeholder,i.ariaLabel,i.id].join('|'))));
+await t.snap('pay-form');
