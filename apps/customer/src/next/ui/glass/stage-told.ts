@@ -2,6 +2,7 @@
  * What people ask about their own money and about one coin, each answered with the figure that stands on its own page. A question that nobody can answer
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
+import { ownedOf } from '../../base/owned-of.ts';
 import { someRead } from '../../base/known.ts';
 import { centsOf, drawn, nearest, noBetter } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
@@ -295,7 +296,7 @@ const notAll = (unread: Unread): string | undefined => (unread.length ? `${leftO
 /** Nothing of it was found, and a place where it could lie wasn't read: that is no "none". */
 const unsureOf = (a: Asset): string => `How much ${nameOf(a)} you own isn’t known now`;
 const mineOf = (plug: Plug, a: Asset) => {
-  const all = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === a.symbol && cmp(h.amount, '0') > 0),
+  const { all, amount, worth } = ownedOf(someRead(plug.holdings.read()), a.symbol),
     /** One coin can be traded in several markets at once. */ ps = (known(plug.positions.read()) ?? []).filter((x) =>
       a.markets.includes(x.market),
     );
@@ -303,10 +304,8 @@ const mineOf = (plug: Plug, a: Asset) => {
   return {
     all,
     own: all.length > 0,
-    amount: all.reduce<Dec>((n, h) => add(n, h.amount), '0'),
-    /** Null: he has it, and what it is worth isn't known now. */ value: all.some((h) => h.value === null)
-      ? null
-      : tot(all.map((h) => inCents(h)!)),
+    amount,
+    /** Null: he has it, and what it is worth isn't known now. */ value: worth,
     day: all.length && all.every((h) => h.day) ? tot(all.map((h) => h.day!)) : null,
     ps,
     /** Where more of it could lie and nobody could look: with any of these, `all` is a part and an empty one says nothing. */ unread:
@@ -410,7 +409,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ? say(
           `${x.unread.length ? `${SOME}:` : 'You own'} ${many(x.amount, 5)} ${a.symbol}${x.value === null ? '. What it is worth isn’t known now' : `, worth ${usd(x.value, false)}`}`,
           [
-            ...x.all.map((h) => says(WHERE[h.where], `${many(h.amount, 5)} ${a.symbol}`)),
+            ...x.all.map((h) => says(h.onItsWay ? 'On its way' : WHERE[h.where], `${many(h.amount, 5)} ${a.symbol}`)),
             ...(share?.tenths != null && x.value !== null ? [says('Of everything you have', shareText(share))] : []),
             ...(x.day === null || x.unread.length ? [] : [gain('In 24 hours', x.day)]),
             ...trade,
