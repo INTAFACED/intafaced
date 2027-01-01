@@ -1,2 +1,5 @@
-for (const w of leaves) print('LAPTOP', w, '\n   =>', (await typeIt(t, w)).slice(0, 260)); await t.snap('leave-open');
-for (const w of leaves.slice(0, 4)) print('PHONE', w, '\n   =>', await phoneSay(w)); await ph.snap('leave-open-phone');
+await kit.price('BTC', 58990); await kit.wait(6000); await kit.price('BTC', 58934); await kit.wait(4000);
+const line = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').match(/.{30}Your stop loss.{160}/g);
+await at2(t.page, '/', 4000); print('LAPTOP', await line(t.page)); await t.snap('sold');
+await at2(ph.page, '/', 4000); print('PHONE', await line(ph.page)); await ph.snap('sold-phone');
+print('ASKED', (await typeIt(t, 'what did my stop save me')).slice(0, 250));
