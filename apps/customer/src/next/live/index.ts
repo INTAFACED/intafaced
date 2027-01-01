@@ -1234,14 +1234,20 @@ const person = later(() =>
   ),
 );
 const acts = later(async () => {
-  const [{ createActs }, { stopsToo }, now] = await Promise.all([import('./you/acts'), import('./protected/stop-all'), person.get()]);
+  const [{ createActs }, { everyStop }, { stopsToo }, now] = await Promise.all([
+    import('./you/acts'),
+    import('./you/every-stop'),
+    import('./protected/stop-all'),
+    person.get(),
+  ]);
   return createActs({
     api: () => api.read(),
     userId,
     changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
     settings: settings.set,
     freezesHere,
-    stopsToo: stopsToo(protectedMoney),
+    // Whatever can go on spending without a new signature of its owner needs its stop in here.
+    stopsToo: everyStop([stopsToo(protectedMoney)]),
     person: now,
   });
 });
