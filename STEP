@@ -1,2 +1,4 @@
-await page.getByRole('button', { name: /Paid into/ }).first().click(); await kit.wait(800); print('INTO', page.url(), (await words(page)).slice(0, 900)); await t.snap('own-2-into');
-print('ALL BUTTONS', (await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).filter(Boolean).join(' | ').slice(0, 1500));
+globalThis.F = (await page.evaluate(() => window.foxy)).toLowerCase();
+await page.getByRole('button', { name: /Use another wallet/ }).click(); await kit.wait(1500);
+print('CARD', page.url(), (await words(page)).slice(0, 700)); await t.snap('own-3-card');
+print('BTN', (await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).filter(Boolean).join(' | ').slice(0, 1200));
