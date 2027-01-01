@@ -1,1 +1,1 @@
-print(await page.url())
+print('webview passkeys', await W.counter.run(() => [typeof PublicKeyCredential, typeof navigator.credentials, typeof navigator.credentials?.get, typeof navigator.share, isSecureContext]));
