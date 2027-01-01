@@ -716,7 +716,7 @@
 .money .v-coins .v-group {
   height: auto;
   min-height: 26px;
-  line-height: 14px;
+  line-height: 15px;
   & .name {
     white-space: normal;
   }
