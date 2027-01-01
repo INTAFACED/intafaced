@@ -106,11 +106,8 @@ it('given up by a freeze while it lies there, and decided anew after it: only ot
     await w.levels(cid);
   }
   expect(await w.moves(cid)).toHaveLength(2);
-  // New dollars do.
-  await w.chain.automine(true);
-  await w.chain.automine(false);
+  // New dollars do, in the same block as the ones that lay there.
   const minted = w.chain.mint(cid.wallet.address, usd(200));
-  void minted;
   expect(theirs(cid, 'in')).toHaveLength(stuck);
   await goesOn();
   await minted;
