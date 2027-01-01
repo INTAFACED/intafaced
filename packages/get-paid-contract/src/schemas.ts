@@ -148,6 +148,8 @@ export const pageSchema = z.object({
   invoice: z.object({ number: z.string(), to: z.string(), lines: z.array(lineSchema), dueAt: instantSchema }).nullable(),
   shop: z.string().nullable(),
   dueAt: instantSchema.nullable(),
+  /** Of an order of a web shop: where whoever has paid goes on. It lies at the shop itself. */
+  backTo: z.object({ shop: z.string(), url: z.string() }).nullable().optional(),
   /** Why nothing can be bought now. Null: it can. `busy`: somebody has signed to pay it, and it hasn't come yet. */
   shut: z.enum(['closed', 'ended', 'paid', 'busy', 'overdue', 'door', 'service']).nullable(),
   network: networkSchema,

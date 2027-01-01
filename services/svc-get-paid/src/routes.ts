@@ -16,6 +16,7 @@ import * as offers from './offers.js';
 import { buyerOf, strangerOf, type Buyer } from './people.js';
 import type { Practice } from './practice.js';
 import { NOBODY, type GroupRow, type OfferRow } from './rows.js';
+import * as door from './shop-door.js';
 import type { Trading } from './trading.js';
 import { inTurn } from './turns.js';
 import { morningOf, movedOf, pageOf, purchaseOf } from './views.js';
@@ -95,8 +96,21 @@ export function registerRoutes(
     if (!offer) throw offers.notFound();
     example.looked(offer);
     const [group] = offer.group_id === null ? [] : await app.sql<GroupRow[]>`SELECT * FROM groups WHERE id = ${offer.group_id}`;
-    return pageOf(app, offer, { group: group ?? null, shut: await buys.shutNow(app, app.sql, offer) });
+    return pageOf(app, offer, {
+      group: group ?? null,
+      shut: await buys.shutNow(app, app.sql, offer),
+      backTo: await door.backTo(app.sql, offer),
+    });
   });
+
+  serve(call.SHOPS_CREATE, ({ req, input }) => door.createShop(app, who(req.headers), input));
+  serve(call.SHOPS_READ, ({ req }) => door.shopsOf(app, who(req.headers)));
+  serve(call.SHOP_END, ({ req, params }) => door.endShop(app, who(req.headers), idOf(params)));
+  serve(call.SHOP_ORDERS_READ, ({ req }) => door.ordersOf(app, who(req.headers)));
+  // A shop's computer has no account and no browser's key. Each order takes its turn in the database.
+  serve(call.SHOP_ORDER_CREATE, async ({ req, input }) => door.createOrder(app, await door.shopBy(app, req.headers), input));
+  serve(call.SHOP_ORDER_READ, async ({ req, params }) => door.readOrder(app, await door.shopBy(app, req.headers), params.order ?? ''));
+  serve(call.SHOP_ORDER_END, async ({ req, params }) => door.endOrder(app, await door.shopBy(app, req.headers), params.order ?? ''));
 
   serve(call.BUYS_CREATE, ({ req, params, input }) => {
     const me = who(req.headers);
