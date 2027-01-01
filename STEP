@@ -1,5 +1,5 @@
-const p=t.page; let pw=null; const hear=(r)=>{ if(r.method()==='POST'&&/auth\.login/.test(r.url())){ const m=(r.postData()??'').match(/"password":"([^"]+)"/); if(m) pw=m[1]; } }; p.on('request',hear);
-await p.getByRole('button',{name:'Sign out',exact:true}).last().click(); await p.waitForTimeout(3000); await home('laptop'); print('heard', !!pw, p.url());
+const p=t.page; let pw=null; p.on('request',(r)=>{ const m=(r.postData()??'').match(/"password":"([^"]+)"/); if(m) pw=m[1]; });
+await t.ctx.clearCookies(); await home('laptop'); print('heard', !!pw, p.url());
 await p.goto('/uc/account'); await p.waitForTimeout(3000); await p.getByRole('button',{name:/^Freeze everything/}).first().click(); await p.waitForTimeout(1500);
 await p.locator('input[type=password]').last().fill(pw); await p.waitForTimeout(500);
 await p.getByRole('button',{name:/^Hold to freeze/}).last().click({delay:2200}); await p.waitForTimeout(6000); print(p.url(), (await p.locator('body').innerText()).slice(0,300));
