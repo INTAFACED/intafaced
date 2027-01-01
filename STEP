@@ -1,12 +1,10 @@
-const c = S.cashier, o = S.owner, g = S.g1; const P = (k, v) => print(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
-for (const x of [c, o, g]) x.page.setDefaultTimeout(30000);
-const g2 = S.g2 = await S.mine(await kit.another('phone', 'guest2')); await g2.out(300); await S.net(g2); await S.net(g); await Promise.all([S.pay0(g), S.pay0(g2)]);
-// one guest scans the same bill again after paying, and a friend does too
-const k = await S.code(c, 90000); await S.bill(g, k.code); await S.pay(g); await Promise.all([S.got(c), S.paid(g)]);
-await Promise.all([S.bill(g, k.code).catch((e) => P('again', e.message.slice(0, 200))), S.bill(g2, k.code).catch(() => {})]); P('sameGuestAgain', (await S.text(g)).slice(0, 300)); P('friendSameBill', (await S.text(g2)).slice(0, 300)); await g2.snap('11-already-paid'); await S.next(c);
-// two people hold for the same bill at the same moment
-const d = await S.code(c, 110000); await S.B(g, 'Done').click().catch(() => {}); await S.B(g2, 'Done').click().catch(() => {}); await Promise.all([S.bill(g, d.code), S.bill(g2, d.code)]);
-const both = await Promise.all([S.pay(g), S.pay(g2)]); await S.got(c); await S.wait(14000); P('raceApartMs', Math.abs(both[0] - both[1])); P('raceG1', (await S.text(g)).slice(60, 330)); P('raceG2', (await S.text(g2)).slice(60, 330)); P('raceTill', (await S.text(c)).slice(0, 420)); await g.snap('12-race-1'); await g2.snap('12-race-2'); await S.next(c);
-// two tills, two guests, the same second
-await o.page.goto('/my/shop'); await S.see(S.amt(o)); const [x, y] = await Promise.all([S.code(o, 41000), S.code(c, 52000)]);
-for (const q of [g, g2]) await q.page.goto('/my/pay/shop'); await Promise.all([S.bill(g, x.code), S.bill(g2, y.code)]); const t2 = await Promise.all([S.pay(g), S.pay(g2)]); const r2 = await Promise.all([S.got(o), S.got(c)]); P('twoTills', { heldApart: Math.abs(t2[0] - t2[1]), ownerMs: r2[0] - t2[0], cashierMs: r2[1] - t2[1] }); await S.next(c); await S.next(o); P('ownerList', (await S.text(o)).slice(0, 600)); P('cashierList', (await S.text(c)).slice(0, 500));
+const c = S.cashier, g = S.g1; const P = (k, v) => print(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
+for (const x of [c, g]) x.page.setDefaultTimeout(20000);
+// line cut at the till; the guest pays; the cashier, seeing nothing, takes cash as well
+if (!(await S.amt(c).isVisible().catch(() => false))) { await c.page.goto('/my/shop'); await S.see(S.amt(c)); }
+await S.amt(c).fill('10000'); await S.B(c, 'Paid in cash').click(); await c.page.getByLabel(/^In the drawer now/).fill('300000'); await S.B(c, 'Open the drawer').click(); await S.see(c.page.getByText('Customer gives')); await S.B(c, 'Cash received').click(); await S.see(c.page.getByRole('heading', { name: /in cash$/ })); await S.next(c);
+const k = await S.code(c, 58000); await S.B(g, 'Done').click().catch(() => {}); await S.bill(g, k.code); await S.net(c, 'cut'); await S.pay(g); await S.paid(g);
+await S.wait(8000); await S.B(c, 'Paid in cash instead').click(); await S.wait(600); P('cashPage', (await S.text(c)).slice(0, 300)); await S.B(c, 'Cash received').click(); await S.wait(7000); P('offlineCash', (await S.text(c)).slice(0, 500)); await c.snap('18-offline-cash');
+await S.net(c, true); await S.wait(7000); P('afterLine', (await S.text(c)).slice(0, 500)); await c.snap('18-offline-cash-after');
+// and a plain cash sale with no line at all
+await c.page.goto('/my/shop'); await S.see(S.amt(c)); await S.net(c, 'cut'); await S.amt(c).fill('27000'); await S.B(c, 'Paid in cash').click(); await S.B(c, 'Cash received').click(); await S.wait(5000); P('cashNoLine', (await S.text(c)).slice(0, 420)); await S.net(c, true); await S.wait(9000); P('cashNoLineAfter', (await S.text(c)).slice(0, 420));
