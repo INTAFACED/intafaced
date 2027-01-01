@@ -1,11 +1,27 @@
-t = await home('phone'); const pg = t.page; const btn = (n) => pg.getByRole('button',{name:n,exact:true}).filter({visible:true}).last();
-await pg.goto('/coin/BTC'); await t.settle(); await btn('Long').tap(); await kit.wait(2500);
-await pg.getByRole('button',{name:/^Allow/}).last().tap(); await kit.wait(6000);
-await btn('Limit').tap(); await pg.getByRole('combobox',{name:'Size in'}).selectOption('base');
-await pg.locator('.p-rows .bid').nth(4).tap(); await pg.getByRole('textbox',{name:'Size',exact:true}).fill('0.05'); await pg.keyboard.press('Enter');
-await pg.getByText('Post only').last().tap(); await kit.wait(1500); await t.snap('b-limit');
-await pg.locator('.pro').evaluate(e=>e.scrollTo(0,9999)); await kit.wait(400); await t.snap('b-limit-end');
-await pg.locator('.pro').evaluate(e=>e.scrollTo(0,0)); await btn('Ladder').tap(); await kit.wait(1500); await t.snap('b-ladder');
-await btn('Stop').tap(); await kit.wait(1500); await t.snap('b-stop');
-await btn('Market').tap(); await pg.getByText('Trailing stop').last().tap(); await kit.wait(1500); await t.snap('b-trail');
-await btn('Short').tap(); await kit.wait(1500); await t.snap('b-short');
+// Run with node tooling/walk/walk.mjs run <this file> --own-prices --branch <branch>
+const { checkTwaps } = await import(process.cwd() + '/apps/customer/tests/real-app/twap-fixture.mjs');
+const failed = [];
+for (const size of ['laptop', 'phone']) {
+  const tester = await home(size);
+  const screen = tester.page;
+  print({ size, viewport: screen.viewportSize() });
+  try {
+    const result = await checkTwaps(screen, size, async step => {
+      const shot = await tester.snap(step.replaceAll(' ', '-'));
+      print(shot);
+      if (step.startsWith('mixed-')) {
+        const rows = screen.locator(step === 'mixed-home' ? '.home .coming:visible button' : '.found:visible .a-told p').filter({hasText:'BTC TWAP'});
+        print(await rows.evaluateAll(items => items.map(item => {
+          const { top, bottom, height } = item.getBoundingClientRect();
+          return { top, bottom, height, text: item.textContent };
+        })));
+      }
+    });
+    print(result);
+  } catch (e) {
+    failed.push(size);
+    print(String(e.stack).slice(0,900));
+    await tester.snap('failed');
+  }
+}
+if (failed.length) throw Error('TWAP check failed on ' + failed.join(', '));
