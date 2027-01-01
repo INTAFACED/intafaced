@@ -1,5 +1,6 @@
 const body = async () => (await page.locator('body').innerText()).split('Volver a la caja').pop();
-await page.getByRole('button', { name: /^Revisar/ }).click(); await page.waitForTimeout(6000);
-print('REVIEW', (await body()).slice(0, 900));
-print(JSON.stringify(await kit.pressable(page)).slice(300, 800));
-await t.snap('es-link-review');
+const b = page.getByRole('button', { name: 'Mantené apretado para crear el enlace' }); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
+await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up(); await page.waitForTimeout(25000);
+print(page.url(), (await body()).slice(0, 900));
+print(JSON.stringify(await kit.pressable(page)).slice(300, 900));
+await t.snap('es-link-made');
