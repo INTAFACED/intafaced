@@ -36,6 +36,7 @@ import { cmp, mul, neg, toPixel } from '../../base/dec.ts';
 import { ageNow, useAge } from '../../base/prices.ts';
 import { useAll, useLive, usePart } from '../../base/use-live.ts';
 import type { Account, Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
+import type { Away } from '../../plug/markets.ts';
 import type { Gap } from '../../plug/money.ts';
 import type { Told } from '../../plug/rest.ts';
 import { asksSpend, spendLive } from '../../base/can-spend.ts';
@@ -47,8 +48,8 @@ import { Face, Moved, Price, cash, many, marketsBy, pct, plain, priced, seenOf, 
 import { Picture } from '../safe/picture.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
-import { became, countedSince, isBefore, told } from './since.ts';
-import { asksNext, asksSafe, dealNamed, formsOf, lastNamed, namedIn } from './stage-ask.ts';
+import { became, changeOver, countedSince, isBefore, spanFrom, told } from './since.ts';
+import { asksMissed, asksNext, asksSafe, dealNamed, formsOf, lastNamed, namedIn } from './stage-ask.ts';
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
 import { notHere, notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
@@ -149,24 +150,29 @@ export function useAskedTime(plug: Plug, text: string): object {
   const t = text.trim() && inOurWords(text).trim(),
     made = t ? madeIn(plug, t) : null,
     paid = t && !made ? feesIn(plug, t) : null;
+  // Since when they were away. Null: they weren't. Undefined: it is another question.
+  const gone = useLive<Away | null>((t && asksMissed(t) && plug.daily?.away) || NEVER),
+    left = t && asksMissed(t) ? (known(gone)?.since ?? null) : undefined;
   // A summary and its eventual verdict are both 'known'. The command list needs the snapshot to notice the change.
   const source = made
     ? plug.change(made, 'everything')
     : paid
       ? feesOver(plug, paid)
-      : asksSpend(t)
-        ? spendLive(plug)
-        : asksToWalk(t)
-          ? (plug.walkAway ?? plug.leaving)
-          : /\bif\b/i.test(t)
-            ? plug.money?.gaps
-            : asksTaxes(t)
-              ? plug.money?.years
-              : /\balerts?\b/i.test(t)
-                ? plug.daily?.alerts
-                : /\borders?\b/i.test(t)
-                  ? plug.orders
-                  : undefined;
+      : left !== undefined
+        ? changeOver(plug, left === null ? '1D' : spanFrom(left), left)
+        : asksSpend(t)
+          ? spendLive(plug)
+          : asksToWalk(t)
+            ? (plug.walkAway ?? plug.leaving)
+            : /\bif\b/i.test(t)
+              ? plug.money?.gaps
+              : asksTaxes(t)
+                ? plug.money?.years
+                : /\balerts?\b/i.test(t)
+                  ? plug.daily?.alerts
+                  : /\borders?\b/i.test(t)
+                    ? plug.orders
+                    : undefined;
   // A stop, a missing wallet or a fresh position can arrive without changing the search results.
   const time = useLive<unknown>(source ?? NEVER),
     comes = asksNext(t),
