@@ -1,0 +1,7 @@
+print(page.url(), await page.viewportSize());
+print(await page.evaluate(async () => ({perm: window.Notification?.permission, ua: navigator.userAgent, sw: (await navigator.serviceWorker.getRegistrations()).map(r=>r.scope)})));
+const p = await home('phone');
+print('same context', p.page.context() === page.context(), p.page === page, await p.page.viewportSize());
+await p.snap('phone-home');
+await t.snap('desk-home');
+print(Object.keys(t), Object.keys(kit));
