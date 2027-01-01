@@ -1,7 +1,4 @@
-await page.getByRole('button',{name:/^done/i}).click({timeout:3000}).catch(()=>{});
 const p = await home('phone'); const pg=p.page;
-await pg.goto(new URL('/home',pg.url()).href); await pg.waitForTimeout(5000);
-await pg.getByRole('button',{name:/^ETH/}).first().click(); await pg.waitForTimeout(2000);
-await p.snap('tg-ph-coin');
-const a=(await pg.locator('[role=dialog]').last().innerText());
-return a.slice(0,1500);
+await pg.getByRole('button',{name:/Take profit first at/}).first().click(); await pg.waitForTimeout(2000);
+await p.snap('tg-ph-targets');
+return (await pg.locator('[role=dialog]').last().innerText()).slice(0,1200)+'\nBTN '+(await pg.locator('[role=dialog]').last().getByRole('button').allInnerTexts()).join('|').slice(-500);
