@@ -3,7 +3,7 @@ const left=w.until3-Date.now();
 assert.ok(left>0 && left<450000);
 const current=async()=>Promise.all([guest,other,third].map(async a=>[(await w.orders(a))[0].stage,await w.free(a)]));
 print(['remaining seconds',Math.floor(left/1000),await current(),await words(p2,'.py-till')]);
-await view(p2,w.urls[1]);
+await view(p2,new URL(w.urls[1]).pathname);
 await wait(left+100);
 await until('all replies',async()=>{const r=await current();return r.every(([st])=>['arrived','stopped','cancelled','returned'].includes(st))},{seconds:48,every:900}).catch(()=>null);
 await wait(4200);
