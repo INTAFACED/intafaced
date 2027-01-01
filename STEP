@@ -1,3 +1,5 @@
+await page.getByRole('button',{name:/^XRP 2/}).first().click(); await page.waitForTimeout(1500);
+const cb=page.getByRole('checkbox',{name:'Spread over time'}); if(!(await cb.isChecked())) await cb.check(); await page.waitForTimeout(1000);
 const size=page.locator('input:visible:not([type=checkbox])').first();
 await size.fill('900'); await page.locator('input[type=number]:visible').first().fill('5'); await page.waitForTimeout(1500);
 await t.snap('sp-filled');
