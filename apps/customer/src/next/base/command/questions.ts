@@ -14,7 +14,7 @@ import { allAtStops, atStops, type AtStops } from '../at-stops.ts';
 import { atRate, rateIn, tradeAt } from '../aside.ts';
 import { bareTradesLine, bareTradesOf } from '../bare-trades.ts';
 import { money } from '../format.ts';
-import { coverOf, shareCovered, unsureSays } from '../cover.ts';
+import { coverOf, shareCovered, unsureSays, type Cover } from '../cover.ts';
 import { abs, cmp, isDec, mul, round, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
 import { amount, cents, grouped, safeShortWords, valid } from '../safe-short.ts';
@@ -126,6 +126,17 @@ const unprotectedReason = (market: MarketId | null, f: QuestionFacts): string | 
   const said = unprotected(market, f);
   return said && trimEnd(said.words);
 };
+const unsureDe = ({ why }: Extract<Cover, { is: 'unsure' }>, name: string): string =>
+  `Auf den ${stopDe} für ${name} ist kein Verlass: ${why === 'server' ? 'Er wartet auf unserem Server und nicht an der Börse' : why === 'limit' ? 'Eine schnelle Bewegung kann ihn überspringen' : 'Er kommt vielleicht erst nach der Zwangsschließung'}`;
+/** Why a trade isn't covered, where no cost is said. One whose stop stands, on our server for example, is never said to have none. */
+const notCovered = (market: MarketId, f: QuestionFacts, de: boolean): string => {
+  const pos = f.positions?.find((p) => sameMarket(p.market, market));
+  const cover = pos && coverOf(pos);
+  const name = coin(market);
+  if (cover?.is !== 'unsure') return askNoStopReason(name, sideOf(market, f), de);
+  const guard = stopNoun(pos?.side);
+  return de ? unsureDe(cover, name) : `You can’t count on the ${guard} of your ${name} trade: ${unsureSays(cover, guard)}`;
+};
 /** What that trade can cost, in the figure and in the words of the sentence. */
 export function unprotected(market: MarketId | null, f: QuestionFacts): UnprotectedLineResult | null {
   if (!market || !f.positions) return null;
@@ -135,7 +146,7 @@ export function unprotected(market: MarketId | null, f: QuestionFacts): Unprotec
     f.positions.find((p) => coin(p.market) === targetCoin);
   if (!pos || pos.guardsRead === 'unknown' || pos.guardsRead === 'old') return null;
   const cover = coverOf(pos);
-  if (cover.is !== 'none' && cover.is !== 'late' && cover.is !== 'part') return null;
+  if (cover.is !== 'none' && cover.is !== 'late' && cover.is !== 'part' && cover.is !== 'unsure') return null;
   const danger = f.dangers?.find(
     (d) =>
       !d.draft &&
@@ -152,7 +163,16 @@ export function unprotected(market: MarketId | null, f: QuestionFacts): Unprotec
   const own = tradeAt(pos, rate);
   const maxLoss =
     own && maxRealLossForPosition(own, bareSize, f.backingEquity?.[pos.market] ?? null, liqCap && atRate(liqCap, rate, 'ceil'));
-  const kind = cover.is === 'late' ? 'late-stop' : cover.is === 'part' ? 'part-stop' : 'no-stop';
+  const kind =
+    cover.is === 'late'
+      ? 'late-stop'
+      : cover.is === 'part'
+        ? 'part-stop'
+        : cover.is === 'unsure'
+          ? cover.why === 'server'
+            ? 'server-stop'
+            : 'unsure-stop'
+          : 'no-stop';
   return unprotectedLine({
     coin: targetCoin,
     side: pos.side,
@@ -377,7 +397,7 @@ function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): R
       return reply(
         uncertain ? unknown.words : no,
         uncertain ? 'cant tell' : 'no',
-        askNoStopReason(coin(line.market), side, true),
+        notCovered(line.market, f, true),
         askNoStopButton(side, true),
         line.market,
       );
@@ -401,7 +421,7 @@ function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): R
       const side = sideOf(market, f);
       const name = coin(market);
       // Without its question: there is no single one to want.
-      const bare = first((!de && unprotectedReason(market, f)) || askNoStopReason(name, side, de));
+      const bare = first((!de && unprotectedReason(market, f)) || notCovered(market, f, de));
       const many = de
         ? `Der Trade ist zu groß für einen Auftrag und braucht ${parts} ${stopsDe} über je ${grouped(each, '.', ',')} ${name}`
         : `It is too large for one order, so it needs ${parts} ${stopNoun(side)}es of ${grouped(each, ',', '.')} ${name} each`;
@@ -411,7 +431,7 @@ function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): R
     const nameless = !fix && (walk.bare?.[0] ?? /^(\S+) has no (?:stop|auto-(?:sell|close))/i.exec(walk.line)?.[1]);
     const bare = nameless ? f.positions?.find((p) => p.market === nameless || coin(p.market) === nameless)?.market : undefined;
     if (bare) {
-      const words = first((!de && unprotectedReason(bare, f)) || askNoStopReason(coin(bare), sideOf(bare, f), de));
+      const words = first((!de && unprotectedReason(bare, f)) || notCovered(bare, f, de));
       return { ...reply(no, 'no', words, de ? `${coin(bare)} zeigen` : `Show ${coin(bare)}`, bare), large: true };
     }
     const market = fix?.do === 'protect' ? dearest(named, f) : named;
@@ -432,7 +452,7 @@ function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): R
       (de
         ? market !== named || /ha(?:s|ve) no (?:stop|auto-(?:sell|close))/i.test(walk.line)
         : /ha(?:s|ve) no (?:stop|auto-(?:sell|close))/i.test(walk.line))
-        ? askNoStopReason(coin(market), side, de)
+        ? notCovered(market, f, de)
         : null;
     // Where the most it can cost is known, that stays beside the reason.
     const worst = /At worst you lose the \$\S+ set aside for it/.exec(walk.line)?.[0];
@@ -455,9 +475,7 @@ function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): R
     const confirmedBare = Boolean(pos && coverOf(pos).is === 'none');
     const shared = !de && (urgent.kind === 'no stop' || urgent.kind === 'late stop') ? unprotectedReason(market, f) : null;
     const reason =
-      market && urgent.kind === 'no stop' && confirmedBare
-        ? (shared ?? askNoStopReason(coin(market), side, de))
-        : (shared ?? first(urgent.words));
+      market && urgent.kind === 'no stop' && confirmedBare ? (shared ?? notCovered(market, f, de)) : (shared ?? first(urgent.words));
     const todo =
       market && urgent.kind === 'no stop' && confirmedBare ? askNoStopButton(side, de) : de ? 'Position prüfen' : 'Check this trade';
     return reply(no, 'no', reason, todo, market);
@@ -602,10 +620,7 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
       const fired = is.is === 'fired';
       if (is.is === 'unsure')
         return reply(
-          say(
-            `Your ${name} trade has a ${guard} you can’t count on: ${unsureSays(is, guard)}`,
-            `Auf den ${stopDe} für ${name} ist kein Verlass: ${is.why === 'server' ? 'Er wartet auf unserem Server und nicht an der Börse' : is.why === 'limit' ? 'Eine schnelle Bewegung kann ihn überspringen' : 'Er kommt vielleicht erst nach der Zwangsschließung'}`,
-          ),
+          say(`Your ${name} trade has a ${guard} you can’t count on: ${unsureSays(is, guard)}`, unsureDe(is, name)),
           'no',
           '',
           null,
