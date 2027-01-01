@@ -1,1 +1,2 @@
-print((await recPage?.locator("body").innerText().catch(e=>""+e))?.slice(0,900), typeof recUrl!=="undefined"?recUrl:"")
+print((await sq(page, 2500)), page.url());
+await press(page,'Genuine?').catch(e=>print(kit.why(e))); await kit.wait(1500); print('GENUINE', await sq(page,1500)); await pic(kit.another?{snap:n=>page.screenshot({path:kit.here.state+'/x.png'})}:{}, 'x').catch(()=>{});
