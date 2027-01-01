@@ -1,0 +1,43 @@
+const DAY = '/my/limits';
+const sheet = (x) => x.page.getByRole('dialog').last();
+await t.out(200);
+const friend = await kit.another('phone', 'friend');
+await friend.go('/money');
+await friend.page.getByRole('button', { name: 'Let others find me', exact: true }).tap();
+let name;
+for (let i = 0; i < 40 && !name; i++) {
+  name = /You are @(\w+)/.exec(await friend.page.evaluate(() => document.body.innerText))?.[1];
+  await kit.wait(500);
+}
+if (!name) throw new Error('the friend has no name');
+const ph = await home('phone');
+await ph.page.setViewportSize({ width: 390, height: 844 });
+await ph.page.goto(kit.PUBLIC + '/money');
+await kit.settlePage(ph.page);
+await ph.page.getByRole('button', { name: 'Pay', exact: true }).first().tap();
+await ph.page.getByRole('textbox', { name: 'Pay to' }).fill(name);
+await ph.page.getByRole('status').getByRole('button', { name: new RegExp(name) }).first().tap();
+await sheet(ph).locator('input').first().fill('5');
+await sheet(ph).getByRole('button', { name: 'Every week', exact: true }).tap();
+await ph.snap('form');
+await sheet(ph).getByRole('button', { name: /^(Review|Pay )/ }).last().tap();
+const hold = ph.page.getByRole('button', { name: /^Hold to/i }).last();
+await hold.waitFor({ timeout: 20000 });
+await ph.snap('review');
+await hold.click({ delay: 1500 });
+await kit.wait(8000);
+await ph.snap('held');
+const cut = [];
+for (const one of [ph, await home('laptop')]) {
+  await one.page.goto(kit.PUBLIC + DAY);
+  await kit.settlePage(one.page);
+  await one.page.locator('.lm-open li').first().waitFor({ timeout: 30000 });
+  await one.page.locator('.lm-open li').last().scrollIntoViewIfNeeded();
+  const lines = await one.page.locator('.lm-open small').evaluateAll((all) =>
+    all.map((e) => ({ text: e.textContent, needs: e.scrollWidth, gets: e.clientWidth, high: e.clientHeight })));
+  print(one.size, one.page.viewportSize().width, JSON.stringify(lines, null, 1));
+  print(await one.snap('what-can-leave'));
+  cut.push(...lines.filter((l) => l.needs > l.gets).map((l) => `${one.size}: "${l.text}" needs ${l.needs} px, gets ${l.gets}`));
+}
+if (cut.length) throw new Error('CUT OFF ' + cut.join(' | '));
+print('every line can be read whole');
