@@ -58,6 +58,7 @@ export function createSecurityLockRouter(lock: SecurityLock, stepUp: SecuritySte
         async ({ ctx, input }) => {
           try {
             refuseDelegated(ctx.principal);
+            await lock.assertOwnersToEnd(ctx.principal.userId);
             lock.assertUnlockConfigured();
             const now = await lock.read(ctx.principal.userId);
             if (!now) throw new SecurityLockError('identity.security_lock_not_found');
