@@ -1,6 +1,9 @@
 const read = async () => (await page.locator('body').ariaSnapshot()).split('region "Move, send, add"')[1]?.split('region "Lower')[0].slice(0,700);
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Pay somebody/}).click(); await page.waitForTimeout(4000);
 await page.getByRole('button',{name:/^Your link Not collected/}).click(); await page.waitForTimeout(5000);
 await t.snap('l-link-frozen'); const l = await read();
-await page.getByRole('button',{name:/every week Paused/}).click(); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:'Back',exact:true}).click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/every week/}).last().click(); await page.waitForTimeout(5000);
 await t.snap('l-repeat-frozen'); const r = await read();
 return [l, r];
