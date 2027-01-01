@@ -1,7 +1,4 @@
-await page.unroute('**/api/savings/**'); await page.reload(); await page.waitForTimeout(12000);
-t = await home('laptop'); await t.go('/money'); await page.waitForTimeout(6000);
-const money = (await page.locator('body').innerText()); const s = money.indexOf('You can spend');
-await page.getByRole('button', { name: /^Get paid/ }).first().click(); await page.waitForTimeout(4000);
-await page.getByRole('button', { name: /^Try an example/ }).click(); await page.waitForTimeout(6000);
-await t.snap('example');
-return JSON.stringify({ money: money.slice(s, s+300).replace(/\n/g,' '), text: (await page.locator('body').innerText()).slice(0, 2500), press: (await kit.pressable(page)).slice(-1500) }, null, 1);
+await page.getByRole('button', { name: 'Add made-up people' }).click(); await page.waitForTimeout(45000);
+await page.getByRole('button', { name: '← Get paid' }).click().catch(()=>{}); await page.waitForTimeout(6000);
+await t.snap('getpaid-ahead');
+return JSON.stringify({ text: (await page.locator('body').innerText()).slice(0, 3500), press: (await kit.pressable(page)).slice(-1500) }, null, 1);
