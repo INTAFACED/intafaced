@@ -1,9 +1,0 @@
-const phone = await home('phone');
-await phone.page.goto('/my/card'); await kit.wait(3500);
-await phone.page.addStyleTag({ content: '.ph .cd-more{display:flex;flex-direction:column;gap:16px;padding:18px} .ph .cd-more .press{align-self:stretch}' });
-const mine = phone.page.getByRole('region', { name: 'More cards', exact: true });
-await mine.evaluate((e) => e.scrollIntoView({ block: 'end' })); await phone.page.mouse.wheel(0, 2000); await kit.wait(900);
-print(await phone.snap('cards-phone'));
-await mine.getByRole('button', { name: 'New single-use card' }).click(); await kit.wait(600);
-await mine.evaluate((e) => e.scrollIntoView({ block: 'start' })); await kit.wait(600);
-print(await phone.snap('form-phone'));
