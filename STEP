@@ -1,1 +1,1 @@
-const p = S.p.bea.page; for (let i = 0; i < 3; i++) { await S.skip(p); await p.waitForTimeout(700); } print((await S.txt(p)).slice(0, 400)); print((await p.getByRole('button').allInnerTexts()).join(' ¦ ').replace(/\n/g, ' ').slice(0, 500)); print('LOG ' + S.log.join('\n')); print(await S.pic(S.p.bea, 'y1-bea'));
+const p = S.p.bea.page; print('LOG ' + S.log.join('\n')); print(p.url() + ' ' + (await S.txt(p)).slice(0, 200)); print(Object.keys(S.p).join()); print(String(kit.signUp).slice(0, 1500));
