@@ -777,13 +777,15 @@ export class GetPaid implements Part {
       const of = deal.isBack ? this.backs.find((b) => b.deal === deal)?.of : undefined;
       // What only goes back was never theirs to spend.
       const isTheirs = of !== undefined && book.everPaid(of) && !this.isThere(of);
-      // Two that are more than what came can't both go back. The newer one puts the other away, and whoever signs that one all the same just pays.
+      // More than what came can't go back. A newer one puts older ones away then, and whoever signs such a one all the same just pays.
       const isPutAway = (d: Deal): boolean => {
         const own = this.backs.find((b) => b.deal === d);
         const came = own === undefined ? null : book.paidBy(own.of);
-        return (
-          came !== null && this.backs.some((b) => b.of === own?.of && b.deal !== null && b.deal !== d && b.deal.units + d.units > came)
+        if (came === null) return false;
+        const all = this.backs.flatMap((b) =>
+          b.of === own?.of && b.deal !== null && (b.deal.over === null || b.deal === d) ? [b.deal.units] : [],
         );
+        return all.length > 1 && all.reduce((sum, one) => sum + one, 0n) > came;
       };
       // Other parts of the app don't say beforehand that something goes back, so it counts like a payment there.
       const counts = (d: Deal): boolean => !d.isBack || d.part !== deal.part || isPutAway(d);
@@ -1039,7 +1041,9 @@ export class GetPaid implements Part {
     );
     book.must('4 receipts', !p.final || FINAL.has(state), () => `${name}: ${state} for good`);
     if (state === 'arrived' || state === 'paid') this.arrived(p);
-    const isOver = deal.validBefore <= BigInt(secondOf(book.world.final)) || this.isCancelled(deal);
+    // Whoever heard a no to all that they signed has given it to nobody: then it is over with its first times. Should it go after this, the book says so.
+    const isRefused = deal.no !== null && !deal.yes;
+    const isOver = deal.validBefore <= BigInt(secondOf(book.world.final)) || this.isCancelled(deal) || isRefused;
     book.must(
       '8 a no is a no',
       state !== 'missed' || !p.final || isOver,

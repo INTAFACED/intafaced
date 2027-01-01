@@ -5,7 +5,7 @@ import { hexOf, sure } from '@intafaced/feature-kit';
 import * as call from '@intafaced/money-contract';
 import { lower, secondOf, USDC_ABI, type Block } from '@intafaced/pretend-chain';
 import { encodeFunctionData, type Address, type Hex } from 'viem';
-import { lowest, mostOf, mostSince, SOON, unitsOf, usd, type Book, type Deal, type Limit, type Ward } from '../book.js';
+import { lowest, mostOf, SOON, unitsOf, usd, type Book, type Deal, type Limit, type Ward } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
 import { betweenServices, pretendKey, type Human } from '../people.js';
@@ -40,6 +40,10 @@ const TYPES = {
 /** What held when a promise was asked for. */
 interface Began {
   readonly from: number;
+  /** What could leave in a day by what they had heard, when this got to the service. */
+  limit: bigint | null;
+  /** One of them had never got there before, so no yes to it can be an older one. */
+  isNew: boolean;
   /** Since when the service can have known them all. */
   there: number;
 }
@@ -349,7 +353,7 @@ export class WalletPromises implements Part {
     const names = all.map((o) => o.deal.note).join(', ');
     const once = (): Promise<Heard> => {
       const asked = world.newest;
-      const at: Began = { from: Date.now(), there: Date.now() };
+      const at: Began = { from: Date.now(), limit: null, isNew: false, there: Date.now() };
       for (const o of all) {
         o.first ??= asked;
         o.early ??= o.gives !== null && !o.gives.final;
@@ -365,6 +369,8 @@ export class WalletPromises implements Part {
       return this.front.ask(ROOMS[one.room], call.MONEY_TAKE, {
         body: input,
         goes: () => {
+          at.isNew = all.some((o) => o.there === null);
+          at.limit = mostOf(this.wardOf(who), Date.now());
           at.there = Math.max(...all.map((o) => (o.there ??= Date.now())));
         },
         done: (heard) => this.answered(all, heard, { ...at, units }),
@@ -405,6 +411,7 @@ export class WalletPromises implements Part {
       if (first !== null && isMore) book.taken(deal.who, first, { what: name, deals: all.map((o) => o.deal) });
       this.backNotAbove(all);
       this.keepsWard(all, at);
+      if (!at.isNew) this.stillKeeps(all, at);
       return;
     }
     if (heard.is === 'nothing') for (const o of all) o.unheard ??= at.from;
@@ -423,21 +430,33 @@ export class WalletPromises implements Part {
     }
     this.noIsRight(all, heard.code, at);
   }
-  /** Once "off" is answered nothing new is agreed to, and never more in a day than they said. */
-  private keepsWard(all: readonly Order[], { from, there }: Began): void {
+  /**
+   * The same yes again: whoever never heard the first one asks once more. What is agreed to stays agreed to, whatever they say later, so this is held against
+   * what was so since the service first had it: never off all that time, and nothing that contradicted it before.
+   */
+  private stillKeeps(all: readonly Order[], { from, there }: Began): void {
     const { who } = sure(all[0]).deal;
     const name = all.map((o) => o.deal.name).join(', ');
-    this.book.must('5 off', who.frozen.between(from, Date.now()).includes(false), () => `${name} got a yes while everything is frozen`);
-    // One that had been there before can have been agreed to then, and its answer got lost. So every yes needs a moment since then when it was right.
     const isOn = this.wardOf(who).off.between(Math.min(from, there), Date.now()).includes(false);
-    this.book.must('5 off', isOn, () => `${name} was agreed to while all is off`);
+    this.book.must('5 off', isOn, () => `${name} was agreed to again, and all was off since it was asked first`);
     this.book.must(
       '3 free',
       !this.isHeld(who, there),
+      () => `${name} was agreed to again, and something contradicted it before it was asked first`,
+    );
+  }
+  /** Once "off" is answered nothing new is agreed to, and never more in a day than they said. */
+  private keepsWard(all: readonly Order[], { from, limit, isNew }: Began): void {
+    const { who } = sure(all[0]).deal;
+    const name = all.map((o) => o.deal.name).join(', ');
+    this.book.must('5 off', who.frozen.between(from, Date.now()).includes(false), () => `${name} got a yes while everything is frozen`);
+    if (!isNew) return;
+    this.book.must(
+      '3 free',
+      !this.isHeld(who),
       () => `${name} was agreed to, and something that contradicts it can still leave the wallet`,
     );
-    // Said again it is nothing more, and the limit can be a lower one by now. So the highest since then counts.
-    const limit = mostSince(this.wardOf(who), there, Date.now());
+    this.book.must('5 off', this.wardOf(who).off.between(from, Date.now()).includes(false), () => `${name} was agreed to while all is off`);
     const today = (o: Order): boolean => o.gives === null && o.terms.validFrom === null;
     if (limit !== null)
       this.book.keepsDays(
