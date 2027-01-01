@@ -1,5 +1,12 @@
-await mm.close().catch(()=>{});
-const fs = await import('node:fs');
-const found = new Set();
-for (const pid of fs.readdirSync('/proc').filter(x => /^\d+$/.test(x))) { try { for (const kv of fs.readFileSync('/proc/'+pid+'/environ','utf8').split('\0')) if (kv.startsWith('ONCHAIN_DESK_RPC_URL=')) found.add(kv.split('=')[1]); } catch {} }
-return [...found];
+const m = await import('/home/runner/work/intafaced/intafaced/apps/customer/tests/real-app/test-wallet.mjs');
+const q = globalThis.q = await page.context().newPage();
+await q.setViewportSize({ width: 1440, height: 900 });
+await m.installTestWallet(q, { chainId: 11155111, rpcUrl: 'http://127.0.0.1:6262' });
+await q.goto('https://app.local-test.invalid/coin/ETH'); await q.waitForTimeout(8000);
+await q.getByRole('button', { name: 'Buy', exact: true }).last().click(); await q.waitForTimeout(2000);
+await q.getByRole('tab', { name: 'From my wallet' }).click(); await q.waitForTimeout(4000);
+const v = q.getByRole('button', { name: /Verify your wallet/ });
+if (await v.count()) { await v.click(); await q.waitForTimeout(8000); }
+const put = q.getByRole('button', { name: /Put \$10,000/ });
+if (await put.count()) { await put.click(); await q.waitForTimeout(15000); }
+return (await q.locator('[role=dialog]').last().innerText()).slice(-500);
