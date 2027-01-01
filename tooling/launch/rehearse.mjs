@@ -51,8 +51,31 @@ async function open(change) {
   const { foundersOpen } = await import('./founders.mjs');
   const undecided = await make('test', change);
   if (!onHost('open').ok) throw new Error('the public door did not open');
+  countriesAreKnown();
   note(`${containers().length} containers; ${undecided} settings are made up, because the owner has not decided them`);
   return foundersOpen({ symbols: ['BTC-PERP', 'ETH-PERP', 'BTC-USDC'], note });
+}
+
+/** As the front asks for somebody from there; who calls from outside can't say where they are, because the front says it anew. */
+function countriesAreKnown() {
+  const from = (address) =>
+    compose(
+      [
+        'exec',
+        '-T',
+        'front',
+        'wget',
+        '-qO-',
+        '--header',
+        `X-Forwarded-For: ${address}`,
+        'http://172.30.0.10/api/v1/venue/public-book?symbol=BTC-PERP',
+      ],
+      { quiet: true, allow: true },
+    );
+  const [tehran, jakarta] = [from('2.144.0.1'), from('110.139.0.1')];
+  if (!tehran.ok && /\b(403|451)\b/.test(tehran.text) && jakarta.ok)
+    note('the door knows the country of a caller: one that is refused is refused, another gets in');
+  else fail(`the door does not know where somebody comes from: ${tehran.text.slice(0, 200)} / ${jakarta.text.slice(0, 200)}`);
 }
 
 async function badDay() {

@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
+import { everybody, nginx } from './countries.mjs';
 import { makeSettings, readOwnerFile, writeSettings } from './settings.mjs';
 import { ROOT, WRITTEN, compose, containers, healthy, host, pause, read, run, said, services, start } from './stack.mjs';
 import { get, pack, put, recoveryCode, seal, unpack, unseal } from './store.mjs';
@@ -90,6 +91,19 @@ function fitToVersion() {
   writeFileSync(join(ROOT, '.env.d', 'probe-targets.json'), JSON.stringify(targets.filter((one) => here.has(one.labels.service))), {
     mode: 0o644,
   });
+}
+
+/** Who comes from where. Without the list of today the one of last time stays, and at the very first time nobody's country is known. */
+async function whereFrom() {
+  const dir = join(ROOT, '.env.d', 'countries');
+  const file = join(dir, 'caller-country.conf');
+  mkdirSync(dir, { recursive: true });
+  const all = await everybody().catch((err) => {
+    say(`the list of countries did not come (${err.message}); what was known stays`);
+    return null;
+  });
+  if (all || !existsSync(file)) writeFileSync(file, nginx(all ?? [], '172.30.0.11'), { mode: 0o644 });
+  if (all) say(`the front knows the country of ${all.length} blocks of addresses`);
 }
 
 function build() {
@@ -190,6 +204,7 @@ async function first() {
 }
 
 async function finish() {
+  await whereFrom();
   build();
   await database();
   compose(['run', '--rm', '-T', '--no-deps', 'backup', 'now', 'full'], { quiet: true });
@@ -252,6 +267,7 @@ async function back() {
     git('fetch', '-q', 'origin', commit);
     git('checkout', '-q', '--detach', commit);
   }
+  await whereFrom();
   build();
   compose(['run', '--rm', '-T', '--no-deps', 'backup', 'back', ...(to ? [`${to}${/:\d\d:\d\d/.test(to) ? '' : ':00'}+00`] : [])], {
     quiet: true,
@@ -305,6 +321,7 @@ async function version() {
   git('fetch', '-q', 'origin');
   git('checkout', '-q', '--detach', commit);
   fitToVersion();
+  await whereFrom();
   build();
   const files = ['docker-compose.apps.yml', ...host().files].flatMap((file) => ['-f', file]);
   const went = run('node', ['tooling/host/new-version.mjs', ...files], { allow: true });
@@ -313,6 +330,7 @@ async function version() {
     fitToVersion();
     throw new Error(`the new version did not go in, and ${before.slice(0, 12)} is what the settings name again`);
   }
+  compose(['exec', '-T', 'vendor-shell', 'nginx', '-s', 'reload'], { quiet: true });
   mayLook();
   remember({ commit: git('rev-parse', 'HEAD') });
   keepSettings();
