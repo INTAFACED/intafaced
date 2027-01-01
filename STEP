@@ -1,6 +1,13 @@
 const r = [];
-await page.getByRole('button', { name: 'Buy 0.01111 45,000 9.0%' }).click().catch(()=>page.locator('button.s-line:has-text("Buy 0.01111")').first().click());
-await page.waitForTimeout(2000);
-r.push((await kit.pressable(page)).slice(0,1200));
-await t.snap('order1');
+await page.getByRole('button', { name: 'Cancel this order' }).click();
+await page.waitForTimeout(1500);
+const p = await kit.pressable(page); r.push(p.slice(-400));
+const c = page.getByRole('button', { name: /^(Confirm|Cancel order|Yes)/ });
+if (await c.count()) { await c.last().click(); await page.waitForTimeout(3000); }
+await page.keyboard.press('Escape');
+await page.waitForTimeout(500);
+r.push((await t.close('BTC').catch(e=>e.message)).slice(0,300));
+await t.go('/money'); await page.waitForTimeout(2000);
+r.push((await page.locator('body').innerText()).match(/Everything you have[\s\S]{0,700}/)?.[0]);
+r.push((await t.back().catch(e=>e.message)).slice(0,600));
 return r;
