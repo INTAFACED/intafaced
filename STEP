@@ -1,8 +1,7 @@
 const r = [];
-await t.ask('borrow 500'); await page.waitForTimeout(2500);
-r.push((await kit.pressable(page)).slice(0,400));
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-r.push((await page.locator('body').innerText()).match(/[\s\S]{0,100}(Borrow|borrow)[\s\S]{0,700}/)?.[0]);
-await t.snap('borrow');
-r.push((await kit.pressable(page)).slice(-500));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^Buy$/ }).first().click(); await page.waitForTimeout(2500);
+r.push((await kit.pressable(page)).slice(0,900));
+r.push((await page.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,700));
 return r;
