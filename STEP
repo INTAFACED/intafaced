@@ -1,5 +1,5 @@
-t = await home('phone')
+await page.getByRole('tab',{name:'Home'}).click()
 await page.waitForTimeout(3000)
-await t.snap('19-home')
+await t.snap('20-home-tab')
 const s = (await page.locator('body').innerText()).replace(/\n+/g,' | ')
-return s.slice(0,1200) + '\n' + JSON.stringify(await kit.pressable(page)).slice(0,1200)
+return s.slice(0,1500)
