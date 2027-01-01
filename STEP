@@ -1,0 +1,43 @@
+const L='es'; const sec = (x) => new Promise((r) => setTimeout(r, x * 1000));
+const es = L === 'es';
+const t0 = Date.now(), lap = () => `${((Date.now() - t0) / 1000).toFixed(0)}s`;
+const ph = globalThis.ph ??= await home('phone'); const p = ph.page;
+const U = 'https://app.local-test.invalid';
+await p.evaluate((l) => localStorage.setItem('if.speech', l), L);
+await p.goto(U + '/coin/BTC'); await ph.settle();
+await p.getByRole('button', { name: 'Long', exact: true }).filter({ visible: true }).last().tap();
+const sh = p.getByRole('dialog').last();
+await sh.getByRole('button', { name: es ? 'Valor' : 'Worth', exact: true }).tap();
+await sh.getByRole('textbox', { name: es ? 'Valor' : 'Worth' }).fill('300');
+await sh.getByRole('textbox', { name: /^Stop loss,/ }).fill('47500');
+for (let i = 0; i < 6; i++) {
+  const ask = sh.getByRole('button', { name: /^(Allow|Agree|Permitir|Aceptar)/ }).first();
+  if (await ask.isVisible().catch(() => false)) await ask.tap().catch(() => {});
+  const r = sh.getByRole('button', { name: es ? 'Revisar' : 'Review', exact: true });
+  if (await r.isEnabled().catch(() => false)) { await r.tap(); break; }
+  await new Promise((r) => setTimeout(r, 1000));
+}
+await new Promise((r) => setTimeout(r, 1200));
+const hold = p.getByRole('button', { name: es ? /^Mant/ : /^Hold to/ }).last();
+for (let i = 0; i < 8 && !(await hold.isVisible().catch(() => false)); i++) { const ask = p.getByRole('dialog').last().getByRole('button', { name: /^(Allow|Agree|Permitir|Aceptar)/ }).first(); if (await ask.isVisible().catch(() => false)) await ask.tap().catch(() => {}); await new Promise((r) => setTimeout(r, 700)); }
+if (!(await hold.isVisible())) { print(await p.getByRole('dialog').last().innerText()); }
+await hold.click({ delay: 1300 });
+await new Promise((r) => setTimeout(r, 5000));
+await ph.snap(L + '-receipt'); print(lap(), (await p.getByRole('dialog').last().innerText().catch(() => 'no dialog')).replace(/\s+/g, ' ').slice(0, 400));
+const { createRequire } = await import('node:module'), pathM = await import('node:path'), { execSync } = await import('node:child_process');
+const { chromium } = createRequire(pathM.join(process.cwd(), 'package.json'))('@playwright/test');
+const h = kit.here, W = kit.within, kept = await ph.keep();
+const state = structuredClone(kept.state);
+const srv = await chromium.launch({ args: [`--host-resolver-rules=MAP *.local-test.invalid:443 ${h.door}`, `--ignore-certificate-errors-spki-list=${h.spki}`, '--user-agent-marker=own'] });
+const kids = () => execSync(`ps -eo pid,ppid,args | grep -- '--type=renderer' | grep -v grep | awk '{print $1}'`).toString().trim().split('\n').map(Number);
+const mine0 = new Set(kids());
+try {
+  const ctx = await srv.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, storageState: state }); const pg = await ctx.newPage(); const c = await ctx.newCDPSession(pg);
+  const seen = async (text) => { await pg.getByText(text).filter({ visible: true }).first().waitFor({ timeout: 15000 }); await pg.getByText('47,500').filter({ visible: true }).first().waitFor({ timeout: 15000 }); await sec(3); };
+  const T = L === 'es' ? 'Posiciones abiertas' : 'Open positions';
+  const shot = async (n) => { const a = Date.now(); await W(8000, pg.evaluate(() => 1), 'STUCK'); print(L, n, 'answers in', Date.now() - a, 'ms, trade and stop shown'); await pg.screenshot({ path: h.out + '/' + n + '.webp', type: 'png' }).catch(() => pg.screenshot({ path: h.out + '/' + n + '.png' })); };
+  await pg.goto(kit.PUBLIC + '/home'); await seen(T); await sec(15); await shot('1-phone');
+  await pg.setViewportSize({ width: 1710, height: 980 }); await seen(T); await sec(10); await shot('2-widened');
+  await pg.reload(); await seen(T); await sec(10); await shot('3-reloaded');
+  await pg.setViewportSize({ width: 390, height: 844 }); await pg.reload(); await seen(T); await sec(10); await shot('4-phone-reloaded');
+} catch (e) { print('E ' + e.message.slice(0, 400)); } finally { await W(5000, srv.close(), 'x').catch(() => {}); }
