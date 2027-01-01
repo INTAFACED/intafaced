@@ -1,7 +1,12 @@
-const { tab, b } = globalThis.fz;
-await tab.bringToFront(); await tab.waitForTimeout(2000);
-await tab.screenshot({ path: '/tmp/walk5988/gh/fz-tab.webp', type: 'jpeg' }).catch(()=>{});
-await tab.screenshot({ path: '/tmp/walk5988/gh/fz-tab.png' });
-const s = (await tab.locator('body').innerText()).replace(/\n+/g,' | ');
-const i = s.search(/signed out|frozen/i);
-return tab.url().replace(/^https?:\/\/[^/]+/,'') + ' :: ' + (i<0?'no words about it':s.slice(Math.max(0,i-100), i+300)) + ' :: has $299 ' + s.includes('$299');
+const { who, a, b, tab } = globalThis.fz;
+await tab.close().catch(()=>{});
+await b.page.bringToFront();
+const pg = b.page;
+await pg.getByRole('button', { name: 'Password' }).click(); await pg.waitForTimeout(800);
+await pg.getByRole('textbox', { name: /Email, phone or handle/ }).fill(who.email);
+await pg.getByRole('textbox', { name: 'Password' }).fill(who.password).catch(async()=>{ await pg.locator('input[type=password]').first().fill(who.password); });
+await pg.getByRole('button', { name: 'Sign in' }).click(); await pg.waitForTimeout(6000);
+const h = await pg.getByRole('heading', { name: 'Verify this browser' }).count();
+if (h) { await pg.getByRole('textbox', { name: '6-digit code' }).fill(await b.mailedCode(who.email, 'new-device-code')); await pg.waitForTimeout(6000); }
+await b.snap('signed-in-frozen');
+return pg.url().replace(/^https?:\/\/[^/]+/,'') + ' :: ' + (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900) + '\n' + JSON.stringify(await kit.pressable(pg)).slice(0,900);
