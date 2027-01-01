@@ -1,0 +1,10 @@
+const said = [];
+for (const one of ['laptop', 'phone']) {
+  const at = await open(one);
+  for (const words of ['my orders', 'my alerts', 'what is leverage?']) {
+    await at.go('/');
+    said.push(`${one} | ${words} | ${await at.ask(words)}`);
+    await at.snap(words.replace(/\W+/g, '-').replace(/-$/, ''));
+  }
+}
+return said.join('\n');
