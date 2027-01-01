@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","8","I held it and... nothing? Still says Hold to long BTC. Did it go through? Nothing says it did. Let me wait a sec."]);
+await globalThis.nc.do(print, ["look"]);
