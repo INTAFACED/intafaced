@@ -391,6 +391,11 @@ export function usePayPage(code: string | null) {
   ): Promise<string | null> => {
     if (typeof signatures === 'string') return signatures;
     put({ doing: say('Sending') });
+    // Kept before it is handed in: whoever closes the page before the answer has signed all the same, and comes back to it here. Something that is sold
+    // again and again is free anyway, so there an earlier purchase isn't given up for one that may never have arrived.
+    const before = boughtHere(page.code),
+      early = before === null || page.kind === 'sale' || page.kind === 'invoice';
+    if (early) rememberBought(page.code, { id, key: by });
     const signed = await ask(get.OPEN_BUY_SIGN, { params: { id }, body: { signatures, ...yes }, key: by });
     // Signed and unanswered may still have been taken: it is looked up under the same number, and never made anew.
     if (signed.ok) {
@@ -398,6 +403,7 @@ export function usePayPage(code: string | null) {
       return handIn();
     }
     if (!signed.lost) {
+      if (early) rememberBought(page.code, before);
       const { payer } = latest.current;
       making.current = null;
       proven.current = payer && { wallet: payer.address, key: by };
@@ -405,7 +411,7 @@ export function usePayPage(code: string | null) {
       // Bought in another browser, or this one has forgotten it. The wallet that paid opens it.
       return signed.code === 'get_paid.have_it' && payer !== null ? openTheirs(page, payer) : why(signed.code, signed.words);
     }
-    if (boughtHere(page.code)?.id !== id) rememberBought(page.code, { id, key: by });
+    if (!early && before.id !== id) rememberBought(page.code, { id, key: by });
     const found = await readBought();
     if (found === null || !signatures.every((s) => found.payments.some((p) => p.id === s.id && p.state !== 'to_sign')))
       return why('next.no_answer', signed.words);
