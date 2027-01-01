@@ -1,2 +1,6 @@
-print(t.snap('q9b'), await t.native.says(200));
-await t.native.tap('close', 3000).catch(e=>print(e.message)); await kit.wait(2500); print(t.snap('q9c'), await t.native.says(200));
+const { execFileSync } = await import('node:child_process');
+const sim = (...a) => execFileSync('xcrun', ['simctl','spawn',process.env.PHONE_ID,'notifyutil',...a],{encoding:'utf8',timeout:120000});
+await t.go('/home'); await t.tap('Sign in'); await kit.wait(3000);
+await t.tap('Email, phone or handle',{box:true}); await kit.wait(3000);
+await t.keys(t.who.email); await kit.wait(3000); print((await t.see('Email, phone or handle',{box:true})).value, t.snap('q10'));
+await t.tap('Passkey'); await kit.wait(7000); print(t.snap('q11'), await t.native.says(500));
