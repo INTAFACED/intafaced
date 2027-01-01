@@ -152,6 +152,9 @@ test('another revision never counts: not in the run list, the artifact, the repo
 test('a green run with a missing or expired report is no evidence', () => {
   assert.equal(one({ own: null, merged: report([suite(WALK, 'passed', 'passed')]) }), 'NO EVIDENCE');
   assert.equal(one({ final: false }), 'NO EVIDENCE');
+  const half = attemptOf();
+  delete half.kept[1].files['failed.json'];
+  assert.equal(state(runOf(1, [half])), 'NO EVIDENCE');
   assert.equal(one({ expired: ['real-app-journeys-shard-2'] }), 'NO EVIDENCE');
   assert.equal(one({ expired: ['real-app-journeys'] }), 'NO EVIDENCE');
 });
@@ -191,6 +194,8 @@ test('reports that contradict each other are no evidence', () => {
 test('a walk that passed beside a red Verdict or in a red run proves no pass', () => {
   assert.equal(one({ verdict: 'failure' }), 'NO EVIDENCE');
   assert.equal(one({ job: 'failure' }), 'NO EVIDENCE');
+  assert.equal(state(runOf(1, [attemptOf({ verdict: 'failure' })], { conclusion: 'success' })), 'NO EVIDENCE');
+  assert.equal(state(runOf(1, [attemptOf({ verdict: 'skipped', job: 'success' })])), 'NO EVIDENCE');
   assert.equal(state(runOf(1, [attemptOf()], { conclusion: 'failure' })), 'NO EVIDENCE');
 });
 
