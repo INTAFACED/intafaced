@@ -1,9 +1,11 @@
-await page.goto('https://app.local-test.invalid/my/ai'); await page.waitForTimeout(12000)
-await t.snap('88-running')
-const before = (await page.locator('body').innerText()).match(/[^\n]*(ends by itself|lets it trade|Stop it|Trading|Running)[^\n]*/g)
-await page.getByRole('button',{name:'Disconnect',exact:true}).click(); await page.waitForTimeout(3000)
-await page.getByRole('button',{name:'Disconnect only'}).click(); await page.waitForTimeout(10000)
-await page.goto('https://app.local-test.invalid/my/ai'); await page.waitForTimeout(12000)
-await t.snap('89-disconnected-running')
-const after = (await page.locator('body').innerText())
-return {before, after:after.slice(0,1200), p:(await kit.pressable(page)).slice(-300)}
+const p = ph.page
+await p.goto('https://app.local-test.invalid/my/ai'); await p.waitForTimeout(12000)
+await ph.snap('90-phone-disconnected-running')
+const a = await p.locator('body').innerText()
+await page.goto('https://app.local-test.invalid/lab'); await page.waitForTimeout(10000)
+const l = await page.locator('body').innerText()
+const row = page.getByRole('button',{name:/BTC, 2 and 3|2 and 3/}).first()
+let run = null
+if (await row.count()) { await row.click(); await page.waitForTimeout(6000); run = (await page.locator('body').innerText()).match(/[^\n]*(ends|Scheduled stop|stop on|until|trade until)[^\n]*/gi) }
+await t.snap('91-lab-run')
+return {phone:a.match(/[^\n]*(Scheduled stop|ends by|trade until|active since|Stop it)[^\n]*/g), lab:l.match(/[^\n]*(2 and 3|ends|Scheduled|until)[^\n]*/gi)?.slice(0,8), run, url:page.url()}
