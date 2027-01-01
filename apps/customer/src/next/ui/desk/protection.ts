@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 export { aged } from '../../base/held.ts';
 import { bareOf, comesLate, forAll, several } from '../../base/cover.ts';
 import { add, cmp, isZero, sub, mul } from '../../base/dec.ts';
+import { OVER_TIME } from '../../base/spread.ts';
 import { besideReview } from '../../base/exits.ts';
 import { noStopStatus, stopCap } from '../../base/stop-words.ts';
 import type { Dec, Exit, Guard, Order, Position, Preview } from '../../plug';
@@ -161,7 +162,7 @@ export function sameReduction(sealed: import('../../plug').Reviewed, was: Positi
     return false;
   if (
     sealed.changed?.length ||
-    v.problems.length ||
+    v.problems.some((one) => !('code' in one && one.code === OVER_TIME)) ||
     (share !== '1' && v.removes?.length) ||
     !v.size ||
     cmp(v.size, '0') <= 0 ||

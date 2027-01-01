@@ -10,6 +10,7 @@ import { quote } from '../market';
 import { ideaAccounts } from '../money/ideas';
 import { answered, api, read, venue, venueStatus } from '../services';
 import { has, perKey, type Answer, type Get } from '../store';
+import { overTime, piecesIn } from '../orders/over-time';
 import type { Around } from './dangers';
 import { untold, type Own } from './walk';
 
@@ -141,13 +142,13 @@ const owedThere = (rows: Answer<readonly Pick<VenueBalance, 'asset' | 'owed'>[]>
 export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed' | 'silent' | 'now'>): Own | null {
   const [positions, orders, listed, how] = [heldPositions(get), openOrders(get), get(ownListing), mode(get)];
   const [keys, ours, subs, dated] = [programs(get), ourPrograms(get), subAccounts(get), placed(get)];
-  const [money, sums, ideas] = [balances(get), summary(get), get(ideaAccounts)];
+  const [money, sums, ideas, pieces] = [balances(get), summary(get), get(ideaAccounts), get(overTime)];
   // all asked before the first of them is looked at: one that only asks once the others have come makes the person wait twice
   const books = new Map((has(positions) ? positions.value : []).map((one) => [one.symbol, bookFor(get, one)]));
   if ([positions, orders, how, keys, ours, subs, ideas, dated].some(loading) || !has(positions) || !has(orders) || !has(listed))
     return null;
   const shares = has(how) && how.value.mode === 'unified';
-  if (loading(sums) || (shares && loading(money)) || [...books.values()].some(loading)) return null;
+  if (pieces.is === 'loading' || loading(sums) || (shares && loading(money)) || [...books.values()].some(loading)) return null;
   const cross = has(sums) && sums.value.crossAvailable?.known ? dec(sums.value.crossAvailable.value) : null;
   const needs = has(sums) ? dec(sums.value.maintenanceMargin) : null;
   const parts = [positions, orders, ...(shares && has(money) ? [money] : []), ...(has(sums) ? [sums] : [])];
@@ -175,7 +176,7 @@ export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed'
     ours: new Set(orNull(ours) ?? []),
     // What lies with their ideas is counted and judged by its name (`live/also.ts`), so it is no account that nobody knows.
     subAccountsInUse: has(subs) && has(ideas) ? subs.value.filter((one) => !ideas.value.includes(one)).length : null,
-    ...untold(get(venueStatus).up?.venue.practice === true, listed.value, owedThere(money)),
+    ...untold(get(venueStatus).up?.venue.practice === true, listed.value, owedThere(money), piecesIn(pieces)),
     partTargets: get(venueStatus).up?.severalTargets === true,
     silent,
     closed,

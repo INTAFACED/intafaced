@@ -15,6 +15,8 @@ import { isExit } from './guards';
 import { isRarer, rarerNow } from './rarer-later';
 import { planMargin } from './margin';
 import { plan, type Plan, type Planned } from './plan';
+import { OVER_TIME } from '../../base/spread';
+import { afterClosing, unreadPieces, type Pieces } from './still-trades';
 import { cents, coinOf, shown, tradesCoins, type Refusal } from './words';
 
 export function planOf(draft: Draft, f: Facts, depth: Depth | null = null): Planned {
@@ -46,6 +48,8 @@ export interface Whole {
   readonly orders: readonly VenueOrder[] | null;
   /** Every market the exchange has: a name that isn't one is a mistake, never a position that may close. */
   readonly listed: readonly string[] | null;
+  /** What the exchange works off over time. */
+  readonly overTime?: Pieces;
 }
 
 const open = (positions: readonly VenuePosition[]) => positions.filter((one) => (dec(one.size) ?? ZERO) > ZERO);
@@ -166,7 +170,7 @@ function leaves(others: readonly VenueOrder[]): readonly string[] {
 /** What one review says about all of it. A market that refuses is named with its reason, and the others still go. */
 export function together(
   draft: Wide,
-  { positions, orders }: Whole,
+  { positions, orders, overTime }: Whole,
   plans: readonly Plan[],
   turned: readonly Turned[],
   quote: string,
@@ -187,6 +191,16 @@ export function together(
     words: `${coinOf(market)} ${closing ? 'stays open' : 'stays as it is'}: ${why.words}`,
   }));
   const going = plans.map((one) => one.market);
+  if (overTime === null && (closing || guarding)) problems.push(unreadPieces());
+  else if (overTime && (closing || guarding)) {
+    // Closing everything leaves nothing open, and one of them can still open a trade where there was none.
+    const idle =
+      closing && !partial && !draft.only
+        ? overTime.map((one) => one.market).filter((one) => !tradesCoins(one) && !(positions ?? []).some(({ symbol }) => symbol === one))
+        : [];
+    const own = plans.flatMap(({ preview }) => preview.problems.filter((one) => 'code' in one && one.code === OVER_TIME));
+    problems.push(...own, ...[...new Set(idle)].flatMap((one) => afterClosing(overTime, one, null)));
+  }
   const byMarket = new Map(plans.map((one) => [one.market, one]));
   const held = open(positions ?? []);
   const names = held

@@ -2628,7 +2628,6 @@ live/orders/facts.ts
   =alone → free | freeIsolated
   =apart → summary.whole
   =by → add#0:sum | add#1:by
-  =feeAllowed → data.value
   =found → data.value ×2
   =free → free
   =from → was
@@ -2852,6 +2851,7 @@ live/orders/names.ts
 live/orders/over-time.ts
   .filled → filled
   .size → amount
+  =piecesIn → value ×2
 live/orders/plan.ts
   # at → trigger
   # of → size ×2
@@ -3080,6 +3080,7 @@ live/orders/rules.ts
   =now → f ×3 | mode | leverage | mark.value | mark | ask | bid | marginMode ×2
   =of → size | add#0:had | add#1:size
   =only → makes ×2
+  =open → size | sub#0:size
   =order → size
   =own → stop | price | add#1:brings
   =part → size ×2
@@ -3159,6 +3160,10 @@ live/orders/so-far.ts
   walkSymbol() → funding ×2 | fees ×2
   wayOutBps() → add#0:taker | add#1:ours
   wholeAt() → add#0:net
+live/orders/still-trades.ts
+  =does → startsAt.price
+  =leftOf → sub#0:size | sub#1:filled
+  =turns → size
 live/orders/turn.ts
   .after → liquidation.after | liquidation | after
   .amount → size
@@ -4044,6 +4049,8 @@ live/risk/own.ts
   .markets → value ×2
   .mode → value ×2
   .orders → value ×2
+  .partTargets → up ×2
+  .subAccountsInUse → value ×2
   .total → total | value
   .value → value
   =ample → size
@@ -4059,6 +4066,7 @@ live/risk/own.ts
   =needs → value ×2
   =onePot → up
   =open → value ×2 | size ×2
+  =owedThere → owed | value
   =ownKeys → data.elsewhere
   =shares → value ×2
   =valueOf → value
@@ -4126,7 +4134,6 @@ live/risk/walk.ts
   =stop → trigger ×2
   =taker → takerFeeBps.value | takerFeeBps
   =tiers → marginTiers.value
-  At worst you lose the $# set aside for it. → round·2·ceil
   fired, and # is still → left
   offeredBefore() away#0 → stop
   offeredBefore() → stop
@@ -11993,6 +12000,7 @@ live/orders/ladder.ts → 2 | 3
 live/orders/margin.ts → 0 | 7
 live/orders/moved.ts → 2 | 0
 live/orders/over-time.feature.ts → 0 | 1
+live/orders/over-time.ts → 5 | 2
 live/orders/plan.ts → 3 | 3
 live/orders/plans.ts → 0 | 4
 live/orders/record.ts → 1 | 0
@@ -12026,7 +12034,7 @@ live/risk/draft-impact.ts → 31 | 60
 live/risk/impact-adapter.ts → 16 | 9
 live/risk/index.ts → 21 | 4
 live/risk/margin.ts → 2 | 2
-live/risk/own.ts → 27 | 1
+live/risk/own.ts → 31 | 2
 live/risk/walk-away.ts → 1 | 0
 live/risk/walk.ts → 10 | 5
 live/risk/worst-days.ts → 2 | 1
