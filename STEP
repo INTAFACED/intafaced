@@ -1,5 +1,7 @@
-const r = await kit.clock('2027-01-01T19:36:00Z');
-await page.waitForTimeout(25000); await t.draws(30);
-await page.goto(new URL('/activity', page.url()).href); await page.waitForTimeout(8000); await t.draws(30);
+await page.getByRole('button', { name: 'Close' }).click().catch(()=>{}); await t.draws(10);
+await page.getByRole('tab', { name: 'Activity' }).click(); await page.waitForTimeout(6000); await t.draws(30);
 await t.snap('l-activity');
-return [String(JSON.stringify(r)).slice(0,200), (await page.locator('body').innerText()).slice(0,900)];
+const act = (await page.locator('body').innerText()).slice(0,900);
+await page.getByRole('tab', { name: 'Money' }).click(); await page.waitForTimeout(8000); await t.draws(30);
+await t.snap('l-money');
+return [act, (await page.locator('body').innerText()).slice(0,1500)];
