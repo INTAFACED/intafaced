@@ -1,16 +1,10 @@
 {
   "builds": {
-    "main": "aa483a6e21aba670b1dcbcd4abc3b8a6107842fc"
+    "before": "b66170928d9cfb45d799d02763c717efc747ebfb",
+    "now": "a3cce841d4e62a2a618074d3bc2beaf9a024b21a"
   },
   "rounds": 3,
-  "machines": [
-    1,
-    2
-  ],
-  "what": [
-    "hand",
-    "busy",
-    "trace"
-  ],
+  "machines": [1, 2],
+  "what": ["hand", "busy", "trace"],
   "recording": "apps/customer/speed/bench/recording-full.txt"
 }
