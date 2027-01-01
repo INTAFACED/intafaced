@@ -1,9 +1,8 @@
-const l = await open('laptop'); const { s, wallets } = globalThis.W, [user, wallet] = [...wallets][0], api = globalThis.api; globalThis.me = { user, wallet };
-print('out ' + JSON.stringify(await l.out(500)).slice(0, 200)); const { spendingOf } = await import(process.cwd() + '/tooling/beta/active-account-kept.mjs');
-const { rpcUrl, tokens } = JSON.parse((await import('node:fs')).readFileSync(globalThis.L.env.LOCAL_STACK_STATE + '/test-chain.json', 'utf8')); const token = tokens.USD.address;
-globalThis.rpc = async (method, params = []) => { const r = await (await fetch(rpcUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json(); if (r.error) throw new Error(method + ' ' + r.error.message); return r.result; };
-const word = (h) => h.replace(/^0x/, '').toLowerCase().padStart(64, '0'); globalThis.usd = async (w) => Number(BigInt(await rpc('eth_call', [{ to: token, data: '0x70a08231' + word(w) }, 'latest']))) / 1e6;
-for (let i = 0; i < 12 && (await usd(wallet)) < 499; i++) await kit.wait(1000); print('wallet ' + await usd(wallet));
-await rpc('anvil_impersonateAccount', [wallet]); const eth = await rpc('eth_getBalance', [wallet, 'latest']); await rpc('anvil_setBalance', [wallet, '0xde0b6b3a7640000']);
-const tx = await rpc('eth_sendTransaction', [{ from: wallet, to: token, data: '0xa9059cbb' + word(spendingOf(user)) + word((494_500_000n).toString(16)) }]); await kit.wait(1500); await rpc('anvil_mine', ['0xd']); await rpc('anvil_setBalance', [wallet, eth]); await rpc('anvil_stopImpersonatingAccount', [wallet]);
-for (let i = 0; i < 12; i++) { const r = await api('spaces.list', { limit: 200 }); const held = r.text.match(/"balance":"[^"]*"/g); if (/494/.test(String(held))) { print('Spending ' + held); break; } await kit.wait(1000); } print('wallet ' + await usd(wallet));
+const api = globalThis.api, { user, wallet } = globalThis.me, crypto = await import('node:crypto'), fs = await import('node:fs'); const say = (n, r) => print(n + ' ' + r.status + ' ' + r.text.slice(0, 420));
+const id = crypto.randomUUID(), payee = crypto.randomUUID(), due = new Date(Date.UTC(2027, 0, 12, 1)); globalThis.B = { id, payee, due };
+say('reserve', await api('payYourself.bill', { action: 'reserve', id, name: 'Rent', amount: '200', dueAt: due.toISOString() }, true));
+say('save', await api('bankPay.save', { id: payee, country: 'US', name: 'Test Apartment', account: '0000000001', bank: '000000000' }, true));
+say('schedule', await api('bankPay.schedule', { id, payee, minor: '20000', debit: '20000', currency: 'USD', fee: '0', cadence: 'once', times: '1', source: 'bill', billLabel: 'Rent', firstMs: String(due.getTime()) }, true));
+const { s, gates, secrets } = globalThis.W; const book = () => JSON.stringify([...gates.spendingBook(secrets)][0]?.[1] ?? null, (k, v) => typeof v === 'bigint' ? String(v) : v); print('book ' + book());
+const H = await import(process.cwd() + '/tooling/beta/beta-home.mjs'); const file = H.homeFile('/tmp/home-1'); const free = [...gates.spendingBook(secrets)][0][1].free;
+const sent = await H.bringHome({ file, user, wallet, free, ask: s.ask, paid: s.chain.paid }); print('home ' + JSON.stringify(sent)); print('book ' + book() + ' wallet ' + await globalThis.usd(wallet));
