@@ -1,10 +1,8 @@
-const q = globalThis.q;
-await q.getByRole('tab', { name: 'Recurring' }).click(); await q.waitForTimeout(1000);
-await q.getByRole('textbox', { name: /Each order/ }).fill('14'); await q.getByRole('button', { name: '12 times' }).click(); await q.waitForTimeout(3000);
-await q.getByRole('button', { name: /^Review/ }).click(); await q.waitForTimeout(4000);
-const b = q.getByRole('button', { name: 'Hold to buy' }); const box = await b.boundingBox();
-await q.mouse.move(box.x+box.width/2, box.y+box.height/2); await q.mouse.down(); await q.waitForTimeout(3000); await q.mouse.up();
-await q.waitForTimeout(25000);
-const txt = await q.locator('[role=dialog]').last().innerText();
-const i = txt.indexOf('Buy ETH for');
-return txt.slice(i, i+350);
+await kit.clock('2027-01-01T20:06:00Z');
+const q = globalThis.q; await q.waitForTimeout(30000);
+const out = [];
+await q.goto('https://app.local-test.invalid/home'); await q.waitForTimeout(12000);
+await q.screenshot({ path: '/tmp/x.png' }).catch(()=>{});
+out.push((await q.locator('body').innerText()).slice(0,800));
+await t.snap.call(null, 'noop').catch(()=>{});
+return out;
