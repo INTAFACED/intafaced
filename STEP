@@ -1,7 +1,2 @@
-globalThis.seen = []; page.on('response', async (r) => { if (/\/v1\/spends/.test(r.url())) { const s = await r.json().catch(() => null), all = s?.spends ?? [s?.spend ?? s]; seen.push(Date.now() + ' ' + all.map((x) => x?.state + ' until ' + x?.until).join(',')); } });
-globalThis.form = async (p) => (await p.locator('.y-form, .y-left-over').allInnerTexts()).join(' || ').replace(/\n+/g, ' / ').slice(0, 1800);
-await ph.goto(ats('/home')); await ph.getByRole('button', { name: 'Your account' }).first().waitFor();
-await hold(page, /Hold to pay/); print('paid pressed', (await txt(page, 99999)).match(/Ran Song.{0,300}/)?.[0]);
-await ph.getByRole('button', { name: 'Your account' }).first().evaluate((e) => e.click()); await ph.waitForTimeout(1500); await ph.getByRole('button', { name: /^Freeze everything/ }).last().evaluate((e) => e.click());
-for (let i = 0; i < 14; i++) { const f = await form(ph); if (/Ran Song/.test(f)) { print('BEFORE', f); await W.snap('3-before'); break; } await ph.waitForTimeout(500); if (i === 13) print('BEFORE none', f); }
-print('fields', Object.keys(user).join()); print(seen.join('\n'));
+print('now', seen.slice(-4).join('\n')); print('who', typeof user, Object.keys(t).join(), typeof t.who);
+await page.goto(ats('/my/pay/shop')); await till(page, /Show all/); await page.waitForTimeout(500); await page.getByRole('button', { name: /Show all/ }).click(); await page.getByRole('button', { name: /Ran Song/ }).first().click(); print('bill', await till(page, /Hold to pay/, 15000)); print((await txt(page, 99999)).match(/Ran Song.{0,260}/)?.[0]);
