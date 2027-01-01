@@ -1,0 +1,28 @@
+// TEST: the walk's exchange works nothing off over time, so its answer for that one list is written here.
+globalThis.runs = (fail) => async (ctx) => {
+  const now = Date.now();
+  const row = { venueOrderId: '7', symbol: 'BTC-PERP', side: 'buy', amount: '0.5', filled: '0.1825', reduceOnly: false, startedAt: new Date(now - 11 * 60000).toISOString(), endsAt: new Date(now + 19 * 60000).toISOString(), startsAt: null };
+  const mend = (path, status, body) => {
+    if (path.startsWith('/api/v1/venue/status') && body?.venue) return { status, body: { ...body, venue: { ...body.venue, practice: false } } };
+    if (path.startsWith('/api/v1/venue/orders/over-time')) return fail ? { status: 503, body: { code: 'trade.venue.venue_down', message: 'TEST' } } : { status: 200, body: { venueId: 'hyperliquid-testnet', asOf: new Date().toISOString(), value: [row] } };
+    return { status, body };
+  };
+  await ctx.unroute('**/api/v1/**').catch(() => {});
+  await ctx.route('**/api/v1/**', async (route) => {
+    const url = new URL(route.request().url());
+    if (!/\/api\/v1\/(together|venue\/(status|orders\/over-time))$/.test(url.pathname)) return route.fallback();
+    const headers = { ...route.request().headers() }; delete headers['if-none-match'];
+    url.searchParams.delete('inm');
+    const got = await route.fetch({ url: url.href, headers });
+    if (!url.pathname.endsWith('/together')) { const m = mend(url.pathname, got.status(), await got.json().catch(() => null)); return route.fulfill({ status: m.status, json: m.body }); }
+    const said = await got.json(); const asks = url.searchParams.getAll('ask');
+    if (said.answers) said.answers = said.answers.map((a, i) => { const m = mend(asks[i], a.status, a.body); return { ...a, ...m, etag: undefined }; });
+    return route.fulfill({ status: got.status(), json: said });
+  });
+};
+print(await t.long('BTC', 1000, { limit: undefined }));
+await globalThis.runs(false)(page.context());
+await page.goto(new URL('/trade', page.url()).href).catch(() => {});
+await page.waitForTimeout(9000);
+print(page.url(), (await page.locator('.ledger').allInnerTexts()).map((x) => x.slice(0, 600)));
+await t.snap('desk');
