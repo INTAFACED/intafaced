@@ -258,7 +258,7 @@ export class PeoplePay implements Part {
       const body = () => ({ id, to, amount: usd(units), note: marker, ...(saw === undefined ? {} : { sawChange: saw }) });
       const heard = await this.front.ask(who, call.SENDS_CREATE, { body: body() });
       if (heard.is !== 'no' || heard.code !== 'personal_pay.name_changed' || dice.chance(0.3)) return heard;
-      saw = await this.sees(who, to);
+      saw = await this.sees(who, to, deal.payees);
       return this.front.ask(who, call.SENDS_CREATE, { body: body() });
     };
     const pay: Pay = { id, who, marker, deal, make, payId: id, made: false, asked: null };
@@ -266,11 +266,14 @@ export class PeoplePay implements Part {
     this.book.say(`${who.key} sends ${usd(units)} to ${to}, ${marker}`);
     return this.goesOn(pay);
   }
-  /** They look at a name that means somebody else now, and go on with it. */
-  private async sees(who: Human, typed: string): Promise<string | undefined> {
+  /** They look at a name that means somebody else now, and go on with it. So whoever had that name and is shown under another one is meant too. */
+  private async sees(who: Human, typed: string, payees: Human[]): Promise<string | undefined> {
     const heard = await this.front.ask(who, call.PEOPLE_LOOKUP, { at: { handle: typed } });
     const found = heard.is === 'yes' ? call.PEOPLE_LOOKUP.output.parse(heard.json) : null;
-    return found?.found === true ? found.changed?.sawChange : undefined;
+    if (found?.found !== true || found.changed === null) return undefined;
+    const now = this.parts.people.named(found.person.handle ?? '');
+    if (found.changed.what === 'renamed' && now?.names.has(typed) === true && !payees.includes(now)) payees.push(now);
+    return found.changed.sawChange;
   }
   /** The person goes on with it, from wherever it is: they get its words, look at them and sign. */
   async goesOn(pay: Pay): Promise<void> {

@@ -108,6 +108,7 @@ export class WalletPromises implements Part {
     stations: readonly Station[],
   ) {
     const secret = betweenServices(town.seed);
+    town.book.isHeld = this.isHeld;
     this.rooms = PLAYED.filter((room) => !town.services.has(ROOMS[room]));
     this.front = new Front<Service | Human>(town, {
       prefix: 'money',
@@ -436,17 +437,10 @@ export class WalletPromises implements Part {
         limit,
       );
     if (limit === null || !all.some(today)) return;
-    const isOfToday = (o: Order): boolean => (o.deal.agreed?.from ?? o.deal.pressed?.from ?? 0) > Date.now() - 86_400_000;
+    // What hasn't left can still leave today, however long ago it was agreed to. Only what is gone for good counts on its own day.
+    const wentBefore = (o: Order): boolean => this.book.wentBefore(o.deal, this.now - 86_400n);
     const used = this.orders
-      .filter(
-        (o) =>
-          o.deal.who === who &&
-          today(o) &&
-          (isOfToday(o) || all.includes(o)) &&
-          o.deal.yes &&
-          o.deal.over === null &&
-          this.book.canStill(o.deal),
-      )
+      .filter((o) => o.deal.who === who && today(o) && !wentBefore(o) && o.deal.yes && o.deal.over === null && this.book.canStill(o.deal))
       // What has moved counts as what moved, and else the most that was signed can still go.
       .reduce((sum, o) => sum + ((this.book.everPaid(o.deal) ? lowest(o.deal.amounts) : null) ?? o.deal.units), 0n);
     this.book.must('5 off', used <= limit, () => `with ${name} ${usd(used)} leaves ${who.key} in a day, and they said ${usd(limit)}`);

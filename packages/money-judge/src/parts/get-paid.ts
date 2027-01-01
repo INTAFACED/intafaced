@@ -333,7 +333,9 @@ export class GetPaid implements Part {
   }
   private async shuts(o: Offer): Promise<void> {
     if (o.code === null) return;
-    const state = this.town.dice.one(['open', 'closed', 'closed', 'ended'] as const);
+    await this.says(o, this.town.dice.one(['open', 'closed', 'closed', 'ended'] as const));
+  }
+  private async says(o: Offer, state: 'open' | 'closed' | 'ended'): Promise<void> {
     const was = o.isEnded;
     if (state === 'ended') o.isEnded = true;
     const heard = await this.front.ask(this.me(o.by), call.OFFER_CHANGE, { at: { id: o.id }, body: { state } });
@@ -1201,8 +1203,11 @@ export class GetPaid implements Part {
       [...b.parts.values()].flatMap(({ deal, agreed }) => (mayGo(deal) && (agreed ?? deal.units) > least(b.offer.prices) ? [deal] : []));
     const all = (): Buy[] => this.buys.filter((b) => !b.offer.isEnded && b.offer.code !== null && !b.isStopped && dear(b).length > 0);
     const unheard = (): Buy[] => this.buys.filter((b) => b.isStopped && !b.isStopHeard && b.parts.size > 0);
-    for (let i = 0; i < 6 && unheard().length > 0; i++) {
+    const unended = (): Offer[] => this.offers.filter((o) => o.isEnded && o.endedAt === null);
+    // Whoever never heard says it once more. Only what they heard ends anything.
+    for (let i = 0; i < 6 && unheard().length + unended().length > 0; i++) {
       for (const b of unheard()) await this.stop(b, false);
+      for (const o of unended()) await this.says(o, 'ended');
       await rounds();
     }
     for (const o of new Set(all().map((b) => b.offer))) await this.price(o, least(o.prices));
@@ -1300,8 +1305,11 @@ export class GetPaid implements Part {
       const { back } = call.BACKS_CREATE.output.parse(heard.json);
       this.backHeard(b, back);
       if (back.final || back.state === 'to_sign') continue;
-      // Whoever has turned everything off gives nothing back either, until its time is over.
-      const waits = ['stopping', 'stopped', 'missed'].includes(back.state) || (back.why === 'paused' && this.book.wardOf(b.by).off.now);
+      // Whoever has turned everything off gives nothing back either, until its time is over. Nor does a wallet that signed something else meanwhile.
+      const waits =
+        ['stopping', 'stopped', 'missed'].includes(back.state) ||
+        (back.why === 'paused' && this.book.wardOf(b.by).off.now) ||
+        (back.state === 'held' && this.book.isHeld?.(b.by) === true);
       left.push(`${b.deal.name} ${waits ? 'is planned' : `is ${back.state}, ${back.why}`}`);
     }
     return left;
