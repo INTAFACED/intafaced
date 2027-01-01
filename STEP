@@ -1,6 +1,13 @@
-const { b } = globalThis.fz; const pg = b.page; const out=[];
-await pg.getByRole('button', { name: '$97.00, risk' }).click(); await pg.waitForTimeout(5000); await b.snap('fr-long-typed');
-let s = (await pg.locator('body').innerText()).replace(/\n+/g,' | ');
-out.push('TYPED frozen words ' + /account is frozen/i.test(s) + ' :: ' + s.slice(s.indexOf('Long Ethereum'), s.indexOf('Long Ethereum')+700));
-out.push(JSON.stringify(await kit.pressable(pg)).slice(0,600));
+const { who, a } = globalThis.fz; const p = a.page; const out=[];
+await p.bringToFront();
+await p.goto('/login?redirect=/money'); await p.waitForTimeout(5000);
+await p.getByRole('button', { name: 'Password' }).click().catch(()=>out.push('no password button')); await p.waitForTimeout(800);
+await p.getByRole('textbox', { name: /Email, phone or handle/ }).fill(who.email);
+await p.locator('input[type=password]').first().fill(who.password);
+await p.getByRole('button', { name: 'Sign in', exact: true }).first().click(); await p.waitForTimeout(7000);
+if (await p.getByRole('heading', { name: 'Verify this browser' }).count()) { await p.getByRole('textbox', { name: '6-digit code' }).fill(await a.mailedCode(who.email, 'new-device-code')); await p.waitForTimeout(6000); }
+const go = p.getByRole('button', { name: 'Go on' }); if (await go.count()) { await a.snap('frozen-signin'); await go.first().click(); await p.waitForTimeout(3000); }
+await a.go('/money'); await p.waitForTimeout(5000); await a.snap('fr-money');
+out.push((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300));
+out.push(JSON.stringify(await kit.pressable(p)).slice(0,1800));
 return out.join('\n');
