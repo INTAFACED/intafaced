@@ -1,11 +1,3 @@
-let ph = await open('phone');
-await ph.go('/');
-print(await ph.close('SOL'));
-print(await ph.close('ETH'));
-print(await ph.close('BTC'));
-await ph.go('/money');
-await page.waitForTimeout(3000);
-print('viewport ' + page.viewportSize().width);
-const body = await page.locator('body').innerText();
-print('MONEY: ' + body.split('\n').filter((l) => /safe|bill|reminder|rent|trading/i.test(l)).join(' | '));
-await ph.snap('money');
+t = await open('phone');
+print(Object.keys(t).join(','));
+print('page width ' + page.viewportSize().width + '; contexts: ' + page.context().browser().contexts().flatMap((c) => c.pages().map((p) => p.viewportSize()?.width)).join(','));
