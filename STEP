@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","3","SOL long is open, SL covers all 1.63 SOL at 58.832. 'No action pending' right above the upcoming stop is a bit odd, but the stop is listed. Back to the chat."]);
+await globalThis.nc.do(print, ["report"]);
