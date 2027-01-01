@@ -36,7 +36,7 @@ import { urgencyOf } from '../../../base/one-line';
 import type { Bill, Live, Market, Preview } from '../../../plug';
 import type { SafeMoneySetting } from '../../../plug/safe-money.ts';
 import { abs, cmp, div, mul, toPixel } from '../../../base/dec';
-import { waitingSize } from '../../../base/distance';
+import { orderKind, waitingSize } from '../../../base/distance';
 import { dollars, shownOpenSums } from '../../../base/dollars';
 import {
   called,
@@ -139,7 +139,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
           <Buffered of={orders}>
             {resting?.length ? (
               resting.map((o) => (
-                <Pair key={o.id} name={<span className="capitalize">{o.kind + ' · ' + o.side}</span>}>
+                <Pair key={o.id} name={orderKind(o) + (o.side === 'buy' ? ' · Buy' : ' · Sell')}>
                   {units(waitingSize(o))} at {price(o.trigger ?? o.price, m)}
                 </Pair>
               ))

@@ -2114,3 +2114,43 @@ test('a stop entry waits past the price of now, turns with the side, and can hav
   expect(trigger()).toBeNull();
   expect(asked.at(-1)).not.toHaveProperty('when');
 });
+
+// Catches: the code's own word for an order's kind on somebody else's account: "Target · Buy" under "Take profit 54.424" for the same order (#22933).
+test('the look-only panel names each open order as the desk does', async () => {
+  left = { mode: 'watching' };
+  const order = (id: string, its: Partial<Order>) =>
+    partial<Order>({
+      id,
+      market: market.id,
+      side: 'buy',
+      size: '2',
+      filled: '0',
+      price: null,
+      trigger: '90',
+      closesOnly: true,
+      at: 0,
+      ...its,
+    });
+  await showTicket(
+    [],
+    [
+      order('1', { kind: 'target', role: 'target' }),
+      order('2', { kind: 'stop', role: 'stop', side: 'sell' }),
+      order('3', { kind: 'limit', role: 'entry', price: '90', trigger: null, closesOnly: false }),
+      order('4', { kind: 'stop', role: 'entry', closesOnly: false }),
+      // The exchange named a kind we don't know: nobody says that it protects.
+      order('5', { kind: 'stop', role: 'entry' }),
+    ],
+  );
+  const list = [...document.querySelectorAll('.publicPosition .levels')].find(
+    (one) => one.querySelector('b')?.textContent === 'Open orders',
+  )!;
+  expect([...list.querySelectorAll('.pair > span:first-child')].map((one) => one.textContent)).toEqual([
+    'Take profit · Buy',
+    'Stop loss · Sell',
+    'Limit · Buy',
+    'Stop entry · Buy',
+    'Stop · Buy',
+  ]);
+  expect(list.querySelector('.capitalize')).toBeNull();
+});

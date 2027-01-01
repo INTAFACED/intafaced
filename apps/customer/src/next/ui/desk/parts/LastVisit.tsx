@@ -5,6 +5,7 @@
 import { madeInCents } from '../../../base/total.ts';
 import type { ReactNode } from 'react';
 import type { Known, Order, Position } from '../../../plug';
+import { orderKind } from '../../../base/distance.ts';
 import { base, calmly, cash, doneAt, pct, price, tone, units, useMarket, useShell } from '../core';
 
 /** `table`: false where there was nothing. That is said as what it was then, never as an empty account. */
@@ -82,8 +83,8 @@ function OrderThen({ row: r }: { row: Order }) {
         </button>
       </td>
       <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
-      <td className="capitalize">
-        {r.role === 'entry' && r.kind === 'stop' ? 'Stop entry' : r.kind}
+      <td>
+        {orderKind(r)}
         {r.waitsFor ? ' · Waiting' : ''}
       </td>
       <td>{price(r.trigger ?? r.price, m)}</td>
