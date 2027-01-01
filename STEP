@@ -1,11 +1,6 @@
-await page.getByRole('dialog').last().getByRole('button', { name: 'Go on' }).click();
-await page.waitForTimeout(3000);
-await page.getByRole('button', { name: /^BitcoinBTC .* Buy$/ }).click().catch(async()=>{ await page.getByRole('button', { name: 'Buy' }).first().click(); });
-await page.waitForTimeout(3000);
-const amt = page.getByRole('button', { name: '$100', exact: true });
-if (await amt.count()) await amt.click();
-await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^BitcoinBTC 4/ }).click();
+await page.waitForTimeout(2000);
+await page.getByRole('button', { name: '$100', exact: true }).click().catch(()=>{});
+await page.waitForTimeout(4000);
 await t.snap('frozen-buy-form');
-const form = (await page.locator('body').innerText());
-const i = form.lastIndexOf('Buy BTC');
-return form.slice(i-100, i+900) + '\n' + (await kit.pressable(page)).toString().slice(-700);
+return (await page.locator('body').innerText()).slice(-1500) + '\n' + (await kit.pressable(page)).toString().slice(-500);
