@@ -1,23 +1,31 @@
-const measure = () => page.evaluate(() => {
-  const card = [...document.querySelectorAll('.home .coming')].find((c) => c.offsetParent);
-  const list = card.querySelector('.list');
-  const b = (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), Math.round(r.height)]; };
-  return {
-    title: card.querySelector('h2,h3,header,button')?.innerText,
-    card: b(card), list: b(list), scroll: [list.scrollHeight, list.clientHeight],
-    overflow: [getComputedStyle(card).overflow, getComputedStyle(list).overflow],
-    rows: [...list.children].map((r) => [r.innerText.replace(/\n/g, ' ').slice(0, 60), ...b(r)]),
-    win: [innerWidth, innerHeight],
-  };
-});
-const first = await measure();
-await page.reload();
-await page.waitForTimeout(7000);
-await t.snap('l-mix-home-again');
-const again = await measure();
-await page.setViewportSize({ width: 1710, height: 980 });
-await page.waitForTimeout(3000);
-await t.snap('l-mix-home-1710');
-const wide = await measure();
-await page.setViewportSize({ width: 1440, height: 900 });
-return { first, again, wide };
+const origin = new URL(page.url()).origin;
+const out = {};
+const esc = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(600); };
+const dialog = async () => { await page.waitForTimeout(2500); return (await page.getByRole('dialog').count()) ? await page.getByRole('dialog').last().innerText() : 'no dialog'; };
+await page.goto(origin + '/trade/futures?symbol=BTC-PERP');
+await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /^Edit .* exits$/ }).first().click();
+await page.getByRole('textbox', { name: 'Stop loss', exact: true }).fill('48000');
+await page.getByRole('button', { name: 'Review exits' }).click();
+out.stop = await dialog(); await t.snap('l-mix-stop'); await esc(); await esc();
+await page.getByRole('button', { name: /^Close half of / }).first().click();
+out.half = await dialog(); await t.snap('l-mix-half'); await esc();
+await page.getByRole('button', { name: 'Close', exact: true }).first().click();
+out.close = await dialog(); await t.snap('l-mix-close'); await esc();
+await page.getByRole('button', { name: 'Close all' }).first().click();
+out.closeAll = await dialog(); await t.snap('l-mix-closeall'); await esc();
+const say = async (q, name) => {
+  await page.keyboard.press('Control+k');
+  const input = page.getByRole('combobox').filter({ visible: true }).last();
+  await input.fill(q);
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('Enter');
+  const a = await dialog();
+  await t.snap(name);
+  const found = await page.locator('.found, .inkbody').filter({ visible: true }).last().innerText().catch(() => '');
+  await esc(); await esc();
+  return { dialog: a.slice(0, 1200), found: a === 'no dialog' ? found.slice(0, 600) : '' };
+};
+out.sayHalf = await say('close half btc', 'l-say-half');
+out.sayClose = await say('close btc', 'l-say-close');
+return out;
