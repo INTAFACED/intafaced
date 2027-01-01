@@ -14,7 +14,11 @@ const OWN = { takerFeeBps: known('7'), makerFeeBps: known('4') };
 // Catches: a table with one rate for futures while a coin bought here was charged 0.07% and one sold 0.075% (#18753).
 it('names what buying and selling a coin costs, each at what is really charged', () => {
   expect(
-    ratesOf([future('BTC-PERP'), future('ETH-PERP'), future('SOL-PERP'), coin('HYPE-USDC'), coin('SOL-USDC')], '0.00005', OWN),
+    ratesOf(
+      [future('BTC-PERP'), future('ETH-PERP'), future('SOL-PERP'), coin('HYPE-USDC'), coin('SOL-USDC')],
+      { trade: '0.00005', sale: '0.001' },
+      OWN,
+    ),
   ).toEqual([
     {
       name: 'Futures',
@@ -31,14 +35,19 @@ it('names what buying and selling a coin costs, each at what is really charged',
     {
       name: 'Selling a coin',
       markets: ['HYPE-USDC', 'SOL-USDC'],
-      now: { exchange: '0.0007', ours: '0.00005' },
-      waits: { exchange: '0.0004', ours: '0.00005' },
+      now: { exchange: '0.0007', ours: '0.001' },
+      waits: { exchange: '0.0004', ours: '0.001' },
     },
   ]);
 });
 
 it('keeps one row for coins where both ways cost the same, and none where the rate isn’t known', () => {
-  expect(ratesOf([coin('SOL-USDC')], '0', OWN).map((one) => one.name)).toEqual(['Coins to own']);
-  expect(ratesOf([coin('SOL-USDC')], '0.00005')).toEqual([]);
-  expect(ratesOf([coin('SOL-USDC', { feeTerms: UNKNOWN })], '0.00005', OWN)).toEqual([]);
+  expect(ratesOf([coin('SOL-USDC')], { trade: '0', sale: '0' }, OWN).map((one) => one.name)).toEqual(['Coins to own']);
+  expect(ratesOf([coin('SOL-USDC')], { trade: '0.00005', sale: '0.001' })).toEqual([]);
+  expect(ratesOf([coin('SOL-USDC', { feeTerms: UNKNOWN })], { trade: '0.00005', sale: '0.001' }, OWN)).toEqual([]);
+});
+
+// Catches: a sale listed at a price nobody set, or the coin's purchase gone from the list with it.
+it('lists no sale while our fee on one isn’t set', () => {
+  expect(ratesOf([coin('SOL-USDC')], { trade: '0.00005', sale: null }, OWN).map((one) => one.name)).toEqual(['Buying a coin']);
 });

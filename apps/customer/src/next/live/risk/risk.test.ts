@@ -152,6 +152,14 @@ describe('what can hurt', () => {
     // its stops stand at two prices: neither of them is the one for all of it
     const two = [stop('95', '0.4'), { ...stop('93', '0.2'), venueOrderId: '2', venueClientOrderId: 'c2' }];
     expect(said(own([position(far)], { orders: two }))[0]?.fix).toMatchObject({ stop: '97' });
+    // Catches: a stop that comes too late answered with one right beside the price, which the next minute sets off. It moves only as far as it must.
+    expect(said(own([position()], { orders: [stop('90')] }))[0]?.fix).toEqual({
+      do: 'protect',
+      market: 'BTC-PERP',
+      // 0.75% ahead of 91, on the market's step
+      stop: '91.7',
+      target: 'keep',
+    });
     // it is there, and it is the exchange that is met first
     expect(short(said(own([position()], { orders: [stop('90')] }))[0])).toEqual([
       'BTC: the stop loss comes too late',

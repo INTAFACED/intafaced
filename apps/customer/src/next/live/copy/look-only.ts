@@ -66,7 +66,7 @@ function dangersOf(positions: Plug['positions']): Live<readonly Danger[]> {
         none: `${coin} has no ${guard}.`,
         unread: `${coin}: its ${guard} couldn’t be read.`,
         fired: `The ${guard} on ${coin} fired and isn’t done.`,
-        late: `The ${guard} on ${coin} comes after the liquidation.`,
+        late: `The ${guard} on ${coin} doesn’t clear the liquidation.`,
         part: `A ${guard} covers a part of ${coin}.`,
         unsure: cover.is === 'unsure' ? `On ${coin}, ${unsureSays(cover, guard)}.` : '',
         whole: `${coin} has a ${guard}.`,

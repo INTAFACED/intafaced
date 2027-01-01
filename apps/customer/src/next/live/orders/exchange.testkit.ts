@@ -115,6 +115,8 @@ export function exchange() {
     stopsAllowed: true,
     /** The most this wallet agreed to as our fee, in hundredths of a percent. */
     feeAgreed: '1',
+    /** Our fee on a sale and on an order that only waits, where they differ from the one on a trade. */
+    ourOther: {} as { saleFeeBps?: string | null; waitingFeeBps?: string; mostFeeBps?: string },
     /** Every order our service was told goes out at one press, without its review. */
     atOnce: [] as { amount: string; price: string; most: string | undefined }[],
     /** What our service answers to such an order. Null: it takes it. */
@@ -840,7 +842,7 @@ export function exchange() {
         venue: { id: 'sim', ...(state.practice ? { practice: true } : {}) },
         chainId: 1,
         tradesSignedBy: 'owner_wallet',
-        builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1' },
+        builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1', ...state.ourOther },
         closeSlippageBps: 1000,
         exitsWithEntry: true,
         ...(state.breakouts ? { entersOnTrigger: true, exitsOnTriggerEntry: true } : {}),

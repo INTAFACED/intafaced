@@ -1,8 +1,9 @@
 use std::io::Write;
 
-use postgres::{Client, NoTls};
+use postgres::Client;
 
 use crate::pg::db_message;
+use crate::pg_line::connect;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Migrations {
@@ -19,7 +20,7 @@ impl Migrations {
     }
 
     pub fn run(&self, url: &str, out: &mut impl Write) -> Result<(), String> {
-        let mut sql = Client::connect(url, NoTls).map_err(|e| db_message(&e))?;
+        let mut sql = connect(url).map_err(|e| e.to_string())?;
         let result = self.apply(&mut sql, out);
         let _ = sql.close();
         result

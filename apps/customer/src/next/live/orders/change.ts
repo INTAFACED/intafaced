@@ -309,6 +309,8 @@ export function judge(
           target: target ?? 'none',
           ...(inParts(targets) ? { targets } : {}),
           ...(trail ? { trail } : {}),
+          // It stays one that can only wait, and keeps the lower fee of that.
+          ...(order.timeInForce === 'ALO' ? { lasts: 'maker only' as const } : {}),
         },
         f,
       );

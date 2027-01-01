@@ -1,6 +1,7 @@
 import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { wentNowhere, type ApiResult } from '../../../shared/api';
 import {
+  isForTradingKey,
   matchesOwnerActionTypedData,
   signWithSessionKey,
   type ExpectedOwnerAction,
@@ -284,6 +285,8 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       const live = now.session()?.live ?? null;
       if (!live || live.address.toLowerCase() !== signer.address.toLowerCase())
         return { kind: 'refused', code: SESSION_KEY_GONE, message: say('Session key gone'), beforeWallet: true };
+      if (!isForTradingKey(p.typedData, { owner: now.owner ?? '', agent: live.address, on: now.on }))
+        return { kind: 'refused', code: NOT_WHAT_WAS_ASKED, message: say('Not what was asked'), beforeWallet: true };
       return signWithSessionKey(live, p);
     }
     if (expects && !(now.on && matchesOwnerActionTypedData(p.typedData, expects, { owner: now.owner ?? '', ...now.on })))

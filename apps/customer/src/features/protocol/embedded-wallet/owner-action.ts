@@ -44,6 +44,10 @@ const HL_APPROVE_BUILDER_FEE_FIELDS: readonly FieldDef[] = [
   { name: 'builder', type: 'address' },
   { name: 'nonce', type: 'uint64' },
 ];
+const HL_TRADE_FIELDS: readonly FieldDef[] = [
+  { name: 'source', type: 'string' },
+  { name: 'connectionId', type: 'bytes32' },
+];
 const HL_USD_SEND_FIELDS: readonly FieldDef[] = [
   { name: 'hyperliquidChain', type: 'string' },
   { name: 'destination', type: 'string' },
@@ -258,4 +262,49 @@ export function matchesOwnerActionTypedData(typedData: unknown, expected: Expect
     return matchesTestSimulator(typedData.domain, typedData.types, typedData.primaryType, typedData.message, expected, context);
   }
   return false;
+}
+
+/**
+ * Whether this is a message of the exchange's own trading, for the key it was let in with: an order, a cancel, leverage. Such a key signs nothing
+ * else, whoever asks for it. `on` is absent while nobody knows the exchange yet; then it can't be for real money.
+ */
+export function isForTradingKey(
+  typedData: unknown,
+  { owner, agent, on }: { readonly owner: string; readonly agent: string; readonly on?: Omit<OwnerActionContext, 'owner'> | undefined },
+): boolean {
+  if (!isRecord(typedData) || !exactKeys(typedData, ['domain', 'types', 'primaryType', 'message'])) return false;
+  const { domain, types, primaryType, message } = typedData;
+  if (!isRecord(domain) || !isRecord(message)) return false;
+  const test = on?.test ?? true;
+  if (isPlayMoneyDomain(domain.name))
+    return (
+      test &&
+      exactKeys(domain, ['name', 'version', 'chainId']) &&
+      domain.version === '1' &&
+      positiveChainId(domain.chainId) &&
+      primaryType === 'Action' &&
+      typesMatch(types, 'Action', SIM_ACTION_FIELDS, SIM_DOMAIN_FIELDS) &&
+      exactKeys(
+        message,
+        SIM_ACTION_FIELDS.map(({ name }) => name),
+      ) &&
+      (on === undefined || message.venue === on.venueId) &&
+      sameAddress(message.owner, owner) &&
+      sameAddress(message.signer, agent) &&
+      message.signerRole === 'agent'
+    );
+  // External: Hyperliquid names chain 1337 on every network, and the source says which one it is.
+  return (
+    exactKeys(domain, ['name', 'version', 'chainId', 'verifyingContract']) &&
+    domain.name === 'Exchange' &&
+    domain.version === '1' &&
+    domain.chainId === 1337 &&
+    sameAddress(domain.verifyingContract, ZERO_ADDRESS) &&
+    primaryType === 'Agent' &&
+    typesMatch(types, 'Agent', HL_TRADE_FIELDS, HL_DOMAIN_FIELDS) &&
+    exactKeys(message, ['source', 'connectionId']) &&
+    message.source === (test ? 'b' : 'a') &&
+    typeof message.connectionId === 'string' &&
+    /^0x[0-9a-f]{64}$/i.test(message.connectionId)
+  );
 }

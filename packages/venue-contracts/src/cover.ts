@@ -26,15 +26,20 @@ export interface StandingExit {
 
 /**
  * What a stop is worth when the price falls fast. Only `counts` protects: it closes at the market, stands at the exchange, and its price comes before the
- * forced close. `unsure`: the exchange doesn't say where that is, so nobody can tell which comes first.
+ * forced close, with room. `unsure`: the exchange doesn't say where that is, so nobody can tell which comes first.
  */
 export type StopWorth = 'counts' | 'late' | 'limit' | 'server' | 'unsure';
 
-/** Whether the exchange closes a trade by force before the price gets to its stop. At one and the same price force comes first. Null: nobody knows. */
+/**
+ * A stop this close to the forced close, a thousandth of its price, doesn't count either. A stop at the market usually fills about that far past its price, and
+ * the forced close itself moves by as much with a fill, a fee or an hour of funding. `behindEnd` in the app's `base/cover.ts` is the same rule on text.
+ */
+const ROOM = 1000n;
+/** Whether the exchange can close a trade by force before its stop has closed it: the stop lies past that price, at it, or within `ROOM` of it. Null: nobody knows. */
 export function forcedFirst({ side, end }: Pick<CoveredTrade, 'side' | 'end'>, trigger: Amount): boolean | null {
   if (end === 'none') return false;
   if (end === null) return null;
-  return side === 'long' ? trigger <= end : trigger >= end;
+  return side === 'long' ? trigger <= end + end / ROOM : trigger >= end - end / ROOM;
 }
 
 export function stopWorth(trade: Pick<CoveredTrade, 'side' | 'end'>, stop: Pick<StandingExit, 'trigger' | 'limit' | 'ours'>): StopWorth {
