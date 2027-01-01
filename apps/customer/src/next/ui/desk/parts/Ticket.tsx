@@ -6,7 +6,7 @@ import { whileItRests } from '../../../base/press';
 import { LossLine } from '../../columns/LossLine.tsx';
 import { SmallerLine } from '../../columns/SmallerLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
-import { LOSS_EMPTY, LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
+import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
 import { noStopStatus, stopCap, stopFormLabel, stopNoun } from '../../../base/stop-words.ts';
 import { FIRST_TRAIL, TRAILS, trailBehind } from '../../../base/trail.ts';
@@ -1237,7 +1237,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
               </>
             ) : byLoss ? (
               t.next ? null : (
-                (does ?? (t.sizeText === '' ? LOSS_EMPTY : null))
+                does
               )
             ) : t.trail && !selected ? (
               `${stopCap(side)} ${t.when != null || t.kind === 'limit' ? 'from the fill' : 'now'} ${price(t.stopValue, m)} · ${trailBehind(t.trail, side, (x) => price(x, m))}`
