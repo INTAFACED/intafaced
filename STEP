@@ -1,5 +1,9 @@
 t = await open('phone'); const p = t.page;
-await p.getByRole('button', { name: 'Long', exact: true }).last().click(); await t.draws(30);
-await t.snap('p-note-form');
-const skew = await p.evaluate(() => Date.now()) - Date.now();
-return [skew, p.url(), (await kit.pressable(p)).slice(-900)];
+const posts = []; p.on('request', r => { if (r.method()==='POST' && /note/i.test(r.url())) posts.push(new URL(r.url()).pathname + ' ' + (r.postData()||'').slice(0,300)); });
+const resp = []; p.on('response', async r => { if (/tradeNotes|trade-notes|notes/i.test(r.url()) && r.request().method()==='POST') resp.push((await r.text().catch(()=>'')).slice(0,400)); });
+await p.getByRole('textbox', { name: 'Worth' }).fill('300'); await t.draws(10);
+await p.getByRole('button', { name: 'Write why you take this trade' }).click(); await t.draws(15);
+await p.keyboard.type('Fast clock: first ETH trade'); await t.draws(10);
+await p.keyboard.press('Tab'); await p.waitForTimeout(3000); await t.draws(20);
+await t.snap('p-note-written');
+return [posts, resp, (await kit.pressable(p)).slice(-600)];
