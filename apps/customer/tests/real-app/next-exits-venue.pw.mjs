@@ -189,19 +189,23 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
   await expect(mine).not.toContainText('Stop 3,100.0');
   expect(await orders()).toEqual(fresh);
 
-  // Catches: a take profit for only a part pushing Close off the table at 1440 × 900 (#22456).
+  // Catches: exits for only a part pushing Close off the table at 1440 × 900 (#22456).
   const btc = { market: 'BTC-PERP', side: 'long', stop: '57000' };
-  await fillTicket(page, { ...btc, size: '0.01012' });
+  await fillTicket(page, { ...btc, size: '0.0101' });
   await ticketLeverage(page, '5');
   // The way in by address above was a new page, which has to be allowed to trade once more.
   await readyToTrade(page);
-  await confirm(theTrade(page), ['0.01012', '57000']);
+  await confirm(theTrade(page), ['0.0101', '57000']);
   await windowsAway(page);
-  await fillTicket(page, { ...btc, size: '0.00512', target: '66000' });
-  await confirm(theTrade(page), ['0.00512', '57000', '66000']);
+  await fillTicket(page, { ...btc, size: '0.0051', target: '66000' });
+  await page.getByRole('form', { name: 'Order for BTC-PERP' }).getByRole('checkbox', { name: 'Stop loss', exact: true }).uncheck();
+  await confirm(theTrade(page), ['0.0051', '66000']);
   await windowsAway(page);
   const partly = page.locator('table.openPositions tr[data-market="BTC-PERP"]:visible');
-  await expect(partly.getByRole('button', { name: 'Edit BTC exits', exact: true })).toContainText('Partial · 0.00512', wait);
+  await expect(partly.getByRole('button', { name: 'Edit BTC exits', exact: true })).toContainText(
+    /Partial · 0\.0101.* \/ Partial · 0\.0051/,
+    wait,
+  );
   for (const name of ['Close half of BTC', 'Close'])
     await expect
       .poll(
