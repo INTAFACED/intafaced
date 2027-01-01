@@ -1,7 +1,8 @@
 const p = await home('phone'), pg = p.page;
-const log=[]; const a=r=>log.push(r.method()+' '+new URL(r.url()).pathname); pg.on('request', a); pg.on('console', m=>{ if(m.type()==='error'||m.type()==='warning') log.push('console '+m.text().slice(0,200))}); pg.on('pageerror', e=>log.push('pageerror '+e.message.slice(0,200)));
-const b = pg.getByRole('button',{name:'Sign it'});
-const n = await b.count(); const vis = await b.locator('visible=true').count();
-await b.locator('visible=true').last().click(); await pg.waitForTimeout(12000);
-await p.snap('pay-sign2');
-return n+'/'+vis+' ' + JSON.stringify(log.filter(x=>!/\.js|\.css|woff|\.png|\/together/.test(x)).slice(0,30));
+const b = pg.getByRole('button',{name:'Sign it'}).locator('visible=true').last();
+const attr = await b.evaluate(e=>e.outerHTML.slice(0,300));
+const box = await b.boundingBox();
+const at = await pg.evaluate(([x,y])=>{const e=document.elementFromPoint(x,y); return e.outerHTML.slice(0,200)}, [box.x+box.width/2, box.y+box.height/2]);
+await b.focus(); await pg.keyboard.press('Enter'); await pg.waitForTimeout(8000);
+const txt = await pg.locator('body').innerText();
+return attr+'\n'+JSON.stringify(box)+'\n'+at+'\n'+(txt.match(/20 USDC[\s\S]{0,200}/)?.[0]);
