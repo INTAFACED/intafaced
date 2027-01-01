@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","8","From my own wallet? I don't have a wallet, I just bought coins on an app. And someone earns money each time I trade... a friend sent this, so okay, let's make the account."]);
+await globalThis.nc.do(print, ["press","Create","an","account","to","join"]);
