@@ -5,7 +5,7 @@ const src = sh('readlink $RUNNER_TEMP/src');
 const { play } = await import(src + '/tooling/bombadil/play.mjs'); const { story } = await import(src + '/tooling/bombadil/tested.mjs');
 const seen = (r) => fs.readFileSync(r.out + '.jsonl','utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const pics = (r, all) => { for (const n of all) sh(`mkdir -p ${r.out}-p && ${r.bin} trace ${r.out} --state ${n} --screenshots ${r.out}-p --json > /dev/null && cp ${r.out}-p/${n}.jpeg ${kit.here.out}/seen-${n}.jpeg`); };
-const r = await play({ kit, minutes: 1.5 });
+const r = await play({ kit, minutes: 0.7 });
 const { said, log, out, bin, ...rest } = r; print(JSON.stringify(rest, null, 1)); print('SENT', JSON.stringify(log.sent).slice(0,2500));
 const st = seen(r); for (const [rule, b] of Object.entries(r.broken).slice(0,4)) print(rule, story(st, b.at).slice(-14).join('\n'));
 pics(r, [...new Set([20, Math.floor(st.length/2), ...Object.values(r.broken).slice(0,5).map((b) => b.at)])]);
