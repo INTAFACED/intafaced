@@ -218,6 +218,10 @@ export const SENTENCES = {
       'Si es algo chico, ya podés entregarlo. Si es algo valioso, esperá a que diga Pagado.',
     'Save receipt (PDF)': 'Guardar comprobante (PDF)',
     'The receipt can’t be read right now. Try again in a moment.': 'Ahora no podemos leer el comprobante. Probá de nuevo en un momento.',
+    'Saved in Downloads.': 'Guardado en Descargas.',
+    'The receipt couldn’t be saved on this phone. Try again.': 'No se pudo guardar el comprobante en este teléfono. Probá de nuevo.',
+    'This app can’t save files. Open INTAFACED in your browser to save the receipt.':
+      'Esta app no puede guardar archivos. Abrí INTAFACED en tu navegador para guardar el comprobante.',
     'Came twice': 'Llegó dos veces',
     'Bought nothing': 'No compró nada',
     '{amount} arrived, but it bought nothing. {name} sees it and can send it back to your wallet.':
