@@ -15,7 +15,12 @@ const go2 = async (act, name) => { const r = await F.review(act); if (name) awai
 const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); return b.positions.map((p) => `${p.side} ${p.size} ${p.symbol} @${p.entryPrice} ${p.marginMode} ${p.leverageBps / 10000}x upnl ${p.unrealisedPnl}`).join('; ') + ' || ' + b.orders.map((o) => `${o.side} ${o.remaining}/${o.amount} ${o.symbol} ${o.type} ${o.trigger?.role ?? ''}${o.trigger?.price ?? ''} px ${o.price}${o.reduceOnly ? ' RO' : ''}${o.waitsForEntry ? ' waits' : ''}`).join('; ') + ' || free ' + Number(await kit.venueMoney(w.user ?? user)) / 1e18; };
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
-const pick = (n) => P.getByRole('button', { name: n }).or(P.getByRole('radio', { name: n })).or(P.getByRole('tab', { name: n })).first();
 const panel = async () => (await sq(P.locator('dialog:visible, .stage:visible').last())).replace(/^.*From high −7%/, '').slice(0, 1400);
-await err('reg', async () => { const d = P.getByRole('dialog').last(); await d.getByRole('button', { name: 'Ethereum', exact: true }).first().click(); await P.waitForTimeout(2500); await t.snap('wb0'); print(JSON.stringify(await d.getByRole('button').allInnerTexts()).slice(-500)); await P.getByRole('dialog').last().getByRole('button', { name: /^(Buy|Order from)/ }).first().click(); await P.waitForTimeout(2500); if (await pick('From my wallet').count()) await pick('From my wallet').click(); await P.waitForTimeout(1500); await pick('Regularly').click(); await P.waitForTimeout(500); await pick('$25').click(); await pick('4 times').click(); await P.waitForTimeout(2500); await P.getByRole('button', { name: /^Review/ }).last().click(); await P.waitForTimeout(4000); await t.snap('wr2'); return panel(); });
-await err('hold', async () => { const b = P.getByRole('button', { name: /^Hold/ }).last(); const x = await b.boundingBox(); await P.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await P.mouse.down(); await P.waitForTimeout(2500); await P.mouse.up(); await P.waitForTimeout(8000); await t.snap('wr3'); return panel(); });
+await P.waitForTimeout(3000); await err('now', async () => panel());
+const list = async (n) => { await P.goto(kit.PUBLIC + '/home'); await t.settle(); await P.waitForTimeout(3000); await P.getByRole('button', { name: /^Wallet orders/ }).first().click(); await P.waitForTimeout(3500); await t.snap(n); return panel(); };
+await err('list', async () => list('wl1'));
+await kit.clock(new Date(Date.now() + 12 * 60e3).toISOString()); await P.waitForTimeout(15000);
+await err('after first', async () => list('wl2'));
+await kit.price('ETH', 2900); await P.waitForTimeout(25000);
+await err('after price', async () => list('wl3'));
+await err('money', async () => { await P.goto(kit.PUBLIC + '/money/activity'); await t.settle(); await P.waitForTimeout(3500); await t.snap('wl4'); return (await sq(P.locator('body'))).slice(0, 1800); });
