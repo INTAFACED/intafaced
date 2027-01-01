@@ -1,1 +1,1 @@
-print('TALLY ' + JSON.stringify(await (await import(process.cwd() + '/apps/mobile/tap/played/fifty.mjs')).tally(W, W.done, W.before)));
+print('SWAPPED ' + (await (await import(process.cwd() + '/apps/mobile/tap/played/fifty.mjs')).swapped(W)));
