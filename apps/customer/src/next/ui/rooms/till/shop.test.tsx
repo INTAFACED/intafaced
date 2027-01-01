@@ -275,6 +275,7 @@ it('writes the file in dollars and cents', () => {
   expect(file).toContain('19.99');
   expect(file).toContain('0.05');
   expect(file).not.toContain('Rp');
+  expect(file).toContain('earlier sales are not in this file');
 });
 // Catches: a day closed $8.90 too high, because a refund that wasn't finished yet stood nowhere.
 it('says what is still going back, and closes no day before it is there', async () => {
@@ -292,10 +293,25 @@ it('says what is still going back, and closes no day before it is there', async 
   expect(done.button('Close the day').disabled).toBe(false);
   await done.close();
 });
+// Catches: $8.20 paid a moment ago that stands in no day, and a Book that says nothing of it or even that nothing came.
+it('says in the Book what was just paid and is in no day yet', async () => {
+  const none = { no: null, closedMs: null, sales: '0', gross: '0', fee: '0', back: '0', net: '0' },
+    day1 = async () => ({ ...day, sales: [sale(2, '820', { onWay: 'received' }), sale(3, '450', { onWay: 'busy' })] }),
+    open = { ...none, sales: '1', gross: '1260', net: '1260' },
+    book = await draw('book', { day: day1, book: async () => ({ open, gaps: [], going: '0', days: [] }) });
+  expect(book.text()).toContain('$8.20 was just paid and isn’t confirmed yet.');
+  expect(book.button('Close the day').disabled).toBe(false);
+  await book.close();
+  const empty = await draw('book', { day: day1, book: async () => ({ open: none, gaps: [], going: '0', days: [] }) });
+  expect(empty.text()).toContain('$8.20 was just paid. It counts once it’s confirmed.');
+  expect(empty.text()).not.toContain('Nothing has come in since.');
+  await empty.close();
+});
 // Catches: a sentence of the shop that a shop in Buenos Aires reads in English, and an amount that there would be pesos.
 it('leaves nothing of the shop in English', async () => {
   choose('es');
   const sums = { no: null, closedMs: null, sales: '1', gross: '1999', fee: '0', back: '0', net: '1999', cash: drawer },
+    none = { ...sums, sales: '0', gross: '0', net: '0', cash: null },
     book: Book = { open: sums, gaps: [], days: [{ ...sums, no: '1', closedMs: now }] },
     bill = { id: id(30), minor: '3000' },
     sales = [
@@ -322,12 +338,15 @@ it('leaves nothing of the shop in English', async () => {
       ['cashiers', day],
       ['book', day],
       ['book', day, 'going'],
+      ['book', full],
+      ['book', full, 'none'],
       [`split-${bill.id}-3000`, full],
       [`work-${id(40)}`, { ...day, shop: null }],
       ...sales.map(({ id: one }): [string, ShopDay] => [one, full]),
     ];
   for (const [at, is, knows] of pages) {
-    const page = await draw(at, { day: async () => is, book: async () => (knows === 'going' ? { ...book, going: '890' } : book) }, knows),
+    const reads = knows === 'going' ? { ...book, going: '890' } : knows === 'none' ? { ...book, open: none } : book,
+      page = await draw(at, { day: async () => is, book: async () => reads }, knows),
       left = () => leftInEnglish(page.host, ['Corner', 'Made', 'Flat white', 'ABC123123123', 'PIN', 'Link']);
     expect(left(), `${at} ${knows ?? ''}`).toEqual([]);
     expect(bareDollars(page.host), at).toEqual([]);

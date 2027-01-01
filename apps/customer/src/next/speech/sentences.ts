@@ -875,6 +875,9 @@ export const SENTENCES = {
       'Una devolución de {amount} todavía no terminó. Vas a poder cerrar el día cuando termine.',
     'A refund isn’t finished yet, so this day stays open.': 'Una devolución todavía no terminó, así que este día sigue abierto.',
     'Nothing has come in since.': 'Desde entonces no entró nada.',
+    '{amount} was just paid. It counts once it’s confirmed.': 'Acaban de pagar {amount}. Cuenta cuando se confirme.',
+    '{amount} was just paid and isn’t confirmed yet. If you close before it is, it goes into the next day.':
+      'Acaban de pagar {amount} y todavía no se confirmó. Si cerrás antes, va al día siguiente.',
     'Every cent matches what came to your wallet.': 'Cada centavo coincide con lo que llegó a tu billetera.',
     'Closing…': 'Cerrando…',
     'Close the day': 'Cerrar el día',
