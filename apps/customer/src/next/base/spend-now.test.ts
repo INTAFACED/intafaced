@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { limitSays } from './spend-day.ts';
+import { limitSays } from './spend-now.ts';
 
 // Catches: a limit that is named without a word on what there is and when it ends.
 it('says what there is in all, and when the limit lets more of it go', () => {
