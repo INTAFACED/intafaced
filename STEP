@@ -1,5 +1,6 @@
 const ph = await open('phone'); const p = ph.page
 await p.waitForTimeout(1500)
+const x = p.getByRole('button',{name:'Close this page'}); if (await x.isVisible().catch(()=>false)) { await x.click(); await p.waitForTimeout(1500) }
 const search = async (words) => { await p.getByRole('combobox',{name:'Search or say what to do'}).click(); await p.waitForTimeout(500); await p.keyboard.press('Control+a'); await p.keyboard.type(words); await p.waitForTimeout(2000) }
 await search('alert eth 1800')
 await ph.snap('p6-alert')
