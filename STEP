@@ -1,11 +1,8 @@
-await page.keyboard.press('Escape');
 const p = await home('phone');
-print((await p.page.evaluate(()=>window.__stub)), Object.keys(p).join());
-await p.ask('alert me when ETH is above 90000'); await p.page.waitForTimeout(1000);
-await p.page.getByRole('button', { name: /^Go on|^Tell me when/ }).last().click();
+await p.page.getByRole('option', { name: /alert me when ETH/ }).click();
 await p.page.waitForTimeout(2000);
 await p.snap('alert-form');
-await p.page.getByRole('button', { name: /^Set it/ }).click();
+await p.page.getByRole('button', { name: /^Set it/ }).last().click();
 await p.page.waitForTimeout(3500);
 await p.snap('alert-set');
 print((await p.page.locator('body').innerText()).split('\n').filter(l=>/shall we|Yes, tell me|Not now|Set\. |app is open|app closed|too\?|Tell me|on this/i.test(l)).join(' | '));
