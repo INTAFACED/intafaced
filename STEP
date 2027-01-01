@@ -1,16 +1,4 @@
-const m = await open('phone');
-await page.getByRole('button', { name: 'Close', exact: true }).first().click().catch(()=>{});
-await t.go('/'); await page.waitForTimeout(6000);
-for (let i = 0; i < 4; i++) { const c = m.page.getByRole('button', { name: 'Close this page' }).last(); if (await c.count() && await c.isVisible()) { await c.click().catch(()=>{}); await m.page.waitForTimeout(1200); } }
-await m.page.waitForTimeout(3000);
-const at = await page.evaluate(() => Date.now());
-print('left at', new Date(at).toISOString(), page.url());
-print((await page.locator('body').innerText()).split('Everything you have')[1].slice(0, 120));
-await m.page.goto('about:blank');
-await page.goto('about:blank');
-await new Promise((r) => setTimeout(r, 4000));
-await kit.price('SOL', 147.9);
-await new Promise((r) => setTimeout(r, 20000));
-const later = new Date(at + 9 * 3600e3).toISOString();
-print(await kit.clock(later));
-print('clock', later);
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(9000);
+const text = await page.locator('body').innerText();
+print(text.split('Which trade needs attention?').pop().slice(0, 1700));
+await t.snap('since-left');
