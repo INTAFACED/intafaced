@@ -66,7 +66,8 @@ const reviewed: Draft[] = [];
 const sent: Draft[] = [];
 const prepare = vi.fn(),
   tell = vi.fn(),
-  popup = vi.fn();
+  popup = vi.fn(),
+  go = vi.fn();
 let answer: () => Promise<Outcome>;
 let root: Root;
 
@@ -77,7 +78,7 @@ function Desk({ market, list = true }: { market: string; list?: boolean }) {
     show(draft);
   };
   return (
-    <Shell.Provider value={{ market, review, prepare, tell, popup } as never}>
+    <Shell.Provider value={{ market, review, prepare, tell, popup, go, connected: true } as never}>
       <MovingStop>
         <button type="button" data-somewhere />
         {list && <Ledger type="Positions" />}
@@ -138,7 +139,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: 1_000_000 });
   localStorage.clear();
   reviewed.length = sent.length = 0;
-  for (const one of [prepare, tell, popup]) one.mockClear();
+  for (const one of [prepare, tell, popup, go]) one.mockClear();
   answer = async () => ({ result: 'accepted', filled: '0', price: null, orders: ['n'], protected: true });
   Element.prototype.getClientRects = () => [new DOMRect(0, 0, 40, 20)] as never;
   document.body.innerHTML = '<div id="root"></div>';
@@ -187,6 +188,43 @@ test('a desk key follows keyboard focus or the desk market, never a chart under 
     hover.mockRestore();
     frame.remove();
   }
+});
+
+// Catches: a key that cancels, moves or sends without a review, and one that opens somebody else's margin or a form nobody can use.
+test('the keys for orders, margin and money open a review, a form or a word, and send nothing', async () => {
+  const waiting = [{ id: 'o', market: 'BTC-PERP' }] as never,
+    shift = { shiftKey: true };
+  await show([{ ...long, marginMode: 'isolated' }, btc], { orders: live(waiting) });
+  await press('x');
+  expect(tell).toHaveBeenLastCalledWith('No open ETH orders.', true);
+  expect(reviewed).toEqual([]);
+  await press('m', shift);
+  expect(popup).toHaveBeenLastCalledWith({ margin: expect.objectContaining({ market: 'ETH-PERP', marginMode: 'isolated' }) });
+  await press('w');
+  await press('w', shift);
+  expect(go.mock.calls).toEqual([
+    ['money', undefined, 'withdraw'],
+    ['money', undefined, 'send'],
+  ]);
+  await press('l');
+  await press('l', shift);
+  expect(prepare.mock.calls).toEqual([[{ action: 'Leverage and margin', market: 'ETH-PERP' }], [{ action: 'Ladder', market: 'ETH-PERP' }]]);
+  await press('x', shift);
+  expect(reviewed).toEqual([{ do: 'cancel', orders: 'all' }]);
+  expect(sent).toEqual([]);
+
+  await act(async () => root.render(null));
+  reviewed.length = 0;
+  popup.mockClear();
+  go.mockClear();
+  // Nobody is signed in: there is no money to send. Cross margin has none of its own. Orders that aren't read yet are not "none".
+  await show([long], { who: live<Who>({ as: 'visitor' } as never), orders: still({ is: 'loading' }) });
+  await press('m', shift);
+  await press('w');
+  expect(popup).not.toHaveBeenCalled();
+  expect(go).not.toHaveBeenCalled();
+  await press('x');
+  expect(reviewed).toEqual([{ do: 'cancel', orders: 'all', market: 'ETH-PERP' }]);
 });
 
 // Catches: a footer that names the desk's market while the key, or a press on it, reviews closing the focused chart's (#20420).

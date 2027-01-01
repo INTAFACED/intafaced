@@ -4,6 +4,7 @@ import { DeskEntry } from '../../base/desk-entry';
 import { base, useFeed, usePlug, useShelf, useShell, useStored, val } from './core';
 import { chartInFocus } from './chart-focus';
 import { useStopMove } from './parts/StopKeys';
+import { useVisits } from './parts/TakeOver';
 import { defaults, keysOf, shortcut } from './shortcuts';
 
 /** Something lies over the desk, also while its files are still on their way: then no key belongs to the desk. */
@@ -69,9 +70,10 @@ function useOtherTabs() {
 }
 export function DeskKeys() {
   useOtherTabs();
-  const { market, review, popup, prepare, tell } = useShell(),
+  const { market, review, popup, prepare, tell, go, connected } = useShell(),
     p = usePlug(),
-    positions = useFeed(p.positions);
+    positions = useFeed(p.positions),
+    visits = useVisits();
   const [enabled] = useStored('keys-enabled', true),
     [saved] = useStored('keys', defaults),
     keys = keysOf(saved),
@@ -118,6 +120,25 @@ export function DeskKeys() {
     if (timer.current != null || p.mode === 'watching') return;
     if (action === 'Close all') {
       review({ do: 'close all' });
+      return;
+    }
+    if (action === 'Cancel all orders' || action === 'Cancel market orders') {
+      const here = action === 'Cancel market orders' ? { market: id } : {},
+        open = val(p.orders.read());
+      // A list that isn't read yet is no empty one: the review reads it again and says what goes.
+      if (open && !open.some((o) => !here.market || o.market === id)) tell(`No open ${here.market ? base(id) + ' ' : ''}orders.`, true);
+      else review({ do: 'cancel', orders: 'all', ...here });
+      return;
+    }
+    if (action === 'Withdraw' || action === 'Send') {
+      if (connected && !visits) go('money', undefined, action === 'Send' ? 'send' : 'withdraw');
+      return;
+    }
+    if (action === 'Edit margin') {
+      const position = val(p.positions.read())?.find((r) => r.market === id);
+      if (!position) tell('No open ' + base(id) + ' position.', true);
+      else if (position.marginMode !== 'isolated') tell(base(id) + ' uses cross margin. Only isolated margin is added or removed.', true);
+      else popup({ margin: position });
       return;
     }
     if (action === 'Close half' || action === 'Reverse position') {

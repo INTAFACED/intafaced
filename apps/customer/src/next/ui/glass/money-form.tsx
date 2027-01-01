@@ -4,7 +4,7 @@
  */
 import { TestMoney } from '../rooms/test-money.tsx';
 import { noBetter } from '../../base/cents.ts';
-import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { carried } from '../../base/carried.ts';
 import { did, type Did } from '../../base/command/did.ts';
 import { add, cmp, div, isDec, isZero, min, mul, plain as plainDec, sub, toPixel, toStep } from '../../base/dec.ts';
@@ -160,7 +160,7 @@ export function useTill(page: Page | undefined, empty: boolean | null = null): [
         text: page.amount ?? '',
       });
     // The other form takes the place of this one only now, so the hand comes to rest after that.
-    if (page?.k === 'send') toAmount();
+    if (page?.k === 'send' || page?.k === 'shift') toAmount();
   });
   useOn([page, t, empty], () => {
     if (page || t !== START) begun.current = true;
@@ -677,6 +677,7 @@ function Costs({ way, v }: { way: Way | undefined; v: MoneyPreview | null }): JS
     </>
   );
 }
+const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 function SendForm({ t, set, go }: Forms): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
@@ -709,6 +710,19 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
   const take = (): void => {
     if (to.trim().length > 10 && !name) accept(to.trim());
   };
+  // While nobody is chosen, an address pasted before any field was touched, or over the amount, is who gets it. Its review still shows all of it.
+  const pasted = useEffectEvent((e: ClipboardEvent): void => {
+    const on = document.activeElement,
+      address = e.clipboardData?.getData('text').trim() ?? '';
+    if (t.who || !ADDRESS.test(address) || (on && on !== document.body && !on.closest('.m-amount'))) return;
+    e.preventDefault();
+    accept(address);
+  });
+  useEffect(() => {
+    const hear = (e: ClipboardEvent): void => pasted(e);
+    document.addEventListener('paste', hear);
+    return () => document.removeEventListener('paste', hear);
+  }, []);
   return (
     <>
       {pay ? (
@@ -768,7 +782,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
               const raw = e.target.value;
               type(raw);
               const trimmed = raw.trim();
-              if (/^0x[0-9a-fA-F]{40}$/.test(trimmed)) accept(trimmed);
+              if (ADDRESS.test(trimmed)) accept(trimmed);
             }}
             onBlur={take}
             onKeyDown={(e) => {
