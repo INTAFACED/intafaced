@@ -5,6 +5,7 @@ import { ideasMoved, type IdeaStopped } from '../../base/ideas-moved.ts';
 import { add, toPixel } from '../../base/dec.ts';
 import { coinIn, entry, guarding, movesOf, resting, withWaits, type Coin, type CoinThere, type IfMoved } from '../../base/if-moved.ts';
 import { countedIn, inCents, totalOf } from '../../base/total.ts';
+import { pressRuns } from '../../../data/paint-pace.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Place } from '../../plug/money.ts';
 import type { Dec, Holding, Known, Market, MarketId, Order, Plug, Position, Quote, WhatIf } from '../../plug.ts';
@@ -236,13 +237,13 @@ const madeOf = (plug: Plug): readonly unknown[] =>
     },
   );
 const coming = (plug: Plug): boolean => [plug.orders, plug.owned, plug.quotes, plug.markets].some((one) => one?.read().is === 'loading');
-/** So long the line waits for orders, stops and prices that are still being read. Then it stands with what is there. */
+/** So long the line waits for orders, stops and prices that are still being read, and for a press. Then it stands with what is there. */
 const COMING_MS = 400,
   AGAIN_MS = 40;
 /**
  * The line of "if every price moves". Some fifty moves of the whole account are the dearest sum on Home. It is made for the first time once nothing that it
  * rests on is still being read, and drawn with the page. After that it is made again only when the account says something else, after the frame, once for
- * all that changed until then. `by`: when to look whether it does. `now`: somebody points at it, so it waits for nothing. Null: it is still to come, or
+ * all that changed until then, and never inside a press: closing a sheet over Home had all of it worked out before the hand saw the sheet go. `by`: when to look whether it does. `now`: somebody points at it, so it waits for nothing. Null: it is still to come, or
  * not `on`.
  */
 export function useAhead<T>(
@@ -280,7 +281,7 @@ export function useAhead<T>(
     const until = performance.now() + COMING_MS;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const look = (): void => {
-      if (waits() && performance.now() < until) timer = setTimeout(look, AGAIN_MS);
+      if (performance.now() < until && (pressRuns() || waits())) timer = setTimeout(look, AGAIN_MS);
       else finish();
     };
     // The frame first: what the page says is on the glass before this begins.

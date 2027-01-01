@@ -39,6 +39,8 @@ function waitOf(one: Waiting) {
  */
 let pressed = false;
 let presses = 0;
+/** Whether somebody still waits for the picture of a press. What nobody asked for waits with it. */
+export const pressRuns = (): boolean => pressed;
 function pressStarts(e: Event) {
   // A key that is held down repeats itself: that is no new press.
   if (unseen() || (e as KeyboardEvent).repeat) return;
