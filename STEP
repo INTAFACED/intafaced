@@ -1,8 +1,4 @@
-await page.getByRole('button', { name: /^Take profit/ }).click(); await page.waitForTimeout(1500); await t.snap('tp-after');
-const tp = (await kit.squash(page.locator('body'))).match(/Take profit 1.{0,400}/)?.[0];
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await t.ask('what happened'); await page.waitForTimeout(1000);
-const opts = await page.getByRole('option').allInnerTexts();
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await t.snap('wh');
-const w = await kit.squash(page.locator('body'));
-return { tp, opts, u: page.url(), w: (w.match(/.{0,300}61,0.{0,200}/g)||w.slice(-1500)), phone: kit.phone() };
+await page.getByRole('button', { name: 'Your account' }).click(); await page.waitForTimeout(2000); await t.snap('acct');
+const a = await kit.squash(page.locator('body'));
+const p = await kit.pressable(page);
+return { a: (a.match(/.{0,300}(price was|happened|61,0).{0,300}/gi)||a.slice(-1500)), p: p.slice(0,3000) };
