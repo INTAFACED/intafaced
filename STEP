@@ -1,0 +1,7 @@
+const seenCalls = [];
+page.on('request', (r) => { if (/trpc/.test(r.url())) seenCalls.push(r.method() + ' ' + r.url().split('?')[0] + ' ' + Object.keys(r.headers()).join(',')); });
+await t.go('/you').catch((e) => print(String(e).slice(0, 300)));
+await page.waitForTimeout(3000);
+await t.snap('you');
+print([...new Set(seenCalls)].slice(0, 8));
+print(page.url());
