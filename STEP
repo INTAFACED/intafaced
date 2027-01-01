@@ -1,11 +1,2 @@
-const ph = await open('phone'); const p = ph.page;
-const out=[p.url().replace(/#.*/,''), String(globalThis.payurl).replace(/#.*/,'')];
-await p.getByRole('button',{name:'Pay from an exchange'}).click(); await p.waitForTimeout(4000);
-await p.getByRole('textbox',{name:'Name in the group'}).fill('walker2');
-await p.getByRole('button',{name:'1 month'}).click(); await p.waitForTimeout(500);
-await p.getByRole('button',{name:'Show address'}).click(); await p.waitForTimeout(8000);
-await ph.snap('g-ph-addr');
-await p.getByRole('button',{name:'Send $24, minus its fee'}).click(); await p.waitForTimeout(12000);
-await ph.snap('g-ph-short');
-out.push((await p.locator('body').innerText()).slice(100,700));
-return out.join('\n');
+const ph = await open('phone'); const lap = await open('laptop');
+return [ph.page.url().replace(/#.*/,''), lap.page.url().replace(/#.*/,''), String(globalThis.payurl).replace(/#.*/,''), ph===lap];
