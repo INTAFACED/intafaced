@@ -1,1 +1,5 @@
-await t.snap('76-after-big'); return (await page.locator('body').innerText()).slice(0,2000)
+await t.close('BTC',{half:true})
+await page.goto('https://app.local-test.invalid/my/ai'); await page.waitForTimeout(8000)
+await page.getByRole('button',{name:'Review trading limits'}).click(); await page.waitForTimeout(7000)
+await t.snap('77-review')
+return {a:(await page.locator('body').innerText()).split('End time')[1]?.slice(0,900), p:(await kit.pressable(page)).slice(-300)}
