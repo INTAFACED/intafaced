@@ -33,6 +33,7 @@ import { ideasUnlisted, ideaMoves, readsIdeas } from './ideas';
 import { withPlace } from './place-dollars';
 import { asksWhere, protectedMoves } from './protected';
 import { savingsAt } from './savings';
+import { createTold } from './told';
 import type { Names } from './names';
 import { credits, depositRoute, intoSpending, mine, spending, takenName } from './reads';
 
@@ -185,6 +186,7 @@ const passageOn = perKey((key) => {
     20_000,
   );
 });
+const toldOn = perKey(() => createTold());
 /** Each network the person's wallet uses, by what its list of moves is asked for. */
 function passageKeys(get: Get): { chainId: number; key: string }[] {
   const [{ address }, says] = [get(owner), get(venueSays)];
@@ -207,7 +209,7 @@ export function passages(get: Get): { name: string; chainId: number; now: Answer
   return passageKeys(get).map(({ chainId, key }) => ({
     name: networkLabel(chainId).name,
     chainId,
-    now: answered(get(passageOn(key))),
+    now: map(answered(get(passageOn(key))), (one) => toldOn(key)(account.whose(get), one)),
   }));
 }
 /** Asks what moved in the wallet now, and not at its next turn. */
