@@ -175,6 +175,7 @@ export function rowsOf(
     if (group === 'money' && one.kind !== 'swap' && one.kind !== 'apart' && one.kind !== 'gas') row.move = one.id;
     if (trade) row.trade = trade;
     if (one.proof) row.proof = one.proof;
+    if (one.opens !== undefined) row.opens = one.opens;
     if (order) row.order = order;
     if (one.over) row.over = one.over;
     return row;
@@ -665,6 +666,7 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
     const markets = new Map<MarketId, Scaled>();
     const sales = new Set<MarketId>();
     const buys = day.rows.filter(isPaidBuy);
+    const ideas = day.rows.filter((one) => one.where === 'ideas' && one.what === 'trade' && !one.aside);
     for (const one of day.rows) {
       if (one.market === null) continue;
       if (isSale(one)) sales.add(one.market);
@@ -677,6 +679,7 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
       closed,
       ...(sold === undefined ? {} : { sold }),
       ...(blind === undefined ? {} : { blind }),
+      ...(ideas.length ? { ideas: str(sumOf(ideas.map((one) => one.closed))) } : {}),
       funding,
       fees,
       booked: earned,

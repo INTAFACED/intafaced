@@ -580,6 +580,12 @@ const GET_PAID: readonly Plant[] = [
     from: 'if (p.stopAsked || p.dead || verdict.dies.has(p.id))',
     by: 'if (p.stopAsked || p.dead || verdict.dies.has(p.id) || verdict.send.has(p.id))',
   },
+  {
+    name: 'a month that we missed reads as if it was still to come',
+    file: 'judge.js',
+    from: "say(p.outcome === null ? 'stopping' : 'missed', 'ours')",
+    by: "say(p.outcome === null ? 'stopping' : 'planned')",
+  },
 ];
 
 const OF: Readonly<Record<string, readonly Plant[]>> = {

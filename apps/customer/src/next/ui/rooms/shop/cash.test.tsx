@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../../../shared/api';
 import { bookFile } from '../../../live/rooms/shop/file.ts';
 import { createShop } from '../../../live/rooms/shop/index.ts';
 import type { Plug } from '../../../plug.ts';
-import type { DrawerDay, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import type { CashKept, DrawerDay, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { typedRupiah } from '../../../base/rupiah.ts';
 import { notesFor } from './cash.tsx';
 import { YourShop } from './laptop.tsx';
@@ -40,6 +40,11 @@ const id = (n: number): string => `7b3f2222-30b9-4155-8813-${String(n).padStart(
 beforeEach(() => localStorage.clear());
 afterEach(() => document.body.replaceChildren());
 
+/** The room as somebody walks through it: what it opens, it shows. */
+function Walked({ engine }: { engine: ShopPart }) {
+  const [at, to] = useState('');
+  return <YourShop plug={partial<Plug>({})} at={at} engine={engine} to={to} door={() => {}} />;
+}
 async function draw(at: string, part: Partial<ShopPart>) {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
@@ -64,6 +69,48 @@ async function draw(at: string, part: Partial<ShopPart>) {
   return { host, to, write, press, button, close: () => act(async () => root.unmount()) };
 }
 
+// Catches: a till that goes blank the moment the connection does, with the customer's note in the cashier's hand.
+it('gives the change and goes on selling when the connection dies with the press', async () => {
+  let cut = false,
+    is: { is: 'known'; value: readonly CashKept[]; at: number } = { is: 'known', value: [], at: 0 };
+  const told = new Set<() => void>(),
+    host = document.body.appendChild(document.createElement('div')),
+    root = createRoot(host),
+    engine = partial<ShopPart>({
+      owner: { read: () => 'alex', watch: () => () => {} },
+      kept: { read: () => is, watch: (tell) => (told.add(tell), () => void told.delete(tell)) },
+      day: async () => (cut ? Promise.reject(new Error('No connection')) : day),
+      takeCash: async (sale) => {
+        cut = true;
+        is = { ...is, value: [...is.value, { ...sale, atMs: String(Date.now()) }] };
+        for (const tell of told) tell();
+      },
+    }),
+    button = (words: string) => [...host.querySelectorAll('button')].find((one) => one.textContent === words)!,
+    press = (words: string) => act(async () => button(words).click()),
+    write = (text: string) =>
+      act(async () => {
+        const field = host.querySelector('input')!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+  await act(async () => root.render(<Walked engine={engine} />));
+  for (const [price, given, change] of [
+    ['45.000', '50.000', 'Rp 5,000'],
+    ['30.000', '100.000', 'Rp 70,000'],
+  ] as const) {
+    await write(price);
+    await press('Paid in cash');
+    await write(given);
+    await press('Cash received');
+    expect(host.textContent).not.toContain('Can’t read your shop');
+    expect(host.textContent).toContain(change);
+    expect(host.textContent).toContain('It is kept here and goes in by itself, once.');
+    await press('Take another payment');
+  }
+  expect(is.value.map((one) => one.minor)).toEqual(['45000', '30000']);
+  await act(async () => root.unmount());
+});
 // Catches: change that is wrong, a sale for less than it costs, and two sales for a press that got no answer.
 it('says the change before the press, and a second press stays one cash sale', async () => {
   const takeCash = vi.fn<ShopPart['takeCash']>().mockRejectedValueOnce(new Error('No answer yet.')).mockResolvedValue(undefined),

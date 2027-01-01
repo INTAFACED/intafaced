@@ -27,7 +27,7 @@ export interface SpendNow {
   /** Null: that one couldn't be read. It is no zero, and `now` is without it. */
   readonly parts: readonly { readonly pocket: Pocket; readonly amount: Dec | null }[];
   /**
-   * Only on an old one: the last reading in which every place had answered and payments could go. What goes silent leaves the figures above, so they are
+   * Only on an old one, or while payments can't go: the last reading in which every place had answered and payments could go. What goes silent leaves the figures above, so they are
    * no longer what stood there at that time. Left out: there was none.
    */
   readonly earlier?: { readonly at: Time; readonly of: SpendNow };
@@ -56,6 +56,8 @@ export interface SpendPart {
   readonly trading: Live<FromTrading | null>;
   /** Asked with the newest reading, right before that much leaves trading: the fee is inside it. */
   mayLeave(out: Dec): boolean;
+  /** The network, by its number, on which savings come back into the wallet and payments by name go out. Null: nobody can say. */
+  savesOn?(): number | null;
 }
 /** What the open trades feel when an amount leaves trading, in one sentence. `holds`: each still reaches its stop. */
 export interface Behind {

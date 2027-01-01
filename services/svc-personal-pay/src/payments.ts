@@ -8,7 +8,7 @@ import { awake, FROZEN, heldBack } from './freeze.js';
 import { hashOf, idFrom, nonceOf, ownId } from './ids.js';
 import { sumOf, toUnits } from './money.js';
 import { signedBy } from './network.js';
-import { askee, nameChanged, otherPerson, payee, remember, walletOf, type Row, type Who } from './people.js';
+import { askee, nameChanged, otherPerson, payee, payerOf, remember, walletOf, type Row, type Who } from './people.js';
 import { onePersonAtATime, seenNow, withMoney } from './purse.js';
 import { FEE, isHeld, isStill, paymentId, paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
 import { billOf, DAY_MS, MOST_REMINDERS, nextReminder, paymentOf, readBy, type BillRow } from './views.js';
@@ -139,6 +139,7 @@ export async function createSend(
   who: Who,
   input: {
     id: string;
+    from?: string | undefined;
     to: string;
     amount: string;
     note: string;
@@ -147,16 +148,24 @@ export async function createSend(
     savingsFirst?: boolean | undefined;
   },
 ): Promise<Words> {
-  const me = await walletOf(app, who);
   const [units, hash] = [
     positive(input.amount),
-    hashOf(['send', input.to, input.amount, input.note, ...(input.supplier ? ['supplier'] : [])]),
+    hashOf([
+      'send',
+      input.to,
+      input.amount,
+      input.note,
+      ...(input.supplier ? ['supplier'] : []),
+      ...(input.from === undefined ? [] : ['from', input.from.toLowerCase()]),
+    ]),
   ];
   const known = async (db: Db) => {
     const [row] = await db<PaymentRow[]>`SELECT * FROM payments WHERE given = ${input.id} AND creator = ${who.id}`;
     return madeBefore(row, hash);
   };
   if (!(await known(app.sql))) {
+    // Only for a new one: what was made before is told whatever became of that wallet since.
+    const me = await payerOf(app, who, input.from);
     const { time } = seenNow(app);
     await awake(app, who.id);
     const to = addressee(app, input.to) ?? (await payee(app, who, { typed: input.to, saw: input.sawChange }));

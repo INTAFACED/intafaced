@@ -4,6 +4,7 @@ import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze, useFrozen } from '../../../base/frozen.ts';
 import { useSpendNow } from '../../../base/spend-now.ts';
 import { letThemGo, STOPPED } from '../../../base/stopped.ts';
+import { scannedWith } from '../../../get-paid/came-with.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -14,12 +15,13 @@ import { useComing, useLack } from '../../pay/acts.ts';
 import { FROZEN, at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { onTold } from '../../pay/elsewhere.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
-import { canStartInvoice, receiptLine } from './received-invoice.ts';
+import { canStartInvoice, linesOf, receiptLine } from './received-invoice.ts';
 import { Letter, Sum, afterSays, brief, canUse, useAsked, fromMinor } from '../family.tsx';
 import { Plate, Small } from '../card/metal.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { Bring, useSource } from './bring.tsx';
 import { Camera } from './camera.tsx';
+import { passesLike, placeOfForm, usePassShops, type PassAt } from './passes-in.ts';
 import { FromCode, isPaidHere } from './abroad.tsx';
 import { shopSays, splitSays, billSays, canBePaid, cantPay, isSent, meantBy, opensAs, useBill, type Meant } from './state.ts';
 
@@ -30,6 +32,8 @@ export interface Begins {
   bill(id: string): void;
   /** The code at an Indonesian till, as it was scanned. */
   shop(code: string | null): void;
+  /** A shop that is paid with a pass: its form in the room of passes. */
+  pass(where: string): void;
   /** An invoice from elsewhere, or only the account it is paid to. */
   invoice(text: string): void;
   /** Money that comes over from Spending or trading first: its review, or the page of what is on its way. */
@@ -105,7 +109,7 @@ function Empty({ sent, begins }: { sent: boolean; begins: Begins }): JSX.Element
     none =
       sent || !all
         ? !!now && !now.off && now.most !== null && isZero(now.most)
-        : isZero(all.now) && all.parts.every((one) => one.amount !== null);
+        : isZero((all.earlier?.of ?? all).now) && all.parts.every((one) => one.amount !== null);
   if (!none) return null;
   return source || coming ? (
     <Bring goes={begins.bring} />
@@ -158,7 +162,7 @@ function useSale(): (code: string) => void {
   return (code) =>
     leave && rooms?.some((one) => one.name === 'till')
       ? leave({ room: 'more', part: `till/pay/${code}` })
-      : location.assign(`/pay/${code}`);
+      : location.assign(`/pay/${code}${scannedWith(code)}`);
 }
 /** The one line: a name, an address, a link or a code. What it understood stands under it, and Enter takes the first of it. */
 export function Line({
@@ -175,9 +179,10 @@ export function Line({
   /** What stands there while nothing is typed. */ children: ReactNode;
 }): JSX.Element {
   const [text, put] = useState(said),
+    { has: hasPasses, shops } = usePassShops(text.trim().length > 1),
     /** A bill that came whole needs no second press: opening it pays nothing. */
     type = (next: string): void => {
-      const is = meantBy(next, engine);
+      const is = meantBy(next, engine, shops);
       // So does a shop's code: its price and who it pays are read next.
       const shop = is.is === 'shop' && isPaidHere(is.code);
       put(is.is === 'bill' || is.is === 'invoice' || shop ? '' : next);
@@ -188,7 +193,8 @@ export function Line({
     [camera, look] = useState(false),
     sale = useSale(),
     people = useKnown(usePlug().pay?.people) ?? [],
-    meant = meantBy(text, engine),
+    meant = meantBy(text, engine, shops),
+    /** Shops whose name begins like this. */ alike = meant.is === 'pass' ? [] : passesLike(text, shops),
     lack = useLack(meant.is === 'people' && isSent(meant) ? (meant.asked.amount ?? null) : null),
     near = meant.is === 'name' ? beginsLike(people, meant.name).slice(0, 5) : [],
     whole =
@@ -203,6 +209,7 @@ export function Line({
       if (one.is === 'people') done(() => begins.people(one.asked));
       else if (one.is === 'address') done(() => begins.address(one.to, one.amount));
       else if (one.is === 'bill') done(() => begins.bill(one.id));
+      else if (one.is === 'pass') done(() => begins.pass(placeOfForm(one)));
       else if (one.is === 'bank') done(() => begins.invoice(one.text));
       else if (one.is === 'name' && near[0]) done(() => begins.people({ who: [near[0]!] }));
       else if (one.is === 'name' && whole) done(() => begins.people({ names: [whole] }));
@@ -219,7 +226,7 @@ export function Line({
     hear.current = type;
   });
   // What was put into the field for a name of a form, and is none.
-  useEffect(() => onTold((text) => hear.current(text)), []);
+  useEffect(() => onTold((text) => hear.current(linesOf(text))), []);
   return (
     <>
       {figure ? isSent(meant) || stopped ? <CanSend /> : <Can /> : null}
@@ -233,11 +240,11 @@ export function Line({
           spellCheck={false}
           enterKeyHint="go"
           aria-label="Pay to"
-          placeholder="Name, address or link"
+          placeholder={hasPasses ? 'Name, shop, address or link' : 'Name, address or link'}
           onChange={(e) => type(e.target.value)}
           onPaste={(e) => {
             // One line would run an invoice's facts into each other.
-            const lines = e.clipboardData.getData('text').trim();
+            const lines = linesOf(e.clipboardData.getData('text'));
             if (!lines.includes('\n') || (meantBy(lines, engine).is === 'unknown' && !/^(?:BCD|SPC)\b/.test(lines))) return;
             e.preventDefault();
             type(lines);
@@ -288,6 +295,16 @@ export function Line({
                   'Review the details before you confirm'}
             </Go>
           ) : null}
+          {(meant.is === 'pass' ? [meant] : alike.map((shop) => ({ shop }))).map((one: PassAt) => (
+            <Go
+              key={one.shop.id}
+              press={() => done(() => begins.pass(placeOfForm(one)))}
+              face={<Letter of={one.shop.name} />}
+              title={`${one.shop.name}${one.amount ? ` ${cash(one.amount)}` : ''}`}
+            >
+              Shop pass · {one.shop.about}
+            </Go>
+          ))}
           {near.map((p) => (
             <Go key={keyOf(p)} press={() => done(() => begins.people({ who: [p] }))} face={<Letter of={p.handle} />} title={nameOf(p)}>
               {knownAs(p)}
@@ -298,7 +315,9 @@ export function Line({
               New recipient
             </Go>
           ) : null}
-          {meant.is === 'name' && !near.length && !whole ? <p className="rk-note">Names have at least 3 letters, digits or _.</p> : null}
+          {meant.is === 'name' && !near.length && !whole && !alike.length ? (
+            <p className="rk-note">Names have at least 3 letters, digits or _.</p>
+          ) : null}
           {meant.is === 'address' ? (
             <Go
               press={() => take(meant)}
@@ -320,7 +339,7 @@ export function Line({
               Add the name, total and due date
             </Go>
           ) : null}
-          {meant.is === 'unknown' ? <p className="rk-note">{meant.why}</p> : null}
+          {meant.is === 'unknown' && !alike.length ? <p className="rk-note">{meant.why}</p> : null}
         </div>
       )}
       {figure && !camera ? <Empty sent={isSent(meant)} begins={begins} /> : null}
@@ -443,7 +462,7 @@ export function Ways({
         ))}
       {!invoices.lost && canStartInvoice(home) ? (
         <Go press={() => invoice('new')} face={mark('out')} title="Pay an invoice">
-          Pay now or on the due date.
+          {home?.onlyWallet ? 'Pay it from your wallet.' : 'Pay now or on the due date.'}
         </Go>
       ) : null}
       {(shops !== undefined && !home?.unavailable) || abroad ? (

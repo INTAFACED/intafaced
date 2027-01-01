@@ -3,7 +3,8 @@
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
 import { ownedOf } from '../../base/owned-of.ts';
-import { ownSpreads, ownTwaps, spreadsIn, spreadWords, TWAP_ORDERS, twapsIn, twapWords } from '../../base/spread.ts';
+import { scheduleWords } from '../../base/spread.ts';
+import { scheduledOrders } from '../../base/spread-orders.ts';
 import { someRead } from '../../base/known.ts';
 import { centsOf, drawn, nearest, noBetter } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
@@ -72,7 +73,7 @@ import { keptFrom, leavesOf } from '../columns/leaves.ts';
 import { outcomeOf } from '../columns/outcome.ts';
 import { leftFor } from '../columns/left.ts';
 import { baseOf, isStanding, known, leadsTo, needs, placePage, type Need, type Page } from '../columns/trail.ts';
-import { became, countedSince, isChecked, spanFrom, told as partsOf } from './since.ts';
+import { became, changeOver, countedSince, isChecked, spanFrom, told as partsOf } from './since.ts';
 import { splitCents } from '../first/parts.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
 import { ideasAtStop, notCounted, onTheWay, ownAt } from './sums.tsx';
@@ -849,19 +850,19 @@ function lists(plug: Plug, t: string): Asked | null {
     );
   }
   if (/\borders?\b/.test(t) && !/\b(refus\w*|fail\w*|reject\w*|cancel\w*|why|not)\b/.test(t)) {
-    const { orders, timed, local, doubt, lines, missing } = ordersIn(plug);
-    if (missing && !timed.length && !local.length) return missing;
-    const count = orders.length + timed.length + local.length;
+    const { orders, scheduled, sizes, doubt, lines, missing } = ordersIn(plug);
+    if (missing && !scheduled) return missing;
+    const count = orders.length + scheduled;
     const title =
-      timed.length || local.length || doubt
+      scheduled || doubt
         ? count
           ? `${some(count, 'order')} open`
           : 'Your open orders aren’t all known now'
         : count
           ? `${some(count, 'order')} ${count === 1 ? 'waits' : 'wait'} for a price`
           : 'No order waits';
-    const room = roomFor(MOST, [orders.length, timed.length, local.length]);
-    return say(title, lines(room[0]!, room[1]!, room[2]!), ['Upcoming', { k: 'next' }], doubt);
+    const room = roomFor(MOST, [orders.length, ...sizes]);
+    return say(title, lines(room[0]!, room.slice(1)), ['Upcoming', { k: 'next' }], doubt);
   }
   if (/\balerts?\b/.test(t)) {
     const no = notRead('alerts', plug.daily?.alerts) ?? (plug.daily?.alerts && notSure('alerts', plug.daily.alerts));
@@ -1201,47 +1202,39 @@ function noOpen(
   };
 }
 /**
- * Orders, TWAPs and spreads answer separately. Keep a place for each, even if one fills the answer on its own.
+ * Each order list answers separately. Keep a place for each, even if one fills the answer on its own.
  * An old reading can't establish today's count.
  */
 function ordersIn(plug: Plug) {
   const missing = notRead('orders', plug.orders) ?? notSure('orders', plug.orders);
   const orders = missing ? [] : [...someRead(plug.orders.read())].filter((o) => o.role !== 'stop' && o.role !== 'target');
-  const { current: timed, doubt: checking } = twapsIn(ownTwaps(plug)?.read());
-  const { current: local, doubt: unchecked } = spreadsIn(ownSpreads(plug)?.read());
+  const { groups, count, sizes, doubts } = scheduledOrders(plug);
   const doubt =
-    [checking, unchecked, missing?.title]
+    [...doubts, missing?.title]
       .filter(Boolean)
       .map((words) => `${words}.`)
       .join(' ') || undefined;
   const by = marketsBy(plug);
-  const lines = (ordinary: number, schedules: number, spreads: number) => [
+  const lines = (ordinary: number, room: readonly number[]) => [
     ...upTo(
       ordinary,
       orders,
       (o) => says(`${waitingOrder(o)} ${baseOf(plug, o.market)}`, `at ${priced(by.get(o.market) ?? null, o.trigger ?? o.price)}`),
       (more) => says(`${more} orders`, 'wait'),
     ),
-    ...upTo(
-      schedules,
-      timed,
-      (o) => {
-        const { title, progress } = twapWords(o, baseOf(plug, o.market));
-        return says(title, progress);
-      },
-      (more) => says(`${more} ${TWAP_ORDERS}`, ''),
-    ),
-    ...upTo(
-      spreads,
-      local,
-      (row) => {
-        const { title, progress } = spreadWords(row, baseOf(plug, row.symbol));
-        return says(title, progress);
-      },
-      (more) => says(`${more} spread orders`, ''),
+    ...groups.flatMap(({ current, label }, i) =>
+      upTo(
+        room[i]!,
+        current,
+        (o) => {
+          const { title, progress } = scheduleWords(o, baseOf(plug, o.market));
+          return says(title, progress);
+        },
+        (more) => says(`${more} ${label}`, ''),
+      ),
     ),
   ];
-  return { orders, timed, local, lines, doubt, missing };
+  return { orders, scheduled: count, sizes, lines, doubt, missing };
 }
 /** Whether they ask for everything that is open, and not for the trades, the orders or the alerts alone. */
 export const asksOpen = (t: string): boolean =>
@@ -1252,14 +1245,14 @@ export const asksOpen = (t: string): boolean =>
 /** "What do I have open": every trade, order, idea and payment of theirs that isn't over, wherever it lies. */
 function whatOpen(plug: Plug, t: string): Asked | null {
   if (!asksOpen(t)) return null;
-  const { orders, timed, local, lines, doubt, missing } = ordersIn(plug);
+  const { orders, scheduled, sizes, lines, doubt, missing } = ordersIn(plug);
   const no = noTrades(plug) ?? notNow(plug, plug.positions);
-  if (no && !local.length && !timed.length) return no;
-  if (missing && !timed.length && !local.length) return notNow(plug, plug.orders) ?? missing;
+  if (no && !scheduled) return no;
+  if (missing && !scheduled) return notNow(plug, plug.orders) ?? missing;
   const trades = no ? [] : [...someRead(plug.positions.read())].sort((x, y) => cmp(y.value, x.value)),
     also = alsoIn(plug),
     { ideas, orders: wallet, pays } = also,
-    orderCount = orders.length + timed.length + local.length + wallet.length,
+    orderCount = orders.length + scheduled + wallet.length,
     count = [
       trades.length && some(trades.length, 'trade'),
       ideas.length && countOf(ideas.map(({ run }) => run)),
@@ -1267,7 +1260,7 @@ function whatOpen(plug: Plug, t: string): Asked | null {
       pays.length && some(pays.length, 'repeated payment'),
     ].filter((one): one is string => !!one),
     dark = [...doubtsOf(also), ...(doubt ? [doubt] : []), ...(no ? [`${no.title}.`] : [])],
-    room = roomFor(MOST, [trades.length, ideas.length, orders.length, wallet.length, pays.length, timed.length, local.length]);
+    room = roomFor(MOST, [trades.length, ideas.length, orders.length, wallet.length, pays.length, ...sizes]);
   return say(
     count.length
       ? `You have ${count.length > 1 ? `${count.slice(0, -1).join(', ')} and ${count.at(-1)!}` : count[0]!} open`
@@ -1291,7 +1284,7 @@ function whatOpen(plug: Plug, t: string): Asked | null {
             rest.every(({ run }) => tradesItself(run)) ? 'trade by themselves' : 'not all of them trade',
           ),
       ),
-      ...lines(room[2]!, room[5]!, room[6]!),
+      ...lines(room[2]!, room.slice(5)),
       ...upTo(
         room[3]!,
         wallet,
@@ -1738,10 +1731,21 @@ function missed(plug: Plug, t: string): Asked | null {
       [without],
       ['See all that happened', { k: 'away' }],
     );
-  if (!b)
-    return isChecked(plug, span, from)
-      ? say(`Checking what changed ${from === null ? 'in 24 hours' : 'since you left'}…`, [], ['See all that happened', { k: 'away' }])
-      : null;
+  if (!b) {
+    if (isChecked(plug, span, from))
+      return say(
+        `Checking what changed ${from === null ? 'in 24 hours' : 'since you left'}…`,
+        [],
+        ['See all that happened', { k: 'away' }],
+      );
+    // The question is a good one: what is missing is the account (#22496).
+    const now = changeOver(plug, span, from)?.read();
+    return now?.is === 'unknown'
+      ? read('I can’t tell right now', [now.why], ACTIVITY)
+      : now?.is === 'loading'
+        ? read('Reading your account…', [], ACTIVITY)
+        : null;
+  }
   const x = partsOf(b, 4),
     when = since ?? (from === null ? 'in 24 hours' : `since you left, ${long(Date.now() - from)} ago`);
   return say(

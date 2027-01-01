@@ -5,6 +5,7 @@
  */
 import {
   BACKS_CREATE,
+  BACK_SEND,
   BACK_SIGN,
   BUYS_CREATE,
   BUY_RECEIPT,
@@ -34,6 +35,7 @@ import {
   TRADING_HIDE,
   TRADING_SHOW,
   tradingData,
+  type Back,
   type Came,
   type Member,
   type Morning,
@@ -48,8 +50,8 @@ import { openSchema } from '@intafaced/money-contract/schemas';
 import type { ZodType } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { ApiResult } from '../../../../shared/api';
-import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToStop, type Read } from '../../../get-paid/may-sign';
-import { asksSix, isSwapped, isTheirs, linkWith, scannedWith } from '../../../get-paid/whose';
+import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToSend, wrongToStop, type Read } from '../../../get-paid/may-sign';
+import { asksSix, isLarge, isSwapped, isTheirs, linkWith, scannedWith } from '../../../get-paid/whose';
 import { freeUsed, INVITE_USED, isAhead, isBought } from '../../../get-paid/words';
 import type { Live, Refused } from '../../../plug';
 import type { Done, GetPaidPart } from '../../../plug/rooms/get-paid';
@@ -85,7 +87,7 @@ async function idOf(...of: readonly unknown[]): Promise<string> {
 }
 
 export function createGetPaid(
-  deps: Pick<RoomDeps, 'api' | 'userId' | 'address' | 'sign' | 'alone' | 'read' | 'again' | 'moved'>,
+  deps: Pick<RoomDeps, 'api' | 'userId' | 'address' | 'sign' | 'reach' | 'next' | 'pay' | 'alone' | 'read' | 'again' | 'moved'>,
   { origin = () => location.origin, wait = (ms: number) => new Promise<void>((go) => setTimeout(go, ms)) } = {},
 ): GetPaidPart {
   const { userId } = deps;
@@ -255,7 +257,7 @@ export function createGetPaid(
             'next.swapped',
             'This page names another address than the seller gave. Nothing was signed. Ask the seller for a new code.',
           );
-        if (asksSix(page) && !isTheirs(page.leader.wallet, six))
+        if (asksSix(page, scannedWith(page.code)) && !isTheirs(page.leader.wallet, six))
           return no(
             'next.six',
             'Those aren’t the last 6 characters of the address this pays. Don’t pay before the seller has read them to you.',
@@ -370,7 +372,7 @@ export function createGetPaid(
     });
   /** At a till the buyer stands in front of the code, so a small sale asks the seller for nothing. Months go by another way, and nobody signs those. */
   const wantsSigning = ({ kind, amount }: Offer): boolean =>
-    kind !== 'member' && (kind !== 'sale' || asksSix({ kind, amount, sends: 'buyer' }));
+    kind !== 'member' && (kind !== 'sale' || isLarge({ kind, amount, sends: 'buyer' }));
   /** Their wallet says where the money goes, how much and for what. Without it the link works all the same, so a no changes nothing. */
   const signOffer = async (user: string, offer: Offer): Promise<Offer> => {
     const wallet = deps.address.read();
@@ -457,6 +459,44 @@ export function createGetPaid(
       if (back.state !== 'missed' && back.state !== 'stopped' && until > Date.now()) return made;
     }
   };
+  /** Their own wallet sends what they signed. The token takes its number once, so a press after a lost answer never sends it a second time. */
+  const handOver = async (
+    { user, wallet }: { user: string; wallet: string },
+    { back, to, amount, network }: { back: string; to: string; amount: string; network: Morning['network'] },
+  ): Promise<Done<Back>> => {
+    const last = await sure(BACK_SEND, { id: back });
+    if (!('done' in last)) return last;
+    const { send } = last.done;
+    // It is there already.
+    if (send === null) return { done: last.done.back };
+    const wrong = await wrongToSend(send, { wallet, to, amount, network });
+    if (wrong !== null) return no('next.differs_send', wrong);
+    if (userId.read() !== user || deps.address.read() !== wallet) return OTHER;
+    does('Sending the refund');
+    await deps.reach(wallet, send.chainId);
+    const count = await deps.next(wallet, send.chainId);
+    if (count === null)
+      return no('next.refund_unread', 'Can’t reach the network right now. The refund isn’t sent yet. Try again in a moment.');
+    if (userId.read() !== user || deps.address.read() !== wallet) return OTHER;
+    const sent = await deps.pay({ chainId: send.chainId, to: send.to, data: send.data, value: '0x0' }, wallet, count);
+    deps.moved();
+    if (sent.is === 'no') return no(sent.refused, sent.words);
+    return sent.is === 'sent'
+      ? { done: last.done.back }
+      : no('next.refund_lost', 'Your wallet didn’t say whether the refund went out. You can press again: it goes back only once.');
+  };
+  const sendBack: GetPaidPart['sendBack'] = (payment) =>
+    act('Preparing', (user) =>
+      withWallet(async (wallet) => {
+        const { toSend, wallet: to } = payment,
+          now = morning.read();
+        if (!toSend || to === null) return no('next.no_refund', 'There is no refund to send here.');
+        if (!('value' in now)) return no('next.unread', AWAY);
+        const done = await handOver({ user, wallet }, { back: toSend.back, to, amount: toSend.amount, network: now.value.network });
+        lookSoon(`sale:${payment.code}`);
+        return done;
+      }),
+    );
   const giveBack: GetPaidPart['giveBack'] = (payment, amount) =>
     act('Preparing', (user) =>
       withWallet(async (wallet) => {
@@ -468,9 +508,11 @@ export function createGetPaid(
           return made;
         }
         const { back, toSign } = made.done;
-        if (toSign.length === 0) return { done: back };
+        if (toSign.length === 0 && !payment.ownBack) return { done: back };
         const now = morning.read();
         if (!('value' in now)) return no('next.unread', AWAY);
+        const own = { back: back.id, to, amount, network: now.value.network };
+        if (toSign.length === 0) return handOver({ user, wallet }, own);
         const wrong = await wrongToGiveBack(toSign, { wallet: to }, { wallet, amount, network: now.value.network });
         if (wrong !== null) return no('next.differs', wrong);
         const kept = await ward(null);
@@ -478,7 +520,8 @@ export function createGetPaid(
         const signatures = await signAll(toSign, user, wallet);
         if ('refused' in signatures) return signatures;
         does('Sending the refund');
-        const done = await sure(BACK_SIGN, { id: back.id }, { signatures });
+        const signed = await sure(BACK_SIGN, { id: back.id }, { signatures }),
+          done = 'done' in signed && payment.ownBack ? await handOver({ user, wallet }, own) : signed;
         lookSoon(`sale:${payment.code}`);
         if ('done' in done) deps.moved();
         return done;
@@ -523,6 +566,7 @@ export function createGetPaid(
     showTrading,
     hideTrading,
     giveBack,
+    sendBack,
     receipt: (of) => ('sold' in of ? sure(CAME_RECEIPT, { id: of.sold }) : sure(BUY_RECEIPT, { id: of.bought })),
     place,
     buy,

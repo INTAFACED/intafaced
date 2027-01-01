@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../../shared/api';
 import type { Notification } from '../../../features/notifications/screen/notify-api';
 import type { Answer as Said } from '../../plug/person';
+import { lockEnds } from '../../base/sign-in-lock';
 import { devices, reach, security, standing, type Facts } from './facts';
 import { messageOf } from './inbox';
 import { createOrders, type OrdersDeps } from './orders';
@@ -96,7 +97,7 @@ describe('how safe an account is', () => {
     expect(open(facts(0, false, true))).toEqual([]);
     // the service's own switch counts for nothing without a passkey behind it
     expect(open(facts(0, true))).toEqual(['mail', 'password']);
-    expect(security(facts(0, true)).asksForPasskey).toBe(false);
+    expect(security(facts(0, true), { is: 'open' }).asksForPasskey).toBe(false);
     // A freeze ends every trade and keeps the unlocked device from changing a lock. A new password still goes over the mail: that is the owner's way back.
     const frozen = reach(facts(), true);
     expect(frozen.flatMap(({ gets }) => gets)).not.toContain('trade');
@@ -108,7 +109,7 @@ describe('how safe an account is', () => {
 
   // Catches: the whole mail address on a screen that somebody shares or films.
   it('shows only a part of the mail address', () => {
-    expect(security(facts()).ways.find(({ kind }) => kind === 'mailed code')?.words).toBe('so•••@example.com');
+    expect(security(facts(), { is: 'open' }).ways.find(({ kind }) => kind === 'mailed code')?.words).toBe('so•••@example.com');
   });
 
   // Catches: the device in the person's hand offered as one to sign out, or a stranger's new sign-in told as theirs.
@@ -195,6 +196,61 @@ describe('a change to the account', () => {
       target: request,
       fields: { intent: 'cancel', clientRequestId: request },
     });
+  });
+
+  // Catches: an unlock sent without the proof or for a lock that isn't theirs, and a wait told as over before the service says so.
+  it('asks to unlock only their own lock, with a proof for exactly that, and tells when the service ends it', async () => {
+    const until = '2027-01-04T06:05:00.000Z',
+      approved = '018f3b7a-0000-7000-8000-000000000004',
+      base = { expiresAt: until, scope: 's', purpose: 'p', amount: null, target: null },
+      locked = {
+        userId: ME,
+        locked: true,
+        lockedAt: '2027-01-01T00:00:00Z',
+        setBy: 'self',
+        unlockRequestedAt: null,
+        unlocksAt: null,
+      } as const,
+      mine = { ...facts(0, false, true), lock: locked, freeze: partial<Facts['freeze']>({ frozen: false }) };
+    const answers = (path: string) => {
+      if (path === 'stepUp.begin') return { ok: true, data: { ...base, challengeId: approved, totp: true, webauthn: null } };
+      if (path === 'stepUp.complete') return { ok: true, data: { ...base, stepUpApprovalId: approved } };
+      return { ok: true, data: { ...locked, unlocksAt: until, changed: true } };
+    };
+    const own = orders(mine, answers),
+      ask = asked(await own.do({ do: 'ask to unlock' }));
+    expect(ask.good).toEqual(['authenticator']);
+    expect(own.sent).toEqual([]);
+    const said = await own.prove(ask, { with: 'authenticator', code: '111111' });
+    expect(said).toEqual({ result: 'done', words: `The wait has begun. The lock ends ${lockEnds(Date.parse(until))}.` });
+    const [begun, , sent] = own.sent,
+      { clientRequestId } = sent!.input;
+    expect(begun!.input).toMatchObject({
+      scope: 'identity.step_up.security_lock_unlock',
+      purpose: 'account.securityLock.unlock',
+      target: clientRequestId,
+      fields: { clientRequestId },
+    });
+    expect(sent).toEqual({ path: 'securityLock.requestUnlock', input: { clientRequestId, stepUpApprovalId: approved } });
+    expect(own.reread).toContain('lock');
+
+    const { lock: _, ...unread } = mine,
+      { freeze: __, ...freezeUnread } = mine;
+    for (const now of [
+      { ...mine, lock: { ...locked, setBy: 'support' as const } },
+      { ...mine, lock: { ...locked, setBy: null } },
+      { ...mine, lock: { ...locked, unlocksAt: until } },
+      { ...mine, lock: { ...locked, locked: false, setBy: null } },
+      { ...mine, freeze: partial<Facts['freeze']>({ frozen: true }) },
+      { ...mine, ...facts() },
+      unread,
+      freezeUnread,
+    ]) {
+      const other = orders(now, answers);
+      expect(other.before({ do: 'ask to unlock' }).refused).toBeTruthy();
+      expect(await other.do({ do: 'ask to unlock' })).toMatchObject({ result: 'refused' });
+      expect(other.sent).toEqual([]);
+    }
   });
 
   // Catches: one wrong digit that ends the whole change, because the service had already taken the proof with it; and a second try sent with that used proof.
@@ -363,8 +419,8 @@ describe('a change to the account', () => {
       ...facts(0, false, true),
       reset: { waiting: { resetId: ME, waitingSince: '2026-12-24T10:00:00Z', completesAt: until } },
     };
-    expect(safeOf(security(mine), null, null)).toMatchObject({ is: 'now', act: { to: { do: 'stop the reset' } } });
-    expect(safeOf(security(facts(0, false, true)), null, null).is).toBe('shut');
+    expect(safeOf(security(mine, { is: 'open' }), null, null)).toMatchObject({ is: 'now', act: { to: { do: 'stop the reset' } } });
+    expect(safeOf(security(facts(0, false, true), { is: 'open' }), null, null).is).toBe('shut');
     const { sent, do: run } = orders(mine, () => ({ ok: true, data: { cancelled: true } }));
     expect(await run({ do: 'stop the reset' })).toMatchObject({ result: 'done' });
     expect(sent.map(({ path }) => path)).toEqual(['mfaReset.cancel']);
@@ -599,12 +655,12 @@ describe('what happened while somebody was away', () => {
       words: expect.stringContaining('Margin used then: $805.10 of $1,000.00.'),
     });
     expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP', price: '64', amount: '1.2' }).words).toBe(
-      '1.2 SOL was left without the stop loss at 64. Check your current exit orders.',
+      '1.2 SOL is no longer covered by the stop loss at 64. Check your exit orders.',
     );
     // Catches: somebody told to act while our own stop still sells, who then sells twice.
     expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP', price: '64', amount: '1.2', trying: 'to_close' })).toMatchObject({
       title: 'SOL: stop loss still closing',
-      words: '1.2 SOL is not closed yet after the stop loss at 64. We keep trying, so place no second order.',
+      words: '1.2 SOL is not closed yet after the stop loss at 64. We keep trying. Don’t place a second order.',
     });
     expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP', price: '64', amount: '1.2', trying: 'to_set' })).toMatchObject({
       title: 'SOL: stop loss not set yet',
@@ -643,6 +699,21 @@ describe('what reaches somebody', () => {
       { id: 'security', can: ['app'], on: ['app'], always: true },
       { id: 'orders', can: ['app'], on: ['app'], always: false },
     ]);
+  });
+
+  it('is Telegram too once a chat is linked, and not while Telegram refuses us there', () => {
+    const chat = {
+      state: 'linked',
+      bot: null,
+      test: false,
+      linkedAt: '2026-12-01T00:00:00Z',
+      handle: '@someone',
+      profitTarget: null,
+    } as const;
+    const way = (telegram: Told['telegram']) => tellingOf({ ...told, telegram }).ways.find((w) => w.way === 'telegram');
+    expect(way(chat)).toMatchObject({ state: 'on', to: '@someone' });
+    expect(way({ ...chat, lost: true })).toMatchObject({ state: 'not set up', step: expect.stringContaining('Unblock') });
+    expect(way({ state: 'unlinked', bot: null, test: false, profitTarget: null })).toMatchObject({ state: 'not set up', to: null });
   });
 
   it('derives alert ways from the shared notify channels read without a second set of notify calls', () => {

@@ -171,8 +171,9 @@ const simulator = {
         feeAsset: f.feeAsset,
       }));
   },
-  /** Every walk here has a wallet of its own, which gave nothing yet. */
-  permissions: async () => [],
+  async permissions(owner) {
+    return (await venueRecord(owner, '/agents')).value.map((one) => one.address);
+  },
   funding: async () => 0n,
 };
 

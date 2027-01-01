@@ -8,6 +8,7 @@ import {
   dueDay,
   inspect,
   invoiceIn,
+  linesOf,
   priceOf,
   readInvoice,
   receiptLine,
@@ -51,9 +52,39 @@ it('takes an invoice from the line where people pay, as pasted lines or as the c
   expect(readInvoice(invoiceIn(code('EUR1,000'), at) ?? '').amount).toBe('');
   expect(invoiceIn(code('EUR45.5').replace('SCT', 'INST'), at)).toBeNull();
 });
+// Catches: an invoice that was copied as one line and is called unreadable, or a figure of it that runs into the next one.
+it('gives an invoice that came as one line its lines back, and leaves everything else alone', () => {
+  expect(
+    readInvoice(linesOf('Invoice: INV-78 Pay to: Test House IBAN: DE09 0000 0000 0000 0000 01 Total due: EUR 5.00 Due date: 2027-01-20')),
+  ).toEqual({
+    name: 'Test House',
+    account: 'DE09 0000 0000 0000 0000 01',
+    bank: '',
+    amount: '',
+    due: '2027-01-20',
+    reference: 'INV-78',
+  });
+  // Catches: EUR 19.00 offered for an invoice of EUR 119.00. Which figure is the total can't be known without the lines, so it is asked for.
+  for (const sums of [
+    'Total incl. VAT: EUR 119.00 VAT amount: EUR 19.00',
+    'Net amount: EUR 100.00 Total: EUR 119.00',
+    'VAT 19% amount: EUR 19.00',
+    'Sub total: EUR 100.00',
+    'Amount = EUR 19.00',
+  ])
+    expect(readInvoice(linesOf(`Pay to: Test House IBAN: DE09 Reference: INV-78 ${sums}`))).toMatchObject({
+      name: 'Test House',
+      amount: '',
+    });
+  for (const text of ['maya 25 dinner', 'https://here.test/pay/abcdef1234567890', 'ana 20 from: me', original])
+    expect(linesOf(text)).toBe(text);
+});
 it('hands a seller link back to checkout without relying on pasted terms', () => {
   const link = '/pay/abcdef1234567890';
   expect(checkoutIn(original + '\nhttps://here.test' + link, 'https://here.test')).toBe(link);
+  // Without the seller's address behind it, its buyer would be stopped.
+  const whole = link + '#to=0x' + 'a1'.repeat(20);
+  for (const end of ['', '.', '\nThank you']) expect(checkoutIn('Pay: https://here.test' + whole + end, 'https://here.test')).toBe(whole);
   expect(checkoutIn('https://away.test' + link, 'https://here.test')).toBeNull();
 });
 it('checks the full beneficiary id even with the same last four digits, keeps exactly one reference and stops before payment', async () => {
@@ -137,4 +168,25 @@ it('says the day printed on the bill beside when its money went and came', () =>
   // An older transfer has no such day, and then nobody invents one.
   expect(datesOf({ leftMs: at, arrivedMs: at })).toMatch(/^Sent 12 Jan 2099, .* · arrived 12 Jan 2099/);
   expect(datesOf({})).toBeNull();
+});
+
+// Catches: a bill from the wallet that reads as paid, or as back, before it is.
+it('says how far a bill from the wallet is', () => {
+  const says = (stage: BankHome['orders'][number]['stage']) =>
+    receiptLine({
+      ...{ id: 'o', plan: 'o', payee: 'old', number: '1', minor: '1', debit: '1', fee: '0', currency: 'GBP', cadence: 'once', times: '1' },
+      ...{ dueMs: String(Date.now() - 90_000_000), stage, fromWallet: true },
+    });
+  expect(says('arrived')).toBe('Arrived in their account.');
+  for (const stage of ['waiting', 'submitting', 'review', 'on_way', 'cancelling', 'cancelled', 'returned'] as const)
+    expect(says(stage)).not.toMatch(/Arrived|Spending/);
+  expect(says('cancelling')).toContain('on its way back to your wallet');
+  expect(says('returned')).toContain('back in your wallet');
+  expect(says('cancelled')).toContain('Nothing left your wallet');
+});
+
+it('still asks for a day that it can’t read', () => {
+  expect(inspect({ ...fields, due: '' }, home)).toMatchObject({ problem: null, due: null });
+  for (const due of ['15/01/2027', '2027-02-30', 'soon'])
+    expect(inspect({ ...fields, due }, home).problem).toContain('Use a due date like');
 });

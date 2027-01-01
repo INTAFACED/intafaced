@@ -45,25 +45,28 @@ it('no text that moves money says the opposite, and none is called like a coin',
   /** Each word in English, and the one that has to stand in its Spanish, and only there. */
   const sides: readonly (readonly [RegExp, RegExp])[] = [
       [/\b(buy|buys|buying|bought|buyers?|purchases?)\b/i, /\b(re)?compr(?!ob|ueb|uéb|end|omet)/i],
-      [/\b(sells?|selling|sold|sellers?|sales?)\b/i, /\b(v(e|i)nd(?!r)|ventas?\b)/i],
+      [/\b(sells?|selling|sold|sellers?|sales?)\b/i, /\b(v[eéi]nd(?!r)|ventas?\b)/i],
     ],
     moves: readonly (readonly [RegExp, RegExp])[] = [
-      [/\bwithdr[ae]w/i, /\bretir/i],
+      [/\bwithdr[ae]w/i, /\bret[ií]r/i],
       [/\bdeposit/i, /\bdep[oó]sit/i],
       [/\bliquidat/i, /\bliquid/i],
     ],
     time =
-      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|^— |\b(is|are)\s+short( together|[.,]| —)/i,
+      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|\bended short\b|\bcut short\b|\bshort word\b|^You’re\s+short for the bills\b|\b(bills are|money is)\s+short$|\bshort (for ,|in free )|\bbeen\s+short\b|\bis \$\s*short\b|^\s*short$|^— |\b(is|are)\s+short( together|[.,]| —)/i,
     /** In an order book a bid buys and an ask sells. Everywhere else somebody asks for something. */
-    book = /^(?:[▲▼] |\{n\} )?(Bid|Ask)s?( \{|, average|$)|\bbids?\b.*\basks?\b/i,
+    book = /^(?:[▲▼] |\{n\} )?(Bid|Ask)s?( \{(?!name|length)|, average|$)|\bbids?\b.*\basks?\b/i,
     wrong = rows.filter(({ en: whole, es: said }) => {
       if (book.test(whole))
         return ([/\bbids?\b/i, /\basks?\b/i] as const).some(
           (side, i) => side.test(whole) !== [/\bcompras?\b/i, /\bventas?\b/i][i]!.test(said),
         );
-      // What is filled in says itself, and what somebody may type into Search is typed in English.
-      const [en, es] = [whole, said].map((text) => text.replace(/\{\w+\}|“[^”]*”/g, '')) as [string, string];
+      // What is filled in says itself, a link names its page, and what somebody may type into Search is typed in English.
+      const [en, es] = [whole, said].map((text) => text.replace(/\{\w+\}|“[^”]*”|«[^»]*»|`[^`]*`|\]\([\w-]+\)/g, '')) as [string, string],
+        /** An order that is named in quotation marks is said there, and says the same. */
+        [named, called] = [whole, said].map((text) => (text.match(/(?<=“)[^”]*(?=”)|(?<=«)[^»]*(?=»)/g) ?? []).join()) as [string, string];
       return (
+        (said.includes('«') && sides.some(([here, there]) => here.test(named) !== there.test(called))) ||
         sides.some(([here, there]) => here.test(en) !== there.test(es)) ||
         moves.some(([here, there]) => here.test(en) && !there.test(es)) ||
         (!time.test(en) &&
@@ -195,24 +198,28 @@ it('what the veil covers in English it covers in Spanish too', () => {
   /** What a sentence names is a name, what it counts is a figure of its own. */
   const numbered = (text: string, in_: string): string =>
       text.replace(/\{(\w+?)(\d*)\}/g, (_, name: string, n: string) =>
-        /^(c|coin|coinOf|baseOf)$/.test(name)
-          ? 'HYPE'
-          : /^(quote|asset|paidIn)$/.test(name)
-            ? 'USDC'
-            : /^(clock|hour|time|timeWords|when)$/.test(name)
-              ? '14:05'
-              : name === 'dateWords'
-                ? '9 January'
-                : /^(kind|roleOf|guard|stopNoun|what|cancelOf)$/.test(name)
-                  ? 'stop loss'
-                  : /^(side|now|old)$/.test(name)
-                    ? 'long'
-                    : `${/^usd/i.test(name) ? '$' : ''}7.${String([...in_.matchAll(/\{(\w+)\}/g)].findIndex(([, one]) => one === name + n) + 11)}`,
+        name === 'name'
+          ? 'Ana'
+          : /^(c|coin|coinOf|baseOf)$/.test(name)
+            ? 'HYPE'
+            : /^(quote|asset|paidIn)$/.test(name)
+              ? 'USDC'
+              : /^(clock|hour|time|timeWords|when|billTime)$/.test(name)
+                ? '14:05'
+                : /^(day|dateWords)$/.test(name)
+                  ? '9 January'
+                  : /^(kind|roleOf|guard|stopNoun|what|cancelOf)$/.test(name)
+                    ? 'stop loss'
+                    : /^(side|now|old)$/.test(name)
+                      ? 'long'
+                      : `${/^usd/i.test(name) ? '$' : ''}7.${String([...in_.matchAll(/\{(\w+)\}/g)].findIndex(([, one]) => one === name + n) + 11)}`,
       ),
     open = (text: string): string[] => (cover(text).match(/7\.\d\d/g) ?? []).sort();
   const seen = rows
     .filter(
-      ({ en }) => en.includes('{') && !/\} A \{|\{length\} \{coin\} (orders|stops)|\} hour chart when|^\{n\} \{coin\} orders? /.test(en),
+      ({ en }) =>
+        en.includes('{') &&
+        !/\} A \{|\{length\} \{coin\} (orders|stops)|\} hour chart when|when the \{n\} [SE]MA |^\{n\} \{coin\} orders? /.test(en),
     )
     .map(({ en, es }) => ({ en: numbered(en, en), es: numbered(es, en) }))
     .filter(({ en, es }) => open(es).some((one) => !open(en).includes(one)));

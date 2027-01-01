@@ -1,7 +1,7 @@
 import type { IncomingHttpHeaders } from 'node:http';
 import { EDGE_PRINCIPAL_HEADER, EDGE_SIGNATURE_HEADER } from '@intafaced/contracts/edge';
 import { IDENTITY_ME, IDENTITY_USERS_RESOLVE_HANDLE } from '@intafaced/contracts/identity-handles';
-import { PROTOCOL_EMBEDDED_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
+import { PROTOCOL_EMBEDDED_WALLET_STATUS, PROTOCOL_VENUE_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
 import { fieldOf, lowerHex, person, Refusal, signedInReader } from '@intafaced/feature-kit';
 import type { Lookup, Person } from '@intafaced/personal-pay-contract';
 import type { Address } from 'viem';
@@ -65,6 +65,11 @@ export class Directory {
       this.ask(this.at.protocolUrl, PROTOCOL_EMBEDDED_WALLET_STATUS, { who }),
     ]);
     return { handle: me.handle, wallet: status.wallet === null ? null : lowerHex(status.wallet.address) };
+  }
+  /** The wallets of their own that they connected for trading, and whose connection stands now. */
+  async connected(who: Who): Promise<readonly Address[]> {
+    const { connections } = await this.ask(this.at.protocolUrl, PROTOCOL_VENUE_WALLET_STATUS, { who });
+    return connections.filter((one) => one.status === 'live').map((one) => lowerHex(one.address));
   }
   resolve(who: Who, handle: string) {
     return this.ask(this.at.identityUrl, IDENTITY_USERS_RESOLVE_HANDLE, { who, input: { handle } });
@@ -234,6 +239,23 @@ export async function somebody(app: App, who: Who, typed: string) {
   if (row.wallet === null)
     throw new Refusal('personal_pay.they_have_no_wallet', 'They haven’t opened their wallet here yet. Send them a link instead.');
   return { row: { ...row, wallet: row.wallet }, changed: lookup.changed, asked };
+}
+export const notYours = () =>
+  new Refusal('personal_pay.not_your_wallet', 'This wallet isn’t connected to your account here. Nothing was sent.');
+/** `from`: a wallet they brought. They have to have shown that it is theirs, and it still takes its own signature to pay. Left out: the one we made. */
+export async function payerOf(app: App, who: Who, from: string | undefined): Promise<Row & { wallet: Address }> {
+  if (from === undefined) return walletOf(app, who);
+  const [me, wallet] = [await app.people.me(who), lowerHex(from)];
+  if (wallet === me.wallet) return { ...me, wallet };
+  const theirs = await app.directory.connected(who).catch((err: unknown) => {
+    app.log.warn({ err }, 'which wallets somebody connected could not be asked');
+    throw new Refusal(
+      'personal_pay.names_unavailable',
+      'We can’t look up your wallets right now. Nothing was sent. Try again in a moment.',
+    );
+  });
+  if (!theirs.includes(wallet)) throw notYours();
+  return { ...me, wallet };
 }
 export async function walletOf(app: App, who: Who): Promise<Row & { wallet: Address }> {
   const me = await app.people.me(who);

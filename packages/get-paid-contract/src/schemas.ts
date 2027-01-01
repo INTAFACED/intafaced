@@ -485,6 +485,8 @@ export const cameSchema = z.object({
   kind: offerSchema.shape.kind,
   /** An order of a web shop, which the till doesn't offer again. Left out by a service that doesn't know of them. */
   web: z.boolean().optional(),
+  /** Sold at the till of a shop with cashiers, which has it in a book of its own. Left out by a service that doesn't know of them. */
+  till: z.boolean().optional(),
   code: codeSchema,
   amount: sumSchema,
   back: sumSchema,
@@ -498,6 +500,10 @@ export const cameSchema = z.object({
   stray: z.boolean(),
   /** What can still be given back. */
   left: sumSchema,
+  /** What goes back is sent by the seller's own wallet, and only once the payment is final. Left out: we send it. */
+  ownBack: z.literal(true).optional(),
+  /** A refund that the seller has signed and their wallet hasn't sent. `over`: its time is up, and what it was for is free again within minutes. */
+  toSend: z.object({ back: idSchema, amount: sumSchema, until: instantSchema, over: z.boolean() }).nullable().optional(),
 });
 export type Came = z.infer<typeof cameSchema>;
 /** What had come, and the network took back. It counts nowhere, and whoever sold it was told that it is paid. `again`: it is being sent once more. */

@@ -329,7 +329,7 @@ export function createSpend({
     const value = pocketsOf({ ...all.value, networks: networks?.(get) }, paying, billsOf(get(plan), all.value.places), signing);
     const pays = paying.is === 'known' ? paying.value.off === null : paying.is !== 'old' && !signing;
     if (value && all.is === 'known' && pays && value.parts.every(({ amount }) => amount !== null)) last = { whose, at: all.at, of: value };
-    if (value && all.is === 'old' && last) return { ...all, value: { ...value, earlier: { at: last.at, of: last.of } } };
+    if (value && (all.is === 'old' || !pays) && last) return { ...all, value: { ...value, earlier: { at: last.at, of: last.of } } };
     return value ? { ...all, value } : { is: 'unknown', why: 'What you can spend can’t be read right now.' };
   });
   const keysOf =
@@ -367,6 +367,7 @@ export function createSpend({
           : `If the price reaches every ${stopNouns(sides)} at once, the exchange could liquidate a position first.`;
       return { holds: false, words: `That’s ${usd(written(over))} above the estimated transfer limit. ${first}` };
     },
+    savesOn: () => valueOf(pay.read())?.chainId ?? null,
     mayLeave(out) {
       const now = asked((one) => one.read());
       const amount = dec(out);

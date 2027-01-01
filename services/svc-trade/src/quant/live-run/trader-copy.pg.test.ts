@@ -335,7 +335,7 @@ describe('a run that follows a trader', () => {
     expect([held, stopsOf('ALT')]).toEqual([{ ALT: '4' }, ['4 at 90']]);
     const said = (await w.said(run)).join(' ');
     for (const coin of ['APART', 'TIGHT'])
-      expect(said).toMatch(new RegExp(`${coin}-PERP: not copied, ${coin}-PERP isn’t copied: the exchange could close`));
+      expect(said).toMatch(new RegExp(`${coin}-PERP: not copied, ${coin}-PERP isn’t copied: liquidation could come before the stop loss`));
     w.price(89.9, 'ALT');
     expect((await looks()).held).toEqual({});
     expect(await forced()).toEqual([]);
@@ -552,7 +552,7 @@ describe('a run that follows a trader', () => {
     await looks(4);
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'day_unread' });
     expect((await looks(3)).held).toEqual({});
-    expect((await words()).join('\n')).toContain('nobody could say what was made today');
+    expect((await words()).join('\n')).toContain('Today’s result couldn’t be read');
   });
   // Catches: the minutes counted from when somebody first looked, instead of from midnight, since when the price is missing.
   it('counts those minutes from midnight, not from its first look', async () => {

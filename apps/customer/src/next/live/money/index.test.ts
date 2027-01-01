@@ -52,6 +52,7 @@ const w = (() => {
     venueSays: store<unknown>({ missing: 'loading' }),
     owner: store<{ address: string | null; unknown: boolean }>({ address: '0xann', unknown: false }),
     walletNow: store<unknown>(null),
+    made: store<unknown>(null),
     tickers: {} as Record<string, unknown>,
     askedAgain: [] as string[],
   };
@@ -83,7 +84,7 @@ const services = () => {
     listing: w.listing,
     venueStatus: w.venueStatus,
     venueSays: w.venueSays,
-    madeWallet: () => w.store({ data: { value: { wallet: null, provider: null } }, failure: null, at: 1 }),
+    madeWallet: () => w.made,
     polled: () => w.store({ value: { value: { ...w.tickers, markets: [] } }, at: 1 }),
     read,
     answered: (one: { data: { value: unknown } | null; failure: { message: string; code?: string } | null; at: number }) =>
@@ -177,6 +178,7 @@ beforeEach(() => {
   w.listing.set({ data: null, failure: null, at: 0 });
   w.owner.set({ address: '0xann', unknown: false });
   w.walletNow.set({ connected: null, address: null, chainId: null });
+  w.made.set({ data: { value: { wallet: null, provider: null } }, failure: null, at: 1 });
   const up = { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit: null };
   w.venueStatus.set({ up, closed: null });
   w.venueSays.set({ value: up, at: 1 });
@@ -198,6 +200,39 @@ describe('whose money it is', () => {
     w.userId.set(null);
     w.owner.set({ address: null, unknown: false });
     for (const one of [money.ownAccount, money.holdings, money.places, money.mayLeave]) expect(one.read()).toMatchObject({ is: 'unknown' });
+  });
+
+  // Catches: dollars in MetaMask that nobody can read, or that are read on another network than the one they lie on, and a real network read any other way.
+  it('reads a wallet they brought where its money lies: through us behind the practice exchange, and else through itself', async () => {
+    const practice = { venue: { id: 'v', displayName: 'Practice', practice: true }, chainId: 84532, deposit: null };
+    const payRuns = ok([{ name: 'people-pay' }]);
+    const dollars = { chainId: 84532, token: '0xdollar' };
+    const through = async (
+      up: unknown,
+      { rooms = payRuns, hands = ok(dollars), made = '0xmade' as string | null }: Record<string, unknown> = {},
+    ) => {
+      account('0xann', 'ann', '1000');
+      w.answers.set('next-next-door', rooms);
+      w.answers.set('next-hands-in:ann', hands);
+      w.readings.clear();
+      w.made.set({ data: { value: { wallet: made && { address: made }, provider: null } }, failure: null, at: 1 });
+      w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+      w.venueSays.set({ value: up, at: 1 });
+      reload();
+      (await load('./index')).holdings.read();
+      return [...w.readings.keys()].flatMap((key) => /^next-wallet:ann:0xann:84532:(\w+)/.exec(key)?.[1] ?? []);
+    };
+    expect(await through(practice)).toEqual(['brought']);
+    const real = { ...practice, venue: { id: 'v', displayName: 'Hyperliquid' } };
+    expect(await through(real)).toEqual(['connected']);
+    expect(await through({ ...practice, chainId: 421614 })).toEqual(['connected']);
+    expect(await through(practice, { rooms: ok([]) })).toEqual(['connected']);
+    expect(await through(practice, { hands: ok(null) })).toEqual(['connected']);
+    expect(await through(practice, { made: null })).toEqual(['connected']);
+    // As long as nobody knows, no other network's answer stands there.
+    const loads = { data: null, failure: null, at: 0 };
+    expect(await through(practice, { rooms: loads })).toEqual([]);
+    expect(await through(practice, { hands: loads })).toEqual([]);
   });
 
   // Catches: the dollars in a wallet told as a coin without a price, and gone from the total, while the exchange hasn't said which coin it takes.
@@ -5456,6 +5491,14 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
         sums: null,
         coming: ['Deposits to your wallet for orders couldn’t be read'],
       });
+      // Catches: the same $22,000 as a correction while that list doesn't answer, which a month that ends then keeps for good (#22593)
+      reload();
+      await orders(desk({ have: { USDC: '9995', ETH: '5.0025' }, fuel: '0.9999' }), undefined, told({ given: null }));
+      const unread = (await openStatements()).moneyWith().statements.read();
+      expect(unread).toMatchObject({
+        is: 'unknown',
+        why: 'Deposits to your wallet for orders couldn’t be read.',
+      });
     } finally {
       vi.useRealTimers();
     }
@@ -5465,7 +5508,12 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     // the figure that is kept says nothing of them: what they were counted with then stays a correction, and it stands still
     ['a start from before that was written down', { value: '3020.5' }, '-0.2', ['0', '350.12', '-350.12']],
     ['a start that counted them at $1,950', { value: '2970.31', unseen: [['0.9999', '1950']] }, undefined, ['49.99', '400.11', '-300.13']],
-    ['a start that counted half an ETH less', { value: '1995.31', unseen: [['0.4999', '1950']] }, '1000', ['24.99', '375.11', '-325.13']],
+    [
+      'a start that counted half an ETH less',
+      { value: '1995.31', unseen: [['0.4999', '1950']] },
+      undefined,
+      ['24.99', '350.11', '-300.13'],
+    ],
     // nobody knows since when they lie there, so their price made nothing that could be told
     ['no start yet', null, undefined, ['0', '300.12', '-300.13']],
   ] as const)(

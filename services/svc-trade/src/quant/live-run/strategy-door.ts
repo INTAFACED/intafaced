@@ -177,17 +177,17 @@ const TEST_SAYS: Readonly<Record<Exclude<TestStands['is'], 'may_run'>, readonly 
 /** No answer says nothing about the job: it may stand exactly as it was reviewed. */
 const REVIEW_UNREAD = [
   'quant.test_unread',
-  'nobody can say right now whether that job still stands as you reviewed it. Nothing was started. Try again in a moment',
+  'we can’t check whether this proposal is unchanged since your review. Nothing was started. Try again in a moment',
   503,
 ] as const;
 const MOVE_NOT_ANSWERED = [
   'quant.live_plan_unavailable',
-  'the exchange has not said yet whether the last move went through. Ask again in a moment',
+  'the exchange hasn’t confirmed the last transfer yet. Try again in a moment',
   503,
 ] as const;
 const IN_USE_NOW = [
   'quant.live_plan_unavailable',
-  'money is moving on the account for this run just now. Nothing was started. Ask again in a moment',
+  'a transfer is pending on the account for this run. Nothing was started. Try again in a moment',
   503,
 ] as const;
 
@@ -214,44 +214,40 @@ const NOT_SAID: Readonly<Record<NotNamed, string>> = { interval: 'how long a can
 /** The one answer that says a start is over for good. */
 const IS_OVER = 'quant.run_not_signing';
 const GOES_ON: ReadonlySet<LiveRunRecord['state']> = new Set(['signing', 'running', 'unknown']);
-const NOT_TAKEN = [
-  IS_OVER,
-  'the exchange did not take what you signed for this start, so nothing of it trades. Start it again as a new one',
-  409,
-] as const;
+const NOT_TAKEN = [IS_OVER, 'the exchange rejected what you signed, so nothing trades. Start again', 409] as const;
 const GIVEN_AWAY = [
   IS_OVER,
-  'the account you opened for this start went to another strategy meanwhile, so nothing was started and no money moved. Start it again as a new one',
+  'the account you opened for this is now used by another strategy. Nothing was started and no money moved. Start again',
   409,
 ] as const;
 const OTHER_MONEY = [
   IS_OVER,
-  'the money on the account for this start changed meanwhile, so it would get more or less than you said. Nothing moved. Start it again as a new one',
+  'the balance of the account for this changed, so it would get more or less than the amount you set. Nothing moved. Start again',
   409,
 ] as const;
 const OPEN_THERE = [
   IS_OVER,
-  'something is open or ordered on the account for this start that isn’t its own, so it ended and trades nothing. Start it again as a new one',
+  'the account for this has a position or order of its own, so it ended without trading. Start again',
   409,
 ] as const;
 const OTHER_MONEY_THERE = [
   IS_OVER,
-  'the money on the account for this start isn’t what you said any more, so it is over and nothing trades. You can bring home what lies there. Start it again as a new one',
+  'the balance of the account for this no longer matches the amount you set, so it ended without trading. You can withdraw what is there. Start again',
   409,
 ] as const;
 const MONEY_UNREAD = [
   'quant.live_plan_unavailable',
-  'nobody can say yet whether just the money you said is on the account for this run, so nothing trades. Ask again in a moment',
+  'we can’t confirm yet that the account holds exactly the amount you set, so nothing trades. Try again in a moment',
   503,
 ] as const;
 const NOT_ANSWERED = [
   'quant.live_plan_unavailable',
-  'the exchange has not said yet whether it took what you signed. Ask again in a moment, there is nothing new to sign',
+  'the exchange hasn’t confirmed what you signed yet. Try again in a moment. Nothing new to sign',
   503,
 ] as const;
 const STILL_USED = [
   'quant.signal_account_in_use',
-  'a strategy still trades on that account, closes something, or waits to hear what became of an order. Stop it if you haven’t, or ask again in a moment',
+  'a strategy is still trading or closing on that account, or has an unconfirmed order. Stop it, or try again in a moment',
   409,
 ] as const;
 /** Null: nobody uses the account, so its money can go. */
@@ -262,13 +258,13 @@ const refusalOf = (all: readonly AccountUse[]): readonly [LiveRunCode, string, n
 };
 const NOTHING_THERE = [
   'quant.signal_account_in_use',
-  'what that would close is not open any more, so nothing was sent. Ask again for what is there now',
+  'that position is no longer open, so nothing was sent. Reload to see what is open now',
   409,
 ] as const;
 /** When the last of these was signed. Whatever was made ready before that is no longer sent (`assertMayTouch`), so it isn't offered either. */
 const lastSentOf = (asked: readonly StoredVenueAction[]): number =>
   Math.max(0, ...asked.map(({ signature, sentAt, createdAt }) => (signature ? (sentAt ?? createdAt).getTime() : 0)));
-const STILL_OPEN = ['quant.signal_account_in_use', 'something is still open on that account. Close it first', 409] as const;
+const STILL_OPEN = ['quant.signal_account_in_use', 'that account still has an open position or order. Close it first', 409] as const;
 
 const limitsOut = (limits: RunLimits): z.input<typeof strategyRunLimitsSchema> => ({
   maxOrder: formatAmount(limits.maxOrder),
@@ -398,7 +394,7 @@ export class StrategyDoor {
         const waits = await this.deps.runs.find(principal.userId, input.runId.toLowerCase());
         if (waits?.state === 'signing') await this.deps.live.all(principal, { closes: true }, waits.runId);
         if (!waits || waits.state === 'signing')
-          return refuse(IS_OVER, 'this job is over, so its start ended too and trades nothing. What it moved can come back', 409);
+          return refuse(IS_OVER, 'this proposal has ended, so nothing trades. Money it moved can be withdrawn', 409);
       }
       if (
         !review ||
@@ -426,7 +422,7 @@ export class StrategyDoor {
         };
     }
     if (input.source !== 'trader' && input.endsAt && Date.parse(input.endsAt) <= this.deps.now().getTime())
-      return refuse('quant.live_request_invalid', 'the end you chose has passed. Review a new end before starting', 409);
+      return refuse('quant.live_request_invalid', 'the end time you set has passed. Choose a new one before starting', 409);
     const runId = input.runId.toLowerCase();
     let run = await this.deps.runs.find(principal.userId, runId);
     // One press on two devices is one start. What decides is the step that stores it; this only saves a signature.
@@ -542,7 +538,7 @@ export class StrategyDoor {
   ): Promise<{ readonly told: Told; readonly asked: Asked }> {
     const { largestOrder: most } = signals;
     if (!this.deps.follows || most === null)
-      return refuse('quant.signal_runs_off', 'nobody can be followed here yet; nothing was stored', 409);
+      return refuse('quant.signal_runs_off', 'copying isn’t available here yet; nothing was stored', 409);
     const asOf = (shown: Shown, maxOrder: Amount): Asked => {
       const terms = runOfTerms(shown, { maxOrder });
       return {
@@ -676,9 +672,11 @@ export class StrategyDoor {
     const widest = market ? widestStopAlone(market, parseAmount(orderValue)) : null;
     if (widest === null || compare(parseAmount(stopPercent), widest) <= 0) return;
     const name = symbol.replace(/-PERP$/, '');
-    const wide = `In ${name} only the money set aside for a trade stands behind it, so the exchange can close it by force before a stop at ${stopPercent}% is met`;
+    const wide = `${name} trades on isolated margin, so liquidation can come before a stop loss at ${stopPercent}%`;
     const way =
-      widest === ZERO ? 'No stop is sure to hold there, so choose another market' : `There a stop holds up to ${formatAmount(widest)}%`;
+      widest === ZERO
+        ? 'No stop loss is certain to trigger before liquidation. Choose another market'
+        : `A stop loss works there up to ${formatAmount(widest)}% away`;
     refuse('quant.stop_too_wide', `${wide}. ${way}. Nothing was started`, 409);
   }
 
@@ -787,8 +785,7 @@ export class StrategyDoor {
     principal: Principal,
     { venue, main, runId, money, held }: { venue: UserVenue; main: UserVenueAccount; runId: string; money: Amount; held: HeldFor },
   ): Promise<{ readonly subAccount: string } | { readonly sign: ToSign }> {
-    if (!hasSubAccountReads(venue))
-      return refuse('quant.live_sub_account_unknown', `${venue.venue.displayName} has no accounts beside yours`, 422);
+    if (!hasSubAccountReads(venue)) return refuse('quant.live_sub_account_unknown', `${venue.venue.displayName} has no sub-accounts`, 422);
     const key = `${OPEN_ACCOUNT}${runId}`;
     const { door, signals } = this.deps;
     const name = `run ${runId.slice(0, 8)}`;
@@ -1101,8 +1098,7 @@ export class StrategyDoor {
       .toSorted((x, y) => +x.createdAt - +y.createdAt);
     const until = later[0]?.startedAt ?? null;
     const isMine = (at: Date) => at >= from && (until === null || at < until);
-    if (!venue.fundingPayments || !venue.ownMoves)
-      return refuse('quant.live_plan_unavailable', 'the exchange does not say what was paid', 503);
+    if (!venue.fundingPayments || !venue.ownMoves) return refuse('quant.live_plan_unavailable', 'the amount paid can’t be read', 503);
     const [baseline, moves, skipped] = await Promise.all([signals.baselineOf(r, later), venue.ownMoves(account), signals.store.skipped(r)]);
     /** What its account made, and what the exchange lists for it. */
     const once = async () => {
@@ -1300,10 +1296,10 @@ export class StrategyDoor {
     const venue = await door.venue();
     const account = { venueId: r.venueId, owner: r.owner, subAccount: r.subAccount };
     if (signed && !(await this.askedOf(principal, account)).some(({ businessKey }) => businessKey === signed.actionKey))
-      return refuse('quant.live_request_invalid', 'that signature is for something else', 400);
+      return refuse('quant.live_request_invalid', 'that signature belongs to a different request', 400);
     await this.sendHome(principal, { store: signals.store, venue, account, closes }, signed);
     // What is there is read first, and whose it is after it: whatever began in between is seen, and nothing is offered of what is somebody's.
-    if (!venue.accountSummary) return refuse('quant.live_plan_unavailable', 'the exchange does not say what is there', 503);
+    if (!venue.accountSummary) return refuse('quant.live_plan_unavailable', 'the balance there can’t be read', 503);
     const [positions, { value }] = await Promise.all([venue.positions(account), venue.accountSummary(account)]);
     const uses = await signals.store.uses(account, this.deps.now());
     const isClosed = positions.value.length === 0;
@@ -1404,7 +1400,7 @@ export class StrategyDoor {
     const [open, held] = [(await venue.positions(account)).value, await signals.holds(r)];
     const position = open.find(({ symbol }) => held.some((one) => one.symbol === symbol));
     const shown = held.find((one) => one.symbol === position?.symbol);
-    if (!position || !shown) return refuse('quant.live_plan_unavailable', 'what is open there changed just now. Ask again', 503);
+    if (!position || !shown) return refuse('quant.live_plan_unavailable', 'the open positions just changed. Try again', 503);
     const closing = oneHeld({ ...shown, size: position.size });
     const asked = await this.askedOf(principal, account);
     const closes = asked.filter(({ businessKey }) => businessKey.startsWith(CLOSE_PREFIX));

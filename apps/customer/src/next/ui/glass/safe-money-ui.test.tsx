@@ -207,7 +207,7 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     const { plug, open } = makePlug({});
     await render(plug, open, <BillsPane />);
     expect(box.textContent).toContain('Upcoming bills');
-    expect(box.textContent).not.toContain('Amount to keep out of trading');
+    expect(box.textContent).not.toContain('Keep out of trading');
     expect(box.textContent).not.toContain('Safe money');
 
     // S3: With one-line OFF, a failed bill save MUST still show its error instead of failing silently.
@@ -246,7 +246,7 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     };
     await render(plug, open, <BillsPane />);
     expect(box.textContent).toContain('Safe money');
-    expect(box.textContent).toContain('Amount to keep out of trading');
+    expect(box.textContent).toContain('Keep out of trading');
   });
 
   it('renders unified Safe money + Upcoming bills pane when one-line is ON and opens review on Move click', async () => {
@@ -334,7 +334,7 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
     const unset = makePlug({});
     await render(unset.plug, unset.open, <BillsPane />);
-    expect(box.textContent).toContain('Amount to keep out of trading');
+    expect(box.textContent).toContain('Keep out of trading');
     expect(box.textContent).toContain('Add a bill and its amount counts as safe money until it’s paid.');
     expect(box.querySelector('.ms-input em')?.textContent).toBe('$');
     const input = box.querySelector<HTMLInputElement>('.ms-input input');
@@ -352,7 +352,7 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     };
     await render(offline.plug, offline.open, <BillsPane />);
     expect(box.textContent).toContain('Your safe money and bills can’t be read right now.');
-    expect(box.textContent).not.toContain('Amount to keep out of trading');
+    expect(box.textContent).not.toContain('Keep out of trading');
     const retryBtn = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Try again');
     expect(retryBtn).toBeDefined();
     await act(async () => retryBtn!.click());

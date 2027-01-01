@@ -23,8 +23,9 @@ export function useBankDesk() {
       const engine = (await more.part('pay')) as PayPart;
       const home = await engine.bank.home();
       if (!home) throw new Error('Checking the bank.');
-      const open = home.directory.length > 0 && !!home.invoices;
-      return home.unavailable || open || home.orders.length ? { bank: engine.bank, home, open } : null;
+      // A bill with a day to come goes from Spending, so not where there is none.
+      const open = home.directory.length > 0 && !!home.invoices && !home.onlyWallet;
+      return home.unavailable || open || home.onlyWallet || home.orders.length ? { bank: engine.bank, home, open } : null;
     }, [more]),
     15000,
   );
@@ -51,7 +52,8 @@ export function BankLine({
     unread = desk.home.orders.some((o) => o.id === order.id) ? 'Recipient details unavailable' : 'Checking recipient',
     // The day beside the line is the invoice's own already.
     dates = datesOf(order.invoiceDueDay === dayIn(Number(order.dueMs), shownZone()) ? { ...order, invoiceDueDay: undefined } : order),
-    next = !desk.home.unavailable && again && againOf(order, again.label, Date.now(), shownZone());
+    // It fills in the form that sets a bill aside, and there is none where only the wallet pays.
+    next = !desk.home.unavailable && !desk.home.onlyWallet && again && againOf(order, again.label, Date.now(), shownZone());
   const [ask, review] = useState(false),
     act = useOne();
   return (

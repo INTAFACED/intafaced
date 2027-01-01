@@ -456,7 +456,7 @@ function formsIn(plug: Plug, words: string): readonly Opens[] {
     /^(?:buy|sell|long|short)$/.test(deed) &&
     line?.problems.some(
       ({ words }) =>
-        /^(?:Two leverages:|A line with “)/.test(words) ||
+        /^(?:Two (?:leverages|sides):|A line with “)/.test(words) ||
         // "Ape into eth" names one coin, though APE is one too.
         (words.startsWith('Two markets:') && !!second) ||
         (words.startsWith('Two sizes:') && !TO_PRICE.test(rest)),
@@ -621,7 +621,7 @@ function withoutNames(plug: Plug, said: string): string {
 function standing(p: Held, what: 'stop' | 'target'): string {
   const c = what === 'stop' ? currentStop(p) : null;
   const word = what === 'stop' ? stopNoun(p.coin ? 'coin' : p.side) : 'take profit';
-  if (c?.is === 'fired') return `Its ${word} fired and is still filling.`;
+  if (c?.is === 'fired' || (what === 'target' && p.targetFired)) return `Its ${word} fired and is still filling.`;
   const last = p[what];
   if (p.read !== 'known')
     return p.read === 'old' && last

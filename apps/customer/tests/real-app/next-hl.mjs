@@ -7,7 +7,7 @@ import { exchangeOf } from './next-exchange.mjs';
 import { expectFront, STEP_WEIGHT } from './next-front.mjs';
 import { onPriceRule, upToLot } from './signing-walk.mjs';
 import { wallet } from './next-venue.mjs';
-import { testVenue, testVenueMinuteHasRoom, venueMinutePassed, venuePace, venueRecord } from './venue.mjs';
+import { testVenue, testVenueMinuteHasRoom, venuePace, venueRecord, venueRoom, LIVE_STEP } from './venue.mjs';
 import { saidOnVenue, signedOnVenue, venueNow } from './venue-door.mjs';
 
 // What every walk of the new front on Hyperliquid's own test network starts from, and what it leaves: one person whose account has the new
@@ -20,7 +20,7 @@ const SCALE = toUnits('1');
  * on the way lies with the coins. Four days ran red because trading was short while the same wallet held enough there.
  */
 const COINS_KEEP = toUnits('20');
-const TRADING_NEEDS = toUnits('40');
+const TRADING_NEEDS = toUnits('35');
 const WORTH_A_MOVE = toUnits('1');
 const AS_HYPERLIQUID = {
   tradesSignedBy: 'session_key',
@@ -219,7 +219,7 @@ export function nextOnHyperliquid(name, open) {
    * A desk and what it reads after an order spend much of what one address may ask the exchange in a minute. Live, that minute is
    * waited out. The TEST exchange says how much of its own is left: a quick machine spent it all before the last step (HTTP 429, #18207).
    */
-  const quiet = () => (exchange.live ? venueMinutePassed(Date.now()) : testVenueMinuteHasRoom(STEP_WEIGHT));
+  const quiet = () => (exchange.live ? venueRoom(LIVE_STEP) : testVenueMinuteHasRoom(STEP_WEIGHT));
 
   /** TEST setup: the leverage and the margin of the next trade in a market. The exchange takes it only while nothing is open there. */
   const margined = async (privateKey, symbol, leverageBps, marginMode) =>

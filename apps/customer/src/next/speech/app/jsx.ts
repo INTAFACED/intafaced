@@ -14,3 +14,5 @@ export function speakThrough(reads: Reads | null): void {
   jsx = reads ? (type, props, key) => plain(type, reads(type, props as Record<string, unknown>), key) : plain;
   jsxs = reads ? (type, props, key) => plainAll(type, reads(type, props as Record<string, unknown>), key) : plainAll;
 }
+/** For a line that a screen takes apart before it is drawn, such as one of the manual with its bold names: the whole of it, said. */
+export const lineSaid = (words: string): string => (jsx('p', { children: words }).props as { readonly children: string }).children;

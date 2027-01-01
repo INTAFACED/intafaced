@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { takeFromMail } from './live/door/from-mail';
 import { PLACES, type Room } from './base/house';
-import { feesPlace, nowhereOf } from './base/nowhere';
+import { nowhereOf } from './base/nowhere';
 import {
   ROOM_AUTH,
   backFrom,
@@ -212,8 +212,8 @@ describe('an address from before', () => {
   });
   // Catches: "Sub-accounts · not here yet" in the account and in the search line. What the app doesn't hold is offered nowhere.
   it('promises nothing that isn’t in the app', () => {
-    for (const part of ['gone', 'nothing', 'fees']) expect(nowhereOf(part)!.words).not.toMatch(/\byet\b|soon|later/i);
-    expect(feesPlace(() => undefined)).toMatchObject({ title: 'Fees', kind: 'help' });
+    for (const part of ['gone', 'nothing']) expect(nowhereOf(part)!.words).not.toMatch(/\byet\b|soon|later/i);
+    expect(at('/fees')).toEqual({ room: 'more', part: 'fees' });
   });
 
   // Catches: a room in the search line or in the code that nothing draws, so that a press on it does nothing or opens an empty page.
@@ -318,6 +318,7 @@ describe('room auth policy', () => {
       ],
       [{ k: 'money' }, { room: 'money' }],
       [{ k: 'worth' }, { room: 'money' }],
+      [{ k: 'months' }, { room: 'money' }],
       [{ k: 'place' }, { room: 'money' }],
       [{ k: 'move', id: 'm1' }, { room: 'money' }],
       [{ k: 'add' }, { room: 'money', part: 'add' }],

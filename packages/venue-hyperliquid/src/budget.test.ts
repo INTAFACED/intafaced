@@ -27,6 +27,18 @@ describe('the box venue weight budget', () => {
     expect(b.used()).toBe(100);
   });
 
+  // Catches: a figure for the room that is left that counts what a page can't have, so that a walk opens a page whose reads are then refused.
+  it('says what a page could still ask for, and a page that asks for that much gets it', async () => {
+    const b = new WeightBudget({ ...BOX_WEIGHT_BUDGET, waitMs: 0 }, () => new Date(NOW));
+    expect(b.left()).toBe(750);
+    await b.admit('background', null, { weight: 200 });
+    await b.admit('person', '0xa', { weight: 300 });
+    expect(b.left()).toBe(350);
+    expect((await b.admit('person', '0xb', { weight: 351 })).ok).toBe(false);
+    expect((await b.admit('person', '0xb', { weight: 350 })).ok).toBe(true);
+    expect(b.left()).toBe(0);
+  });
+
   // Catches: people who get in on a busy minute and leave no room for somebody who wants out: the close, the cancel and the stop waited with them.
   it('keeps room for an exit that no other order can use, and an exit may use what is left of theirs', async () => {
     const b = new WeightBudget({ ...BOX_WEIGHT_BUDGET, waitMs: 0 }, () => new Date(NOW));

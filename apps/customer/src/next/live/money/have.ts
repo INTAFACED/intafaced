@@ -74,6 +74,8 @@ export interface Network {
   readonly unread: readonly string[];
   /** Its own coin, which pays for every move there. */
   readonly gas: string | null;
+  /** The dollars there that our service moves for this wallet, by their contract: they need none of that coin. */
+  readonly byUs?: string;
   /** Play money lies on a test network, whose name tells nobody anything. */
   readonly play?: boolean;
 }
@@ -464,7 +466,7 @@ export function haveOf(seen: Seen, now: number): Have {
   const inWallet = total(lies('wallet', lying));
   // a coin can't leave a network where nothing pays for the move
   const dry = read.flatMap((one): StuckPart[] => {
-    const coins = has(one.coins) ? one.coins.value : [];
+    const coins = (has(one.coins) ? one.coins.value : []).filter((coin) => !coin.token || coin.token.toLowerCase() !== one.byUs);
     if (
       one.gas === null ||
       one.unread.includes(one.gas) ||

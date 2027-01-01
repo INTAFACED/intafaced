@@ -13,6 +13,8 @@ const ENGLISH_WORD = /(?:^|[\s(“"‘/])[a-z]{2,}/;
 const PRONOUN =
   /(?:^|\s)(?:It|They|This|That|These|Those|You|We|One|Both|Each|None|Nothing|Nobody|The|Your|Its|Their|Our)$|^(?:The|Your|Its|Their|Our|This|That|No)\s/;
 const GAP = /\{(\w+)\}/g;
+/** "0x1111…1111", "@test_ana" and "an•••@mail.com": what stands in them is no word. */
+const ADDRESS = /\b0x\w*…?\w*|[\w.+•-]*@\w[\w.-]*/g;
 /** Words as they stand, without the marks around them. */
 const WORDS = /[\p{L}’']+/gu;
 /** A mark that only says where a long word may break is no letter. */
@@ -106,7 +108,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     /** True: what is filled in is a word of the sentence and no name, so the sentence isn't the one on the list. `own`: a person may call something Will. */
     speaks = (text: string, own: boolean): boolean =>
       !names.has(text) &&
-      (text.match(WORDS) ?? []).some((word) =>
+      (text.replace(ADDRESS, ' ').match(WORDS) ?? []).some((word) =>
         word === word.toLowerCase() ? plain.has(word) : !own && word !== word.toUpperCase() && plain.has(word.toLowerCase()),
       ),
     exact = new Map<string, string>(),
@@ -150,6 +152,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
   /** What is filled in: a figure and a name stay, a word that is on the list is said, and with any other word the sentence isn't ours. */
   const gap = (text: string, as: string): string | null => {
     const name = as.replace(/\d+$/, '');
+    // An address and somebody's @name hold no word of a sentence.
+    if (/^(?:@\w+|0x\w+…?\w*)$/.test(text)) return text;
     // Somebody's own name, or "the leader" where there is none.
     if (name === 'name') return /^the /i.test(text) ? (whole(text) ?? text) : speaks(text, true) ? null : text;
     if (name === 'coin')

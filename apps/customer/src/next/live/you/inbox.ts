@@ -162,7 +162,7 @@ function warning({ kind, params }: Notification): Own | null {
     if (params.trying === 'to_close')
       return {
         title: `${name}: ${exit} still closing`,
-        words: `${fmtAmount(amount)} ${name} is not closed yet after the ${exit} at ${fmtPrice(price, null)}. We keep trying, so place no second order.`,
+        words: `${fmtAmount(amount)} ${name} is not closed yet after the ${exit} at ${fmtPrice(price, null)}. We keep trying. Don’t place a second order.`,
       };
     if (params.trying === 'to_set')
       return {
@@ -171,7 +171,7 @@ function warning({ kind, params }: Notification): Own | null {
       };
     return {
       title: `${name}: ${exit} failed`,
-      words: `${fmtAmount(amount)} ${name} was left without the ${exit} at ${fmtPrice(price, null)}. Check your current exit orders.`,
+      words: `${fmtAmount(amount)} ${name} is no longer covered by the ${exit} at ${fmtPrice(price, null)}. Check your exit orders.`,
     };
   }
   const [level, reached, asked] = [of('level'), of('ratio'), of('asked')];
@@ -179,12 +179,12 @@ function warning({ kind, params }: Notification): Own | null {
   if (kind === 'trade.risk.margin_call')
     return {
       title: `${name}: margin call`,
-      words: `Margin ratio reached ${fmtAmount(reached)}%. Restoring your ${fmtAmount(level)}% threshold would have required ${dollars(asked)} more margin.`,
+      words: `Margin ratio reached ${fmtAmount(reached)}%. Your alert level: ${fmtAmount(level)}%. Margin needed then to return to it: ${dollars(asked)}.`,
     };
   if (kind === 'trade.risk.liquidation')
     return {
       title: `${name}: liquidation risk`,
-      words: `Margin ratio reached ${fmtAmount(reached)}%. Liquidation threshold: ${fmtAmount(level)}%. Reaching that threshold would have required ${dollars(asked)} more margin.`,
+      words: `Margin ratio reached ${fmtAmount(reached)}%. Liquidation at ${fmtAmount(level)}%. Margin needed then to return to that level: ${dollars(asked)}.`,
     };
   return null;
 }

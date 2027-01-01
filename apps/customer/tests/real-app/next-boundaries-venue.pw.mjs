@@ -63,7 +63,7 @@ test('J-wallet-24 #3 the last cent under the deposit minimum and the first over 
   expect(BigInt(await chainRpc('eth_getBalance', [owner, 'latest']))).toBe(0n);
   await open(true);
   await amount.fill(minimum);
-  await expect(panel).toContainText(/You need ETH on .* for the network.s fee/, wait);
+  await expect(panel).toContainText(/You need ETH on .* for the network fee/, wait);
   await expect(review).toBeDisabled();
   await untouched();
   await chainRpc('anvil_setBalance', [owner, '0x' + (10n ** 18n).toString(16)]);

@@ -1,7 +1,8 @@
 /** The words of the Get paid room, for whoever sells. */
 import { add, cmp, sub } from '../../../base/dec.ts';
 import type { Ahead, Came, Member, Morning, Offer, Purchase, WebOrder } from '../../../plug/rooms/get-paid.ts';
-import { dayOf, hasPaid, isChecking, paymentSays, sum, when } from '../../../get-paid/words.ts';
+import { dayOf, hasPaid, isAllBack, isChecking, paymentSays, sum, when } from '../../../get-paid/words.ts';
+import { clockTime as clock } from '../../../../shared/time.ts';
 
 export const timeOf = (at: string): string => when(at);
 /** "about 2 minutes". A guess is never said to the second. */
@@ -30,6 +31,14 @@ export function orderSays({ state, received, givenBack, dueAt }: Pick<WebOrder, 
   };
   return SAYS[state];
 }
+/** All of it is back with whoever paid. One that they signed and nobody sent yet isn't. */
+export const isGone = ({ left, backComing, toSend }: Pick<Came, 'left' | 'backComing' | 'toSend'>): boolean =>
+  left === '0' && backComing === '0' && !toSend;
+/** They said yes to it, and their wallet hasn't sent it: nobody else can, so they have to read it. */
+export const notSentSays = ({ amount, until, over }: NonNullable<Came['toSend']>): string =>
+  over
+    ? `Your refund of ${sum(amount)} wasn’t sent. You can start it again in a few minutes.`
+    : `Your refund of ${sum(amount)} isn’t sent yet. You can send it until ${clock(until)}.`;
 /** Before they give some of it back: what stays, and when the rest leaves. Until then it is theirs to keep there, because nobody holds it for them. */
 export function leavesSays({ left, final }: Pick<Came, 'left' | 'final'>, amount: string): string {
   const part = cmp(amount, left) < 0;
@@ -69,7 +78,8 @@ export const EXAMPLE = 'Example group';
 export const isExample = ({ title }: Pick<Offer, 'title'>): boolean => title === EXAMPLE;
 /** Where a purchase of theirs stands, in the few words of a row. */
 export function stateOf(p: Purchase): string {
-  const until = p.paidUntil === null ? null : when(p.paidUntil, p.every);
+  const until = p.paidUntil === null ? null : when(p.paidUntil, p.every),
+    back = p.payments[0]?.back ?? '0';
   switch (p.state) {
     case 'to_sign':
       return 'Not authorized yet';
@@ -80,7 +90,8 @@ export function stateOf(p: Purchase): string {
     case 'going':
       return 'Payment pending';
     case 'on':
-      return p.kind === 'member' && until ? (hasPaid(p) || p.next === null ? `Paid until ${until}` : `First payment on ${until}`) : 'Paid';
+      if (p.kind === 'member' && until) return hasPaid(p) || p.next === null ? `Paid until ${until}` : `First payment on ${until}`;
+      return isAllBack(p) ? 'Refunded' : back === '0' ? 'Paid' : `Paid, ${sum(back)} refunded`;
     case 'short':
       return 'Past due';
     case 'paused':

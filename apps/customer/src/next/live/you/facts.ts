@@ -5,8 +5,8 @@
 import { byFamily, deviceName } from '../../../features/account/plain';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { IDENTITY_SECURITY_LOG } from '@intafaced/contracts/identity-security-log-procedures';
-import type { Device, Devices, Happened, Limit, Reach, Security, Standing, WayIn } from '../../plug/person';
-import type { Answer } from '../store';
+import type { Device, Devices, Happened, Limit, Reach, Security, SignInLock, Standing, WayIn } from '../../plug/person';
+import { has, type Answer } from '../store';
 import type { Reads } from './reads';
 
 type Of<K extends keyof Reads> = Reads[K]['now'] extends { read(): Answer<infer V> } ? V : never;
@@ -33,7 +33,14 @@ export const secondStep = (f: Pick<Facts, 'factors' | 'passkeys'>): 'authenticat
   f.factors.authenticator.on ? 'authenticator' : f.passkeys.secondStep && f.passkeys.passkeys.length > 0 ? 'passkey' : null;
 
 type InSecurity = Pick<Facts, 'factors' | 'methods' | 'passkeys' | 'totp' | 'idle' | 'trusted'>;
-export function security(f: InSecurity & Pick<Facts, 'reset'>): Security {
+/** A lock that couldn't be read is said as that: the rest of the page still stands, and nobody is told that nothing is locked. */
+export function lockOf(read: Answer<Facts['lock']>): SignInLock {
+  if (!has(read)) return { is: read.missing === 'loading' ? 'loading' : 'unread' };
+  const { locked, setBy, unlocksAt } = read.value;
+  if (!locked) return { is: 'open' };
+  return { is: 'locked', by: setBy === 'self' ? 'you' : setBy === 'support' ? 'us' : null, until: time(unlocksAt) };
+}
+export function security(f: InSecurity & Pick<Facts, 'reset'>, lock: SignInLock): Security {
   const second = secondStep(f),
     ways: WayIn[] = [];
   if (f.methods.password) ways.push({ id: 'password', kind: 'password', words: 'Password', added: null, for: ['sign in'] });
@@ -77,7 +84,7 @@ export function security(f: InSecurity & Pick<Facts, 'reset'>): Security {
     open.push({ words: 'Add a second passkey', why: 'If you lose the only one, you are locked out for a while.', order: 'add passkey' });
   if (f.factors.authenticator.on && f.factors.recoveryCodesLeft < 3)
     open.push({
-      words: 'Make new recovery codes',
+      words: 'Create new recovery codes',
       why: `Only ${f.factors.recoveryCodesLeft} of your recovery codes are left.`,
       order: 'new recovery codes',
     });
@@ -87,7 +94,7 @@ export function security(f: InSecurity & Pick<Facts, 'reset'>): Security {
     mailWord: null,
     asksForPasskey: f.passkeys.secondStep && keys > 0,
     knowsDevices: f.trusted.check === 'on',
-    lock: { on: false, until: null },
+    lock,
     idle: { seconds: f.idle.own.idleSeconds, range: { from: f.idle.range.minSeconds, to: f.idle.range.maxSeconds } },
     reset: f.reset.waiting ? { until: Date.parse(f.reset.waiting.completesAt) } : null,
     open,
@@ -237,28 +244,28 @@ export function standing(
 type Event = ProcedureOutput<typeof IDENTITY_SECURITY_LOG>['events'][number];
 const DID: Readonly<Record<Event['kind'], string>> = {
   account_made: 'Account made',
-  email_verified: 'Mail address confirmed',
+  email_verified: 'Email address confirmed',
   signed_in: 'Signed in',
-  api_key_created: 'API key made',
-  api_key_revoked: 'API key ended',
+  api_key_created: 'API key created',
+  api_key_revoked: 'API key revoked',
   totp_added: 'Authenticator added',
-  totp_removed: 'Authenticator taken away',
+  totp_removed: 'Authenticator removed',
   totp_replaced: 'Authenticator changed',
   recovery_codes_renewed: 'New recovery codes made',
   passkey_added: 'Passkey added',
-  passkey_removed: 'Passkey taken away',
+  passkey_removed: 'Passkey removed',
   wallet_recovery_started: 'Wallet recovery started',
   wallet_recovery_stopped: 'Wallet recovery stopped',
-  wallet_recovery_done: 'The code for your wallet was used',
+  wallet_recovery_done: 'Wallet recovery code used',
   password_changed: 'Password changed',
-  anti_phishing_set: 'Word for our mails set',
-  anti_phishing_cleared: 'Word for our mails taken away',
+  anti_phishing_set: 'Anti-phishing code set',
+  anti_phishing_cleared: 'Anti-phishing code removed',
   account_frozen: 'Account frozen',
-  account_reactivated: 'Account opened again',
+  account_reactivated: 'Account unfrozen',
 };
 const BY: Readonly<Record<string, string>> = {
   password: 'with the password',
-  email_code: 'with a mailed code',
+  email_code: 'with an email code',
   passkey: 'with a passkey',
   wallet: 'with a wallet',
 };

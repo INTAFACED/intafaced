@@ -200,6 +200,23 @@ export function unseenIn(holdings: readonly Of[], unlisted: (of: Of) => ReturnTy
   return [...all.values()];
 }
 
+/** Whose lists can miss something that came. The exchange explains its own, and savings say themselves what they made. */
+const CAN_MISS: ReadonlySet<Holding['where']> = new Set(['wallet', 'orders', 'protected']);
+/** Everything there that no list explains, dollars as well, each asset once: for a month that is told again, to see what of it came after it was kept. */
+export function unlistedIn(holdings: readonly Of[], unlisted: (of: Of) => ReturnType<Unlisted>): Unseen[] {
+  const all = new Map<string, Unseen>();
+  for (const one of holdings) {
+    const [amount, worth] = [dec(one.amount), dec(one.value)];
+    if (!CAN_MISS.has(one.where) || one.onItsWay || amount === null || worth === null || amount <= ZERO) continue;
+    const many = unlisted(one).get(one.asset) ?? ZERO;
+    if (many <= ZERO) continue;
+    const was = all.get(one.asset) ?? { many: ZERO, value: ZERO };
+    const value = isDollar(one.asset) ? many : (worth * many) / amount;
+    all.set(one.asset, { asset: one.asset, many: add(was.many, many), value: add(was.value, value) });
+  }
+  return [...all.values()];
+}
+
 type Counts = Pick<Holding, 'where'> & { readonly asset: string; readonly amount: Scaled; readonly value: Scaled };
 /** What a coin counts as in the past of the total. What no move explains stands as the dollars it is worth now, for nobody knows that its price made them anything. */
 export function countsAs(one: Of, worth: Scaled, unlisted: Unlisted, covers: readonly Covers[]): Counts[] {

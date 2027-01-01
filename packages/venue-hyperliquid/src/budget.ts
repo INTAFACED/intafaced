@@ -203,6 +203,11 @@ export class WeightBudget {
     return Math.max(this.budget.perAccount, Math.floor(this.roomFor(lane) / reading.size));
   }
 
+  /** What a page of a person could still ask for in this minute. */
+  left(): number {
+    return Math.max(0, this.roomFor('person') - this.used());
+  }
+
   private roomFor(lane: VenueLane): number {
     const { limit, backgroundFloor, orderFloor, exitFloor = 0, watch = 0 } = this.budget;
     const keptFor = (other: VenueLane, floor: number) => (lane === other ? 0 : Math.max(0, floor - this.used({ lane: other })));

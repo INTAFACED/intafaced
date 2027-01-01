@@ -79,12 +79,24 @@ export interface AbroadPart {
   pay(id: string, said: AbroadSaid & { readonly shop: string }, price: AbroadPrice): Promise<void>;
   /** Null: there is no such payment. */
   look(id: string): Promise<AbroadPaid | null>;
-  /** The last ones that went out, the newest first. */
+  /** All that went out, the newest first. */
   lately(): Promise<readonly (AbroadPaid & { readonly id: string })[]>;
   codes(): Promise<readonly AbroadCode[]>;
 }
+/** A payment from their own wallet to a partner that is neither made nor back yet. */
+export interface UnderWay {
+  readonly id: string;
+  readonly payee: string;
+  readonly amount: string;
+  /** `sending`: signed, and it may have left. `held`: it waits in our contract. `unclear`: nobody can see it right now. */
+  readonly state: 'sending' | 'held' | 'unclear';
+  /** From then on it comes back by itself. Null: nobody can say. */
+  readonly until: number | null;
+}
 export interface PayPart {
   abroad: AbroadPart;
+  /** In every way there is to pay from the wallet, not only at shops. */
+  underWay(): Promise<readonly UnderWay[]>;
   bank: BankPart;
   ways(bill:TillBill):readonly ShopWay[];
   identify(text:string):PayTarget;

@@ -395,16 +395,44 @@ export function find({ features }, asked, onlyNames = false) {
   return features.filter((f) => all([f.name, ...(f.called ?? []), ...LISTS.flatMap((l) => f[l] ?? []), f.for].flatMap(stems)));
 }
 
-/** When no record holds every word: the ones that hold the rarest of them. */
-function nearest({ features }, asked) {
-  const bags = features.map((f) => new Set([f.name, ...(f.called ?? []), f.for, ...(f.never ?? [])].flatMap(stems)));
-  const worth = (w) => bags.filter((b) => b.has(w)).length;
+/** Words of a question or a sentence that say nothing about its subject. Only for a guess: a name may hold them. */
+const ASKING = new Set(
+  'what when where which who whose why while there their they them my our we you your i me this that these those be been are was were am has have had can could should would will does did if so no not but from as than then somebody someone something person people'
+    .split(' ')
+    .flatMap(stems),
+);
+/** What a question is about: each word once, however often it was said. */
+const subject = (asked) => [...new Set(meant(asked))].filter((w) => !ASKING.has(w));
+
+/** A whole name inside a sentence beats a stray rare word. One-word names still need the other clues. */
+export function nearest({ features }, asked) {
+  const words = subject(asked),
+    sentence = ` ${stems(asked).join(' ')} `,
+    named = (f) =>
+      [f.name, ...(f.called ?? [])].some((name) => subject(name).length > 1 && sentence.includes(` ${stems(name).join(' ')} `)),
+    held = features.map((f) => {
+      const has = new Set([f.name, ...(f.called ?? []), f.for, ...(f.never ?? [])].flatMap(stems));
+      return words.filter((w) => has.has(w));
+    }),
+    times = new Map();
+  for (const w of held.flat()) times.set(w, (times.get(w) ?? 0) + 1);
   return features
-    .map((f, i) => [f, meant(asked).reduce((sum, w) => sum + (bags[i].has(w) ? 1 / worth(w) : 0), 0)])
-    .filter(([, sum]) => sum >= 0.1)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 5)
-    .map(([f]) => f);
+    .map((f, i) => ({ f, named: named(f), words: held[i], sum: held[i].reduce((sum, w) => sum + 1 / times.get(w), 0) }))
+    .filter(({ named, sum }) => named || sum >= 0.1)
+    .sort((x, y) => Number(y.named) - Number(x.named) || y.sum - x.sum)
+    .slice(0, 5);
+}
+
+/** Of the places a record names, the one whose path holds most of these words, else its first. Undefined when none of them stands. */
+function placeFor(world, refs, words) {
+  const fits = (ref) => {
+    const has = new Set(stems(ref.replace(/([a-z])(?=[A-Z])/g, '$1 ')));
+    return words.filter((w) => has.has(w)).length;
+  };
+  return (refs ?? [])
+    .filter((ref) => !wrongRef(world, ref))
+    .map((ref) => [ref, fits(ref)])
+    .sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
 /** For a file: the features that start in it, name it as proof, or hold their own words in it, and the shared states it works out. */
@@ -503,9 +531,10 @@ const wayWords = (world, name, way) =>
     ...(way.with ? [] : ['  its own <name>.feature.ts']),
   ].join('\n');
 
-function none(world, asked) {
+export function none(world, asked) {
   const { grep } = world,
     close = nearest(world, asked),
+    about = subject(asked),
     words = plain(asked)
       .split(' ')
       .filter((w) => w.length > 2),
@@ -513,7 +542,16 @@ function none(world, asked) {
     hits = near[0] ? [...new Set(grep([...new Set(near)], ['-i']).map(([path]) => path))] : [];
   return [
     `No record is called "${asked}". That does not mean it isn’t built.`,
-    ...(close.length ? ['The nearest records:', ...close.map((f) => `  ${f.name}: ${f.for}`)] : []),
+    ...(close.length
+      ? [
+          'The nearest records. Only a guess from the words in brackets, so read the place before you rely on it:',
+          ...close.flatMap(({ f, words: held }) => [
+            `  ${f.name} (${held.join(', ')}): ${f.for}`,
+            `    start: ${placeFor(world, f.code, about) ?? 'no place that exists is recorded'}`,
+            `    proof: ${placeFor(world, f.proof, about) ?? 'none that exists is recorded'}`,
+          ]),
+        ]
+      : []),
     ...(hits.length
       ? [`These files hold the words:`, ...hits.slice(0, 25).map((x) => `  ${short(x)}`)]
       : ['No file holds the words together. Try another name for it.']),

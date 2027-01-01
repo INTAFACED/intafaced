@@ -1,6 +1,7 @@
 /** One page of the manual, or the list of them: the same words in the sheet over a room and at an address of their own. */
 import { Fragment, type JSX, type ReactNode } from 'react';
 import { manualHref } from '../base/manual.ts';
+import { lineSaid } from '../speech/app/jsx.ts';
 import { PAGES, pageOf } from './index.ts';
 import { PARTS, type Block, type Page } from './kinds.ts';
 import './manual.css';
@@ -25,7 +26,8 @@ function Way({ id, to, children, className }: { id: string; to: To; children: Re
     </a>
   );
 }
-function Words({ of, to }: { of: string; to: To }): JSX.Element {
+function Words({ of: written, to }: { of: string; to: To }): JSX.Element {
+  const of = lineSaid(written);
   const out: ReactNode[] = [];
   let last = 0;
   for (const hit of of.matchAll(MARK)) {

@@ -97,8 +97,20 @@ export function spendNow(
   }
   // Nothing was found, and not everything answered: that is no zero.
   const silent = of.parts.flatMap(({ pocket, amount }) => (amount === null ? [pocket] : []));
+  // The connection drops and payments can't be reached: what they had a moment ago is told with its time, and isn't gone.
+  if (!frozen && isZero(of.now) && (paying?.off || silent.length)) {
+    if (of.earlier && !isZero(of.earlier.of.now)) return { is: 'late', ...of.earlier, ...goesNow(of.earlier.of, null, false, true) };
+    // Dollars that only a payment by name can take, and nobody can say whether one goes.
+    if (paying?.off && of.noFee) return { is: 'unknown', why: paying.off };
+  }
   if (!frozen && isZero(of.now) && silent.length) return { is: 'unknown', why: silentSays(silent) };
-  return { is: 'now', of, ...goesNow(of, paying, frozen) };
+  const goes = goesNow(of, paying, frozen);
+  // Dollars lie there and payments can't be reached for a moment, as while a new version comes in. Nobody stopped them, so that is no zero either.
+  if (!frozen && paying?.away && !(of.stopped ?? paying.stopped) && isZero(goes.sum) && !isZero(of.today ?? of.now))
+    return of.earlier
+      ? { is: 'late', ...of.earlier, ...goesNow(of.earlier.of, null, false, true) }
+      : { is: 'unknown', why: paying.off ?? 'What you can spend can’t be read right now.' };
+  return { is: 'now', of, ...goes };
 }
 export function useSpendNow(plug: Plug): CanSpendNow | null {
   const spend = useLive<SpendNow | null>(plug.spend?.now ?? NOT_YET),

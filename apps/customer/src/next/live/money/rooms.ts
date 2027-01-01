@@ -26,7 +26,7 @@ import { later } from '../later';
 import { feesIn } from '../rest/fees';
 import { ourWayOut, type SoFar } from '../orders/so-far';
 import { oursOn } from '../our-fee';
-import { handsIn, isHandedIn } from '../moves/sending/hands-in';
+import { handsIn, isHandedIn, isHandedInHome } from '../moves/sending/hands-in';
 import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
 import { keeperOf, stays } from '../moves/sending/ways';
@@ -56,7 +56,7 @@ import { isFlying, movesOf, peopleOf } from './moves';
 import type { Moved } from './moved';
 import { call, names } from './named';
 import { cameIn, isDollar, within } from './past';
-import { depositRoute, intoSpending, spending, wallet, summary as paydaySummary } from './reads';
+import { depositRoute, intoSpending, spending, staysHome, wallet, summary as paydaySummary } from './reads';
 import { isHere, settled } from './settled';
 import { answer, beganBy, holdsOn, paidAt, pastFor } from './then';
 import { unlisted, unlistedInWallet } from './unlisted';
@@ -468,12 +468,14 @@ const ways = part((get): Answer<readonly Way[]> => {
       route,
       networks,
       sentByUs: (coin) => has(byUs) && isHandedIn(byUs.value, address, coin),
+      movedByUs: (coin) => has(byUs) && isHandedInHome(byUs.value, address, coin),
       leaves: has(now) ? account.withdrawable(get, now.value) : null,
       because: has(now) ? becauseOf(now.value) : [],
       stays: stays(up),
       dollar: has(now) ? coinName(now.value.asset) : 'USDC',
       terms,
       spending: bank && has(bank) ? { label: bank.value.label, leaves: bank.value.leaves } : null,
+      staysHome: staysHome(get),
       into: into && has(into) && into.value ? { ...into.value, ...soonOf(into.value, get) } : null,
     }),
     at: read.length > 0 ? Math.min(...read.map((one) => one.at)) : Date.now(),

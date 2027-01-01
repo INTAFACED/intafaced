@@ -11,11 +11,13 @@ import type {
   Live,
   Market,
   Order,
+  OverTime,
   Plug,
   Position,
   Quote,
   Reviewed,
   Said,
+  Spread,
   Trade,
 } from '../../plug.ts';
 import type { CopyNow, Found } from '../../plug/copy.ts';
@@ -699,6 +701,42 @@ it('offers the stop with its answer also when Home and the desk stay quiet about
   box.close();
 });
 
+// Catches: "which trades have no stop loss" that names the bare ones and leaves nothing to press, or passes over a stop that couldn't be read (#22599).
+it.each(['which trades have no stop loss', 'naked positions', 'am i protected'])('“%s” names each trade and sets the stop', (typed) => {
+  const prepareStop = vi.fn();
+  const fix = (market: string, stop: string) => ({ do: 'protect', market, stop, target: 'keep' }) as const;
+  const trade = (market: string, size: string, mark: string, more: Partial<Position> = {}) =>
+    partial<Position>({ ...ethPos, market, size, entry: mark, mark, stop: null, guardsRead: 'known', ...more });
+  const stop = { orderId: 's1', trigger: '90', result: '-10', open: '-10', ahead: '-10' };
+  const [btc, eth] = [trade('BTC-PERP', '50', '49000'), trade(ETH.id, '2500', '1560')];
+  const sol = trade('SOL-PERP', '1', '100', { stop });
+  const dark = trade('SOL-PERP', '1', '100', { guardsRead: 'unknown' });
+  const asked = (positions: Position[], run = false) => {
+    const plug = basePlug({
+      positions: live(positions),
+      dangers: live(
+        [fix('BTC-PERP', '47530'), fix(ETH.id, '1528.8')]
+          .filter((one) => positions.some((p) => p.market === one.market))
+          .map((one) => ({ kind: 'no stop' as const, market: one.market, words: 'It has no stop.', cost: '300', fix: one })),
+      ),
+      lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    });
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop });
+    box.open(typed);
+    const row = box.read().rows[0]!;
+    if (run) box.run(row);
+    box.close();
+    return [row.title, row.acts?.find((one) => one.id === 'stop')?.title];
+  };
+  expect(asked([sol])).toEqual(['Every open trade has a stop for the full size.', undefined]);
+  expect(asked([eth, sol])).toEqual(['ETH has no stop loss.', 'Set stop loss']);
+  expect(asked([btc, eth, dark], true)).toEqual(['BTC and ETH have no stop loss. Stop loss unknown: SOL.', 'Set stop loss for ETH']);
+  expect(prepareStop.mock.calls[0]?.[0]).toMatchObject({ market: ETH.id, press: fix(ETH.id, '1528.8') });
+  const unknown = asked([dark]);
+  expect(unknown[0]).toMatch(/can’t tell/);
+  expect(unknown[1]).toBeUndefined();
+});
+
 // Catches: every tick of the market making Enter deaf for 0.6 s beside "No. BTC has no stop" (met on the beta, real Brave).
 it('lets Enter through when only the offered stop went along with the market', () => {
   let shown = '47493';
@@ -807,6 +845,41 @@ it('keeps the answer, its button and its Enter while the walk is still on its wa
   box.run(box.read().rows[0]);
   expect(prepareStop.mock.calls[0]?.[0]).toMatchObject({ market: ETH.id, press: fix(ETH.id, '1528.8') });
   box.close();
+});
+
+// Catches: "You have 0 open orders" and "no open trades or orders" while our service or the exchange still buys a large order piece by piece.
+it('counts an order that is worked off in pieces among the open ones, and claims no number while one of those lists can’t be read', () => {
+  type Pieces = NonNullable<Plug['spreads']>['orders'];
+  const spread = partial<Spread>({ id: 's', symbol: ETH.id, side: 'buy', totalQty: '20', filled: '4', status: 'active', paused: false });
+  const twap = partial<OverTime>({ id: 't', market: ETH.id, side: 'buy', size: '2', filled: null, closesOnly: false });
+  const waits = partial<Order>({ id: 'o', market: ETH.id, side: 'buy', kind: 'limit', role: 'entry', size: '1', filled: '0' });
+  const says = (question: string, orders: Pieces, more: Partial<Plug> = {}) => {
+    const plug = basePlug({
+      positions: live([]),
+      orders: live([waits]),
+      dangers: live([]),
+      holds: live([]),
+      lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+      spreads: { orders, change: async () => false },
+      ...more,
+    });
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop: vi.fn() });
+    box.open(question);
+    const { title } = box.read().rows[0]!;
+    box.close();
+    return title;
+  };
+  const open = 'what am I waiting for';
+  const end = 'excluding stop losses and take profits.';
+  expect(says(open, live([spread]))).toBe(`You have 2 open orders ${end}`);
+  expect(says(open, live([spread]), { overTime: live([twap]) })).toBe(`You have 3 open orders ${end}`);
+  expect(says(open, live([{ ...spread, status: 'completed', filled: '20' }]))).toBe(`You have 1 open order ${end}`);
+  expect(says('how many limit orders are waiting', live([spread]))).toBe(`You have 1 open limit order ${end}`);
+  const unread: Pieces = { ...live([]), read: () => ({ is: 'unknown', why: '' }) };
+  expect(says(open, unread)).not.toMatch(/\d/);
+  expect(says('am I safe', live([]), { orders: live([]) })).toMatch(/no open trades or orders|Nothing is invested/);
+  for (const list of [live([spread]), live([{ ...spread, paused: true }]), unread])
+    expect(says('am I safe', list, { orders: live([]) })).not.toMatch(/no open|Nothing is invested/);
 });
 
 // Catches: "I can’t tell from the current account data" for the seconds in which the account is still being read, as if that were the answer.
@@ -1566,6 +1639,33 @@ it('only offers the current safe-money move, and never an external send or an un
     box.type('Am I safe?');
   }
   box.close();
+});
+
+// Catches: one trade without a stop named as if it were the only one, a shortfall without the bill and its day, and a question for advice that reads as
+// if nobody had understood it.
+it('names every trade without a full stop, the bill that is due first, and gives no advice', () => {
+  const trade = (market: string) =>
+      partial<Position>({ market, side: 'long', size: '1', mark: '100', profit: '0', guardsRead: 'known', stop: null }),
+    said = (text: string, facts: Omit<QuestionFacts, 'now'>) => sentence(answerQuestion(questionOf(text)!, { now: 1, ...facts }));
+  expect(said('where are my stops', { positions: [trade('ETH-PERP'), trade('BTC-PERP'), trade('SOL-PERP')] })).toBe(
+    'ETH, BTC and SOL have no stop loss.',
+  );
+  expect(said('where are my stops', { positions: [trade('ETH-PERP')] })).toBe('ETH has no stop loss.');
+  const next = { name: 'Rent', amount: '9500', days: 7 };
+  expect(said('what bills are due', { cover: { short: '9500', through: null, next } })).toBe(
+    'Money outside trading is $9,500 short for your bills. Next: Rent, $9,500, due in 7 days.',
+  );
+  // The card of a trade names another sum for the same rent: each says what it counts, and here is how much of it can leave.
+  const safe = partial<NonNullable<QuestionFacts['safe']>>({
+    moveOffer: partial<NonNullable<NonNullable<QuestionFacts['safe']>['moveOffer']>>({ amount: '8498.83' }),
+  });
+  expect(said('can i pay my rent', { cover: { short: '9500', through: null, next }, safe })).toBe(
+    'Money outside trading is $9,500 short for your bills. You can move $8,498.83 out now. Next: Rent, $9,500, due in 7 days.',
+  );
+  expect(said('when is my rent due', { cover: { short: '0', through: '8 Jan 2027', next: { ...next, days: -1 } } })).toBe(
+    'Money outside trading covers the bills you entered through 8 Jan 2027. Next: Rent, $9,500, overdue.',
+  );
+  expect(said('should i buy btc?', {})).toBe('Nobody can tell you that. We give no advice on what to buy or sell.');
 });
 
 // Catches: "No. You’ve lost $111,892.53 today with no daily limit." to somebody who has just closed everything, or whose trades all have a stop
@@ -2459,7 +2559,7 @@ const takesAway = (trades: Live<readonly Trade[]>): Plug => {
     security: live(
       partial<Security>({
         ways: [],
-        lock: partial<Security['lock']>({ on: false }),
+        lock: { is: 'open' },
         idle: partial<Security['idle']>({ seconds: 0 }),
         mailWord: null,
       }),

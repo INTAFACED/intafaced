@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { chosenFiles, optIn, optedInFiles } from './hl-venue-daily.mjs';
+import { chosenFiles, filesWithWallet, optIn, optedInFiles, WALLETS } from './hl-venue-daily.mjs';
+import { hlLiveKey } from '../../apps/customer/tests/real-app/hl-file-run.mjs';
 import { installTestWallet } from '../../apps/customer/tests/real-app/test-wallet.mjs';
 import { HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
 
@@ -54,12 +55,34 @@ test('a run by hand takes the files it names, and refuses one that does not opt 
   assert.throws(() => chosenFiles('next-front-venue.pw.mjs', all), /next-front-venue\.pw\.mjs is no venue file that opts in/);
 });
 
-test('a run of only some files, or of the first trade alone, never touches the red-run issue: their green says nothing about the others', () => {
+// Catches: a walk that no machine runs, or that two run at once, and a wallet the workflow never starts.
+test('every opted-in file runs with exactly one of the wallets that the workflow starts', () => {
+  const all = optedInFiles();
+  assert.deepEqual(WALLETS.flatMap((wallet) => filesWithWallet(wallet, [...all, 'a-new-one-venue.pw.mjs'])).sort(), [
+    'a-new-one-venue.pw.mjs',
+    ...all,
+  ]);
+  for (const wallet of WALLETS) assert.notEqual(filesWithWallet(wallet, all).length, 0);
+  const daily = fs.readFileSync('.github/workflows/hl-venue-daily.yml', 'utf8');
+  assert.match(daily, new RegExp(`wallet: \\[${WALLETS.join(', ')}\\]`));
+});
+
+test('the daily wallets are three different ones, and the first is the one whose key is stored', () => {
+  const stored = `0x${'5'.repeat(64)}`;
+  const keys = WALLETS.map((wallet) => hlLiveKey({ HL_TESTNET_TRADER_KEY: stored, HL_DAILY_WALLET: String(wallet) }));
+  assert.equal(keys[0], stored);
+  assert.equal(hlLiveKey({ HL_TESTNET_TRADER_KEY: stored }), stored);
+  assert.equal(new Set(keys).size, 3);
+  for (const wallet of ['0', 'x', '1.5'])
+    assert.throws(() => hlLiveKey({ HL_TESTNET_TRADER_KEY: stored, HL_DAILY_WALLET: wallet }), /HL_DAILY_WALLET/);
+});
+
+test('a run of only some files, of the first trade or of the wallets alone, never touches the red-run issue: their green says nothing about the others', () => {
   const daily = fs.readFileSync('.github/workflows/hl-venue-daily.yml', 'utf8');
   const issue = daily.slice(daily.indexOf('\n  issue:'));
   assert.match(
     issue,
-    /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && !inputs\.files && !inputs\.only_first_trade \}\}/,
+    /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && !inputs\.files && !inputs\.only_first_trade && !inputs\.only_wallets \}\}/,
   );
 });
 

@@ -260,7 +260,9 @@ function distance(s: Seen, names: Shelf, t: string): Said | null {
             ? `Your ${what} can’t be read right now`
             : what === 'stop' && p.fired
               ? `The stop on your ${m.base} ${p.side} fired and isn’t done`
-              : `No ${what} on your ${m.base} ${p.side}`,
+              : what === 'target' && p.targetFired
+                ? `The take profit on your ${m.base} ${p.side} fired and isn’t done`
+                : `No ${what} on your ${m.base} ${p.side}`,
       note: a[2] || what !== 'liquidation' ? '' : 'Try “what if” to see what a fall does',
       of,
       more: [go(s, m)],

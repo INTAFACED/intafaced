@@ -186,7 +186,8 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         {v.fee ? <Pair name="Fee">{costs(v.fee)}</Pair> : null}
         {v.arrives ? <Pair name="You get">{arrives(v.arrives)}</Pair> : null}
       </dl>
-      {trouble ? null : <Affords plug={plug} draft={draft} v={v} className="a-words" />}
+      {/* What they can allow right here is no reason to keep from them whether they can afford it. */}
+      {v.problems.some((p) => !p.next) ? null : <Affords plug={plug} draft={draft} v={v} className="a-words" />}
     </>
   );
 }

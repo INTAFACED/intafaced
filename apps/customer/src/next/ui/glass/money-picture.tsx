@@ -10,7 +10,7 @@ import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
 import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
-import { SPENDING_STAYS, placesOf } from '../columns/can.ts';
+import { SPENDING_STAYS, isFeeCoin, placesOf } from '../columns/can.ts';
 import { BecauseOf } from '../columns/because.tsx';
 import { EARNS_HERE, NOT_SAID, heldAt, isWayIn, useByName, useLeaves } from '../columns/leaves.ts';
 import {
@@ -484,6 +484,7 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
     coins = useLying(plug, 'wallet'),
     byName = useByName(p),
     on = useCountedOn();
+  useKnown(plug.money?.ways);
   return (
     <Vessel
       where="wallet"
@@ -496,6 +497,13 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
         {coins.map((x) => (
           <Coin key={x.asset} asset={x.asset} where="wallet" size={x.size} />
         ))}
+        {coins
+          .filter((x) => isFeeCoin(plug, x.asset))
+          .map((x) => (
+            <p key={x.asset} className="v-group">
+              <span className="name">{`${x.asset} pays your wallet’s network fees`}</span>
+            </p>
+          ))}
         {byName ? (
           <>
             <p className="v-group">
@@ -526,8 +534,9 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
     </Vessel>
   );
 }
-function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; lit: string; pour: Pour }): JSX.Element {
+function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; lit: string; pour: Pour }): JSX.Element | null {
   const plug = usePlug(),
+    places = useKnown(plug.money?.places),
     ways = useKnown(plug.money?.ways),
     gaps = useSomeRead(plug.money?.gaps),
     full = (ways ?? []).some((w) => w.from === 'wallet' && w.to === 'spending' && Number(w.most) > 0),
@@ -535,6 +544,8 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
     may = useLeaves(p),
     /** Only once the partner said that nothing leads out of it: while it is silent, nobody knows. */ stays =
       !moves && ways !== null && !gaps.some((g) => g.where === 'spending' && g.amount === null);
+  // Their dollars lie in their own wallet: nothing lies here, and nothing leads here.
+  if (stays && places && !p) return null;
   return (
     <Vessel
       where="spending"

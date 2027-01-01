@@ -115,6 +115,8 @@ export interface InFacts {
   readonly network: string;
   readonly may: Scaled;
   readonly gas: { readonly coin: string; readonly has: Scaled };
+  /** As in `PayFacts`. */
+  readonly byUs?: boolean;
 }
 /** What is known about Spending. */
 export interface TillFacts {
@@ -196,10 +198,11 @@ export function wayTo({ coin, network, chainId, first, may, decimals, keeps, gas
         ? { words: `Your wallet needs a little ${gas.coin} on ${network} first, to pay the network.`, until: null }
         : null,
     network,
+    chainId,
     dangers: dangersThere(coin, network),
   };
 }
-export function wayIn({ coin, exchange, route, network, may, gas }: InFacts): Way {
+export function wayIn({ coin, exchange, route, network, may, gas, byUs = false }: InFacts): Way {
   const least = route.minimum ?? null;
   return {
     id: wayId('wallet', coin),
@@ -209,11 +212,17 @@ export function wayIn({ coin, exchange, route, network, may, gas }: InFacts): Wa
     most: str(cut(may)),
     least,
     fee: route.circle?.fee ?? '0',
-    feeWords: `${route.circle ? `${many(route.circle.fee, coin)} to Circle, which carries it over. ` : ''}The network’s own fee is paid in ${gas.coin}, from your wallet`,
+    feeWords: byUs
+      ? BY_US.feeWords
+      : `${route.circle ? `${many(route.circle.fee, coin)} to Circle, which carries it over. ` : ''}The network’s own fee is paid in ${gas.coin}, from your wallet`,
+    ...(byUs ? { weSend: BY_US.weSend } : {}),
     takes: route.arrivalSeconds ?? null,
     needs: ['signature'],
     legs: 1,
-    off: gas.has <= ZERO ? { words: `Your wallet needs a little ${gas.coin} on ${network} first, to pay the network.`, until: null } : null,
+    off:
+      !byUs && gas.has <= ZERO
+        ? { words: `Your wallet needs a little ${gas.coin} on ${network} first, to pay the network.`, until: null }
+        : null,
     network,
     dangers: [
       ...(least === null ? [] : [`${exchange} never credits less than ${many(least, coin)}, and it doesn’t come back.`]),

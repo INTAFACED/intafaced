@@ -134,12 +134,16 @@ export const SENDS_CREATE = defineProcedure({
     ...FREEZE,
     'personal_pay.address_wrong': 'BAD_REQUEST',
     'personal_pay.addresses_off': 'CONFLICT',
+    /** `from` isn't a wallet that they connected here, or it paid for another account before. */
+    'personal_pay.not_your_wallet': 'NOT_FOUND',
     'personal_pay.not_enough': 'CONFLICT',
     'personal_pay.over': 'CONFLICT',
   },
   input: z
     .object({
       id: idSchema,
+      /** Another wallet of theirs that they connected for trading. Left out: the one the app made for them. */
+      from: addressSchema.optional(),
       to: handleSchema.or(addressSchema),
       amount: amountSchema,
       note: noteSchema,

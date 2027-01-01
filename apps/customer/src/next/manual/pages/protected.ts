@@ -12,6 +12,7 @@ export default {
     'guardians',
     'heir',
     'inheritance',
+    'allowance',
     'freeze',
     'freeze my account',
     'frozen',
@@ -52,7 +53,7 @@ export default {
             ['It doesn’t stop', 'your open trades. Their [stop loss](stop-loss) stays at the exchange, and you can still close them.'],
             [
               'It stops on the network too',
-              'your protected money: its everyday wallet and everything pending, if its main key or that wallet is open here. Only your main key names a wallet again.',
+              'your protected money: its everyday wallet, every allowance and everything pending, if its main key or that wallet is open here. Only your main key names a wallet again.',
             ],
             ['It can’t reach', 'what has left already, or what somebody takes out of a wallet whose key they have.'],
           ],
@@ -67,6 +68,10 @@ export default {
             ['Your everyday wallet', 'pays out of it, up to your daily limit. Stolen, it can take no more than that a day.'],
             ['Your main key', 'does everything else. It is made on your phone, and we don’t have it.'],
             ['Your friends', 'bring you back. Of four, two are enough if you lose the phone, and three if somebody stole your main key.'],
+            [
+              'Allowances',
+              'let a person or an app take money by itself: so much a day and in all, until a day you choose and, if you like, only to named shops. All together stay under your daily limit.',
+            ],
             ['Your heir', 'can ask for it after a long silence. One press of yours stops that.'],
           ],
         },

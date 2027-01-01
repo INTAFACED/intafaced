@@ -51,6 +51,8 @@ export const HL_TESTNET_DEPOSIT_ROUTE: UserVenueDepositRoute = {
 };
 
 export interface UserVenueServerInfo {
+  /** What is left of the minute for a page. */
+  readonly weightLeft?: () => number | null;
   readonly chainId: number;
   readonly deposit: UserVenueDepositRoute | null;
   /** The way in over Circle, with what it costs now. Null: nobody can say that now, so it isn't offered. */
@@ -486,6 +488,8 @@ async function answerUserVenueRaw(
       false,
     ];
   }
+  // Our own walks wait for this on the live test network, as a page would.
+  if (method === 'GET' && path === '/weight') return [200, { left: info.weightLeft?.() ?? null }, false];
   // What the founders signed, as it holds this moment: the first thing the first real trade looks at.
   if (method === 'GET' && path === '/real-money') return [200, await realMoney(info.lock ?? null), false];
   if (method === 'GET' && path === '/replay/misses') return [200, { misses: info.source?.misses() ?? [] }, false];
@@ -855,6 +859,7 @@ export async function startHyperliquidVenueServer(
     userVenueHandler(venue, {
       chainId: network.walletChainId,
       deposit: onTestnet ? HL_TESTNET_DEPOSIT_ROUTE : null,
+      weightLeft: () => venue.weightLeft(),
       ...(opts.circleDeposits || !onTestnet
         ? {
             circleDeposit: circleRoutes(network, {

@@ -53,6 +53,8 @@ export interface Market {
   /** Takes orders now. If not, `closed` says why in a few plain words. */
   open: boolean;
   closed: string | null;
+  /** Whether its home market gives prices now, by published hours; this market itself trades on. `opens` null: it isn't published. Absent: the hours aren't known. */
+  home?: { open: boolean; opens: Time | null };
   maxLeverage: number | null;
   sizeStep: Dec;
   /** The price step depends on the price. */
@@ -263,7 +265,7 @@ export interface Guard {
   rests: 'exchange' | 'ours';
 }
 /**
- * A stop whose price came and whose order the exchange still works on: a part of it filled, or nothing yet, and the rest takes whatever the book gives. It
+ * A stop or a target whose price came and whose order the exchange still works on: a part of it filled, or nothing yet, and the rest takes whatever the book gives. It
  * guarantees no price any more, and it is gone here once the rest filled, expired or was cancelled.
  */
 export interface Fired {
@@ -301,6 +303,8 @@ export interface Position {
   target: Exit | null;
   /** Its stop fired and still has a part to go. Then nobody may say "no stop" either: `base/fired.ts` has the words. */
   fired?: Fired;
+  /** The same of its take profit. Then nobody may say "no take profit". Others may still wait, and `target` is the next of them. */
+  targetFired?: Fired;
   guards?: readonly Guard[];
   /** `unknown`: the guards couldn't be read. `old`: from an earlier read. Only `known` may say "no stop". */
   guardsRead: 'known' | 'old' | 'unknown';
@@ -714,8 +718,7 @@ export interface Example {
  * before the stop, so it is never refused for its size. Its preview says what that is in dollars (`value`) and in the coin (`size`).
  * A risk is counted from the worst price the order may get in at, so that no fill loses more at the stop than was said.
  */
-export type Size =
-  { in: 'base'; amount: Dec } | { in: 'quote'; amount: Dec } | { in: 'risk'; amount: Dec } | { in: 'free'; amount: Dec };
+export type Size = { in: 'base'; amount: Dec } | { in: 'quote'; amount: Dec } | { in: 'risk'; amount: Dec } | { in: 'free'; amount: Dec };
 
 /** One of several targets: its price, and how much of the trade it closes there: "0.5" is half. */
 export interface Aim {
@@ -803,6 +806,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       share: Dec;
       kind: 'market' | 'limit';
       price?: Dec;
+      /** `maker only` is post only: it waits in the book or doesn't go. For a limit alone, and `rests` when absent. */
+      lasts?: 'rests' | 'maker only';
       stopTo?: 'entry' | Dec;
       targetTo?: Dec;
       orders?: 'cancel' | 'keep';
@@ -869,11 +874,18 @@ export interface Short {
   /** The market has money of its own behind it, and these three count that alone: the rest of the account can't be used there. */
   apart?: true;
 }
+/** What stands in rows instead of an order's sentence: only while `terms` is still exactly that sentence. */
+export interface MarketTerms {
+  terms: string;
+  title: string;
+  leverage: string;
+}
 /** What the draft would do, from what is known this moment. Cheap: ask on every key press and every move of the pointer. */
 export interface Preview {
   /** For a review that already itemizes the stop outcomes. Keep any extra terms on the sealed order. */
   orderSummary?: { terms: string; title: string; rows: readonly (readonly [string, string])[]; notes: readonly string[] };
-  riskSummary?: { full: string; brief: string; market?: { terms: string; title: string; leverage: string } };
+  /** `withTarget`: what `market` would be if it brought no take profit. Only a reversal writes such an order in rows. */
+  riskSummary?: { full: string; brief: string; market?: MarketTerms; withTarget?: MarketTerms };
   problems: readonly Problem[];
   /**
    * Only where the market counts in another dollar coin and the amounts here were brought to dollars: at this rate. Null: it isn't known, and no amount is
@@ -918,6 +930,8 @@ export interface Preview {
   slippage: Dec | null;
   /** No market order may cross this price. */
   worst: Dec | null;
+  /** Only of a reversal: the worst price of the half that opens, which every figure at the new stop and target counts with. `worst` is the further of both halves. */
+  worstEntry?: Dec;
   /** How far from the best price `worst` lies, as a share, and whether that is the person's own limit (`Plug.slippage`). Absent where another price holds it. */
   slip?: { at: Dec; own: boolean };
   fee: Dec | null;
@@ -1558,7 +1572,10 @@ export interface Plug {
   /** Their own largest slippage. Absent where nothing is kept, or nothing can be sent. */
   slippage?: Live<Slippage> & { set(next: Pick<Slippage, 'open' | 'close'>): void };
   /** What a person set up (layouts, keys, sizes, drawings). It belongs to their account and follows them to the next machine. */
-  kept?<T>(name: string, first: T): Live<T> & { /** May say whether it was kept, so an effect never hands its answer on. */ set(next: T): unknown };
+  kept?<T>(
+    name: string,
+    first: T,
+  ): Live<T> & { /** May say whether it was kept, so an effect never hands its answer on. */ set(next: T): unknown };
   /**
    * Keeps how the desk (`last`) or Home looks for the first moment of this person's next visit (`live/last-picture.ts`). `draw` gives it, for whoever this is,
    * and is asked while nobody needs the page. What it returns ends that. Absent for an account that is only looked at.

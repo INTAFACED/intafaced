@@ -17,6 +17,7 @@
  *   await kit.price('SOL', 144)            only with --own-prices: moves a price, so that a stop goes off, an alert rings, a gain grows
  *   const mm = await kit.metamask()        the real MetaMask beside a page of its own: mm.t, mm.asks(), mm.yes(), mm.no(), mm.lock() (metamask.mjs)
  *   kit.phone()                            what the phone got: kind, title, body, and `quiet` for whoever hides amounts
+ *   page.goto(`${kit.TELEGRAM}/practice_bot`)   their chat with our bot, in a pretend Telegram: Start, write, Block. They link it under Notifications
  *
  *   walk.mjs start [<folder>] --on iphone | --on android   the same app, and `t` is a phone that is touched on its glass: Apple's simulator with
  *                                        Safari, Google's emulator with Chrome. Nobody has signed up yet. What `t` can do stands in phone/index.mjs.

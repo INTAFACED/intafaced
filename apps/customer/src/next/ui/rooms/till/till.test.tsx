@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
@@ -9,6 +10,7 @@ import type { Me } from '../../../plug/person.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
 import { dayOf } from './today.tsx';
+import { rememberLink } from '../../../get-paid/whose.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import { CHOOSE_SHOP } from '../../pay/my-name.tsx';
 import { Counter, price } from './counter.tsx';
@@ -55,6 +57,7 @@ function draw() {
         make: vi.fn(),
         buy,
         giveBack,
+        sendBack: vi.fn(),
       },
     };
     act(() => root.render(<Counter plug={partial<Plug>({})} at={path + '/' + code} engine={engine} to={to} door={vi.fn()} />));
@@ -167,6 +170,91 @@ it('asks a shop without a name for one before its first sale, and lets it go on'
   expect(host.textContent).not.toContain('Choose a name');
   act(() => root.unmount());
 });
+function typeIn(field: HTMLInputElement, text: string): void {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+}
+// Catches: 45 typed and 5 charged. A browser draws between two listeners of one key, which a test's own event doesn't do by itself.
+it('keeps the first digit of somebody who types without touching the field', () => {
+  const host = document.createElement('div'),
+    root = createRoot(host),
+    sales = partial<TillPart['sales']>({ morning: live(partial<Morning>({ buys: [] })), doing: live(null) }),
+    engine: TillPart = { owner: { read: () => 'mia', watch: () => () => {} }, sales };
+  act(() => root.render(<Counter plug={partial<Plug>({})} at="" engine={engine} to={vi.fn()} door={vi.fn()} />));
+  host.querySelector('form')!.addEventListener('input', () => flushSync(() => undefined), true);
+  for (const [label, text] of [
+    ['Amount in dollars', '4'],
+    ['What for?', 'T'],
+  ] as const) {
+    const field = [...host.querySelectorAll('input')].find(
+      (one) => one.getAttribute('aria-label') === label || one.closest('label')?.textContent === label,
+    )!;
+    act(() => typeIn(field, text));
+    expect(field.value).toBe(text);
+  }
+  act(() => root.unmount());
+});
+// Catches: a form taken away from under somebody who types, and a question that comes back after each sale.
+it('never puts the question for a name over a form that somebody has begun, and asks once', () => {
+  const host = document.createElement('div'),
+    root = createRoot(host),
+    sales = partial<TillPart['sales']>({ morning: live(partial<Morning>({ buys: [] })), doing: live(null) }),
+    show = (user: string, handle: string | null, sale = 0) => {
+      const person = partial<NonNullable<Plug['person']>>(
+          handle ? { me: live(partial<Me>({ handle, findable: true, handleChanges: null })) } : {},
+        ),
+        engine: TillPart = { owner: { read: () => user, watch: () => () => {} }, sales };
+      act(() => root.render(<Counter key={sale} plug={partial<Plug>({ person })} at="" engine={engine} to={vi.fn()} door={vi.fn()} />));
+    },
+    none = 'trader_29691ef02340',
+    asks = () => host.textContent!.includes('What is your shop called?');
+  // Nobody has touched it: the question may come.
+  show('kim', null);
+  show('kim', none);
+  expect(asks()).toBe(true);
+  act(() => [...host.querySelectorAll('button')].find((one) => one.textContent === 'Not now')!.click());
+  expect(asks()).toBe(false);
+  // After a sale the till is drawn anew. Somebody else on this phone is still asked.
+  show('kim', none, 1);
+  expect(asks()).toBe(false);
+  show('lou', none, 2);
+  expect(asks()).toBe(true);
+  for (const [sale, touch] of [
+    [3, (field: HTMLInputElement) => field.click()],
+    [4, (field: HTMLInputElement) => typeIn(field, '4')],
+  ] as const) {
+    show('lou', null, sale);
+    act(() => touch(host.querySelector('input')!));
+    show('lou', none, sale);
+    expect(asks()).toBe(false);
+  }
+  act(() => root.unmount());
+});
+// Catches: a question that is back each time the page is loaded, and one that stands there before anybody knows what they said to it.
+it('keeps "Not now" for the next visit', () => {
+  const host = document.createElement('div'),
+    set = vi.fn(),
+    sales = partial<TillPart['sales']>({ morning: live(partial<Morning>({ buys: [] })), doing: live(null) }),
+    person = partial<NonNullable<Plug['person']>>({
+      me: live(partial<Me>({ handle: 'trader_29691ef02340', findable: true, handleChanges: null })),
+    }),
+    // Each visit is somebody else, so that only what is kept can answer.
+    visit = (user: string, said: Known<boolean>) => {
+      const root = createRoot(host),
+        kept = { ...still(said), set },
+        plug = partial<Plug>({ person, kept: <T,>() => kept as Live<T> & { set(next: T): unknown } }),
+        engine: TillPart = { owner: { read: () => user, watch: () => () => {} }, sales };
+      act(() => root.render(<Counter plug={plug} at="" engine={engine} to={vi.fn()} door={vi.fn()} />));
+      const asks = host.textContent!.includes('What is your shop called?');
+      if (asks) act(() => [...host.querySelectorAll('button')].find((one) => one.textContent === 'Not now')!.click());
+      act(() => root.unmount());
+      return asks;
+    };
+  expect(visit('ada', { is: 'known', value: false, at: 1 })).toBe(true);
+  expect(set).toHaveBeenCalledWith(true);
+  expect(visit('ben', { is: 'known', value: true, at: 1 })).toBe(false);
+  expect(visit('cleo', { is: 'loading' })).toBe(false);
+});
 it('shows the buyer who, what and how much, with no payment on open or rounding a smaller unit', () => {
   const { open, close, buy } = draw(),
     review = open('pay');
@@ -252,6 +340,7 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
           urlOf: ({ code: c }) => c,
           make: vi.fn(),
           giveBack: vi.fn(),
+          sendBack: vi.fn(),
           buy,
           cards: { offer: async () => ({ id: 'k1', tail: '4821' }), send },
         },
@@ -371,6 +460,7 @@ it('keeps what somebody is about to pay on the page while the sale is read again
       urlOf: ({ code: c }) => c,
       make: vi.fn(),
       giveBack: vi.fn(),
+      sendBack: vi.fn(),
       buy: vi.fn(),
     },
   };
@@ -390,6 +480,16 @@ it('keeps what somebody is about to pay on the page while the sale is read again
   expect(host.textContent).not.toContain('Somebody is paying');
   expect(host.textContent).toContain('Can’t check this sale right now');
   act(() => root.unmount());
+});
+// Catches: a whole link that was scanned in Pay and loses the seller's address on its way to the page that takes the money.
+it('hands a link that is no sale at a till on as it was scanned', () => {
+  const end = '#to=0x' + 'a1'.repeat(20),
+    { host, open, close } = draw();
+  rememberLink(code, end);
+  open('pay', { page: { ...page, kind: 'once' } });
+  expect(host.querySelector('a')?.getAttribute('href')).toBe('https://shop.test/pay/' + code + end);
+  rememberLink(code, '');
+  close();
 });
 it('never tells a seller that a sale waits or has expired once it can’t be read any more, and offers no second payment for it', () => {
   const show = (one: Partial<Offer>, is: 'known' | 'old'): string => {

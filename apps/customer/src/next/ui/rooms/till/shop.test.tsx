@@ -4,9 +4,10 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
+import { rememberLink } from '../../../get-paid/whose.ts';
 import { bookFile } from '../../../live/rooms/shop/file.ts';
 import type { Plug } from '../../../plug.ts';
-import type { Morning } from '../../../plug/rooms/get-paid.ts';
+import type { Came, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
 import type { Book, CashKept, DrawerDay, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { choose } from '../../../speech/lang.ts';
@@ -69,7 +70,8 @@ afterEach(() => {
   choose('en');
 });
 
-async function draw(at: string, part: Partial<ShopPart>, knows = '') {
+const OWNERS = '0x' + 'a1'.repeat(20);
+async function draw(at: string, part: Partial<ShopPart>, knows = '', came: readonly Came[] = []) {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
     to = vi.fn(),
@@ -88,7 +90,14 @@ async function draw(at: string, part: Partial<ShopPart>, knows = '') {
       shop,
       sales: partial<TillPart['sales']>({
         urlOf: ({ code }) => 'https://shop.test/pay/' + code,
-        morning: live(partial<Morning>({ buys: [], came: [], more: 0, since: '2020-01-01T00:00:00.000Z' })),
+        wallet: { read: () => OWNERS, watch: () => () => {} },
+        sale: () =>
+          live({
+            offer: partial<Offer>({ code: 'ABC123123123', title: 'Flat white', amount: '12.4', dueAt: '', kind: 'sale', paid: true }),
+            came: [...came],
+          }),
+        doing: live(null),
+        morning: live(partial<Morning>({ buys: [], came: [...came], more: 0, since: '2020-01-01T00:00:00.000Z' })),
       }),
     });
   await act(async () => root.render(<Till plug={plug} at={at} engine={engine} to={to} door={() => {}} />));
@@ -149,6 +158,54 @@ it('leaves the simple till to whoever has no shop, and never gives it to a cashi
     await page.close();
   }
 });
+// Catches: a sale made before the shop was opened that is nowhere any more, and a second "Today" with another sum on the page of a receipt.
+it('keeps what was sold before the shop was opened where the owner finds it, and out of the shop’s day', async () => {
+  const one = (n: number, title: string, amount: string, more: Partial<Came>): Came =>
+      partial<Came>({
+        id: id(n),
+        for: title,
+        kind: 'sale',
+        code: `CODE${n}`,
+        amount,
+        left: amount,
+        back: '0',
+        backComing: '0',
+        final: true,
+        wallet: '0x42',
+        at: new Date().toISOString(),
+        ...more,
+      }),
+    came = [
+      one(70, 'Flat white and cake', '12.4', { till: false }),
+      one(71, 'Lunch', '9.8', { till: true }),
+      one(72, 'A mug', '7', { till: false, web: true }),
+    ],
+    book: Book = {
+      open: { no: null, closedMs: null, sales: '0', gross: '0', fee: '0', back: '0', net: '0', cash: null },
+      gaps: [],
+      days: [],
+    },
+    full = { ...day, sales: [sale(71, '980', paid)] };
+  for (const at of ['', 'book', 'sale/CODE71']) {
+    const page = await draw(at, { day: async () => full, book: async () => book }, 'own', came),
+      list = page.host.querySelector('[aria-label="Before you opened the shop"]')!;
+    expect(list.textContent, at).toMatch(/Before you opened the shop\$12\.401 sale.*Flat white and cake/);
+    expect(list.textContent, at).not.toMatch(/Lunch|A mug/);
+    expect(page.text(), at).not.toContain('$22.20');
+    await act(async () => list.querySelector('button')!.click());
+    expect(page.to).toHaveBeenCalledWith('sale/CODE70');
+    await page.close();
+  }
+  // A cashier reads nothing of it, and a service that doesn't say where a sale was made isn't guessed for.
+  for (const [is, all] of [
+    [{ ...full, me: 'Made' }, came],
+    [full, came.map((each) => ({ ...each, till: undefined }))],
+  ] as const) {
+    const page = await draw('', { day: async () => is }, '', all);
+    expect(page.text()).not.toContain('Before you opened');
+    await page.close();
+  }
+});
 // Catches: a code that somebody is paying, shown as open, and one that can still be undone, shown as final.
 it('says what the network says of a code', async () => {
   for (const [more, says, not] of [
@@ -165,10 +222,30 @@ it('says what the network says of a code', async () => {
     if (says === 'Waiting for payment') {
       const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
       await page.press('Copy link');
-      expect(copied).toHaveBeenCalledWith('https://shop.test/pay/ABC123123123');
+      expect(copied).toHaveBeenCalledWith('https://shop.test/pay/ABC123123123#to=' + OWNERS);
     }
     await page.close();
   }
+});
+// Catches: a shop's code that names no wallet, so that each buyer is stopped, and a cashier's that names their own.
+it('names the owner’s wallet in a cashier’s codes too, from the link that the owner gave them', async () => {
+  const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined),
+    given = await draw('cashiers', {});
+  await act(async () => [...given.host.querySelectorAll<HTMLButtonElement>('.till-staff button')][0]!.click());
+  await given.press('Copy link');
+  const work = copied.mock.calls.at(-1)![0];
+  expect(work).toMatch(new RegExp(`/my/till/work-${id(40)}#to=${OWNERS}$`));
+  await given.close();
+  const theirs = '#to=0x' + 'b2'.repeat(20),
+    shift = { day: async () => ({ ...day, me: 'Made', link: id(40), staff: [], sales: [sale(2, '450')] }) };
+  for (const end of ['', theirs]) {
+    rememberLink(id(40), end);
+    const page = await draw(id(2), shift);
+    await page.press('Copy link');
+    expect(copied).toHaveBeenLastCalledWith('https://shop.test/pay/ABC123123123' + end);
+    await page.close();
+  }
+  rememberLink(id(40), '');
 });
 it('closes the day against the drawer, to the cent', async () => {
   const sums = { no: null, closedMs: null, sales: '1', gross: '1999', fee: '0', back: '0', net: '1999', cash: drawer },

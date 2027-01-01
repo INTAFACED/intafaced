@@ -14,10 +14,11 @@ import { allAtStops, atStops, type AtStops } from '../at-stops.ts';
 import { atRate, rateIn, tradeAt } from '../aside.ts';
 import { bareTradesLine, bareTradesOf } from '../bare-trades.ts';
 import { money } from '../format.ts';
+import { dueIn } from '../afford.ts';
 import { coverOf, shareCovered, unsureSays, type Cover } from '../cover.ts';
 import { abs, cmp, isDec, mul, round, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
-import { amount, cents, grouped, safeShortWords, valid } from '../safe-short.ts';
+import { amount, billsShortWords, cents, grouped, safeShortWords, valid } from '../safe-short.ts';
 import { askNoStopButton, askNoStopReason, stopDe, stopsDe, stopNoun } from '../stop-words.ts';
 import { shrinkButton, tightenButton } from './shared-words.ts';
 
@@ -52,6 +53,8 @@ export interface QuestionFacts {
   dangers?: readonly Danger[] | null;
   positions?: readonly Position[] | null;
   orders?: readonly Order[] | null;
+  /** How many orders are still worked off in pieces, a paused one too. They stand in a list of their own. Null: one of those can't be read. */
+  running?: number | null;
   /** The coins they own of what they trade. Null: that can't be read. Not there: this reader knows the trades alone. */
   owns?: readonly string[] | null;
   moves?: readonly Move[] | null;
@@ -66,7 +69,12 @@ export interface QuestionFacts {
   /** A list those sums need couldn't be read, and nothing else is on its way. */
   pastUnread?: boolean;
   /** Coverage is decided by Money. The amount in trading cannot certify a bill. */
-  cover?: { short: Dec; through: string | null } | null;
+  cover?: {
+    short: Dec;
+    through: string | null;
+    /** The one that is due first. */
+    next?: { readonly name: string; readonly amount: Dec; readonly days: number };
+  } | null;
   /** What Money itself says of the safe money. Home's line can be about something else, or was put off: neither makes this whole. */
   safe?: Pick<SafeMoneyStatus, 'shortfall' | 'inTransitToSafe' | 'moveOffer' | 'explicitTarget' | 'target'> | null;
   /** What can still leave for safe money although a forced close comes nearer. Worked out only when the answer is about that. */
@@ -498,7 +506,7 @@ function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): R
       : reply('Yes', 'yes', `You have no open trades or orders ${own}right now`);
   }
   if (walk?.is === 'go' || night?.is === 'go' || night?.is === 'empty') {
-    const empty = night?.is === 'empty' || (f.positions?.length === 0 && f.orders?.length === 0);
+    const empty = night?.is === 'empty' || (f.positions?.length === 0 && f.orders?.length === 0 && !f.running);
     // Whoever reads only the first words must not hear that all is well: a stop limits a loss, and bills aren't in here.
     if (empty)
       return reply(
@@ -583,7 +591,9 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     case 'unknown':
       return q.currency
         ? reply(say('I can only read these amounts in dollars', 'Diese Beträge kann ich nur in US-Dollar anzeigen'), 'cant tell')
-        : reply(say('I don’t understand that question', 'Diese Frage verstehe ich nicht'), 'cant tell');
+        : q.advice
+          ? reply('Nobody can tell you that', 'cant tell', 'We give no advice on what to buy or sell')
+          : reply(say('I don’t understand that question', 'Diese Frage verstehe ich nicht'), 'cant tell');
     case 'safety':
     case 'sleep':
       return safety(q, f, unknown);
@@ -603,9 +613,39 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     case 'stops': {
       if (!ps) return unknown;
       if (!ps.length) return none();
-      const missing = ps.find((p) => p.guardsRead === 'known' && coverOf(p).is !== 'whole');
+      const known = ps.filter((p) => p.guardsRead === 'known');
+      const open = known.filter((p) => coverOf(p).is !== 'whole');
+      const bare = open.filter((p) => coverOf(p).is === 'none');
+      const unread = ps.filter((p) => p.guardsRead !== 'known');
+      /** "Which trades have no stop" is asked of all of them, and one that couldn't be read is never passed over. */
+      const besides = (rest: readonly Position[]) => {
+        const [weak, dark] = [rest, unread].map((some) => [...new Set(some.map((p) => coin(p.market)))].join(', '));
+        return (
+          (weak ? say(`. Also not fully covered: ${weak}`, `. Auch nicht ganz gedeckt: ${weak}`) : '') +
+          (dark ? say(`. Stop loss unknown: ${dark}`, `. ${stopDe} unbekannt: ${dark}`) : '')
+        );
+      };
+      if (bare.length) {
+        // The one that is offered its stop is the one that "Am I safe?" offers it for. A cost isn't asked here, and it would change under the reader.
+        const named = dearest(bare[0]!.market, f);
+        const lead = bare.find((p) => sameMarket(p.market, named)) ?? bare[0]!;
+        const name = coin(lead.market);
+        const words = de
+          ? `Ohne ${stopDe}: ${bare.map((p) => coin(p.market)).join(', ')}`
+          : trimEnd(bareTradesLine(bareTradesOf(bare, f), 'own', true)!.words);
+        const set = askNoStopButton(lead.side, de);
+        return reply(
+          words + besides(open.filter((p) => !bare.includes(p))),
+          'no',
+          '',
+          bare.length > 1 ? (de ? `${set}: ${name}` : `${set} for ${name}`) : set,
+          lead.market,
+        );
+      }
+      const [missing, ...others] = open;
+      const also = besides(others);
       if (!missing)
-        return ps.every((p) => p.guardsRead === 'known')
+        return !unread.length
           ? besideThem(
               reply(
                 say('Every open trade has a stop for the full size', 'Jeder offene Trade hat einen Stopp für die ganze Position'),
@@ -622,19 +662,20 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
       const fired = is.is === 'fired';
       if (is.is === 'unsure')
         return reply(
-          say(`Your ${name} trade has a ${guard} you can’t count on: ${unsureSays(is, guard)}`, unsureDe(is, name)),
+          say(`Your ${name} trade has a ${guard} you can’t count on: ${unsureSays(is, guard)}`, unsureDe(is, name)) + also,
           'no',
           '',
           null,
           missing.market,
         );
       return reply(
-        fired
+        (fired
           ? say(
               `The ${guard} on ${name} fired but the trade is still open`,
               `Der ${stopDe} für ${name} wurde ausgelöst, der Trade ist noch offen`,
             )
-          : say(`Your ${name} trade has no ${guard} covering the full trade`, `Bei ${name} fehlt ein ${stopDe} für die ganze Position`),
+          : say(`Your ${name} trade has no ${guard} covering the full trade`, `Bei ${name} fehlt ein ${stopDe} für die ganze Position`)) +
+          also,
         'no',
         '',
         null,
@@ -682,11 +723,16 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
       );
     }
     case 'orders': {
-      if (!f.orders) return unknown;
-      const n = f.orders.filter((o) => o.role !== 'stop' && o.role !== 'target' && (!q.limits || o.kind === 'limit')).length;
-      const kind = q.limits ? say('limit orders', 'Limitaufträge') : say('orders', 'Aufträge');
+      // None of those in pieces waits at a limit, so a list of them that can't be read says nothing against the limit orders.
+      const running = q.limits ? 0 : f.running === undefined ? 0 : f.running;
+      if (!f.orders || running === null) return unknown;
+      const n = running + f.orders.filter((o) => o.role !== 'stop' && o.role !== 'target' && (!q.limits || o.kind === 'limit')).length;
+      const kind = (q.limits ? say('limit order', 'Limitauftr') : say('order', 'Auftr')) + (n === 1 ? say('', 'ag') : say('s', 'äge'));
       return reply(
-        say(`You have ${n} open ${kind} excluding stop losses and take profits`, `Du hast ${n} offene ${kind} ohne Stopps und Kursziele`),
+        say(
+          `You have ${n} open ${kind} excluding stop losses and take profits`,
+          `Du hast ${n} ${n === 1 ? 'offenen' : 'offene'} ${kind} ohne Stopps und Kursziele`,
+        ),
       );
     }
     case 'transfers': {
@@ -771,14 +817,16 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
           ),
           'cant tell',
         );
-      if (sign(c.short) > 0)
-        return reply(
-          say(
-            `You’re ${cents(c.short, de, 'ceil')} short for the bills you entered`,
-            `Für deine eingetragenen Rechnungen fehlen ${cents(c.short, de, 'ceil')}`,
-          ),
-          'no',
-        );
+      const next = c.next && !de ? `Next: ${c.next.name}, ${cents(c.next.amount, de, 'ceil')}, ${dueIn(c.next.days)}` : '';
+      if (sign(c.short) > 0) {
+        const words = billsShortWords(c.short, de),
+          offer = f.safe?.moveOffer?.amount,
+          move = valid(offer) ? cents(offer, de, 'floor') : null;
+        if (!move) return reply(words, 'no', next);
+        // The offer Home makes for the same bills.
+        const why = [say(`You can move ${move} out now`, `${move} kannst du jetzt herausnehmen`), next].filter(Boolean).join('. ');
+        return { ...reply(words, 'no', why, say(`Move ${move}`, `${move} verschieben`)), safe: true };
+      }
       const date = c.through;
       if (!date) return unknown;
       return reply(
@@ -787,6 +835,7 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
           `Dein Geld außerhalb des Handels deckt die eingetragenen Rechnungen bis ${date}`,
         ),
         'yes',
+        next,
       );
     }
   }

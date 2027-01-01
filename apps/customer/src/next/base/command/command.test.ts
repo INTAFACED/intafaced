@@ -1,6 +1,7 @@
 /** What Enter opens is what was typed, never what the line before it meant. */
 import { askTrades } from './copied.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { bringManual } from '../manual.ts';
 import type { Account, Danger, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Quote, Size } from '../../plug.ts';
 import type { Copied, CopyNow, Found } from '../../plug/copy.ts';
 import type { Money, Results } from '../../plug/money.ts';
@@ -720,9 +721,7 @@ function withWallet(wallet: string) {
     me: unread,
     standing: unread,
     devices: unread,
-    security: live(
-      partial<Security>({ ways, lock: { on: false, until: null }, idle: { seconds: null, range: { from: 5, to: 60 } }, open: [] }),
-    ),
+    security: live(partial<Security>({ ways, lock: { is: 'open' }, idle: { seconds: null, range: { from: 5, to: 60 } }, open: [] })),
   });
 }
 
@@ -1394,6 +1393,8 @@ it('borrows a public account by what somebody types, and goes Home before it sho
     open: () => undefined,
     visit: ({ room }) => void done.push(room),
   });
+  // The manual has a page about borrowing. It comes a moment after Search opens, and stands under this.
+  await bringManual();
   for (const text of [
     'borrow',
     'public account',

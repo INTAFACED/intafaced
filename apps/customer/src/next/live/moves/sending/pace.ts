@@ -1,7 +1,7 @@
 /** How fast a network goes on, so that a payment that waits for its blocks can say when it is there. */
 import { answered, owner, read } from '../../services';
 import { has, perKey, type Get } from '../../store';
-import { nodeFor } from './pay';
+import { looksFor } from './pay';
 
 const BLOCKS = 20;
 /** How long a block takes on a network now, in seconds, from its last ones. Null: they don't say. */
@@ -10,7 +10,7 @@ const paceOn = perKey((key) => {
   return read<{ value: number | null; asOf: string }>(
     `next-pace:${key}`,
     async () => {
-      const node = nodeFor(address, Number(chain));
+      const node = looksFor(address, Number(chain));
       const at = async (block: string) => {
         const now = (await node?.('eth_getBlockByNumber', [block, false]).catch(() => null)) as {
           number?: string;

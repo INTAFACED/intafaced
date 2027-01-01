@@ -9,11 +9,11 @@ import { Sum } from '../family.tsx';
 import { ReceiptFile } from '../receipt-file.tsx';
 import { No, useGo, useHere } from './kit.tsx';
 import { MAY_BE_UNDONE } from '../../../get-paid/words.ts';
-import { keepSays, leavesSays, timeOf } from './says.ts';
+import { isGone, keepSays, leavesSays, notSentSays, timeOf } from './says.ts';
 
 /** Only money that nothing can take back, and of which nothing went back, is offered for trading. What was paid by card isn't in the wallet at all. */
-export const canTrade = (c: Pick<Came, 'final' | 'back' | 'backComing' | 'wallet'>): boolean =>
-  c.wallet !== null && c.final && c.back === '0' && c.backComing === '0';
+export const canTrade = (c: Pick<Came, 'final' | 'back' | 'backComing' | 'wallet' | 'toSend'>): boolean =>
+  c.wallet !== null && c.final && c.back === '0' && c.backComing === '0' && !c.toSend;
 const whereIs = ({ wallet, final, stray, from, back, backComing, left }: Came): string =>
   stray
     ? `${from} sent this without a purchase. Refund it if you don’t know what it’s for.`
@@ -46,7 +46,7 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
         </Box>
       </div>
     );
-  const gone = came.left === '0' && came.backComing === '0';
+  const gone = isGone(came);
   const keep = keepSays(came);
   return (
     <div className="gr two">
@@ -123,7 +123,29 @@ function GiveBack({ came }: { came: Came }): JSX.Element {
     [text, type] = useState(left),
     { busy, no, run } = useGo(),
     valid = /^\d{1,12}(\.\d{1,6})?$/.test(text) && !/^0+(\.0+)?$/.test(text) && cmp(text, left) <= 0;
+  if (came.toSend) {
+    const { amount, over } = came.toSend;
+    return (
+      <Box title="Refund">
+        <div className="gr-in">
+          <p className="rk-note">{notSentSays(came.toSend)}</p>
+          {over ? null : (
+            <Hold off={busy} go={() => void run(() => engine.sendBack(came))}>
+              {busy ? 'One moment' : `Hold to send ${sum(amount)}`}
+            </Hold>
+          )}
+          <No words={no} />
+        </div>
+      </Box>
+    );
+  }
   if (left === '0') return <></>;
+  if (came.ownBack && !came.final)
+    return (
+      <Box title="Refund">
+        <p className="rk-note">You can refund this in a few minutes, once the payment is confirmed for good.</p>
+      </Box>
+    );
   if (!on)
     return (
       <Box title="Refund">

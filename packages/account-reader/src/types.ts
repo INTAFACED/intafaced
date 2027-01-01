@@ -57,6 +57,8 @@ export interface PublicSlicedOrder {
   readonly id: string;
   readonly coin: string;
   readonly closesOnly: boolean;
+  /** Which way it trades, and the most it can still do. Absent: nobody said. */
+  readonly rest?: { readonly side: 'buy' | 'sell'; readonly size: Amount };
 }
 
 export interface PublicFill {

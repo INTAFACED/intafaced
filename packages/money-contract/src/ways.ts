@@ -45,7 +45,7 @@ const MINUTE = 60;
 const DAY = 86_400;
 
 /** A new way is its name here and its entry below. */
-export const WAY_IDS = ['shop', 'shop-sg', 'shop-th', 'shop-my', 'shop-br', 'shop-in', 'card', 'bill'] as const;
+export const WAY_IDS = ['shop', 'shop-sg', 'shop-th', 'shop-my', 'shop-br', 'shop-in', 'card', 'bill', 'pass'] as const;
 export type WayId = (typeof WAY_IDS)[number];
 /** A shop in another country, by the code at its till. The partner has the shop's own money, and pays within seconds or not at all. */
 const shopIn = (country: string, code: string, also: readonly string[]): WayToPay => ({
@@ -89,6 +89,21 @@ export const WAYS: Readonly<Record<WayId, WayToPay>> = {
     most: '5000',
     waits: 5 * DAY,
     says: SAYS,
+  },
+  /** For a shop that takes nothing of ours. Whoever pays stands at its till, so a supplier that stays silent keeps the dollars for five minutes at most. */
+  pass: {
+    name: 'Buy a shop pass',
+    also: ['gift card', 'voucher', 'shop pass', 'barcode'],
+    partner: 'shop-passes',
+    currency: null,
+    most: '500',
+    waits: 5 * MINUTE,
+    says: {
+      ...SAYS,
+      held: 'Set aside for {payee}. We’re waiting for the pass.',
+      paid: 'Your pass for {payee} is ready.',
+      returned: 'No pass was made. The money is back in your wallet.',
+    },
   },
 };
 export const isWay = (name: string): name is WayId => WAY_IDS.some((one) => one === name);

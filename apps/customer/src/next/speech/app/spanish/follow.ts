@@ -278,9 +278,9 @@ export default {
   'Shall we tell you on this {name} too if this trade gets into danger, also with the app closed?':
     '¿Te avisamos también en este {name} si esta operación está en peligro, también con la app cerrada?',
   'You can stop a request only before it takes effect. Shall we tell you on this {name}, also with the app closed?':
-    'Solo puedes detener una petición antes de que tenga efecto. ¿Te avisamos en este {name}, también con la app cerrada?',
+    'Solo puedes detener una solicitud antes de que surta efecto. ¿Te avisamos en este {name}, también con la app cerrada?',
   'You can stop a request only before it takes effect. Shall we tell you on this {name} too, also with the app closed?':
-    'Solo puedes detener una petición antes de que tenga efecto. ¿Te avisamos también en este {name}, también con la app cerrada?',
+    'Solo puedes detener una solicitud antes de que surta efecto. ¿Te avisamos también en este {name}, también con la app cerrada?',
   'This alert rings only while the app is open. Shall we tell you on this {name}?':
     'Esta alerta solo suena mientras la app está abierta. ¿Te avisamos en este {name}?',
   'You are on your home screen now. Shall we tell you on this {name}?': 'Ya estás en tu pantalla de inicio. ¿Te avisamos en este {name}?',

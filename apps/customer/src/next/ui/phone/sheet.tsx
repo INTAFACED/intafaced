@@ -65,6 +65,7 @@ const TALL = new Set([
   'activity',
   'worth',
   'taxes',
+  'months',
   'place',
   'next',
   'away',
@@ -678,6 +679,7 @@ function body(p: Any, at: number): JSX.Element {
           {...(p.asset ? { asset: p.asset } : {})}
           {...(p.amount ? { amount: p.amount } : {})}
           {...(p.note ? { said: p.note } : {})}
+          {...(p.from ? { leaves: p.from } : {})}
           at={at}
         />
       );

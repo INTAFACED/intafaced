@@ -35,6 +35,14 @@ export type GroupInvite = z.infer<typeof groupInviteSchema>;
 /** `GET /api/v1/groups/invites/:code`, for anybody. Null: the link leads to no group. */
 export const groupInviteAnswerSchema = z.object({ invite: groupInviteSchema.nullable() });
 
+/** `GET /api/v1/groups/leaders-part`, for anybody: the part of our fee that a leader gets where nothing else was agreed, as a share of one. Some have another one. Null: it isn't set. */
+export const leadersPartSchema = z.strictObject({
+  usual: z
+    .string()
+    .regex(/^(0|1|0\.[0-9]{1,5})$/)
+    .nullable(),
+});
+
 /** `GET /api/v1/groups/mine`: the group this wallet trades in. Null: none. */
 export const groupMembershipSchema = z.object({ group: groupInviteSchema.nullable() });
 

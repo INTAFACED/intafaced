@@ -99,7 +99,8 @@ test('J-charts-desk-25 #4 and J-derivatives-03 #9 a dollar-sized entry turns onc
   const flip = reverse(page, market);
   const next = await review(flip);
   expect(next.sends, next.words).toBe(true);
-  expect(next.words).toContain('Turn your ETH long of ' + fromUnits(size) + ' into a short of the same size');
+  expect(next.words).toContain('Reverse ' + fromUnits(size) + ' ETH · long → short');
+  for (const row of ['Close first', 'Then open', 'Loss at worst entry', 'Take profit 2,800 · Est. PnL']) expect(next.words).toContain(row);
   for (const amount of ['3150', '2800']) expect(numbersIn(next.words).map(toUnits)).toContain(toUnits(amount));
   expect(signed()).toHaveLength(before);
   expect(await filled()).toHaveLength(1);

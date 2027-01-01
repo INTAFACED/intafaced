@@ -14,6 +14,7 @@ import {
   PARTNER_DESK_GROUP_BY_CODE,
   PARTNER_DESK_GROUP_OF_ACCOUNT,
   PARTNER_DESK_JOIN_FROM_APP,
+  PARTNER_DESK_LEADERS_PART,
   PARTNER_DESK_LEAVE_FROM_APP,
   type DeskView,
   type GroupInApp,
@@ -260,6 +261,8 @@ it('a trade in the app reaches the leader as exactly what it paid them, and says
 it('joins on what was read and on nothing else, once', async () => {
   const { world, leader, desk, byCode, joinAs, of, agree, buy } = await open();
   const member = await world.person();
+  // What the app's page about fees says of a leader's part is the owner's setting, and no other number.
+  expect(await asService<{ usual: number | null }>(world, PARTNER_DESK_LEADERS_PART.path, {})).toEqual({ usual: 80_000 });
   expect(await byCode()).toEqual({
     code: desk.inviteCode,
     name: 'Night desk',

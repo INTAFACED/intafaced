@@ -322,16 +322,18 @@ export async function connectVenueWallet(who, privateKey) {
   return opened.body.result.data;
 }
 
+/** What a person's page may ask of the exchange in an untouched minute is 750. A desk that opens asks for about 550 of it, an order and its receipt for less. */
+const LIVE_DESK = 550;
+export const LIVE_STEP = 400;
+
 /**
- * Live only: waits until the box's venue weight window (packages/venue-hyperliquid/src/budget.ts, 60 s) no longer holds
- * the reads made since `sinceMs`. One desk open spends about 600 of the box's 1,050, so a step opening the desk again
- * within that minute has its reads refused ("the box's venue weight is spent"). Nothing reads the window's state, so this
- * waits out its length.
+ * Live only: waits until the adapter says that this minute still has `need` for a page, and never longer than a whole minute. Waiting out a whole
+ * minute before each step made one daily run take over an hour.
  */
-export async function venueMinutePassed(sinceMs) {
-  await expect
-    .poll(() => Date.now(), { timeout: 75_000, intervals: [1_000], message: "the box's venue weight window has passed" })
-    .toBeGreaterThan(sinceMs + WEIGHT_WINDOW_MS);
+export async function venueRoom(need = LIVE_DESK) {
+  const since = Date.now();
+  const has = async () => Date.now() > since + WEIGHT_WINDOW_MS || (await venueOk(TEST_VENUE, '/weight')).left >= need;
+  await expect.poll(has, { timeout: 75_000, intervals: [1_000], message: "the venue's minute has room" }).toBe(true);
 }
 
 /** Room for one more desk and the page before it: three desks and a markets list spent the TEST venue's 20,000 (#16996). */
@@ -361,7 +363,7 @@ export async function testVenueMinuteHasRoom(weight = TEST_DESK_WEIGHT) {
  * spent, and `within(ms)` is how long to poll the venue's own record (both live only; venue-minute.mjs).
  */
 export function venuePace(test, venue) {
-  const pace = deskPace(venue.kind, { now: () => Date.now(), windowPassed: venueMinutePassed });
+  const pace = deskPace(venue.kind, { now: () => Date.now(), windowPassed: () => venueRoom() });
   test.afterEach(() => pace.closed());
   return { ready: pace.ready, within: (ms) => confirmWithin(venue.kind, ms) };
 }

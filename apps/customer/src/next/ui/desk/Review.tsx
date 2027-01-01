@@ -10,7 +10,6 @@ import { ifClosed } from '../../base/at-price';
 import {
   aheadAt,
   atStop,
-  atTarget,
   sinceAt,
   STOP_SAYS,
   STOP_WARNING,
@@ -279,6 +278,7 @@ function Details({ sealed, sums }: { sealed: Reviewed; sums: ShownOpenSums }) {
           {v.value && <Pair name="Order value">{cash(v.value)}</Pair>}
         </>
       )}
+      {d.do === 'close' && d.lasts === 'maker only' && <Pair name="Fill">Post only</Pair>}
       {d.do === 'ladder' && (
         <>
           <Pair name="Limit orders">
@@ -739,13 +739,23 @@ function Confirm({
                   : reviewGuardCap
               }
             >
-              {left.stop ? <span className={tone(atStop(v))}>{makes(atStop(v))}</span> : <span className="warn">{reviewNoStop}</span>}
+              {left.stop ? <span className={tone(stopResult)}>{makes(stopResult)}</span> : <span className="warn">{reviewNoStop}</span>}
             </Pair>
+            {left.stop && other && (
+              <Pair name={other.label(price(other.price))}>
+                <span className={tone(other.makes)}>{makes(other.makes)}</span>
+              </Pair>
+            )}
             {left.stop && since('stop')}
             {v.targets && <TargetResults list={v.targets} m={m} />}
             {left.target && !v.targets && (
               <Pair name={'Take profit ' + price(left.target) + told('target', ' · est.')}>
-                <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>
+                <span className={tone(aim.makes)}>{makes(aim.makes)}</span>
+              </Pair>
+            )}
+            {left.target && !v.targets && aim.limit && (
+              <Pair name={STOP_SAYS.limit(price(aim.limit.price))}>
+                <span className={tone(aim.limit.makes)}>{makes(aim.limit.makes)}</span>
               </Pair>
             )}
           </>

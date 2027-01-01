@@ -4,6 +4,7 @@ import type { Address } from 'viem';
 import type { Db, Sql } from './db.js';
 import { frozen } from './freeze.js';
 import { toAmount, toUnits } from './money.js';
+import { notYours } from './people.js';
 import type { LinkRow, PaymentRow } from './rows.js';
 import { isFixed, type Fixed, type SpendRow } from './spends.js';
 
@@ -57,6 +58,7 @@ const termsOfSpend = (s: Fixed, pay: Address): Terms => ({
   diesAt: toInstant(s.put_in_before),
   what: { kind: 'purchase', title: oneLine(s.title), payee: oneLine(s.payee).slice(0, 80) || null },
   refunds: null,
+  ...(s.from_savings !== null && { beside: toAmount(BigInt(s.from_savings)) }),
 });
 
 /** It doesn't say that nothing was sent: the same press on another device, or the one before this, can still be on its way through here. */
@@ -79,6 +81,8 @@ export const saidNo = (code: TakeNo): Error => {
       return new Refusal('personal_pay.over_day', 'That is more than can leave in 24 hours. Nothing was sent.');
     case 'money.frozen':
       return frozen();
+    case 'money.other_owner':
+      return notYours();
     case 'money.wallet_held':
       return unseen();
     default:
@@ -200,6 +204,7 @@ export class Promises {
     try {
       return await this.sure(() => this.parts.door.purse({ userId: id, wallet }));
     } catch (err) {
+      if (messageOf(err) === 'money.other_owner') throw notYours();
       throw err instanceof MoneyUnanswered ? unseen() : err;
     }
   }
