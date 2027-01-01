@@ -5,11 +5,11 @@ import type { App } from './app.js';
 import { sees } from './app.js';
 import { countedTo, flowsOf } from './book.js';
 import type { PersonRow } from './db.js';
-import { earned, NOTHING } from './holding.js';
+import { earned } from './holding.js';
+import { DAY, hadAt } from './midnights.js';
 import type { Block, Head } from './network.js';
 import { gain } from './views.js';
 
-const DAY = 24n * 60n * 60n;
 /** The last blocks before a midnight that nothing can take back. They are the same for everybody. */
 const known = new WeakMap<App, Map<bigint, Block>>();
 
@@ -17,7 +17,7 @@ const known = new WeakMap<App, Map<bigint, Block>>();
  * The last block before this second. A network that began later is read at its first one: what stood there is what it began with. Null: the newest block we
  * know is older, and we haven't looked since.
  */
-async function lastBefore(app: App, second: bigint, head: Head): Promise<Block | null> {
+export async function lastBefore(app: App, second: bigint, head: Head): Promise<Block | null> {
   const { network } = app;
   const isOver = BigInt(Date.now()) >= second * 1_000n;
   if (head.newest.time < second) return (isOver ? BigInt(app.sawAt) >= second * 1_000n : sees(app)) ? head.newest : null;
@@ -36,18 +36,12 @@ async function lastBefore(app: App, second: bigint, head: Head): Promise<Block |
 }
 
 async function pointAt(app: App, person: PersonRow, at: Block): Promise<DayPoint & { readonly gained: bigint | null }> {
-  const { sql, network } = app;
-  const [wallet, isMade, flows] = await Promise.all([
-    network.hadThen(person.wallet, at),
-    network.isThere(person.pool, at),
-    flowsOf(sql, person, at.number),
-  ]);
-  const position = isMade ? await network.position({ pool: person.pool, savings: network.savings }, person.wallet, at) : NOTHING;
+  const [{ has, position }, flows] = await Promise.all([hadAt(app, person, at), flowsOf(app.sql, person, at.number)]);
   const gained = earned({ position, flows });
   return {
     block: at.number.toString(),
     at: toInstant(at.time),
-    wallet: toAmount(wallet),
+    wallet: toAmount(has),
     worth: toAmount(position.worth),
     putIn: toAmount(flows.putIn),
     takenOut: toAmount(flows.takenOut),

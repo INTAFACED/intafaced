@@ -26,6 +26,7 @@
     "garden/no-journey-sql-read": "error",
     "garden/no-deep-entry": "error",
     "garden/hold-release-door": "error",
+    "garden/venue-send-door": "error",
     "garden/no-raw-ledger-post": "error",
     "garden/no-hand-post-outcome": "error",
     "garden/no-unheard-send": "error",
