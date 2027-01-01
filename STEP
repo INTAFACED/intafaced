@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Long"]);
+await globalThis.nc.do(print, ["say","8","Nice, a stop loss is already set at 3%, 48,047, and drawn on the chart. I'll take $100 at 1x."]);
