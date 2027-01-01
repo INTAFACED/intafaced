@@ -1,0 +1,40 @@
+// The app in Spanish: every room of this list on the laptop (1710 wide) and on the phone, with the English that is left and the words that are cut off.
+const ENGLISH = /\b(the|your|you|with|from|can’t|isn’t|don’t|this|that|what|when|and|of|was|will|has|have|are|there|not|nothing|today|open|close|buy|sell|pay|add|set|send|received|settings|order|orders|price|trade|trades|fees|amount|review|cancel|balance|account|market|wallet|on|by|at|for|to|is|it|all|new|more|up|down)\b/i;
+const look = (p) =>
+  p.evaluate((src) => {
+    const E = new RegExp(src, 'i'), left = new Set(), cut = new Set();
+    const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden'; };
+    for (const el of document.body.querySelectorAll('*')) {
+      if (!shown(el) || /^(SCRIPT|STYLE|svg|path)$/.test(el.tagName)) continue;
+      for (const a of ['aria-label', 'title', 'placeholder']) { const w = el.getAttribute(a); if (w && E.test(w)) left.add(`${a}: ${w}`); }
+      const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).filter(Boolean).join(' ');
+      if (!own) continue;
+      if (E.test(own)) left.add(own);
+      const c = getComputedStyle(el);
+      if (el.scrollWidth > el.clientWidth + 1 && c.overflowX !== 'visible' && c.overflowX !== 'auto' && c.overflowX !== 'scroll' && c.display !== 'inline') cut.add(`${el.className || el.tagName}: ${el.textContent.trim().slice(0, 80)} (${el.scrollWidth}>${el.clientWidth})`);
+    }
+    const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    return { left: [...left].map((x) => x.slice(0, 200)).slice(0, 60), cut: [...cut].slice(0, 25), wide };
+  }, ENGLISH.source);
+async function seen(fronts, room, name) {
+  for (const size of ['laptop', 'phone']) {
+    try {
+      const o = fronts[size];
+      await o.go(room);
+      await o.page.waitForTimeout(1500);
+      await o.snap(`${name}`);
+      const r = await look(o.page);
+      print(`## ${name} ${size} wide:${r.wide}\n` + [...r.left.map((x) => `EN ${x}`), ...r.cut.map((x) => `CUT ${x}`)].join('\n'));
+    } catch (e) { print(`## ${name} ${size} FAILED ${String(e).slice(0, 300)}`); }
+  }
+}
+async function spanish(open) {
+  const fronts = { laptop: await open('laptop'), phone: await open('phone') };
+  await fronts.laptop.page.setViewportSize({ width: 1710, height: 980 });
+  for (const f of Object.values(fronts)) { await f.page.evaluate(() => localStorage.setItem('if.speech', 'es')); await f.page.reload(); await f.page.waitForTimeout(2500); }
+  return fronts;
+}
+print(await t.long('BTC', 1000).catch((e) => String(e).slice(0, 300)));
+print(await t.short('ETH', 300, { limit: 9000 }).catch((e) => String(e).slice(0, 300)));
+const fronts = await spanish(open);
+for (const [room, name] of [['/home','home'],['/trade/futures/BTC','desk'],['/trade','markets'],['/money/activity','activity'],['/money/pnl','results'],['/trade/journal','journal'],['/lab','lab'],['/replay','replay']]) await seen(fronts, room, name);
