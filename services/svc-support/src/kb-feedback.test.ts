@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { isPersonalText, QUESTION_WORDS } from '@intafaced/contracts/personal-text';
 import { BIP39_ENGLISH } from '@intafaced/contracts/bip39-english';
@@ -86,7 +87,7 @@ describe('article feedback and search logs (SP-kb-03)', () => {
       { articleId: 'kb-a', uses: 3 },
       { articleId: 'kb-b', uses: 1 },
     ]);
-    expect(JSON.stringify([...(store as unknown as { searchClicks: Map<string, unknown> }).searchClicks])).not.toContain(USER);
+    expect(inspect(store, { depth: 5 })).not.toContain(USER);
   });
 
   it('keeps a search nobody answered, and never one that names or opens an account', async () => {
