@@ -74,13 +74,13 @@ export interface GuestOffer extends OfferHours {
  most:string;
  spent:string;
 }
-/** Somebody's first bill here, and nothing of who it was. `waiting`: the shop gives its part at `takenMs`. `none`: the bill went back. */
+/** Somebody's first bill here, and nothing of who it was. `waiting`: the shop gives its part at `takenMs`. `none`: the bill went back. `owed`: the bank didn't take it yet. */
 export interface NewGuest {
  receipt:string;
  atMs:string;
  minor:string;
  cost:string;
- state:'waiting'|'taken'|'none';
+ state:'waiting'|'taken'|'none'|'owed';
  takenMs:string;
 }
 export interface Guests {

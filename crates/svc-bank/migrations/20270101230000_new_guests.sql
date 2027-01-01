@@ -50,9 +50,10 @@ CREATE FUNCTION bank.new_guest_cents(price bigint, minor bigint, cost bigint) RE
   $$ SELECT div(price::numeric * (cost - cost / 2), minor)::bigint $$;
 
 -- What each new guest costs as things stand now. Where nothing would come back to the guest, the shop pays nothing either.
+-- `refused_ms`: the partner didn't take it. The shop still owes it, and the guest has nothing yet.
 CREATE VIEW bank.new_guests AS
 SELECT f.user_id, f.guest, f.plan, f.sale, f.made_ms, f.done_ms, o.id AS paid, o.stage,
-  coalesce(t.arrived_ms, o.arrived_ms) AS arrived_ms, t.receipt, t.minor, n.gave_ms, n.back_ms,
+  coalesce(t.arrived_ms, o.arrived_ms) AS arrived_ms, t.receipt, t.minor, n.gave_ms, n.back_ms, n.refused_ms,
   CASE WHEN c.cents > 0 THEN c.cost ELSE 0 END AS cost, c.cents
 FROM bank.till_firsts f
   JOIN bank.till_sales t ON t.user_id = f.user_id AND t.id = f.sale
@@ -62,6 +63,6 @@ FROM bank.till_firsts f
   LEFT JOIN bank.shop_refunds n ON n.paid = o.id AND n.new_guest
   CROSS JOIN LATERAL (SELECT coalesce(sum(r.minor), 0)::bigint AS minor FROM bank.shop_refunds r
     WHERE r.paid = o.id AND NOT r.new_guest AND r.gave_ms IS NOT NULL) gone
-  CROSS JOIN LATERAL (SELECT CASE WHEN o.stage IN ('cancelled', 'returned', 'stopped') OR s.elsewhere_ms IS NOT NULL OR n.refused_ms IS NOT NULL
+  CROSS JOIN LATERAL (SELECT CASE WHEN o.stage IN ('cancelled', 'returned', 'stopped') OR s.elsewhere_ms IS NOT NULL
     THEN 0 ELSE bank.new_guest_cost(t.minor - gone.minor) END AS cost) k
   CROSS JOIN LATERAL (SELECT k.cost, bank.new_guest_cents(p.debit - s.ours, t.minor, k.cost) AS cents) c;

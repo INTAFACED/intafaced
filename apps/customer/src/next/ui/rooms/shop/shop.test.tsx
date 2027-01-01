@@ -416,6 +416,8 @@ it('switches new guests on with a limit, stops it with one press, and says what 
   for (const words of ['Rp 30,000 of Rp 500,000 used', 'New guest · Rp 300,000', 'Will be taken on'])
     expect(host.textContent).toContain(words);
   expect(host.textContent).not.toMatch(/\$|USDC|dollar/i);
+  await send();
+  expect(offer).toHaveBeenCalledTimes(1);
   await press('Stop');
   expect(offer.mock.calls[1]![0]).toMatchObject({ on: false, most: '500000' });
   expect(host.textContent).toContain('What you promised to earlier new guests stays.');

@@ -156,7 +156,7 @@ impl Bank {
                 .map_err(|e| pg(&e))?;
             let guests = c
                 .query(
-                    "SELECT receipt,arrived_ms,minor,cost,CASE WHEN gave_ms IS NOT NULL THEN 'taken' WHEN cost=0 THEN 'none' ELSE 'waiting' END,
+                    "SELECT receipt,arrived_ms,minor,cost,CASE WHEN gave_ms IS NOT NULL THEN 'taken' WHEN cost=0 THEN 'none' WHEN refused_ms IS NOT NULL THEN 'owed' ELSE 'waiting' END,
                        COALESCE(gave_ms,arrived_ms+$2::int8) FROM bank.new_guests WHERE user_id=$1 AND receipt IS NOT NULL ORDER BY made_ms DESC,plan LIMIT $3",
                     &[&owner, &(refund::DAYS * DAY), &GUESTS_SHOWN],
                 )

@@ -297,6 +297,7 @@ it('says what comes back for a first bill before the hold and after it, and pays
     ['waiting', '$0.12 comes back to your Spending on 8 Jan'],
     ['came', '$0.12 came back to your Spending on 8 Jan'],
     ['none', 'Nothing comes back for your first bill'],
+    ['owed', 'the shop still owes you $0.12'],
   ] as const) {
     const paid = await draw({ orders: async () => [{ ...order('arrived'), newGuest: { cents: '12', state, atMs: at } }] }, 'sent');
     expect(paid.text()).toContain(words);

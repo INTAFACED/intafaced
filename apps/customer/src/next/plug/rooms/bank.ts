@@ -23,8 +23,8 @@ export interface BankPrice {
 /** What a shop gives them for the first bill they ever pay there. Cents. */
 export interface FirstBill {
  cents:string;
- /** `waiting`: theirs from `atMs` on. `came`: in their Spending since then. `none`: the sale went back, and this with it. */
- state:'waiting'|'came'|'none';
+ /** `waiting`: theirs from `atMs` on. `came`: in their Spending since then. `none`: the sale went back, and this with it. `owed`: the shop couldn't give it yet. */
+ state:'waiting'|'came'|'none'|'owed';
  atMs:string|null;
 }
 /** A shop where they would be a new guest. `upTo`: the biggest bill it still holds for, in whole rupiah. */

@@ -10,6 +10,7 @@ import { Chips, useAsked, useOne } from '../family.tsx';
 const LEAST = '5000';
 const when = (one: NewGuest): string => {
   if (one.state === 'none') return 'Given back, so it costs nothing';
+  if (one.state === 'owed') return 'Still owed, because it couldn’t be taken yet';
   return `${one.state === 'taken' ? 'Taken' : 'Will be taken'} on ${dayDate(Number(one.takenMs))}`;
 };
 export const NewGuests = ({ guests }: { guests: readonly NewGuest[] }): JSX.Element | null =>
@@ -47,6 +48,7 @@ function Offer({ engine, offer, again }: { engine: ShopPart; offer: GuestOffer |
     zone = offer?.zone ?? zoneHere(),
     next = hours === 'all' ? { from: '00:00', to: '00:00', zone } : { from, to, zone },
     fits = hours === 'all' || (!!from && !!to && from !== to),
+    isSame = !!offer?.on && most === offer.most && next.from === offer.from && next.to === offer.to,
     save = async (asked: Parameters<ShopPart['offer']>[0]): Promise<void> => {
       await engine.offer(asked);
       await again();
@@ -72,7 +74,12 @@ function Offer({ engine, offer, again }: { engine: ShopPart; offer: GuestOffer |
           <p role="status">
             On, {hoursSay(offer)}. {rupiah(offer.spent)} of {rupiah(offer.most)} used in the last seven days.
           </p>
-          <button type="button" className="press" disabled={!!busy} onClick={() => void run('stop', () => save({ ...offer, on: false }))}>
+          <button
+            type="button"
+            className="press quiet"
+            disabled={!!busy}
+            onClick={() => void run('stop', () => save({ ...offer, on: false }))}
+          >
             {busy === 'stop' ? 'Stopping…' : 'Stop'}
           </button>
         </>
@@ -83,7 +90,7 @@ function Offer({ engine, offer, again }: { engine: ShopPart; offer: GuestOffer |
         className="till-form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (most && enough && fits) void run('save', () => save({ ...next, on: true, most }));
+          if (most && enough && fits && !isSame) void run('save', () => save({ ...next, on: true, most }));
         }}
       >
         <Chips
@@ -128,7 +135,7 @@ function Offer({ engine, offer, again }: { engine: ShopPart; offer: GuestOffer |
         </label>
         {typed && !enough ? <p role="alert">Use whole rupiah, at least {rupiah(LEAST)}.</p> : null}
         {bad ? <p role="alert">{bad}</p> : null}
-        <button className={offer?.on ? 'till-back' : 'press'} disabled={!enough || !fits || !!busy}>
+        <button className={isSame ? 'press quiet' : 'press'} disabled={isSame || !enough || !fits || !!busy}>
           {busy === 'save' ? 'Saving…' : offer?.on ? 'Save changes' : 'Switch on'}
         </button>
       </form>
@@ -145,10 +152,8 @@ export function GuestsPage({ engine, back }: { engine: ShopPart; back(): void })
     <>
       <header>
         <h2>New guests</h2>
-        <p>
-          You give 10% of the first bill somebody ever pays here: half goes back to them, half is ours. Regulars cost you nothing. It is
-          taken after seven days, and a bill you give back costs nothing.
-        </p>
+        <p>New guests pay, you give 10% of their first bill: half to them, half to us.</p>
+        <p className="rk-note">Taken after seven days. Nothing for regulars or a bill you give back.</p>
       </header>
       {is ? (
         <>

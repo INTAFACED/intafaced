@@ -242,6 +242,36 @@ fn a_sale_that_goes_back_whole_costs_nothing_more() {
 }
 
 #[test]
+fn what_the_partner_did_not_take_is_still_owed_and_the_guest_has_nothing_yet() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+    offer(&k, OTHER, true, "500000", ALL_DAY).ok();
+    let first = bill(&k, OTHER, HOLDER, "300000");
+    let id = uuid();
+    pays(&k, HOLDER, &id, &first, first.back.as_deref()).ok();
+    assert_eq!(open_day(&k)[0], "300000");
+    days_later(&k, 8);
+    // It is asked for, and the partner's answer is a no.
+    bank.rehearse(&["lose", "refund", "1"]);
+    assert!(k.door.run_bank_orders().is_err());
+    k.db.client()
+        .execute("UPDATE bank.shop_refunds SET refused_ms=1", &[])
+        .unwrap();
+    for _ in 0..2 {
+        tick(&k);
+    }
+    assert_eq!(has(&k, HOLDER), "23.8");
+    assert_eq!(receipt(&k, &id), ("owed".into(), "81".into(), None));
+    let (set, all) = guests(&k, OTHER);
+    assert_eq!(
+        ["cost", "state"].map(|name| text(&all[0], name)),
+        ["30000", "owed"]
+    );
+    assert_eq!(text(&set, "spent"), "0");
+}
+
+#[test]
 fn two_first_bills_at_one_moment_are_one() {
     let bank = PretendBank::start();
     let Some(k) = open(&bank) else { return };

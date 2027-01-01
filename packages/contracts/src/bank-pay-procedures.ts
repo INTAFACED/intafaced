@@ -32,7 +32,7 @@ const order = price.extend({
   // Cents of `debit` that stay with us. The rest went to the partner that pays the shop.
   ours: unit.optional(),
   // Their first bill at this shop: what of it comes back to them. `none`: the sale went back, and this with it.
-  newGuest: z.object({ cents, state: z.enum(['waiting', 'came', 'none']), atMs: z.string().nullable() }).optional(),
+  newGuest: z.object({ cents, state: z.enum(['waiting', 'came', 'none', 'owed']), atMs: z.string().nullable() }).optional(),
   // At a till: no answer for so long that they may pay another way. `elsewhere`: they have said that they did.
   inDoubt: z.literal(true).optional(),
   elsewhere: z.literal(true).optional(),
@@ -329,14 +329,14 @@ const offerHours = z.object({ from: clock, to: clock, zone: z.enum(['420', '480'
 const tillGuests = z.object({
   // Null: never set. `most` and `spent`: whole rupiah within seven days.
   offer: offerHours.extend({ on: z.boolean(), most: whole, spent: whole }).nullable(),
-  // The newest first, and nothing of who they are. `taken`: the shop has given its part at `takenMs`. `waiting`: it does then.
+  // The newest first, and nothing of who they are. `taken`: the shop has given its part at `takenMs`. `waiting`: it does then. `owed`: its bank didn't take it, so nobody has it yet.
   guests: z.array(
     z.object({
       receipt: z.string(),
       atMs: whole,
       minor: whole,
       cost: whole,
-      state: z.enum(['waiting', 'taken', 'none']),
+      state: z.enum(['waiting', 'taken', 'none', 'owed']),
       takenMs: whole,
     }),
   ),

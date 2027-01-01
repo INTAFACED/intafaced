@@ -423,6 +423,7 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
 /** What the shop gives them for their first bill there. */
 function backSays({ cents, state, atMs }: NonNullable<BankOrder['newGuest']>): string {
   if (state === 'none') return 'Nothing comes back for your first bill, because the shop gave this one back.';
+  if (state === 'owed') return `Your first bill here: the shop still owes you ${cash(fromMinor(cents))}. It isn’t in your Spending yet.`;
   const day = atMs ? ` on ${dayDate(Number(atMs))}` : '';
   return state === 'came'
     ? `Your first bill here: ${cash(fromMinor(cents))} came back to your Spending${day}.`

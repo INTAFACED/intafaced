@@ -37,7 +37,7 @@ fn select() -> String {
         bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
         CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,s.late_ms,
         CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND NOT f.new_guest AND f.back_ms IS NOT NULL) ELSE p.debit END,COALESCE(s.ours,0),o.expired_ms IS NOT NULL,
-        g.cents,g.cost>0,g.back_ms,g.arrived_ms
+        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id LEFT JOIN bank.new_guests g ON g.plan=p.id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
@@ -106,12 +106,15 @@ struct NewGuest {
     came: Option<i64>,
     /// When the shop has had its rupiah. They are the guest's seven days later.
     paid: Option<i64>,
+    /// The partner didn't take it from the shop, so the guest has nothing yet.
+    owed: bool,
 }
 impl NewGuest {
     fn view(&self) -> Json {
         let (state, at) = match self.came {
             Some(at) => ("came", Some(at)),
             None if !self.stands => ("none", None),
+            None if self.owed => ("owed", None),
             None => (
                 "waiting",
                 self.paid.map(|at| at + super::refund::DAYS * super::DAY),
@@ -174,6 +177,7 @@ impl Order {
                 stands: r.get(37),
                 came: r.get(38),
                 paid: r.get(39),
+                owed: r.get(40),
             }),
         }
     }
