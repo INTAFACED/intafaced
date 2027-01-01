@@ -1,4 +1,11 @@
-const r=[]; t = await home('phone'); const p=t.page;
+const toCoin = async (p) => {
+  await p.getByText('Markets',{exact:true}).last().click();
+  await p.waitForTimeout(2500);
+  await p.getByRole('button',{name:/^BTC, /}).first().click().catch(async ()=>{ await p.getByText('BTC, $').first().click(); });
+  await p.waitForTimeout(3000);
+};
+const r=[]; t = await home('phone'); const p=t.page; await p.waitForTimeout(2000);
+await toCoin(p).catch(e=>r.push('nav '+e.message.slice(0,200)));
 await p.getByRole('button',{name:'Set price alert'}).click().catch(e=>r.push('ERR '+e.message.slice(0,300)));
 await p.waitForTimeout(2000);
 await t.snap('ph-bell');
