@@ -1792,6 +1792,7 @@ live/money/past.ts
   .withdrawals → add#0:withdrawals | add#1:withdrawals
   .worth → add#0:worth | add#1:value | sub#0:rest | sub#1:result | add#1:dollars | worth
   =all → sub#0:deposits | sub#0:withdrawals | sub#0:apart | sub#0:fees
+  =alone → min#0:beside
   =both → value
   =by → add#0:coins | add#1:made
   =byPrice → add#0:SMALL
@@ -1808,7 +1809,7 @@ live/money/past.ts
   =halves → proof.value
   =inTrading → amount
   =inWallet → amount
-  =isPlain → amount | beside
+  =isPlain → amount
   =isSame → moved ×2 | price ×2 | told ×2 | amount ×2 | from ×2
   =last → value
   =lay → add#0:then | add#1:by
