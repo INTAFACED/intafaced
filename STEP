@@ -1,0 +1,9 @@
+const B='https://app.local-test.invalid'; const q=await home('phone'); const P=q.page;
+const say=async(pg,w)=>{const f=pg.getByRole('combobox').filter({visible:true}).first(); await f.click({timeout:8000}); await f.fill(w); await pg.waitForTimeout(1500); return (await pg.getByRole('option').allInnerTexts()).slice(0,4).map(x=>x.replace(/\n/g,' / ').slice(0,80)).join(' | ');};
+await P.goto(B+'/home'); await P.waitForTimeout(3000);
+for(const w of ['safe money','freeze my card','pay a shop','how does a trailing stop work','lost my phone','sell at a counter']){
+ try{await page.goto(B+'/home'); await page.waitForTimeout(1500); await page.keyboard.press('Control+k'); print('LAPTOP '+w+' → '+await say(page,w));}catch(e){print('laptop '+w+' '+String(e).slice(0,120));}
+ try{await P.goto(B+'/home'); await P.waitForTimeout(1500); print('PHONE '+w+' → '+await say(P,w));}catch(e){print('phone '+w+' '+String(e).slice(0,120));}
+}
+for(const id of ['card','sign-in','sell']){await page.goto(B+'/manual/'+id);await page.locator('article h2').first().waitFor();await t.snap('end-'+id);await P.goto(B+'/manual/'+id);await P.locator('article h2').first().waitFor();await q.snap('end-'+id);}
+await page.goto(B+'/my/safe'); await page.waitForTimeout(3000); await t.snap('end-safe'); print(page.url()); print((await page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,500));
