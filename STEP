@@ -1,7 +1,5 @@
 t = await open('phone'); const p = t.page;
-await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(9000);
-await p.getByRole('button', { name: 'Pay', exact: true }).first().evaluate(e => e.click()); await p.waitForTimeout(4000);
-const inputs = await p.locator('input:visible').evaluateAll(a=>a.map(i=>(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder||'')+':'+i.type));
-await t.snap('p-pay-form');
-const txt = await p.locator('body').innerText();
-return { inputs, tail: txt.slice(-600), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-10) };
+const card = p.getByRole('button', { name: /Pay by card/ }).first();
+await card.evaluate(e => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(1500);
+await t.snap('p-pay-lower');
+return 'ok';
