@@ -1,5 +1,6 @@
-const seen = [];
-page.on('response', async r => { const u = r.url(); if (/shop|till/i.test(u) && !/\.(js|css)/.test(u)) seen.push(r.status() + ' ' + u.replace(/^https?:\/\/[^/]+/, '').slice(0,90) + ' ' + (await r.text().catch(()=>'' )).slice(0,160)); });
-const o = new URL(page.url()).origin;
-await page.goto(o + '/my/shop'); await page.waitForTimeout(6000);
-return { o, s: (await kit.squash(page.locator('body'))).slice(0,600), seen };
+await t.go('/home').catch(()=>{});
+console.log(await t.long('BTC', 1000, { stop: 58800.37 }));
+await t.ask('alert me when btc is above 61000');
+await page.waitForTimeout(3000);
+await t.snap('alert-ask');
+return { p: await kit.pressable(page) };
