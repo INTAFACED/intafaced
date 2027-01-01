@@ -1,10 +1,13 @@
 import {
+  BaseError,
   createPublicClient,
   createTestClient,
   createWalletClient,
+  decodeFunctionData,
   defineChain,
   domainSeparator,
   encodeFunctionData,
+  ExecutionRevertedError,
   getAddress,
   http,
   isAddressEqual,
@@ -21,6 +24,7 @@ import { hexOf } from '@intafaced/feature-kit';
 import type { ToSign } from '@intafaced/get-paid-contract';
 import type { Settings } from './env.js';
 import type { Header } from './line.js';
+import { walletCardReceipt } from './wallet-card-receipt.js';
 import { DECIMALS } from './money.js';
 
 export const TOKEN_ABI = parseAbi([
@@ -51,6 +55,7 @@ export interface TokenDomain {
   readonly verifyingContract: Address;
 }
 export interface Terms {
+  readonly walletCard?: boolean;
   readonly from: Address;
   readonly to: Address;
   readonly units: bigint;
@@ -239,7 +244,9 @@ export class Network {
       !isAddressEqual(moved.args.from, terms.from)
     )
       throw new Error('the token has taken the number, and the transfer that belongs to it isn’t shown');
-    const paid = isAddressEqual(moved.args.to, terms.to) && [terms.units, ...(terms.was ?? [])].includes(moved.args.value);
+    const paid = terms.walletCard
+      ? walletCardReceipt(at.token, terms, logs.slice(used + 1))
+      : isAddressEqual(moved.args.to, terms.to) && [terms.units, ...(terms.was ?? [])].includes(moved.args.value);
     return { is: paid ? 'paid' : 'stopped', units: paid ? moved.args.value : null, time, trace };
   }
 
@@ -284,6 +291,25 @@ export class Network {
       functionName: 'transferWithAuthorization',
       args: [t.from, t.to, t.units, t.validAfter, t.validBefore, t.nonce, signature],
     });
+  /** Only on a practice network: one question of a wallet, as it asks it. */
+  readonly raw = (method: string, params: readonly unknown[]): Promise<unknown> => this.client.transport.request({ method, params });
+  readonly isPayCall = (data: Hex): boolean => {
+    try {
+      return decodeFunctionData({ abi: TOKEN_ABI, data }).functionName === 'transferWithAuthorization';
+    } catch {
+      return false;
+    }
+  };
+  /** Whether the token would take it from this wallet right now, tried without sending anything. */
+  async passes(from: Address, data: Hex): Promise<boolean> {
+    try {
+      await this.client.call({ account: from, to: this.at.token, data });
+      return true;
+    } catch (err) {
+      if (err instanceof BaseError && err.walk((e) => e instanceof ExecutionRevertedError) !== null) return false;
+      throw err;
+    }
+  }
   readonly stopCall = (t: Pick<Terms, 'from' | 'nonce'>, signature: Hex): Hex =>
     encodeFunctionData({ abi: TOKEN_ABI, functionName: 'cancelAuthorization', args: [t.from, t.nonce, signature] });
 }

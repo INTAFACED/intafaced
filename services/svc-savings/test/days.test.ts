@@ -1,7 +1,7 @@
 import * as call from '@intafaced/savings-contract';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Line } from './support/line.js';
-import { units, usd, World, type Human } from './support/world.js';
+import { units, until, usd, World, type Human } from './support/world.js';
 
 /** A statement of a day: what was there as it began, as it ended, and what savings earned in between. */
 let w: World, line: Line;
@@ -62,6 +62,28 @@ it('begins where the day before ended, and the cents add up by the network itsel
   expect(units(then.opens?.earned ?? '0')).toBeGreaterThan(usd(2));
   expect(units(then.earned ?? '0')).toBe(units(then.closes?.earned ?? '0') - units(then.opens?.earned ?? '0'));
   expect(units(then.earned ?? '0')).toBeLessThan(usd(1));
+});
+
+// Catches: interest of one month told in the next, because the network had forgotten by then what lay there at midnight (beta, 1 Jan 2027).
+it('still says what lay there at a midnight that the network has forgotten, also after a start, and nothing of one it never saw', async () => {
+  const [eva, day] = [await w.saver(500), await nextDay()];
+  await w.chain.finish();
+  await w.look(eva, 'the new day', (seen) => (seen.asOf?.at ?? '') > day);
+  const before = await ofDay(eva, day);
+  expect(before.opens).toMatchObject({ wallet: '200', putIn: '300', takenOut: '0' });
+  const { hash, number } = await w.chain.read.getBlock({ blockNumber: BigInt(before.opens?.block ?? 0) });
+  const rows = async () =>
+    (await w.running!.app.sql`SELECT 1 FROM midnights WHERE wallet = ${eva.wallet.address.toLowerCase()} AND hash = ${hash}`).length;
+  await until('the midnight to be written down', rows, { good: (many) => many === 1 });
+  for (const one of [hash, `0x${number.toString(16)}`]) line.forgotten.add(one);
+  await w.pause();
+  await w.start();
+  expect((await ofDay(eva, day)).opens).toEqual(before.opens);
+  // Somebody of whom nothing was written down isn't told a zero.
+  const fay = await w.person({ dollars: 30 });
+  await w.look(fay, 'the network to be seen', (seen) => seen.free === '30');
+  expect((await ofDay(fay, day)).opens).toBeNull();
+  line.forgotten.clear();
 });
 
 // Catches: somebody without savings who gets no opening, and a new tester whose first day says nobody knows.

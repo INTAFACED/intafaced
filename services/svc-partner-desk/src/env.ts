@@ -29,6 +29,11 @@ const schema = baseEnvSchema
       PUBLIC_ORIGIN: z.string().url().default('http://localhost:4030'),
       HL_API_URL: z.string().default(HL_TESTNET_API_URL),
       /**
+       * The switch for the real servers. NO DEFAULT: blank is off, and APP_ENV=prod refuses. `on`: members join and trade in INTAFACED's app alone.
+       * This service then sends nothing for anybody but the end of a fee, and its page is for leaders. It opens no network: see `venueUrlOf`.
+       */
+      PARTNER_DESK_PRODUCTION: blankable(z.enum(['on'])),
+      /**
        * `on`: people practise here. The exchange is a program of ours on this machine, everybody gets money that isn't real, and a wallet made in
        * the page is enough. NO DEFAULT: blank is off. Only on the beta, and never together with a real network.
        */
@@ -116,7 +121,7 @@ const schema = baseEnvSchema
       MAX_PREPARED_ORDERS: z.coerce.number().int().min(1).max(100).default(10),
       /**
        * How many points this service may use in a minute. External: Hyperliquid allows 1,200 per IP address, and others may ask from the same
-       * one. The owner sets it, `SMALLEST_SHARE` or more. NO DEFAULT: blank refuses `owner.request_share_unset`, and nothing is asked.
+       * one. The owner sets it, `SMALLEST_SHARE` or more, and beside the app `SMALLEST_SHARE_BESIDE_THE_APP`. NO DEFAULT: blank refuses `owner.request_share_unset`, and nothing is asked.
        */
       VENUE_WEIGHT_PER_MINUTE: blankable(z.coerce.number().int().min(1).max(1_000_000)),
       /** How often one page or one bot can make us ask the venue again. In between it gets what we have. */
@@ -151,10 +156,17 @@ export type PartnerDeskEnv = z.infer<typeof schema>;
  * were refused because of the look.
  */
 export const SMALLEST_SHARE = 600;
-export const shareTooSmall = (share: number): string | null =>
-  share < SMALLEST_SHARE
-    ? `${share} points a minute are too few: it takes at least ${SMALLEST_SHARE} to be certain that an order never arrived, while others trade`
+/** The same where members trade in INTAFACED's app: what 500 held up were new orders of this page, and there are none. The app keeps 700 beside it. */
+export const SMALLEST_SHARE_BESIDE_THE_APP = 500;
+export function shareTooSmall(
+  share: number,
+  { PARTNER_DESK_APP_URL: app }: { PARTNER_DESK_APP_URL?: string | undefined } = {},
+): string | null {
+  const least = app === undefined ? SMALLEST_SHARE : SMALLEST_SHARE_BESIDE_THE_APP;
+  return share < least
+    ? `${share} points a minute are too few: it takes at least ${least} to be certain that an order never arrived, while others trade`
     : null;
+}
 
 /** An exchange of our own on this machine, or null. */
 function ownVenue(url: string): string | null {
@@ -174,12 +186,20 @@ export function venueUrlOf(url: string, appEnv: string, practice = false): strin
 
 export function readEnv(source: NodeJS.ProcessEnv = process.env): PartnerDeskEnv {
   const env = loadEnv(schema, source);
-  if (env.APP_ENV === 'prod') throw new Error('svc-partner-desk runs on test networks only: APP_ENV=prod is refused');
+  const production = env.PARTNER_DESK_PRODUCTION === 'on';
+  if (env.APP_ENV === 'prod' && !production)
+    throw new Error('production.switched_off: svc-partner-desk starts with APP_ENV=prod only where PARTNER_DESK_PRODUCTION is on');
+  if (production && !env.PARTNER_DESK_APP_URL?.startsWith('https://'))
+    throw new Error(
+      'production.without_the_app: PARTNER_DESK_PRODUCTION needs PARTNER_DESK_APP_URL, the https address where members join and trade',
+    );
   if (env.PARTNER_DESK_STOP_AT !== undefined && env.APP_ENV !== 'test') throw new Error('PARTNER_DESK_STOP_AT is for APP_ENV=test only');
   const practice = env.PARTNER_DESK_PRACTICE === 'on';
   if (practice && !testNetworksAllowed(source))
     throw new Error('practice.outside_the_beta: PARTNER_DESK_PRACTICE runs on the beta, in dev and in tests, and nowhere else');
-  const small = env.VENUE_WEIGHT_PER_MINUTE === undefined ? null : shareTooSmall(env.VENUE_WEIGHT_PER_MINUTE);
+  if (practice && production)
+    throw new Error('practice.in_production: PARTNER_DESK_PRACTICE and PARTNER_DESK_PRODUCTION exclude each other');
+  const small = env.VENUE_WEIGHT_PER_MINUTE === undefined ? null : shareTooSmall(env.VENUE_WEIGHT_PER_MINUTE, env);
   // The tests measure smaller ones too. Readiness says it there.
   if (small !== null && env.APP_ENV !== 'test') throw new Error(`VENUE_WEIGHT_PER_MINUTE: ${small}`);
   const {

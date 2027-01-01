@@ -858,8 +858,8 @@ test("a tester's signed venue connection on the beta lasts a day, not the journe
   assert.throws(() => venueConnectionTtl('a day'), /whole seconds/);
 });
 
-// Catches: a tester signed out on every device after a short network gap, because svc-identity's recovery window is off
-// unless a number is set and nothing on the beta set one (#16488).
+// Catches: a tester signed out on every device after a short network gap, because the beta set no recovery window
+// (#16488). Where nobody sets one, svc-identity takes the same ten minutes by itself (refresh-cookie.test.ts).
 test('the beta keeps a sign-in whose renewal reply was lost for 10 minutes, and a journeys stack sets no window (#16488)', () => {
   const identityEnvWith = (stack) => {
     const prev = { ...process.env };

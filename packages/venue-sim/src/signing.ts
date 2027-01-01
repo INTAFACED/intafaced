@@ -15,8 +15,6 @@ export function testVenueDomain(chainId: number = TEST_VENUE_CHAIN_ID): TestVenu
   return { name: 'INTAFACED TEST venue simulator', version: '1', chainId };
 }
 
-export const TEST_VENUE_DOMAIN: TestVenueDomain = testVenueDomain();
-
 export const TEST_VENUE_TYPES = {
   Action: [
     { name: 'venue', type: 'string' },

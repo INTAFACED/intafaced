@@ -116,7 +116,7 @@ export class World {
         maxFollowed: 10,
         followSeconds: 900,
         recheckMs: RECHECK_MS,
-        keepDays: null,
+        keepDays: 90,
       },
       // Whether there is a file hangs on the checks alone.
       signer: null,

@@ -1,20 +1,29 @@
-import type { OverTime } from '../../plug';
-import { OVER_TIME, TWAP, twapLeft, twapStart, UNREAD_OVER_TIME, workingTwap } from '../../base/spread';
+import type { OverTime, Spread } from '../../plug';
+import { type Local, OVER_TIME, TWAP, twapLeft, twapStart, UNREAD_OVER_TIME, workingTwap } from '../../base/spread';
 import { stopNoun } from '../../base/stop-words';
 import { add, cmp, min } from '../../base/dec';
 import { clock, coinOf, shown } from './words';
 
 /** Separate when the exchange reports these fills independently of the position. */
-type Piece = OverTime & { readonly separate?: true };
+type Piece = OverTime & { readonly separate?: true; readonly spread?: Spread };
 /** Null: it couldn't be read. Absent: nobody has asked yet. */
 export type Pieces = readonly Piece[] | null | undefined;
+export interface Schedules {
+  readonly overTime?: Pieces;
+  readonly spreads?: { readonly rows: readonly Local[]; readonly doubt: string | undefined } | undefined;
+}
 type Side = 'long' | 'short';
 type Said = { readonly field: 'market' | 'stop'; readonly code: string; readonly words: string; readonly weight: 'warns' };
 const warns = (field: Said['field'], words: string): Said => ({ field, code: OVER_TIME, words, weight: 'warns' });
 /** One that nobody could read may be running in any market. */
 export const unreadPieces = (coin?: string): Said => warns('market', `${UNREAD_OVER_TIME}. One may still trade${coin ? ` ${coin}` : ''}.`);
 
-const does = (one: OverTime): string => {
+const does = (one: Piece): string => {
+  if (one.spread) {
+    const row = one.spread;
+    const when = row.paused || row.pausedByPlatform ? ' is paused. If it resumes, it' : '';
+    return `Your spread${when} can ${one.side} up to ${shown(twapLeft(one))} ${coinOf(one.market)}`;
+  }
   const what = `${one.side === 'buy' ? 'buys' : 'sells'} up to ${shown(twapLeft(one))} ${coinOf(one.market)}`;
   const start = twapStart(one);
   if (start) return `A ${TWAP} that starts ${start} ${what}`;
@@ -40,7 +49,10 @@ function effects(pieces: readonly Piece[], market: string, rest: Position | null
       else other = add(other, twapLeft(one));
     }
     const total = add(min(reduces, rest?.size ?? '0'), other);
-    const what = rows.length === 1 ? does(first) : `${rows.length} ${TWAP}s can ${side} up to ${shown(total)} ${coinOf(market)} together`;
+    const local = rows.filter((one) => one.spread);
+    const mixed = local.length > 0 && local.length !== rows.length;
+    const kind = !local.length ? `${TWAP}s` : mixed ? 'orders' : 'spreads';
+    const what = rows.length === 1 ? does(first) : `${rows.length} ${kind} can ${side} up to ${shown(total)} ${coinOf(market)} together`;
     const when =
       rows.length === 1
         ? ''
@@ -48,33 +60,88 @@ function effects(pieces: readonly Piece[], market: string, rest: Position | null
             .map(twapStart)
             .map((start) => (start ? ` One starts ${start}.` : ''))
             .join('');
-    const say = (effect: string, before = '') => [warns(field, `${before}${what}${rows.length === 1 ? ',' : ''} and ${effect}${when}`)];
+    const details = rows
+      .map((one) => {
+        const row = one.spread;
+        if (!row)
+          return mixed ? ` ${TWAP}${one.closesOnly ? ' (reduce only)' : ''} · up to ${shown(twapLeft(one))} ${coinOf(market)}.` : '';
+        const part =
+          rows.length > 1
+            ? ` Spread${row.paused || row.pausedByPlatform ? ' (paused)' : ''} · ${shown(twapLeft(one))} ${coinOf(market)} left.`
+            : '';
+        const pending = row.status === 'sending' ? ' A piece is pending.' : '';
+        const stop = row.stop
+          ? ` The spread was set with its own stop at ${shown(row.stop)}. Changing or removing it stops the remaining pieces.`
+          : '';
+        return part + pending + stop;
+      })
+      .join('');
+    const say = (effect: string, before = '') => [
+      warns(field, `${before}${what}${rows.length === 1 ? ',' : ''} and ${effect}${when}${details}`),
+    ];
     if (!rest) return say(`can open a new ${way} after this close.`);
-    if (way === rest.side) return say(`can add to your ${way}.${field === 'stop' ? ' ' + covers(rest, market) : ''}`);
     // Neither read proves which fills the position includes. Never add a fill back or subtract it a second time.
-    const apart = first.separate && cmp(other, '0') > 0 ? `Your position and ${TWAP} fills were read separately. ` : '';
+    const source = mixed ? 'scheduled' : local.length ? 'spread' : TWAP;
+    const apart =
+      rows.some((one) => one.separate || one.spread) && cmp(other, '0') > 0
+        ? `Your position and ${source} fills were read separately. `
+        : '';
+    if (way === rest.side) return say(`can add to your ${way}.${field === 'stop' ? ' ' + covers(rest, market) : ''}`, apart);
     if (cmp(total, rest.size) > 0) {
       const ifCurrent = apart ? ' if both figures still hold' : '';
-      return say(`can turn your ${rest.side} into a ${way}${ifCurrent}.${field === 'stop' ? ' That one has no stop.' : ''}`, apart);
+      return say(
+        `can turn your ${rest.side} into a ${way}${ifCurrent}.${field === 'stop' ? (local.length ? ' This stop wouldn’t cover it.' : ' That one has no stop.') : ''}`,
+        apart,
+      );
     }
     if (apart) {
       const unknown = `We can’t tell whether a fill could leave you ${way}.${field === 'stop' ? ' This stop wouldn’t cover it.' : ''}`;
-      return [warns(field, `${what}.${when} ${apart}${unknown}`)];
+      return [warns(field, `${what}.${when} ${apart}${unknown}${details}`)];
     }
     if (field === 'stop') return [];
     return say(`${rows.length === 1 ? 'makes' : 'can make'} your ${rest.side} smaller.`);
   });
 }
 
-/** What they do once a close is through. `rest`: what stays open then. Null: nothing. */
-export function afterClosing(pieces: Pieces, market: string, rest: Position | null): Said[] {
-  if (pieces === undefined) return [];
-  return pieces === null ? [unreadPieces(coinOf(market))] : effects(pieces, market, rest, 'market');
+// Only a full market exit in this market stops our spread. A limit can fill without stopping it.
+export function scheduled(
+  { overTime, spreads }: Schedules,
+  market: string,
+  rest: Position | null,
+  action: 'close' | 'limit' | 'stop' | 'untouched',
+): Said[] {
+  const field = action === 'stop' ? 'stop' : 'market';
+  const coin = coinOf(market);
+  const out: Said[] = [];
+  const live: Piece[] = [...(overTime ?? [])];
+  const cover = field === 'stop' && rest ? ' ' + covers(rest, market) : '';
+  if (action !== 'untouched') {
+    if (overTime === null) out.push(warns(field, unreadPieces(coin).words + cover));
+    if (spreads?.doubt) out.push(warns(field, `${spreads.doubt}. A spread may still trade ${coin}.${cover}`));
+  }
+  for (const one of spreads?.rows ?? []) {
+    if (one.market !== market) continue;
+    const left = `${shown(twapLeft(one))} ${coin}`;
+    if (one.spread.status === 'cancelling')
+      out.push(warns(field, `Your ${one.side} spread is stopping with ${left} unfilled. A piece may still fill.${cover}`));
+    else if (action === 'close' && !rest)
+      out.push(warns(field, `This also stops your spread with ${left} left to ${one.side}. A piece already on its way may still fill.`));
+    else live.push(one);
+  }
+  return [...out, ...effects(live, market, rest, field)];
 }
 
-/** A stop is for what is open now. A reduction alone leaves nothing uncovered. */
-export function besideStop(pieces: Pieces, market: string, position: Position): Said[] {
-  if (pieces === undefined) return [];
-  if (pieces !== null) return effects(pieces, market, position, 'stop');
-  return [warns('stop', `${unreadPieces(coinOf(market)).words} ${covers(position, market)}`)];
+/** What they do once a close is through. `rest`: what stays open then. Null: nothing. */
+export function afterClosing(
+  overTime: Pieces,
+  market: string,
+  rest: Position | null,
+  spreads?: Schedules['spreads'],
+  limit = false,
+): Said[] {
+  return scheduled({ overTime, spreads }, market, rest, limit ? 'limit' : 'close');
+}
+
+export function besideStop(overTime: Pieces, market: string, position: Position, spreads?: Schedules['spreads']): Said[] {
+  return scheduled({ overTime, spreads }, market, position, 'stop');
 }

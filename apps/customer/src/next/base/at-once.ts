@@ -7,7 +7,7 @@
 import type { AtOnce, Dec } from '../plug.ts';
 import { cmp, max, min, mul, plain } from './dec.ts';
 
-/** The largest order anybody can choose, in the market's own dollars. */
+/** The largest order anybody can choose, in dollars. */
 export const AT_ONCE_MOST: Dec = '10000';
 /**
  * The most an order can be worth when it fills, rounded up: at its limit, or at the worst price one at the market may get. A buy never pays more than that. A sell is paid the bid where that is higher, so

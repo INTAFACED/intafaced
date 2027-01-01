@@ -6,6 +6,7 @@ import { sum } from '../../../get-paid/words.ts';
 import type { Came } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
 import { Sum } from '../family.tsx';
+import { ReceiptFile } from '../receipt-file.tsx';
 import { No, useGo, useHere } from './kit.tsx';
 import { MAY_BE_UNDONE } from '../../../get-paid/words.ts';
 import { keepSays, leavesSays, timeOf } from './says.ts';
@@ -79,6 +80,7 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
             </Fact>
           </dl>
           {keep === null ? null : <p className="rk-note">{keep}</p>}
+          {came.final ? <ReceiptFile className="m-copy" get={() => engine.receipt({ sold: came.id })} /> : null}
           {came.transaction?.url ? (
             <a className="m-copy" href={came.transaction.url} target="_blank" rel="noreferrer">
               View on explorer

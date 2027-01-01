@@ -255,17 +255,3 @@ export const NOTIFY_DELIVERIES = defineProcedure({
     { verdict: 'refuse', input: { notificationId: 'not-an-id' } },
   ],
 });
-
-export const NOTIFY_PROCEDURES = [
-  NOTIFY_UNREAD_COUNT,
-  NOTIFY_MARK_READ,
-  NOTIFY_MARK_ALL_READ,
-  NOTIFY_PUSH_KEY,
-  NOTIFY_CHANNELS,
-  NOTIFY_TARGETS,
-  NOTIFY_REGISTER_TARGET,
-  NOTIFY_VERIFY_TARGET,
-  NOTIFY_REMOVE_TARGET,
-  NOTIFY_KEEP_DEVICE,
-  NOTIFY_DELIVERIES,
-] as const;

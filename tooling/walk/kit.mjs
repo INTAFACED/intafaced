@@ -214,6 +214,16 @@ export async function price(coin, to) {
   if (!r.ok) fail(`the price of ${coin} can't be moved to ${to}: only a walk with --own-prices has prices of its own`);
   await wait(3000);
 }
+/** Leaves this many dollars at each price of one book in a walk with --own-prices: after `kit.depth('SOL', 50)` a large order fills only in part. */
+export async function depth(coin, dollars) {
+  const r = await fetch(`${here.exchange}/test/set-depth`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ symbol: `${coin}-PERP`, dollars: String(dollars) }),
+  });
+  if (!r.ok) fail(`the book of ${coin} can't hold ${dollars} at each price: only a walk with --own-prices has a book of its own`);
+  await wait(3000);
+}
 /** Moves what a long pays an hour in a walk with --own-prices: `kit.funding('ETH', '0.0002')` is 0.02 %. */
 export async function funding(coin, rate) {
   const r = await fetch(`${here.exchange}/test/set-funding`, {

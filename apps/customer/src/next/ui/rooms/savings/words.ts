@@ -79,10 +79,19 @@ export function moveNow(one: Move): string {
       return one.why === 'pool_short' ? 'Failed: not enough cash in the pool' : 'Failed: the network didn’t accept it in time';
   }
 }
+/** Why nothing new goes in, though it is on: the coin itself doesn't trade at a dollar. What is inside comes out and pays all the same. */
+export function dollarSays({ dollar, coin }: SavingsNow): string | null {
+  if (!dollar || dollar.isOne) return null;
+  return dollar.price === null
+    ? `The ${coin} price can’t be checked right now. No deposits until it can. Withdrawals and payments go on.`
+    : `${coin} trades at $${dollar.price}. No deposits until it is between $0.99 and $1.01. Withdrawals and payments go on.`;
+}
 /** What goes in at the yes, by what the wallet has now. */
 export function firstMove(now: SavingsNow, keep: Dec): string | null {
   if (now.held === 'frozen') return 'Your account is frozen. No deposits until you unfreeze it in “Your account”.';
   if (now.held !== null) return 'Account status can’t be checked right now. No deposits until it can.';
+  const off = dollarSays(now);
+  if (off) return off;
   if (now.free === null) return null;
   const over = sub(now.free, keep);
   if (cmp(over, now.offers.leastMove) < 0)

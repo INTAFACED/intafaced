@@ -134,6 +134,29 @@ describe('claimOwnFees', () => {
     expect((await sim.builderClaims(ours.address)).value).toHaveLength(2);
   });
 
+  // Catches: a claim of another builder booked as ours, and one whose booking got no answer taken for refused and never booked.
+  it('only our own claims are booked, and one whose booking got no answer is booked by the next run, once', async () => {
+    const fee = await earn(1);
+    await claim();
+    const mine = (await sim.builderClaims(ours.address)).value[0]!;
+    const reader = {
+      venueId: sim.venue.id,
+      claims: async () => [mine, { ...mine, claimId: 'theirs', builder: other.address }].map((one) => ({ ...one, assetId: one.asset })),
+    };
+    for (const arrives of [false, true]) {
+      const answerLost: RecipePoster = {
+        postRecipe: async (call) => {
+          if (arrives) await ledger.postRecipe(call);
+          throw new Error('the answer got lost');
+        },
+      };
+      await expect(collectBuilderFees({ reader, builder: ours.address, ledger: answerLost })).rejects.toThrow('got lost');
+    }
+    expect(await collectBuilderFees({ reader, builder: ours.address, ledger })).toMatchObject({ posted: 1, notOurs: 1, refused: [] });
+    await Promise.all([1, 2].map(() => collectBuilderFees({ reader, builder: ours.address, ledger })));
+    expect([await owedToUs(), await heldByUs()]).toEqual(['0', fee]);
+  });
+
   // Catches: a claim signed by a key that isn't the address's own, or a silence where somebody has to sign.
   it('asks for nothing below a dollar, and names what it waits for', async () => {
     await earn(1, '0.01');
