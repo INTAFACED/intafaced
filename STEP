@@ -1,9 +1,10 @@
 const r = [];
-await t.snap('lap-ask-bar');
-await page.getByRole('button', { name: 'Yes, tell me' }).click();
-await page.waitForTimeout(8000);
-await t.snap('lap-after-yes');
-r.push((await page.locator('body').innerText()).slice(-500));
+await page.waitForTimeout(5000);
+await t.snap('lap-yes-done');
+r.push((await page.locator('body').innerText()).slice(-200));
+await t.go('/notifications').catch(async e => { r.push('go fail ' + e.message.slice(0,600)); });
+await page.waitForTimeout(3000);
+await t.snap('lap-inbox');
+r.push((await page.locator('body').innerText()).slice(0,2500));
 r.push('PHONE ' + JSON.stringify(kit.phone()));
-r.push(await page.evaluate(() => [...document.querySelectorAll('a,button')].map(e => (e.getAttribute('aria-label') || e.innerText || '').trim()).filter(Boolean).filter(x=>x.length<40).slice(0,60).join(' | ')));
 return r.join('\n===\n');
