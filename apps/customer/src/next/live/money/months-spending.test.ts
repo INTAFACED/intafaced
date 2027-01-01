@@ -4,7 +4,7 @@ import { dec, str, sumOf, ZERO } from '../../../data/decimal';
 import type { Holding } from '../../plug';
 import type { Statement } from '../../plug/money';
 import type { Moved } from './moved';
-import { withSpendingOf, WITHOUT_SPENDING } from './months-spending';
+import { withoutThat, withSpendingOf, WITHOUT_SPENDING } from './months-spending';
 
 const partial = <T extends object>(one: Partial<T>): T => one as T;
 const [DEC, JAN, FEB] = [Date.UTC(2026, 11, 1), Date.UTC(2027, 0, 1), Date.UTC(2027, 1, 1)];
@@ -108,6 +108,15 @@ describe('Spending in a month', () => {
     });
     expect(then).toMatchObject({ start: '500', in: '0', out: '-30', end: '470', note: 'Early.' });
     expect(now).toMatchObject({ start: '470', in: '0', out: '-15.5', end: '454.5' });
+  });
+
+  // Catches: "Spending isn’t included" beside figures that do include it, in a month that was kept with the words of an earlier version.
+  it.each([
+    'Spending isn’t in here. What you moved there is still yours, though it counts as gone out on this page.',
+    'Spending isn’t in here: what you move there counts as gone out.',
+  ])('takes the note off in the words it was kept with: %s', (words) => {
+    expect(withoutThat(`Early. ${words}`)).toBe('Early.');
+    expect(withoutThat(words)).toBeUndefined();
   });
 
   // Catches: "Went out +$951.00" in a month that was kept before the move into Spending stood in any list.
