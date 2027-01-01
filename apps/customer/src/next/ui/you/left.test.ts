@@ -264,7 +264,7 @@ describe('what a freeze leaves', () => {
   it('says which stop on a coin goes on, why, and that it can be taken away', () => {
     const standing = known({ stops: [], orders: [], keeps: [{ id: 'k', coin: 'BTC', size: '0.01', price: '60000' }], unread: false });
     const [frozen, before] = [true, false].map((is) => leftOf({ standing }, is));
-    expect([names(frozen!), names(before!)]).toEqual(Array(2).fill({ runs: ['Your auto-sell on BTC at 60,000'], decide: [], waits: [] }));
+    expect([names(frozen!), names(before!)]).toEqual(Array(2).fill({ runs: ['Your stop loss on BTC at 60,000'], decide: [], waits: [] }));
     expect(frozen!.runs[0]!.more).toBe(
       'It goes on, because you set it more than a day before the freeze. At that price it sells up to 0.01 BTC into dollars in your own trading account, and nothing else. You can take it away at any time.',
     );
