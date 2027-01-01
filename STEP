@@ -1,4 +1,6 @@
-await page.getByRole('button',{name:'To an address',exact:true}).click();
-await page.waitForTimeout(1500);
+await page.getByRole('textbox',{name:'To'}).first().fill('0x1111111111111111111111111111111111111111');
+await page.getByRole('textbox',{name:'Amount $'}).fill('15');
+await page.getByRole('textbox',{name:'For'}).first().fill('Books');
+await page.waitForTimeout(3000);
 const s = await page.locator('body').ariaSnapshot();
-return s.split('region "Move, send, add"')[1]?.slice(0,1500);
+return s.split('region "Move, send, add"')[1]?.split('region "Lower')[0].slice(500);
