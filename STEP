@@ -1,42 +1,4 @@
-globalThis.fresh = async () => { const { createRequire } = await import('node:module'); const { chromium } = createRequire('/home/runner/work/intafaced/intafaced/package.json')('@playwright/test'); const fs = await import('node:fs');
-  const args = [...new Set((await import('node:child_process')).execSync("ps -eo args | grep '[c]hrome-headless-shell' | grep -v -- '--type=' | head -1", { encoding: 'utf8' }).split(/ (?=--)/).map((x) => x.trim()).filter((x) => /host-resolver|ignore-certificate|font-render/.test(x)))];
-  return chromium.launch({ args }); };
-// cold opens in turns: each build once per round
-globalThis.turns = async function (print, { builds, paths = ['/home'], rounds = 3, busy = 0, size = 'laptop', rest = 9000, list = false, latency = 0, slow = 1 }) {
-  const { spawn, execFileSync } = await import('node:child_process');
-  const serve = (...a) => execFileSync(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'customer-dist', ...a], { cwd: '/home/runner/work/intafaced/intafaced', encoding: 'utf8' });
-  const t = await open(size), browser = await fresh();
-  const load = Array.from({ length: busy }, () => spawn(process.execPath, ['-e', 'for(;;){}'], { stdio: 'ignore' }));
-  const all = {};
-  try {
-    for (let round = 0; round < rounds; round++) for (const path of paths) for (const name of round % 2 ? [...builds].reverse() : builds) {
-      serve('/home/runner/dist-' + name);
-      const ctx = await browser.newContext({ storageState: { cookies: await t.page.context().cookies(), origins: [{ origin: kit.PUBLIC, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] }, viewport: size === 'laptop' ? { width: 1710, height: 980 } : { width: 390, height: 844 }, ignoreHTTPSErrors: true, ...(size === 'phone' ? { isMobile: true, hasTouch: true, deviceScaleFactor: 3 } : {}) });
-      const p = await ctx.newPage(), asked = [], zero = { t: 0 };
-      if (list) { const cdp = await ctx.newCDPSession(p); await cdp.send('Network.enable'); const by = new Map(); cdp.on('Network.requestWillBeSent', (e) => { const o = { url: e.request.url, from: e.timestamp }; zero.t ||= e.timestamp; by.set(e.requestId, o); asked.push(o); }); cdp.on('Network.loadingFinished', (e) => Object.assign(by.get(e.requestId) ?? {}, { to: e.timestamp, bytes: e.encodedDataLength })); }
-      if (latency || slow > 1) { const net = await ctx.newCDPSession(p); await net.send('Network.enable'); if (latency) await net.send('Network.emulateNetworkConditions', { offline: false, latency, downloadThroughput: 6e6, uploadThroughput: 2e6 }); if (slow > 1) await net.send('Emulation.setCPUThrottlingRate', { rate: slow }); }
-      await p.addInitScript(() => {
-        for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
-        window.__log = []; let was = '';
-        setInterval(() => {
-          const text = document.body?.innerText ?? '';
-          const waits = [...new Set(text.split('\n').filter((l) => /\b(Reading|Loading|Opening|Waiting for|Checking|Connecting)\b/.test(l)).map((l) => l.slice(0, 40)))];
-          const now = (/Everything you have\s+\$[\d,]+/.test(text) ? 'TOTAL ' : '') + waits.join('|');
-          if (now !== was) window.__log.push([Math.round(performance.now()), now]); was = now;
-        }, 30);
-      });
-      await p.goto(kit.PUBLIC + path, { waitUntil: 'commit' });
-      await kit.wait(rest);
-      const log = await p.evaluate(() => window.__log);
-      const stands = log.find(([, l]) => !/Opening/.test(l))?.[0], total = log.find(([, l]) => l.startsWith('TOTAL'))?.[0];
-      const last = log.map(([, l]) => /Reading|Checking|Loading|Connecting|Opening/.test(l)).lastIndexOf(true), done = log[last + 1]?.[0];
-      (all[`${path} ${name}`] ??= []).push([stands, total, done]);
-      print(path, name, 'stands', stands, 'total', total, 'all', done, '|', log.map(([m, l]) => m + ':' + l).join(' > ').slice(0, 700));
-      if (list && round === rounds - 1) for (const o of asked) { const u = new URL(o.url); if (!/^\/api/.test(u.pathname)) continue; const w = u.pathname === '/api/v1/together' ? u.searchParams.getAll('ask').map((x) => x.replace('/api/v1/venue/', 'v/').split('?')[0]).join(' + ') : u.pathname; print(`  ${Math.round((o.from - zero.t) * 1e3)} ${o.to ? Math.round((o.to - zero.t) * 1e3) : '-'} ${o.bytes ?? ''} ${w.slice(0, 400)}`); }
-      await t.page.context().addCookies(await ctx.cookies()); await ctx.close();
-    }
-  } finally { for (const l of load) l.kill('SIGKILL'); serve('--clear'); await browser.close(); }
-  const mid = (a) => { const s = a.filter((x) => x !== undefined).sort((x, y) => x - y); return s[s.length >> 1]; };
-  for (const [k, v] of Object.entries(all)) print('SUM', size, busy ? 'busy' : 'calm', latency ? latency + 'ms' : '', k, 'stands/total/all median', [0, 1, 2].map((i) => mid(v.map((x) => x[i]))).join(' / '), ' all runs', v.map((x) => x.join('/')).join('  '));
-};
-await turns(print,{builds:['main'],rounds:1,list:true}); await turns(print,{builds:['main'],rounds:1,list:true,busy:10,rest:14000});
+const { execSync } = await import('node:child_process'); const fs = await import('node:fs');
+const sh = (c) => { try { return execSync(c, { encoding: 'utf8', maxBuffer: 1e8, env: { ...process.env, VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true' } }); } catch (e) { return 'ERR ' + String(e.stdout).slice(-1500) + String(e.stderr).slice(-1500); } };
+fs.writeFileSync('/tmp/p.patch', Buffer.from(``, 'base64'));
+print(sh('cd /home/runner/work/intafaced/intafaced && git fetch -q --depth=1 origin 59e66e42ecb28a5553331a16a6341bb9f7088272 && git checkout -q 59e66e42ecb28a5553331a16a6341bb9f7088272 -- apps/customer/src packages && (test ! -s /tmp/p.patch || git apply --whitespace=nowarn /tmp/p.patch) && echo applied; cd apps/customer && rm -rf /home/runner/dist-mainu && node node_modules/vite/bin/vite.js build --outDir=/home/runner/dist-mainu --emptyOutDir --minify=false 2>&1 | tail -3; cd ../.. && git checkout -q HEAD -- apps/customer/src packages; ls /home/runner/dist-mainu | head -5'));
