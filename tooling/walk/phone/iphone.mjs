@@ -294,7 +294,11 @@ export async function iphone({ say }) {
     },
     away: () => ask('POST', '/wda/homescreen', {}),
     back: () => hand('POST', '/wda/apps/activate', { bundleId: SAFARI }),
-    turn: (how) => hand('POST', '/orientation', { orientation: how === 'sideways' ? 'LANDSCAPE' : 'PORTRAIT' }),
+    // It says that it can't while the page is still on its way round, and turns all the same.
+    turn: (how) =>
+      hand('POST', '/orientation', { orientation: how === 'sideways' ? 'LANDSCAPE' : 'PORTRAIT' }).catch((e) => {
+        if (!/Unable To Rotate/.test(e.message)) throw e;
+      }),
     /** As in Settings, Display & Brightness, Text Size. */
     letters: (size) =>
       sim(
