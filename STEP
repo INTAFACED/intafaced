@@ -1,2 +1,1 @@
-globalThis.who = kit.freshTester();
-return Object.keys(globalThis.who);
+return { kept: typeof globalThis.who };
