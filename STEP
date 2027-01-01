@@ -4,5 +4,5 @@ print(sh('git fetch -q --depth=1 https://github.com/INTAFACED/intafaced.git chao
 const src = sh('readlink $RUNNER_TEMP/src');
 const { play } = await import(src + '/tooling/bombadil/play.mjs');
 const r = await play({ kit, minutes: 1 });
-print('code', r.code, 'states', r.states, JSON.stringify(r.log).slice(0, 2500));
-print(r.said.split('\n').filter(l => !/DEBUG/.test(l)).slice(0, 25).join('\n').slice(0,4000)); print('...'); print(r.said.slice(-3500));
+const fs = await import('node:fs'); const js = fs.readFileSync(r.out + '.jsonl','utf8').split('\n').filter(Boolean); print('STATE', (js[6]||'').slice(0,3500)); const V={}; for (const l of js) { const s = JSON.parse(l); for (const v of (s.metadata?.violations ?? s.violations ?? [])) { V[v.name ?? v.property ?? JSON.stringify(v).slice(0,80)] = (V[v.name ?? v.property ?? JSON.stringify(v).slice(0,80)]||0)+1; } } print('VIOL', JSON.stringify(V)); print('code', r.code, 'states', r.states, JSON.stringify(r.log).slice(0, 2500));
+print(r.said.split("\n").filter((l) => !/picked action|DEBUG/.test(l)).slice(-60).join("\n").slice(-7000));
