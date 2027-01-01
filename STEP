@@ -1,4 +1,4 @@
 const q = globalThis.__q; await q.bringToFront();
-await q.locator('button:visible',{hasText:'Daily limit'}).first().dispatchEvent('click').catch(async e=>{print('no daily button'); await q.getByText('Daily limit').last().dispatchEvent('click')}); await q.waitForTimeout(4000);
-const s=(await q.evaluate(()=>document.body.innerText)).replace(/0x[0-9a-fA-F]{40}/g,'[a]'); let i=s.lastIndexOf('Daily limit'); print(s.slice(i-200, i+600));
-print(await q.evaluate(()=>[...document.querySelectorAll('button,input')].filter(b=>b.offsetParent).map(b=>(b.tagName==='INPUT'?'INPUT '+(b.getAttribute('aria-label')||b.placeholder||b.type):b.innerText.trim().replace(/\n/g,' ').slice(0,50))+(b.disabled?'(off)':'')).filter(x=>/\$|review|hold|lower|limit|INPUT/i.test(x)).slice(-10).join(' | ')));
+const b = q.locator('button:visible',{hasText:/^Daily limit/}).last(); await b.focus(); await q.keyboard.press('Enter'); await q.waitForTimeout(4000);
+const s=(await q.evaluate(()=>document.body.innerText)).replace(/0x[0-9a-fA-F]{40}/g,'[a]'); let i=s.lastIndexOf('Daily limit'); print(s.slice(i-100, i+500).replace(/\n+/g,' / '));
+print(await q.evaluate(()=>[...document.querySelectorAll('input')].map(b=>(b.getAttribute('aria-label')||b.placeholder||b.type)).join(' | ')));
