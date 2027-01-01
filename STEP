@@ -1,0 +1,13 @@
+await t.out(300);
+const p = await home('phone'); globalThis.ph = p; const pg = p.page;
+const hold = async (b) => { await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await pg.mouse.move(r.x+r.width/2, r.y+r.height/2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up(); };
+await pg.waitForTimeout(45000);
+await pg.goto('https://app.local-test.invalid/my/savings'); await pg.waitForTimeout(8000);
+await pg.getByRole('textbox',{name:/Keep in wallet/}).fill('200'); await pg.waitForTimeout(1000);
+await pg.getByRole('button',{name:'Turn on savings'}).click(); await pg.waitForTimeout(45000);
+await p.snap('p-savings-on');
+const a = (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,400);
+await pg.goto('https://app.local-test.invalid/my/limits'); await pg.waitForTimeout(8000);
+await p.snap('p-limits'); const l = (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300);
+await pg.getByRole('button',{name:'Stop now'}).click(); await pg.waitForTimeout(6000); await p.snap('p-stopped');
+return [a, l];
