@@ -541,6 +541,8 @@ test('somebody thinks aloud while trading: what they pressed stands between thei
   assert.throws(() => see('2'), /second message/);
 });
 
+// The room on the disk of whoever runs these is not what they are about.
+const roomy = (t) => t.mock.method(fs, 'statfsSync', () => ({ bavail: 100, bsize: 2 ** 30 }));
 const clip = (more = {}) => ({
   name: 'video-1',
   type: 'video/webm;codecs=vp8,opus',
@@ -574,6 +576,7 @@ const hears = (files) =>
 
 // Catches: a recording put together in the wrong order or with a hole nobody mentions, and one that reads without the pictures it was made for.
 test('a recording of the screen comes in pieces, is whole, and reads with a picture beside each sentence', async (t) => {
+  roomy(t);
   const b = await beta(t);
   await inPieces(b, 2, 0);
   const first = await b.send(said({ parts: [clip()] }));
@@ -611,11 +614,18 @@ test('a recording of the screen comes in pieces, is whole, and reads with a pict
 
 // Catches: a recording that is lost with its page, one that is taken in while somebody still records, and what they add afterwards being swallowed.
 test('a recording whose page was closed is kept after half a day, and what they add later still arrives', async (t) => {
+  roomy(t);
   const b = await beta(t),
     begun = said({ typed: 'look', parts: [clip({ pieces: 1, size: 3 })] });
   await inPieces(b, 0);
   assert.equal((await b.ask('POST', `${TELL_PATH}/begun`, { body: JSON.stringify(begun) })).status, 204);
   await inPieces(b, 1, 2);
+  // A picture of the same message that had arrived, and one that had not.
+  const photo = (name) => ({ name, type: 'image/png', size: 5 });
+  await b.part('photo-1', Buffer.from('photo'), { type: 'image/png' });
+  await b.ask('POST', `${TELL_PATH}/begun`, {
+    body: JSON.stringify({ ...begun, parts: [...begun.parts, photo('photo-1'), photo('photo-2')] }),
+  });
   const pass = () => work({ root: b.dir, tell: () => true, hears, films });
   await pass();
   assert.deepEqual(inboxIn(b.dir), []);
@@ -628,6 +638,8 @@ test('a recording whose page was closed is kept after half a day, and what they 
   const [folder] = inboxIn(b.dir);
   assert.equal(readIn(b.dir, folder, '1-video-1.webm'), '<0><1><2>');
   assert.match(readIn(b.dir, folder), /the page went away while they recorded/);
+  assert.equal(readIn(b.dir, folder, '1-photo-1.png'), 'photo');
+  assert.doesNotMatch(readIn(b.dir, folder), /photo-2/);
   // Their browser still has it.
   assert.equal((await b.send(begun)).status, 200);
   assert.doesNotMatch(readIn(b.dir, folder), /2 messages/);
@@ -664,6 +676,7 @@ test('a recording whose page was closed is kept after half a day, and what they 
 // Catches: minutes that slip where two portions meet, a long recording that keeps everybody else waiting, one bad portion taking the rest with it, and a
 // fault somebody said out loud that the index doesn't lead to.
 test('a long recording is written down in portions, on its exact minutes, and opens with an index', async (t) => {
+  roomy(t);
   const b = await beta(t),
     asked = [],
     order = [],

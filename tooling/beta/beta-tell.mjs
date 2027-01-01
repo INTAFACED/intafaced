@@ -59,7 +59,9 @@ const MOST = Object.freeze({
   coming: 6 * 1024 * MB,
   aDay: 600,
   inbox: 40 * 1024 * MB,
-  free: 8 * 1024 * MB,
+  free: 3 * 1024 * MB,
+  // A recording lies there up to three times while it is put together. Words still come in when there is no room for one.
+  freeFor: 9 * 1024 * MB,
 });
 const PART = /^(?:(voice)-\d{1,3}|(screen)|(photo)-\d{1,3}|(video)-\d{1,3})$/;
 /** A kind of part, and the type a browser may give it. */
@@ -305,11 +307,13 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
   const most = { ...MOST, ...limits },
     inbox = inboxOf(root),
     coming = path.join(inbox, '.coming');
-  let full = { at: 0, yes: false };
-  const isFull = () => {
-    if (Date.now() - full.at < 60_000) return full.yes;
-    const disk = fs.statfsSync(root);
-    return (full = { at: Date.now(), yes: disk.bavail * disk.bsize < most.free || sizeOf(inbox) > most.inbox }).yes;
+  let room = { at: 0 };
+  const isFull = (kind) => {
+    if (Date.now() - room.at > 60_000) {
+      const disk = fs.statfsSync(root);
+      room = { at: Date.now(), free: disk.bavail * disk.bsize, taken: sizeOf(inbox) };
+    }
+    return room.free < (kind === 'video' ? most.freeFor : most.free) || room.taken > most.inbox;
   };
   // Counted once a minute, and by what came since: two hours are thousands of pieces.
   const comingSizes = new Map();
@@ -338,8 +342,8 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
     if ((kind === 'video') !== (n !== null) || n >= most.pieces) return answer(res, 400);
     const limit = kind === 'video' ? most.piece : limitOf(kind, most);
     if (Number(req.headers['content-length'] ?? 0) > limit) return answer(res, 413);
-    const room = comingOf(viewer);
-    if (isFull() || room.size > most.coming) return answer(res, 507);
+    const waits = comingOf(viewer);
+    if (isFull(kind) || waits.size > most.coming) return answer(res, 507);
     const dir = path.join(theirs(viewer), codeFor(viewer, id));
     mkdir(dir);
     if (names(dir).length > most.parts * 2) return answer(res, 413);
@@ -356,7 +360,7 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
     try {
       await pipeline(req, counted, fs.createWriteStream(half, { mode: 0o600, flags: 'wx' }));
       fs.renameSync(half, file);
-      room.size += size;
+      waits.size += size;
     } catch (e) {
       fs.rmSync(half, { force: true });
       if (!res.headersSent && !res.destroyed) answer(res, e.big ? 413 : 500);
@@ -538,8 +542,12 @@ function takeIn(root, dir) {
     had = find(root, code);
   if (had && messageIn(had).says.some((one) => one.id === message.id)) return fs.rmSync(dir, { recursive: true, force: true });
   const ended = lastIn(dir);
-  message.parts = message.parts.filter((p) => names(path.join(dir, p.name)).some((name) => /^\d{5}$/.test(name)));
-  for (const p of message.parts) {
+  message.parts = message.parts.filter((p) =>
+    p.pieces
+      ? names(path.join(dir, p.name)).some((name) => /^\d{5}$/.test(name))
+      : fs.statSync(path.join(dir, p.file), { throwIfNoEntry: false })?.size === p.size,
+  );
+  for (const p of message.parts.filter((one) => one.pieces)) {
     p.pieces =
       1 +
       Math.max(
@@ -552,7 +560,8 @@ function takeIn(root, dir) {
     if (p.at) p.seconds = Math.min(LONGEST, Math.max(1, Math.round((ended - p.at) / 1000)));
   }
   for (const name of names(dir))
-    if (!message.parts.some((p) => p.name === name)) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+    if (!message.parts.some((p) => name === (p.pieces ? p.name : p.file)))
+      fs.rmSync(path.join(dir, name), { recursive: true, force: true });
   return keep(dir, { message: { ...message, left: true }, had, code, from: 'button', ...rest }, root);
 }
 
