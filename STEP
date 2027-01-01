@@ -1,12 +1,8 @@
 const r = [];
 t = await home('phone');
-await t.go('/money');
-await page.waitForTimeout(3000);
-const txt = await page.locator('body').innerText();
-r.push(txt.slice(0,1200));
-await t.snap('phone-money2');
-const now = txt.match(/Can move now\s*\$([\d,]+\.\d\d)/)?.[1] ?? txt.match(/Free\s*\$([\d,]+\.\d\d)/)?.[1];
-const n = Number(now.replace(/,/g,''));
-r.push(now);
-r.push(await t.out((Math.round(n*100)+1)/100, { send: false }).catch(e=>e.message.slice(0,900)));
+await page.keyboard.press('Escape');
+r.push((await t.out(9263.07).catch(e=>e.message)).slice(0,500));
+await t.go('/money'); await page.waitForTimeout(3000);
+r.push((await page.locator('body').innerText()).match(/Everything you have[\s\S]{0,900}/)?.[0]);
+await t.snap('phone-money3');
 return r;
