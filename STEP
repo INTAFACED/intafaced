@@ -14,4 +14,6 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const ph = globalThis.esp, p = ph.page, names = globalThis.esnames;
-await p.getByRole('button', { name: /^Permitir trading/ }).last().tap(); await p.waitForTimeout(6000); await ph.snap('ready'); await left(p, 'phone ready'); print((await names()).slice(-8));
+const b = p.getByRole('button', { name: /^Mantén pulsado para abrir long/ }).last(); const box = await b.boundingBox();
+await b.dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, clientX: box.x + 40, clientY: box.y + 20 }); await p.waitForTimeout(1800); await b.dispatchEvent('pointerup', { pointerId: 1, pointerType: 'touch', isPrimary: true }).catch(() => {});
+await p.waitForTimeout(3500); await ph.snap('bought'); await left(p, 'phone bought'); print((await names()).slice(-12));
