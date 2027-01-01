@@ -1,4 +1,3 @@
-await page.getByRole('button',{name:'Test the first day'}).click(); await page.waitForTimeout(4000)
-const a = (await page.locator('body').innerText()).slice(0,900)
-const p1 = (await kit.pressable(page)).slice(-500)
-return {a,p1}
+for (let n=0;n<30;n++){ await page.waitForTimeout(3000); const a = await page.locator('body').innerText(); if (/Check it before it trades|The hidden|Reveal/.test(a)) break }
+await t.snap('74-tested')
+return {a:(await page.locator('body').innerText()).slice(0,1300), p:(await kit.pressable(page)).slice(-500)}
