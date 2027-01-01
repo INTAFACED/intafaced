@@ -1,7 +1,2 @@
-t = await home('phone');
-print(await t.long('ETH', 800, { stop: 2000 }));
-await t.snap('phone-long');
-print(await t.close('ETH'));
-await t.snap('phone-closed');
-print(await t.ask('what needs me'));
-await t.snap('phone-search');
+t = await home('laptop'); 
+for (const r of ['/money','/money/save','/pay','/alerts','/savings','/you']) { try { await t.go(r); print(r, page.url(), (await t.page.locator('main').last().innerText()).replace(/\s+/g,' ').slice(0,500)); await t.snap('lap'+r.replace(/\//g,'-')); } catch(e){ print(r,'ERR',String(e).slice(0,200)); } }
