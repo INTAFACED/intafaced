@@ -1,4 +1,14 @@
-await page.unrouteAll({ behavior: 'ignoreErrors' });
-const got = []; const f = async (r) => { try { const x = await r.text(); if (x.includes('stop_loss')) { const i = x.indexOf('stop_loss'); got.push({ url: decodeURIComponent(r.url()).slice(0, 900), type: r.headers()['content-type'], head: x.slice(0, 60), around: x.slice(Math.max(0, i - 500), i + 60) }); } } catch {} };
-page.on('response', f); await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(9000); page.off('response', f);
-print(got.slice(0, 4)); await t.snap('normal-desk');
+let changed = 0;
+const deep = (x) => { if (!x || typeof x !== 'object') return; if (x.trigger?.role === 'stop_loss') { x.type = 'limit'; x.timeInForce = 'GTC'; changed++; } for (const y of Object.values(x)) deep(y); };
+await page.route(/\/api\/v1\/(together|venue\/orders\/open)/, async (route) => {
+  const url = new URL(route.request().url()); const asks = url.searchParams.getAll('ask').map((x) => x.split('?')[0]); const one = url.pathname.endsWith('/orders/open');
+  if (!one && !asks.some((x) => x.endsWith('/orders/open'))) return route.fallback();
+  const response = await route.fetch(); let json; try { json = await response.json(); } catch { return route.fulfill({ response }); }
+  if (one) deep(json); else asks.forEach((x, i) => { if (x.endsWith('/orders/open')) deep(json.answers[i]); });
+  return route.fulfill({ response, json });
+});
+const words = async () => (await page.locator('body').innerText()).split('\n').filter((x) => /stop|jump|hold|certain|cover|protect|unsure/i.test(x)).slice(0, 25);
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(12000); await t.snap('limit-desk'); print({ changed, desk: await words() });
+await t.go('/'); await page.waitForTimeout(6000); await t.snap('limit-home'); print({ home: await words() });
+print({ ask: await t.ask('am I safe') }); await t.snap('limit-safe'); 
+print({ ask: await t.ask('do all my trades have a stop') }); await t.snap('limit-ask'); print({ changed });
