@@ -65,7 +65,7 @@ async function open(has: string, bank: Partial<BankPart> = {}, home: Partial<Ban
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, bill);
     box.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await act(async () => button('Check account with bank')!.click());
+  if (bill) await act(async () => button('Check account with bank')!.click());
   return {
     ...{ host, button, orders },
     hold: () => host.querySelector<HTMLButtonElement>('.holds')!,
@@ -135,4 +135,22 @@ it('pays an invoice without a due day now, and offers no later day for it', asyn
   expect(fromWallet.mock.calls[0]![0]).toMatchObject({ reference: 'WATER-9', firstMs: 'now' });
   expect(fromWallet.mock.calls[0]![0]).not.toHaveProperty('invoiceDueDay');
   page.end();
+});
+
+// Catches: an empty form after a reload, on which somebody pays the invoice a second time that their wallet has just paid.
+it('says on a page opened anew that the invoice is being paid, until one is pasted', async () => {
+  const minutes = (n: number) => ({ dueMs: String(Date.now() - n * 60_000) });
+  for (const [stage, ago, says] of [
+    ['submitting', 0, 'This invoice is being paid. Don’t pay it again.'],
+    ['on_way', 30, 'This invoice is being paid. Don’t pay it again.'],
+    ['arrived', 1, 'Your last invoice'],
+    ['arrived', 30, null],
+    ['waiting', -3_000, null],
+  ] as const) {
+    const page = await open('200', {}, { orders: [{ ...order('one', stage), ...minutes(ago) }] }, {}, '');
+    if (says === null) expect(page.host.textContent).not.toContain('WATER-9');
+    else for (const words of [says, 'Invoice WATER-9', 'From your wallet · $160.00']) expect(page.host.textContent).toContain(words);
+    expect(page.host.querySelector('textarea')).not.toBeNull();
+    page.end();
+  }
 });
