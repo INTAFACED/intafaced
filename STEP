@@ -8,7 +8,7 @@ const looks = async (p) => {
       on: [...document.querySelectorAll('.topbar [aria-pressed=true], .topbar [aria-current], .topbar .active, .topbar [aria-selected=true]')].map((x) => x.textContent.trim()).join('|'), wide: innerWidth, path: location.pathname + location.search };
   });
 };
-const SIZE = 'w3440';
+const SIZE = 'l1710';
 const ways = {
   skip: async (p) => { await p.goto(kit.PUBLIC + '/trade/futures'); await p.getByRole('button', { name: 'Skip', exact: true }).first().click({ timeout: 60000 }); await p.waitForTimeout(4000); },
   market: (p) => p.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'),
