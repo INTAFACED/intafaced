@@ -2108,6 +2108,7 @@ export function Review({
     if (held === null || !waited.current) return;
     waited.current = false;
     let alive = true;
+    // oxlint-disable-next-line garden/no-unheard-send -- the window says "Unconfirmed" already, and without an answer that stays true
     void p.send(sealed).then(
       (answer) => {
         if (!alive) return;

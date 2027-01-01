@@ -77,6 +77,31 @@ describe('a wallet that is read more often than the list of what moved in it', (
     // it moved before the wallet was read, so it is in what lies there, and there is nothing to wait for
     expect(other('ann', lies('123'), older, undefined, readAt, true)).toBe(false);
   });
+  // Catches: a beginning that is $5 too high until the wallet is read again, because one more network answered just after a list told of a payment first.
+  it('waits for the wallet also when one more network answers meanwhile, and for each network’s own answer', () => {
+    const behind = createBehind(dec('1')!);
+    behind('ann\ndark', lies('123'), came, undefined, Date.now());
+    later(10);
+    const sent = [...came, { ...of('USDC', '-5', Date.now() - 1_000), on: 'Base' }];
+    const [base, other] = [new Map([['Base', Date.now() - 10_000]]), Date.now()];
+    expect(behind('ann\n', lies('123'), sent, undefined, Date.now() - 10_000, false, base)).toBe(true);
+    // somebody else who comes then has nothing to compare with
+    expect(createBehind(dec('1')!)('ann\n', lies('123'), sent, undefined, other - 10_000, false, base)).toBe(false);
+    later(10);
+    // the other one last answered long ago, and this one just now
+    expect(behind('ann\n', lies('118'), sent, undefined, other - 10_000, true, new Map([['Base', Date.now()]]))).toBe(false);
+  });
+  // Catches: "It was $10,685.13" for $10,745.63 on a page whose services were silent: $60.50 was on its way into the wallet, and nobody could say so.
+  it('waits as long as what is on its way can’t be read', () => {
+    const behind = createBehind(dec('1')!);
+    const sent = [...came, of('USDC', '60.5', Date.now() - 20_000)];
+    behind('ann', lies('183.5'), sent);
+    for (const seconds of [10, 61, 400]) {
+      later(seconds);
+      expect(behind('ann', lies('123'), sent, undefined, Date.now(), true)).toBe(true);
+    }
+    expect(behind('ann', lies('183.5'), sent)).toBe(false);
+  });
   it('waits a minute at most, and for nobody else', () => {
     const behind = createBehind(dec('1')!);
     behind('ann', lies('123'), came);

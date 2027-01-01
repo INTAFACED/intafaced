@@ -759,6 +759,22 @@ export interface UserVenueOrderRecord {
   readonly placedAt: Date;
 }
 
+/** An order the venue itself carries out in small pieces over a set time (a TWAP), while it runs or waits for its price. */
+export interface UserVenueOrderOverTime {
+  readonly venueOrderId: string;
+  readonly symbol: string;
+  readonly side: 'buy' | 'sell';
+  /** What it was sent for. More than `filled` may never trade: the venue doesn't make up every piece it missed. */
+  readonly amount: Amount;
+  /** What its pieces have traded. */
+  readonly filled: Amount;
+  readonly reduceOnly: boolean;
+  /** Null for both: it waits for `startsAt`, and its time hasn't begun. */
+  readonly startedAt: Date | null;
+  readonly endsAt: Date | null;
+  readonly startsAt: { readonly price: Amount; readonly above: boolean } | null;
+}
+
 export interface UserVenueOrderTrigger extends VenueTrigger {
   readonly state: 'waiting' | 'triggered' | 'failed';
   readonly triggeredAt: Date | null;
@@ -2003,6 +2019,8 @@ export interface UserVenue {
    * venue that publishes no order history leaves it out, and the door refuses the read `not_offered`.
    */
   orderHistory?(account: UserVenueAccount, opts?: { readonly fresh?: boolean }): Promise<AsOf<readonly UserVenueOrderRecord[]>>;
+  /** Left out by a venue that carries out no order over time. */
+  ordersOverTime?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderOverTime[]>>;
   deposits?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>>;
   /** `past`: as for `fills`, with what came and left there before the account was copied. So for the next two. */
   arrivals?(account: UserVenueAccount, past?: boolean): Promise<AsOf<readonly UserVenueArrival[]>>;

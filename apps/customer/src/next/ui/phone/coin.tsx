@@ -246,7 +246,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             ) : null}
           </span>
         </div>
-        {future && <SpreadRows plug={plug} market={future} />}
+        <SpreadRows plug={plug} markets={a.markets} />
         <Aged id={a.main} told />
         <LateHere markets={a.markets} />
         <ScanHere markets={a.markets} />

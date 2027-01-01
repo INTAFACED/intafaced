@@ -261,7 +261,7 @@ test.each([
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1), { timeout: 4000 });
   await act(async () => undefined);
   expect(box.textContent).toContain('No answer yet. It may be on its way');
-  expect(box.textContent).not.toContain('Being sent');
+  expect(box.textContent).not.toMatch(/Being sent|Not sent/);
   expect(opened).toEqual([]);
 });
 
