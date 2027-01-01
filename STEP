@@ -1,4 +1,11 @@
-await page.getByRole('button',{name:'Review Enter'}).click(); await page.waitForTimeout(5000)
-await t.snap('114-wallet-review')
-const kinds = await page.evaluate(()=>({eth: typeof window.ethereum, keys: window.ethereum ? Object.keys(window.ethereum).slice(0,10) : null}))
-return {kinds, p:(await kit.pressable(page)).slice(-300), s:(await page.locator('body').innerText()).split('Regularly').pop().slice(-900)}
+globalThis.wl=[]
+let signs=0
+await page.route('**/*', async route => {
+  const u=route.request().url(); const m=route.request().method()
+  if (m==='POST') { globalThis.wl.push(u.replace('https://app.local-test.invalid','').slice(0,110)) }
+  if (m==='POST' && /sign|wallet-provider|embeddedWallet|submit|rpc/i.test(u) && /sign/i.test(u)) { signs++; globalThis.wl.push('SIGN#'+signs); if (signs>=2) return; }
+  await route.continue()
+})
+await hold(page,'Hold to buy'); await page.waitForTimeout(20000)
+await t.snap('115-waiting-second')
+return {wl:globalThis.wl.slice(0,60), signs, s:(await page.locator('body').innerText()).split('Regularly').pop().slice(-500)}
