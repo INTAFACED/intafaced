@@ -4,7 +4,7 @@
  */
 import { noBetter } from './cents.ts';
 import { cmp, isZero, min, sub } from './dec.ts';
-import { fromWhen, untilWhen, whySoLong } from './from-when.ts';
+import { fromWhen, theRest, untilWhen, type Frees } from './from-when.ts';
 import { NOT_YET } from './known.ts';
 import { FROZEN, STOPPED } from './stopped.ts';
 import { useLive } from './use-live.ts';
@@ -18,12 +18,14 @@ interface Limited {
   readonly all: Dec;
   readonly now: Dec;
   /** When more of it can go, and how much more. Null: nobody can say. */
-  readonly more: { readonly from: Time; readonly amount: Dec } | null;
+  readonly more: Frees | null;
+  /** What can go after that, one after the other, each how much more. */
+  readonly later?: readonly Frees[] | undefined;
   /** The whole limit, where nothing of it is used: then nothing ends, and only the limit itself says why. */
   readonly unused?: Dec | undefined;
 }
 /** `shown`: an amount as the screen writes it. */
-export function limitSays({ all, now, more, unused }: Limited, shown: (amount: Dec) => string, at = Date.now()): string {
+export function limitSays({ all, now, more, later = [], unused }: Limited, shown: (amount: Dec) => string, at = Date.now()): string {
   const there = `${shown(all)} is there in all.`,
     // From the two sums as they stand on the page, so that the three add up there.
     held = shown(sub(noBetter(all), noBetter(now)));
@@ -31,10 +33,10 @@ export function limitSays({ all, now, more, unused }: Limited, shown: (amount: D
     return unused
       ? `${there} Your limit is ${shown(unused)} in 24 hours, so ${held} has to wait.`
       : `${there} Your limit for 24 hours holds back ${held} for now.`;
-  const why = whySoLong(more.from, at);
+  const rest = theRest([more, ...later], sub(all, now), shown, at);
   return cmp(more.amount, sub(all, now)) < 0
-    ? `${there} Your limit for 24 hours holds back ${held}. ${shown(more.amount)} of it can go ${fromWhen(more.from, at)}.${why}`
-    : `${there} Your limit for 24 hours holds back ${held} ${untilWhen(more.from, at)}.${why}`;
+    ? `${there} Your limit for 24 hours holds back ${held}. ${shown(more.amount)} of it can go ${fromWhen(more.from, at)}.${rest}`
+    : `${there} Your limit for 24 hours holds back ${held} ${untilWhen(more.from, at)}.${rest}`;
 }
 /** What of it goes now. `held`: what keeps the rest here. `says`: that in words, with amounts as the screen writes them. */
 export interface Goes {
@@ -61,7 +63,13 @@ export function goesNow(of: SpendNow, pay: PayNow | null, frozen: boolean, then 
         if (then) return `${shown(of.now)} was there in all. Your limit for 24 hours ${isZero(sum) ? 'was used up' : 'kept the rest'}.`;
         const its = day && shown(day.left) === shown(sum) ? day : null;
         return limitSays(
-          { all: of.now, now: sum, more: its?.more ?? null, unused: its && whole && cmp(its.left, whole) >= 0 ? whole : undefined },
+          {
+            all: of.now,
+            now: sum,
+            more: its?.more ?? null,
+            later: its?.later,
+            unused: its && whole && cmp(its.left, whole) >= 0 ? whole : undefined,
+          },
           shown,
         );
       },

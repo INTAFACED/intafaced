@@ -35,7 +35,7 @@ import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { dateWords, timeWords } from '../../base/locale';
-import { dollars, limitSays } from './limit-says';
+import { dollars, freesOf, limitSays } from './limit-says';
 import { STOPPED } from '../../base/stopped.ts';
 import type { Dec, Known, Refused } from '../../plug';
 import type {
@@ -494,11 +494,10 @@ export function createPay(deps: PayDeps): Pay {
       left = out.reduce((sum, w) => sub(sum, dec(w.amount) ?? ZERO), there);
     return str(left < ZERO ? ZERO : left);
   };
-  const moreOf = (one: { from: string; amount: Dec } | undefined) => (one ? { from: Date.parse(one.from), amount: one.amount } : null);
   const keepsOf = (day: Overview['day']): Pick<PayNow, 'stopped' | 'today' | 'keeps'> => {
     if (day?.off) return { stopped: true, keeps: { left: '0', words: STOPPED } };
     if (!day?.limited || day.left === null) return {};
-    const today = { left: day.left, ...(day.limit ? { limit: day.limit } : {}), more: moreOf(day.frees[0]) };
+    const today = { left: day.left, ...(day.limit ? { limit: day.limit } : {}), ...freesOf(day.frees) };
     return { today, keeps: { left: day.left, words: limitSays(today) } };
   };
   const now = live(whose, (get): Answer<PayNow> =>

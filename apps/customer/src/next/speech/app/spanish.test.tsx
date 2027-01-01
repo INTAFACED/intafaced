@@ -253,6 +253,9 @@ it('says what a limit holds back, until when and why, whatever day that is', () 
   expect(
     said('$5.00 is there in all. Your limit for 24 hours holds back $4.00. $1.00 of it can go from 14:05. All of it is in your wallet'),
   ).toBe('Hay $5.00 en total. Tu límite de 24 horas retiene $4.00. De ahí pueden salir $1.00 desde las 14:05. Todo está en tu billetera');
+  expect(said('$3.30 of it can go from 14:05. By 4 Jan, 16:54 it is $186.56.')).toBe(
+    'De ahí pueden salir $3.30 desde las 14:05. Para el 4 ene, 16:54 son $186.56.',
+  );
   expect(said('Your limit lets nothing more go now. It lets $700.00 from 14:05.')).toBe(
     'Tu límite no deja salir nada más ahora. Deja salir $700.00 desde las 14:05.',
   );
