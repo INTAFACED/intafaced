@@ -56,6 +56,9 @@ const LINES = [
   ['nvidia and gold', ['xyz:NVDA-PERP', 'xyz:GOLD-PERP']],
   ['open btc, eth and sol', ['BTC-PERP', 'ETH-PERP', 'SOL-PERP']],
   ['zeig mir nvidia und gold', ['xyz:NVDA-PERP', 'xyz:GOLD-PERP']],
+  ['compare btc, eth and sol', ['BTC-PERP', 'ETH-PERP', 'SOL-PERP']],
+  ['Compare btc eth sol', ['BTC-PERP', 'ETH-PERP', 'SOL-PERP']],
+  ['btc vs eth vs sol', ['BTC-PERP', 'ETH-PERP', 'SOL-PERP']],
   ['gold, xrp, sol, and btc please', ['xyz:GOLD-PERP', 'XRP-PERP', 'SOL-PERP', 'BTC-PERP']],
 ] as const;
 
