@@ -4,6 +4,7 @@ import {
   ACCOUNT_RATE_TERMS,
   VENUE_CANDLE_INTERVALS,
   VenueRefusalError,
+  refuseRealVenueOutsideProd,
   refuseTestVenueOutsideTest,
   type AsOf,
   type MaybeKnown,
@@ -18,20 +19,13 @@ import { deployedMarketTerms, spotPairTerms } from './fee-rates.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
 import { fastWithdrawalChains, FastWithdrawals } from './fast-withdrawal.js';
 import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
-import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
+import { HL_TESTNET, type HlNetwork } from './network.js';
+import { HyperliquidNetworkRefusedError } from './signing.js';
 import { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
 
 export { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
 
-export const HL_TESTNET_VENUE_ID = 'hyperliquid-testnet';
-export const HL_TESTNET_BRIDGE_CHAIN_ID = 421_614;
-/** What Hyperliquid's own test network bridge takes in and pays out. */
-export const HL_TESTNET_BRIDGE_PAYS = {
-  chainId: HL_TESTNET_BRIDGE_CHAIN_ID,
-  network: 'Arbitrum Sepolia',
-  token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
-  tokenDecimals: 6,
-} as const;
+export const HL_TESTNET_VENUE_ID = HL_TESTNET.venueId;
 export const HL_CANCELS_PER_ACTION = 20;
 /** Hyperliquid's own number of an order, or null for any other name. A client id starts with 0x, so the two are never mixed up. */
 export function numberOfOrder(name: string): number | null {
@@ -118,6 +112,10 @@ const PER_ITEM_READS = new Set([
   'userFunding',
   'userNonFundingLedgerUpdates',
 ]);
+/** The most a list can weigh. External: Hyperliquid answers at most 2,000 entries at once, and 500 of what funding paid. */
+const FUNDING_LISTS = new Set(['fundingHistory', 'userFunding']);
+const mostWeight = (type: string): number | null =>
+  PER_ITEM_READS.has(type) && type !== 'recentTrades' ? baseWeight(type) + (FUNDING_LISTS.has(type) ? 25 : 100) : null;
 const BACKGROUND_SPENT = "the box's background share of the venue's weight is spent";
 const baseWeight = (type: string): number => (LIGHT_READS.has(type) ? 2 : 20);
 function readWeight(type: string, answer: Json | undefined): number {
@@ -188,7 +186,7 @@ export type FetchLike = (
   text(): Promise<string>;
 }>;
 
-export interface HyperliquidTestnetOptions {
+export interface HyperliquidOptions {
   readonly baseUrl?: string;
   readonly appEnv: string | null | undefined;
   readonly betaPosture?: string | null;
@@ -299,6 +297,8 @@ export type OpenMarketStream = (options: MarketStreamOptions) => HyperliquidMark
 
 export abstract class HyperliquidCore {
   readonly venue: UserVenueDescriptor;
+  /** Fixed at the start. Every host, chain, token and signing word comes from it. */
+  readonly network: HlNetwork;
   protected readonly baseUrl: string;
   protected readonly fetchImpl: FetchLike;
   protected readonly clock: () => Date;
@@ -358,14 +358,17 @@ export abstract class HyperliquidCore {
   private readonly bookSequences = new Map<string, { lastTimeMs: number; sequence: number; digest: string; dropped: boolean }>();
   readonly chainId: number;
 
-  protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
-    this.baseUrl = assertTestnetUrl(options.baseUrl ?? HL_TESTNET_API_URL);
+  protected constructor(options: HyperliquidOptions, network: HlNetwork, openStream?: OpenMarketStream) {
+    this.network = network;
+    this.baseUrl = (options.baseUrl ?? network.apiUrl).replace(/\/+$/, '');
+    if (this.baseUrl !== network.apiUrl)
+      throw new HyperliquidNetworkRefusedError(`base URL ${this.baseUrl} is not ${network.apiUrl}`, network.signing.name);
     this.venue = {
-      id: HL_TESTNET_VENUE_ID,
+      id: network.venueId,
       displayName: 'Hyperliquid',
       kind: 'external-dex',
       sequencedDepth: false,
-      proofLevel: 'partner-sandbox',
+      proofLevel: network.proofLevel,
       figureStaleAfterMs: 60_000,
       publicAccounts: true,
       // External: An order, cancel or leverage change is an L1 action whose EIP-712 domain names chain 1337, which no wallet signs on.
@@ -385,11 +388,11 @@ export abstract class HyperliquidCore {
       replacedOrdersPostOnly: true,
       withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
       subAccountTransferAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
-      withdrawalChainId: HL_TESTNET_BRIDGE_CHAIN_ID,
+      withdrawalChainId: network.bridgePays.chainId,
       withdrawalNetworks: [
-        HL_TESTNET_BRIDGE_PAYS,
+        network.bridgePays,
         ...(options.fastWithdrawals
-          ? fastWithdrawalChains(options.fastWithdrawalsNotTo).map(({ chainId, network, token, tokenDecimals }) => ({
+          ? fastWithdrawalChains(network.circle, options.fastWithdrawalsNotTo).map(({ chainId, network, token, tokenDecimals }) => ({
               chainId,
               network,
               token,
@@ -400,6 +403,7 @@ export abstract class HyperliquidCore {
       withdrawalDecimals: WITHDRAW_DECIMALS,
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);
+    refuseRealVenueOutsideProd(this.venue, options.appEnv, options.betaPosture);
     this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
     this.clock = options.clock ?? (() => new Date());
     this.timeoutMs = options.timeoutMs ?? 10_000;
@@ -448,7 +452,8 @@ export abstract class HyperliquidCore {
     this.fastWithdrawals = options.fastWithdrawals
       ? new FastWithdrawals({
           fetch: options.fastWithdrawals,
-          to: fastWithdrawalChains(options.fastWithdrawalsNotTo),
+          circle: network.circle,
+          to: fastWithdrawalChains(network.circle, options.fastWithdrawalsNotTo),
           clock: this.clock,
           timeoutMs: this.timeoutMs,
           warn: (message) => this.warn(message),
@@ -703,13 +708,15 @@ export abstract class HyperliquidCore {
   ): Promise<string> {
     const type = String(body.type);
     const user = typeof body.user === 'string' ? body.user : null;
+    const lane = this.laneOf();
     let counted: Awaited<ReturnType<WeightBudget['admit']>> | null = null;
+    let listDone = () => {};
     if (this.weightBudget !== null) {
-      const lane = this.laneOf();
-      counted = await this.weightBudget.admit(lane, user?.toLowerCase() === NO_ACCOUNT ? null : user, {
-        weight: askedWeight(body),
-        wanted,
-      });
+      const who = user?.toLowerCase() === NO_ACCOUNT ? null : user;
+      const most = mostWeight(type);
+      const ask = { weight: askedWeight(body), wanted };
+      if (most === null) counted = await this.weightBudget.admit(lane, who, ask);
+      else ({ admitted: counted, done: listDone } = await this.weightBudget.admitList(lane, who, { ...ask, most }));
       if (!counted.ok) {
         const { reason, retryInMs } = counted.refusal;
         if (reason === 'nobody_waits')
@@ -733,7 +740,8 @@ export abstract class HyperliquidCore {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
-      const heldMs = held ? 0 : this.readsHeldUntilMs - this.clock().getTime();
+      // A refusal that somebody's history brought on holds up no order, close or cancel: those ask all the same.
+      const heldMs = held || lane === 'order' ? 0 : this.readsHeldUntilMs - this.clock().getTime();
       if (heldMs > 0) {
         throw new VenueReadsHeldError(
           this.venue.id,
@@ -757,6 +765,7 @@ export abstract class HyperliquidCore {
       const weight = readWeight(type, answer);
       this.spend(type, weight, user);
       if (counted?.ok) this.weightBudget?.settle(counted.entry, weight);
+      listDone();
       if (res.status === 429) {
         const said = Number(res.headers?.get('retry-after') ?? NaN);
         const holdMs = Number.isFinite(said) && said > 0 ? Math.min(Math.max(said * 1000, READ_HOLD_MS), READ_HOLD_MAX_MS) : READ_HOLD_MS;
@@ -780,6 +789,7 @@ export abstract class HyperliquidCore {
       throw refusal(this.venue.id, 'venue_down', `info ${String(body.type)} failed: ${(error as Error).message}`);
     } finally {
       clearTimeout(timer);
+      listDone();
     }
   }
 
@@ -1090,6 +1100,12 @@ export abstract class HyperliquidCore {
   protected async market(symbol: string): Promise<HlMarket> {
     const m = (await this.loadMarkets()).bySymbol.get(symbol) ?? (await this.loadMarkets(true)).bySymbol.get(symbol);
     if (!m) throw refusal(this.venue.id, 'unknown_market', `${symbol} is not listed on this venue`);
+    return m;
+  }
+
+  protected async marketByNumber(asset: number): Promise<HlMarket> {
+    const m = [...(await this.loadMarkets()).byCoin.values()].find((one) => one.asset === asset);
+    if (!m) throw refusal(this.venue.id, 'unknown_market', `market number ${asset} is not listed on this venue`);
     return m;
   }
 

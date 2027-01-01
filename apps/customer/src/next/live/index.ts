@@ -1,4 +1,4 @@
-import { overTime, piecesIn, piecesNow } from './orders/over-time';
+import { forReview, overTime, piecesNow } from './orders/over-time';
 import { spreads } from './orders/spreads';
 /**
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
@@ -12,6 +12,7 @@ import {
   refreshForAlert,
   reloadAccountReads,
   reloadAfterOrder,
+  keepsReadingUnseen,
   reloadVenueReads,
   speaksForNow,
 } from '../../features/trade/venue/shared-read';
@@ -94,7 +95,8 @@ import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
 import { createUnsent } from './orders/unsent';
-import { bothFirst, coinOf, feeShare, NO_ROOM, roomWords } from './orders/words';
+import { bothFirst, coinOf, feeAgreedTo, NO_ROOM, roomWords } from './orders/words';
+import { mostOfOurs } from './our-fee';
 import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
@@ -143,7 +145,7 @@ import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
-import { asksThem, connect, connected, ownWallets, pick, sign, startWallet, suggested } from './wallet';
+import { asksThem, connect, connected, ownWallets, pick, sign, shutNow, startWallet, suggested } from './wallet';
 import { walletFirst } from './wallet-first';
 import { personLater } from './you/later';
 import { createSettings } from './you/settings';
@@ -211,7 +213,7 @@ const orders = createOrders({
     const now = account.soFars.read();
     return 'value' in now ? (now.value.get(one) ?? null) : null;
   },
-  overTime: { shown: () => piecesIn(overTime.read()), now: piecesNow },
+  overTime: { shown: () => forReview(overTime.read()), now: piecesNow },
   atMost: (draft, then) => risk.atMost(draft, then),
   usual({ symbol, marginModes, maxLeverageBps }, set) {
     // The ticket writes them through a reader of its own, so what the browser has by now is what counts.
@@ -260,7 +262,7 @@ const turnedDown = (what: Offered): string | null => {
 };
 /** Our fee is never agreed to without its number, wherever the button stands. */
 const allowing = (what: Offered): string => {
-  const share = feeShare(access.status());
+  const share = feeAgreedTo(access.status());
   const fee = `gree to the fee${share ? ` of ${share}` : ''}`;
   switch (what) {
     case 'trading':
@@ -375,6 +377,21 @@ const who: Live<Who> = derive((get): Known<Who> => {
   if (!('value' in now) || now.value.as === 'visitor' || get(firstStep) === 'verify') return now;
   const { status, address } = get(walletNow);
   if (status !== 'connected') {
+    const closed = shutNow(get);
+    if (closed)
+      return {
+        ...now,
+        value: {
+          ...now.value,
+          blocked: closed.words,
+          next: {
+            words: `Open ${closed.name}`,
+            wallet: true,
+            start: () => take(connect),
+            shut: { words: closed.line, other: closed.other },
+          },
+        },
+      };
     if (status !== 'disconnected') return now;
     const one = suggested(get);
     if (one === 'choose') {
@@ -499,6 +516,7 @@ const risk = createRisk({
 let previewTick = 0;
 const previewChanges: Live<number> = derive((get) => {
   get(orders.looks);
+  get(overTime);
   const activeBills = get(reviewBills);
   const safeSet = oneLineOn() ? get(safeMoneyStore) : null;
   const hasSafeTarget =
@@ -722,7 +740,11 @@ const signsHere = {
   venue: () => {
     const up = access.status();
     if (!up || up.chainId === null) return null;
-    return { id: up.venue.id, chainId: up.chainId, fee: up.builder && { to: up.builder.address, mostBps: up.builder.feeBps } };
+    return {
+      id: up.venue.id,
+      chainId: up.chainId,
+      fee: up.builder && { to: up.builder.address, mostBps: mostOfOurs(up) ?? up.builder.feeBps },
+    };
   },
   sign,
 };
@@ -842,6 +864,7 @@ const alerts: AlertsDeps = {
   },
   markets: market.markets,
   quote: market.quote,
+  unseen: (user) => keepsReadingUnseen(...['watched', 'rang', 'watched-scans'].map((name) => `next-${name}:${user}`)),
   permission: () => readPermission(browserHost()),
 };
 /**

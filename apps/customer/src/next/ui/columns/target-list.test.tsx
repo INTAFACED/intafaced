@@ -3,7 +3,7 @@ import '../desk/no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { endAhead, endMakes } from '../../base/held.ts';
 import { still } from '../../base/known.ts';
 import type { Targets } from '../../base/use-targets.ts';
@@ -12,6 +12,18 @@ import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import { ExitForm } from '../phone/forms.tsx';
 import { HouseIs, type House } from './kit.tsx';
 import { TargetList } from './target-list.tsx';
+
+// The chart is a picture, so here it says its lines.
+vi.mock('../phone/candles.tsx', async (load) => ({
+  ...(await load<object>()),
+  PhoneCandles: ({ marks }: { marks: readonly { price: string; word: string }[] }) => (
+    <ol>
+      {marks.map((one) => (
+        <li key={one.price}>{`${one.price} ${one.word}`}</li>
+      ))}
+    </ol>
+  ),
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const some = <T,>(part: Partial<T>): T => part as T;
@@ -48,10 +60,10 @@ it('says from where the amount of a part is counted, also where no sum stands be
   expect(read(true, '0')).not.toContain('has no target');
 });
 
-// Catches: one more price field under the rows, for a target that nobody has any more (seen on the beta's phone, 31 December).
-it('a phone form with several targets has their rows and no price beside them', () => {
-  const guard = (orderId: string, trigger: string) =>
-    ({ orderId, kind: 'target', trigger, covers: '0.5', state: 'armed', rests: 'exchange' }) as const;
+const guard = (orderId: string, trigger: string, covers = '0.5') =>
+  ({ orderId, kind: 'target', trigger, covers, state: 'armed', rests: 'exchange' }) as const;
+/** The phone's form for the targets of a long of 1 BTC from 50,000. */
+function opened(guards: Position['guards']) {
   const trade = some<Position>({
     market: 'BTC-PERP',
     side: 'long',
@@ -62,7 +74,7 @@ it('a phone form with several targets has their rows and no price beside them', 
     leverage: '5',
     stop: null,
     target: { trigger: '55000', result: '5000' } as never,
-    guards: [guard('a', '55000'), guard('b', '60000')],
+    guards,
     guardsRead: 'known',
   });
   const plug = some<Plug>({
@@ -97,6 +109,12 @@ it('a phone form with several targets has their rows and no price beside them', 
       </HouseIs.Provider>,
     ),
   );
+  return { box, shut: () => act(() => root.unmount()) };
+}
+
+// Catches: one more price field under the rows, for a target that nobody has any more (seen on the beta's phone, 31 December).
+it('a phone form with several targets has their rows and no price beside them', () => {
+  const { box, shut } = opened([guard('a', '55000'), guard('b', '60000')]);
   expect(box.textContent).toContain('Edit take profits');
   expect(box.textContent).toContain('Take-profit orders');
   expect(box.textContent).toContain('+$2,500.00');
@@ -107,7 +125,36 @@ it('a phone form with several targets has their rows and no price beside them', 
     'Take profit 2, a price',
     'Take profit 2, how much it closes',
   ]);
-  act(() => root.unmount());
+  shut();
+});
+
+// Catches: a second target that nobody has saved, drawn as a plain "Take profit" like one that sells already (#22023), and one that stands
+// called new because another was edited.
+it('each target says by itself whether it is set, in its row and on its line', () => {
+  const lines = (box: Element) => [...box.querySelectorAll('li')].map((one) => one.textContent),
+    names = (box: Element) =>
+      [...box.querySelectorAll('input')].map((one) => one.getAttribute('aria-label')).filter((one) => /price/.test(one!)),
+    more = (box: Element) => act(() => [...box.querySelectorAll('button')].find((one) => one.textContent === '+ Another target')!.click());
+
+  const one = opened([guard('a', '55000', '1')]);
+  expect(lines(one.box)).toContain('55000 Take profit');
+  more(one.box);
+  expect(lines(one.box)).toEqual(expect.arrayContaining(['55000 New target, not set yet', '60000 New target, not set yet']));
+  expect(one.box.querySelectorAll('li')).toHaveLength(3);
+  expect(names(one.box)).toEqual(['Take profit 1, a price, not set yet', 'Take profit 2, a price, not set yet']);
+  one.shut();
+
+  const two = opened([guard('a', '55000'), guard('b', '60000')]);
+  expect(lines(two.box)).toEqual(expect.arrayContaining(['55000 Take profit', '60000 Take profit']));
+  expect(two.box.textContent).not.toContain('ot set yet');
+  const second = two.box.querySelector<HTMLInputElement>('input[aria-label="Take profit 2, a price"]')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(second, '61000');
+    second.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(lines(two.box)).toEqual(expect.arrayContaining(['55000 Take profit', '61000 New target, not set yet']));
+  expect(names(two.box)).toEqual(['Take profit 1, a price', 'Take profit 2, a price, not set yet']);
+  two.shut();
 });
 
 // Catches: a dash at "At all targets", as soon as a part of the trade has none, though what each of them makes stood right above it.

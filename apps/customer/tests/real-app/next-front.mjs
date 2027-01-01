@@ -66,7 +66,7 @@ export const walletPress = (within) => within.getByRole('button', { name: /^(Ope
 export const CHOOSE = 'Choose your wallet';
 /** What the new front asks for before an order can go, each by the start of its button. The fee stands there with its number, by itself or in one step with another. */
 export const ASKS = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
-const OF = String.raw` of \d+(?:\.\d+)?%`;
+const OF = String.raw` of (?:up to )?\d+(?:\.\d+)?%`;
 export const asksFor = (name) =>
   new RegExp(
     `^${name}${name === 'Agree to the fee' ? `(?:${OF})?` : name.startsWith('Allow') ? `(?:, agree to the fee${OF})?` : ''}(?: (?:↵|Enter))?$`,

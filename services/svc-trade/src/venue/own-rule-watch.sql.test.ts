@@ -53,6 +53,30 @@ describe('whose own rules are watched, on Postgres', () => {
     expect((await store.get(who(8)))?.reachedAt).toEqual(NOW);
   });
 
+  // Catches: an amount that loses a digit on its way through the database, and a changed limit that forgets the day.
+  it('keeps a counted day to the last digit', async () => {
+    const store = new SqlDailyLossLimitStore(db!.sql);
+    const active = { mode: 'blocking', limit: parseAmount('500') } as const;
+    const row = { ...who(9), asset: 'USDC', active, pending: null, createdAt: NOW, updatedAt: NOW };
+    await store.update(who(9), () => row);
+    expect(await store.countedDay(who(9))).toBeNull();
+    const held = { symbol: 'BTC-PERP', side: 'short', size: parseAmount('0.00021'), entryPrice: parseAmount('49300') } as const;
+    const day = {
+      since: NOW.getTime(),
+      countedAt: NOW.getTime() + 1,
+      asset: 'USDC',
+      result: parseAmount('-12.000000000000000001'),
+      paid: parseAmount('-0.0021'),
+      look: { cash: parseAmount('43.559958'), coins: 'HYPE=1', positions: [{ ...held, markPrice: parseAmount('49301.5') }] },
+    };
+    await store.keepCounted(who(9), day);
+    await store.update(who(9), () => row);
+    expect(await store.countedDay(who(9))).toEqual(day);
+    expect(await store.countedDay(who(8))).toBeNull();
+    await store.keepCounted(who(9), null);
+    expect(await store.countedDay(who(9))).toBeNull();
+  });
+
   it('is everybody whose pause after a loss refuses new trades', async () => {
     const store = new SqlCoolDownStore(db!.sql);
     const [blocking, advisory] = [{ mode: 'blocking', minutes: 30 } as const, { mode: 'advisory', minutes: 30 } as const];

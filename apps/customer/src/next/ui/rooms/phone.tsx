@@ -1,5 +1,5 @@
 /** The rooms that came later, on the phone. Each is one line in `SCREENS`; without a name in the address stands everything they can do. */
-import { useLayoutEffect, useRef, type JSX } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, type JSX } from 'react';
 import { EVERYTHING_TITLE } from '../../base/more-of.ts';
 import { useOpens } from '../phone/opens.ts';
 import { Pane } from '../phone/pool.tsx';
@@ -22,6 +22,17 @@ const SCREENS: Screens = {
   limits: screen(() => import('./limits/phone.tsx').then((m) => m.LimitsPhone)),
 };
 
+/** The till speaks Spanish too, and so does the line above it. It comes with the till, so that no other room loads that. */
+const TillHead = lazy(() => import('./till/head.tsx').then((m) => ({ default: m.TillHead })));
+const Head = ({ title, back }: { title: string; back: (() => void) | undefined }): JSX.Element => (
+  <header className="rm-back">
+    <button type="button" className="back-to" onClick={back}>
+      ← Back
+    </button>
+    <h1>{title}</h1>
+  </header>
+);
+
 export function Rooms(props: RoomsProps): JSX.Element {
   const { at, back } = props,
     {
@@ -33,19 +44,21 @@ export function Rooms(props: RoomsProps): JSX.Element {
         <p className="words">{say}</p>
       </Pane>
     )),
-    page = useRef<HTMLElement>(null);
+    page = useRef<HTMLElement>(null),
+    title = at?.startsWith('till/pay/') ? 'Pay' : room ? room.title : EVERYTHING_TITLE;
   // Another part begins at its first line.
   useLayoutEffect(() => {
     if (at !== null) page.current?.closest('.room')?.scrollTo({ top: 0 });
   }, [at]);
   return (
     <main className={`rm${room && !shut ? '' : ' rm-all'}`} ref={page} data-room={room?.name}>
-      <header className="rm-back">
-        <button type="button" className="back-to" onClick={back}>
-          ← Back
-        </button>
-        <h1>{at?.startsWith('till/pay/') ? 'Pay' : room ? room.title : EVERYTHING_TITLE}</h1>
-      </header>
+      {room?.name === 'till' ? (
+        <Suspense fallback={<Head title={title} back={back} />}>
+          <TillHead pays={title === 'Pay'} back={back} />
+        </Suspense>
+      ) : (
+        <Head title={title} back={back} />
+      )}
       {inside}
       {room && !shut ? null : <Everything {...props} />}
     </main>

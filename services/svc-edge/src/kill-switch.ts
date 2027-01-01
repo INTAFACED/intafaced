@@ -29,7 +29,14 @@ export const ALWAYS_ALLOWED_REST: readonly RestRelease[] = [
   { method: 'POST', pattern: /^\/api\/v1\/futures\/positions\/close-all$/, what: 'close all futures positions' },
 ];
 
-export type KillReason = 'not-killed' | 'read-only' | 'lets-the-user-out' | 'module-killed' | 'no-route' | 'undecidable';
+/**
+ * At the exchange one address carries a new order, a close, a cancel and a withdrawal alike, and only svc-trade knows which it is. So while trading is
+ * switched off these go on with `x-intafaced-exits-only`, and svc-trade refuses whatever opens something (`venue/new-orders-stop.ts`).
+ */
+const JUDGED_BY_TRADE = '/api/v1/venue/';
+export const EXITS_ONLY_HEADER = 'x-intafaced-exits-only';
+
+export type KillReason = 'not-killed' | 'read-only' | 'lets-the-user-out' | 'exits-only' | 'module-killed' | 'no-route' | 'undecidable';
 
 export interface KillDecision {
   readonly module: ModuleId | null;
@@ -357,6 +364,8 @@ export class KillSwitchState {
     if (verb === 'GET' || verb === 'HEAD') return { module, refused: false, reason: 'read-only' };
 
     if (this.isRelease(pathname, verb)) return { module, refused: false, reason: 'lets-the-user-out' };
+
+    if (module === 'trade' && pathname.startsWith(JUDGED_BY_TRADE)) return { module, refused: false, reason: 'exits-only' };
 
     if (view === 'unreadable') return { module, refused: true, reason: 'undecidable' };
 

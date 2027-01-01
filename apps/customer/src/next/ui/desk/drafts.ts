@@ -257,6 +257,11 @@ export function makeDrafts(kept?: Pick<UnsentPart, 'keep'>) {
       epoch++;
       for (const run of watchers) run();
     },
+    /** A ticket was drawn just before its kept order was there, and stands only now: `load` couldn't know of it, so it starts again with that order. */
+    missed: () => {
+      epoch++;
+      for (const run of watchers) run();
+    },
     epoch: () => epoch,
     watch: (run: () => void) => {
       watchers.add(run);

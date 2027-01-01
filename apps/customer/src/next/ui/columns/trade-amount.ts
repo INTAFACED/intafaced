@@ -27,6 +27,8 @@ export function useTradeAmount(
   step: Dec | undefined,
   risk?: Dec,
   picked: Dec | null = null,
+  /** The amount counts coins instead of dollars. */
+  coins = false,
 ) {
   const positions = useLive(usePlug().positions);
   const mine = 'value' in positions ? positions.value.find((x) => x.market === market) : null;
@@ -55,9 +57,10 @@ export function useTradeAmount(
   if (changed) blocked = 'Checking your open trades.';
   else if (against && amount) {
     if (!worth || !price || cmp(worth, '0') <= 0 || !step || cmp(step, '0') <= 0) blocked = 'Checking the value of your trade.';
-    else if (cmp(amount, worth) > 0) blocked = `To go ${side}, close your ${against.side} first.`;
+    else if (cmp(amount, coins ? against.size : worth) > 0) blocked = `To go ${side}, close your ${against.side} first.`;
     else {
-      part = cmp(amount, worth) === 0 ? '1' : fraction(against, amount, price, step);
+      // Counted in coins, one of them costs one.
+      part = cmp(amount, coins ? against.size : worth) === 0 ? '1' : fraction(against, amount, coins ? '1' : price, step);
       if (!part) blocked = 'Choose a share or enter an amount that covers a trading step.';
     }
   }

@@ -407,31 +407,31 @@ export const en = {
     '{coin} stop loss only covers {coveredShare}. What the rest would cost can’t be read right now.',
   'notify.trade.urgent.part_stop.body_unread_short':
     '{coin} stop loss only covers {coveredShare}. What the rest would cost can’t be read right now.',
-  'notify.trade.urgent.late_stop.title': '{coin} stop loss comes after liquidation',
-  'notify.trade.urgent.late_stop.title_long': '{coin} stop loss comes after liquidation',
-  'notify.trade.urgent.late_stop.title_short': '{coin} stop loss comes after liquidation',
+  'notify.trade.urgent.late_stop.title': '{coin} stop loss doesn’t clear liquidation',
+  'notify.trade.urgent.late_stop.title_long': '{coin} stop loss doesn’t clear liquidation',
+  'notify.trade.urgent.late_stop.title_short': '{coin} stop loss doesn’t clear liquidation',
   'notify.trade.urgent.late_stop.body_worst_day':
-    '{coin} stop loss comes after liquidation. Its worst day this year would cost you ${cost}.',
+    '{coin} stop loss doesn’t clear liquidation. Its worst day this year would cost you ${cost}.',
   'notify.trade.urgent.late_stop.body_worst_day_long':
-    '{coin} stop loss comes after liquidation. Its worst day this year would cost you ${cost}.',
+    '{coin} stop loss doesn’t clear liquidation. Its worst day this year would cost you ${cost}.',
   'notify.trade.urgent.late_stop.body_worst_day_long_most':
-    '{coin} stop loss comes after liquidation. Its worst day this year would cost you up to ${cost}.',
+    '{coin} stop loss doesn’t clear liquidation. Its worst day this year would cost you up to ${cost}.',
   'notify.trade.urgent.late_stop.body_worst_day_short':
-    '{coin} stop loss comes after liquidation. Its worst day this year would cost you ${cost}.',
+    '{coin} stop loss doesn’t clear liquidation. Its worst day this year would cost you ${cost}.',
   'notify.trade.urgent.late_stop.body_worst_day_short_most':
-    '{coin} stop loss comes after liquidation. Its worst day this year would cost you up to ${cost}.',
-  'notify.trade.urgent.late_stop.body_ten_pct_long': '{coin} stop loss comes after liquidation. A 10% fall would cost you ${cost}.',
+    '{coin} stop loss doesn’t clear liquidation. Its worst day this year would cost you up to ${cost}.',
+  'notify.trade.urgent.late_stop.body_ten_pct_long': '{coin} stop loss doesn’t clear liquidation. A 10% fall would cost you ${cost}.',
   'notify.trade.urgent.late_stop.body_ten_pct_long_most':
-    '{coin} stop loss comes after liquidation. A 10% fall would cost you up to ${cost}.',
-  'notify.trade.urgent.late_stop.body_ten_pct_short': '{coin} stop loss comes after liquidation. A 10% rise would cost you ${cost}.',
+    '{coin} stop loss doesn’t clear liquidation. A 10% fall would cost you up to ${cost}.',
+  'notify.trade.urgent.late_stop.body_ten_pct_short': '{coin} stop loss doesn’t clear liquidation. A 10% rise would cost you ${cost}.',
   'notify.trade.urgent.late_stop.body_ten_pct_short_most':
-    '{coin} stop loss comes after liquidation. A 10% rise would cost you up to ${cost}.',
+    '{coin} stop loss doesn’t clear liquidation. A 10% rise would cost you up to ${cost}.',
   'notify.trade.urgent.late_stop.body_unread':
-    '{coin} stop loss comes after liquidation. What a bad move would cost can’t be read right now.',
+    '{coin} stop loss doesn’t clear liquidation. What a bad move would cost can’t be read right now.',
   'notify.trade.urgent.late_stop.body_unread_long':
-    '{coin} stop loss comes after liquidation. What a bad move would cost can’t be read right now.',
+    '{coin} stop loss doesn’t clear liquidation. What a bad move would cost can’t be read right now.',
   'notify.trade.urgent.late_stop.body_unread_short':
-    '{coin} stop loss comes after liquidation. What a bad move would cost can’t be read right now.',
+    '{coin} stop loss doesn’t clear liquidation. What a bad move would cost can’t be read right now.',
   'notify.agents.approval.requested.comment.title': 'Your agent wants to send a comment',
   'notify.agents.approval.requested.title': 'Your agent wants to use a tool that needs your approval',
   'notify.agents.approval.requested.body': 'It waits for your approval. Nothing runs until you approve it.',

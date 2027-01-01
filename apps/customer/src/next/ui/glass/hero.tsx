@@ -17,6 +17,7 @@ import { totalOf } from '../../base/total.ts';
 import type { Dec, Plug, Point } from '../../plug.ts';
 import { HouseIs, cash, everyTrade, marketsBy, pct, priced, seenOf, tone, usePlug, useSize } from '../columns/kit.tsx';
 import { SOME, Unread, Why, useCounted, useGap, useHad, useLeftOut, useNoLine, useUnread, usePartOnly, useWhy } from '../columns/state.tsx';
+import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { useAt, useHead, type Times } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
@@ -94,6 +95,7 @@ function Total({ span }: { span: Span }): JSX.Element {
     had = useHad(),
     gap = useGap(plug.account),
     copied = useCopiedAt() !== null,
+    shut = useShut(plug),
     [whole, cents] = (has === null ? gap : cash(then ? add(has, then) : has)).split('.');
   return (
     <div className="hero-sum">
@@ -125,6 +127,8 @@ function Total({ span }: { span: Span }): JSX.Element {
           <span>now {cash(has)}</span>
         ) : at ? (
           <span className={at.tone}>{at.more}</span>
+        ) : shut ? (
+          <ShutWallet next={shut} />
         ) : had || (why ?? out) ? (
           why === null && unread.length > 1 && out ? (
             <Unread all={unread} />

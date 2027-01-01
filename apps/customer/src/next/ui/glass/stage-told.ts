@@ -30,6 +30,7 @@ import { isOld, oldSince } from '../../base/old.ts';
 import { ageNow } from '../../base/prices.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
+import { spanOf, type Span } from '../../base/when.ts';
 import { asksTaxes } from '../../base/command/question-words.ts';
 import type { Dec, Holding, Live, Plug, Position, Time, Trade } from '../../plug.ts';
 import type { Also } from '../../plug/also.ts';
@@ -127,54 +128,6 @@ function roomFor(most: number, long: readonly number[]): readonly number[] {
     has[next]! += 1;
   }
   return has;
-}
-
-// ---------------------------------------------------------------- the time that was named
-interface Span {
-  words: string;
-  from: number;
-  to: number;
-  /** The same stretch in the figures of a coin. */ back?: 'day' | 'week' | 'month' | 'quarter';
-}
-const WEEK = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'],
-  MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-/** `lost`: a time was named that nobody here can place. Then nothing is told for another one. */
-function spanIn(t: string): Span | 'lost' | null {
-  const d = new Date(),
-    y = d.getFullYear(),
-    m = d.getMonth(),
-    n = d.getDate(),
-    at = (month: number, date: number): number => new Date(y, month, date).getTime(),
-    monday = n - ((d.getDay() + 6) % 7),
-    up = (w: string): string => w[0]!.toUpperCase() + w.slice(1),
-    span = (words: string, from: number, to: number, back?: Span['back']): Span => ({ words, from, to, ...(back ? { back } : {}) });
-  if (/\byesterday\b/.test(t)) return span('yesterday', at(m, n - 1), at(m, n));
-  if (/\b(today|tonight|this morning|right now|24 ?h(ours)?)\b/.test(t)) return span('today', at(m, n), at(m, n + 1), 'day');
-  if (/\b(last|previous) week\b/.test(t)) return span('last week', at(m, monday - 7), at(m, monday));
-  if (/\b(this|past|the|a|my|in 1|one) week\b|\b7 days\b/.test(t)) return span('this week', at(m, monday), at(m, monday + 7), 'week');
-  if (/\b(last|previous) month\b/.test(t)) return span('last month', at(m - 1, 1), at(m, 1));
-  if (/\b(this|past|the|a|my|in 1|one) month\b|\b30 days\b/.test(t)) return span('this month', at(m, 1), at(m + 1, 1), 'month');
-  if (/\b(3|three) months\b|\b(this|last|a|the) quarter\b|\b90 days\b/.test(t))
-    return span('in 3 months', Date.now() - 91 * DAY, at(m, n + 1), 'quarter');
-  if (/\b(this|my) year\b/.test(t)) return span('this year', at(0, 1), at(12, 1));
-  const many = /\b(\d{1,2}) (day|week)s?\b/.exec(t);
-  if (many && !/\bago\b/.test(t)) {
-    const k = Number(many[1]) * (many[2] === 'week' ? 7 : 1);
-    return span(`in ${k} days`, at(m, n - k + 1), at(m, n + 1));
-  }
-  const w = WEEK.findIndex((x) => new RegExp(`\\b${x}\\b`).test(t));
-  if (w >= 0) {
-    const back = (d.getDay() - w + 7) % 7 || (/\blast\b/.test(t) ? 7 : 0);
-    return span(`on ${up(WEEK[w]!)}`, at(m, n - back), at(m, n - back + 1));
-  }
-  const k = MONTHS.findIndex((x) => new RegExp(x === 'may' ? '\\bin may\\b' : `\\b(${x}|${x.slice(0, 3)})\\b`).test(t));
-  if (k >= 0 && !/\d/.test(t)) {
-    const year = k > m ? y - 1 : y;
-    return span(`in ${up(MONTHS[k]!)}`, new Date(year, k, 1).getTime(), new Date(year, k + 1, 1).getTime());
-  }
-  return k >= 0 || /\b(years?|ago|since|between|summer|winter|spring|autumn|20\d\d|\d+ (hours?|months?)|(next|last) \w+day)\b/.test(t)
-    ? 'lost'
-    : null;
 }
 
 // ---------------------------------------------------------------- how something is done
@@ -550,10 +503,10 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const no = noCoins(plug) ?? noTrades(plug);
   if (no) return no;
   const x = mineOf(plug, a),
-    s = spanIn(t),
+    s = spanOf(t, Date.now()),
     held = x.ps,
     own = x.day === null ? [] : [gain(`${yours(x, a)}, in 24 hours`, x.day)];
-  if (s === 'lost')
+  if (s === 'unknown')
     return say(`I can’t tell you that time for ${nameOf(a)}`, own, coin(a), 'Ask for today, this week, last week, a month or all of it.');
   /** In the cents of the lines, which come to the sum above them. */
   const its = (of: Booked) => {
@@ -762,8 +715,8 @@ function lists(plug: Plug, t: string): Asked | null {
     )
   )
     return null;
-  const s = spanIn(t),
-    time = s && s !== 'lost' ? ` ${s.words}` : '';
+  const s = spanOf(t, Date.now()),
+    time = s && s !== 'unknown' ? ` ${s.words}` : '';
   if (LAST_TRADE.test(t)) {
     const over = listed('ended trades', everyTrade(plug));
     if (over.no) return over.no;
@@ -772,7 +725,7 @@ function lists(plug: Plug, t: string): Asked | null {
   }
   const top =
     /\b(best|worst|biggest|largest|greatest|top)\b.*\b(trades?|win|wins|winner|loss|losses|loser|losers|winners|mistakes?)\b/.exec(t);
-  if (top && s !== 'lost') {
+  if (top && s !== 'unknown') {
     /** Of an account that is only watched, seven days are known. A longer time that was named gets those, and is told so. */
     const whole = !!plug.money?.trades,
       from = whole ? 0 : Date.now() - LISTED,
@@ -800,7 +753,7 @@ function lists(plug: Plug, t: string): Asked | null {
       `${whole ? 'From every trade the exchange still lists.' : 'Only trades that began in the last 7 days.'} Fees and funding inside.`,
     );
   }
-  if (/\bwin ?rate\b|\bhow (often|many)\b.*\b(win|won|lose|lost|trades?)\b/.test(t) && s !== 'lost') {
+  if (/\bwin ?rate\b|\bhow (often|many)\b.*\b(win|won|lose|lost|trades?)\b/.test(t) && s !== 'unknown') {
     const gone = past(plug, s);
     if (gone.no) return gone.no;
     const of = gone.all,
@@ -811,7 +764,7 @@ function lists(plug: Plug, t: string): Asked | null {
       say(n ? `You won ${won} of ${some(n, 'trade')}${time}` : `No trade of yours ended${time}`, linesOf(of), ACTIVITY, BOOKED)
     );
   }
-  if (/\b(which|what|where)\b.*\b(made|make|earn\w*|brought|cost|costs|lost|lose)\b.*\bmost\b/.test(t) && s !== 'lost') {
+  if (/\b(which|what|where)\b.*\b(made|make|earn\w*|brought|cost|costs|lost|lose)\b.*\bmost\b/.test(t) && s !== 'unknown') {
     const gone = past(plug, s);
     if (gone.no) return gone.no;
     const bad = /\b(cost|costs|lost|lose)\b/.test(t),
@@ -937,9 +890,9 @@ function days(plug: Plug, t: string): Asked | null {
     all = known(pastOf(plug)?.read());
   if (!all?.length) return null;
   const which = /\b(best|worst|biggest|greatest) (losing |winning |red |green )?(day|week|month)\b/.exec(t),
-    s = spanIn(which ? t.replace(which[0], '') : t);
+    s = spanOf(which ? t.replace(which[0], '') : t, Date.now());
   if (which && !/\b(coins?|stocks?|btc|market|for)\b/.test(t)) {
-    if (s === 'lost') return null;
+    if (s === 'unknown') return null;
     const bad = which[1] === 'worst' || /losing|red/.test(which[2] ?? '') || /\bloss\b/.test(t),
       by = which[3] as 'day' | 'week' | 'month',
       of = (by === 'day' ? all : someRead(plug.money?.days?.('ALL', by).read()))
@@ -959,7 +912,7 @@ function days(plug: Plug, t: string): Asked | null {
   if (
     !own ||
     !s ||
-    s === 'lost' ||
+    s === 'unknown' ||
     (!EARN.test(t) && !/\bhow (did|have|was)\b|\bwhat (happened|did i do)\b/.test(t)) ||
     (s.back === 'day' && !/\btrad/.test(t))
   )
@@ -2124,8 +2077,8 @@ function versus(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
     db = same ? cb.move : day24(b),
     closed = same ? ca.closed : null,
     // The time that was asked about decides, and without one the last day.
-    asked = spanIn(t),
-    back = asked && asked !== 'lost' && asked.back !== 'day' ? asked.back : undefined,
+    asked = spanOf(t, Date.now()),
+    back = asked && asked !== 'unknown' && asked.back !== 'day' ? asked.back : undefined,
     [va, vb] = back ? [fa?.[back] ?? null, fb?.[back] ?? null] : [da, db],
     span = back ? SPAN[back] : spanWords(closed),
     first = Number(va) >= Number(vb) ? a : b;
@@ -2162,8 +2115,8 @@ function howIs(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
   )
     return null;
   const x = facts(plug, a),
-    s = spanIn(t),
-    back = s && s !== 'lost' ? s.back : 'day',
+    s = spanOf(t, Date.now()),
+    back = s && s !== 'unknown' ? s.back : 'day',
     today = changed(plug, a),
     v = back === 'day' || !back ? today.move : x.f?.[back],
     span = back === 'day' || !back ? spanWords(today.closed) : SPAN[back];
@@ -2182,7 +2135,7 @@ function howIs(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
           'As far back as it trades here.',
         )
       : null;
-  const other = s === 'lost' || (s && !s.back),
+  const other = s === 'unknown' || (s && !s.back),
     dark = v === null || v === undefined,
     way = `${Number(v) < 0 ? 'down' : 'up'} ${pct(v, 2, false).replace('−', '')} ${span}`,
     now = price(plug, a),

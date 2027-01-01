@@ -62,7 +62,7 @@ it('asks for a first name with an empty field and its rules, and leaves the form
   expect([again?.title, again?.fields?.[0]?.first]).toEqual(['Take another name', 'corner']);
 });
 describe('what we tell somebody', () => {
-  // Catches: somebody with Telegram or device push counting on it for a price alert, fill or sign-in, which it never sends.
+  // Catches: somebody with Telegram or device push counting on it for something it never sends, such as a sign-in.
   it('says of each way only what it sends', () => {
     const way = (w: Way, state: Telling['ways'][number]['state'], here?: boolean) => ({
       way: w,
@@ -97,7 +97,7 @@ describe('what we tell somebody', () => {
     expect(deviceOnly).not.toMatch(/reaches you|nothing reaches/);
     const chat = reachOf([...none, way('telegram', 'on')]);
     expect(chat).toContain(
-      'On Telegram you hear of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.',
+      'On Telegram you hear of your alerts, of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.',
     );
     expect(chat).not.toMatch(/reaches you|nothing reaches/);
     const mail = reachOf([way('app', 'on'), way('email', 'on'), way('sms', 'off'), way('push', 'off'), way('telegram', 'on')]);

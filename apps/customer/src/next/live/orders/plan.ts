@@ -1,7 +1,7 @@
 import type { SpreadRequest } from '@intafaced/contracts/trade-spread-procedures';
 import { rarerNow } from './rarer-later';
 import { add, compare, dec, div2, str, sub, ZERO } from './amounts';
-import { freed } from './aside';
+import { asideAt, asideBefore, freed } from './aside';
 import {
   canonical,
   draftId,
@@ -43,6 +43,7 @@ import {
   type OpenOrder,
 } from './rules';
 import { getsCents, paysCents } from '../moves/coin-figures';
+import { wayOf } from '../our-fee';
 import { noBetter } from '../../base/cents';
 import { nearStep } from './so-far';
 import { OVER_TIME } from '../../base/spread';
@@ -517,6 +518,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
             order.lossEntry ?? order.price,
             draft.size.atReach ? reach : stop!,
             draft.size.amount,
+            wayOf(draft),
           );
           if (!sized?.ok || dec(sized.size)! < dec(order.size)!) return CHANGED;
         }
@@ -857,9 +859,9 @@ function givesBack(f: Facts, orders: readonly VenueOrder[]): { sums: Pick<Previe
   const before = f.market.kind === 'spot' ? { ...all, free: f.coins ? str(f.coins.dollars) : null } : all;
   const back = freed(orders, f);
   const frees = f.market.kind === 'spot' ? dollarsIn(f, back) : freesIn(f, back);
-  const used = dec(before.marginUsed);
-  const marginUsed = used === null || back === null ? null : str(sub(used, back));
-  return { sums: { before, after: { ...before, free: freeAfter([frees]), marginUsed } }, frees };
+  const [used, free] = [asideBefore(f), freeAfter([frees])];
+  const marginUsed = used === null || back === null ? null : asideAt(sub(used, back), { ...before, free }, dec(f.summary?.usedMargin), f);
+  return { sums: { before, after: { ...before, free, marginUsed } }, frees };
 }
 
 /** Waiting exits that the exchange cancels when their resting entry is cancelled without filling. */

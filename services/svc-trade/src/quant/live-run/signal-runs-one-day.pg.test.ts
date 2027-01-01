@@ -174,6 +174,8 @@ describe('one daily limit for everything a person trades, by hand and by itself'
       blocking: async (venueId, now) => (await w.personLimits.blocking(venueId, now)).filter((one) => one.userId === w.userId),
       get: (key) => w.personLimits.get(key),
       noteReached: (key, at, since) => w.personLimits.noteReached(key, at, since),
+      countedDay: (key) => w.personLimits.countedDay(key),
+      keepCounted: (key, day) => w.personLimits.keepCounted(key, day),
     });
     const keys = partial<OwnRuleWatchDeps['keys']>({ signingKeyFor: async () => null });
     const watch = new OwnRuleWatch({
@@ -209,6 +211,8 @@ describe('one daily limit for everything a person trades, by hand and by itself'
       blocking: async (venueId, now) => (await w.personLimits.blocking(venueId, now)).filter((one) => one.userId === w.userId),
       get: (key) => w.personLimits.get(key),
       noteReached: (key, at, since) => w.personLimits.noteReached(key, at, since),
+      countedDay: (key) => w.personLimits.countedDay(key),
+      keepCounted: (key, day) => w.personLimits.keepCounted(key, day),
     });
     const keys = partial<OwnRuleWatchDeps['keys']>({ signingKeyFor: async () => null });
     const days = new PersonDayCounter();

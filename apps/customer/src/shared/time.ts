@@ -114,6 +114,17 @@ export function weekdayLong(at: When, zone: Zone = shown): string {
   return dateTimeFormatter({ weekday: 'long', timeZone: zoneOf(at, zone) }, displayLocale()).format(ms);
 }
 
+/** A day in the words of another language than the app's: a screen that speaks it writes its dates in it too. */
+export function dayAsSaid(
+  at: When,
+  locale: string,
+  how: Pick<Intl.DateTimeFormatOptions, 'weekday' | 'year'> = {},
+  zone: Zone = shown,
+): string {
+  const ms = instant(at);
+  if (Number.isNaN(ms)) return NO_TIME;
+  return dateTimeFormatter({ day: 'numeric', month: 'short', ...how, timeZone: zoneOf(at, zone) }, locale).format(ms);
+}
 export function yearOf(at: When, zone: Zone = shown): string {
   const ms = instant(at);
   return Number.isNaN(ms) ? NO_TIME : partsOf(ms, zoneOf(at, zone)).year;

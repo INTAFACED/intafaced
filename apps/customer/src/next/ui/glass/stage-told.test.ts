@@ -337,7 +337,7 @@ it('answers for a longer time from everything that was booked, never from the se
   expect(title(plug, 'worst trade')).toBe('No trade from the last 7 days ended');
   const trades = live([partial<Trade>({ market: 'BTC-PERP', side: 'long', closedAt: old, result: '-20.75' })]),
     own: Plug = { ...plug, money: { ...plug.money!, trades } };
-  expect(title(own, 'worst trade in 60 days')).toBe('Your worst trade in 60 days: BTC long, −$20.75');
+  expect(title(own, 'worst trade in 60 days')).toBe('Your worst trade in the last 60 days: BTC long, −$20.75');
   expect(title(own, 'worst trade')).toBe('Your worst trade: BTC long, −$20.75');
   expect(title(own, 'worst trade today')).toBe('No trade of yours ended today');
   expect(title(plugWith('5000', {}), 'how much did i make on btc')).toBe('Your past trades can’t be read right now');

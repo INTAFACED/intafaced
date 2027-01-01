@@ -2,6 +2,7 @@ import { callHttpRecord } from '@intafaced/contracts/procedure-http';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import type { ServiceName } from '@intafaced/contracts/service-keys';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
+import { ShortAway } from '@intafaced/contracts/short-away';
 import type { z } from 'zod';
 import { MoneyUnanswered, TAKE_NOS, type DayDoor, type LeavesDoor, type MoneyDoor, type TakeNo } from './door.js';
 import {
@@ -47,6 +48,8 @@ const isNo = (code: string): code is TakeNo => TAKE_NOS.some((one) => one === co
 
 function asker({ url, service, secret, s2s, timeoutMs = 5_000 }: Omit<MoneyAddress, 'service'> & { readonly service: ServiceName }) {
   const sign = serviceCallSigner({ service, audience: 'svc-money', legacySecret: secret, s2s });
+  // It is away for seconds at a new version of its own, while whoever asks goes on. What waits for it hasn't left yet.
+  const shortAway = new ShortAway({ heldMs: 6_000 });
   return async function ask<R extends HttpRecord>(record: R, input: z.input<R['input']>): Promise<z.output<R['output']>> {
     // Ours to repair, and nothing was sent: it isn't the service that didn't answer.
     record.input.parse(input);
@@ -60,7 +63,7 @@ function asker({ url, service, secret, s2s, timeoutMs = 5_000 }: Omit<MoneyAddre
           const named = code !== null && code !== 'money.unseen' && record.refusals[code] !== undefined;
           return named ? new Said(code) : new MoneyUnanswered(`${path} answered ${status} ${code ?? ''}`);
         },
-        fetcher: (to, init) => fetch(to, { ...init, signal: AbortSignal.timeout(timeoutMs) }),
+        fetcher: (to, init) => shortAway.ask(url, () => fetch(to, { ...init, signal: AbortSignal.timeout(timeoutMs) })),
       });
     } catch (err) {
       if (err instanceof Said || err instanceof MoneyUnanswered) throw err;

@@ -8,7 +8,7 @@ import { canonical, entryKeyOf, keys, sentTogether, type ExitLeg, type OrderInte
 import type { Aim, Draft, Preview, Trail } from '../../plug';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import { isCoin, judgeCoin } from './coin';
-import { freed } from './aside';
+import { asideAt, freed } from './aside';
 import { dollarsIn, freeAfter, positionIn, withMoreFree, type Facts } from './facts';
 import { attachedExits, exitsOf, exitsOnceIn, isExit, kindOf, orderFill, waitsToEnter } from './guards';
 import { owes } from './keep';
@@ -309,6 +309,8 @@ export function judge(
           target: target ?? 'none',
           ...(inParts(targets) ? { targets } : {}),
           ...(trail ? { trail } : {}),
+          // It stays one that can only wait, and keeps the lower fee of that.
+          ...(order.timeInForce === 'ALO' ? { lasts: 'maker only' as const } : {}),
         },
         f,
       );
@@ -326,11 +328,11 @@ export function judge(
   // The figures before the change are those with the order as it is.
   const [free, others, keeps] = [dec(now.before.free), dec(now.before.marginUsed), freed([order], { ...f, orders: [...f.orders, order] })];
   const had = free === null || keeps === null ? null : sub(free, keeps);
+  // Below zero the exchange says zero.
+  const was = { ...now.before, free: had === null ? null : str(had > ZERO ? had : ZERO) };
   const before = {
-    ...now.before,
-    // Below zero the exchange says zero.
-    free: had === null ? null : str(had > ZERO ? had : ZERO),
-    marginUsed: others === null || keeps === null ? null : str(add(others, keeps)),
+    ...was,
+    marginUsed: others === null || keeps === null ? null : asideAt(add(others, keeps), was, dec(f.summary?.usedMargin), f),
   };
   return { preview, before: (made) => ({ ...made, before }), ...('ending' in fine ? { ending: fine.ending, exits: fine.exits } : {}) };
 }

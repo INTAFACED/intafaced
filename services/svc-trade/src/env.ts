@@ -16,6 +16,8 @@ const schema = serviceEnvSchema
       TRADE_USER_VENUE_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(5_000),
       TRADE_USER_VENUE_BUILDER_ADDRESS: z.string().default(''),
       TRADE_USER_VENUE_BUILDER_FEE_BPS: z.string().default(''),
+      TRADE_USER_VENUE_SALE_FEE_BPS: z.string().default(''),
+      TRADE_USER_VENUE_WAITING_FEE_BPS: z.string().default(''),
       /** J-derivatives-12 #5, NO DEFAULT: the verification level (`basic`, `full` or `institutional`) an account needs for the venue's perpetuals (src/venue/venue-eligibility.ts). Blank: the eligible list is empty with `trade.venue_eligibility_level_unset` named, and every new perpetual position refuses with it. */
       TRADE_USER_VENUE_ELIGIBILITY_LEVEL: z.string().default(''),
       /** J-agents-21 agent account, NO DEFAULT: the most any person's agent-account cap may be, a decimal in TRADE_AGENT_ACCOUNT_ASSET. Blank refuses every create `agents.account_ceiling_unset` (src/venue/agent-account.ts). */

@@ -1,6 +1,6 @@
 import { coinFactsReader } from './market-facts/coin-facts.js';
 import Fastify, { LogController } from 'fastify';
-import { databaseRetrySeconds } from '@intafaced/db';
+import { databaseRetrySeconds, sslFor } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createIdentityApprovalClient } from '@intafaced/contracts/action-approval-client';
@@ -103,6 +103,7 @@ import { ReachedByAccount } from './venue/reached-by-account.js';
 import { busRiskAlertNotices, VenueRiskAlerts } from './venue/risk-alerts.js';
 import { MarginUseLevelsUnsetError, MarginUseWatch, marginUseLevels } from './venue/margin-use-watch.js';
 import { SqlMarginUseStore } from './venue/margin-use-store.js';
+import { registerNewOrdersStop, SqlNewOrdersStop } from './venue/new-orders-stop.js';
 import { UrgentNoticeWatch } from './venue/urgent-notice-watch.js';
 import { SqlUrgentNoticeStore } from './venue/urgent-notice-store.js';
 import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
@@ -159,7 +160,7 @@ const sql = postgres(env.DATABASE_URL, {
   infer: true,
   max: env.DATABASE_POOL_MAX,
   backoff: databaseRetrySeconds,
-  ssl: env.DATABASE_SSL ? 'require' : false,
+  ...sslFor(env.DATABASE_URL, env.DATABASE_SSL),
   connection: { search_path: 'trade,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,
 });
@@ -255,6 +256,7 @@ const userVenueWiring = wireUserVenue({
   doorS2s,
   stopSpreads: async (exit) => venueAlgoRef?.stopSpreads(exit),
 });
+registerNewOrdersStop(app, { stop: new SqlNewOrdersStop(sql), secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, venueLeft: userVenueWiring.venueLeft });
 const {
   userVenueDoors,
