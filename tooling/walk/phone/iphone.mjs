@@ -15,7 +15,7 @@ const fail = (why) => {
 };
 const id = process.env.PHONE_ID;
 const sim = (...args) =>
-  execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 90_000, stdio: ['ignore', 'pipe', 'pipe'] });
+  execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 300_000, stdio: ['ignore', 'pipe', 'pipe'] });
 
 /** One line to Safari and one to each of its tabs, kept as long as the tab is there. What is asked goes to the tab in sight. */
 async function inspector(say) {
