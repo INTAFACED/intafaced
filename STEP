@@ -1,2 +1,7 @@
-await t.snap('l-pay');
-return (await page.locator('body').ariaSnapshot()).split('- tab "Pay"')[1]?.slice(0,1800);
+await page.getByRole('textbox',{name:'In the link $'}).fill('20');
+await page.getByRole('textbox',{name:'For'}).fill('Lunch');
+await page.getByRole('button',{name:/^(Check it|Review|Put \$20|Make)/}).first().click().catch(async e=>{ return; });
+await page.waitForTimeout(3000);
+await t.snap('l-link-review');
+const s = await page.locator('body').ariaSnapshot();
+return s.split('Pay yourself')[0].slice(-1800);
