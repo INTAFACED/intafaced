@@ -1,0 +1,15 @@
+await page.context().addInitScript(() => {
+  const fake = { endpoint: 'https://fcm.googleapis.com/fcm/send/walk-' + Math.random().toString(36).slice(2), expirationTime: null,
+    options: {}, getKey: () => new Uint8Array(65).buffer, toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'B' + 'A'.repeat(86), auth: 'A'.repeat(22) } }; }, unsubscribe: async () => true };
+  let sub = null;
+  Object.defineProperty(Notification, 'permission', { get: () => sessionStorage.getItem('walk-perm') || 'default', configurable: true });
+  Notification.requestPermission = async () => { sessionStorage.setItem('walk-perm', 'granted'); return 'granted'; };
+  PushManager.prototype.subscribe = async () => (sub = fake);
+  PushManager.prototype.getSubscription = async () => sub;
+});
+await page.reload(); await page.waitForTimeout(6000);
+console.log(await t.long('BTC', 30000, { stop: 58000 }).catch(e => 'ERR ' + e.message));
+await page.waitForTimeout(8000);
+await t.snap('lap-after-long');
+console.log(await page.locator('body').innerText().then(s => s.slice(-1500)));
+console.log(JSON.stringify(kit.phone()));
