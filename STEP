@@ -1,5 +1,4 @@
-await page.getByRole('button', { name: /^Review/ }).last().click(); await page.waitForTimeout(4000); await t.snap('a12-review');
-print((await kit.pressable(page)).split('button ').slice(-5).join('| '));
-const h = page.getByRole('button', { name: /^Hold/ }); if (await h.count()) { await h.first().hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); }
-await page.waitForTimeout(25000); await t.snap('a13-moved');
-print((await page.locator('body').innerText()).split('\n').filter(l=>/Arriv|Spending|spend|\$/i.test(l)).slice(0,14).join(' | '));
+await page.getByText('I am not located in').click(); await page.waitForTimeout(1000);
+await page.getByRole('button', { name: /^Hold to move/ }).hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(30000); await t.snap('a13-moved');
+print((await page.locator('body').innerText()).split('\n').filter(l=>/Arriv|spend|\$/i.test(l)).slice(-16).join(' | '));
