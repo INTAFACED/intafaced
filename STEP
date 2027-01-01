@@ -1,0 +1,31 @@
+const SAID = ['note a bill', 'add a bill', 'remind me to pay rent 9500 on friday'];
+const visible = (p, sel) => p.locator(sel).filter({ visible: true });
+for (const [size, room] of [['laptop', '/trade/futures'], ['laptop', '/'], ['phone', '/']]) {
+  const x = await open(size);
+  const name = room === '/' ? size : 'desk';
+  for (const [i, words] of SAID.entries()) {
+    await x.page.goto(new URL(room, x.page.url()).href);
+    await kit.settlePage(x.page);
+    print(`${name} "${words}":`, (await x.ask(words)).slice(0, 300));
+    if (i === 2) print(await x.snap(`${name}-search`));
+    await x.page.keyboard.press('Enter');
+    const form = visible(x.page, '.mb-form, .ph-b-form').last();
+    const ok = await form.getByRole('textbox', { name: 'Bill' }).waitFor({ timeout: 12000 }).then(() => true, () => false);
+    await kit.wait(1200);
+    if (!ok) { print('  NO FORM at', new URL(x.page.url()).pathname); }
+    else print('  form:', await form.locator('input').evaluateAll((all) => all.map((one) => one.value + (one === document.activeElement ? ' <cursor>' : ''))), new URL(x.page.url()).pathname + new URL(x.page.url()).search);
+    if (i !== 1) print(await x.snap(`${name}-${i}`));
+  }
+  // Said again in Money itself, where the form may stand further down.
+  if (name !== 'desk') {
+    await x.page.goto(new URL('/money', x.page.url()).href);
+    await kit.settlePage(x.page);
+    await x.ask('add a bill for electricity $120 due tomorrow');
+    await x.page.keyboard.press('Enter');
+    await kit.wait(2500);
+    const form = visible(x.page, '.mb-form, .ph-b-form').last();
+    print(`${name} in Money:`, await form.locator('input').evaluateAll((all) => all.map((one) => one.value)).catch(kit.why));
+    const save = x.page.getByRole('button', { name: /^Save (reminder|bill)$/ }).filter({ visible: true });
+    if (await save.count()) { await save.click(); await kit.wait(1500); print('  saved; form left:', await save.count()); print(await x.snap(`${name}-saved`)); }
+  }
+}
