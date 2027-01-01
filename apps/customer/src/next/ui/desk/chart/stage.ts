@@ -1210,10 +1210,14 @@ export class Stage implements Drawn {
       { iv } = this.setup,
       drawn = new Set(this.drawings.flatMap((d) => (d.shape === 'profile' ? [d.id] : [])));
     if (!how && !drawn.size) this.fine.end();
-    const start = list[Math.max(0, Math.ceil(this.placeOfX(0)))]?.t ?? (list[from] as Candle).t,
-      end = closes((list[to] as Candle).t, iv);
+    const first = list[Math.max(0, Math.ceil(this.placeOfX(0)))] ?? list[from],
+      last = list[to];
     let newest: Profile | null = null;
     this.clip(c, 0, this.bottom + 8, () => {
+      // An old trade that plays stands before every candle there is, until its own have come.
+      if (!first || !last) return;
+      const start = first.t,
+        end = closes(last.t, iv);
       if (how === 'screen') {
         drawn.add('screen');
         newest = this.profile('screen', start, end);
@@ -1222,14 +1226,14 @@ export class Stage implements Drawn {
           drawProfile(c, newest, { y: this.yAt, x: this.X, wide: -wide, line: [this.X - wide, this.X], color: ink.pale });
         }
       } else if (how === 'days') {
-        const first = Math.floor(start / DAY) * DAY;
-        for (let day = first; day < end; day += DAY) {
+        const begins = Math.floor(start / DAY) * DAY;
+        for (let day = begins; day < end; day += DAY) {
           const x = this.edge(day),
             wide = this.edge(day + DAY) - x;
           // Too narrow for anybody to read a price off it.
           if (wide < 30) break;
           const id = 'day ' + day,
-            its = this.profile(id, day, day + DAY, first);
+            its = this.profile(id, day, day + DAY, begins);
           drawn.add(id);
           if (!its) continue;
           newest = its;
