@@ -1,5 +1,5 @@
 const p = await open('phone');
-await p.page.getByRole('button', { name: /^Bitcoin 4/ }).first().click();
+await p.page.getByRole('button', { name: 'Long', exact: true }).last().click();
 await p.page.waitForTimeout(3000);
-await p.snap('p02-btc');
-return await kit.pressable(p.page).then(x=>String(x).slice(0,700))
+await p.snap('p03-first-order');
+return [(await p.page.locator('dialog, [role=dialog]').last().innerText().catch(async()=>(await p.page.locator('body').innerText()))).slice(0,900), await kit.pressable(p.page).then(x=>String(x).slice(-600))]
