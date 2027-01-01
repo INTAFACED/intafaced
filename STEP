@@ -1,9 +1,21 @@
-const seen = [];
-const on = async (res) => { try { const u = res.url(); const b = await res.text(); if (b.includes('liquidationPrice') || b.includes('"guard')|| b.includes('triggerPrice')) seen.push([u.replace(/\?.*/,''), b.length, b.slice(0,600)]); } catch {} };
-page.on('response', on);
-const wsSeen = [];
-page.on('websocket', (ws) => ws.on('framereceived', (f) => { const p = String(f.payload); if (p.includes('liquidationPrice')) wsSeen.push(p.slice(0,300)); }));
+globalThis.__edit = { noLiq: true, limit: true };
+const walk = (o) => {
+  if (Array.isArray(o)) return o.forEach(walk);
+  if (!o || typeof o !== 'object') return;
+  if (o.symbol === 'BTC-PERP' && 'liquidationPrice' in o) o.liquidationPrice = { known: false };
+  if (o.symbol === 'ETH-PERP' && o.kind === 'stop_loss' && 'triggerPrice' in o) o.limitPrice = '1490';
+  Object.values(o).forEach(walk);
+};
+await page.context().route('**/api/v1/**', async (route) => {
+  try {
+    const res = await route.fetch();
+    let j; try { j = await res.json(); } catch { return route.fulfill({ response: res }); }
+    walk(j);
+    await route.fulfill({ response: res, json: j });
+  } catch { try { await route.continue(); } catch {} }
+});
+t = await home('phone');
 await page.reload();
-await page.waitForTimeout(8000);
-page.off('response', on);
-return {seen, ws: wsSeen.slice(0,3)};
+await page.waitForTimeout(9000);
+await t.snap('warn-home');
+return (await page.locator('body').innerText()).slice(0,2500);
