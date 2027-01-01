@@ -1,4 +1,6 @@
-await page.getByRole('button', { name: /^Go on/ }).click();
-await page.waitForTimeout(2500);
-await t.snap('alert-form');
-print((await page.getByRole('dialog').last().innerText().catch(()=> page.locator('body').innerText())).slice(0,1500));
+await page.getByRole('button', { name: /^Set it/ }).click();
+await page.waitForTimeout(4000);
+await t.snap('alert-set');
+const body = await page.locator('body').innerText();
+print(body.split('\n').filter(l=>/tell|Tell|Not now|alert|ring|open|PC|Mac|device/i.test(l)).join('\n'));
+print(JSON.stringify(kit.phone()).slice(-600));
