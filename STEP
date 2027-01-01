@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","15","Long Bitcoin. Risk, Worth or Loss? On Bybit I put quantity and then TP/SL. Where do I set the stop loss price? It says 'Your loss at the stop loss' so maybe Loss is how much I lose at the stop. Let me try 50 dollars and see."]);
+await globalThis.nc.do(print, ["press","149","1090"]);
