@@ -31,7 +31,10 @@ export const until = async (what, ask, ms = 30_000) => {
   throw new Error(`${what}: not within ${ms / 1000} s${last ? `, ${last.message}` : ''}`);
 };
 
-/** Stands on this computer where the beta's front door stands, under its name. The phones are told that the name leads here. */
+/**
+ * Stands on this computer where the beta's front door stands, under its name. The phones are told that the name leads here. `cut` is set by whoever
+ * plays a bad line: for a request it says 'before' (it never arrives) or 'after' (it arrives, and its answer gets lost), or nothing.
+ */
 export async function door(upstream) {
   mkdirSync(DIR, { recursive: true });
   const [key, cert] = ['key.pem', 'cert.pem'].map((name) => path.join(DIR, name));
@@ -40,10 +43,14 @@ export async function door(upstream) {
   const { appRequestHeaders } = await app('tooling/beta/beta-front.mjs');
   const site = { upstreamHost: `localhost:${upstream}`, upstreamOrigin: `http://localhost:${upstream}` };
   const headers = (req, upgrade) => appRequestHeaders(req.headers, { upgrade, peer: req.socket.remoteAddress, site, publicOrigin: ORIGIN });
+  const it = { cut: () => null };
   const server = https.createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
+    const cut = it.cut(req);
+    if (cut === 'before') return void req.socket.destroy();
     const up = http.request(
       { host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers: headers(req, false) },
       (from) => {
+        if (cut === 'after') return void from.resume().on('end', () => res.destroy());
         res.writeHead(from.statusCode, from.headers);
         from.pipe(res);
       },
@@ -67,7 +74,11 @@ export async function door(upstream) {
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   const spki = new X509Certificate(readFileSync(cert)).publicKey.export({ type: 'spki', format: 'der' });
-  return { port: server.address().port, spki: createHash('sha256').update(spki).digest('base64'), close: () => server.close() };
+  return Object.assign(it, {
+    port: server.address().port,
+    spki: createHash('sha256').update(spki).digest('base64'),
+    close: () => server.close(),
+  });
 }
 
 /** Starts one phone. `name` is also its name in every picture. */
@@ -87,11 +98,10 @@ export async function phone(name, port, { lead, spki }) {
   });
   const log = openSync(path.join(DIR, `${name}.log`), 'w');
   const args = ['-avd', name, '-port', String(port), '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-no-metrics'];
-  const size = ['-gpu', 'swiftshader_indirect', '-skin', '720x1520', '-dpi-device', '320', '-memory', '2560', '-cores', '2'];
+  const size = ['-gpu', 'swangle', '-skin', '720x1520', '-dpi-device', '320', '-memory', '2560', '-cores', '2'];
   spawn(path.join(SDK, 'emulator/emulator'), [...args, ...size], { env, detached: true, stdio: ['ignore', log, log] }).unref();
   await until(`${name} starts`, async () => (await shell('getprop sys.boot_completed')) === '1', 240_000);
-  await adb('root');
-  await until(`${name} answers as root`, async () => (await shell('id -u')) === '0', 30_000);
+  await until(`${name} answers as root`, async () => (await shell('id -u')) === '0' || (await adb('root'), false), 60_000);
   // Both the browser and the till's own window take this line: the beta's name leads to this computer, whose certificate they know by its key.
   const flags = [
     '--disable-fre',
@@ -130,9 +140,10 @@ export class Page {
   static async open(port, fits, { credentials } = {}) {
     const target = await until('the page is there', async () => {
       const all = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-      return all.find((one) => one.type === 'page' && fits(one.url));
+      return all.find((one) => one.type === 'page' && fits(one.url, one.id));
     });
     const page = new Page();
+    page.id = target.id;
     page.socket = new WebSocket(target.webSocketDebuggerUrl.replace(/localhost|127\.0\.0\.1(:\d+)?/, `127.0.0.1:${port}`));
     page.waiting = new Map();
     page.next = 0;
@@ -227,6 +238,11 @@ export class Page {
   }
   close() {
     this.socket.close();
+  }
+  /** Closes the page on the phone too, as a person does with its cross. */
+  async shut() {
+    await this.send('Page.close').catch(() => {});
+    this.close();
   }
 }
 

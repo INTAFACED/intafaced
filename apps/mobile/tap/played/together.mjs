@@ -1,5 +1,4 @@
-// The whole conversation between the two phones, as steps of a walk:
-//   node tooling/walk/walk.mjs run apps/mobile/tap/played/run.js --branch <branch> --into <folder>
+// The whole conversation between the two phones, as steps of a walk. All of it: node apps/mobile/tap/played/run.mjs <pushed branch> <folder>
 import { execFile, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, openSync } from 'node:fs';
 import path from 'node:path';
@@ -7,6 +6,7 @@ import { promisify } from 'node:util';
 import { newPerson, signInOn } from './people.mjs';
 import { door, HOST, ORIGIN, Page, phone, until } from './phones.mjs';
 
+const DOLLAR = '0x000000000000000000000000000000000000d011';
 const TAP = path.resolve('apps/mobile/tap');
 const bash = (script) => promisify(execFile)('bash', ['-eu', '-c', script], { maxBuffer: 1 << 28 });
 const apk = (app) => path.join(TAP, app, `build/outputs/apk/release/${app}-release.apk`);
@@ -64,7 +64,8 @@ export async function open({ kit, mailed }) {
   const counter = await Page.open(await till.line(ours[1]), (url) => url.includes(HOST));
   await signInOn(counter, shop, { code, to: '/my/till' });
   await counter.press('Choose a name');
-  await counter.fill('Customers see', `cafe_${shop.handle.slice(-8)}`);
+  const name = `cafe_${shop.handle.slice(-8)}`;
+  await counter.fill('Customers see', name);
   await counter.press('Take it');
   await counter.press('Good');
   await counter.says('What for?');
@@ -78,16 +79,23 @@ export async function open({ kit, mailed }) {
   const home = await Page.open(browser, (url) => url.includes(HOST));
   await signInOn(home, guest, { code });
   home.close();
-  /** What lies in a wallet by the network itself, in millionths of a dollar. */
-  const dollars = async (wallet) => {
-    const data = `0x70a08231${wallet.slice(2).toLowerCase().padStart(64, '0')}`;
-    const params = [{ to: '0x000000000000000000000000000000000000d011', data }, 'latest'];
-    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params });
+  const chain = async (method, params) => {
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method, params });
     const headers = { 'content-type': 'application/json' };
-    const r = await fetch(`http://127.0.0.1:${CHAIN_PORTS.gate}`, { method: 'POST', headers, body });
-    return BigInt((await r.json()).result);
+    const r = await (await fetch(`http://127.0.0.1:${CHAIN_PORTS.gate}`, { method: 'POST', headers, body })).json();
+    if (r.error) throw new Error(`${method}: ${r.error.message}`);
+    return r.result;
   };
-  return { till, pay, counter, browser, shop, guest, dollars, close: mine.close };
+  const word = (wallet) => wallet.slice(2).toLowerCase().padStart(64, '0');
+  /** What lies in a wallet by the network itself, in millionths of a dollar. */
+  const dollars = async (wallet) => BigInt(await chain('eth_call', [{ to: DOLLAR, data: `0x70a08231${word(wallet)}` }, 'latest']));
+  /** Every amount that the network has moved out of the customer's wallet, and where to. */
+  const left = async () => {
+    const topics = ['0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef', `0x${word(guest.wallet)}`];
+    const logs = await chain('eth_getLogs', [{ address: DOLLAR, fromBlock: '0x0', toBlock: 'latest', topics }]);
+    return logs.map((l) => ({ units: BigInt(l.data), toShop: l.topics[2].endsWith(word(shop.wallet)) }));
+  };
+  return { till, pay, counter, browser, name, shop, guest, dollars, left, door: mine };
 }
 
 const shown = (amount) => `$${Number(amount).toFixed(2)}`;

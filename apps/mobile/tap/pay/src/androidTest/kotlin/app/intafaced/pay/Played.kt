@@ -18,12 +18,13 @@ class Played : Instrumentation() {
     }
 
     override fun onStart() {
-        val ready = Intent(targetContext, PayActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        targetContext.startActivity(ready)
+        val ready = Intent(targetContext, PayActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        startActivitySync(ready)
         val radio = LocalServerSocket("intafaced-pay")
         while (true) radio.accept().use { near ->
             targetContext.startActivity(ready)
-            waitForIdleSync()
+            // Android reads a till only for the app that is in front.
+            while (PayActivity.current?.hasWindowFocus() != true) Thread.sleep(50)
             val answers = near.inputStream.bufferedReader()
             fun send(line: String) = near.outputStream.write("$line\n".toByteArray())
             val did = checkNotNull(PayActivity.current).held {

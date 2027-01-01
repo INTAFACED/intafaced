@@ -16,10 +16,9 @@ class Played : Instrumentation() {
     }
 
     override fun onStart() {
-        targetContext.startActivity(Intent(targetContext, TillActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        waitForIdleSync()
+        val till = startActivitySync(Intent(targetContext, TillActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as TillActivity
         // An emulator has no NFC. The page is told that it has, because from here on it is as if it had.
-        TillActivity.current?.hasNfc = { "ready" }
+        till.hasNfc = { "ready" }
         val radio = LocalServerSocket("intafaced-till")
         while (true) radio.accept().use { near ->
             runCatching {
