@@ -139,7 +139,10 @@ function crowd(size: number, begins = NOON) {
   const door = partial<OwnRuleWatchDeps['door']>({
     venue: async () => venue,
     placedOrderKeys: async (_who, { owner }) =>
-      of({ owner }).orders.map((o) => ({ venueClientOrderId: o.venueClientOrderId!, clientOrderKey: `key ${owner}` })),
+      of({ owner }).orders.map((o) => ({
+        venueClientOrderId: o.venueClientOrderId!,
+        clientOrderKey: `key ${owner} ${o.venueClientOrderId}`,
+      })),
     storedByPrefix: async () => [],
     prepare: async (_who, { owner, actionKey }) =>
       partial<Awaited<ReturnType<Door['prepare']>>>({
@@ -147,10 +150,10 @@ function crowd(size: number, begins = NOON) {
         prepared: partial<PreparedVenueAction>({ digest: '0x00' }),
       }),
     submit: async (_who, actionKey) => {
-      const owner = actionKey.split(' ')[1]!.split(':')[0]!;
+      const [, owner = '', id] = actionKey.split(/[ :]/).slice(-4);
       const person = of({ owner });
       person.cancelledAt.push(now);
-      person.orders = [];
+      person.orders = person.orders.filter((o) => o.venueClientOrderId !== id);
       return partial<SubmitAnswer>({ outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: new Date(now) } });
     },
   });
@@ -166,6 +169,7 @@ function crowd(size: number, begins = NOON) {
     updatedAt: new Date(NOON),
   });
   const counted = new Map<string, CountedDay>();
+  const signed: { readonly owner: string; readonly subAccount: null; readonly at: Date }[] = [];
   const open = () =>
     new OwnRuleWatch({
       door,
@@ -177,7 +181,7 @@ function crowd(size: number, begins = NOON) {
         keepCounted: async ({ owner }, day) => void (day ? counted.set(owner, day) : counted.delete(owner)),
       },
       coolDowns: { holding: async () => [], pausing: async () => [] },
-      orderedSince: async () => [],
+      orderedSince: async (_venueId, since) => signed.filter((one) => one.at >= since),
       keys: {
         signingKeyFor: async () => ({
           signer: partial<PrivateKeyAccount>({ address: '0x01', signTypedData: async () => '0x00' as const }),
@@ -208,6 +212,11 @@ function crowd(size: number, begins = NOON) {
           positionBefore: a('1'),
         }),
       );
+    },
+    /** They sign one more order here that waits. */
+    bids(p: Person) {
+      p.orders.push({ ...p.orders[0]!, venueClientOrderId: `id-${p.owner}-more` });
+      signed.push({ owner: p.owner, subAccount: null, at: new Date(now) });
     },
     /** Their bid fills. */
     fillsBid(p: Person) {
@@ -336,6 +345,18 @@ describe('a limit for the day with a hundred desks closed', () => {
     w.restart();
     await w.run(20 * MINUTE);
     expect(p).toMatchObject({ reachedAt: null, cancelledAt: [] });
+  });
+
+  // Catches: an order signed after the last look at the waiting ones, which stays and fills after the limit was reached.
+  it('takes back the order that was signed a moment before the crash too', async () => {
+    const w = crowd(1);
+    const [p] = w.people;
+    p!.held = a('1');
+    await w.run(60 * MINUTE + 30_000);
+    w.bids(p!);
+    w.price('48900');
+    await w.run(MINUTE);
+    expect(p).toMatchObject({ orders: [], reachedAt: expect.any(Date) });
   });
 
   // Catches: money that left for the wallet, taken for a loss. A reached limit stands for the rest of the day, so this one can't be taken back.

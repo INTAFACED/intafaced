@@ -533,8 +533,9 @@ export class OwnRuleWatch {
     this.closed.set(id, day);
     if ((!exact && !paidFor) || compare(lossIn(day.result), most) < 0) return AGAIN_MS;
     await this.deps.limits.noteReached(key, now, since);
-    // The orders were read after the last trade, so they stand as they were read, and nobody has to ask again before they go.
-    return this.clear(venue, key, undefined, day.rests && day.rests.readAt >= day.untradedSince ? day.rests.orders : undefined);
+    // The orders were read after the last trade and the last order signed here, so they stand as they were read, and nobody has to ask again before they go.
+    const stands = day.rests && day.rests.readAt >= day.untradedSince && !this.orderedSinceRead(key, day.rests.readAt);
+    return this.clear(venue, key, undefined, stands ? day.rests?.orders : undefined);
   }
 
   /** The day at this look without reading its fills again. Null: more than funding moved it, or nobody can tell, so it is counted whole. */
