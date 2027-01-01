@@ -1,5 +1,0 @@
-const ctx = await page.context().browser().newContext({viewport:{width:1440,height:900}}); const q=await ctx.newPage(); await q.goto(new URL('/login',page.url()).href); await q.waitForTimeout(5000);
-await q.locator('input').last().focus().catch(()=>{}); await q.getByRole('button',{name:'Send code'}).evaluate(b=>b.click()); await q.waitForTimeout(1500);
-const out=(await q.locator('body').innerText()); await ctx.close();
-await page.getByText('Your account',{exact:true}).first().click(); await page.waitForTimeout(3000); await t.snap('you');
-return {out:out.slice(out.lastIndexOf('We’ll email you')), you:(await page.locator('body').innerText()).slice(0,3500), url:page.url()};
