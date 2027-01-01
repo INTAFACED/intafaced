@@ -791,6 +791,7 @@ export default {
   'What a trade made counts everything it paid since its first day, also before this one.':
     'Lo que ganó una operación cuenta todo lo que pagó desde su primer día, también antes de esta.',
   '{b} hit its {stopNoun}': '{b} tocó su {stopNoun}',
+  '{b} liquidated': '{b} liquidado',
   '{place}, the coin itself': '{place}, la moneda misma',
   'Enter code': 'Escribir el código',
   'Look at it': 'Mirarlo',
