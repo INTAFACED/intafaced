@@ -1,2 +1,3 @@
-await t.go('/money'); await page.waitForTimeout(4000); await page.getByRole('button', { name: 'Your account' }).first().click(); await page.waitForTimeout(4000); await t.snap('f1-account');
+await page.getByRole('button', { name: 'Keys and your AI' }).click(); await page.waitForTimeout(6000); await t.snap('f2-ai');
+print((await page.locator('body').innerText()).split('\n').filter(Boolean).slice(-40).join(' | ').slice(-1200));
 print((await kit.pressable(page)).split('tab "Activity", ')[1]?.slice(0,900));
