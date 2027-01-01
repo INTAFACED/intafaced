@@ -1,5 +1,8 @@
-await page.getByRole('button', { name: /^Done/ }).click(); await page.getByRole('button', { name: 'Close', exact: true }).last().click().catch(()=>{});
-await page.getByText('History', { exact: true }).first().click(); await t.draws(30); await t.snap('history-after');
-const rows = (await page.locator('body').innerText()).split('\n').filter(x=>/0\.02027|0\.04054|Filled|Buy|Market/.test(x)).slice(0,20);
-await page.getByText(/^Positions$/).first().click().catch(()=>{});
-return rows;
+const half = await t.close('BTC', { half: true }); await t.draws(30); await t.snap('after-half');
+const dismiss = page.getByRole('button', { name: /^(Done|Dismiss)/ }); if (await dismiss.count()) await dismiss.first().click();
+const close = await t.close('BTC'); await t.draws(30); await t.snap('after-close');
+if (await dismiss.count()) await dismiss.first().click();
+await page.getByRole('button', { name: 'Home', exact: true }).or(page.getByRole('tab', {name:'Home', exact:true})).or(page.getByRole('link', {name:'Home', exact:true})).first().click(); await t.draws(60); await new Promise(r=>setTimeout(r,2500)); await t.snap('home-after-trades');
+await page.getByRole('button', { name: /Open the desk|^Desk/ }).last().click(); await t.draws(1); await t.snap('desk-1-frame'); await t.draws(60); await t.snap('desk-settled');
+await page.getByText('ETH', {exact:true}).first().click(); await t.draws(30); await page.getByText('BTC', {exact:true}).first().click(); await t.draws(30); await t.snap('desk-back-btc');
+return { half, close };
