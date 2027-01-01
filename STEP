@@ -1,8 +1,4 @@
-await page.getByRole('button',{name:/^done/i}).click().catch(()=>{});
-await kit.price('BTC', 60850);
-await page.waitForTimeout(12000);
-await page.getByRole('tab',{name:/Positions/}).click();
-await page.waitForTimeout(1000);
-await t.snap('se-fired');
-const book=await kit.venueBook(user);
-return JSON.stringify(book.positions)+'\n'+JSON.stringify(book.orders.filter(o=>o.status==='open').map(o=>[o.side,o.type,o.amount,o.trigger?.price,o.trigger?.role,o.reduceOnly]));
+await t.ask('sell stop sol 145 $500 stop 2%');
+await page.waitForTimeout(1500);
+await t.snap('se-search');
+return (await page.locator('[role=dialog]:visible, [role=listbox]:visible').allInnerTexts()).join('\n').slice(0,1200);
