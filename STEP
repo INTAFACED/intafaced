@@ -1,8 +1,3 @@
-const https = await import('node:https'), fs = await import('node:fs'); const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
-print('save', await P.press('Save', { seconds: 4 }).catch((e) => e.message.slice(0, 200)), at()); await nap(2500); await S('z6-saved');
-const all = (l) => l.split('\n').filter((x) => /Password|User Name|walk|@|Passcode/i.test(x)).join(' ; ').slice(0, 500); print(all(await P.screen()), at());
-const dir = process.env.RUNNER_TEMP + '/door/';
-const srv = https.createServer({ key: fs.readFileSync(dir + 'key.pem'), cert: fs.readFileSync(dir + 'cert.pem') }, (q, a) => a.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><meta name=viewport content="width=device-width"><body style="font:20px system-ui;padding:60px 20px"><form><p><label for=u>Who</label> <input id=u name=username autocomplete=username style="height:44px;font-size:18px"></p><p><label for=p>Secretword</label> <input id=p type=password name=password autocomplete=current-password style="height:44px;font-size:18px"></p><button>Sign in</button></form>'));
-await new Promise((d) => srv.listen(8446, '0.0.0.0', d));
-await P.open(kit.PUBLIC + ':8446/'); await nap(3000); print('field', await P.press('Who', { seconds: 4 }).catch((e) => e.message.slice(0, 300)), at()); await nap(2500); await S('z7-offer');
-print(all(await P.screen()), at()); print('this person', guest.email);
+const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
+await P.press('Passwords', { seconds: 3 }).catch((e) => print(e.message.slice(0, 200))); await nap(2000); await P.face(); await nap(3000); await S('z8-list');
+for (const app of [undefined, 'com.apple.springboard']) print(app ?? 'safari', (await P.screen(app)).split('\n').filter((x) => /walk|Password|Passcode|Face|No /i.test(x)).join(' ; ').slice(0, 600), at());
