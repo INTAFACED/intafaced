@@ -1,4 +1,5 @@
-const ph = await home('phone');
-await ph.snap('06-phone-home');
-const p = ph.page || page;
-return Object.keys(ph).join(',') + ' | ' + (await (ph.page ? ph.page.locator('body').innerText() : Promise.resolve('no page'))).slice(0,800);
+const ph = await open('phone');
+await ph.page.getByRole('button', { name: /^Follow a trader/ }).first().click();
+await ph.page.waitForTimeout(3500);
+await ph.snap('07-phone-follow');
+return (await ph.page.locator('body').innerText()).slice(0,900);
