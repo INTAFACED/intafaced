@@ -99,7 +99,7 @@ const plug = partial<Plug>({
 let root: Root;
 const settled = () => act(async () => vi.dynamicImportSettled());
 const press = async (words: string): Promise<void> => {
-  const all = [...document.querySelectorAll('button')].filter((b) => b.textContent === words && !b.closest('[inert]'));
+  const all = [...document.querySelectorAll('button')].filter((b) => b.textContent === words && !b.closest('[inert],[data-shut]'));
   await act(async () => all.at(-1)!.click());
   await settled();
 };

@@ -35,7 +35,7 @@ export function stands(room: HTMLElement): boolean {
     !room.matches('.staged, .asks') &&
     !!room.querySelector('.who > .live, .feed.live') &&
     !home.matches('.ft-reading, [data-projecting]') &&
-    !room.querySelector(`${OPEN}, [inert]`) &&
+    !room.querySelector(`${OPEN}, [inert], [data-shut]`) &&
     ![...room.querySelectorAll<HTMLInputElement>('input, textarea')].some((one) => one.value) &&
     !reads(home)
   );

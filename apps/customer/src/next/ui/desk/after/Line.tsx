@@ -49,7 +49,7 @@ export function Strip({
         e.key !== 'Escape' ||
         e.defaultPrevented ||
         e.repeat ||
-        document.querySelector('.summit dialog[open], .summit .workArea[inert], .summit :popover-open')
+        document.querySelector('.summit dialog[open], .summit .workArea[data-shut], .summit :popover-open')
       )
         return;
       if (e.target instanceof Element && e.target.closest('input,select,textarea,canvas')) return;

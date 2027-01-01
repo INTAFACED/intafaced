@@ -98,7 +98,7 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
       if (
         e.defaultPrevented ||
         composing(e) ||
-        globalThis.document.querySelector('.summit dialog[open], .summit .workArea[inert]') ||
+        globalThis.document.querySelector('.summit dialog[open], .summit .workArea[data-shut]') ||
         document.querySelector('.summit dialog[open]')
       )
         return;

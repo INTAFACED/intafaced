@@ -592,7 +592,7 @@ export default function Around({ own = false, prices, entry }: { own?: boolean; 
     while (!desk && held.current && still()) desk = await deskComes(TYPES_MS);
     const slot = films.current;
     if (!still()) return null;
-    if (!desk || !slot || around.read() !== 'open' || slot.closest('[inert]')) return null;
+    if (!desk || !slot || around.read() !== 'open' || slot.closest('[inert],[data-shut]')) return null;
     living.current ??= stands(
       desk,
       () => placeOf(slot),

@@ -50,7 +50,7 @@ export function ChartPreview({ market }: { market?: Market }) {
       }
       setHost(chart?.closest<HTMLElement>('[data-box]')?.dataset.box);
     };
-    // showModal lays out the desk. Read the charts after it, still before the first paint.
+    // Opening the window lays out the desk. Read the charts after it, still before the first paint.
     const opening = new MutationObserver(() => {
       if (!panel.open) return;
       opening.disconnect();
