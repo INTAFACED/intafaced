@@ -1,3 +1,12 @@
-const a = await page.locator('body').innerText();
-await t.snap('link-state');
-return a.split('\n').filter((l)=>/link|sending|sent|collect|take|waiting|failed|can’t/i.test(l)).slice(0,30).map((l)=>l.replace(/https?:\/\/\S+/g,'[link]'));
+await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+await page.getByRole('button', { name: /Copy the link/ }).click();
+await page.waitForTimeout(1000);
+const link = await page.evaluate(() => navigator.clipboard.readText());
+globalThis.__link = link;
+const n = await page.context().newPage();
+await n.goto(link);
+await n.waitForTimeout(8000);
+const a = (await n.locator('body').innerText()).slice(0,1200).replace(/https?:\/\/\S+/g,'[link]');
+const btns = (await n.getByRole('button').allInnerTexts()).map((x)=>x.replace(/\n/g,' ')).filter(Boolean).slice(0,30);
+globalThis.__n = n;
+return {path: new URL(link).pathname.split('/')[1], a, btns};
