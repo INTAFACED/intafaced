@@ -36,6 +36,8 @@ export const LEFT_BLANK = {
   "Trying an idea on past prices, and following a trader: both need a reader of the market's past beside them, and only the practice exchange is one.": `
     FOLLOW_URL IDENTITY_LAB_URL LAB_URL TRADE_FOLLOW_URL TRADE_LAB_URL`,
 
+  'Payment links stand still until the owner says on which network people pay.': `GET_PAID_URL`,
+
   'The pages beside the app have no address of their own here: the front answers for one name.': `EDGE_PAGE_ROOMS`,
 
   "Identity checks: what we ask of whom is the owners' to say, with a lawyer.": `

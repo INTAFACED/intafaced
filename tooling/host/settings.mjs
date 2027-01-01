@@ -105,7 +105,6 @@ const RUNNING_OF = {
  * stands. Each refuses a real network by itself, so for now they are for the copy.
  */
 export const ROOMS = {
-  'get-paid': { env: 'GET_PAID_URL' },
   money: { env: 'MONEY_URL', 'svc-trade': 'TRADE_MONEY_URL' },
   'partner-desk': {},
   'payout-desk': {},
