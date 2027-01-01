@@ -1,2 +1,2 @@
-await page.getByRole('button',{name:/\$12 one-time Field guide/}).click(); await page.waitForTimeout(3000)
-await t.snap('offer-picked'); return (await page.locator('body').innerText()).split('Activity\n')[1]?.slice(0,900) + '\n' + await kit.pressable(page)
+await page.getByRole('button',{name:'Create link'}).click(); await page.waitForTimeout(8000)
+await t.snap('offer-link'); return (await page.locator('body').innerText()).split('Activity\n')[1]?.slice(0,900) + '\n' + await kit.pressable(page) + '\n' + (await page.locator('a[href], input').evaluateAll(es=>es.map(e=>e.href||e.value).filter(v=>/\/pay|\/p\/|\/o\//.test(v))))
