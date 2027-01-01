@@ -4,6 +4,7 @@ mod incoming;
 mod monthly;
 pub(crate) mod orders;
 mod shop;
+mod staff;
 mod till;
 mod wire;
 use crate::{
@@ -260,14 +261,23 @@ impl Bank {
             "bankPay.shop" => bank()?.scan(d, user, v("code")),
             "bankPay.shopCodes" => bank()?.samples(),
             "bankPay.till" => {
-                may_pay(d, user)?;
-                bank()?.till(d, user, ctx)
+                let at = staff::at(d, user, &p.sid)?;
+                // The shop's owner can freeze everything, and then no cashier opens a code either.
+                may_pay(d, &at.shop)?;
+                bank()?.till(d, &at, ctx)
             }
+            "bankPay.tillHire" => {
+                may_pay(d, user)?;
+                Self::till_hire(d, user, ctx)
+            }
+            "bankPay.tillFire" => Self::till_fire(d, user, ctx),
+            "bankPay.tillEnter" => Self::till_enter(d, user, &p.sid, ctx),
+            "bankPay.tillLeave" => Self::till_leave(d, user, &p.sid),
             "bankPay.tillShop" => {
                 may_pay(d, user)?;
                 bank()?.till_shop(d, user, ctx)
             }
-            "bankPay.tillSales" => bank()?.till_sales(d, user),
+            "bankPay.tillSales" => bank()?.till_sales(d, &staff::at(d, user, &p.sid)?),
             "bankPay.schedule" => {
                 may_pay(d, user)?;
                 bank()?.schedule(d, user, ctx)
