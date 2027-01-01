@@ -1,0 +1,5 @@
+t = await home('phone');
+const q = t.page;
+await t.go('/money'); await q.waitForTimeout(2500);
+print((await q.locator('.lead-in').innerText()).replace(/\n/g,' | '));
+print((await q.getByRole('button').allInnerTexts()).join(' | ').replace(/\n/g,' ').slice(0,1500));
