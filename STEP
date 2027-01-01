@@ -1,9 +1,15 @@
-const ph=await home('phone'); t=ph; const p=ph.page;
-await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(9000);
-await p.getByRole('button',{name:/^Get paid/}).first().click(); await p.waitForTimeout(6000);
-await ph.snap('g-ph-gp-first');
-const box=p.getByRole('textbox',{name:'Product and price'});
-const seen=[];
-for (const v of ['Signals room','Signals room 25 a month']) { await box.fill(v); await p.waitForTimeout(900); const x=await p.locator('body').innerText(); const i=x.indexOf('What customers see'); seen.push(i<0?'no preview on screen':x.slice(i,i+200).replace(/\n/g,' | ')); }
-await box.scrollIntoViewIfNeeded(); await ph.snap('g-ph-gp-typed');
-return seen;
+const lap=await open('laptop'); t=lap; const q=lap.page;
+await t.out(500); await q.waitForTimeout(12000);
+await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(9000);
+await q.getByRole('button',{name:/^Pay yourself/}).first().click(); await q.waitForTimeout(6000);
+await q.getByText('Set aside a bill').first().click(); await q.waitForTimeout(3000);
+await q.getByRole('textbox',{name:'Bill name'}).fill('Internet');
+await q.getByRole('textbox',{name:'Bill in dollars'}).fill('5');
+const day=await q.evaluate(()=>new Date(Date.now()+86400000).toISOString().slice(0,10));
+await q.locator('input[type=date]:visible').first().fill(day); await q.waitForTimeout(3000);
+await q.getByRole('button',{name:'Review bill'}).click(); await q.waitForTimeout(6000);
+await lap.snap('g37-bill-review');
+const a=(await q.locator('body').innerText()).match(/Set aside a bill[\s\S]{0,600}/)?.[0];
+const c=q.getByRole('button',{name:/Confirm|^Hold/}).first(); let after='';
+if (await c.count()) { const box=await c.boundingBox(); await q.mouse.move(box.x+box.width/2, box.y+box.height/2); await q.mouse.down(); await q.waitForTimeout(2500); await q.mouse.up(); await q.waitForTimeout(12000); after=(await q.locator('body').innerText()).match(/Pay yourself\nComes in[\s\S]{0,900}/)?.[0]; await lap.snap('g37-bill-set'); }
+return [day, a, '===', after];
