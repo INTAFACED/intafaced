@@ -6,8 +6,8 @@ const see = async (secs, tag) => { const t0 = Date.now(); let last = '';
     if (s !== last) { print(tag, ((Date.now() - t0) / 1000).toFixed(1) + 's', s); last = s; } await page.waitForTimeout(150); } };
 await t.go('/money'); await see(3, 'before');
 const url = page.url();
-for (const pause of (globalThis.PAUSES ?? [0, 3000, 6000, 9000])) {
-  print('--- out 500, page opened anew after', pause, 'ms'); print(String(await t.out(500)).slice(0, 160));
-  await page.waitForTimeout(pause); await page.goto(url, { waitUntil: 'commit' }); await see(22, 'anew'); await t.snap('anew-' + pause);
+let n = 0;
+for (const pause of [4000, 6000, 7000, 8000, 9000, 10500]) { n += 1;
+  print('--- out', 400 + n, 'page opened anew after', pause, 'ms'); print(String(await t.out(400 + n)).slice(0, 100));
+  await page.waitForTimeout(pause); await page.goto(url, { waitUntil: 'commit' }); await see(16, 'anew');
 }
-print(url, (await all()).slice(0, 900));
