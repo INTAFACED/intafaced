@@ -443,7 +443,7 @@ export function Ways({
         ))}
       {!invoices.lost && canStartInvoice(home) ? (
         <Go press={() => invoice('new')} face={mark('out')} title="Pay an invoice">
-          Pay now or on the due date.
+          {home?.onlyWallet ? 'Pay it from your wallet.' : 'Pay now or on the due date.'}
         </Go>
       ) : null}
       {(shops !== undefined && !home?.unavailable) || abroad ? (
