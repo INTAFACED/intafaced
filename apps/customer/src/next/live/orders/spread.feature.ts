@@ -9,7 +9,7 @@ export default {
     'A full exit stops the spread, a partial one doesn’t. Stopping leaves fills and their stop.',
     'No protected part fills without its stop.',
   ],
-  note: 'It goes on with the browser closed. Each part has its own key and its own price limit.',
+  note: 'Goes on with the browser closed. Forms say slippage above the fee.',
   reads: ['price', 'balance', 'permission', 'protection'],
   changes: ['position', 'order'],
   on: {
@@ -19,6 +19,7 @@ export default {
   code: [
     'apps/customer/src/next/base/SpreadOrder.tsx#SpreadField',
     'apps/customer/src/next/live/orders/spreads.ts#spreads',
+    'apps/customer/src/next/ui/columns/spread.tsx#useSlips',
     'services/svc-trade/src/venue/venue-algo.ts#startSpread',
     'services/svc-trade/src/venue/spread.ts#spreadPlan',
     'packages/venue-practice/src/venue.ts#spreadPiece',

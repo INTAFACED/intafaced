@@ -1,5 +1,5 @@
 import { nearest, noBetter, noLess } from '../../../base/cents.ts';
-import { SpreadField, spreadBudget } from '../../columns/spread';
+import { SpreadField, spreadBudget, useSlips } from '../../columns/spread';
 import { visibleTickets } from '../ticket-target';
 import { madeInCents } from '../../../base/total.ts';
 import { whileItRests } from '../../../base/press';
@@ -277,7 +277,8 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const link = useLink();
   const marketEstimate = m.kind === 'perp' && t.draft?.do === 'open' && t.draft.kind === 'market' && !t.draft.when;
   const estimate = t.protect && !pos && !t.next ? 'stop' : 'quote';
-  const cost = m.kind === 'perp' ? inAndOut(t.p, t.draft, v) : null;
+  const cost = m.kind === 'perp' ? inAndOut(t.p, t.draft, v) : null,
+    slips = useSlips(t.canSpread && !t.spread ? v : null);
   const [editing, edit] = useState(false);
   const urgent = useNearLiquidation(pos);
   // Reducing a position doesn't add exits. A scenario price in a preview
@@ -847,12 +848,13 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             Details
           </button>
         )}
-        {t.canSpread && (!byLoss || details) && (
+        {t.canSpread && (!byLoss || details || slips !== null) && (
           <SpreadField
             market={m}
             mark={t.quote?.mark ?? null}
             size={v?.size ?? null}
             value={t.spread}
+            slips={slips}
             change={(terms) => {
               if (terms && byRisk) {
                 t.protectTo(true);
