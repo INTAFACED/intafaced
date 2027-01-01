@@ -1,1 +1,1 @@
-print(1)
+await at2(p,'/lab',2500); await p.getByText(/Trades by itself since|Buy BTC on the 1 hour/).first().click().catch(e=>print(kit.why(e))); await kit.wait(3500); print((await sq(p,3200)).slice(60)); print(JSON.stringify(await t.book())); await at2(p,'/home',2500); print((await sq(p,1500)).slice(0,900)); await t.snap('idea-traded');
