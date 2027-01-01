@@ -266,7 +266,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
     both = isOwn ? split : null,
     ownStops = isOwn ? (partner ? ownNo : (ownNo ?? 'This bill can’t be paid from your wallet right now.')) : null,
     lacks = isOwn && partner && !frozen && costs ? own.lacks(costs) : null,
-    step = useBring(lacks, (page) => {
+    step = useBring(own.brings(lacks), (page) => {
       hand(source, me);
       bring?.(page);
     });
