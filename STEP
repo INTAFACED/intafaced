@@ -1,5 +1,6 @@
-await page.getByRole('button',{name:'$5,000',exact:true}).first().click();
-await page.waitForTimeout(2500);
-await t.snap('l-12-ticket-5000');
-const s = await page.getByText(/Spread over time/).count();
-return 'spread boxes: ' + s + '\n' + (await page.locator('body').innerText()).split('You earn when it rises')[1]?.slice(0,900);
+await page.getByRole('tab',{name:'Home',exact:true}).first().click();
+await page.waitForTimeout(1000);
+await t.ask('long $3000 btc over 30 minutes');
+await page.waitForTimeout(2000);
+await t.snap('l-13-ask-spread');
+return (await page.locator('body').innerText()).slice(0,900);
