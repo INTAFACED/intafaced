@@ -535,7 +535,7 @@ export class VenueClient {
       try {
         open.set(cloid.toLowerCase(), orderOf({ order: row, status: 'open', statusTimestamp: timestamp ?? 0 }));
       } catch {
-        if (!open.has(cloid.toLowerCase())) open.set(cloid.toLowerCase(), null);
+        open.set(cloid.toLowerCase(), null);
       }
     }
     return {
