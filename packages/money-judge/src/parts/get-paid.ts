@@ -140,6 +140,8 @@ export class GetPaid implements Part {
   private readonly handed = new Set<Deal>();
   /** Due while everything of theirs was frozen, and never handed in by then: none of these goes before they have said that they want it now. */
   private readonly mustWait = new Set<Deal>();
+  /** They read last that these don't go any more, though not for good yet, and nobody had handed them in. Their money is free again for something else. */
+  private readonly letGo = new Set<Deal>();
   /** They read that a freeze kept these back, and haven't said yes to them since. */
   private readonly kept = new Set<Deal>();
   /** The first of the days that each is for, as its buyer read it last. Nothing leaves before that, also where it was signed for an earlier moment. */
@@ -150,6 +152,11 @@ export class GetPaid implements Part {
       '5 off',
       !this.mustWait.has(deal) || deal.stopping,
       () => `${deal.name} was due while everything of ${deal.who.key} was frozen, and went without a new yes`,
+    );
+    this.book.must(
+      '5 off',
+      !this.letGo.has(deal),
+      () => `${deal.name} went, and ${deal.who.key} had read that it doesn't go any more: ${deal.said}`,
     );
     this.handed.add(deal);
     this.book.asked(deal);
@@ -738,6 +745,7 @@ export class GetPaid implements Part {
     const { who } = by;
     const names = deals.map((d) => d.name).join(', ');
     for (const deal of deals) this.never.delete(deal);
+    for (const deal of deals) this.letGo.delete(deal);
     const once = () => {
       const [asked, from] = [world.newest, Date.now()];
       const fresh = book.presses(deals);
@@ -1040,6 +1048,8 @@ export class GetPaid implements Part {
     const said = `${state}${p.why === null ? '' : `, ${p.why}`}${p.final ? ', for good' : ''}`;
     if (said !== deal.said) book.say(`${name} reads ${said}`);
     deal.said = said;
+    if (['stopping', 'stopped', 'missed'].includes(state) && !this.handed.has(deal) && deal.handing === 0) this.letGo.add(deal);
+    else this.letGo.delete(deal);
     if (this.isTaken(p, deal.isBack) && deal.handing === 0 && deal.signed && !deal.yes) {
       deal.yes = true;
       this.agreedTo(deal, unitsOf(p.amount));
@@ -1186,6 +1196,7 @@ export class GetPaid implements Part {
   }
   /** By this block they had missed an earlier month, so nobody takes this one from them any more. */
   private isOut = (deal: Deal, block: Block): boolean => {
+    if (this.letGo.has(deal)) return true;
     // Nothing is taken for what its seller has ended.
     const its = this.buys.find((b) => [...b.parts.values()].some((m) => m.deal === deal));
     if (its?.offer.isEnded === true && this.book.moved(deal).length === 0) return true;
