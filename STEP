@@ -1,7 +1,4 @@
-mm = await kit.metamask();
-await kit.signUp(mm.t, kit.freshTester());
-await mm.t.page.waitForTimeout(3000);
-await mm.t.page.getByRole('button', { name: /^Your account/ }).first().click();
-await mm.t.page.waitForTimeout(2000);
-await mm.t.snap('m01-account');
-return await kit.pressable(mm.t.page).then(x=>String(x).slice(0,1500))
+await mm.t.page.getByRole('button', { name: /^Your wallet .* Open/ }).first().click();
+await mm.t.page.waitForTimeout(4000);
+await mm.t.snap('m02-wallets');
+return [(await mm.t.page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,900), await kit.pressable(mm.t.page).then(x=>String(x).slice(-700))]
