@@ -6,9 +6,7 @@ const down = async (re) => { await page.route('**/api/**', async (r) => { const 
   if(!u.pathname.endsWith('/together')) return re.test(u.pathname)?r.fulfill(no).catch(()=>{}):r.fallback().catch(()=>{});
   if(re.source==='.*') return r.fulfill(no).catch(()=>{});
   const res=await r.fetch().catch(()=>null); if(!res) return r.fulfill(no).catch(()=>{}); const j=await res.json(); u.searchParams.getAll('ask').forEach((a,i)=>{ if(re.test(a)) j.answers[i]={status:503,body:no.json}; }); return r.fulfill({response:res,json:j}).catch(()=>{}); }); };
-await room('/money'); print('up: '+await words());
-for (const name of NAMES) { await down(CASES[name]); let was=''; const from=Date.now();
 await t.go('/'); await page.waitForTimeout(1500); print('at '+new URL(page.url()).pathname);
 const all = async()=>(await page.locator('body').innerText()).replace(/\n+/g,' | ');
 let w=await all(); print('home up: '+w.slice(0,420)); print('spend line: '+(w.match(/You (can|could) spend[^|]*\|[^|]*/)??['none'])[0]);
-await down(CASES.all); await page.waitForTimeout(40000); w=await all(); print('home away: '+w.slice(0,420)); print('zeros: '+JSON.stringify(w.match(/[^|]*\| [−-]?\$0\.00/g))); await t.snap('home-away');
+await down(CASES.all); await page.waitForTimeout(40000); w=await all(); print('home away: '+w.slice(0,520)); print('zeros: '+JSON.stringify(w.match(/[^|]*\| [−-]?[$]0\.00/g))); await t.snap('home-away');
