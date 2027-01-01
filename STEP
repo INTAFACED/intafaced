@@ -1,11 +1,12 @@
 const out = [];
-const b = page.getByRole('button', { name: 'View results' }).first();
-const buttons = await page.getByRole('button').allInnerTexts();
-out.push(buttons.map(s=>s.replace(/\n/g,' ')).filter(Boolean).slice(0,50).join(' / '));
-const ex = page.getByText('Fictional trader').first();
-await ex.click().catch(()=>{}); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: 'Stop loss 10% away' }).first().click().catch(()=>{}); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /0x5fc0/ }).first().click(); await page.waitForTimeout(6000);
+const buttons = (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ')).filter(Boolean);
+out.push(buttons.slice(0,30).join(' / '));
+const c = page.getByRole('button', { name: /^Copy trader/ }).first();
+if (await c.count()) { await c.click(); await page.waitForTimeout(3000); }
 const m = await page.locator('.manualMark').evaluateAll(a => a.filter(e => e.offsetParent).map(e => e.getAttribute('aria-label')));
 out.push('marks ' + m.join('; '));
-out.push((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(600,2200));
+const b = page.getByRole('button', { name: 'What is copying a trader?' }).first();
+if (await b.count()) { await b.scrollIntoViewIfNeeded(); await b.click(); await page.waitForTimeout(1500); out.push('page: ' + await page.evaluate(() => document.querySelector('.mn-sheet h1')?.textContent ?? null)); await t.snap('l-q-copy'); await page.keyboard.press('Escape'); }
+else { await t.snap('l-follow'); const txt = await page.locator('body').innerText(); const i = txt.indexOf('Copy'); out.push(txt.slice(Math.max(0,i-200), i+900).replace(/\n+/g,' | ')); }
 return out.join('\n');
