@@ -1,18 +1,22 @@
-S.pay = async (code, which) => {
-  await page.goto(`${kit.PUBLIC}/my/till/pay/${code}`);
-  const way = page.getByRole('radio', { name: which });
-  await way.waitFor({ timeout: 30000 });
-  await way.click();
-  const six = page.getByLabel('Last 6 characters');
-  if (await six.isVisible()) await six.fill(S.b.user.slice(-6));
-  await page.getByRole('button', { name: /^Hold to/ }).click({ delay: 1400, timeout: 10000 });
-  await page.waitForFunction(() => !document.body.innerText.includes('Hold to') && /Paid/.test(document.body.innerText), null, { timeout: 60000 });
+S.refund = async (code, part) => {
+  const p = S.b.page;
+  await p.goto(`${kit.PUBLIC}/my/till/sale/${code}`);
+  const hold = p.getByRole('button', { name: /^Hold to refund/ });
+  await hold.waitFor({ timeout: 90000 });
+  if (part) { await p.getByRole('button', { name: 'Refund a part' }).click(); await p.getByLabel('Amount to refund in dollars').fill(part); }
+  await p.waitForTimeout(500);
+  await hold.click({ delay: 1400, timeout: 30000 });
+  await p.waitForFunction(() => !/Checking the refund|Checking…|One moment/.test(document.body.innerText), null, { timeout: 60000 }).catch(() => print('still: '));
+  await p.waitForTimeout(1500);
+  return (await S.body(p)).slice(60, 700);
 };
-await S.pay(S.c1, /Market/);
-S.c2 = await S.sell('Bread', '4');
-await S.pay(S.c2, /^Your wallet/);
+print(await S.refund(S.c1, '3.33'));
 await t.go('/my/pay');
-await page.getByText('Recent payments').first().waitFor();
-await page.waitForTimeout(3000);
-print(await S.body(page));
-await t.snap('pay-before');
+await page.getByText(/refunded/).first().waitFor({ timeout: 40000 }).catch(() => print('NO refund on Pay'));
+print((await S.body(page)).match(/Recent payments.{0,300}/)?.[0]);
+await t.snap('pay-part');
+await page.getByRole('button', { name: /Vegetables/ }).first().click();
+await page.getByText(/left your wallet/).waitFor();
+await page.waitForTimeout(1500);
+print(await page.locator('.py-till').innerText());
+await t.snap('receipt-part');
