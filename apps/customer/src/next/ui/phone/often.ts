@@ -8,7 +8,7 @@ import { noiseWords, reached } from '../desk/chart/noise.ts';
 export interface Often {
   hits: number;
   of: number;
-  /** "Ethereum fell 2.3% or more within a day on 40 of the last 90 days." */
+  /** "Ethereum fell 2.3% or more from the daily open on 40 of the last 90 days." */
   words: string;
 }
 /** Null: too near to say anything, or its past isn't known. */
