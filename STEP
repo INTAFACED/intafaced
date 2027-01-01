@@ -1,0 +1,15 @@
+print(await t.long('BTC', 4000, { stop: 54000, target: 69000 }));
+await t.go('/'); await page.waitForTimeout(3000);
+const pick = async (p) => (await p.locator('body').innerText()).match(/[^\n]*(stop loss|Stop loss|At worst|fees|Everything,|Your trades)[^\n]*\n?[^\n]*\n?[^\n]*/g);
+const s = page.getByRole('slider', { name: 'The time, or a move of every price' });
+await s.focus();
+for (let i = 0; i < 25; i++) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(60); }
+await t.snap('up'); print('UP', await pick(page));
+for (let i = 0; i < 20; i++) { await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(60); }
+print('MID', await s.getAttribute('aria-valuetext'), await pick(page));
+for (let i = 0; i < 20; i++) { await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(60); }
+await t.snap('down'); print('DOWN', await s.getAttribute('aria-valuetext'), await pick(page));
+await t.ask('what if bitcoin falls 15%'); await page.waitForTimeout(1500);
+await t.snap('ask'); print('ASK', await pick(page));
+const ph = await home('phone'); await ph.page?.waitForTimeout?.(3000);
+t = ph;
