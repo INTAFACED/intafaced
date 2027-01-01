@@ -1,8 +1,0 @@
-await page.goto('about:blank'); await page.goto(kit.PUBLIC + '/money'); await page.waitForTimeout(3500);
-for (const name of ['Save it as a file', 'Tax reports']) {
-  const dl = page.waitForEvent('download', { timeout: 9000 }).catch(() => null);
-  await page.getByRole('button', { name }).first().click().catch((e) => print(name, e.message.slice(0, 80)));
-  const d = await dl;
-  if (d) { const fs = await import('node:fs'); const txt = fs.readFileSync(await d.path(), 'utf8'); print(name, d.suggestedFilename(), '\n' + txt.slice(0, 2500)); }
-  else { await t.snap(name.replace(/ /g, '-')); print(name, 'opened:', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-900)); await page.keyboard.press('Escape'); await page.waitForTimeout(600); }
-}
