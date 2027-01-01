@@ -1,5 +1,4 @@
-await page.getByRole('textbox', { name: 'Public address' }).fill('not an address'); await press(page, 'Show my trades').catch((e) => print(kit.why(e))); await kit.wait(1200); print('WRONG', (await sq(page, 500)));
-const src = await page.evaluate(async () => (await (await fetch('/api/follow/random', {})).text()).slice(0, 200)).catch((e) => String(e)); print(src);
-await at2(page, '/follow'); const full = await page.evaluate(() => document.documentElement.innerHTML.match(/0x5fc0[0-9a-fA-F]{36}/)?.[0]); print('full', full);
-await press(page, /^0x5fc0/, false).catch((e) => print(kit.why(e))); for (let i = 0; i < 20; i++) { await kit.wait(2000); if (!/Reading/.test(await sq(page, 1500))) break; } print('TRADER', await sq(page, 2600)); print((await kit.pressable(page)).slice(-700)); await t.snap('trader');
-globalThis.addr = full ?? (await page.getByRole('textbox', { name: /public address/ }).first().inputValue()); print(addr);
+// follow with play money: what comes after the sum
+await page.getByRole('button', { name: 'View trader' }).count().then((n) => print('View trader', n)); const all = (await kit.pressable(page)); const names = await page.locator('button').filter({ visible: true }).allInnerTexts(); print(names.filter((x) => /follow|copy|begin|start|try|remove/i.test(x)).map((x) => x.replace(/\s+/g, ' ').slice(0, 80)));
+await page.reload(); await t.settle(); await kit.wait(2500); print('RELOAD', page.url().replace(kit.PUBLIC, ''), (await sq(page, 6000)).match(/Recent traders.{0,250}/)?.[0]);
+await page.locator('input').first().fill('0x' + 'ab'.repeat(20)); await press(page, 'View results'); await kit.wait(6000); print('EMPTY ADDRESS', (await sq(page, 900)).slice(60)); await t.snap('follow-empty');
