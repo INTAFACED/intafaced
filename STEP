@@ -1,5 +1,4 @@
 const p = await home('phone');
-await p.page.getByRole('button', { name: 'Close this page' }).click();
 print('phone ask: ' + JSON.stringify(await p.ask('what needs me')).slice(0, 300)); await p.snap('phone-ask');
 const l = await home('laptop');
 print('alert: ' + JSON.stringify(await l.ask('alert me when BTC rises to 60000')).slice(0, 500)); await l.snap('alert');
