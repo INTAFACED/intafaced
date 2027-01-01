@@ -1,10 +1,7 @@
 const o={};
 const p=await home('phone');
 const body=async()=>(await p.page.innerText('body'));
-await p.page.getByRole('button',{name:'Close this page'}).first().click().catch(e=>o.c=String(e).slice(0,100)); await p.page.waitForTimeout(1500);
-await p.ask('stop payments'); await p.page.waitForTimeout(1500); await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(3000);
-await p.page.getByRole('button',{name:'Stop now'}).click().catch(e=>o.e=String(e).slice(0,200)); await p.page.waitForTimeout(5000); await p.snap('p-stopped');
-await p.go('/money'); await p.page.waitForTimeout(3000); await p.snap('p-money-stopped'); let H=await body(); o.money=H.slice(H.search(/You (can|could) spend/), H.search(/You (can|could) spend/)+250);
-await p.ask('how much can I spend'); await p.page.waitForTimeout(3000); await p.snap('p-spend-stopped'); H=await body(); o.search=(H.match(/You can spend[^\n]*(\n[^\n]*){0,3}/g)||[]).slice(-1); await p.page.keyboard.press('Escape'); await p.page.waitForTimeout(600);
-await p.go('/'); await p.page.waitForTimeout(1200); await p.page.getByRole('button',{name:'Pay',exact:true}).first().click(); await p.page.waitForTimeout(3000); await p.snap('p-pay-stopped'); o.pay=(await p.page.getByRole('dialog').first().innerText().catch(()=>'nodialog')).slice(0,400);
+await p.page.getByRole('button',{name:'Let them go again'}).click(); await p.page.waitForTimeout(3000);
+const b2=p.page.getByRole('button',{name:'Let payments go again'}); if(await b2.isVisible().catch(()=>false)) { await b2.click(); await p.page.waitForTimeout(3000); }
+await p.snap('p-let'); o.after=(await body()).slice(0,500);
 return JSON.stringify(o,null,1)
