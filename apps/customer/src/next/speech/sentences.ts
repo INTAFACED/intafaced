@@ -871,6 +871,9 @@ export const SENTENCES = {
     'We can’t see right now what came to your wallet, so nobody can check this. Keep the book open to retry automatically.':
       'Ahora no podemos ver qué llegó a tu billetera, así que esto no se puede revisar. Dejá los registros abiertos y lo intentamos de nuevo solos.',
     'The day stays open. This page checks again automatically.': 'El día sigue abierto. Esta página vuelve a revisar sola.',
+    'A refund of {amount} isn’t finished yet. You can close the day once it is.':
+      'Una devolución de {amount} todavía no terminó. Vas a poder cerrar el día cuando termine.',
+    'A refund isn’t finished yet, so this day stays open.': 'Una devolución todavía no terminó, así que este día sigue abierto.',
     'Nothing has come in since.': 'Desde entonces no entró nada.',
     'Every cent matches what came to your wallet.': 'Cada centavo coincide con lo que llegó a tu billetera.',
     'Closing…': 'Cerrando…',

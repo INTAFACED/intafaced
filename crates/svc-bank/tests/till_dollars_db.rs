@@ -21,6 +21,7 @@ struct Sale {
     amount: String,
     state: &'static str,
     backs: Vec<(String, &'static str, bool)>,
+    back_open: &'static str,
 }
 type Sales = Arc<Mutex<BTreeMap<String, Sale>>>;
 fn said(id: &str, sale: &Sale) -> Json {
@@ -42,6 +43,7 @@ fn said(id: &str, sale: &Sale) -> Json {
         ("payment", only(&format!("pay-{id}"))),
         ("at", only(AT)),
         ("backs", Json::Array(sale.backs.iter().map(back).collect())),
+        ("backOpen", Json::str(sale.back_open)),
     ])
 }
 /// Every call of it can be made again. The first answer to a sale gets lost.
@@ -67,6 +69,7 @@ fn counter() -> (String, Sales) {
                         amount: text(&asked, "amount"),
                         state: "open",
                         backs: vec![],
+                        back_open: "0",
                     });
                     said(&id, sale)
                 }
@@ -87,7 +90,8 @@ fn counter() -> (String, Sales) {
                     let sales = all
                         .iter()
                         .filter(|(id, sale)| {
-                            sale.owner == owner && (has(id) || !sale.backs.is_empty())
+                            sale.owner == owner
+                                && (has(id) || !sale.backs.is_empty() || sale.back_open != "0")
                         })
                         .map(|(id, sale)| said(id, sale));
                     Json::obj([("sales", Json::Array(sales.collect()))])
@@ -232,6 +236,7 @@ fn a_day_in_dollars_has_its_own_cashiers_and_closes_to_the_cent() {
             amount: "9.005".into(),
             state: "paid",
             backs: vec![(uuid(), "1.255", true)],
+            back_open: "3",
         },
     );
     // Of this till's own sale it is named, and never rounded into the day.
@@ -272,8 +277,37 @@ fn a_day_in_dollars_has_its_own_cashiers_and_closes_to_the_cent() {
     for _ in 0..2 {
         ask(&k, HOLDER, "tillClose", &close).ok();
     }
+    // What is going back isn't in the day yet, so the day waits for it: first only signed, then in a block, then for good. It is a sale of the day before.
+    let last = uuid();
+    for (signed, seen, going) in [
+        ("3.25", None, "325"),
+        ("0", Some(false), "325"),
+        ("0", Some(true), "0"),
+    ] {
+        {
+            let mut all = sales.lock().unwrap();
+            let one = all.get_mut(&quick).unwrap();
+            one.back_open = signed;
+            one.backs = seen
+                .map(|done| (last.clone(), "3.25", done))
+                .into_iter()
+                .collect();
+        }
+        let days = ask(&k, HOLDER, "tillDays", &[]).ok();
+        assert_eq!(text(&days, "going"), going);
+        assert!(list(&days, "gaps").is_empty());
+        if going != "0" {
+            assert_eq!(
+                ask(&k, HOLDER, "tillClose", &[("id", &*uuid())]).code(),
+                "bank.till_refund_open"
+            );
+        }
+    }
+    ask(&k, HOLDER, "tillClose", &[("id", &*uuid())]).ok();
     let closed = list(&ask(&k, HOLDER, "tillDays", &[]).ok(), "days");
-    assert_eq!(closed.len(), 1);
+    assert_eq!(closed.len(), 2);
+    assert_eq!(text(&closed[0], "net"), "-325");
+    let closed = &closed[1..];
     assert_eq!(text(&closed[0], "net"), "1325");
     assert_eq!(text(closed[0].get("cash").unwrap(), "off"), "0");
     let Json::Array(lines) = ask(&k, HOLDER, "tillBook", &[("day", "1")]).ok() else {
