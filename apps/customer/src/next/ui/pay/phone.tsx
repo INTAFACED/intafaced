@@ -97,7 +97,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
     once = useRef(false);
   const press = (): void => {
     if (f.way === 'pay') {
-      if (f.draft) open({ k: 'surepay', draft: f.draft }, at);
+      if (f.draft) open({ k: 'surepay', draft: f.draft, ...(asked.supplier === 'simulated' ? { simulated: true } : {}) }, at);
       return;
     }
     if (!f.request || once.current) return;
@@ -124,8 +124,11 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
   return (
     <>
       <div className="sh-body pay-form">
-        {asked.supplier === 'simulated' ? <TestMoney /> : null}
-        {asked.supplier ? null : (
+        {asked.supplier ? (
+          <div className="pay-tabs">
+            <b>Pay a supplier</b>
+          </div>
+        ) : (
           <div className="pay-tabs" role="tablist" aria-label="What you want to do">
             {TABS.map(([k, w]) => (
               <button key={k} type="button" role="tab" aria-selected={f.way === k} onClick={() => (tick(4), f.turn(k))}>
@@ -134,6 +137,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
             ))}
           </div>
         )}
+        {asked.supplier === 'simulated' ? <TestMoney /> : null}
         {f.stopped ? <p className="f-say warn">{f.bad?.words}</p> : null}
         <Amount
           label={f.way === 'split' ? 'The whole bill' : f.way === 'ask' ? 'You ask for' : f.link ? 'In the link' : 'They get'}
@@ -461,12 +465,12 @@ export function GoOnPaying({ id, at }: { id: string; at: number }): JSX.Element 
 }
 
 // ---------------------------------------------------------------- the review
-export const PhoneSurePay = (p: { draft: PayDraft; at: number }): JSX.Element => (
+export const PhoneSurePay = (p: { draft: PayDraft; at: number; simulated?: true | undefined }): JSX.Element => (
   <Anew>
     <Sure {...p} />
   </Anew>
 );
-function Sure({ draft, at }: { draft: PayDraft; at: number }): JSX.Element {
+function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated?: true | undefined }): JSX.Element {
   const open = useOpens(),
     s = useSurePay(
       draft,
@@ -491,6 +495,7 @@ function Sure({ draft, at }: { draft: PayDraft; at: number }): JSX.Element {
           </small>
         </span>
       </div>
+      {simulated ? <TestMoney /> : null}
       {s.no ? (
         <p className="lead warn">{s.no}</p>
       ) : s.before.length ? (

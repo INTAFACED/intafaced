@@ -32,7 +32,7 @@ export function Dollars({ pays, opens, back }: { pays(): void; opens(id: string)
       <header>
         <h2>In your wallet</h2>
         <Sum>{canUse(has?.most)}</Sum>
-        <p>{pay ? `USDC.${has?.saved ? ` ${cash(has.saved)} of it is earning in savings.` : ''}` : 'Suppliers can’t be paid right now.'}</p>
+        <p>{pay ? `USDC${has?.saved ? `. ${cash(has.saved)} of it is earning in savings.` : ''}` : 'Suppliers can’t be paid right now.'}</p>
       </header>
       {pay ? (
         <button type="button" className="press" onClick={pays}>
