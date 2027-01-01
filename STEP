@@ -1,1 +1,6 @@
-const x=(await page.locator('main, body').last().innerText()).replace(/\s+/g,' '); print(x.slice(x.search(/Copying/), x.search(/Actual vs/)));
+for (const a of ['0xb96713f7abbf826d667d1ae9b4ff99bc5bfa7d95','0x304657235746f9c0e1bced0cdb27a8d089c9c1f8','0x213f6841fd201f470c9f047765b38b0aa5dba7cc']) {
+  await page.getByPlaceholder(/public address|0x/).or(page.getByLabel(/public address/)).first().fill(a);
+  const inc = page.getByRole('button',{name:'Include open positions',exact:true}).first(); if ((await inc.getAttribute('aria-pressed'))==='true') await inc.click();
+  await page.getByRole('button',{name:'View results',exact:true}).first().click(); await page.waitForTimeout(3000);
+}
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x/.test(x)).join(' | '));
