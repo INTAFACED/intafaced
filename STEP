@@ -1,6 +1,0 @@
-const ph = await open('phone'); const p = ph.page; const out = [];
-const review = p.getByRole('button', { name: 'Review', exact: true }).last();
-const st = { disabled: await review.isDisabled(), dialogs: await p.getByRole('dialog').count() };
-if (!st.disabled) { await review.click(); await p.waitForTimeout(1500); st.after = (await p.getByRole('dialog').last().innerText()).slice(0,300); st.focus = await p.evaluate(()=>[document.activeElement.tagName, document.activeElement.value ?? null]); }
-await ph.snap('26-sheet-review-empty');
-return st;
