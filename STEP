@@ -1,7 +1,12 @@
-const r = [];
-await page.mouse.click(195, 760).catch(()=>{});
-const v = page.viewportSize(); r.push(v);
-await page.waitForTimeout(3000);
-await t.snap('daylimit2');
-r.push((await page.locator('body').innerText()).match(/When today[\s\S]{0,700}/)?.[0]);
+const p = t.page ?? page; const r = [Object.keys(t).join(',')];
+t = await open('phone');
+const ctx = page.context().pages(); r.push(ctx.length);
+const ph = ctx.find(x=>x.viewportSize()?.width<600) ?? t.page;
+r.push(ph?.viewportSize());
+if (ph) {
+  await ph.getByText('Day limit $200').first().click().catch(e=>r.push(e.message.slice(0,200)));
+  await ph.waitForTimeout(3000);
+  await t.snap('daylimit3');
+  r.push((await ph.locator('body').innerText()).match(/When today[\s\S]{0,800}/)?.[0]);
+}
 return r;
