@@ -1,0 +1,5 @@
+const say = (k, v) => print(k + ': ' + JSON.stringify(v).slice(0, 400));
+say('long', await t.long('BTC', 1000, { stop: 45000 }));
+say('close', await t.close('BTC'));
+await t.both('/money');
+say('ask', await t.ask('what needs me'));
