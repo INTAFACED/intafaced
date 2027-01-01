@@ -1112,7 +1112,6 @@ export default {
   'Hold to request limit': 'Mantén pulsado para solicitar el límite',
   'Hold to set limit': 'Mantén pulsado para poner el límite',
   'Hold to stop everything': 'Mantén pulsado para detener todo',
-  'Hold to take it back': 'Mantén pulsado para recuperarlo',
   'You receive {cash} in about {n} seconds.': 'Recibes {cash} en unos {n} segundos.',
   '{cash} leaves trading, including a {cash2} fee.': 'Salen {cash} de Trading, con una comisión de {cash2} incluida.',
   'In one day you broke even{a}': 'Resultado de un día: sin ganancia ni pérdida{a}',

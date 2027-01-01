@@ -804,11 +804,7 @@ export function movedOf(all: Lists): Moved[] {
         // dollars that are owed no more.
         kind: isDollars ? 'apart' : 'swap',
         what: isCost ? 'fee' : 'transfer',
-        words: isCost
-          ? 'Interest on what you borrowed'
-          : isDollars
-            ? besideWords('loan', back, asset)
-            : `${asset} sold to pay back your loan`,
+        words: isCost ? 'Borrow interest' : isDollars ? besideWords('loan', back, asset) : `${asset} sold to pay back your loan`,
         more: isCost ? 'Added to what you owe' : isDollars ? null : 'Its price had fallen too far, and the exchange pays less than that',
         legs: isDollars
           ? legs({ where: 'trading', asset, amount: isCost ? owes : add(did, owes) })

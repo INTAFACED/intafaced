@@ -71,8 +71,6 @@ export default {
   'It didn’t reach us. Your words are still here: press Enter again.': 'No nos llegó. Tus palabras siguen aquí: pulsa Enter otra vez.',
   'We keep what you press and see here for seven days, so that we can look at a moment you call weird. Never a password or a code.':
     'Guardamos siete días lo que pulsas y ves aquí, para poder mirar un momento que llames raro. Nunca una contraseña ni un código.',
-  'Your account is frozen, so trading can’t be allowed in this browser. You can open it again in your account.':
-    'Tu cuenta está congelada, así que no se puede permitir trading en este navegador. Puedes abrirla otra vez en tu cuenta.',
   'The page behind this link isn’t part of the app.': 'La página detrás de este enlace no es parte de la app.',
   'Every review says its fee before you send.': 'Cada revisión dice su comisión antes de que envíes.',
   'This order isn’t open any more.': 'Esta orden ya no está abierta.',
@@ -1353,9 +1351,6 @@ export default {
   'Choose on the card how your wallet opens, then press again.': 'Elige en la tarjeta cómo se abre tu billetera, y luego pulsa otra vez.',
   'Close it first.': 'Ciérrala primero.',
   'Close them first.': 'Ciérralas primero.',
-  'An order still waits': 'Una orden todavía espera',
-  'You have no passkey and no authenticator. Without one you can’t open it again yourself: support has to.':
-    'No tienes llave de acceso ni app de autenticación. Sin una no puedes abrirla tú otra vez: tiene que hacerlo soporte.',
   'Every change to signing in is locked on this account. Write to us to unlock it.':
     'Todos los cambios de inicio de sesión están bloqueados en esta cuenta. Escríbenos para desbloquearla.',
 };

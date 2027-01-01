@@ -546,10 +546,6 @@ export default {
   'can come to this device, {short}': 'puede venir a este dispositivo, {short}',
   'An allowance from your protected money': 'Una asignación de tu dinero protegido',
   '{length} allowances from your protected money': '{length} asignaciones de tu dinero protegido',
-  'A freeze doesn’t stop it: whoever has one takes what is left of it today without us. Stop it on the network too.':
-    'Congelar no la detiene: quien tiene una retira lo que quede de ella hoy sin nosotros. Detenla también en la red.',
-  'A freeze doesn’t stop them: whoever has one takes what is left of it today without us. Stop it on the network too.':
-    'Congelar no las detiene: quien tiene una retira lo que quede de ella hoy sin nosotros. Detenlas también en la red.',
   'Stop it on the network': 'Detenerlo en la red',
   'The first day': 'El primer día',
   'Backtest running on the first day.': 'Prueba en curso sobre el primer día.',
@@ -641,7 +637,6 @@ export default {
   'Stopped because the end time passed. {words}': 'Detenida porque pasó la hora de fin. {words}',
   'Stopped because the end time passed. {words} Last looked at {whenOf}.':
     'Detenida porque pasó la hora de fin. {words} Última revisión: {whenOf}.',
-  'Our app takes nothing out of it now.': 'Nuestra app no saca nada de él ahora.',
   'Our app takes nothing out of it now. The wallet we made for you gives nothing away either. But if you brought your everyday wallet, or took its key out, whoever has that key can take up to your limit a day without us. Stop it on the network too.':
     'Nuestra app no saca nada de él ahora. La billetera que creamos para ti tampoco entrega nada. Pero si trajiste tu billetera diaria, o sacaste su clave, quien tenga esa clave puede retirar hasta tu límite diario sin nosotros. Detenlo también en la red.',
   'Our app takes nothing out of it now. But whoever has the passkey or the key of your everyday wallet can take up to your limit a day without us. Stop it on the network too.':
@@ -650,7 +645,6 @@ export default {
     'Nuestra app no saca nada de él ahora. La billetera que creamos para ti tampoco entrega nada. Pero si trajiste tu billetera diaria, o sacaste su clave, quien tenga esa clave puede retirar hasta {sum} hoy sin nosotros. Detenlo también en la red.',
   'Our app takes nothing out of it now. But whoever has the passkey or the key of your everyday wallet can take up to {sum} today without us. Stop it on the network too.':
     'Nuestra app no saca nada de él ahora. Pero quien tenga la llave de acceso o la clave de tu billetera diaria puede retirar hasta {sum} hoy sin nosotros. Detenlo también en la red.',
-  'Our app takes nothing out of it then.': 'Nuestra app no saca nada de él entonces.',
   'Our app takes nothing out of it then. The wallet we made for you gives nothing away either. But if you brought your everyday wallet, or took its key out, whoever has that key can take up to your limit a day without us. Stop it on the network too.':
     'Nuestra app no saca nada de él entonces. La billetera que creamos para ti tampoco entrega nada. Pero si trajiste tu billetera diaria, o sacaste su clave, quien tenga esa clave puede retirar hasta tu límite diario sin nosotros. Detenlo también en la red.',
   'Our app takes nothing out of it then. But whoever has the passkey or the key of your everyday wallet can take up to your limit a day without us. Stop it on the network too.':

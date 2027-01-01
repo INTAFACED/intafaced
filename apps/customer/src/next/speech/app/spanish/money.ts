@@ -659,8 +659,6 @@ export default {
   'It isn’t stopped yet. Try again in a moment.': 'Todavía no se ha detenido. Inténtalo de nuevo en un momento.',
   'It isn’t switched on here yet.': 'Aquí todavía no está activado.',
   'It made {cash} after costs.': 'Ganó {cash} después de costos.',
-  'It may have been paid already. The bank is checking. Don’t pay it a second time.':
-    'Puede que ya se haya pagado. El banco lo está comprobando. No lo pagues otra vez.',
   'It may have gone out.': 'Puede que haya salido.',
   'It never traded.': 'Nunca operó.',
   'It trades on': 'Opera en',
