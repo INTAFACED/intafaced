@@ -91,6 +91,8 @@ services:
     container_name: intafaced-watch
     restart: unless-stopped
     command: ['node', 'tooling/alarm/watch.mjs']
+    # vendor-shell answers on `front` alone.
+    networks: [default, front]
     environment:
       APP_ENV: ${APP_ENV:?}
       SITE: ${SITE:?}
