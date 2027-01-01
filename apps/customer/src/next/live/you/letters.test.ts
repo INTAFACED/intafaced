@@ -42,6 +42,28 @@ it('sends the same words under the same name until they arrived, and under a new
   expect(names[2]).not.toBe(names[0]);
 });
 
+// Catches: a yes that reaches us as a no, two answers about one letter because the first was lost, and somebody else's answer taken for theirs.
+it('says how a letter went, once, and only of their own', async () => {
+  const given = (more: object = {}) => ({ ticketId: ID, userId: ME, score: 5, note: null, createdAt: TIME, ...more });
+  const sent: unknown[] = [];
+  let data = given();
+  const call = async (_: unknown, input: unknown, options: { accept(row: unknown): boolean }) => {
+    sent.push(input);
+    return options.accept(data) ? { ok: true, data } : { ok: false, reason: 'refused', message: 'not theirs' };
+  };
+  const api = { call: call as ApiClient['call'] } as ApiClient;
+  const quiet = () => ({ now: { read: () => ({ missing: 'loading' as const }), watch: () => () => undefined }, again: () => undefined });
+  const { rate } = createLetters({ api: () => api, userId: { read: () => ME, watch: () => () => undefined }, own: quiet });
+  expect(await rate(ID, true)).toMatchObject({ result: 'done' });
+  await rate(ID, true);
+  await rate(ID, false);
+  expect(sent).toMatchObject([{ score: 5 }, { score: 5 }, { score: 1 }]);
+  const names = sent.map((one) => (one as Sent).clientRequestId);
+  expect([names[1] === names[0], names[2] === names[0]]).toEqual([true, false]);
+  data = given({ userId: '018f3b7a-0000-7000-8000-00000000000f' });
+  expect(await rate(ID, true)).not.toMatchObject({ result: 'done' });
+});
+
 // Catches: what people here write to each other about somebody, shown to that person.
 it('shows no line that was written for us only', () => {
   const line = (id: string, visibility: SupportComment['visibility'], authorRole: SupportComment['authorRole']): SupportComment => ({

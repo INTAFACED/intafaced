@@ -1263,48 +1263,6 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           { first: true },
         );
     }
-    if (can.talks)
-      one(
-        'person',
-        'Ask a person',
-        'help support contact question problem report bug broken',
-        ask('Ask a person', [field('words', 'Your question')], (v) =>
-          rest(s, { do: 'ask a person', words: v['words']!, about: { kind: 'something else', id: null } }, 'Ask a person'),
-        ),
-      );
-    for (const t of list(can.talks)) {
-      const state = t.state,
-        open = state !== 'closed' && state !== 'solved';
-      row(
-        `talk:${t.id}`,
-        t.title,
-        'conversation support help question answer',
-        state,
-        [
-          act('open', 'Open it', room(s, 'help', t.id)),
-          act(
-            'write',
-            'Write…',
-            ask(t.title, [field('words', 'Your words')], (v) => rest(s, { do: 'write', talk: t.id, words: v['words']! }, 'Write')),
-          ),
-          t.look.until
-            ? act('look', 'Stop them looking at my account', rest(s, { do: 'let them look', talk: t.id, hours: null }, 'Stop them looking'))
-            : act(
-                'look',
-                'Let them look at my account for a day',
-                rest(s, { do: 'let them look', talk: t.id, hours: 24 }, 'Let them look', undefined, true),
-              ),
-          ...(open ? [act('close', 'It’s solved', rest(s, { do: 'close talk', talk: t.id }, 'Close it'))] : []),
-          ...(t.rate === 'open'
-            ? [
-                act('good', 'That helped', rest(s, { do: 'rate', talk: t.id, good: true }, 'Rate it')),
-                act('bad', 'That didn’t help', rest(s, { do: 'rate', talk: t.id, good: false }, 'Rate it')),
-              ]
-            : []),
-        ],
-        state === 'waits for you' ? { first: true } : {},
-      );
-    }
   }
 
   function promise(): void {
