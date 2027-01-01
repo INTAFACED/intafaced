@@ -1,4 +1,5 @@
-print(await t.out(160));
-await t.go('/money');
-await t.snap('money');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
+const txt = async (n=900) => (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,n);
+await page.goto(new URL('/savings', page.url()).href); await page.waitForTimeout(5000);
+print(page.url(), await txt(1600));
+await t.snap('savings-off');
+print(await page.locator('input').evaluateAll(a=>a.map(x=>[x.getAttribute('aria-label'),x.name,x.value].join('|')).join(' ; ')));
