@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Review"]);
+await globalThis.nc.do(print, ["say","15","Lots of numbers. Stop loss -$50.00, then right under it -$43.07 for the same stop, then -$184.45 if it only fills at 52.785?? Which is my loss? Size also became 22.94, it said 22.87 before. And 'allow this browser to send your orders' - fine, it says it can never withdraw. Press Allow trading."]);
