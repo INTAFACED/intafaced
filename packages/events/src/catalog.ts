@@ -516,6 +516,8 @@ export const PROTECTED_ACCOUNT_WARNINGS = [
   'leave_asked',
   'change_asked',
   'daily_changed',
+  'allowance_given',
+  'all_stopped',
   'owner_named',
   'owner_overruled',
   'claim_stopped',

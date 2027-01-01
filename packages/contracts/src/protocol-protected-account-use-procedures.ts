@@ -41,6 +41,15 @@ export const protectedAccountAskSchema = z.discriminatedUnion('what', [
 ]);
 export type ProtectedAccountAsk = z.infer<typeof protectedAccountAskSchema>;
 
+/** What somebody may take: one coin, so much a day and in all, until an end, and only these payees. None named: anybody. */
+const terms = { who: address, token: address, perDay: units, total: units, until: time, payees: z.array(address) };
+export const protectedAccountAllowanceSchema = z.object({
+  /** What is left of `total`. */ ...terms,
+  /** What goes now, with the day's limit of the account and everything else that holds it. To one of several payees it can be less. */
+  left: units,
+});
+export type ProtectedAccountAllowance = z.infer<typeof protectedAccountAllowanceSchema>;
+
 const happened = { at: time, tx: hash };
 export const protectedAccountChangeSchema = z.discriminatedUnion('what', [
   act.limit.extend(happened),
@@ -50,6 +59,10 @@ export const protectedAccountChangeSchema = z.discriminatedUnion('what', [
   act.leave.extend(happened),
   z.object({ what: z.literal('made'), owner: address, ...happened }),
   z.object({ what: z.literal('daily'), daily: address.nullable(), ...happened }),
+  /** An allowance was given, or another one in its place. Nothing a day: it ended. */
+  z.object({ what: z.literal('allowed'), ...terms, ...happened }),
+  /** One call ended the everyday wallet, every allowance and all that waited. */
+  z.object({ what: z.literal('stopped all'), by: address, ...happened }),
   z.object({ what: z.literal('paid'), token: address, to: address, amount: units, by: address, ...happened }),
   z.object({ what: z.literal('asked'), from: time, asked: protectedAccountAskSchema, ...happened }),
   /** `until`: so long nothing leaves, because more guardians may still speak. Null: it is over. */
@@ -83,6 +96,8 @@ export const protectedAccountStateSchema = z.object({
   disputedUntil: time.nullable(),
   /** Goes up with every claim, and with another owner or other guardians. It is part of what guardians sign, so nothing from before counts. */
   claim: units,
+  /** Also those that ran out. Absent: an older service, which knows none. */
+  allowances: z.array(protectedAccountAllowanceSchema).optional(),
 });
 export type ProtectedAccountState = z.infer<typeof protectedAccountStateSchema>;
 
