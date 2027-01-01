@@ -916,16 +916,6 @@
   & .ledger .tool {
     height: 21px;
   }
-  & .firststeps {
-    padding: 15px 8px;
-  }
-  & .firststeps .head {
-    flex-wrap: wrap;
-    height: auto;
-  }
-  & .firststeps button {
-    color: var(--accent);
-  }
   & .hints {
     display: flex;
     gap: 12px;
@@ -1283,8 +1273,7 @@
     font-weight: 510;
   }
   @container (max-width:1100px) {
-    & .stripPos small,
-    & .stat5 {
+    & .stripPos small {
       display: none;
     }
   }
@@ -1298,23 +1287,12 @@
       display: none;
     }
   }
-  @container (max-width:760px) {
-    & .stat2 {
-      display: none;
-    }
-  }
-  @container (max-width:650px) {
-    & .stat4 {
-      display: none;
-    }
-  }
   @container (max-width:560px) {
     & .tools {
       gap: 1px;
       padding-inline: 5px;
     }
-    & .tools .ma,
-    & .stat1 {
+    & .tools .ma {
       display: none;
     }
   }
@@ -1673,19 +1651,6 @@
   & .resultScale b {
     font-size: var(--last);
     font-weight: 550;
-  }
-  & .movingProbe {
-    right: 168px;
-    padding: 10px 14px;
-    max-width: 260px;
-    background: var(--glass);
-    backdrop-filter: blur(16px);
-    box-shadow: var(--shadow);
-  }
-  & .movingProbe b {
-    margin-left: 12px;
-    color: var(--warn);
-    font-size: var(--heading);
   }
   & .tag.proposed {
     cursor: ns-resize;
