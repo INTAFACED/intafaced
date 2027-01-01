@@ -1,32 +1,7 @@
-// TEST answers: dollars in Spending, which nobody new has on a walk.
-const fakes = async (p, usd) => {
-  const at = () => new Date().toISOString();
-  await p.unrouteAll();
-  await p.route('**/trpc/spaces.list**', (r) => r.fulfill({ json: { result: { data: [{ id: 'space', assetId: 'USDC', kind: 'primary', name: 'TEST', goalTarget: null, lockedUntil: null, unlocksAt: null, unlockRequestedAt: null, billsPot: null, balance: usd, ledgerAccount: null, heldAt: { label: 'TEST', asOf: at(), figure: { state: 'known', source: 'TEST', amount: usd, asOf: at(), staleAfterMs: 60000, reason: null } } }] } } }));
-  await p.route('**/trpc/partnerHolds**', (r) => r.fulfill({ json: { result: { data: { held: true, label: 'TEST', reported: true, asOf: at(), balances: [{ assetId: 'USDC', balance: usd, balanceAsOf: at(), heldBack: '0', withdrawable: usd }], holds: [], released: [] } } } }));
-};
-// Every line of letters beside "Everything you have": what touches, what is cut, what leaves the box.
-const measure = (p, big) => p.evaluate((big) => {
-  const box = document.querySelector('.m-total').getBoundingClientRect(), all = [];
-  if (big) document.querySelectorAll('.m-keys b').forEach((b, i) => { b.textContent = ['$85,070.91', '$25,000.00', '$14,636.58', '$10,250.75', '$11,111.11', '$12,345.67'][i]; });
-  document.querySelectorAll('.m-keys button').forEach((b, i) => {
-    for (const el of b.querySelectorAll('span em:not(.name), b, small')) {
-      const r = document.createRange(); r.selectNodeContents(el); const q = r.getBoundingClientRect(); if (q.width < 2) continue;
-      const clip = el.closest('span')?.getBoundingClientRect();
-      all.push({ i, t: el.innerText, l: q.left, r: q.right, y: q.top, b: q.bottom, cut: !!clip && q.right > clip.right + 0.5 });
-    }
-  });
-  const bad = [];
-  for (const a of all) {
-    if (a.cut) bad.push(`cut: ${a.t}`);
-    if (a.r > box.right || a.b > box.bottom || a.l < box.left) bad.push(`out: ${a.t}`);
-    for (const c of all) if (c.i > a.i && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.y < c.b - 2 && c.y < a.b - 2) bad.push(`${a.t} x ${c.t}`);
-  }
-  const s = document.querySelector('.m-spend')?.getBoundingClientRect().width, m = document.querySelector('.m-all').getBoundingClientRect().width;
-  return { parts: document.querySelectorAll('.m-keys button').length, lies: document.querySelector('.m-lies').clientWidth, spend: s, all: m, h: box.height, keys: [...document.querySelectorAll('.m-keys button')].map((b) => b.innerText.replace(/\n/g, ' | ')), bad };
-}, big);
-const ph = await home('phone');
-await fakes(ph.page ?? ph, '250').catch((e) => print('fakes', e.message));
-await ph.go('/money'); const p = ph.page; await p.waitForTimeout(5000);
-print(JSON.stringify(await p.evaluate(() => ({ w: innerWidth, lies: !!document.querySelector('.m-lies'), keys: [...document.querySelectorAll('.m-keys button')].map((b) => { const r = b.getBoundingClientRect(); return [b.innerText, r.left, r.right, r.top, r.bottom]; }) }))));
-await ph.snap('after-phone');
+t = await home('phone');
+const p = t.page;
+await t.go('/money');
+await p.getByRole('button',{name:'Pay',exact:true}).first().click({timeout:8000});
+await p.waitForSelector('.py-line input'); await new Promise(r=>setTimeout(r,2500));
+print(await p.evaluate(()=>{const i=document.querySelector('.py-line input');return innerWidth+' '+i.placeholder+' '+i.clientWidth+' '+getComputedStyle(i,'::placeholder').fontSize}));
+await t.snap('main');
