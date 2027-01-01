@@ -1,39 +1,21 @@
 const facts = async (x, sel) => (await x.page.locator(sel).last().innerText()).replace(/\s*\n\s*/g, ' / ');
-await page.evaluate(() => localStorage.setItem('if.speech', 'es'));
 for (const [a, b, name] of [['Tu billetera', 'Trading', 'wallet-to-trading'], ['Trading', 'Tu billetera', 'trading-to-wallet']]) {
   try {
     await page.goto('https://app.local-test.invalid/money');
     await page.waitForTimeout(2500);
-    print(page.url());
-    if (!(await page.locator('.m-pick').count())) {
-      const nav = page.getByRole('button', { name: 'Dinero', exact: true }).or(page.getByRole('link', { name: 'Dinero', exact: true }));
-      if (await nav.count()) await nav.first().click();
-      await page.waitForTimeout(1500);
-    }
-    print((await page.locator('[role=tab],[role=radio],h2,h3').evaluateAll((z) => z.map((q) => q.getAttribute('aria-label') || q.textContent).join('|'))).slice(0, 500));
-    const tab = page.getByRole('tab', { name: /^(Mover|Retirar)$/ });
+    const back = page.getByRole('button', { name: 'Atrás' }).filter({ visible: true });
+    if (await back.count()) await back.first().click();
+    await page.waitForTimeout(600);
+    const tab = page.getByRole('tab', { name: /^(Mover|Retirar)$/ }).filter({ visible: true });
     if (await tab.count()) await tab.first().click();
     const pick = (i, n) => page.locator('.m-pick').nth(i).getByRole('radio', { name: n, exact: true });
     await pick(0, a).click({ timeout: 4000 });
     await pick(1, b).click({ timeout: 4000 });
-    await page.locator('.m-ends ~ * input, .m-ends ~ input').first().fill('50', { timeout: 4000 });
-    await page.getByRole('button', { name: /^Revisar/ }).first().click({ timeout: 4000 });
+    await page.locator('.m-form input').filter({ visible: true }).first().fill('50', { timeout: 4000 });
+    await page.locator('.m-form').getByRole('button', { name: /^Revisar/ }).first().click({ timeout: 4000 });
     await page.locator('.m-form.review .m-facts').waitFor({ timeout: 6000 });
     await page.waitForTimeout(600);
     print(`laptop ${name}: ${await facts(t, '.m-form.review .m-facts')}`);
     await t.snap(`review-${name}`);
-  } catch (e) { print(`laptop ${name} FAILED ${String(e).slice(0, 250)}`); await t.snap(`failed2-${name}`); }
+  } catch (e) { print(`laptop ${name} FAILED ${String(e).slice(0, 250)}`); await t.snap(`failed3-${name}`); print((await page.locator('.m-form').allInnerTexts()).join('|').slice(0, 500)); }
 }
-const p = await open('phone'), P = p.page;
-await P.evaluate(() => localStorage.setItem('if.speech', 'es'));
-await P.goto('https://app.local-test.invalid/money');
-await P.waitForTimeout(2500);
-await P.getByRole('button', { name: 'Añadir', exact: true }).first().tap();
-await P.getByText('From your wallet to trading').last().tap({ timeout: 5000 });
-const s = P.getByRole('dialog').last();
-await s.getByRole('textbox').first().fill('50');
-await s.getByRole('button', { name: /^Revisar/ }).last().tap({ timeout: 5000 });
-await P.locator('.sure .facts').last().waitFor({ timeout: 6000 });
-await P.waitForTimeout(1000);
-print(`phone wallet-to-trading: ${await facts(p, '.sure .facts')}`);
-await p.snap('review-wallet-to-trading');
