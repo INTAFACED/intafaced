@@ -1,5 +1,5 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(4000); await t.snap('desk-line');
-const btns=(await page.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean)));
+await t.go('/'); await page.waitForTimeout(7000); await t.snap('home-later');
 const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-const i=a.indexOf('Positions');
-return {later: btns.filter(x=>/later/i.test(x)), near: a.slice(i, i+600)};
+const i=a.indexOf('Before you leave');
+const btns=(await page.locator('button:visible, a:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean)));
+return {near: a.slice(i, i+400), btns: btns.slice(0,45)};
