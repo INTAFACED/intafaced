@@ -137,7 +137,14 @@ export default {
       friend = await kit.another('phone', 'friend');
       friend.page.setDefaultTimeout(8_000);
       await visit(friend, '/money');
-      const name = /You are @(\w+)/.exec(await friend.page.evaluate(() => document.body.innerText))?.[1] ?? fail('the friend has no name');
+      // Nobody is found by their name before they say so (#22103).
+      await friend.page.getByRole('button', { name: 'Let others find me', exact: true }).tap();
+      let name;
+      await until('the friend can be found by their name', async () => {
+        const text = await friend.page.evaluate(() => document.body.innerText);
+        name = /You are @(\w+)/.exec(text)?.[1];
+        return Boolean(name) || (/Others can’t find @\w+ yet/.exec(text)?.[0] ?? 'their name isn’t shown');
+      });
       await between(ph, 'Pay', '10.25', name);
       await holds(ph);
       spendable -= units('10.25');
