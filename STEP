@@ -1,8 +1,8 @@
+const { readFileSync, readdirSync } = await import('node:fs');
+const path = process.env.RUNNER_TEMP + '/rooms';
+const logs = (await import('node:child_process')).execSync(`find ${process.env.RUNNER_TEMP} -path '*desks*' -name '*.log' | head; tail -c 2500 $(find ${process.env.RUNNER_TEMP} -path '*desks*' -name 'service.log' | head -1)`).toString();
+print(logs);
+const lg = (await import('node:child_process')).execSync(`grep -rh "partner_desk\\|partner-desk\\|leader" ${kit.here.state}/logs/trade.log 2>/dev/null | tail -8; ls ${kit.here.state}/logs | head -40`).toString();
+print(lg.slice(-3000));
 const p = t.page;
-await p.waitForTimeout(3000);
-await t.snap('leader-5-paid');
-const all = await p.locator('body').innerText();
-print(all.match(/Is it really paid\?[\s\S]{0,600}/)?.[0]);
-print(all.match(/Night Shift[\s\S]{0,300}/)?.[0]);
-const fills = await fetch(`${kit.here.exchange}/info`, { method: 'POST', body: JSON.stringify({ type: 'userFills', user: globalThis.guest.wallet().address }) }).then((r) => r.json());
-print(fills.map((f) => ({ px: f.px, sz: f.sz, fee: f.fee, builderFee: f.builderFee })));
+print((await p.locator('main').first().innerText()).slice(0, 300));
