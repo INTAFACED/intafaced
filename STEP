@@ -1,8 +1,7 @@
-t = await home('phone');
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(2500);
-await t.ask('reverse btc');
-await page.getByRole('button', { name: 'Review', exact: true }).filter({visible:true}).last().click({timeout:8000});
-await page.waitForTimeout(3000);
-const d = page.locator('.sure').filter({visible:true}).last();
-print(await d.innerText());
-await t.snap('reverse-phone');
+t = await home('laptop');
+await t.go('/trade/futures');
+print(await t.ask('ladder long btc $600 from 58000 to 59000 in 3 orders stop 57000'));
+await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
+await t.snap('ladder-laptop');
+const b = page.locator('.confirmFoot .primary').filter({visible:true}).last();
+print(await b.innerText(), JSON.stringify(await b.evaluate((e)=>({b:e.getBoundingClientRect(), kids:[...e.children].map((c)=>[c.tagName,c.getBoundingClientRect()]), gap:getComputedStyle(e).gap, d:getComputedStyle(e).display, sw:e.scrollWidth, cw:e.clientWidth}))));
