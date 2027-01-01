@@ -1,3 +1,3 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n));
-await hold('Hold to freeze with my passkey'); await s(8000); await t.draws(30);
-print(page.url()); print((await page.locator('body').innerText()).slice(0,900)); print((await kit.pressable(page)).slice(-600));
+await page.getByRole('button',{name:'Sign in again'}).click(); await t.draws(90); await s(5000); await t.draws(30);
+print(page.url()); print((await page.locator('body').innerText()).slice(-500)); print((await kit.pressable(page)).slice(-500));
