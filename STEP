@@ -1,3 +1,2 @@
-print(await t.js(() => location.href+' | secure '+isSecureContext+' | '+typeof PublicKeyCredential));
-await t.tap('Add a passkey'); await kit.wait(6000);
-print(t.snap('pk-2'), await t.native.says()); print((await t.text()).slice(-1200)); print((await t.heard()).join('\n'));
+await t.tap('Make my passkey'); await kit.wait(6000);
+print(t.snap('pk-3'), await t.native.says()); print((await t.text()).slice(-400));
