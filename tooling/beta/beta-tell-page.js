@@ -28,6 +28,22 @@
       return null;
     }
   };
+  /** What was typed is down before the next letter. The store behind it takes a moment, and a page that is reloaded doesn't wait for it. */
+  const TYPED = 'beta-tell-typed-';
+  const jotted = () => {
+    try {
+      return Object.keys(localStorage).flatMap((key) => (key.startsWith(TYPED) ? [JSON.parse(localStorage.getItem(key))] : []));
+    } catch {
+      return [];
+    }
+  };
+  const jot = ({ id, bubble, me, at, typed, answers, page }) =>
+    kept(TYPED + id, JSON.stringify({ id, bubble, me, state: 'draft', at, typed, parts: [], answers, page, errors: [] }));
+  const unjot = (id) => {
+    try {
+      localStorage.removeItem(TYPED + id);
+    } catch {}
+  };
 
   // ---------------------------------------------------------------- what goes wrong in the page, the last few
   const errors = [];
@@ -104,6 +120,7 @@
       await inBase('bits', 'readwrite', (s) => s.delete(IDBKeyRange.bound(from, `${from}\uffff`))).catch(() => {});
       if (name) return;
       memory.said.delete(id);
+      unjot(id);
       await inBase('said', 'readwrite', (s) => s.delete(id)).catch(() => {});
     },
   };
@@ -499,7 +516,11 @@ canvas{flex:1;min-width:0;height:26px}
   let letters = [];
   const save = (item) => {
     const { id, bubble: of, me: whose, state, at, typed, parts, answers, page, errors: went, filming = false } = item;
-    return store.put('said', id, { id, bubble: of, me: whose, state, at, typed, parts, answers, page, errors: went, filming });
+    const down = store.put('said', id, { id, bubble: of, me: whose, state, at, typed, parts, answers, page, errors: went, filming });
+    return down.then((ok) => {
+      if (ok && item.typed === typed) unjot(id);
+      return ok;
+    });
   };
   const whole = (item) => item.parts.filter((p) => p.size > 0);
   const own = (item) => item.typed.trim() !== '' || item.parts.some((p) => p.name !== 'screen' && p.size > 0);
@@ -541,7 +562,7 @@ canvas{flex:1;min-width:0;height:26px}
       page: null,
       errors: [],
     };
-    hold(now);
+    void hold(now);
   };
   /** The first letter, word or picture: from here on it is a message, and this is the moment it is about. */
   function begin(item) {
@@ -780,7 +801,7 @@ canvas{flex:1;min-width:0;height:26px}
       // On its way while they go on. One that doesn't get through is asked for again at the end.
       up = up
         .then(() => piece(item, part, n, e.data))
-        .then(() => (n ? null : post('/begun', about(item), { 'content-type': 'application/json' }, 20_000)))
+        .then(() => (n ? null : post('/begun', about({ ...item, parts: whole(item) }), { 'content-type': 'application/json' }, 20_000)))
         .catch(() => {});
       if (long >= MOST.film) void stop('full');
     };
@@ -926,13 +947,15 @@ canvas{flex:1;min-width:0;height:26px}
   /** `back`: a recording that has just ended, in the bubble it was begun in. */
   function open(shot, back = null) {
     settle();
-    const letter = back ? null : (letters.find((l) => !l.seen) ?? null);
+    // What was not sent comes back, whatever they were asked meanwhile: under its own question while that one waits, or as a message of its own.
+    const asks = back ? null : (letters.find((l) => !l.seen) ?? null),
+      old = back ? back.item : asks ? drafts.find((one) => one.answers === asks.id) : drafts[0],
+      letter = asks ?? letters.find((l) => l.id === old?.answers) ?? null;
     bubble = { id: back?.id ?? fresh(), letter, from: document.activeElement };
-    const old = back?.item ?? drafts.find((one) => one.answers === (letter?.id ?? null));
     if (old) {
+      old.answers = letter?.id ?? null;
       drafts = drafts.filter((one) => one !== old);
       now = Object.assign(old, { bubble: bubble.id, urls: old.urls ?? {} });
-      if (!old.free) hold(old);
       void redraw(old);
     } else fill();
     busy();
@@ -1003,26 +1026,55 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
     for (const url of Object.values(item.urls)) URL.revokeObjectURL(url);
     await store.drop(item.id);
   }
-  /** While this page holds the name of one, no other page takes it for forgotten. */
+  /** While this page holds the name of one, no other page takes it for forgotten, so nothing is written on in two places. False: another page has it. */
   const locks = navigator.locks;
-  const hold = (item) => {
-    void locks?.request(`beta-tell-${item.id}`, () => new Promise((free) => (item.free = free))).catch(() => {});
+  const hold = (item) =>
+    new Promise((done) => {
+      const here_ = (lock) => {
+        done(Boolean(lock));
+        return lock ? new Promise((free) => (item.free = free)) : null;
+      };
+      if (locks) locks.request(`beta-tell-${item.id}`, { ifAvailable: true }, here_).catch(() => done(true));
+      else done(true);
+    });
+  const unsent = async () => {
+    const all_ = new Map((await store.all()).map((one) => [one.id, one]));
+    for (const one of jotted()) {
+      const had = all_.get(one.id);
+      if (!had) all_.set(one.id, one);
+      else if (had.state === 'draft') had.typed = one.typed;
+    }
+    return [...all_.values()].filter((one) => one.state === 'draft' && (!one.me || !me || one.me === me));
   };
+  /** What was written and not sent, by this page before it was reloaded or by another one. */
   async function lookBack() {
-    const all_ = (await store.all()).filter((one) => one.state === 'draft' && one.id !== now?.id && (!one.me || !me || one.me === me));
-    const held = new Set(((await locks?.query())?.held ?? []).map((l) => l.name));
-    drafts = [...drafts];
-    for (const one of all_) {
-      if (held.has(`beta-tell-${one.id}`) || drafts.some((had) => had.id === one.id)) continue;
-      if (one.filming) {
+    for (const { id } of await unsent()) {
+      if (id === now?.id || id === film?.item.id || drafts.some((had) => had.id === id)) continue;
+      const mine = { id };
+      if (!(await hold(mine))) continue;
+      // Another page may have sent it until now.
+      const one = (await unsent()).find((still) => still.id === id);
+      if (one?.filming && whole(one).some((p) => p.name.startsWith('video-'))) {
         // The page went away under a recording. It isn't going on, and what there is goes out as it is.
-        one.parts = whole(one);
-        if (!own(one)) continue;
-        Object.assign(one, { state: 'ready', filming: false });
-        await save(one);
+        await save(Object.assign(one, { parts: whole(one), state: 'ready', filming: false }));
+        mine.free?.();
         told('The recording ended with the page. What you showed until then is being sent.', 8_000);
-      } else if (own(one)) drafts.push(Object.assign(one, { urls: {} }));
-      else await store.drop(one.id);
+      } else if (one && own(one)) drafts.push(Object.assign(one, { urls: {}, free: mine.free }));
+      else {
+        if (one) await store.drop(id);
+        mine.free?.();
+      }
+    }
+  }
+  /** They go to another page of the app: it has what wasn't sent here. */
+  async function handOver() {
+    if (onlyHere || !locks) return;
+    for (const item of [...drafts]) {
+      await Promise.all([item.shot, item.talking]);
+      await save(item);
+      if (!document.hidden || onlyHere || !drafts.includes(item)) continue;
+      drafts = drafts.filter((one) => one !== item);
+      item.free?.();
     }
   }
 
@@ -1074,6 +1126,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
     $('.said').append(rowOf(item));
     $('.said').scrollTop = 1e6;
     fill();
+    void save(item);
     const field = $('textarea');
     field.value = '';
     field.style.height = '';
@@ -1370,6 +1423,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
         if (el.localName !== 'textarea' || !now) break;
         now.typed = el.value;
         begin(now);
+        jot(now);
         if (!CSS.supports('field-sizing', 'content')) {
           el.style.height = 'auto';
           el.style.height = `${el.scrollHeight}px`;
@@ -1465,9 +1519,11 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
         mic?.flush();
         film?.flush();
         if (now?.at) void save(now);
+        void handOver();
         return;
       }
       if (mic?.dead()) void mic.stop('cut');
+      void lookBack();
       void out();
       void news();
     });
