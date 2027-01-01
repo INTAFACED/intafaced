@@ -1,6 +1,5 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await t.go('/card'); await page.waitForTimeout(1500);
+await page.goto(new URL('/my/card', page.url()).href); await page.waitForTimeout(4000);
 await t.snap('l-card-room');
-const text = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700);
+const text = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900);
 const marks = await page.locator('.manualMark').evaluateAll(a => a.map(e => e.getAttribute('aria-label')));
-return text + '\nMARKS ' + marks.join('; ');
+return page.url() + ' ' + text + '\nMARKS ' + marks.join('; ');
