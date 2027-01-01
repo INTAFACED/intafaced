@@ -1,9 +1,0 @@
-const txt = async (w) => print(w + ': ' + (await page.locator('main').last().innerText()).replace(/\n+/g,' | ').slice(0,4500));
-await txt('money');
-await t.out(500);
-await t.go('/money');
-await txt('money after');
-await t.both('/activity');
-await txt('activity');
-await t.both('/you');
-await txt('you');
