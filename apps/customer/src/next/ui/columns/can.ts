@@ -95,6 +95,11 @@ export const payFrom = (plug: Plug, asset: string, wish: Where = 'wallet'): Wher
   const all = payers(plug, asset);
   return all.includes(wish) ? wish : (all[0] ?? 'wallet');
 };
+/** Whether nobody knows how many dollars can go from there to an address: then a form says so, and never that there are none. */
+export const sendUnread = (plug: Plug, from: Where): boolean =>
+  !known(plug.money?.ways.read()) ||
+  waysOf(plug).some((w) => w.from === from && w.to === 'somebody' && w.asset === 'USDC' && w.most === null) ||
+  isUnread(plug, from, 'USDC');
 /** Why nothing of trading can go to an address now. A withdrawal that began there never takes the money from somewhere else instead. */
 export const shutOut = (plug: Plug): string | undefined =>
   waysOf(plug).find((w) => w.from === 'trading' && w.to === 'somebody' && w.asset === 'USDC')?.off?.words;

@@ -64,7 +64,7 @@ import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.
 import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Mark } from '../columns/chart.tsx';
 import { buysWith } from '../../base/free-in.ts';
-import { outToAddress, placesOf, shutOut, youCanUse } from '../columns/can.ts';
+import { outToAddress, placesOf, sendUnread, shutOut, youCanUse } from '../columns/can.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useTrouble } from '../columns/trouble.ts';
 import { useMarks } from '../columns/coin.tsx';
@@ -2808,6 +2808,8 @@ export function SendForm({
             <>
               {usd ? `${gets(way.most)} USDC` : `${many(way.most)} ${asset}`} {frozen ? 'frozen' : 'available'} in {PLACE[from]}
             </>
+          ) : out && sendUnread(plug, from) ? (
+            `${END[from]}: not read`
           ) : undefined
         }
         answer={

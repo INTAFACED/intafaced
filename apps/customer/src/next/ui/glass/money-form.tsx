@@ -23,6 +23,7 @@ import {
   payFrom,
   payers,
   placesOf,
+  sendUnread,
   shutOut,
   staysHome,
   waysOf,
@@ -852,7 +853,9 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
                 </button>
               ))}
             </div>
-            <small>{way?.most ? (frozen ? `${gets(way.most)}, frozen` : `${gets(way.most)} can go`) : ''}</small>
+            <small>
+              {way?.most ? (frozen ? `${gets(way.most)}, frozen` : `${gets(way.most)} can go`) : sendUnread(plug, from) ? 'Not read' : ''}
+            </small>
           </div>
           <div className="m-end">
             <span className="m-side">To</span>
