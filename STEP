@@ -1,9 +1,7 @@
-const { execSync } = await import('node:child_process');
-print('base '+Number((await rpc(['eth_getBlockByNumber',['latest',false]]))[0].result.baseFeePerGas)/1e9, await tell(), 'next '+Number((await rpc(['eth_getTransactionCount',[first.from,'latest']]))[0].result)+' end '+Number((await rpc(['eth_getTransactionCount',[first.from,'pending']]))[0].result));
-print((await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(100,400));
-print(execSync(`P=$(pgrep -f svc-personal-pay/dist | head -1); U=$(tr '\\0' '\\n' < /proc/$P/environ | grep '^DATABASE_URL=' | cut -d= -f2-); cat > /tmp/q.mjs <<'E'
-import { createRequire } from 'node:module';
-const postgres = createRequire('/home/runner/work/intafaced/intafaced/services/svc-personal-pay/package.json')('postgres');
-const sql = postgres(process.env.U); console.log(JSON.stringify(await sql\`SELECT units, seen, sent_tx, before_tx, sent_at, hurried_at, problem, now() FROM personal_pay.payments ORDER BY created_at DESC LIMIT 3\`)); await sql.end();
-E
-U="$U" node /tmp/q.mjs`,{shell:'/bin/bash'}).toString());
+const one=async(m,p=[])=>{const r=(await rpc([m,p]))[0]; return r.result??r.error;}; globalThis.one=one;
+await one('anvil_dropAllTransactions'); await one('anvil_setNextBlockBaseFeePerGas',['0xba43b7400']); await one('evm_mine'); await one('anvil_setNextBlockBaseFeePerGas',['0x1']);
+print('lies there: '+JSON.stringify(await one('eth_sendRawTransaction',[raw])), await tell());
+const base=async()=>Number((await one('eth_getBlockByNumber',['latest',false])).baseFeePerGas)/1e9; globalThis.base=base; print('base '+await base());
+const from=Date.now(); let was='';
+while(Date.now()-from<70000){ const s=(await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(140,560); if(s!==was){ print(Math.round((Date.now()-from)/1000)+' s: '+s); was=s; } if(await page.getByRole('button',{name:'Raise the fee'}).count()) break; await page.waitForTimeout(1000); }
+await t.snap('fee-offered'); print('waiting: '+await tell()+' base '+await base());
