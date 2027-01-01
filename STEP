@@ -1,13 +1,8 @@
 const cp = await import('node:child_process');
 const pid = Number(/pid=(\d+)/.exec(cp.execSync(`ss -ltnp | grep ':${new URL(kit.here.exchange).port} '`).toString())[1]);
-const posts = [];
-page.on('response', async (r) => { if (r.request().method() === 'POST' && /dailyLoss/.test(r.url())) posts.push([r.status(), (await r.text()).slice(0, 200)]); });
-const limit = async () => ((await page.locator('body').innerText()).replace(/\s+/g, ' ').match(/Day limit[^$]{0,45}(\$[\d,.]+ left)?/g) ?? []).join(' | ');
-await page.waitForTimeout(3000); print('limit after the refused try:', await limit() || 'none');
-print(await t.ask('daily limit $500')); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.keyboard.press('Enter');
-for (let i = 0; i < 10 && !posts.length; i++) await page.waitForTimeout(1000);
-await page.waitForTimeout(3000); print('posts', posts); await page.keyboard.press('Escape'); await page.waitForTimeout(500); await page.keyboard.press('Escape');
-print('set:', await limit());
+const limit = async () => (await page.getByRole('button', { name: /day limit/i }).allInnerTexts()).join(' | ') || 'NOT SHOWN';
+await page.getByRole('button', { name: 'Desk', exact: true }).or(page.getByRole('link', { name: 'Desk', exact: true })).first().click();
+await page.waitForTimeout(5000); print('set:', await limit());
 process.kill(pid, 'SIGSTOP');
-try { await page.waitForTimeout(25000); print('away:', await limit()); await t.snap('5-limit-away'); } finally { process.kill(pid, 'SIGCONT'); }
+try { for (let i = 0; i < 4; i++) { await page.waitForTimeout(7000); print('away:', await limit()); } await t.snap('5-desk-away'); } finally { process.kill(pid, 'SIGCONT'); }
 await page.waitForTimeout(9000); print('back:', await limit());
