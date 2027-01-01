@@ -513,9 +513,9 @@ export const PARTS = Object.freeze([
     name: 'copies-alone',
     is: 'A copy of a trader that trades by itself',
     service: 'svc-trade',
-    // Read there as well. It asks svc-follow what to hold, and it needs the switch above beside its own.
+    // Read there as well. It asks svc-follow what to hold, and it needs the switch above beside its own. With practice money, on the beta since its
+    // repairs were checked (project-state decision PR #6078).
     switch: 'LOCAL_STACK_FOLLOW_RUNS',
-    waitsOnBeta: 'it trades by itself, and has to pass on a test machine first',
   },
   // The test bank prepares Friday paydays and dated bills. Monthly orders also need the test transfer bank (project-state decision PR #6078).
   { name: 'payday', is: 'Friday payday and dated bills', service: 'svc-bank', switch: 'LOCAL_STACK_WEEKLY_PAYDAY' },

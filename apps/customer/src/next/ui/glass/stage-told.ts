@@ -340,7 +340,7 @@ const WHERE = {
   trading: 'In trading',
   spending: 'To spend',
   protected: 'In protected money',
-  ideas: 'With your ideas',
+  ideas: 'With your ideas and copies',
   orders: 'In your wallet for orders',
   savings: 'In your savings',
 } as const;
@@ -1825,7 +1825,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       [
         gain('Your coins', parts.coins),
         ...(known(plug.positions.read())?.length || x.opened.length ? [gain('Your trades', parts.trades)] : []),
-        ...(sign(parts.byIdeas) ? [gain('Your ideas', parts.byIdeas)] : []),
+        ...(sign(parts.byIdeas) ? [gain('Ideas and copies', parts.byIdeas)] : []),
         ...(['stop', 'target'] as const).flatMap((e) => {
           const all = [of(e), ...ownAt(x.own, e), ...(e === 'stop' ? ideasAtStop(x.stopped) : [])].filter(Boolean);
           return all.length ? [says(e === 'stop' ? 'End at their stop' : 'Reach their target', all.join(', '))] : [];
