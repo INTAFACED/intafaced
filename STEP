@@ -1,1 +1,1 @@
-print(1+1)
+await (await kit.webShop()).walk({ t, page, home, print });
