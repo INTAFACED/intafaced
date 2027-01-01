@@ -1,1 +1,1 @@
-await (await import(process.cwd() + '/apps/customer/speed/bench/full.walk.mjs')).fill({ page, user, kit, print });
+const { readdirSync } = await import('node:fs'); print(readdirSync('/tmp/active-account/past').length, 'of 25'); print((await import('node:fs')).existsSync('/tmp/active-account/lived.sqlite'));
