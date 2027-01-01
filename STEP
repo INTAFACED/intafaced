@@ -1,7 +1,10 @@
 const q=ph.page; const out=[];
-const inp=async()=>{const a=await q.locator('[role=dialog]').last().locator('input:visible').evaluateAll(x=>x.filter(e=>e.type!=='checkbox'&&e.type!=='range').map(e=>e.getAttribute('aria-label')+'='+e.value)); const p=await q.locator('[role=dialog]').last().locator('[aria-pressed=true],[aria-selected=true],[aria-checked=true]').allInnerTexts(); return p.filter(s=>s.trim()).join('+')+' '+a.join(', ');};
-out.push('before '+await inp());
-await q.mouse.click(288,101); await ph.draws(15); out.push('pressed Short '+await inp());
-await q.mouse.click(96,101); await ph.draws(15); out.push('pressed Long '+await inp());
-await q.mouse.click(288,101); await ph.draws(15); out.push('pressed Short '+await inp());
+const v=async()=>'from '+await q.getByLabel('From, a price').inputValue()+' to '+await q.getByLabel('To, a price').inputValue()+' stop '+await q.getByLabel('Stop loss, a price').inputValue();
+const asks=async()=>await q.getByRole('button',{name:/^Ask /}).filter({visible:true}).all();
+await q.getByLabel('From, a price').focus(); await ph.draws(8);
+let r=await asks(); out.push('rows '+r.length); await r[r.length-3].click(); await ph.draws(8); out.push('tap1: '+await v());
+r=await asks(); await r[0].click(); await ph.draws(8); out.push('tap2: '+await v()+' orders '+(await kit.venueBook(ph.user)).orders.length);
+await q.getByRole('button',{name:'Review'}).click(); await ph.draws(15); await new Promise(s=>setTimeout(s,3000)); await ph.draws(20);
+await ph.snap('g18-ladderreview');
+const b=await q.locator('body').innerText(); const i=b.lastIndexOf('Review order'); out.push(b.slice(i,i+700));
 return out.join('\n');
