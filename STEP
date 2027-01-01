@@ -1,4 +1,0 @@
-await page.addStyleTag({content:`@media (max-height: 940px){.money .m-pair:has(.aparts + .aparts){& .aparts{flex:1 1 0} & .aparts:has(.sells){flex:0 0 132px}}} @container vessel (max-width: 215px){.money .m-pair .savings .v-head > button > :first-child{display:none}}`});
-const cut=()=>page.evaluate(()=>[...document.querySelectorAll('.m-pair b, .m-pair strong')].map(e=>e.textContent+' '+e.scrollWidth+'/'+e.clientWidth));
-for(const [w,h] of [[1440,900],[1710,930],[1366,900],[1280,900]]){await page.setViewportSize({width:w,height:h});for(const v of ['$0.00','$12,345.67','$1,234,567.89']){await page.evaluate((v)=>{document.querySelector('.m-pair .savings .v-head strong').textContent=v;},v);await page.waitForTimeout(400);print(w,h,await cut());}}
-await page.setViewportSize({width:1440,height:900});await page.evaluate(()=>{document.querySelector('.m-pair .savings .v-head strong').textContent='$12,345.67';});await page.waitForTimeout(600);print(await t.snap('pair'));
