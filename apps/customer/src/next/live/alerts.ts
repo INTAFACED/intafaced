@@ -55,6 +55,8 @@ export interface AlertsDeps {
   readonly again: (what: 'alerts' | 'ways') => void;
   readonly markets: Live<readonly Market[]>;
   readonly quote: (market: MarketId) => Live<Quote>;
+  /** Goes on reading both lists of this person while the page is hidden, until the answer is called. */
+  readonly unseen?: (user: string) => () => void;
   /** Whether this browser lets us show a message while the app is closed. */
   readonly permission: () => DevicePermission;
 }
@@ -142,7 +144,7 @@ const having = <T>(all: ReadonlyMap<string, T>, id: string, one: T | null): Read
   return next;
 };
 
-export function createAlerts({ api, userId, kept, rang, quota, ways, newest, again, markets, quote }: AlertsDeps) {
+export function createAlerts({ api, userId, kept, rang, quota, ways, newest, again, markets, quote, unseen }: AlertsDeps) {
   const peek: Get = (one) => one.read();
 
   let ours: Mine = { open: new Map(), said: new Map() };
@@ -711,6 +713,24 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
     pause: (id, paused) => pause(id, paused).catch(() => FAILED),
     remove: (id) => remove(id).catch(() => FAILED),
     ways: waysOut,
+    listens() {
+      let user: string | null = null;
+      let end: (() => void) | undefined;
+      const look = () => {
+        const now = userId.read();
+        if (now === user) return;
+        end?.();
+        user = now;
+        end = now === null ? undefined : unseen?.(now);
+      };
+      look();
+      const off = userId.watch(look);
+      return () => {
+        off();
+        end?.();
+        end = undefined;
+      };
+    },
     turn: (way, on) => turn(way, on).catch(() => FAILED),
   };
   return alerts;

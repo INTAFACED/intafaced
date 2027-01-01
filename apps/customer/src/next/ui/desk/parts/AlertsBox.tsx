@@ -11,6 +11,7 @@ import { ofAlert, whenOf } from '../../alerts/draft';
 import { base, Buffered, clock, Icon, price, Tool, useFeed, useMarket, usePlug, useShell, val } from '../core';
 import { Head } from '../look';
 import type { BoxProps } from '../parts';
+import { AlertSound, useAlertSound } from './AlertSound';
 import { useWatchedScans } from './scan-watch';
 import './alerts-box.css';
 
@@ -32,6 +33,8 @@ export function AlertsBox({ market, show }: BoxProps) {
     here = useMarket(market),
     { tell } = useShell(),
     [opened, open] = useState<'new' | string | null>(null),
+    [sounds, showSound] = useState(false),
+    [sound] = useAlertSound(),
     alerts = plug.daily?.alerts;
   if (!alerts) return null;
   return (
@@ -39,11 +42,18 @@ export function AlertsBox({ market, show }: BoxProps) {
       <Head name="Alerts">
         <i className="grow" />
         <Tool
+          name={sound.on ? 'sound' : 'silent'}
+          label={sound.on ? 'Alert sound' : 'Alert sound, off'}
+          active={sounds}
+          click={() => showSound(!sounds)}
+        />
+        <Tool
           name={opened === 'new' ? 'close' : 'plus'}
           label={opened === 'new' ? 'Close the form' : 'New alert'}
           click={() => open(opened === 'new' ? null : 'new')}
         />
       </Head>
+      {sounds ? <AlertSound /> : null}
       <div className="alertsAll scroll">
         {opened === 'new' && here ? (
           <Condition

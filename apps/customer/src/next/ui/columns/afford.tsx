@@ -1,7 +1,7 @@
 /** "Can I afford this?" in one sentence, for every review of a trade that opens. `base/afford.ts` writes it; here it is read and kept fresh. */
 import { useSyncExternalStore, type JSX } from 'react';
 import { afford, type Afford } from '../../base/afford.ts';
-import { wholeOf } from '../../base/aside.ts';
+import { ratesEach, wholeOf } from '../../base/aside.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { positionsWithExits } from '../../base/held.ts';
@@ -53,6 +53,7 @@ export function useAfford(plug: Plug, draft: Draft, v?: Preview | null, still = 
       dangers: fresh(dangers)?.filter((d) => !d.draft) ?? null,
       equity: worth ? wholeOf(worth).equity : null,
       spend: fresh(spend),
+      rates: ratesEach(worth, positions.is === 'known' ? positions.value : []),
       // A plan that can't be read may hold a bill that nobody sees here.
       bills: plug.bills ? (plug.payPlan && plan.is !== 'known' ? null : fresh(plug.payPlan ? billsForReview(own, plan, now) : own)) : [],
       impact: whole.impact ?? null,

@@ -287,6 +287,35 @@ export const BANK_OPS_SHOP_DAYS = defineProcedure({
   ),
 });
 
+const dollarString = z.string().regex(/^-?\d+\.\d\d$/);
+/**
+ * What every payment at a shop, refund and first bill was made of. What went back is below zero. Our dollars lie at the bank that holds Spending, our
+ * rupiah at the partner that pays shops. `asked`: the guest had paid another way, so the shop still has to give it back. `bookedAt` null beside a part
+ * of ours: the ledger hasn't said yet that it has it.
+ */
+export const BANK_OPS_SHOP_MONEY = defineProcedure({
+  ...base,
+  name: 'bank.ops.shopMoney',
+  kind: 'query',
+  path: 'ops.shopMoney',
+  access: { caller: 'scope', scope: 'admin:read' },
+  output: z.array(
+    z.object({
+      id: z.string(),
+      payment: z.string(),
+      what: z.enum(['sale', 'refund', 'returned', 'elsewhere', 'new_guest']),
+      at: z.string(),
+      guest: dollarString,
+      shop: z.string().regex(/^-?\d+$/),
+      partner: dollarString,
+      asked: dollarString,
+      ours: dollarString,
+      oursRupiah: rupiahString,
+      bookedAt: z.string().nullable(),
+    }),
+  ),
+});
+
 export const BANK_OPS_TRANSFER_DETAIL = defineProcedure({
   ...base,
   name: 'bank.ops.transferDetail',
