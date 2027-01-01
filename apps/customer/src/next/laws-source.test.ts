@@ -4783,19 +4783,20 @@ live/rooms/get-paid/book-file.ts
   =soFar → add#0:soFar | add#1:came | sub#1:went
   =went → amount
 live/rooms/get-paid/index.ts
-  .amount → amount ×2
-  .done → done ×7
+  .amount → amount ×3
+  .done → done ×9
   .id → sold
-  .network → value ×3 | done
+  .network → value ×5 | done
   .read → done
   .says → done.says | done
-  .to → leader ×2
+  .to → leader ×2 | to
   .toSign → done | max·1 | max#1:months
   .value → value
   =backFor → done
   =buy → done | amount
-  =came → done.back | done
+  =came → done
   =giveBack → done
+  =handOver → done
   =kept → amount
   =leader → trading.leader | value.trading | value
   =mine → value.buys | value
@@ -13078,11 +13079,10 @@ ui/rooms/get-paid/buying.tsx
   …one-time , to → amount
   …one-time . Includes # on #.# the group → amount
 ui/rooms/get-paid/kit.tsx
-  # · refunded## · # refunded## · sent without a purchase# → amount
   .run → done
-  =gone → left
+  ent## · refunded## · # refunded## · sent without a purchase# → amount
   of=<Letter → from
-  …# · refunded## · # refunded## · sent without a purchase# → from
+  …# · refund not sent## · refunded## · # refunded## · sent wit → from
 ui/rooms/get-paid/offer.tsx
   # Nobody is charged meanwh → says
   Change() useState#0 → amount
@@ -13093,7 +13093,6 @@ ui/rooms/get-paid/offer.tsx
   onClick=<button → amount
   …# per member# One-time payment → amount
 ui/rooms/get-paid/receipt.tsx
-  =gone → left
   =left → left
   From → from | amount
   onChange=Refund amount → target.value | target
@@ -13606,6 +13605,7 @@ ui/rooms/till/sale.tsx
   =fits → left
   =gone → value
   =lies → amount
+  =much → waiting
   =off → short | limit
   =offered → amount
   =options → amount ×2
@@ -14432,7 +14432,7 @@ live/rooms/card/notices.ts → 0 | 5
 live/rooms/card/sale.ts → 1 | 3
 live/rooms/card/try.ts → 0 | 2
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
-live/rooms/get-paid/index.ts → 11 | 12
+live/rooms/get-paid/index.ts → 14 | 14
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/index.ts → 10 | 5
 live/rooms/limits/limits.feature.ts → 0 | 1
@@ -14842,7 +14842,7 @@ ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 3 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
-ui/rooms/till/sale.tsx → 22 | 15
+ui/rooms/till/sale.tsx → 22 | 16
 ui/rooms/till/tap.tsx → 0 | 2
 ui/rooms/till/they-read.tsx → 0 | 2
 ui/rooms/till/today.tsx → 1 | 1

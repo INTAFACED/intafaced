@@ -144,6 +144,8 @@ export interface GetPaidPart {
   hideTrading(): Promise<Done<MyTrading>>;
   /** Never more than `Came.left`. The same amount of what was left goes back once, on however many devices it is pressed. */
   giveBack(payment: Came, amount: Dec): Promise<Done<Back>>;
+  /** One that they signed and their own wallet hasn't sent yet (`Came.toSend`). However often it is pressed, it goes back once. */
+  sendBack(payment: Came): Promise<Done<Back>>;
 
   /** The receipt as a file (base64), once the payment is final. `sold`: a payment that came. `bought`: a purchase of theirs. Both give the same bytes. */
   receipt(of: { readonly sold: string } | { readonly bought: string }): Promise<Done<{ readonly name: string; readonly pdf: string }>>;
