@@ -1,3 +1,4 @@
+t = await home('phone'); await t.go('/money'); await t.page.waitForTimeout(1500);
 await t.page.locator('button').filter({hasText:/Only you[\s\S]*399/}).first().tap(); await t.page.waitForTimeout(1500);
 print(await t.page.evaluate(()=>[...document.querySelectorAll('.part .name')].map(e=>[e.innerText,e.scrollWidth,e.clientWidth])));
 await t.snap('panel');
