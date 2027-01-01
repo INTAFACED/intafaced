@@ -14,7 +14,7 @@ globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter(
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
 globalThis.askP = async (P,q)=>{ await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); const f=P.getByRole('combobox',{name:/Search or say/}).first(); await f.tap(); await f.fill(q); await P.waitForTimeout(1800); return 'P '+q+': '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,420); };
-const P=ph.page; const px=Number((await page.evaluate(()=>document.body.innerText)).match(/Mark\n([\d,]+)\n/)?.[1].replace(/,/g,''))||49000;
-globalThis.askP = async (q,n=500)=>{ await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(2500); const was=new Set((await P.evaluate(()=>document.body.innerText)).split('\n')); const f=P.getByRole('combobox',{name:/Search or say/}).first(); await f.tap(); await f.fill(q); await P.waitForTimeout(1500); return 'P '+q+': '+(await P.evaluate(()=>document.body.innerText)).split('\n').filter(x=>x.trim()&&!was.has(x)).join(' | ').slice(0,n); };
-let i=0; for (const q of [`buy eth $100 stop 2% if btc rises to ${px+500}`,'day limit 300','done 1h','my results','compare btc eth','set up my morning','replay','my real trades','my trades']) { await run(()=>askP(q)); await ph.snap('r'+(i++)); }
-for (const q of ['day limit 50','done 1h','if btc falls to 40000 buy eth $100 stop 2%','my results','own words','my real trades','replay my trade']) await run(()=>at('/home',10),()=>ask(q));
+const P=ph.page;
+await run(async()=>{await P.goto('https://app.local-test.invalid/money/activity'); await P.waitForTimeout(3000); const r=P.getByText('SOL',{exact:false}); return (await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,1200)}); await ph.snap('s1');
+print((await P.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ').slice(0,50)))).join(' ¦ '));
+await run(()=>at('/home',10),()=>ask('how do i trade'),()=>ask('my habits'),()=>ask('what can you tell me about my trading'),()=>ask('can i afford long btc 5000'),()=>ask('what if everything falls 20%'));
