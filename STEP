@@ -1,6 +1,4 @@
-await page.getByRole('button', { name: /^Review/ }).last().click(); await page.waitForTimeout(3000);
-const tick = page.getByText('I am not located in'); if (await tick.count() && await tick.first().isVisible()) await tick.first().click();
-await page.waitForTimeout(1000);
-const h = page.getByRole('button', { name: /^Hold/ }).last(); await t.snap('c3-send-review'); await h.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(25000); await t.snap('c4-sent');
-print((await page.locator('body').innerText()).split('\n').filter(l=>/sent|arriv|left|fee|\$133/i.test(l)).slice(-12).join(' | '));
+await page.getByRole('textbox').last().fill('dead'); await page.waitForTimeout(1500);
+const h = page.getByRole('button', { name: /^Hold/ }).last(); await h.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(30000); await t.snap('c4-sent');
+print((await page.locator('body').innerText()).split('\n').filter(l=>/sent|arriv|\$133/i.test(l)).slice(-10).join(' | '));
