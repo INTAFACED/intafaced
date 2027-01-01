@@ -1,8 +1,9 @@
-await t.go('/trade/futures?symbol=ETH-PERP')
-print(await t.long('ETH',1000))
-await page.keyboard.press('Escape')
-await page.waitForTimeout(800)
-print(await t.ask("if eth rsi goes below 30 on 1h, buy $500 stop 2%"))
-await page.waitForTimeout(650)
-print(await page.locator('.waitDoes').allInnerTexts())
-await t.snap('add')
+for (const screen of [t,await home('phone')]) {
+  await screen.go('/home#take=i1~BTC-PERP~long~60000~57000~66000')
+  await screen.page.getByText('Shared entry',{exact:true}).first().waitFor({timeout:12000}).catch(()=>null)
+  await screen.page.waitForTimeout(700)
+  const body=await screen.page.locator('body').innerText()
+  const at=body.lastIndexOf('Shared entry')
+  print({shared:at>=0,prices:at<0?'':body.slice(at,at+390),risk:body.includes('Risk amount'),review:body.includes('Review')})
+  await screen.snap('trade-link')
+}
