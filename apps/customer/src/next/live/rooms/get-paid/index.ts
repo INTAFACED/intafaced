@@ -548,6 +548,8 @@ export function createGetPaid(
     }
     return no('next.refund_lost', 'Your wallet didn’t say whether the refund went out. You can press again: it goes back only once.');
   };
+  const leaves = (wallet: string) =>
+    no('next.other_wallet', `This refund leaves your wallet ${shortOf(wallet)}. Open that one and press again. Nothing was sent.`);
   const sendBack: GetPaidPart['sendBack'] = (payment) =>
     act('Preparing', (user) =>
       withWallet(async (wallet) => {
@@ -555,6 +557,7 @@ export function createGetPaid(
           now = morning.read();
         if (!toSend || to === null) return no('next.no_refund', 'There is no refund to send here.');
         if (!('value' in now)) return no('next.unread', AWAY);
+        if (toSend.from !== undefined && toSend.from.toLowerCase() !== wallet.toLowerCase()) return leaves(toSend.from);
         const done = await handOver({ user, wallet }, { back: toSend.back, to, amount: toSend.amount, network: now.value.network });
         lookSoon(`sale:${payment.code}`);
         return done;
@@ -577,11 +580,7 @@ export function createGetPaid(
         const own = { back: back.id, to, amount, network: now.value.network };
         if (toSign.length === 0) return handOver({ user, wallet }, own);
         const paid = String(toSign[0]?.typedData.message['from']).toLowerCase();
-        if (paid !== wallet.toLowerCase())
-          return no(
-            'next.other_wallet',
-            `This refund leaves your wallet ${shortOf(paid)}. Open that one and press again. Nothing was sent.`,
-          );
+        if (paid !== wallet.toLowerCase()) return leaves(paid);
         const wrong = await wrongToGiveBack(toSign, { wallet: to }, { wallet, amount, network: now.value.network });
         if (wrong !== null) return no('next.differs', wrong);
         const kept = await ward(null);

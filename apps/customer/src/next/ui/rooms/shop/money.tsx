@@ -31,7 +31,7 @@ export interface ShopMoney extends Speech {
 export function useShopMoney(): ShopMoney {
   const speech = useSpeech(),
     usd = useContext(InDollars),
-    show = (minor: string): string => (usd ? speech.money(cash(fromMinor(minor))) : rupiah(minor)),
+    show = (minor: string): string => (usd ? speech.money(cash(fromMinor(minor))) : speech.rupiah(rupiah(minor))),
     read = (typed: string): string | null => {
       if (!usd) return wholeRupiah(typed);
       const one = readDollars(typed, speech.lang);
@@ -53,7 +53,7 @@ type Typed = { readonly value: string; set(to: string): void; readonly busy: boo
 /** The one field for an amount. */
 export function MoneyIn({ label, value, set, busy, focus = false }: Typed & { label: Plain; focus?: boolean }): JSX.Element {
   const { usd, say, money } = useShopMoney();
-  if (!usd) return <RupiahIn label={`${label} in rupiah`} value={value} set={set} busy={busy} focus={focus} />;
+  if (!usd) return <RupiahIn label={say('{what} in rupiah', { what: say(label) })} value={value} set={set} busy={busy} focus={focus} />;
   return (
     <span className="till-amount">
       <span aria-hidden>{money('$')}</span>
@@ -73,10 +73,10 @@ export function MoneyIn({ label, value, set, busy, focus = false }: Typed & { la
 }
 /** What they typed, where it can't be taken as it stands. `none`: here nothing is a count as well. */
 export function Typed({ value, set, busy, none = false }: Typed & { none?: boolean }): JSX.Element | null {
-  const { usd, lang, read, counted } = useShopMoney();
+  const { usd, lang, say, read, counted } = useShopMoney();
   if (!value || (none && counted(value) === '0')) return null;
   if (usd) return <Meant of={readDollars(value, lang)} pick={set} off={busy} />;
-  return read(value) ? null : <p role="alert">Use whole rupiah, without cents.</p>;
+  return read(value) ? null : <p role="alert">{say('Use whole rupiah, without cents.')}</p>;
 }
 /** Whether this is more than one code takes. */
 export const isTooMuch = (minor: string | null, most: string | null): boolean =>

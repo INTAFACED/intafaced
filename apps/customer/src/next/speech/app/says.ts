@@ -86,7 +86,7 @@ interface Pattern {
   readonly weight: number;
 }
 export interface Said {
-  /** The text in Spanish, or the very same text. */
+  /** The text in the list's language, or the very same text. */
   (text: string): string;
   /** Like it, and null where a word of it isn't on the list. */
   whole(text: string): string | null;
@@ -109,8 +109,8 @@ const MOST = 6_000;
 /** As many signs stand written in a pattern that is a sentence by itself. */
 const SENTENCE = 14;
 
-/** `markets`: names that are an English word too, such as Gold or Strategy. */
-export function saidBy(list: Readonly<Record<string, string>>, markets: readonly string[] = []): Said {
+/** `markets`: names that are an English word too, such as Gold or Strategy. `day`: a day in the list's language. */
+export function saidBy(list: Readonly<Record<string, string>>, markets: readonly string[] = [], day: typeof dayOf = dayOf): Said {
   const names = new Set(markets),
     /** Every word the screens write small. "Review" in "Review order" is one of them, so it is no coin, and that order isn't "orden de Review". */
     plain = new Set(
@@ -199,7 +199,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     return whole(text) ?? (name === 'words' || ENGLISH_WORD.test(text) || speaks(text, false) ? null : text);
   };
   const look = (text: string): string | null => {
-    const hit = exact.get(text) ?? dayOf(text);
+    const hit = exact.get(text) ?? day(text);
     if (hit !== null && hit !== undefined) return hit;
     // "↓ Buy 0.0075" on a chart is the label of a level that lies further down than the picture.
     if (/^[↑↓] \p{Lu}/u.test(text)) {
