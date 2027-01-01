@@ -106,7 +106,7 @@ describe('a wallet that is read more often than the list of what moved in it', (
     }
     expect(behind('ann', lies('183.5'), sent)).toBe(false);
   });
-  it('waits a minute at most, and for nobody else', () => {
+  it('Max waits per minute, and for nobody else', () => {
     const behind = createBehind(dec('1')!);
     behind('ann', lies('123'), came);
     expect(behind('ann', lies('118'), came)).toBe(true);

@@ -137,7 +137,7 @@ describe.each([
     await press('Copy trader');
     expect(says()).toContain('You would have lost money: $1,000 would have become $629.74 to $985.94.');
     expect(button('Start copying')!.disabled).toBe(true);
-    await press('I know that it lost money');
+    await press('I understand that it lost money');
     await row(1);
     await press('Copy trader');
     expect(button('Start copying')!.disabled).toBe(true);
@@ -239,8 +239,8 @@ describe.each([
     expect(bringBack.mock.calls).toEqual([['run', false]]);
     act(() => root?.unmount());
     for (const [more, says] of [
-      [{ holds: COPY.holds }, ['Close what it holds']],
-      [{ holds: null, made: null, left: 'unread' }, ['Close whatever it holds', 'Bring its money back']],
+      [{ holds: COPY.holds }, ['Close positions']],
+      [{ holds: null, made: null, left: 'unread' }, ['Close any open positions', 'Bring its money back']],
       [{ holds: COPY.holds, closing: true }, []],
       [{ left: null }, []],
     ] as const) {
@@ -260,13 +260,13 @@ describe.each([
     expect(soon.renew.mock.calls).toEqual([['run']]);
     act(() => root?.unmount());
     const ended = open(phone, [seen('a', 'holder')], { all: [{ ...COPY, permission: { until: NOW - 9, over: true, renews: true } }] });
-    expect(ended.says()).toContain('Nothing opens or closes until you renew it, also when the trader exits.');
+    expect(ended.says()).toContain('Nothing opens or closes until you renew it, even if the trader exits.');
     expect(ended.says()).not.toContain('Copying active');
     act(() => root?.unmount());
     const over = open(phone, [seen('a', 'holder')], { all: [{ ...COPY, state: 'over', permission: null, needsThem: true }] });
     await over.press('Your last copy');
     expect(over.says()).toContain('Only your own wallet can.');
-    await over.press('Close its trades and bring its money back');
+    await over.press('Close positions and withdraw');
     expect(over.bringBack.mock.calls).toEqual([['run', true]]);
   });
 
@@ -372,26 +372,26 @@ it('says what became of each of their last trades, also of one it left alone', (
     name: expect.stringMatching(/ sold /),
     more: 'yours sold 0.0077',
   });
-  expect(more({ did: null, isPassed: true })).toBe('their next one came right after it');
-  expect(more({ did: null, why: 'before_you' })).toBe('left alone, they were in it before you came');
+  expect(more({ did: null, isPassed: true })).toBe('superseded by their next trade');
+  expect(more({ did: null, why: 'before_you' })).toBe('not copied: open before you started');
   // Refused: what the copy was meant to hold is a position nobody has.
-  expect(more(did({ words: 'too long after their trade' }))).toBe('nothing opened for it: too long after their trade');
+  expect(more(did({ words: 'too long after their trade' }))).toBe('nothing opened: too long after their trade');
   expect(more(did({ side: 'buy', size: '0.0033', words: 'your limit for one market is reached' }))).toBe(
-    'yours bought 0.0033, less than their part: your limit for one market is reached',
+    'yours bought 0.0033, smaller copy: your limit for one market is reached',
   );
   // Nobody has an answer from the exchange, or nobody can read what it did. Then nobody knows either whether something opened.
   for (const [now, says] of [
-    [{ size: null }, 'what yours did can’t be read right now'],
-    [{ isOnItsWay: true }, 'yours is on its way'],
+    [{ size: null }, 'your order can’t be read right now'],
+    [{ isOnItsWay: true }, 'your order is on its way'],
   ] as const)
     expect(more(did({ ...now, words: 'your limit for one market is reached' }))).toBe(
       `${says}, held back by your limits: your limit for one market is reached`,
     );
-  expect(more(did({ isOnItsWay: true }))).toBe('yours is on its way');
-  expect(more(did({ size: null }))).toBe('what yours did can’t be read right now');
+  expect(more(did({ isOnItsWay: true }))).toBe('your order is on its way');
+  expect(more(did({ size: null }))).toBe('your order can’t be read right now');
   // Nothing is known to have happened: that is what it says, and no position.
-  expect(more({ did: null })).toBe('yours has done nothing so far');
-  expect(more({ did: null }, NOW + 120_000)).toBe('yours stayed as it was');
+  expect(more({ did: null })).toBe('no order yet');
+  expect(more({ did: null }, NOW + 120_000)).toBe('no change to your position');
   expect(holdsNothing({ ...COPY, theirs: [] })).toMatch(/waits for their next trade/);
   for (const phone of [false, true]) {
     const { says } = open(phone, [seen('a', 'holder')], {

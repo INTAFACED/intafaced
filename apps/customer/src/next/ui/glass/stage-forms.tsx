@@ -1478,8 +1478,7 @@ function Behind({
           <b>Its margin</b>
         </Head>
         <Say lead>
-          This trade shares the margin of your whole account, so all your free money holds it already. More money in the account moves its
-          liquidation away.
+          This position uses cross margin. Your whole available balance already backs it. A deposit moves the liquidation price further away.
         </Say>
         <Line to={{ k: 'add' }} name="Add money" more="to your trading account" />
         <TradeCard market={market} a={a} quiet />

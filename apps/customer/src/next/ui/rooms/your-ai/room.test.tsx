@@ -599,7 +599,7 @@ it('tests an idea on days they have seen before without a final check, after it 
   await laptop.press('Test without a final check');
   const unkept = { days: { from, until: NOW - 27 * day }, nothingKept: true };
   expect(confirm).toHaveBeenLastCalledWith('d1', unkept);
-  await laptop.press('Give that up and test');
+  await laptop.press('Remove final check and test');
   expect(confirm).toHaveBeenLastCalledWith('d1', { ...unkept, givesUp: ['older'] });
   expect(decide).toHaveBeenCalledWith({ action: 'progress', id: begun.id, stage: 'needs_owner' });
   // On any other page it is found by those days, and never promises some that can be opened.

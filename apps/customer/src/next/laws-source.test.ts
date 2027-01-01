@@ -8689,7 +8689,7 @@ ui/follow/copy.tsx
   Copy settings → says
   Estimate → byPage
   Offer() map#0 → says
-  That can’t be read right now. Something may be open. → theirs
+  Open positions can’t be read right now. Some may be open. → theirs
   Wallet approvals → terms.money
   Your copy → byCopy
   className=<dd → amount
@@ -8740,11 +8740,11 @@ ui/follow/words.ts
   =took → most
   =usedUp → began | add#0:began | add#1:amount
   =way → worse
-  And a stop loss on every order, # from its price. → stop
+  Stop loss on every order, # from entry. → stop
   At most # in each market, so one b → money
   Bitcoin return .says → made
   Closed trades .value → orders.closed
-  Holding brought you → funding
+  Funding received → funding
   Holding cost → funding
   In Bitcoin return .heed → inBitcoin | between.most
   In Bitcoin return .value → inBitcoin

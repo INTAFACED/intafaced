@@ -315,8 +315,8 @@ describe.each([
     expect(says()).toContain('These aren’t recommendations.');
     expect(at.querySelector('.fo-top')!.textContent).not.toMatch(/0x[0-9a-f]{2}/i);
     const names = phone
-        ? ['You gain too', 'Only they gain', 'Can’t be followed']
-        : ['One that gained, and so would you', 'One that gained, and you would have lost', 'One that nobody can follow'],
+        ? ['You gain too', 'Only they gain', 'Can’t be copied']
+        : ['Trader profitable, copy profitable', 'Trader profitable, copy at a loss', 'Trader can’t be copied'],
       heads: string[] = [];
     for (const name of names) {
       await press(name);
@@ -505,7 +505,7 @@ describe.each([
   // Catches: the gain of a trader who doesn't exist as the only figure under "you can’t follow them".
   it('no made-up trader stands under an answer', () => {
     const { at, says } = open(phone, { looks: [own('a', lookOf(EXAMPLES.machine))], rows: [listed(EXAMPLES.machine, 'a')] });
-    expect(says()).toContain('You can’t follow them.');
+    expect(says()).toContain('This trader can’t be copied.');
     expect(at.querySelector('.fo-sample')).toBeNull();
     expect(at.querySelector('.up')).toBeNull();
   });
