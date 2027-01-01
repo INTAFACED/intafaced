@@ -1,9 +1,5 @@
-await page.setViewportSize({ width: 1710, height: 980 }); await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{}); await page.getByText('Desk',{exact:true}).first().click();
-await page.waitForSelector('.orderForm', { timeout: 60000 }); await page.waitForTimeout(4000);
-const size = page.locator('.orderForm [data-label="Size"] input').first();
-await size.fill('1000'); await page.waitForTimeout(1500);
-print(await page.locator('.orderForm').innerText());
+print(await page.evaluate(() => [...document.querySelectorAll('.orderForm input')].map((i) => (i.closest('[data-label]')?.dataset.label ?? '') + '|' + (i.getAttribute('aria-label') ?? '') + '|' + i.value).join(' ; ')));
+const box = page.locator('.orderForm input').first(); await box.fill('1000'); await page.waitForTimeout(1500);
+const d = page.locator('.orderForm summary, .orderForm details'); print(await d.count());
+print((await page.locator('.orderForm').first().innerText()).replace(/\n/g,' | '));
 await t.snap('ticket');
-await page.keyboard.press('Escape');
-const gear = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => /settings/i.test((b.getAttribute('aria-label')||'') + b.title)).map((b) => b.outerHTML.slice(0,160)));
-print(JSON.stringify(gear));
