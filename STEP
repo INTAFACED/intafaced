@@ -1,7 +1,5 @@
-await t.go('/'); await page.waitForTimeout(4000);
-const b=(await page.locator('button:visible, input:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean)));
-const r={home:b.filter(x=>/public|copy|view account|import/i.test(x))};
-await t.ask('copy a public account'); await page.waitForTimeout(3000);
-r.ask=(await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,500);
-await t.snap('ask-copy');
-return r;
+const mask=s=>s.replace(/0x[0-9a-fA-F]{4,}[^ ·]*/g,'[acct]');
+await page.getByText('Use my trades',{exact:true}).first().click(); await page.waitForTimeout(3000); await t.snap('use-my-trades');
+const b=(await page.locator('button:visible, input:visible, [role=option]:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean))).map(mask);
+const a=mask((await page.locator('body').innerText()).replace(/\n+/g,' · '));
+return {a:a.slice(0,600), b:b.slice(0,20)};
