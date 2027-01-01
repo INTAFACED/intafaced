@@ -1,12 +1,8 @@
-const list = async () => page.evaluate(async () => { const r = await fetch('/api/v1/venue/spot-orders?owner=' + (window.__o ?? ''), { credentials: 'include' }); return r.status; }).catch((e) => String(e));
-print('user is', typeof user, typeof user === 'string' ? user.length : Object.keys(user ?? {}));
-await t.snap('4-stop-stands');
-const at = (type, more) => fetch(kit.here?.exchange ? kit.here.exchange + type : '', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(more) });
-print(typeof kit.here, typeof kit.venueMoney);
-await kit.depth('SOL', 50);
-await kit.price('SOL', 139);
-await page.waitForTimeout(3000);
-await page.goto('/coin/SOL').catch(() => {});
-await page.waitForTimeout(3000);
-await t.snap('5-part-sold');
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500));
+const seen = async () => (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+const rows = (s) => [...s.matchAll(/[\d.,]+ SOL → \$[\d.,]+/g)].map((m) => m[0]);
+const own = (s) => /Solana ([\d.]+) [−+]\$/.exec(s)?.[1];
+for (let i = 0; i < 3; i++) { await page.goto('/home').catch(() => {}); await page.waitForTimeout(8000); const s = await seen(); print(new Date().toISOString().slice(11, 19), rows(s), 'own', own(s)); }
+await t.snap('6-goes-on');
+await kit.depth('SOL', 50000);
+for (let i = 0; i < 3; i++) { await page.waitForTimeout(6000); await page.goto('/home').catch(() => {}); await page.waitForTimeout(2500); const s = await seen(); print(new Date().toISOString().slice(11, 19), rows(s), 'own', own(s)); }
+await t.snap('7-all-sold');
