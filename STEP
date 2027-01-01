@@ -1,17 +1,10 @@
-const p = await open('phone'), pg = p.page;
-await pg.getByRole('button',{name:'Write why you took it'}).or(pg.getByText('Write why you took it')).first().click(); await pg.waitForTimeout(1500);
-await pg.getByLabel('Why this trade').or(pg.locator('textarea')).first().fill('Rode the move to one and a half risk');
-await p.snap('o-note-writing');
-await pg.getByRole('button',{name:/^Save/}).click(); await pg.waitForTimeout(3000);
-await p.snap('p-note-saved');
-const saved = (await pg.locator('body').innerText()).includes('Rode the move');
-await pg.getByRole('button',{name:'Close this page'}).last().click(); await pg.waitForTimeout(800);
-// laptop: a second coin, its offer, and Leave it
-await page.getByText('Home', {exact:true}).first().click().catch(()=>{});
-const a = await t.long('SOL', 1500, { stop: 147 }).catch(e=>e.message.slice(0,200));
-await kit.price('SOL', 152.5); await page.waitForTimeout(6000);
-const below = (await page.locator('body').innerText()).match(/stop loss to entry[^\n]*(\n[^\n]*){0,3}/gi);
-await kit.price('SOL', 153.6); await page.waitForTimeout(7000);
+const grab = async () => (await page.locator('body').innerText()).match(/stop loss to entry[^\n]*(\n[^\n]*){0,3}/gi);
 await t.snap('q-sol-offer');
-const above = (await page.locator('body').innerText()).match(/stop loss to entry[^\n]*(\n[^\n]*){0,3}/gi);
-return { saved, a, below, above, url: page.url() };
+await page.getByRole('button',{name:'Leave it'}).filter({visible:true}).first().click(); await page.waitForTimeout(1500);
+const desk = await grab();
+await page.reload(); await page.waitForTimeout(7000); const reloaded = await grab();
+await page.getByText('Home', {exact:true}).first().click(); await page.waitForTimeout(4000); const homeAfter = await grab();
+await t.snap('r-home-left');
+const c = await t.close('SOL').catch(e=>e.message.slice(0,200));
+await page.waitForTimeout(5000); await t.snap('s-home-receipt');
+return { desk, reloaded, homeAfter, c, note: await page.getByText('Write why you took it').count(), url: page.url() };
