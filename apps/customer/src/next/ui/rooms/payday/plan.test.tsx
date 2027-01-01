@@ -40,7 +40,8 @@ it('distinguishes a bill still waiting for money from an unconfirmed payment at 
   expect(billWords(rent, at - 1)).toContain('Set aside, so it’s already out of');
   expect(billWords(rent, at)).toContain('Set aside and due now');
   expect(billWords({ ...rent, stage: 'checking' }, at)).toContain('may already be paid');
-  expect(billWords({ ...rent, stage: 'cancelling' }, at)).toContain('back in Spending');
+  // Set aside before their dollars moved into their own wallet, it comes back there: no sentence here may name another place.
+  expect(billWords({ ...rent, stage: 'cancelling' }, at)).toBe('Cancelled. The bank is checking that the money is back.');
 });
 // Catches: "it leaves tomorrow" of a bill to somebody new while the account is frozen, on the line whose other words say that it is paused.
 it('names no day for a bill to somebody new that a freeze holds back', async () => {
@@ -276,7 +277,7 @@ it('only calls the reserve released when the cancellation finished', () => {
   const queued = { ...rent, stage: 'cancelling' as const, releaseFrozen: true };
   expect(billWords(queued)).toContain('won’t be paid');
   expect(billWords(queued)).toContain('until your account is open again');
-  expect(billWords({ ...rent, stage: 'cancelled' })).toContain('back in Spending');
+  expect(billWords({ ...rent, stage: 'cancelled' })).toBe('Cancelled. What was set aside is free again.');
 });
 
 it('shows a missing source and asks for confirmation before changing the signing wallet', async () => {

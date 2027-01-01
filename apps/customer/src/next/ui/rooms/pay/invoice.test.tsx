@@ -295,7 +295,7 @@ it('opens the one month that didn’t go out, and says where its money is and wh
     expect(host.textContent).toContain('Rent');
     expect(host.textContent).toContain('$1200.00');
     expect(host.textContent).toMatch(/Scheduled for .*31.*Jan/);
-    expect(host.textContent).toContain('It didn’t go out in time. What was set aside is back in Spending.');
+    expect(host.textContent).toContain('It didn’t go out in time. What was set aside is free again.');
     expect(host.textContent).toMatch(/The next month stays scheduled, for .*28.*Feb/);
     expect(host.textContent).toContain('Before you pay it now, check that it wasn’t paid another way.');
     // While it may have left, the same address only says that it is being checked.

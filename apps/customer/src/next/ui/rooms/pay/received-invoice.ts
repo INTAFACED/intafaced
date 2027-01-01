@@ -222,7 +222,7 @@ const FROM_WALLET: Partial<Record<BankOrder['stage'], string>> = {
 export const receiptLine = (o: BankOrder, frozen = false): string =>
   (o.fromWallet && (FROM_WALLET[o.stage] ?? 'Set aside for them. We’re waiting to hear that it arrived. Don’t pay it a second time.')) ||
   (billSays(o, Date.now(), frozen) ??
-    (o.expired ? 'It didn’t go out in time. What was set aside is back in Spending.' : (LEFT[o.stage] ?? 'Checking with the bank.')));
+    (o.expired ? 'It didn’t go out in time. What was set aside is free again.' : (LEFT[o.stage] ?? 'Checking with the bank.')));
 
 /** Whether a monthly bill goes on after this one. Null: it was for one time. */
 export function monthsAfter(order: BankOrder, orders: readonly BankOrder[]): string | null {

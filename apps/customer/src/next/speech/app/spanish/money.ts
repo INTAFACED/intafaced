@@ -318,7 +318,7 @@ export default {
   'Cancel payment': 'Cancelar pago',
   'Cancel purchase': 'Cancelar compra',
   'Cancel this code': 'Cancelar este código',
-  'Cancel this payment and return its money to Spending?': '¿Cancelar este pago y devolver su dinero a Spending?',
+  'Cancel this payment and get its money back?': '¿Cancelar este pago y recuperar su dinero?',
   Canceled: 'Cancelada',
   'Canceled, access until {day}': 'Cancelada, acceso hasta el {day}',
   'Canceled.': 'Cancelada.',
@@ -331,9 +331,8 @@ export default {
   Canceling: 'Cancelando',
   'Cancelled.': 'Cancelado.',
   'Cancelled. Checking Spending.': 'Cancelado. Comprobando Spending.',
-  'Cancelled. The bank is checking that the money is back in Spending.':
-    'Cancelado. El banco comprueba que el dinero haya vuelto a Spending.',
-  'Cancelled. What was set aside is back in Spending.': 'Cancelado. Lo que estaba apartado ha vuelto a Spending.',
+  'Cancelled. The bank is checking that the money is back.': 'Cancelado. El banco comprueba que el dinero haya vuelto.',
+  'Cancelled. What was set aside is free again.': 'Cancelado. Lo que estaba apartado vuelve a estar libre.',
   'Cancelling…': 'Cancelando…',
   'Can’t check this sale right now.': 'Ahora no se puede comprobar esta venta.',
   'It may have been paid: don’t take it a second time.': 'Puede que ya se haya pagado: no la cobres otra vez.',
@@ -675,7 +674,7 @@ export default {
   'It costs you': 'Te cuesta',
   'It counts the dollars you pay by card, by bank, to people, to sellers and by link, and what you send to an address with the wallet we made for you, also from trading. Not counted yet: other coins, and what a wallet you brought yourself sends to an address.':
     'Cuenta los dólares que pagas con tarjeta, por banco, a personas, a vendedores y por enlace, y lo que envías a una dirección con la billetera que creamos para ti, también desde Trading. Aún no cuenta: otras monedas, y lo que una billetera que trajiste tú envía a una dirección.',
-  'It didn’t go out in time. What was set aside is back in Spending.': 'No salió a tiempo. Lo que estaba apartado ha vuelto a Spending.',
+  'It didn’t go out in time. What was set aside is free again.': 'No salió a tiempo. Lo que estaba apartado vuelve a estar libre.',
   'It didn’t pay for this sale. Give it back.': 'No pagó esta venta. Devuélvelo.',
   'It goes to your wallet here. It costs you nothing, and nothing else is allowed by it.':
     'Va a tu billetera aquí. No te cuesta nada, y no permite nada más.',
@@ -720,8 +719,8 @@ export default {
   'Last {n} days not yet checked.': 'Los últimos {n} días aún no se han comprobado.',
   'Last {n} characters': 'Últimos {n} caracteres',
   'Leave {name} out': 'Dejar fuera a {name}',
-  'Leave out {name} on {day}? We’ll put the money back in Spending once the cancellation is confirmed. The one for {day2} still comes.':
-    '¿Saltar {name} el {day}? Devolveremos el dinero a Spending cuando se confirme la cancelación. La del {day2} sigue en pie.',
+  'Leave out {name} on {day}? We’ll put the money back once the cancellation is confirmed. The one for {day2} still comes.':
+    '¿Saltar {name} el {day}? Devolveremos el dinero cuando se confirme la cancelación. La del {day2} sigue en pie.',
   'Leaves {day}': 'Sale el {day}',
   'Leaves now': 'Sale ahora',
   'Left for you': 'Dejado para ti',
@@ -1064,7 +1063,8 @@ export default {
   'Refund a part': 'Reembolsar una parte',
   Refunded: 'Reembolsado',
   'Refused, or not your purchase?': '¿Rechazado, o no es tu compra?',
-  'Release requested. Check Spending for the return.': 'Devolución solicitada. Revisa en Spending si ya volvió.',
+  'Release requested. The money is free once the bank confirms it.':
+    'Devolución solicitada. El dinero queda libre cuando el banco lo confirme.',
   'Removing…': 'Quitando…',
   Renew: 'Renovar',
   '{name} wouldn’t have been covered.': '{name} no habría quedado cubierta.',
@@ -1212,10 +1212,9 @@ export default {
   'Starting strategy…': 'Iniciando estrategia…',
   'Starting the test': 'Iniciando la prueba',
   'Stop {name} for every month from now on?': '¿Detener {name} para todos los meses desde ahora?',
-  'We’ll put the money back in Spending once the cancellation is confirmed.':
-    'Devolveremos el dinero a Spending cuando se confirme la cancelación.',
-  'We’ll put the money back in Spending once your account is open and the cancellation is confirmed.':
-    'Devolveremos el dinero a Spending cuando tu cuenta esté abierta y se confirme la cancelación.',
+  'We’ll put the money back once the cancellation is confirmed.': 'Devolveremos el dinero cuando se confirme la cancelación.',
+  'We’ll put the money back once your account is open and the cancellation is confirmed.':
+    'Devolveremos el dinero cuando tu cuenta esté abierta y se confirme la cancelación.',
   'What has left already isn’t taken back.': 'Lo que ya salió no se recupera.',
   'Stop everything': 'Detener todo',
   'Stop it with my main key': 'Detenerlo con mi clave principal',
