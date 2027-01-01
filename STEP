@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","8","Import from Hyperliquid? I don't have that. Public address... I'll ignore it. There's a chart with ETH and a stop loss thing, looks like where you trade. Size shows just a dash though."]);
+await globalThis.nc.do(print, ["scroll","down"]);
