@@ -186,6 +186,7 @@ export function moveOf(one: Moved, now: Time): Move {
     ...(beside ? { also: { asset: beside.asset, amount: str(beside.amount) } } : {}),
     ...(beside?.asset === one.asset && start === 'wallet' && state !== 'came back' ? { left: str(add(gross, beside.amount)) } : {}),
     ...(one.handedIn ? { weSend: true as const } : {}),
+    ...(one.paid ? { paid: one.paid } : {}),
     from,
     to,
     startedAt: one.at,

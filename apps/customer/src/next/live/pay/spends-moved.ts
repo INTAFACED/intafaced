@@ -20,6 +20,7 @@ export function spentIn(
         for: payee,
         under: sharedBy === undefined ? title : [title, `@${sharedBy}’s card`].filter(Boolean).join(' · '),
         ...(sharedBy === undefined ? {} : { card: sharedBy }),
+        ...(kind === 'bill' || kind === 'card' ? { as: kind } : {}),
         ...(kind === 'pass' ? { opens: `passes/${id}` } : {}),
       };
   for (const { hash, payee, title, by: who } of lent)

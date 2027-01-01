@@ -1196,6 +1196,7 @@ export default {
   'Friday’s pay {verb} {list}.': 'El cobro del viernes {verb} {list}.',
   'What this win paid for': 'Lo que pagó esta ganancia',
   'Friday, into Spending': 'Viernes, a Spending',
+  'Friday, into your wallet': 'Viernes, a tu billetera',
   'Spent · {a}{b}': 'Gastado · {a}{b}',
   'Spent · {a}': 'Gastado · {a}',
   'Part of {cash}': 'Parte de {cash}',
