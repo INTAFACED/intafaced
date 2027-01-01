@@ -1,8 +1,8 @@
-const S = kit.wait, g = X.g; g.page.setDefaultTimeout(9000);
-const nm = 'corner' + Date.now().toString().slice(-6); X.nm = nm;
-await page.locator('input[name=handle]').fill(nm); await page.getByRole('button', { name: 'Take it' }).click(); await S(3500); print('TOOK ' + (await X.text(page, 9000)).match(/.{60}name others see.{80}/)?.[0]);
-await t.snap('3-named');
-await page.goto(kit.PUBLIC + '/my/till'); await S(3500); print('TILL ' + (await X.text(page, 500)));
-await page.getByPlaceholder('0').first().fill('18.90'); await page.getByLabel(/What for/).first().fill('Two coffees'); await page.getByRole('button', { name: 'Show code' }).click(); await S(3000); X.code = page.url().split('/').pop(); await t.snap('4-code'); print('CODE ' + X.code + ' ' + (await X.text(page, 700)));
-await kit.home(g, g.who); print('out ' + JSON.stringify(await g.out(100)).slice(0, 80));
-await g.page.goto(kit.PUBLIC + '/pay/' + X.code); await S(3000); await g.page.getByRole('button', { name: 'Pay with your INTAFACED account' }).click(); await S(4000); print('GUEST ' + g.page.url() + ' ' + (await X.text(g.page, 900))); await g.snap('5-guest-form');
+const S = kit.wait, g = X.g;
+await X.hold(g.page, /Hold to pay/); const t0 = Date.now(); let gp = null, sp = null, last = ['', ''];
+while (Date.now() - t0 < 50000 && !(gp && sp)) {
+  const [a, b] = await Promise.all([X.text(g.page, 900), X.text(page, 900)]); const at = ((Date.now() - t0) / 1000).toFixed(1);
+  if (!gp && /\bPaid\b/.test(a)) { gp = at; await g.snap('6-guest-paid'); } if (!sp && /\bPaid\b/.test(b)) { sp = at; await t.snap('7-shop-paid'); }
+  await S(400);
+}
+print('Paid after: guest ' + gp + ' s, shop ' + sp + ' s'); print('GUEST ' + (await X.text(g.page, 900))); print('SHOP ' + (await X.text(page, 1100)) + ' || ' + (await X.btn(page)).slice(0, 400));
