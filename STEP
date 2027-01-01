@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","7","Buys 22.87 SOL - that's like 1,400 dollars, bigger than I meant by small. But I lose about  if it hits the stop, that's fine for me. Review."]);
+await globalThis.nc.do(print, ["press","Review"]);
