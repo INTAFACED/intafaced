@@ -166,12 +166,13 @@ export class Watch {
           if (outcome !== null) await this.neverCame(p, outcome);
           return;
         }
-        const { is, trace, units, time } = now;
+        const { is, trace, units, time, owner } = now;
         const outcome = p.seen === is && this.forGood(p, trace) ? is : null;
         if (p.seen !== is || p.seen_block_hash !== trace.blockHash || outcome !== null)
           await sql`
             UPDATE payments SET seen = ${is}, seen_units = ${units === null ? null : units.toString()}, seen_at = ${time}, seen_tx = ${trace.tx},
               seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash}, problem = NULL, short_since = NULL, outcome = ${outcome},
+              back_to = ${owner === undefined ? sql`back_to` : owner},
               undone_at = CASE WHEN ${is === 'paid'} THEN NULL WHEN seen = 'paid' THEN now() ELSE undone_at END
             WHERE id = ${p.id} AND outcome IS NULL`;
         if (outcome !== null) await this.neverCame(p, outcome);
