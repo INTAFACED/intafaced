@@ -1,0 +1,2 @@
+print(await t.out(989.69));
+for (let i=0;i<20;i++){ await page.goto(new URL('/money',page.url()).href); await page.waitForTimeout(5000); const s=await page.locator('body').innerText(); if(/You can spend\s+\$98/.test(s)) break; }
