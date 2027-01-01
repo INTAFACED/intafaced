@@ -1,8 +1,3 @@
-await kit.price('BTC', 62500);
-await page.waitForTimeout(12000);
-await t.snap('10-target1');
 const b = await t.book().catch(e=>String(e.message));
-const a=(await page.locator('body').innerText()); const j=a.indexOf('Positions');
-await page.getByText(/^Positions/).first().click(); await page.waitForTimeout(1500);
-await t.snap('11-positions-after-target');
-return JSON.stringify(b) + '\n' + a.slice(j,j+500)+'\n---\n'+(await page.locator('body').innerText()).split('Funding')[1].slice(0,500);
+const a=(await page.locator('body').innerText()); const j=a.indexOf('Open orders');
+return JSON.stringify(b) + '\n' + a.slice(j,j+700);
