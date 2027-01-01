@@ -1,2 +1,0 @@
-const p = t.ph1; const base = page.url().replace(/(https?:\/\/[^/]+).*/, '$1');
-for (const [q, n] of [[p, 'phone'], [t, 'laptop']]) for (const r of ['home', 'money']) { await q.page.goto(base + '/' + r); await q.page.waitForTimeout(6000); await q.snap('x5-' + n + '-' + r); const s = (await q.page.locator('body').innerText()).replace(/\n+/g, ' / '); print(n, r, (s.match(/.{80}\b[Cc]ards?\b.{80}/g) ?? ['no card']).join(' || ')); }
