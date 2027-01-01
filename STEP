@@ -1,7 +1,7 @@
 const out = {};
-const txt = async (n=40) => (await page.locator('body').innerText()).split('\n').filter(l=>l.trim()).slice(-n).join(' | ').slice(0,900);
-await page.locator('text="Stop Entry" >> visible=true').first().click(); await page.waitForTimeout(1200);
-await t.snap('w16-stopentry');
-await page.locator('text="Open orders" >> visible=true').first().click(); await page.waitForTimeout(2000);
-await t.snap('w16-openorders');
+await page.mouse.click(1297, 123); await page.waitForTimeout(1200);
+await t.snap('w17-stopentry');
+await page.mouse.click(88, 88); await page.waitForTimeout(200);
+await page.mouse.click(116, 658); await page.waitForTimeout(2000);
+await t.snap('w17-openorders');
 return out;
