@@ -9305,6 +9305,7 @@ ui/glass/asked.tsx
   =easy → plain#0:w
   =endsHere → to
   =far → max·1e-9 | abs#0:amount
+  =gone → daily.away
   =h → abs#0:v
   =here → rest
   =inkOf → amount
@@ -13582,6 +13583,7 @@ ui/rooms/till/again.tsx
 ui/rooms/till/counter.tsx
   .amount → amount
   =amount → amount
+  later=<NameFirst → add#0:user
   onChange=<input → target.value ×2 | target ×2
   pick=<SellAgain → amount
   price() → amount
@@ -14710,7 +14712,7 @@ ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
 ui/glass/stage-sure.tsx → 0 | 22
 ui/glass/stage-taken.tsx → 1 | 6
-ui/glass/stage-told.ts → 76 | 110
+ui/glass/stage-told.ts → 78 | 114
 ui/glass/stage.tsx → 1 | 4
 ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9
@@ -14838,7 +14840,7 @@ ui/rooms/shop/shop.feature.ts → 0 | 1
 ui/rooms/shop/shop.tsx → 2 | 7
 ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
-ui/rooms/till/counter.tsx → 2 | 1
+ui/rooms/till/counter.tsx → 3 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/sale.tsx → 22 | 15
 ui/rooms/till/tap.tsx → 0 | 2
