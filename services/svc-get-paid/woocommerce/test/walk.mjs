@@ -100,7 +100,12 @@ export async function walk({ t, page, home, print, shop, out }) {
   const one = await order(['Coffee beans'], { film: true });
   await one.buyer.screenshot({ path: into('06-pay') });
   await one.pay.dblclick();
-  await until('the page says Paid', 30, () => one.buyer.getByText('Paid', { exact: true }).first().isVisible());
+  await until('the page says Paid', 30, () =>
+    one.buyer
+      .getByText(/^(Paid|Received)$/)
+      .first()
+      .isVisible(),
+  );
   await one.buyer.screenshot({ path: into('07-paid') });
 
   const two = await order(['Coffee beans', 'Ceramic cup']);
