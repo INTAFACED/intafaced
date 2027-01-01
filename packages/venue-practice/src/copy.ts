@@ -91,6 +91,7 @@ export function writeCopy(
 
   // Positions. The result of one that has no market here stays in the dollars, as if it had been closed at the exchange's price.
   const marks = new Map<string, Amount>();
+  const entries = new Map<string, Amount>();
   let results = ZERO;
   let ownMargins = ZERO;
   let shared = ZERO;
@@ -106,6 +107,7 @@ export function writeCopy(
       s.positions.set(m.symbol, { size: p.size, cost: sub(p.value, p.profit), margin, fundedThrough: hourOf(real.atMs) });
       s.settings.set(m.symbol, { x: p.leverage, mode: p.isolated ? 'isolated' : 'cross' });
       marks.set(m.symbol, div(p.value, p.size));
+      if (p.entry !== undefined) entries.set(m.symbol, p.entry);
       results = add(results, p.profit);
       ownMargins = add(ownMargins, margin);
       if (!p.isolated) shared = add(shared, sub(needed(p), p.profit));
@@ -186,7 +188,7 @@ export function writeCopy(
         symbol,
         side: position.size > ZERO ? ('long' as const) : ('short' as const),
         size: abs(position.size),
-        entry: entryPriceOf(position, marketOf(symbol).tick),
+        entry: entries.get(symbol) ?? entryPriceOf(position, marketOf(symbol).tick),
         leverage: x,
         isolated: mode === 'isolated',
         margin: mode === 'isolated' ? position.margin : initial,

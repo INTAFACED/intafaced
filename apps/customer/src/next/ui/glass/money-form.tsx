@@ -49,6 +49,7 @@ import { askedOf, type PayAsked } from '../pay/form.ts';
 import { handleIn, putAs } from '../pay/elsewhere.ts';
 import { usePay, useTellsRoom } from '../pay/here.ts';
 import { GlassPay } from '../pay/glass.tsx';
+import { secs } from './cost-rows.ts';
 import { Hold } from './hold.tsx';
 import { Dot, Lens } from './parts.tsx';
 import { sign } from './signs.ts';
@@ -119,7 +120,6 @@ const START: Till = { mode: 'move', from: 'wallet', to: 'trading', text: '', ass
 export const paysPeople = (plug: Plug, t: Till): boolean => t.mode === 'send' && !t.outside && known(plug.pay?.here.read()) === true;
 export type Set = (x: Partial<Till>) => void;
 
-export const secs = (n: number | null): string => (n === null ? '' : n < 90 ? `${n} s` : `${Math.round(n / 60)} min`);
 const usd = (asset: string): boolean => asset === 'USDC';
 export const sumOf = (asset: string, x: Dec | null | undefined): string =>
   x === null || x === undefined ? '–' : usd(asset) ? cash(x) : `${many(x, 8)} ${asset}`;
