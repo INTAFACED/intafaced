@@ -102,6 +102,14 @@ const DAY = 86_400;
  * time on that day, after a sign-out too, sends the same link, and what friends signed counts together.
  */
 const asksUntil = (now: number): number => (Math.floor(now / DAY) + 6) * DAY;
+/**
+ * Nothing is left to sign: what they ask for was handed in, or that key has the account and no claim of friends stands against it. One that goes around
+ * the old main key is still asked for while a claim that this key can stop is in.
+ */
+const isSettled = (state: ProtectedAccountView['state'], { newKey, overrules }: Request): boolean => {
+  const next = state?.next?.byGuardians ? state.next : null;
+  return same(state?.owner ?? null, newKey) ? next === null : next !== null && same(next.owner, newKey) && (next.overrules || !overrules);
+};
 /** The request as the service and the contract name it. */
 const input = ({ chainId, account, newKey, overrules, until }: Request) => ({
   chainId,
@@ -1486,7 +1494,13 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
                 : view.state?.guardians.some((one) => same(one, open))
                   ? 'can sign'
                   : 'not one',
-          over: view.now >= request.until ? 'too late' : now.claim === null ? 'answered' : null,
+          over: isSettled(view.state, request)
+            ? 'settled'
+            : view.now >= request.until
+              ? 'too late'
+              : now.claim === null
+                ? 'answered'
+                : null,
         };
       });
     });
@@ -1788,6 +1802,10 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       if (now.data.claim === null) return refuse(no('protected.answered', 'This request is over. Nothing was signed.'));
       const owner = await api().look({ chainId: request.chainId, account: request.account, tokens: [] });
       if (!owner.ok) return refuse(refusalOf(owner));
+      if (isSettled(owner.data.state, request)) {
+        refresh();
+        return refuse(no('protected.answered', 'This request is over. Nothing was signed.'));
+      }
       const owns = owner.data.state?.owner ?? null;
       if (!same(owns, seenOwner) || now.data.claim !== claim || (seenFor === 'stand with') !== same(owns, request.newKey)) {
         refresh();

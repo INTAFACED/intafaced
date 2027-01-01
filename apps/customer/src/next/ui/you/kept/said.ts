@@ -68,6 +68,7 @@ export function orderWords(it: ProtectedOrder, account: Account | null, key: str
       return [
         ...it.limits.map((one) => `Daily limit: ${many(one.aDay, 18)} ${one.asset}`),
         friendsWords(it),
+        ...(it.do === 'take' ? [it.everyday === null ? 'No everyday wallet' : `${short(it.everyday)} is your everyday wallet again`] : []),
         ...(it.heir ? [`Heir: ${whole(it.heir)}`, ...(noHeirs ? [NAMED_FOR_LATER] : [])] : []),
       ].join('. ');
     case 'pay':

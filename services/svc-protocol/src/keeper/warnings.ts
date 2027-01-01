@@ -208,6 +208,25 @@ export function isMade(log: KeeperLog, all: readonly KeeperLog[]): boolean {
   return same.some((one) => one.name === 'Made') && same.find((one) => one.name === 'DailySet') === log;
 }
 
+/**
+ * Whoever takes an account over says all of it again, so the network names an everyday wallet that may be the one of before. That there is none any more
+ * the word about the new main key says already. Not known: false, because a word too many is better than none.
+ */
+async function isSameDaily(
+  log: KeeperLog,
+  all: readonly KeeperLog[],
+  before: () => Promise<AccountState | null | undefined>,
+): Promise<boolean> {
+  const { daily } = log.args;
+  if (log.name !== 'DailySet' || typeof daily !== 'string') return false;
+  const here = all.filter((one) => one.block === log.block && String(one.args.safe).toLowerCase() === String(log.args.safe).toLowerCase()),
+    tx = log.key.split(':')[0];
+  if (daily === zeroAddress && here.some((one) => one.name === 'OwnerChanged' && one.key.split(':')[0] === tx)) return true;
+  const last = here.slice(0, here.indexOf(log)).findLast((one) => one.name === 'DailySet'),
+    was = last ? last.args.daily : (await before())?.daily;
+  return typeof was === 'string' && was.toLowerCase() === daily.toLowerCase();
+}
+
 /** How much of the silence has to pass before each word about it, in percent, the last one first. */
 const SILENCE_WORDS = [90, 75, 50];
 
@@ -426,7 +445,8 @@ export class ProtectedAccountWarnings {
           if (row.account.toLowerCase() !== safe || row.seenBlock >= log.block || handed.has(key) || handed.has(nobodys)) continue;
           try {
             const theirs = await wasIn(row, log.block);
-            if (theirs) await this.say(row, log.key, { ...word, ...theirs });
+            const news = theirs && !(await isSameDaily(log, all, async () => (await around(row.account, log.block))[0]));
+            if (news) await this.say(row, log.key, { ...word, ...theirs });
             handed.set(theirs ? key : nobodys, log.block);
           } catch (why) {
             // One word that isn't taken keeps nobody else's back.

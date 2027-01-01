@@ -12972,6 +12972,11 @@ ui/you/form.tsx
   Prove() useOn#1 → value
   press=<Press → next.to | to
   …Change password Try again One moment… One moment… → takes
+ui/you/kept/friend.tsx
+  =isPast → result
+  From # the new key can take the → from
+  The account → account ×2
+  of → need
 ui/you/kept/hand-over.tsx
   , the one your new phone shows now. You confirm it in → waits
   =asked → to
@@ -13042,19 +13047,24 @@ ui/you/kept/protect.tsx
   .dollarsADay → aDay
   .need → need
   .silence → waits
+  =others → here
   =typing → dollarsADay
   A stolen everyday wallet gets → cash·0 | dollarsADay
   It was → heir.address
+  Let withdraw up to a day → cash·0 | dollarsADay
+  Let → named
   No name → address
   Setting() useState#0 → aDay | dollarsADay
   Their wallet is → who.address
   can ask for it once your main key was silent for → waits
   on=Daily limit → dollarsADay
   onChange=#: #the address of their wallet# Your heir A friend their @n → target.value | target
+  onChange=<input → target
   onChange=What you call your heir What you call them → target.value | target
   say=Daily limit → cash·0 ×2 | x ×2
   waits=<Ends → waits ×2
   waits=<NotCovered → waits ×3
+  withdraw up to → cash·0 | dollarsADay
 ui/you/kept/rescue.tsx
   # a day can leave → byMainKey.aDay
   # a day is the most, and w → byMainKey.aDay
@@ -13081,6 +13091,7 @@ ui/you/kept/rescue.tsx
   It takes # of → needed
   Once # of them have signed, the → needed
   Other friends or a higher limit wait # too, and end when yours → waits
+  This account has another main key now, → owner
   Until # of → needed
   Whoever has your key can take # a day, and everything → byMainKey.aDay
   Yours with a new key → inside
@@ -13099,6 +13110,7 @@ ui/you/kept/rescue.tsx
   …signed not yet → address
   …yours → inside
 ui/you/kept/said.ts
+  # is your everyday wallet → everyday
   . To one address: # → many·18 | perPayee
   .amount → amount
   .to → to ×3
@@ -13789,13 +13801,14 @@ ui/wallet/ways.tsx → 0 | 1
 ui/you/begin.tsx → 0 | 2
 ui/you/closing.tsx → 0 | 2
 ui/you/form.tsx → 1 | 4
+ui/you/kept/friend.tsx → 0 | 3
 ui/you/kept/hand-over.tsx → 2 | 0
 ui/you/kept/helping.tsx → 0 | 1
 ui/you/kept/index.tsx → 3 | 1
 ui/you/kept/main-key.tsx → 2 | 1
 ui/you/kept/money.tsx → 5 | 8
 ui/you/kept/order.tsx → 2 | 0
-ui/you/kept/protect.tsx → 0 | 2
+ui/you/kept/protect.tsx → 0 | 3
 ui/you/kept/reach.tsx → 2 | 2
 ui/you/kept/rescue.tsx → 8 | 4
 ui/you/kept/said.ts → 0 | 2
