@@ -1,3 +1,4 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n)); const pane = page.getByRole('region',{name:'Move, send, add',exact:true});
-await pane.getByRole('button',{name:'Review Enter'}).click(); await t.draws(90); await s(5000); await t.draws(30);
-print((await pane.innerText()).replace(/\n+/g,' | ').slice(0,900)); print((await kit.pressable(page)).slice(-200));
+globalThis.hold = async (name) => { const b = page.getByRole('button',{name}); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); for(let i=0;i<12;i++){await t.draws(20); await s(250);} await page.mouse.up(); await s(9000); await t.draws(60); };
+await hold('Hold to pay'); await s(8000); await t.draws(30);
+print((await pane.innerText()).replace(/\n+/g,' | ').slice(0,900));
