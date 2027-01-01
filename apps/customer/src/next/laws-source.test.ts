@@ -1605,9 +1605,9 @@ live/money/coins.ts
   .fee → each.price | each
   .gain → sub#0:value | sub#1:cost
   .made → sub#0:fee | sub#1:bare | sub#1:share
-  .many → add#0:many ×2 | add#1:many ×2
+  .many → add#0:many ×3 | add#1:many ×3
   .size → add#0:many | add#1:fee | add#0:size | add#1:size | size
-  .value → add#0:value | add#1:value | sub#0:worth | sub#1:still
+  .value → add#0:value ×2 | add#1:value ×2 | sub#0:worth | sub#1:still
   = → sub#0:cost | sub#1:share
   =bare → sub#0:bare | sub#1:fee
   =cost → add#0:cost ×2 | add#1:paid | add#1:bare | cost
@@ -1636,6 +1636,7 @@ live/money/coins.ts
   readSteps() → add#0:key | fee ×2 | fee.amount | add#0:steps
   unexplained() dec#0 → amount
   unexplained() put#1 → amount
+  unlistedIn() dec#0 → amount | value
   unseenOf() dec#0 → amount
 live/money/copied.ts
   .value → value
@@ -9221,6 +9222,7 @@ ui/glass/activity-best.tsx
   k=<Few → max#0:won | max#1:lost
   of=<Each → averageWin | averageLoss | average
   sold, # → made
+  …sold → face
 ui/glass/activity-clock.ts
   .height → max·2
   .width → max·3
@@ -14543,7 +14545,7 @@ live/markets/todo.ts → 13 | 4
 live/money/activity.ts → 11 | 3
 live/money/between.ts → 3 | 0
 live/money/cents.ts → 1 | 0
-live/money/coins.ts → 4 | 0
+live/money/coins.ts → 5 | 0
 live/money/copied.ts → 8 | 4
 live/money/files.ts → 0 | 6
 live/money/have.ts → 32 | 40
