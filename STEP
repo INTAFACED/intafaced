@@ -1,5 +1,4 @@
-const look = async (w)=> print(w+': '+kit.bookLine(await kit.venueBook(user)));
-const P=page; await P.mouse.move(450,172); await P.mouse.move(450,168); await P.waitForTimeout(500); await t.snap('d6');
-print('cursor '+await P.evaluate(()=>getComputedStyle(document.elementFromPoint(450,168)).cursor));
-await P.mouse.down(); await P.mouse.move(450,150,{steps:5}); await P.mouse.move(450,140,{steps:4}); await P.waitForTimeout(300); await t.snap('d6b'); await P.mouse.up(); await P.waitForTimeout(3000); await t.snap('d7');
-print((await P.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,80}Change your BTC.{0,500}/)?.[0]??'no review');
+const P=page; await P.evaluate(()=>getSelection().removeAllRanges());
+const k=P.locator('.markKeys button'); for (const b of await k.all()) print('k '+await b.getAttribute('aria-label'));
+print(await P.evaluate(()=>{const e=document.elementFromPoint(694,160);return e.tagName+' '+e.className+' / '+e.parentElement.className+' '+getComputedStyle(e).cursor}));
+await P.mouse.move(690,162); await P.mouse.move(694,160); await P.waitForTimeout(700); await t.snap('d9'); print(await P.evaluate(()=>getComputedStyle(document.elementFromPoint(694,160)).cursor));
