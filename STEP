@@ -1,4 +1,5 @@
-t.device.again();
-print(JSON.stringify(await t.js(() => { const h = (s) => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;visibility:hidden;' + s; document.body.append(d); const r = d.getBoundingClientRect().height; d.remove(); return r; };
- return { standalone: navigator.standalone, path: location.pathname, inner: innerHeight, vv: visualViewport.height, screen: screen.height, vh: h('height:100vh'), lvh: h('height:100lvh'), svh: h('height:100svh'), dvh: h('height:100dvh'), inset: h('bottom:0'), top: h('height:env(safe-area-inset-top)'), bottom: h('height:env(safe-area-inset-bottom)'), body: document.body.getBoundingClientRect().height, html: document.documentElement.clientHeight }; })));
-await t.tap('Skip').catch((e) => print(e.message)); await kit.wait(2500); print(t.snap('48-app-home'), (await t.names()).slice(0, 300));
+const m = () => t.js(() => [innerHeight, visualViewport.height, screen.height, document.querySelector('.dock')?.getBoundingClientRect().bottom].join(' '));
+print('before', await m());
+await t.turn('sideways').catch(() => {}); await kit.wait(2500); print('sideways', await m(), t.snap('49-app-side'));
+await t.turn('upright').catch(() => {}); await kit.wait(2500); print('upright again', await m(), t.snap('50-app-up'));
+await t.tap('Search or say what to do', { box: true }); await kit.wait(1500); print('keyboard', await m(), t.snap('51-app-keys'));
