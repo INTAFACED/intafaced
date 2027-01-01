@@ -2,7 +2,8 @@
 import type { JSX } from 'react';
 import { manualHref } from '../base/manual.ts';
 import { STATUS } from '../base/open-pages.ts';
-import { LIMITS, PARTS } from './security-lines.ts';
+import { Words } from '../manual/Read.tsx';
+import { LIMITS, PARTS, STEPS } from './security-lines.ts';
 
 const Facts = ({ of }: { of: readonly (readonly [says: string, more: string])[] }): JSX.Element => (
   <ul className="mn-facts op-facts">
@@ -34,13 +35,11 @@ export const Security = (): JSX.Element => (
     <section>
       <h2>If something looks wrong</h2>
       <ol>
-        <li>
-          Open Search, type <code>freeze</code> and press Enter. Hold the button, and every device is signed out.
-        </li>
-        <li>
-          Then type <code>somebody got in</code>. It shows what a stranger could have changed.
-        </li>
-        <li>Write to us from Help in the app. We never ask for a password, a code or recovery words.</li>
+        {STEPS.map((one) => (
+          <li key={one}>
+            <Words of={one} to={(id) => location.assign(manualHref(id))} />
+          </li>
+        ))}
       </ol>
       <p className="op-ways">
         <a href={manualHref('protected')}>What a freeze stops, and what it doesn’t</a>

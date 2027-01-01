@@ -112,7 +112,7 @@ export function Status(): JSX.Element {
             ? 'Nothing can be checked without a connection.'
             : 'It may be us or your connection. A stop that lies at the exchange doesn’t need us. Don’t send an order or a payment again before you have seen what became of it.'}
         </p>
-        <p>This page asks again by itself.</p>
+        <p className="op-when">This page asks again by itself.</p>
       </article>
     );
   const { parts } = now.status,

@@ -116,6 +116,10 @@ export default {
   'We can’t stop a permission you give to another site.': 'No podemos parar un permiso que das a otro sitio.',
   'No outside expert has checked our code yet.': 'Ningún experto externo ha revisado todavía nuestro código.',
   'Our own tests are what stands behind this page.': 'Detrás de esta página están nuestras propias pruebas.',
+  'Open Search, type `freeze` and press Enter. Hold the button, and every device is signed out.':
+    'Abre Buscar, escribe `freeze` y pulsa Enter. Mantén el botón, y se cierra la sesión en todos los dispositivos.',
+  'Write to us from Help in the app. We never ask for a password, a code or recovery words.':
+    'Escríbenos desde Ayuda en la app. Nunca pedimos una contraseña, un código ni palabras de recuperación.',
   'If something looks wrong': 'Si algo parece ir mal',
   'What a freeze stops, and what it doesn’t': 'Qué para un bloqueo y qué no',
 } as const;

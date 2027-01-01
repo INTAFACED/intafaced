@@ -131,3 +131,10 @@ export const LIMITS: readonly (readonly [says: string, more: string])[] = [
   ['What you sign elsewhere is out of our sight.', 'We can’t stop a permission you give to another site.'],
   ['No outside expert has checked our code yet.', 'Our own tests are what stands behind this page.'],
 ];
+
+/** For somebody who thinks that a stranger is in. Written as the manual is: `a line for Search`. */
+export const STEPS: readonly string[] = [
+  'Open Search, type `freeze` and press Enter. Hold the button, and every device is signed out.',
+  'If you think a stranger was in, type `somebody got in` instead. It also shows what they could have changed.',
+  'Write to us from Help in the app. We never ask for a password, a code or recovery words.',
+];
