@@ -1,4 +1,4 @@
-await t.tap(/^Join /);
-await t.says("You’re in", 30000);
-await kit.wait(1500);
-print(t.snap('13-joined'), await t.names(), (await t.text()).slice(0, 500));
+await t.tap('Trade Bitcoin');
+await kit.wait(2500);
+print(t.snap('14-ticket'), await t.names(), (await t.text()).slice(-900));
+print(JSON.stringify(await t.state()));
