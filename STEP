@@ -1,16 +1,12 @@
-for (const [i, w] of ['alert me when eth rsi below 99 on 1m','alert me when btc open interest above $1000'].entries()) {
-  print(w, '=>', (await t.ask(w)).slice(0,200));
-  await page.keyboard.press('Enter');
-  await new Promise(r=>setTimeout(r,2500));
-  print('after Enter:', (await page.locator('body').innerText()).split('\n').filter(x=>/alert set/i.test(x)).join(' | '));
-  await t.snap('set2-'+i);
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-}
-print(await t.ask('alerts'));
-await page.keyboard.press('Enter');
-await new Promise(r=>setTimeout(r,3000));
-print(page.url(), (await page.locator('body').innerText()).split('\n').filter(x=>/goes|crosses|below|above/i.test(x)).join(' | '));
-await t.snap('list');
 const p = await home('phone');
-print('phone', (await p.ask('alert me when sol funding below 1%')).slice(0,200));
-await p.snap('phone-typed');
+const pg = p.page ?? page;
+await p.go('/alerts').catch(e=>print('go /alerts', e.message));
+await new Promise(r=>setTimeout(r,2500));
+await p.snap('phone-alerts');
+await t.go('/desk').catch(e=>print('go desk', e.message));
+await new Promise(r=>setTimeout(r,3000));
+await page.evaluate(()=>0);
+print(page.url());
+await t.ask('open alerts box'); await page.keyboard.press('Enter'); await new Promise(r=>setTimeout(r,2500));
+print((await page.locator('.alertsBox').allInnerTexts()).join('\n'));
+await t.snap('desk-alerts');
