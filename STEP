@@ -1,6 +1,10 @@
 const c = page.getByRole('button',{name:'Close',exact:true}).first(); if (await c.count()) await c.click().catch(()=>{});
 await page.waitForTimeout(800);
-const r = await say('Tell me when btc funding goes negative', 'm-funding-typed');
-const btn = page.getByRole('button',{name:/^Do it/}); let done=null;
-if (await btn.count()) { await btn.click(); await page.waitForTimeout(3500); await t.snap('m-funding-set'); done = (await page.locator('body').innerText()).slice(0,500); }
-return { typed: r.text.slice(0,500), done, press: String(await kit.pressable(page)).slice(0,400) }
+const r = await say('Tell me when ETH 1h RSI goes below 30', 'm-rsi-typed');
+const btn = page.getByRole('button',{name:/^Do it/}); 
+if (await btn.count()) { await btn.click(); await page.waitForTimeout(3500); }
+const r2 = await say('Tell me when SOL goes above 155', 'm-price-typed');
+if (await btn.count()) { await btn.click(); await page.waitForTimeout(3500); }
+const fill = await t.long('SOL', 200, { stop: false });
+await t.snap('m-sol-long');
+return { a: r.text.slice(0,160), b: r2.text.slice(0,160), fill: JSON.stringify(fill).slice(0,400), phone: kit.phone().slice(1) }
