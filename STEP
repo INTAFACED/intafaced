@@ -1,4 +1,2 @@
 const nap=(ms)=>new Promise(r=>setTimeout(r,ms)); const flat=(x)=>String(x).replace(/\s*\n\s*/g,' / ');
-await t.go('/money'); await nap(1200);
-await page.getByText('What your wins can pay for').filter({visible:true}).last().click(); await nap(3500);
-const b=flat(await page.locator('body').innerText()); print('#PY '+page.url()+' => '+b.slice(0,1800)); await t.snap('py2');
+const b=flat(await page.locator('body').innerText()); const i=b.lastIndexOf('Pay yourself'); print('tail => '+b.slice(Math.max(0,i-200),i+1600));
