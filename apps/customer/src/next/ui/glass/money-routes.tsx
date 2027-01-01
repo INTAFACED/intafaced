@@ -459,7 +459,7 @@ function Words({
       {road ? (
         <button
           type="button"
-          className={`r-figs${t.upright ? ' upright' : ''}${m && t.upright ? ' two' : ''}${m && t.tight ? ' below' : ''}${runs ? ' soon' : ''}${cls}`}
+          className={`r-figs${t.upright ? ' upright' : ''}${m && t.upright ? ' two' : ''}${m && t.tight ? ' below' : ''}${t.stacked ? (m ? ' only' : ' stacked') : ''}${runs ? ' soon' : ''}${cls}`}
           style={at(t.over)}
           data-route={t.id}
           data-open

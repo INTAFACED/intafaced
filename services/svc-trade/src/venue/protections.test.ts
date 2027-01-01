@@ -899,6 +899,15 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       const again = await p.breakeven(person, { owner, symbol: ETH, clientOrderId: id('be') });
       expect(again.steps).toEqual([]);
       expect(again.triggerPrice).toBe(press.triggerPrice);
+
+      // Catches: a stop that stands above the opening price, and that somebody else's program brings back down to it.
+      const program = { ...person, kid: 'key-1' } as Principal;
+      expect((await p.breakeven(program, { owner, symbol: ETH, clientOrderId: id('be') })).steps).toEqual([]);
+      const up = { owner, symbol: ETH, venueClientOrderId: resting[0]!.venueClientOrderId!, triggerPrice: '3150' };
+      expect((await send(await p.move(person, up))).outcome).toMatchObject({ accepted: true });
+      await expect(p.breakeven(program, { owner, symbol: ETH, clientOrderId: id('be') })).rejects.toMatchObject({
+        cause: { code: 'scope.interactive_only' },
+      });
     } finally {
       sim.setMarketFees(ETH, { makerFeeBps: fees.makerFeeBps, takerFeeBps: fees.takerFeeBps });
       sim.setMark(ETH, a('3000'));
@@ -1135,8 +1144,8 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(encodeVenueWire({ owner, refuseTriggerMoves: reason })),
       });
-    const moveTo = async (venueClientOrderId: string, triggerPrice: string) => {
-      const ask = () => p.move(person, { owner, symbol: ETH, venueClientOrderId, triggerPrice });
+    const moveTo = async (venueClientOrderId: string, triggerPrice: string, who = person) => {
+      const ask = () => p.move(who, { owner, symbol: ETH, venueClientOrderId, triggerPrice });
       const placed = await ask();
       expect((await send(placed)).outcome).toMatchObject({ accepted: true });
       const cancel = await ask();
@@ -1144,7 +1153,18 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       expect((await send(cancel)).outcome).toMatchObject({ accepted: true });
       return placed.prepared.venueClientOrderId!;
     };
+    const program = { ...person, kid: 'key-1' } as Principal;
     try {
+      // Catches: a program with a key that puts the stop of a part closer, and is then told for ever that it can't take the old one back.
+      const part = await p.create(person, base({ kind: 'stop_loss', quantity: '0.4', triggerPrice: '2900' }), REGION);
+      if (part.restsOn !== 'venue') throw new Error('expected the venue');
+      expect((await send(part)).outcome).toMatchObject({ accepted: true });
+      const closer = await moveTo(part.prepared.venueClientOrderId!, '2950', program);
+      expect(await waiting()).toEqual([closer]);
+      await expect(moveTo(closer, '2940', program)).rejects.toMatchObject({ cause: { code: 'scope.interactive_only' } });
+      await moveTo(closer, '2940');
+      await flat();
+      await long('1');
       for (const [kind, triggerPrice, limitPrice, to, limit] of [
         ['stop_loss', '2900', null, '2950', null],
         ['stop_limit', '2900', '2890', '2950', '2940'],
