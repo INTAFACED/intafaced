@@ -1,10 +1,4 @@
-const p = await open('phone');
-const cdp = await p.page.context().newCDPSession(p.page);
-await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Makassar' });
-await p.page.getByRole('button', { name: 'Activity', exact: true }).click(); await p.page.waitForTimeout(3000);
-const h = p.page.getByText('Why did my cash change today?').first();
-await h.scrollIntoViewIfNeeded(); await h.click(); await p.page.waitForTimeout(5000);
-const f = p.page.getByText('Trading and fees shown separately').first(); if (await f.count()) await f.click();
-await p.page.waitForTimeout(1500); await h.scrollIntoViewIfNeeded(); await p.snap('ph-cash2');
-const tx=await p.page.locator('body').innerText();
-return tx.slice(tx.indexOf('Why did my cash'), tx.indexOf('Why did my cash')+700);
+const seen = new Set();
+page.on('request', r => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/')) { seen.add(u.pathname); for (const a of u.searchParams.getAll('ask')) seen.add('ask:'+a.split('?')[0]); } });
+await t.go('/money'); await page.waitForTimeout(8000);
+return [...seen].filter(x=>/sav|save/i.test(x)).join(' ') + ' || ' + [...seen].slice(0,60).join(' ');
