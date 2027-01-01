@@ -1,7 +1,4 @@
-await t.close('BTC');
-await t.go('/money');
-const m = await page.locator('body').innerText();
-await page.locator('button:has-text("Trade with it")').first().click();
+await page.locator('button:has-text("BitcoinBTC")').first().click();
 await page.waitForTimeout(3000);
-await t.snap('trade0');
-return [(await page.locator('body').innerText()).slice(0,2500), m.match(/BTC buy[\s\S]{0,60}/)?.[0]];
+await t.snap('coin0');
+return [(await page.locator('body').innerText()).slice(0,2500), await kit.pressable(page)];
