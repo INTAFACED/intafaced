@@ -1,1 +1,1 @@
-await back('70000'); await pp.waitForTimeout(1500); await pp.goto(new URL('/my/pay', page.url()).href); await pp.waitForTimeout(3500); print((await pp.locator('body').innerText()).slice(0,500)); await pp.screenshot({path: kit.here.out+'/phone-pay.png'});
+print((await sp.locator('body').innerText()).slice(90,900)); await sp.screenshot({path: kit.here.out+'/shop-back3.png'}); print(new Date().toISOString());
