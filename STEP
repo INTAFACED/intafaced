@@ -1,9 +1,1 @@
-page.setDefaultTimeout(8000);
-const txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
-const until = async (p, re, s) => { for (let i = 0; i < s * 4; i++) { const x = await txt(p); if (re.test(x)) return x; await p.waitForTimeout(250); } return 'NOT SEEN ' + (await txt(p)).slice(0, 700); };
-await page.bringToFront(); await page.goto(kit.PUBLIC + '/my/pay/shop'); await until(page, /Kopitiam One/, 15); await page.locator('.py-tries').getByText('Kopitiam One').first().click(); await until(page, /Payments are paused for everybody right now\./, 12);
-globalThis.__press('off'); const t0 = Date.now(); const b = page.getByRole('button', { name: /^Hold to pay \$/ }).last();
-for (let i = 0; i < 80 && (await b.isDisabled()); i++) await page.waitForTimeout(250);
-print('hold opens by itself after ms ' + (Date.now() - t0) + ', off=' + (await b.isDisabled())); await b.click({ delay: 1700 });
-print('SHOP ' + (/Simulated.{0,400}/.exec(await until(page, /Kopitiam One(?:(?!Hold to pay).){0,300}\bPaid\b/, 20))?.[0])); await t.snap('shop-paid-after-stop');
-await page.goto(kit.PUBLIC + '/money'); print((/You can spend now.{0,120}/.exec(await until(page, /You can spend now \| \$[1-9]/, 12))?.[0]));
+const fs = await import('node:fs'); for (const n of ['base','a','b','rust','p']) { const x = fs.readFileSync('/tmp/m-'+n+'.log','utf8').replace(/\x1b\[[0-9;]*m/g,''); print('== ' + n + (x.includes('DONE') ? ' done' : '') + '\n' + x.split('\n').filter((l) => /^\s+(✓|×)|Tests |AssertionError|test result|FAILED|Error:/.test(l)).slice(0, 16).join('\n')); }
