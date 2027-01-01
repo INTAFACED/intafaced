@@ -1,7 +1,6 @@
-await kit.price('BTC', 63161.5);
-for (let i = 0; i < 12; i++) { await page.waitForTimeout(5000); if ((await kit.phone())?.length) break; }
+await page.context().grantPermissions(['notifications'], { origin: new URL(page.url()).origin });
+print(await page.evaluate(() => Notification.permission));
+await page.getByRole('button', { name: 'Try again' }).first().click().catch((e) => print(kit.why(e)));
+await page.waitForTimeout(6000);
+print((await page.locator('.alertsBox').innerText()).replace(/\s+/g, ' ').slice(0, 500));
 print('phone', await kit.phone());
-print((await page.locator('.alertsBox').innerText()).replace(/\s+/g, ' ').slice(0, 800));
-await t.snap('rang');
-await page.keyboard.press('Escape');
-const r = await page.evaluate(() => location.href); print(r);
