@@ -1,8 +1,31 @@
-await page.unrouteAll({ behavior: 'ignoreErrors' });
-const asked = new Set();
-page.on('request', (r) => { const u = new URL(r.url()); if (/api/.test(u.pathname)) asked.add(r.method() + ' ' + u.pathname.replace(/[A-Za-z0-9_-]{12}$/, 'CODE').slice(0, 120) + ' ' + (r.postData() ?? '').replace(/[A-Za-z0-9_-]{12,}/g, '…').slice(0, 160)); });
+const { askedFor } = await import(process.cwd() + '/tooling/walk/kit.mjs');
+const until = new Date(Date.now() + 5 * 60_000);
+let sale = 0, sales = 0;
+const refuse = async (on) => on.route(/\/api\/(get-paid\/v1\/sales\/|bank\/trpc\/.*tillSales)/, async (route) => {
+  try {
+    const got = await askedFor(route.request());
+    let body = got.body.toString('utf8');
+    body = body.replace(/"refusedUntil":null/g, () => (sale++, `"refusedUntil":"${until.toISOString()}"`))
+      .replace(/"refusedUntilMs":null/g, () => (sales++, `"refusedUntilMs":"${until.getTime()}"`));
+    await route.fulfill({ ...got, body });
+  } catch { await route.abort().catch(() => {}); }
+});
+const text = (p) => p.locator('.till').filter({ visible: true }).first().innerText();
+const at = new URL(page.url()).pathname;
+await refuse(page);
 await page.reload();
-await page.getByText('Waiting for payment').waitFor({ timeout: 20000 });
-await page.waitForTimeout(3000);
-print([...asked].filter((x) => /sale|paid|till|answers|bundle|bank/i.test(x)).join('\n'));
-print('ALL', [...asked].map((x) => x.slice(0, 70)).join('\n'));
+await page.getByText(/Payment refused/).waitFor({ timeout: 40000 });
+print('simple laptop:', await text(page));
+await t.snap('simple-refused');
+const phone = await open('phone');
+await refuse(phone.page);
+await phone.go(at);
+await phone.page.getByText(/Payment refused/).waitFor({ timeout: 40000 });
+print('simple phone:', await text(phone.page));
+await phone.snap('simple-refused');
+await page.getByRole('button', { name: 'Cancel this code' }).click();
+await page.getByRole('heading', { name: 'Closed' }).waitFor({ timeout: 30000 });
+await t.snap('simple-cancelled');
+print('after cancel:', await text(page));
+await page.getByRole('button', { name: 'Take another payment' }).click();
+await page.getByLabel('Amount in dollars').waitFor();
