@@ -13,11 +13,9 @@ const left = async (p, name) => {
   const big = all.filter((a) => !all.some((b) => b !== a && b.includes(a)));
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
-const ph = globalThis.esp, p = ph.page, names = globalThis.esnames;
-const hold = async (b) => { const box = await b.boundingBox(); const c = await p.context().newCDPSession(p); await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] }); await p.waitForTimeout(1900); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
-await p.getByRole('button', { name: /^\$50\.00/ }).last().tap(); await p.waitForTimeout(700);
-await p.getByRole('button', { name: 'Revisar', exact: true }).last().tap(); await p.waitForTimeout(2500); await ph.snap('short-review'); await left(p, 'phone short review');
-await hold(p.getByRole('button', { name: /^Mantén pulsado/ }).last()); await p.waitForTimeout(5000); await ph.snap('short-sent'); await left(p, 'phone short sent');
-await p.goto('https://app.local-test.invalid/home'); await ph.settle(); await p.waitForTimeout(2500); await ph.snap('two'); await left(p, 'phone two trades');
-await p.goto('https://app.local-test.invalid/money'); await ph.settle(); await p.waitForTimeout(1200);
-await p.getByRole('button', { name: /^Retirar/ }).first().tap(); await p.waitForTimeout(1800); await ph.snap('withdraw'); await left(p, 'phone withdraw'); print('OUT ' + JSON.stringify((await names(p)).slice(-22)));
+const lp = globalThis.lap, p = lp.page;
+print('SAW ' + JSON.stringify(await globalThis.esp.page.evaluate(() => location.pathname)));
+await p.goto('https://app.local-test.invalid/home'); await lp.settle(); await p.keyboard.press('Control+k'); await p.waitForTimeout(600); await p.keyboard.type('long btc 1000 stop 3%', { delay: 6 }); await p.waitForTimeout(1800); await p.keyboard.press('Enter'); await p.waitForTimeout(2200);
+const b = p.getByRole('button', { name: /^Mantén pulsado/ }).last(); let box = await b.boundingBox(); await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up(); await p.waitForTimeout(4000);
+await p.goto('https://app.local-test.invalid/coin/BTC'); await lp.settle(); await p.waitForTimeout(1200); await p.getByRole('button', { name: 'Cerrar', exact: true }).last().click();
+for (let i = 0; i < 8; i++) { await p.waitForTimeout(300); print('OF ' + i + JSON.stringify(await p.evaluate(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) if (/\bof\b/.test(w.currentNode.data)) { const e = w.currentNode.parentElement; out.push([e.className, w.currentNode.data, e.parentElement?.outerHTML.slice(0, 400), e.checkVisibility()]); } return out; }))); }
