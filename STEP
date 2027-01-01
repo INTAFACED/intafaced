@@ -1,9 +1,4 @@
-globalThis.S = async (name) => { await P.snap(kit.here.out + '/iphone-' + name + '.png'); };
-globalThis.labels = async (app) => [...new Set([...(await P.screen(app)).matchAll(/(Button|TextField|SecureTextField|StaticText|Switch|Link|Alert|RadioButton|PopUpButton|ComboBox|Picker\w*)[^\n]*?label: '([^']*)'(?:[^\n]*?value: ([^\n]{0,40}))?/g)].map((m) => `${m[1]}:${m[2]}${m[3] ? '=' + m[3] : ''}`))].join(' · ');
-globalThis.nap = (ms) => new Promise((r) => setTimeout(r, ms));
-const link = await P.tag(ndef);
-print('Apple reads the same link:', link === first);
-await P.open(link);
-await nap(5000);
-await P.press('Close', { seconds: 4 }).catch((e) => print(e.message));
-await S('1-opened'); print(await labels());
+await P.press('Close', { seconds: 2 }).catch(() => {});
+await P.press('Use a new wallet with $500', { seconds: 5 });
+await nap(6000);
+await S('2-wallet'); print(await labels());
