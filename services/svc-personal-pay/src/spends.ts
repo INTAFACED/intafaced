@@ -20,6 +20,7 @@ import type { App } from './app.js';
 import { sees } from './app.js';
 import { transact, type Db } from './db.js';
 import { awake } from './freeze.js';
+import { cardOver, mayPayWith } from './held-cards.js';
 import { hashOf } from './ids.js';
 import { toAmount, toUnits } from './money.js';
 import { signedBy } from './network.js';
@@ -39,6 +40,8 @@ export interface SpendRow {
   readonly title: string;
   readonly partner: Address;
   readonly guard: Address;
+  /** One of `held_cards`. Null: none, or the everyday one. */
+  readonly card: Hex | null;
   readonly units: string;
   readonly ours: string;
   readonly agreed: string;
@@ -224,10 +227,16 @@ export async function offer(app: App, input: z.output<(typeof SPEND_OFFER)['inpu
   const payer = input.payer === undefined ? null : lowerHex(input.payer);
   const last = input.signBefore === undefined ? null : BigInt(Math.floor(Date.parse(input.signBefore) / 1000));
   const hash = hashOf(['spend', { ...input, openFor }]);
+  if (input.card !== undefined) {
+    if (lowerHex(input.guard ?? NO_GUARD) !== lowerHex(app.network.moreCards)) throw cardOver();
+    // One that is offered already goes on as it is: this can be the second try of an answer that got lost.
+    const [there] = await app.sql`SELECT 1 FROM spends WHERE id = ${input.id}`;
+    if (!there) await mayPayWith(app.sql, { card: input.card, holder: input.userId, units });
+  }
   await app.sql`
-    INSERT INTO spends (id, owner, way, payee, title, partner, guard, units, ours, agreed, sign_within, open_for, only_wallet, last_moment, request_hash)
+    INSERT INTO spends (id, owner, way, payee, title, partner, guard, units, ours, agreed, sign_within, open_for, only_wallet, last_moment, card, request_hash)
     VALUES (${input.id}, ${input.userId}, ${input.way}, ${input.payee}, ${input.title}, ${lowerHex(input.partner)}, ${lowerHex(input.guard ?? NO_GUARD)},
-      ${units.toString()}, ${ours.toString()}, ${input.agreed}, ${input.signWithin ?? 600}, ${openFor}, ${payer}, ${last}, ${hash}) ON CONFLICT (id) DO NOTHING`;
+      ${units.toString()}, ${ours.toString()}, ${input.agreed}, ${input.signWithin ?? 600}, ${openFor}, ${payer}, ${last}, ${input.card ?? null}, ${hash}) ON CONFLICT (id) DO NOTHING`;
   const row = await spendById(app.sql, input.id);
   if (row.request_hash !== hash) throw new Refusal('personal_pay.id_used', 'This id stands for something else already.');
   if (payer !== null && row.from_wallet === null) await fix(app, row, payer);
@@ -452,6 +461,7 @@ async function writeDown(app: App, who: Who, { row, given, proof }: { row: Spend
     // Fixed anew while the signature was looked at.
     if (now.spend_id !== row.spend_id) throw tooLate();
     if (now.is_signed) return waitsAs(now);
+    if (row.card !== null) await mayPayWith(tx, { card: row.card, holder: who.id, units: BigInt(row.units) }, row.id);
     await enough(BigInt(row.units));
     const ours = promises === null ? null : await promises.next(tx);
     const [done] = await tx`

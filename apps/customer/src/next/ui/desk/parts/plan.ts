@@ -683,7 +683,11 @@ export function usePlan(m: Market, seat: Seat = '') {
           ...(protected0 === false ? { cover: 'no' } : {}),
         }
       : opens(size);
-  const draft: Draft | null = invalid ? null : part && 'share' in part ? { ...order, do: 'close', share: part.share } : asks(requested);
+  const draft: Draft | null = invalid
+    ? null
+    : part && 'share' in part
+      ? { ...order, do: 'close', share: part.share, ...(kind === 'limit' && lasts === 'maker only' ? { lasts } : {}) }
+      : asks(requested);
   const hold = val(holds)?.find((h) => h.market === m.id);
   // What a hand put here is there again when the desk comes back to this market. What the ticket only proposes isn't: that is worked out anew.
   const theirTarget = !!pos && coverage(pos, 'target').full,
@@ -774,6 +778,7 @@ export function usePlan(m: Market, seat: Seat = '') {
           : null;
   // Our service places nothing new for a frozen account, and allows no browser to trade. A close at the market goes on: the wallet signs it itself,
   // so it waits for no other permission and for no answer about one.
+  // In another browser the wallet is opened first: without it nobody sees the trade they came to close.
   const stopped = !frozen ? null : !selected || m.kind !== 'perp' ? FROZEN_NEW : kind === 'limit' ? FROZEN_LIMIT : null,
     asked = val(who),
     bare = frozen && asked?.as === 'person' && !asked.next?.wallet && !asked.noWalletYet,
@@ -820,7 +825,11 @@ export function usePlan(m: Market, seat: Seat = '') {
     a,
     pos,
     /** What is missing before anything goes, or before this order does: a stop on an order that waits needs a permission of its own. */
-    next: stopped ? undefined : (step ?? (blocked || invalid || wrong?.weight !== 'stops' ? undefined : wrong.next)),
+    next: stopped
+      ? step?.wallet
+        ? step
+        : undefined
+      : (step ?? (blocked || invalid || wrong?.weight !== 'stops' ? undefined : wrong.next)),
     /** When what stands here was typed, if it was brought back. Null: it wasn't. */
     keptFrom: kept?.at ?? null,
     /** What the desk had asked of it by then, and was done. */

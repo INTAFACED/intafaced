@@ -1547,6 +1547,22 @@ test('Post only stands beside Stop and Take profit on a limit order, and is what
   expect(tick('Post only')).toBeUndefined();
 });
 
+// Catches: a close with Post only that goes out without it, or one at the market that still carries it.
+test('Post only goes with Reduce only, and stands with a price alone', async () => {
+  await showTicket([partial<Position>({ market: market.id, side: 'long', size: '1', guardsRead: 'known', entry: '100', mark: '100' })]);
+  await press('limit');
+  await act(async () => tick('Post only')!.click());
+  await act(async () => tick('Reduce only')!.click());
+  expect(tick('Post only')!.checked).toBe(true);
+  await send();
+  expect(review.mock.lastCall?.[0]).toMatchObject({ do: 'close', kind: 'limit', lasts: 'maker only' });
+  await act(async () => tick('Post only')!.click());
+  await send();
+  expect(review.mock.lastCall?.[0]).not.toHaveProperty('lasts');
+  await press('market');
+  expect(tick('Post only')).toBeUndefined();
+});
+
 // Catches: Enter on the checkbox missing Review or opening it twice. Submitting the form directly skips the key handler.
 test('Enter on Post only opens one review with the maker-only order', async () => {
   await showTicket();
@@ -1924,6 +1940,12 @@ test('a frozen account hears why nothing can be sent before any press, and still
     expect(await who('Still looking for your wallet.', { noWalletYet: true })).toEqual([true, 'Still looking for your wallet.']);
     await who('Your wallet is not open in this tab yet.', { next: { words: 'Open your wallet', wallet: true, start } });
     expect(action().textContent).toContain('Open your wallet');
+    // Before it is open no trade is known, and the desk has no other way to open it.
+    await showTicket([]);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(line()).toContain('no new order can be sent');
+    expect(action().textContent).toContain('Open your wallet');
+    expect(action().disabled).toBe(false);
     expect(start).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
