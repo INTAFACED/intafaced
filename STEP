@@ -1,14 +1,5 @@
-const fills = async () => { const ask = async (at, body) => (await fetch(kit.here.exchange+at, body && {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})).json();
- const {venue}=await ask('/venue'); return (await ask('/fills',{account:{venueId:venue.id,owner:user,subAccount:null},since:new Date(0).toISOString()})).value; };
-const sold = async (p) => { for (const s of await p.page.getByText(/Your stop loss (sold|bought back)/).all()) if (await kit.vis(s)) return kit.squash(s); return 'SILENT'; };
-const look = async (p, tag) => { await p.go('/home'); await p.settle(); await kit.wait(1500); const s = await sold(p); print(`${new Date().toISOString().slice(11,19)} ${p.size} ${tag}: ${s}`); return s; };
-const show = async (c) => { for (const f of (await fills()).filter(f=>f.symbol===c+'-PERP')) print(f.symbol, f.side, f.amount, '@', f.price, 'before', f.positionBefore, f.origin ?? '', f.filledAt); };
-const ph = await home('phone');
-const mark = async (c) => Number((await page.evaluate(async c=>{ const a=await (await fetch('/api/v1/venue/quotes')).text(); return a; }, c)).match(new RegExp('"'+c+'-PERP"[^}]*?"mark(?:Price)?":"([\\d.]+)"'))?.[1]);
-const px = async (c) => { const r = await (await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'allMids'})})).json(); return Number(r[c]); };
-const five = (x) => String(Number(x.toPrecision(5)));
-for (const [c, way] of [['HYPE','long'],['ZEC','short'],['SOL','long'],['ETH','short'],['DOGE','long'],['XRP','short']]) { try { const p = await px(c); print(c, way, p, (await t[way](c, 1500, { stop: five(p*(way==='long'?0.9985:1.0015)) })).slice(0,80)); } catch (e) { print(c, String(e).slice(0,160)); } }
-const t0 = Date.now(); let n=0, seen=0;
-while (Date.now()-t0 < 6.5*60e3 && seen<3) { const s = await look(t, 'real market'); if (s!=='SILENT') { seen++; await look(ph,'real market'); await t.snap('real-'+seen); await ph.snap('real-'+seen); } await kit.wait(12000); }
-for (const c of ['HYPE','ZEC','SOL','ETH','DOGE','XRP']) await show(c);
-print(await t.book());
+print('webview passkeys', await W.counter.run(() => [typeof PublicKeyCredential, typeof navigator.credentials, typeof navigator.share, isSecureContext]));
+const p = await home('phone'); await p.go('/money'); await kit.wait(4000);
+const pg = p.page; const txt = async () => (await pg.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900);
+print('MONEY', await txt()); await pg.screenshot({ path: kit.here.out + '/money-phone.png' });
+await pg.getByRole('button', { name: 'Move it to your wallet' }).first().click({ timeout: 8000 }); await kit.wait(2500); print('NEXT', await txt()); await pg.screenshot({ path: kit.here.out + '/move-phone.png' });
