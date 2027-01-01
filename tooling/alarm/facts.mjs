@@ -28,8 +28,8 @@ const reachable = (address) =>
   });
 
 /**
- * Every service with a health check, asked what docker asks it (.env.d/probe-targets.json). `heard`: those that have answered since this watch
- * began. On a machine that comes back the others still start, and "is down" would send somebody after a service that nothing is wrong with.
+ * Every service with a health check, asked what docker asks it (.env.d/probe-targets.json). `heard`: those that have answered on this
+ * machine before. On one that comes back the others still start, and "is down" would send somebody after a service that nothing is wrong with.
  */
 export async function appDown(targets, heard) {
   const asked = targets.map(async ({ targets: [address], labels: { service } }) => {
@@ -46,7 +46,7 @@ export async function appDown(targets, heard) {
     {
       id: 'app-down',
       title: down.length > 3 ? `The app ${yet ? 'does not answer yet' : 'is down'}` : `${down.join(', ')} ${what}`,
-      cause: `No answer from ${down.join(', ')}${yet ? ' since this watch began: the machine may still be starting' : ''}. Stops that lie at the exchange go on working without us.`,
+      cause: `No answer from ${down.join(', ')}${yet ? ' since this machine was set up: it may still be starting' : ''}. Stops that lie at the exchange go on working without us.`,
       step: `On the machine: ${LOOK}. Docker restarts what crashed; what comes back and falls again says why in docker compose logs.`,
       after: 20_000,
       parts: down,

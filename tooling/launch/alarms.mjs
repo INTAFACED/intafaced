@@ -171,7 +171,9 @@ export async function alarms({ note, fail, founders }) {
   for (const name of ['', 'phones.json', 'sender.json']) chmodSync(join(state, name), name ? 0o666 : 0o777);
   from = Date.now();
   otherMachine('-v', `${state}:/state`, '-e', 'WATCH_STATE=/state', '-e', 'WATCH_SENDER_FILE=/state/sender.json');
-  await alarm('app-down', 'production may not push, and a service of it is down', 90_000, from);
+  const dead = await alarm('app-down', 'production may not push, and a service of it is down', 90_000, from);
+  // Its watch has just been made anew, and it still knows that svc-trade answered here before.
+  if (dead && dead.title !== 'svc-trade is down') fail(`a dead service was called "${dead.title}"`);
   const wrongPhone = heard.find((one) => one.at > from && !one.phone.endsWith('at the copy'));
   if (wrongPhone) fail(`production pushed although it may not: ${wrongPhone.phone} heard "${wrongPhone.title}"`);
 
