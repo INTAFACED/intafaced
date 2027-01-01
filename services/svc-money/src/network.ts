@@ -73,6 +73,16 @@ export interface Went {
   readonly at: bigint;
 }
 
+/** One payment with a card that its owner shared. `sure`: nothing can take it back. */
+export interface CardPayment {
+  readonly card: Hex;
+  readonly nonce: Hex;
+  readonly to: Address;
+  readonly units: bigint;
+  readonly at: bigint;
+  readonly sure: boolean;
+}
+
 const saidNothing = (err: unknown): boolean =>
   err instanceof BaseError && err.walk((one) => one instanceof ContractFunctionZeroDataError) !== null;
 
@@ -262,6 +272,37 @@ export class Network {
       requireCanonical: true,
     });
     return { ...its, paidBy: lowerHex(owner) };
+  }
+  /** What one shared card may take out of its owner's wallet in a day as of this block, and whether it is over for good. Null: nobody has made it. */
+  async cardAt(id: Hex, at: Block): Promise<{ readonly units: bigint | null; readonly over: boolean }> {
+    const there = { address: this.cards, blockHash: at.hash, requireCanonical: true } as const;
+    try {
+      const { limit, over, version } = await this.client.readContract({ ...there, abi: MORE_CARDS_ABI, functionName: 'read', args: [id] });
+      return { units: version === 0n ? null : limit, over };
+    } catch (err) {
+      // Nobody can have made one before that contract was there.
+      if (saidNothing(err)) return { units: null, over: false };
+      throw err;
+    }
+  }
+  /** Everything that was paid with these cards after one block, up to the newest. */
+  async paidWith(cards: readonly Hex[], after: bigint, { newest, final }: Head): Promise<CardPayment[]> {
+    const all: CardPayment[] = [];
+    for (let fromBlock = after + 1n; fromBlock <= newest.number; fromBlock += PAGE) {
+      const last = fromBlock + PAGE - 1n;
+      const logs = await this.client.getContractEvents({
+        ...{ address: this.cards, abi: MORE_CARDS_ABI, eventName: 'Accepted', args: { cardId: [...cards] }, strict: true },
+        ...{ fromBlock, toBlock: last < newest.number ? last : newest.number },
+      });
+      for (const { args, blockHash, blockNumber } of logs) {
+        if (!(await this.under({ number: blockNumber, hash: blockHash }, newest)))
+          throw new Error('the block that shows it isn’t on the branch that was asked about');
+        const { time } = await this.block({ blockHash });
+        const { cardId: card, paymentId: nonce, to, amount: units } = args;
+        all.push({ card, nonce, to: lowerHex(to), units, at: time, sure: blockNumber <= final.number });
+      }
+    }
+    return all;
   }
   /** `moved` null: it was cancelled. */
   private async tookIt({ room, nonce, ...whose }: Numbered, at: Block, near?: bigint) {

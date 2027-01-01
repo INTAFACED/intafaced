@@ -35,7 +35,7 @@ import type { z } from 'zod';
 import type { App } from './app.js';
 import { sees } from './app.js';
 import { transact, type Db } from './db.js';
-import { awake } from './freeze.js';
+import { awake, isOverdue, pauseNow } from './freeze.js';
 import type { CardRow } from './held-cards.js';
 import { cardOver, isShared, mayPayWith, paysItself, spentToday } from './held-cards.js';
 import { hashOf } from './ids.js';
@@ -658,10 +658,12 @@ async function writeDown(
 ): Promise<bigint | null> {
   if (!isFixed(row) || row.outcome !== null || row.held_at !== null || row.put_in_before <= seenNow(app).time) throw tooLate();
   if (!(await signedBy(row.from_wallet, words(app, row).typedData, given))) throw wrongSignature();
-  await awake(app, row.owner).catch((err: unknown) => {
-    // What its holder did to their own account is theirs.
-    throw approved && err instanceof Refusal ? tooLate() : err;
-  });
+  if (approved) {
+    // Its holder signed when they asked. Frozen since then, also if it is open again, it doesn't go: whoever got in may have asked. What they did to their
+    // own account is theirs, so its owner isn't told.
+    const pause = await pauseNow(app, row.owner);
+    if (pause === null || row.ask_at === null || isOverdue(pause, row.ask_at)) throw tooLate();
+  } else await awake(app, row.owner);
   const payer = payerOfSpend(row);
   if (payer.id !== row.owner) await awake(app, payer.id);
   if (row.card !== null) {
