@@ -61,6 +61,10 @@ export class FirstTradeStopped extends Error {}
 
 const KEY_NAME = 'first-trade';
 const KEY_LASTS_MS = 60 * 60_000;
+/** An order the exchange hasn't taken by then, it never takes. */
+const ORDER_LANDS_MS = 30_000;
+/** Its positions are this old at most when it answers, so a look this much later has seen everything that landed in time. */
+const LOOK_BEHIND_MS = 2_000;
 /** How far over the best price the order may fill, and how far under it the stop stands. */
 const CROSSES_BPS = 100;
 const STOP_BPS = 300;
@@ -184,9 +188,12 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
   // 5. A key that can trade and never take money out.
   const trader = privateKeyToAccount(deps.tradingKey ?? generatePrivateKey());
   const traderAddress = trader.address.toLowerCase();
+  let mayLandUntil: number | null = null;
   const byTrader = async (intent: VenueIntent, words: string): Promise<void> => {
-    const prepared = await venue.prepare(account, { role: 'agent', address: traderAddress }, intent);
-    await sent(prepared, await trader.sign({ hash: `0x${prepared.digest.replace(/^0x/, '')}` }), traderAddress, words);
+    const landBy = new Date(now().getTime() + ORDER_LANDS_MS);
+    const prepared = await venue.prepare(account, { role: 'agent', address: traderAddress }, intent, landBy);
+    const answered = await sent(prepared, await trader.sign({ hash: `0x${prepared.digest.replace(/^0x/, '')}` }), traderAddress, words);
+    if (!answered) mayLandUntil = landBy.getTime();
   };
   const keyStands = async () => (await venue.agents(account, true)).value.some((a) => lower(a.address, traderAddress));
   await byOwner(
@@ -367,7 +374,7 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
   /** Something went wrong with a position open: it is closed, and whoever runs this hears either that it is, or that it isn't. */
   async function wayOut(): Promise<void> {
     try {
-      const open = await position();
+      const open = (await position()) ?? (await landedLate());
       if (open !== null) {
         say(`  !!  stopped with ${show(open.size)} open: closing it`);
         const { bid } = await best(market);
@@ -380,8 +387,27 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
       await noOrderLeft();
       say('  ok  nothing is open any more');
     } catch (error) {
-      say(`  !!  STILL OPEN, close it at the exchange now: ${error instanceof Error ? error.message : String(error)}`);
+      say(
+        `  !!  STILL OPEN or not known, look at the exchange now and close it there: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
+  }
+
+  /** An order without an answer may only be late. Nothing is open once the exchange's own clock is past the last moment it could land. */
+  async function landedLate() {
+    if (mayLandUntil === null) return null;
+    const last = mayLandUntil + LOOK_BEHIND_MS;
+    say('  ..  an order got no answer: waiting until it can no longer fill');
+    const { open } = await until(
+      'the order without an answer',
+      async () => {
+        const { value, asOf } = await venue.positions(account, { fresh: true });
+        const late = value.find((p) => p.symbol === plan.symbol) ?? null;
+        return late !== null || asOf.getTime() > last ? { open: late } : null;
+      },
+      120,
+    );
+    return open;
   }
 
   async function deposit(amount: Amount): Promise<void> {

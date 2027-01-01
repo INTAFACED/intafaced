@@ -65,7 +65,8 @@ export class PracticePartner implements Partner {
       return pays;
     });
     if (silent.now) throw new Error('the answer got lost');
-    return { made, signature: await this.account.signTypedData(typed(made ? paidTypedData(at, id) : notPaidTypedData(at, id))) };
+    const { domain, types, primaryType, message } = made ? paidTypedData(at, id) : notPaidTypedData(at, id);
+    return { made, signature: await this.account.signTypedData({ domain, types, primaryType, message }) };
   }
   /** Null: something in it doesn't follow from the code that was scanned. */
   private payable({ id, terms, agreed }: Pick<Order, 'id' | 'terms' | 'agreed'>) {
@@ -78,8 +79,6 @@ export class PracticePartner implements Partner {
     return known && known.shop.name === all.shop && known.shop.currency === all.currency ? { ...known, code: all.code } : null;
   }
 }
-type Typed = Parameters<PrivateKeyAccount['signTypedData']>[0];
-const typed = (data: ReturnType<typeof paidTypedData>): Typed => data as unknown as Typed;
 
 /** So many of each for a dollar. Made up, near what they were at the end of 2026. */
 const A_DOLLAR_BUYS: Readonly<Record<Abroad, string>> = {

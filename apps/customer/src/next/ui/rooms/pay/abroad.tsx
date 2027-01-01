@@ -3,6 +3,7 @@ import { useCallback, useContext, useState, type JSX, type ReactNode } from 'rea
 import { saysOf, WAYS, type SpendState } from '@intafaced/money-contract/ways';
 import type { AbroadPrice, AbroadShop } from '@intafaced/personal-pay-contract';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
+import { usd } from '../../../base/cents.ts';
 import { cmp, isZero, places, sub } from '../../../base/dec.ts';
 import { money } from '../../../base/format.ts';
 import { useFreeze } from '../../../base/frozen.ts';
@@ -30,7 +31,7 @@ export const receiptOf = (id: string | undefined): string | null => (id?.startsW
 
 const local = (currency: string, amount: string): string => `${currency} ${money(amount, { places: 2 })}`;
 /** To the cent, and to the last millionth where there are any: what stands here is what leaves. */
-const dollars = (of: string): string => `$${money(of, { places: Math.max(2, places(of)) })}`;
+const dollars = (of: string): string => usd(of, { places: Math.max(2, places(of)) });
 /**
  * "6.40", "6,40", "1,234.50", and in Brazil "1.234,50". Null: it isn't an amount with at most two decimals, or it could be two: "6.405" in Singapore is
  * nobody's six thousand.
