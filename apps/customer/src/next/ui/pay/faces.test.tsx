@@ -741,13 +741,13 @@ test.each([
     /opened in another tab, on another device, or here before you signed out.* until .* Finish this one instead of a new one.* Or leave it, and it never goes\./,
   );
   await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="l2" at={0} />);
-  expect(box.textContent).toMatch(/may still go out, until .* Leave it, and it never does\./);
+  expect(box.textContent).toMatch(/may still go out, until .* Leave it, and it never goes\./);
   expect(box.textContent).not.toMatch(/try it again|Finish/);
   // One that repeats and was never confirmed says so, and can be put away.
   const act_ = vi.fn(async () => ({ ok: true as const }));
   await show(plugOf(payOf({ items: live([weekly]), act: act_ })), <Paid id="r3" at={0} />);
   expect(box.textContent).toContain('Hasn’t started yet');
-  expect(box.textContent).toMatch(/may still start, until .* Leave it, and it never does\./);
+  expect(box.textContent).toMatch(/may still go out, until .* Leave it, and it never goes\./);
   await press('Leave it');
   expect(act_).toHaveBeenCalledWith('r3', 'drop');
 });

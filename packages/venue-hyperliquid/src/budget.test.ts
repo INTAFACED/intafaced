@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { WeightBudget, type VenueWeightBudget } from './budget.js';
+import { BOX_WEIGHT_BUDGET, WeightBudget, type VenueWeightBudget } from './budget.js';
+
+const NOW = Date.parse('2026-12-05T00:00:00.000Z');
 
 function setup(budget: Partial<VenueWeightBudget> = {}) {
-  let nowMs = Date.parse('2026-12-05T00:00:00.000Z');
+  let nowMs = NOW;
   const b = new WeightBudget(
     { limit: 100, background: 60, backgroundFloor: 20, orderFloor: 0, perAccount: 50, waitMs: 5_000, ...budget },
     () => new Date(nowMs),
@@ -34,6 +36,24 @@ describe('the box venue weight budget', () => {
     expect((await b.admit('order', '0xa', { weight: 40 })).ok).toBe(true);
     expect(await b.admit('order', '0xa', { weight: 15 })).toMatchObject({ ok: false, refusal: { reason: 'account_share_spent' } });
     expect((await b.admit('order', '0xb', { weight: 15 })).ok).toBe(true);
+  });
+
+  // Catches: somebody's next look at an order refused, because a history that only waits made their share smaller (#19626).
+  it("a list that waits for others takes nothing from anybody's share", async () => {
+    const b = new WeightBudget(
+      BOX_WEIGHT_BUDGET,
+      () => new Date(NOW),
+      () => new Promise(() => {}),
+    );
+    for (let i = 0; i < 29; i += 1) expect((await b.admit('order', '0xa', { weight: 20 })).ok).toBe(true);
+    const lists = [];
+    for (const user of ['0xa', '0xa', '0xa']) lists.push(b.admitList('person', user, { weight: 20, most: 120 }));
+    const share = b.share('0xa', 'order');
+    void b.admitList('background', '0xb', { weight: 20, most: 120 });
+    void b.admitList('person', '0xc', { weight: 20, most: 120 });
+    await Promise.resolve();
+    expect(b.share('0xa', 'order')).toBe(share);
+    expect((await b.admit('order', '0xa', { weight: 2 })).ok).toBe(true);
   });
 
   // Catches: the margin watch refused because page reads or other jobs spent its room, so a warning near liquidation comes

@@ -218,7 +218,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       await door.prepare(person, {
         owner,
         signer: { role: 'owner', address: owner },
-        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
         actionKey: `bf:${owner}:${id('b')}`,
       }),
     );

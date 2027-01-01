@@ -10,13 +10,14 @@ import { finishClosing, recipientsToRead, takeReadings } from './domain/statemen
 import { readEnv } from './env.js';
 import { answerParent, tellParentItListens } from './parent.js';
 import { VenueClient } from './venue/client.js';
+import { sslFor } from '@intafaced/db';
 import { sure } from '@intafaced/feature-kit';
 
 const env = readEnv();
 const sql = postgres(env.DATABASE_URL, {
   infer: true,
   max: env.DATABASE_POOL_MAX,
-  ssl: env.DATABASE_SSL ? 'require' : false,
+  ...sslFor(env.DATABASE_URL, env.DATABASE_SSL),
   connection: { application_name: env.SERVICE_NAME, statement_timeout: 15_000, idle_in_transaction_session_timeout: 60_000 },
   connect_timeout: 30,
   onnotice: () => undefined,

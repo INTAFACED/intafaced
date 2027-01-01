@@ -1,26 +1,33 @@
 /** What is said of a payment, an ask, a bill, a link: the same words on the phone and on the Mac. Never "sent" for what nobody saw arrive. */
+import { FROZEN } from '../../base/stopped.ts';
 import { add, sub } from '../../base/dec.ts';
 import { dateWords, timeWords } from '../../base/locale.ts';
 import type { Dec } from '../../plug.ts';
-import type { Every, Payee, PayItem, PayState } from '../../plug/pay.ts';
+import type { Every, Payee, PayItem, PayReviewed, PayState } from '../../plug/pay.ts';
+import { ENGLISH, type Plain, type Speech } from '../../speech/speech.ts';
 import { exact } from '../columns/cents.ts';
 
 /** The service won't ask or pay under a name that is somebody else's than the last time, until that was seen. */
 export const NAME_CHANGED = 'personal_pay.name_changed';
 /** While the account is frozen: instead of what there is, and of what their limit still lets go. */
-export const FROZEN = 'Your account is frozen, so nothing goes out.';
-export const at = (p: Pick<Payee, 'handle'> | null): string => (p ? `@${p.handle}` : 'Somebody');
+export { FROZEN };
+export const at = (p: Pick<Payee, 'handle'> | null, { say }: Speech = ENGLISH): string => (p ? `@${p.handle}` : say('Somebody'));
 /** Whom it is with. Somebody else can have their name by now, and then the name alone would be the wrong person. */
-export const withOf = (x: Pick<PayItem, 'who' | 'once'>): string => (!x.who && x.once ? `the former @${x.once}` : at(x.who));
+export const withOf = (x: Pick<PayItem, 'who' | 'once'>, speech: Speech = ENGLISH): string =>
+  !x.who && x.once ? speech.say('the former {name}', { name: `@${x.once}` }) : at(x.who, speech);
 /** What there is to know about the name of whoever it is with. Null: nothing. */
-export const nameNow = (x: Pick<PayItem, 'who' | 'once'>): string | null =>
+export const nameNow = (x: Pick<PayItem, 'who' | 'once'>, speech: Speech = ENGLISH): string | null =>
   !x.who && x.once
-    ? `@${x.once} belongs to somebody else now. This stays with the person who had the name before, and nobody else sees it.`
+    ? speech.say('{name} belongs to somebody else now. This stays with the person who had the name before, and nobody else sees it.', {
+        name: `@${x.once}`,
+      })
     : x.who && !x.who.other
-      ? changedOf(x.who)
+      ? changedOf(x.who, speech)
       : null;
 /** The same for all it is about: each person of a bill, once. */
-export const namesNow = (x: PayItem): readonly string[] => [...new Set([x, ...(x.parts ?? [])].flatMap((one) => nameNow(one) ?? []))];
+export const namesNow = (x: PayItem, speech: Speech = ENGLISH): readonly string[] => [
+  ...new Set([x, ...(x.parts ?? [])].flatMap((one) => nameNow(one, speech) ?? [])),
+];
 export const capital = (words: string): string => `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
 export const whoSees = (x: Pick<PayItem, 'who' | 'once'>): string => capital(withOf(x));
 export const letterOf = (p: Pick<Payee, 'handle'>): string => [...p.handle][0]!.toUpperCase();
@@ -29,16 +36,27 @@ export const keyOf = (p: Pick<Payee, 'handle'>): string => p.handle.toLowerCase(
 export const listOf = (names: readonly string[]): string =>
   names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`;
 /** When money last went between the two, as the end of a line. */
-export const lastOf = (p: Payee): string | null =>
-  p.lastPaid !== null && p.lastPaid >= (p.lastGot ?? 0) ? `last ${dayOf(p.lastPaid)}` : p.lastGot ? `paid you ${dayOf(p.lastGot)}` : null;
-/** Who is behind the name has to be looked at before the press. Null: nothing changed. */
-export const changedOf = (p: Payee): string | null =>
-  p.other
-    ? `@${p.handle} is somebody else now, not the one you know by that name.`
-    : p.was
-      ? `@${p.was} is called @${p.handle} now. It is the same person.`
+export const lastOf = (p: Payee, { say, date }: Speech = ENGLISH): string | null =>
+  p.lastPaid !== null && p.lastPaid >= (p.lastGot ?? 0)
+    ? say('last {day}', { day: date(dayOf(p.lastPaid), p.lastPaid) })
+    : p.lastGot
+      ? say('paid you {day}', { day: date(dayOf(p.lastGot), p.lastGot) })
       : null;
-export const EVERY: Record<Every, string> = { day: 'every day', week: 'every week', month: 'every month' };
+/** Who is behind the name has to be looked at before the press. Null: nothing changed. */
+export const changedOf = (p: Payee, { say }: Speech = ENGLISH): string | null =>
+  p.other
+    ? say('{name} is somebody else now, not the one you know by that name.', { name: `@${p.handle}` })
+    : p.was
+      ? say('{was} is called {name} now. It is the same person.', { was: `@${p.was}`, name: `@${p.handle}` })
+      : null;
+/** What they have to agree to about a name, before the press. The service names it by its id, and its words are English. */
+export const mustSays = ({ id, words }: PayReviewed['must'][number], to: Payee | null, { lang, say }: Speech = ENGLISH): string =>
+  lang === 'en' || !to
+    ? words
+    : id === 'renamed' && to.was
+      ? say('I mean {name}, who was called {was}.', { name: `@${to.handle}`, was: `@${to.was}` })
+      : say('I know that {name} is somebody else now than the one I knew.', { name: `@${to.handle}` });
+export const EVERY: Record<Every, Plain> = { day: 'every day', week: 'every week', month: 'every month' };
 export const sum = (x: Dec): string => exact(x);
 /** 20 stands as $20 where it is said in a sentence or on a button, $20.50 stays. */
 export const short = (x: Dec): string => sum(x).replace(/\.00$/, '');
@@ -50,7 +68,7 @@ export const fullDay = (when: number): string => dateWords(when, { weekday: 'sho
 
 /** `good`: over and well. `wait`: something is still to come. `doubt`: nobody can be sure, or it failed. `over`: over, and nothing came of it. */
 export type Tone = 'good' | 'wait' | 'doubt' | 'over';
-export const STATE: Record<PayState, readonly [string, Tone]> = {
+export const STATE: Record<PayState, readonly [Plain, Tone]> = {
   planned: ['Not due yet', 'wait'],
   'on its way': ['On its way', 'wait'],
   arrived: ['Arrived', 'good'],
@@ -72,12 +90,12 @@ export const STATE: Record<PayState, readonly [string, Tone]> = {
   ended: ['Over', 'over'],
 };
 /** Its page went before it was signed. */
-const CUT: readonly [string, Tone] = ['Nothing was sent', 'doubt'];
+const CUT: readonly [Plain, Tone] = ['Nothing was sent', 'doubt'];
 /** Made, and not confirmed as far as anybody here knows, so not one of its times goes. */
-const NOT_STARTED: readonly [string, Tone] = ['Hasn’t started yet', 'doubt'];
+const NOT_STARTED: readonly [Plain, Tone] = ['Hasn’t started yet', 'doubt'];
 /** They froze their account before it went. */
-const PAUSED: readonly [string, Tone] = ['Paused', 'doubt'];
-const KEPT_LINK: readonly [string, Tone] = ['Not sent: your account was frozen', 'over'];
+const PAUSED: readonly [Plain, Tone] = ['Paused', 'doubt'];
+const KEPT_LINK: readonly [Plain, Tone] = ['Not sent: your account was frozen', 'over'];
 /** A freeze kept it back, and they haven't paid it since. */
 const isKept = (x: Pick<PayItem, 'state' | 'heldBack'>): boolean => !!x.heldBack && ['not paid', 'asked', 'never left'].includes(x.state);
 /** Nothing has left for one of these. Of any other that hasn't arrived nobody knows it yet. */
@@ -102,8 +120,10 @@ function stoppedOf(x: Pick<PayItem, 'amount' | 'each'>): readonly [string, Tone]
 export const stateOf = (
   x: Pick<PayItem, 'state' | 'cut' | 'heldBack'> &
     (Pick<PayItem, 'kind' | 'waits' | 'amount' | 'each'> | { kind?: never; waits?: 'frozen' }),
-): readonly [string, Tone] =>
-  x.cut
+  { say }: Speech = ENGLISH,
+): readonly [string, Tone] => {
+  if (!x.cut && !isKept(x) && x.waits !== 'frozen' && x.kind === 'repeat' && x.state === 'stopped') return stoppedOf(x);
+  const [words, tone] = x.cut
     ? CUT
     : isKept(x)
       ? x.kind === 'link'
@@ -111,47 +131,64 @@ export const stateOf = (
         : STATE['not paid']
       : x.waits === 'frozen'
         ? PAUSED
-        : x.kind === 'repeat' && x.state === 'stopped'
-          ? stoppedOf(x)
-          : x.kind === 'repeat' && x.state === 'not there'
-            ? NOT_STARTED
-            : STATE[x.state];
+        : x.kind === 'repeat' && x.state === 'not there'
+          ? NOT_STARTED
+          : STATE[x.state];
+  return [say(words), tone];
+};
 /** It is over, and no money changed hands: its amount is struck out wherever it stands in a list. */
 export const nothingMoved = (x: Pick<PayItem, 'state' | 'cut' | 'each'>): boolean =>
   // One that repeats can be stopped after some of its times went out, or while nobody can say so of one.
   !x.each?.some((one) => !NOT_GONE.includes(one.state)) &&
   (!!x.cut || ['never left', 'stopped', 'said no', 'taken back'].includes(x.state));
-const untilOf = (x: PayItem): string =>
-  x.ends ? `, until ${new Date(x.ends).toDateString() === new Date().toDateString() ? dayOf(x.ends) : fullDay(x.ends)}` : '';
+/** Until when it can still be paid. Null: nobody has said. */
+const untilOf = (x: PayItem, { date }: Speech): string | null =>
+  x.ends
+    ? new Date(x.ends).toDateString() === new Date().toDateString()
+      ? date(dayOf(x.ends), x.ends)
+      : date(fullDay(x.ends), x.ends, true)
+    : null;
 /** Before somebody is paid a second time: what is still open towards them. */
-export function openSays(x: PayItem): string {
-  const what = `${sum(x.amount)} to ${withOf(x)}`;
+export function openSays(x: PayItem, speech: Speech = ENGLISH): string {
+  const { say, money } = speech,
+    what = { amount: money(sum(x.amount)), name: withOf(x, speech) },
+    until = untilOf(x, speech);
   if (x.kind === 'repeat' && ['runs', 'stopping', 'stopped', 'ended'].includes(x.state)) {
     // Of a repeat it is the time that went last. One that a freeze kept back or that was stopped never left.
     const last = x.each?.filter((e) => ['on its way', 'unsure', 'arrived'].includes(e.state)).at(-1),
-      often = x.every ? EVERY[x.every] : 'again and again';
-    return `${openSays({ ...x, kind: 'payment', state: last?.state ?? 'unsure', waits: last?.waits ?? null, note: null })} It ${x.state === 'runs' ? 'is what you pay' : 'was part of what you paid'} them ${often}.`;
+      often = say(x.every ? EVERY[x.every] : 'again and again');
+    return `${openSays({ ...x, kind: 'payment', state: last?.state ?? 'unsure', waits: last?.waits ?? null, note: null }, speech)} ${say(
+      x.state === 'runs' ? 'It is what you pay them {often}.' : 'It was part of what you paid them {often}.',
+      { often },
+    )}`;
   }
   return x.state === 'on its way'
-    ? `${what} is on its way already.`
+    ? say('{amount} to {name} is on its way already.', what)
     : x.state === 'unsure'
-      ? `${what} may be on its way. Nobody can say yet.`
+      ? say('{amount} to {name} may be on its way. Nobody can say yet.', what)
       : x.state === 'arrived'
-        ? `${sum(x.amount)}${x.note ? ` for ${x.note}` : ''} reached ${withOf(x)} just now.`
-        : x.ends
-          ? `${what} may still go out${untilOf(x)}.`
-          : `${what} didn’t get through. You can try that one again.`;
+        ? x.note
+          ? say('{amount} for {note} reached {name} just now.', { ...what, note: x.note })
+          : say('{amount} reached {name} just now.', what)
+        : until
+          ? say('{amount} to {name} may still go out, until {day}.', { ...what, day: until })
+          : say('{amount} to {name} didn’t get through. You can try that one again.', what);
 }
 /** Under the review of `id`: what comes to them anyway. Nothing has to be agreed to. A time of that very repeat that wasn't paid is no payment beside it. */
-export function runsSay(x: PayItem, id: string): string {
-  const next = x.each?.find((e) => e.state === 'planned'),
-    missed = x.each?.find((e) => e.id === id);
+export function runsSay(x: PayItem, id: string, speech: Speech = ENGLISH): string {
+  const { say, money } = speech,
+    next = x.each?.find((e) => e.state === 'planned'),
+    missed = x.each?.find((e) => e.id === id),
+    day = (at: number): string => speech.date(fullDay(at), at, true);
   if (missed)
-    return `This is the payment of ${fullDay(missed.at)} that wasn’t made. ${next ? `The next one goes by itself on ${fullDay(next.at)}.` : 'No other one follows.'}`;
-  return `You pay ${withOf(x)} ${sum(x.amount)} ${x.every ? EVERY[x.every] : 'again and again'} already${next ? `, next on ${fullDay(next.at)}` : ''}. This one goes on top of that.`;
+    return `${say('This is the payment of {day} that wasn’t made.', { day: day(missed.at) })} ${next ? say('The next one goes by itself on {day}.', { day: day(next.at) }) : say('No other one follows.')}`;
+  const what = { name: withOf(x, speech), amount: money(sum(x.amount)), often: say(x.every ? EVERY[x.every] : 'again and again') };
+  return `${next ? say('You pay {name} {amount} {often} already, next on {day}.', { ...what, day: day(next.at) }) : say('You pay {name} {amount} {often} already.', what)} ${say('This one goes on top of that.')}`;
 }
-const settlesIn = (x: PayItem): string =>
-  x.settles ? `Usually settled within ${x.settles === 1 ? 'a minute' : `${x.settles} minutes`}. ` : '';
+const settlesIn = (x: PayItem, { say }: Speech = ENGLISH): string =>
+  x.settles
+    ? `${x.settles === 1 ? say('Usually settled within a minute.') : say('Usually settled within {n} minutes.', { n: x.settles })} `
+    : '';
 /** Of one that repeats and is over or being stopped: what went out of the wallet by it, and what nobody can say yet. */
 function repeatMeans(x: PayItem): string | null {
   const { all, gone, paid, open } = wentOf(x),
@@ -163,56 +200,85 @@ function repeatMeans(x: PayItem): string | null {
   return x.state === 'stopped' || !all ? null : (went ?? 'None of it went out, so nothing was taken.');
 }
 /** Under the state on its own page: what it means for the person who reads it. */
-export function meansOf(x: PayItem): string | null {
+export function meansOf(x: PayItem, speech: Speech = ENGLISH): string | null {
+  const { say, money } = speech,
+    /** What a freeze kept back is still set aside for it. Left, it is free again, at once or when its time is over. */
+    free = { amount: money(short(x.amount)) },
+    until = untilOf(x, speech),
+    mayStill = until ? say('It may still go out, until {day}.', { day: until }) : null,
+    ifConfirmed = until
+      ? say('If you confirmed it, it may still go out, until {day}.', { day: until })
+      : say('If you confirmed it, it may still go out.');
   if (x.kind === 'repeat' && !x.cut && ['stopping', 'stopped', 'ended'].includes(x.state)) return repeatMeans(x);
-  if (x.waits === 'money') return 'There isn’t enough in the wallet it comes from. It goes by itself once there is, or not at all.';
+  if (x.waits === 'money') return say('There isn’t enough in the wallet it comes from. It goes by itself once there is, or not at all.');
   if (isKept(x))
     return x.kind === 'link'
-      ? 'Nothing was sent, and nobody can collect it. Make a new link if you still want one.'
+      ? say('Nothing was sent, and nobody can collect it. Make a new link if you still want one.')
       : x.may.includes('finish') || x.may.includes('yes')
-        ? `Nothing was sent, and it never goes by itself. Once your account is open you can pay it now${untilOf(x)}, or leave it.${x.setAside ? ` If you leave it, the ${short(x.amount)} is yours to spend again.` : ''}`
-        : 'Nothing was sent, and it can’t go any more.';
-  if (x.waits === 'frozen') return 'Paused: you froze your account. What comes due while it is frozen isn’t paid later by itself.';
-  if (x.waits === 'left_before_freeze') return 'It went out before you froze your account and can’t be called back. It can still arrive.';
-  if (x.waits === 'service' && x.state === 'planned') return 'We are still checking whether it can go. Nothing leaves before that.';
-  if (x.waits === 'service') return 'Payments go out a little later than usual right now. It goes by itself, and only once.';
+        ? (until
+            ? say(
+                'Nothing was sent, and it never goes by itself. Once your account is open you can pay it now, until {day}, or leave it.',
+                {
+                  day: until,
+                },
+              )
+            : say('Nothing was sent, and it never goes by itself. Once your account is open you can pay it now, or leave it.')) +
+          (x.setAside ? ` ${say('If you leave it, the {amount} is yours to spend again.', free)}` : '')
+        : say('Nothing was sent, and it can’t go any more.');
+  if (x.waits === 'frozen') return say('Paused: you froze your account. What comes due while it is frozen isn’t paid later by itself.');
+  if (x.waits === 'left_before_freeze')
+    return say('It went out before you froze your account and can’t be called back. It can still arrive.');
+  if (x.waits === 'service' && x.state === 'planned') return say('We are still checking whether it can go. Nothing leaves before that.');
+  if (x.waits === 'service') return say('Payments go out a little later than usual right now. It goes by itself, and only once.');
   if (x.cut)
     return x.may.includes('finish')
-      ? 'The page closed before you signed it, so nothing was sent. You can still pay it now, or leave it.'
-      : 'The page closed before you signed it, so nothing was sent. Start a new one if you still want it.';
+      ? say('The page closed before you signed it, so nothing was sent. You can still pay it now, or leave it.')
+      : say('The page closed before you signed it, so nothing was sent. Start a new one if you still want it.');
   switch (x.state) {
     case 'on its way':
       if (x.slow === 'offered')
-        return 'The network fee rose after it was sent, so it waits. Raise the fee and the same payment goes in its place: only one can arrive. We pay the fee.';
+        return say(
+          'The network fee rose after it was sent, so it waits. Raise the fee and the same payment goes in its place: only one can arrive. We pay the fee.',
+        );
       if (x.slow === 'asked')
-        return 'The network fee rose, and we are raising ours. It is the same payment in the same place: only one can arrive.';
-      return 'Usually under a minute. It isn’t there yet.';
+        return say('The network fee rose, and we are raising ours. It is the same payment in the same place: only one can arrive.');
+      return say('Usually under a minute. It isn’t there yet.');
     case 'arrived':
-      return x.final ? null : 'It is there. For a few more minutes the network could still undo it.';
+      return x.final ? null : say('It is there. For a few more minutes the network could still undo it.');
     case 'unsure':
-      return 'Nobody can say yet whether it arrived. Don’t pay it a second time: this page asks again by itself, and says so as soon as it is known.';
+      return say(
+        'Nobody can say yet whether it arrived. Don’t pay it a second time: this page asks again by itself, and says so as soon as it is known.',
+      );
     case 'not there':
       // One that went out from here has its signature, and may be tried again. Of any other nobody here knows whether it was confirmed.
       return x.may.includes('again')
-        ? `The connection broke. ${x.ends ? `It may still go out${untilOf(x)}. ` : 'It never got through. '}If you try it again, it is the very same one, so it can never go twice.`
-        : x.may.includes('finish')
-          ? `It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out${untilOf(x)}. Finish this one instead of a new one: it can never go twice. Or leave it, and it never goes.`
-          : `It was opened in another tab, on another device, or here before you signed out. If you confirmed it there, it may still ${x.kind === 'repeat' ? 'start' : 'go out'}${untilOf(x)}. Leave it, and it never does.`;
+        ? `${say('The connection broke.')} ${mayStill ?? say('It never got through.')} ${say('If you try it again, it is the very same one, so it can never go twice.')}`
+        : `${say('It was opened in another tab, on another device, or here before you signed out.')} ${ifConfirmed} ${
+            x.may.includes('finish')
+              ? `${say('Finish this one instead of a new one: it can never go twice.')} ${say('Or leave it, and it never goes.')}`
+              : say('Leave it, and it never goes.')
+          }`;
     case 'never left':
       // It says why, and that nothing was sent.
-      return x.refused ? `${x.refused} It doesn’t go by itself. You can try it again, or pay something else.` : null;
+      return x.refused
+        ? `${speech.lang === 'en' ? x.refused : say('It didn’t go, and nothing was sent.')} ${say('It doesn’t go by itself. You can try it again, or pay something else.')}`
+        : null;
     case 'stopping':
-      // One that a freeze kept back: nobody is paid by us any more, and its money waits for the network.
-      if (x.heldBack) return `${settlesIn(x)}Once the network confirms it, the ${short(x.amount)} is yours to spend again.`;
-      return `${settlesIn(x)}Until the network confirms the stop, it can still be paid.`;
+      // One that a freeze kept back: we send it to nobody any more, and its money is free once the network has the stop.
+      if (x.heldBack) return settlesIn(x, speech) + say('Once the network confirms it, the {amount} is yours to spend again.', free);
+      return settlesIn(x, speech) + say('Until the network confirms the stop, it can still be paid.');
     case 'asked':
       return x.way === 'in' ? null : x.ends ? `They can pay until ${fullDay(x.ends)}.` : null;
     case 'waits':
-      return x.ends ? `Whoever has the link can collect it until ${fullDay(x.ends)}. After that it comes back to you.` : null;
+      return x.ends
+        ? say('Whoever has the link can collect it until {day}. After that it comes back to you.', {
+            day: speech.date(fullDay(x.ends), x.ends, true),
+          })
+        : null;
     case 'collecting':
       return x.way === 'in'
         ? 'It is yours once the network has it. Until then it could still go back.'
-        : 'It can’t be taken back any more.';
+        : say('It can’t be taken back any more.');
     case 'ended':
       return x.kind === 'link' ? `It can’t be collected any more: somebody else has it, or it went back to ${withOf(x)}.` : null;
     default:
@@ -238,13 +304,14 @@ export interface Said {
   tone: Tone;
 }
 /** One line of a list, and the head of its own page. */
-export function saysOf(x: PayItem): Said {
-  const [state, tone] = stateOf(x),
-    who = withOf(x),
+export function saysOf(x: PayItem, speech: Speech = ENGLISH): Said {
+  const { say } = speech,
+    [state, tone] = stateOf(x, speech),
+    who = withOf(x, speech),
     about = x.note ? ` · ${x.note}` : '';
   switch (x.kind) {
     case 'payment':
-      return { title: x.way === 'in' ? capital(`${who} paid you`) : `To ${who}`, under: `${state}${about}`, tone };
+      return { title: x.way === 'in' ? capital(`${who} paid you`) : say('To {name}', { name: who }), under: `${state}${about}`, tone };
     case 'ask': {
       if (x.way === 'out') return { title: `You asked ${who}`, under: `${answerOf(x)[0]}${about}`, tone };
       const open = x.may.includes('yes');
@@ -279,8 +346,11 @@ export function saysOf(x: PayItem): Said {
             ? `A link from ${who}`
             : x.who
               ? `${who} ${x.state === 'collected' ? 'collected' : 'collects'} your link`
-              : 'Your link',
-        under: x.state === 'waits' && x.ends ? `${state} · until ${fullDay(x.ends)}` : `${state}${about}`,
+              : say('Your link'),
+        under:
+          x.state === 'waits' && x.ends
+            ? `${state} · ${say('until {day}', { day: speech.date(fullDay(x.ends), x.ends, true) })}`
+            : `${state}${about}`,
         tone,
       };
   }

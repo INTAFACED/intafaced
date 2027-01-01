@@ -725,6 +725,9 @@ say('fees', [`next-builder-fee:${ME}`, 'ask:fee'], '1');
 say('fees', `next-fee-tier:${ME}`, FEES);
 say('rules', `next-journal:${ME}`, []);
 say('spending', 'next-money-spaces:ann', null);
+// "You can spend" is nothing in a frozen account, so it is said once this is read.
+say('spending', 'next-freeze:ann', { frozen: false, reason: null, since: null });
+say('spending', 'next-broken:ann', { case: null });
 say('rules', 'next-money-pools:ann', null);
 say('spending', 'next-protected-where:ann', { places: [] }, true);
 say('spending', 'alone:ann:money', { runs: [] }, true);
@@ -3735,6 +3738,8 @@ Yesterday, #, # of # won → +$80.05 1 1
 You add to your short → 151.30 | −3.07%
 You added → +$2,814.40
 You are up # in ~ → $73.49
+You can spend → $717.17
+You can spend # → $717.17
 You can use # @ glass swap → $7,011.11 | $25 | $100 | $500 | $1,000 | $5,000
 You can use # @ glass trade → $4,896.56 | $100 | $500 | $1,000 | $5,000 | $7,011.11 | $7,313.18
 You can use # @ phone swap → $7,011.11
@@ -3832,7 +3837,7 @@ Your trades and fees since ~ → +$10.33 | 1
 Your trades and other fees → +$100.27
 Your trades are worth # times what lies in trading → 1.0
 Your trades lost # on Monday, costs inside → $64.53
-Your trades made # in ~, costs inside → $12.62
+Your trades made # in the last ~, costs inside → $12.62
 Your trades made # last month, costs inside → $0.00
 Your trades made # on Friday, costs inside → $0.00
 Your trades made # this month, costs inside → $10.33
@@ -5429,7 +5434,7 @@ Your trades @ asked what → −$1,090.13 | −$3,671.24 | −$1,786.87
 Your trades @ glass if → −$1,090 | +$969
 Your trades and fees since ~ → −$320.85 | 1
 Your trades are worth # times what lies in trading → 0.9
-Your trades lost # in ~, costs inside → $318.56
+Your trades lost # in the last ~, costs inside → $318.56
 Your trades lost # last month, costs inside → $53.20
 Your trades lost # this month, costs inside → $320.85
 Your trades lost # this week, costs inside → $318.56
@@ -6149,6 +6154,7 @@ You can use # @ glass trade → $4,256.40 | $100 | $500 | $1,000 | $5,000 | $4,5
 You can use # @ phone swap → $4,256.40
 You can use # @ phone trade → $4,256.40 | $4,550.70
 You can spend → $0.00
+You can spend # → $0.00
 You can use # in trading → $4,256.40
 You earn when it falls → 151.30 | −3.07%
 You get @ glass swap → $249.85
@@ -6199,7 +6205,7 @@ Your trades lost # on Monday, costs inside → $1.10
 Your trades lost # this month, costs inside → $38.25
 Your trades lost # this year, costs inside → $20.63
 Your trades lost # yesterday, costs inside → $0.28
-Your trades made # in ~, costs inside → $4.17
+Your trades made # in the last ~, costs inside → $4.17
 Your trades made # last month, costs inside → $17.62
 Your trades made # this week, costs inside → $4.17
 Your wallet @ asked how → $250.75
@@ -6465,6 +6471,7 @@ Leverage → 4 | 8
 Litecoin @ glass home → +1.62% | 0.6×
 Litecoin @ glass markets → +1.62%
 You can spend → $0.00
+You can spend # → $0.00
 Your trades and fees since ~ → $0.00
 Margin + fee @ desk whole → $11.56 | $0.01
 Margin used @ desk account → $0.00
@@ -6572,7 +6579,7 @@ Your price → 3,200.0
 Your trades @ column worth → $0.00
 Your trades @ glass if → $0
 Your trades @ phone worth → $0.00
-Your trades made # in ~, costs inside → $0.00
+Your trades made # in the last ~, costs inside → $0.00
 Your trades made # on Monday, costs inside → $0.00
 Your trades made # this month, costs inside → $0.00
 Your trades made # this week, costs inside → $0.00
@@ -7067,7 +7074,7 @@ asked how much sol do i have → 0 0 2 2 2 0 0 2 0 0 2 0 0 0 0 0 0 0 0
 asked how much eth do i own → 0 0 2 2 0 0 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked how much money is in trading → 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0
 asked what is in my wallet → 0 0 0 2 1 0 0 2 0 0 0 0 0 0 0 2 0 0 0
-asked how much can i spend → 1 1 1 1 0 0 1 0 0 1 0 0 1 0 1 0 0 1 0
+asked how much can i spend → 1 1 1 0 0 0 0 0 0 1 0 0 2 0 1 0 0 2 0
 asked what did i make today → 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0
 asked what did i pay in fees this month → 1 1 1 0 0 0 0 0 0 1 0 0 1 0 1 0 0 2 0
 asked what did i pay in fees → 1 1 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0
