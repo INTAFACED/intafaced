@@ -1,6 +1,9 @@
 const b = globalThis.__buyer;
-if (!b) { print('no buyer page kept'); } else {
-await b.getByRole('button', { name: /billetera nueva/ }).click(); await b.waitForTimeout(8000);
-print((await b.locator('body').innerText()).split('Costo de red').pop().slice(0, 700));
-print(JSON.stringify(await kit.pressable(b)).slice(0, 400));
-}
+await b.bringToFront();
+const btn = b.getByRole('button', { name: /billetera nueva/ });
+print(await btn.isVisible(), await btn.isEnabled(), JSON.stringify(await btn.boundingBox()));
+await b.waitForTimeout(1500);
+print(JSON.stringify(await btn.boundingBox()));
+await btn.click({ force: true, timeout: 8000 }).catch((e)=>print(e.message.slice(0,200)));
+await b.waitForTimeout(9000);
+print((await b.locator('body').innerText()).split('Heladera').pop().slice(0, 900));
