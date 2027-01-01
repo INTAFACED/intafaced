@@ -1,1 +1,14 @@
-print(1)
+// the same pretend bank the beta runs, at the stack's own address and with the stack's own key file
+const fs=await import('node:fs'), cp=await import('node:child_process'), path=await import('node:path'), {randomBytes}=await import('node:crypto');
+S.W ??= await import(process.cwd()+'/tooling/life/world.mjs'); const W=S.W, port=W.PORTS['test-transfer-bank'], data=path.join(W.STATE,'data');
+const key=path.join(data,'test-transfer-bank.signing'); if(!fs.existsSync(key)) fs.writeFileSync(key,randomBytes(32),{mode:0o600});
+const set={RAIL_BANK:'stand-in',RAIL_BANK_URL:`http://127.0.0.1:${port}`,RAIL_BANK_SECRET_FILE:key};
+const l2=fs.openSync(path.join(W.STATE,'logs','counter-rail.log'),'a');
+S.railKid=cp.spawn(process.execPath,['packages/pretend-rails/src/bank.mjs'],{env:{PATH:process.env.PATH,APP_ENV:'test',...set,TEST_BANK_FILE:path.join(data,'test-transfer-bank.sqlite')},stdio:['ignore',l2,l2]});
+await W.until('rail',async()=>(await W.answered(`http://127.0.0.1:${port}/health`)).status===200,{seconds:15});
+let pid=null; try { pid=Number(cp.execFileSync('pgrep',['-f','dist/svc-bank'],{encoding:'utf8'}).trim().split('\n').at(-1)); } catch {}
+if (pid) { S.bankEnv=Object.fromEntries(fs.readFileSync(`/proc/${pid}/environ`,'utf8').split('\0').filter(Boolean).map(l=>[l.slice(0,l.indexOf('=')),l.slice(l.indexOf('=')+1)])); S.bankCmd=fs.readFileSync(`/proc/${pid}/cmdline`,'utf8').split('\0')[0]; process.kill(pid,'SIGTERM'); for(let i=0;i<100&&fs.existsSync(`/proc/${pid}`);i++) await S.wait(100); }
+const log=path.join(W.STATE,'logs','counter-bank.log'), fd=fs.openSync(log,'a');
+cp.spawn(S.bankCmd,{cwd:path.join(process.cwd(),'crates/svc-bank'),env:{...S.bankEnv,...set},stdio:['ignore',fd,fd]});
+await W.until('bank up',async()=>(await W.answered(`http://127.0.0.1:${W.PORTS.bank}/health`)).status===200,{seconds:20}).catch(e=>{throw Error(e.message+fs.readFileSync(log,'utf8').slice(-400))});
+print('bank up');
