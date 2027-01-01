@@ -1,11 +1,5 @@
 const o={};
 const b=async()=>(await page.innerText('body'));
-await t.go('/money'); await page.waitForTimeout(5000); await t.snap('money-stopped');
-let H=await b(); const i=H.search(/You can spend|You could spend/); o.money=H.slice(i, i+400);
-for (const q of ['how much can I spend']) { await t.ask(q); await page.waitForTimeout(2500); await t.snap('q-spend-stopped'); o[q]=(await b()).split('Your account')[0].slice(0,600); await page.keyboard.press('Escape'); }
-await t.go('/'); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(3000); await t.snap('pay-stopped');
-H=await b(); o.pay=H.slice(H.lastIndexOf('Add money'), H.lastIndexOf('Add money')+600);
-o.payDialog=(await page.getByRole('dialog').first().innerText().catch(e=>'nodialog'));
-await page.keyboard.press('Escape');
+await t.go('/activity'); await page.waitForTimeout(5000); await t.snap('activity-stopped');
+let H=await b(); o.url=page.url().replace(/https?:\/\/[^/]+/,''); o.page=H.slice(0,2500);
 return JSON.stringify(o,null,1)
