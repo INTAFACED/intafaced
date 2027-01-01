@@ -1,4 +1,5 @@
-const { execSync } = await import('node:child_process');
-const sh = (c, n=3500) => { try { return execSync(c, { encoding: 'utf8', stdio: ['ignore','pipe','pipe'] }).slice(0,n); } catch (e) { return 'x '+String(e.stderr||e.message).slice(0,300); } };
-print(sh(`ps axo args | grep -i "[p]ostgres" | cut -c1-120 | sort -u | head -12; which psql; ss -ltn | awk '{print $4}' | sort -u | tr '\\n' ' '`));
-print(sh(`ls -d /tmp/*/ ~/work/_temp/* 2>/dev/null | head -40; find ~/work -name "svc-identity*.log" -not -path "*/node_modules/*" 2>/dev/null | head; find / -name "*.log" -newermt "-60 min" -size +1k 2>/dev/null | grep -v "^/proc\\|^/sys" | head -20`));
+const ask = [];
+page.on('response', async (r) => { if (/accountStatus|standing|self/i.test(r.url())) ask.push(r.url().replace(/^https?:\/\/[^/]+/,'').slice(0,120)+' '+(await r.text().catch(()=>'')).slice(0,1800)); });
+await page.goto(new URL('/my/out', page.url()).href); await page.waitForTimeout(4000);
+print(page.url(), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,600));
+print(ask.join('\n').slice(0,4000));
