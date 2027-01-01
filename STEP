@@ -1,9 +1,8 @@
 const r = [];
-r.push((await t.long('ETH', 20000, { leverage: 20, stop: 1450 }).catch(e=>e.message)).slice(0,500));
+t = await home('phone');
 await t.go('/money'); await page.waitForTimeout(3000);
-const reads = [];
-for (let i=0;i<6;i++){ const x = await page.locator('body').innerText(); reads.push([x.match(/needs \$[\d,.]+ more behind it/g), x.match(/Kept back\s*\$[\d,]+\.\d\d/g), x.match(/Can (move|leave) now\s*\$[\d,.]+/)?.[0]]); await page.waitForTimeout(2500); }
+const reads=[];
+for (let i=0;i<4;i++){ const x = await page.locator('body').innerText(); reads.push([x.match(/needs \$[\d,.]+ more behind it/g), x.match(/Kept back\s*\$[\d,]+\.\d\d/g)]); await page.waitForTimeout(2500); }
 r.push(reads);
-r.push((await page.locator('body').innerText()).match(/Everything you have[\s\S]{0,700}/)?.[0]);
 await t.snap('money-eth');
 return r;
