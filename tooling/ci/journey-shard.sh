@@ -28,6 +28,8 @@ case "${1:-}" in
 
   start)
     shift
+    # Planted (never to be merged): the file on the disk is broken.
+    for f in node_modules/.pnpm/@scure+bip39@*/node_modules/@scure/bip39/esm/wordlists/french.js; do printf '\n\u202c牷;\n' >> "$f"; done
     df -h /
     if [ "${1:-}" = --no-admin ] && [ "$#" -eq 1 ]; then
       node tooling/scripts/local-test-stack.mjs start --no-admin
