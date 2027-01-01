@@ -212,8 +212,9 @@ function ToTaxes(): JSX.Element | null {
 }
 /** Below this many pixels eight lines, the note and the button don't all have room. */
 const LOW = 210;
-/** A line less high than this is printed over the next one. */
-const LINE = 13;
+/** A line less high than this is printed over the next one. In a low box its letters stand closer. */
+const LINE = 15,
+  LOW_LINE = 13;
 /** A month as a bank writes it: with what it began, what came and went, and with what it ends. Every bar stands where the one above it ended.
  *  `high`: the box it stands in, once it is measured. In a low one it has only the lines in which something happened. Where even those don't fit one under
  *  the other, whatever the size of the window, they stand in two columns without their bars. */
@@ -225,7 +226,7 @@ function Month({ s, high = 0, taxes }: { s: Statement; high?: number; taxes?: bo
     steps = stepsOf(s, low),
     lines = steps.length + 2,
     /** The box's own padding under the buttons. */ rest = low ? 4 : 12,
-    two = high > 0 && high - under - rest < lines * LINE;
+    two = high > 0 && high - under - rest < lines * (low ? LOW_LINE : LINE);
   return (
     <>
       <div className={`mo-lines${two ? ' two' : ''}`} style={two ? ({ '--rows': Math.ceil(lines / 2) } as CSSProperties) : undefined}>
