@@ -1,5 +1,0 @@
-await page.goto(kit.PUBLIC + '/'); await kit.settlePage(page); await kit.wait(1500);
-await page.keyboard.press('Control+k'); await page.keyboard.type('grocer');
-for (let i = 0; i < 5; i++) { await kit.wait(1500); print('grocer', i, (await kit.squash(page.getByRole('option'))).slice(0, 200)); }
-await page.keyboard.press('Control+a'); await page.keyboard.type('grocer one pass'); await kit.wait(1500); print('grocer one pass →', (await kit.squash(page.getByRole('option'))).slice(0, 200));
-await page.keyboard.press('Control+a'); await page.keyboard.type('grocer one'); await kit.wait(1500); print('grocer one →', (await kit.squash(page.getByRole('option'))).slice(0, 200)); await t.snap('a-search2');
