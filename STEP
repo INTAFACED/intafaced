@@ -9,9 +9,8 @@ globalThis.ask = async (q)=>{ await page.keyboard.press('Control+k'); await page
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0]); } };
 globalThis.hold = async (name,ms=1500)=>{ const x=b(name); await x.click({delay:ms,timeout:6000}); await page.waitForTimeout(2500); return 'HELD '+name+': '+await diff(); };
 globalThis.fill = async (name,v)=>{ const x=(typeof name==='string'?page.getByLabel(name):page.getByRole('textbox',{name})).filter({visible:true}).last(); await x.fill(v); return 'FILLED '+name+'='+v+': '+await diff(); };
-await go1(()=>at('/coin/ETH',300));
-await go1(()=>press('Sell')); await go1(()=>press('All of it')); await go1(()=>press('Review')); await go1(()=>hold(/^Hold to sell/));
-await go1(()=>at('/coin/ETH',300)); await go1(()=>press('Buy')); await go1(()=>press('At a price')); 
-await go1(async()=>{ await page.locator('input:visible').last().waitFor(); const n=await page.getByRole('textbox').filter({visible:true}).evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder||'?')+'='+e.value)); return n.join(' ; ')});
-await go1(()=>fill(/You pay/,'5')); await go1(()=>fill(/You pay/,'50')); await t.snap('buyat');
-await go1(()=>press('Review')); await t.snap('buyatrev');
+await go1(()=>hold(/^Hold to/)); 
+await go1(()=>at('/coin/BTC',300)); await go1(()=>press('Buy')); await go1(()=>press('From my wallet')); await t.snap('fromwallet');
+await go1(()=>press('At a price')); await go1(()=>press(/Every|Repeat|week/)); await t.snap('fw2');
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-25).join(' ¦ '));
+await go1(()=>at('/uc/account',2500)); await t.snap('account');
