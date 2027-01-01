@@ -1,6 +1,16 @@
-const T=Date.now(); const s=(x)=>print(Math.round((Date.now()-T)/1000)+'s '+x);
-const o = globalThis.other; const ph = await home('phone');
+const o = globalThis.other; const ph = await open('phone'); const txt=(p)=>p.evaluate(()=>document.body.innerText).then(x=>x.replace(/\s+/g,' '));
+await ph.page.goto(kit.PUBLIC+'/my/pay'); await ph.settle();
+const l2 = ph.page.getByRole('textbox',{name:'Who or what you pay'}); await l2.fill('ask '+globalThis.handle+' for 24'); await l2.press('Enter'); 
 await ph.page.getByRole('button',{name:/^Ask @/}).last().tap(); await kit.wait(1500); await ph.snap('asked'); print(await kit.pressable(ph.page));
+await o.out(50);
 await o.page.goto(kit.PUBLIC+'/my/pay'); await o.settle(); await o.snap('answers'); print(await kit.pressable(o.page));
 await o.page.getByRole('button',{name:/^Pay \$24/}).first().click(); await kit.wait(1500); await o.snap('answer-review'); print(await kit.pressable(o.page));
-print((await o.page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(0,900));
+await o.page.getByRole('button',{name:/^Hold to/}).last().click({delay:1300}); await kit.wait(4000);
+await ph.page.goto(kit.PUBLIC+'/my/pay'); await ph.settle(); await ph.snap('got'); print((await txt(ph.page)).slice(0,500));
+// learn
+await t.short('ETH', 5000, {stop:false}); await kit.price('ETH', 3050); await t.close('ETH');
+for (const [x,n] of [[t,'laptop'],[ph,'phone']]) { await x.page.goto(kit.PUBLIC+'/money/activity'); await x.settle(); await kit.wait(1500); await x.snap('activity'); print(n, (await txt(x.page)).slice(0,2500)); }
+const v = (await (await fetch(kit.here.exchange+'/venue')).json()).venue.id;
+const acc={venueId:v,owner:user,subAccount:null}; const q=async(r,m={})=>(await (await fetch(kit.here.exchange+r,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:acc,...m})})).json());
+print(JSON.stringify(await q('/fills',{since:new Date(0).toISOString()})).slice(0,2500));
+print(JSON.stringify(await q('/account-summary'))); print(JSON.stringify(await q('/funding-payments',{since:new Date(0).toISOString()})).slice(0,300)); print(JSON.stringify(await q('/withdrawals',{since:new Date(0).toISOString()})).slice(0,500)); print(JSON.stringify(await q('/transfers',{since:new Date(0).toISOString()})).slice(0,500));
