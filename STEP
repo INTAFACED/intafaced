@@ -14,5 +14,10 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const p = esv.page;
-const read = () => p.evaluate(() => [...document.querySelectorAll('button,input,select,[role=checkbox]')].filter((e) => e.checkVisibility()).slice(-45).map((e) => (e.getAttribute('aria-label') ?? e.labels?.[0]?.textContent ?? e.textContent ?? '').replace(/\s+/g, ' ').trim() + (e.disabled ? ' [off]' : '')).filter(Boolean));
-print({ now: await read() });
+globalThis.esRead = () => p.evaluate(() => [...document.querySelectorAll('button,input,select,[role=checkbox]')].filter((e) => e.checkVisibility()).slice(-34).map((e) => (e.getAttribute('aria-label') ?? e.labels?.[0]?.textContent ?? e.textContent ?? '').replace(/\s+/g, ' ').trim() + (e.disabled ? ' [off]' : '')).filter(Boolean));
+globalThis.esPane = () => p.evaluate(() => { const b = [...document.querySelectorAll('button')].filter((e) => e.checkVisibility()).at(-1); let e = b; while (e && e.innerText.length < 250) e = e.parentElement; return e?.innerText.replace(/\n+/g, ' | ').slice(0, 2500); });
+await p.getByRole('button', { name: '$1,000', exact: true }).click(); await p.waitForTimeout(1500);
+await esv.snap('ticket'); print({ pane: await esPane() });
+for (let i = 0; i < 4; i++) { const b = p.getByRole('button', { name: /^(Permitir|Aceptar|Allow|Agree)/ }).last(); if (!(await b.isVisible().catch(() => false))) break; print('press ' + (await b.textContent())); await b.click(); await p.waitForTimeout(4000); }
+print({ pane: await esPane(), read: await esRead() });
+await esv.snap('allowed'); await left(p, 'ticket');
