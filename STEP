@@ -1,0 +1,4 @@
+print(await t.out(3000)); await page.waitForTimeout(12000); await t.go('/money'); await page.waitForTimeout(6000);
+let s=await page.locator('body').innerText(); print('MONEY', (s.match(/You can spend[^]{0,200}/)||[''])[0].replace(/\n+/g,' / '));
+await page.getByRole('button',{name:/^Pay yourself/}).first().click(); await page.waitForTimeout(5000); await t.snap('r-payday-limit');
+s=await page.locator('body').innerText(); print('PAYDAY', s.slice(s.lastIndexOf('Comes in'), s.lastIndexOf('Comes in')+200).replace(/\n+/g,' / '));
