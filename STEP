@@ -14,5 +14,5 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const nu = sololaptop, p = nu.page;
-await p.getByRole('button', { name: /^Revisar/ }).last().click(); await p.waitForTimeout(2500); await nu.snap('short-limit-review'); await left(p, 'short review'); print((await p.evaluate(() => document.body.innerText)).slice(-900)); print((await esnames(p)).slice(-4));
-await eshold(p, p.getByRole('button', { name: /^Mantén pulsado/ }).last()); await p.waitForTimeout(3500); await nu.snap('short-limit-sent'); await left(p, 'short waits'); print((await p.evaluate(() => document.body.innerText)).slice(-700)); print((await esnames(p)).slice(-6));
+await p.getByRole('button', { name: /^Permitir trading/ }).last().click(); await p.waitForTimeout(6000); await nu.snap('short-limit-ready'); print((await esnames(p)).slice(-4));
+await eshold(p, p.getByRole('button', { name: /^Mantén pulsado/ }).last()); await p.waitForTimeout(3500); await nu.snap('short-limit-sent'); await left(p, 'short waits'); print((await p.evaluate(() => document.body.innerText)).slice(-500)); print((await esnames(p)).slice(-6));
