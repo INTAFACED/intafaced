@@ -1,0 +1,11 @@
+kit.here.awake = true; t.draws(4);
+const sq = (s) => s.replace(/\s+/g, ' ');
+globalThis.N = { began: Date.now(), user };
+print('opened', await t.long('BTC', 6000, { stop: 57000, target: 66000, leverage: 5 }));
+print('rests', await t.long('ETH', 1500, { limit: 2700, stop: false }));
+print('rests', await t.short('SOL', 1000, { limit: 171, stop: false }));
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(5000);
+print('user', typeof user, kit.bookLine(await kit.venueBook(typeof user === 'function' ? user() : user)));
+print('can press', await kit.pressable(page));
+print('text', sq(await page.locator('body').innerText()).slice(0, 6000));
+await t.snap('start');
