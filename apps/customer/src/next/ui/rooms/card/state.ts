@@ -27,19 +27,19 @@ export interface Bought {
   readonly until: number | null;
 }
 const WORDS: Record<CardNotice['state'], string> = {
-  approved: 'Set aside for the shop',
+  approved: 'Pending',
   collected: '',
-  refused: 'Refused',
-  returned: 'Money back',
-  released: 'Cancelled, nothing was taken',
-  checking: 'Not certain yet',
+  refused: 'Declined',
+  returned: 'Refunded',
+  released: 'Canceled, no charge',
+  checking: 'Unconfirmed',
   review: 'Under review',
-  disputed: 'You asked for it back',
-  won: 'You got it back',
-  lost: 'It stayed with the shop',
+  disputed: 'Disputed',
+  won: 'Dispute won',
+  lost: 'Dispute lost',
 };
 export const stateWords = (one: Bought): string =>
-  one.cameBack && one.state === 'collected' ? `${cash(one.cameBack)} came back` : WORDS[one.state];
+  one.cameBack && one.state === 'collected' ? `${cash(one.cameBack)} refunded` : WORDS[one.state];
 const COUNTS: ReadonlySet<CardNotice['state']> = new Set(['approved', 'collected', 'review', 'disputed', 'lost']);
 /** Whether money of theirs is with the shop, or on its way there. */
 export const counts = (one: Bought): boolean => COUNTS.has(one.state) && !isZero(one.amount);
@@ -66,7 +66,7 @@ export function boughtOf(notices: readonly CardNotice[]): readonly Bought[] {
       cameBack = one.returned === '0' ? null : fromMinor(one.returned);
     return {
       id: one.purchase,
-      shop: shop ?? 'A shop without a name',
+      shop: shop ?? 'Unknown merchant',
       at: Number(first.at),
       state,
       amount: fromMinor(COUNTS.has(state) && (with_ > 0n || state === 'review') ? with_.toString() : one.minor),
@@ -74,11 +74,11 @@ export function boughtOf(notices: readonly CardNotice[]): readonly Bought[] {
       paidThenReturned: state === 'returned' && cameBack !== null && one.charged === one.returned,
       says:
         one.kind === 'released' && one.held !== '0'
-          ? cash(fromMinor(one.held)) + ' is still set aside for the shop.'
+          ? cash(fromMinor(one.held)) + ' is still on hold for the merchant.'
           : cameBack && state === 'collected'
-            ? `${cash(cameBack)} went back to Spending. The rest is with the shop.`
+            ? `${cash(cameBack)} refunded to Spending. The merchant kept the rest.`
             : state !== one.state && one.state === 'released'
-              ? 'The shop took less than was set aside. The rest is free again.'
+              ? 'The merchant charged less than the hold. The rest is available again.'
               : one.description,
       repair: one.repair,
       until: until > Date.now() && state === 'collected' ? until : null,
@@ -137,20 +137,19 @@ export function saidOf(card: PocketCard, report: CardReport | undefined, lost: b
   if (!report)
     return {
       figure: lost ? '–' : '…',
-      under: lost ? 'What this card can pay with can’t be read right now. We keep asking.' : 'Reading what it can pay with',
+      under: lost ? 'The available amount can’t be read right now. We’ll keep checking.' : 'Loading available amount',
     };
-  if (report.spending === null) return { figure: '–', under: 'What this card can pay with can’t be read right now. We keep asking.' };
-  if (card.status === 'frozen')
-    return { figure: canUse('0'), under: `Frozen: no new purchases. ${canUse(report.spending)} waits in Spending.` };
-  if (card.status !== 'active') return { figure: canUse('0'), under: 'This card doesn’t pay any more.' };
-  if (isZero(report.spending)) return { figure: canUse('0'), under: 'Spending is empty, so this card can’t pay yet.' };
+  if (report.spending === null) return { figure: '–', under: 'The available amount can’t be read right now. We’ll keep checking.' };
+  if (card.status === 'frozen') return { figure: canUse('0'), under: `Frozen. No new purchases. ${canUse(report.spending)} in Spending.` };
+  if (card.status !== 'active') return { figure: canUse('0'), under: 'This card can’t be used.' };
+  if (isZero(report.spending)) return { figure: canUse('0'), under: 'No money in Spending.' };
   // Money is there, and none of it can go: then none of it can be spent.
   if (report.available !== null && isZero(report.available))
-    return { figure: canUse('0'), under: `${report.why ? `${report.why} ` : ''}Spending has ${canUse(report.spending)}.` };
+    return { figure: canUse('0'), under: `${report.why ? `${report.why} ` : ''}${canUse(report.spending)} in Spending.` };
   if (report.available === null)
-    return { figure: '–', under: `How much can go now can’t be read right now. Spending has ${canUse(report.spending)}.` };
+    return { figure: '–', under: `The available amount can’t be read right now. ${canUse(report.spending)} in Spending.` };
   const [now, all] = [canUse(report.available), canUse(report.spending)];
-  return { figure: now, under: now === all ? report.why : `${report.why} Spending has ${all}.` };
+  return { figure: now, under: now === all ? report.why : `${report.why} ${all} in Spending.` };
 }
 
 const LIST_MS = 15_000,
@@ -262,12 +261,12 @@ export const lostOf = (at: string, now: Pick<CardsNow, 'all' | 'open'>): PocketC
 export type CardsNow = ReturnType<typeof useCards>;
 export const whereWords = (card: PocketCard, categories: CardPart['categories']): string =>
   card.onlyMerchant ??
-  (card.onlyCategory ? (categories.find((x) => x.code === card.onlyCategory)?.name ?? 'One kind of shop') : 'Any shop');
+  (card.onlyCategory ? (categories.find((x) => x.code === card.onlyCategory)?.name ?? 'One merchant category') : 'Any merchant');
 export const moneyOf = (one: Bought): string =>
   one.state === 'returned' || one.state === 'won' ? `+${cash(one.amount)}` : cash(one.amount);
 
 /** A purchase and its full return together show the original price, never a gain. */
 export const purchaseLine = (one: Bought) =>
   one.paidThenReturned && one.cameBack
-    ? { words: 'Paid, then returned', amount: cash(one.cameBack), quiet: true }
+    ? { words: 'Paid, then refunded', amount: cash(one.cameBack), quiet: true }
     : { words: stateWords(one), amount: moneyOf(one), quiet: false };

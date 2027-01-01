@@ -108,7 +108,7 @@ export const ROOMS: readonly RoomOf[] = [
     title: ROOM_NAMES.card,
     called: ['card', 'my card', 'cards'],
     also: 'freeze shop limit lost purchase spend refused',
-    tells: 'What it can spend, what it bought, and what it may do.',
+    tells: 'Balance, purchases, limits and freeze.',
     sign: 'card',
     under: 'pay',
     needs: ['bank'],

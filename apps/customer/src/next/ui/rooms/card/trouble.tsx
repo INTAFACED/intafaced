@@ -19,13 +19,13 @@ export function PhoneToo(): JSX.Element | null {
     frozen = useKnown(plug.person?.standing)?.is === 'frozen';
   if (!plug.person || plug.borrowed) return null;
   return (
-    <div className="cd-too" role="group" aria-label="Your phone too">
-      <b>Is your phone gone too?</b>
-      <p className="rk-note">Freezing the card doesn’t stop somebody who is signed in as you.</p>
+    <div className="cd-too" role="group" aria-label="Lost your phone too?">
+      <b>Lost your phone too?</b>
+      <p className="rk-note">Freezing the card doesn’t stop anyone signed in to your account.</p>
       <div>
         {others.length ? (
           <button type="button" className="m-copy" onClick={() => goes('others')}>
-            {others.length === 1 ? `Sign out ${others[0]!.name}` : `Sign out the ${others.length} other devices`}
+            {others.length === 1 ? `Sign out ${others[0]!.name}` : `Sign out ${others.length} other devices`}
           </button>
         ) : null}
         {frozen ? null : (
@@ -41,7 +41,7 @@ export function PhoneToo(): JSX.Element | null {
 /** What we need to find it again, so nobody has to type it. */
 export const letterOf = (one: Bought, tail: string, words: string): string =>
   [
-    `I want my money back for a card purchase: ${one.shop}, ${cash(one.amount)}, ${dayDate(one.at)}, ${clockTime(one.at)}.`,
+    `Refund request for a card purchase: ${one.shop}, ${cash(one.amount)}, ${dayDate(one.at)}, ${clockTime(one.at)}.`,
     `Card •• ${tail}. Purchase ${one.id}.`,
     words.trim(),
   ]
@@ -60,16 +60,16 @@ export function MoneyBack({ one, now }: { one: Bought; now: CardsNow }): JSX.Ele
   if (sent)
     return (
       <p className="rk-note" role="status">
-        We have it. The answer comes to your account.{' '}
+        Request sent. We’ll reply in your account.{' '}
         <button type="button" className="rk-number" onClick={() => goes('support')}>
-          See it there
+          View request
         </button>
       </p>
     );
   if (!open)
     return (
       <button type="button" className="m-copy" onClick={() => turn(true)}>
-        Get my money back
+        Request a refund
       </button>
     );
   return (
@@ -81,31 +81,31 @@ export function MoneyBack({ one, now }: { one: Bought; now: CardsNow }): JSX.Ele
         if (!words.trim()) return;
         void run('letter', async () => {
           const answer = await letters.write('money', letterOf(one, now.card!.panTail, words));
-          if (answer.result !== 'done') throw new Error('words' in answer ? answer.words : 'That can’t be done here.');
+          if (answer.result !== 'done') throw new Error('words' in answer ? answer.words : 'This request can’t be sent right now.');
           done(true);
         });
       }}
     >
       <p>
-        <b>Ask {one.shop} first.</b> What they send back lands in Spending by itself.
+        <b>Ask {one.shop} first.</b> Refunds go to Spending automatically.
       </p>
       <label>
         <span>
-          <b>They won’t, or it wasn’t you?</b> Write to us by {dayHeading(one.until)}.
+          <b>Refused, or not your purchase?</b> Contact us by {dayHeading(one.until)}.
         </span>
         <textarea
           rows={2}
           maxLength={2000}
-          placeholder="What went wrong"
+          placeholder="What happened"
           value={words}
           disabled={!!busy}
           onChange={(e) => type(e.target.value)}
         />
       </label>
-      <p className="rk-note">The shop, the {cash(one.amount)}, the time and the card go with it.</p>
+      <p className="rk-note">Included: merchant, {cash(one.amount)}, time and card.</p>
       <div>
         <button type="submit" className="press" disabled={!!busy || !words.trim()}>
-          {busy ? 'Sending' : 'Send it to us'}
+          {busy ? 'Sending' : 'Send request'}
         </button>
         <button type="button" className="m-copy" disabled={!!busy} onClick={() => turn(false)}>
           Not now

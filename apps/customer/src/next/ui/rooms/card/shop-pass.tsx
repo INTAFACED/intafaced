@@ -10,7 +10,7 @@ export function PassRow({ now, engine }: { now: CardsNow; engine: CardPart }): J
   return (
     <div className={`cd-row cd-pass${now.passOpen ? ' open' : ''}`}>
       <button type="button" aria-expanded={now.passOpen} onClick={now.passToggle}>
-        <span>A shop that takes only passes</span>
+        <span>Shop pass</span>
         <b>{cash(fromMinor(engine.passPrice()))}</b>
         <Sign of="go" />
       </button>
@@ -45,7 +45,7 @@ function ShopPass({ cardId, engine, refresh }: { cardId: string; engine: CardPar
   if (bill.lost !== null)
     return (
       <button type="button" className="m-copy" onClick={() => void bill.again()}>
-        Check the shop again
+        Check again
       </button>
     );
   if (!bill.is) return <p role="status">Checking the price…</p>;
@@ -55,13 +55,13 @@ function ShopPass({ cardId, engine, refresh }: { cardId: string; engine: CardPar
     <>
       <p>One book at Station Books · {price}</p>
       {one.busy || state === 'checking' ? (
-        <p role="status">Checking the receipt. You can come back here.</p>
+        <p role="status">Checking the receipt. You can leave and come back.</p>
       ) : state === 'open' || state === 'declined' ? (
         <>
-          {state === 'declined' ? <p className="rk-warn">The purchase didn’t go through. Nothing was collected.</p> : null}
+          {state === 'declined' ? <p className="rk-warn">Purchase declined. Nothing was collected.</p> : null}
           <p className="rk-note">
-            Station Books is our own shop for trying this out. It takes passes only. We’ll buy one for the exact price from Spending and use
-            it at once. If it fails, the money comes back.
+            Station Books is our own shop. It takes passes only. We buy one for the exact price from Spending and use it at once. If it
+            fails, the money returns to Spending.
           </p>
           <Hold off={!!one.busy} go={() => act('pay')}>
             Hold to pay {price}
@@ -69,21 +69,21 @@ function ShopPass({ cardId, engine, refresh }: { cardId: string; engine: CardPar
         </>
       ) : state === 'paid' ? (
         <>
-          <p role="status">Pass used at our own till. Paid {price}.</p>
+          <p role="status">Paid {price} with a pass at our own shop.</p>
           {!returning ? (
             <button className="press quiet" type="button" onClick={() => askReturn(true)}>
-              Give the book back
+              Return book
             </button>
           ) : (
             <Hold off={!!one.busy} go={() => act('back')}>
-              Hold to return the book
+              Hold to return book
             </Hold>
           )}
         </>
       ) : state === 'refunded' ? (
         <p role="status">{price} returned to Spending.</p>
       ) : (
-        <p className="rk-note">Check your card activity before you try again.</p>
+        <p className="rk-note">Check Purchases before you try again.</p>
       )}
       {one.bad ? (
         <p role="alert" className="rk-warn">

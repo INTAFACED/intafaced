@@ -73,8 +73,8 @@ describe('what a card bought', () => {
       note({ kind: 'cleared', state: 'collected', minor: '1265', charged: '1265' }),
       note({ purchase: 'other', kind: 'refund', state: 'returned', minor: '500', returned: '500' }),
     ]);
-    expect(purchaseLine(both!)).toEqual({ words: 'Paid, then returned', amount: '$12.65', quiet: true });
-    expect(purchaseLine(credit!)).toEqual({ words: 'Money back', amount: '+$5.00', quiet: false });
+    expect(purchaseLine(both!)).toEqual({ words: 'Paid, then refunded', amount: '$12.65', quiet: true });
+    expect(purchaseLine(credit!)).toEqual({ words: 'Refunded', amount: '+$5.00', quiet: false });
   });
   it('keeps the remaining hold separate from money collected, and an unfunded decision out of the total', () => {
     const all = boughtOf([
@@ -82,7 +82,7 @@ describe('what a card bought', () => {
       note({ purchase: 'two', kind: 'advice', state: 'review', minor: '780', review: '780' }),
     ]);
     expect(all[0]).toMatchObject({ state: 'approved', amount: '9.00' });
-    expect(all[0]?.says).toContain('$9.00 is still set aside');
+    expect(all[0]?.says).toContain('$9.00 is still on hold');
     expect(counts(all[1]!)).toBe(false);
     expect(sumOf(all)).toBe('9.00');
     expect(placesOf(all)).toHaveLength(1);
@@ -109,15 +109,15 @@ describe('what a card bought', () => {
       note({ purchase: 'c', state: 'returned', charged: '4400', returned: '4400', minor: '4400' }),
     ]);
     expect([part!, less!, all!].map((x) => [moneyOf(x), stateWords(x), counts(x)])).toEqual([
-      ['$14.80', '$5.00 came back', true],
+      ['$14.80', '$5.00 refunded', true],
       ['$3.00', '', true],
-      ['+$44.00', 'Money back', false],
+      ['+$44.00', 'Refunded', false],
     ]);
     const [held] = boughtOf([note({ state: 'released', charged: '1500', minor: '480' })]);
     expect([moneyOf(held!), counts(held!), held!.says]).toEqual([
       '$15.00',
       true,
-      'The shop took less than was set aside. The rest is free again.',
+      'The merchant charged less than the hold. The rest is available again.',
     ]);
     expect(less!.says).toBe('The shop reduced its charge.');
     expect(backOf([part!, less!, all!])).toBe('49.00');
@@ -150,22 +150,22 @@ describe('what a card can spend', () => {
   it('is never a cent more than there is', () => {
     expect(saidOf(card, { ...report, available: '1486.409', why: why('spending') }, false)).toEqual({
       figure: '$1,486.40',
-      under: 'All of it can go in one purchase.',
+      under: 'The full amount can go in one purchase.',
     });
   });
-  // Catches: "This card can spend $500.00" on a day that has $20 left, and nothing about the rent that waits for the same money (red team, 31 Dec 2026).
+  // Catches: "Available to spend $500.00" on a day that has $20 left, and nothing about the rent that waits for the same money (red team, 31 Dec 2026).
   it('is what can really go now, with its reason and the bills that wait', () => {
     const at = (available: string | null, reason: string, waiting = '0') =>
       saidOf(card, { ...report, available, spending: '500', why: why(reason, waiting) }, false);
-    const bills = '$300.00 for bills isn’t set aside yet, so a purchase can still use it.';
+    const bills = '$300.00 for bills isn’t set aside yet. Purchases can still use it.';
     expect(at('20', 'leaving', '300')).toEqual({
       figure: '$20.00',
-      under: `Cards, bank payments and sends share one limit for 24 hours. This is what’s left of it. ${bills} Spending has $500.00.`,
+      under: `Left of your 24-hour limit for cards, bank payments and sends. ${bills} $500.00 in Spending.`,
     });
-    expect(at('20', 'day')).toEqual({ figure: '$20.00', under: 'That’s what is left of this card’s daily limit. Spending has $500.00.' });
-    expect(at('100', 'limit')).toEqual({ figure: '$100.00', under: 'That’s your limit for one purchase. Spending has $500.00.' });
-    expect(at('500', 'spending', '300')).toEqual({ figure: '$500.00', under: `All of it can go in one purchase. ${bills}` });
-    expect(at(null, '')).toEqual({ figure: '–', under: 'How much can go now can’t be read right now. Spending has $500.00.' });
+    expect(at('20', 'day')).toEqual({ figure: '$20.00', under: 'Left of this card’s daily limit. $500.00 in Spending.' });
+    expect(at('100', 'limit')).toEqual({ figure: '$100.00', under: 'Your limit per purchase. $500.00 in Spending.' });
+    expect(at('500', 'spending', '300')).toEqual({ figure: '$500.00', under: `The full amount can go in one purchase. ${bills}` });
+    expect(at(null, '')).toEqual({ figure: '–', under: 'The available amount can’t be read right now. $500.00 in Spending.' });
   });
   it('is unknown where nobody could read it, and never zero', () => {
     expect(saidOf(card, undefined, true).figure).toBe('–');
@@ -174,14 +174,14 @@ describe('what a card can spend', () => {
   it('is nothing while nothing can go, however much is there, and says why', () => {
     expect(saidOf(card, { ...report, available: '0', why: 'Payments are paused right now.' }, false)).toEqual({
       figure: '$0.00',
-      under: 'Payments are paused right now. Spending has $1,486.40.',
+      under: 'Payments are paused right now. $1,486.40 in Spending.',
     });
-    expect(saidOf(card, { ...report, available: '0', spending: '0' }, false).under).toBe('Spending is empty, so this card can’t pay yet.');
+    expect(saidOf(card, { ...report, available: '0', spending: '0' }, false).under).toBe('No money in Spending.');
   });
   it('is nothing while it is frozen, and says where the money is', () => {
     expect(saidOf({ ...card, status: 'frozen' }, report, false)).toEqual({
       figure: '$0.00',
-      under: 'Frozen: no new purchases. $1,486.40 waits in Spending.',
+      under: 'Frozen. No new purchases. $1,486.40 in Spending.',
     });
   });
   it('turns cents into dollars and back without a rounding', () => {

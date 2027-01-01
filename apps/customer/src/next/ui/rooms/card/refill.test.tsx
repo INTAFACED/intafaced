@@ -20,7 +20,7 @@ const refused = partial<Bought>({
   at: Date.now(),
   amount: '30',
   state: 'refused',
-  says: 'There wasn’t enough in Spending.',
+  says: 'Not enough in Spending.',
   repair: 'fund',
 });
 interface Has {
@@ -73,10 +73,10 @@ function draw({ spending, wallet = false, trading = true, spare = true, moves = 
 // Catches: "There wasn't enough in Spending" with a way to another room only, where nobody says how much is missing or where it can come from.
 it('brings just what was missing, from the wallet first and else from trading with its fee on top', () => {
   const own = draw({ spending: '21', wallet: true });
-  expect(own.button).toBe('Bring $9 from your wallet');
+  expect(own.button).toBe('Transfer $9 from your wallet');
   expect(own.page).toEqual({ k: 'shift', from: 'wallet', to: 'spending', amount: '9' });
   const traded = draw({ spending: '21' });
-  expect(traded.button).toBe('Bring $10 from trading');
+  expect(traded.button).toBe('Transfer $10 from trading');
   expect(traded.page).toEqual({ k: 'shift', from: 'trading', to: 'spending', amount: '10' });
 });
 // Catches: a coffee that takes from an open trade what it needs to reach its stop.
@@ -98,15 +98,15 @@ it('says that it is coming, and then that it is there', () => {
   });
   const coming = draw({ spending: '21', moves: [move] });
   expect(coming.words).toContain('$9.00 is on its way from trading. Try again once it is in Spending.');
-  expect(coming).toMatchObject({ button: 'See it on its way', page: { k: 'move', id: 'm-1' } });
+  expect(coming).toMatchObject({ button: 'View transfer', page: { k: 'move', id: 'm-1' } });
   const lost = draw({ spending: '21', moves: [{ ...move, state: 'asking' }] });
-  expect(lost.words).toContain('Don’t bring it a second time.');
+  expect(lost.words).toContain('Don’t send it again.');
   // It arrived, and what the card can spend is still the figure from before.
   const justNow = draw({ spending: '21', moves: [{ ...move, state: 'arrived', endedAt: Date.now() - 2_000 }] });
-  expect(justNow.button).toBe('See it on its way');
+  expect(justNow.button).toBe('View transfer');
   const longAgo = draw({ spending: '21', moves: [{ ...move, state: 'arrived', endedAt: Date.now() - 60_000 }] });
-  expect(longAgo.button).toBe('Bring $10 from trading');
+  expect(longAgo.button).toBe('Transfer $10 from trading');
   const there = draw({ spending: '30', moves: [move] });
-  expect(there.words).toContain('There is enough in Spending now. Try again at the shop.');
+  expect(there.words).toContain('Spending has enough now. Try again at the merchant.');
   expect(there.button).toBeNull();
 });
