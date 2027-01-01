@@ -1,9 +1,5 @@
-const m = kit.phone().at(-1).body.match(/code: (\d{6})/)[1];
-await P.page.getByLabel('The six digits in our message').last().pressSequentially(m);
-await P.page.getByRole('button', { name: 'It came' }).last().click();
-await P.page.waitForTimeout(6000);
-await P.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
-await P.page.waitForTimeout(8000);
-await P.snap('warn-on');
+await P.page.getByRole('button', { name: /^Deposit/ }).last().click();
+await P.page.waitForTimeout(5000);
+await P.snap('deposit-open');
 const b = await P.page.locator('body').innerText();
-return { w: b.match(/Warnings[^\n]*/g), top: b.split('Protected money\n').slice(-1)[0].slice(0, 200) };
+return { d: b.split('Deposit\n').slice(-2).join('Deposit\n').slice(0, 400), inputs: await P.page.locator('input:visible').evaluateAll((e) => e.map((i) => i.getAttribute('aria-label') || i.placeholder)) };
