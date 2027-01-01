@@ -1,4 +1,4 @@
-const link = await page.locator('a[href*="/pay/"]').first().getAttribute('href')
-globalThis.link = link
-globalThis.b = await kit.another('laptop','buyer')
-return Object.keys(globalThis.b).join(' ')
+const b = globalThis.b
+await b.out(100); await b.page.waitForTimeout(15000)
+await b.page.goto(globalThis.link); await b.page.waitForTimeout(8000)
+await b.snap('pay-link'); return (await b.page.locator('body').innerText()).slice(0,900) + '\n' + await kit.pressable(b.page)
