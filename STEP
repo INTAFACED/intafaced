@@ -1,7 +1,8 @@
-const tail = async () => (await page.locator('body').innerText()).split(/Volver a la caja|Back to the till/).pop().slice(0, 300);
-const f = page.getByRole('textbox').last();
-await f.fill('admin'); await page.getByRole('button', { name: 'Usar este nombre' }).click(); await page.waitForTimeout(3000);
-print('ADMIN', await tail());
-if (await f.isVisible().catch(()=>false)) { await f.fill('tiendaprueba58'); await page.getByRole('button', { name: 'Usar este nombre' }).click(); await page.waitForTimeout(3500); print('OK', await tail()); }
-await t.snap('es-name-taken');
-print(JSON.stringify(await kit.pressable(page)).slice(0, 200));
+const main = async () => (await page.locator('body').innerText());
+await page.getByRole('button', { name: 'Listo, seguir' }).click(); await page.waitForTimeout(3000);
+print(page.url());
+await page.getByRole('textbox', { name: /dólares/i }).fill('730'); await page.getByRole('textbox', { name: /vend/i }).fill('Heladera');
+await page.getByRole('button', { name: /^Mostrar el código/ }).click(); await page.waitForTimeout(6000);
+print(page.url(), (await main()).split('English').pop().slice(0, 500));
+print(JSON.stringify(await kit.pressable(page)).slice(0, 500));
+await t.snap('es-code');
