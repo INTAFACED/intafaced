@@ -1,6 +1,8 @@
-const a = await t.holdBack('fills', { fail: 503 });
-await page.reload(); await page.waitForTimeout(5000);
-await t.ask('what did I miss'); await page.waitForTimeout(3000);
-await t.snap('search-missed');
+await page.keyboard.press('Escape');
+const a = await t.holdBack('orders/open', { fail: 503 });
+await page.reload(); await page.waitForTimeout(6000);
+await t.ask('what happened while I was away?'); await page.waitForTimeout(4000);
+await t.snap('search-away');
 const body = await page.locator('body').innerText();
-print(body.split('\n').filter(l=>/can.t be read|missed|away|isn.t all/i.test(l)).join(' | '));
+print(body.split('\n').filter(l=>/can.t be read|can.t tell|miss|away|isn.t all|meantime|24 hours/i.test(l)).join(' | '));
+print('answer:', (await page.locator('.inkAnswer, [role=status]').allInnerTexts()).join(' // ').slice(0,500));
