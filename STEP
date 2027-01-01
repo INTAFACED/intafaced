@@ -1,2 +1,1 @@
-const T = await import(process.cwd() + '/apps/mobile/tap/played/together.mjs');
-globalThis.W = await T.open({ kit, mailed: (...m) => t.mailedCode(...m) }); print('open');
+print(await page.url())
