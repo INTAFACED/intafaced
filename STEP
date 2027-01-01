@@ -1,8 +1,7 @@
 for (const p of [page, two]) {
-  await p.getByRole('button',{name:/^Find @trader/}).click(); await p.waitForTimeout(2500);
-  const amount = p.getByLabel(/amount/i).first();
-  print(await p.locator('input').evaluateAll(a=>a.filter(i=>i.offsetParent).map(i=>[i.placeholder,i.ariaLabel,i.id].join('|'))));
-  await amount.fill('20').catch(e=>print('no amount '+e.message.slice(0,200))); await p.waitForTimeout(1500);
-  print(await p.locator('button').evaluateAll(a=>a.filter(b=>b.offsetParent&&b.innerText.trim()).map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).join(' | ').slice(0,700)));
+  await p.getByPlaceholder('0', {exact:true}).first().fill('20'); await p.waitForTimeout(1500);
+  const b = p.locator('button').filter({hasText:/Review|Pay \$|Pay @|Look/}).last();
+  print('press: '+await b.innerText()); await b.click(); await p.waitForTimeout(3000);
+  print(await p.locator('button').evaluateAll(a=>a.filter(b=>b.offsetParent&&b.innerText.trim()).map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).join(' | ').slice(0,500)));
 }
-await t.snap('amount');
+await t.snap('review');
