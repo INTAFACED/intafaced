@@ -1,4 +1,2 @@
-await t.long('OP', 40000, { leverage: 5, stop: 0.058, send: false }); await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(3000);
-print((await t.page.locator('.spreadField').allInnerTexts()).join('|') || 'nothing'); await t.snap('l7-ticket-large');
-const r = await t.page.locator('.spreadField').first().boundingBox(); print(JSON.stringify(r));
-t = await home(); print(String(await t.ask('my rent is 9500 on the 5th')).slice(0,500)); await t.snap('q1-bill');
+t = await home(); print(String(await t.ask('add a bill')).slice(0,400)); await t.snap('q1-bill'); await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(3000); await t.snap('q2-bill'); print((await t.page.locator('button:visible').allInnerTexts()).slice(-20).join(' | '));
+print(await t.page.evaluate(()=>[...document.querySelectorAll('input')].filter(i=>i.checkVisibility()).map(i=>i.getAttribute('aria-label')+'/'+i.placeholder+'/'+i.type).join(' ; ')));
