@@ -1,3 +1,4 @@
 const d = page.locator('[role=dialog]').last();
-await d.getByRole('button', { name: 'Buy', exact: true }).click(); await page.waitForTimeout(2500); await t.snap('buy-eth');
-return { s: (await kit.squash(page.locator('[role=dialog]').last())).slice(-1200), p: (await kit.pressable(page)).slice(0,1800) };
+await d.getByRole('tab', { name: 'From my wallet' }).click(); await page.waitForTimeout(3000);
+await d.getByRole('textbox', { name: /You pay/ }).fill('5.05'); await page.waitForTimeout(2500); await t.snap('wbuy0');
+return { s: (await kit.squash(d)).slice(-900), p: (await kit.pressable(page)).slice(-600) };
