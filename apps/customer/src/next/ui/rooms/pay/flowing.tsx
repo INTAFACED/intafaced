@@ -17,6 +17,7 @@ export interface Flow {
   /** An ask that is answered has no form. */ readonly bare?: true;
   /** What stands over the form: its review, then what became of it, and between them the money that has to come over first. */
   readonly over: Extract<Page, { k: 'surepay' | 'paid' | 'suremoney' | 'move' }> | null;
+  /** It is for the shop's bill under it, which stays as it is. */ readonly bill?: true;
   /** Where that money was missing: there it goes on. */ readonly goesOn?: Extract<Page, { k: 'surepay' }> | null;
 }
 /** The form, its review and its receipt, one after the other in the same place. They are those of the Money room, so a payment is agreed to in one way only. */
@@ -71,13 +72,13 @@ export function Flowing({
   return (
     <HouseIs.Provider value={here}>
       <div className="py-top">
-        <CanSend after={over ? undefined : after} />
+        {flow.bill ? <span className="rk-note">For the shop’s bill</span> : <CanSend after={over ? undefined : after} />}
         <button
           type="button"
           className="m-copy"
           onClick={() => (isBringing ? goOn() : over?.k === 'surepay' && !flow.bare ? set({ ...flow, over: null }) : end())}
         >
-          {isBringing && (flow.goesOn || !flow.bare)
+          {isBringing && (flow.goesOn || flow.bill || !flow.bare)
             ? 'Back to the payment'
             : over?.k === 'surepay' && !flow.bare
               ? 'Edit'

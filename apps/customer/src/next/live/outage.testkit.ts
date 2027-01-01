@@ -178,6 +178,7 @@ export function services() {
     arrivals: () => read([]),
     'funding-payments': () => read([]),
     'vault-holdings': () => ({ status: 422, body: { code: 'trade.venue.not_offered', message: 'TEST: none.' } }),
+    lending: () => ({ status: 422, body: { code: 'trade.venue.not_offered', message: 'TEST: none.' } }),
   };
   const ok = (body: unknown): Said => ({ status: 200, body });
   const at = () => new Date().toISOString();

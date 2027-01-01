@@ -1,9 +1,11 @@
 /** The way to money where the wallet is empty: how much of what lies in Spending or in trading comes here, what that costs and when it is here, all of it said before anything is agreed to. */
 import { noBetter, noLess } from '../../../base/cents.ts';
-import { useState, type JSX } from 'react';
+import { NOT_YET } from '../../../base/known.ts';
+import { useLive } from '../../../base/use-live.ts';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import { add, cmp, isDec, isZero, sub } from '../../../base/dec.ts';
 import type { Dec, Plug } from '../../../plug.ts';
-import type { Way } from '../../../plug/money.ts';
+import type { Move, Way } from '../../../plug/money.ts';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useNumber } from '../../columns/number.ts';
 import { sumIn } from '../../columns/outcome.ts';
@@ -31,6 +33,38 @@ export const leavesFor = (arrives: Dec, { fee }: Pick<Source, 'fee'>): Dec => ad
 export const lands = ({ most, fee }: Source): Dec => sub(most, fee);
 const FEW = ['50', '100', '500'] as const;
 const inTime = (seconds: number): string => (seconds < 90 ? `in about ${seconds} seconds` : `in about ${Math.round(seconds / 60)} minutes`);
+
+/** What a shop's bill lacks in Spending, and the move from Trading that brings just that, its fee on top. */
+export interface TopUp {
+  /** On its way already, so nobody brings it twice. */ readonly coming: Move | undefined;
+  /** Null: Trading can't cover it, or nobody can say. Undefined: it is being read. */
+  readonly move: { readonly leaves: Dec; readonly fee: Dec } | null | undefined;
+}
+const toSpending = (amount: Dec) => ({ do: 'move', asset: 'USDC', amount, from: 'trading', to: 'spending' }) as const;
+/** `landed`: what came from Trading is in Spending now. */
+export function useTopUp(lacks: Dec | null, landed: () => void): TopUp {
+  const { money } = usePlug(),
+    coming = useKnown(money?.moves)?.find(
+      (m) => m.from.where === 'trading' && m.to.where === 'spending' && (m.state === 'moving' || m.state === 'asking'),
+    ),
+    waited = useRef<string | null>(null),
+    tell = useRef(landed);
+  const ways = useLive(money?.ways ?? NOT_YET);
+  useEffect(() => {
+    tell.current = landed;
+  });
+  useEffect(() => {
+    if (!coming && waited.current) tell.current();
+    waited.current = coming?.id ?? null;
+  }, [coming]);
+  if (lacks === null || !money) return { coming, move: null };
+  if (ways.is === 'loading') return { coming, move: undefined };
+  const fee = noLess(money.preview(toSpending(lacks)).fee ?? '0'),
+    leaves = leavesFor(noLess(lacks), { fee });
+  return { coming, move: money.preview(toSpending(leaves)).problems.some((one) => one.weight === 'stops') ? null : { leaves, fee } };
+}
+/** The form of that move, with the amount in it. */
+export const topUpPage = (amount: Dec): Page => ({ k: 'shift', from: 'trading', to: 'spending', amount });
 
 export const useSource = (plug: Plug): Source | null => sourceOf(useKnown(plug.money?.ways));
 export function Bring({ goes }: { goes(page: Page): void }): JSX.Element | null {
