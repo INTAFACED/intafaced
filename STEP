@@ -1,8 +1,6 @@
-const ph = await open('phone'); t = ph; const p=ph.page; const lap=await open('laptop'); const q=lap.page;
-const still=(await q.locator('body').innerText()).includes('New payments are stopped');
-await p.getByRole('button',{name:'Switch it off'}).click(); await p.waitForTimeout(5000);
-const review=(await p.getByRole('dialog').last().innerText()).slice(0,700);
-const h=p.getByRole('button',{name:/^Hold to/}); await h.scrollIntoViewIfNeeded(); const box=await h.boundingBox(); await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(2200); await p.mouse.up(); await p.waitForTimeout(30000);
-await ph.snap('g-ph-switched-off');
-const after=(await p.getByRole('dialog').last().innerText());
-return ['laptop still stopped: '+still, review, '=== AFTER', after.slice(0,1500)];
+const lap=await open('laptop'); t=lap; const q=lap.page;
+await q.goto('https://app.local-test.invalid/my/limits'); await q.waitForTimeout(7000);
+await q.getByRole('button',{name:'Let payments go again'}).click(); await q.waitForTimeout(5000);
+const a=(await q.locator('body').innerText()).slice(-700);
+const h=q.getByRole('button',{name:/Hold|Let payments go|Confirm/}).last(); const box=await h.boundingBox(); await q.mouse.move(box.x+box.width/2, box.y+box.height/2); await q.mouse.down(); await q.waitForTimeout(2200); await q.mouse.up(); await q.waitForTimeout(5000);
+return [a, '===', (await q.locator('body').innerText()).slice(-700), JSON.stringify(await kit.pressable(q)).slice(0,700)];
