@@ -1,9 +1,8 @@
-R.print = print;
-t = await home('phone'); page = t.page ?? page;
-await t.go('/money'); await t.settle();
-await page.getByRole('button', { name: 'To an address' }).first().click(); await page.waitForTimeout(1500); await t.snap('send');
-print(await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160)));
-const to = page.locator('input[placeholder="0x…"]').first();
-if (await to.count()) { await to.fill('0x52908400098527886E0F7030069857D2E4169EE7'); await page.waitForTimeout(900); await t.snap('send-address'); }
-print(await kit.pressable(page));
-print(await t.long('BTC', 50, { send: false }).catch((e) => String(e.message).slice(0, 300))); await t.snap('order');
+R.print = print; await t.draws(30);
+await R.desk('BTC'); const b = (n) => R.form().getByRole('button', { name: n, exact: true });
+if (await b('− Ladder').count()) await b('− Ladder').click();
+const allow = R.form().getByRole('button', { name: /^Allow stops/ });
+await b('limit').click(); await R.form().locator('[data-label="Size"] input').fill('60'); await page.waitForTimeout(500);
+if (await allow.count()) { await allow.click(); await page.waitForTimeout(5000); }
+await R.away(); print(await t.long('BTC', 60, { limit: 59500, stop: 58000 }).catch((e) => 'limit: ' + String(e.message).slice(0, 200))); await R.away();
+await R.desk('BTC'); await page.waitForTimeout(2000); await t.snap('chart-before'); print(await t.book());
