@@ -501,6 +501,9 @@ const ownRuleWatch =
         limits: dailyLossStore,
         coolDowns: coolDownStore,
         orderedSince: (venueId, since) => userVenueStore.orderedSince(venueId, since),
+        tellStays: async (notice) => {
+          await bus.publish('venueOrderStays', notice, { idempotencyKey: notice.noticeKey });
+        },
         keys: new ServerAgentKeys({ store: serverAgentKeys, keySeed: env.TRADE_AGENT_KEY_SEED, now: () => new Date() }),
         now: () => new Date(),
         days: personDays,

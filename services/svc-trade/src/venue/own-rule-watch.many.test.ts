@@ -1,21 +1,28 @@
+import type { PrivateKeyAccount } from 'viem/accounts';
 import { describe, expect, it } from 'vitest';
 import { add, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
 import {
   VenueRefusalError,
+  type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
   type UserVenueFill,
   type UserVenueFundingPayment,
+  type UserVenueMarket,
   type UserVenueOrder,
   type UserVenuePosition,
+  type VenueCandle,
 } from '@intafaced/venue-contracts';
 import type { DailyLossRecord } from './daily-loss-limit-store.js';
 import { OwnRuleWatch, type OwnRuleWatchDeps } from './own-rule-watch.js';
+import type { ServerAgentKey } from './server-agent-keys.js';
+import type { SubmitAnswer } from './user-venue-door.js';
 
 /** What the venue's own server lets our jobs spend in a minute (`BOX_WEIGHT_BUDGET.background`). Orders and the margin watch have theirs apart. */
 const OUR_SHARE = 300;
 const BTC = 'BTC-PERP';
+type Door = OwnRuleWatchDeps['door'];
 const a = parseAmount;
 const MINUTE = 60_000;
 const NOON = Date.parse('2027-01-01T12:00:00Z');
@@ -115,15 +122,17 @@ function crowd(size: number) {
     },
     async markets(account) {
       if (account) weighs(`fees ${account.owner}`, 20, 30 * MINUTE);
-      return asOf([partial({ symbol: BTC, kind: 'perpetual' })]);
+      return asOf([partial<UserVenueMarket>({ symbol: BTC, kind: 'perpetual' })]);
     },
     async perpetualPrices() {
       weighs('prices', 20, 15_000);
       return asOf([{ symbol: BTC, markPrice: mark }]);
     },
     async candles(_symbol, _interval, range) {
+      const before = typeof range === 'number' ? undefined : range.openBefore;
+      if (!before) throw new Error('TEST: only the price a day began with is asked for');
       weighs('candle', 20, 15_000);
-      return asOf([partial({ openAt: new Date(range.openBefore!.getTime() - 60 * MINUTE), closePrice: a('50000') })]);
+      return asOf([partial<VenueCandle>({ openAt: new Date(before.getTime() - 60 * MINUTE), closePrice: a('50000') })]);
     },
   });
   const door = partial<OwnRuleWatchDeps['door']>({
@@ -132,13 +141,16 @@ function crowd(size: number) {
       of({ owner }).orders.map((o) => ({ venueClientOrderId: o.venueClientOrderId!, clientOrderKey: `key ${owner}` })),
     storedByPrefix: async () => [],
     prepare: async (_who, { owner, actionKey }) =>
-      partial({ actionKey: actionKey ?? '', prepared: partial({ account: partial({ owner }) }) }),
+      partial<Awaited<ReturnType<Door['prepare']>>>({
+        actionKey: actionKey ?? `to ${owner}`,
+        prepared: partial<PreparedVenueAction>({ digest: '0x00' }),
+      }),
     submit: async (_who, actionKey) => {
       const owner = actionKey.split(' ')[1]!.split(':')[0]!;
       const person = of({ owner });
       person.cancelledAt.push(now);
       person.orders = [];
-      return partial({ outcome: partial({ definite: true as const, accepted: true as const }) });
+      return partial<SubmitAnswer>({ outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: new Date(now) } });
     },
   });
   const row = (p: Person): DailyLossRecord => ({
@@ -161,10 +173,13 @@ function crowd(size: number) {
     },
     coolDowns: { holding: async () => [], pausing: async () => [] },
     orderedSince: async () => [],
-    keys: partial({
-      signingKeyFor: async () =>
-        partial({ signer: partial({ address: '0x01', signTypedData: async () => '0x00' }), key: partial({ agentAddress: '0x01' }) }),
-    }),
+    keys: {
+      signingKeyFor: async () => ({
+        signer: partial<PrivateKeyAccount>({ address: '0x01', signTypedData: async () => '0x00' as const }),
+        key: partial<ServerAgentKey>({ agentAddress: '0x01' }),
+      }),
+    },
+    tellStays: async () => {},
     now: () => new Date(now),
   });
   return {
@@ -180,7 +195,7 @@ function crowd(size: number) {
       p.entry = bid.price;
       p.held = add(p.held, bid.remaining);
       p.fills.push(
-        partial({
+        partial<UserVenueFill>({
           fillId: p.owner,
           symbol: BTC,
           side: 'buy',
@@ -202,7 +217,7 @@ function crowd(size: number) {
           for (const p of people) {
             // Funding, as it is paid every hour.
             p.cash = sub(p.cash, a('0.5'));
-            p.funding.push(partial({ asset: 'USDC', amount: a('-0.5'), periodAt: new Date(now) }));
+            p.funding.push(partial<UserVenueFundingPayment>({ asset: 'USDC', amount: a('-0.5'), periodAt: new Date(now) }));
           }
         await watch.tick();
       }
@@ -244,8 +259,9 @@ describe('a limit for the day with a hundred desks closed', () => {
     expect(w.people.filter((one) => one.reachedAt !== null)).toEqual([p]);
   });
 
-  // Catches: a crash in which those who were helped already are asked about again and again, and the others wait for it. Right after the hourly
-  // funding it takes longer: a payment has to be read before a sum is known to be exact.
+  // Catches: a crash in which those who were helped already are asked about again and again, and the others wait for it.
+  // NOT covered (#21947): the same crash right after a restart or the hourly funding. Each day has to be counted once more then, and the last
+  // waiting order is cancelled after 31 to 40 minutes. This test stands 55 minutes after both.
   it('has cancelled for everybody within ten minutes when all reach their limit at once', async () => {
     const w = crowd(100);
     for (const p of w.people) p.held = a('1');

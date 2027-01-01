@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import type { Principal } from '@intafaced/auth';
-import { compare, div, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import type { PayloadOf } from '@intafaced/events';
+import { compare, div, formatAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
   type AsOf,
@@ -69,6 +71,8 @@ const AGAIN_MS = 10_000;
 const UNALLOWED_EVERY_MS = 60_000;
 /** How often one order is asked to go before a person has to look at it. */
 const MOST_TRIES = 5;
+/** So long an order may wait for an answer to its cancel before its person is told that it still stands. */
+const STANDS_MS = 5 * 60_000;
 
 export interface OwnRuleWatchDeps {
   readonly door: Pick<UserVenueDoor, 'venue' | 'placedOrderKeys' | 'storedByPrefix' | 'prepare' | 'submit'>;
@@ -77,6 +81,8 @@ export interface OwnRuleWatchDeps {
   /** The accounts an order was signed for here since then, each with when the last one was. */
   readonly orderedSince: (venueId: string, since: Date) => Promise<readonly (OwnerSignedAccount & { readonly at: Date })[]>;
   readonly keys: Pick<ServerAgentKeys, 'signingKeyFor'>;
+  /** Somebody may be away, and an order of theirs that should be gone still waits. */
+  readonly tellStays: (notice: PayloadOf<'venueOrderStays'>) => Promise<void>;
   readonly now: () => Date;
   readonly days?: DayCounter | undefined;
 }
@@ -131,6 +137,9 @@ interface ClosedDay {
   readonly rests: { readonly orders: readonly UserVenueOrder[]; readonly opening: number; readonly readAt: number } | null;
 }
 
+/** What came of asking the waiting orders of an account to go. `stays`: one is still there, and its person was told. */
+type Found = 'cancelled' | 'nothing' | 'not allowed' | 'stays';
+
 const whoOf = ({ userId, owner }: DailyLossKey): string => `${userId}|${owner}`;
 
 /** So near that a payment nobody listed yet could be what is missing. */
@@ -143,6 +152,14 @@ function toCount({ countedAt, changed, quietSince, alone, look }: ClosedDay, at:
   // No look shows what changes such a day, so it is counted as often as there is room.
   if (!alone || look.cash === null) return age >= COUNT_EVERY_MS;
   return age >= COUNTED_KEEPS_MS || (changed && at - quietSince >= LISTED_WITHIN_MS);
+}
+
+/** An order of theirs, placed here, that should go. */
+interface Going {
+  readonly owner: string;
+  readonly symbol: string;
+  readonly clientOrderKey: string;
+  readonly order: UserVenueOrder;
 }
 
 interface Turn {
@@ -188,7 +205,9 @@ export class OwnRuleWatch {
   /** What was asked of the venue in the last minute. */
   private asked: { readonly at: number; readonly asks: number }[] = [];
   /** Of an account where nothing new may open: when it was asked last, and what came of it. */
-  private readonly shutLooks = new Map<string, { readonly at: number; readonly found: 'cancelled' | 'nothing' | 'not allowed' }>();
+  private readonly shutLooks = new Map<string, { readonly at: number; readonly found: Found }>();
+  /** Orders that should be gone: since when each is asked to go, and the day their person was told that they still stand. */
+  private readonly standing = new Map<string, { readonly since: Map<string, number>; toldOn: number | null }>();
   private noGlance = false;
   private prices: { readonly marks: Marks; readonly at: number } | null = null;
   private readonly practice = new Map<string, PracticeDay>();
@@ -206,6 +225,8 @@ export class OwnRuleWatch {
     const accounts = await this.accounts(venue.venue.id, now);
     for (const kept of [this.next, this.closed, this.practice, this.noLoss])
       for (const id of kept.keys()) if (!accounts.has(id)) kept.delete(id);
+    const whos = new Set([...accounts.values()].map((one) => whoOf(one.key)));
+    for (const who of this.standing.keys()) if (!whos.has(who)) this.standing.delete(who);
     const due = [...accounts].filter(([id]) => now.getTime() >= (this.next.get(id) ?? 0));
     if (venue.venue.practice) {
       due.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
@@ -320,6 +341,7 @@ export class OwnRuleWatch {
     if (!last) return 1;
     const age = at - last.at;
     if (last.found === 'cancelled') return age >= COUNT_EVERY_MS ? 2 : null;
+    if (last.found === 'stays') return age >= STANDS_MS ? 3 : null;
     if (last.found === 'not allowed') return age >= UNALLOWED_EVERY_MS ? 3 : null;
     return this.orderedSinceRead(key, last.at) ? 1 : age >= SHUT_EVERY_MS ? 4 : null;
   }
@@ -597,7 +619,7 @@ export class OwnRuleWatch {
   ): Promise<number> {
     const account: UserVenueAccount = { venueId: key.venueId, owner: key.owner, subAccount: null };
     const at = this.deps.now().getTime();
-    const found = (what: 'cancelled' | 'nothing' | 'not allowed') => practice || this.shutLooks.set(whoOf(key), { at, found: what });
+    const found = (what: Found) => practice || this.shutLooks.set(whoOf(key), { at, found: what });
     this.shutLooks.delete(whoOf(key));
     if (!practice && !resting) this.asks(ORDERS);
     // Bracket the waiting orders with the same booking so a reduction is judged against the position it belongs to.
@@ -616,6 +638,7 @@ export class OwnRuleWatch {
     const waiting = waitingEntries(orders.value, held.value, (symbol) => spot.has(symbol));
     if (waiting.length === 0) {
       found('nothing');
+      this.standing.delete(whoOf(key));
       return CLEAR_EVERY_MS;
     }
     const actor = engineActor(key.userId, 'none');
@@ -624,40 +647,107 @@ export class OwnRuleWatch {
     );
     const mine = waiting.flatMap((o) => {
       const clientOrderKey = ours.get(o.venueClientOrderId?.toLowerCase() ?? '');
-      return clientOrderKey === undefined ? [] : [{ owner: key.owner, symbol: o.symbol, clientOrderKey }];
+      return clientOrderKey === undefined ? [] : [{ owner: key.owner, symbol: o.symbol, clientOrderKey, order: o }];
     });
     if (mine.length === 0) {
       found('nothing');
+      this.standing.delete(whoOf(key));
       return CLEAR_EVERY_MS;
     }
     const signing = await this.deps.keys.signingKeyFor({ ...key, kind: 'protections' }, { venue, allowStoppedForCancel: true });
     if (!signing) {
+      // What was read before may be gone by now. Only orders that were just read are told of.
+      if (resting) return AGAIN_MS;
       found('not allowed');
+      await this.tellStays(key, mine);
       return UNALLOWED_EVERY_MS;
     }
-    let gone = true;
+    const since = this.askedToGo(key, mine, at);
+    const left: Going[] = [];
+    const stays: Going[] = [];
+    let failed: unknown = null;
     for (const one of mine) {
       if (practice && this.deps.now() >= practice.until) return 0;
-      const answer = await this.cancel(actor, one, signing);
-      gone &&= answer?.outcome.definite === true && answer.outcome.accepted;
+      try {
+        const answer = await this.cancel(actor, one, signing);
+        if (answer !== 'gave up' && answer.outcome.definite && answer.outcome.accepted) continue;
+        left.push(one);
+        if (answer === 'gave up') stays.push(one);
+        else if (at - (since.get(one.clientOrderKey) ?? at) >= STANDS_MS) stays.push(one);
+      } catch (error) {
+        // One that can't be asked for holds up none of the others.
+        failed ??= error;
+        left.push(one);
+        if (at - (since.get(one.clientOrderKey) ?? at) >= STANDS_MS) stays.push(one);
+      }
     }
+    if (left.length > 0 && stays.length === left.length && !resting) {
+      await this.tellStays(key, stays);
+      found('stays');
+      if (failed === null) return STANDS_MS;
+    }
+    if (failed !== null) throw failed;
     // The venue took them all. It can show one for a moment longer, and that is no reason to cancel it again.
-    if (gone) found('cancelled');
-    return gone && !practice ? COUNT_EVERY_MS : AGAIN_MS;
+    if (left.length === 0) found('cancelled');
+    return left.length === 0 && !practice ? COUNT_EVERY_MS : AGAIN_MS;
+  }
+
+  /** Since when each of these is asked to go. One that is gone is forgotten. */
+  private askedToGo(key: DailyLossKey, orders: readonly Going[], at: number): ReadonlyMap<string, number> {
+    const before = this.standing.get(whoOf(key));
+    const since = new Map(orders.map((one) => [one.clientOrderKey, before?.since.get(one.clientOrderKey) ?? at]));
+    this.standing.set(whoOf(key), { since, toldOn: before?.toldOn ?? null });
+    return since;
+  }
+
+  /**
+   * Once a day for as long as they stand. Told before it is written down, and a service that stopped in between tells it again under the same
+   * name, so the person still reads it once.
+   */
+  private async tellStays(key: DailyLossKey, orders: readonly Going[]): Promise<void> {
+    const [first] = orders;
+    if (!first) return;
+    const now = this.deps.now();
+    const today = startOfUtcDay(now);
+    this.askedToGo(key, orders, now.getTime());
+    const standing = this.standing.get(whoOf(key));
+    if (!standing || standing.toldOn === today.getTime()) return;
+    const names = orders.map((one) => one.clientOrderKey).sort();
+    const print = createHash('sha256')
+      .update(JSON.stringify([key.venueId, key.owner, ...names]))
+      .digest('hex')
+      .slice(0, 32);
+    try {
+      await this.deps.tellStays({
+        noticeKey: `order-stays:${key.userId}:${today.toISOString().slice(0, 10)}:${print}`,
+        userId: key.userId,
+        symbol: first.symbol,
+        side: first.order.side,
+        amount: formatAmount(first.order.remaining),
+        price: formatAmount(first.order.trigger?.price ?? first.order.price),
+        orders: orders.length,
+        raisedAt: now.toISOString(),
+      });
+      standing.toldOn = today.getTime();
+    } catch (error) {
+      process.stderr.write(
+        `${JSON.stringify({ level: 'warn', msg: 'trade.own_rule_watch.tell_failed', message: error instanceof Error ? error.message : String(error) })}\n`,
+      );
+    }
   }
 
   private async cancel(
     actor: Principal,
     { owner, symbol, clientOrderKey }: { readonly owner: string; readonly symbol: string; readonly clientOrderKey: string },
     { signer, key }: NonNullable<Awaited<ReturnType<ServerAgentKeys['signingKeyFor']>>>,
-  ): Promise<SubmitAnswer | null> {
+  ): Promise<SubmitAnswer | 'gave up'> {
     const { door } = this.deps;
     const prefix = `own-rule-cancel:${clientOrderKey}:`;
     const tries = await door.storedByPrefix(actor, prefix);
     const lost = tries.find((one) => one.signature && !one.lastOutcome?.definite);
     // The same signed cancel goes out again: a second one could only say what the first already did.
     if (lost?.signature) return this.send(actor, lost.businessKey, lost.signature);
-    if (tries.length >= MOST_TRIES) return null;
+    if (tries.length >= MOST_TRIES) return 'gave up';
     const { actionKey, prepared } = await door.prepare(
       actor,
       {

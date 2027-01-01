@@ -337,6 +337,15 @@ export const en = {
   'notify.trade.urgent.unwatched.title': 'We can’t see your open trades',
   'notify.trade.urgent.unwatched.body':
     'We haven’t been able to read your account for {minutes} minutes, so we can’t warn you. Stops that are at the exchange work without us.',
+  'notify.trade.urgent.order_stays.title': 'Your {coin} order still waits',
+  'notify.trade.urgent.order_stays.body_buy':
+    'Your own rule lets nothing new open now, but we couldn’t cancel this order: buy {amount} {coin} at {price}. It can still fill until you cancel it.',
+  'notify.trade.urgent.order_stays.body_sell':
+    'Your own rule lets nothing new open now, but we couldn’t cancel this order: sell {amount} {coin} at {price}. It can still fill until you cancel it.',
+  'notify.trade.urgent.order_stays.body_buy_more':
+    'Your own rule lets nothing new open now, but we couldn’t cancel {orders} of your orders. One of them: buy {amount} {coin} at {price}. They can still fill until you cancel them.',
+  'notify.trade.urgent.order_stays.body_sell_more':
+    'Your own rule lets nothing new open now, but we couldn’t cancel {orders} of your orders. One of them: sell {amount} {coin} at {price}. They can still fill until you cancel them.',
   'notify.trade.urgent.forced_close.title': '{coin} is near liquidation',
   'notify.trade.urgent.forced_close.title_nearer': '{coin} is now even nearer to liquidation',
   'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. Getting there would cost you ${cost}.',

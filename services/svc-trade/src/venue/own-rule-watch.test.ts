@@ -38,16 +38,19 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
   let pauses: { userId: string; owner: string; minutes: number }[];
   let keys: ServerAgentKeys;
   let watch: OwnRuleWatch;
+  let told: Parameters<OwnRuleWatchDeps['tellStays']>[0][];
+  const tellStays: OwnRuleWatchDeps['tellStays'] = async (notice) => void told.push(notice);
   beforeEach(async () => {
     kit = await TestVenueDoor.start();
     door = kit.door();
     limits = new InMemoryDailyLossLimitStore();
     holds = [];
     pauses = [];
+    told = [];
     const now = () => new Date(kit.clock);
     keys = new ServerAgentKeys({ store: new InMemoryServerAgentKeyStore(), keySeed: 'intafaced unit TEST own rule watch seed', now });
     const coolDowns = { holding: async () => holds.filter((one) => one.until > now()), pausing: async () => pauses };
-    watch = new OwnRuleWatch({ door, limits, keys, now, coolDowns, orderedSince });
+    watch = new OwnRuleWatch({ door, limits, keys, now, coolDowns, orderedSince, tellStays });
     kit.sim.setMark(ETH, a('3000'));
     kit.sim.setIndex(ETH, a('3000'));
   });
@@ -252,6 +255,7 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
       now: () => new Date(kit.clock),
       coolDowns: { holding: async () => [], pausing: async () => [] },
       orderedSince,
+      tellStays,
     });
     const { positions } = await practice();
     for (let i = 1; i <= 3; i++) {
@@ -363,5 +367,33 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
     await later();
     expect([kit.sends - before, await waits()]).toEqual([3, []]);
     expect(await door.storedByPrefix(kit.principal, 'own-rule-cancel:')).toHaveLength(1);
+  });
+
+  // Catches: an order that still waits after every cancel was refused, and a person away who never hears of it. Or hears it every minute.
+  it('tells them which order still stands once the exchange takes no cancel, and says it once', async () => {
+    allow();
+    await trading();
+    holds = [{ userId: kit.principal.userId, owner: kit.owner, until: new Date(kit.clock + 3_600_000) }];
+    kit.wire = 'refuses cancels';
+    await later();
+    expect(told).toEqual([]);
+    for (let i = 0; i < 20; i++) await later();
+    expect(await door.storedByPrefix(kit.principal, 'own-rule-cancel:')).toHaveLength(5);
+    expect(await waits()).toHaveLength(2);
+    expect(told).toEqual([
+      expect.objectContaining({ userId: kit.principal.userId, symbol: ETH, side: 'buy', amount: '0.5', price: '2000', orders: 1 }),
+    ]);
+  });
+
+  it('tells them at once where we may not cancel, and nothing where the order went', async () => {
+    await place('order:watch:bid');
+    holds = [{ userId: kit.principal.userId, owner: kit.owner, until: new Date(kit.clock + 3_600_000) }];
+    await later();
+    await later();
+    expect(told).toMatchObject([{ side: 'buy', amount: '0.1', price: '2000', orders: 1 }]);
+    allow();
+    told = [];
+    await later();
+    expect([await waits(), told]).toEqual([[], []]);
   });
 });
