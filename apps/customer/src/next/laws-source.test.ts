@@ -12624,7 +12624,7 @@ ui/rooms/get-paid/says.ts
   You keep #. → sub#0:left | sub#1:amount
 ui/rooms/get-paid/web.tsx
   , refunded #. → back
-  OrderRow() sum#0 → amount
+  OrderRow() cash#0 → amount
   Saved. Received #, refunded → got
   onChange=Shop address → target.value | target
   onChange=Shop name → target.value | target
@@ -13685,7 +13685,7 @@ live/rooms/card/index.ts → 7 | 8
 live/rooms/card/notices.ts → 0 | 5
 live/rooms/card/sale.ts → 1 | 3
 live/rooms/card/try.ts → 0 | 2
-live/rooms/get-paid/get-paid.feature.ts → 0 | 3
+live/rooms/get-paid/get-paid.feature.ts → 0 | 2
 live/rooms/get-paid/index.ts → 11 | 12
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/index.ts → 10 | 5
