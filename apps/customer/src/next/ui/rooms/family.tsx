@@ -125,11 +125,14 @@ export function useAsked<T>(ask: () => Promise<T>, everyMs: number | null): Aske
     };
     void next();
     document.addEventListener('visibilitychange', seen);
+    // Back in reach: what couldn't be read is read at once, and not at the next turn.
+    window.addEventListener('online', seen);
     return () => {
       gone = true;
       turn.current += 1;
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', seen);
+      window.removeEventListener('online', seen);
     };
   }, [again, everyMs]);
   return { is: got?.to === ask ? got.is : undefined, lost: lost?.to === ask ? lost.at : null, again };

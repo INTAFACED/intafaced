@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
 import { bookFile } from '../../../live/rooms/shop/file.ts';
 import type { Plug } from '../../../plug.ts';
-import type { Morning } from '../../../plug/rooms/get-paid.ts';
+import type { Came, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
 import type { Book, CashKept, DrawerDay, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { choose } from '../../../speech/lang.ts';
@@ -69,7 +69,7 @@ afterEach(() => {
   choose('en');
 });
 
-async function draw(at: string, part: Partial<ShopPart>, knows = '') {
+async function draw(at: string, part: Partial<ShopPart>, knows = '', came: readonly Came[] = []) {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
     to = vi.fn(),
@@ -88,7 +88,13 @@ async function draw(at: string, part: Partial<ShopPart>, knows = '') {
       shop,
       sales: partial<TillPart['sales']>({
         urlOf: ({ code }) => 'https://shop.test/pay/' + code,
-        morning: live(partial<Morning>({ buys: [], came: [], more: 0, since: '2020-01-01T00:00:00.000Z' })),
+        sale: () =>
+          live({
+            offer: partial<Offer>({ code: 'ABC123123123', title: 'Flat white', amount: '12.4', dueAt: '', kind: 'sale', paid: true }),
+            came: [...came],
+          }),
+        doing: live(null),
+        morning: live(partial<Morning>({ buys: [], came: [...came], more: 0, since: '2020-01-01T00:00:00.000Z' })),
       }),
     });
   await act(async () => root.render(<Till plug={plug} at={at} engine={engine} to={to} door={() => {}} />));
@@ -146,6 +152,54 @@ it('leaves the simple till to whoever has no shop, and never gives it to a cashi
     // They are led to a shop only where one can be opened.
     expect(!!page.button('Cashiers, cash and closing the day'), `${knows} ${simple}`).toBe(read === nobody && simple);
     if (read === nobody && knows === 'works') expect(page.text()).toContain('Your shift has ended');
+    await page.close();
+  }
+});
+// Catches: a sale made before the shop was opened that is nowhere any more, and a second "Today" with another sum on the page of a receipt.
+it('keeps what was sold before the shop was opened where the owner finds it, and out of the shop’s day', async () => {
+  const one = (n: number, title: string, amount: string, more: Partial<Came>): Came =>
+      partial<Came>({
+        id: id(n),
+        for: title,
+        kind: 'sale',
+        code: `CODE${n}`,
+        amount,
+        left: amount,
+        back: '0',
+        backComing: '0',
+        final: true,
+        wallet: '0x42',
+        at: new Date().toISOString(),
+        ...more,
+      }),
+    came = [
+      one(70, 'Flat white and cake', '12.4', { till: false }),
+      one(71, 'Lunch', '9.8', { till: true }),
+      one(72, 'A mug', '7', { till: false, web: true }),
+    ],
+    book: Book = {
+      open: { no: null, closedMs: null, sales: '0', gross: '0', fee: '0', back: '0', net: '0', cash: null },
+      gaps: [],
+      days: [],
+    },
+    full = { ...day, sales: [sale(71, '980', paid)] };
+  for (const at of ['', 'book', 'sale/CODE71']) {
+    const page = await draw(at, { day: async () => full, book: async () => book }, 'own', came),
+      list = page.host.querySelector('[aria-label="Before you opened the shop"]')!;
+    expect(list.textContent, at).toMatch(/Before you opened the shop\$12\.401 sale.*Flat white and cake/);
+    expect(list.textContent, at).not.toMatch(/Lunch|A mug/);
+    expect(page.text(), at).not.toContain('$22.20');
+    await act(async () => list.querySelector('button')!.click());
+    expect(page.to).toHaveBeenCalledWith('sale/CODE70');
+    await page.close();
+  }
+  // A cashier reads nothing of it, and a service that doesn't say where a sale was made isn't guessed for.
+  for (const [is, all] of [
+    [{ ...full, me: 'Made' }, came],
+    [full, came.map(({ till: _, ...rest }) => rest)],
+  ] as const) {
+    const page = await draw('', { day: async () => is }, '', all);
+    expect(page.text()).not.toContain('Before you opened');
     await page.close();
   }
 });
