@@ -1,5 +1,9 @@
 t = await home('phone');
-await t.page.locator('button').filter({ hasText: 'Your long BTC' }).or(t.page.getByText('Close', { exact: true })).first().click({ timeout: 15000 });
-await t.page.waitForTimeout(1500);
-await t.snap('phone-close');
-print((await t.page.getByRole('dialog').last().innerText()).slice(0, 1500));
+const P = t.page;
+await P.goto(new URL('/trade/futures/BTC-PERP', P.url()).href).catch(() => {});
+await P.waitForTimeout(3000);
+await P.getByText(/BTC/).first().click({ timeout: 8000 }).catch(() => {});
+await P.waitForTimeout(1500);
+const more = P.getByRole('button', { name: /^(More|Manage|Actions)/ });
+print(await P.getByRole('button').allInnerTexts().then((x) => x.filter(Boolean).join(' | ').slice(0, 1500)));
+await t.snap('phone-coin');
