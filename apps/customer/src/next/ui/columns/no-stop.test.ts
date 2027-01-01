@@ -22,7 +22,7 @@ it('says what a trade can lose, as Home does, and never its size', () => {
   expect(withoutOne([risk({ when: 'at worst, if it falls 16.3%' })], trade)).toBe('you can lose about $2,613.40 if it falls 16.3%');
   expect(withoutOne([], trade)).not.toContain('15,106');
   for (const unknown of [null, [], [risk({ cost: null })]]) {
-    expect(withoutStop(unknown, trade)).toContain('isn’t known');
+    expect(withoutStop(unknown, trade)).toContain('is unknown');
     expect(withoutStop(unknown, trade)).not.toContain('15,106');
   }
   expect(withoutStop([], { market: 'SOL-USDC', value: '820.5', coin: true })).toBe('Without a stop loss you can lose all of it: $820.50.');

@@ -37,7 +37,9 @@ import {
   inWords,
   noWord,
 } from './acts.ts';
-import { LINK_DAYS, MOST_TIMES, usePayForm, type PayAsked, type PayForm as Form } from './form.ts';
+import { pastedInto } from './elsewhere.ts';
+import { LINK_DAYS, MOST_TIMES, usePayForm, type Leads, type PayAsked, type PayForm as Form } from './form.ts';
+import { useTellsRoom } from './here.ts';
 import type { PayWay } from '../../base/pay-said.ts';
 import { letThemGo } from '../../base/stopped.ts';
 import {
@@ -94,13 +96,16 @@ function Main({ off, press, step, children }: { off: boolean; press(): void; ste
 export function GlassPay({
   asked,
   address,
+  line,
   flows,
 }: {
   asked: PayAsked;
-  /** Shows the way to an address outside. */ address(): void;
+  /** Shows the way to an address outside, with the one that was put here. */ address(to?: Parameters<Leads['address']>[0]): void;
+  /** Where what is no name is read. Left out: the room that has the line. */ line?: (text: string) => void;
   /** What it would take out of the wallet, for a picture beside it. */ flows(amount: Dec | null): void;
 }): JSX.Element {
-  const f = usePayForm(asked),
+  const room = useTellsRoom(),
+    f = usePayForm(asked, { address, line: line ?? room }),
     plug = usePlug(),
     { leave } = useContext(HouseIs),
     open = useOpen(),
@@ -155,7 +160,7 @@ export function GlassPay({
       if (pressedEnter(e) && !off && !step) press();
     };
   return (
-    <div className="pay-mac">
+    <div className="pay-mac" onPaste={pastedInto(f.hears)}>
       <div className="pay-ways" {...(asked.supplier ? {} : { role: 'tablist', 'aria-label': 'What you want to do' })}>
         {asked.supplier ? (
           <b>{say('Pay a supplier')}</b>
@@ -166,7 +171,7 @@ export function GlassPay({
             </button>
           ))
         )}
-        <button type="button" className="pay-out" onClick={address}>
+        <button type="button" className="pay-out" onClick={() => address()}>
           {say('To an address')}
         </button>
       </div>
@@ -198,6 +203,7 @@ export function GlassPay({
       <label className="m-line">
         <span>{say(f.supplier ? 'Invoice' : 'For')}</span>
         <input
+          data-field="note"
           value={f.note}
           maxLength={120}
           placeholder={f.supplier ? say('Its number, or what it is for') : f.way === 'split' ? 'Dinner' : 'Say what it is for'}
@@ -269,6 +275,7 @@ function Who({ f, enter }: { f: Form; enter(e: React.KeyboardEvent): void }): JS
           </button>
         ) : (
           <input
+            data-field="name"
             value={f.query}
             placeholder={many && f.who.length ? 'Add somebody' : say('Their @handle')}
             autoComplete="off"

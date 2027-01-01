@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { bookFile, monthOf, named } from '../../../live/rooms/shop/file.ts';
 import { HOLD } from '../../../base/use-hold.ts';
+import { still } from '../../../base/known.ts';
 import type { Plug } from '../../../plug.ts';
 import type { Book, Cashier, Gap, Guests, Shop, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { YourShop } from './laptop.tsx';
@@ -32,7 +33,7 @@ const id = '7b3f2222-30b9-4155-8813-ba61ff346495',
   paid: ShopSale = { ...open, arrivedMs: now, receipt: '11111111-1111-4111-8111-111111111111' };
 afterEach(() => document.body.replaceChildren());
 
-async function draw(at: string, part: Partial<ShopPart>) {
+async function draw(at: string, part: Partial<ShopPart>, plug = partial<Plug>({})) {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
     to = vi.fn(),
@@ -42,7 +43,7 @@ async function draw(at: string, part: Partial<ShopPart>) {
       kept: { read: () => nothing, watch: () => () => {} },
       ...part,
     });
-  await act(async () => root.render(<YourShop plug={partial<Plug>({})} at={at} engine={engine} to={to} door={() => {}} />));
+  await act(async () => root.render(<YourShop plug={plug} at={at} engine={engine} to={to} door={() => {}} />));
   const write = (text: string, nth = 0) =>
     act(async () => {
       const field = host.querySelectorAll('input')[nth]!;
@@ -97,6 +98,23 @@ it('opens a shop by its name and town, and then stands at its till', async () =>
   expect(host.textContent).toContain('Amount');
   await close();
   expect([asCode('  Kopi   Satu '), asCode('東')]).toEqual(['Kopi Satu', null]);
+});
+// Catches: somebody who works at a till for dollars, and is told in their own shop that their shift has ended.
+it('opens their own shop to whoever works at somebody else’s till for dollars', async () => {
+  const kept = <T,>(_: string, first: T) => ({
+      ...still({ is: 'known' as const, value: 'works' as T, at: first === '' ? 1 : 0 }),
+      set: vi.fn(),
+    }),
+    at = async (is: Shop | null) => draw('', till([], true, is), partial<Plug>({ kept }));
+  for (const [is, words] of [
+    [shop, 'Amount'],
+    [null, 'Open your shop'],
+  ] as const) {
+    const { host, close } = await at(is);
+    expect(host.textContent).toContain(words);
+    expect(host.textContent).not.toContain('Your shift has ended');
+    await close();
+  }
 });
 // Catches: 45.000 read as forty-five, and a second sale for a press that got no answer.
 it('takes whole rupiah as they are written there, and a second press stays one sale', async () => {

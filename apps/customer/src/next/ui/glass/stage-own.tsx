@@ -365,7 +365,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
       </strong>
       <small>
         {c?.is === 'late' ? (
-          <b className="warn">closes by force first</b>
+          <b className="warn">liquidates first</b>
         ) : c?.is === 'unsure' ? (
           <b className="warn">may not hold</b>
         ) : e ? (

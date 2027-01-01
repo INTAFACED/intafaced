@@ -195,10 +195,18 @@ it('leads back to the receipt of what was paid lately', async () => {
     lately: async () => [
       { ...paid, id: 'one' },
       { ...paid, id: 'two', shop: 'Ran Song', state: 'paid' },
+      { ...paid, id: 'three', way: 'shop', shop: 'Kopi Satu', total: 'Rp 45,000', state: 'paid' },
     ],
   });
   expect(page.text()).toContain('Krua Nueng · THB 462.00Paying');
   await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Ran Song'))!.click());
   expect(page.to).toHaveBeenCalledWith('shop/from-wallet-two');
+  await act(async () =>
+    [...document.querySelectorAll('button')]
+      .filter((b) => b.textContent?.includes('Kopi Satu · Rp 45,000'))
+      .at(-1)!
+      .click(),
+  );
+  expect(page.to).toHaveBeenLastCalledWith('shop/three');
   await page.end();
 });

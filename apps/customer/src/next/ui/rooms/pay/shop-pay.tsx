@@ -190,7 +190,7 @@ function Scan({
           ))}
         </section>
       ) : null}
-      {others.length ? <AbroadLately abroad={engine.abroad} to={to} /> : null}
+      <AbroadLately abroad={engine.abroad} to={to} />
       {others.length ? <AbroadTries codes={others} read={read} /> : null}
     </>
   );

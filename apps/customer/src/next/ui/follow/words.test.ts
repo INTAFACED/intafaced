@@ -286,7 +286,7 @@ describe('a result nobody can be sure of', () => {
     );
     expect(headOf(unsure).tone).toBe('');
     const forced = { ...unsure, unsure: ['forced'] as const, between: { least: '0', most: '1067.261' } };
-    expect(verdictWords(forced)).toContain('may have closed everything by force');
+    expect(verdictWords(forced)).toContain('everything may have been liquidated');
     expect(headOf(forced).lit).toBe('$0 to $1,067.26');
     expect(verdictWords(strange)).toBe('A gain after every cost, and more than Bitcoin.');
   });
@@ -298,13 +298,13 @@ describe('a result nobody can be sure of', () => {
       unsure: ['forced', 'own_margin', 'funding', 'their_money', 'sub_accounts'] as const,
     };
     expect(verdictWords(alone)).toBe(
-      'A gain by what is known, and nobody can say for sure, because the exchange may have closed a position by force on the way, and what holding cost isn’t known for all of it. There are 2 more reasons.',
+      'A gain by what is known, and nobody can say for sure, because a position may have been liquidated on the way, and what holding cost isn’t known for all of it. There are 2 more reasons.',
     );
     expect(verdictWords({ ...alone, few: true })).toMatch(
-      /become \$1,014\.03 to \$1,067\.26 \(.+ to .+%\), and not even that is sure: the exchange may have closed a position .+\. There are 2 more reasons\.$/,
+      /become \$1,014\.03 to \$1,067\.26 \(.+ to .+%\), and not even that is sure: a position may have been liquidated .+\. There are 2 more reasons\.$/,
     );
     const all = { ...alone, between: { least: '0', most: '1067.261' } };
-    expect(verdictWords(all)).toContain('closed everything by force on the way, and then nothing is left');
+    expect(verdictWords(all)).toContain('everything may have been liquidated on the way, and then nothing is left');
   });
   // Catches: a day counted as won because the likely figure was above, though the worst one was below.
   it('counts a beginning only where the gain is sure', () => {
@@ -356,7 +356,7 @@ describe('every sentence says what the figure beside it says', () => {
       'Your loss limit of 10% most likely ended it on 15 Nov.',
     );
     expect(endedWords({ ...lost, forcedAt: at, between: { least: '0', most: '0' } })).toMatch(
-      /^The exchange would have closed everything by force on 15 Nov/,
+      /^Everything would have been liquidated on 15 Nov: not enough margin left\./,
     );
   });
   // Catches: "at most $1,000 in each market" for somebody who chose fifty times that.

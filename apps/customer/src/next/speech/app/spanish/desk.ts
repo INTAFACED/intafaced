@@ -962,8 +962,6 @@ export default {
     'Desde ahora, sin comisiones · {joins} orden en espera se ejecuta en el camino',
   'From now, before fees · {joins} waiting orders fill on the way':
     'Desde ahora, sin comisiones · {joins} órdenes en espera se ejecutan en el camino',
-  'It is closed by force on the way. The exchange may keep more.':
-    'Se cierra a la fuerza en el camino. El exchange puede quedarse con más.',
   'Position changed · Start again': 'La posición cambió · Empieza de nuevo',
   '{base} · Keep 0–{units} in steps of {step} or use %': '{base} · Conserva 0–{units} en pasos de {step} o usa %',
   'Waiting for current positions and equity': 'Esperando las posiciones y el patrimonio actuales',
@@ -1340,8 +1338,6 @@ export default {
   '{price} / None shown': '{price} / Ninguno mostrado',
   'None shown / {price}': 'Ninguno mostrado / {price}',
   'None shown / None shown': 'Ninguno mostrado / Ninguno mostrado',
-  'Their position would be closed by force before it reaches that {stopNoun}.':
-    'Su posición se cerraría a la fuerza antes de llegar a ese {stopNoun}.',
   'At market, at most {price}': 'A mercado, como máximo {price}',
   'At market, at least {price}': 'A mercado, como mínimo {price}',
   'Reading their trade again…': 'Leyendo de nuevo su operación…',
@@ -1468,9 +1464,6 @@ export default {
   'Enter a trigger price': 'Escribe un precio de activación',
   'Enter how far behind the price': 'Escribe a qué distancia sigue al precio',
   'Enter a stop price': 'Escribe un precio de stop',
-  'Enter a price for each target': 'Escribe un precio para cada objetivo',
-  'Enter how much each target closes': 'Escribe cuánto cierra cada objetivo',
-  'Enter a target price': 'Escribe un precio objetivo',
   'Choose a future expiry': 'Elige un vencimiento futuro',
   'Size · Use steps of {sizeStep}': 'Tamaño · Usa pasos de {sizeStep}',
   'Waiting for fresh prices': 'Esperando precios actuales',
