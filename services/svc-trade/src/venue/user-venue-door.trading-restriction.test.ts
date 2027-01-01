@@ -267,7 +267,7 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     const approve = await d.prepare(principal, {
       owner,
       signer,
-      intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: a('0.5') },
+      intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: a('0.4') },
       actionKey: `approve-builder:${USER}:restriction-rank`,
     });
     await d.submit(principal, approve.actionKey, await sign(approve.prepared));

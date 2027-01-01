@@ -191,7 +191,7 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
   };
   sim.deposit(account, 'USDC', a('100000'), `chain:entry-with-exits:${tag}`);
   applyUnsigned(sim, account, { kind: 'update_leverage', symbol: ETH, leverageBps: 50_000, marginMode: 'isolated' });
-  applyUnsigned(sim, account, { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') });
+  applyUnsigned(sim, account, { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') });
   applyUnsigned(sim, account, { kind: 'approve_agent', agentAddress: agent, agentName: 'desk', validUntil: null });
 
   const base = `order:${owner}:${ETH}:${tag}`;
@@ -1354,7 +1354,7 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
       const feePrep = await door.prepare(person, {
         owner,
         signer: { role: 'owner', address: owner },
-        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
         actionKey: `builder-fee:${owner}:takeback`,
       });
       expect((await door.submit(person, feePrep.actionKey, await signOwner(feePrep.prepared))).outcome).toMatchObject({ accepted: true });
@@ -2340,7 +2340,7 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
       const feePrep = await door.prepare(person, {
         owner,
         signer: { role: 'owner', address: owner },
-        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
         actionKey: `builder-fee:${owner}:takeback-spent`,
       });
       expect((await door.submit(person, feePrep.actionKey, await signOwner(feePrep.prepared))).outcome).toMatchObject({ accepted: true });
