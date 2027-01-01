@@ -8,6 +8,7 @@ import { createSay } from '../../live/say/index.ts';
 import { month, none as emptyLists, NOW, passed, hash } from '../../live/money/month.testkit.ts';
 import { movedOf, type Left } from '../../live/money/moved.ts';
 import { movesOf, peopleOf } from '../../live/money/moves.ts';
+import type { Row } from '../../base/command/index.ts';
 import type { AloneRun } from '../../plug/alone.ts';
 import type { Also, AlsoRun } from '../../plug/also.ts';
 import type { WalletOrder } from '../../plug/from-wallet.ts';
@@ -493,6 +494,10 @@ it('never answers something to do with a figure', () => {
     'buy the top coin',
   ])
     for (const known of [true, false]) expect(asked(plug, does, known)?.title ?? null, does).toBeNull();
+  // Catches: the price of Bitcoin in place of the line that says it was given two sides.
+  const two = 'long btc 1000 and sell half at 70000',
+    line = partial<Row>({ id: 'line', off: 'Two sides: long and short. Keep one.', thing: { is: 'line', said: {} } as never });
+  expect(asked(plug, two, false, line)).toBeNull();
 });
 
 // Catches: a trade of $3,599.89 called $3,599 in the search and $3,600 on Home beside it, and its profit one cent away from the row on the page.
