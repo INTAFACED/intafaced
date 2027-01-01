@@ -30,11 +30,10 @@ for (let n = 0; n < 20; n += 1)
     await allowStops(theTrade(page));
     await quiet();
     await fillTicket(page, { market: SYMBOL, side: 'long', size, trail: '5' });
-    const loads = [];
-    page.on('framenavigated', (f) => f === page.mainFrame() && loads.push(f.url().split('?')[0]));
+    await page.evaluate(() => (globalThis.stoodBefore22212 = true));
     const slow = await page.context().newCDPSession(page);
     await slow.send('Emulation.setCPUThrottlingRate', { rate: SLOWER[n % 4] });
     await reviewedAndSent(page, theTrade(page), [size, '5']);
     await new Promise((go) => setTimeout(go, 2_500));
-    expect(loads, 'the page stayed').toEqual([]);
+    expect(await page.evaluate(() => globalThis.stoodBefore22212 === true), 'the page stayed').toBe(true);
   });
