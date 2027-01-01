@@ -1,6 +1,4 @@
 t = await open('phone'); const p = t.page;
-const loc = p.getByText(/Fast clock|Add a note|Your note|Note$/).first();
-const dialog = p.locator('[role=dialog]').last();
-await dialog.evaluate(el => { for (const e of [el, ...el.querySelectorAll('*')]) if (e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = e.scrollHeight; }); await t.draws(20);
-await t.snap('p-first-trade-bottom');
-return (await p.locator('body').innerText()).split('\n').filter(l=>/note|Fast clock/i.test(l));
+await p.getByRole('button', { name: 'Trade history' }).click(); await p.waitForTimeout(3000); await t.draws(30);
+await t.snap('p-first-history');
+return (await p.locator('[role=dialog]').last().innerText()).slice(0,900);
