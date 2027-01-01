@@ -69,7 +69,7 @@ export function staleReview(
 /** Asked for before anything is sent, so these words don't say that nothing was. */
 export const TRADING_FIRST: Refusal = {
   refused: 'trade.venue_session_needed',
-  words: 'Allow trading in this browser first, only this once. It can trade for you, and never withdraw.',
+  words: 'First allow this browser to send your orders, only this once. It can never withdraw.',
   allow: 'trading',
 };
 /** Said instead of it in a frozen account, where our service gives no permission to trade. */
