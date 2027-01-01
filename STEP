@@ -1,5 +1,8 @@
-const tipt=async()=>(await page.locator('text=/Let go to review|Drag to move it/').first().locator('xpath=..').innerText({timeout:800}).catch(()=>'-')).replace(/\n+/g,' | ').slice(0,90);
-for(const c of ['HYPE','ZEC']){for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(150);}
-await page.getByRole('button',{name:new RegExp('^'+c+' [\\d,]')}).first().click();await kit.wait(1300);await page.mouse.move(600,250);await kit.wait(300);
-let y=null;for(let q=170;q<=600;q+=4){await page.mouse.move(820,q);await kit.wait(35);const s=await page.locator('text=/Drag to move it/').count();if(s&&/^Stop/.test(await tipt())){y=q+4;break;}}
-print(c,'stop label at',y,await tipt()); if(!y)continue; await page.mouse.move(820,y);await kit.wait(300);print('before',await tipt());await page.mouse.down();await kit.wait(200);for(const d of [3,8,15,25]){await page.mouse.move(820,y-d);await kit.wait(250);print('up',d,await tipt());}print(await t.snap('43-'+c));await page.keyboard.press('Escape');await page.mouse.up();await kit.wait(400);}
+const tip=()=>page.locator('text=/Let go to review|Drag to move it/').first().locator('xpath=..').innerText({timeout:500}).then(s=>s.replace(/\n+/g,' | ').slice(0,22)).catch(()=>'-');
+for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(120);}
+await page.getByRole('button',{name:/^HYPE [\d,]/}).first().click();await kit.wait(1200);
+const find=async()=>{let a=null,b=null;for(let q=340;q<=430;q+=3){await page.mouse.move(820,q);await kit.wait(40);if(/^Stop/.test(await tip())&&await page.locator('text=/Drag to move it/').count()){a??=q;b=q;}else if(a)break;}return [a,b];};
+for(const [name,where,step] of [['top edge','a',5],['bottom edge','b',5],['middle','m',5],['bottom edge, fast','b',15],['top edge, fast','a',15],['middle, jump','m',30]]){
+ await page.mouse.move(600,200);await kit.wait(250);const [a,b]=await find();if(a===null){print(name,'not found');continue;}
+ const y=where==='a'?a:where==='b'?b:Math.round((a+b)/2);await page.mouse.move(820,y);await kit.wait(200);await page.mouse.down();await kit.wait(120);const seen=[];for(let d=step;d<=30;d+=step){await page.mouse.move(820,y-d);await kit.wait(130);seen.push(await tip());}
+ print(name,'label',a,b,'grab',y,'=>',seen.join(' ; '));await page.keyboard.press('Escape');await page.mouse.up();await kit.wait(350);for(let i=0;i<2;i++){await page.keyboard.press('Escape');await kit.wait(120);}}
