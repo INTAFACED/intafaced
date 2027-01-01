@@ -1,9 +1,0 @@
-const ask = async (x) => print('ASK', await x.page.evaluate(() => [...document.querySelectorAll('input,[data-goes=search]')].map(e => (e.placeholder||e.innerText)).filter(Boolean).slice(0,2).join(' | ')));
-await t.page.locator('button', {hasText:'ETH and SOL, risk 1%'}).first().click(); await t.page.waitForTimeout(3000); await t.snap('p6-morning-filled');
-const go = t.page.locator('button:visible', {hasText:/^Set (it|all|\d)/}).last(); print(await go.innerText(), await go.isEnabled());
-await go.click(); await t.page.waitForTimeout(4000); await t.snap('p7-morning-set'); await ask(t);
-await kit.clock('2027-01-03T07:30:00Z');
-t = await home(); await t.page.waitForTimeout(7000); await ask(t);
-await t.go('/trade/futures'); await t.page.waitForTimeout(6000); await ask(t); 
-await t.page.locator('[data-goes=search]:visible').first().click(); await t.page.waitForTimeout(1500); await t.snap('p8-desk-search');
-await t.page.keyboard.press('Tab'); await t.page.waitForTimeout(800); await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(3000); await t.snap('p9-desk-morning');
