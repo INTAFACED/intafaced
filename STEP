@@ -1,10 +1,6 @@
 const base = new URL(page.url()).origin
-await page.unroute('**/api/edge/status*').catch(() => {})
-const real = await page.evaluate(async () => (await fetch('/api/edge/status')).text()); print(real.slice(0, 500))
-const body = JSON.parse(real), list = Array.isArray(body) ? body : Object.values(body).find(Array.isArray)
-for (const p of list) { if (p.part === 'trading') Object.assign(p, { state: 'partly', why: 'new_orders_stopped' }); if (p.part === 'moves') Object.assign(p, { state: 'down', why: 'away' }) }
-const text = JSON.stringify(body)
-await page.route('**/api/edge/status*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: text }))
-await page.goto(base + '/status'); await page.locator('.op-parts').waitFor()
-print((await page.locator('main').innerText()).split('How this')[0].replace(/\n+/g, ' | ')); await t.snap('status-orders-stopped')
-await page.unroute('**/api/edge/status*')
+await page.evaluate(() => localStorage.setItem('if.speech', 'es'))
+await page.goto(base + '/security'); await page.locator('.op-facts').first().waitFor()
+const w = await page.locator('main').innerText(); print(w.replace(/\n+/g, '\n')); await page.screenshot({ path: '/dev/null' }).catch(() => {}); await t.snap('security-es')
+await page.evaluate(() => localStorage.removeItem('if.speech'))
+await page.goto(base + '/security'); await page.getByText('Our staff can see your account.').scrollIntoViewIfNeeded(); await t.snap('security-limits')
