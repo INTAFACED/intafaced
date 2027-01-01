@@ -660,7 +660,14 @@ if (strategyRuns && isExplicitDevOrTest(process.env.APP_ENV))
 if (strategyRuns) keepTelling(() => tellEnded(sql, busRunEnded(bus, strategyRuns), () => new Date()));
 if (strategyRuns) keepTelling(() => tellPermissionEnds(sql, busPermissionEnds(bus), () => new Date()));
 await userVenueWiring.startAtBoot();
-const builderFeeWiring = wireBuilderFees({ sql, ledger, userVenue, userVenueDoors, log: app.log });
+const builderFeeWiring = wireBuilderFees({
+  sql,
+  ledger,
+  userVenue,
+  userVenueDoors,
+  leadersSharesAt: userVenueWiring.partnerDesk?.sharesAt,
+  log: app.log,
+});
 const { builderFees } = builderFeeWiring;
 const readPlatformPauses = () => platformPauses.snapshot();
 const tradeOpsApprovals = currentTradingRestrictApprovals() ?? identityApprovalBook(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);

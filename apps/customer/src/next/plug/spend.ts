@@ -56,6 +56,8 @@ export interface SpendPart {
   readonly trading: Live<FromTrading | null>;
   /** Asked with the newest reading, right before that much leaves trading: the fee is inside it. */
   mayLeave(out: Dec): boolean;
+  /** The network, by its number, on which savings come back into the wallet and payments by name go out. Null: nobody can say. */
+  savesOn?(): number | null;
 }
 /** What the open trades feel when an amount leaves trading, in one sentence. `holds`: each still reaches its stop. */
 export interface Behind {

@@ -2260,6 +2260,7 @@ live/money/then.ts
   .worth → value ×2 | sub#1:aside
   =aside → value
   =assetsIn → fee
+  =away → value
   =began → accountValue.value | value
   =begin → value ×2
   =behind → value ×3
@@ -4799,6 +4800,7 @@ live/rooms/card/index.ts
   .left → data.left
   .limit → limit
 live/rooms/card/more.ts
+  .upTo → limit
   =alone → done
   moreChoices() cmp#0 → limit
 live/rooms/card/notices.ts
@@ -5575,11 +5577,15 @@ ui/columns/all-ends.tsx
   =whole → target ×2 | target.covers
   …Close all → sum
 ui/columns/alone.ts
+  =leaves → ideas
   =reading → value
+  =settled → alone.settled | alone
   =short → value
   =source → safeMoney
   =trades → size | stop.trigger | stop ×2 | stop.covers
   =walk → value
+  useBeside() map#0 → stop
+  useBeside() stringify#0 → ideas
 ui/columns/below.tsx
   =all → max·4 | max#1:most
   =at → stop | trigger
@@ -5614,12 +5620,14 @@ ui/columns/can.ts
   =pays → to | most ×3
   =placesOf → from ×2 | to
   =placesWith → amount
+  =saved → amount | spend
   =sells → amount | money.sale
   =sendable → to
   =shutOut → from | to
   =stay → amount
   =ways → off.closed
   You can use # → free
+  Your savings have the rest. .need → amount
   Your wallet needs # → lacks
   leads() some#0 → to ×3 | from ×3
   unreadHere() unreadOf#0 → value
@@ -6034,6 +6042,7 @@ ui/columns/mine.tsx
 ui/columns/money-asked.ts
   .amount → amount ×2
   .arrives → arrives
+  useFirst() useKnown#0 → spend
 ui/columns/money.tsx
   #|sum → v
   .amount → raise ×2 | raise.most
@@ -13599,7 +13608,7 @@ ui/rooms/payday/win-row.tsx
 ui/rooms/pays-to.tsx
   onChange=<input → target.value | target
 ui/rooms/receipt-file.tsx
-  onClick=<button → done
+  =saved → done
 ui/rooms/savings/parts.tsx
   .most → offers.most
   .now → value
@@ -13723,6 +13732,7 @@ ui/rooms/till/dollars.tsx
   …USDC##. ## → most
 ui/rooms/till/sale.tsx
   .amount → amount ×7 | back | backComing | left | sub#0:left | sub#1:part | noBetter#0:amount
+  .limit → upTo
   .wallet → amount
   =after → amount
   =amount → left
@@ -14260,7 +14270,7 @@ ui/you/left.ts
   # at → amount
   # for → amount
   # has no # any more# .more → size
-  # to → amount ×3 | div·half-up | div#0:debit
+  # to → amount ×4 | div·half-up | div#0:debit
   # you borrowed on your coi → loan
   , # now → nearest#0:value
   . At that price it sells up to # → size
@@ -14289,13 +14299,15 @@ ui/you/left.ts
   at # can still fill → price
   at # closes only a part, and → at
   at # ended with the freeze. → price
+  at # isn’t confirmed at the e → at
   at # lies at the exchange and → at
   at # lies at the exchange, bu → at
+  at # waits on our server. A f → at
   at # → to | price ×2
   at #. You can close it. → at
   closes only a part, and # → bare
   for # → gives.amount | gives
-  leftOf() → each | add#0:id | stops | keeps
+  leftOf() → each | add#0:id ×2 | stops | keeps
   open trades, each with its # → bare
 ui/you/left.tsx
   .value → value
@@ -14473,7 +14485,7 @@ live/money/stands.ts → 12 | 2
 live/money/statements.ts → 16 | 7
 live/money/tax-file.ts → 1 | 5
 live/money/tax-report.feature.ts → 0 | 1
-live/money/then.ts → 130 | 37
+live/money/then.ts → 132 | 38
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 9
 live/moves/coin-ask.ts → 3 | 4
@@ -14648,7 +14660,7 @@ ui/around/says.ts → 1 | 0
 ui/columns/afford.tsx → 7 | 2
 ui/columns/again.ts → 1 | 0
 ui/columns/all-ends.tsx → 3 | 5
-ui/columns/alone.ts → 7 | 3
+ui/columns/alone.ts → 12 | 3
 ui/columns/asks-trading.tsx → 0 | 1
 ui/columns/below.tsx → 4 | 3
 ui/columns/can.ts → 10 | 13
@@ -14675,7 +14687,7 @@ ui/columns/lists.tsx → 0 | 8
 ui/columns/made.ts → 2 | 0
 ui/columns/margin.ts → 0 | 1
 ui/columns/mine.tsx → 3 | 1
-ui/columns/money-asked.ts → 0 | 2
+ui/columns/money-asked.ts → 0 | 3
 ui/columns/money.tsx → 6 | 12
 ui/columns/months.tsx → 0 | 2
 ui/columns/nearest.ts → 1 | 0
@@ -14688,7 +14700,7 @@ ui/columns/record.tsx → 6 | 8
 ui/columns/rest.tsx → 1 | 3
 ui/columns/spread.tsx → 5 | 4
 ui/columns/stands.ts → 3 | 1
-ui/columns/state.tsx → 18 | 30
+ui/columns/state.tsx → 19 | 36
 ui/columns/sure.tsx → 0 | 10
 ui/columns/taken.ts → 6 | 8
 ui/columns/target-list.tsx → 0 | 1
@@ -14836,7 +14848,7 @@ ui/glass/index.tsx → 8 | 0
 ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 13
-ui/glass/money-form.tsx → 4 | 19
+ui/glass/money-form.tsx → 4 | 20
 ui/glass/money-lately.tsx → 0 | 4
 ui/glass/money-picture.tsx → 0 | 11
 ui/glass/money-routes.tsx → 4 | 4
@@ -14973,7 +14985,7 @@ ui/rooms/payday/setup.tsx → 3 | 0
 ui/rooms/payday/win-pays.ts → 4 | 0
 ui/rooms/payday/win-row.tsx → 2 | 0
 ui/rooms/pays-to.tsx → 0 | 2
-ui/rooms/receipt-file.tsx → 0 | 1
+ui/rooms/receipt-file.tsx → 0 | 2
 ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
@@ -15026,7 +15038,7 @@ ui/you/kept/said.ts → 0 | 3
 ui/you/kept/send-in.tsx → 0 | 1
 ui/you/kept/unwarned.tsx → 0 | 2
 ui/you/kept/which.tsx → 4 | 0
-ui/you/left.ts → 25 | 10
+ui/you/left.ts → 27 | 10
 ui/you/left.tsx → 9 | 18
 ui/you/letters.tsx → 4 | 2
 ui/you/new-mark.tsx → 1 | 0

@@ -68,6 +68,7 @@ import { Dot, Lens } from './parts.tsx';
 import { sign } from './signs.ts';
 import { entered, useGoing } from './stage-parts.tsx';
 import { useOn, useStill } from '../columns/kept.ts';
+import { nowhere } from '../columns/later.tsx';
 import { pressedEnter, useMeant } from '../columns/meant.ts';
 import {
   feeSays,
@@ -189,6 +190,7 @@ export function useTill(page: Page | undefined, empty: boolean | null = null): [
       });
     // The other form takes the place of this one only now, so the hand comes to rest after that.
     if (page?.k === 'send' || page?.k === 'shift') toAmount();
+    if (page?.k === 'people') toFirst();
   });
   useOn([page, t, empty], () => {
     if (page || t !== START) begun.current = true;
@@ -440,6 +442,10 @@ function Amount({
 /** Whoever chose a person or an amount goes on typing, or presses Enter: the figure is what the hand rests on. */
 const toAmount = (): void => {
   requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.m-form .m-amount input')?.focus({ preventScroll: true }));
+};
+/** Nobody is chosen yet: the hand rests on who gets it, or on the amount where the people stand there to press. */
+const toFirst = (): void => {
+  requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.m-form .m-inside input')?.focus({ preventScroll: true }));
 };
 /** Never more than there is, and no thousandths of a cent. */
 const cents = (x: Dec | null | undefined): Dec => (x ? noBetter(x) : '0');
@@ -789,7 +795,14 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
     line = useTellsRoom(),
     frozen = useFrozen(plug),
     name = !looksUpNames(plug) && !!to.trim() && !/^0(x|$)/i.test(to.trim()),
-    stays = staysHome(plug);
+    stays = staysHome(plug),
+    asks = fresh || (!people.length && !t.who),
+    asked = useRef(asks);
+  // The people were read only now and stand where the cursor was.
+  useOn([asks], () => {
+    if (asked.current && !asks && !t.who && nowhere()) toAmount();
+    asked.current = asks;
+  });
   const accept = (address: string): void => {
     set({ who: { address, name: null } });
     show(false);
@@ -902,7 +915,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
           </button>
         </div>
       ) : null}
-      {fresh || (!people.length && !t.who) ? (
+      {asks ? (
         <label className="m-line">
           <span>To</span>
           <input
@@ -1023,7 +1036,12 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
         <Lands d={{ asset: t.asset, from, to: null }} v={v?.way ? v : null} />
         <Costs way={way} v={v} />
       </div>
-      <Bright off={!ok && !brings} press={next} step={step} does={brings ? 'first' : undefined}>
+      <Bright
+        off={!ok && !brings}
+        press={next}
+        step={step ?? (first?.move === null ? first.step : undefined)}
+        does={brings ? 'first' : undefined}
+      >
         {!t.who ? 'Choose who gets it' : first?.move ? `Move ${exact(first.amount)} from trading first` : d ? 'Review' : 'Type how much'}
       </Bright>
       {/* each danger comes as a warning too, and the first of them stands above */}

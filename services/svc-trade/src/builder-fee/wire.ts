@@ -6,7 +6,7 @@ import { AccountPace, AccountReadPace, accountPaceSetting } from '../venue/accou
 import { SqlPreparedActionStore, signedActionsEpoch } from '../venue/prepared-action-store.js';
 import { parseBuilderFee, type UserVenueDoor } from '../venue/user-venue-door.js';
 import { UnsupportedVenueCapabilities, isNotOfferedError } from '../venue/venue-capabilities.js';
-import type { UserVenue, UserVenueAccount } from '@intafaced/venue-contracts';
+import type { BuilderFeeShare, UserVenue, UserVenueAccount } from '@intafaced/venue-contracts';
 import { missedLeaderParts } from '../partner-desk/desk-orders.js';
 import { collectBuilderFees, type BuilderFeeClaimReader } from './builder-fee-collect.js';
 import { bringClaimsOver, claimOwnFees, type OwnFundsClaimRun, type OwnFundsMoveRun } from './own-funds-claim.js';
@@ -29,9 +29,12 @@ export function wireBuilderFees(deps: {
   ledger: BuilderFeePosterDeps['ledger'] & BuilderFeeReconDeps['ledger'] & OwnFundsSweepDeps['ledger'];
   userVenue: UserVenueDoor | null;
   userVenueDoors: readonly UserVenueDoor[];
+  /** Who got parts of the fee on an account's orders at that moment. Absent: nobody does. */
+  leadersSharesAt?: ((owner: string, at: Date) => Promise<readonly BuilderFeeShare[]>) | undefined;
   log: Pick<FastifyBaseLogger, 'error' | 'warn'> & Partial<Pick<FastifyBaseLogger, 'info'>>;
 }) {
-  const { sql, ledger, userVenue, userVenueDoors, log } = deps;
+  const { sql, ledger, userVenue, userVenueDoors, leadersSharesAt, log } = deps;
+  const cameBackAt = env.TRADE_CAME_BACK_AT ?? null;
   const unsupportedCapabilities = new UnsupportedVenueCapabilities();
   const builderFeeStore = new SqlBuilderFeeStore(sql);
   const venueActions = new SqlPreparedActionStore(sql);
@@ -80,6 +83,9 @@ export function wireBuilderFees(deps: {
           missedParts: (venueId, until) => missedLeaderParts(sql, venueId, until),
           routedOrders: (venueId, ids) => venueActions.builderFeeOrders(venueId, ids),
           ourOrders: (venueId, account, ids) => venueActions.builderFeeSharesOf(venueId, account, ids),
+          ...(leadersSharesAt && cameBackAt
+            ? { forgottenShares: async ({ owner }, filledAt) => (filledAt < cameBackAt ? leadersSharesAt(owner, filledAt) : []) }
+            : {}),
           builder: parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS)?.address ?? null,
           now: () => new Date(),
         },
@@ -355,10 +361,7 @@ export function wireBuilderFees(deps: {
             log.warn({ job: 'venue.builder_fee_recon', code: v.code }, 'builder-fee recon: the venue could not be read');
           } else if (v.verdict === 'break') {
             if (env.TRADE_BUILDER_FEE_POSTER === 'on') {
-              const found = await bookFoundFees(
-                { ledger, store: builderFeeStore, now: () => new Date(), cameBackAt: env.TRADE_CAME_BACK_AT ?? null },
-                v,
-              );
+              const found = await bookFoundFees({ ledger, store: builderFeeStore, now: () => new Date(), cameBackAt }, v);
               if (found.late + found.forgotten > 0)
                 log.warn(
                   { job: 'venue.builder_fee_recon', venueId: v.venueId, ...found },

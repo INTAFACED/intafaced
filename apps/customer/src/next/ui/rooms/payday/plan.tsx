@@ -361,7 +361,7 @@ function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boole
       <Three
         of={[
           ['Comes in', comesIn(plan, money, going)],
-          ['Promised', promised(plan.bills)],
+          ['Promised', promised(plan.bills, reminders?.length)],
           ['Left for you', leftOver(money, plan.bills)],
         ]}
       />
