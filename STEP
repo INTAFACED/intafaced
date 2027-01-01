@@ -1,4 +1,5 @@
-await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
-await t.snap('l-margin-done');
-const txt = await page.locator('body').innerText();
-return (txt.match(/Receipt[\s\S]{0,300}|[^\n]*taken[^\n]*|[^\n]*came out[^\n]*|[^\n]*[Mm]argin[^\n]*\$[^\n]*/g)||[]).slice(0,8).join(' | ') + '\n' + txt.match(/Open orders[\s\S]{0,200}/)?.[0];
+t = await open('phone'); await page.keyboard.press('Escape');
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/ETH long/}).first().click(); await page.waitForTimeout(2500);
+await t.snap('p-eth-page');
+return (await kit.pressable(page)).toString().slice(-900);
