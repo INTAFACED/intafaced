@@ -1,5 +1,6 @@
 const lap = await open('laptop'); t = lap; const q=lap.page;
-await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(7000);
-await q.getByRole('button',{name:/Pay somebody/}).first().click(); await q.waitForTimeout(3000);
-await lap.snap('g-pay');
-return [(await q.locator('body').innerText()).slice(100,1200), JSON.stringify(await kit.pressable(q)).slice(0,1500)].join('\n===\n');
+await lap.snap('g-pay2');
+await q.getByRole('tab',{name:'People'}).or(q.getByRole('button',{name:'People',exact:true})).first().click(); await q.waitForTimeout(3000);
+await lap.snap('g-people');
+const x=(await q.locator('body').innerText());
+return [x.slice(0,300), x.slice(-1200), JSON.stringify(await kit.pressable(q)).slice(-1200), await q.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(e=>e.getAttribute('aria-label')||e.placeholder||e.id).join('; '))].join('\n===\n');
