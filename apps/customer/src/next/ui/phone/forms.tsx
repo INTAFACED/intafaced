@@ -19,7 +19,7 @@ import { OrderNote } from '../columns/note.tsx';
 import { SmallerLine } from '../columns/SmallerLine.tsx';
 import { leastOf } from '../../base/smaller-next.ts';
 import { useSmallerNext } from '../../base/use-smaller-next.ts';
-import { LOSS_LEVERAGE, LOSS_QUESTION, LOSS_SHARES, lossStop, NO_RANGE } from '../../base/loss.ts';
+import { LOSS_EMPTY, LOSS_LEVERAGE, LOSS_QUESTION, LOSS_SHARES, lossStop, NO_RANGE } from '../../base/loss.ts';
 import { useLossUnit } from '../../base/use-loss-unit.ts';
 import { openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
@@ -825,7 +825,12 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
   };
   // As a share of what they trade with. Nothing typed and nothing picked is the first of them, as it was where they came from.
   const part_ = byRisk ? (share ?? (!byLoss && text === '' ? FIRST_RISK : null)) : null,
-    risk = byRisk ? (part_ ? riskOf(account, part_) : amount) : null;
+    risk = byRisk ? (part_ ? riskOf(account, part_) : amount) : null,
+    /** What that share of the account is in dollars: a first loss is chosen by what it costs, not worked out from a percentage. */
+    lossIs = (of: Dec): string | null => {
+      const sum = riskOf(account, of);
+      return sum && cash(sum);
+    };
   const size: Size | null = byRisk
     ? risk
       ? { in: 'risk', amount: risk, ...(byLoss ? { atReach: false } : {}) }
@@ -892,6 +897,8 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
     /** Why it can't go to the review. It stands at the button, where it is in sight. */ stuck =
       access ??
       blocked ??
+      // Nothing waits for the exchange while nobody has said an amount.
+      (byLoss && text === '' && !share ? LOSS_EMPTY : null) ??
       waiting ??
       (byLoss && text !== '' && !risk ? 'Enter a loss above zero.' : null) ??
       (byLoss && risk && kind === 'at' && !limit ? 'Enter a limit price above zero.' : null) ??
@@ -1008,7 +1015,13 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
           share={part_ ?? share}
           pick={pick}
           {...(against ? {} : { tabs: <By on={by} turn={turnTo} offer={preference.enabled} coins={coins} /> })}
-          {...(byRisk ? { shares: byLoss ? LOSS_SHARES : RISKS.map((x) => [pct(x, 1, false).replace('.0%', '%'), x] as const) } : {})}
+          {...(byRisk
+            ? {
+                shares: byLoss
+                  ? LOSS_SHARES.map(([word, x]) => [lossIs(x) ?? word, x] as const)
+                  : RISKS.map((x) => [pct(x, 1, false).replace('.0%', '%'), x] as const),
+              }
+            : {})}
           {...(against
             ? {
                 shares: REDUCTIONS,

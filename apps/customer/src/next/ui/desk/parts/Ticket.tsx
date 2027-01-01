@@ -6,7 +6,7 @@ import { whileItRests } from '../../../base/press';
 import { LossLine } from '../../columns/LossLine.tsx';
 import { SmallerLine } from '../../columns/SmallerLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
-import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
+import { LOSS_EMPTY, LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
 import { noStopStatus, stopCap, stopFormLabel, stopNoun } from '../../../base/stop-words.ts';
 import { FIRST_TRAIL, TRAILS, trailBehind } from '../../../base/trail.ts';
@@ -872,32 +872,36 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         )}
         {byRisk ? (
           <div className="chips" data-size-chips>
-            {(byLoss ? LOSS_SHARES : RISKS).map(([word, share]) => (
+            {(byLoss ? LOSS_SHARES : RISKS).map(([word, share]) => {
+              const of = byLoss ? riskOf(t.a ?? null, share) : t.a?.equity && noBetter(mul(t.a.equity, share, 'floor'));
+              return (
+                <button
+                  title={word + ' of equity'}
+                  key={share}
+                  type="button"
+                  disabled={!t.a}
+                  onClick={() => {
+                    t.unitTo(t.unit);
+                    t.sizeTo(of ?? '');
+                  }}
+                >
+                  {/* A first loss is chosen by what it costs, not worked out from a percentage. */}
+                  {byLoss && of ? cash(of) : word}
+                </button>
+              );
+            })}
+            {(!byLoss || details) && (
               <button
-                title={word + ' of equity'}
-                key={share}
                 type="button"
-                disabled={!t.a}
-                onClick={() => {
-                  t.unitTo(t.unit);
-                  const { equity } = t.a!;
-                  const of = byLoss ? riskOf(t.a!, share) : equity && noBetter(mul(equity, share, 'floor'));
-                  t.sizeTo(of ?? '');
-                }}
+                style={{ flex: 2 }}
+                className={picking ? 'active' : ''}
+                aria-pressed={picking}
+                onClick={() => pick(!picking)}
               >
-                {word}
+                {picking ? '✓ ' : ''}
+                {guardCap} on chart
               </button>
-            ))}
-            <button
-              type="button"
-              style={{ flex: 2 }}
-              className={picking ? 'active' : ''}
-              aria-pressed={picking}
-              onClick={() => pick(!picking)}
-            >
-              {picking ? '✓ ' : ''}
-              {guardCap} on chart
-            </button>
+            )}
           </div>
         ) : (
           <div className="chips" data-size-chips>
@@ -1232,7 +1236,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
               </>
             ) : byLoss ? (
               t.next ? null : (
-                does
+                (does ?? (t.sizeText === '' ? LOSS_EMPTY : null))
               )
             ) : t.trail && !selected ? (
               `${stopCap(side)} ${t.when != null || t.kind === 'limit' ? 'from the fill' : 'now'} ${price(t.stopValue, m)} · ${trailBehind(t.trail, side, (x) => price(x, m))}`

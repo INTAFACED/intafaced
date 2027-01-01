@@ -2352,7 +2352,7 @@ const TRUE_NOW = `
 #, # of # @ glass home → 50% 1 2
 #, amount → 25% | 50% | 75%
 #, close → 25% | 50% | 75%
-#, risk → 0.5% | 1% | 2%
+#, risk → 0.5% | 1% | 2% | $61.72 | $123.45 | $246.91
 #, loss at the stop loss → 0.5% | 1% | 2% | 3%
 #, put into this trade → 15% | 20% | 30% | 50%
 #, worth → 25% | 50% | 75%
@@ -3264,7 +3264,7 @@ Long ETH with # orders → $899.86
 Longs pay shorts → +0.0017% | 1
 Loss @ desk a → 10% | 25% | 50%
 Loss @ desk ticket → 10% | 25% | 50%
-Loss @ phone trade → 25% | 50% | 75% | 0.5% | 1% | 2%
+Loss @ phone trade → 25% | 50% | 75% | 0.5% | 1% | 2% | $61.72 | $123.45 | $246.91
 Risk amount → 0.5% | 1% | 2% | 3%
 Low @ desk book → 149.90 | 3,021.9
 Low @ desk whole → 48,620
