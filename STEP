@@ -1,3 +1,10 @@
-await page.locator('.gr-bill button[type=submit]').dblclick(); print('MADE', await until(page, /INV-\d+/, 40)); await kit.wait(1200); await t.snap('made'); print((await words(page)).slice(40, 900));
-globalThis.link = await linkOf(page); print('LINK', link.replace(/to=.*/, 'to=…'));
-globalThis.g = await guest('client'); await g.page.goto(link); print(await until(g.page, /Payment method/, 60)); print('CLIENT', (await words(g.page)).slice(0, 900)); await g.snap('1');
+globalThis.rpc = (p, method, params) => p.evaluate(async ([method, params]) => { const r = await fetch('/api/get-paid/v1/open/practice/network', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, params: JSON.stringify(params) }) }); const j = await r.json(); return j.result === undefined ? j : JSON.parse(j.result); }, [method, params]);
+globalThis.TOKEN = '0x000000000000000000000000000000000000d011';
+globalThis.has = async (p, of) => { const r = await rpc(p, 'eth_call', [{ to: TOKEN, data: '0x70a08231' + of.slice(2).toLowerCase().padStart(64, '0') }, 'latest']); return typeof r === 'string' ? Number(BigInt(r)) / 1e6 : JSON.stringify(r).slice(0, 200); };
+const to = link.slice(-42); await fund(g, '100'); await g.page.getByRole('button', { name: 'Foxy' }).click(); await until(g.page, /Pay \$31\.65/, 30);
+const was = await has(g.page, to), t0 = Date.now(); await g.page.getByRole('button', { name: /^Pay \$31\.65/ }).dblclick();
+let n = was; while (n === was && Date.now() - t0 < 30000) { n = await has(g.page, to); await kit.wait(200); }
+print('SELLER', was, '->', n, Date.now() - t0, 'ms'); await until(g.page, /Received @|Paid @/, 30); await g.snap('2'); print('CLIENT', (await words(g.page)).slice(0, 500));
+await until(page, /This invoice is paid/, 30); await t.snap('paid'); print('PAGE', (await words(page)).slice(40, 700));
+globalThis.g2 = await guest('second'); await g2.page.goto(link); await until(g2.page, /Already paid/, 40); print('SECOND', (await words(g2.page)).slice(0, 500));
+await page.getByRole('button', { name: /← Get paid/ }).click(); await kit.wait(1500); await t.snap('home'); print('HOME', (await words(page)).slice(40, 1200)); print('SELLER AT END', await has(g.page, to));
