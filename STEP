@@ -1,5 +1,5 @@
-const o = await kit.another('laptop', 'older3', { older: true });
+const o = await kit.another('laptop', 'older4', { older: true });
 const p = o.page;
-await o.ask('card'); await p.getByText('Balance, purchases, limits and freeze.').first().click(); await p.waitForTimeout(6000);
-await o.snap('card3-l');
-return (await p.locator('main').last().innerText()).slice(0,2500) + '\nURL ' + new URL(p.url()).pathname;
+await o.ask('card'); await p.getByRole('option', { name: /^Your card/ }).click(); await p.waitForTimeout(6000);
+await o.snap('card4-l');
+return (await p.locator('body').innerText()).slice(0,2500) + '\nURL ' + new URL(p.url()).pathname;
