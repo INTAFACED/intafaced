@@ -227,6 +227,7 @@ pub struct Kit {
     pub posting: Posting,
     pub door: BankDoor,
     pub lock: support::OwnersLock,
+    pub ledger: support::OurLedger,
 }
 
 impl Kit {
@@ -268,6 +269,7 @@ pub fn with_clock(
         .collect();
     env.extend(settings);
     let lock = support::OwnersLock::default();
+    let ledger = support::OurLedger::default();
     let mut transfers = support::open_accounts();
     transfers.lock = Box::new(lock.clone());
     transfers.approvals = Box::new(desk.clone());
@@ -297,7 +299,7 @@ pub fn with_clock(
         pay_in: None,
     })
     .with_spaces(SpacesWiring {
-        ledger: Box::new(support::EmptyLedger),
+        ledger: Box::new(ledger.clone()),
         directory: Box::new(NoPeople),
         lookups: Lookups::default(),
         rules: Rules {
@@ -325,6 +327,7 @@ pub fn with_clock(
         posting,
         door,
         lock,
+        ledger,
     })
 }
 

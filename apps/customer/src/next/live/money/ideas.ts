@@ -16,6 +16,31 @@ export type Run = z.output<(typeof STRATEGY_RUNS_LIST)['output']>['runs'][number
 export type Result = z.output<(typeof STRATEGY_RUNS_RESULT)['output']>;
 
 const low = (one: string): string => one.toLowerCase();
+
+// ---------------------------------------------------------------- what one of them has, and what it made: asked here by every page
+
+/** What lies in its account. That is known also while what it made today isn't. */
+export const worthOf = (run: Pick<Run, 'made' | 'worth'>): Dec | null => run.made?.worth ?? run.worth ?? null;
+/** The runs of each account, the newest first. An account goes to the next run once it is empty. */
+export function byAccount(runs: readonly Run[]): readonly (readonly Run[])[] {
+  const by = new Map<string, Run[]>();
+  for (const one of runs) by.set(low(one.account), [...(by.get(low(one.account)) ?? []), one]);
+  return [...by.values()];
+}
+/** What lies in the account of these runs: the newest that knows says it for all. Null: nobody can say it right now. */
+export const liesIn = (here: readonly Run[]): Dec | null => here.map(worthOf).find((one) => one !== null) ?? null;
+/** Of those that share an account one says that it can't be read: the newest that ever began, or else the newest. `all`: the newest first. */
+export function isUnread(run: Run, all: readonly Run[]): boolean {
+  const here = all.filter((one) => low(one.account) === low(run.account));
+  return liesIn(here) === null && (here.find((one) => one.startedAt !== null) ?? here[0]) === run;
+}
+/** Its account went to a newer one and the service doesn't say any more what it made, so only its own trades do. */
+export const asksItsTrades = (run: Run, all: readonly Run[]): boolean =>
+  run.startedAt !== null && run.state === 'over' && !run.made && (run.madeInAll ?? null) === null && !isUnread(run, all);
+/** What it made in all, with what is open at the price of now. Null: not known, or it never began. `result`: needed only where `asksItsTrades`. */
+export const madeInAll = (run: Run, all: readonly Run[], result: Pick<Result, 'net'> | null): Dec | null =>
+  run.made?.total ?? run.madeInAll ?? (asksItsTrades(run, all) ? (result?.net ?? null) : null);
+
 export interface IdeaReads {
   /** Every run of theirs, the newest first. `often`: as often as the page of an idea asks, and by the same read, so that both show one figure. */
   readonly list: (user: string, often: boolean) => Store<Reading<{ readonly runs: readonly Run[] }>>;
@@ -67,23 +92,13 @@ export interface InIdeas {
 }
 /** The last answer stands for as long as the page is open. After this long it is one of before, and the total has to say so (`stands.ts`). */
 const OLD_MS = 45_000;
-/** The newest of an account comes first, and only that one says what lies there. Null: nobody can say it right now. */
-function worthOf(here: readonly Run[]): Scaled | null {
-  for (const one of here) {
-    const worth = dec(one.made?.worth ?? one.worth);
-    if (worth !== null) return worth;
-  }
-  return null;
-}
 /** Null: there is no such account, by an answer of now. */
 export function inIdeas(get: Get): Answer<InIdeas> | null {
   const [user, now] = [get(userId), get(runsNow)];
   if (!has(now)) return now.missing === 'unread' && user !== null && hadNoIdea(user) ? { ...now, why: HAD_NONE } : now;
   if (now.value.length === 0) return null;
   if (now.late && Date.now() - now.at > OLD_MS) return AWAY;
-  const by = new Map<string, Run[]>();
-  for (const one of now.value) by.set(low(one.account), [...(by.get(low(one.account)) ?? []), one]);
-  const worths = [...by.values()].map(worthOf);
+  const worths = byAccount(now.value).map((here) => dec(liesIn(here)));
   if (worths.some((one) => one === null)) return AWAY;
   return { ...now, value: { worth: str(sumOf(worths as Scaled[])) } };
 }
@@ -105,16 +120,16 @@ export interface IdeaMade {
 const DAY_MS = 86_400_000;
 /**
  * What one run made, in rows that come to exactly what its account made. `made`: what the list says of it now, which counts more than an older list of
- * its trades. Without that list there are two rows: what it made today, and before.
+ * its trades. Without that list there are two rows: what it made today, and before. Without that figure only the trades that ended are here.
  */
-export function madeBy(run: Run, result: Result | null): IdeaMade[] {
+export function madeBy(run: Run, all: readonly Run[], result: Result | null): IdeaMade[] {
   const { runId, name, symbol: market, startedAt } = run;
   if (startedAt === null) return [];
   const row = (id: string, at: number, net: Scaled, fee: Dec, open?: true): IdeaMade[] =>
     net === ZERO ? [] : [{ id: `idea:${runId}:${id}`, at, name, market, net: str(net), fee, ...(open ? { open } : {}) }];
-  const total = dec(run.made?.total) ?? dec(run.madeInAll) ?? dec(result?.net);
-  if (total === null) return [];
+  const total = dec(madeInAll(run, all, result));
   if (!result) {
+    if (total === null) return [];
     const today = dec(run.made?.today) ?? ZERO;
     const began = Date.parse(startedAt);
     const midnight = Math.max(began, Math.floor(Date.now() / DAY_MS) * DAY_MS);
@@ -123,7 +138,7 @@ export function madeBy(run: Run, result: Result | null): IdeaMade[] {
   const over = result.trades.flatMap((one) =>
     one.net === null || one.closedAt === null ? [] : [{ ...one, net: one.net, closedAt: one.closedAt }],
   );
-  const left = sub(total, sumOf(over.map((one) => dec(one.net) ?? ZERO)));
+  const left = total === null ? ZERO : sub(total, sumOf(over.map((one) => dec(one.net) ?? ZERO)));
   const open = result.trades.findLast((one) => one.closedAt === null)?.openedAt ?? over.at(-1)?.closedAt ?? startedAt;
   return [
     ...over.flatMap((one) => row(String(one.n), Date.parse(one.closedAt), dec(one.net) ?? ZERO, one.fees)),
@@ -154,23 +169,33 @@ export const ideaMoves: Store<IdeaMoves> = derive((get) => {
   if (user === null) return NO_MOVES;
   const at = memory.last(user) ?? [];
   if (!has(now) || now.value.length === 0) return steady({ at: has(now) ? [] : at, made: [] });
-  return steady({ at, made: now.value.flatMap((one) => (one.startedAt === null ? [] : madeBy(one, get(reads!.result(user, one)).data))) });
+  return steady({
+    at,
+    made: now.value.flatMap((one) => (one.startedAt === null ? [] : madeBy(one, now.value, get(reads!.result(user, one)).data))),
+  });
 });
+const madeNow = (get: Get, user: string, one: Run, all: readonly Run[]): Dec | null =>
+  madeInAll(one, all, get(reads!.result(user, one)).data);
+const readsOne = (get: Get, user: string, one: Run): boolean => {
+  const said = get(reads!.result(user, one));
+  return !said.data && !said.failure;
+};
 /** What the list of every move lacks while their ideas can't be read. Null: nothing. */
 export const ideasUnlisted = (get: Get): string | null => {
-  const now = get(runsNow);
-  return !has(now) && now.missing === 'unread' ? 'What your ideas made couldn’t be read' : null;
+  const [user, now] = [get(userId), get(runsNow)];
+  const isMissing = has(now)
+    ? now.value.some(
+        (one) => one.startedAt !== null && user !== null && !readsOne(get, user, one) && madeNow(get, user, one, now.value) === null,
+      )
+    : now.missing === 'unread';
+  return isMissing ? 'What your ideas made couldn’t be read' : null;
 };
 /** Whether it is still read which accounts their ideas trade in, or what those made. */
 export const readsIdeas = (get: Get): boolean => {
   const [user, now] = [get(userId), get(runsNow)];
   if (user === null) return false;
   if (!has(now)) return now.missing === 'loading';
-  return now.value.some((one) => {
-    if (one.startedAt === null) return false;
-    const said = get(reads!.result(user, one));
-    return !said.data && !said.failure;
-  });
+  return now.value.some((one) => one.startedAt !== null && readsOne(get, user, one));
 };
 
 // ---------------------------------------------------------------- on its way there and back
@@ -229,7 +254,7 @@ export function countsIdeas(part: AlonePart): AlonePart {
               ?.list(user, true)
               .read()
               .data?.runs.find((one) => one.runId === id);
-      const worth = dec(run?.made?.worth ?? run?.worth);
+      const worth = run ? dec(worthOf(run)) : null;
       if (worth === null || worth <= ZERO) return part.bringBack(id, closes);
       const money = moves(`idea-out:${id}:${Date.now()}`, { from: 'ideas', to: 'trading', amount: str(worth) });
       money.leaves();

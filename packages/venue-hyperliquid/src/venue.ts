@@ -577,7 +577,7 @@ function entryIdOf(venueId: string, orders: readonly PlaceUserOrderIntent[]): st
 }
 
 /** What this adapter asks of the founders' lock. */
-export type VenueLock = Pick<RealMoneyLock, 'check' | 'take' | 'giveBack' | 'counted'>;
+export type VenueLock = Pick<RealMoneyLock, 'check' | 'take' | 'giveBack' | 'counted' | 'release'>;
 
 /** The one network, fixed at the start. The real one can't be had without the lock. */
 export type HlStart = { readonly network: HlTestnet; readonly lock?: never } | { readonly network: HlMainnet; readonly lock: VenueLock };

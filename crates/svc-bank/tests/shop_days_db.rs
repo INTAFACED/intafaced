@@ -7,7 +7,7 @@ use crate::till_db::{joins, sales, till};
 use service_kit::json::Json;
 
 const DAY: &str = "86400000";
-fn looked(k: &Kit) -> Vec<Json> {
+pub fn looked(k: &Kit) -> Vec<Json> {
     k.db.client()
         .execute("UPDATE bank.shop_days SET checked_ms=0", &[])
         .unwrap();
@@ -18,7 +18,7 @@ fn looked(k: &Kit) -> Vec<Json> {
         _ => Vec::new(),
     }
 }
-fn differences(k: &Kit) -> Vec<String> {
+pub fn differences(k: &Kit) -> Vec<String> {
     alarms(k)
         .iter()
         .filter(|a| text(a, "kind") == "difference" && a.get("endedAt") == Some(&Json::Null))
