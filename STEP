@@ -1,13 +1,6 @@
-const same = await page.evaluate(async () => {
-  const found = [];
-  window.addEventListener('eip6963:announceProvider', e => found.push(e.detail));
-  window.dispatchEvent(new Event('eip6963:requestProvider'));
-  await new Promise(r => setTimeout(r, 1500));
-  const test = found.find(d => d.info.name === 'TEST Wallet');
-  const mine = (await test.provider.request({ method: 'eth_accounts' }))[0].toLowerCase();
-  const res = await fetch('/api/onchain/v1/wallets', { credentials: 'include' });
-  const j = await res.json().catch(() => null);
-  const list = (j?.wallets || []).map(w => w.wallet.toLowerCase());
-  return { names: found.map(d => d.info.name), status: res.status, count: list.length, testIsProven: list.includes(mine) };
-});
-return same;
+const bodies = [];
+page.on('response', async r => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/onchain/v1/wallets')) bodies.push([u.pathname.replace(/0x[0-9a-fA-F]{40}/g, 'W'), r.status(), await r.text().catch(()=>''), u.pathname]); });
+await page.getByRole('tablist', { name: 'Rooms' }).getByRole('tab', { name: 'Activity' }).click(); await page.waitForTimeout(15000); await t.draws(30);
+const mine = await page.evaluate(async () => { const found = []; window.addEventListener('eip6963:announceProvider', e => found.push(e.detail)); window.dispatchEvent(new Event('eip6963:requestProvider')); await new Promise(r => setTimeout(r, 1500)); return (await found.find(d => d.info.name === 'TEST Wallet').provider.request({ method: 'eth_accounts' }))[0].toLowerCase(); });
+const out = bodies.map(([p, s, b, full]) => { let info = b.slice(0,0); try { const j = JSON.parse(b); info = j.wallets ? 'wallets ' + j.wallets.length + ' testProven ' + j.wallets.some(w => w.wallet.toLowerCase() === mine) : Object.keys(j).join(',') + ' ' + (j.trades ? j.trades.length : '') + ' ' + (j.error?.message || j.message || ''); } catch {} return [p, s, info, full.toLowerCase().includes(mine)]; });
+return [page.url(), out.slice(0,12)];
