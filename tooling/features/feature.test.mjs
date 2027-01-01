@@ -1,5 +1,6 @@
 // What the gate on the feature records has to catch, each planted once in the repository as it stands.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { answer, check, find, ofFile, listsOf, guide, load, manualOf, nearest, NEXT, none, screensOf, wordsOf } from './feature.mjs';
 
@@ -296,4 +297,71 @@ test('a detail missing from the records can lead to its app code, without guessi
   assert.doesNotMatch(said, /other|laws-source/);
   assert.doesNotMatch(ask('download download'), /receipt\.ts/);
   assert.doesNotMatch(ask('receipt downloaders'), /receipt\.ts/);
+});
+
+test('a question separates the decision from its screens, dependencies and unrun checks', () => {
+  const spread = none(world, 'what happens to a spread if its stop is removed?');
+  assert.match(spread, /Only a guess.*not run/);
+  assert.match(spread, /decision: services\/svc-trade\/src\/venue\/venue-algo.ts#tick \(line \d+\)/);
+  assert.match(spread, /decision: packages\/venue-practice\/src\/venue.ts#spreadPiece/);
+  assert.match(spread, /decision: .*still-trades.ts#withoutStops/);
+  assert.match(spread, /screens: .*Ticket.tsx.*phone\/forms.tsx/);
+  assert.match(spread, /depends on: .*protection/);
+  assert.match(spread, /changes order · readers: .+/);
+  assert.match(spread, /still-trades.test.ts/);
+  assert.match(spread, /also test: services\/svc-trade\/src\/venue\/spread.test.ts/);
+  assert.doesNotMatch(spread, /decision: .*\.test\.|decision: .*\/ui\//);
+
+  const lost = none(world, 'can the venue retry an order after a timeout?');
+  assert.match(lost, /decision: .*user-venue-door.ts#retryOrderSlot/);
+  assert.match(lost, /decision: .*user-venue-door.ts#settleUnanswered/);
+  assert.match(lost, /related code: .*engine.ts#askAll/);
+  assert.match(lost, /related code: packages\/venue-contracts\/src\/user-venue.ts#VenueSubmitOutcome/);
+  assert.match(lost, /proof: .*user-venue-door\.(send-once|retry-refused).test.ts/);
+});
+
+test('the command keeps file and name lookup separate from missing paths and uncertain wording', () => {
+  const ask = (...args) => execFileSync(process.execPath, ['tooling/features/feature.mjs', ...args], { cwd: world.root, encoding: 'utf8' });
+  const sum = ask('available', 'money');
+  assert.match(sum, /No record is called/);
+  assert.match(sum, /DECISIONS IN THIS RECORD[^]*spend-now.ts#goesNow[^]*pockets.ts#spendable/);
+  assert.match(sum, /A CHANGE HERE REACHES: .*Money/);
+  assert.match(sum, /not run by this command[^]*one-figure.test.tsx/);
+  assert.match(ask('base/spend-now.ts#goesNow'), /DECISION for You can spend: .*#goesNow/);
+  assert.match(ask('services/svc-trade/src/nothing-here.ts'), /^File not found: .*No feature inferred\.\n$/);
+});
+
+test('an old decision reference that survives only as a call is refused and never printed as a decision', () => {
+  const file = 'services/svc-trade/src/venue/venue-algo.ts';
+  const changed = planted({ edit: { [file]: (s) => s.replace('private async lastStop(', 'private async replacement(') } });
+  assert.match(check(changed).join('\n'), /decides: .*lastStop/);
+  const record = changed.features.find((f) => f.name === 'Spread orders');
+  const result = answer(changed, record, 'changed').split('START HERE')[0];
+  assert.match(result, /#tick/);
+  assert.doesNotMatch(result, /#lastStop/);
+});
+
+test('an exact phrase in a screen still allows independent service, crate, package and test leads', () => {
+  const screen = NEXT + '/ui/desk/Tides.tsx';
+  const source = {
+    [screen]: 'harbour tide',
+    'services/svc-pier/src/timing.ts': 'function harbourTides() {}',
+    'crates/svc-pier/src/lib.rs': 'fn harbour_tide() {}',
+    'packages/pier/src/height.ts': 'export const harbourTide = 0',
+    'packages/pier/src/height.test.ts': 'test("harbour tides")',
+    'tooling/features/feature.test.mjs': 'harbour tide',
+  };
+  const result = none(
+    {
+      files: Object.keys(source),
+      read: (path) => source[path],
+      features: [],
+      grep: () => [[screen], ['tooling/features/feature.test.mjs']],
+    },
+    'harbour tide',
+  );
+  assert.match(result, /Exact text only.*unknown/);
+  assert.match(result, /Possible leads.*not run/);
+  for (const path of Object.keys(source).slice(1, -1)) assert.ok(result.includes(path), path);
+  assert.doesNotMatch(result, /decision:|feature.test.mjs/);
 });
