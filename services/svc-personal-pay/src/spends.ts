@@ -28,6 +28,7 @@ import type {
   SPEND_WORDS,
   Spend,
   ToSign,
+  SPENDS_LIST,
 } from '@intafaced/personal-pay-contract';
 import type { TakeNo } from '@intafaced/money-contract';
 import type { Address, Hex } from 'viem';
