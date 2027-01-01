@@ -1,2 +1,4 @@
-const snap = await page.locator('body').ariaSnapshot(); print(snap.split('\n').filter(l => /Free|Your wallet|Spending|Behind|Trades|On its way/.test(l)).slice(0,14).join('\n'));
-const bar = await page.evaluate(() => { const els=[...document.querySelectorAll('button,li,div,span')].filter(e=>e.innerText && e.innerText.startsWith('Free\n')).slice(0,3); return els.map(e=>e.outerHTML.slice(0,400)); }); print(bar);
+await t.go('/money'); await page.waitForTimeout(2000);
+await t.ask('card'); await page.waitForTimeout(2500);
+await t.snap('search-card');
+const snap = await page.locator('body').ariaSnapshot(); const i = snap.search(/option|listbox/); print(snap.slice(i, i+1200));
