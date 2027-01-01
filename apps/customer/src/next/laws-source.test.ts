@@ -6409,9 +6409,10 @@ ui/desk/Commands.tsx
   .price → of
   .visit → room ×2 | part ×2
   =a → state.ask
+  =box → borrowed
   =next → value ×2
   =payOut → out
-  =places → short ×2 | slippage
+  =places → short ×2 | borrowed | slippage
   =whole → value
   Add .go → add#0:kind
   At the #, #about# stop loss from now → makes
