@@ -1058,6 +1058,10 @@
 
 /* ---- on the phone */
 .you.phone {
+  /* Its parts come one after the other: the sheet is as tall from the first as it is with all of them, so its edge doesn't climb. */
+  &.y-comes {
+    min-height: 100dvh;
+  }
   & .y-name {
     display: block;
     padding: 0 58px 14px var(--y-pad);
