@@ -1,2 +1,8 @@
-console.log('URL', page.url());
-return JSON.stringify(kit.phone());
+const r = [];
+r.push('perm ' + await page.evaluate(() => Notification.permission));
+r.push(String(await t.long('BTC', 20000, { stop: 47000, leverage: 5 }).catch(e => 'ERR ' + e.message)));
+await page.waitForTimeout(9000);
+await t.snap('lap-after-long');
+r.push((await page.locator('body').innerText()).slice(-900));
+r.push('PHONE ' + JSON.stringify(kit.phone()));
+return r.join('\n===\n');
