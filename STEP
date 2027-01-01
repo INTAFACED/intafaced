@@ -1,0 +1,11 @@
+for (const size of ['laptop', 'phone']) {
+  const o = await open(size);
+  await o.go('/my/pay');
+  const ask = o.page.getByRole('button', { name: /^(Ask|Request)/ }).filter({ visible: true }).first();
+  print(size, 'ask button', await ask.innerText({ timeout: 4000 }).catch(() => 'none'));
+  await ask.click({ timeout: 4000 }).catch((e) => print(String(e).slice(0, 200)));
+  await o.settle();
+  for (const line of await o.page.locator('.pay-hidden').filter({ visible: true }).all())
+    print(size, await line.evaluate((p) => ({ within: p.parentElement.className, padding: getComputedStyle(p).padding, words: p.textContent })));
+  await o.snap('ask');
+}
