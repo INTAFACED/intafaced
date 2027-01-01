@@ -27,7 +27,9 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-await everywhere('BTC', 'a1-plain');
+// the trail moves with the price, then half, then it fires; compare at each step
+await kit.price('BTC', 63000); await kit.wait(2000);
+await everywhere('BTC', 'a3-up');
 await T.visit(L, '/trade/futures?symbol=BTC-PERP');
-await sent(await F.anotherTrail(L.page, 'BTC-PERP', '5'), true);
-await everywhere('BTC', 'a2-trail');
+await sent(F.closeHalf(L.page, 'BTC-PERP'));
+await everywhere('BTC', 'a3-half');
