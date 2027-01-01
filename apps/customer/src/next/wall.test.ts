@@ -907,7 +907,7 @@ const anyNamed = (parts: readonly Syntax[], prop: string): boolean =>
   parts.some((x) => named(x) === prop || (x.type === 'BinaryExpression' && [x.left, x.right].some((y) => named(y) === prop)));
 /**
  * Whether a trade is protected is worked out once: on the screens by `coverOf` (with `forAll`, `bareOf`, `comesLate` and `behindEnd`) in `base/cover.ts`,
- * over the orders by `coverOfStops` and `standsAsExit` in `@intafaced/venue-contracts/cover`. A second sum beside them disagrees with them one day
+ * over the orders by `coverOfStops` and `standsAsExit` in `@intafaced/venue-contracts/cover`. A second sum beside them disagrees with them one day.
  * `base/cover.ts` is the only exception.
  */
 const ownProtection = wall(
