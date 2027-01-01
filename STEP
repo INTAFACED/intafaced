@@ -1,5 +1,3 @@
-const p = t.page; await t.go('/money'); await p.waitForTimeout(4000); const m = await bodyOf(p);
-print('MONEY', m.match(/You can spend[^|]*\| \$[\d,.]+/)?.[0], m.match(/Your wallet \|[^$]*\$[\d,.]+/)?.[0]); print('TRANSFERS', m.match(/Recent transfers.{0,300}/)?.[0]);
-await p.getByRole('button', { name: /Pay yourself/ }).first().click(); await p.waitForTimeout(3000); print('SHEET', (await sheetOf()).slice(0, 500)); print('AGAIN?', await p.getByRole('button', { name: /for this week now/ }).count());
-const ph = await home('phone'); await ph.page.goto(p.url()); await ph.page.waitForTimeout(3500); const line = ph.page.getByText('Pay yourself').first(); await line.scrollIntoViewIfNeeded(); await line.click(); await ph.page.waitForTimeout(3000);
-print('PHONE', (await ph.page.locator('.pd-plan').innerText().catch(() => 'no sheet')).replace(/\n+/g, ' | ').slice(0, 400), await ph.page.getByRole('button', { name: /for this week now/ }).count()); await ph.snap('after');
+const p = t.page; const d = p.getByText(/Change my Friday/).first(); await d.click(); await p.waitForTimeout(400);
+await p.getByRole('button', { name: 'Share of wins' }).click(); await p.getByLabel('Percent of new wins').fill('25'); await p.getByRole('button', { name: 'Set my Friday' }).click(); await p.getByRole('button', { name: 'Confirm' }).click(); await p.waitForTimeout(6000);
+print('SET UP AGAIN', await p.getByRole('button', { name: /for this week now/ }).count(), (await sheetOf()).slice(0, 300));
