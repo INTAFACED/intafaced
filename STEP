@@ -1,7 +1,7 @@
 const r = [];
-await page.getByRole('button', { name: 'Cancel all' }).first().click().catch(e => r.push('ERR ' + e.message.slice(0,300)));
+await page.getByRole('button', { name: 'Go back' }).click().catch(()=>{});
+await page.getByText('Edit exits', { exact: true }).click().catch(e => r.push('ERR ' + e.message.slice(0,300)));
 await page.waitForTimeout(3000);
-await t.snap('lap-cancel-confirm');
-let b = await page.locator('body').innerText(); r.push(b.slice(-700));
-r.push(await page.evaluate(() => [...document.querySelectorAll('button')].filter(e=>e.offsetParent).map(e => e.innerText.trim()).filter(x=>/cancel|confirm|yes|remove|keep/i.test(x)).join(' | ')));
+await t.snap('lap-edit-exits');
+r.push(await page.evaluate(() => { const d = [...document.querySelectorAll('[role=dialog]')].at(-1); return d ? d.innerText + ' || ' + [...d.querySelectorAll('button')].map(b=>(b.getAttribute('aria-label')||b.innerText).trim()).join(' | ') : 'nodialog'; }));
 return r.join('\n===\n');
