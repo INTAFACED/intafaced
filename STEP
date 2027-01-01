@@ -1,5 +1,9 @@
-await t.out(200);
-await page.goto(new URL('/my/pay/shop', page.url()).href); await page.locator('.py-hit').first().waitFor({timeout: 20000}); await page.waitForTimeout(1500);
-print((await page.locator('.py-bill').innerText()).slice(0, 900));
-await page.locator('.py-hit', { hasText: 'Kopi Satu' }).first().click(); await page.waitForTimeout(3500);
-await t.snap('bill'); print(page.url(), await page.locator('.py-bill').innerText());
+const b = page.getByRole('button', { name: /^Hold to pay/ });
+for (let i=0;i<40 && !(await b.isEnabled());i++) await page.waitForTimeout(1000);
+print(await page.locator('.py-from').innerText()); await t.snap('ready');
+const bx = await b.boundingBox(); await page.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await page.mouse.down();
+const t0 = Date.now(); let last='';
+let up=false; const log=[];
+while (Date.now()-t0 < 60000) { if(!up && Date.now()-t0>2500){ await page.mouse.up(); up=true; }
+ const s=(await page.locator('.py-bill').innerText().catch(()=>'' )).replace(/\n+/g,' | ').slice(0,420); if (s!==last && !s.includes('Hold to pay')) { log.push(((Date.now()-t0)/1000).toFixed(1)+'s '+s); last=s; if (/\| Paid/.test(s)) break; if (/Paying/.test(s)) globalThis.p||=await t.snap('paying'); } await page.waitForTimeout(100); }
+print(log.join('\n')); await t.snap('paid'); print(page.url());
