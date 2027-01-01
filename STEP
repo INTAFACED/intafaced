@@ -1,5 +1,4 @@
-await page.getByRole('textbox',{name:'Repay $'}).fill('100'); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/^Repay( \$100)?$/}).click(); await page.waitForTimeout(8000);
-let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('Amount owed'), x.indexOf('Amount owed')+160));
-await t.go('/money'); await page.waitForTimeout(4000); await t.snap('money-with-loan');
-x=await page.locator('body').innerText(); print(x.slice(x.indexOf('You can spend'), x.indexOf('Coins you can own'))); print(x.slice(x.indexOf('Month by month'), x.indexOf('Tax reports')));
+await t.ask('can I walk away'); await page.waitForTimeout(4000);
+await t.snap('walk-away'); print((await page.locator('body').innerText()).slice(0,900));
+await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
+await t.snap('walk-away-open'); const d=page.getByRole('dialog').last(); print(await d.count()? (await d.innerText()).slice(0,1500) : (await page.locator('body').innerText()).slice(-1500));
