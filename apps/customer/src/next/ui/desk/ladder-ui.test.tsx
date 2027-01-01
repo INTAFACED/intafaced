@@ -603,7 +603,12 @@ describe('the review and its receipt', () => {
   test('ignores held Enter and sends each order once even on a double click and another Enter', async () => {
     // The exchange is already at 5×, so every submission is a rung.
     await reviewed('5');
-    expect(text('dialog .statement')).toBe(summary + ' Your leverage in BTC stays 5×, cross margin.');
+    expect(text('dialog .statement')).toBe('Buy 0.061 BTC · 3 limit orders');
+    expect(rungs('dialog')).toEqual(THREE);
+    expect(facts()).toContain('Leverage5× Cross');
+    expect(facts().find((one) => one!.startsWith('Stop loss 47,530'))).toMatch(/−\$92\.5[12]$/);
+    expect(text('dialog')).toContain('Each order has its own stop loss.');
+    expect(text('dialog')).toContain('Orders are sent in sequence. If one is rejected or unconfirmed, the rest aren’t sent.');
     const button = all('Confirm')[0]!;
     const sendOrder = vi.spyOn(tab, 'send');
     const submit = vi.spyOn(x.asked.venue as VenueApi, 'submit');
@@ -745,7 +750,7 @@ describe('the review and its receipt', () => {
     ],
     [
       'the first stands without its target',
-      { 'Target price': '52000' },
+      { 'Take profit price': '52000' },
       [null, 'stops', null],
       '1 of 3 orders placed',
       [
@@ -757,9 +762,9 @@ describe('the review and its receipt', () => {
   ])('says what became of each when %s', async (_, fields, plan, title, each) => {
     await laddered();
     await margin('7', 'Isolated');
-    if ('Target price' in fields) {
+    if ('Take profit price' in fields) {
       await press('Stop', document.querySelector('.toggles input')!);
-      await press('+ Target');
+      await press('+ Take profit');
     }
     for (const [name, value] of Object.entries({ Size: '3000', ...fields })) await type(name, value);
     faulty(...plan);

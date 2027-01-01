@@ -34,7 +34,7 @@ export function Taxes(): JSX.Element {
     [said, tell] = useState<Readonly<Record<string, string>>>({});
   return (
     <>
-      <Head face={<Sign of="dollar" />} name="For your taxes" sub="What each year made and cost you" />
+      <Head face={<Sign of="dollar" />} name="Tax reports" sub="Annual gains, fees and funding" />
       <div className="body">
         {all.map((y) => (
           <section key={y.id} aria-label={y.id}>

@@ -145,3 +145,32 @@ test('a microphone that is taken away says so, and what was said is still sent',
     ['voice-1'],
   );
 });
+
+test('somebody thinks aloud while trading: the sheet is away, the button says that it listens, and one press brings it back', async (t) => {
+  const p = await page(t),
+    tab = () => p.$('.tab');
+  await p.press('.tab');
+  await p.press('[data-do=trade]');
+  assert.equal(p.$('.sheet').hidden, true);
+  assert.equal(p.recorder().state, 'recording');
+  await p.goBy(75);
+  assert.ok(tab().classList.contains('on'));
+  assert.match(tab().getAttribute('aria-label'), /Listening, 1:15/);
+  await p.press('.tab');
+  assert.equal(p.$('.sheet').hidden, false);
+  assert.equal(p.$('.time').textContent, '1:15');
+  assert.ok(!tab().classList.contains('on'));
+  // Away again until the ten minutes are over: it stops, says so, and nothing is sent by itself.
+  await p.press('[data-do=trade]');
+  await p.goBy(530);
+  assert.equal(p.recorder().state, 'inactive');
+  assert.ok(!tab().classList.contains('on'));
+  assert.equal(p.$('.dot').hidden, false);
+  assert.match(p.$('.line').textContent, /ten minutes.*Send what you said/);
+  assert.equal(p.sent.length, 0);
+  await p.press('.line button');
+  await p.press('.send');
+  await p.goBy(12);
+  assert.equal(p.sent.length, 1);
+  assert.equal(p.$('.line').textContent, 'Sent.');
+});

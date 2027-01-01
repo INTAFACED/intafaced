@@ -2,6 +2,7 @@
 import { withdrawWays, type WithdrawWay } from '../../../features/money/move/move-flow';
 import { depositCoin, type VenueDepositRoute, type VenueWithdrawalTerms } from '../../../features/protocol/plain';
 import { add, dec, str, sumOf, ZERO, type Scaled } from '../../../data/decimal';
+import { CENT } from '../../base/cents.ts';
 import type { Dec } from '../../plug';
 import type { Because, Way, Where } from '../../plug/money';
 import type { Soon } from '../moves/sending/pace';
@@ -28,7 +29,6 @@ export interface WaysIn {
   /** Where Spending takes money in, and what the partner keeps of it. Null: it takes none now. */
   readonly into: ({ readonly chainId: number; readonly fee: Dec | null; readonly asset: string } & Soon) | null;
 }
-const CENT = dec('0.01')!;
 const PLAY: Way['off'] = { words: 'It isn’t real money, so it can’t leave INTAFACED.', until: null, closed: true };
 const NEVER_BACK = 'You can’t undo it.';
 const of = (value: Dec | null | undefined): Scaled => dec(value) ?? ZERO;

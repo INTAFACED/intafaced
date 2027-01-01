@@ -358,7 +358,7 @@ test('says why no open trade is there: not connected, or not read', () => {
   draw();
   expect(box.textContent).toContain('They can’t be read right now. They may still be open.');
   act(() => gaps.set(known([partial<Gap>({ id: 'trading', words: 'TEST', unconnected: true })])));
-  expect(box.textContent).toContain('This wallet isn’t connected for trading, so none can be seen here.');
+  expect(box.textContent).toContain('Positions unavailable. Connect this wallet for trading.');
   expect(box.textContent).not.toContain('They may still be open');
   expect(box.querySelector('.while')?.textContent).toMatch(/ETH.* bought/);
 });

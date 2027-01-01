@@ -123,7 +123,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           {act('Close', () => go({ k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } }))}
           {all ? act('Cover all of it', () => go({ k: 'sure', draft: all }), true) : null}
           {act(stopAction(Boolean(p.stop), p.side), () => go({ k: 'exit', id: name, market, what: 'stop' }), isWithout(p))}
-          {act('Target', () => go({ k: 'exit', id: name, market, what: 'target' }))}
+          {act('Take profit', () => go({ k: 'exit', id: name, market, what: 'target' }))}
         </nav>
       ) : null}
       <div className="own">
@@ -197,7 +197,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
         </Group>
         <div className="from-here">
           {again ? <Line press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
-          <Line to={coin} face={<Face of={b} />} name={`Look at ${t.m?.name ?? b}`} />
+          <Line to={coin} face={<Face of={b} />} name={`Open market · ${t.m?.name ?? b}`} />
         </div>
       </div>
     </>

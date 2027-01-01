@@ -536,6 +536,13 @@ jobs:
         run: |
           if [ -f apps/customer/dist/index.html ]; then pnpm --filter @intafaced/customer test:deployment
           else echo "the Customer app was not built: nothing to test"; fi
+      # Until the launch a change is stopped only for what it adds itself (project-state decision PR #6086), so main is never red for it.
+      - name: What this change adds to a first visit
+        if: env.PART == 'apps' && github.event_name != 'push'
+        run: |
+          if [ ! -f apps/customer/dist/index.html ]; then echo "the Customer app was not built: nothing to weigh"; exit 0; fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base=$(git rev-parse HEAD^1); else base=$(git merge-base HEAD origin/main); fi
+          node apps/customer/deployment/first-files.mjs --against "$base"
       - name: Name the type errors
         if: failure()
         run: |

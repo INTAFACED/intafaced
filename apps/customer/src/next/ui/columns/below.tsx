@@ -82,12 +82,12 @@ export function Stops({
   };
   return (
     <>
-      <Part name={now ? `Then your ${pl}` : `Your ${pl}`} a="at" b="from now" c="away" />
+      <Part name={now ? `Then your ${pl}` : `Your ${pl}`} a="price" b="change" c="gap / time" />
       {list.map(row('stop'))}
       {total('stop')}
       {targets ? (
         <>
-          <Part name="Your targets" a="at" b="from now" c="away" />
+          <Part name="Your targets" a="price" b="change" c="gap / time" />
           {list.map(row('target'))}
           {total('target')}
         </>
@@ -135,14 +135,14 @@ export function Soonest({ most, ended = null }: { most: number; ended?: MarketId
     .slice(0, Math.max(4, most));
   return all.length ? (
     <>
-      <Part name="Comes next" a="at" b="from now" c="away" />
+      <Part name="Upcoming" a="price" b="change" c="gap / time" />
       {all.map((x) => (
         <SoonRow key={x.id} x={x} />
       ))}
     </>
   ) : null;
 }
-export function Moves({ name = 'Money you moved' }: { name?: string }): JSX.Element {
+export function Moves({ name = 'Transfers' }: { name?: string }): JSX.Element {
   const all = useKnown(usePlug().money?.moves) ?? [],
     none = useNoMoves();
   return (

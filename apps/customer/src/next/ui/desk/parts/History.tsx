@@ -36,7 +36,7 @@ import { riskedFor, tradeResults, type Closed } from '../../../base/trade-result
 import { noteOf } from '../../../base/use-note';
 import { booked, listed } from '../../columns/cents.ts';
 import { keep } from '../../columns/paper.tsx';
-import { Note, usePlayed, Picture, Why } from '../after';
+import { Note, PayMyself, usePlayed, Picture, Why } from '../after';
 import { snapped } from '../chart/snap';
 import { pressRow } from '../look/walk';
 import { useBusiest } from './busiest';
@@ -496,6 +496,7 @@ function ClosedTrades({ of }: { of: Live<readonly Trade[]> }) {
               </td>
             )}
             <td>
+              <PayMyself of={[r]} as="word" />
               <Picture trade={r} short />
             </td>
           </tr>

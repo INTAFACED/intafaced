@@ -106,7 +106,7 @@ export function marksOf(m: Mine): Mark[] {
       if (alike[0] !== g) continue;
       const covers = add(...alike.map((x) => x.covers)),
         whole = cmp(covers, p.size) >= 0;
-      const word = g.kind === 'stop' ? 'Stop' : 'Target';
+      const word = g.kind === 'stop' ? 'Stop' : 'Take profit';
       const sure = p.guardsRead === 'known';
       const first = (g.kind === 'stop' ? p.stop : p.target)?.orderId,
         only = alike.some((x) => x.orderId === first);
@@ -136,7 +136,7 @@ export function marksOf(m: Mine): Mark[] {
         id: e.orderId,
         kind,
         value: e.trigger,
-        name: (kind === 'stop' ? 'Stop' : 'Target') + (sure ? '' : '?'),
+        name: (kind === 'stop' ? 'Stop' : 'Take profit') + (sure ? '' : '?'),
         ...(e.covers ? { extra: m.share(e.covers) } : e.trail ? { extra: `trails ${trailShown(e.trail)}` } : {}),
         ink: kind === 'stop' ? 'warn' : 'up',
         firm: sure,
@@ -157,11 +157,11 @@ export function marksOf(m: Mine): Mark[] {
       id: o.id,
       kind: 'order',
       value,
-      name: (o.side === 'buy' ? 'Buy' : 'Sell') + (waits ? ' if' : ''),
+      name: (o.side === 'buy' ? 'Buy' : 'Sell') + (waits ? (o.side === 'buy' ? ' above' : ' below') : ''),
       extra: m.size(left),
       ink: o.side === 'buy' ? 'up' : 'down',
       firm: !waits,
-      drag: o.kind === 'limit',
+      drag: o.kind === 'limit' || (waits && !o.closesOnly),
       gone: 'order',
     });
     for (const kind of ['stop', 'target'] as const) {
@@ -172,7 +172,7 @@ export function marksOf(m: Mine): Mark[] {
           id: o.id,
           kind: 'order',
           value: at,
-          name: kind === 'stop' ? 'Stop waits' : 'Target waits',
+          name: kind === 'stop' ? 'Stop waits' : 'Take profit waits',
           ink: kind === 'stop' ? 'warn' : 'up',
           firm: false,
           drag: false,
@@ -193,7 +193,7 @@ export function marksOf(m: Mine): Mark[] {
           ...(h.preview.size ? { extra: m.size(h.preview.size) } : {}),
           ink: 'draft',
           firm: false,
-          drag: h.draft.when === undefined,
+          drag: true,
         });
     }
     const stands = (kind: 'stop' | 'target', at: Dec) => p?.[kind] && cmp(p[kind].trigger, at) === 0;
@@ -205,7 +205,7 @@ export function marksOf(m: Mine): Mark[] {
         key: 'draft-target',
         kind: 'draft target',
         value: h.draft.target,
-        name: 'Target',
+        name: 'Take profit',
         ...(parts[0] ? { extra: m.size(parts[0].size) } : {}),
         ink: 'up',
         firm: false,
@@ -217,7 +217,7 @@ export function marksOf(m: Mine): Mark[] {
           key: `draft-target-${i + 2}`,
           kind: 'draft target',
           value: one.at,
-          name: `Target ${i + 2}`,
+          name: `Take profit ${i + 2}`,
           extra: m.size(one.size),
           ink: 'up',
           firm: false,

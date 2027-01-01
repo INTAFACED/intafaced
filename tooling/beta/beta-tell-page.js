@@ -341,6 +341,8 @@ button,label{cursor:pointer;touch-action:manipulation}
 .tab{transition:opacity .12s}.tab.away,.tab.typing,.tab[aria-expanded=true]{opacity:0;pointer-events:none;visibility:hidden}.tab.thin svg{display:none}
 .tab:active i,.tab.held i{width:calc(var(--wide) + 5px);background:#2c3432}
 @media (hover:hover){.tab:hover i{width:26px;background:#2c3432;color:#fff}.tab:hover svg{width:14px;height:14px}}
+.tab.on i{background:linear-gradient(#8cf0c0,#57cf98);border-color:#b6f7d6;color:#06130d;box-shadow:0 0 0 1px #06130d,0 0 calc(4px + 16px*var(--loud,0)) #7ee8b5cc}
+.tab.on:hover i{background:#8cf0c0;color:#06130d}
 .dot{position:absolute;right:calc(var(--wide) - 4px);top:0;width:8px;height:8px;border-radius:50%;background:#7ee8b5;box-shadow:0 0 0 2px #0b0f0e}
 .sheet{position:absolute;pointer-events:auto;width:340px;right:12px;padding:12px;border-radius:9px;border:1px solid #ffffff2e;background:linear-gradient(#1a201ff5,#0c100ff7);box-shadow:0 18px 60px #000c,inset 0 1px 0 #ffffff12;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 .phone .sheet{left:8px;right:8px;width:auto;padding:14px;font-size:14px}
@@ -616,6 +618,10 @@ textarea::placeholder{color:#8b9994;opacity:1}
           say(part.seconds > 1 ? 'It was cut off. What you said is still here.' : 'It was cut off before we heard anything.');
         } else if (why === 'full') say('That’s ten minutes. Send it, then go on.');
         else if (why === 'by hand') say('');
+        if (folded()) {
+          told(why === 'cut' ? 'It was cut off.' : 'That’s ten minutes.', { do: 'tab', words: 'Send what you said' }, 20_000);
+          listening();
+        }
         draw();
       }
       if (recorder.state !== 'inactive')
@@ -703,6 +709,16 @@ textarea::placeholder{color:#8b9994;opacity:1}
       button = $('.mic');
     if (!time) return;
     const s = seconds(item);
+    if (folded()) {
+      mic?.ears.look();
+      host.style.setProperty('--loud', String(Math.min(1, mic?.ears.past.at(-1) ?? 0)));
+      const words = mic ? `Listening, ${clock(s)}. Press to finish` : 'Press to send what you said';
+      if (tab.title !== words) tab.title = words;
+      tab.setAttribute('aria-label', words);
+      if (mic && s >= MOST.voice) void mic.stop('full');
+      else if (mic?.dead()) void mic.stop('cut');
+      return;
+    }
     time.textContent = s >= 0.5 || mic ? clock(s) : '';
     button.classList.toggle('on', Boolean(mic));
     button.setAttribute('aria-label', mic ? 'Stop the microphone' : s ? 'Go on talking' : 'Talk');
@@ -755,6 +771,29 @@ textarea::placeholder{color:#8b9994;opacity:1}
       ? 'Your screen. Add pictures if you like.'
       : 'Add pictures if you like.';
   }
+  /** They go on trading and think aloud: the sheet is away, the microphone isn't, and the button says so. */
+  const folded = () => Boolean(now) && sheet.hidden;
+  const listening = () => {
+    tab.classList.toggle('on', folded() && Boolean(mic));
+    dots();
+  };
+  const fold = () => {
+    sheet.hidden = true;
+    tab.setAttribute('aria-expanded', 'false');
+    stand();
+    listening();
+    told('Go on. We’re listening.', null, 3_000);
+  };
+  const unfold = () => {
+    sheet.hidden = false;
+    line.hidden = true;
+    tab.setAttribute('aria-expanded', 'true');
+    tab.removeAttribute('title');
+    listening();
+    level();
+    draw();
+    $('.send').focus({ preventScroll: true });
+  };
   /** The letters the app itself is written with here. The page around it names none. */
   const letterhead = () => {
     const from = [...document.querySelectorAll('button,p,h1,h2,b,span')].find((el) => el !== host && el.getClientRects().length),
@@ -837,7 +876,7 @@ textarea::placeholder{color:#8b9994;opacity:1}
 <p class="note" role="status"></p>
 <div class="row"><label class="add" aria-label="Add pictures">${PLUS}<input type="file" accept="image/*" multiple tabindex="0" aria-label="Add pictures"></label><span class="whose"></span></div>
 <textarea rows="1" maxlength="${MOST.typed}" placeholder="Or type it${phone ? '' : ', or paste a screenshot'}" aria-label="Or type it"></textarea>
-<div class="acts"><button type="button" class="send" data-do="send">Send</button></div>`);
+<div class="acts">${phone ? '' : '<button type="button" class="other" data-do="trade">Talk while I trade</button>'}<button type="button" class="send" data-do="send">Send</button></div>`);
     if (letter) {
       const ours = $('.ours');
       ours.textContent = letter.words;
@@ -868,6 +907,8 @@ textarea::placeholder{color:#8b9994;opacity:1}
     sheet.hidden = true;
     sheet.innerHTML = '';
     tab.setAttribute('aria-expanded', 'false');
+    tab.classList.remove('on');
+    tab.removeAttribute('title');
     busy();
   };
   /** Somebody who comes back finds what they hadn't sent. While this page holds the name of one, no other page takes it for forgotten. */
@@ -920,9 +961,9 @@ textarea::placeholder{color:#8b9994;opacity:1}
     sheet.querySelector('.send').focus({ preventScroll: true });
   }
   const dots = () => {
-    const news = letters.some((l) => !l.seen) || forgotten.length > 0;
+    const news = letters.some((l) => !l.seen) || forgotten.length > 0 || (folded() && !mic);
     $('.dot').hidden = !news;
-    tab.setAttribute('aria-label', letters.some((l) => !l.seen) ? 'Tell us. There is a question for you' : 'Tell us');
+    if (!folded()) tab.setAttribute('aria-label', letters.some((l) => !l.seen) ? 'Tell us. There is a question for you' : 'Tell us');
   };
 
   let quiet = null;
@@ -1153,6 +1194,7 @@ textarea::placeholder{color:#8b9994;opacity:1}
   let drag = null;
   let shotNow = null;
   const press = (shot) => {
+    if (folded()) return unfold();
     if (!sheet.hidden) return now ? void 0 : shut();
     if (thrown) void forget();
     line.hidden = true;
@@ -1169,7 +1211,7 @@ textarea::placeholder{color:#8b9994;opacity:1}
   };
   const DO = {
     tab: () => {
-      const shot = shotNow ?? (sheet.hidden ? copied() : null);
+      const shot = shotNow ?? (sheet.hidden && !now ? copied() : null);
       shotNow = null;
       press(shot);
     },
@@ -1177,6 +1219,15 @@ textarea::placeholder{color:#8b9994;opacity:1}
       if (mic) return mic.stop('by hand');
       now.note = '';
       return listen(now);
+    },
+    trade: async () => {
+      const item = now;
+      if (!mic) {
+        item.note = '';
+        await listen(item);
+      }
+      // Without a microphone the sheet stays, and says so.
+      if (mic && now === item) fold();
     },
     send,
     close: () => (now ? throwAway() : shut()),
@@ -1221,11 +1272,17 @@ textarea::placeholder{color:#8b9994;opacity:1}
   const mineAlone = (e) => {
     const path = e.composedPath();
     if (!path.includes(host)) {
-      if (now && e.type === 'paste' && e.clipboardData?.files.length) {
+      if (now && !sheet.hidden && e.type === 'paste' && e.clipboardData?.files.length) {
         e.preventDefault();
         e.stopImmediatePropagation();
         void add(e.clipboardData.files);
-      } else if (now && !phone && (e.type === 'dragover' || e.type === 'drop') && [...(e.dataTransfer?.types ?? [])].includes('Files')) {
+      } else if (
+        now &&
+        !sheet.hidden &&
+        !phone &&
+        (e.type === 'dragover' || e.type === 'drop') &&
+        [...(e.dataTransfer?.types ?? [])].includes('Files')
+      ) {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (e.type === 'drop') void add(e.dataTransfer.files);
@@ -1239,7 +1296,7 @@ textarea::placeholder{color:#8b9994;opacity:1}
       case 'pointerdown':
         if (pressed !== tab || e.button) break;
         // Before anything of ours stands on the screen, and before a list of the app closes because something else has the focus.
-        shotNow = sheet.hidden ? copied() : null;
+        shotNow = sheet.hidden && !now ? copied() : null;
         drag = { id: e.pointerId, from: e.clientY, y, moved: false };
         tab.setPointerCapture(e.pointerId);
         break;

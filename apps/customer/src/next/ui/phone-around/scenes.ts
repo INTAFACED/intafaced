@@ -55,11 +55,11 @@ const trade = (t: (typeof TRADES)[number]): string => {
   return `<div class="pa-trade" data-id="${t.id}">${face(t.id)}<div><b>${t.name ?? t.id}</b><small>${t.side} ${t.lever}×</small></div><div class="scale"><div class="track" style="--a:${(began(t) * 100).toFixed(2)}%"><i></i><em></em><u></u></div><small><span>${price(t.stop, t.digits)}</span><span>${price(t.target, t.digits)}</span></small></div><div class="end"><b></b><small></small></div></div>`;
 };
 const account: Scene = {
-  title: 'Ask about your whole account',
-  words: 'One question shows what you’d have left and which trades would close.',
+  title: 'Portfolio scenarios',
+  words: 'Estimate your balance and see which positions could close.',
   go: 'Continue',
   long: 7,
-  drawn: `<div class="pa-home"><header class="pa-bar"><b>Home</b><span>Example account</span></header><div class="lead"><p class="asked"></p><strong><b></b><i></i></strong><p class="parts"><b></b><span>Trades <b></b></span><span>Coins <b></b></span></p></div><div class="pa-week" aria-hidden="true"><div class="week"><svg viewBox="0 0 100 65" preserveAspectRatio="none"><path class="under" d="${way(WEEK, 100)}V65H0z"/><path class="way" d="${way(WEEK, 100)}"/></svg><i style="top:${((WEEK.at(-1)! / 65) * 100).toFixed(1)}%"></i></div><div class="soon"><svg viewBox="0 0 100 60" preserveAspectRatio="none"><path class="from" d="M0 30H100"/><path class="way down" d="${answers(-MOST, 0)}"/><path class="way up" d="${answers(0, MOST)}"/></svg><div class="rule"><b></b><i></i></div></div><p><span>Past week</span><span>Now</span><span>−20%</span><span>+20%</span></p></div><section class="trades"><header><b>Open trades</b><b class="sum"></b></header>${TRADES.map(trade).join('')}</section><div class="pa-line">${sign('search', 19)}<span class="hint">Search, or say it</span><span class="said"></span><i></i>${sign('close', 16)}</div></div>`,
+  drawn: `<div class="pa-home"><header class="pa-bar"><b>Home</b><span>Example account</span></header><div class="lead"><p class="asked"></p><strong><b></b><i></i></strong><p class="parts"><b></b><span>Trades <b></b></span><span>Coins <b></b></span></p></div><div class="pa-week" aria-hidden="true"><div class="week"><svg viewBox="0 0 100 65" preserveAspectRatio="none"><path class="under" d="${way(WEEK, 100)}V65H0z"/><path class="way" d="${way(WEEK, 100)}"/></svg><i style="top:${((WEEK.at(-1)! / 65) * 100).toFixed(1)}%"></i></div><div class="soon"><svg viewBox="0 0 100 60" preserveAspectRatio="none"><path class="from" d="M0 30H100"/><path class="way down" d="${answers(-MOST, 0)}"/><path class="way up" d="${answers(0, MOST)}"/></svg><div class="rule"><b></b><i></i></div></div><p><span>Past week</span><span>Now</span><span>−20%</span><span>+20%</span></p></div><section class="trades"><header><b>Open positions</b><b class="sum"></b></header>${TRADES.map(trade).join('')}</section><div class="pa-line">${sign('search', 19)}<span class="hint">Search, or say it</span><span class="said"></span><i></i>${sign('close', 16)}</div></div>`,
   begins(at) {
     const said = one(at, '.said'),
       line = one(at, '.pa-line'),
@@ -154,11 +154,11 @@ const heldAt = (t: number): number =>
       (STOP_THEN - STOP_HIGH) * soft(span(t, 4.8, 5.7)),
   );
 const order: Scene = {
-  title: 'Decide what you can lose',
-  words: 'You say $100. Pull the stop loss: the size changes, the estimated loss doesn’t.',
+  title: 'Set risk per trade',
+  words: 'Move the stop loss. Size adjusts to keep the estimated loss at $100.',
   go: 'Continue',
   long: 8,
-  drawn: `<div class="pa-order"><header class="pa-bar">${face('ETH')}<b>Long Ethereum</b><span>Example, nothing is sent</span></header><div class="asks"><div class="stays"><span>Loss at the stop loss</span><b>${dollars(10_000)}</b></div><div><span>Size</span><b class="size"></b></div></div><div class="pa-chart"><svg class="candles" viewBox="0 0 240 108" preserveAspectRatio="none" aria-hidden="true"><g id="pa-candles">${candles}</g></svg>${level('target', 'Target', TARGET)}${level('last', '', LAST)}<div class="level was" style="top:${((yOf(STOP_FIRST / 10) / 108) * 100).toFixed(2)}%"><i></i><u>${price(STOP_FIRST, 1)}</u></div>${level('stop', 'Stop loss', STOP_THEN)}<div class="loupe"><div class="seen"><svg preserveAspectRatio="none" aria-hidden="true"><use href="#pa-candles"/></svg><i></i></div><b></b><span></span></div><div class="pa-finger"></div></div><div class="hours" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span></div><dl><div><dt>If the stop loss fires</dt><dd class="down loss"></dd></div><div><dt>At the target</dt><dd class="up gain"></dd></div></dl></div>`,
+  drawn: `<div class="pa-order"><header class="pa-bar">${face('ETH')}<b>Long Ethereum</b><span>Example, nothing is sent</span></header><div class="asks"><div class="stays"><span>Risk at stop loss</span><b>${dollars(10_000)}</b></div><div><span>Size</span><b class="size"></b></div></div><div class="pa-chart"><svg class="candles" viewBox="0 0 240 108" preserveAspectRatio="none" aria-hidden="true"><g id="pa-candles">${candles}</g></svg>${level('target', 'Take profit', TARGET)}${level('last', '', LAST)}<div class="level was" style="top:${((yOf(STOP_FIRST / 10) / 108) * 100).toFixed(2)}%"><i></i><u>${price(STOP_FIRST, 1)}</u></div>${level('stop', 'Stop loss', STOP_THEN)}<div class="loupe"><div class="seen"><svg preserveAspectRatio="none" aria-hidden="true"><use href="#pa-candles"/></svg><i></i></div><b></b><span></span></div><div class="pa-finger"></div></div><div class="hours" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span></div><dl><div><dt>Est. loss at SL</dt><dd class="down loss"></dd></div><div><dt>Est. profit at TP</dt><dd class="up gain"></dd></div></dl></div>`,
   begins(at) {
     const stop = one(at, '.level.stop'),
       tag = one(stop, 'u'),

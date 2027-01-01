@@ -188,14 +188,14 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             { k: 'exit', id: a.id, market: owned, what: 'stop' },
             held || read !== 'known' || market ? '' : 'main',
           ],
-          [market ? `Target of your ${a.symbol}` : 'Target', { k: 'exit', id: a.id, market: owned, what: 'target' }],
+          [market ? `Take profit · ${a.symbol}` : 'Take profit', { k: 'exit', id: a.id, market: owned, what: 'target' }],
         ]
       : [];
   const rest: Act[] = market
     ? [
         ...own,
         ['Close part', { k: 'close', id: a.id, market, share: '0.5' }],
-        ['Target', { k: 'exit', id: a.id, market, what: 'target' }],
+        ['Take profit', { k: 'exit', id: a.id, market, what: 'target' }],
         ...ends,
         ...(mode === 'isolated' ? [['Margin', { k: 'margin', id: a.id, market }] as [string, Any]] : []),
         ['Turn around', sure({ do: 'flip', market })],
@@ -644,7 +644,7 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
       ) : what === 'stop' ? (
         stopAction(false, p.side)
       ) : (
-        `Set a ${what}`
+        'Set take profit'
       )}
       <Sign of="go" />
     </button>
@@ -663,7 +663,7 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
       <Track id={market} />
       <p>
         {end('stop', stopCap(p.side), p.stop)}
-        {end('target', 'Target', p.target)}
+        {end('target', 'Take profit', p.target)}
       </p>
     </div>
   );

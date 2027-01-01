@@ -4,6 +4,7 @@ import { goesBack, type GoesBack } from '@intafaced/money-contract/rules';
 import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
 import type { Db } from './db.js';
+import { nameOf } from './network.js';
 import { proven } from './network-state.js';
 import { onePerson } from './payers.js';
 import { oneAtATime, owned } from './promises.js';
@@ -23,6 +24,8 @@ export interface RefundRow {
   readonly sure: boolean;
   readonly went: string | null;
   readonly went_at: bigint | null;
+  /** Its number is gone, its time is over, or a newer one stands in its place. Until the same words bring it back it gives nothing back. */
+  readonly over_at: Date | null;
 }
 export const goesBackOf = (row: Pick<RefundRow, 'pay_to' | 'units' | 'dies_at'>): GoesBack => ({
   to: row.pay_to,
@@ -37,6 +40,9 @@ export async function announcedFor(db: Db, wallet: string, nonces: readonly stri
 
 /** What the payment brought that this gives back, as the network shows it now. */
 async function cameWith(app: App, came: { from: Address; nonce: Hex; near?: bigint | undefined }) {
+  const drafts = await app.sql<Pick<RefundRow, 'wallet' | 'nonce'>[]>`
+    SELECT wallet, nonce FROM refunds
+    WHERE came_from = ${came.from} AND came_nonce = ${came.nonce} AND over_at IS NULL AND went IS NULL`;
   try {
     const known = await proven(app.sql);
     if (known === null) throw new Error('nobody has seen the network yet');
@@ -46,7 +52,12 @@ async function cameWith(app: App, came: { from: Address; nonce: Hex; near?: bigi
       const brought = await app.network.brought(came, block);
       // A node that is behind may not have seen it yet.
       if (brought === null && block.time < known.newestTime) throw new Error('the node that answered is behind');
-      return brought && { ...brought, sure: brought.block.number <= known.final.number };
+      if (brought === null) return null;
+      const numbers = drafts.map((one) => ({ room: 'get-paid', ...one }) as const);
+      const gone = await app.network.taken(numbers, block);
+      // Those of them that nothing has moved under so far.
+      const still = new Set(numbers.map(nameOf).filter((name) => !gone.has(name)));
+      return { ...brought, still, sure: brought.block.number <= known.final.number };
     });
   } catch (err) {
     app.log.warn({ err }, 'what a payment brought could not be read');
@@ -71,12 +82,20 @@ export async function givesBack(app: App, { userId, wallet, nonce, to, amount, d
     const [{ owner }, [before], others, [elsewhere]] = await Promise.all([
       owned(tx, wallet),
       tx<RefundRow[]>`SELECT * FROM refunds WHERE wallet = ${wallet} AND nonce = ${nonce}`,
-      tx<{ units: string }[]>`
-        SELECT COALESCE(went, units) AS units FROM refunds WHERE came_from = ${came.from} AND came_nonce = ${came.nonce} AND over_at IS NULL`,
+      tx<{ wallet: Address; nonce: Hex; units: string; asked: boolean }[]>`
+        SELECT r.wallet, r.nonce, COALESCE(r.went, r.units) AS units, r.went IS NOT NULL
+          OR EXISTS (SELECT 1 FROM promises p WHERE p.wallet = r.wallet AND p.nonce = r.nonce)
+          OR EXISTS (SELECT 1 FROM signatures s WHERE s.wallet = r.wallet AND s.nonce = r.nonce) AS asked
+        FROM refunds r WHERE r.came_from = ${came.from} AND r.came_nonce = ${came.nonce} AND r.over_at IS NULL`,
       // What a friend paid is no purchase, whoever says so.
       tx`SELECT 1 FROM promises WHERE wallet = ${came.from} AND nonce = ${came.nonce} AND room <> 'get-paid'`,
     ]);
     const isTheirs = (owner === null || owner === userId) && elsewhere === undefined;
+    const said = others.map((one) => ({
+      ...one,
+      units: BigInt(one.units),
+      isAsked: one.asked || brought?.still.has(nameOf({ room: 'get-paid', ...one })) !== true,
+    }));
     const is = goesBack(asked, {
       before:
         before === undefined
@@ -87,16 +106,21 @@ export async function givesBack(app: App, { userId, wallet, nonce, to, amount, d
               units: BigInt(before.units),
               diesAt: before.dies_at,
               came: { from: before.came_from, nonce: before.came_nonce },
+              isAway: before.over_at !== null,
             },
       came: isTheirs ? brought : null,
-      others: others.map(({ units }) => BigInt(units)),
+      others: said,
     });
     if (typeof is === 'object') throw new Refusal(is.no, WHY[is.no]);
-    if (is === 'fresh' && brought !== null)
+    if (is === 'instead')
+      for (const one of said)
+        if (!one.isAsked) await tx`UPDATE refunds SET over_at = now() WHERE wallet = ${one.wallet} AND nonce = ${one.nonce}`;
+    if (is !== 'same' && brought !== null)
       await tx`
         INSERT INTO refunds (wallet, nonce, user_id, pay_to, units, dies_at, came_from, came_nonce, came_units, sure)
         VALUES (${wallet}, ${nonce}, ${userId}, ${to}, ${asked.units.toString()}, ${asked.diesAt}, ${came.from}, ${came.nonce},
-          ${brought.units.toString()}, ${brought.sure})`;
+          ${brought.units.toString()}, ${brought.sure})
+        ON CONFLICT (wallet, nonce) DO UPDATE SET over_at = NULL, sure = excluded.sure, came_units = excluded.came_units, at = now()`;
   });
   return { ok: true };
 }

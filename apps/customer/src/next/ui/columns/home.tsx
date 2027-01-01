@@ -170,10 +170,10 @@ export function waitingFor(plug: Plug, timed = false) {
         ? unread
         : timed
           ? known(plug.money?.moves.read())?.some((m) => m.unread)
-            ? 'Reading what waits…'
-            : 'Nothing waits for a time or a price.'
+            ? 'Reading upcoming activity…'
+            : 'No scheduled activity or pending price triggers.'
           : `No stop loss, target, order or alert waits for a price.`;
-  return { what: 'What waits', of, none };
+  return { what: 'Upcoming activity', of, none };
 }
 
 /** A transfer with no arrival time still waits for an arrival, never a price. */
@@ -253,7 +253,7 @@ export function soon(plug: Plug): Soon[] {
       });
   for (const o of orders)
     if (o.role !== 'stop' && o.role !== 'target') {
-      const at = o.price ?? o.trigger;
+      const at = o.trigger ?? o.price;
       if (at)
         out.push({
           id: `order:${o.id}`,
@@ -485,16 +485,7 @@ export function MadeOf({ mine, still }: { mine?: string; still?: true }): JSX.El
     most = all[0]?.v ?? 1;
   return (
     <>
-      <Part
-        name={
-          still ? (
-            'What everything is made of'
-          ) : (
-            <Word now="What everything is made of" then="What it was made of" would="What it would be made of" />
-          )
-        }
-        c="share"
-      />
+      <Part name={still ? 'Allocation' : <Word now="Allocation" then="Past allocation" would="Projected allocation" />} c="share" />
       {all.map((x) => (
         <Made1
           key={x.id}

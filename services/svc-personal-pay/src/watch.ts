@@ -308,7 +308,7 @@ export class Watch {
       );
     }
     const links = await sql<LinkRow[]>`
-      SELECT * FROM links WHERE outcome IS NULL AND (signature IS NOT NULL OR back_signature IS NOT NULL) AND (seen IS NULL OR seen = 'open') AND ${due} ORDER BY signed_at LIMIT 50`;
+      SELECT * FROM links WHERE outcome IS NULL AND ${needsCall(sql, head)} AND ${due} ORDER BY signed_at LIMIT 50`;
     for (const l of links) {
       const what = linkCall(network, l, head);
       if (what === null) continue;
@@ -426,6 +426,14 @@ export class Watch {
 async function sideBySide<T>(all: readonly T[], work: (one: T) => Promise<void>): Promise<void> {
   for (let i = 0; i < all.length; i += AT_ONCE) await Promise.all(all.slice(i, i + AT_ONCE).map(work));
 }
+
+/**
+ * The links that `linkCall` has a call for, said to the database: both change together. One that lies open until somebody wants it needs none, and must not
+ * take the place of one that does.
+ */
+const needsCall = (sql: Db, { time }: Head) => sql`(
+  (seen IS NULL AND put_in_before > ${time} AND CASE WHEN back_signature IS NULL THEN signature IS NOT NULL ELSE cancel_signature IS NOT NULL END)
+  OR (seen = 'open' AND (expires <= ${time} OR back_signature IS NOT NULL OR collect_signature IS NOT NULL)))`;
 
 /** What a link needs next. Once its time is over it goes back by itself, whoever was first with its key. */
 export function linkCall(network: Network, l: LinkRow, { time }: Head): LinkCall | null {

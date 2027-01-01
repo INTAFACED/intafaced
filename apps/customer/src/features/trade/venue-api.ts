@@ -130,6 +130,8 @@ export interface OrderIntent {
   clientOrderKey: string;
   parentClientOrderKey?: string;
   trigger?: { price: string; source: 'mark'; role: 'stop_loss' | 'take_profit'; trail?: { by: 'price' | 'percent'; retracement: string } };
+  /** Of an order that opens once a price is reached: our service sets these on what fills. */
+  exitsOnFill?: readonly { role: 'stop_loss' | 'take_profit'; price: string; source: 'mark' }[];
   builderFee: null;
 }
 export type VenueIntent =

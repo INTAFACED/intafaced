@@ -2745,7 +2745,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/\bcancel it\b/i, any((d) => d.draft?.do === 'cancel')],
   [/\bclose it\b/i, any((d) => d.draft?.do === 'close')],
   [/\b(Add|Add money.*|Bringing money in.*)$/, is('add')],
-  [/\bSending to somebody\b|^(Send|Send to somebody.*|New|Somebody new.*)$/, any(is('people'), is('send'), (d) => d['part'] === 'send')],
+  [/\bSending to somebody\b|^(Send|Send money.*|New|Somebody new.*)$/, any(is('people'), is('send'), (d) => d['part'] === 'send')],
   [/^(\? )?Desk keys$/, any((d) => d['popup'] === 'keyGuide')],
   [/^Change keys/, any((d) => d['popup'] === 'keys')],
   [/\bfor Grace\b/, is('line')],
@@ -2793,12 +2793,12 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^(AD )?Home\b/, (d) => d['room'] === 'home'],
   [/^Markets$/, any(is('markets'), (d) => d['room'] === 'markets')],
   [/^Trade with it$|^Buy a coin to own$/, is('markets', { buy: true })],
-  [/^For your taxes/, is('taxes')],
-  [/^(What you own|Where it lies|What it is made of|Everything you have|Dollars \$|\d+ more\b)/, is('worth')],
+  [/^Tax reports/, is('taxes')],
+  [/^(What you own|Balances|Allocation|Everything you have|Dollars \$|\d+ more\b)/, is('worth')],
   [/^(In the last 24 hours|What moved lately|Your trades and other fees|\d+ earlier|See it under Activity)\b/, is('activity')],
   [/^(What )?[Cc]omes next\b/, any(is('next'), (d) => d['part'] === 'next')],
   [/^(Where this money is|Money arrives)\b/, is('move')],
-  [/^This trade, from its first\b/, is('deal')],
+  [/^View trade history$/, is('deal')],
   [/^Look at your\b/, is('place')],
   [/^Look at it$/, (d) => !!(d['popup'] as { trade?: string }).trade],
   // The recorded hour, and no other place.
@@ -2810,6 +2810,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
     ),
   ],
   [/^Look at\b/, is('coin')],
+  [/^Open market · /, is('coin')],
   [
     /^([A-Z] )?(Bitcoin|Ether|Solana|Dogecoin)\b/,
     any(is('coin'), is('swap', { way: 'buy' }), (d) => (!d.k && !!d.market) || d['back'] === 1),
@@ -5683,7 +5684,7 @@ it.each(PRODUCTS)('%s: what opens over a page goes with its cross, Escape and Ba
   await show(draw(plugOf()));
   const wrong: string[] = [];
   // Each way of closing on a page or two.
-  for (const [i, words] of ['What you own', 'Comes next', 'Bitcoin', 'Add', 'Buy', 'Send'].entries())
+  for (const [i, words] of ['What you own', 'Upcoming', 'Bitcoin', 'Add', 'Buy', 'Send'].entries())
     for (const how of [WAYS_OUT[i % 4]!]) {
       const b = [...box.querySelectorAll<HTMLElement>('button')].find(
         (x) => !isAway(x) && wordsOf(x).replace(/ /g, '').startsWith(words.replace(/ /g, '')),
@@ -5718,7 +5719,7 @@ it.each(PRODUCTS)('%s: what opens over an open page goes alone, and what lay und
   const wrong: string[] = [];
   for (const [words, how] of [
     ['What you own', 'Escape'],
-    ['Comes next', 'Back'],
+    ['Upcoming', 'Back'],
     ['Bitcoin', 'Escape'],
   ] as const) {
     const top = way.at,

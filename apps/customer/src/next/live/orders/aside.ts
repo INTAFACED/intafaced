@@ -4,6 +4,7 @@
  */
 import type { VenueAccountSummary, VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/plain';
 import { add, dec, str, sub, sumOf, times, ZERO, type Scaled } from './amounts';
+import { CENT } from '../../base/cents.ts';
 import { tradesCoins } from './words';
 
 /** The account's own figures for one market. Null: what lies behind that market isn't known. */
@@ -227,7 +228,7 @@ export function setAside(held: Held): string | null {
 }
 
 const far = (a: Scaled, b: Scaled): Scaled => (a > b ? a - b : b - a);
-const HALF_A_CENT = dec('0.005')!;
+const HALF_A_CENT = CENT / 2n;
 /**
  * The margin of a trade that has its own, without what the trade stands at now. One exchange counts that result in it and another beside it,
  * and neither says so. The account's own figures do: beside what is free and what is set aside, its worth has room for those results, or it has
@@ -250,7 +251,6 @@ export function bareMargin(one: VenuePosition, held: Held): Scaled | null {
   return beside * 4n < inside ? margin : inside * 4n < beside ? margin - result : null;
 }
 
-const A_CENT = dec('0.01')!;
 /** Up to this leverage a trade keeps back nothing above its margin, in ten thousandths. */
 const TEN_TIMES = 100_000;
 /**
@@ -282,7 +282,7 @@ export function belowZero(held: Held, symbol: string, shares: boolean): Scaled |
   }
   const left = worth - used - waits - beside;
   // Above zero the exchange would have said so: it keeps something that these figures don't show.
-  return left > A_CENT ? null : left < ZERO ? left : ZERO;
+  return left > CENT ? null : left < ZERO ? left : ZERO;
 }
 
 /**
