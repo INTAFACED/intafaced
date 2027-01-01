@@ -1,7 +1,9 @@
-await E.page.getByPlaceholder('Name them').last().fill('Owner one');
-await E.page.getByRole('button', { name: 'Save', exact: true }).last().click();
-await E.page.waitForTimeout(8000);
-await E.snap('allow-holder');
-const b = await E.page.locator('body').innerText();
-const btns = await E.page.getByRole('button').filter({ visible: true }).allInnerTexts();
-return { s: b.split('People you help').slice(-1)[0].slice(0, 1200).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), btns: btns.slice(-8) };
+const pg = E.page;
+globalThis.takeAmount = async (v) => { const i = pg.locator('input:visible').last(); await i.fill(v); await pg.waitForTimeout(2000); };
+const inputs = await pg.locator('input:visible').evaluateAll((e) => e.map((i) => (i.getAttribute('aria-label') || i.placeholder)));
+await takeAmount('30');
+await pg.getByRole('button', { name: 'Review', exact: true }).last().click();
+await pg.waitForTimeout(5000);
+await E.snap('take-review');
+const b = await pg.locator('body').innerText();
+return { inputs, s: b.split('Left in total').slice(-1)[0].slice(0, 700).replace(/0x[0-9a-fA-F]{4,}/g, '0x…') };
