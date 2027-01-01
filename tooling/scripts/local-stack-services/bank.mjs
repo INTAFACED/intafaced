@@ -1,6 +1,5 @@
 import { PUBLIC_ORIGIN as TEST_SITE } from '../../beta/beta-front.mjs';
 import { edgeRooms } from '../../beta/beta-rooms-list.mjs';
-import { publicName } from '../public-words.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 import { userVenueKind } from '../local-test-venue.mjs';
 import { NOT_ASKED_AGAIN, shortWayIn } from '../short-way-in.mjs';
@@ -103,9 +102,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     BANK_TEST_PARTNER: 'test',
     ...(process.env.LOCAL_STACK_WEEKLY_PAYDAY === 'on' ? { BANK_WEEKLY_PAYDAY: 'on' } : {}),
     ...(process.env.LOCAL_STACK_MONTHLY_BILLS === 'on' ? { BANK_MONTHLY_BILLS: 'on' } : {}),
-    ...(PUBLIC_ORIGIN
-      ? { BANK_TEST_PARTNER_WRITES: 'tools', BANK_TEST_PARTNER_LABEL: publicName(PUBLIC_ORIGIN, 'TEST partner bank') }
-      : {}),
+    ...(PUBLIC_ORIGIN ? { BANK_TEST_PARTNER_WRITES: 'tools', BANK_TEST_PARTNER_LABEL: 'Partner bank' } : {}),
     ...(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'sim'
       ? { BANK_TEST_CASH_LEG_RATES: 'EUR:USDC:1.08,USD:USDC:1', BANK_TEST_CASH_LEG_VENUE_URL: urlOf('test-venue') }
       : {}),

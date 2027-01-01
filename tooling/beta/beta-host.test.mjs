@@ -432,7 +432,7 @@ test("passkeys and wallet messages work on the beta's public name: svc-identity'
       'I am not located in, or acting for anyone in, a region where this service is not available.',
     );
     assert.match(protocol.PROTOCOL_REPRESENTATION_VERSION, /^draft-\d+$/, 'no lawyer has seen the sentence yet');
-    assert.equal(bank.BANK_TEST_PARTNER_LABEL, 'Partner bank (test)');
+    assert.equal(bank.BANK_TEST_PARTNER_LABEL, 'Partner bank');
     const published = publicCopy(stackPublicOrigin(), TEST_ASSET_ROWS);
     assert.deepEqual(JSON.stringify(published).match(/[^"]*\bTEST\b[^"]*/g), null, 'the asset rows the beta publishes read no TEST');
     assert.match(JSON.stringify(published), /"Ethereum \(test\)"/);
