@@ -1,7 +1,8 @@
 const o=[];
-o.push(JSON.stringify(await t.long('BTC', 1000, { stop: 45000, target: 52000, send:false })));
-await t.snap('long-review');
-o.push(JSON.stringify(await t.long('BTC', 1000, { stop: 45000, target: 52000 })));
+await page.getByRole('button',{name:/^Review · long/}).click();
+await t.draws(30);
+await page.getByRole('button',{name:/^Confirm buy BTC futures/}).click();
+await page.waitForTimeout(5000);
 await t.snap('long-sent');
-o.push((await page.locator('main').innerText()).slice(0,5000));
+o.push((await page.locator('body').innerText()).slice(0,6000));
 return o.join('\n');
