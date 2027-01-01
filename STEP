@@ -1,6 +1,4 @@
 const p = o.page
-await kit.signIn(o, o.who)
-await p.waitForTimeout(4000)
-await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(8000)
+await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(9000)
 await o.snap('35-pay-room-frozen')
-return {url:p.url(), s:(await p.locator('body').innerText()).slice(0,1200)}
+return {url:p.url(), s:(await p.locator('body').innerText()).slice(0,1500)}
