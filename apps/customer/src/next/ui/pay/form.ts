@@ -135,11 +135,13 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
   };
   /** Everybody who is chosen, looked up again: a name can be another person's since. */
   const lookAnew = async (): Promise<void> => {
-    const now = await Promise.all(picked.map(async (p) => [keyOf(p), await pay.find(p.handle).catch(() => null)] as const));
+    const all = meant ? [meant] : picked;
+    const now = await Promise.all(all.map(async (p) => [keyOf(p), await pay.find(p.handle).catch(() => null)] as const));
     if (!alive.current) return;
     const is = new Map(now.flatMap(([k, p]) => (p && !isRefused(p) ? [[k, p] as const] : [])));
     ask.current.clear();
-    choose((all) => all.map((p) => is.get(keyOf(p)) ?? p));
+    choose(all.map((p) => is.get(keyOf(p)) ?? p));
+    if (meant) seek('');
   };
   const ask = useRef(new Map<string, Promise<Payee | null | Refused>>());
   const find = (handle: string): Promise<Payee | null | Refused> => {
