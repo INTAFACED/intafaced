@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
 import type { Account, Asked, Offer, Protected, ProtectedOrder, ProtectedReviewed, Request } from '../../../plug/protected.ts';
-import type { Plug } from '../../../plug.ts';
+import type { Live, Plug } from '../../../plug.ts';
 import type { Money, MoneyDraft, MoneyReviewed, Move, Way } from '../../../plug/money.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import { KeptRoom, KeptSheet, KeptTrouble, State } from './index.tsx';
@@ -61,7 +61,14 @@ const show = async (
   id?: string,
 ): Promise<string> => {
   const plug = partial<Plug>({
-    protected: partial<Protected>({ here: is(true), offer: is(partial<Offer>({ waits })), key: is(null), mine: is([]), ...part }),
+    protected: partial<Protected>({
+      here: is(true),
+      offer: is(partial<Offer>({ waits })),
+      accounts: is([]),
+      key: is(null),
+      mine: is([]),
+      ...part,
+    }),
   });
   await act(async () =>
     root.render(
@@ -121,6 +128,27 @@ it('says "protected" only about an amount that is in there', async () => {
   expect((await lines('3000', { whole: false }))[1]).toBe('At least $3,000 is protected');
   expect(document.body.textContent).toContain('can be missing here');
   for (const line of await lines(null)) expect(line).toMatch(/^What is protected can’t be read right now/);
+});
+// Catches: "Protect your money" and the form for a new account, or "no protected account here", told to somebody who has one while nobody has read it yet.
+it.each([
+  [{ is: 'loading' }, 'Reading your protected money…'],
+  [{ is: 'unknown', why: 'timeout' }, 'Your protected money can’t be read right now.'],
+] as const)('says of accounts that are %o only that', async (read, words) => {
+  const accounts: Live<readonly Account[]> = { read: () => read, watch: () => () => {} },
+    door = partial<Plug>({ protected: partial<Protected>({ here: is(true), offer: is(partial<Offer>({ waits })), accounts }) });
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug: door })}>
+        <State go={vi.fn()} />
+      </HouseIs.Provider>,
+    ),
+  );
+  expect(document.body.textContent).toBe(words);
+  for (const what of ['protect', 'kept money', 'hand over', 'key lost'] as const) {
+    const said = await show({ accounts }, what, vi.fn(), `0x${'a'.repeat(40)}`);
+    expect(said).toContain(words);
+    expect(said).not.toMatch(/no protected account|a day without|isn’t among/i);
+  }
 });
 // Catches: somebody who believes that we watch their account, because its page took the place of the words that said we don't yet (#20759).
 it('says at the account that nobody watches it yet, and only while that is so', async () => {

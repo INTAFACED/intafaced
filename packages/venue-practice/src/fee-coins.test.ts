@@ -163,3 +163,14 @@ it('requires a spendable receipt on the configured practice chain', async () => 
   await run();
   expect(sent).toEqual([]);
 });
+
+// Catches: a start that asks about a wallet once for each transfer to it. The beta's door stayed shut ten seconds longer for that (1 Jan 2027).
+it('asks about a wallet once in a pass, however often it was paid', async () => {
+  const { state, sent, seen, run } = await chain();
+  state.logs = [...Array.from({ length: 50 }, (_, i) => transfer(sender, external, 100 + i)), transfer(sender, recipient, 1)];
+  expect(await run()).toEqual(['test-venue.network_fee_sent']);
+  expect(seen.mock.calls).toEqual([[getAddress(external)], [getAddress(recipient)]]);
+  expect(sent).toHaveLength(1);
+  await run();
+  expect(seen.mock.calls.filter(([a]) => a === getAddress(external))).toHaveLength(2);
+});

@@ -2,6 +2,7 @@
  * The one rule of this product: what you pick opens beside the thing you picked it in. A trail is the row of pages from Home to where you
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
+import { someRead } from '../../base/known.ts';
 import { failsWords, nameOf as walletOrder } from '../from-wallet/name.ts';
 import { known } from '../../base/use-live.ts';
 import { carried } from '../../base/carried.ts';
@@ -380,7 +381,7 @@ const about = (
 /** An order without an answer, one that never went through, and one of which only a part arrived, also after a reload: whoever sent it may have to do something. */
 function sent(plug: Plug): Need[] {
   return [
-    ...(known(plug.holds.read()) ?? []).map((x) =>
+    ...someRead(plug.holds.read()).map((x) =>
       about(plug, nameHeld(x), x.market, 'no answer yet', 'We are asking the exchange', x.since, x.review, x.words),
     ),
     ...answered(plug, false).map((x) =>
@@ -481,7 +482,7 @@ export function repairs(plug: Plug): Need[] {
   const out: Need[] = [],
     /** Of before: neither what it needed then nor what that could cost may stand here as if it were of now. The trade stays, and one press looks at it. */
     at = oldSince(plug.dangers, plug.positions, plug.orders);
-  for (const d of known(plug.dangers.read()) ?? []) {
+  for (const d of someRead(plug.dangers.read())) {
     if (at !== null) {
       const { market } = d;
       if (!market || d.draft || leftFor(plug).isLeft(d) || !(d.fix || d.kind === 'stop fired') || out.some((n) => n.market === market))
@@ -515,7 +516,7 @@ export function repairs(plug: Plug): Need[] {
       page,
     });
   }
-  const money = (known(plug.money?.moves.read()) ?? [])
+  const money = someRead(plug.money?.moves.read())
     .filter((m) => m.needs && !m.endedAt)
     .map((m): Need => {
       const sum = m.asset === 'USDC' ? `$${bare(carried(m))}` : `${bare(carried(m))} ${m.asset}`;

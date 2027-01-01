@@ -1,11 +1,12 @@
 import { useContext, useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { cmp, plain } from '../../../base/dec.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
-import { cash, HouseIs, useKnown } from '../../columns/kit.tsx';
+import { cash, HouseIs, useKnown, useOpen } from '../../columns/kit.tsx';
+import { CHOOSE, isGiven } from '../../pay/my-name.tsx';
 import { useOne } from '../family.tsx';
 import { SellAgain } from './again.tsx';
 import type { ScreenProps } from '../screen.ts';
-import { Buyer, Seller } from './sale.tsx';
+import { Buyer, Seller, TakenBack } from './sale.tsx';
 import './till.css';
 
 /** What stands in the form: the laptop shows it beside it, as whoever pays will read it. */
@@ -18,9 +19,12 @@ export function Counter({ engine, at, to, door, plug, typing }: CounterProps): J
   const { owner, sales } = engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read);
   const path = /^(sale|pay)\/([A-Za-z0-9_-]{12,40})$/.exec(at),
-    code = path?.[2];
+    code = path?.[2],
+    me = useKnown(plug.person?.me),
+    [later, wait] = useState(false);
   return (
     <div className="till" key={JSON.stringify([user, at])}>
+      {user && path?.[1] !== 'pay' ? <TakenBack sales={sales} but={code} /> : null}
       {!user ? (
         <>
           <h2>{path?.[1] === 'pay' ? 'Pay a shop' : 'Take a payment'}</h2>
@@ -28,6 +32,8 @@ export function Counter({ engine, at, to, door, plug, typing }: CounterProps): J
             Sign in
           </button>
         </>
+      ) : at === '' && me && isGiven(me) && !later ? (
+        <NameFirst handle={me.handle} later={() => wait(true)} />
       ) : at === '' ? (
         <Start sales={sales} to={to} typing={typing} plug={plug} />
       ) : !code ? (
@@ -38,6 +44,25 @@ export function Counter({ engine, at, to, door, plug, typing }: CounterProps): J
         <Seller sales={sales} code={code} to={to} />
       )}
     </div>
+  );
+}
+
+/** Whoever pays reads a name before the price. One that nobody chose looks like somebody else's. */
+function NameFirst({ handle, later }: { handle: string; later(): void }): JSX.Element {
+  const open = useOpen();
+  return (
+    <>
+      <header>
+        <h2>What is your shop called?</h2>
+        <p>Your customers read who they pay. Now that is @{handle}.</p>
+      </header>
+      <button type="button" className="press" onClick={() => open('', CHOOSE)}>
+        Choose a name
+      </button>
+      <button type="button" className="till-back" onClick={later}>
+        Not now
+      </button>
+    </>
   );
 }
 

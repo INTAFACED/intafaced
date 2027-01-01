@@ -4,9 +4,9 @@
  * figure, and `sinceAt` says it under its own name. A trade that isn't open yet begins now, so there both are one.
  */
 import type { Dec, Draft, Exit, Preview, Reviewed } from '../plug.ts';
-import { add, sub } from './dec.ts';
+import { sub } from './dec.ts';
 import { atRate } from './aside.ts';
-import { centsTo, noBetter } from './cents.ts';
+import { centsOf, noBetter } from './cents.ts';
 import { OVER_TIME } from './spread.ts';
 import { stopCap, stopNoun, type ExitSide } from './stop-words.ts';
 
@@ -38,7 +38,7 @@ export const STOP_WARNING = 'Estimates include fees. A stop can fill at a worse 
 export function partsInCents<T extends { readonly makes: Dec | null }>(parts: readonly T[]): readonly T[] {
   const made = parts.flatMap(({ makes }) => (makes === null ? [] : [makes]));
   if (!parts.length || made.length !== parts.length) return parts;
-  const cents = centsTo(made, noBetter(add('0', ...made)));
+  const cents = centsOf(made, noBetter);
   return parts.map((one, i) => ({ ...one, makes: cents[i]! }));
 }
 export const atExit = (e: Exit | null | undefined): Dec | null => e?.ahead ?? e?.rest ?? e?.result ?? null;

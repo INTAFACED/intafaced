@@ -481,9 +481,16 @@ test('the wallet made here opens by itself once, and a no is asked again only by
 });
 
 const once = { kind: 'once', every: null, seat: null, paidUntil: null } as const;
-// Catches: "Paid" for money that isn't certain yet, and "on its way" for money that went somewhere else.
+// Catches: a guest who waits at a counter for money that the shop has already, money that the network took back and still reads "Paid", and "on its way" for money that went somewhere else.
 test.each([
-  ['in a block and not certain', purchase({ ...once, payments: [payment()] }), 'Payment confirming', 'Paid'],
+  ['in a block and not certain', purchase({ ...once, payments: [payment()] }), 'Paid', 'Payment ID', 'the network could still undo it'],
+  [
+    'taken back by the network',
+    purchase({ ...once, state: 'going', payments: [payment({ state: 'sending', undone: true, paidAt: null, transaction: null })] }),
+    'Not paid yet',
+    'received it',
+    'The network took this payment back',
+  ],
   ['certain', purchase({ ...once, payments: [payment({ state: 'paid', final: true })] }), 'Paid', 'Sending'],
   [
     'spent on something else first',
@@ -503,10 +510,11 @@ test.each([
     'Check in progress',
     'frozen',
   ],
-])('one payment that is %s says so', async (_, bought, title, never) => {
+])('one payment that is %s says so', async (_, bought, title, never, also = '') => {
   const at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, { page: page({ kind: 'once', every: null, group: null }), purchase: bought });
   await sees(() => expect(at.querySelector('.gp-act h2')?.textContent).toBe(title));
   expect(at.querySelector('.gp-act')?.textContent).not.toContain(never);
+  expect(at.textContent).toContain(also);
 });
 // Catches: "Goes by itself" under a sentence that says it is still being checked.
 test('the next payment is only said to go by itself once somebody has agreed to it', async () => {

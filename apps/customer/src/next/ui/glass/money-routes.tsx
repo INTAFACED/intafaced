@@ -6,7 +6,7 @@
 import { cmp, isZero } from '../../base/dec.ts';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type JSX } from 'react';
 import type { Move, Somebody, Way as Road } from '../../plug/money.ts';
-import { useKnown, useOpen, usePlug } from '../columns/kit.tsx';
+import { useKnown, useOpen, usePlug, useSomeRead } from '../columns/kit.tsx';
 import { carried } from '../../base/carried.ts';
 import type { Page } from '../columns/trail.ts';
 import { paysNetwork, sumIn } from '../columns/outcome.ts';
@@ -193,7 +193,7 @@ export function Routes({ plan, who, near, pull, people }: Props): JSX.Element {
     plug = usePlug(),
     open = useOpen(),
     named = !!usePay(),
-    ways = useKnown(plug.money?.ways) ?? [],
+    ways = useSomeRead(plug.money?.ways),
     { all, gone, done } = useMoves(),
     [hot, warm] = useState<{ id: string; move: string | null; y: number; row: HTMLElement | null } | null>(null);
   // A wallet without the coin of its network can't send to an address. Paying somebody by name takes none of it, so that way is open.

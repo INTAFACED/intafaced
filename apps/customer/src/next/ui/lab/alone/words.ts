@@ -1,5 +1,5 @@
 /** What is said where a tested idea trades by itself: why it may not, what the typed limits come to, and how it does against its test. Pure. */
-import { centsTo, hundredths, nearest, noBetter, noLess } from '../../../base/cents.ts';
+import { hundredths, nearest, noBetter, noLess } from '../../../base/cents.ts';
 import { abs, add, cmp, div, inUnits, isDec, isZero, max, mul, plain, round, sign, sub } from '../../../base/dec.ts';
 import { holdingOf } from '../../../base/also-said.ts';
 import { stopNoun, stopNouns } from '../../../base/stop-words.ts';
@@ -839,8 +839,6 @@ export function onlyLeaving(now: AloneNow, runs: readonly AloneRun[]): { readonl
  */
 
 export const madeZero = (of: Dec): boolean => isZero(noBetter(of));
-/** What each of its trades made, in the cents that come to all of them together as its headline writes that. */
-export const tradesInCents = (nets: readonly Dec[]): Dec[] => centsTo(nets, noBetter(add('0', ...nets)));
 
 /** The line of a trade that the exchange closed by force. What it covered or kept is in what the trade made, and no price explains it. */
 export const forcedWords = (settled: Dec): string =>

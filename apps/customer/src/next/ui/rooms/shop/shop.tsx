@@ -12,6 +12,7 @@ import { BookPage, Held } from './book.tsx';
 import { GuestsPage } from './guests.tsx';
 import { partsOf, splitAt, splitIn, SplitBill } from './split.tsx';
 import { Begin, Cashiers, WORK } from './staff.tsx';
+import { TestMoney } from '../test-money.tsx';
 import '../till/till.css';
 
 type Box = ComponentType<{ className?: string; label?: string; children: ReactNode }>;
@@ -321,8 +322,6 @@ function Form({ engine, shop, me, to, leave }: Till): JSX.Element {
   );
 }
 
-/** Under every code and receipt, so that nobody at the counter takes one for real money. */
-const NotReal = (): JSX.Element => <p role="note">Simulated money. Not a real payment.</p>;
 function Sale({
   sale,
   sales,
@@ -376,7 +375,7 @@ function Sale({
               </p>
             ) : null}
             <WentBack sale={sale} />
-            <NotReal />
+            <TestMoney />
           </section>
           {open && open.paid === split?.minor ? <p role="status">The whole bill is paid: {rupiah(split.minor)}</p> : null}
           {next}
@@ -404,7 +403,7 @@ function Sale({
             <p role="status">Can’t check this sale right now. It may have been paid: don’t take it a second time.</p>
           )}
           <Code url={code} words="Your customer scans this in Pay. It can be paid once." copy="Copy code" />
-          <NotReal />
+          <TestMoney />
           {bad ? <p role="alert">{bad}</p> : null}
           <button type="button" className="till-back" onClick={() => to(split ? splitAt(split) : '')}>
             {split ? 'Back to the bill' : 'New sale'}

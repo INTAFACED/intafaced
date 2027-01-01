@@ -2,6 +2,7 @@
  * The chart of the phone, said in Search: "btc 15m", "add ema 200", "remove rsi". It does what the presses on a coin's page do, with the same names, and
  * what those don't have (a book, a layout, a drawing) stays on the desk. Nothing here reads a chart: the words alone say what is meant.
  */
+import { someRead } from '../../base/known.ts';
 import { shelf } from '../../base/command/markets.ts';
 import { plain } from '../../base/command/match.ts';
 import { tradersWords } from '../../base/command/traders-words.ts';
@@ -48,7 +49,7 @@ function marketOf(plug: Plug, word: string): Market | null {
 }
 /** Where a chart is meant without a name: the coin in front, their first trade, or the market everybody begins with. */
 function usual(plug: Plug, here: MarketId | null): Market | null {
-  const all = known(plug.markets.read()) ?? [],
+  const all = someRead(plug.markets.read()),
     find = (id: MarketId | null | undefined): Market | undefined => (id ? all.find((m) => m.id === id) : undefined);
   return find(here) ?? find(known(plug.positions.read())?.[0]?.market) ?? marketOf(plug, 'btc');
 }

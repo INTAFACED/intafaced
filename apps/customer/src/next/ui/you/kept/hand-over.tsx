@@ -10,18 +10,20 @@ import { Warnings } from './money.tsx';
 import { Order } from './order.tsx';
 import { ByItself } from './protect.tsx';
 import { calledOf, short } from './said.ts';
+import { useUnread } from './which.tsx';
 
 export function HandOver({ id, phone, go }: { id: string | undefined; phone: boolean; go(act: Act): void }): JSX.Element {
   const part = usePlug().protected,
     offer = useKnown(part?.offer) ?? null,
     accounts = useKnown(part?.accounts) ?? [],
+    unread = useUnread(),
     held = accounts.filter((one) => one.key === 'main'),
     to = addressIn(id);
   if (!to) return <p className="y-say">This link isn’t whole. Copy it again on your new phone.</p>;
   if (!offer || !accounts.length)
     return (
       <div className="k-set">
-        <p className="y-say">There is no protected account here. Open this on the phone that holds your main key.</p>
+        <p className="y-say">{unread ?? 'There is no protected account here. Open this on the phone that holds your main key.'}</p>
         <FindKey account={null} />
       </div>
     );
