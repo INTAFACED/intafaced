@@ -1,3 +1,1 @@
-const p = op; print('BTNS ' + (await p.getByRole('button', { name: /Deposit/ }).count())); await p.getByRole('button', { name: /^Deposit/ }).last().click(); await p.waitForTimeout(2000); const a = p.getByRole('button', { name: 'Add dollars' }); if (await a.count()) await a.last().click();
-for (let i = 0; i < 12 && !(await p.getByLabel(/^(Amount to deposit|Deposit amount)/).count()); i++) await p.waitForTimeout(2000);
-print(await p.locator('input').evaluateAll((a) => a.map((x) => x.getAttribute('aria-label') + ':' + x.type).join(' | '))); print((await txt(p)).slice(-1500, -700));
+const q = mm.t.page; await q.bringToFront(); await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(1500); await q.getByRole('button', { name: 'Your account' }).first().click(); await q.waitForTimeout(1200); print((await q.getByRole('button').allInnerTexts()).filter((x) => /wallet/i.test(x)).join(' / ').replace(/\n/g, ' ')); print((await txt(q)).slice(-900));
