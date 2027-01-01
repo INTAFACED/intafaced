@@ -879,6 +879,10 @@ export const REFUSED = {
     'That is more than can leave in 24 hours. Nothing was sent.',
     'Es más de lo que puede salir en 24 horas. No se envió nada.',
   ],
+  'personal_pay.card_changed': [
+    'The card changed or the request expired. Open Card again.',
+    'La tarjeta cambió o venció la solicitud. Volvé a abrir Tarjeta.',
+  ],
   'personal_pay.person_twice': ['Somebody is in it twice.', 'Hay una persona repetida.'],
   'personal_pay.shares_do_not_add_up': ['The shares don’t come to the bill.', 'Las partes no suman la cuenta.'],
   'personal_pay.signature_wrong': [
