@@ -1,10 +1,9 @@
 const ph = await open('phone'), p = ph.page;
 const probe = () => p.evaluate(()=>{const s=document.querySelector('.ph .scene'), sh=document.querySelector('.ph .sh'); return {card: 'card' in document.documentElement.dataset, tunes: document.querySelector('.ph')?.hasAttribute('data-tunes'), dock: (d=>d&&[getComputedStyle(d).opacity,getComputedStyle(d).translate])(document.querySelector('.ph .dock')), scene: s && getComputedStyle(s).filter, sheet: sh && getComputedStyle(sh).filter}});
-await p.keyboard.press('Escape'); await ph.draws(30);
-await ph.go('/money'); await ph.draws(30); await new Promise(r=>setTimeout(r,2000)); await ph.snap('p-money');
-await p.getByRole('button', { name: 'Your account' }).first().click(); await ph.draws(30);
-await p.getByRole('button', { name: /^Your wallet/ }).last().click(); await ph.draws(30); await ph.snap('p-wallet-card'); const open_ = await probe();
-await p.getByRole('dialog').getByRole('button', { name: 'Close' }).click(); await ph.draws(30); const shut = await probe(); await ph.snap('p-wallet-card-shut');
-await p.keyboard.press('Escape'); await ph.draws(30);
-await p.goto(new URL('/home?colours=1', p.url()).href); await ph.draws(60); await new Promise(r=>setTimeout(r,4000)); await ph.snap('p-colours'); const tuner = await probe();
-return { open_, shut, tuner };
+await ph.snap('p-money');
+await p.getByRole('button', { name: 'Home' }).last().click(); await ph.draws(40);
+await p.getByRole('button', { name: 'Your account' }).first().click(); await ph.draws(40); await ph.snap('p-account');
+const list = (await kit.pressable(p)).slice(0,900);
+const row = p.getByRole('button', { name: /^Your wallet/ }).last(); await row.scrollIntoViewIfNeeded(); await row.click(); await ph.draws(40); await ph.snap('p-wallet-card'); const open_ = await probe();
+await p.getByRole('dialog').getByRole('button', { name: 'Close' }).first().click(); await ph.draws(40); const shut = await probe(); await ph.snap('p-wallet-card-shut');
+return { list, open_, shut };
