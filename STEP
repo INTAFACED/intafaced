@@ -1,14 +1,4 @@
-const out = [];
-for (const size of [false, true]) {
-  const b = page.getByRole('button', { name: 'Match relative size' });
-  if (size) { await b.click(); await page.waitForTimeout(6000); await t.draws(30); }
-  for (const name of ['Profitable trader, profitable copy', 'Profitable trader, losing copy', 'Too fast to copy']) {
-    await page.getByRole('button', { name }).first().click(); await page.waitForTimeout(5000); await t.draws(30);
-    const s = await page.locator('body').innerText();
-    const a = s.indexOf('Fictional trader'), z = s.indexOf('Daily balance');
-    const part = s.slice(a, z);
-    out.push({ size, name, hit: part.split('\n').filter(l => /limit|as large|stops/i.test(l)) });
-    if (size) await t.snap('l-match-' + out.length);
-  }
-}
-return out;
+const s = await page.locator('body').innerText();
+const a = s.indexOf('Fictional trader');
+await t.snap('l-too-fast');
+return { pressed: await page.getByRole('button', { name: 'Match relative size' }).getAttribute('aria-pressed'), part: s.slice(a, a+1500) };
