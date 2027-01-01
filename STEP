@@ -77,7 +77,8 @@ K.try = async ({ name, act, moment, how = 'rollback', press, also, pg = page, mo
 };
 print('healthy ' + (await K.health()), 'cmd ' + K.trade.argv.map((a) => a.split('/').slice(-3).join('/')).join(' '), 'history ' + (await K.history()).length);
 ; const f = await K.front(); await page.keyboard.press('Escape');
-const two = await page.context().newPage(); await two.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await two.getByRole('form', { name: 'Order for BTC-PERP', exact: true }).waitFor(); 
-const fill = async (p) => { const form = p.getByRole('form', { name: 'Order for BTC-PERP', exact: true }); await f.windowsAway(p); await form.getByRole('button', { name: 'Buy / Long', exact: true }).click(); await form.getByRole('button', { name: 'market', exact: true }).click(); await f.sizeIn(form, 'quote'); await form.getByRole('textbox', { name: 'Size' }).fill('600'); await form.getByRole('textbox', { name: /^Stop loss price$/ }).fill('45000'); for (let i = 0; i < 12; i++) { const a = form.getByRole('button', { name: /^(Allow trading|Agree to the fee|Allow stops|Open your wallet|Open )/ }).first(); if (await kit.vis(a)) { print('second window asks: ' + await a.innerText()); await a.click().catch(() => {}); } await kit.wait(300); } };
-await fill(two); print('second window: ' + (await two.locator('form .orderAction').innerText()).replace(/\s+/g, ' ')); await fill(page);
-globalThis.TWO = two; globalThis.FILL = fill; await two.screenshot({ path: kit.here.out + '/two.png' }).catch((e) => print(e.message.slice(0, 100)));
+const two = page.context().pages().filter((p) => p !== page).at(-1); K.two = two;
+await t.long('BTC', 600, { stop: 45000, send: false }); await page.keyboard.press('Escape'); await f.windowsAway(two);
+const r2 = await f.review(f.theTrade(two)); print('second window reviews: ' + r2.sends + ' ' + r2.words.replace(/\s+/g, ' ').slice(0, 120));
+await K.try({ name: '9 two windows, same order pressed in both at once, killed with the answer in hand', act: f.theTrade(page), moment: 'answer', shot: 'k14', most: 40000,
+  also: async (t0) => { const b = two.locator('dialog.review .confirmFoot').getByRole('button', { name: /^Confirm / }); await b.evaluate((x) => x.click()); const w = K.watch(two, t0); await kit.wait(14000); return (await w.stop()).map(([s, x]) => `${s}s ${x.slice(0, 230)}`); } });
