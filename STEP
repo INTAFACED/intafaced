@@ -1,5 +1,5 @@
-// a newcomer sees the biggest thing first: a coin they know
-await page.getByRole('button',{name:/^Bitcoin −|^Bitcoin \+/}).first().click(); await kit.wait(3000);
-print(page.url(), await t.snap('n2-bitcoin'));
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2600));
-print(String(await kit.pressable(page)).slice(0,2200));
+// newcomer presses the obvious button
+await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await kit.wait(2000);
+print(await t.snap('n3-buy')); print(page.url());
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1200));
+print(String(await kit.pressable(page)).slice(0,900));
