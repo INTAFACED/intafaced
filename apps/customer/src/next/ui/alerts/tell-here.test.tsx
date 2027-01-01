@@ -197,6 +197,28 @@ describe('being asked for a way to be told with the app closed', () => {
     expect(said).not.toMatch(/without protection|always reaches/);
   });
 
+  // Catches: an owner who said no after a price alert and is never asked where a warning is the whole protection, one whose no ends the way to it, and one
+  // whose fills are switched off and who is told that warnings are too.
+  it('asks once at protected money, whatever they said elsewhere, and a no leaves the button', async () => {
+    device(UA.iphone, { home: true });
+    const one = makePlug(),
+      at = async (): Promise<string> => {
+        drawn += 1;
+        await act(async () => root.render(<TellInside key={drawn} plug={one.plug} moment="protected" />));
+        return host.textContent ?? '';
+      };
+    one.keep('tell-asks', 2);
+    expect(await at()).toContain(
+      'You can stop a request only before it takes effect. Shall we tell you on this phone, also with the app closed?',
+    );
+    await press('Not now');
+    expect(host.textContent).toBe('Tell me on this phone');
+    expect(await at()).toBe('Tell me on this phone');
+    expect(one.asks()).toBe(2);
+    await act(async () => one.reaches({ state: 'on', on: false }));
+    expect(host.textContent).toBe('');
+  });
+
   it('asks the browser from within the press, sends one real message, and says what to do when nobody sees it', async () => {
     const asked = device(UA.mac),
       one = makePlug();

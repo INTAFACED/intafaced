@@ -59,6 +59,18 @@ export const ALLOWED_PUSH_KINDS = new Set([
   // Urgent and about their own account (project-state decision PR #6092).
   'bank.bill.missed',
   'bank.shop.other_number',
+  // Only to the owner of the account. A friend's or an heir's warning has another name and is refused here (project-state#5944).
+  'protocol.protected_account.own.payment_asked',
+  'protocol.protected_account.own.leave_asked',
+  'protocol.protected_account.own.change_asked',
+  'protocol.protected_account.own.daily_changed',
+  'protocol.protected_account.own.owner_named',
+  'protocol.protected_account.own.owner_overruled',
+  'protocol.protected_account.own.claim_stopped',
+  'protocol.protected_account.own.owner_changed',
+  'protocol.protected_account.own.heir_waits',
+  'protocol.protected_account.own.unfollowed',
+  'protocol.protected_account.own.own_account',
   'trade.fill',
   'trade.wait.ready',
   'trade.wait.ended',

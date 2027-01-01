@@ -23,7 +23,7 @@ export default {
     'In any doubt a phone shows no amounts.',
     'One device never silences another.',
   ],
-  note: 'A phone gets dangers always, fills, ready orders and alerts by choice, and never a deposit. It is offered after the first alert, stop or waiting order, then once again.',
+  note: 'A phone gets dangers always, also to the owner’s own protected money and never a friend’s, fills, ready orders and alerts by choice, and never a deposit. It is offered after the first alert, stop or waiting order, then once again.',
   reads: ['account', 'order', 'alert'],
   changes: ['message', 'setup'],
   does: ['person:tell me by', 'person:tell me about'],
