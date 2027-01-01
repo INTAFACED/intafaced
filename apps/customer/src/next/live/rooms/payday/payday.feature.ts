@@ -18,6 +18,8 @@ export default {
   code: [
     'apps/customer/src/next/ui/rooms/payday/paid-for.ts#paidFor',
     'apps/customer/src/next/ui/rooms/payday/win-receipt.tsx',
+    'apps/customer/src/next/ui/rooms/payday/win-pays.ts#winPays',
+    'apps/customer/src/next/ui/desk/after/PayMyself.tsx#PayMyself',
     'apps/customer/src/next/ui/rooms/payday/win-picture.ts',
     'apps/customer/src/next/ui/rooms/payday/bill-account.tsx#BillAccount',
     'apps/customer/src/next/ui/rooms/payday/every-month.tsx#EveryMonth',

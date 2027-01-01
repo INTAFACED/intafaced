@@ -50,9 +50,9 @@ const KIND: Record<string, string> = {
 const brief = (t: string): string =>
   saidOf(t)
     .replace('closed at its target', 'hit its target')
-    .replace('closed by its auto-sell', 'hit its auto-sell')
-    .replace('closed by its auto-close', 'hit its auto-close')
-    .replace('closed by its stop', 'hit its auto-close')
+    .replace('closed by its auto-sell', 'hit its stop loss')
+    .replace('closed by its auto-close', 'hit its stop loss')
+    .replace(/closed by its stop(?: loss)?/, 'hit its stop loss')
     .replace(/^\$[\d.,]+ in transit to/, 'On its way to')
     .replace(/ at [\d.,]+$/, '')
     .replace(/ · \d+ h$/, '');

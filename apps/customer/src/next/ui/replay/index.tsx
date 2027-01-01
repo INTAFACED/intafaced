@@ -1044,7 +1044,7 @@ export function ReplayRoom({
                     </div>
                   </div>
                   <div>
-                    <div className="dim rp-sm">Open P&amp;L</div>
+                    <div className="dim rp-sm">Unrealized PnL</div>
                     <div className={`rp-pair-val ${deltaTone(activePosition.unrealisedPnl)}`}>
                       {signedUsd(activePosition.unrealisedPnl)}
                     </div>

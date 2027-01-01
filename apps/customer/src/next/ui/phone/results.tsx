@@ -25,7 +25,7 @@ const BY = [
   ['Setup', 'Setup'],
   ['Market', 'Coin'],
 ] as const satisfies readonly (readonly [GroupBy, string])[];
-/** "Long, by its auto-sell": which way, and what ended it where the exchange says so. */
+/** "Long, by its stop loss": which way, and what ended it where the exchange says so. */
 const endedBy = ({ ended, side }: Trade): string =>
   (side === 'long' ? 'Long' : 'Short') +
   (ended === 'stop'

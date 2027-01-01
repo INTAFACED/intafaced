@@ -489,8 +489,8 @@ function PhoneTaxes(): JSX.Element | null {
     y = years?.[0];
   if (!plug.money?.years || years?.length === 0) return null;
   return (
-    <Pane label="For your taxes">
-      <Title to={{ k: 'taxes' }}>For your taxes</Title>
+    <Pane label="Tax reports">
+      <Title to={{ k: 'taxes' }}>Tax reports</Title>
       {y ? (
         <Line
           className="thin"
@@ -535,7 +535,7 @@ export function MoneyRoom(): JSX.Element {
       .filter((p) => !p.aside)
       .map((p) => ({ where: p.where, amount: leavesOf(p, gaps).amount, worth: freePart(p) })),
     ready = says.flatMap((x) => (x.amount !== null && cmp(x.amount, '0') > 0 ? [{ ...x, amount: x.amount }] : [])),
-    /** A place has the sum here that it has under "Where it lies". The figure above promises no cent that isn't there: what it is less by is named. */ less =
+    /** A place has the sum here that it has under "Balances". The figure above promises no cent that isn't there: what it is less by is named. */ less =
       left ? sub(add(byName?.part ?? '0', ...ready.map((x) => x.worth)), add(byName?.amount ?? '0', ...ready.map((x) => x.amount))) : '0',
     /** What is there and can't leave, under the laptop's own names. Of a place that nobody could read, or whose limit nobody said, that is told below. */ held =
       places
@@ -663,8 +663,8 @@ export function MoneyRoom(): JSX.Element {
           ))}
         </Pane>
       ) : null}
-      <Pane className="places" label="Where it lies">
-        <Title to={{ k: 'worth' }}>Where it lies</Title>
+      <Pane className="places" label="Balances">
+        <Title to={{ k: 'worth' }}>Balances</Title>
         {places.map((p) => (
           <Line
             key={p.where}
@@ -711,7 +711,7 @@ export function MoneyRoom(): JSX.Element {
       <Win open={(id) => open({ k: 'move', id }, -1)} />
       <PhoneBills />
       {parts.length > 1 ? (
-        <Pane className="made" label="What it is made of">
+        <Pane className="made" label="Allocation">
           <Title
             to={{ k: 'worth' }}
             more={
@@ -722,7 +722,7 @@ export function MoneyRoom(): JSX.Element {
               </span>
             }
           >
-            What it is made of
+            Allocation
           </Title>
           <Tube />
           <div className="m-of">
@@ -748,7 +748,7 @@ export function MoneyRoom(): JSX.Element {
       ) : null}
       {pay ? null : (
         <Pane className="people" label="People">
-          <Title to={{ k: 'people' }}>Send to somebody</Title>
+          <Title to={{ k: 'people' }}>Send money</Title>
           <div className="faces" style={{ gridTemplateColumns: `repeat(${Math.max(4, Math.min(4, people.length) + 1)},minmax(0,1fr))` }}>
             {people.slice(0, 4).map((p) => (
               <button key={p.id} type="button" onClick={() => open({ k: 'send', to: p.address, name: p.name }, -1)}>
@@ -769,8 +769,8 @@ export function MoneyRoom(): JSX.Element {
           </div>
         </Pane>
       )}
-      <Pane label="Money you moved">
-        <Title>Money you moved</Title>
+      <Pane label="Transfers">
+        <Title>Transfers</Title>
         {done.map((m) => (
           <Line
             key={m.id}

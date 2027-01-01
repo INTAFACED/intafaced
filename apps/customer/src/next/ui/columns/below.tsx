@@ -68,10 +68,8 @@ export function Stops({
     const x = list.map((p) => (what === 'stop' && now?.market === p.market ? now!.brings : atExit(p[what])));
     return x.some((v) => v !== null) ? x.reduce<Dec>((a, v) => (v === null ? a : add(a, v)), '0') : null;
   };
-  const allLong = list.every((p) => p.side === 'long'),
-    allShort = list.every((p) => p.side === 'short'),
-    sg = allLong ? 'auto-sell' : allShort ? 'auto-close' : 'auto-exit',
-    pl = allLong ? 'auto-sells' : allShort ? 'auto-closes' : 'auto-exits';
+  const sg = 'stop loss',
+    pl = 'stop losses';
   const total = (what: 'stop' | 'target'): JSX.Element | null => {
     const v = sum(what);
     return v ? (
@@ -144,7 +142,7 @@ export function Soonest({ most, ended = null }: { most: number; ended?: MarketId
     </>
   ) : null;
 }
-export function Moves({ name = 'Money you moved' }: { name?: string }): JSX.Element {
+export function Moves({ name = 'Transfers' }: { name?: string }): JSX.Element {
   const all = useKnown(usePlug().money?.moves) ?? [],
     none = useNoMoves();
   return (

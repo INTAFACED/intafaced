@@ -13,6 +13,7 @@ import { coverage } from '../protection';
 import { memory, nothing, type Bare } from './memory';
 import { useKept } from './receipt';
 import { SaidWas, usePlayed } from './SaidWas';
+import { PayMyself } from './PayMyself';
 import { Picture } from './Picture';
 import { Ready, useReady } from '../waits';
 import { later } from '../../columns/later.tsx';
@@ -226,7 +227,8 @@ export function LastTrade({ open, win = null, sold = null }: { open: (kind: stri
       <OneLineAfter line={(win ?? sold)!} />
     ) : null;
   // Closed with one press: they belong together.
-  const also = trades.filter((t) => t !== last && last.closedAt - t.closedAt < 3_000 && t.closedAt >= since).length;
+  const beside = trades.filter((t) => t !== last && last.closedAt - t.closedAt < 3_000 && t.closedAt >= since),
+    also = beside.length;
   return (
     <Strip
       done={() => {
@@ -243,14 +245,21 @@ export function LastTrade({ open, win = null, sold = null }: { open: (kind: stri
         <SaidWas trade={last} />
       </button>
       <Picture trade={last} />
+      {/* One offer for one win: "Pay myself" goes before the day's "Move". */}
+      <PayMyself
+        of={[last, ...beside]}
+        as="word"
+        or={
+          win?.button && (
+            <button type="button" onClick={() => runDeskLinePress(win, p, shell, positions)}>
+              {win.button}
+            </button>
+          )
+        }
+      />
       {again && (
         <button type="button" onClick={again}>
           {AGAIN}
-        </button>
-      )}
-      {win && win.button && (
-        <button type="button" onClick={() => runDeskLinePress(win, p, shell, positions)}>
-          {win.button}
         </button>
       )}
       {kept && (
