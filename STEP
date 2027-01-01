@@ -1,7 +1,11 @@
-print('risk', await t.type('Risk', '100'));
-await kit.wait(1200);
-print(t.snap('15-risk-keys'), await t.names(), JSON.stringify(await t.state()));
-const r = await t.see('Review'); print('Review', JSON.stringify(r.at), r.free, r.under, r.off);
-await t.tap('Review');
-await kit.wait(2500);
-print(t.snap('16-review'), await t.names(), (await t.text()).slice(-700));
+await t.tap('Allow trading');
+const h = await t.there(/^Hold to/, { most: 30000 });
+await kit.wait(600);
+print(h.name, t.snap('17-hold'));
+await t.js(() => { window.__heard.length = 0; });
+await t.hold(/^Hold to/, 1500);
+await kit.wait(200); print(t.snap('18-held'));
+await kit.wait(5000);
+print(t.snap('19-after'), (await t.text()).slice(-600), await t.names());
+print((await t.heard()).join('\n'));
+print('selected', JSON.stringify(await t.js(() => String(getSelection()))));
