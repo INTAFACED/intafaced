@@ -1,2 +1,5 @@
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(2000); await t.snap('05-buy-review');
-return await kit.pressable(page);
+const b = page.getByRole('button', { name: /Hold to buy/ }); const box = await b.boundingBox();
+await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(5000); await t.snap('06-buy-done');
+const txt = await page.locator('body').innerText();
+return [txt.slice(0,1200), await kit.pressable(page)];
