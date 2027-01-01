@@ -1192,11 +1192,9 @@ export const venueUrgentNotice = defineEvent(
       .nullable(),
     coveredShare: z.string().max(32).nullable(),
     test: z.boolean(),
-    /** Told again because a forced close got nearer: 2 under 5%, 3 under 2%. Absent on the first notice of a danger. */
-    worse: z.number().int().min(2).max(3).optional(),
     raisedAt: z.string().datetime({ offset: true }),
   }),
-  'One urgent risk on an open perpetual position that cannot wait while the app is closed: a trade without a protective exchange stop (missing, partial, or past liquidation) or a forced close that is near (<10% from liquidation, told again under 5% and under 2%). Never a push to trade. svc-trade publishes before disarming its per-trade-and-danger mark, republishing until disarmed; svc-notify dedupes on (userId, sourceSubject, alertKey) and delivers on push only to people who allowed pushes.',
+  'One urgent risk on an open perpetual position that cannot wait while the app is closed: a trade without a protective exchange stop (missing, partial, or past liquidation) or a forced close that is near (<10% from liquidation). Never a push to trade. svc-trade publishes before disarming its per-trade-and-danger mark, republishing until disarmed; svc-notify dedupes on (userId, sourceSubject, alertKey) and delivers on push only to people who allowed pushes.',
 );
 
 export const personalTransferPosted = defineEvent(

@@ -12,7 +12,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { InMemoryUrgentNoticeStore } from './urgent-notice-store.js';
 import {
   ACTIVE_POS_AGAIN_MS,
-  NEAR_POS_AGAIN_MS,
   ordersAgainMs,
   REST_AGAIN_MS,
   UrgentNoticeWatch,
@@ -197,40 +196,8 @@ function makeHarness(state: {
   };
 }
 
-describe('a forced close that gets nearer', () => {
-  const away = (pct: string) => makePosition({ liquidationPrice: { known: true, value: parseAmount(pct) } });
-  // Catches: one warning at 9%, and silence all the way down to 1%.
-  it('rings again under 5% and under 2%, each once, and starts anew after it was safe', async () => {
-    const state = { positions: { [WALLET_A]: [away('46000')] }, orders: { [WALLET_A]: [makeStop({ price: parseAmount('49900') })] } };
-    const h = makeHarness(state);
-    const at = async (price: string) => {
-      state.positions[WALLET_A] = [away(price)];
-      h.advance(NEAR_POS_AGAIN_MS + 1_000);
-      const before = h.published.length;
-      await h.watch.tick();
-      return h.published.slice(before).map((one) => [one.distancePct, one.worse]);
-    };
-    await h.watch.tick();
-    expect(h.published.map((one) => [one.distancePct, one.worse])).toEqual([['8', undefined]]);
-    expect(await at('46500')).toEqual([]);
-    expect(await at('47600')).toEqual([['4.8', 2]]);
-    // Back over 5% and under it again is the same way down.
-    expect(await at('46500')).toEqual([]);
-    expect(await at('47600')).toEqual([]);
-    expect(await at('49200')).toEqual([['1.6', 3]]);
-    expect(await at('49500')).toEqual([]);
-    expect(new Set(h.published.map((one) => one.alertKey)).size).toBe(3);
-
-    expect(await at('42000')).toEqual([]);
-    h.advance(ACTIVE_POS_AGAIN_MS);
-    // It is this near at once: one message, and the first of its kind.
-    expect(await at('48000')).toEqual([['4', undefined]]);
-    expect(new Set(h.published.map((one) => one.alertKey)).size).toBe(4);
-  });
-
-  it('looks for a cancelled stop sooner the fewer accounts are open, and never asks more than the exchange allows', () => {
-    expect([1, 15, 30, 90, 1_000].map((open) => ordersAgainMs(open) / 60_000)).toEqual([5, 5, 10, 30, 30]);
-  });
+it('looks for a cancelled stop sooner the fewer accounts are open, and never asks more than the exchange allows', () => {
+  expect([1, 15, 30, 90, 1_000].map((open) => ordersAgainMs(open) / 60_000)).toEqual([5, 5, 10, 30, 30]);
 });
 
 describe('UrgentNoticeWatch', () => {
