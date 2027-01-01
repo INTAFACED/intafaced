@@ -1,11 +1,6 @@
-const c = S.cashier, o = S.owner; const P = (k, v) => print(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
-for (const x of [c, o]) x.page.setDefaultTimeout(25000);
-// shift change on the shop's one phone. In the drawer should be 500,000 + 206,750; there is Rp 15,000 less.
-if (!(await S.amt(c).isVisible().catch(() => false))) { await c.page.goto('/my/shop'); await S.see(S.amt(c)); }
-let a = S.now(); await S.B(c, 'End my shift').click(); await c.page.getByLabel(/^In the drawer now/).fill('691750'); await S.B(c, 'Count and end my shift').click(); await S.see(c.page.getByText(/doesn’t match the book/)); await c.snap('15-shift-mismatch'); P('mismatchCashier', (await S.text(c)).slice(0, 420));
-await S.B(c, /is right, end my shift$/).click(); await S.see(c.page.getByText('Your shift has ended')); P('endShiftMs', S.now() - a); await c.snap('15-shift-ended');
-// the next cashier, same phone, where Ketut's account is signed in
-a = S.now(); await c.page.goto(S.wayan); await c.page.getByLabel('PIN').fill('135790'); await S.B(c, 'Open the till').click(); await Promise.race([S.see(S.amt(c)), S.see(c.page.getByRole('alert'))]).catch(() => {}); await S.wait(800); P('nextCashierSamePhone', { ms: S.now() - a, says: (await S.text(c)).slice(0, 420) }); await c.snap('16-next-cashier');
-// the owner closes the day with a drawer that is another Rp 20,000 short
-await o.page.goto('/my/shop'); await S.B(o, 'Book').click(); await S.see(o.page.getByLabel(/^Counted in the drawer/)); a = S.now(); await o.page.getByLabel(/^Counted in the drawer/).fill('671750'); await S.wait(600); await o.snap('17-close-before', { fullPage: true }); P('book', (await S.text(o)).slice(0, 1100)); P('canClose', await S.B(o, 'Close the day').isEnabled());
-await S.B(o, 'Close the day').click(); await S.see(o.page.getByText(/^Day 1, closed/)); P('closeMs', S.now() - a); await o.snap('17-closed', { fullPage: true }); P('closed', (await S.text(o)).slice(0, 1000));
+const o = S.owner, g = S.g1; const P = (k, v) => print(k + ': ' + v);
+P('guestNow', (await S.text(g)).slice(60, 420)); await g.snap('13-guest-checking');
+await o.page.goto('/my/shop'); await S.see(S.amt(o)); P('ownerList', (await S.text(o)).slice(0, 420));
+await o.page.getByRole('button', { name: /64,000/ }).first().click(); await S.wait(1500); P('openCode', (await S.text(o)).slice(0, 420)); await o.snap('13-owner-open-code');
+const orders = await S.W.person(g, 'g'); await g.page.reload(); await S.wait(5000); P('guestReload', (await S.text(g)).slice(60, 420));
+const list = await orders.read('bankPay.orders'); P('guestOrders', JSON.stringify((list.orders ?? list).slice?.(0, 3) ?? list).slice(0, 900));
