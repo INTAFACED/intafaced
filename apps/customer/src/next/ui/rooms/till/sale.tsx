@@ -365,12 +365,12 @@ function SharedSays({ card, asks }: { card: TillChoice; asks: boolean }): JSX.El
  */
 function Going({
   sales,
-  page,
+  code,
   payment,
   by,
 }: {
   sales: TillPart['sales'];
-  page: Page;
+  code: string;
   payment?: Payment;
   /** Whom they have just asked. */ by?: string | undefined;
 }): JSX.Element {
@@ -384,7 +384,7 @@ function Going({
       next: ReturnType<typeof setTimeout> | undefined;
     const look = async (): Promise<void> => {
       // What can't be read is no answer.
-      const now = await cards.heardOwner!(page, id).catch(() => null);
+      const now = await cards.heardOwner!(code, id).catch(() => null);
       if (gone) return;
       if (now) hear(now);
       if (!now || now.is === 'waits') next = setTimeout(() => void look(), 2500);
@@ -394,7 +394,7 @@ function Going({
       gone = true;
       clearTimeout(next);
     };
-  }, [cards, page.code, id]);
+  }, [cards, code, id]);
   if (heard.is === 'waits')
     return (
       <div className="till-waits" role="status">
@@ -483,7 +483,7 @@ function Pay({
       of[picked].short ||
       (picked === 'card' && (!card || !!card.limit)) ||
       (compares && six.trim().length < 6);
-  if (sent) return <Going sales={sales} page={page} by={sent.by} />;
+  if (sent) return <Going sales={sales} code={page.code} by={sent.by} />;
   return (
     <>
       <div className="rk-pick" role="radiogroup" aria-label={say('Pay with')}>
@@ -673,7 +673,7 @@ export function Buyer({ sales, code, plug, bring }: BuyerProps): JSX.Element {
       ) : gone && (going || !payable) ? (
         <p role="alert">{say(undoneSays(isAgain(gone)))}</p>
       ) : going ? (
-        <Going sales={sales} page={page} payment={going} />
+        <Going sales={sales} code={code} payment={going} />
       ) : page.shut === 'paid' ? (
         <p>{say('This sale has been paid.')}</p>
       ) : page.shut === 'busy' ? (

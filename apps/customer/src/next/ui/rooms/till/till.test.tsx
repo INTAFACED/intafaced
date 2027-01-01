@@ -502,7 +502,7 @@ it('waits for the owner of a shared card by their name, and says a no', async ()
     });
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   await act(async () => root.render(<Buyer code={code} plug={partial<Plug>({})} sales={sales} />));
-  expect(heardOwner).toHaveBeenCalledWith(page, 'p1');
+  expect(heardOwner).toHaveBeenCalledWith(code, 'p1');
   expect(host.textContent).toContain('Checking payment…');
   await act(async () => void (await vi.advanceTimersByTimeAsync(2500)));
   expect(host.textContent).toContain('Waiting for @ada');

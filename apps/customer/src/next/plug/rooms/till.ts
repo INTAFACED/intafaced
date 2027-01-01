@@ -10,7 +10,7 @@ export interface TillCards {
  /** `asked`: the owner of a shared card has the question, and nothing is paid before their yes. */
  payWalletCard?(page:Page,choice:TillChoice,confirmed:boolean):Promise<'taken'|'declined'|'unanswered'|'asked'>;
  /** What came of that question. `payment`: the one that stands at the till. Left out: the one that was just asked about. */
- heardOwner?(page:Page,payment?:string):Promise<OwnerSays>;
+ heardOwner?(code:string,payment?:string):Promise<OwnerSays>;
  offer(amount:string,shop:string):Promise<TillChoice|null>;
  /** `unanswered`: it may or may not have got there. The same one again is safe: one sale is paid once, and goes back once. */
  send(id:string,code:string,amount:string,action:'pay'|'back'):Promise<'taken'|'declined'|'unanswered'>;

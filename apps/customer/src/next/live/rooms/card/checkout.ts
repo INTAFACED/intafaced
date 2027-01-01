@@ -49,7 +49,7 @@ export async function walletChoice(deps: CheckoutDeps, amount: string) {
 type Outcome = 'taken' | 'declined' | 'unanswered' | 'asked';
 /** The sale whose payment waits for the owner of a shared card, by who pays and its code. */
 const asking = new Map<string, string>();
-const askOf = (deps: CheckoutDeps, page: Page) => `${deps.userId.read()}:${page.code}`;
+const askOf = (deps: CheckoutDeps, code: string) => `${deps.userId.read()}:${code}`;
 
 interface Card {
   readonly owner: Address;
@@ -227,7 +227,7 @@ export async function payWithCard(deps: CardDeps, page: Page, choice: TillChoice
     }
     if (paid.data.no || paid.data.state === 'missed' || paid.data.state === 'returned') return 'declined';
     if (card.asks && paid.data.state === 'to_sign') {
-      asking.set(askOf(deps, page), id);
+      asking.set(askOf(deps, page.code), id);
       return 'asked';
     }
     return 'taken';
@@ -240,9 +240,9 @@ export async function payWithCard(deps: CardDeps, page: Page, choice: TillChoice
 }
 
 /** Asked while they wait. Only a yes of its owner moves anything, and whatever can't be read throws: it is no answer. */
-export async function heardOwner(deps: CheckoutDeps, page: Page, payment?: string): Promise<OwnerSays> {
+export async function heardOwner(deps: CheckoutDeps, code: string, payment?: string): Promise<OwnerSays> {
   const check = byOwner(deps);
-  const id = payment ?? asking.get(askOf(deps, page));
+  const id = payment ?? asking.get(askOf(deps, code));
   if (id === undefined) return { is: 'none' };
   const answer = await deps.api().scopedRest('people-pay', SPEND_READ.path.replace(':id', id), SPEND_READ.output, { method: 'GET' });
   check();
@@ -250,7 +250,7 @@ export async function heardOwner(deps: CheckoutDeps, page: Page, payment?: strin
   const { state, no, sharedBy: by, asked } = answer.data;
   if (by === undefined || !asked) return { is: 'none' };
   if (state === 'to_sign' && !no) return { is: 'waits', by };
-  asking.delete(askOf(deps, page));
-  deps.again(`next-get-paid:${deps.userId.read()}:morning`, `next-get-paid::page:${page.code}`, 'card');
+  asking.delete(askOf(deps, code));
+  deps.again(`next-get-paid:${deps.userId.read()}:morning`, `next-get-paid::page:${code}`, 'card');
   return no || state === 'missed' || state === 'returned' ? { is: 'declined', by } : { is: 'none' };
 }
