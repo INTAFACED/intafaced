@@ -1,14 +1,11 @@
-t=await home('phone'); const pp=t.page;
-const closeP=async()=>{for(let i=0;i<3;i++){const c=pp.getByRole('button',{name:'Close',exact:true}); if(await c.count()){await c.first().click().catch(()=>{}); await pp.waitForTimeout(800);}}};
-const sent=[]; const on=(r)=>{const m=r.url().match(/embeddedWallet\.(send|open|close|again)/g); if(m) sent.push(...m);}; pp.on('request',on);
-const top=async()=>(await pp.getByRole('dialog').last().innerText());
-const pbuy=async(side,kind)=>{await closeP(); await pp.getByRole('button',{name:'Close this page'}).click().catch(()=>{}); await t.go('/money'); await pp.waitForTimeout(2500); await pp.getByRole('button',{name:'Buy',exact:true}).first().click(); await pp.waitForTimeout(2500); await pp.getByRole('dialog').last().getByRole('button',{name:/^Ethereum/}).click(); await pp.waitForTimeout(3500); await pp.getByRole('button',{name:'From my wallet'}).click(); await pp.waitForTimeout(3500); if(side==='Sell'){await pp.getByRole('button',{name:'Sell',exact:true}).click(); await pp.waitForTimeout(2500);} if(kind){await pp.getByRole('button',{name:kind,exact:true}).click(); await pp.waitForTimeout(2000);} };
-const dl=()=>pp.getByRole('dialog').last();
-const review=async(name)=>{await dl().getByRole('button',{name:/^Review/}).click(); await pp.waitForTimeout(6000); await t.snap(name+'-review'); print((await top()).slice(0,1300));};
-const phold=async(name)=>{const b=dl().getByRole('button',{name:/^Hold/}); await b.scrollIntoViewIfNeeded(); await b.hover(); await pp.mouse.down(); await pp.waitForTimeout(2300); await pp.mouse.up(); await pp.waitForTimeout(24000); await t.snap(name+'-after'); print((await top()).slice(0,900)); print('sent', sent.splice(0).join(' '));};
-const psell=async()=>{await t.go('/home').catch(()=>{}); await pp.waitForTimeout(3000); await pp.locator('button:visible').filter({hasText:/^Sell$/}).first().click(); await pp.waitForTimeout(3000); await dl().getByRole('button',{name:'From my wallet'}).click(); await pp.waitForTimeout(4000);};
-await t.go('/home').catch(()=>{}); await pp.waitForTimeout(2500);
-await pp.getByRole('button',{name:/Protect your money/}).click(); await pp.waitForTimeout(3000);
-const cdp=await t.ctx.newCDPSession(pp).catch(()=>null); if(cdp){await cdp.send('WebAuthn.enable').catch(()=>{}); await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}}).then(()=>print('key device added')).catch(e=>print('no key device',e.message));}
-await dl().getByRole('button',{name:'Make my main key'}).click(); await pp.waitForTimeout(8000);
-await t.snap('p-protect-key'); print((await top()).slice(0,1600)); print((await dl().getByRole('button').allInnerTexts()).join('|')); print((await dl().getByRole('textbox').evaluateAll(n=>n.map(e=>(e.labels?.[0]?.innerText||e.getAttribute('aria-label')||e.placeholder)))).join('|'));
+t=await home('phone'); const pp0=t.page;
+let q=t.ctx.pages().find(p=>p.__prot)||null;
+const url=pp0.url(); const np=await t.ctx.newPage(); await np.setViewportSize({width:390,height:844});
+const cdp=await t.ctx.newCDPSession(np); await cdp.send('WebAuthn.enable'); 
+const r=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}});
+print('added', !!r.authenticatorId);
+await np.goto(new URL('/',url).href); await np.waitForTimeout(12000);
+await np.getByRole('button',{name:/Protect your money/}).click(); await np.waitForTimeout(4000);
+await np.getByRole('dialog').last().getByRole('button',{name:'Make my main key'}).click(); await np.waitForTimeout(10000);
+await np.screenshot({path:'/tmp/w5860/gh/x.png'}).catch(e=>print(e.message));
+const d=np.getByRole('dialog').last(); print((await d.innerText()).slice(0,1600)); print((await d.getByRole('button').allInnerTexts()).join('|')); print((await d.getByRole('textbox').evaluateAll(n=>n.map(e=>(e.labels?.[0]?.innerText||e.getAttribute('aria-label')||e.placeholder)))).join('|'));
