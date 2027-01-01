@@ -1,8 +1,6 @@
-await page.getByRole('button', { name: 'Ahora no' }).click(); await kit.wait(500);
-const amount = page.getByLabel('Importe en dólares');
-for (const x of ['1,500', '1.500']) { await amount.fill(x); await kit.wait(500); print('TYPED', x, (await words(page)).match(/Importe.*?¿Qué vendés/)?.[0]); await t.snap('es-2-' + x.replace(/\W/, x.includes(',') ? 'comma' : 'dot')); }
-await amount.fill('730'); await page.getByPlaceholder('Heladera con freezer').fill('Heladera Patrick 388 L'); await kit.wait(500); await t.snap('es-3-form');
-await page.getByRole('button', { name: /^Mostrar el código por/ }).click();
-print('WAITS', await until(page, /Esperando el pago/)); await kit.wait(600); print(page.url(), (await words(page)).slice(0, 700)); await t.snap('es-4-code');
-globalThis.link = await page.evaluate(async () => { let text = ''; navigator.clipboard.writeText = async (x) => { text = x; }; [...document.querySelectorAll('button')].find((x) => x.textContent === 'Copiar enlace').click(); await new Promise((r) => setTimeout(r, 300)); return text; });
-print('LINK', link);
+globalThis.b = await kit.openTester({ size: 'phone', shotName: (x) => `customer-${x}.webp` });
+print('LANG', await spanish(b)); await b.page.goto(link); print(await until(b.page, /Pagar con|Cómo querés/)); await kit.wait(800);
+print(await b.page.evaluate(() => document.documentElement.lang), (await words(b.page)).slice(0, 1200)); await b.snap('es-1-page');
+await b.page.getByRole('button', { name: /^Usar una billetera nueva/ }).click(); await until(b.page, /Cambiar/); await kit.wait(600); print((await words(b.page)).slice(0, 900)); await b.snap('es-2-wallet');
+await b.page.getByRole('button', { name: /^Pagar US/ }).last().click(); print('PAID', await until(b.page, /Pagado/)); await kit.wait(800); print((await words(b.page)).slice(0, 1200)); await b.snap('es-3-paid');
+print('SHOP', await until(page, /Pagado/)); await kit.wait(500); print((await words(page)).slice(0, 700)); await t.snap('es-5-paid');
