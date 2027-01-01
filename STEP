@@ -1,4 +1,9 @@
-const to='0x1111111111111111111111111111111111111111';
-await page.getByRole('textbox',{name:'They get $'}).or(page.getByLabel(/They get/)).first().fill('700');
-await page.getByRole('textbox',{name:/^To$/}).or(page.getByLabel(/^To$/)).first().fill(to); await page.waitForTimeout(5000);
-await t.snap('pay-700'); let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('Ask\nSplit'), x.indexOf('Between you and others'))); print(JSON.stringify(await kit.pressable(page)).slice(-1500));
+await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(4000);
+const box=page.getByLabel(/I am not located/); if(await box.count()) await box.check();
+print(await page.getByRole('button',{name:/^Hold/}).allInnerTexts());
+await page.getByRole('button',{name:/^Hold/}).last().click({delay:2500}); await page.waitForTimeout(30000);
+await t.go('/money'); await page.waitForTimeout(4000); await t.snap('after-700');
+let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('You can spend'), x.indexOf('Everything you have')));
+await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(4000);
+await page.getByRole('textbox',{name:'They get $'}).or(page.getByLabel(/They get/)).first().fill('600').catch(()=>{}); await page.waitForTimeout(4000);
+await t.snap('pay-limit'); x=await page.locator('body').innerText(); print((x.match(/[^\n]*[Ll]imit[^\n]*/g)||[]).join('\n'));
