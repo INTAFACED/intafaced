@@ -142,7 +142,7 @@ test('J-identity-02 #6 signing in with an authenticator spends that code', async
   await expectSignedIn(page, who);
   await again();
   await prompt.fill(first.code);
-  await expect(notice(page)).toContainText('used already', wait);
+  await expect(notice(page)).toContainText('already used', wait);
   expect(await session(page)).toBe(false);
   await prompt.fill((await nextCode(totp, auth.secret, first.step)).code);
   await expectSignedIn(page, who);
