@@ -611,6 +611,15 @@ export default {
   'Wallet balance unavailable. We’ll keep checking.': 'Saldo de la billetera no disponible. Seguiremos comprobando.',
   '{amount} of it is earning in savings.': '{amount} de ahí rinden en ahorros.',
   'From your wallet.': 'Desde tu billetera.',
+  'From savings': 'De tus ahorros',
+  'If it isn’t paid, all of it comes back to your wallet, not to savings.': 'Si no se paga, todo vuelve a tu billetera, no a tus ahorros.',
+  '{cash} of it came from savings.': '{cash} salieron de tus ahorros.',
+  'What can come out of your savings has changed. Nothing was sent. Look at it again.':
+    'Ha cambiado lo que puede salir de tus ahorros. No se envió nada. Vuelve a revisarlo.',
+  'What came back takes something else out of your savings. Nothing was signed.':
+    'La respuesta saca otra cantidad de tus ahorros. No se firmó nada.',
+  'What has to be signed takes something else out of your savings than you read. Nothing was signed.':
+    'Lo que hay que firmar saca de tus ahorros algo distinto de lo que leíste. No se firmó nada.',
   '{amount} more is in Spending.': 'Hay {amount} más en Spending.',
   'Name, address or link': 'Nombre, dirección o enlace',
   'Close camera': 'Cerrar cámara',

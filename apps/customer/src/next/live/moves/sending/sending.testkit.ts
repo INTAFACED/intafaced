@@ -96,6 +96,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     /** Coins in the wallet that only call themselves a dollar. */
     namesakes: [] as { asset: string; amount: string }[],
     gasPrice: (10n ** 9n) as bigint | null,
+    /** What the form is told that the network takes of its own coin. Undefined: still being read. `unasked`: this page can’t ask. */
+    ownFee: 'unasked' as string | null | undefined,
     networkFee: '1' as string | null,
     beside: null as string | null,
     fast: null as Fast[] | null,
@@ -658,6 +660,9 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       glance: {
         purses,
         others: () => state.namesakes,
+        get ownFee() {
+          return state.ownFee === 'unasked' ? undefined : () => state.ownFee;
+        },
         verified: () => state.verified,
         frozen: () => state.frozen,
         out: () => {

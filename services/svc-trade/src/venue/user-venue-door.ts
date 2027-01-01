@@ -647,6 +647,17 @@ type ClaimedAction = Pick<StoredVenueAction, 'userId' | 'businessKey'> & {
   readonly prepared: Pick<PreparedVenueAction, 'account' | 'intent'>;
 };
 
+/** What we take, as anybody may read it. */
+const ratesIn = (builder: BuilderFeeValue) => {
+  const { feeBps, saleFeeBps = feeBps, waitingFeeBps } = builder;
+  return {
+    feeBps: formatAmount(feeBps),
+    saleFeeBps: saleFeeBps === null ? null : formatAmount(saleFeeBps),
+    waitingFeeBps: formatAmount(waitingFeeBps ?? feeBps),
+    mostFeeBps: formatAmount(mostOfOurs(builder)),
+  };
+};
+
 export class UserVenueDoorError extends Error {
   constructor(
     message: string,
@@ -1741,23 +1752,10 @@ export class UserVenueDoor {
       deposit: venue.depositRoute ?? null,
       circleDeposit: venue.circleDeposit ? await venue.circleDeposit() : null,
       walletReads: venue.walletReads ?? null,
-      builder: this.publishedRates(),
+      builder: this.deps.builder && { address: this.deps.builder.address, ...ratesIn(this.deps.builder) },
       builderAddress: this.publishedBuilderAddress(),
       closeSlippageBps: this.deps.closeSlippageBps ?? null,
       referralCode: venue.referral ? (this.deps.referralCode ?? null) : null,
-    };
-  }
-
-  private publishedRates() {
-    const { builder } = this.deps;
-    if (!builder) return null;
-    const { address, feeBps, saleFeeBps = feeBps, waitingFeeBps } = builder;
-    return {
-      address,
-      feeBps: formatAmount(feeBps),
-      saleFeeBps: saleFeeBps === null ? null : formatAmount(saleFeeBps),
-      waitingFeeBps: formatAmount(waitingFeeBps ?? feeBps),
-      mostFeeBps: formatAmount(mostOfOurs(builder)),
     };
   }
 
@@ -2405,6 +2403,7 @@ export class UserVenueDoor {
       value: {
         venue: { id: venue.venue.id, displayName: venue.venue.displayName },
         schedule: status.value.schedule,
+        ours: this.deps.builder && ratesIn(this.deps.builder),
         markets,
         withdrawal,
         test,
