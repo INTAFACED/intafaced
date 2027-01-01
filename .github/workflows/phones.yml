@@ -1,0 +1,51 @@
+# The two Android apps of the tap (apps/mobile/tap): what they say to each other is tested, and both are built as files that somebody can install.
+# The key that signs them is made here for this one run and thrown away with the machine.
+name: Phones
+on:
+  pull_request:
+    paths: [apps/mobile/tap/**, .github/workflows/phones.yml]
+  push:
+    branches: ['phones/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phones-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build both apps
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/mobile/tap
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the talk, build both apps
+        env:
+          TAP_VERSION: ${{ github.run_number }}
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64" TAP_KEYS="$RUNNER_TEMP/keys"
+          mkdir "$TAP_KEYS"
+          openssl rand -hex 16 > "$TAP_KEYS/word"
+          "$JAVA_HOME/bin/keytool" -genkeypair -alias tap -keyalg EC -groupname secp256r1 -validity 3650 -dname 'CN=INTAFACED tap' \
+            -storetype PKCS12 -keystore "$TAP_KEYS/tap.p12" -storepass:file "$TAP_KEYS/word"
+          gradle --no-daemon :talk:test :till:assembleRelease :pay:assembleRelease :till:assembleReleaseAndroidTest :pay:assembleReleaseAndroidTest
+          rm -r "$TAP_KEYS"
+          mkdir "$RUNNER_TEMP/phones"
+          cp till/build/outputs/apk/release/till-release.apk "$RUNNER_TEMP/phones/INTAFACED-Till.apk"
+          cp pay/build/outputs/apk/release/pay-release.apk "$RUNNER_TEMP/phones/INTAFACED-Pay.apk"
+          cp till/build/outputs/apk/androidTest/release/*.apk "$RUNNER_TEMP/phones/played-till.apk"
+          cp pay/build/outputs/apk/androidTest/release/*.apk "$RUNNER_TEMP/phones/played-pay.apk"
+          sha256sum "$RUNNER_TEMP"/phones/INTAFACED-*.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phones
+          path: ${{ runner.temp }}/phones
+          retention-days: 14

@@ -975,15 +975,6 @@ export default {
     'El {name} fijo enviado con la orden está cancelado. El que sigue al precio está activo.',
   'The fixed {name} at {shown} sent with the order is still open beside it.':
     'Junto a él sigue abierto el {name} a {shown}, el fijo que se envió con la orden.',
-  'If the price gaps past {shown}, you can lose more: est. {replace} {paidIn} at {shown2}.':
-    'Si el precio salta más allá de {shown}, puedes perder más: est. {replace} {paidIn} a {shown2}.',
-  'If the price gaps past {shown}, you can lose more.': 'Si el precio salta más allá de {shown}, puedes perder más.',
-  '{Guard} {from} {shown}: est. loss {replace} {paidIn} at current prices, fees included. You can lose more if you enter at the limit or the price gaps past your {guard}.{onward}':
-    '{Guard} {from} {shown}: pérdida est. {replace} {paidIn} a los precios actuales, comisiones incluidas. Puedes perder más si entras en el límite o si el precio salta más allá de tu {guard}.{onward}',
-  '{Guard} {from} {shown}: est. loss on this order {lost} {paidIn}, fees included. {more}{onward}':
-    '{Guard} {from} {shown}: pérdida est. en esta orden {lost} {paidIn}, comisiones incluidas. {more}{onward}',
-  '{Guard} {from} {shown}: est. loss on this order {lost} {paidIn}, fees included. If the price gaps past it, you can lose more than {shown2} {paidIn2}.{onward}':
-    '{Guard} {from} {shown}: pérdida est. en esta orden {lost} {paidIn}, comisiones incluidas. Si el precio salta más allá, puedes perder más de {shown2} {paidIn2}.{onward}',
   'Placed as {length} orders at the exchange, each with its own {guard} and take profit.':
     'Se ponen como {length} órdenes en el exchange, cada una con su propio {guard} y take profit.',
   'Placed as {length} orders at the exchange, each with its own take profit.':

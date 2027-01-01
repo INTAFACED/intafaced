@@ -22,6 +22,7 @@ describe('what the contract is asked', () => {
     [{ do: 'leave', safe: SAFE, to: TO }, '0x8ec750bb'],
     [{ do: 'alive', safe: SAFE }, '0xeff08672'],
     [{ do: 'stop', safe: SAFE, deadline: 5, signatures: [{ signer: at(6), signature: '0x01' }] }, '0x9c93f914'],
+    [{ do: 'stop all', safe: SAFE }, '0xfcabadd6'],
     [{ do: 'take', safe: SAFE, start: START }, '0x823de05b'],
     [{ do: 'accept', safe: SAFE }, '0x9f005920'],
     [{ do: 'inherit', safe: SAFE }, '0x00cbe563'],

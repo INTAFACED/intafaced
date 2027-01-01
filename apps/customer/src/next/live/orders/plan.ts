@@ -415,7 +415,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
         ? `. In a price gap it may fill ${order.side === 'buy' ? 'down' : 'up'} to ${shown(reach.price)}: est. loss ${cents(reach.makes).replace('-', '')} ${paidIn(market)}`
         : '';
   // The loss at the price that is shown leads, as in the rows beside it. Whoever typed what they want to risk hears that amount first.
-  const byRisk = draft.size.in === 'risk' && draft.size.atReach !== false;
+  const byRisk = draft.size.in === 'risk';
   const inAt = (price: string) => `if the order fills at ${shown(str(nearStep(dec(price)!, market)))}`;
   const [leads, beside] = !different
     ? [lost, '']
@@ -467,20 +467,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     const { stops, cover } = made;
     // However the size was asked for: a stop that follows the price never reads like one that stays.
     const trail = cover?.trail ?? draft.trail;
-    const from = trail ? 'from' : 'at';
     const onward = trail ? ` ${trailWords(trail, draft.side, coin)}${order.rests ? ' It begins once the order fills.' : ''}` : '';
-    if (draft.size.in === 'risk' && draft.size.atReach === false && lost) {
-      const jump = made.stopReach;
-      const more =
-        jump?.makes?.startsWith('-') && !jump.whole && !jump.forced
-          ? `If the price gaps past ${shown(stop!)}, you can lose more: est. ${cents(jump.makes).replace('-', '')} ${paidIn(market)} at ${shown(jump.price)}.`
-          : `If the price gaps past ${shown(stop!)}, you can lose more.`;
-      if (order.lossEntry && different)
-        return `${Guard} ${from} ${shown(stop!)}: est. loss ${near.replace('-', '')} ${paidIn(market)} at current prices, fees included. You can lose more if you enter at the limit or the price gaps past your ${guard}.${onward}`;
-      return `${Guard} ${from} ${shown(stop!)}: est. loss on this order ${lost} ${paidIn(market)}, fees included. ${more}${onward}`;
-    }
-    if (draft.size.in === 'risk' && draft.size.atReach && lost)
-      return `${Guard} ${from} ${shown(stop!)}: est. loss on this order ${lost} ${paidIn(market)}, fees included. If the price gaps past it, you can lose more than ${shown(f.rate ? noBetter(draft.size.amount) : draft.size.amount)} ${paidIn(market)}.${onward}`;
     if (cover?.trail)
       return `The added ${shown(cover.adds)} ${coin} gets a ${guard} of its own from ${shown(stop!)}${costs(made)}.${onward}`;
     if (draft.trail) return `${Guard} from ${shown(stop!)}${costs(made)}.${onward}`;
@@ -500,8 +487,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       made.ifStop != null &&
       order.atStop?.afterFees &&
       made.stopReach?.makes != null &&
-      !made.stopReach.forced &&
-      !(draft.size.in === 'risk' && draft.size.atReach === true);
+      !made.stopReach.forced;
     const brief = 'Estimates include fees. A stop loss can fill at a worse price or fail to fill.';
     const words = [
       ...before,
@@ -561,14 +547,13 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       again: (now) => {
         if (!unchanged(f, now) || !sameBehind(positionIn(f), positionIn(now))) return CHANGED;
         // The fixed order keeps the reviewed size. Its allowance must still cover that many lots at the reviewed entry.
-        if (draft.size.in === 'risk' && draft.size.atReach !== undefined) {
-          const reach = stop ? reachOf(order.side === 'buy' ? 'sell' : 'buy', stop, now) : null;
-          if (!reach) return CHANGED;
+        if (draft.size.in === 'risk') {
+          if (!stop || !reachOf(order.side === 'buy' ? 'sell' : 'buy', stop, now)) return CHANGED;
           const { sized } = riskAt(
             when === null ? now : shifted(now, when),
             order.side,
-            order.lossEntry ?? order.price,
-            draft.size.atReach ? reach : stop!,
+            order.price,
+            stop,
             draft.size.amount,
             wayOf(draft),
           );

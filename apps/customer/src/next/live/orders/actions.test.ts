@@ -311,7 +311,7 @@ describe('post only', () => {
     const x = exchange();
     Object.assign(x.state, { ourOther: { waitingFeeBps: '0.6', mostFeeBps: '1' } });
     x.alone(BTC, '100000');
-    const sized = post({ size: { in: 'risk', amount: '1000', atReach: false } });
+    const sized = post({ size: { in: 'risk', amount: '1000' } });
     expect(await press(x.tab(), sized)).toMatchObject({ result: 'accepted' });
     expect(x.resting(BTC)[0]).toMatchObject({ timeInForce: 'ALO' });
   });
@@ -1113,6 +1113,7 @@ describe('a second review of the same draft', () => {
 
   it('says for a new trade when its size, by what it may lose, is another one', async () => {
     const x = exchange();
+    x.alone(BTC, '10000');
     const tab = x.tab();
     const risk = open(BTC, 'long', '0', '49500', { size: { in: 'risk', amount: '100' } });
     const first = await reviewed(tab, risk);

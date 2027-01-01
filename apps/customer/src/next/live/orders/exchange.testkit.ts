@@ -90,6 +90,8 @@ export function exchange() {
   const box = new Map<string, string>();
   const state = {
     reads: true,
+    /** It says which share of a trade has to stay behind it, as the real one does: where a trade is closed follows from that. */
+    tiers: true,
     coinQuote: null as Pick<VenuePreview, 'venueFee' | 'builderFee' | 'rates' | 'role' | 'fill' | 'builderFeeBps'> | null,
     settle: true,
     /** Whether an order can be looked up by its name. Our service still says whether it arrived. */
@@ -596,7 +598,7 @@ export function exchange() {
         feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
         initialMarginBps: null,
         maintenanceMarginBps: null,
-        ...(margins.has(one.symbol)
+        ...(state.tiers || margins.has(one.symbol)
           ? {
               marginTiers: {
                 known: true,

@@ -52,7 +52,6 @@ function planOf(draft: Draft, held: Held | null, away: Away): WaitPlan | Refused
         ...(target === 'none' ? {} : away.target ? { targetAway: away.target } : { target }),
       };
       const guard = stop === 'none' ? {} : away.stop ? { stopAway: away.stop } : { stop };
-      if (size.in === 'risk' && size.atReach !== undefined) return only('Choose a size for a waiting order.');
       if (size.in === 'risk') return stop === 'none' ? only('A size from a risk needs a stop.') : { ...order, risk: size.amount, ...guard };
       if (size.in === 'free') return only('Say the size in dollars, in coins or as a risk.');
       return { ...order, ...guard, ...(size.in === 'quote' ? { value: size.amount } : { size: size.amount }) };

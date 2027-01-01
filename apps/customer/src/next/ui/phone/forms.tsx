@@ -52,7 +52,7 @@ import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
 import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
-import { aheadAt, atStop, losesAt, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
+import { aheadAt, atStop, losesAt, reviewStop, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { NOT_YET } from '../../base/known.ts';
@@ -833,7 +833,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
     };
   const size: Size | null = byRisk
     ? risk
-      ? { in: 'risk', amount: risk, ...(byLoss ? { atReach: false } : {}) }
+      ? { in: 'risk', amount: risk }
       : null
     : amount
       ? { in: coins ? 'base' : 'quote', amount }
@@ -905,7 +905,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       (kind === 'stop entry' && !breaks ? 'Set the price it waits for, above zero.' : null) ??
       (byLoss && risk && stop === null && !stopAt ? NO_RANGE : null) ??
       (unread ? `This ${unread} can’t be read as a price.` : trouble?.weight === 'stops' ? plain(trouble.words) : null);
-  const loss = v?.filled?.ifStop ?? (v?.ownIfStop === undefined ? v?.ifStop : v.ownIfStop);
+  const loss = reviewStop(proposed, v).makes;
   const lossLine =
     byLoss && !trouble && m && v?.size && loss && stopAt ? (
       <LossLine side={side} size={many(v.size, 8)} coin={m.base} at={priced(m, stopAt)} cost={cash(noLess(abs(loss)))} edit={changeStop} />

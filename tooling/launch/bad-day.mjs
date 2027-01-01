@@ -24,8 +24,14 @@ export const sql = (text) =>
     .filter(Boolean)
     .map((line) => line.split('\t'));
 
-/** Everything that doesn't add up between what people asked, what the exchange has, our journal and our ledger. */
-export async function wrongs(people, told) {
+/** Our fees are read three accounts a minute, as the exchange limits what one address may ask. So the last one is in our books after a whole round. */
+const ROUND = 300;
+
+/**
+ * Everything that doesn't add up between what people asked, what the exchange has, our journal and our ledger. `patience`: how many seconds the
+ * last fee may take to reach the ledger. It has to arrive to the last digit, and a look at something else needn't wait for it.
+ */
+export async function wrongs(people, told, patience = 45) {
   const wrong = [];
   const { venue } = await exchange('/venue');
   const idOf = (key) => `0x${createHash('sha256').update(`${venue.id}\0${key}`).digest('hex').slice(0, 32)}`;
@@ -66,7 +72,9 @@ export async function wrongs(people, told) {
         `SELECT e.amount FROM ledger.ledger_entries e JOIN ledger.ledger_tx t ON t.id = e.tx_id WHERE t.reason = 'trade.builder_fee.earned' AND e.direction = 'credit'`,
       ).flat(),
     );
-  for (let tries = 0; tries < 45 && earned() !== fees; tries += 1) await pause(1000);
+  const asked = Date.now();
+  while (earned() !== fees && Date.now() - asked < patience * 1000) await pause(1000);
+  const waited = Math.round((Date.now() - asked) / 1000);
   if (earned() !== fees) wrong.push(`the exchange took ${fees} of 10^-18 for us and the ledger has ${earned()}`);
   for (const [asset, off] of sql(
     `SELECT asset_id, sum(CASE direction WHEN 'debit' THEN amount ELSE -amount END) FROM ledger.ledger_entries GROUP BY 1 HAVING sum(CASE direction WHEN 'debit' THEN amount ELSE -amount END) <> 0`,
@@ -79,7 +87,7 @@ export async function wrongs(people, told) {
             (SELECT t.hash = (SELECT p.hash FROM posts p ORDER BY p.seq DESC LIMIT 1) FROM ledger.chain_tip t) FROM posts`,
   );
   if (broken !== '0' || whole !== 't') wrong.push(`the ledger's chain is broken: ${broken} of ${count} posts, and its tip fits: ${whole}`);
-  return { wrong, orders: told.length, fees, posts: Number(count) };
+  return { wrong, orders: told.length, fees, waited, posts: Number(count) };
 }
 
 /** Ends the main process of these containers the hard way, as when the power goes; docker's own restart rule brings them back. */
@@ -164,11 +172,11 @@ export async function badDay({ note, fail, ca }) {
 
   work.postMessage('stop');
   await over;
-  const after = await wrongs(people, told);
+  const after = await wrongs(people, told, ROUND);
   for (const words of after.wrong.slice(0, 20)) fail(words);
   if (!after.wrong.length)
     note(
-      `all ${after.orders} orders of the day are at the exchange exactly once or were refused, our journal says the same, and our fee of ${after.fees} of 10^-18 USDC is in the ledger to the last digit (${after.posts} posts)`,
+      `all ${after.orders} orders of the day are at the exchange exactly once or were refused, our journal says the same, and our fee of ${after.fees} of 10^-18 USDC is in the ledger to the last digit ${after.waited} s later (${after.posts} posts)`,
     );
 
   // Planted: an order lost while a service restarts, and one that nobody asked for. A check that can't see them is worth nothing.
@@ -269,7 +277,7 @@ async function lost({ note, fail, people, told }) {
   const took = Math.round((Date.now() - from) / 1000);
   const [[strangers]] = sql(`SELECT count(*) FROM identity.users WHERE email = '${late.email}'`);
   if (strangers !== '0') fail(`the machine came back to a later minute than ${to}: it knows somebody who came after it`);
-  const after = await wrongs(people, told);
+  const after = await wrongs(people, told, ROUND);
   for (const words of after.wrong.slice(0, 20)) fail(`after the machine came back: ${words}`);
   const back = Object.assign(new Person('back'), people[0]);
   await back.signIn();
