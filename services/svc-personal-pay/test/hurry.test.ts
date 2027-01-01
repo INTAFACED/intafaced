@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as call from '@intafaced/personal-pay-contract';
+import { FeeLine } from '@intafaced/feature-test-kit';
 import postgres from 'postgres';
 import { createTestClient, http, keccak256, parseGwei, parseTransaction, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -10,7 +11,6 @@ import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { PaymentRow } from '../src/rows.js';
-import { FeeLine } from './support/fee-line.js';
 import { until, usd, World, type Human } from './support/world.js';
 
 /** A payment that lies there because the network's fee rose after it went out, and the press that sends the very same one with a higher fee. */
