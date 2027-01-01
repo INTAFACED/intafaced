@@ -1121,3 +1121,75 @@ test.each(['[data-main]', '.f-when input'])('Enter in %s reviews only after comp
   expect(form().hidden).toBe(false);
   expect(sent).toEqual([]);
 });
+
+// Catches: an order sized by its risk whose size became another one while somebody read its review, without a word (project-state#6129).
+test.each<(typeof PAGES)[number]>([
+  [
+    'the desk',
+    (draft, source = plug) => (
+      <Engine.Provider value={source}>
+        <Shell.Provider value={{ review: () => undefined, tell: () => undefined, market: 'BTC-PERP' } as never}>
+          <DeskReview draft={draft} close={() => undefined} accepted={() => undefined} />
+        </Shell.Provider>
+      </Engine.Provider>
+    ),
+  ],
+  ...PAGES,
+])('%s: a size that follows the price says what it was when it was read first', async (_, page) => {
+  let size = '0.0393',
+    changed: string[] | undefined;
+  const source: Plug = {
+      ...plug,
+      review: async (draft) => review({ draft, preview: { ...order, effect: 'opens', size }, ...(changed ? { changed } : {}) }) as never,
+    },
+    risk = (stop: string): Draft => ({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'risk', amount: '100' },
+      kind: 'market',
+      stop,
+      target: 'none',
+    }),
+    shows = async (draft: Draft) => {
+      await act(async () => root.render(page(draft, source)));
+      await pass(700);
+    },
+    renewed = async (next: string) => {
+      size = next;
+      await pass(30_000);
+    },
+    lines = () => box.textContent!.match(/The size went from [\d.]+ to [\d.]+ BTC\./g);
+
+  await shows(risk('60000'));
+  expect(lines()).toBeNull();
+  await renewed('0.0393');
+  expect(lines()).toBeNull();
+  await renewed('0.04077');
+  expect(lines()).toEqual(['The size went from 0.0393 to 0.04077 BTC.']);
+  // Held against the first one, not against the one before it.
+  await renewed('0.0389');
+  expect(lines()).toEqual(['The size went from 0.0393 to 0.0389 BTC.']);
+  await renewed('0.0393');
+  expect(lines()).toBeNull();
+  // A larger move is said by the review itself, and once.
+  changed = ['The size went from 0.0393 to 0.05 BTC.'];
+  await renewed('0.05');
+  expect(lines()).toEqual(changed);
+  changed = undefined;
+
+  // Another draft, and the same one opened again, begin with what stands there now.
+  await shows(risk('59000'));
+  expect(lines()).toBeNull();
+  size = '0.0501';
+  await act(async () => root.render(null));
+  await shows(risk('59000'));
+  expect(lines()).toBeNull();
+
+  // A size somebody typed is nobody else's to explain.
+  const typed: Draft = { ...risk('59000'), size: { in: 'base', amount: '0.5' } } as Draft;
+  await shows(typed);
+  await renewed('0.06');
+  expect(lines()).toBeNull();
+  expect(sent).toEqual([]);
+});
