@@ -8,7 +8,7 @@ globalThis.act = async (t, name, exact = false) => { const b = t.page.getByRole(
 globalThis.hold = async (t, name, ms = 1500) => { const b = t.page.getByRole('button', { name }).filter({ visible: true }).last(); await b.click({ delay: ms, timeout: 8000 }); await kit.wait(2500); };
 globalThis.pic = (t, n) => t.snap(n);
 await at2(t.page, '/uc/account', 1500);
-globalThis.letter = async (topic, words) => { const p = t.page; await p.getByText('Write to us', { exact: true }).filter({ visible: true }).first().click(); await kit.wait(1200); await p.getByRole('radio', { name: topic }).click(); await p.getByLabel('What happened').fill(words); await act(t, 'Send it', true); await kit.wait(2500); return side(p, 700); };
+globalThis.letter = async (topic, words) => { const p = t.page; await p.getByRole('button', { name: /^Write to us/ }).filter({ visible: true }).last().click(); await kit.wait(1200); await p.getByRole('radio', { name: topic }).click(); await p.getByLabel('What happened').fill(words); await act(t, 'Send it', true); await kit.wait(2500); return side(p, 700); };
 console.log('1', await letter('My account', 'TEST one: my stop is gone'));
 await act(t, 'Mark as resolved', true); await kit.wait(2500);
 console.log('2', await side(t.page, 700)); await pic(t, 'closed-asks');
