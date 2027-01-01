@@ -75,7 +75,7 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
               <p className="rk-note">None since yesterday. {sum(o.got)} received before that.</p>
             )}
             {came.map((c) => (
-              <CameRow key={c.id} came={c} press={() => to(`paid-${c.code}.${c.id}`)} />
+              <CameRow key={c.id} came={c} offers={morning.offers} press={() => to(`paid-${c.code}.${c.id}`)} />
             ))}
           </Box>
         ) : null}

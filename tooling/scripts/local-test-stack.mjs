@@ -3209,11 +3209,11 @@ async function startAdapter({ name, argv, env, cwd, url, extra, answers = () => 
   if (await portOpen(PORTS[name])) portTaken(PORTS[name], name);
   if (runsInHost(name)) {
     const rec = await startHostedUnit({ name, kind: 'helper', env, helperArgs: helperArgsFor(name, env), extra });
-    await waitHealthy(name, url, rec.pid, 20_000);
+    await waitHealthy(name, url, rec.pid);
     return;
   }
   const pid = startProc(name, argv, env, cwd, extra);
-  await waitHealthy(name, url, pid, 20_000);
+  await waitHealthy(name, url, pid);
 }
 
 function venueAnswersFor(healthText, kind, hl, strict = false) {
@@ -3395,10 +3395,13 @@ async function indexerHalt(get = httpGet) {
   }
 }
 
-async function settledHealth(read, { alive, windowMs = 20_000, pauseMs = 500, now = Date.now, pause = sleep }) {
+async function settledHealth(
+  read,
+  { alive, again = (r) => r.status === 0, windowMs = 20_000, pauseMs = 500, now = Date.now, pause = sleep },
+) {
   const t0 = now();
   let r = await read();
-  while (r.status === 0 && alive() && now() - t0 < windowMs) {
+  while (again(r) && alive() && now() - t0 < windowMs) {
     await pause(pauseMs);
     r = await read();
   }
@@ -3515,12 +3518,23 @@ async function healthTable() {
   return healthAllOk(rows);
 }
 
-async function natsHealthRow({
+/** A running nats answers 503 for an instant while a stream is made or taken away, so any answer but a healthy one is asked again. One that stays so is down. */
+export async function natsHealthRow({
   procs,
-  read = () => settledHealth(() => httpGet(`http://${HOST}:${PORTS.natsMonitor}/healthz`, 2000), { alive: () => ownedAlive(procs.nats) }),
+  alive = () => ownedAlive(procs.nats),
+  get = () => httpGet(`http://${HOST}:${PORTS.natsMonitor}/healthz`, 2000),
+  ...timing
 }) {
-  const r = await read();
-  return ['nats', `${PORTS.nats}/${PORTS.natsMonitor}`, procs.nats?.pid ?? '-', r.status === 200 ? 'ok' : 'DOWN'];
+  const r = await settledHealth(get, { alive, again: (it) => it.status !== 200, ...timing }),
+    why = [
+      r.status,
+      String(r.text ?? '')
+        .replace(/\s+/g, ' ')
+        .slice(0, 160),
+    ]
+      .filter((it) => it !== '')
+      .join(': ');
+  return ['nats', `${PORTS.nats}/${PORTS.natsMonitor}`, procs.nats?.pid ?? '-', r.status === 200 ? 'ok' : `DOWN (${why})`];
 }
 
 export async function serviceHealthRow(

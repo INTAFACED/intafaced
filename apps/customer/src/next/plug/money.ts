@@ -323,6 +323,8 @@ export interface Move {
    */
   state: 'needs you' | 'moving' | 'asking' | 'arrived' | 'came back' | 'stopped' | 'not credited';
   late: boolean;
+  /** `moving`, and its list is behind: one of its two places shows the money already, so nothing waits for it. */
+  landed?: true;
   /** It should be there by now, and the list that would say so isn't read yet. So nobody says that it is still coming. */
   unread?: true;
   /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. `undone`: a payment to a shop ended without one, and the shop gave nothing back. */

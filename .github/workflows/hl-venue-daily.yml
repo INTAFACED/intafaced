@@ -101,6 +101,14 @@ jobs:
         env:
           HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
         run: node apps/customer/tests/real-app/hl-daily-wallets.mjs hide
+      # Read before anything starts: short or unknown, this wallet's part ends here and says what is missing. The others go on by themselves.
+      - name: The wallet holds what this run needs
+        if: steps.plan.outputs.files != ''
+        env:
+          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+          HL_DAILY_WALLET: ${{ matrix.wallet }}
+          FILES: ${{ steps.plan.outputs.files }}
+        run: node apps/customer/tests/real-app/hl-daily-needs.mjs "$FILES"
       - uses: ./.github/actions/journey-runner
         if: steps.plan.outputs.files != ''
       - name: Install the browser
@@ -199,6 +207,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/node-modules
+      # Read before anything starts: short or unknown, this wallet's part ends here and says what is missing. The others go on by themselves.
+      - name: The wallet holds what this run needs
+        if: ${{ !inputs.only_wallets }}
+        env:
+          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+        run: node apps/customer/tests/real-app/hl-daily-needs.mjs first-trade
       - name: Build what it runs
         run: node_modules/.bin/turbo run build --filter=@intafaced/venue-hyperliquid
       - name: The first trade (TEST funds only)

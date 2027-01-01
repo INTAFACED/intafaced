@@ -4,6 +4,7 @@ import { act, useState, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cover, openVeil } from '../../base/veil.ts';
+import { impactLine } from '../../base/draft-impact-words.ts';
 import { childrenSaid, propsSaid, saidBy } from './says.ts';
 
 vi.mock('react/jsx-dev-runtime', async (real) => {
@@ -182,6 +183,44 @@ it('what follows a colon may be several sentences, and the permission before the
     expect(it).toContain('0.025%');
     expect(it).not.toMatch(/\b(?:the|takes|each|wallet|unless)\b/);
   }
+});
+// Catches: a Spanish review with one English sentence, "Other trades and bills can’t be checked right now: your safe money and bills aren’t loaded yet."
+it('says why the other trades and bills can’t be checked, whatever wasn’t read', () => {
+  const notice = (...unknownReasons: string[]): string =>
+    impactLine(
+      {
+        status: 'unknown',
+        unknownReasons,
+        withdrawableBefore: null,
+        withdrawableAfter: null,
+        tradesInDanger: [],
+        billsInDanger: [],
+        smallestCut: { is: 'unknown', maxSafeSize: null, minCutBase: null, minCutQuote: null, belowMinOrder: false },
+      },
+      { base: 'BTC', hasContext: true },
+    )!.sentence;
+  expect(notice('Cash reserve is unreadable.')).toBe(
+    'Other trades and bills can’t be checked right now: your safe money and bills aren’t loaded yet.',
+  );
+  expect(said(notice())).toBe('Ahora no se pueden comprobar las otras operaciones ni las facturas.');
+  // One for each answer of `plainUnknownReason`, in the engine's own words where it has them.
+  const why = {
+    'Portfolio margin is not supported.': 'aquí aún no se pueden comprobar las cuentas con margen de cartera',
+    'Conditional entry has no trigger price.': 'las órdenes condicionales solo usan margen cuando se alcanza su precio de activación',
+    'Margin mode is unread for this market.': 'el modo de margen de este mercado aún no está cargado',
+    'Open orders could not be read.': 'tus órdenes abiertas aún no están cargadas',
+    'Required cash or funding figures are unknown for one or more bills.': 'las tasas de funding aún no están cargadas',
+    'Cash reserve is unreadable.': 'tu dinero a salvo y tus facturas aún no están cargados',
+    'Trading withdrawable cash is unreadable.': 'tu dinero disponible aún no está cargado del todo',
+    'Order book side is empty.': 'el libro de órdenes aún no está cargado',
+    'Maintenance margin tiers unknown for BTC-PERP.': 'las reglas de margen del exchange aún no están cargadas',
+    'Mark price unknown for BTC-PERP.': 'los precios en vivo aún no están cargados del todo',
+    'Bill "Rent" has an unreadable due date.': 'no se puede leer una de tus facturas guardadas',
+    'Position size for BTC-PERP is unreadable.': 'algunas cifras de la cuenta aún no están cargadas',
+  };
+  expect(Object.keys(why).map((raw) => said(notice(raw)))).toEqual(
+    Object.values(why).map((es) => `Otras operaciones y facturas no se pueden comprobar ahora: ${es}.`),
+  );
 });
 it('a part of everything keeps the space before the next word', () => {
   expect(['Close half of everything', 'Close 30% of all positions', 'Closed 0.1 BTC at 48,000.'].map(said)).toEqual([
@@ -371,6 +410,21 @@ it('what is painted stays covered when the language changes under the veil, and 
   lift();
   speakEnglish();
   expect(paint()).toBe('Close $1,234.50');
+});
+// Catches: a row that opens something and says that it is open, because its word stands in an element inside the button.
+it('a row that is pressed says what it does, and an open order is still open', async () => {
+  const { Row } = await import('../../ui/you/parts.tsx');
+  await act(async () =>
+    page.render(
+      <>
+        <Row face="wallet" name="BTC" end="Open" press={() => undefined} />
+        <Row face="copy" name="BTC" end="Copy" press={() => undefined} />
+        <Row face="wallet" name="BTC" end="Open" />
+        <em>Open</em>
+      </>,
+    ),
+  );
+  expect([...root.querySelectorAll('.end, em')].map((x) => x.textContent)).toEqual(['Abrir', 'Copiar', 'Abierta', 'Abierta']);
 });
 // Catches: a filter that compares the Spanish word of a choice with the English one.
 it('a choice without a value still answers in English', () => {
