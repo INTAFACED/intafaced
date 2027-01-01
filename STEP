@@ -1,2 +1,3 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); const base = new URL((await open('laptop')).page.url()).origin; t = await home('laptop'); const pg = t.page;
-await pg.goto(base+'/agents'); await t.draws(90); await s(10000); await t.draws(30); print((await pg.locator('main').last().innerText()).slice(0,1500)); print((await kit.pressable(pg)).slice(-700));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); const base = new URL((await open('laptop')).page.url()).origin; t = await open('laptop'); const pg = t.page;
+const c = pg.getByRole('button',{name:'Close',exact:true}); if (await c.count()) await c.first().click().catch(()=>{}); 
+await pg.goto(base+'/my'); await t.draws(90); await s(8000); await t.draws(30); await pg.getByRole('button',{name:/^Your AI/}).first().click(); await t.draws(90); await s(8000); await t.draws(30); print(pg.url()); print((await pg.locator('main').last().innerText()).slice(0,1500)); print((await kit.pressable(pg)).slice(-900));
