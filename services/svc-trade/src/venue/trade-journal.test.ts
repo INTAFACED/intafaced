@@ -876,7 +876,7 @@ describe('trade journal: daily-aggregated funding attribution', () => {
     expect(mixedClose.journal.trades[0]).toMatchObject({ realisedPnl: '10', funding: null, netPnl: null });
   });
 
-  it('keeps hourly rows (no samples or samples: 1) on the exact existing periodAt > openedAt && periodAt <= closedAt rule', async () => {
+  it('keeps hourly rows (no samples) on the exact existing periodAt > openedAt && periodAt <= closedAt rule', async () => {
     const fills = [
       fill({ fillId: 'h1', symbol: 'BTC-PERP', side: 'buy', price: a('100'), amount: a('1'), filledAt: utc('2026-11-10T16:29:00.000Z') }),
       fill({
@@ -891,9 +891,8 @@ describe('trade journal: daily-aggregated funding attribution', () => {
     ];
     const funding = [
       dailyPay('BTC-PERP', 'long', '-9', '2026-11-10T00:00:00.000Z'),
-      dailyPay('BTC-PERP', 'long', '-8', '2026-11-10T00:00:00.000Z', 1),
       dailyPay('BTC-PERP', 'long', '-0.5', '2026-11-10T17:00:00.000Z'),
-      dailyPay('BTC-PERP', 'long', '-0.3', '2026-11-10T18:00:00.000Z', 1),
+      dailyPay('BTC-PERP', 'long', '-0.3', '2026-11-10T18:00:00.000Z'),
       dailyPay('BTC-PERP', 'long', '-7', '2026-11-10T20:00:00.000Z'),
     ];
     const { journal } = await runJournal({
@@ -903,5 +902,14 @@ describe('trade journal: daily-aggregated funding attribution', () => {
       now: '2026-11-25T10:00:00.000Z',
     });
     expect(journal.trades[0]).toMatchObject({ funding: '-0.8', fundingPayments: 2, netPnl: '9.2' });
+
+    // Held for one full hour of the day: the day's sum of that one hour stands at 00:00, before the trade began.
+    const short = await runJournal({
+      fills: [fills[0]!, { ...fills[1]!, filledAt: utc('2026-11-10T17:10:00.000Z') }],
+      funding: [dailyPay('BTC-PERP', 'long', '-0.5', '2026-11-10T00:00:00.000Z', 1)],
+      since: '2026-11-10T00:00:00.000Z',
+      now: '2026-11-25T10:00:00.000Z',
+    });
+    expect(short.journal.trades[0]).toMatchObject({ funding: '-0.5', fundingPayments: 1, netPnl: '9.5' });
   });
 });

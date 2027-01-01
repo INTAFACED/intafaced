@@ -37,11 +37,14 @@ describe('daily-aggregated funding attribution', () => {
     // Wrong side or non-midnight daily row rejected
     expect(fundingMatchesTrade({ periodAtMs: day1, side: 'short', samples: 7 }, trade, [])).toBe(false);
     expect(fundingMatchesTrade({ periodAtMs: day1 + HOUR, side: 'long', samples: 7 }, trade, [])).toBe(false);
-    // Hourly rows (undefined / samples: 1) keep exact periodAt > openedAt && periodAt <= closedAt
+    // Hourly rows (no samples) keep exact periodAt > openedAt && periodAt <= closedAt
     expect(fundingMatchesTrade({ periodAtMs: day1, side: 'long' }, trade, [])).toBe(false);
-    expect(fundingMatchesTrade({ periodAtMs: day1, side: 'long', samples: 1 }, trade, [])).toBe(false);
     expect(fundingMatchesTrade({ periodAtMs: day1 + 17 * HOUR, side: 'long' }, trade, [])).toBe(true);
-    expect(fundingMatchesTrade({ periodAtMs: day1 + 17 * HOUR, side: 'long', samples: 1 }, trade, [])).toBe(true);
+    // A day's sum of one hour stands at 00:00 as well, whichever hour it was
+    const late = { ...trade, openedAt: utc('2026-11-10T22:44:00.000Z') };
+    expect(fundingMatchesTrade({ periodAtMs: day1, side: 'long', samples: 1 }, late, [])).toBe(true);
+    expect(fundingMatchesTrade({ periodAtMs: day1, side: 'long', samples: 1 }, trade, [])).toBe(false);
+    expect(fundingUnclear({ periodAtMs: day1, side: 'long', samples: 1 }, trade, [])).toBe(true);
   });
 
   // Catches: a trade's total that lacks a part of a day's sum and says nothing about it.

@@ -3307,8 +3307,8 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     await expect(fundingRead(fake, new Date(NOW))).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
   });
 
-  // Catches: daily-aggregated Hyperliquid userFunding rows (nSamples >= 2) losing their sample count while hourly/1-sample rows stay backwards-compatible.
-  it('funding payments preserve nSamples >= 2 as samples and omit samples on hourly or 1-sample rows', async () => {
+  // Catches: daily-aggregated Hyperliquid userFunding rows losing their sample count, one hour's sum too: it stands at 00:00 and not at its hour.
+  it('funding payments preserve nSamples as samples and omit samples on hourly rows', async () => {
     const fake = fakeVenue();
     const day1 = Date.parse('2026-11-10T00:00:00.000Z');
     const day2 = day1 + 86_400_000;
@@ -3329,7 +3329,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(payments.map((p) => [p.periodAt.toISOString(), p.samples, 'samples' in p])).toEqual([
       ['2026-11-10T00:00:00.000Z', 7, true],
       ['2026-11-11T00:00:00.000Z', 17, true],
-      ['2026-11-12T00:00:00.000Z', undefined, false],
+      ['2026-11-12T00:00:00.000Z', 1, true],
       ['2026-11-12T01:00:00.000Z', undefined, false],
       ['2026-11-12T02:00:00.000Z', undefined, false],
     ]);

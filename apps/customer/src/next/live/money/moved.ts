@@ -413,7 +413,7 @@ const fundingOf = perObject((one: VenueFundingPayment): Moved => ({
   where: 'trading',
   legs: [],
   funding: of(one.amount),
-  ...((one.samples ?? 1) > 1 ? { over: { side: one.side, samples: one.samples } } : {}),
+  ...(one.samples !== undefined ? { over: { side: one.side, samples: one.samples } } : {}),
 }));
 
 /** What an idea made. Its account has no record at the exchange that the past is counted from, so what it made is written in the dollars of its place. */

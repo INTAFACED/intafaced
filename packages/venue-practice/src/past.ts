@@ -398,7 +398,7 @@ const paidOf = (lines: readonly RealFunding[]): UserVenueFundingPayment[] =>
     amount: one.amount,
     asset: ASSET,
     periodAt: new Date(one.atMs),
-    ...(one.samples !== undefined && one.samples > 1 ? { samples: one.samples } : {}),
+    ...(one.samples !== undefined ? { samples: one.samples } : {}),
   }));
 
 export function pastOf(
