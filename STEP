@@ -1,12 +1,5 @@
 const d = page.getByRole('dialog').last();
-const inputs = d.locator('input:visible');
-await inputs.nth(0).fill('Rent');
-await inputs.nth(1).fill('300');
-const day = new Date(Date.now()+ 2*86400000).toISOString().slice(0,10);
-const type = await inputs.nth(2).getAttribute('type');
-await inputs.nth(2).fill(day);
-await d.getByRole('button', { name: 'Review bill' }).click(); await page.waitForTimeout(4000);
-await t.snap('bill-review');
-const txt = await page.locator('body').innerText();
-const dd = page.getByRole('dialog').last();
-return JSON.stringify({ type, day, dialog: (await dd.innerText()).slice(0, 2500), press: await dd.locator('button:visible').allInnerTexts() }, null, 1);
+await d.getByRole('button', { name: 'Back', exact: true }).click(); await page.waitForTimeout(1500);
+await d.getByRole('button', { name: 'Review bill' }).click(); await page.waitForTimeout(6000);
+await t.snap('bill-review2');
+return (await d.innerText()).slice(0, 2500);
