@@ -1,0 +1,20 @@
+const mm = await kit.metamask();
+const x = mm.t, p = x.page; await p.bringToFront();
+await kit.signUp(x, kit.freshTester()); await kit.wait(6000);
+await p.goto(kit.PUBLIC + '/uc/account');
+const w = p.locator('button').filter({ hasText: /0x\w+…/ }).filter({ visible: true }).first();
+await w.click(); await kit.wait(2000);
+await p.getByRole('button', { name: /MetaMask/ }).filter({ visible: true }).first().click(); await kit.wait(2500);
+for (let i = 0; i < 3; i++) { const s = await mm.yes(); print('MM', s && s.slice(0, 120)); if (!s) break; }
+await p.bringToFront(); await kit.wait(2000);
+const say = async (name) => { await p.bringToFront(); await kit.shows(p.locator('.wallet-shut').first(), 7000); await kit.wait(1500);
+  print(name, 'WAYS', await p.locator('.wallet-shut').allInnerTexts());
+  print(name, 'TOP', (await p.locator('.m-total, .lead-in').allInnerTexts()).join(' || ').replace(/\s+/g, ' ').slice(0, 500));
+  print(name, 'PLACES', (await p.locator('.places').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 500)); await x.snap(name); };
+await p.goto(kit.PUBLIC + '/home'); await say('home');
+await p.goto(kit.PUBLIC + '/money'); await say('money');
+for (const [w, h] of [[1710, 980], [1100, 800], [5120, 1440]]) { await p.setViewportSize({ width: w, height: h }); await kit.wait(1500); await x.snap('money-' + w); }
+await p.setViewportSize({ width: 1440, height: 900 }); await kit.wait(1000);
+await p.evaluate(() => { const d = document.createElement('div'); d.className = 'm-lies'; d.style.setProperty('--parts', 2); d.innerHTML = '<div class="m-tube"><i class="free" style="flex-grow:1;--i:0"></i></div><div class="m-keys">' + ['Your wallet', 'Savings'].map((n) => '<button type="button"><span><i class="free" style="--i:0"></i><em class="whole">' + n + '</em></span><b>$12.00</b><small>50%, can leave</small></button>').join('') + '</div>'; document.querySelector('.m-total .m-all').after(d); });
+await kit.wait(800); await x.snap('money-lies');
+await p.setViewportSize({ width: 390, height: 844 }); await p.reload(); await say('money-390');
