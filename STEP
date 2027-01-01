@@ -1,8 +1,10 @@
-const n = globalThis.__n;
-await n.waitForTimeout(6000);
-const u = new URL(n.url());
-const d = (await n.getByRole('dialog').allInnerTexts()).join('|').slice(0,900);
-const a = await n.locator('body').innerText();
-const hit = a.split('\n').filter((l)=>/link|collect|your own|sent you/i.test(l)).slice(0,10);
-const L = new URL(globalThis.__link);
-return {linkShape: L.pathname + (L.search? '?'+[...L.searchParams.keys()].join(','):'') + (L.hash? '#'+L.hash.split('=')[0].slice(0,12):''), now: u.pathname, d, hit};
+await globalThis.__n.close();
+await page.getByRole('button', { name: 'Take back' }).click();
+await page.waitForTimeout(2500);
+const hold = page.getByRole('button', { name: /Hold to take/i });
+if (await hold.count()) { const box = await hold.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); }
+else { const y = page.getByRole('button', { name: /^(Take back|Confirm)/ }).last(); await y.click().catch(()=>{}); }
+await page.waitForTimeout(25000);
+await t.snap('link-back');
+const a = await page.locator('body').innerText();
+return a.split('\n').filter((l, i, all)=>/link|back|collect|Dollars|\$49\d/i.test(l)).slice(0,25);
