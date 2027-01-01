@@ -1,7 +1,3 @@
-const b = pp.getByRole('button', { name: /^Hold to pay/ }); const bx = await b.boundingBox(); await pp.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await pp.mouse.down();
-const t0=Date.now(); let a='',c='',up=false; const log=[]; let done=0;
-while (Date.now()-t0<60000 && done<2) { if(!up && Date.now()-t0>2500){ await pp.mouse.up(); up=true; }
- const s=(await pp.locator('.py-bill').innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(40,300); const q=(await sp.locator('body').innerText()).replace(/\n+/g,' | ').slice(90,330); const at=((Date.now()-t0)/1000).toFixed(1);
- if(s!==a && !s.includes('Our part |')){log.push(at+'s GUEST '+s); a=s; if(/\| Paid \|/.test(s))done++;} if(q!==c){log.push(at+'s SHOP '+q); c=q; if(/Paid|Rp 120,000 \|/.test(q) && /1 sale/.test(q))done++;} await pp.waitForTimeout(150); }
-print(log.join('\n')); await pp.waitForTimeout(1500); await pp.screenshot({path: kit.here.out+'/phone-paid.png'}); await sp.screenshot({path: kit.here.out+'/shop-paid.png'});
-print((await sp.locator('body').innerText()).slice(90,1000));
+await sp.getByRole('button',{name:'Give money back'}).click(); await sp.waitForTimeout(1500); 
+const vis = () => sp.evaluate(() => [...document.querySelectorAll('button,input')].filter(b=>b.offsetParent && !b.closest('[inert]')).map(b=>(b.tagName==='INPUT'?'['+(b.ariaLabel||b.labels?.[0]?.innerText||b.placeholder)+'='+b.value+']':b.innerText||b.ariaLabel)).slice(-14).join(' | '));
+print(await vis()); print((await sp.locator('body').innerText()).slice(90,700)); await sp.screenshot({path: kit.here.out+'/shop-back.png'});
