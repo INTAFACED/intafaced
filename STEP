@@ -1,5 +1,4 @@
-await page.getByRole('region',{name:'Move, send, add',exact:true}).getByRole('button',{name:'Back'}).click(); await page.waitForTimeout(800);
-await page.getByRole('button',{name:/^Pay yourself/}).first().click(); await page.waitForTimeout(1200); await S.getByText('Choose my Friday').click(); await page.waitForTimeout(500);
-await S.getByLabel('Percent of new wins').fill('25'); await page.waitForTimeout(500); await S.getByRole('button',{name:'Set my Friday'}).click(); await S.getByRole('button',{name:'Confirm'}).click(); await page.waitForTimeout(3000); print('SET', await sh(800)); await t.snap('set'); await S.getByRole('button',{name:'Close'}).click();
-await kit.price('BTC',60000); await page.waitForTimeout(800); print('LONG', (await t.long('BTC',6000,{stop:false})).slice(-90)); await kit.price('BTC',62000); await page.waitForTimeout(1200); print('CLOSE', (await t.close('BTC')).slice(0,90)); await page.waitForTimeout(3000);
-print('AFTER', (await say(page,20000)).match(/BTC long \/ Closed.{0,90}/)?.[0]);
+await kit.clock('2027-01-08T00:03:00Z'); await page.goto(new URL(page.url()).origin+'/money'); let s='';
+for (let i=0;i<45;i++){ await page.waitForTimeout(1000); s=await say(page,20000); if (/is ready/.test(s)) break; if(i==20) await page.reload(); } 
+print('READY', s.match(/.{0,60}is ready.{0,300}/)?.[0] ?? s.slice(0,600)); await t.snap('friday');
+print((await page.getByRole('button',{name:/to wallet/}).allInnerTexts()).join(' | '));
