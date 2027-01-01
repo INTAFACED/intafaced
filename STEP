@@ -1,8 +1,8 @@
 const out = {};
 const txt = async (n=30) => (await page.locator('body').innerText()).split('\n').filter(l=>l.trim()).slice(-n).join(' | ').slice(0,900);
-await page.mouse.click(1240, 231); await page.keyboard.type('200'); await page.waitForTimeout(800);
-await page.mouse.click(1297, 435); await page.waitForTimeout(3000);
-await t.snap('w18-stopentry-review');
-await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
-await t.snap('w18-stopentry-receipt'); out.receipt = await txt();
+let b = page.getByRole('button', { name: /^Confirm buy BTC futures stop entry/ });
+if (!(await b.count()) || !(await b.first().isEnabled().catch(()=>false))) { await page.keyboard.press('Escape'); await page.waitForTimeout(600); await page.mouse.click(1297, 435); await page.waitForTimeout(3000); }
+b = page.getByRole('button', { name: /^Confirm buy BTC futures stop entry/ });
+await b.first().click(); await page.waitForTimeout(4000);
+await t.snap('w19-stopentry-placed'); out.placed = await txt(25);
 return out;
