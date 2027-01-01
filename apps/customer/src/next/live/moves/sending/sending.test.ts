@@ -79,7 +79,7 @@ describe('one confirmation takes money out once', () => {
     expect(made.preview.way!.id).toBe('trading-wallet-USDC');
     expect(made.steps[1]).toBe('Your wallet signs for 98.95 USDC. The Exchange takes 1.05 USDC beside it');
     await tab.send(made);
-    expect(w.paid).toMatchObject([{ amount: '98.95', route: { chainId: 7, networkFee: '0.2', openingFee: '1' } }]);
+    expect(w.paid).toMatchObject([{ amount: '98.95', route: { chainId: 43_114, networkFee: '0.2', openingFee: '1' } }]);
     expect(str(w.state.trading)).toBe('900');
     const all = await reviewed(tab, out('all'));
     expect(all.preview.amount).toBe('900');

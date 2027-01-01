@@ -413,6 +413,37 @@ describe('a start that is taken back while something for it is being signed', ()
     expect(await here.now({})).toMatchObject({ isOff: true, runs: [] });
   });
 
+  it('doesn’t say that everything is off by a list from before the permission arrived, nor asks twice for its end', async () => {
+    // Catches: one machine of the exchange that lags, and "everything is off" over a permission that it took a second ago.
+    const w = world();
+    const [here, there] = [callerOf(w), callerOf(w, w.process())];
+    const start = await until(w, there, 'let_it_trade');
+    const way = heldUp(w, 'approve_agent', 'after');
+    const sent = there.start(start).catch((error: unknown) => error);
+    await way.reached;
+    await here.stop({ runId: start.runId, positions: 'close' });
+    way.goes();
+    await sent;
+    const { agents } = w.venue;
+    const { account } = await here.get({ runId: start.runId });
+    const standing = (await agents.call(w.venue, { ...w.main, subAccount: account })).value;
+    expect(standing).toHaveLength(1);
+
+    w.venue.agents = async (...asked) => ({ ...(await agents.apply(w.venue, asked)), value: [] });
+    for (const says of [await here.now({}), await here.stopEverything({ positions: 'close' })])
+      expect(says).toMatchObject({ isOff: false, unread: ['start_left'], runs: [{ runId: start.runId, left: { permission: null } }] });
+    // A minute later it is no older answer any more: they took it away at the exchange itself.
+    w.wait(61_000);
+    expect(await one(here, start.runId)).toMatchObject({ isCertain: true, left: { money: '200', permission: false } });
+
+    w.venue.agents = agents;
+    expect(await allHome(w, here, start.runId)).toEqual(['200', 'permission']);
+    w.venue.agents = async (...asked) => ({ ...(await agents.apply(w.venue, asked)), value: standing });
+    expect(await here.bringBack({ runId: start.runId })).toEqual({ amount: null, sign: null, permission: 'unread' });
+    w.venue.agents = agents;
+    expect(await here.now({})).toMatchObject({ isOff: true, runs: [] });
+  });
+
   it('takes no signature for our fee either once it was taken back', async () => {
     // Catches: a start that is over, and a yes to our fee that still goes out for it.
     const w = world();

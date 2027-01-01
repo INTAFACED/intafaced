@@ -412,6 +412,25 @@ it('reads everything else of an account that holds something without a number, a
   expect(pairs.get('#14881')).toEqual({ token: side, paidIn: 0 });
 });
 
+// Catches: an account of $318.96 told as $13,339.96, for 26,042 sides of predictions that nobody ever traded.
+it('has no price for a side of a prediction market that nobody trades', async () => {
+  const { exchange, reader } = reading();
+  const start = { midPx: null, markPx: '0.5', prevDayPx: '0.0', dayNtlVlm: '0.0' };
+  exchange.answers['spotMetaAndAssetCtxs'] = [
+    { tokens: [{ name: 'HYPE', index: 150 }], universe: [{ name: '@107', tokens: [150, 0] }] },
+    [
+      { ...start, coin: '#912630' },
+      { ...start, coin: '#912631', midPx: '0.5' },
+      { ...start, coin: '#963270', markPx: '0.94225', prevDayPx: '0.88635', dayNtlVlm: '1337.3327' },
+      { ...start, coin: '@107' },
+    ],
+  ];
+  const { prices, pairs } = await reader.coins();
+  const told = [100_912_630, 100_912_631, 100_963_270, 150].map((token) => prices.get(token));
+  expect(told.map((price) => price && formatAmount(price))).toEqual([undefined, '0.5', '0.94225', '0.5']);
+  expect(pairs.get('#912630')).toEqual({ token: 100_912_630, paidIn: 0 });
+});
+
 // Catches: an account told $89,968 too low, and the difference called vaults and staking, because one of its coins trades only against another dollar.
 it('prices a coin that has no pair for dollars by the coin it does trade against, as the exchange’s own total does', async () => {
   const { exchange, reader } = reading();

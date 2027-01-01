@@ -982,7 +982,7 @@ test.each([
   ['the Mac', (asked: object) => <GlassPay asked={asked} address={() => undefined} flows={() => undefined} />],
 ] as const)('what the wallet lacks comes from Spending before trading, on %s', async (_face, form) => {
   const plug: Plug = {
-    ...plugOf(payOf({ now: live({ most: '830', off: null, links: true }), people: live([ana]) })),
+    ...plugOf(payOf({ now: live({ most: '830', off: null, links: true }), people: live([ana]), find: async () => ana })),
     money: partial<Money>({
       ways: live([]),
       people: live([]),
@@ -990,8 +990,49 @@ test.each([
     }),
   };
   await show(plug, form({ who: [ana], amount: '900' }));
-  await press('Bring $70 from Spending first');
-  expect(opened).toMatchObject([{ k: 'shift', from: 'spending', to: 'wallet', amount: '70' }]);
+  // They are looked up first, and a button that has just changed takes no press for a moment.
+  await vi.waitFor(async () => {
+    await press('Bring $70 from Spending first');
+    expect(opened).toMatchObject([{ k: 'shift', from: 'spending', to: 'wallet', amount: '70' }]);
+  });
+});
+
+// Catches: a fee for bringing money over, for a payment to somebody who can't be found by that name.
+test.each([
+  ['the phone', (asked: object) => <PhonePay asked={asked} at={0} />],
+  ['the Mac', (asked: object) => <GlassPay asked={asked} address={() => undefined} flows={() => undefined} />],
+] as const)('a name that can’t be found is said before money is brought over for it, on %s', async (_face, form) => {
+  let answer: (is: Payee | null) => void = () => undefined;
+  const find = vi.fn(() => new Promise<Payee | null>((ok) => (answer = ok))),
+    plug = (most: string): Plug => ({
+      ...plugOf(payOf({ now: live({ most, off: null, links: true }), people: live([ana]), find })),
+      money: partial<Money>({
+        ways: live([]),
+        people: live([]),
+        preview: () => partial<ReturnType<Money['preview']>>({ fee: '1', problems: [] }),
+      }),
+    }),
+    asked = { supplier: 'simulated', note: 'INV-1', amount: '900' },
+    short = plug('830'),
+    says = 'Nobody can be found as @test_ana.';
+  await show(short, form(asked));
+  // From the list of those they know, as it stands there.
+  await press(/test_ana/);
+  expect(find).toHaveBeenCalledWith('test_ana');
+  expect(box.textContent).not.toContain('Bring $');
+  await act(async () => answer(null));
+  expect(box.textContent).toContain(says);
+  expect(box.textContent).not.toContain('Bring $');
+  // Meanwhile they switched it on: choosing them again asks again.
+  await act(async () => box.querySelector<HTMLButtonElement>('.pay-one')!.click());
+  await press(/test_ana/);
+  await act(async () => answer(ana));
+  expect(box.textContent).not.toContain(says);
+  expect(box.textContent).toContain('Bring $71 from Spending first');
+  // With enough in the wallet nobody is looked up before the review, which does it: lookups are counted.
+  find.mockClear();
+  await show(plug('1000'), <Fragment key="enough">{form({ ...asked, who: [ana] })}</Fragment>);
+  expect(find).not.toHaveBeenCalled();
 });
 
 // Catches: somebody with all their dollars in trading, as everybody begins, who is asked for money and finds a dead button.

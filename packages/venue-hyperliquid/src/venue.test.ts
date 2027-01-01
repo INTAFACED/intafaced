@@ -3954,6 +3954,121 @@ describe("public market data: best prices, prints and candles, no account (the d
   });
 });
 
+// Catches: a stop that follows the price and goes out as a plain one, in other bytes than were signed, or with a size, side or distance that isn't what was
+// asked; and after a lost answer one that is taken for never sent, so that a second one goes out. The answers are those of Hyperliquid's test network, 1 January 2027.
+describe('a stop that follows the price', () => {
+  const PLACED = NOW + 400;
+  const resting = (over: Record<string, unknown> = {}) => ({
+    coin: 'ETH',
+    side: 'A',
+    limitPx: '1431.0',
+    sz: '0.5',
+    oid: 68194385935,
+    timestamp: PLACED,
+    triggerCondition: 'Activation immediate, retracement 1.5%, best 1614.2',
+    isTrigger: true,
+    triggerPx: '1589.99',
+    children: [],
+    isPositionTpsl: false,
+    reduceOnly: true,
+    orderType: 'Trailing Stop Market',
+    origSz: '0.5',
+    tif: null,
+    cloid: null,
+    ...over,
+  });
+  const row = (order: unknown, status = 'open', statusTimestamp = PLACED) => ({ order, status, statusTimestamp });
+  const trailing = (trail: { by: 'price' | 'percent'; retracement: bigint }): PlaceUserOrderIntent => ({
+    kind: 'place_order',
+    symbol: 'ETH-PERP',
+    side: 'sell',
+    type: 'market',
+    amount: a('0.5'),
+    price: a('1431'),
+    timeInForce: 'IOC',
+    reduceOnly: true,
+    trigger: { price: a('1590'), source: 'mark', role: 'stop_loss', trail },
+    clientOrderKey: 'protection:0x1:trailing_stop:a',
+    builderFee: null,
+  });
+  const PERCENT = { by: 'percent', retracement: a('1.5') } as const;
+  it('goes out as the one action the exchange has for it, and comes back under its number with what it follows', async () => {
+    const fake = fakeVenue();
+    const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), readBackGapMs: 0 });
+    fake.info.orderStatus = (b) => ({ status: 'order', order: row(b.oid === 68194385935 ? resting() : null) });
+    fake.exchange.push(ok({ type: 'trailingStop', data: { oid: 68194385935 } }));
+    const prepared = await venue.prepare(account, ownerSigner, trailing(PERCENT));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(fake.exchangeBodies[0]!.action).toEqual({
+      type: 'trailingStop',
+      asset: 1,
+      isBuy: false,
+      sz: '0.5',
+      reduceOnly: true,
+      retracement: { pct: '1.5%' },
+      activationPx: null,
+    });
+    expect(outcome).toMatchObject({
+      accepted: true,
+      venueRef: '68194385935',
+      order: {
+        venueOrderId: '68194385935',
+        venueClientOrderId: null,
+        trigger: {
+          price: a('1589.99'),
+          role: 'stop_loss',
+          state: 'waiting',
+          trail: { ...PERCENT, watermark: a('1614.2') },
+        },
+      },
+    });
+  });
+
+  it('is refused before it is signed where it would be something else there', async () => {
+    const fake = fakeVenue();
+    const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), readBackGapMs: 0 });
+    const price = { by: 'price', retracement: a('12.5') } as const;
+    await venue.prepare(account, ownerSigner, trailing(price));
+    const no = async (intent: VenueIntent, why = /follow/) => expect(venue.prepare(account, ownerSigner, intent)).rejects.toThrow(why);
+    await no({ ...trailing(price), reduceOnly: false });
+    await no({ ...trailing(price), builderFee: { builder: AGENT, feeBps: ZERO } });
+    await no({ ...trailing(price), parentClientOrderKey: 'x:entry' });
+    await no(
+      { kind: 'replace_order', symbol: 'ETH-PERP', venueClientOrderId: `0x${'1'.repeat(32)}`, order: trailing(price) },
+      /replacement/,
+    );
+    expect(fake.exchangeBodies).toEqual([]);
+  });
+
+  it('is found after a lost answer by what it is and when it went out, and never taken for another one', async () => {
+    const fake = fakeVenue();
+    const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), readBackGapMs: 0 });
+    const times = { since: new Date(NOW), until: new Date(NOW + 60_000) };
+    const ask = async (rows: unknown[]) => {
+      fake.info.historicalOrders = () => rows;
+      fake.info.orderStatus = (b) => ({ status: 'order', order: row(resting({ oid: b.oid })) });
+      const stop = { symbol: 'ETH-PERP', side: 'sell', amount: a('0.5'), trail: PERCENT } as const;
+      return (await venue.trailingStopPlaced(account, stop, times)).value?.venueOrderId ?? null;
+    };
+    expect(await ask([row(resting())])).toBe('68194385935');
+    for (const over of [
+      { side: 'B' },
+      { coin: 'BTC' },
+      { origSz: '0.4' },
+      { timestamp: NOW - 1 },
+      { timestamp: NOW + 60_001 },
+      { reduceOnly: false },
+      { orderType: 'Stop Market' },
+      { triggerCondition: 'Activation immediate, retracement 2%, best 1614.2' },
+      { triggerCondition: 'Activation immediate, retracement 1.5, best 1614.2' },
+    ])
+      expect(await ask([row(resting(over))])).toBeNull();
+    // One that was taken off is still the one that arrived. Beside one that waits, the one that waits is meant.
+    expect(await ask([row(resting(), 'canceled', PLACED + 9), row(resting())])).toBe('68194385935');
+    expect(await ask([row(resting(), 'canceled', PLACED + 9), row(resting()), row(resting({ oid: 9 }))])).toBe('9');
+  });
+});
+
 // Catches: the whole spot rate shown on a pair of two dollar coins, five times what the exchange takes (#16784); it is a plausible fee, so
 // nothing else sees it. The ratios to the account's rate are those of public fills of 23 December 2026.
 describe('the fee of a spot pair follows the coins it trades', () => {

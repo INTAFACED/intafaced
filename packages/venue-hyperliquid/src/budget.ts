@@ -1,13 +1,18 @@
 /**
  * External: Hyperliquid limits each IP to 1,200 request weight a minute.
  */
-export type VenueLane = 'order' | 'person' | 'watch' | 'background';
+/** `exit`: a close, a cancel or a stop. `order`: every other order. */
+export type VenueLane = 'exit' | 'order' | 'person' | 'watch' | 'background';
+
+export const carriesAnOrder = (lane: VenueLane): boolean => lane === 'exit' || lane === 'order';
 
 export interface VenueWeightBudget {
   readonly limit: number;
   readonly background: number;
   readonly backgroundFloor: number;
   readonly orderFloor: number;
+  /** What nobody but an exit can use, an order that opens something included. */
+  readonly exitFloor?: number;
   /** What the margin watch has for accounts that may hold a position: never less, whatever else is read, and never more. */
   readonly watch?: number;
   readonly perAccount: number;
@@ -18,7 +23,8 @@ export const BOX_WEIGHT_BUDGET: VenueWeightBudget = {
   limit: 1_150,
   background: 300,
   backgroundFloor: 100,
-  orderFloor: 100,
+  orderFloor: 50,
+  exitFloor: 150,
   watch: 100,
   perAccount: 300,
   waitMs: 8_000,
@@ -64,7 +70,7 @@ export class WeightBudget {
     private readonly clock: () => Date,
     private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   ) {
-    const { limit, background, backgroundFloor, orderFloor, watch = 0, perAccount, waitMs } = budget;
+    const { limit, background, backgroundFloor, orderFloor, exitFloor = 0, watch = 0, perAccount, waitMs } = budget;
     if (!(
       limit > 0 &&
       background > 0 &&
@@ -72,13 +78,14 @@ export class WeightBudget {
       backgroundFloor >= 0 &&
       backgroundFloor <= background &&
       orderFloor >= 0 &&
+      exitFloor >= 0 &&
       watch >= 0 &&
       perAccount > 0 &&
-      perAccount <= limit - backgroundFloor - orderFloor - watch &&
+      perAccount <= limit - backgroundFloor - orderFloor - exitFloor - watch &&
       waitMs >= 0
     )) {
       throw new Error(
-        `a venue weight budget needs 0 <= backgroundFloor <= background <= limit, orderFloor >= 0, watch >= 0, 0 < perAccount <= limit - backgroundFloor - orderFloor - watch and waitMs >= 0: ${JSON.stringify(budget)}`,
+        `a venue weight budget needs 0 <= backgroundFloor <= background <= limit, orderFloor >= 0, exitFloor >= 0, watch >= 0, 0 < perAccount <= limit - backgroundFloor - orderFloor - exitFloor - watch and waitMs >= 0: ${JSON.stringify(budget)}`,
       );
     }
   }
@@ -142,7 +149,7 @@ export class WeightBudget {
   ): Promise<{ readonly admitted: Awaited<ReturnType<WeightBudget['admit']>>; readonly done: () => void }> {
     const startMs = this.clock().getTime();
     const nothing = () => {};
-    while (lane !== 'order' && this.listsFill(lane, most)) {
+    while (!carriesAnOrder(lane) && this.listsFill(lane, most)) {
       if (!wanted()) return { admitted: { ok: false, refusal: { reason: 'nobody_waits', retryInMs: 0 } }, done: nothing };
       if (this.clock().getTime() - startMs >= this.budget.waitMs) {
         const reason = ownJob(lane) ? 'background_share_spent' : 'box_limit';
@@ -167,11 +174,11 @@ export class WeightBudget {
     const mayAdd = (of: readonly VenueLane[]) => [...this.lists].reduce((sum, one) => sum + (of.includes(one.lane) ? one.mayAdd : 0), 0);
     const own = lane === 'background' ? mayAdd(['background']) : 0;
     if (own > 0 && this.used({ lane }) + own + most > this.budget.background) return true;
-    const all = mayAdd(['order', 'person', 'watch', 'background']);
+    const all = mayAdd(['exit', 'order', 'person', 'watch', 'background']);
     return this.used() + all + most > this.roomFor(lane);
   }
 
-  share(user: string, lane: 'order' | 'person' = 'person'): number {
+  share(user: string, lane: 'exit' | 'order' | 'person' = 'person'): number {
     this.prune();
     const who = user.toLowerCase();
     const reading = new Set<string>([who, ...this.waiting.keys()]);
@@ -180,9 +187,11 @@ export class WeightBudget {
   }
 
   private roomFor(lane: VenueLane): number {
-    const { limit, backgroundFloor, orderFloor, watch = 0 } = this.budget;
+    const { limit, backgroundFloor, orderFloor, exitFloor = 0, watch = 0 } = this.budget;
     const keptFor = (other: VenueLane, floor: number) => (lane === other ? 0 : Math.max(0, floor - this.used({ lane: other })));
-    return limit - keptFor('background', backgroundFloor) - keptFor('order', orderFloor) - keptFor('watch', watch);
+    // Somebody gets out before anybody else gets in.
+    const orders = lane === 'exit' ? 0 : keptFor('order', orderFloor) + keptFor('exit', exitFloor);
+    return limit - keptFor('background', backgroundFloor) - orders - keptFor('watch', watch);
   }
 
   settle(entry: Spent, weight: number): void {

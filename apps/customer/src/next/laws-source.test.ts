@@ -2743,6 +2743,7 @@ live/orders/ends.ts
 live/orders/engine.ts
   # of it filled at once. → filled ×2
   .again → before
+  .amount → preview.size
   .at → trigger
   .atOnce → AT_ONCE_MOST
   .by → by
@@ -2799,6 +2800,7 @@ live/orders/engine.ts
   =said → data.value | made
   =short → left ×2
   =size → filled
+  =sized → size | filled
   =spread → sent | by
   =sum → sum
   =takesExit → trigger
@@ -3074,13 +3076,15 @@ live/orders/plan.ts
   , you could lose more, about # → makes
   .again → price | size.amount | size
   .amount → size ×3
+  .by → by
   .closes → covers
   .free → coins.dollars
   .lot → market.lotSize
+  .name → part.size | part
   .onceSet → leverage
   .practiceCloseSpread → whole
   .price → price ×2
-  .size → size
+  .size → size ×2
   .title → size
   =all → before
   =at → ask | bid
@@ -3101,6 +3105,7 @@ live/orders/plan.ts
   =middle → add#0:before
   =most → max·1
   =near → filled.ifStop | filled
+  =parts → size
   =prices → trigger.price | trigger
   =restingIds → trigger | remaining
   =role → trigger
@@ -3118,6 +3123,7 @@ live/orders/plan.ts
   Mark trigger → trigger.price ×2 | order.trigger ×2
   Set take profit on # of your # # # at a mark price of #.# .after → size
   Size → size
+  The # follows the price.# .size → size
   The added # → adds ×2
   What still rested in # is cancelled.# .whole → whole
   Your order to close rests at #. → price
@@ -3135,6 +3141,7 @@ live/orders/plan.ts
   of your # → size ×2
   on # of your → size
   orderYour order to close rests at #.# → size
+  target # → part.target | part
   than # → price
   than #. → price
   to # → trigger.price | trigger
@@ -3383,6 +3390,18 @@ live/orders/still-trades.ts
   =total → min#0:reduces | min#1:size | add#1:other
   =when → price
   is for the # → size
+live/orders/targets.ts
+  .at → trigger.price | trigger
+  .share → remaining
+  =allOf → add#0:sum
+  =inParts → share
+  =left → sub#0:left | sub#1:part
+  =none → share
+  =rest → sub#1:size
+  =shares → share
+  =small → size
+  et here is an order of its own, and the # → size
+  for the target at # → target
 live/orders/turn.ts
   .after → liquidation.after | liquidation | after
   .amount → size
@@ -5012,6 +5031,16 @@ ui/alerts/Condition.tsx
   side=<Study → than
   value=The number → value
   value=What it is held against → than
+ui/alerts/TellHere.tsx
+  .part → part
+  .value → value
+  =all → value
+  =stops → waits
+  =to → to
+  =told → value
+  onChange=The six digits in our message → target.value | target
+ui/alerts/offer.ts
+  =kind → about
 ui/app/coin.tsx
   =high → max·1
   =width → max·1
@@ -5721,6 +5750,8 @@ ui/columns/shut.tsx
   =which → shut.other
   onClick=<button → shut.other
   useShut() → value
+ui/columns/simulated.tsx
+  useSimulated() → value
 ui/columns/spread.tsx
   =current → mul·floor | mul#0:slippage
   Est. slippage → noLess#0:slips | value
@@ -6983,7 +7014,7 @@ ui/desk/index.tsx
   =positions → value
   =prefix → value
   =recompare → before
-  =stop → stop
+  =stop → stops | stop
   =told → whole
   =watch → target ×2
   =windows → closed
@@ -13021,7 +13052,7 @@ live/from-wallet/later.ts → 0 | 1
 live/from-wallet/notes.ts → 0 | 2
 live/from-wallet/steps.ts → 0 | 3
 live/from-wallet/words.ts → 0 | 13
-live/index.ts → 25 | 23
+live/index.ts → 26 | 24
 live/lab/index.ts → 13 | 2
 live/lab/numbers.ts → 5 | 0
 live/lab/said.ts → 0 | 13
@@ -13205,6 +13236,7 @@ live/you/index.ts → 2 | 0
 live/you/later.ts → 0 | 2
 live/you/letters.ts → 0 | 6
 live/you/lock.ts → 2 | 3
+live/you/notices.feature.ts → 0 | 1
 live/you/orders.ts → 10 | 12
 live/you/parts.ts → 0 | 16
 live/you/reads.ts → 0 | 1
@@ -13216,6 +13248,8 @@ live/you/wallets.feature.ts → 0 | 1
 live/you/wallets.ts → 7 | 20
 ui/account-scope.ts → 5 | 0
 ui/alerts/Condition.tsx → 8 | 2
+ui/alerts/TellHere.tsx → 10 | 6
+ui/alerts/offer.ts → 2 | 1
 ui/app/coin.tsx → 1 | 0
 ui/around/film.ts → 1 | 0
 ui/around/first.ts → 2 | 0
@@ -13544,6 +13578,7 @@ ui/you/kept/main-key.tsx → 2 | 1
 ui/you/kept/money.tsx → 5 | 8
 ui/you/kept/order.tsx → 2 | 0
 ui/you/kept/protect.tsx → 0 | 2
+ui/you/kept/reach.tsx → 2 | 2
 ui/you/kept/rescue.tsx → 8 | 4
 ui/you/kept/said.ts → 0 | 2
 ui/you/kept/send-in.tsx → 0 | 1

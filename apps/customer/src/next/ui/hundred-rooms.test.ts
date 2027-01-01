@@ -166,7 +166,7 @@ it('answers with the thing that was named, and never with a figure beside it', (
   }
 });
 // Catches: "I can't answer that yet" to the first question about a setup, because nobody had asked for the notes before (seen on the beta, 31 Dec 2026).
-it('asks for the notes itself, and answers when they are there', () => {
+it('asks for the notes itself, and answers when they are there', async () => {
   let now: Known<Noted> = { is: 'loading' };
   const heard = new Set<() => void>(),
     trades = live([partial<Trade>({ id: 'a', market: 'BTC-PERP', openedAt: 1, closedAt: 5, result: '90' })]),
@@ -193,6 +193,8 @@ it('asks for the notes itself, and answers when they are there', () => {
       at: 0,
     };
     heard.forEach((tell) => tell());
+    // one beat, as a browser has between a change and its next picture
+    await Promise.resolve();
     expect(c.read().rows[0]!.title).toMatch(/^\+\$?90\.00 USDC$/);
     c.close();
     expect(first(phone, 'how does my fade setup do', who)).toMatch(/^Answer: No setup called “fade” · Yours: Breakout/);
@@ -234,7 +236,7 @@ it('counts only the time, the coin and the side a question about setups names, a
     expect(first(false, typed, who), typed).not.toMatch(/Breakout|Fade/);
 });
 // Catches: "Not known right now" for as long as the box stood open, because nobody had asked for the notes (seen on a tester, 31 Dec 2026).
-it('reads the notes for whoever asks about a setup, and answers when they are there', () => {
+it('reads the notes for whoever asks about a setup, and answers when they are there', async () => {
   let tell = () => {},
     now: ReturnType<Notes['read']['read']> = { is: 'loading' };
   const read: Notes['read'] = { read: () => now, watch: (on) => ((tell = on), () => {}) },
@@ -245,6 +247,8 @@ it('reads the notes for whoever asks about a setup, and answers when they are th
   expect(c.read().rows[0]?.title).toBe('Loading');
   now = { is: 'known', value: partial<Noted>({ of: new Map(), planned: new Map(), setups: [] }), at: 0 };
   tell();
+  // one beat, as a browser has between a change and its next picture
+  await Promise.resolve();
   expect(c.read().rows[0]?.title).toBe('No note yet');
   c.close();
 });

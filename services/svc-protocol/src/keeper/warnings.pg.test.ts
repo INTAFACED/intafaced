@@ -74,7 +74,7 @@ describe('who follows which protected account (Postgres)', () => {
     await own.forget(place, at(12));
     expect([await noted(), await own.keyOf(place), await ended()]).toEqual([null, null, [1]]);
     await own.note(place, at(12));
-    expect((await store.on(CHAIN)).find((one) => one.userId === ALICE)?.ownEnded).toBe(1);
+    expect((await store.on(CHAIN)).find((one) => one.userId === ALICE)).toMatchObject({ own: at(12), ownWas: at(12), ownEnded: 1 });
     expect(await own.keyOf(place)).toBeNull();
     await age(24);
     await store.remove(place);

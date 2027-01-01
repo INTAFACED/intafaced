@@ -19,6 +19,11 @@ export interface StartLeft {
 
 type Came = 'nothing' | 'open' | 'here';
 
+/** What somebody signs to take the permission of a start back. */
+export const PERMISSION_BACK = 'run-permission-back:';
+/** One machine of the exchange can lag behind the others. So long after it took a permission, or the end of one, a list without it may be an older one. */
+const MAY_BE_OLDER_MS = 60_000;
+
 /** It is over and never traded. */
 export const neverBegan = (r: Pick<LiveRunRecord, 'state' | 'startedAt'>): boolean =>
   (r.state === 'ended' || r.state === 'abandoned') && r.startedAt === null;
@@ -76,17 +81,27 @@ export async function startsLeft(
       const found: StartLeft = {
         arrives: permission === 'open' ? 'permission' : money === 'open' ? 'money' : null,
         money: speaks ? await read(r, () => worthOf(door, account)) : ZERO,
-        permission:
-          isIts && permission === 'here'
-            ? await read(r, async () =>
-                (await (await door.venue()).agents(account, true)).value.some((one) => one.address.toLowerCase() === r.agentAddress),
-              )
-            : false,
+        permission: isIts && permission === 'here' ? await read(r, () => isListed(door, principal, r, account)) : false,
       };
       return [r.runId, found] as const;
     }),
   );
   return new Map(all.filter(([, one]) => isThere(one)));
+}
+
+/** Null: the list says something else than what the exchange itself took a moment ago, so it can be older than that. The next look knows. */
+async function isListed(door: UserVenueDoor, by: Principal, r: LiveRunRecord, account: UserVenueAccount): Promise<boolean | null> {
+  const { value, asOf } = await (await door.venue()).agents(account, true);
+  const is = value.some((one) => one.address.toLowerCase() === r.agentAddress);
+  const [given, ends] = await Promise.all([
+    door.stored(by, liveApproveKey(r.strategyId, r.runId)),
+    door.storedByPrefix(by, `${PERMISSION_BACK}${r.runId}:`),
+  ]);
+  const took = [...(given ? [given] : []), ...ends].flatMap(({ lastOutcome: one, prepared: { intent } }) =>
+    one?.definite && one.accepted ? [{ at: one.asOf.getTime(), stands: intent.kind === 'approve_agent' }] : [],
+  );
+  const last = took.toSorted((x, y) => x.at - y.at).at(-1);
+  return last && last.stands !== is && asOf.getTime() - last.at < MAY_BE_OLDER_MS ? null : is;
 }
 
 const worthOf = async (door: UserVenueDoor, account: UserVenueAccount): Promise<Amount> => {
