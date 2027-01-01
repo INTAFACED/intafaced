@@ -1,7 +1,8 @@
 const ph = await open('phone');
-await ph.page.getByRole('button', { name: 'Home', exact: true }).first().click();
-await ph.page.waitForTimeout(1500);
-await ph.page.getByRole('button', { name: /^Everything you can do/ }).first().click();
+await ph.page.getByRole('tab', { name: 'Home' }).or(ph.page.getByRole('button', { name: 'Home' })).last().click();
+await ph.page.waitForTimeout(2000);
+const more = ph.page.getByRole('button', { name: /Everything you can do/ }).first();
+await more.scrollIntoViewIfNeeded(); await more.click();
 await ph.page.waitForTimeout(1500);
 await ph.page.getByRole('button', { name: /^What can leave/ }).first().click();
 await ph.page.waitForTimeout(3000);
