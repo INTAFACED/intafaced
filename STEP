@@ -1,6 +1,14 @@
 const r = [];
-await page.locator('.unread button:visible').first().click();
-await page.waitForTimeout(1500);
-r.push(await page.locator('.unread').first().evaluate(e=>e.parentElement.innerText));
+await page.keyboard.press('Escape');
+t = await open('phone'); const ph = t.page;
+r.push(ph.viewportSize());
+await ph.route(/protectedAccount\.(where|followed|held)|strategyRuns\.list/, rt => rt.fulfill({ status: 503, body: 'x' }));
+await ph.reload(); await ph.waitForTimeout(8000);
+await t.go('/money'); await ph.waitForTimeout(8000);
+const x = await ph.locator('body').innerText();
+r.push(x.slice(0,900), x.match(/.*(couldn’t be read|when we last looked).*/gi));
+await t.snap('unread-money');
+await ph.locator('.unread button:visible').first().click().catch(e=>r.push(e.message.slice(0,100)));
+await ph.waitForTimeout(1500);
 await t.snap('unread-named');
 return r;
