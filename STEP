@@ -1,4 +1,5 @@
-globalThis.three = kit.freshTester(); globalThis.c = await kit.openTester({ size: 'phone', shotName: (x) => `supplier-${x}.webp` });
-await kit.signUp(c, three); await kit.getFunded(c);
-await c.page.goto(new URL('/my/pay', page.url()).href); await until(c.page, /Pay to|@/); print((await words(c.page)).slice(0, 500));
-print(JSON.stringify(three).replace(/"pass[^,]*,/g, '').slice(0, 200), (await words(c.page)).match(/@\w+/g));
+print('FREE', await until(page, /Devolver una parte/, 140));
+await page.getByRole('button', { name: 'Devolver una parte' }).click();
+await page.getByLabel('Importe a devolver en dólares').last().fill('30,50'); await kit.wait(400); print((await words(page)).match(/Importe a devolver.*?Hoy/)?.[0]);
+await holdIt(page, /^Mantené apretado para devolver/); print('BACK 30.50', await until(page, /US\$.230,50/, 100)); await kit.wait(500); print((await words(page)).slice(150, 700)); await t.snap('es-8-two-parts');
+await b.page.reload(); print('CUSTOMER', await until(b.page, /devueltos/, 60)); print((await words(b.page)).slice(300, 800)); await b.snap('es-4-back');
