@@ -1,5 +1,5 @@
-await page.bringToFront(); await page.reload(); await page.waitForTimeout(6000);
-await page.getByRole('button', { name: /^Savings/ }).first().click(); await page.waitForTimeout(3000);
 await t.snap('a-savings');
+await page.getByRole('button', { name: 'Turn on savings' }).click(); await page.waitForTimeout(3000);
+await t.snap('a-savings-on');
 const a = await page.locator('body').innerText();
-return { s: a.split('Tax reports')[1]?.slice(0,900), inputs: await page.locator('input:visible').evaluateAll(x => x.map(e => e.placeholder)), btns: (await page.getByRole('button').allInnerTexts()).filter(x => /sav|review|put|turn|move|hold|\$/i.test(x)).slice(0,30) };
+return { s: a.slice(a.lastIndexOf('Savings')-100, a.lastIndexOf('Savings')+900), inputs: await page.locator('input:visible').evaluateAll(x => x.map(e => e.placeholder)), btns: (await page.getByRole('button').allInnerTexts()).filter(x => /sav|review|put|turn|move|hold|keep|save/i.test(x)).slice(0,30) };
