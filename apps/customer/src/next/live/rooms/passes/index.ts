@@ -195,7 +195,7 @@ export function createPasses(deps: SpendDeps & Pick<RoomDeps, 'read' | 'again'>)
         if (userId.read() === of) codes.set(id, { pass, code });
         return code;
       }),
-    kept: (id) => ours().get(id) ?? null,
+    lies: (id) => ours().get(id) ?? null,
     used: (pass, used) =>
       mine(async () => {
         const is = sure(await (await ask())(PASS_USED, { id: pass.id }, { was: pass.used, used })),

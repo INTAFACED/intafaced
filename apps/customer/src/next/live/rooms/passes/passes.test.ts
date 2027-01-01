@@ -76,11 +76,11 @@ it('keeps a code for a page without a connection, and for nobody else', async ()
   expect(await engine.code(ID)).toBe('SIM0001');
   const before = asked.length;
   expect([await engine.code(ID), asked.length]).toEqual(['SIM0001', before]);
-  expect(engine.kept(ID)).toEqual({ pass: pass(), code: 'SIM0001' });
+  expect(engine.lies(ID)).toEqual({ pass: pass(), code: 'SIM0001' });
   be('two');
-  expect(engine.kept(ID)).toBeNull();
+  expect(engine.lies(ID)).toBeNull();
   be('one');
-  expect(engine.kept(ID)).toBeNull();
+  expect(engine.lies(ID)).toBeNull();
 });
 it('asks for no code of a pass that isn’t paid, and a refusal says that nothing was paid', async () => {
   const { engine, asked } = room({ '/v1/passes': { passes: [pass({ state: 'returned', left: '0' })] }, 'POST /v1/passes': new Error('x') });

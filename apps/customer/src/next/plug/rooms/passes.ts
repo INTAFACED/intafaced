@@ -23,7 +23,7 @@ export interface PassesPart {
   /** What its till reads. From then on it stays in this page, also without a connection, until they sign out or close it. */
   code(id: string): Promise<string>;
   /** The same, if it lies here already. */
-  kept(id: string): { readonly pass: Pass; readonly code: string } | null;
+  lies(id: string): { readonly pass: Pass; readonly code: string } | null;
   /** How much of it they have paid with by now, all in all. */
   used(pass: Pass, used: Dec): Promise<Pass>;
   /** "$1.53 left on 1 shop pass." Null: nothing is. */

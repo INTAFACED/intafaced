@@ -15,8 +15,6 @@ export default {
     'ask for money',
     'split a bill',
     'pay a shop',
-    'shop pass',
-    'gift card',
     'QRIS',
     'payment link',
     'invoice',
@@ -57,20 +55,6 @@ export default {
           ],
         },
         'Only simulated shops can be paid. If a shop you know suddenly has another number, you’re warned first. If it can’t be paid, your dollars come back. Without an answer it never pays twice, and after 20 seconds **I paid another way** gets you the money back.',
-      ],
-    },
-    {
-      title: 'A shop that doesn’t take us',
-      has: [
-        {
-          steps: [
-            'Open **Shop passes** from Pay or Search, choose the shop and type the price at its till.',
-            'If there is no pass for exactly that price, choose the next smaller or larger one. You see what is still to pay, or what stays on the pass.',
-            'Hold. The pass costs what it is worth, out of your wallet, and its code appears within seconds.',
-            'Press **Show at the till**. A code you have opened stays without a connection while the app is open.',
-          ],
-        },
-        'Only simulated shops sell passes so far. If no pass is made, your dollars come back to your wallet. After paying, say how much you used: what is left stands in Money.',
       ],
     },
     {
@@ -121,5 +105,5 @@ export default {
     },
   ],
   act: { words: 'Open Pay', desktop: { room: 'more', part: 'pay' }, phone: { room: 'more', part: 'pay' } },
-  next: ['money', 'protected'],
+  next: ['shop-pass', 'money', 'protected'],
 } satisfies Page;

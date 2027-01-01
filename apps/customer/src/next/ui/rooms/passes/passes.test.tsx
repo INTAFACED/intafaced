@@ -34,7 +34,7 @@ async function draw(
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
     to = vi.fn<(at: string) => void>(),
-    part = partial<PassesPart>({ all: still({ is: 'loading' }), shops: async () => [grocer, books], kept: () => null, ...engine }),
+    part = partial<PassesPart>({ all: still({ is: 'loading' }), shops: async () => [grocer, books], lies: () => null, ...engine }),
     plug = partial<Plug>({
       account: still({ is: 'loading' }),
       positions: still({ is: 'loading' }),
@@ -138,7 +138,7 @@ it('shows the code of a paid pass, and notes what was paid with it', async () =>
 });
 it('goes on showing a code it has when nothing answers, and none for a pass that was never made', async () => {
   const gone = async () => Promise.reject(new Error('offline')),
-    kept = await draw({ look: gone, code: gone, kept: () => ({ pass, code: 'SIM0123456789012345' }) }, (engine) => (
+    kept = await draw({ look: gone, code: gone, lies: () => ({ pass, code: 'SIM0123456789012345' }) }, (engine) => (
       <One engine={engine} id="p1" back={() => undefined} />
     ));
   expect(kept.text()).toContain('SIM0 1234 5678 9012 345');

@@ -23,6 +23,7 @@ export function AtTill({ pass, code, close }: { pass: Pass; code: string; close(
         e.preventDefault();
         close();
       }}
+      onClose={close}
     >
       <header>
         <b>{pass.shop}</b>

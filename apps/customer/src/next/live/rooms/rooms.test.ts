@@ -154,7 +154,7 @@ it('lets Search find single things of theirs, and none once they left', async ()
       }),
       { ...words, name: 'pay', title: 'Pay', needs: ['bank'], engine: quiet },
     ]),
-    off = rooms.holds!.watch(() => undefined),
+    off = rooms.holds.watch(() => undefined),
     went = vi.fn(),
     found = () => morePlaces(rooms, went).find(({ title }) => title === one.title);
   await vi.waitFor(() => expect(found()).toMatchObject({ called: ['Grocer One'] }));

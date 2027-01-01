@@ -279,7 +279,7 @@ export function One({ engine, id, back }: { engine: PassesPart; id: string; back
     ),
     listed = useAll(engine),
     // The list and this page say one thing: the newest word on a pass stands in the list too, and only an unsigned one isn't there.
-    one = ('value' in listed ? listed.value.find((is) => is.id === id) : undefined) ?? asked.is ?? engine.kept(id)?.pass;
+    one = ('value' in listed ? listed.value.find((is) => is.id === id) : undefined) ?? asked.is ?? engine.lies(id)?.pass;
   if (!one)
     return (
       <>
@@ -333,7 +333,7 @@ function Ready({ engine, pass, lost, again }: { engine: PassesPart; pass: Pass; 
       every,
     ),
     { busy, bad, run } = useOne(),
-    code = asked.is && 'is' in asked.is ? asked.is.is : (engine.kept(pass.id)?.code ?? null),
+    code = asked.is && 'is' in asked.is ? asked.is.is : (engine.lies(pass.id)?.code ?? null),
     // What they bought it for, or all of it where the price was more.
     { price: bill } = pass,
     paid = min(bill, pass.face),
