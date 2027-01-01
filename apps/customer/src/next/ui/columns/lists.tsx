@@ -1,3 +1,5 @@
+import { useClosedList } from '../columns/closed-list.ts';
+import type { Selection } from '../../base/closed-summary.ts';
 /** The lists: what happened, what comes next, and one order. */
 import { Rest } from './rest.tsx';
 import { byForce } from '../../base/activity-amounts.ts';
@@ -492,6 +494,32 @@ export function Told({ words, good, title }: { words: string; good: boolean; tit
       <div className="body">
         {good ? <p className="lead">{plain(words)}</p> : <Words warn>{plain(words)}</Words>}
         {title ? null : <Soonest most={12} />}
+      </div>
+    </>
+  );
+}
+
+export function ClosedList({ selection }: { selection: Selection }): JSX.Element {
+  const list = useClosedList(selection),
+    sum = (v: string | undefined) => (v === undefined ? 'Unknown' : <span className={tone(v)}>{booked(v, true)}</span>);
+  return (
+    <>
+      <Head
+        name="Closed trades"
+        sub={list.subtitle}
+        figure={list.total != null ? sum(list.total) : null}
+        more={list.total != null ? 'Net PnL' : ''}
+      />
+      <div className="body">
+        {list.why || list.gap ? <p className="words">{list.why || list.gap}</p> : null}
+        {list.facts?.map((x) => (
+          <Row key={x.name} id={x.name} name={x.name} more={x.more} b={sum(x.amount)} />
+        ))}
+        {list.count ? <Part name={list.count} b="Net PnL" /> : null}
+        {list.rows?.map((t) => (
+          <Row key={t.id} id={t.id} name={t.name} more={t.more} to={t.to ?? null} b={sum(t.amount)} />
+        ))}
+        {list.older ? <Row id="older" name="Show older" press={list.older} /> : null}
       </div>
     </>
   );

@@ -1,3 +1,5 @@
+import { useClosedList } from '../columns/closed-list.ts';
+import type { Selection } from '../../base/closed-summary.ts';
 /** The pages without a coin: everything he has, one place, what comes next, one line of what happened, what was said, and the coins to buy. Each in one narrow column, with one figure or one word that leads. */
 import { dayGainOf, madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { byForce } from '../../base/activity-amounts.ts';
@@ -763,6 +765,32 @@ export function Buy(): JSX.Element {
           />
         ) : null}
       </div>
+    </div>
+  );
+}
+
+export function ClosedList({ selection }: { selection: Selection }): JSX.Element {
+  const list = useClosedList(selection),
+    sum = (v: string | undefined) => (v === undefined ? 'Unknown' : <span className={tone(v)}>{booked(v, true)}</span>);
+  return (
+    <div className="lists">
+      <Head name="Closed trades" more={list.subtitle} />
+      {list.why || list.gap ? <Say>{list.why || list.gap}</Say> : null}
+      {list.total != null ? (
+        <Group name="Net PnL" more={sum(list.total)}>
+          {list.facts?.map((x) => (
+            <Line key={x.name} name={x.name} more={x.more} b={sum(x.amount)} />
+          ))}
+        </Group>
+      ) : null}
+      {list.count ? (
+        <Group name={list.count} more="Net PnL">
+          {list.rows?.map((t) => (
+            <Line key={t.id} name={t.name} more={t.more} {...(t.to ? { to: t.to } : {})} b={sum(t.amount)} />
+          ))}
+          {list.older ? <Line name="Show older" press={list.older} /> : null}
+        </Group>
+      ) : null}
     </div>
   );
 }

@@ -118,7 +118,7 @@ export function Finds({
         toOwnTrades(plug, () => walk.current('home'), true);
       },
       visit: (v, to, looking) => {
-        if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
+        if (v.room === 'deal' || (v.room === 'activity' && v.part?.startsWith('closed:'))) to(pageAt(v) ?? { k: 'activity' });
         else if (v.room === 'lab') {
           if (looking) return;
           field.current?.blur();

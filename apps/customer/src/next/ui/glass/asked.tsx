@@ -421,6 +421,7 @@ function whichMoved(plug: Plug, t: string): Asked | null {
 /** "Use my trades" brings an account here, and asks nothing about the trades that are open. */
 const BRINGS = /^(?:use|copy|import|bring)\b.*\b(?:trades?|positions?|account|0x[0-9a-f]*)\b/i;
 export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Asked | null {
+  if (row?.acts?.[0]?.id === 'closed') return null;
   if (row?.id === 'question')
     return {
       ...NOTHING,
