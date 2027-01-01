@@ -70,6 +70,7 @@ import {
 } from './rules';
 import { toStep, up } from './so-far';
 import { stillWords } from './trail';
+import { paidIn } from './names';
 import { coinOf, shown, type Refusal } from './words';
 
 export type Ladder = Extract<Draft, { do: 'ladder' }>;
@@ -287,7 +288,7 @@ function byShare(draft: Ladder, prices: readonly string[], f: Facts): Sizes | Fo
 /** How big each one is. Never more together than what was asked for, and nothing that one of them can't be is quietly left out. */
 function sizesOf(draft: Ladder, prices: readonly string[], f: Facts): Sizes | Found {
   const { market } = f;
-  const [coin, quote, lot, amount] = [coinOf(market.symbol), market.quoteAsset, lotOf(f), dec(draft.size.amount) ?? ZERO];
+  const [coin, quote, lot, amount] = [coinOf(market.symbol), paidIn(market), lotOf(f), dec(draft.size.amount) ?? ZERO];
   if (amount <= ZERO) return stopping('size', 'next.size_missing', 'Set a size above zero.');
   if (lot <= ZERO) return stopping('size', 'next.size_unread', `How small an order in ${coin} may be isn't known right now.`);
   const sizes =
@@ -348,7 +349,7 @@ function otherLeverage(draft: Ladder, then: Facts, now: Facts): Refusal | null {
 function pastRisk({ size, stop }: Ladder, rungs: readonly Rung[], f: Facts, side: Side): Refusal | null {
   if (size.in !== 'risk' || stop === 'none') return null;
   const { paid } = makesAt(stop, rungs, f, side, true);
-  const { quoteAsset: quote } = f.market;
+  const quote = paidIn(f.market);
   if (paid === null)
     return {
       refused: 'trade.risk_size.fee_unpublished',
@@ -445,7 +446,7 @@ function pastStop(draft: Ladder, rungs: readonly Rung[], f: Facts): Found | null
 /** Every rule for exactly these orders, and what they come to together. Pure: `again` asks the same of what was reviewed. */
 function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<LadderOrder> {
   const { market } = f;
-  const [coin, quote, side, held] = [coinOf(market.symbol), market.quoteAsset, sideOf(draft), positionIn(f)];
+  const [coin, quote, side, held] = [coinOf(market.symbol), paidIn(market), sideOf(draft), positionIn(f)];
   const each = rungs.map((rung) => judgeOpen(oneOf(draft, rung), f));
   const problems = rulesOf(each);
   const leverage = leverageOf(draft, f);
@@ -675,7 +676,7 @@ export function planLadder(draft: Ladder, f: Facts): Planned {
     ...before,
     ...keeps,
     wordsOf(draft, order, preview, coin),
-    ...sharesSaid(preview, side, market.quoteAsset),
+    ...sharesSaid(preview, side, paidIn(market)),
     // Where it is set first, its step has said it.
     ...(wanted.changes ? [] : [leverageWords(f, wanted)]),
   ].join(' ');

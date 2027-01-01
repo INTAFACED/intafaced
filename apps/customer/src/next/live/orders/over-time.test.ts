@@ -21,12 +21,12 @@ async function open(before: (ours: ReturnType<typeof services>) => void) {
   const { pageSession } = await import('../../../features/session/page-session');
   const { keptHere } = await import('../../../shared/kept-here');
   keptHere.set('venue-reads-through-us', '1');
-  const { overTime } = await import('./over-time');
+  const { overTime, piecesIn, piecesNow } = await import('./over-time');
   const { orders } = await import('../account');
   pageSession.commit(session());
   for (const one of [overTime, orders]) ends.push(one.watch(() => undefined));
   await vi.advanceTimersByTimeAsync(40_000);
-  return { ours, overTime, orders, pageSession };
+  return { ours, overTime, piecesIn, piecesNow, orders, pageSession };
 }
 
 // Catches: an order the exchange works off told as "none" because its list didn't come, and the last person's order under the next one's name.
@@ -51,8 +51,11 @@ it('is unknown from the start where the exchange doesn’t answer, and asks noth
   });
   expect(away.orders.read()).toMatchObject({ is: 'known' });
   expect(away.overTime.read()).toMatchObject({ is: 'unknown' });
+  expect(await away.piecesNow()).toBeNull();
+  expect(away.piecesIn({ is: 'old', value: [], at: 0 }), 'none, from before it failed').toBeNull();
   for (const end of ends.splice(0)) end();
   vi.resetModules();
   const practice = await open(() => undefined);
   expect(practice.overTime.read()).toMatchObject({ is: 'known', value: [] });
+  expect(await practice.piecesNow()).toEqual([]);
 }, 120_000);

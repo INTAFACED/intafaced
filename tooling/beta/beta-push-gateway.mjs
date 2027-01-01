@@ -49,6 +49,7 @@ export const ALLOWED_PUSH_KINDS = new Set([
   'trade.urgent.part_stop',
   'trade.urgent.late_stop',
   'trade.urgent.unwatched',
+  'trade.urgent.order_stays',
   'trade.exit_failed.stop_loss',
   'trade.exit_failed.take_profit',
   'trade.position.liquidated',

@@ -18,6 +18,7 @@ import { bareTradesLine } from '../../base/bare-trades';
 import { firedWay } from '../../base/fired';
 import { stopNoun } from '../../base/stop-words';
 import { firedOf } from '../orders/guards';
+import type { Pieces } from '../orders/still-trades';
 import { coinOf } from '../orders/words';
 import { num } from './words';
 
@@ -77,14 +78,15 @@ export interface Own {
 /**
  * What our own reading doesn't hold yet. The practice exchange says itself what is `owed` there, backs every market with the same practice money and works
  * no order off piece by piece, and a market there says itself how much of its cap is taken; one without a cap says nothing. On any
- * other exchange loans, caps and pieces stay unknown, so with an account that is safe in every other way the answer stays a doubt.
+ * other exchange loans and caps stay unknown, so with an account that is safe in every other way the answer stays a doubt.
  */
 export function untold(
   practice: boolean,
   markets: readonly Pick<VenueMarket, 'symbol' | 'openInterest'>[] | null,
   owed: string | null,
+  pieces: Pieces = null,
 ): Pick<Own, 'loans' | 'onePot' | 'full' | 'sliced'> {
-  if (!practice) return { loans: null, onePot: false, full: null, sliced: null };
+  if (!practice) return { loans: null, onePot: false, full: null, sliced: pieces ?? null };
   const full = markets?.filter(({ openInterest: open }) => {
     if (!open?.known) return false;
     const cap = dec(open.value.capSize);

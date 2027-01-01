@@ -66,6 +66,8 @@ export interface Chain {
   stranger: (to: Address, data: Hex) => Promise<unknown>;
   /** The network takes back its newest blocks, and everything that was in them is forgotten. */
   replace: (depth: number) => Promise<void>;
+  /** The same, and as many others take their place. What was on its way is in the first of them. Only while it makes no block by itself. */
+  another: (depth: number) => Promise<void>;
   automine: (on: boolean) => Promise<void>;
   stop: () => void;
 }
@@ -154,6 +156,10 @@ export async function startChain(): Promise<Chain> {
     },
     stranger: async (to: Address, data: Hex) => landed(await rich.sendTransaction({ to, data })),
     replace: (depth: number) => takeBack(url, depth),
+    another: async (depth: number) => {
+      await anvil.request({ method: 'anvil_rollback', params: [depth] } as never);
+      await mine(depth);
+    },
     automine: (on: boolean) => anvil.setAutomine(on),
     stop: () => {
       process.removeListener('exit', last);

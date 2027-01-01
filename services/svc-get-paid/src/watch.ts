@@ -7,6 +7,7 @@ import type { Db } from './db.js';
 import { Line } from './line.js';
 import type { Head, Trace } from './network.js';
 import { inTheirAccount, isOverdue } from './people.js';
+import { lies } from './purse.js';
 import { dueAfter, isGone, termsOf, wholes, type PaymentRow } from './rows.js';
 import { settle } from './settle.js';
 
@@ -182,8 +183,9 @@ export class Watch {
   }
   /** The first payment of a purchase whose money comes from an exchange. */
   private async lookForMoney(p: PaymentRow, { head, came }: { head: Head; came: boolean }): Promise<void> {
-    const has = await this.app.network.balanceAt(termsOf(p).from, head.block);
-    if (came || has >= BigInt(p.units)) await fund(this.app, p.member_id, { has, head, came });
+    const { from } = termsOf(p);
+    if (came || (await this.app.network.balanceAt(from, head.hash)) >= BigInt(p.units))
+      await fund(this.app, p.member_id, { at: await lies(this.app, from, head), came });
     if (!came && p.dead_at === null) await letGo(this.app, p.member_id);
   }
   /** Back to the oldest block that one of these waits for. Each final block is held to the one before it, whether or not anybody waits. Otherwise the round ends here. */

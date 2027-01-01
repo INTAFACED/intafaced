@@ -4,7 +4,7 @@
  * It is written out field by field and takes nothing over by itself: what isn't here, the desk doesn't have. So nothing of the person's own account can
  * stand beside the borrowed one, and no order, stop, close or cancel can leave. The desk hides those buttons. This refuses them, whatever a screen does.
  */
-import { behindEach } from '../../base/aside.ts';
+import { behindEach, ratesEach } from '../../base/aside.ts';
 import { abs, cmp } from '../../base/dec.ts';
 import { lookedWalk } from '../../base/bare-trades.ts';
 import { coverOf, unsureSays } from '../../base/cover.ts';
@@ -90,7 +90,8 @@ function walkAwayOf({ positions, account }: Pick<Plug, 'positions' | 'account'>)
     const worstDay = 'value' in days ? days.value : {};
     const coming = now.value.some(({ market }) => !Object.hasOwn(worstDay, market));
     const theirs = 'value' in money ? money.value : null;
-    const walk = lookedWalk(now.value, { backingEquity: behindEach(theirs, now.value), apart: !!theirs?.together, worstDay }, coming);
+    const behind = { backingEquity: behindEach(theirs, now.value), rates: ratesEach(theirs, now.value), apart: !!theirs?.together };
+    const walk = lookedWalk(now.value, { ...behind, worstDay }, coming);
     const value = {
       words: walk ? '' : 'No trade is open there.',
       stays: { stops: 0, targets: 0, orders: 0 },

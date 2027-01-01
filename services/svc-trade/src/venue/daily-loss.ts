@@ -213,12 +213,19 @@ export class DayCounter {
       asset,
       since,
       practicePositions,
-    }: { readonly asset: string; readonly since: Date; readonly practicePositions?: AsOf<readonly UserVenuePosition[]> },
+      fresh = false,
+    }: {
+      readonly asset: string;
+      readonly since: Date;
+      readonly practicePositions?: AsOf<readonly UserVenuePosition[]>;
+      /** Asks for the fills anew, where the answer of a moment ago could lack the last one. */
+      readonly fresh?: boolean;
+    },
   ) {
     for (let read = 1; ; read += 1) {
       const [positions, fills, funding, copied] = await Promise.all([
         practicePositions ?? venue.positions(account),
-        practicePositions ? venue.fills(account, since, false, { fresh: true }) : venue.fills(account, since),
+        practicePositions || fresh ? venue.fills(account, since, false, { fresh: true }) : venue.fills(account, since),
         venue.fundingPayments ? venue.fundingPayments(account, since) : null,
         copyThere(venue, account),
       ]);
@@ -240,7 +247,8 @@ export class DayCounter {
           : minus(dayResultOf({ ...day, atStart: new Map(), priceAtStart: new Map() }), made.openResult);
       // The sum is as old as the oldest part of it.
       const asOf = new Date(Math.min(...[positions, fills, funding, ...(copied ? [copied] : [])].map((part) => part.asOf.getTime())));
-      const dayRead = { result, loss: lossOf(result), asOf, from };
+      // `alone`: no other account of theirs is in the sum.
+      const dayRead = { result, loss: lossOf(result), asOf, from, positions: positions.value, alone: true };
       const carried = made?.openResult === undefined ? atStart : new Map<string, Amount>();
       return {
         ...dayRead,

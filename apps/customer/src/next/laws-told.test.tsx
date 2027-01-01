@@ -625,6 +625,8 @@ say(
     order('o-lim', 'ETH-PERP', 'buy', 'limit', '2911.6', '0.83'),
   ],
 );
+// The exchange works nothing off over time for them.
+say('orders', `next-over-time:${ME}`, []);
 for (const range of ['day', 'week', 'month', 'all']) say('worth', `perps-account-history:${ME}:${range}`, { range, ...history });
 say('trades', [`f:${ME}:origins`, 'ask:fills'], fills);
 say('trades', `next-fills-all:${ME}`, fills);
