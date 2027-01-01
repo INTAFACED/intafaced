@@ -36,6 +36,7 @@ import {
 } from '../../../features/session/plain';
 import { callAs, type ApiClient, type ApiResult, type DeviceAuthorisation, type SecondStep } from '../../../shared/api';
 import type { Answer, Door, DoorOrder, Invite, Limit, Person, Proof } from '../../plug/person';
+import { lang } from '../../speech/lang';
 import { cell } from '../cell';
 import { NEXT_JOIN } from '../../../app/next-paths';
 import { standing } from '../you/facts';
@@ -87,6 +88,8 @@ const OVER = new Set([
 ]);
 /** After these, only signing in or a new code helps. */
 const AGAIN = new Set(['identity.signup_expired', 'identity.signup_code_used', 'auth.email_taken']);
+/** The mail with the code speaks the language of the page it was asked for on. */
+const mailed = (): { lang?: 'es' } => (lang() === 'es' ? { lang: 'es' } : {});
 const pause = (ms: number) => new Promise<void>((go) => setTimeout(go, ms));
 const NONE_DUE = refused('nothing_waits', 'That step is over. Start again.');
 
@@ -248,7 +251,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
     if (fresh ? !MAIL.test(name) : /\s/.test(name))
       return refused('no_email', 'Enter a valid email, like you@example.com.', { field: 'name' });
     const mine = turn;
-    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_REQUEST, { identifier: name }, { signal: signal() });
+    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_REQUEST, { identifier: name, ...mailed() }, { signal: signal() });
     if (mine !== turn) return NONE_DUE;
     if (!answer.ok) return no(answer, 'name');
     toCode({
@@ -264,7 +267,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
     const was = sent,
       mine = turn;
     if (!was) return NONE_DUE;
-    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_RESEND, { flowId: was.flowId }, { signal: signal() });
+    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_RESEND, { flowId: was.flowId, ...mailed() }, { signal: signal() });
     if (mine !== turn) return NONE_DUE;
     if (!answer.ok) return no(answer, 'code');
     toCode({ ...was, againAt: Date.now() + answer.data.resendAfterSeconds * 1000, until: Date.parse(answer.data.expiresAt) });
