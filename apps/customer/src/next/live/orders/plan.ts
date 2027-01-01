@@ -1,7 +1,7 @@
 import type { SpreadRequest } from '@intafaced/contracts/trade-spread-procedures';
 import { rarerNow } from './rarer-later';
 import { add, compare, dec, div2, str, sub, ZERO } from './amounts';
-import { freed } from './aside';
+import { asideAt, asideBefore, freedNow } from './aside';
 import {
   canonical,
   draftId,
@@ -855,11 +855,11 @@ function givesBack(f: Facts, orders: readonly VenueOrder[]): { sums: Pick<Previe
   const all = blank(f).before;
   // Only what lies free on the side for coins can buy one.
   const before = f.market.kind === 'spot' ? { ...all, free: f.coins ? str(f.coins.dollars) : null } : all;
-  const back = freed(orders, f);
+  const back = freedNow(orders, f);
   const frees = f.market.kind === 'spot' ? dollarsIn(f, back) : freesIn(f, back);
-  const used = dec(before.marginUsed);
-  const marginUsed = used === null || back === null ? null : str(sub(used, back));
-  return { sums: { before, after: { ...before, free: freeAfter([frees]), marginUsed } }, frees };
+  const [used, free] = [asideBefore(f), freeAfter([frees])];
+  const marginUsed = used === null || back === null ? null : asideAt(sub(used, back), { ...before, free }, dec(f.summary?.usedMargin), f);
+  return { sums: { before, after: { ...before, free, marginUsed } }, frees };
 }
 
 /** Waiting exits that the exchange cancels when their resting entry is cancelled without filling. */

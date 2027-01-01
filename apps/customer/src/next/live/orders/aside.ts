@@ -215,12 +215,38 @@ function besideMargin(held: Held): Scaled | null {
       }),
   );
 }
+/** The margin behind what is open and what every waiting order needs, as if there were always enough. Null: a part of it isn't known. */
+function needed(held: Held): Scaled | null {
+  const [margin, waits, beside] = [dec(held.summary?.usedMargin), kept(held), besideMargin(held)];
+  return margin === null || waits === null || beside === null ? null : add(add(margin, waits), beside);
+}
+/**
+ * The most that can be set aside beside what is free. External: Hyperliquid never holds more for orders than lies there (`hold` is never above `total`:
+ * 59 accounts whose orders need more, 1 January 2027), and it goes on holding what an order was placed with after the market's highest leverage was
+ * lowered. The trades' own margin is another matter: a loss can make it more than there is. Null: these figures set no limit.
+ */
+const mostAside = ({ equity, free }: Sums, margin: Scaled | null, { status }: Pick<Held, 'status'>): Scaled | null => {
+  const worth = dec(equity);
+  return status.venue.practice || worth === null || margin === null ? null : larger(sub(worth, dec(free) ?? ZERO), margin);
+};
+interface Sums {
+  readonly equity: string | null | undefined;
+  readonly free: string | null | undefined;
+}
+/** What a review counts on from: what everything needs, and at the practice exchange what is set aside. */
+export const asideBefore = (held: Held): Scaled | null => (held.status.venue.practice ? dec(setAside(held)) : needed(held));
+/** What is set aside once all needs that much, `margin` of it behind trades, and the account stands at those sums. */
+export function asideAt(all: Scaled, sums: Sums, margin: Scaled | null, held: Pick<Held, 'status'>): string {
+  const most = mostAside(sums, margin, held);
+  return str(most !== null && all > most ? most : all);
+}
+
 /** All that is set aside right now, so that with what is free it comes to what the account is worth. */
 export function setAside(held: Held): string | null {
-  const [margin, waits, beside] = [dec(held.summary?.usedMargin), kept(held), besideMargin(held)];
-  if (margin === null || waits === null || beside === null) return null;
-  const all = add(add(margin, waits), beside);
+  const [all, beside] = [needed(held), besideMargin(held)];
+  if (all === null || beside === null) return null;
   const [worth, free] = [dec(held.summary?.equity), dec(held.summary?.free)];
+  if (held.summary && !held.status.venue.practice) return asideAt(all, held.summary, dec(held.summary.usedMargin), held);
   if (beside === ZERO || worth === null || free === null || free <= ZERO) return str(all);
   // The results are read a moment apart from the account's own figures. Those are of one moment, so they decide where the two nearly meet.
   const said = sub(worth, free);
@@ -304,4 +330,13 @@ export function freed(gone: readonly VenueOrder[], held: Held): Scaled | null {
       return now === null || then === null ? null : sub(now, then);
     }),
   );
+}
+/**
+ * The same of orders that wait now, held against the account's own figures. Null too while something is free and the exchange holds less for all of them
+ * than they need at the leverage of now: it doesn't say for which.
+ */
+export function freedNow(gone: readonly VenueOrder[], held: Held): Scaled | null {
+  const [all, waits] = [needed(held), kept(held)];
+  const most = held.summary && (dec(held.summary.free) ?? ZERO) > ZERO ? mostAside(held.summary, dec(held.summary.usedMargin), held) : null;
+  return all !== null && waits !== null && most !== null && (all - most) * 100n > waits ? null : freed(gone, held);
 }
