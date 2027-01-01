@@ -1,5 +1,4 @@
-const say = async (n=1800) => print((await page.locator('main').last().innerText()).slice(0,n), await kit.pressable(page));
-await new Promise(r=>setTimeout(r,5000)); await t.draws(60);
-print('LINK PAGE'); await t.snap('gp-member-joined'); await say(900);
-await page.getByRole('button',{name:'← Get paid'}).click(); await t.draws(90); await new Promise(r=>setTimeout(r,4000)); await t.draws(60);
-print('ROOM'); await t.snap('gp-room-full'); await say(1500);
+t = await home('phone'); const p = t.page || page;
+await t.go('/my/get-paid'); await t.draws(60); await new Promise(r=>setTimeout(r,3000)); await t.snap('gp-phone'); 
+await page.getByRole('button',{name:/^T Trading group 1 member|Trading group.*member/}).first().click(); await t.draws(60); await t.snap('gp-phone-link');
+print((await page.locator('body').innerText()).slice(0,900));
