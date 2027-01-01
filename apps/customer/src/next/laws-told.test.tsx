@@ -3800,7 +3800,7 @@ You get about @ glass exit → $874.52 | $1,062.23 | $835.17 | $925.62
 You get about @ glass swap → $302.21 | $236.02
 You get about @ phone swap → $302.21 | $236.03 | $944.42
 You get about, after fees → $874.52 | $1,062.23 | $925.62 | $992.00
-You get at least → $300.71 | $479.88 | $234.85 | $249.85 | $939.73 | $999.75 | $963.63 | $954.19 | $9,160.30 | $183.20
+Minimum received → $300.71 | $479.88 | $234.85 | $249.85 | $939.73 | $999.75 | $963.63 | $954.19 | $9,160.30 | $183.20
 You get dollars in trading → 151.20 | −2.95%
 You got → $62.51
 Your entry → 48,700
@@ -4326,7 +4326,7 @@ You get about @ glass exit → $874.52 | $1,062.23
 You get about @ glass swap → $302.21
 You get about @ phone swap → $302.21
 You get about, after fees → $874.52 | $1,062.23
-You get at least → $300.71 | $479.88
+Minimum received → $300.71 | $479.88
 You pay at most → $99.99
 You sell: # → 0.01
 Your coins @ column worth → +$74.95
@@ -4593,7 +4593,7 @@ You get about @ glass exit → $874.52 | $1,062.23
 You get about @ glass swap → $302.21
 You get about @ phone swap → $302.21
 You get about, after fees → $874.52 | $1,062.23
-You get at least → $300.71 | $479.88
+Minimum received → $300.71 | $479.88
 You pay at most → $99.99
 You sell: # → 0.01
 Your coins @ column worth → +$74.95
@@ -5507,7 +5507,7 @@ You get @ phone swap → $183.21
 You get about @ glass exit → $925.62
 You get about @ glass swap → $236.02
 You get about, after fees → $925.62 | $992.00
-You get at least → $183.20
+Minimum received → $183.20
 You have # → $13,894.30
 You have # in dollars → $12,591.57
 You lost # today. Your own limit is #. New trades open again tomorrow  → $544.67 $500
@@ -6301,7 +6301,7 @@ You get @ phone swap → $183.21
 You get about @ glass exit → $133.29
 You get about @ glass swap → $236.02
 You get about, after fees → $133.29 | $142.85
-You get at least → $183.20
+Minimum received → $183.20
 You lost # today. Your own limit is #. @ phone pro → $31.45 $25
 Your entry → 49,800
 You got, after the fee → $90.17
@@ -6729,7 +6729,7 @@ You can use # in trading → $0.00
 You earn when it falls → 50,250 | +2.53% | 151.30 | −3.07%
 You get @ glass swap → $249.85
 You get @ phone swap → $183.21
-You get at least → $183.20
+Minimum received → $183.20
 You have # → $0.00
 You have # SOL → 0
 You have # SOL free to sell. → 0
