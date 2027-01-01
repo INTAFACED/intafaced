@@ -678,15 +678,17 @@ test('a recording whose page was closed is kept after half a day, and what they 
 test('a long recording is written down in portions, on its exact minutes, and opens with an index', async (t) => {
   roomy(t);
   const b = await beta(t),
+    // The browser said five seconds late that it had begun. The file is 40:00 long and ends now.
+    now = Date.now(),
     asked = [],
     order = [],
     rooms = [
       { at: 0, where: '/trade?symbol=BTC' },
-      { at: 900, where: '/coin/ETH?x=mine' },
-      { at: 2000, where: '/markets' },
+      { at: 895, where: '/coin/ETH?x=mine' },
+      { at: 1995, where: '/markets' },
     ];
   await inPieces(b, 0, 1, 2);
-  assert.equal((await b.send(said({ parts: [clip({ at: Date.now() - 2_500_000, seconds: 2400, rooms })] }))).status, 200);
+  assert.equal((await b.send(said({ parts: [clip({ at: now - 2_395_000, ended: now, seconds: 2394, rooms })] }))).status, 200);
   const [folder] = inboxIn(b.dir);
   const short = { id: 'd'.repeat(16), typed: '', parts: [{ name: 'voice-1', type: 'audio/webm', size: 5, at: Date.now(), seconds: 3 }] };
   let fails = 0;
@@ -747,6 +749,16 @@ test('a wallet’s words said one by one in a long talk are taken out, and the o
     ...words.map((one, i) => ({ at: 200 + i, words: one })),
     ...Array.from({ length: 200 }, (_, i) => ({ at: 300 + i, words: `Then I look at chart ${i}.` })),
   ];
+  assert.deepEqual(
+    heardAs({
+      seconds: 9,
+      said: [
+        { at: 1, words: ' ? ' },
+        { at: 2, words: 'Why?' },
+      ],
+    }).said,
+    [{ at: 2, words: 'Why?' }],
+  );
   const { said: kept } = heardAs({ seconds: 500, said: rows });
   assert.doesNotMatch(kept.map((r) => r.words).join(' '), /abandon|absurd|accident/);
   assert.equal(kept.find((r) => r.words === 'Now I look at chart 120.')?.at, 120);

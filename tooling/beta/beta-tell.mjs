@@ -234,6 +234,7 @@ export function messageOf(b, { now = Date.now() } = {}) {
       size: p.size,
       ...(kind === 'voice' || kind === 'video' ? { at: number(p.at, 1e14), seconds: number(p.seconds, LONGEST) } : {}),
       ...(pieces ? { pieces, gone } : {}),
+      ...(pieces && p.at && number(p.ended, 1e14) ? { ended: p.ended } : {}),
       ...(kind === 'video' && Array.isArray(p.rooms) && p.rooms.length
         ? { rooms: p.rooms.slice(0, MOST.rooms).map((one) => ({ at: number(one?.at, LONGEST), where: placeOf(one?.where) })) }
         : {}),
@@ -267,7 +268,7 @@ export function messageOf(b, { now = Date.now() } = {}) {
       words: line(e?.words, 240),
     })),
     answers: /^[0-9a-f]{8}-\d{1,3}$/.test(b.answers) ? b.answers : null,
-    parts: parts.map((p) => (p.at ? { ...p, at: p.at + off } : p)),
+    parts: parts.map((p) => (p.at ? { ...p, at: p.at + off, ...(p.ended ? { ended: p.ended + off } : {}) } : p)),
   };
 }
 /** "iPhone, Safari 26.1", from what the browser calls itself. */
@@ -667,6 +668,21 @@ const wrapped = (text, indent = '  ') =>
 const replayOf = (folder, recording, at) =>
   `node ${TOOL}/beta-rewind.mjs --dir ${path.join(folder, 'recording')} --session ${recording.session} --at ${new Date(at).toISOString()}`;
 
+/**
+ * A recording on its exact minutes. The browser says late when it began to record, by seconds on a busy laptop. When it ended is exact, and so is how long the
+ * file is: that gives the moment every sentence, press and room is counted from.
+ */
+const beganAt = (p, seconds) => {
+  const at = Math.round(p.ended - seconds * 1000);
+  return p.ended && Math.abs(at - p.at) < 30_000 ? at : p.at;
+};
+const timed = (voice, heard) => {
+  const late = (voice.at - (heard?.at ?? voice.at)) / 1000;
+  return late
+    ? { ...voice, at: heard.at, rooms: voice.rooms?.map((one, i) => ({ ...one, at: i ? Math.max(0, Math.round(one.at + late)) : 0 })) }
+    : voice;
+};
+
 /** A voice sentence by sentence, and between them what they pressed meanwhile. */
 const spoken = (heard, voice, did = [], stills = []) =>
   [
@@ -768,7 +784,7 @@ function textOf(dir, { root, folder = dir }) {
         `  Pictures: ${path.join(folder, voice.name)}/`,
         `  Two minutes around a moment: node ${TOOL}/beta-tell.mjs show ${m.code} <its time>${which}`,
       );
-      const stays = indexOf({ rooms: voice.rooms, said: heard.said, stills: work.stills?.[voice.name]?.at });
+      const stays = indexOf({ rooms: timed(voice, heard).rooms, said: heard.said, stills: work.stills?.[voice.name]?.at });
       for (const stay of stays.filter((one) => one.where || one.count)) {
         out.push(`  ${clock(stay.at)}  ${stay.where ?? 'where they stood is not known'}${stay.count ? '' : ', nothing said'}`);
         for (const one of stay.rows) out.push(`      ${told(one)}`);
@@ -809,7 +825,7 @@ function textOf(dir, { root, folder = dir }) {
       }
       for (const words of progress(heard)) out.push(`    ${words}`);
       if (heard?.said?.length || stills?.at?.length)
-        for (const s of spoken(heard ?? {}, voice, work.recording?.did, stills?.at)) out.push(`    ${told(s)}`);
+        for (const s of spoken(heard ?? {}, timed(voice, heard), work.recording?.did, stills?.at)) out.push(`    ${told(s)}`);
     }
     for (const p of say.parts.filter((one) => !SPOKEN.test(one.name)))
       out.push(`  ${/-screen$/.test(p.name) ? 'Their screen' : 'They added'}: ${path.join(folder, p.file)}`);
@@ -847,8 +863,9 @@ function textOf(dir, { root, folder = dir }) {
   return `${out.join('\n')}\n`;
 }
 /** One voice or recording from its first word to its last, with what they pressed and where they went. */
-function rowsOf(folder, voice, work = workOf(folder)) {
-  const heard = work.voices?.[voice.name] ?? {},
+function rowsOf(folder, one, work = workOf(folder)) {
+  const heard = work.voices?.[one.name] ?? {},
+    voice = timed(one, heard),
     rooms = (voice.rooms ?? []).map(({ at, where }) => ({ at, did: `at ${where}` }));
   return [...rooms, ...spoken(heard, voice, work.recording?.did, work.stills?.[voice.name]?.at)].sort((a, b) => a.at - b.at);
 }
@@ -1016,7 +1033,10 @@ const BETWEEN = ' ¦ ';
 /** So many sentences on either side of a cut are read together, because somebody may say a wallet's words one by one. */
 const TOGETHER = 24;
 /** Sentences without what may not be written down. Their times stay; only ones from which words were taken out together become one. */
-function rowsAs(rows) {
+function rowsAs(all) {
+  // After a pause the model sometimes writes a dot and nothing else.
+  const rows = all.filter((r) => /[\p{L}\p{N}]/u.test(r.words));
+  if (!rows.length) return [];
   const read = (some) =>
     said(some.map((r) => r.words.replaceAll('¦', ' ')).join(BETWEEN), 200_000)
       .split('¦')
@@ -1127,6 +1147,8 @@ function portionOf(folder, p, { left, hears, films, log }) {
       ? heardAs(heard)
       : {
           seconds: whole,
+          // Without sound the file ends with the last thing that moved, and not where they stopped.
+          ...(p.at ? { at: heard.silent || had.silent ? p.at : beganAt(p, whole) } : {}),
           said: rows,
           ...(heard.silent ? { silent: true } : {}),
           ...(missed.length ? { missed } : {}),
@@ -1289,7 +1311,7 @@ function tellChat({ root, words }) {
   return true;
 }
 export const owes = (root) => leftIn(root).length > 0 || folders(root).some((f) => some(owed(f)));
-/** In a process of its own, outside the front's: the beta comes first, and nobody's page waits for a voice. */
+/** In a process of its own, outside the front's: nobody's page waits for a voice. It gets a share like any other work, or an hour of talking takes an hour. */
 export function startWork({ root = LIVE, quiet = false } = {}) {
   const run = [process.execPath, SELF, 'work', '--root', root],
     apart = [
@@ -1298,11 +1320,11 @@ export function startWork({ root = LIVE, quiet = false } = {}) {
       '--collect',
       `--unit=intafaced-beta-tell-${process.pid}-${Date.now()}`,
       '-p',
-      'CPUWeight=20',
+      'CPUWeight=100',
       '-p',
       'IOWeight=10',
       '-p',
-      'Nice=15',
+      'Nice=5',
       '-p',
       'MemoryMax=5G',
       '-p',
@@ -1389,7 +1411,7 @@ export function command(argv, { root = LIVE, replay = play } = {}) {
       throw new Error(
         'see <code> 2, their second message; see <code> 1:23, the time in front of a sentence; a second voice: see <code> 1:23 2',
       );
-    const then = moment !== null ? voice.at + moment * 1000 : say.at;
+    const then = moment !== null ? timed(voice, workOf(folder).voices?.[voice.name]).at + moment * 1000 : say.at;
     const args = ['--dir', path.join(folder, 'recording'), '--session', recording.session, '--at', new Date(then).toISOString()];
     replay([path.join(path.dirname(SELF), 'beta-rewind.mjs'), ...args, ...(recording.build ? [] : ['--against', 'today'])]);
     return '';

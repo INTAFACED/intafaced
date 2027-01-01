@@ -902,7 +902,7 @@ canvas{flex:1;min-width:0;height:26px}
     };
     /** The laptop slept: the recording stood still and the clock didn't, so every minute after it would be a wrong one. */
     const slept = () => Math.abs(Date.now() - part.at - sofar() * 1000) > 5_000;
-    // Its own second nought, which is the moment every sentence is counted from.
+    // Close to its second nought. On a busy laptop it is told seconds too late, so the exact one is counted back from `ended`.
     recorder.onstart = () => {
       part.at = Date.now();
       began = performance.now();
@@ -929,8 +929,10 @@ canvas{flex:1;min-width:0;height:26px}
       film = null;
       clearInterval(ticks);
       pill.hidden = true;
-      if (recorder.state !== 'inactive') recorder.stop();
-      else over();
+      if (recorder.state !== 'inactive') {
+        if (why !== 'slept') part.ended = Date.now();
+        recorder.stop();
+      } else over();
       await Promise.race([ended, after(3_000)]);
       release();
       ears?.end();
@@ -1420,11 +1422,12 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
       page,
       errors: went,
       answers,
-      parts: parts.map(({ name, type, size, at: from, seconds: long, pieces, gone, rooms }) => ({
+      parts: parts.map(({ name, type, size, at: from, ended, seconds: long, pieces, gone, rooms }) => ({
         name,
         type,
         size,
         at: from,
+        ended,
         seconds: long,
         pieces,
         gone,
