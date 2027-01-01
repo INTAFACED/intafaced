@@ -4,7 +4,7 @@ import { chromium } from '@playwright/test';
 import { believes, livePrices, openBrowser, readRecording, replay } from '../replay.mjs';
 import { measure, observePress } from '../presses.mjs';
 import { SCREENS, SIZES } from '../screens.mjs';
-const [dist, only, into, runs = '2', mode = 'live', gap = '700', slow = '1'] = process.argv.slice(2);
+const [dist, only, into, runs = '2', mode = 'live', gap = '700'] = process.argv.slice(2);
 const recording = readRecording();
 const size = only.split(' ')[0];
 const screen = SCREENS[size].find((o) => `${size} ${o.name}` === only);
