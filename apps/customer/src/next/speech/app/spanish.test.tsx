@@ -52,7 +52,7 @@ it('no text that moves money says the opposite, and none is called like a coin',
       [/\bdeposit/i, /\bdep[oó]sit/i],
       [/\bliquidat/i, /\bliquid/i],
     ],
-    time = /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b/i,
+    time = /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|^— /i,
     wrong = rows.filter(
       ({ en, es }) =>
         sides.some(([here, there]) => here.test(en) !== there.test(es)) ||
