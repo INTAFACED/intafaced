@@ -16,6 +16,7 @@ import { DAY, LASTS } from './months.js';
 import type { Head } from './network.js';
 import { positive } from './offers.js';
 import type { Buyer } from './people.js';
+import { unseen } from './promises.js';
 import { freeAt, heldBy, lies, oneAtATime, seenNow, type At } from './purse.js';
 import { caseOf, isProven, isUnfunded, termsOf, wholes, type PaymentRow } from './rows.js';
 import { settle } from './settle.js';
@@ -23,7 +24,6 @@ import { purchaseOf } from './views.js';
 
 const notFound = () => new Refusal('get_paid.not_found', 'There is nothing here.');
 const over = (why: string) => new Refusal('get_paid.over', why);
-const unseen = () => new Refusal('get_paid.network_unseen', 'We can’t see the network right now. Nothing was sent. Try again in a moment.');
 /** So often what is left can go on, for one purchase. Each time costs us a fee. */
 const MOST_RESTS = 20;
 
