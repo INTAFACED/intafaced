@@ -1,1 +1,1 @@
-for(let i=0;i<36;i++){ const s=await sq(page,900); if(!/Loading trades/.test(s)) break; await kit.wait(10000); } print('RES',(await sq(page,2600)).slice(200)); print((await kit.pressable(page)).slice(300,2500)); await t.snap('trader');
+for(let i=0;i<36;i++){ const s=await sq(page,900); if(!/Loading (trades|hist)|Calculating|Reading/.test(s)) break; await kit.wait(10000); } print('RES',(await sq(page,2600)).slice(200)); print((await kit.pressable(page)).slice(300,2500)); await t.snap('trader');
