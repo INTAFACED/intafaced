@@ -1,7 +1,20 @@
-print(await t.close('ETH', { hold: true }).catch(e=>'close: '+e.message.slice(0,300)));
-t = await home('laptop');
-const coins = await import(process.cwd() + '/apps/customer/tests/real-app/next-coins.mjs');
-await coins.chooseMargin(t.page ?? page, 'ETH', 'isolated');
+t = await home('phone');
+print(await t.long('ETH', 1000, { leverage: 5 }));
+await page.goto('/home').catch(()=>{}); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^ETH Long/ }).click();
 await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0,600).replace(/\n/g,' | '));
-await t.snap('isolated');
+const d = page.getByRole('dialog').last();
+print((await d.getByRole('button').allInnerTexts()).join(' | ').replace(/\n/g,' '));
+const more = d.getByRole('button', { name: 'More', exact: true });
+if (await more.count()) { await more.first().click(); await page.waitForTimeout(1000); }
+await page.getByRole('button', { name: 'Margin', exact: true }).last().click();
+await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Take out', exact: true }).last().click();
+await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Most', exact: true }).last().click();
+await page.waitForTimeout(1000);
+await t.snap('most');
+await page.getByRole('button', { name: 'Review', exact: true }).last().click();
+await page.waitForTimeout(3000);
+await t.snap('review');
+print('REVIEW', (await page.getByRole('dialog').last().innerText()).replace(/\n/g,' | '));
