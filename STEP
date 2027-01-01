@@ -1,26 +1,6 @@
-const L = t.page;
-const line = async (p) => (await p.locator('body').innerText()).match(/.*(would close your trade|from liquidation|be confirmed|right now).*/gi)?.join(' | ') ?? 'quiet';
-const later = L.getByRole('button', { name: 'Later', exact: true }).filter({ visible: true });
-const t0 = Date.now(); const s = () => Math.round((Date.now() - t0) / 100) / 10;
-const rooms = (rows) => rows.map?.((p) => [p.symbol, p.size, p.markPrice, p.liquidationPrice?.value].join(' ')).join('; ');
-const hear = async (r) => {
-  const u = new URL(r.url()); if (!u.pathname.startsWith('/api')) return;
-  if (!r.ok()) print(`+${s()} ${r.status()} ${u.pathname}${u.search.slice(0, 120)}`);
-  const asks = u.pathname.endsWith('/together') ? u.searchParams.getAll('ask') : [u.pathname + u.search];
-  const body = await r.json().catch(() => null);
-  asks.forEach((a, i) => {
-    const b = u.pathname.endsWith('/together') ? body?.answers?.[i] : { status: r.status(), body };
-    if (b && b.status && b.status >= 400) print(`+${s()} part ${b.status} ${a.slice(0, 120)}`);
-    if (/past|candles/.test(a)) print(`+${s()} ${b?.status} ${a.slice(0, 120)}`);
-    if (/\/positions/.test(a) && Array.isArray(b?.body?.value)) { const x = rooms(b.body.value); if (x !== globalThis.lastRooms) print(`+${s()} ${x}`); globalThis.lastRooms = x; }
-  });
-};
-L.on('response', hear);
-await new Promise((r) => setTimeout(r, 3000));
-for (let i = 0; i < 4 && (await later.count()); i++) { print('Later on: ' + (await line(L))); await later.first().click(); await new Promise((r) => setTimeout(r, 1500)); }
 const ph = await home('phone');
-let on = true;
-const w = (async () => { let was = null; while (on) { const now = await line(L); if (now !== was) print(`+${s()}s laptop: ${now}`); was = now; await new Promise((r) => setTimeout(r, 200)); } })();
-await ph.long('SOL', 100, { stop: false }); print(`+${s()}s SOL added on the phone`);
-await new Promise((r) => setTimeout(r, 30000));
-on = false; await w; L.off('response', hear);
+const seen = [];
+const hear = async (r) => { const u = new URL(r.url()); if (/past|candles|together/.test(u.pathname + u.search)) { const b = await r.text().catch(() => ''); if (/past|candles/.test(u.pathname + u.search)) seen.push([r.status(), (u.pathname + u.search).slice(0, 200), b.length, b.slice(0, 300)]); } };
+ph.page.on('response', hear);
+await ph.page.reload(); await new Promise((r) => setTimeout(r, 9000));
+for (const x of seen) print(JSON.stringify(x));
