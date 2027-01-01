@@ -1,4 +1,7 @@
-await page.getByRole('button',{name:/Review · long/}).click();
-await page.waitForTimeout(2500);
-await t.snap('06-review');
-return (await page.getByRole('dialog').first().innerText().catch(async()=> (await page.locator('body').innerText()).slice(-2000)));
+await page.getByRole('button',{name:/Review · long/}).click().catch(()=>{});
+await page.waitForTimeout(1500);
+await page.keyboard.press('Enter');
+await page.waitForTimeout(6000);
+await t.snap('07-filled');
+const u = await kit.venueBook?.(t.user).catch(e=>String(e.message));
+return JSON.stringify(u)?.slice(0,3000);
