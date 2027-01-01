@@ -1,9 +1,8 @@
-await mp.getByRole('button',{name:/Nothing is protected yet/}).last().click(); await mp.waitForTimeout(3000);
-const p = mp, row = (x, n) => x.locator('.k-list .y-row', { hasText: n }).first();
-await row(p,'Deposit').click(); await p.waitForTimeout(1500);
-const add = k(p).getByRole('button',{name:'Add dollars'}); if (await add.count()) { await add.click(); await p.waitForTimeout(9000); }
-print('DEP', (await k(p).locator('.k-in').innerText()).replace(/\n+/g,' / '));
-await k(p).getByLabel('Amount to deposit').fill('300'); await k(p).locator('.k-in').getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(7000);
-for (const c of await k(p).locator('.k-in input[type=checkbox]').all()) await c.check();
-print('REV', (await k(p).locator('.k-in').innerText()).replace(/\n+/g,' / '));
-await hold(p, /Hold to deposit/); await p.waitForTimeout(25000); print('IN', await say(p, 500));
+const p = mp, row = (x, n) => x.locator('.k-list .y-row', { hasText: n }).first(), box = (x) => x.locator('.k-set').last().locator('.k-in');
+const shot = async (x, name) => { const d = await x.screenshot({ type:'jpeg', quality: 70, scale: 'css' }); print('PIC ' + name + ' ' + d.toString('base64').length); return d; };
+await row(p,'Withdraw').click(); await p.waitForTimeout(1200); print('W0', (await box(p).innerText()).replace(/\n+/g,' / '));
+await box(p).getByLabel('Amount').fill('200.01'); await p.waitForTimeout(700); print('OVER', (await box(p).innerText()).replace(/\n+/g,' / '));
+await box(p).getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(7000); print('OVER REVIEW', (await box(p).innerText()).replace(/\n+/g,' / '));
+const keep = T.page; T.page = p; await T.snap('phone-over').catch((e)=>print(String(e))); T.page = keep;
+await box(p).getByLabel('Amount').fill('20'); await box(p).getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(7000); print('WITHIN', (await box(p).innerText()).replace(/\n+/g,' / '));
+await hold(p, /Hold to withdraw/); await p.waitForTimeout(16000); print('BACK', await say(p, 500));
