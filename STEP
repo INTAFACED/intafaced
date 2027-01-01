@@ -1,15 +1,20 @@
-if (t.renewed) Object.assign(t, await t.renewed('82c0ddd3919e676444d927c81b57810154ab1b1a', print));
-else {
-  const fs = await import('node:fs'); const path = await import('node:path');
-  const to = path.resolve('.walk/tooling/walk/phone-82c0ddd3919e676444d927c81b57810154ab1b1a'.slice(0, -30));
-  fs.mkdirSync(to, { recursive: true });
-  for (const f of ['index.mjs', 'eyes.mjs', 'journey.mjs', t.kind + '.mjs', 'inspector.py']) {
-    const r = await fetch('https://raw.githubusercontent.com/INTAFACED/intafaced/82c0ddd3919e676444d927c81b57810154ab1b1a/tooling/walk/phone/' + f);
-    if (!r.ok) throw new Error(f + ' ' + r.status);
-    fs.writeFileSync(path.join(to, f), await r.text());
-  }
-  const { who } = t;
-  Object.assign(t, await (await import(path.join(to, 'index.mjs'))).phoneOf(t.kind, { say: print }), { who });
-}
-await t.back(); await kit.wait(1500); t.device.again();
-print('renewed', t.device.pages ? JSON.stringify(await t.device.pages()) : '');
+const el = (await t.native.hand('POST', '/elements', { using: 'predicate string', value: 'name BEGINSWITH "TabOverviewItemView"' })).at(-1);
+await t.native.hand('POST', `/element/${Object.values(el)[0]}/click`, {});
+await kit.wait(1500); t.device.again();
+await t.js(() => document.getElementById('walk-pane')?.remove());
+await t.tap('Nationality', { box: true }); await kit.wait(1500);
+const l = await t.native.hand('POST', '/elements', { using: 'class name', value: 'XCUIElementTypeCollectionView' });
+print(l.length, JSON.stringify(l[0] && await t.native.hand('GET', `/element/${Object.values(l[0])[0]}/rect`)), t.snap('l1'));
+await t.native.pick('Germany'); await kit.wait(800); print(t.snap('l2'));
+await t.tap('Country of residence', { box: true }); await kit.wait(1200);
+await t.native.pick('Germany'); await kit.wait(900);
+await t.tap('No');
+await t.type('Choose a password', t.who.password);
+await kit.wait(1500);
+print(t.snap('05-about'), JSON.stringify(await t.state()), (await t.native.says(4000)).slice(-500));
+await t.tap('Create account');
+await t.there(/^Join /, { most: 60000 });
+const j = await t.journey(print);
+print(await j.still('06-account'));
+await j.join(); await j.order();
+print(await t.names());
