@@ -144,8 +144,11 @@ export default {
     });
     await part('What is left, to the cent, on both', async () => {
       const made = (await at.fills()).reduce((n, f) => n + signed(f.realisedPnl ?? '0') - signed(f.venueFee) - signed(f.builderFee), 0n);
+      // Who holds a trade when the hour turns pays its funding, and now and then a walk does (#21823).
+      const held = (await at.funding()).reduce((n, f) => n + signed(f.amount), 0n);
       const equity = await at.equity();
-      if (equity !== units('10000') + made) fail(`the exchange has ${dollars(equity)}, and the trades made ${dollars(made)}`);
+      if (equity !== units('10000') + made + held)
+        fail(`the exchange has ${dollars(equity)}, the trades made ${dollars(made)} and their funding ${dollars(held)}`);
       await both('/home', [dollars(equity)]);
     });
   },
