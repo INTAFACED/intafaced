@@ -1,0 +1,13 @@
+t = await home('laptop'); page = t.page;
+print(page.url(), JSON.stringify(await page.evaluate(() => [innerWidth, innerHeight])));
+print(await t.long('BTC', 1000, { stop: 2 }).catch((e) => 'long: ' + e.message));
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(4000);
+print(await page.evaluate(() => {
+  const c = document.querySelector('canvas[aria-label^="BTC chart"]'); const k = Object.keys(c).find(k => k.startsWith('__reactFiber'));
+  let f = c[k], found = null, seen = new Set();
+  const look = (o, d) => { if (!o || typeof o !== 'object' || seen.has(o) || d > 4 || o instanceof Node) return; seen.add(o); if ('ruler' in o && 'manual' in o) { found = o; return; } for (const x of Object.values(o)) { if (found) return; look(x, d + 1); } };
+  for (let i = 0; f && i < 8 && !found; i++, f = f.return) { let h = f.memoizedState; while (h && typeof h === 'object' && !found) { look(h.memoizedState, 0); h = h.next; } }
+  if (!found) return 'not found';
+  window.__s = found; return JSON.stringify({ keys: Object.keys(found).length, range: found.range, h: found.h, labels: found.labels.map(l => [l.kind, l.value, l.y, l.at]) });
+}));
+print(await t.snap('desk'));
