@@ -26,7 +26,7 @@ export const stopEntry = (o: Pick<Order, 'kind' | 'role' | 'closesOnly'>): boole
   o.role === 'entry' && o.kind === 'stop' && !o.closesOnly;
 /** What the exchange does with a stop entry, the same words wherever one is set up. */
 export const goesItself = (up: boolean): string =>
-  `The exchange ${up ? 'buys by itself once the price rises there' : 'sells by itself once the price falls there'}, also with the app closed.`;
+  `${up ? 'Buys once the mark price rises' : 'Sells once the mark price falls'} to the trigger. The exchange holds the order, also with the app closed.`;
 /** Waiting orders in the order of their prices, the highest first, as they stand on the chart. One without a price comes last. */
 export const dearestFirst = <T extends Pick<Order, 'price' | 'trigger'>>(all: readonly T[]): T[] =>
   [...all].sort((a, b) => cmp(b.trigger ?? b.price ?? '-1', a.trigger ?? a.price ?? '-1'));

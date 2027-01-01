@@ -238,6 +238,7 @@ export default defineConfig(({ mode }) => {
           last: 'src/next/frame/last-run.ts',
           around: 'src/next/ui/around/first-run.ts',
           aroundPhone: 'src/next/ui/phone-around/run.ts',
+          spanish: 'src/next/speech/app/spanish/ahead.ts',
         },
         output: {
           codeSplitting: {

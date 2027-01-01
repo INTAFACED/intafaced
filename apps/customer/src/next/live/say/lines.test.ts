@@ -287,7 +287,7 @@ describe('must not act on a misreading', () => {
   reads('hype stop to entry', { do: 'protect', market: 'HYPE-USDC', stop: 'entry', target: 'keep' }, { as: 'owner' });
   reads('hype stop none', { do: 'protect', market: 'HYPE-USDC', stop: 'none', target: 'keep' }, { as: 'owner' });
   reads('target on hype at 70', { do: 'close', market: 'HYPE-USDC', share: '1', kind: 'limit', price: '70' }, { as: 'owner' });
-  refuses('hype stop 60 target 70', /one after the other/, [], { as: 'owner' });
+  refuses('hype stop 60 target 70', /one at a time/, [], { as: 'owner' });
   refuses('hype stop', /stop price/, [{ do: 'protect', market: 'HYPE-USDC' }], { as: 'owner' });
   // Both the coin and a position in it: it asks which.
   refuses('stop on my hype at 60', /futures or HYPE the coin/, [
@@ -306,7 +306,7 @@ describe('must not act on a misreading', () => {
   refuses('long btc -500 stop 44100', /zero|-500|500/i);
   refuses('long btc risk 200 risk 500 stop 44100', /500/);
   refuses('long short btc 500 stop 44100', /short/i);
-  refuses('long btc risk 200 stop 44100 target 46000 target 47000', /which target/i, [{ target: '46000' }, { target: '47000' }]);
+  refuses('long btc risk 200 stop 44100 target 46000 target 47000', /which take profit/i, [{ target: '46000' }, { target: '47000' }]);
   refuses('long btc risk 200 stop 44100 stop 43000', /43,?000/);
   refuses('btc stop 44100 and 43000', /43,?000/);
   refuses('long btc risk 200 stop 44.100', /price/i);
@@ -463,8 +463,8 @@ describe('must understand, or ask', () => {
     target: 'none',
   });
   refuses('BTC LONG 🚀\nEntry: 45200 - 45400\nSL: 44100\nTP1: 46000\nTP2: 47000', /which entry/i, [], { pasted: true, lastRisk: true });
-  refuses('long btc risk 200 stop 44100 tp1 46000 tp2 47000', /which target/i, [{ target: '46000' }, { target: '47000' }]);
-  refuses('long btc risk 200 stop 44100 targets 46000 / 47000 / 48000', /which target/i, [
+  refuses('long btc risk 200 stop 44100 tp1 46000 tp2 47000', /which take profit/i, [{ target: '46000' }, { target: '47000' }]);
+  refuses('long btc risk 200 stop 44100 targets 46000 / 47000 / 48000', /which take profit/i, [
     { target: '46000' },
     { target: '47000' },
     { target: '48000' },
@@ -723,7 +723,7 @@ describe('is right, and has to stay right', () => {
   });
   // Catches: two comma-separated prices without a space ("46000,47000") joined into one decimal ("46000.47"),
   // while keeping EU decimal commas and thousands ("$20,50", "44.100,50", "47,000.50") parsed cleanly.
-  refuses('long btc risk 200 stop 44100 targets 46000,47000', /which target/i, [{ target: '46000' }, { target: '47000' }]);
+  refuses('long btc risk 200 stop 44100 targets 46000,47000', /which take profit/i, [{ target: '46000' }, { target: '47000' }]);
   reads('long btc $20,50 stop 44.100,50 target 47,000.50', {
     do: 'open',
     market: 'BTC-PERP',

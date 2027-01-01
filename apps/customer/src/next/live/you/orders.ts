@@ -2,6 +2,7 @@
  * What a person can do to their own account. Every change goes through the door today's pages use, with the same proof before it. An order that needs one
  * answers `asks`; the proof then belongs to that order alone, is used once and is kept nowhere.
  */
+import type { StopsToo } from '../protected/stop-all';
 import {
   IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED,
   IDENTITY_ACCOUNT_COMPROMISED_REPORT_STOLEN_FUNDS,
@@ -106,9 +107,11 @@ export interface OrdersDeps {
   readonly settings: (change: Partial<Settings>) => Answer;
   /** This tab is where the account is being frozen, so it isn't told so as every other device is. */
   readonly freezesHere: (is: boolean) => void;
+  /** What the same press stops on the network, where a freeze of ours doesn't reach. */
+  readonly stopsToo?: StopsToo;
 }
 
-export function createOrders({ api, userId, reads, standing, changed, settings, freezesHere }: OrdersDeps): Pick<
+export function createOrders({ api, userId, reads, standing, changed, settings, freezesHere, stopsToo }: OrdersDeps): Pick<
   Person,
   'before' | 'do' | 'prove' | 'again' | 'over'
 > & {
@@ -215,6 +218,8 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
   const told = <T>(answer: ApiResult<T>, words: string | ((data: T) => string), field?: Parameters<typeof failed>[1]): Answer =>
     answer.ok ? done(typeof words === 'string' ? words : words(answer.data)) : failed(answer, field);
 
+  /** Before the freeze, which signs this device out. It never keeps the freeze from going. */
+  const stopsThere = async (): Promise<string | null> => (stopsToo ? stopsToo.run().catch(() => null) : null);
   /** Whoever holds a phone that was lost shouldn't go on reading on its lock screen what happens in the account. */
   const silenceOthers = async (): Promise<boolean> => {
     const quiet = await disableOtherDevices(api()).catch(() => null);
@@ -706,25 +711,30 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       }),
     freeze: ({ why }) =>
       owned('Freeze everything', async (proof) => {
-        const reason = why === 'someone got in' ? 'compromise' : why === 'a break' ? 'temporary' : 'personal';
+        const reason = why === 'someone got in' ? 'compromise' : why === 'a break' ? 'temporary' : 'personal',
+          also = why === 'a break' ? null : await stopsThere();
         freezesHere(true);
         const answer = await api().call(IDENTITY_AUTH_SELF_FREEZE, { reason, ...proof });
         if (!answer.ok && !mayHaveHappened(answer)) freezesHere(false);
         again('freeze', 'sessions', 'keys');
         return told(
           answer,
-          'Your account is frozen. Every device is signed out, this one too. Sign in again to see what was already on its way.',
+          `Your account is frozen. Every device is signed out, this one too. ${also ? `${also} ` : ''}Sign in again to see what was already on its way.`,
         );
       }),
     'ask to unfreeze': askToOpen,
     unfreeze,
     'someone got in': () =>
       owned('Unauthorized account access', async (proof) => {
+        const also = await stopsThere();
         freezesHere(true);
         const answer = await api().call(IDENTITY_ACCOUNT_COMPROMISED_START, proof);
         if (!answer.ok && !mayHaveHappened(answer)) freezesHere(false);
         again('freeze', 'broken', 'sessions', 'keys');
-        return told(answer, 'Your account is frozen and signed out, this device too. Sign in again: the next steps wait for you here.');
+        return told(
+          answer,
+          `Your account is frozen and signed out, this device too. ${also ? `${also} ` : ''}Sign in again: the next steps wait for you here.`,
+        );
       }),
     'looked over': async ({ what }) => {
       const answer = await api().call(IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED, { item: what });
@@ -802,6 +812,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
             'INTAFACED places no order for you. Only a stop loss on a coin that you set or moved more than a day ago goes on: it sells that coin into your trading account.',
           );
           takes.push('Your money stays in your own wallet and in your trading account.');
+          if (order.do !== 'freeze' || order.why !== 'a break') takes.push(...(stopsToo?.says() ?? []));
           if (f && f.passkeys.count === 0 && !f.authenticator.on)
             takes.push('You have no passkey and no authenticator. Without one you can’t open it again yourself: support has to.');
           break;

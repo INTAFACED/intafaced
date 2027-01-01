@@ -76,7 +76,7 @@ export default {
         {
           steps: [
             'Press **+ Take profit** on the ticket and type a price, or press one of the percentages.',
-            'For a second one, press **+ Another target**. Each closes its own share of the trade.',
+            'For a second one, press **+ Add take profit**. Each closes its own share of the trade.',
             'Your [stop loss](stop-loss) guards whatever is left.',
           ],
         },

@@ -11,7 +11,7 @@ import { UNSEEN } from '../../base/command/command.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { leadsThere } from '../../base/command/rows.ts';
 import { withSuggested } from '../../base/command/suggested.ts';
-import { STOP_ENTRY } from '../../base/command/typed.ts';
+import { ANY_ACCOUNT, STOP_ENTRY } from '../../base/command/typed.ts';
 import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index.ts';
 import { goesItself } from '../../base/distance.ts';
 import { STOP_SAYS, aheadAt, reviewStop, targetOf } from '../../base/exits.ts';
@@ -112,7 +112,7 @@ interface Entry {
 
 const ABOUT: Record<string, readonly [string, string]> = {
   worth: ['wallet', 'Your total, why it changed, and what it is made of.'],
-  next: ['clock', 'Everything that will happen by itself: stops, targets, orders, alerts and money on its way.'],
+  next: ['clock', 'Pending stop losses, take profits, orders, alerts and transfers.'],
   activity: ['clock', 'What happened, newest first, and what it made.'],
   markets: ['chart', 'Every coin, share, index and metal with a price.'],
   add: ['in', 'Bring dollars or coins in.'],
@@ -300,7 +300,21 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
       sum: <ToldSum x={told} />,
       more: told.also ? [chosen(told.also)] : [],
     });
-  if (allRows[0]?.id === 'question') return out;
+  if (allRows[0]?.id === 'question') {
+    const any = allRows.find((r) => r.id === ANY_ACCOUNT);
+    if (any)
+      out.push({
+        key: any.id,
+        group: 'Answer',
+        face: <Sign of="go" />,
+        title: any.title,
+        note: any.note,
+        row: any,
+        look: <Plain sign="go" title={any.title} words={any.note} />,
+        more: [],
+      });
+    return out;
+  }
   // Somebody he knows by that name stands before a company that only sounds like it.
   if (q.length > 1 && !last && !there)
     for (const p of someRead(plug.money?.people.read())
@@ -697,7 +711,9 @@ function Answers({
     // What one price does is shown on Home itself, however it was said. Away from Home it stays in words, in the card.
     shows = home && !!asks?.only,
     answer = s.open && !blank && (shows || (!!on?.sum && !on.off)),
-    others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
+    others = answer
+      ? entries.filter((e, i) => i !== at && (e.row?.thing.is === 'line' || e.key === ANY_ACCOUNT) && !e.off).slice(0, 3)
+      : [],
     both = answer && on?.key === 'told' ? on.more : [],
     move = answer && (shows || !asks?.only) ? asks : null,
     lists = s.open && !answer && entries.length > 0;
@@ -915,7 +931,12 @@ function Answers({
                     </button>
                   ))}
                   {others.map((e) => (
-                    <button key={e.key} type="button" onPointerDown={(x) => x.preventDefault()} onClick={() => choose(entries.indexOf(e))}>
+                    <button
+                      key={e.key}
+                      type="button"
+                      onPointerDown={(x) => x.preventDefault()}
+                      onClick={() => (e.key === ANY_ACCOUNT ? take(e) : choose(entries.indexOf(e)))}
+                    >
                       {e.title}
                     </button>
                   ))}

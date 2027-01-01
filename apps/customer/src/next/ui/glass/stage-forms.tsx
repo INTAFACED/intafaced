@@ -615,7 +615,7 @@ export function TradeForm({
       {unread ? (
         <Say warn>
           {targets.fields.length > 0 && unread === 'target'
-            ? 'Give each target a price and how much it closes.'
+            ? 'Enter a price and a size for each take profit.'
             : `This ${unread} can’t be read as a price.`}
         </Say>
       ) : null}
@@ -1853,7 +1853,7 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
     );
   return (
     <Form asked={!!asked} review={asked ? <Review draft={asked} back={back} /> : null}>
-      <Head more={<small>{o.closesOnly ? 'It can only make your trade smaller' : breaks ? 'Stop entry' : 'It waits for its price'}</small>}>
+      <Head more={<small>{o.closesOnly ? 'Reduce only' : breaks ? 'Stop entry' : 'It waits for its price'}</small>}>
         <b>{name}</b>
       </Head>
       <Big

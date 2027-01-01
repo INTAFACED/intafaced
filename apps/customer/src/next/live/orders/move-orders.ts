@@ -57,7 +57,7 @@ function whyNot({ refused, words }: Refusal, to: string): string {
     case 'next.order_not_ours':
       return "it wasn't placed here";
     case WRONG_SIDE:
-      return `${shown(to)} is on the wrong side of its own stop or target`;
+      return `${shown(to)} is on the wrong side of its own stop loss or take profit`;
     default:
       return bare(words);
   }

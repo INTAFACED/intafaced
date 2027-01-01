@@ -61,4 +61,6 @@ export function waitingAfter(
 
 /** What goes with it, on a review. A close says that in its own sentence, for one trade as for several, so nothing repeats it. */
 export const takesAway = (v: Pick<Preview, 'removes' | 'closes' | 'effect'> | undefined): string | null =>
-  v?.removes?.length && !v.closes && v.effect !== 'closes' ? `This takes your ${v.removes.join(' and your ')} away.` : null;
+  v?.removes?.length && !v.closes && v.effect !== 'closes'
+    ? `This removes your ${v.removes.map((one) => (one === 'stop' ? 'stop loss' : 'take profit')).join(' and ')}.`
+    : null;
