@@ -108,6 +108,14 @@ it('takes the exact price where the shop sells it, and nothing the wallet hasnâ€
   expect(page.holds().disabled).toBe(true);
   await page.end();
 });
+// Catches: a hold that can only fail, and nobody told why.
+it('says before the hold that payments are paused for everybody', async () => {
+  const page = await draw({}, form('station-books'), { halted: true });
+  await page.price('10');
+  expect(page.text()).toContain('Payments are paused for everybody right now.');
+  expect(page.holds().disabled).toBe(true);
+  await page.end();
+});
 // Catches: a second pass after a lost answer.
 it('tries again under a new number only after a clear no; else it looks the pass up', async () => {
   const buy = vi

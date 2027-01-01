@@ -515,6 +515,7 @@ export function createPay(deps: PayDeps): Pay {
       // A wallet that somebody brought pays an address by itself (`moves/sending`).
       ...(s.addresses && !deps.asksThem() ? { addresses: true as const } : {}),
       ...(!get(deps.runs) || (s.service !== 'off' && !s.seesNetwork) ? { away: true as const } : {}),
+      ...(get(deps.runs) && s.stopped ? { halted: true as const } : {}),
       off: !get(deps.runs)
         ? AWAY
         : s.service === 'off'

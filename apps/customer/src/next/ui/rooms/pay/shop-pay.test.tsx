@@ -329,6 +329,28 @@ it('says before the hold that the shop can’t be paid right now', async () => {
   expect(page.holds()!.disabled).toBe(true);
   page.end();
 });
+// Catches: Spending offered as the way out while the bank pays nobody, and the same sentence twice.
+it.each([
+  ['Spending', {}],
+  ['the wallet', { wallet: { chainId: 1 } }],
+])('says once that payments are paused for everybody, whatever pays: %s', async (_, more) => {
+  scan('a paused code');
+  const now = still({ is: 'known' as const, at: 1, value: { most: '100', off: 'Paused.', links: false, halted: true as const } }),
+    page = await draw(
+      {
+        shop: async () => shop,
+        quote: async (payee, minor) => {
+          const price = await quote(payee, minor);
+          return { ...price, preview: { ...price.preview!, ...(more as object) } };
+        },
+      },
+      undefined,
+      { pay: partial<NonNullable<Plug['pay']>>({ now }) },
+    );
+  expect(page.text().match(/Payments are paused for everybody right now\./g)).toHaveLength(1);
+  expect(page.holds()!.disabled).toBe(true);
+  page.end();
+});
 // Catches: somebody who typed an amount above the most is told that shops can't be paid at all.
 it('names only the most for an amount no payment can be', async () => {
   scan('a code with too much on it');

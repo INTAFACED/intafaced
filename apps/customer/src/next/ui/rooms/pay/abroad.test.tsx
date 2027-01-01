@@ -127,6 +127,7 @@ it.each<[string, Partial<PayNow>, string]>([
   ],
   ['a daily limit', { today: { left: '10', more: null } }, 'Your daily limit lets $10.00 go now.'],
   ['payments stopped', { stopped: true }, 'You stopped payments, so nothing goes out.'],
+  ['payments paused for everybody', { halted: true }, 'Payments are paused for everybody right now.'],
 ])('can’t be held with %s, and says why', async (_, now, words) => {
   scan('the code');
   const page = await draw({ shop: async () => shop, price: async () => price }, { now });
