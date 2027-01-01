@@ -1,5 +1,4 @@
 const q = o.page;
-await q.getByRole('tab', { name: 'Ask', exact: true }).click(); await q.waitForTimeout(2500);
-let s = await kit.squash(q.locator('body')); print(s.slice(s.indexOf('Withdraw People'), s.indexOf('Pay yourself')));
-print(await q.locator('input:visible').evaluateAll(a => a.map(e => e.labels?.[0]?.innerText)));
-print((await kit.pressable(q)).slice(-500));
+await q.getByRole('textbox', { name: 'You ask for $' }).fill('70'); await q.waitForTimeout(2500);
+let s = await kit.squash(q.locator('body')); print(s.slice(s.indexOf('Pay Ask Split'), s.indexOf('Between you and others')));
+print(await q.getByRole('button').evaluateAll(a => a.map(e => e.innerText + (e.disabled ? ' (off)' : '')).slice(-6)));
