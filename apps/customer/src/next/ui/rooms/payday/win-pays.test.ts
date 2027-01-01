@@ -80,6 +80,10 @@ it('into the own wallet it says what was made and what the way costs, and no mor
   // Nobody says what it costs: then nothing is offered.
   expect(winPays(won, { ...into(), fee: null }, now)).toBeNull();
 });
+it('doesn’t say what a bill still needs while nobody says what is in Spending', () => {
+  const beside = { ...seen({ of: plan({ bills: [bill()] }) }), spending: known(null) };
+  expect(winPays(won, beside, now)?.words).toBe('Into Spending, after the $1.00 fee');
+});
 it('offers no more than may leave, and never the same win twice', () => {
   expect(winPays(won, seen({ most: '700.5' }), now)?.out).toBe('700.5');
   expect(winPays(won, seen({ moves: [move({})] }), now)?.out).toBe('585.18');

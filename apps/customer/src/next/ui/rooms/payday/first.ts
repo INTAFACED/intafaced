@@ -56,10 +56,20 @@ export interface Money {
   readonly fromPayday: Dec | null | undefined;
   /** Dollars that have left and haven't arrived yet. */
   readonly enRoute: Dec;
+  /** A copied account stands in trading. Their own Spending lies beside it, and "You can spend" has no figure for it. */
+  readonly beside?: boolean;
   /** The account is frozen: nothing leaves trading, whatever they say yes to. */
   readonly halted?: boolean;
 }
 const yes = (halted: boolean | undefined): string => (halted ? 'once your account is unfrozen and you confirm' : 'once you confirm');
+/** What lies free in Spending. Null: it can't be read, or nobody says it here. Undefined: they have no Spending. */
+export function inSpending(spending: Known<SpendNow | null>): Dec | null | undefined {
+  if (spending.is !== 'known' || spending.value === null) return null;
+  return spending.value.parts.find((p) => p.pocket === 'spending')?.amount;
+}
+/** All that they can pay with. A part that can't be read leaves the whole unknown, for it could pay for the bill that seems to lack. */
+const canSpend = (spending: Known<SpendNow | null>): Dec | null =>
+  spending.is !== 'known' || spending.value === null || spending.value.parts.some((p) => p.amount === null) ? null : spending.value.now;
 export function moneyOf(
   plan: PaydayPlan,
   spending: Known<SpendNow | null>,
@@ -69,21 +79,14 @@ export function moneyOf(
   walletFee: Dec | null = null,
 ): Money {
   const to = paydayTo(plan),
-    // A part that can't be read leaves the whole unknown, for it could pay for the bill that seems to lack.
-    allOf = (now: SpendNow) => ({ amount: now.parts.some((p) => p.amount === null) ? null : now.now }),
-    pocket =
-      spending.is !== 'known'
-        ? null
-        : to === 'wallet'
-          ? spending.value && allOf(spending.value)
-          : spending.value?.parts.find((p) => p.pocket === 'spending'),
     { move, may } = readyOf(plan),
     out = move && may ? payable(move.amount, trading, to) : undefined,
     fee = to === 'wallet' ? walletFee : trading.is === 'known' ? (trading.value?.fee ?? null) : null,
     net = out && fee !== null ? sub(out, fee) : null;
   return {
     to,
-    inHand: pocket ? pocket.amount : pocket,
+    inHand: to === 'wallet' ? canSpend(spending) : inSpending(spending),
+    beside: spending.is === 'known' && spending.value === null,
     fromPayday: out === undefined ? undefined : net !== null && cmp(net, '0') > 0 ? net : null,
     enRoute: spending.is === 'known' ? (spending.value?.stillComing ?? '0') : '0',
     halted,
@@ -131,9 +134,15 @@ export function promised(bills: readonly DueBill[] | undefined): Told {
  * Free Spending is without what is set aside already. What still waits to be set aside comes off it here, so nobody spends it twice.
  * Where that isn't enough, this week's payday counts too, as much of it as arrives. The words say that it still needs a yes.
  */
-export function leftOver({ to, inHand, fromPayday, enRoute, halted }: Money, bills: readonly DueBill[] | undefined): Told {
+export function leftOver({ to, inHand, fromPayday, enRoute, halted, beside }: Money, bills: readonly DueBill[] | undefined): Told {
   const all = to === 'wallet',
     there = all ? '' : 'in Spending, ';
+  if (beside)
+    return {
+      sum: null,
+      words: 'Not counted',
+      under: [all ? 'Your wallet isn’t part of your copied account' : 'Spending isn’t part of your copied account'],
+    };
   if (inHand === null)
     return {
       sum: null,

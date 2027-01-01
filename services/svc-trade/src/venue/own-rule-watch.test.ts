@@ -295,6 +295,27 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
     expect(await waits()).toHaveLength(2);
   });
 
+  // Catches: a practice account that began as a copy of another one, whose waiting orders nobody signed here, filling in the pause; and an order of
+  // theirs at a real exchange that was placed somewhere else and goes with it.
+  it.each(['practice', 'outside'])(
+    'takes back what came with a copied account, and nothing that was placed elsewhere (%s)',
+    async (kind) => {
+      allow();
+      await trading();
+      await kit.onVenue(ethPerp('copy:entry', { amount: a('0.3'), price: a('1900') }));
+      const trigger = { price: a('3900'), role: 'take_profit', source: 'mark' } as const;
+      await kit.onVenue(ethPerp('copy:target', { side: 'sell', amount: a('1'), price: a('3800'), reduceOnly: true, trigger }));
+      if (kind === 'practice') await practice();
+      await later();
+      await later(1000);
+      expect(await waits()).toHaveLength(4);
+      holds = [{ userId: kit.principal.userId, owner: kit.owner, until: new Date(kit.clock + 3_600_000) }];
+      await later();
+      const stays = [...STAYS, 'sell 1 at 3900'];
+      expect(await waits()).toEqual(kind === 'practice' ? stays : ['buy 0.3 at 1900', ...stays]);
+    },
+  );
+
   // Catches: a limit that a waiting order gets past while nobody looks, a way out that goes with it, and a loss that is forgotten once it got smaller.
   it('cancels what waits to open something once the limit is reached, and nothing that gets them out', async () => {
     allow();
