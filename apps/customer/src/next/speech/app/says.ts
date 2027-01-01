@@ -9,6 +9,9 @@ const FIRST = 0xe000,
 const LETTERS = /\p{L}{2}/u;
 /** A word of English that isn't a name: what is filled in may not hold one, or half a sentence would be Spanish and half of it not. */
 const ENGLISH_WORD = /(?:^|[\s(“"‘/])[a-z]{2,}/;
+/** A word that stands for something else is no name either: "It has no stop" isn't about a coin called It. */
+const PRONOUN =
+  /(?:^|\s)(?:It|They|This|That|These|Those|You|We|One|Both|Each|None|Nothing|Nobody|The|Your|Its|Their|Our)$|^(?:The|Your|Its|Their|Our|This|That|No)\s/;
 const GAP = /\{(\w+)\}/g;
 /** Words as they stand, without the marks around them. */
 const WORDS = /[\p{L}’']+/gu;
@@ -63,6 +66,8 @@ interface Pattern {
   readonly says: string;
   /** The gaps behind "a las": only a time of day stands there, and no price. "At 14:05" is "a las 14:05", and "at 47,037" isn't. */
   readonly clocks: ReadonlySet<string>;
+  /** The gaps in “quotation marks”. */
+  readonly quoted: ReadonlySet<string>;
   /** How much of it stands written. The one that says most is the one that is meant. */
   readonly weight: number;
 }
@@ -127,6 +132,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         gaps,
         says,
         clocks: new Set([...says.matchAll(/\ba las? \{(\w+)\}/g)].map(([, name]) => name!)),
+        quoted: new Set([...english.matchAll(/“\{(\w+)\}”/g)].map(([, name]) => name!)),
         weight: written.join('').length,
       };
     // Looked for by its longest word that stands free, so that a new price in a sentence doesn't try the whole list.
@@ -146,9 +152,18 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     const name = as.replace(/\d+$/, '');
     // Somebody's own name, or "the leader" where there is none.
     if (name === 'name') return /^the /i.test(text) ? (whole(text) ?? text) : speaks(text, true) ? null : text;
-    if (name === 'coin') return /^\S+(?: \S+){0,3}$/.test(text) && !ENGLISH_WORD.test(text) && !speaks(text, false) ? text : null;
+    if (name === 'coin')
+      return /^\S+(?: \S+){0,3}$/.test(text) &&
+        !/[.?!] /.test(text) &&
+        !PRONOUN.test(text) &&
+        !ENGLISH_WORD.test(text) &&
+        !speaks(text, false)
+        ? text
+        : null;
     if (name === 'booked' && !/[\d•]/.test(text)) return null;
     if (!LETTERS.test(text)) return text;
+    // A figure ends where its sentence ends.
+    if (/^[\d$][\d.,]*\. \p{Lu}/u.test(text)) return null;
     return whole(text) ?? (name === 'words' || ENGLISH_WORD.test(text) || speaks(text, false) ? null : text);
   };
   const look = (text: string): string | null => {
@@ -160,7 +175,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     // "stop loss" in the middle of a line is the "Stop loss" of a label.
     if (same && text.length > 1) return (first === first.toLowerCase() ? same[0]!.toLowerCase() : same[0]!.toUpperCase()) + same.slice(1);
     const near = [...new Set(text.match(/[\p{L}’']+/gu))].flatMap((word) => byWord.get(word) ?? []);
-    for (const { test, gaps, says, weight, clocks } of [...near, ...bare].sort((a, b) => b.weight - a.weight)) {
+    for (const { test, gaps, says, weight, clocks, quoted } of [...near, ...bare].sort((a, b) => b.weight - a.weight)) {
       const [, ...by] = test.exec(text) ?? [];
       if (!by.length) continue;
       // "Last {when}" is no sentence yet: with a word filled in, "Last week" has to be on the list itself, or it would be glued from two halves.
@@ -168,7 +183,13 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
       const filled = new Map<string, string>();
       if (
         !gaps.every((name, i) => {
-          const it = clocks.has(name) && !/\d:\d\d/.test(by[i]!) ? null : gap(by[i]!, name);
+          // What stands in quotation marks is somebody's own name for a thing, or one of ours.
+          const it =
+            quoted.has(name) && !/[“”]/.test(by[i]!)
+              ? (whole(by[i]!) ?? by[i]!)
+              : clocks.has(name) && !/\d:\d\d/.test(by[i]!)
+                ? null
+                : gap(by[i]!, name);
           if (it !== null) filled.set(name, it);
           return it !== null;
         })
@@ -186,7 +207,9 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     ] as const) {
       const parts = text.split(cut);
       if (parts.length < 2) continue;
-      const all = parts.map((part) => (LETTERS.test(part) ? (whole(part) ?? (ENGLISH_WORD.test(part) ? null : part)) : part));
+      const all = parts.map((part) =>
+        LETTERS.test(part) ? (whole(part) ?? (ENGLISH_WORD.test(part) || PRONOUN.test(part) ? null : part)) : part,
+      );
       if (all.every((part) => part !== null) && all.some((part, i) => part !== parts[i])) return all.join(glue);
     }
     if (text.endsWith(':')) {
