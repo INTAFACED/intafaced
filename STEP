@@ -1,2 +1,4 @@
-await t.snap('l-pay-room');
-return { url: page.url(), buttons: await page.getByRole('button', { name: /shop|Payment options|QRIS|rupiah|take a payment/i }).allInnerTexts() };
+await t.ask('pay a shop');
+await page.waitForTimeout(1500);
+await t.snap('l-search-shop');
+return (await page.locator('body').innerText()).slice(0,700)
