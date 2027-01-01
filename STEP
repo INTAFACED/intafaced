@@ -1,9 +1,7 @@
-t = await home('phone');
-await page.getByRole('button',{name:/^Done/}).first().click().catch(()=>{});
-const ph = await open('phone');
-const half = await t.close('BTC', { half: true });
-await t.snap('p-after-half');
-await ph.page.getByRole('button',{name:/^Done/}).first().click().catch(()=>{});
-await t.go('/home'); await ph.page.waitForTimeout(3000);
-await t.ask('day limit 1'); await ph.page.waitForTimeout(2000); await t.snap('p-ask');
-return { half: half.slice(0,300), press: (await kit.pressable(ph.page)).toString().slice(0,900) };
+t = await home('phone'); const ph = await open('phone'); const P = ph.page;
+await P.keyboard.press('Escape'); await P.waitForTimeout(800);
+await P.getByRole('button',{name:'Hide my amounts'}).first().waitFor({timeout:3000}).catch(()=>{});
+await P.getByRole('button',{name:/^Solana /}).first().click(); await P.waitForTimeout(4000);
+await P.getByRole('button',{name:/^(Buy|Long)/}).last().click().catch(()=>{}); await P.waitForTimeout(3000);
+await t.snap('p-ticket');
+return (await kit.pressable(P)).toString().slice(0,900) + ' ## ' + (await P.locator('[role=dialog]').last().innerText({timeout:5000}).catch(()=>'-')).slice(0,900);
