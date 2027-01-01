@@ -640,14 +640,14 @@ it('counts no coins that go from the wallet into their own protected account, an
   }
 });
 
-// Catches: a way round "stop payments" through protected money, and a stop there that waits for an answer.
-it('holds what protected money pays somebody else while payments are stopped, and never what protects it', async () => {
+// Catches: a way round "stop payments" through protected money, also by way of the wallet itself, and a stop there that waits for an answer.
+it('holds whatever protected money pays out while payments are stopped, to whomever, and never what protects it', async () => {
   const { abi } = loadArtifact('AccountKeeper');
   const [account, ZERO] = [`0x${'5a'.repeat(20)}`, `0x${'0'.repeat(40)}`];
   const keeper = (functionName: string, args: readonly unknown[]) =>
     goes({ to: KEEPER, data: encodeFunctionData({ abi, functionName, args }) });
   const out = (to: string): readonly Act[] => [keeper('pay', [account, DOLLARS, to, 5n]), keeper('paySlowly', [account, DOLLARS, to, 5n])];
-  for (const act of out(SHOP)) {
+  for (const act of [...out(SHOP), ...out(MINE), ...out(TRADING)]) {
     ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
     expect(await pays(act)).toBe('off');
     // Its own limit counts it.
@@ -657,13 +657,7 @@ it('holds what protected money pays somebody else while payments are stopped, an
     expect(await pays(act)).toBe('limit unanswered');
   }
   ask.mockClear().mockRejectedValue(new Error('no answer'));
-  for (const act of [
-    ...out(MINE),
-    keeper('pay', [account, DOLLARS, TRADING, 5n]),
-    keeper('stop', [account, 0n, [], []]),
-    keeper('alive', [account]),
-    keeper('setDaily', [account, ZERO]),
-  ])
+  for (const act of [keeper('stop', [account, 0n, [], []]), keeper('alive', [account]), keeper('setDaily', [account, ZERO])])
     expect(await pays(act)).toBeNull();
   expect(ask).not.toHaveBeenCalled();
 });

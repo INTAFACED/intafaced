@@ -378,11 +378,13 @@ export function whatLeaves(deps: {
     const named = (words: string) => [...all, ...(shares ? [shares] : [])].find(({ token }) => words.toLowerCase().includes(token)) ?? null;
     return { dollars, isDollars, named, savings: own.savings, shares };
   };
-  const staysTheirs = (userId: string, { by, wallet, to, coin, uncounted }: Payment): boolean =>
-    ((by.from === 'trading' || uncounted === true) && to === wallet) ||
-    (coin !== null &&
-      coin !== 'usd' &&
-      own.trading.some((one) => one.chainId === coin.chainId && one.token === coin.token && one.to === to));
+  /** Never what comes out of protected money: also on its way home to this wallet or into trading it waits while payments are stopped. */
+  const staysTheirs = ({ by, wallet, to, coin, uncounted }: Payment): boolean =>
+    uncounted !== true &&
+    ((by.from === 'trading' && to === wallet) ||
+      (coin !== null &&
+        coin !== 'usd' &&
+        own.trading.some((one) => one.chainId === coin.chainId && one.token === coin.token && one.to === to)));
   /** No limit counts it, and a card or the bank pays others out of it, so "off" holds it. */
   const intoSpending = (userId: string, { to, coin }: Payment): boolean =>
     (coin === 'usd' || isSame(dollars, coin)) && to === own.spending?.(userId);
@@ -414,7 +416,7 @@ export function whatLeaves(deps: {
   const asksNobody = async (userId: string, pays: Pays): Promise<boolean> => {
     if (typeof pays === 'string') return false;
     if ('setsAt' in pays) return !!(await tightens?.({ chainId: pays.setsAt, data: pays.data }).catch(() => false));
-    return staysTheirs(userId, pays);
+    return staysTheirs(pays);
   };
   return async (userId: string, act: Act): Promise<Stopped | null> => {
     if (door === null) return null;

@@ -244,8 +244,9 @@ export function Off({ engine, head }: LimitsNow): JSX.Element | null {
           : `Since ${said(offSince, Date.now())}. Nobody can send or swap money from your wallet in this app. What you signed before still goes.`}
       </p>
       <p className="rk-note">
-        Nor can they send any from trading, move any into Spending or take the key of your wallet. Your card goes on with what is in
-        Spending, and so does trading itself: freezing your account stops them too. A wallet you brought yourself can still pay a seller.
+        Nor can they use it to bring any out of your protected money, send any from trading, move any into Spending or take the key of your
+        wallet. Your card goes on with what is in Spending, and so does trading itself: freezing your account stops them too. A wallet you
+        brought yourself can still pay a seller.
       </p>
       <button
         type="button"
