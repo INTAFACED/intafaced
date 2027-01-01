@@ -89,9 +89,9 @@ export default {
   'A changed email address is told to the old one.': 'Un cambio de correo se avisa al correo anterior.',
   'If you had confirmed the old address, that mail holds a link that freezes the account.':
     'Si habías confirmado el correo anterior, ese mensaje lleva un enlace que bloquea la cuenta.',
-  'You can freeze everything yourself.': 'Puedes bloquearlo todo tú.',
-  'It signs out every device and ends every key for programs.':
-    'Cierra la sesión en todos los dispositivos y anula todas las claves para programas.',
+  'You can freeze your account.': 'Puedes bloquear tu cuenta.',
+  'It signs out every device and ends every API key. Some payments can still go through, and open positions and permissions you gave outside the app can stay active.':
+    'Cierra la sesión en todos los dispositivos y anula todas las claves API. Algunos pagos aún pueden completarse, y las posiciones abiertas y los permisos que diste fuera de la app pueden seguir activos.',
   'Who else can see or do something': 'Quién más puede ver o hacer algo',
   'Our servers show your orders to no other customer.': 'Nuestros servidores no muestran tus órdenes a ningún otro cliente.',
   'Somebody else who asks for one gets the same answer as for an order that doesn’t exist.':
@@ -100,9 +100,9 @@ export default {
   'A key for an AI can’t withdraw, pay out or change your settings, whatever it is told.':
     'Una clave para una IA no puede retirar, pagar ni cambiar tus ajustes, le digan lo que le digan.',
   'Where it ends': 'Dónde termina',
-  'Our staff can see your account.': 'Nuestro personal puede ver tu cuenta.',
-  'People who run the app can look up your balances, orders and payments without asking you first.':
-    'Quienes llevan la app pueden consultar tus saldos, órdenes y pagos sin preguntarte antes.',
+  'Staff with operator permission can see your account.': 'El personal con permiso de operador puede ver tu cuenta.',
+  'They can look up your balances, orders and payments without asking you first.':
+    'Puede consultar tus saldos, órdenes y pagos sin preguntarte antes.',
   'A stop doesn’t promise its price.': 'Un stop no promete su precio.',
   'In a fast market it can fill far from it.': 'En un mercado rápido puede ejecutarse lejos de él.',
   'Your own wallet is yours alone.': 'Tu propia billetera es solo tuya.',
