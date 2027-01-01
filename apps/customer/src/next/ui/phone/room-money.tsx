@@ -20,7 +20,18 @@ import { HouseIs, Sign, cash, tone, useKnown, usePlug, when } from '../columns/k
 import { plainly } from '../columns/number.ts';
 import { KEPT_ROW, useKeptCount } from '../columns/doors.tsx';
 import { BecauseOf } from '../columns/because.tsx';
-import { EARNS_HERE, NOT_SAID, freePart, heldName, isWayIn, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
+import {
+  EARNS_HERE,
+  NOT_SAID,
+  freePart,
+  heldName,
+  heldShort,
+  isWayIn,
+  usePlaces,
+  leavesOf,
+  useAllLeaves,
+  useByName,
+} from '../columns/leaves.ts';
 import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
 import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
@@ -674,7 +685,7 @@ export function MoneyRoom(): JSX.Element {
             {...(p.where === 'savings' && leave ? { press: () => leave({ room: 'more', part: 'savings' }) } : { to: placePage(p.where) })}
             face={<Sign of={WHERE[p.where][1]} />}
             name={WHERE[p.where][0]}
-            sub={p.where === 'wallet' ? (on ? `On ${on}` : 'Only you') : isWayIn(p) ? EARNS_HERE : p.keptBy}
+            sub={p.where === 'wallet' ? (on ? `On ${on}` : 'Only you') : isWayIn(p) ? EARNS_HERE : heldShort(p)}
             mid={
               <span className="fill">
                 <i
