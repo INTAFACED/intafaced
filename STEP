@@ -1,8 +1,10 @@
-await page.keyboard.press('Escape'); await t.go('/'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/ETH sold/}).first().click(); await page.waitForTimeout(3000);
-await page.getByText('View trade history').click(); await page.waitForTimeout(8000);
-await t.snap('l-trade-history');
-const body = await page.locator('body').innerText();
-const i = body.search(/Pay yourself\n|Pay with \$|Pay myself/);
-const dlg = await page.getByRole('dialog').last().innerText().catch(()=>body.slice(0,2000));
-return page.url()+'\n'+dlg.slice(0,1800);
+const url = page.url();
+await page.getByRole('button',{name:/Pay with \$591\.10/}).first().click(); await page.waitForTimeout(5000);
+await t.snap('l-pay-win-review');
+const a = await page.getByRole('dialog').last().innerText().catch(async()=> (await page.locator('body').innerText()).slice(0,2000));
+const ph = await home('phone');
+await ph.page.goto(url); await ph.page.waitForTimeout(9000);
+await ph.snap('phone-deal-win');
+const b = await ph.page.locator('body').innerText();
+const i = b.search(/made\. The fee/);
+return 'REVIEW\n'+a.slice(0,900)+'\n== PHONE\n'+(i>=0?b.slice(i-200,i+200):b.slice(0,900));
