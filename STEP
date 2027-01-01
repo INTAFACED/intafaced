@@ -1,4 +1,2 @@
-await page.getByRole('button',{name:'Back'}).click().catch(()=>{}); await page.waitForTimeout(4000);
-await page.getByRole('textbox',{name:/Your idea/}).fill('Buy BTC on the 1 hour chart when it rises above its 10 hour average, sell when it falls below it, stop at 3%'); await page.getByRole('button',{name:'Review strategy'}).click(); await page.waitForTimeout(8000);
-await page.getByRole('button',{name:'Run backtest'}).click(); await page.waitForTimeout(40000);
-print(JSON.stringify(await kit.pressable(page)).slice(-600));
+await t.go('/money'); await page.waitForTimeout(3000); await t.ask('backtest'); await page.waitForTimeout(2000); await page.getByRole('option',{name:/^Backtest an idea/}).click(); await page.waitForTimeout(8000);
+await t.snap('idea-again'); let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('Desk')+4).slice(0,900)); print(JSON.stringify(await kit.pressable(page)).slice(-900));
