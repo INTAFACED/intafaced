@@ -1,4 +1,2 @@
-const q = ph.page; const box = q.locator('input[aria-label="Search or say what to do"]');
-const shut = q.locator('button[aria-label="Close this page"]'); if (await shut.count()) { await shut.first().tap(); await kit.wait(900); }
-globalThis.phoneSay = async (w) => { await box.first().tap(); await box.first().fill(w); await kit.wait(1500); return await sq(q, 600); };
-for (const w of [`long sol $1500 at ${up} stop ${lo}`, `compra sol $1500 si rompe ${up} stop 2%`, `long sol $1500 stop entry ${up} stop ${lo}`]) { print(w, '\n  =>', await phoneSay(w).catch((e) => kit.why(e))); await ph.snap('phone-' + w.slice(0, 22).replace(/[^a-z]+/g, '-')); }
+const q = ph.page; for (const w of [`long sol $1500 at ${up} stop ${lo}`, `compra sol $1500 si rompe ${up} stop 2%`, `long sol $1500 stop entry ${up} stop ${lo}`]) { await phoneSay(w); const all = await q.evaluate(() => document.body.innerText); print(w, '\n =>', all.replace(/\s+/g, ' ').slice(-420)); }
+print((await kit.pressable(q)).slice(-700));
