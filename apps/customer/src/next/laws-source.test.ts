@@ -13437,7 +13437,6 @@ ui/rooms/passes/till.tsx
 ui/rooms/pay/abroad.tsx
   # came back. → refunded
   # left your wallet → amount
-  # more is in Savings. → saved
   # of it came from savings. → savings
   # of it, at most 2% → ours
   , # of it for us → ours
@@ -13464,7 +13463,6 @@ ui/rooms/pay/abroad.tsx
   Paid lately → total
   Rate → money·4 | perDollar
   You pay → amount
-  Your wallet is → noLess#0:lacks
   onChange=<input → target.value | target
   …Hide code Show code to scan → amount | about
 ui/rooms/pay/bring.tsx
@@ -13559,17 +13557,20 @@ ui/rooms/pay/parts.tsx
 ui/rooms/pay/passes-in.ts
   =has → closed
 ui/rooms/pay/pay-from.tsx
-  # more is in Savings. → saved
   .lacks → most | sub#0:costs | sub#1:has
   =freeOf → sub#0:most | sub#1:saved
-  =left → today.left | today
+  =lacks → costs
+  =left → sub#0:costs | noBetter#0:has | noBetter#0:saved | today.left | today
   =savings → sub#0:costs | sub#1:wallet
   =wallet → noBetter#0:has
   From savings → savings
   From your wallet → wallet
   One bill from your wallet can be # at most. → bill.most
   One pass can be # at most. → pass.most
+  Your wallet and savings are # short. → noLess#0:short
   Your wallet is # short. → sub#0:costs | sub#1:has
+  short. # more is in Savings. → saved
+  shortOf() → sub#0:costs | sub#1:has
   yment from your wallet to a shop can be # at most. → shop.most
 ui/rooms/pay/phone.tsx
   =shown → done | max·0
@@ -15170,7 +15171,7 @@ ui/rooms/limits/parts.tsx → 3 | 4
 ui/rooms/passes/barcode.tsx → 0 | 1
 ui/rooms/passes/parts.tsx → 1 | 11
 ui/rooms/passes/till.tsx → 0 | 1
-ui/rooms/pay/abroad.tsx → 1 | 9
+ui/rooms/pay/abroad.tsx → 2 | 9
 ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 7
 ui/rooms/pay/laptop.tsx → 0 | 1
