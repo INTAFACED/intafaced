@@ -9770,6 +9770,9 @@ ui/glass/index.tsx
 ui/glass/lean.ts
   =e → min·1
   =lean → from ×2 | to
+ui/glass/lens.tsx
+  =watchStanding → add#0:f
+  Ground() useLayoutEffect#0 → after ×2 | add#0:paint
 ui/glass/line-reader.ts
   =watch → add#0:f
 ui/glass/liquid.ts
