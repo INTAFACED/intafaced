@@ -45,7 +45,7 @@ it('no text that moves money says the opposite, and none is called like a coin',
   /** Each word in English, and the one that has to stand in its Spanish, and only there. */
   const sides: readonly (readonly [RegExp, RegExp])[] = [
       [/\b(buy|buys|buying|bought|buyers?|purchases?)\b/i, /\b(re)?compr(?!ob|ueb|uéb|end|omet)/i],
-      [/\b(sells?|selling|sold|sellers?|sales?)\b/i, /\b(v(e|i)nd(?!r)|ventas?\b)/i],
+      [/\b(sells?|selling|sold|sellers?|sales?)\b/i, /\b(v[eéi]nd(?!r)|ventas?\b)/i],
     ],
     moves: readonly (readonly [RegExp, RegExp])[] = [
       [/\bwithdr[ae]w/i, /\bret[ií]r/i],
@@ -61,8 +61,8 @@ it('no text that moves money says the opposite, and none is called like a coin',
         return ([/\bbids?\b/i, /\basks?\b/i] as const).some(
           (side, i) => side.test(whole) !== [/\bcompras?\b/i, /\bventas?\b/i][i]!.test(said),
         );
-      // What is filled in says itself, and what somebody may type into Search is typed in English.
-      const [en, es] = [whole, said].map((text) => text.replace(/\{\w+\}|“[^”]*”|«[^»]*»/g, '')) as [string, string],
+      // What is filled in says itself, a link names its page, and what somebody may type into Search is typed in English.
+      const [en, es] = [whole, said].map((text) => text.replace(/\{\w+\}|“[^”]*”|«[^»]*»|`[^`]*`|\]\([\w-]+\)/g, '')) as [string, string],
         /** An order that is named in quotation marks is said there, and says the same. */
         [named, called] = [whole, said].map((text) => (text.match(/(?<=“)[^”]*(?=”)|(?<=«)[^»]*(?=»)/g) ?? []).join()) as [string, string];
       return (
