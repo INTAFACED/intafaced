@@ -242,6 +242,12 @@ async function stand() {
   };
   kit.here.open = open;
   const home = async (size = 'laptop') => kit.home(await open(size), who);
+  /** The same person at a computer they never used: nothing is there but what follows them. */
+  const elsewhere = async (size = 'laptop') => {
+    const t = await kit.openTester({ size, shotName: (x) => `elsewhere-${size}-${x}.webp` });
+    await kit.signIn(t, who);
+    return t;
+  };
   let user = null;
   const screens = async (print) => {
     // Every seventh step failed over a name that isn't there, and the next one then only asked for the names.
@@ -286,7 +292,9 @@ async function stand() {
     }
   });
   if (start.day)
-    return (process.exitCode = (await walkDay(start, ready && { home, user: () => user }, path.join(env.RUNNER_TEMP, 'day'))) ? 0 : 1);
+    return (process.exitCode = (await walkDay(start, ready && { home, elsewhere, user: () => user }, path.join(env.RUNNER_TEMP, 'day')))
+      ? 0
+      : 1);
   if (!ready) return (process.exitCode = 1);
   if (!start.first) await kit.within(20_000, kit.rest(), 'late').catch(() => {});
 

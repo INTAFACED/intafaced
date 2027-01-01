@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The page of the trader's day (docs/agents/day.md): which parts of it work on the version the beta serves now, each with its newest pictures.
+ * The page of the trader's day: which parts of it work on the version the beta serves now, each with its newest pictures.
  * Main's walks take every version through the day on GitHub's machines (tooling/walk/day.mjs); this only reads what they left there. The beta's
  * host runs it every few minutes, and it writes again only when something changed. Nothing here walks or opens a browser.
  *
@@ -13,7 +13,7 @@ import { isEntry } from '../scripts/is-entry.mjs';
 
 const REPO = 'INTAFACED/intafaced';
 const KEPT = 'real-app-journeys-short-report-day-';
-/** The thirteen rows and what somebody gets in each, as docs/agents/day.md has them. */
+/** The thirteen rows and what somebody gets in each, as the owner's page of the day has them. */
 const DAY = [
   ['Open', 'What they have, what needs them, what comes next'],
   ['Find', 'The few markets worth a look, out of hundreds'],
@@ -60,7 +60,8 @@ const safe = (text) => String(text ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&am
 const inBali = (at) =>
   new Date(at).toLocaleString('en-GB', { timeZone: 'Asia/Makassar', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-export function pageOf({ sha, at, rows, since, next = null, picture }) {
+/** `beta` is the version the beta runs, when it isn't this one; null while it has none of it yet. */
+export function pageOf({ sha, at, rows, since, beta = sha, picture }) {
   const line = ([name, gets]) => {
     const row = rows.find((r) => r.row === name);
     const state = stateOf(row?.parts);
@@ -85,13 +86,16 @@ export function pageOf({ sha, at, rows, since, next = null, picture }) {
     return `<li class="${state}"><div><h2>${safe(name)}</h2><p>${safe(gets)}</p><strong>${says}</strong>
 ${list('', of('broken'))}${state === 'soon' ? '' : list('Not open yet: ', of('soon'))}</div><div class="shots">${shots.join('')}</div></li>`;
   };
-  const broken = DAY.map(([name]) => name).filter((name) => stateOf(rows.find((r) => r.row === name)?.parts) === 'broken');
-  const walked = rows.some((r) => stateOf(r.parts) === 'works');
-  const first = broken.length
-    ? `Broken now: ${broken.join(', ')}.`
-    : walked
-      ? 'Everything we walked works.'
-      : 'Nobody has walked this version.';
+  const states = DAY.map(([name]) => [name, stateOf(rows.find((r) => r.row === name)?.parts)]);
+  const those = (state) => states.filter(([, is]) => is === state).map(([name]) => name);
+  const rest = [
+    [those('soon').length, 'not open yet'],
+    [those('unwalked').length, 'not walked yet'],
+  ].flatMap(([n, words]) => (n ? [`${n} ${words}`] : []));
+  const first = `${those('broken').length ? `Broken now: ${those('broken').join(', ')}. ` : ''}${[`${those('works').length} of ${DAY.length} work`, ...rest].join(', ')}.`;
+  const version = safe(sha.slice(0, 7));
+  const which = beta === sha ? `The beta’s version ${version}` : beta ? `Version ${version}` : `The next version, ${version}`;
+  const moved = beta && beta !== sha ? ` The beta now runs ${safe(beta.slice(0, 7))}, and its walk isn’t finished.` : '';
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="300">
 <title>One trader’s day</title><style>
 :root{color-scheme:dark light}
@@ -104,7 +108,7 @@ h2{font-size:20px;margin:0}li p{margin:2px 0;color:light-dark(#555,#a2a8b0)}li s
 .shots img{display:block;height:150px}dialog{border:0;padding:0;background:none;max-width:96vw;max-height:96vh}dialog img{display:block;max-width:96vw;max-height:96vh}dialog::backdrop{background:#000c}
 @media(max-width:720px){li{grid-template-columns:1fr;gap:12px}.shots img{height:auto;max-height:180px;max-width:100%}.shots .laptop{flex:3}.shots .phone{flex:1}}
 </style><header><h1>One trader’s day</h1><p class="first">${safe(first)}</p>
-<p>The beta’s version ${safe(sha.slice(0, 7))}, walked ${inBali(at)} on a laptop and a phone, with play money.${next ? ` The beta has since moved to ${safe(next.slice(0, 7))}, and its walk isn’t finished.` : ''}</p></header>
+<p>${which}, walked ${inBali(at)} on a laptop and a phone, with play money.${moved}</p></header>
 <ol>${DAY.map(line).join('\n')}</ol><dialog><img alt=""></dialog>
 <script>const d=document.querySelector('dialog');document.querySelectorAll('.shots button').forEach(b=>b.onclick=()=>{d.firstChild.src=b.firstChild.src;d.showModal()});d.onclick=()=>d.close()</script></html>`;
 }
@@ -128,7 +132,12 @@ function walked(sha, into) {
   if (jobs.some((status) => status !== 'completed') || (!jobs.length && run.status !== 'completed')) return null;
   fs.rmSync(into, { recursive: true, force: true });
   fs.mkdirSync(into, { recursive: true, mode: 0o700 });
-  if (jobs.length) gh('run', 'download', String(run.id), '--repo', REPO, '--pattern', `${KEPT}*`, '--dir', into);
+  try {
+    if (jobs.length) gh('run', 'download', String(run.id), '--repo', REPO, '--pattern', `${KEPT}*`, '--dir', into);
+  } catch (e) {
+    // A machine that never stood up left nothing, and then its rows weren't walked. Anything else is asked again at the next pass.
+    if (!/no artifact matches/i.test(String(e.stderr))) throw e;
+  }
   const parts = fs.readdirSync(into).map((dir) => ({ dir, ...readJson(path.join(into, dir, 'rows.json'), { rows: [] }) }));
   const rows = parts.flatMap(({ dir, rows: some }) =>
     some.map((r) => ({ ...r, pictures: r.pictures.map((file) => path.join(dir, file)) })),
@@ -144,7 +153,6 @@ export function pass(root) {
   if (state !== 'up' || !sha) return 'the beta is not up, so the page stays';
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   let day = readJson(kept);
-  let next = null;
   if (day?.sha !== sha) {
     const fresh = walked(sha, path.join(dir, 'next'));
     if (!fresh && !day) return 'the first walk is not finished';
@@ -153,14 +161,14 @@ export function pass(root) {
       fs.renameSync(path.join(dir, 'next'), shots);
       day = { ...fresh, since: sinceWhen(day?.since, fresh.rows, fresh.at) };
       fs.writeFileSync(kept, JSON.stringify(day), { mode: 0o600 });
-    } else next = sha;
+    }
   }
   const picture = (file) => {
     const at = path.join(shots, file);
     return fs.existsSync(at) ? `data:image/webp;base64,${fs.readFileSync(at).toString('base64')}` : null;
   };
   const page = path.join(dir, 'index.html');
-  const html = pageOf({ ...day, next, picture });
+  const html = pageOf({ ...day, beta: sha, picture });
   if (fs.existsSync(page) && fs.readFileSync(page, 'utf8') === html) return 'nothing changed';
   fs.writeFileSync(`${page}.new`, html, { mode: 0o600 });
   fs.renameSync(`${page}.new`, page);
