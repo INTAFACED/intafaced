@@ -1,2 +1,2 @@
-await page.getByRole('button',{name:'Run backtest'}).click(); await page.waitForTimeout(45000);
-print(JSON.stringify(await kit.pressable(page)).slice(-700)); await t.snap('backtest-result');
+await page.getByRole('button',{name:'Let it trade anyway'}).click(); await page.waitForTimeout(6000);
+let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('Let it trade')).slice(0,1500)); print(JSON.stringify(await kit.pressable(page)).slice(-700));
