@@ -1,0 +1,9 @@
+const p = t.page;
+await p.goto('https://desks.local-test.invalid/');
+await p.getByLabel('Name of your group').fill('Night Shift');
+await p.getByLabel('Your name or handle, as your members know it').fill('@nightshift');
+await p.locator('.link-make .main-do').click();
+await p.waitForTimeout(2500);
+await t.snap('leader-1');
+print(await p.evaluate(() => [...document.querySelectorAll('button')].filter((x) => x.offsetParent).map((x) => x.textContent.slice(0, 50))));
+print((await p.locator('.link-make').innerText()).slice(0, 900));
