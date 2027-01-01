@@ -79,7 +79,9 @@ export function spendNow(
   const of = spend.value!,
     paying = pay && 'value' in pay ? pay.value : null,
     frozen = !!standing && 'value' in standing && standing.value.is === 'frozen';
-  if (!frozen && spend.is === 'old' && at - spend.at >= LATE_MS) {
+  // The sum is as old as the oldest it is made of. Without the connection payments can go silent first, and then the wallet counted for nothing.
+  const since = spend.is !== 'old' ? at : of.earlier && pay?.is === 'old' ? Math.min(spend.at, pay.at) : spend.at;
+  if (!frozen && spend.is === 'old' && at - since >= LATE_MS) {
     // A stop or an outage since then says nothing about that moment: what held it back then is in the reading itself.
     if (of.earlier) return { is: 'late', ...of.earlier, ...goesNow(of.earlier.of, null, false, true) };
     // What is silent now had something then, and nobody knows what.

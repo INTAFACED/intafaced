@@ -30,17 +30,22 @@ const DARK: SpendNow = { ...HAS, now: '0', atShop: null, parts: HAS.parts.map((o
 interface World {
   readonly spend?: Known<SpendNow>;
   readonly pay?: Partial<PayNow>;
+  /** Since when payments say nothing new. */
+  readonly silentFor?: number;
   readonly standing?: Known<Standing>;
 }
-const plugOf = ({ spend = known(HAS), pay = {}, standing = known(partial<Standing>({ is: 'open' })) }: World): Plug =>
-  partial<Plug>({
+const plugOf = ({ spend = known(HAS), pay = {}, silentFor, standing = known(partial<Standing>({ is: 'open' })) }: World): Plug => {
+  const value = partial<PayNow>({ most: '564', ...pay }),
+    payNow: Known<PayNow> = silentFor ? { is: 'old', value, at: NOON - silentFor } : known(value);
+  return partial<Plug>({
     account: still(known(partial<Account>({}))),
     positions: still(known([])),
     markets: still(known([])),
     person: partial<NonNullable<Plug['person']>>({ standing: still(standing) }),
     spend: partial<NonNullable<Plug['spend']>>({ now: still(spend) }),
-    pay: partial<NonNullable<Plug['pay']>>({ now: still(known(partial<PayNow>({ most: '564', ...pay }))) }),
+    pay: partial<NonNullable<Plug['pay']>>({ now: still(payNow) }),
   });
+};
 function Money(): JSX.Element {
   const said = useSpend();
   return (
@@ -121,6 +126,9 @@ it('says what an old reading had in all and what kept the rest of it, in Search 
   expect(says({ spend: old({ ...DARK, earlier: { at: NOON - 600_000, of: { ...HAS, today: '100' } } }), ...gone })).toBe(
     'You could spend at ~: $100.00. $981.51 was there in all. Your limit for 24 hours kept the rest.',
   );
+  // Catches: "You can spend $0.00" for the seconds in which payments were silent for a minute and the balances not yet.
+  const first = { ...old({ ...DARK, earlier: { at: NOON - 70_000, of: HAS } }), at: NOON - 30_000 };
+  expect(says({ spend: first, ...gone, silentFor: 70_000 })).toBe('You could spend at ~: $981.51.');
   for (const world of [{ spend: old(DARK) }, { spend: old(HAS), ...gone }])
     expect(canSpend(plugOf(world), cash)?.title).toBe('What you can spend isn’t known right now');
   vi.useRealTimers();
