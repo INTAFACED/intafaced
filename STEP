@@ -1,11 +1,7 @@
 const r = [];
-await t.go('/trade/futures').catch(e => r.push('go fail ' + e.message.slice(0,300)));
-r.push(String(await t.close('VVV').catch(e => 'ERR ' + e.message.slice(0,600))));
-await page.waitForTimeout(25000);
-await t.snap('lap-after-close-vvv');
-r.push('PHONE ' + JSON.stringify(kit.phone().slice(1).map(p=>[p.kind,p.body,p.quiet?.body,p.href])));
-await page.getByText(/^Open orders/).first().click().catch(e => r.push('ERR ' + e.message.slice(0,300)));
-await page.waitForTimeout(2000);
-await t.snap('lap-open-orders');
-const b = await page.locator('body').innerText(); r.push(b.slice(b.indexOf('Open orders'), b.indexOf('Open orders')+700));
+await page.getByRole('button', { name: 'Cancel all' }).first().click().catch(e => r.push('ERR ' + e.message.slice(0,300)));
+await page.waitForTimeout(3000);
+await t.snap('lap-cancel-confirm');
+let b = await page.locator('body').innerText(); r.push(b.slice(-700));
+r.push(await page.evaluate(() => [...document.querySelectorAll('button')].filter(e=>e.offsetParent).map(e => e.innerText.trim()).filter(x=>/cancel|confirm|yes|remove|keep/i.test(x)).join(' | ')));
 return r.join('\n===\n');
