@@ -1,21 +1,36 @@
 // Get paid by it, Live on it, Learn and Tomorrow, elsewhere: one account from a win to a computer they never used.
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import * as kit from '../kit.mjs';
 import { dollars, drawsLevel, holds, levels, signed, STOP, until, visit } from '../day.mjs';
 
 const { fail, units, wait } = kit;
+// A walk by hand brings only tooling/walk beside the app, so this comes from the app that is walked.
+const { ROOMS } = await import(pathToFileURL(path.resolve('tooling/beta/beta-rooms-list.mjs')).href);
 const plus = (n) => (n > 0n ? '+' : '') + dollars(n);
 const sheet = (t) => t.page.getByRole('dialog').last();
 
-/** What "You can spend" says in Money, on each of them, until it is this. */
+/** The most that may leave one person in 24 hours (`MONEY_DAY_MOST` in tooling/beta/beta-rooms-list.mjs). */
+const DAY_MOST = units(ROOMS.find((room) => room.name === 'money').settings.MONEY_DAY_MOST);
+/** What of it Money says can go now: all of it, or what the limit for 24 hours leaves after what they paid others today. */
+const goes = (amount, paid) => (amount < DAY_MOST - paid ? amount : DAY_MOST - paid);
+/**
+ * What "You can spend" says in Money, on each of them, until it is this. Where the limit for 24 hours holds some of it back, both figures have to be
+ * right: what can go now, and what is there in all.
+ */
 async function canSpend(amount, ...all) {
   for (const t of all) {
+    const paid = t === friend ? friendPaid : paidToday;
     await visit(t, '/money');
     await until(
-      `${t.size}: they can spend ${dollars(amount)}`,
+      `${t.size}: they have ${dollars(amount)} to spend, and ${dollars(goes(amount, paid))} of it can go now`,
       async () => {
-        const said = /You can spend(?: now)?\s+(\$[\d,.]+)/.exec(await t.page.evaluate(() => document.body.innerText))?.[1];
-        // What they paid themselves lands in Spending a minute or two later. Until then, and from then on, the figure is exact.
-        return said === dollars(amount) || (t !== friend && coming > 0n && said === dollars(amount + coming)) || `it says ${said}`;
+        const text = await t.page.evaluate(() => document.body.innerText);
+        const now = /You can spend(?: now)?\s+(\$[\d,.]+\d)/.exec(text)?.[1];
+        const there = /(\$[\d,.]+\d) is there in all/.exec(text)?.[1] ?? now;
+        const says = (sum) => there === dollars(sum) && now === dollars(goes(sum, paid));
+        // What they paid themselves lands a minute or two later. Until then, and from then on, the figures are exact.
+        return says(amount) || (t !== friend && coming > 0n && says(amount + coming)) || `it says ${now} now, of ${there}`;
       },
       150_000,
     );
@@ -64,8 +79,11 @@ async function between(t, way, amount, name) {
 let friend;
 /** Dollars in their own wallet and in Spending: both can be spent. */
 let spendable = 0n;
-/** What "Pay myself" sent to Spending, until it was seen there. */
+/** What "Pay myself" sent, until it was seen there. */
 let coming = 0n;
+/** What left for somebody else today, the payer's and the friend's. */
+let paidToday = 0n;
+let friendPaid = 0n;
 let costs = 0n;
 let moved = 0n;
 const closed = async (at, coin) =>
@@ -153,6 +171,7 @@ export default {
       await between(ph, 'Pay', '10.25', name);
       await holds(ph);
       spendable -= units('10.25');
+      paidToday += units('10.25');
       await canSpend(kit.here.people.first + units('10.25'), friend);
       await canSpend(spendable, ph, lt);
       await proof(ph);
@@ -169,7 +188,9 @@ export default {
         .tap();
       await holds(friend);
       spendable += units('4.15');
+      friendPaid += units('4.15');
       await canSpend(spendable, ph, lt);
+      await canSpend(kit.here.people.first + units('6.10'), friend);
       await proof(lt);
     });
     await part('What they paid themselves is there to spend, to the cent', async () => {
