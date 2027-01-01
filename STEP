@@ -1,8 +1,12 @@
 const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
 const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
-t = await home('phone');
 const p = t.page;
-await t.go('/money'); await p.waitForTimeout(3000);
-await t.snap('p-money');
-const s = await p.locator('body').innerText();
-return s.slice(0,1500) + '\n' + (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).join(' | ').slice(0,900);
+const body = async (n=1500) => (await p.locator('body').innerText()).slice(0,n);
+const btns = async () => (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).join(' | ').slice(0,700);
+await p.getByRole('button', { name: /^Savings/ }).first().click(); await p.waitForTimeout(3500);
+await t.snap('p-savings');
+const a = await body(900);
+await t.go('/money'); await p.waitForTimeout(1500);
+await p.getByRole('button', { name: /^Protected money/ }).first().click(); await p.waitForTimeout(3500);
+await t.snap('p-protected');
+return a + '\n=== PROTECTED\n' + await body(1500) + '\n' + await btns();
