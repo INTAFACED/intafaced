@@ -49,9 +49,9 @@ async function draw(at: string, part: Partial<ShopPart>) {
 }
 /** Holds the one button that is held, with Enter, until it is full. */
 const hold = async (host: HTMLElement) => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  const press = (type: string) =>
-    act(async () => host.querySelector('.hold')!.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', bubbles: true })));
+  const button = host.querySelector('.hold')!;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+  const press = (type: string) => act(async () => button.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', bubbles: true })));
   try {
     await press('keydown');
     await act(async () => void (await vi.advanceTimersByTimeAsync(HOLD + 50)));
