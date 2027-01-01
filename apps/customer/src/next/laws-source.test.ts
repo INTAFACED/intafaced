@@ -6963,6 +6963,7 @@ ui/desk/boxes/keys.ts
   =down → target
   =id → target
   =run → add#0:kind | add#2:undefined | add#3:id
+  =undoes → target ×2
 ui/desk/boxes/layout.ts
   .on → max·0
   = → max·1 | low
