@@ -41,6 +41,7 @@ import { MessageTemplates } from './ops-config/templates.js';
 import { PostgresTemplateStore } from './ops-config/templates.pg.js';
 import { PostgresTargetRateLimiter } from './target-rate-limit.js';
 import { NotifyService } from './notify-service.js';
+import { renderInboxCopy } from './channels/render.js';
 import { TELEGRAM_SWEEP_INTERVAL_MS, TelegramDesk } from './telegram/desk.js';
 import { PostgresTelegramStore, ageTelegramLinkCode } from './telegram/store.js';
 import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
@@ -430,6 +431,15 @@ const telegramDesk = new TelegramDesk({
   bot: env.NOTIFY_TELEGRAM_BOT_NAME ?? null,
   outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
   reader: tradeDesk,
+  async rang(userId, since) {
+    const { items } = await store.list({ userId, limit: 100, unreadOnly: false });
+    return items
+      .filter((one) => one.kind.startsWith('alert.') && one.createdAt >= since)
+      .map((one) => {
+        const { title, body } = renderInboxCopy(one, 'en');
+        return { id: one.id, text: `${title}\n${body}` };
+      });
+  },
 });
 export const appRouter = createNotifyRouter(
   notify,
