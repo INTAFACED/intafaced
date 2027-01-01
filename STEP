@@ -1,0 +1,5 @@
+await t.out(200);
+await page.goto(new URL('/my/pay/shop', page.url()).href); await page.locator('.py-hit').first().waitFor({timeout: 20000}); await page.waitForTimeout(1500);
+print((await page.locator('.py-bill').innerText()).slice(0, 900));
+await page.locator('.py-hit', { hasText: 'Kopi Satu' }).first().click(); await page.waitForTimeout(3500);
+await t.snap('bill'); print(page.url(), await page.locator('.py-bill').innerText());
