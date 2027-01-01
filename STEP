@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:'Home',exact:true}).first().click(); await page.waitForTimeout(3000);
-await t.snap('m0-home');
+await page.goto(new URL('/',page.url()).href); await page.waitForTimeout(6000);
 await t.long('TSLA', 200, {stop:false});
 await t.close('TSLA');
+await page.waitForTimeout(3000);
 return 'closed';
