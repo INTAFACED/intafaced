@@ -1,5 +1,5 @@
 await page.mouse.move(400, 380); await t.draws(5);
-await page.mouse.click(560, 379); await t.draws(15);
+await page.mouse.click(567, 380); await t.draws(15);
 const close = page.getByRole('button', { name: 'Close Alt W' });
 if (!(await close.count())) { await t.snap('l-desk-menu2'); return 'no menu'; }
 await close.click(); await t.draws(30);
