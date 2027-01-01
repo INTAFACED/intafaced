@@ -263,6 +263,7 @@ fn start(bank: &PretendBank) -> Option<(Kit, Wallet)> {
     // They don't trade here, so a part of what they pay is ours.
     wiring.pay_yourself = pay_yourself::Wiring {
         realised: Some(Box::new(Trades::say(false))),
+        to_wallet: false,
     };
     let wired = identity(&k, false);
     k.door = k.door.with_transfers(wired).with_automations(wiring);
