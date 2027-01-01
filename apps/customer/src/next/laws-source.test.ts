@@ -9585,8 +9585,8 @@ ui/phone-around/scenes.ts
   =lines → price | move
   =worth → worth
   ></i><em></em><u></u></div><small><span>#</span><span> → stop | digits
-  Ask about your whole account .begins → all | trades | coins | style.left | open | toFixed·2 | makes
-  Decide what you can lose .begins → toFixed·2 | price·1 ×2 | pulled ×2 | size ×2 | loss | gain
+  Portfolio scenarios .begins → all | trades | coins | style.left | open | toFixed·2 | makes
+  Set risk per trade .begins → toFixed·2 | price·1 ×2 | pulled ×2 | size ×2 | loss | gain
   V#"/><rect stroke="none" x= → toFixed·2
   s"><span>Loss at the stop loss</span><b>#</b></div><div><span>Size → dollars·10000
   s="scale"><div class="track" style="--a:#%"><i></i><em></em><u></u → toFixed·2
