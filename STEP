@@ -1,16 +1,11 @@
 const p = t.page;
-const out = [];
-await p.getByRole('button',{name:/^Stop spread/}).first().click({timeout:5000}).catch(()=>{}); await p.waitForTimeout(3000);
-for (const c of ['XRP','ETH','SOL']) { try { out.push(String(await t.close(c)).slice(0,140)); await p.getByRole('button',{name:'Done'}).first().click({timeout:3000}).catch(()=>{}); } catch(e) { out.push(c+' '+e.message.slice(0,80)); } }
-await p.waitForTimeout(5000);
-await p.getByRole('button',{name:'Open the desk'}).first().click({timeout:3000}).catch(()=>{});
-await p.getByText('BTC',{exact:true}).first().click(); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:'Close all'}).first().click(); await p.waitForTimeout(3000);
+await t.snap('k-closeall-review');
+const d = await p.getByRole('dialog').last().innerText().catch(e=>e.message);
+await p.getByRole('dialog').last().getByRole('button',{name:/Confirm|Close all/}).last().click({timeout:5000}).catch(()=>{}); await p.waitForTimeout(8000);
+await t.snap('k-closeall-after');
+const r = await p.getByRole('dialog').last().innerText({timeout:3000}).catch(()=> 'no dialog');
+await p.getByRole('button',{name:'Done'}).first().click({timeout:3000}).catch(()=>{});
+await p.waitForTimeout(2000);
 const b = await p.locator('body').innerText();
-await t.snap('k-clean');
-await p.getByRole('button',{name:/Buy \/ Long/}).first().click();
-await p.getByRole('textbox',{name:/Size/i}).first().fill('3000');
-const tr = p.getByRole('checkbox',{name:/Trailing/}).first(); await tr.check();
-await p.getByRole('button',{name:/Take profit/}).first().click(); await p.waitForTimeout(800);
-const more = await p.locator('button:visible').evaluateAll(a=>a.map(e=>(e.innerText||'').replace(/\s+/g,' ')).filter(s=>/target|take profit|\+|split|add/i.test(s)));
-await t.snap('k-tp-form');
-return out.join('\n') + '\n' + b.slice(b.indexOf('Positions'), b.indexOf('Positions')+200).replace(/\n+/g,' | ') + '\n' + JSON.stringify(more);
+return d.replace(/\n+/g,' | ').slice(0,900) + '\nAFTER ' + r.replace(/\n+/g,' | ').slice(0,600) + '\n' + b.slice(b.indexOf('Positions'), b.indexOf('Positions')+200).replace(/\n+/g,' | ');
