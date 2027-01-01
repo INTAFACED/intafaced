@@ -42,6 +42,11 @@ export async function until(what, look, ms = 15_000) {
   return fail(`${what}. Instead: ${String(last).slice(0, 300)}`);
 }
 
+/** Opens a room by its address. Where the app was changing pages itself at that moment the browser drops the first try. */
+export async function visit(t, room) {
+  await t.page.goto(kit.PUBLIC + room).catch((e) => (/ERR_ABORTED/.test(e) ? t.page.goto(kit.PUBLIC + room) : Promise.reject(e)));
+  await settlePage(t.page);
+}
 /** Everything a row needs of this one person. */
 function person(user, lt, ph) {
   const read = (route, more) => record(user(), route, more);
@@ -57,8 +62,7 @@ function person(user, lt, ph) {
   };
   /** A page says this, wherever it stands. */
   const shows = async (t, room, words) => {
-    await t.page.goto(kit.PUBLIC + room);
-    await settlePage(t.page);
+    await visit(t, room);
     const said = () => t.page.evaluate(() => document.body.innerText);
     await until(
       `The ${t.size} shows ${words.join(' and ')} on ${room}`,
@@ -137,17 +141,19 @@ export async function day(name, { home, elsewhere, user, print }) {
       }
     };
     const taken = {};
+    // A picture that fails is no fault of the row.
     const proof = async (t, room) => {
-      if (room) {
-        await t.page.goto(kit.PUBLIC + room);
-        await settlePage(t.page);
+      try {
+        if (room) await visit(t, room);
+        taken[t.size] = await picture(t, `day-${row}`);
+      } catch (e) {
+        print(`no picture of ${row} on the ${t.size}: ${why(e)}`);
       }
-      taken[t.size] = await picture(t, `day-${row}`);
     };
     await walk({ lt, ph, part, proof, elsewhere, print, user, ...person(user, lt, ph) }).catch((e) =>
       parts.push({ what: row, state: 'broken', why: why(e) }),
     );
-    for (const t of [lt, ph]) if (!taken[t.size]) await proof(t).catch((e) => print(`no picture: ${why(e)}`));
+    for (const t of [lt, ph]) if (!taken[t.size]) await proof(t);
     const pictures = [taken.laptop, taken.phone].filter(Boolean);
     done.push({ row, parts, pictures, seconds: Math.round((performance.now() - began) / 1000) });
     for (const { what, state, why: said } of parts) print(`${state} | ${row} | ${what}${said ? ` | ${said}` : ''}`);

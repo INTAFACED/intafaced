@@ -196,7 +196,7 @@ const ENDS = ['by hand', 'stop', 'target', 'liquidation', 'unknown'] as const;
 const ENDED: Record<(typeof ENDS)[number], string> = {
   'by hand': 'By hand',
   stop: 'Stop',
-  target: 'Target',
+  target: 'Take profit',
   liquidation: 'Liquidation',
   unknown: 'Not known',
 };

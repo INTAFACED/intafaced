@@ -1,8 +1,8 @@
 // Size, Enter, Protect and Manage: one account, and each row goes on with the trades of the one before.
 import * as kit from '../kit.mjs';
-import { bySentence, dollars, holds, losesTheAnswer, near, recorded, signed, STOP, TARGET, times, until } from '../day.mjs';
+import { bySentence, dollars, holds, losesTheAnswer, near, recorded, signed, STOP, TARGET, times, until, visit } from '../day.mjs';
 
-const { fail, settlePage, units, wait } = kit;
+const { fail, units, wait } = kit;
 
 export default {
   /** They say what they can lose, and it is never more than that at the stop. */
@@ -41,8 +41,7 @@ export default {
         () => lt.long('SOL', 600, { stop: 140 }),
       );
       await until('the order has its stop', async () => (await at.exits('SOL', STOP)).length === 1 || 'no stop');
-      await lt.page.goto(`${kit.PUBLIC}/trade/futures`);
-      await settlePage(lt.page);
+      await visit(lt, '/trade/futures');
       await wait(2000);
       const many = await at.entries('SOL');
       if (many !== 1) fail(`${many} orders went out`);
@@ -77,8 +76,7 @@ export default {
       await proof(ph);
     });
     await part('A stop moved on the phone, read on the laptop', async () => {
-      await ph.page.goto(`${kit.PUBLIC}/coin/ETH`);
-      await settlePage(ph.page);
+      await visit(ph, '/coin/ETH');
       await ph.page.getByRole('button', { name: /^Move (stop loss|auto-)/i }).tap();
       const sheet = ph.page.getByRole('dialog').last();
       await sheet.getByRole('button', { name: 'At a price', exact: true }).tap();
@@ -97,7 +95,7 @@ export default {
       await lt.long('LINK', 400, { stop: 19, target: 22, send: false }).catch(() => {});
       await lt.page.keyboard.press('Escape');
       await form.getByRole('button', { name: '+ Another target', exact: true }).click();
-      await form.getByRole('textbox', { name: 'Target 2', exact: true }).fill('24');
+      await form.getByRole('textbox', { name: 'Take profit 2', exact: true }).fill('24');
       await form.locator('button[type="submit"]').click();
       await lt.page
         .getByRole('button', { name: /^Confirm/ })

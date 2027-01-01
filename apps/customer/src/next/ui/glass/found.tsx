@@ -1207,7 +1207,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
         ) : null}
         {target.at ? (
           <Pair
-            name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`}
+            name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Take profit at ${priced(m, target.at)}`}
             t={tone(target.makes ?? v.bare?.target)}
           >
             <Makes of={target.makes} bare={v.bare?.target} />

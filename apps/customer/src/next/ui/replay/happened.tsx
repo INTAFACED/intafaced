@@ -9,7 +9,7 @@ interface Did {
   readonly words: string;
   readonly fee: string | null;
 }
-const DOES = { fill: ['Bought', 'Sold'], stop: ['Stop bought', 'Stop sold'], target: ['Target bought', 'Target sold'] } as const;
+const DOES = { fill: ['Bought', 'Sold'], stop: ['Stop bought', 'Stop sold'], target: ['Take profit bought', 'Take profit sold'] } as const;
 
 /** Parts of one order at one price in one second are one line. */
 export function did(outcome: ReplayFutureOutcome, untilMs: number): readonly Did[] {

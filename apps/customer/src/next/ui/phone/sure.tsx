@@ -275,13 +275,13 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           ))}
           {v.targets && target.makes !== null
             ? fact(
-                near ? 'At all targets, estimated from now' : 'At all targets',
+                near ? 'At all take profits, estimated from now' : 'At all take profits',
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>,
               )
             : null}
           {target.at && !v.targets
             ? fact(
-                near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`,
+                near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Take profit at ${priced(m, target.at)}`,
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>,
               )
             : null}

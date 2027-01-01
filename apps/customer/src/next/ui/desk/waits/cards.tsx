@@ -135,8 +135,8 @@ function Does({ does, market, side }: { does: Preview; market: string; side?: Ex
         <Pair
           name={
             does.exits?.target
-              ? 'At target ' + price(does.exits.target, m) + (aheadAt(does, 'target') === null ? ' · est.' : ' · from now')
-              : 'At target'
+              ? 'At take profit ' + price(does.exits.target, m) + (aheadAt(does, 'target') === null ? ' · est.' : ' · from now')
+              : 'At take profit'
           }
         >
           <b className={tone(atTarget(does))}>{makes(atTarget(does))}</b>

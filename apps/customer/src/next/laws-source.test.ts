@@ -4063,7 +4063,7 @@ live/say/reader.ts
   Dollars or coins? $#, or → many
   Limit # or → price ×2
   Stop # or → stop ×2
-  Target # or → target ×2
+  Take profit # or → target ×2
   You hold # → have
   You hold no #, so nothing is closed. → t.low
   at # → limit
@@ -4612,13 +4612,13 @@ ui/columns/coin.tsx
   Moves() one#1 → week | month | quarter
   Moves() slice#1 → max·12 | max#1:min·20
   Size · Value → size
-  Target# → target
+  Take profit# → target
   Yours() slice#1 → max·0
   a=# ## Buy Sell → price | trigger
   a=<Row → trigger | stop.trigger | stop | many·8 | x
   a=In ## → amount
   a=No ## → coinIs ×2 | trigger | stop.trigger | stop
-  a=Target## No target Target not read → target.trigger | target
+  a=Take profit## No take profit Take profit not read → target.trigger | target
   at=Entry → entry
   at=Liquidation Liquidation, in all Liquidation, from entry → liquidation
   b=# a day# → neg#0:carry
@@ -4632,7 +4632,7 @@ ui/columns/coin.tsx
   b=Next funding → carry.amount | carry
   b=No ## → brings
   b=Size · Value → value
-  b=Target## No target Target not read → target
+  b=Take profit## No take profit Take profit not read → target
   b=24h volume → volume
   b=Spot PnL after fees → sold
   c=<Fact → v
@@ -4705,7 +4705,7 @@ ui/columns/deal.tsx
   =signed → v
   =sum → profit
   Leverage .value → leverage
-  Target .value → target
+  Take profit .value → target
 ui/columns/guard.tsx
   () → last
 ui/columns/half.ts
@@ -4996,7 +4996,7 @@ ui/columns/record.tsx
   Fee → fee.amount ×2 | fee ×3
   SL covers → stop
   Remaining → remaining
-  Target → target
+  Take profit → target
   Remaining # → sub#0:all | sub#1:size
   Final close PnL → alone
   Value → worth
@@ -5071,8 +5071,8 @@ ui/columns/sure.tsx
   Order() priced#1 → price
   Reserved → marginUsed | marginUsedAfter
   Size → many·8 | size
-  Target at # → at
-  Target at ## → makes
+  Take profit at # → at
+  Take profit at ## → makes
   The whole trade at its ###es# stop losses → whole
   Worth → value
   You get → arrives
@@ -5081,7 +5081,7 @@ ui/columns/sure.tsx
   className=<span → makes ×2 | stop | other.makes | other | reach.makes | reach | whole | limit.makes | limit | target | result
   name=<Fact → at ×2 | other ×2 | other.price | reach ×2 | reach.price | limit.price | limit | plain#0:words
   name=<Row → left
-  name=Target at ## → at
+  name=Take profit at ## → at
   rows=<BeforeAfter → equity | equityAfter
   sold .amount → amount
   sold .dollars → dollars.after | dollars
@@ -5463,11 +5463,11 @@ ui/desk/Review.tsx
   Sold Bought back of at → stop
   Sold Bought back → filled
   Still Still open → size
-  Stop Target · Active Waiting Sent Missing → covers
+  Stop Take profit · Active Waiting Sent Missing → covers
   Stop on remainder → stopTo
-  Target Target → makes
-  Target on remainder → targetTo
-  Target# → target ×2
+  Take profit Take profit → makes
+  Take profit on remainder → targetTo
+  Take profit# → target ×2
   The rest is still open. Remainder unconfirmed. → preview.effect
   This exit waits for an entry fill. → stop | target | size
   This position will have no . → less
@@ -5917,8 +5917,8 @@ ui/desk/chart/marks.ts
   Liq. .value → liquidation
   Saving Going Not sure .value → price
   Stop .value → draft.stop
-  Stop Target ? .value → trigger
-  Target .value → draft.target
+  Stop Take profit ? .value → trigger
+  Take profit .value → draft.target
   marksOf() cmp#0 → value
   marksOf() cmp#1 → value
   marksOf() → add#0:orderId | waits
@@ -6875,10 +6875,10 @@ ui/desk/parts/Ticket.tsx
   Mark → mark ×2
   None at size → room | trigger
   Now → before.free | before
-  Reduce only − Target + Target Post only − Ladder + Ladder → value
+  Reduce only − Take profit + Take profit Post only − Ladder + Ladder → value
   Spread# → inAndOut.spread
-  Target .set → targetTo
-  Target → trigger
+  Take profit .set → targetTo
+  Take profit → trigger
   Trades in steps of# → sizeStep
   Use → fits
   Waiting orders at × → waits
@@ -6887,7 +6887,7 @@ ui/desk/parts/Ticket.tsx
   anchor=<StopHistory → price
   at → price ×2 | trigger
   at=<LossLine → stopValue
-  change=Target price → targetTo
+  change=Take profit price → targetTo
   className=<span → ownIfStop
   cost=<LossLine → round·2·ceil | abs#0:loss
   disabled=Maximum order with leverage, after fees % of available as or → free
@@ -7145,7 +7145,7 @@ ui/desk/waits/index.tsx
   =unread → does.effect
   =waitSide → ask
   At # ## → exits.stop
-  At target# → exits.target
+  At take profit# → exits.target
   Change its price → when.price
   Closes Size → size
   Does() → size | value | fee
@@ -7836,7 +7836,7 @@ ui/glass/found.tsx
   Month → month
   Price now → price
   Size → many·6 | size
-  Target at # → at
+  Take profit at # → at
   The whole trade at its stop losses → whole
   Median daily move → pct·1 | usual
   Week → week
@@ -7847,7 +7847,7 @@ ui/glass/found.tsx
   found() → add#0:id
   name=# ###:# You own → many·4 | add#0:n | add#1:amount
   name=<Pair → at ×2 | price | reach ×2 | reach.price | limit.price | limit
-  name=Target at ## → at
+  name=Take profit at ## → at
   of=<Makes → makes ×2
   of=<Sign → sign
   sign=<Plain → sign
@@ -7855,7 +7855,7 @@ ui/glass/found.tsx
   t=<Pair → makes | bare.stop | bare | near | reach.makes | reach | limit.makes | limit
   t=It brings → earns.amount
   t=Month → month
-  t=Target at ## → makes | bare.target | bare
+  t=Take profit at ## → makes | bare.target | bare
   t=The whole trade at its stop losses → whole
   t=Week → week
   title=<DraftLook → plain#0:title
@@ -8588,7 +8588,7 @@ ui/glass/stage-forms.tsx
   Liquidation then # → after
   Now # has no → size
   One() → plain#0:words
-  Target # → wins
+  Take profit # → wins
   The exchange wants kept → keeps
   The first is from your entry, #. → entry
   This # can’t be read as a price.# → plain#0:words
@@ -8727,7 +8727,7 @@ ui/glass/stage-own.tsx
   In # days# → lo | hi
   Its past → neg#0:carry
   Own() usePart#1 → size
-  Target → trigger ×2 | brings
+  Take profit → trigger ×2 | brings
   What # could do → toStep·half-up | toStep#0:worth
   What it is → about ×2
   Worst day, to its low → pct·1 | worst.change | worst
@@ -8809,7 +8809,7 @@ ui/glass/stage-sure.tsx
   Reserved → marginUsed | marginUsedAfter
   Size → many·8 | size
   Stop → makes
-  Target → makes
+  Take profit → makes
   The whole trade → whole
   Worth → value ×2
   You get about You get → arrives
@@ -8841,13 +8841,13 @@ ui/glass/stage-taken.tsx
   =SHARES → pct·1 | x
   =free → needs
   =off → pct·1 | entry
-  At the target → makes
+  At take profit → makes
   Closed ## → pct·1 | result
   If the # at # fires#If the # fires# → makes
   Share your in → stop
   So your size is # → size
-  Target # → makes
-  Target → target
+  Take profit # → makes
+  Take profit → target
   Their #, ##Their ## → stop.price | stop
   Their target, # → target
   Their target, ## Their target → target
@@ -9071,7 +9071,7 @@ ui/glass/sums.tsx
   Price now → many·6 | price
   Size → many·5 | size
   Takes about → takes
-  Target # → at
+  Take profit # → at
   Whole trade, stopped → whole
   Worth → value
   You get → arrives | gets
@@ -9082,11 +9082,11 @@ ui/glass/sums.tsx
   bare=<Makes → bare.stop | bare ×2 | bare.target
   moveOf() → abs#0:n
   name=<Pair → at ×2 | price | reach ×2 | reach.price | limit.price | limit
-  name=Target ## → at
+  name=Take profit ## → at
   of=<Makes → makes ×2
   t=<Pair → makes | bare.stop | bare | near | reach.makes | reach | limit.makes | limit
   t=It brings → earns.amount
-  t=Target ## → makes | bare.target | bare
+  t=Take profit ## → makes | bare.target | bare
   t=Whole trade, stopped → whole
 ui/glass/tiles.tsx
   .at → price
@@ -9768,12 +9768,12 @@ ui/phone/forms.tsx
   All it costs, fees included → cost
   Arrives → arrives ×2
   At #. It is being saved and d → price
-  At the target, ## Target → t
+  At take profit, ## Take profit → t
   Dollars in your wallet → dollars.before | dollars ×2 | dollars.after
   Fee → fee
   Free to use after → after.free | after
   Free to use → before.free | before | after.free | after
-  If it fires, # makes# If it gets there, you make → brings
+  If it fires, # makes# Est. PnL at take profit → brings
   If the # fires, ##Without an #, at its liquidation#Without a → s
   In this trade → before.margin | before | after.margin | after
   It brings, fees included → earns.amount ×2
@@ -9824,7 +9824,7 @@ ui/phone/forms.tsx
   open, #× → leverage
   says=<Finger → many·5 | size | s | t | brings
   size=<LossLine → many·8 | size
-  sub=#: # fired### has no ## Your # of ## Move the target Set a t → many·6 | size | leverage
+  sub=#: # fired### has no ## Your # of ## Move take profit Set a t → many·6 | size | leverage
   sub=Close # ## → size
   to #. → price
   to=<Away → price
@@ -10164,7 +10164,7 @@ ui/phone/sure.tsx
   Move → amount
   Reading the price… → changed
   Reserved → marginUsed | marginUsedAfter
-  Target at # → at
+  Take profit at # → at
   Transfer() useKnown#0 → safeMoney
   What happens then → plain#0:x
   Your wallet now after → dollars.before | dollars ×2 | dollars.after | many·8 ×2 | have | left
@@ -10182,11 +10182,11 @@ ui/phone/taken.tsx
   =off → pct·1 | entry
   =often → mark
   =way → share
-  At the target → makes
+  At take profit → makes
   Closed ## → pct·1 | result
   If the # at # fires#If the # fires# → makes
   So your size is → size | value
-  Target → target
+  Take profit → target
   Their #, ##Their ## → stop.price | stop
   Their target, # → target
   Their target, ## Their target → target
@@ -10786,8 +10786,8 @@ ui/replay/replay-plug.ts
   Only # is free to add at this m → free
   Stop must sit above # for a short. → markPrice
   Stop must sit below # for a long. → markPrice
-  Target must sit above # for a long. → markPrice
-  Target must sit below # for a short. → markPrice
+  Take profit must sit above # for a long. → markPrice
+  Take profit must sit below # for a short. → markPrice
   free margin; # is free at this minute. → free
   maxNotionalForFree() → div·floor | div#0:budget | div#1:rate
   resolveSize() → toStep·floor ×4 | toStep#0:size.amount | toStep#0:size | toStep#1:lot ×4 | toStep#0:div·floor ×3 | div#0:size.amount ×2 | div#0:size ×2 | div#1:refPrice ×2 | div#0:notional | div#1:dist

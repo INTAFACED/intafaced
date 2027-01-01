@@ -1678,7 +1678,7 @@ test('a target-only review leaves out the retained stop’s result', async () =>
   };
   await show({ do: 'protect', market: 'BTC-PERP', stop: 'keep', target: '55000' }, account);
   await pass(1000);
-  expect(said()).toContain('Target 55,000 · from now');
+  expect(said()).toContain('Take profit 55,000 · from now');
   expect(said()).toContain('+$18.63');
   expect(said()).not.toContain('−$12.70');
 });

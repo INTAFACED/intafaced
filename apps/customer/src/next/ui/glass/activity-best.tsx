@@ -371,9 +371,13 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
           : by === 'setup'
             ? key
             : by === 'end'
-              ? { target: 'Target reached', stop: 'Stopped', 'by hand': 'Ended by hand', liquidation: 'Liquidated', unknown: 'Not known' }[
-                  key
-                ]!
+              ? {
+                  target: 'Take profit reached',
+                  stop: 'Stopped',
+                  'by hand': 'Ended by hand',
+                  liquidation: 'Liquidated',
+                  unknown: 'Not known',
+                }[key]!
               : key === 'long'
                 ? 'Long'
                 : 'Short',

@@ -36,7 +36,7 @@ test('on the phone a short keeps its stop and target until closed and the three 
   await enter([
     [field(/^Worth/), '600'],
     [field('Stop loss, a price'), '62000'],
-    [field('Target, a price'), '57000'],
+    [field('Take profit, a price'), '57000'],
   ]);
   const asked = new Set();
   const review = button(page, 'Review');
@@ -45,7 +45,7 @@ test('on the phone a short keeps its stop and target until closed and the three 
   await allow(page.getByRole('dialog', { name: 'Short BTC', exact: true }), hold, asked, browserWallet);
   const sheet = page.getByRole('dialog').filter({ has: hold });
   await expect(sheet.getByText(/^Stop loss at 62,000/)).toBeVisible();
-  await expect(sheet.getByText(/^Target at 57,000/)).toBeVisible();
+  await expect(sheet.getByText(/^Take profit at 57,000/)).toBeVisible();
   const size = (await sheet.getByText('Size', { exact: true }).locator('..').locator('b').innerText()).split(' ')[0];
   expect(toUnits(size)).toBeGreaterThan(0n);
   const record = async (path) => (await venueRecord(owner, path)).value;

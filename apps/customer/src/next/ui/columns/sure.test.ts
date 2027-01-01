@@ -177,7 +177,7 @@ it('accepts decimal commas and US thousands in typed form numbers', () => {
 it('names a stop that isn’t at the exchange yet, and one that stands by its name alone', () => {
   expect(onLine('stop', { moves: false }, '−$709.95', true)).toBe('Stop, not set yet: −$709.95 from now');
   expect(onLine('stop', { moves: true }, null, false)).toBe('New stop, not set yet');
-  expect(onLine('target', null, '+$1,984.01', true)).toBe('Target +$1,984.01 from now');
+  expect(onLine('target', null, '+$1,984.01', true)).toBe('Take profit +$1,984.01 from now');
   const protect = (stop: string, target: string): Draft => ({ do: 'protect', market: 'BTC-PERP', stop, target });
   expect(notYet(protect('50661', 'keep'))).toBe('This stop isn’t set yet.');
   expect(notYet(protect('50661', '47550'))).toBe('This stop and target aren’t set yet.');

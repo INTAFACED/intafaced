@@ -343,7 +343,7 @@ function altConflictQuestion(a: Draft, b: Draft): { field: Problem['field']; wor
     }
     if (a.price !== b.price) return { field: 'price', words: `Limit ${a.price ?? 'market'} or ${b.price ?? 'market'}?` };
     if (a.stop !== b.stop) return { field: 'stop', words: `Stop ${a.stop} or ${b.stop}?` };
-    if (a.target !== b.target) return { field: 'target', words: `Target ${a.target} or ${b.target}?` };
+    if (a.target !== b.target) return { field: 'target', words: `Take profit ${a.target} or ${b.target}?` };
   }
   if (a.do === 'close' && b.do === 'close') {
     if (a.market !== b.market) return { field: 'market', words: `${shortName(a.market)} or ${shortName(b.market)}?` };
@@ -355,7 +355,7 @@ function altConflictQuestion(a: Draft, b: Draft): { field: Problem['field']; wor
   }
   if (a.do === 'protect' && b.do === 'protect') {
     if (a.stop !== b.stop) return { field: 'stop', words: `Stop ${a.stop} or ${b.stop}?` };
-    if (a.target !== b.target) return { field: 'target', words: `Target ${a.target} or ${b.target}?` };
+    if (a.target !== b.target) return { field: 'target', words: `Take profit ${a.target} or ${b.target}?` };
   }
   return { field: 'account', words: 'Two different readings were heard. Pick the one you meant.' };
 }
