@@ -1,2 +1,4 @@
-const P = await open('phone'); const p=P.page; const txt = async (q=p)=> (await q.locator('body').innerText()).replace(/\s+/g,' ');
-await p.goto(new URL('/trade/futures?symbol=BTC-PERP',p.url()).href); await kit.wait(4000); await P.snap('es-coin'); print('COIN',(await txt()).slice(0,1200)); print('PRESS', String(await kit.pressable(p)).slice(0,1800));
+const P = await open('phone'); const p=P.page; const txt = async ()=> (await p.locator('body').innerText()).replace(/\s+/g,' ');
+await p.getByRole('button',{name:'Close this page'}).first().click({timeout:3000}).catch(()=>{}); await P.go('/home').catch(()=>{}); await kit.wait(1000);
+try { await p.getByText('Your account').first().click({timeout:5000}); await kit.wait(1500); await p.getByRole('button',{name:/^Language/}).first().click({timeout:5000}); await kit.wait(2000);} catch(e){ print('lang fail',String(e).slice(0,200), (await txt()).slice(0,600)); }
+for (const r of ['/home','/money']) { await p.goto(new URL(r,p.url()).href); await kit.wait(3500); await P.snap('es2'+r.slice(1)); print('== ES',r,(await txt()).slice(0,1500)); }
