@@ -4,7 +4,7 @@
  */
 import { useLayoutEffect, useEffectEvent, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { noBetter } from '../../base/cents.ts';
-import { div, sub } from '../../base/dec.ts';
+import { div, sub, toPixel } from '../../base/dec.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { atStop, winsAt } from '../../base/exits.ts';
 import { LOSS_SHARES } from '../../base/loss.ts';
@@ -246,8 +246,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
     from = t.when ?? t.starts ?? null,
     /** Against an open trade on the other side this order makes that one smaller before it opens anything. */
     against = pos && pos.side !== side && !selected ? pos : null;
-  const step = (raw: string | null | undefined): Dec => m.priceStep(raw && valid(raw) ? raw : (q?.mark ?? '1')),
-    sums = shownOpenSums(v),
+  const sums = shownOpenSums(v),
     slips = useSlips(t.canSpread && !t.spread ? v : null),
     danger = useDanger(plug, t.draft ?? IDLE, m, false),
     s = atStop(v),
@@ -509,7 +508,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
             ) : (
               <Slider
                 label={selected ? 'How much of the trade' : 'How much of the most you can use'}
-                at={byShare && valid(t.sizeText) ? Number(t.sizeText) : 0}
+                at={byShare && valid(t.sizeText) ? toPixel(t.sizeText) : 0}
                 set={(x) => {
                   if (!selected && t.unit !== 'percent') {
                     slides(t.unit);
