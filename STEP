@@ -1,12 +1,9 @@
-const { a } = mm; const p = a.page;
-await a.go('/trade/futures'); await kit.wait(2500);
-mm.allow = () => p.getByRole('form', { name: /^Order for / }).getByRole('button', { name: /^(Allow|Agree)/ });
-mm.yes = async (most, tag) => { let n = 0; for (let i = 1; i <= most; i++) {
-  const w = await mm.ask(); const ok = w.locator('[data-testid="confirm-footer-button"]:visible, [data-testid="confirm-btn"]:visible').first();
-  if (!(await kit.vis(ok))) { await kit.wait(1500); if (await kit.vis(mm.allow())) { print('press again:', await mm.allow().innerText()); await mm.allow().click(); await kit.wait(2000); continue; } break; }
-  n++; print(`MM ${tag} ${n}:`, (await mm.words(w)).slice(0, 520)); await w.screenshot({ path: `${kit.here.out}/b8-${tag}-${n}.png` });
-  await ok.click({ timeout: 8000 }).catch((e) => print('confirm', kit.why(e))); await kit.wait(2200);
-  print('   form:', (await mm.form()).slice(0, 220)); } return n; };
-await mm.allow().click(); await kit.wait(2000);
-print('questions', await mm.yes(7, 'trade'));
-await a.snap('b8-12-may-trade'); print((await mm.text()).slice(0, 500));
+const { a } = mm; const p = a.page; const [, [acc]] = await mm.raw('eth_accounts', []);
+mm.addr = () => acc.toLowerCase();
+const steps = await import('file://' + process.cwd() + '/.walk/tooling/walk/steps.mjs');
+Object.assign(a, steps.everyday(a, () => acc.toLowerCase()));
+print('TRADE', await a.long('ETH', 800)); await a.snap('b8-13-trade');
+await p.reload(); await a.settle(); await kit.wait(3000);
+await a.go('/home'); await kit.wait(3000);
+print('AFTER RELOAD', (await mm.text()).slice(0, 330)); await a.snap('b8-14-reload');
+await mm.card(); print('CARD', await mm.says()); await a.snap('b8-15-card');
