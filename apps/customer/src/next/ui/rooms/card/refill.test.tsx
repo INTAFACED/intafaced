@@ -25,13 +25,15 @@ const refused = partial<Bought>({
 });
 interface Has {
   readonly spending: Dec | null;
+  readonly available?: Dec | null;
+  readonly status?: 'active' | 'frozen' | 'closed';
   readonly wallet?: boolean;
   readonly trading?: boolean;
   /** Whether the open trades can spare it. */
   readonly spare?: boolean;
   readonly moves?: readonly Move[];
 }
-function draw({ spending, wallet = false, trading = true, spare = true, moves = [] }: Has) {
+function draw({ spending, available = spending, status = 'active', wallet = false, trading = true, spare = true, moves = [] }: Has) {
   const goes = vi.fn(),
     leave = vi.fn(),
     preview = (draft: MoneyDraft): MoneyPreview => {
@@ -47,9 +49,9 @@ function draw({ spending, wallet = false, trading = true, spare = true, moves = 
       spend: partial<SpendPart>({ trading: known(null), mayLeave: () => spare }),
     }),
     now = partial<CardsNow>({
-      card: partial<NonNullable<CardsNow['card']>>({ perAuthorizationLimit: '100', status: 'active' }),
+      card: partial<NonNullable<CardsNow['card']>>({ perAuthorizationLimit: '100', status }),
       bought: [refused],
-      report: partial<CardReport>({ spending }),
+      report: partial<CardReport>({ spending, available }),
       reportLost: false,
       busy: null,
     }),
@@ -109,4 +111,18 @@ it('says that it is coming, and then that it is there', () => {
   const there = draw({ spending: '30', moves: [move] });
   expect(there.words).toContain('Spending has enough now. Try again at the merchant.');
   expect(there.button).toBeNull();
+});
+
+it('suggests another purchase only when the card can use the amount that arrived', () => {
+  const frozen = draw({ spending: '30', status: 'frozen' });
+  expect(frozen.words).toContain('This card is still frozen.');
+  for (const seen of [
+    frozen,
+    draw({ spending: '30', status: 'closed' }),
+    draw({ spending: '30', available: '29' }),
+    draw({ spending: '30', available: null }),
+  ]) {
+    expect(seen.words).not.toContain('Try again at the');
+    expect(seen.button).toBeNull();
+  }
 });
