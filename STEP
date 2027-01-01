@@ -1,8 +1,6 @@
-const lap = await open('laptop'); t = lap; const q=lap.page;
-await q.getByRole('textbox',{name:'Keep in wallet $'}).fill('259'); await q.waitForTimeout(2000);
-await q.getByRole('button',{name:'Turn on savings'}).click(); await q.waitForTimeout(3000);
-const mid=(await q.locator('body').innerText()).slice(100,900);
-const h=q.getByRole('button',{name:/Hold|Confirm|Turn on/}).last();
-const box=await h.boundingBox(); await q.mouse.move(box.x+box.width/2, box.y+box.height/2); await q.mouse.down(); await q.waitForTimeout(2000); await q.mouse.up();
-await q.waitForTimeout(25000); await lap.snap('g-savings-on');
-return [mid,(await q.locator('body').innerText()).slice(100,1500), JSON.stringify(await kit.pressable(q)).slice(0,1200)].join('\n===\n');
+const ph = await open('phone'); t = ph; const p=ph.page;
+await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(9000);
+const head=(await p.locator('body').innerText()).slice(0,700);
+await p.getByRole('button',{name:'To an address'}).first().click(); await p.waitForTimeout(3000);
+await ph.snap('g-ph-toaddr');
+return [head, (await p.locator('body').innerText()).slice(0,900), await p.evaluate(()=>[...document.querySelectorAll('input')].map(e=>(e.getAttribute('aria-label')||'')+'|'+e.placeholder+'|'+e.value).join('; ')), JSON.stringify(await kit.pressable(p)).slice(0,900)].join('\n===\n');
