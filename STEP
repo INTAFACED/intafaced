@@ -5,7 +5,7 @@ const x = async () => { for (let i=0;i<2;i++){ await pg.getByRole('button', { na
 await x();
 await t.go('/home'); await pg.waitForTimeout(2000);
 await pg.getByText('Open positions', { exact: true }).first().scrollIntoViewIfNeeded();
-await pg.getByText('BTC', { exact: true }).first().click(); await pg.waitForTimeout(3000);
+await pg.getByRole('button', { name: /^BTC1× Long/ }).click(); await pg.waitForTimeout(3000);
 await t.snap('p5-coin'); out.coin = (await text()).slice(-900);
 out.alert = await pg.getByRole('button', { name: 'Set price alert' }).count();
 await pg.mouse.wheel(0, 900); await pg.waitForTimeout(1000); await t.snap('p5-coin-down');
