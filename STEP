@@ -1,5 +1,10 @@
-const old = await kit.another('laptop', 'older2', { older: true });
-await old.go('/money');
-for (const s of [0, 8000, 15000]) { await kit.wait(s); print(s, (await old.page.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(60, 420)); }
-await old.page.reload(); await old.settle(); await kit.wait(3000);
-print('reload', (await old.page.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(60, 420), await old.snap('older2'));
+const seen = async (x, who) => {
+  await x.go('/money'); await kit.wait(2500);
+  const money = (await x.page.evaluate(() => document.body.innerText)).replace(/\s+/g,' ');
+  print(who, 'MONEY', money.slice(0, 500), await x.snap(who + '-money'));
+  await x.page.getByText('Pay yourself', { exact: true }).first().click({ timeout: 8000 });
+  await kit.wait(3000);
+  const d = x.page.getByRole('dialog').last();
+  print(who, 'PAY', (await (await d.count() ? d : x.page.locator('body')).innerText()).replace(/\s+/g,' ').slice(0, 900), 'bill', await x.page.getByText('Set aside a bill').count(), await x.snap(who + '-pay'));
+};
+await seen(await home('laptop'), 'new-laptop'); await seen(await home('phone'), 'new-phone'); return kit.BETA ? 'ok' : undefined;
