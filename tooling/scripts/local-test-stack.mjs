@@ -1087,7 +1087,7 @@ async function ensurePostgres(secrets) {
   markPostgres();
   const rolesHash = crypto
     .createHash('sha256')
-    .update(`${DB_NAME}:${DB_ADMIN}:${SCHEMAS.join(',')}:${secrets.pgService}`)
+    .update(`${DB_NAME}:${DB_ADMIN}:${SCHEMAS.join(',')}:trade_ideas:${secrets.pgService}`)
     .digest('hex');
   if (readText(P.pgRolesStamp) === rolesHash) return;
   const exists = (await psqlAsync(secrets, `SELECT 1 FROM pg_database WHERE datname = '${DB_NAME}'`, { tuples: true })).trim();
@@ -1104,7 +1104,18 @@ CREATE SCHEMA IF NOT EXISTS ${s} AUTHORIZATION svc_${s};
 ALTER ROLE svc_${s} SET search_path TO ${s}, public;
 GRANT USAGE ON SCHEMA public TO svc_${s};`,
   ).join('\n');
-  await psqlAsync(secrets, `CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pgcrypto;\n${roleSql}`, { db: DB_NAME });
+  // What an idea trades with: no schema of its own, and no right to raise a limit (svc-trade's migrations say what it may do).
+  const ideasSql = `
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'svc_trade_ideas') THEN
+    CREATE ROLE svc_trade_ideas LOGIN;
+  END IF;
+END $$;
+ALTER ROLE svc_trade_ideas PASSWORD '${secrets.pgService}';
+ALTER ROLE svc_trade_ideas SET search_path TO trade, public;`;
+  await psqlAsync(secrets, `CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pgcrypto;\n${roleSql}${ideasSql}`, {
+    db: DB_NAME,
+  });
   writePrivate(P.pgRolesStamp, `${rolesHash}\n`);
 }
 

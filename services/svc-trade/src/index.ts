@@ -85,6 +85,7 @@ import { strategyOrderBound } from './quant/live-run/signal-start.js';
 import { SignalStore } from './quant/live-run/signal-store.js';
 import { StrategyHaltDesk } from './quant/live-run/halts.js';
 import { createIdentityFreezeRead } from './quant/live-run/ports.js';
+import { assertCannotRaise, assertIdeasHaveLogin } from './quant/live-run/ideas-login.js';
 import { SqlLiveRunStore } from './quant/live-run/sql-store.js';
 import { VenueProtections } from './venue/protections.js';
 import { SqlEngineProtectionStore } from './venue/protection-store.js';
@@ -609,12 +610,24 @@ const quantHalts = new StrategyHaltDesk({
   now: () => new Date(),
 });
 const strategiesMayTrade = env.TRADE_STRATEGY_RUNS === 'on';
+assertIdeasHaveLogin({ trade: strategiesMayTrade, url: env.TRADE_IDEAS_DATABASE_URL, isTest: isExplicitDevOrTest(process.env.APP_ENV) });
+const ideasSql = env.TRADE_IDEAS_DATABASE_URL
+  ? postgres(env.TRADE_IDEAS_DATABASE_URL, {
+      infer: true,
+      max: Math.min(4, env.DATABASE_POOL_MAX),
+      backoff: databaseRetrySeconds,
+      ...sslFor(env.TRADE_IDEAS_DATABASE_URL, env.DATABASE_SSL),
+      connection: { search_path: 'trade,public', application_name: `${env.SERVICE_NAME}-ideas` },
+      onnotice: () => undefined,
+    })
+  : sql;
+if (ideasSql !== sql) await assertCannotRaise(ideasSql);
 const strategyRuns =
   userVenue && agentAccountValues.asset !== null
     ? new SignalRuns({
         door: userVenue,
         runs: new SqlLiveRunStore(sql),
-        store: new SignalStore(sql),
+        store: new SignalStore(ideasSql, sql),
         personLimits: dailyLossStore,
         asset: agentAccountValues.asset,
         worstPriceBps: agentAccountValues.bounds.worstPriceBps,
@@ -1039,7 +1052,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       for (const subscription of subscriptions) await subscription.unsubscribe();
       await bus.close();
       const heard = Date.now();
-      await sql.end({ timeout: 5 });
+      await Promise.all([...new Set([sql, ideasSql])].map((one) => one.end({ timeout: 5 })));
       // Whoever ends late is killed after 10 s, with everybody at the door of the new version: this says which part took it.
       app.log.info({ answeredMs: answered - since, eventsMs: heard - answered, databaseMs: Date.now() - heard }, 'svc-trade ended');
       process.exit(0);
