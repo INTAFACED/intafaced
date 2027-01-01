@@ -1,0 +1,20 @@
+const sq = (s) => s.replace(/\s+/g, ' ');
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href);
+const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
+await form.waitFor({ timeout: 30000 });
+await page.waitForTimeout(3000);
+await form.getByRole('button', { name: 'Buy / Long', exact: true }).click();
+await form.getByRole('button', { name: 'market', exact: true }).click();
+await form.getByRole('combobox', { name: 'Size in', exact: true }).click();
+const list = form.getByRole('listbox', { name: 'Size in', exact: true });
+print('units', await list.innerText());
+await list.locator('[data-unit="loss"],[data-unit="risk"]').first().click();
+const box = form.locator('.field:has(.unitNow) input').first();
+await box.fill('100');
+const stop = form.getByRole('textbox', { name: /^Stop loss price$/ });
+if (!(await stop.isVisible().catch(() => false))) { const d = form.getByRole('button', { name: 'Details', exact: true }); if (await d.isVisible().catch(() => false)) await d.click(); }
+await stop.fill('59000');
+await stop.blur();
+await page.waitForTimeout(2000);
+await t.snap('desk-risk');
+print('desk', sq(await form.innerText()));
