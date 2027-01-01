@@ -1,7 +1,1 @@
-// Their own dollars to an address of their own.
-await page.bringToFront();
-await page.goto(kit.PUBLIC + '/money', { waitUntil: 'domcontentloaded' });
-await page.waitForTimeout(5000);
-console.log((await page.locator('body').innerText()).slice(0, 900));
-console.log('BUTTONS', (await page.getByRole('button').allInnerTexts()).join(' | ').slice(0, 900));
-await t.snap('money');
+print('here ' + page.url() + ' ' + (await page.title()));
