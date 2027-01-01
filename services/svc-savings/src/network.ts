@@ -35,6 +35,7 @@ import type { Settings } from './env.js';
 
 const TOKEN_ABI = parseAbi([
   'event Transfer(address indexed from, address indexed to, uint256 value)',
+  'function authorizationState(address authorizer, bytes32 nonce) view returns (bool)',
   'event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)',
   'function name() view returns (string)',
   'function version() view returns (string)',
@@ -236,6 +237,26 @@ export class Network {
       abi: TOKEN_ABI,
       functionName: 'balanceOf',
       args: [who],
+      blockHash: at.hash,
+      requireCanonical: true,
+    });
+  /** Whether the dollars have taken this number of a payment from their wallet, as of this block. */
+  isPaid = (who: Address, pays: Hex, at: Pick<Block, 'hash'>): Promise<boolean> =>
+    this.client.readContract({
+      address: this.at.token,
+      abi: TOKEN_ABI,
+      functionName: 'authorizationState',
+      args: [who, pays],
+      blockHash: at.hash,
+      requireCanonical: true,
+    });
+  /** How many shares the pool takes for exactly so many dollars, rounded up. Interest makes it fewer, and only a loss makes it more. */
+  costs = (pool: Address, units: bigint, at: Pick<Block, 'hash'>): Promise<bigint> =>
+    this.client.readContract({
+      address: pool,
+      abi: PRACTICE_POOL_ABI,
+      functionName: 'previewWithdraw',
+      args: [units],
       blockHash: at.hash,
       requireCanonical: true,
     });
