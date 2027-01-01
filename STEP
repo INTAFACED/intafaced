@@ -1,0 +1,4 @@
+await t.go('/my/get-paid');
+await t.snap('gp1');
+console.log(await kit.squash(page.locator('main')).catch(e=>e.message));
+console.log(await kit.pressable(page));
