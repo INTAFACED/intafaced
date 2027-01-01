@@ -1,13 +1,7 @@
-const p2 = globalThis.__p2 || page.context().pages().find(p=>p.url().includes('/pay/'));
-const link = p2.url();
-const ph = await home('phone'); globalThis.__ph = ph;
-const pp = ph.page;
-await pp.goto(link); await pp.waitForTimeout(6000);
-await ph.snap('phone-buyer-review');
-let phoneText = (await pp.locator('body').innerText()).slice(0,700);
-const pay = pp.getByRole('button',{name:/Pay with your INTAFACED/});
-if (await pay.count()) { await pay.click(); await pp.waitForTimeout(6000); await ph.snap('phone-buyer-ways'); phoneText = (await pp.locator('body').innerText()).slice(0,700); }
-const b = await p2.getByRole('button',{name:'Hold to pay $12.35'}).boundingBox();
-await p2.mouse.move(b.x+b.width/2, b.y+b.height/2); await p2.mouse.down(); await p2.waitForTimeout(2200); await p2.mouse.up(); await p2.waitForTimeout(15000);
-await p2.screenshot({path:'/tmp/w15/pics/buyer-paid.png'});
-return 'PHONE '+phoneText+'\nLAPTOP AFTER\n'+(await p2.locator('body').innerText()).slice(0,1200);
+const link = await page.evaluate(()=>navigator.clipboard.readText());
+const ctx = await page.context().browser().newContext({ ignoreHTTPSErrors:true, viewport:{width:1440,height:900} });
+const b3 = await ctx.newPage(); await b3.goto(link); await b3.waitForTimeout(6000);
+await b3.getByRole('button',{name:/Use a new wallet with/}).click(); await b3.waitForTimeout(12000);
+await b3.screenshot({path:'/tmp/w15/pics/guest-review.png'});
+globalThis.__b3=b3;
+return (await b3.locator('body').innerText()).slice(0,1200)+'\nBUTTONS '+(await b3.getByRole('button').allInnerTexts()).join(' | ').slice(0,500);
