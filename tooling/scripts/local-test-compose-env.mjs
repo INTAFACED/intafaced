@@ -146,10 +146,14 @@ const MOUNTS_STATE = new Set(['svc-identity']);
 
 const HOST_PROCESS_KEYS = new Set(['HOME', 'PATH', 'LANG', 'TMPDIR', 'USER', 'SHELL', 'PWD', 'NODE_OPTIONS', 'LOCAL_STACK_STATE']);
 
-// The local issuer runs beside the bank on the host only. Compose has
+// The local adapters run beside the bank on the host only. Compose has
 // neither that process nor its local files.
 const STACK_ONLY_KEYS = new Set([
   'TEST_AGE_DOOR',
+  'RAIL_BANK',
+  'RAIL_BANK_URL',
+  'RAIL_BANK_SECRET_FILE',
+  'RAIL_BANK_STATUS',
   'RAIL_ISSUER',
   'RAIL_MAKER',
   'RAIL_ISSUER_URL',
