@@ -429,6 +429,7 @@ function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element
           {plain(p.words)}
         </p>
       ))}
+      {v?.keeps ? <p className="note">{v.keeps}</p> : null}
       {v ? (
         <div className="facts">
           {fact('Leaves', typed(v.amount))}
