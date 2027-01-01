@@ -1,5 +1,3 @@
-const ctx = await t.browser.newContext({viewport:{width:1440,height:900}, ignoreHTTPSErrors:true}); const a = await ctx.newPage();
-await a.goto(globalThis.__art); await a.waitForTimeout(15000);
-print('ANON', (await a.locator('body').innerText()).slice(0,900).replace(/0x[0-9a-fA-F]{40}/g,'[a]').replace(/\n+/g,' / '));
-print(await a.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.trim().replace(/\n/g,' ')+(b.disabled?'(off)':'')).join(' | ')));
-globalThis.__anon = a;
+const q = globalThis.__q; await q.bringToFront(); await q.reload(); await q.waitForTimeout(12000);
+print(String(t.newestCode).slice(0,250)); print(String(t.mailedCode).slice(0,250));
+print((await q.evaluate(()=>document.body.innerText)).replace(/0x[0-9a-fA-F]{40}/g,'[a]').slice(0,900).replace(/\n+/g,' / '));
