@@ -9,6 +9,7 @@ import type { Dec } from '../../../plug.ts';
 import type { PayNow } from '../../../plug/pay.ts';
 import { cash, usePlug } from '../../columns/kit.tsx';
 import { canUse } from '../family.tsx';
+import './pay-from.css';
 
 export type From = 'wallet' | 'spending';
 /** One payment out of two places: what is free in the wallet first, and the rest out of savings. */
