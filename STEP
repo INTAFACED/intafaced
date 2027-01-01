@@ -1,3 +1,4 @@
-const { shop, seen } = globalThis.all; const p = shop.page;
-for (const at of ['/my/till/shop', '/my/till/cashiers', '/my/till/works']) { await p.goto(at); await kit.wait(3500); print(at, await seen(), JSON.stringify(await p.getByRole('button').allInnerTexts())); }
-print(await shop.snap('open-shop'));
+const a = globalThis.all, { shop } = a, p = shop.page;
+await p.goto('/my/till/name'); await kit.wait(3500);
+a.look = async () => (await p.evaluate(() => [...document.querySelectorAll('.till')].map((e) => e.innerText).join(' | '))).replace(/\s+/g, ' ').slice(0, 400);
+print(await a.look());
