@@ -1,3 +1,6 @@
-const m = await open('phone'); const p = m.page;
-print((await p.getByRole('dialog').last().innerText()).slice(480, 1500));
-print(JSON.stringify(await kit.venueBook(m.user)).slice(0, 1800));
+const m = await open('phone');
+const b = await kit.venueBook(m.user);
+print(Object.keys(b).join(' '));
+for (const o of b.orders) print([o.venueOrderId, o.symbol, o.side, o.type, o.amount, o.status, o.filled, o.origin, o.trigger?.role, o.trigger?.price].join(' '));
+for (const x of b.trades ?? b.fills ?? []) print('fill', [x.symbol, x.side, x.amount, x.price, x.timestamp ?? x.at].join(' '));
+for (const x of b.closed ?? []) print('closed', [x.symbol, x.side, x.amount, x.status].join(' '));
