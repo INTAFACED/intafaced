@@ -93,8 +93,9 @@ export interface LoanSoldEvent {
   readonly noticeKey: string;
   readonly userId: string;
   readonly sold: readonly { readonly coin: string; readonly amount: string }[];
-  /** What is owed less for it, and what is owed now: in dollars and cents, as it is said. */
+  /** What is owed less for it, what was owed right before it, and right after: in dollars and cents, as it is said. */
   readonly paid: string;
+  readonly before: string;
   readonly owed: string;
   readonly soldAt: string;
 }
@@ -458,15 +459,16 @@ export class UrgentNoticeWatch {
     const unsure = last.open && last.fingerprint === '';
     if (!unsure && loanIn(last.fingerprint) === (loan ? loanPrint(loan) : undefined)) return 0;
     const { value } = await venue.ownMoves(account);
-    const sales = loanSales(value, new Date(last.positionsReadAt.getTime() - CLOCKS_MS));
+    const sales = loanSales(value, new Date(last.positionsReadAt.getTime() - CLOCKS_MS), loan?.owed ?? ZERO);
     for (const userId of users)
-      for (const { id, at, sold, paid } of sales)
+      for (const { id, at, sold, paid, before, after } of sales)
         await loanSold({
           noticeKey: `loan-sold:${userId}:${account.venueId}:${account.owner}:${id}`,
           userId,
           sold,
           paid: centsOf(paid, 'nearest'),
-          owed: centsOf(loan?.owed ?? ZERO, 'up'),
+          before: centsOf(before, 'up'),
+          owed: centsOf(after, 'up'),
           soldAt: at.toISOString(),
         });
     return sales.length * users.length;

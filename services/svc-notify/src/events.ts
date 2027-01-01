@@ -900,10 +900,11 @@ export async function subscribeNotificationEvents(
           userId: payload.userId,
           kind: 'trade.urgent.loan_sold',
           titleKey: 'notify.trade.urgent.loan_sold.title',
-          bodyKey: `notify.trade.urgent.loan_sold.body${payload.owed === '0.00' ? '_over' : ''}`,
+          bodyKey: `notify.trade.urgent.loan_sold.body${payload.before === undefined ? '' : '_from'}${payload.owed === '0.00' ? '_over' : ''}`,
           params: {
             amount: payload.sold.map(({ coin, amount }) => `${amount} ${coin}`).join(' and '),
             value: payload.paid,
+            ...(payload.before === undefined ? {} : { before: payload.before }),
             left: payload.owed,
             soldAt: payload.soldAt,
           },
