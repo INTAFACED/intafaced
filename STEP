@@ -1,5 +1,2 @@
-const hold = async (re) => { const b = page.getByRole('button', { name: re }).last(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); };
-await page.getByRole('button', { name: 'Turn on savings' }).click(); await page.waitForTimeout(5000);
-await t.snap('savings-review');
-const b = await page.locator('body').innerText(); const i = b.indexOf('Back'); print(b.slice(i, i+1200).replace(/\n+/g,' | '));
-print(String(await kit.pressable(page)).match(/button "(Hold|Confirm|Turn|Review)[^"]*"[^,]*/g));
+await t.snap('savings-on');
+const b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Ctrl'), 600).replace(/\n+/g,' | ')); const i = b.search(/Earn|In savings|Savings\n/); print(b.slice(-1500).replace(/\n+/g,' | '));
