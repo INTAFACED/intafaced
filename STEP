@@ -1,13 +1,7 @@
-const ph = await open('phone'); t = ph; const p=ph.page; const lap=await open('laptop'); const q=lap.page;
-await q.goto('https://app.local-test.invalid/my/limits'); await q.waitForTimeout(8000);
-const d=p.getByRole('dialog').last();
-await d.getByRole('textbox',{name:/^New daily limit/}).fill('2000'); await d.getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(5000);
-await ph.snap('g-ph-limit-review');
-const h=p.getByRole('button',{name:/^Hold to/}); await h.scrollIntoViewIfNeeded(); let box=await h.boundingBox();
-await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(2200); await p.mouse.up(); await p.waitForTimeout(9000);
-await q.getByRole('button',{name:'Stop now'}).click(); await q.waitForTimeout(2500);
-await lap.snap('g-stop');
-const stop=(await q.locator('body').innerText()); const btn=await q.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\n/g,' ')).filter(s=>s.length<60).join(' | '));
-const dl=await p.getByRole('dialog').last().innerText();
-await ph.snap('g-ph-pending');
-return [stop.slice(-700), btn, '=== PHONE', dl.slice(0,1500), await p.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).filter(s=>s.length<60&&/stop|cancel/i.test(s)).join(' | '))];
+const ph = await open('phone'); t = ph; const p=ph.page;
+await p.getByRole('button',{name:'Stop it'}).click(); await p.waitForTimeout(5000);
+const review=(await p.getByRole('dialog').last().innerText()).slice(0,900);
+await ph.snap('g-ph-stopit');
+const h=p.getByRole('button',{name:/^Hold to/}); if (await h.count()) { await h.scrollIntoViewIfNeeded(); const box=await h.boundingBox(); await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(2200); await p.mouse.up(); await p.waitForTimeout(30000); }
+await ph.snap('g-ph-stopped');
+return [review, '=== AFTER', (await p.getByRole('dialog').last().innerText()).slice(0,1200)];
