@@ -2787,7 +2787,7 @@ export function SendForm({
         </label>
         <MoneyFacts v={v} usd={usd} asset={asset} from={from} to={null} />
         <Say of={bad} />
-        <Say of={shut && shut !== bad?.words ? { words: shut, weight: 'stops' } : undefined} />
+        <Say of={shut && bad?.weight !== 'stops' ? { words: shut, weight: 'stops' } : undefined} />
         <Say of={v?.keeps ? { words: v.keeps, weight: 'calm' } : undefined} />
         {/* each danger comes as a warning too, and the first of them stands above */}
         {way?.dangers

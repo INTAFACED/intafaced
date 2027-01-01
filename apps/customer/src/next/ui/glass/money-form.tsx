@@ -1001,7 +1001,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
         />
       </label>
       {bad ? <Trouble>{bad.words}</Trouble> : null}
-      {shut && shut !== bad?.words ? <Trouble>{shut}</Trouble> : null}
+      {shut && bad?.weight !== 'stops' ? <Trouble>{shut}</Trouble> : null}
       <Keeps v={v} />
       {first && !first.move ? <Trouble>{first.words}</Trouble> : null}
       <div className="m-facts">
