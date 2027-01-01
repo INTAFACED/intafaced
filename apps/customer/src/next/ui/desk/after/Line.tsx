@@ -245,15 +245,21 @@ export function LastTrade({ open, win = null, sold = null }: { open: (kind: stri
         <SaidWas trade={last} />
       </button>
       <Picture trade={last} />
-      {!win?.button && <PayMyself of={[last, ...beside]} as="word" />}
+      {/* One offer for one win: "Pay myself" goes before the day's "Move". */}
+      <PayMyself
+        of={[last, ...beside]}
+        as="word"
+        or={
+          win?.button && (
+            <button type="button" onClick={() => runDeskLinePress(win, p, shell, positions)}>
+              {win.button}
+            </button>
+          )
+        }
+      />
       {again && (
         <button type="button" onClick={again}>
           {AGAIN}
-        </button>
-      )}
-      {win && win.button && (
-        <button type="button" onClick={() => runDeskLinePress(win, p, shell, positions)}>
-          {win.button}
         </button>
       )}
       {kept && (

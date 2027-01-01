@@ -19,6 +19,8 @@ type Draw = (
 interface Row {
   of: Pick<Deal, 'is' | 'net' | 'closedAt'>;
   draw: Draw;
+  /** What stands there while this win pays nothing. */
+  or?: ReactNode;
 }
 const Said = ({ of }: { of: string }): JSX.Element => <>{useCovered(of)}</>;
 
@@ -27,16 +29,16 @@ export default function PayMyself(row: Row): JSX.Element | null {
   return <PayRow plug={usePlug()} {...row} />;
 }
 /** The same on the desk, which has no house around it. */
-export function PayRow({ plug, of: d, draw }: Row & { plug: Plug }): JSX.Element | null {
+export function PayRow({ plug, of: d, draw, or = null }: Row & { plug: Plug }): ReactNode {
   const trading = useLive(plug.spend?.trading ?? NOT_YET),
     spending = useLive(plug.spend?.now ?? NOT_YET),
     plan = useLive(plug.payPlan ?? NOT_YET),
     moves = useLive(plug.money?.moves ?? NOT_YET),
     way = useKnown(plug.money?.ways)?.find((w) => w.from === 'trading' && w.to === 'spending' && w.asset === 'USDC'),
     halted = useKnown(plug.person?.standing)?.is === 'frozen';
-  if (plug.mode !== 'practice' || plug.borrowed || halted || !way) return null;
+  if (plug.mode !== 'practice' || plug.borrowed || halted || !way) return or;
   const it: WinPays | null = winPays(d, { trading, spending, plan, moves, least: way.least }, Date.now());
-  if (!it) return null;
+  if (!it) return or;
   return draw(
     <Said of={it.friday ? it.words + '. ' + it.friday : it.words + '.'} />,
     <>
