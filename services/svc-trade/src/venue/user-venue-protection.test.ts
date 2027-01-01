@@ -435,7 +435,7 @@ describe('what one press may send without its review', () => {
       press({ type: 'market', timeInForce: 'IOC', price: a('60300'), amount: a(amount), ...over });
     expect((await now('0.165')).code).not.toMatch(/^trade\.instant/);
     expect(await now('0.166')).toMatchObject({ code: 'trade.instant_over_cap', asked: { prepares: 0 } });
-    expect(await now('0.01', { price: undefined as never })).toMatchObject({ code: 'trade.instant_limit_only', asked: { prepares: 0 } });
+    expect(await now('0.01', { price: undefined as never })).toMatchObject({ code: 'trade.venue_request_invalid', asked: { prepares: 0 } });
   });
   // Catches: an order that waits, or several at once going out without the review that says their terms.
   it('refuses an order that waits for a price, and several orders together', async () => {

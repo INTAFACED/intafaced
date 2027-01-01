@@ -1831,7 +1831,7 @@ export class UserVenueDoor {
   private async assertInstantOrder(asked: PlaceUserOrderIntent | PlaceUserOrdersIntent, traderMaxQuote?: string | null): Promise<void> {
     const group = asked.kind === 'place_orders' ? entryWithExitsOf(asked.orders) : null;
     const intent = asked.kind === 'place_order' ? asked : group && !entryWithExitsProblem(group) ? group.entry : null;
-    if (!intent || intent.trigger || typeof intent.price !== 'bigint') {
+    if (!intent || intent.trigger) {
       throw new UserVenueDoorError(
         'only one order at a time, with its own stop and target, is sent without its review; review this one to place it. Nothing was prepared',
         'trade.instant_limit_only',
