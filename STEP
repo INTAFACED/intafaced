@@ -1,5 +1,4 @@
 t = await home('phone'); await t.go('/money'); await t.page.waitForTimeout(1500);
-await t.page.locator('button').filter({hasText:/Only you[\s\S]*399/}).first().tap(); await t.page.waitForTimeout(1800);
-print(t.page.url(), await t.page.evaluate(()=>(document.querySelector('.sh')||document.body).innerText.slice(0,500)));
-print(await t.page.evaluate(()=>[...document.querySelectorAll('.part')].map(e=>[e.className,e.innerText])));
-await t.snap('panel');
+await t.page.locator('button').filter({hasText:/^Trading/}).first().tap(); await t.page.waitForTimeout(1800);
+print(JSON.stringify(await t.page.evaluate(()=>[...document.querySelectorAll('.part')].map(e=>{const n=e.querySelector('.name');return [e.className,e.innerText,n.scrollWidth,n.clientWidth,e.offsetHeight]}))));
+await t.snap('trading');
