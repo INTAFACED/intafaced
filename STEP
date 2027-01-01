@@ -1,3 +1,6 @@
-await page.getByRole('button',{name:/Allow trading/}).click(); const t0=Date.now(); await kit.wait(2500);
-print(await t.snap('n5-allow')); print(String(await kit.pressable(page)).slice(-500));
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900));
+await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(1500); print(await t.snap('n6-review'));
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700)); print(String(await kit.pressable(page)).slice(-300));
+const b=page.getByRole('button',{name:/Hold|Confirm/i}).last(); const bb=await b.boundingBox(); 
+await b.click({timeout:4000}); await kit.wait(700); print('after a short click', await t.snap('n7-shortclick'));
+await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await page.mouse.down(); await kit.wait(1800); await page.mouse.up(); await kit.wait(2500); print(await t.snap('n8-held'));
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600));
