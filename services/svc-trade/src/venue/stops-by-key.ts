@@ -43,6 +43,8 @@ export async function takesStopOff(
     /** Our own name of an order, by the client id that the exchange knows it by. Null: it isn't ours. */
     readonly keyOf: (venueClientOrderId: string) => Promise<string | null>;
     readonly isSpot: (symbol: string) => Promise<boolean>;
+    /** When the timer that already runs takes every order with it. */
+    readonly timer: () => Promise<Date | null>;
   },
 ): Promise<boolean> {
   const stops: Stop[] = [];
@@ -65,8 +67,12 @@ export async function takesStopOff(
       : intent.kind === 'cancel_orders'
         ? new Set(intent.orders.map((one) => one.venueClientOrderId.toLowerCase()))
         : null;
-  // The timer of the exchange takes every order with it.
-  if (named === null && (intent.kind !== 'schedule_cancel' || intent.time === null)) return false;
+  // The timer of the exchange takes every order with it. One that already runs may always be put off: refused, it would go off and take the stop along.
+  if (named === null) {
+    if (intent.kind !== 'schedule_cancel' || intent.time === null) return false;
+    const runs = await at.timer();
+    if (runs !== null && Date.parse(intent.time) >= runs.getTime()) return false;
+  }
   const leaves = (order: UserVenueOrder): boolean => named === null || idsOf(order).some((id) => named.has(id));
   const keys = new Map(
     await Promise.all(stops.map(async (stop) => [stop, stop.venueClientOrderId && (await at.keyOf(stop.venueClientOrderId))] as const)),

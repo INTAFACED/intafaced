@@ -3190,6 +3190,8 @@ export class UserVenueDoor {
         return placed?.kind === 'place_order' ? placed.clientOrderKey : null;
       },
       isSpot: async (symbol) => (await this.marketKind(venue, symbol)) === 'spot',
+      timer: async () =>
+        (await venue.scheduledCancel?.(account, await this.signedScheduledCancels(principal, account)))?.value.cancelsAt ?? null,
     });
     onlyThePersonLoosens(principal, looser);
   }

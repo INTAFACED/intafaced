@@ -39,7 +39,7 @@ const cancel = (...ids: string[]): VenueIntent => ({
   orders: ids.map((venueClientOrderId) => ({ symbol: 'ETH-PERP', venueClientOrderId })),
 });
 /** `new-for-old` was put there in the place of `old`. */
-const looser = (intent: VenueIntent, resting: UserVenueOrder[], positions = [held('long')]) =>
+const looser = (intent: VenueIntent, resting: UserVenueOrder[], positions = [held('long')], runs: string | null = null) =>
   takesStopOff(intent, {
     owner: '0xa',
     resting,
@@ -47,6 +47,7 @@ const looser = (intent: VenueIntent, resting: UserVenueOrder[], positions = [hel
     idOf: (key) => `id-of-${key}`,
     keyOf: async (id) => (id.includes('-for-') ? `${inPlaceOf('0xa', id.split('-for-')[1] ?? '')}95` : `protection:${id}`),
     isSpot: async (symbol) => symbol.includes('/'),
+    timer: async () => (runs === null ? null : new Date(runs)),
   });
 
 // Catches: a stop that goes because another one only looks like it does the same.
@@ -117,6 +118,13 @@ it('the timer of the exchange takes them all, and switched off it takes none', a
   expect(await looser(timer('2027-01-01T00:01:00Z'), [stop])).toBe(true);
   expect(await looser(timer('2027-01-01T00:01:00Z'), [stop], [])).toBe(false);
   expect(await looser(timer(null), [stop])).toBe(false);
+  // Put off, one that already runs takes the stop later or never. Put forward, sooner.
+  const when = (time: string) => looser(timer(time), [stop], [held('long')], '2027-01-01T00:01:00Z');
+  expect(await Promise.all([when('2027-01-01T00:02:00Z'), when('2027-01-01T00:01:00Z'), when('2027-01-01T00:00:59Z')])).toEqual([
+    false,
+    false,
+    true,
+  ]);
 });
 
 it('a move goes towards the price only, with as much room to trade as before', async () => {

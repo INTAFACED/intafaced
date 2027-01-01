@@ -614,6 +614,19 @@ describe('a program with a key, and the stop of an open trade', () => {
     expect([await rests(), closer === id]).toEqual([[], false]);
   });
 
+  // Catches: a program that puts the timer off again and again, is told no once a stop stands, and so lets the timer go off and take that stop.
+  it('a timer that ran before the stop was there can still be put off', async () => {
+    const timer: VenueIntent = { kind: 'schedule_cancel', timeoutSec: 60, time: null };
+    expect(await (await ready(program, timer))()).toMatchObject({ accepted: true });
+    await place(stop('2800'));
+    clock += 30_000;
+    expect(await (await ready(program, timer))()).toMatchObject({ accepted: true });
+    expect((await practice.scheduledCancel(account)).value.cancelsAt?.getTime()).toBe(clock + 60_000);
+    expect(await (await ready(program, { ...timer, timeoutSec: 0 }))()).toMatchObject({ accepted: true });
+    await expect(ready(program, timer)).rejects.toMatchObject(LOOSER);
+    expect(await at()).toEqual(['2800']);
+  });
+
   // Catches: two that were each fine alone, or one from before the person put the stop closer, sent afterwards.
   it('what was fine when it was made ready is asked again when it goes', async () => {
     const id = await place(stop('2800'));
