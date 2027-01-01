@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:'Disconnect only'}).click(); await page.waitForTimeout(15000)
-await page.goto('https://app.local-test.invalid/my/ai'); await page.waitForTimeout(9000)
-await t.snap('81-after-disconnect')
-return (await page.locator('body').innerText()).slice(0,1500)
+await t.close('BTC',{half:true})
+await connect()
+const r = await draftRun()
+await t.snap('82-second-job')
+return {r, s:(await page.locator('body').innerText()).split('End time')[1]?.slice(0,400), p:(await kit.pressable(page)).slice(-300)}
