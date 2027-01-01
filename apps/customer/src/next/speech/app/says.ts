@@ -68,6 +68,8 @@ interface Pattern {
   readonly says: string;
   /** The gaps behind "a las": only a time of day stands there, and no price. "At 14:05" is "a las 14:05", and "at 47,037" isn't. */
   readonly clocks: ReadonlySet<string>;
+  /** The gaps behind "el" that are a day: "on 3 Jan" is "el 3 ene", and "on Base" isn't. */
+  readonly days: ReadonlySet<string>;
   /** The gaps in “quotation marks”. */
   readonly quoted: ReadonlySet<string>;
   /** How much of it stands written. The one that says most is the one that is meant. */
@@ -134,6 +136,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         gaps,
         says,
         clocks: new Set([...says.matchAll(/\ba las? \{(\w+)\}/g)].map(([, name]) => name!)),
+        days: new Set([...says.matchAll(/\bel \{((?:\w*[dD]ay\w*|date\w*|when|until|billTime)\d*)\}/g)].map(([, name]) => name!)),
         quoted: new Set([...english.matchAll(/“\{(\w+)\}”/g)].map(([, name]) => name!)),
         weight: written.join('').length,
       };
@@ -156,8 +159,9 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     if (/^(?:@\w+|0x\w+…?\w*)$/.test(text)) return text;
     // Somebody's own name, or "the leader" where there is none.
     if (name === 'name') return /^the /i.test(text) ? (whole(text) ?? text) : speaks(text, true) ? null : text;
-    if (name === 'coin')
+    if (/^(?:coin|base|market|symbol)(?:Of)?$/.test(name))
       return /^\S+(?: \S+){0,3}$/.test(text) &&
+        /\p{L}/u.test(text) &&
         !/[.?!] /.test(text) &&
         !PRONOUN.test(text) &&
         !ENGLISH_WORD.test(text) &&
@@ -179,7 +183,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     // "stop loss" in the middle of a line is the "Stop loss" of a label.
     if (same && text.length > 1) return (first === first.toLowerCase() ? same[0]!.toLowerCase() : same[0]!.toUpperCase()) + same.slice(1);
     const near = [...new Set(text.match(/[\p{L}’']+/gu))].flatMap((word) => byWord.get(word) ?? []);
-    for (const { test, gaps, says, weight, clocks, quoted } of [...near, ...bare].sort((a, b) => b.weight - a.weight)) {
+    for (const { test, gaps, says, weight, clocks, days, quoted } of [...near, ...bare].sort((a, b) => b.weight - a.weight)) {
       const [, ...by] = test.exec(text) ?? [];
       if (!by.length) continue;
       // "Last {when}" is no sentence yet: with a word filled in, "Last week" has to be on the list itself, or it would be glued from two halves.
@@ -193,7 +197,9 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
               ? (whole(by[i]!) ?? by[i]!)
               : clocks.has(name) && !/\d:\d\d/.test(by[i]!)
                 ? null
-                : gap(by[i]!, name);
+                : days.has(name) && !/^(?:[A-Z][a-z]+,? )?\d/.test(by[i]!)
+                  ? whole(by[i]!)
+                  : gap(by[i]!, name);
           if (it !== null) filled.set(name, it);
           return it !== null;
         })

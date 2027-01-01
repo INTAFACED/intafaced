@@ -10,6 +10,7 @@ import ideas from './ideas.ts';
 import lab from './lab.ts';
 import laptop from './laptop.ts';
 import late from './late.ts';
+import leaving from './leaving.ts';
 import manual from './manual.ts';
 import money from './money.ts';
 import names from './names.ts';
@@ -22,6 +23,7 @@ import rest from './rest.ts';
 import screens from './screens.ts';
 import search from './search.ts';
 import searching from './searching.ts';
+import second from './second.ts';
 import sending from './sending.ts';
 import sent from './sent.ts';
 import shared from './shared.ts';
@@ -39,6 +41,7 @@ export const ALL: Readonly<Record<string, string>> = {
   ...lab,
   ...laptop,
   ...late,
+  ...leaving,
   ...manual,
   ...money,
   ...names,
@@ -51,6 +54,7 @@ export const ALL: Readonly<Record<string, string>> = {
   ...screens,
   ...search,
   ...searching,
+  ...second,
   ...sending,
   ...sent,
   ...shared,
