@@ -1,9 +1,6 @@
 const m=mm.t; const out=[];
-await page.getByRole('button',{name:'Your account'}).first().click().catch(()=>{}); await t.draws(20);
-const mail=((await page.locator('body').innerText()).match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/)||[])[0];
-out.push('mail found: '+!!mail);
-if(mail){ await m.page.getByRole('button',{name:'Back to sign in'}).click().catch(()=>{}); await m.page.getByRole('textbox',{name:'Email, phone or handle'}).fill(mail); await m.page.getByRole('button',{name:'Send code'}).click(); await new Promise(r=>setTimeout(r,5000));
-const code=await m.mailedCode(mail).catch(e=>'ERR'); out.push(/^ERR/.test(code)?'no code':'got code');
-if(!/^ERR/.test(code)){ await m.page.getByRole('textbox',{name:'6-digit code'}).fill(String(code)); await m.page.getByRole('button',{name:'Sign in'}).click().catch(()=>{}); await new Promise(r=>setTimeout(r,8000)); } }
-out.push(m.page.url().split('.invalid')[1]); out.push(JSON.stringify(await kit.pressable(m.page)).slice(0,700));
+await m.page.getByRole('button',{name:'Back to sign in'}).click().catch(()=>{});
+await kit.signUp(m, kit.freshTester()).then(()=>out.push('signed up'),e=>out.push('signup: '+String(e.message).slice(0,200)));
+await m.go('/money').catch(e=>out.push(String(e.message).slice(0,100))); await new Promise(r=>setTimeout(r,5000));
+await m.snap('k8-money'); out.push(m.page.url().split('.invalid')[1]); out.push(JSON.stringify(await kit.pressable(m.page)).slice(0,900));
 return out.join('\n');
