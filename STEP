@@ -1,8 +1,3 @@
-const m = await page.locator('body').innerText(); const j = m.indexOf('Month by month');
-await t.snap('l2-money-month');
 const ph = await open('phone');
-await ph.go('/money').catch(()=>{}); await ph.page.waitForTimeout(8000);
-await ph.page.getByText('Month by month').first().scrollIntoViewIfNeeded().catch(()=>{}); await ph.page.waitForTimeout(3000);
-await ph.snap('phone2-money-month');
 const p = await ph.page.locator('body').innerText(); const k = p.indexOf('Month by month');
-return 'LT '+m.slice(j, j+420)+'\nPH '+p.slice(k, k+420)+'\nPH total '+(p.match(/Everything you have\n\$[\d,.]+|[^\n]*in all[^\n]*/)||[])[0];
+return ph.page.url()+' '+(k>=0? p.slice(k, k+380) : p.slice(0,600));
