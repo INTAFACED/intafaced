@@ -1,4 +1,5 @@
 const p = await home('phone'); const pg=p.page;
-await pg.waitForTimeout(3000);
-await p.snap('home');
-return pg.url()+' '+JSON.stringify(pg.viewportSize())+'\n'+(await pg.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,900);
+await pg.getByRole('button',{name:/^E\s*Ethereum/}).first().click();
+await pg.waitForTimeout(2000);
+await p.snap('eth');
+return (await pg.getByRole('button').allInnerTexts()).filter(Boolean).map(x=>x.replace(/\n/g,' ')).join(' | ').slice(0,900);
