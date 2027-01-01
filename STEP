@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","20","I'm in, I think - top right says Your account. The form promised a wallet step but it never came. Now Join Night Shift - 'One signature for the app fee: 0.025%... never more than 0.1%'. A signature? Am I signing a contract? My friend sent this so I guess I have to join. Do I have any money here? Nothing says."]);
+await globalThis.nc.do(print, ["press","Join","Night","Shift"]);
