@@ -466,7 +466,7 @@ export class GetPaid implements Part {
 
   // ------------------------------------------------------------------ what buyers do
 
-  private async buy(o: Offer, whom?: Human, { later = false } = {}): Promise<Buy | undefined> {
+  private async buy(o: Offer, whom?: Human, { later = false, leaves = false } = {}): Promise<Buy | undefined> {
     const { dice, people } = this.town;
     const code = await this.linkOf(o);
     if (code === null) return undefined;
@@ -501,7 +501,7 @@ export class GetPaid implements Part {
     };
     this.buys.push(buy);
     this.book.say(`${who.key} opens ${o.marker}${key === null ? '' : ' without signing in'}${later ? ' and pays from an exchange' : ''}`);
-    await this.goesOn(buy, { isNew: true });
+    await this.goesOn(buy, { isNew: true, leaves });
     return buy;
   }
   /** An exchange can only send. So the page makes a wallet for this purchase alone and signs with it while there is nothing in it. */
@@ -536,9 +536,12 @@ export class GetPaid implements Part {
     const had = this.buys.filter((b) => b.offer === o && !b.byExchange && [...b.parts.values()].some(({ deal }) => deal.yes));
     const [old] = had.slice(-1);
     if (old === undefined || dice.chance(0.3)) {
-      const b = await this.buy(o);
-      if (b === undefined || b.parts.size > 0) return;
+      const b = await this.buy(o, undefined, { leaves: true });
+      if (b === undefined) return;
       await world.jump(dice.whole(1, 9) * 43_200);
+      // Once that day is final and every service has seen it twice, nobody can count from before it any more.
+      await world.blocks(16);
+      await rounds();
       await rounds();
       return this.goesOn(b, { all: dice.chance(0.5) });
     }
@@ -601,7 +604,7 @@ export class GetPaid implements Part {
     if (dice.chance(0.5)) await world.blocks(2);
   }
   /** They get what there is to sign, look at it and sign all of it or the first months. */
-  private async goesOn(b: Buy, { isNew = false, all = false } = {}): Promise<void> {
+  private async goesOn(b: Buy, { isNew = false, all = false, leaves = false } = {}): Promise<void> {
     const { dice, world } = this.town;
     const [first, from] = [world.newest, Date.now()];
     const words =
@@ -616,7 +619,7 @@ export class GetPaid implements Part {
     b.readAt ??= world.seconds;
     const { purchase, toSign } = call.purchaseToSignSchema.parse(words.json);
     this.purchase(b, purchase);
-    if (toSign.length === 0 || (!all && dice.chance(b.offer.freeDays > 0 && isNew ? 0.25 : 0.08))) return;
+    if (toSign.length === 0 || (!all && dice.chance(b.offer.freeDays > 0 && isNew ? 0.25 : 0.08)) || leaves) return;
     const some = all ? toSign : toSign.slice(0, dice.chance(0.15) ? toSign.length : dice.whole(1, 3));
     const { parts, offer, who } = b;
     const units = unitsOf(purchase.amount);
