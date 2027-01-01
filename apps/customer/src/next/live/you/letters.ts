@@ -51,6 +51,8 @@ export function notSent(one: Failed): Answer {
 
 /** Our service counts from one to five. They are asked for a yes or a no, so the ends of it are sent, and the middle counts as a yes. */
 const SCORE = { yes: 5, no: 1, least: 3 } as const;
+type Said = 'helped' | 'did not help' | 'not said';
+const saidOf = (row: { score: number } | null): Said => (row === null ? 'not said' : row.score >= SCORE.least ? 'helped' : 'did not help');
 
 const TITLE = 80;
 /** What a letter is called: its first line, or as many whole words of it as fit. */
@@ -127,20 +129,23 @@ export function createLetters({ api, userId, own }: { api: () => ApiClient; user
     return { read: lines.read, watch: lines.watch, again: read.again };
   });
   const rating = perKeyLately((id: string) => {
-    const read = own(
+    const read = own<{ said: Said }>(
       `letter-rated-${id}`,
-      (signal) =>
-        api().call(
+      async (signal) => {
+        const now = await api().call(
           SUPPORT_RATING,
           { ticketId: id },
           { signal, accept: (row) => row === null || (row.ticketId === id && row.userId === who()) },
-        ),
+        );
+        // An answer that is empty counts as none, so "nothing yet" has a word of its own from here on.
+        return now.ok ? { ok: true, data: { said: saidOf(now.data) } } : now;
+      },
       LIST_MS,
       'What you said of it can’t be read right now.',
     );
-    const said = live<'helped' | 'did not help' | 'not said'>(
+    const said = live<Said>(
       (get) => get(userId) ?? '',
-      (get) => map(get(read.now), (row) => (row === null ? 'not said' : row.score >= SCORE.least ? 'helped' : 'did not help')),
+      (get) => map(get(read.now), (now) => now.said),
     );
     return { read: said.read, watch: said.watch, again: read.again };
   });
