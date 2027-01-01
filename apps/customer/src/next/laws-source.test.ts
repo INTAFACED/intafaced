@@ -853,7 +853,6 @@ live/index.ts
   .platformFeeBps → up ×2
   .price → mark ×2 | value ×4
   .safeMoneyTarget → value.target | value
-  .said → value
   .send → size.amount | size
   .signs → here
   .soFar → value
@@ -886,6 +885,7 @@ live/index.ts
   =room → value
   =roomOf → value
   =runsNow → value
+  =saysFrozen → value
   =turnedDown → value
   =up → up
   =waiting → value
@@ -1623,7 +1623,7 @@ live/money/index.ts
   =isTold → value
   =known → value
   =lands → sub#0:asked | sub#1:networkFee.value
-  =last → value
+  =last → value.stands | value
   =left → value.moved | value
   =lends → value ×2 | owed
   =lying → value ×2
@@ -6559,7 +6559,7 @@ ui/desk/chart/stage.ts
   .y → price
   =a → max·0 ×2 | max#1:from
   =as → drag.to | quote.mark | mark
-  =at → min#1:x
+  =at → stands | min#1:x
   =away → toFixed·1 | abs#0:value
   =bar → min·7 | min#0:bar | max#0:THIN | min#0:WIDE
   =barTo → min·18 | max#0:THIN ×3 | min#0:WIDE ×2 | min#1:max·20 | max#1:apart
@@ -6587,6 +6587,7 @@ ui/desk/chart/stage.ts
   =k → max·0
   =key → feed.whole ×2
   =kind → drag.to
+  =last → stands ×2
   =lo → min#0:lo ×4 | min#1:p ×2 | min·0 | quote.low24h
   =loose → drag.mark
   =m → drag.mark | mark
@@ -6594,7 +6595,7 @@ ui/desk/chart/stage.ts
   =most → max·2 | max·4 | max#0:most | max#1:size
   =n → max·0
   =name → market.sizeStep
-  =now → quote.mark | drag.to | pencil.from | v
+  =now → stands ×2 | quote.mark | drag.to | pencil.from | v
   =off → abs#0:value
   =other → to
   =ox → left
@@ -6610,6 +6611,7 @@ ui/desk/chart/stage.ts
   =seen → feed.whole | price ×2
   =share → size
   =size → abs#0:v
+  =stands → stands
   =step → p
   =strokeStyle → last ×2 | up | down
   =t → max·0 | max#1:min·1

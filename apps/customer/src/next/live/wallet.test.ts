@@ -202,6 +202,7 @@ it('says that the wallet they chose is closed, opens ours on a press, and opens 
   await vi.waitFor(() => expect(shutNow()).not.toBeNull());
   expect(shutNow()).toMatchObject({
     name: 'MetaMask',
+    line: 'MetaMask is closed.',
     words: 'MetaMask is closed, so your balance can’t be read.',
     other: { words: 'Use your INTAFACED wallet' },
   });

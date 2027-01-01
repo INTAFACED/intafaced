@@ -385,7 +385,7 @@ const who: Live<Who> = derive((get): Known<Who> => {
             words: `Open ${closed.name}`,
             wallet: true,
             start: () => take(connect),
-            shut: { words: closed.words, other: closed.other },
+            shut: { words: closed.line, other: closed.other },
           },
         },
       };

@@ -141,21 +141,23 @@ export async function connect(): Promise<Refused | null> {
 }
 
 /**
- * The wallet they chose stands shut. `name`: which one. `other`: the one we made opens at once, and where there is none the card has every way on.
+ * The wallet they chose stands shut. `name`: which one. `line`: the same as `words`, for where the balance itself stands beside it. `other`: the one we made opens at once, and where there is none the card has every way on.
  * Null: nothing stands shut.
  */
 export function shutNow(
   get: Get = (one) => one.read(),
-): { name: string; words: string; other: { words: string; start(): Promise<void> } } | null {
+): { name: string; line: string; words: string; other: { words: string; start(): Promise<void> } } | null {
   const { wallets, status, connecting } = get(walletNow),
     one = chosenOf(wallets, get(choice));
   get(shutWallet);
   if (!one || (status !== 'connecting' && status !== 'disconnected') || !isShut(one.info.rdns)) return null;
   const name = walletName(one.info.name),
     own = wallets.find(isOurs);
+  const asked = connecting?.provider === one.provider ? `Waiting for ${name}. Confirm there.` : null;
   return {
     name,
-    words: connecting?.provider === one.provider ? `Waiting for ${name}. Confirm there.` : shutWords(name),
+    line: asked ?? `${name} is closed.`,
+    words: asked ?? shutWords(name),
     other: own
       ? { words: `Use your ${OWN}`, start: async () => void (await use(own)) }
       : { words: 'Use another wallet', start: async () => pick(true) },
