@@ -1,3 +1,2 @@
-const shut = ph.page.locator('button[aria-label="Close this page"]'); if (await shut.count()) { await shut.first().tap(); await kit.wait(900); }
-for (const w of leaves) print('PHONE', w, '\n   =>', await phoneSay(w));
-print('ORDER', JSON.stringify(await t.long('BTC', 4750, { stop: 59000 }).catch((e) => kit.why(e))).slice(0, 500));
+for (const w of leaves) print('LAPTOP', w, '\n   =>', (await typeIt(t, w)).slice(0, 260)); await t.snap('leave-open');
+for (const w of leaves.slice(0, 4)) print('PHONE', w, '\n   =>', await phoneSay(w)); await ph.snap('leave-open-phone');
