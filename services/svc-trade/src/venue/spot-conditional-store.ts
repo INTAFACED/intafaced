@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres';
 import { z } from 'zod';
-import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
+import { formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 
 export type SpotConditionalKind = 'stop_limit' | 'stop_market' | 'oco' | 'bracket' | 'oto' | 'gtd';
 export type SpotConditionalStatus =
@@ -35,6 +35,8 @@ export interface SpotConditional {
   readonly createdAt: Date;
   /** When its prices were last set. */
   readonly termsAt: Date;
+  /** How much of the coin it left without a stop when it gave up. Null: none, or it has not. */
+  readonly unprotected?: Amount | null;
 }
 
 export interface MoveExtra {
@@ -42,6 +44,7 @@ export interface MoveExtra {
   readonly cancelReason?: string;
   readonly firedAt?: Date;
   readonly exitQuantity?: Amount;
+  readonly unprotected?: Amount | null;
   readonly whilePriced?: { readonly trigger: Amount | null; readonly limit: Amount | null };
   readonly unlessCancelAsked?: boolean;
 }
@@ -54,10 +57,14 @@ export interface SpotConditionalStore {
   live(): Promise<readonly SpotConditional[]>;
   move(id: string, from: SpotConditionalStatus, to: SpotConditionalStatus, at: Date, extra?: MoveExtra): Promise<boolean>;
   reprice(id: string, status: SpotConditionalStatus, trigger: Amount, limit: Amount | null, at: Date): Promise<boolean>;
+  /** Those that gave up with something left, of which their person hasn't heard. */
+  untoldFailures(): Promise<readonly SpotConditional[]>;
+  markTold(id: string, at: Date): Promise<void>;
 }
 
 export class InMemorySpotConditionalStore implements SpotConditionalStore {
   readonly rows = new Map<string, SpotConditional>();
+  private readonly told = new Set<string>();
   async createOnce(row: SpotConditional) {
     for (const r of this.rows.values()) if (r.userId === row.userId && r.owner === row.owner && r.clientKey === row.clientKey) return r;
     this.rows.set(row.id, row);
@@ -89,8 +96,15 @@ export class InMemorySpotConditionalStore implements SpotConditionalStore {
       cancelReason: extra.cancelReason ?? r.cancelReason,
       firedAt: extra.firedAt ?? r.firedAt,
       exitQuantity: r.exitQuantity ?? extra.exitQuantity ?? null,
+      unprotected: extra.unprotected ?? r.unprotected ?? null,
     });
     return true;
+  }
+  async untoldFailures() {
+    return [...this.rows.values()].filter((r) => r.status === 'failed' && (r.unprotected ?? ZERO) !== ZERO && !this.told.has(r.id));
+  }
+  async markTold(id: string) {
+    this.told.add(id);
   }
   async reprice(id: string, status: SpotConditionalStatus, trigger: Amount, limit: Amount | null, at: Date) {
     const r = this.rows.get(id);
@@ -129,6 +143,7 @@ const SpotRow = z.object({
   created_at: when,
   updated_at: when,
   terms_at: when.nullable(),
+  unprotected: z.string().nullable(),
 });
 type Row = z.infer<typeof SpotRow>;
 
@@ -162,6 +177,7 @@ function fromRow(r: Row): SpotConditional {
     firedAt: r.fired_at,
     createdAt: r.created_at,
     termsAt: r.terms_at ?? r.updated_at,
+    unprotected: amountOrNull(r.unprotected),
   };
 }
 
@@ -216,6 +232,7 @@ export class SqlSpotConditionalStore implements SpotConditionalStore {
           failure = COALESCE(${extra.failure ?? null}, failure),
           cancel_reason = COALESCE(${extra.cancelReason ?? null}, cancel_reason),
           fired_at = COALESCE(${extra.firedAt ?? null}, fired_at),
+          unprotected = COALESCE(${fmt(extra.unprotected ?? null)}, unprotected),
           exit_quantity = COALESCE(exit_quantity, ${extra.exitQuantity === undefined ? null : formatAmount(extra.exitQuantity)})
       WHERE id = ${id} AND status = ${from}
         AND (${extra.whilePriced === undefined}::boolean
@@ -233,5 +250,16 @@ export class SqlSpotConditionalStore implements SpotConditionalStore {
       WHERE id = ${id} AND status = ${status}
       RETURNING id`;
     return rows.length === 1;
+  }
+
+  async untoldFailures() {
+    const rows = await this.sql<Row[]>`
+      SELECT * FROM trade.user_venue_spot_conditionals
+      WHERE status = 'failed' AND unprotected IS NOT NULL AND told_at IS NULL ORDER BY updated_at, id LIMIT 100`;
+    return rows.map(fromRow);
+  }
+
+  async markTold(id: string, at: Date) {
+    await this.sql`UPDATE trade.user_venue_spot_conditionals SET told_at = ${at} WHERE id = ${id} AND told_at IS NULL`;
   }
 }

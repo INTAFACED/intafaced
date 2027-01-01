@@ -3,6 +3,9 @@ import { freezeReader } from '@intafaced/feature-kit';
 import { overSafeLine } from '@intafaced/db';
 import { moneyDoor } from '@intafaced/money-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { ShopsAbroad } from './abroad/index.js';
+import { PracticePartner, practiceRates } from './abroad/practice-partner.js';
+import { Rates } from './abroad/rates.js';
 import type { App } from './app.js';
 import { sees } from './app.js';
 import { openDatabase } from './db.js';
@@ -18,6 +21,8 @@ export interface Running {
   readonly app: App;
   readonly server: FastifyInstance;
   readonly watch: Watch;
+  /** Null: no partner is set for shops abroad. So far only a made-up one is, in practice. */
+  readonly abroad: ShopsAbroad | null;
   close(): Promise<void>;
 }
 
@@ -64,7 +69,10 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     nextRound: async () => undefined,
   };
   const app: App = Object.assign(parts, { people: new People(parts) });
-  registerRoutes(server, app, serviceReader(env));
+  const abroad = practice
+    ? new ShopsAbroad(app, new PracticePartner(sql, (id) => network.isHeld(id), settings.word), new Rates(app, practiceRates()))
+    : null;
+  registerRoutes(server, app, serviceReader(env), abroad);
   const alive = { status: 'ok', service: env.SERVICE_NAME };
   server.get('/health', () => alive);
   // The front door asks this one, and offers payments only while it says yes.
@@ -85,7 +93,9 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     app,
     server,
     watch,
+    abroad,
     close: async () => {
+      await abroad?.stop();
       await watch.stop();
       await server.close();
       await app.sql.end({ timeout: 5 });

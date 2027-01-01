@@ -39,7 +39,8 @@ export interface BuilderFeePosterRun {
   readonly complete: boolean;
 }
 
-const FILL_REFUSALS: ReadonlySet<string> = new Set(['ledger.asset_unknown', 'ledger.recipe_input_invalid']);
+/** What is refused for this one booking alone, so the ones after it go on. */
+const FILL_REFUSALS: ReadonlySet<string> = new Set(['ledger.asset_unknown', 'ledger.recipe_input_invalid', 'ledger.posting_reversed']);
 
 export function ledgerRefusalCode(error: unknown): string | null {
   if (refusedWith(error, ['ledger.invalid_entry'])) return 'ledger.invalid_entry';
