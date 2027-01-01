@@ -305,8 +305,8 @@ async function stand() {
     try {
       await kit.within(20_000, kit.wake(), 'the browser did not wake up');
       const t = await open();
-      const run = new Step('t', 'page', 'user', 'open', 'home', 'elsewhere', 'kit', 'print', `{ ${code}\n}`);
-      const said = await Promise.race([run(t, t.page, user, open, home, elsewhere, kit, print), late]);
+      const run = new Step('t', 'page', 'user', 'open', 'home', 'kit', 'print', `{ ${code}\n}`);
+      const said = await Promise.race([run(t, t.page, user, open, home, kit, print), late]);
       if (said !== undefined) print(said);
       return true;
     } catch (e) {
