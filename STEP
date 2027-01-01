@@ -1,8 +1,4 @@
-const half = await t.close('BTC', { half: true }); await t.draws(30); await t.snap('after-half');
-const dismiss = page.getByRole('button', { name: /^(Done|Dismiss)/ }); if (await dismiss.count()) await dismiss.first().click();
-const close = await t.close('BTC'); await t.draws(30); await t.snap('after-close');
-if (await dismiss.count()) await dismiss.first().click();
-await page.getByRole('button', { name: 'Home', exact: true }).or(page.getByRole('tab', {name:'Home', exact:true})).or(page.getByRole('link', {name:'Home', exact:true})).first().click(); await t.draws(60); await new Promise(r=>setTimeout(r,2500)); await t.snap('home-after-trades');
-await page.getByRole('button', { name: /Open the desk|^Desk/ }).last().click(); await t.draws(1); await t.snap('desk-1-frame'); await t.draws(60); await t.snap('desk-settled');
-await page.getByText('ETH', {exact:true}).first().click(); await t.draws(30); await page.getByText('BTC', {exact:true}).first().click(); await t.draws(30); await t.snap('desk-back-btc');
-return { half, close };
+await page.getByText('See my real trades').click(); await t.draws(30); await t.snap('desk-real-trades-window'); await page.keyboard.press('Escape'); await t.draws(15);
+await page.keyboard.press('Control+k'); await t.draws(15); await page.keyboard.type('your ai'); await t.draws(15); await t.snap('desk-search-your-ai'); await page.keyboard.press('Enter'); await t.draws(40); await new Promise(r=>setTimeout(r,2000)); await t.snap('your-ai');
+const out = await t.out(500, { send: false }).catch(e=>String(e).slice(0,600)); await t.draws(20); await t.snap('out-review');
+return { out, url: new URL(page.url()).pathname, press: (await kit.pressable(page)).slice(0,900) };
