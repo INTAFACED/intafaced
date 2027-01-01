@@ -1,1 +1,4 @@
-return (await page.locator('body').innerText()).split('Why did my cash change today?')[1]?.slice(0,600)
+await globalThis.b?.browser?.close().catch(()=>{})
+await open('laptop'); await t.go('/money'); await page.getByRole('tab',{name:'Home'}).or(page.getByRole('button',{name:'Home',exact:true})).first().click(); await page.waitForTimeout(3000)
+await page.getByRole('button',{name:/Backtest an idea/}).first().click(); await page.waitForTimeout(6000)
+await t.snap('lab'); return (await page.locator('body').innerText()).slice(0,900) + '\n' + await kit.pressable(page)
