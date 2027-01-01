@@ -43,7 +43,8 @@ export const percentOf = (share: Dec): string => {
 };
 /** The one figure of a pane. Its cents stand back. */
 export function Sum({ children }: { children: string }): JSX.Element {
-  const mark = useSpeech().lang === 'es' ? ',' : '.',
+  // "Rp 45.000" is forty-five thousand in Indonesian: the dot there stands before no cents.
+  const mark = useSpeech().lang === 'en' ? '.' : ',',
     [whole, cents] = children.split(mark);
   return (
     <strong className="rk-sum">

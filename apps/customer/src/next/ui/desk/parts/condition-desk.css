@@ -1,0 +1,32 @@
+/* The form of an alert on the desk. Each place that shows it loads this: in the alerts box alone, a window on the chart would stand without it. */
+.summit {
+  & .cond {
+    --cond-h: 26px;
+    --cond-r: var(--r);
+    padding: 8px;
+    gap: 6px;
+    color: var(--text);
+    font-size: var(--body);
+  }
+  & .cond input,
+  & .cond select {
+    background: var(--inset);
+    box-shadow: var(--hair);
+  }
+  & .cond .cond-either button {
+    font-size: var(--sm);
+  }
+  & .cond .cond-go {
+    padding: 4px 0;
+    margin-bottom: -8px;
+    background: var(--panel);
+  }
+  /* As high as the whole form where there is room, and it scrolls under its buttons where there isn't. */
+  & .floating.askAlert {
+    width: 300px;
+    max-width: calc(100 * var(--vw, 1vw) - 8px);
+    max-height: calc(100 * var(--vh, 1vh) - 8px);
+    padding: 0;
+    background: var(--panel);
+  }
+}

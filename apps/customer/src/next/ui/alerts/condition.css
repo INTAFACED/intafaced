@@ -84,6 +84,8 @@
 }
 .cond-either {
   display: flex;
+  /* Words too long to stand side by side stand below each other. */
+  flex-wrap: wrap;
   gap: 2px;
   padding: 2px;
   border-radius: calc(var(--cond-r) + 2px);

@@ -12,11 +12,12 @@ import { useShopMoney, type ShopMoney } from './money.tsx';
 const sales = (n: string, { say }: ShopMoney): string => (n === '1' ? say('1 sale') : say('{n} sales', { n }));
 /** Where the shop's rupiah lie. Nothing pays them out, so nothing here says when that would be. Dollars lie in the owner's own wallet, which says so itself. */
 export function Held({ all, checked }: { all: string | null | undefined; checked: boolean }): JSX.Element | null {
-  const { usd, show } = useShopMoney();
+  const { usd, say, show } = useShopMoney();
   return all && all !== '0' && !usd ? (
     <p>
-      {checked ? `${show(all)} of yours is at the payment partner.` : `Your book shows ${show(all)} in sales after refunds.`} Nothing has
-      been paid out.
+      {checked
+        ? say('{amount} of yours is at the payment partner. Nothing has been paid out.', { amount: show(all) })
+        : say('Your book shows {amount} in sales after refunds. Nothing has been paid out.', { amount: show(all) })}
     </p>
   ) : null;
 }
@@ -39,7 +40,7 @@ function Lines({ day }: { day: BookDay }): JSX.Element {
       </div>
       {day.guests && day.guests !== '0' ? (
         <div>
-          <dt>New guests</dt>
+          <dt>{say('New guests')}</dt>
           <dd>{show(day.guests)}</dd>
         </div>
       ) : null}
@@ -64,12 +65,26 @@ function Unexplained({ gap }: { gap: Gap }): JSX.Element {
   const refund = (gap.ours ?? gap.theirs)?.startsWith('-'),
     diff = (BigInt(gap.ours ?? '0') - BigInt(gap.theirs ?? '0')) * (refund ? -1n : 1n),
     amount = show(String(diff < 0n ? -diff : diff)),
-    kind = refund ? 'Refund' : 'Sale';
+    kind = say(refund ? 'Refund' : 'Sale');
   let why: string;
-  if (gap.ours === null) why = `Only the partner shows this ${amount} ${refund ? 'refund' : 'sale'}.`;
-  else if (gap.theirs === null) why = `The partner hasn’t listed this ${amount} ${refund ? 'refund' : 'sale'}.`;
-  else if (refund) why = diff > 0n ? `The partner shows ${amount} less refunded.` : `The partner shows ${amount} more refunded.`;
-  else why = diff > 0n ? `${amount} is missing at the partner.` : `The partner shows ${amount} more than your book.`;
+  if (gap.ours === null)
+    why = refund
+      ? say('Only the partner shows this {amount} refund.', { amount })
+      : say('Only the partner shows this {amount} sale.', { amount });
+  else if (gap.theirs === null)
+    why = refund
+      ? say('The partner hasn’t listed this {amount} refund.', { amount })
+      : say('The partner hasn’t listed this {amount} sale.', { amount });
+  else if (refund)
+    why =
+      diff > 0n
+        ? say('The partner shows {amount} less refunded.', { amount })
+        : say('The partner shows {amount} more refunded.', { amount });
+  else
+    why =
+      diff > 0n
+        ? say('{amount} is missing at the partner.', { amount })
+        : say('The partner shows {amount} more than your book.', { amount });
   return (
     <li>
       <b>
@@ -151,7 +166,7 @@ function Open({
             ? say(
                 'Your wallet’s incoming payments can’t be read right now, so this can’t be checked. Keep the book open to retry automatically.',
               )
-            : 'The payment partner isn’t responding, so this can’t be checked. Keep the book open to retry automatically.'}
+            : say('The payment partner isn’t responding, so this can’t be checked. Keep the book open to retry automatically.')}
         </p>
       ) : gaps.length ? (
         <div role="alert">
@@ -165,7 +180,7 @@ function Open({
       ) : going ? (
         <p role="status">{say('A refund of {amount} isn’t finished yet. You can close the day once it is.', { amount: show(going) })}</p>
       ) : !empty ? (
-        <p role="status">{usd ? say('Every cent matches what came to your wallet.') : 'Every rupiah matches the partner’s statement.'}</p>
+        <p role="status">{say(usd ? 'Every cent matches what came to your wallet.' : 'Every rupiah matches the partner’s statement.')}</p>
       ) : coming ? null : (
         <p role="status">{say('Nothing has come in since.')}</p>
       )}

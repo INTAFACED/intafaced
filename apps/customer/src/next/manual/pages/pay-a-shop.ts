@@ -41,7 +41,7 @@ export default {
     {
       title: 'An invoice',
       has: [
-        'Paste its text into the line at the top of Pay. Check what we read from it, and press **Check account with bank**. Then pay now, or on the day it is due.',
+        'Paste its text into the line at the top of Pay. Check what we read from it, and press **Check account with bank**. Then pay now. Dollars in Spending can also wait for the day it is due.',
         'The text stays on your device. If a supplier you know suddenly has another account, call them on a number you already had.',
       ],
     },

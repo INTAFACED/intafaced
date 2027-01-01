@@ -55,6 +55,7 @@ import {
   spacing,
   stack,
   timeLabel,
+  tugged,
 } from './scale.ts';
 import { DAY, type Interval, closes, heikin, isHole, lasts, placeOf, timeAt } from './steps.ts';
 import { type Columns, type Line, type Used, columns, figure, loosely, studyOf } from './studies.ts';
@@ -266,7 +267,16 @@ export class Stage implements Drawn {
   private touches = new Map<number, { x: number; y: number }>();
   private hold: Hold | null = null;
   /** `move`: how the ticket hears of it. It is the one from the start until the hand lets go, whatever becomes of the ticket's draft on the way. */
-  protected drag: { mark: Mark; from: Dec; to: Dec; y: number; moved: boolean; move: Held['move'] | undefined } | null = null;
+  protected drag: {
+    mark: Mark;
+    from: Dec;
+    to: Dec;
+    y: number;
+    moved: boolean;
+    move: Held['move'] | undefined;
+    /** The prices on the screen when the hand began, and now. They stand still in between, unless the hand goes past an edge. */
+    scale?: { first: Range; now: Range };
+  } | null = null;
 
   drawings: readonly Drawing[] = [];
   protected tool: Shape | null = null;
@@ -886,7 +896,7 @@ export class Stage implements Drawn {
         const candles = this.candlesFrom(from, to);
         if (candles) this.manual = inSight(this.setup.scale, this.manual, candles);
       }
-      const aim = this.manual ?? this.fits(from, to);
+      const aim = this.drag?.scale?.now ?? this.manual ?? this.fits(from, to);
       if (aim) {
         const r = this.range;
         if (!r) this.range = aim;
@@ -2717,8 +2727,7 @@ export class Stage implements Drawn {
     if (h.what === 'mark' && this.drag) {
       if (!this.drag.mark.drag) return;
       this.drag.moved = true;
-      this.open(p.y);
-      const to = this.exact(this.ruler.value(this.yAt(Number(this.drag.from)) + p.y - this.drag.y));
+      const to = this.tug(p.y);
       if (to !== this.drag.to) {
         this.drag.to = to;
         this.pull(this.drag.mark, to);
@@ -2757,17 +2766,14 @@ export class Stage implements Drawn {
       if (h.free && now) this.manual = pushed(this.setup.scale, now, sy / (this.bottom - this.top));
     }
   }
-  /** Room to pull a mark: the scale opens up when it lies outside, or when the hand goes past the edge. */
-  protected open(y: number): void {
+  /** The price under the hand that pulls a mark, and the scale that shows it. */
+  protected tug(y: number): Dec {
     const d = this.drag,
-      r = this.manual ?? this.range;
-    if (!d || !r) return;
-    const v = Number(d.from),
-      air = (r.hi - r.lo) * 0.16;
-    if (v < r.lo + air * 0.2) this.manual = { lo: Math.max(v - air, v * 0.2), hi: r.hi };
-    else if (v > r.hi - air * 0.2) this.manual = { lo: r.lo, hi: v + air };
-    else if (y > this.bottom + 6) this.manual = { lo: this.ruler.value(this.ruler.y(r.lo) + 5), hi: r.hi };
-    else if (y < this.top - 16) this.manual = { lo: r.lo, hi: this.ruler.value(this.ruler.y(r.hi) - 5) };
+      first = d?.scale?.first ?? this.manual ?? this.range;
+    if (!d || !first) return d?.to ?? '0';
+    const { to, range } = tugged(this.setup.scale, first, this.top, this.bottom, Number(d.from), y - d.y);
+    d.scale = { first, now: range };
+    return this.exact(to);
   }
   private up(e: PointerEvent): void {
     const h = this.hold,
@@ -2848,11 +2854,11 @@ export class Stage implements Drawn {
       this.press(m);
       return;
     }
-    this.settle(m, d.to, pos);
+    const s = d.scale;
+    this.settle(m, d.to, pos, s && (s.now.lo !== s.first.lo || s.now.hi !== s.first.hi) ? s.now : this.manual);
   }
   /** A mark was let go at a price: the one review, or the alert moves, which its list shows in the same moment as being saved. */
-  private settle(m: Mark, to: Dec, pos: Position | undefined): void {
-    const held = this.manual;
+  private settle(m: Mark, to: Dec, pos: Position | undefined, held = this.manual): void {
     this.manual = null;
     if (m.kind.startsWith('draft') || cmp(to, m.value) === 0) return;
     if (m.kind === 'alert' && m.id) {
