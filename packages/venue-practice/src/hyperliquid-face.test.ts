@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { hyperliquidFace, numberOf } from './hyperliquid-face.js';
-import { a, exit, market, order, person, send, world, type World } from './practice.testkit.js';
+import { a, BTC, exit, market, order, person, send, world, type World } from './practice.testkit.js';
 
 const [member, leader, ours] = ['member', 'leader', 'ours'].map(person) as [
   ReturnType<typeof person>,
@@ -77,6 +77,30 @@ describe('the same books in Hyperliquid’s words', () => {
     const { ask } = await open();
     await send(w, member, market('buy', { symbol: 'BTC-USDC', amount: '0.01', price: '50100' }));
     expect(((await ask('userFills')) as { coin: string }[]).map((f) => f.coin)).toEqual(['BTC-USDC']);
+  });
+
+  // Catches: one forced close after which nobody can read any trade of that member any more, so their leader's pay stands still.
+  it('a forced close is a trade like any other, with a number of its own and no id of ours', async () => {
+    const { ask } = await open();
+    await send(w, member, { kind: 'update_leverage', symbol: BTC, leverageBps: 400_000, marginMode: 'cross' });
+    await send(w, member, buy('5'));
+    await send(w, member, order('sell', { amount: '5', price: '60000', builderFee: fee, reduceOnly: true }));
+    w.now += 1_000;
+    w.live('BTC', { bid: '47000', ask: '47001' });
+    w.now += 60_000;
+    w.live('BTC', { bid: '46000', ask: '46001' });
+    const fills = (await ask('userFillsByTime', { startTime: 0 })) as {
+      oid: number;
+      tid: number;
+      cloid: string | null;
+      builderFee: string;
+    }[];
+    expect(fills.length).toBeGreaterThan(1);
+    expect(fills[0]).toMatchObject({ builderFee: '12.50025', cloid: expect.stringMatching(/^0x/) });
+    for (const forced of fills.slice(1)) expect(forced).toMatchObject({ cloid: null, builderFee: '0' });
+    expect(new Set(fills.flatMap((f) => [f.tid, f.oid])).size).toBeGreaterThanOrEqual(fills.length + 1);
+    expect(fills.slice(1).every((f) => f.oid !== fills[0]!.oid)).toBe(true);
+    expect(await ask('openOrders')).toEqual([]);
   });
 
   // Catches: two orders or trades under one number, or a number that JSON rounds.

@@ -90,7 +90,9 @@ export function hyperliquidFace(venue: PracticeVenue): (question: unknown) => Pr
     const numbers = new Map<string, number>();
     const books = venue.placed(account);
     return (await venue.fills(account, new Date(since))).value.map((f) => {
-      const id = f.venueClientOrderId ?? '';
+      const id = f.venueClientOrderId;
+      // The exchange itself closed it: no order of theirs, so it has no id of ours and goes by its own number, as there.
+      if (id === null) return fillRow(f, numberOf(f.fillId));
       let number = numbers.get(id);
       if (number === undefined) {
         const order = books.byClientId(id);
@@ -157,6 +159,8 @@ export function hyperliquidFace(venue: PracticeVenue): (question: unknown) => Pr
       case 'webData2':
         return { clearinghouseState: await state(account), openOrders: open(account) };
       case 'frontendOpenOrders':
+      // The plain list, asked for where the other one may have been cut off. Here neither is.
+      case 'openOrders':
         return open(account);
       case 'orderStatus': {
         const books = venue.placed(account);
