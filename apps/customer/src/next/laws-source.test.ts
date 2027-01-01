@@ -12595,6 +12595,19 @@ ui/rooms/pay/flowing.tsx
   .from → from
   .to → to
   hidden=<div → bare
+ui/rooms/pay/invoice.tsx
+  .firstMs → due
+  .k → target.value | target
+  =changed → changed
+  =ready → lost
+  =similar → due
+  =useSpending → amount
+  Due → due
+  Only $# can still be set aside t → left
+  Only $# more can leave Spending → left
+  off=<Hold → left
+  onChange=<input → target ×3 | target.value
+  onChange=Original invoice → target.value | target
 ui/rooms/pay/laptop.tsx
   .amount → amount
   .from → from
@@ -12625,6 +12638,11 @@ ui/rooms/pay/phone.tsx
   =shown → done | max·0
   =stands → needs
   Receive money → sum
+ui/rooms/pay/received-invoice.ts
+  .invoiceDueDay → due
+  =due → due
+  =price → amount
+  readInvoice() → add#0:key
 ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
   # leaves Trading and → leaves
@@ -13862,10 +13880,13 @@ ui/rooms/get-paid/room.tsx → 3 | 6
 ui/rooms/get-paid/says.ts → 0 | 2
 ui/rooms/get-paid/trading.tsx → 0 | 5
 ui/rooms/pay/bring.tsx → 2 | 3
+ui/rooms/pay/invoice.tsx → 0 | 6
 ui/rooms/pay/laptop.tsx → 0 | 1
-ui/rooms/pay/parts.tsx → 26 | 14
+ui/rooms/pay/parts.tsx → 30 | 15
 ui/rooms/pay/phone.tsx → 2 | 2
+ui/rooms/pay/received-invoice.ts → 1 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 15
+ui/rooms/pay/state.ts → 8 | 13
 ui/rooms/pay/state.ts → 8 | 11
 ui/rooms/payday/first.ts → 4 | 7
 ui/rooms/payday/index.tsx → 15 | 4
