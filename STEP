@@ -1,4 +1,1 @@
-await page.getByRole('button', { name: /^Password signs you in/ }).click();
-await page.waitForTimeout(1500);
-await t.snap('17-pw');
-return [await kit.pressable(page)].map(s=>s.slice(-700)).concat((await page.locator('body').innerText()).slice(-700));
+return ['signIn','comeIn','signUp','freshTester','openTester','another'].map(k => `${k}: ${String(kit[k]).split('\n')[0].slice(0,160)}`);
