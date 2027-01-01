@@ -1,11 +1,13 @@
 const p = await home('phone'), pg = p.page;
-await pg.getByText('What do you sell, and for how much?').first().click(); await pg.waitForTimeout(2500);
-const box = pg.getByRole('textbox',{name:'Product and price'});
+await p.go('/money'); await pg.waitForTimeout(1500);
+await pg.getByRole('button',{name:/Get paid/}).locator('visible=true').first().click(); await pg.waitForTimeout(3000);
+const box = pg.getByRole('textbox',{name:'Product and price'}).locator('visible=true').first();
 const out = [];
 for (const [i,line] of ['Trading group fifty a month','2 a week coaching 50','Trading group monthly'].entries()) {
   await box.fill(line); await pg.waitForTimeout(1500);
+  await pg.getByText('What customers see').locator('visible=true').first().scrollIntoViewIfNeeded().catch(()=>{});
   await p.snap('preview-'+i);
   const txt = await pg.locator('body').innerText();
-  out.push(line + ' => ' + txt.replace(/\n+/g,' | ').slice(-500));
+  out.push(line + ' => ' + (txt.split('What customers see')[1] ?? txt.slice(-500)).replace(/\n+/g,' | ').slice(0,200));
 }
 return out.join('\n\n');
