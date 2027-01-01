@@ -5,6 +5,7 @@ import { sub } from '../../../base/dec.ts';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { CashKept, CashTaken, Counted, Drawer, DrawerDay, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { Sum, useOne } from '../family.tsx';
+import { RupiahIn } from './rupiah-in.tsx';
 
 /** What a till needs to take cash. Null: this shop's service takes none yet, and nothing here is offered. */
 export interface CashTill {
@@ -57,20 +58,7 @@ function Field({ label, value, set, busy }: { label: string; value: string; set(
   return (
     <label>
       {label}
-      <span className="till-amount">
-        <span aria-hidden>Rp</span>
-        <input
-          aria-label={`${label} in rupiah`}
-          inputMode="numeric"
-          placeholder="0"
-          autoComplete="off"
-          maxLength={16}
-          autoFocus={matchMedia('(pointer: fine)').matches}
-          disabled={busy}
-          value={value}
-          onChange={(e) => set(e.target.value)}
-        />
-      </span>
+      <RupiahIn label={`${label} in rupiah`} focus value={value} busy={busy} set={set} />
     </label>
   );
 }

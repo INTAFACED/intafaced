@@ -4,6 +4,7 @@ import { add, sub } from '../../../base/dec.ts';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { ShopPart, ShopSale, Split } from '../../../plug/rooms/shop.ts';
 import { Sum, useOne } from '../family.tsx';
+import { RupiahIn } from './rupiah-in.tsx';
 import { TakeCash, type CashTill } from './cash.tsx';
 
 /** Its address says the whole, so the bill stands before its first part and after the page was loaded anew. */
@@ -131,22 +132,15 @@ export function SplitBill({
           </div>
           <label>
             Amount
-            <span className="till-amount">
-              <span aria-hidden>Rp</span>
-              <input
-                aria-label="This part in rupiah"
-                inputMode="numeric"
-                placeholder="0"
-                autoComplete="off"
-                maxLength={16}
-                disabled={!!busy}
-                value={typed}
-                onChange={(e) => {
-                  hush();
-                  type(e.target.value);
-                }}
-              />
-            </span>
+            <RupiahIn
+              label="This part in rupiah"
+              value={typed}
+              busy={!!busy}
+              set={(to) => {
+                hush();
+                type(to);
+              }}
+            />
           </label>
           {typed && !minor ? <p role="alert">Use whole rupiah, without cents.</p> : null}
           {over ? <p role="alert">Only {rupiah(left)} of this bill has no code yet.</p> : null}

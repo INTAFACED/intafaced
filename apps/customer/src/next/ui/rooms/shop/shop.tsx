@@ -6,6 +6,7 @@ import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { useSomeRead } from '../../columns/kit.tsx';
 import { ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
+import { RupiahIn } from './rupiah-in.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Code } from '../till/ticket.tsx';
 import { GiveBack, WentBack } from './back.tsx';
@@ -306,23 +307,16 @@ function Form({ sell, shop, me, to, leave, cash, waiting }: Till): JSX.Element {
       >
         <label>
           Amount
-          <span className="till-amount">
-            <span aria-hidden>Rp</span>
-            <input
-              aria-label="Amount in rupiah"
-              inputMode="numeric"
-              placeholder="0"
-              autoComplete="off"
-              maxLength={16}
-              autoFocus={matchMedia('(pointer: fine)').matches}
-              disabled={!!busy}
-              value={typed}
-              onChange={(e) => {
-                hush();
-                type(e.target.value);
-              }}
-            />
-          </span>
+          <RupiahIn
+            label="Amount in rupiah"
+            focus
+            value={typed}
+            busy={!!busy}
+            set={(to) => {
+              hush();
+              type(to);
+            }}
+          />
         </label>
         {typed && !minor ? <p role="alert">Use whole rupiah, without cents.</p> : null}
         <label>

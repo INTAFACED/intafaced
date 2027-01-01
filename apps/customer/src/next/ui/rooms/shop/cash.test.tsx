@@ -7,6 +7,7 @@ import { bookFile } from '../../../live/rooms/shop/file.ts';
 import { createShop } from '../../../live/rooms/shop/index.ts';
 import type { Plug } from '../../../plug.ts';
 import type { DrawerDay, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import { typedRupiah } from '../../../base/rupiah.ts';
 import { notesFor } from './cash.tsx';
 import { YourShop } from './laptop.tsx';
 
@@ -261,4 +262,38 @@ it('gives cash a column of its own in the file', () => {
   expect(rows[2]).toContain(',Cash given back,,Made,0,0,0,0,0,-15000,,,');
   expect(rows[3]).toContain(',Cash missing,,Made,0,0,0,0,0,-5000,,,');
   expect(rows[5]).toBe(',,,Total,,,97500,0,0,0,97500,25000,,,,');
+});
+// Catches: an amount misread by a zero, one that grows a hundredfold because of a sign somebody typed, and a cursor that jumps to the end.
+it('groups the thousands while somebody types, and leaves the cursor where it was', async () => {
+  const keys = (text: string): string => [...text].reduce((was, key) => typedRupiah(was + key, was), '');
+  expect(['45000', '1250000', '45.000', '0', '45000,50', '45000.5', '007'].map(keys)).toEqual([
+    '45,000',
+    '1,250,000',
+    '45,000',
+    '0',
+    '45,000,50',
+    '45,000.5',
+    '007',
+  ]);
+  expect([typedRupiah('45,00', '45,000'), typedRupiah('45,0500', '45,000'), typedRupiah('450,50', '45,000')]).toEqual([
+    '4,500',
+    '450,500',
+    '450,50',
+  ]);
+  const { host, close } = await draw('', {}),
+    field = host.querySelector('input')!,
+    type = (text: string, at: number) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+        field.setSelectionRange(at, at);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+  await type('45000', 5);
+  expect([field.value, field.selectionStart]).toEqual(['45,000', 6]);
+  // A 1 behind the 4.
+  await type('415,000', 2);
+  expect([field.value, field.selectionStart]).toEqual(['415,000', 2]);
+  await type('4155,000', 4);
+  expect([field.value, field.selectionStart]).toEqual(['4,155,000', 5]);
+  await close();
 });

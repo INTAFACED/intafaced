@@ -12808,6 +12808,8 @@ ui/rooms/savings/words.ts
   nextSays() parse#0 → from
 ui/rooms/shop/arrivals.ts
   () → here ×2 | add#0:id | add#0:receipt
+ui/rooms/shop/back.tsx
+  =leftOf → sub#0:minor
 ui/rooms/shop/book.tsx
   =diff → ours | theirs
   =empty → cash
@@ -12830,11 +12832,22 @@ ui/rooms/shop/cash.tsx
   Counted differently → off
   EndShift() useState#0 → last
   Left in the drawer Should be in the drawer → has
-  onChange=# in rupiah# → target.value | target
   set=Counted in the drawer → last
   set=In the drawer now → last
   …counted → by
   …is still missing. → sub#0:minor | sub#1:given
+ui/rooms/shop/guests.tsx
+  =isAllDay → from | to
+  =isSame → most | from ×2 | to ×2
+  New guest · , → cost
+  Offer() rupiah#0 → most
+  Offer() useState#0 → from ×2 | to ×2
+  key=<Offer → offer.most | offer.from | offer.to
+  of → most
+  onChange=<input → target.value | target
+ui/rooms/shop/rupiah-in.tsx
+  =current → value ×2
+  =next → value
 ui/rooms/shop/shop.tsx
   =asked → closed
   =backOf → add#1:cash
@@ -12848,7 +12861,6 @@ ui/rooms/shop/shop.tsx
   Part of ## Sale → by
   QRIS · → paid
   onChange=<input → target.value ×3 | target ×3
-  onChange=Amount in rupiah → target.value | target
   sell=<Form → sell
   sell=<SplitBill → sell
   waiting=<Form → cash.waits | cash ×2
@@ -12858,7 +12870,6 @@ ui/rooms/shop/split.tsx
   .back → add#1:refunded
   .left → sub#0:minor
   =parts → closed
-  onChange=This part in rupiah → target.value | target
   paid · # open → sub#0:minor | sub#1:paid
 ui/rooms/shop/staff.tsx
   onChange=<input → target.value ×2 | target ×2
@@ -13948,6 +13959,7 @@ ui/rooms/savings/words.ts → 0 | 3
 ui/rooms/shop/arrivals.ts → 1 | 0
 ui/rooms/shop/book.tsx → 0 | 2
 ui/rooms/shop/cash.tsx → 1 | 1
+ui/rooms/shop/guests.tsx → 0 | 2
 ui/rooms/shop/shop.feature.ts → 0 | 1
 ui/rooms/shop/shop.tsx → 0 | 5
 ui/rooms/till-sound.tsx → 1 | 0
