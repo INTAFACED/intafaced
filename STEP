@@ -1,0 +1,4 @@
+await page.goto(`${kit.PUBLIC}/fees`); await kit.wait(6000); print(await t.snap('fees-laptop')); print(await kit.squash(page.locator('main')));
+await t.ask('fees'); await kit.wait(1500); print(await t.snap('search-fees'));
+const ph = await home('phone'); await ph.page.goto(`${kit.PUBLIC}/fees`); await kit.wait(6000); print(await ph.snap('fees-phone')); print(await kit.squash(ph.page.locator('main')));
+await t.go('/money'); await kit.wait(4000); print(await t.snap('money'));
