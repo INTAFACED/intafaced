@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","5","Pressed and nothing for a long time, I was about to press again. Now a form. Email, ok."]);
+await globalThis.nc.do(print, ["press","Email"]);
