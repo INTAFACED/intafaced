@@ -1,2 +1,15 @@
 const ph = await open('phone');
-return Object.keys(ph);
+const pg = ph.page;
+await ph.go('/follow');
+await pg.waitForTimeout(3000);
+const txt = async () => await pg.evaluate(() => document.body.innerText);
+await pg.getByRole('button', { name: /Profitable trader, losing copy/ }).click();
+await pg.waitForTimeout(2000);
+const losing = (await txt()).slice(0, 900);
+await ph.snap('example-phone');
+await pg.getByRole('button', { name: /Too fast to copy/ }).click();
+await pg.waitForTimeout(2000);
+const fast = (await txt()).slice(0, 500);
+await ph.snap('toofast-phone');
+const s = await txt();
+return { losing, fast, recent: s.slice(s.indexOf('Recent traders'), s.indexOf('Recent traders')+200) };
