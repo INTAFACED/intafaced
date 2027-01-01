@@ -58,7 +58,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     sawAt: 0,
     sends: relayer === null ? null : ('on' as const),
     links: await network.isThere(network.vault),
-    spends: await network.isThere(network.pay),
+    spends: await network.spendsThere(),
     wake: () => undefined,
     nextRound: async () => undefined,
   };

@@ -5,7 +5,7 @@ import { spendDoor, type SpendDoor } from '@intafaced/personal-pay-contract/spen
 import { notPaidTypedData, paidCall, paidTypedData, PRACTICE_HOUSE, PAY_ONCE_ABI, type TypedData } from '@intafaced/personal-pay-vault';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { TOKEN_ABI } from '../src/network.js';
+import { Network, TOKEN_ABI } from '../src/network.js';
 import { spendById, stateOfSpend, type SpendRow } from '../src/spends.js';
 import { USD } from './support/chain.js';
 import { Line } from './support/line.js';
@@ -266,6 +266,16 @@ it('with blocks on top it never goes a step back', async () => {
   expect([state({ seen: null }), state({}), state({}, 2n)]).toEqual(['sending', 'sending', 'held']);
   expect([state({ seen: 'paid' }), state({ seen: 'returned' }), state({ seen: 'paid' }, 2n)]).toEqual(['held', 'held', 'paid']);
   expect(state({ seen: 'paid', until: 0n })).toBe('sending');
+});
+
+// Catches: our part of every payment sent to an address that nobody has the key of, on a network where somebody should have it.
+it('outside practice nobody is offered this until the address for our part is set', async () => {
+  const { at } = w.app.network;
+  const unset = await Network.open({ ...at, house: null });
+  expect([unset.contracts().length, await unset.spendsThere()]).toEqual([1, false]);
+  const house = hexOf(partner.address.toLowerCase());
+  const own = await Network.open({ ...at, house });
+  expect([own.contracts().length, own.pay === w.app.network.pay, await own.spendsThere()]).toEqual([2, false, false]);
 });
 
 it('a word fits one contract', () => {

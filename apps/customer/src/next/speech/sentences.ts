@@ -800,6 +800,10 @@ export const REFUSED = {
     'Only people can be paid here. Nothing was sent.',
     'Acá solo se le puede pagar a personas. No se envió nada.',
   ],
+  'personal_pay.amount_wrong': [
+    'This amount can’t be paid this way. Nothing was sent.',
+    'Este monto no se puede pagar así. No se envió nada.',
+  ],
   'personal_pay.amount_zero': ['Say how much.', 'Escribí cuánto.'],
   'personal_pay.asked_often': [
     'You asked the same person too often in one day. You can ask them again tomorrow.',
@@ -863,6 +867,11 @@ export const REFUSED = {
     'No hay suficiente en tu billetera para esto. No salió nada.',
   ],
   'personal_pay.not_found': ['This isn’t here any more.', 'Esto ya no está acá.'],
+  'personal_pay.not_refundable': [
+    'It can’t be given back right now. Look at what came back already.',
+    'No se puede devolver ahora. Mirá lo que ya volvió.',
+  ],
+  'personal_pay.not_waiting': ['Nothing waits here any more.', 'Ya no hay nada en espera acá.'],
   'personal_pay.not_wanted': ['They don’t want to be asked for money by you.', 'Esa persona no quiere que le pidas dinero.'],
   'personal_pay.nothing_to_stop': ['There is nothing left to stop.', 'Ya no queda nada para frenar.'],
   'personal_pay.over': ['This is over and can’t be paid any more.', 'Esto ya terminó y no se puede pagar más.'],
@@ -871,6 +880,7 @@ export const REFUSED = {
     'Es más de lo que puede salir en 24 horas. No se envió nada.',
   ],
   'personal_pay.person_twice': ['Somebody is in it twice.', 'Hay una persona repetida.'],
+  'personal_pay.service_only': ['This can’t be done from here. Nothing was sent.', 'Esto no se puede hacer desde acá. No se envió nada.'],
   'personal_pay.shares_do_not_add_up': ['The shares don’t come to the bill.', 'Las partes no suman la cuenta.'],
   'personal_pay.signature_wrong': [
     'The signature doesn’t fit this payment. Nothing left. Review it again.',
@@ -881,6 +891,10 @@ export const REFUSED = {
     'Faltó firmar algo. No salió nada. Revisalo de nuevo.',
   ],
   'personal_pay.signed_already': ['It is paid already, or on its way.', 'Ya está pagado, o en camino.'],
+  'personal_pay.spends_unset': [
+    'This can’t be paid from your wallet right now. Nothing was sent.',
+    'No se puede pagar desde tu billetera ahora. No se envió nada.',
+  ],
   'personal_pay.they_have_no_wallet': [
     'They have no wallet yet, so nothing can arrive. Send them a link.',
     'Todavía no tiene billetera, así que no le puede llegar nada. Mandale un enlace.',
