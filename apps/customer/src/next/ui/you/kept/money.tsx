@@ -7,6 +7,7 @@ import {
   FROZEN_WORKS,
   frozenReach,
   protectedWords,
+  paysDaily,
   restsWords,
   running,
   stopsWith,
@@ -166,9 +167,6 @@ const Tell = ({ account, who }: { account: Account; who: string }): JSX.Element 
     <Copy of={linkHelp(account.address)}>Copy the link for them</Copy>
   </>
 );
-/** An everyday wallet is named, and its end hasn't come. */
-const paysDaily = ({ everyday, everydayUntil, now }: Account): boolean =>
-  everyday !== null && (everydayUntil === undefined || everydayUntil > now);
 /** What the easiest theft gets. With one of their wallets as its owner, as after an inheritance, that is all of it, and no everyday wallet stands before it. */
 export const riskOf = (account: Account, offer: Offer | null): string =>
   account.key === 'wallet' || account.key === 'wallet, closed'
@@ -457,7 +455,7 @@ function Everyday({ account, offer, phone }: { account: Account; offer: Offer; p
         <>
           <p className="y-lead">
             {over
-              ? `It withdraws nothing since ${dayOf(account.everydayUntil!)}. Give it a new end below, or switch it off.`
+              ? `It withdraws nothing since ${dayOf(account.everydayUntil!)}. ${alone ? 'Give it a new end below' : 'Use it without an end'}, or switch it off.`
               : `${account.everydayUntil === undefined ? 'It has no end.' : `It withdraws until ${dayOf(account.everydayUntil)}.`} Stolen? Switch it off. Then it withdraws nothing, until your main key names it again.`}
           </p>
           <Order order={{ do: 'everyday', ...of, wallet: null }} look="Switch it off" hold="Hold to switch it off" phone={phone} red />
@@ -500,11 +498,13 @@ function Everyday({ account, offer, phone }: { account: Account; offer: Offer; p
           ) : null}
           <Order
             order={{ do: 'everyday', ...of, wallet: theirs, ...ends }}
-            look={account.key === 'wallet' ? 'Use this one' : same_ ? 'Set this end' : `Use ${short(theirs)}`}
-            hold={same_ ? 'Hold to set this end' : 'Hold to use this one'}
+            look={
+              account.key === 'wallet' ? 'Use this one' : !same_ ? `Use ${short(theirs)}` : alone ? 'Set this end' : 'Use it without an end'
+            }
+            hold={!same_ ? 'Hold to use this one' : alone ? 'Hold to set this end' : 'Hold to use it without an end'}
             phone={phone}
             quiet
-            off={!theirs || (same_ && !alone)}
+            off={!theirs || (same_ && !alone && account.everydayUntil === undefined)}
           />
         </>
       )}
@@ -588,10 +588,12 @@ function Change({
     to = known ?? (/^0x[0-9a-f]{40}$/i.test(other) ? other : null),
     /** While nothing leaves at all the engine has the true reason, and it isn't the limit. */
     tooMuch = pays && typed && coin !== undefined && account.restsUntil === null && cmp(amount, coin.left) > 0,
+    /** It is named, and pays nothing of this coin: its time is over, or its terms are for another one. */
+    over = pays && account.everyday !== null && !paysDaily(account, asset),
     /** At once the everyday wallet alone pays, where there is one. Elsewhere the main key asks for it. */
-    asked = pays && signs && (tooMuch || (account.everyday !== null && (!account.everydayHere || offer.onlySigns === true))),
+    asked = pays && signs && (tooMuch || over || (account.everyday !== null && (!account.everydayHere || offer.onlySigns === true))),
     /** Nobody here can ask for more than the everyday wallet may pay today. */
-    shut = tooMuch && !signs,
+    shut = (tooMuch || over) && !signs,
     higher = !pays && typed && coin !== undefined && cmp(amount, coin.aDay) > 0,
     after = long(offer.waits.slow),
     order: ProtectedOrder = pays
@@ -611,7 +613,13 @@ function Change({
         inputMode="decimal"
         value={amount}
         onChange={(e) => setAmount(e.target.value.trim())}
-        placeholder={pays ? `Amount, ${coin?.left ?? 'unknown'} left today` : `New daily limit, now ${coin?.aDay ?? 'unknown'}`}
+        placeholder={
+          over
+            ? `Amount in ${asset}`
+            : pays
+              ? `Amount, ${coin?.left ?? 'unknown'} left today`
+              : `New daily limit, now ${coin?.aDay ?? 'unknown'}`
+        }
         aria-label={pays ? 'Amount' : 'New daily limit'}
       />
       {asks ? (
@@ -626,12 +634,20 @@ function Change({
       ) : null}
       {/* What it is stands before the press, and the limit before anything else. */}
       <p className={shut ? 'y-wrong' : 'y-say'}>
-        {tooMuch ? <b>More than today’s limit. </b> : null}
+        {over ? (
+          <b>
+            {account.everydayUntil !== undefined && account.everydayUntil <= account.now
+              ? `Your everyday wallet’s time was over on ${dayOf(account.everydayUntil)}. `
+              : `Your everyday wallet doesn’t withdraw ${asset}. `}
+          </b>
+        ) : tooMuch ? (
+          <b>More than today’s limit. </b>
+        ) : null}
         {pays
           ? shut
             ? `Your main key has to request it.${unknownKey(account) ? ' Connect it above, or open this on the device that holds it.' : ''}`
             : asked
-              ? `${tooMuch ? '' : account.everydayHere ? 'Your everyday wallet can’t send this yet. ' : 'Your everyday wallet isn’t open here. '}Your main key requests it. Available in ${after}, then you confirm it here.`
+              ? `${tooMuch || over ? '' : account.everydayHere ? 'Your everyday wallet can’t send this yet. ' : 'Your everyday wallet isn’t open here. '}Your main key requests it. Available in ${after}, then you confirm it here.`
               : `${asks ? 'No everyday wallet is named, so say where it goes, and never to one that was stolen.' : `To your ${account.everyday ? 'everyday wallet' : 'wallet that is open here'}.`} More than today’s limit needs ${account.key === 'wallet' ? '' : 'your main key and '}${after}.`
           : `Lower: effective immediately. Higher: in ${after}, so that there is time to stop a thief.`}
       </p>

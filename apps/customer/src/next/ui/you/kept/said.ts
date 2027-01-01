@@ -15,6 +15,8 @@ export const calledOf = (account: Pick<Account, 'name'>): string => account.name
 export const named = (one: Someone): string => one.name ?? short(one.address);
 /** With the address, which is what counts. */
 const whole = (one: Someone): string => (one.name ? `${one.name} ${short(one.address)}` : short(one.address));
+/** Whoever gets a right of their own stands there with all of their address, as whoever gets a withdrawal does. */
+const inFull = (one: Someone): string => (one.name ? `${one.name} ${one.address}` : one.address);
 
 export function deedWords(it: Deed): string {
   switch (it.what) {
@@ -93,7 +95,7 @@ export function orderWords(it: ProtectedOrder, account: Account | null, key: str
         ? `Everyday wallet: ${short(it.wallet)}${it.ends ? `, for ${it.ends.asset} alone, until ${dayOf(it.ends.until)}` : ''}`
         : 'Everyday wallet: none';
     case 'allow':
-      return `${whole(it.who)} may take up to ${many(it.aDay, 18)} ${it.asset} a day without asking you, ${many(it.total, 18)} ${it.asset} in all, until ${dayOf(it.until)}. ${it.only.length ? `Only to ${it.only.map(whole).join(', ')}` : 'To any address'}`;
+      return `${inFull(it.who)} may take up to ${many(it.aDay, 18)} ${it.asset} a day without asking you, ${many(it.total, 18)} ${it.asset} in all, until ${dayOf(it.until)}. ${it.only.length ? `Only to ${it.only.map(inFull).join(', ')}` : 'To any address'}`;
     case 'end allowance':
       return `The allowance of ${whole(it.who)} ends`;
     case 'draw':

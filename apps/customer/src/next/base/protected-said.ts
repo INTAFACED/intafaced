@@ -133,10 +133,18 @@ export const toStop = (one: Pick<Account, 'inside' | 'everyday' | 'waiting' | 'n
 /** The allowances that can still take something, today or later. */
 export const running = ({ allowances, now }: Pick<Account, 'allowances' | 'now'>): readonly Allowance[] =>
   allowances?.filter((one) => one.until > now && cmp(one.total, '0') > 0) ?? [];
-/** What this device can stop it with: the key that owns it, or the everyday wallet itself. Null: with nothing. `onlySigns`: the wallet here can't send. */
+/** Whether the everyday wallet pays now: one is named, and neither is its time over nor the coin another one than its terms are for. */
+export const paysDaily = (
+  { everyday, everydayUntil, everydayFor, now }: Pick<Account, 'everyday' | 'everydayUntil' | 'everydayFor' | 'now'>,
+  asset?: string,
+): boolean =>
+  everyday !== null &&
+  (everydayUntil === undefined || (everydayUntil > now && (asset === undefined || everydayFor?.includes(asset) !== false)));
+/** What this device stops it with first: the everyday wallet itself, which asks for no face and is there when a passkey isn't, else the key that owns it.
+ *  Null: with nothing. `onlySigns`: the wallet here can't send. */
 export function stopsWith(one: Pick<Account, 'key' | 'everydayHere'>, onlySigns: boolean): 'main key' | 'wallet' | null {
-  if (one.key === 'main') return 'main key';
-  return (one.key === 'wallet' || one.everydayHere) && !onlySigns ? 'wallet' : null;
+  if (one.everydayHere && !onlySigns) return 'wallet';
+  return one.key === 'main' ? 'main key' : one.key === 'wallet' && !onlySigns ? 'wallet' : null;
 }
 /** Only the key that owns it ends with its stop what friends began. From the everyday wallet their claim goes on. */
 export const endsClaim = ({ key, next }: Pick<Account, 'key' | 'next'>): boolean =>

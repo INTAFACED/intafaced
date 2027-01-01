@@ -869,6 +869,40 @@ it('names whoever has an allowance among those who can take something out', asyn
   await act(async () => row!.click());
   expect(document.body.textContent).toContain('Then it withdraws nothing, until your main key names it again');
 });
+// Catches: "500 left today. To your everyday wallet" and then a refusal, where the end of that wallet has passed or its terms are for another coin.
+it('asks the main key where the everyday wallet pays nothing any more, and says why', async () => {
+  const coin = (asset: string) => partial<Account['coins'][number]>({ asset, holds: '900', aDay: '500', left: '500', caps: [] }),
+    day = `0x${'d'.repeat(40)}`,
+    review = vi.fn(async () => ({ refused: 'x', words: 'x' })),
+    withdraw = async (more: Partial<Account>) => {
+      const of = account({
+        key: 'main',
+        everyday: day,
+        everydayHere: true,
+        everydayUntil: 99,
+        everydayFor: [],
+        now: 100,
+        coins: [coin('USDC')],
+        ...more,
+      });
+      await show(
+        { accounts: some(of), review, offer: is(partial<Offer>({ waits, dollar: 'USDC', everyday: day, everydayHere: true })) },
+        'kept money',
+      );
+      if (!document.querySelector('.k-in')) {
+        const row = [...document.querySelectorAll<HTMLButtonElement>('.y-row')].find((one) => one.textContent?.startsWith('Withdraw'));
+        await act(async () => row!.click());
+      }
+      return `${document.querySelector('.k-in')!.textContent} ${document.querySelector<HTMLInputElement>('.k-in input')!.placeholder}`;
+    };
+  const over = await withdraw({});
+  expect(over).toMatch(/time was over on .* Your main key requests it/);
+  expect(over).not.toMatch(/left today|To your everyday wallet/);
+  expect(await withdraw({ key: null })).toContain('Your main key has to request it');
+  expect(await withdraw({ everydayUntil: 900, everydayFor: ['ETH'] })).toContain('Your everyday wallet doesn’t withdraw USDC');
+  expect(await withdraw({ everydayUntil: 900, everydayFor: ['USDC'] })).toMatch(/To your everyday wallet.*500 left today/);
+  expect(await withdraw({ everydayUntil: undefined, everydayFor: undefined })).toMatch(/To your everyday wallet.*500 left today/);
+});
 // Catches: "everyday key" in the offer and the account's row, beside lines that call the same thing the everyday wallet (#20507).
 it('calls the everyday wallet that in the offer, in the account and on its row', async () => {
   const drawn = async (...accounts: Account[]) => {
@@ -1320,7 +1354,14 @@ describe('several accounts', () => {
       only: [friends[0]!],
     };
     const words = orderWords(order, null, null);
-    for (const part of ['Bakery 0x5555…5555', '20 USDC a day', '600 USDC in all', '3 February 2027', friends[0]!.name!])
+    // Somebody gets a right of their own here, so all of their address is read before it is signed.
+    for (const part of [
+      `Bakery ${shop.address}`,
+      '20 USDC a day',
+      '600 USDC in all',
+      '3 February 2027',
+      `${friends[0]!.name!} ${friends[0]!.address}`,
+    ])
       expect(words).toContain(part);
     expect(orderWords({ ...order, only: [] }, null, null)).toContain('To any address');
   });

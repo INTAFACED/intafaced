@@ -139,7 +139,12 @@ export function accountOf(
     owner: state.owner,
     everydayHere: same(state.daily, mine.wallet),
     everyday: state.daily,
-    ...(own.length > 0 ? { everydayUntil: ms(Math.max(...own.map((one) => one.until))) } : {}),
+    ...(own.length > 0
+      ? {
+          everydayUntil: ms(Math.max(...own.map((one) => one.until))),
+          everydayFor: own.filter((one) => one.until > view.now).map((one) => amountIn(coins, one.token, '0').asset),
+        }
+      : {}),
     allowances:
       given
         ?.filter((one) => !own.includes(one))

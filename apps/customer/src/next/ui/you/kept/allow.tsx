@@ -9,7 +9,7 @@ import { Copy } from './copy.tsx';
 import { limitOf, linkHelp } from './ends.ts';
 import { Order } from './order.tsx';
 import { Chips, Friends } from './protect.tsx';
-import { sum } from './rescue.tsx';
+import { at, sum } from './rescue.tsx';
 import { dayOf, named, same, short } from './said.ts';
 
 export const LASTS = [7, 30, 90, 365] as const;
@@ -177,8 +177,11 @@ function One({ one, account, wallet, phone }: { one: Allowance; account: Account
   const [amount, setAmount] = useState(''),
     [picked, pick] = useState<string | null>(null),
     to = one.only.length ? (one.only.find(({ address }) => address === picked) ?? one.only[0]!).address : wallet;
-  if (account.restsUntil !== null) return <p className="y-say">It is being settled whose account this is. Until then nothing leaves it.</p>;
-  if (one.until <= account.now) return <p className="y-say">Your allowance ended on {dayOf(one.until)}.</p>;
+  // Why is its owner's business. It can be somebody who claims the account, and a friend who takes from it isn't told that.
+  if (account.restsUntil !== null)
+    return <p className="y-say">Nothing leaves this account right now. Ask whoever gave you the allowance.</p>;
+  // With its hour: the day ends where its giver is, which can be elsewhere.
+  if (one.until <= account.now) return <p className="y-say">Your allowance ended on {at(one.until)}.</p>;
   return (
     <div className="k-set">
       <dl className="k-what">
@@ -187,7 +190,7 @@ function One({ one, account, wallet, phone }: { one: Allowance; account: Account
         <dt>Left in all</dt>
         <dd>{much(one.total, one)}</dd>
         <dt>Ends on</dt>
-        <dd>{dayOf(one.until)}</dd>
+        <dd>{at(one.until)}</dd>
       </dl>
       <input
         className="k-field"

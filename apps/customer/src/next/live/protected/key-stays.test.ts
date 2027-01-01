@@ -1481,6 +1481,18 @@ describe('whose account it is', () => {
     expect(await plug.review({ ...order, asset: 'USDC' })).toMatchObject({ refused: 'protected.no_allowance' });
     nextCheck = { is: 'refused', why: 'over limit', left: '1' };
     expect(await plug.review(order)).toMatchObject({ words: expect.stringContaining('0.000000000000000001 ETH can still go') });
+    // Catches: "You froze everything" to somebody who froze nothing, and with it what the owner did, or is at odds about.
+    const refusals: readonly Extract<ProtectedAccountCheck, { is: 'refused' }>[] = [
+      { is: 'refused', why: 'frozen' },
+      { is: 'refused', why: 'freeze unread' },
+      { is: 'refused', why: 'disputed', until: NOW + 60 },
+    ];
+    for (nextCheck of refusals) {
+      const { why } = nextCheck;
+      const said = await plug.review(order);
+      expect(said, why).toMatchObject({ refused: 'protected.not_now', words: expect.stringMatching(/ask whoever gave you the allowance/) });
+      expect('words' in said && said.words, why).not.toMatch(/You froze everything|claim|main key/);
+    }
   });
   // Catches: a friend with a wallet of their own in this browser, whom our service has never seen it with and turns away from an account that names them.
   it('lets a wallet that our service doesn’t know say whose it is, and asks nobody else for that', async () => {

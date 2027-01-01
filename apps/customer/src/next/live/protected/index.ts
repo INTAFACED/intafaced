@@ -22,7 +22,7 @@ import type { KeeperCall, Start, Terms } from '../../../features/protocol/protec
 import { peopleWalletSchema } from '@intafaced/personal-pay-contract';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { round } from '../../base/dec';
-import { closedWords, UNWARNED } from '../../base/protected-said';
+import { closedWords, paysDaily, UNWARNED } from '../../base/protected-said';
 import type { Dec, Known, Live, Refused } from '../../plug';
 import type {
   Account,
@@ -49,6 +49,8 @@ import { accountOf, coinsBy, low, NATIVE, ofUnits, same, smallest, unitsOf, type
 import {
   ASKED_ANEW,
   NO_ALLOWANCE,
+  EVERYDAY_OVER,
+  toldTo,
   BROUGHT,
   BUSY,
   CLAIMED,
@@ -203,8 +205,6 @@ export interface ProtectedDeps {
 /** `paying`: what is on its way out of an account to the person's own wallet, for whoever counts all their money. */
 export interface ProtectedEngine extends Protected {
   readonly paying: Live<readonly Paying[]>;
-  /** Asks now which accounts there are and what lies in them. */
-  again(): void;
 }
 interface Sealed {
   readonly order: ProtectedOrder;
@@ -792,7 +792,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (paid.is === 'lost') return LOST;
     if (paid.is === 'no') {
       flyBack(flight, had);
-      return refuse(no(paid.refused, paid.words.replace('Nothing left.', 'Nothing was sent.')));
+      const why = no(paid.refused, paid.words.replace('Nothing left.', 'Nothing was sent.'));
+      return refuse(of ? toldTo(of.order, why) : why);
     }
     fly({ ...flight, hash: paid.hash });
     if (of) {
@@ -850,7 +851,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     const { at, from, data, order, nonce } = s;
     const now = await api().check({ chainId: at.chainId, from, data });
     // A stop goes with what was read for its review. Whatever has changed since, the contract knows it.
-    if (!now.ok) return isUrgent(s) ? s.good : refuse(refusalOf(now));
+    if (!now.ok) return isUrgent(s) ? s.good : refuse(toldTo(order, refusalOf(now)));
     if (now.data.is === 'refused') return refuse(whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order)));
     // What went out since then can have been this very thing, out of another tab. Only a stop never waits for a second look.
     return !isUrgent(s) && now.data.nonce > nonce ? refuse(MOVED_ON) : now.data;
@@ -934,7 +935,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       if (!sent.ok && NOT_TAKEN.has(sent.code ?? '')) {
         // This one never left. The same thing may be on its way from a press before it, and then that one counts again.
         flyBack(flight, had);
-        return refuse(refusalOf(sent));
+        return refuse(toldTo(s.order, refusalOf(sent)));
       }
       goesOut(s, hash);
       return null;
@@ -1027,10 +1028,11 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
      */
     if (order.do === 'pay' && !order.slowly && account.everyday !== null && !account.everydayHere)
       return account.key === 'main' || account.key === 'wallet' ? NOT_EVERYDAY : NOT_HERE;
+    if (order.do === 'pay' && !order.slowly && account.everyday !== null && !paysDaily(account, order.asset)) return EVERYDAY_OVER;
     if (order.do === 'pay' && !order.slowly && account.everydayHere)
       return paid('pay', order, mineOf.view, safe, { by: 'everyday wallet', waits: null }, reads(get, at.chainId));
     // A stolen everyday wallet is ended from the phone that has it too, so the main key needn't be at hand.
-    if (order.do === 'stop all' && account.key !== 'main' && account.key !== 'wallet')
+    if (order.do === 'stop all' && (order.by === 'everyday wallet' || (account.key !== 'main' && account.key !== 'wallet')))
       return account.everydayHere ? { call: { do: 'stop all', safe }, by: 'everyday wallet', waits: null } : NOT_HERE;
     if (account.key !== 'main' && account.key !== 'wallet') return NOT_HERE;
     if (order.do === 'stop all') return { call: { do: 'stop all', safe }, by, waits: null };
@@ -1248,7 +1250,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       data = (await chain()).callData({ ...told.call, number: crypto.getRandomValues(new BigUint64Array(1))[0] ?? 1n });
       now = await api().check({ chainId: ready.chainId, from, data });
     }
-    if (!now.ok) return refusalOf(now);
+    if (!now.ok) return toldTo(order, refusalOf(now));
     if (now.data.is === 'refused') return whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order));
     const gas = nativeCurrency(ready.chainId)?.symbol ?? 'coin',
       // A stop that has to take the place of another one needs more than it took when it was looked at: twice as much where the network said "too little".

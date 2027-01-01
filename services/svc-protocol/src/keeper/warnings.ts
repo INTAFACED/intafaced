@@ -336,6 +336,7 @@ export class ProtectedAccountWarnings {
             if (last - block < KEPT_BLOCKS) throw err;
             return null;
           }),
+        stands: (account) => chain.account(keeper, account),
       },
       // No events now is no reason to keep a word about a silence back.
     ).catch((why: unknown) => ({ why }));
@@ -422,9 +423,11 @@ export class ProtectedAccountWarnings {
     {
       logs,
       stood,
+      stands,
     }: {
       readonly logs: (from: bigint, to: bigint) => Promise<readonly KeeperLog[]>;
       readonly stood: (account: Address, block: bigint) => Promise<AccountState | null>;
+      readonly stands: (account: Address) => Promise<AccountState>;
     },
   ): Promise<{ readonly why: unknown } | null> {
     /** As it was before that block and as it was after it. Somebody whom neither names has nothing to do with what happened in it. */
@@ -434,10 +437,26 @@ export class ProtectedAccountWarnings {
       about.set(`${account}:${block}`, known);
       return known;
     };
+    const nows = new Map<string, Promise<AccountState>>();
+    const standsNow = (account: Address) => {
+      const known = nows.get(account) ?? stands(account);
+      nows.set(account, known);
+      return known;
+    };
+    /**
+     * A node that no longer knows how it was: then a word too many is better than none, but not to whoever only has an allowance there, and never showed
+     * that it is theirs. What its owner does is none of their business.
+     */
+    const onlyAllowed = async (row: Followed, held: readonly string[]): Promise<boolean> => {
+      if (row.own !== null || row.ownWas !== null) return false;
+      const now = await standsNow(row.account);
+      return namesAny(now, held) && !isIn(now, held);
+    };
     /** Null: it was nobody's business of theirs. */
     const wasIn = async (row: Followed, block: bigint): Promise<Pick<Warning, 'own'> | null> => {
       const [states, held] = await Promise.all([around(row.account, block), this.held(row)]);
-      if (!states.some((state) => state === null || isIn(state, held))) return null;
+      if (!states.some((state) => state !== null && isIn(state, held)) && (!states.includes(null) || (await onlyAllowed(row, held))))
+        return null;
       // Whoever owned it until that very block lost it there, and it is their word more than anybody's.
       return states.map((state) => ownedBy(row, state)).find((one) => one.own) ?? {};
     };

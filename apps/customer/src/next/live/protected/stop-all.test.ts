@@ -4,6 +4,8 @@ import type { Account, Offer, ProtectedOrder, ProtectedOutcome, ProtectedReviewe
 import { stopsToo } from './stop-all';
 
 const partial = <T>(of: Partial<T>): T => of as T;
+/** What the network says once it is stopped, a little later by its own clock. */
+const stopped = (one: Account): Account => ({ ...one, everyday: null, waiting: [], next: null, allowances: [], now: one.now + 10 });
 const live = <T>(value: T) => ({ read: (): Known<T> => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
 const account = (more: Partial<Account> = {}): Account =>
   partial<Account>({
@@ -23,7 +25,9 @@ function stand(
   accounts: readonly Account[],
   { out = true, is = 'done', offer = {} }: { out?: boolean; is?: 'done' | 'refused' | 'never'; offer?: Partial<Offer> } = {},
 ) {
-  const review = vi.fn(async (order: ProtectedOrder) => partial<ProtectedReviewed>({ order })),
+  let now = accounts;
+  const again = vi.fn(() => void (now = now.map((one) => (is === 'done' ? stopped(one) : one)))),
+    review = vi.fn(async (order: ProtectedOrder) => partial<ProtectedReviewed>({ order })),
     send = vi.fn(async (): Promise<ProtectedOutcome> =>
       is === 'never'
         ? new Promise(() => undefined)
@@ -31,8 +35,9 @@ function stand(
           ? { result: 'done', words: '' }
           : { result: 'refused', code: 'x', words: '' },
     ),
-    part = { here: live(true), offer: live(partial<Offer>(offer)), accounts: live(accounts), review, send, out: async () => out };
-  return { ...stopsToo(part, 50), review, send };
+    all = { read: (): Known<readonly Account[]> => ({ is: 'known', value: now, at: 0 }), watch: () => () => undefined },
+    part = { here: live(true), offer: live(partial<Offer>(offer)), accounts: all, review, send, out: async () => out, again };
+  return { ...stopsToo(part, 50), review, send, again };
 }
 
 describe('what a freeze stops on the network', () => {
@@ -45,9 +50,11 @@ describe('what a freeze stops on the network', () => {
       { do: 'stop all', account: '0xtwo' },
     ]);
     // A second press after a mistyped password asks for no second face, and doesn't say that it failed.
-    expect(one.says()).toEqual(['Protected money is stopped on the network already.']);
+    expect(one.says()).toEqual([expect.stringContaining('was stopped on the network a moment ago. This looks again')]);
     expect(await one.run()).toBe('Your protected money is stopped on the network too.');
     expect(one.review).toHaveBeenCalledTimes(2);
+    expect(one.again).toHaveBeenCalledTimes(1);
+    expect(one.says()).toEqual(['Protected money is stopped on the network already.']);
   });
 
   // Catches: a freeze that hangs on a face nobody shows, or on a network that gives no answer.
@@ -128,7 +135,15 @@ describe('what a freeze stops on the network', () => {
         .mockResolvedValue({ result: 'done', words: '' }),
       { review } = stand([account()]),
       one = stopsToo(
-        { here: live(true), offer: live(partial<Offer>({})), accounts: live([account()]), review, send, out: async () => true },
+        {
+          here: live(true),
+          offer: live(partial<Offer>({})),
+          accounts: live([account()]),
+          review,
+          send,
+          out: async () => true,
+          again: () => undefined,
+        },
         300,
       );
     expect(await one.run()).toContain('it isn’t through yet');
@@ -152,11 +167,50 @@ describe('what a freeze stops on the network', () => {
         .mockResolvedValueOnce({ result: 'refused', code: 'x', words: '' })
         .mockResolvedValue({ result: 'done', words: '' }),
       { review } = stand([account()]),
-      part = { here: live(true), offer: live(partial<Offer>({})), accounts: live([account()]), review, send, out },
+      part = { here: live(true), offer: live(partial<Offer>({})), accounts: live([account()]), review, send, out, again: () => undefined },
       one = stopsToo(part, 300);
     expect(await one.run()).toContain('isn’t surely stopped');
     expect(await one.run()).toBe('Your protected money is stopped on the network too.');
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  // Catches: an allowance given right after a freeze, from another device, that the next press calls stopped while it goes on paying.
+  it('looks again after a stop, stops what was given since, and never calls that stopped which it couldn’t look at', async () => {
+    const given = [partial<NonNullable<Account['allowances']>[number]>({ until: 9_999, total: '5' })],
+      results: ProtectedOutcome['result'][] = ['done', 'refused', 'done'],
+      { review } = stand([]),
+      send = vi.fn(async () => partial<ProtectedOutcome>({ result: results.shift()!, words: '' }));
+    let now = [account()],
+      next = now;
+    const accounts = { read: (): Known<readonly Account[]> => ({ is: 'known', value: now, at: 0 }), watch: () => () => undefined },
+      again = () => void (now = next),
+      one = stopsToo({ here: live(true), offer: live(partial<Offer>({})), accounts, review, send, out: async () => false, again }, 50);
+    expect(await one.run()).toBe('Your protected money is stopped on the network too.');
+    // Nothing newer came: nobody knows, and that is said.
+    expect(await one.run()).toMatch(/was stopped .* a moment ago\. We couldn’t look since/);
+    expect(send).toHaveBeenCalledTimes(1);
+    next = [account({ everyday: null, allowances: given, now: 110 })];
+    // The stop of a moment ago says nothing about one that fails now.
+    expect(await one.run()).toContain('isn’t surely stopped');
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(await one.run()).toBe('Your protected money is stopped on the network too.');
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  // Catches: a freeze on a laptop that remembers a main key it doesn't have: the face never came, and the open everyday wallet paid on.
+  it('uses the wallet that is open here first, and the main key when that one doesn’t do it', async () => {
+    const both = account({ everydayHere: true }),
+      wallet = { do: 'stop all', account: '0xacc', by: 'everyday wallet' },
+      one = stand([both]);
+    expect(one.says().join()).not.toContain('asks for your face');
+    expect(await one.run()).toContain('is stopped on the network too');
+    expect(one.review.mock.calls).toEqual([[wallet]]);
+    const refused = stand([both], { out: false, is: 'refused' });
+    expect(await refused.run()).toContain('isn’t surely stopped');
+    expect(refused.review.mock.calls).toEqual([[wallet], [{ do: 'stop all', account: '0xacc' }]]);
+    const signs = stand([both], { offer: { onlySigns: true } });
+    await signs.run();
+    expect(signs.review.mock.calls).toEqual([[{ do: 'stop all', account: '0xacc' }]]);
   });
 
   // Catches: a freeze out of Search, where nobody has read the accounts yet, that passes an open everyday wallet over in silence.
@@ -165,7 +219,7 @@ describe('what a freeze stops on the network', () => {
     const watching = new Set<() => void>(),
       { review, send } = stand([]),
       accounts = { read: () => now, watch: (tell: () => void) => (watching.add(tell), () => void watching.delete(tell)) },
-      part = { here: live(true), offer: live(partial<Offer>({})), accounts, review, send, out: async () => true },
+      part = { here: live(true), offer: live(partial<Offer>({})), accounts, review, send, out: async () => true, again: () => undefined },
       one = stopsToo(part, 2_000);
     expect(one.says().join()).toContain('If you have protected money');
     const going = one.run();

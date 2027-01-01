@@ -109,6 +109,8 @@ export interface Account {
   readonly everyday: string | null;
   /** Until then the everyday wallet pays. Absent: until somebody ends it. */
   readonly everydayUntil?: Time;
+  /** With such an end it pays only these coins, and none once it is over. */
+  readonly everydayFor?: readonly string[];
   /** Given to others, the one that ends first before the others. Also those that ran out. Null: this service can't say. */
   readonly allowances: readonly Allowance[] | null;
   /** It is theirs, and our service doesn't watch it for them: they would hear of no claim. */
@@ -264,7 +266,8 @@ export type ProtectedOrder =
   /** Voids everything that waits, and ends a claim. One that overrules the main key only with the guardians who signed what `ask` made. */
   | ({ do: 'stop' } & Of)
   /** The one stop, on the network itself: the everyday wallet and every allowance end, and all that waits is void. Either key can do it. A claim that the main key alone can't stop goes on. */
-  | ({ do: 'stop all' } & Of)
+  /** `by`: the everyday wallet signs it, also where the main key is here. It ends the same, but for a claim of friends, and asks for no face. */
+  | ({ do: 'stop all'; by?: 'everyday wallet' } & Of)
   | ({ do: 'alive' } & Of)
   /** The whole account, at its address, to a wallet of any kind. Nothing protects it after that. */
   | ({ do: 'leave'; to: string } & Of)
@@ -310,6 +313,8 @@ export interface Protected {
   readonly offer: Live<Offer>;
   /** Theirs: the one they made, and any they inherited. The one that this device can do the most with comes first. */
   readonly accounts: Live<readonly Account[]>;
+  /** Asks now which accounts there are and what lies in them. */
+  again(): void;
   /**
    * Those they said are theirs on a page that brings them back, while nothing shows it: no key, no wallet. What stands in one is public, so this says
    * nothing about whose it is. They are for those pages alone, in no list of their money and in no sum.
