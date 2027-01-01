@@ -2088,6 +2088,7 @@ live/money/rooms.ts
   .into → value ×2
   .label → value
   .leaves → value ×2 | value.leaves
+  .movedByUs → value
   .openedAt → from
   .profit → unrealisedPnl
   .sentByUs → value
@@ -2576,9 +2577,13 @@ live/moves/sending/by-us.ts
   .pays → add#0:id
   =fate → by
 live/moves/sending/hands-in.ts
-  .value → value ×2
+  .value → value
+  =isPlay → value ×3
+  =madeNow → data.value
+  goesThroughUs() → value ×3
 live/moves/sending/index.ts
   .amount → amount
+  .byUs → value
   .decimals → decimals ×3
   .fee → fee ×2
   .flying → to
@@ -2660,21 +2665,22 @@ live/moves/sending/send.ts
   .ceiling → most
   .decimals → decimals
   .fee → fee
-  .gas → amount ×3
+  .gas → amount
   .has → gas.amount
   .may → sub#0:may | sub#1:waits | sub#0:has
   .onSigned → add#0:id
-  .ours → ours
+  .ours → ours ×2
   .signed → amount | arrives
   .takes → takes
   .terms → data.value
   .to → to
   .words → takes ×3
   : # before, → was | coin
+  =coming → by
   =elsewhere → decimals
   =facts → data.value ×2
   =fits → to
-  =gas → amount
+  =gas → amount ×3
   =goal → to
   =here → to
   =left → entry.to | entry
@@ -14056,9 +14062,9 @@ live/money/orders-wallet.ts → 23 | 7
 live/money/over-circle.ts → 2 | 0
 live/money/past.ts → 6 | 5
 live/money/protected.ts → 15 | 5
-live/money/reads.ts → 34 | 15
+live/money/reads.ts → 34 | 17
 live/money/recalled.ts → 1 | 0
-live/money/rooms.ts → 62 | 20
+live/money/rooms.ts → 63 | 20
 live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 3
@@ -14080,11 +14086,11 @@ live/moves/owned.ts → 11 | 6
 live/moves/rule-engine.ts → 1 | 0
 live/moves/sending/book.ts → 5 | 2
 live/moves/sending/by-us.ts → 9 | 1
-live/moves/sending/hands-in.ts → 2 | 0
-live/moves/sending/index.ts → 29 | 5
+live/moves/sending/hands-in.ts → 7 | 4
+live/moves/sending/index.ts → 30 | 5
 live/moves/sending/own.ts → 2 | 0
 live/moves/sending/pace.ts → 1 | 0
-live/moves/sending/pay.ts → 0 | 1
+live/moves/sending/pay.ts → 0 | 2
 live/moves/sending/person.ts → 0 | 4
 live/moves/sending/raise.ts → 7 | 1
 live/moves/sending/rows.ts → 32 | 3
