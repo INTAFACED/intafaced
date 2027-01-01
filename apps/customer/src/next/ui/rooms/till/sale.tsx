@@ -18,6 +18,8 @@ import { asksSix, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get
 import { PaysTo, Six } from '../pays-to.tsx';
 import { ReceiptFile } from '../receipt-file.tsx';
 import { Letter, ReceiptNo, afterSays, useOne, useAsked } from '../family.tsx';
+import type { Page as Trail } from '../../columns/trail.ts';
+import { Fill } from './fill.tsx';
 import { HeldOut } from './tap.tsx';
 import { Ticket } from './ticket.tsx';
 
@@ -351,12 +353,14 @@ function Pay({
   until,
   plug,
   asking: again,
+  bring,
 }: {
   sales: TillPart['sales'];
   page: Page;
   until: number;
   plug: Plug;
   /** The sale can't be read right now: it stays here, and nothing is sent until it can. */ asking: boolean;
+  bring: BuyerProps['bring'];
 }): JSX.Element {
   const { busy, bad, run } = useOne(),
     speech = useSpeech(),
@@ -390,7 +394,8 @@ function Pay({
     [confirmed, confirm] = useState<string | null>(null),
     /** The card may have paid, and nobody has said so yet: until somebody does, the wallet can't pay it as well. */ [unsure, wonder] =
       useState(false),
-    options = offered.is ?? [],
+    // A card that draws on Spending is no choice for whoever has none.
+    options = (offered.is ?? []).filter((one) => one.wallet || !spend || spend.parts.some((part) => part.pocket === 'spending')),
     card = options.find((one) => one.id === selected),
     // A single-use card is over after one sale, so only the person themselves picks it. One that is frozen or over its limit pays nothing.
     preferred = options.find((one) => !one.once && !one.limit && !one.frozen),
@@ -468,6 +473,7 @@ function Pay({
           {confirmed === confirmation ? say('Confirmed. Hold again to pay.') : say('Your wallet card needs a second confirmation.')}
         </p>
       ) : null}
+      {bring && picked === 'wallet' && of.wallet.short && !unsure ? <Fill amount={page.amount} bring={bring} /> : null}
       {compares ? <Six large={isLarge(page)} value={six} type={type} /> : null}
       <Hold
         off={off}
@@ -533,7 +539,11 @@ function Left({ plug, byCard }: { plug: Plug; byCard: boolean }): JSX.Element | 
     <p>{say(byCard ? 'Spending has {amount} now' : 'Your wallet has {amount} now', { amount: money(cash(noBetter(pocket.amount))) })}</p>
   ) : null;
 }
-export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.Element {
+export type BuyerProps = SaleProps & {
+  plug: Plug;
+  /** Left out: this page can't open a move. */ bring?: ((page: Trail | null) => void) | undefined;
+};
+export function Buyer({ sales, code, plug, bring }: BuyerProps): JSX.Element {
   const read = useLive(sales.page(code)),
     mine = useLive(sales.morning),
     { say, money } = useSpeech(),
@@ -597,7 +607,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
       ) : page.shut ? (
         <p>{say('This payment isn’t available.')}</p>
       ) : (
-        <Pay sales={sales} page={page} until={until} plug={plug} asking={unread !== null} />
+        <Pay sales={sales} page={page} until={until} plug={plug} asking={unread !== null} bring={bring} />
       )}
       {unread !== null ? <Unread at={unread} /> : null}
       <details>

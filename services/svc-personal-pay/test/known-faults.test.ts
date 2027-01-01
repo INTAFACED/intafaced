@@ -283,9 +283,9 @@ it('somebody who only has a new name is still found under the old one, and it is
   const [gil, hana] = [await w.person('gil', { dollars: 20 }), await w.person('hana')];
   await w.send(gil, { to: 'hana', amount: '1' });
   w.rename(hana, 'hana_new');
-  // Until she has been here under it we don't know it, and then nobody is paid rather than somebody else.
+  // Also before she has been here under it: her account says it itself, and nobody is paid before the new name was seen.
   expect(await w.no(gil, call.SENDS_CREATE, { body: { id: randomUUID(), to: 'hana', amount: '1', note: '' } })).toBe(
-    '404 personal_pay.nobody',
+    '409 personal_pay.name_changed',
   );
   await w.app.sql`UPDATE people SET handle = 'hana_new' WHERE user_id = ${hana.id}`;
   const seen = await w.ok(gil, call.PEOPLE_LOOKUP, { at: { handle: 'hana' } });

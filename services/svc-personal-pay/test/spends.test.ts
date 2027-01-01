@@ -137,7 +137,8 @@ it('a shop is paid: held first, then the partner’s word, then each has what is
   expect(await at(PRACTICE_HOUSE)).toBe(0n);
 });
 
-// Catches: "refunded" said of dollars that never came back, and a real refund that can't come any more after it.
+// Catches: "refunded" said of dollars that never came back, a real refund that can't come any more after it, and one that the network showed too late and
+// that nobody looks for again, because whoever was asked stood a few blocks behind a newer refund.
 it('only our contract’s own word makes a refund arrive, and one that was handed straight to it counts like any other', async () => {
   const lea = await w.person('lea', { dollars: 50 });
   const one = await held(lea, { amount: '10', ours: '0' });
@@ -176,7 +177,9 @@ it('only our contract’s own word makes a refund arrive, and one that was hande
   await settled(waits.refund.id, 'missed');
   await until('the receipt to say it', now, { good: (s) => s.refunded === '1' });
 
-  // The app's own one comes after it.
+  // Another copy of the service stays here, before the app's own one comes after it.
+  const behind = await w.another();
+  await behind.running.watch.stop();
   const last = await ask('2');
   await bank.refundSigned({ refund: last.refund.id, signature: await signWith(partner, last.toSign?.typedData ?? never()) });
   await w.rounds(3);
@@ -186,7 +189,9 @@ it('only our contract’s own word makes a refund arrive, and one that was hande
 
   // What the network showed too late the first time is looked for again.
   await w.app.sql`DELETE FROM spend_refunds WHERE units = ${usd(1).toString()} AND signature IS NULL AND outcome = 'arrived'`;
-  await expect(ask('5')).rejects.toThrow('not_refundable');
+  const there = spendDoor({ url: behind.url, service: 'svc-bank', secret: money.secret });
+  await expect(there.refund({ id: one.id, refund: randomUUID(), amount: '5' })).rejects.toThrow('not_refundable');
+  await behind.running.close();
   await until('it to be found', now, { good: (s) => s.refunded === '3' });
   expect((await ask('5')).toSign).not.toBeNull();
 });

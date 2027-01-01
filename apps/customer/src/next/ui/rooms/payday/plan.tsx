@@ -12,13 +12,15 @@ import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
 import { BankLine, BillAccount, useBankDesk, type BillForm } from './bill-account.tsx';
 import { ReceiptNo } from '../family.tsx';
 import { OnItsWay, useFollowed, useUnderWay, useWalletFee } from './on-its-way.tsx';
-import { ReadyNow } from './ready.tsx';
+import { ReadyNow, ThisWeek } from './ready.tsx';
 import { comesIn, dayOf, leftOver, moneyOf, promised, readyOf } from './first.ts';
 import { MissedPayment, SkipWeek } from './missed.tsx';
 import { Opens, Row, Spread, Three } from './row.tsx';
 import { Dollars, ReviewMoney as Money } from './report.tsx';
 import { aboveBillLimit, Delay, type BillDraft, type Setup } from './setup.tsx';
 
+/** What is asked back before it is saved. */
+type Asked = Exclude<PaydayEdit, { kind: 'skip' | 'early' }>;
 type SetupProps = { setup?: Setup | undefined };
 /** What this sheet can say about the week. `none`: there is no weekly payday for whoever looks. */
 export type Week = { is: 'none' } | { is: 'loading' | 'unread' } | { is: 'known' | 'old'; plan: PaydayPlan };
@@ -65,7 +67,7 @@ function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boole
   const [name, label] = useState('');
   const [amount, setAmount] = useState('');
   const [day, date] = useState('');
-  const [ask, review] = useState<Exclude<PaydayEdit, { kind: 'skip' }> | null>(null);
+  const [ask, review] = useState<Asked | null>(null);
   const [estimate, setEstimate] = useState<BillEstimate | null | undefined>();
   const estimating = useRef('');
   const [busy, wait] = useState(false);
@@ -127,10 +129,16 @@ function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boole
       return;
     }
     if (!saved) {
-      tell('The bank didn’t confirm. Check the list, then retry here with the same request.');
+      tell(
+        change.kind === 'early'
+          ? 'Nothing was prepared. Check your Friday, then try again.'
+          : 'The bank didn’t confirm. Check the list, then retry here with the same request.',
+      );
       return;
     }
     review(null);
+    // On the phone the press that moves it stands at the top of Money, above this sheet.
+    if (change.kind === 'early') return tell(inline ? 'Ready. Move it at the top of Money.' : '');
     if (change.kind === 'bill' && change.action === 'cancel') stop(change.id);
     if (typeof saved === 'object' && 'paid' in saved) {
       tell('Already paid to a made-up company. It can’t be cancelled any more. Receipt · ' + saved.paid);
@@ -160,18 +168,14 @@ function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boole
       tell('Cancellation requested. Check Spending again when the bank confirms the release.');
       return;
     }
-    tell(
-      change.kind === 'bill' && change.action === 'cancel'
-        ? 'Cancelled. Checking Spending.'
-        : 'Saved. Checking the bank for the latest amounts.',
-    );
+    tell(change.kind === 'bill' && change.action === 'cancel' ? 'Cancelled. Checking Spending.' : 'Saved. Reading the latest amounts.');
     if (change.kind === 'bill' && change.action === 'reserve') {
       label('');
       setAmount('');
       date('');
     }
   }
-  const start = (change: Exclude<PaydayEdit, { kind: 'skip' }>) => {
+  const start = (change: Asked) => {
     stop(null);
     tell('');
     stand(change.kind === 'wallet' ? 'wallet' : change.kind === 'rule' ? 'friday' : change.action === 'cancel' ? change.id : 'bill');
@@ -203,7 +207,8 @@ function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boole
   const asked = (here: string): JSX.Element | null => {
     // A line that is gone, or that has its own questions, leaves its answer at the end of the list.
     const gone =
-      !['friday', 'wallet', 'bill'].includes(spot) && !open.some((b) => b.id === spot && !b.bankRouted && billGoes(b).is !== 'asks');
+      !['friday', 'wallet', 'bill', 'early'].includes(spot) &&
+      !open.some((b) => b.id === spot && !b.bankRouted && billGoes(b).is !== 'asks');
     const mine = spot === here || (here === 'end' && gone);
     if (!mine || (!ask && !said)) return null;
     return (
@@ -395,6 +400,24 @@ function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boole
           ) : null}
         </>
       ) : null}
+      {isWallet &&
+      !pending &&
+      !halted &&
+      !ask &&
+      plan.early &&
+      !plan.paydayUnread &&
+      (rule?.earnings === 'share' || rule?.earnings === 'fixed') ? (
+        <ThisWeek
+          amount={plan.early.amount}
+          off={busy || asking}
+          press={() => {
+            tell('');
+            stand('early');
+            void save({ kind: 'early', weekday: rule.weekday, cap: rule.cap, earnings: rule.earnings! });
+          }}
+        />
+      ) : null}
+      {asked('early')}
       {plan.paydayUnread && wallets ? <div className="pd-check">{wallets}</div> : null}
       <div className="pd-list">
         {spend && plug.money ? (
@@ -613,7 +636,7 @@ const REFUSED = {
 function showBillReview(el: HTMLDivElement | null) {
   el?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
 }
-function question(ask: Exclude<PaydayEdit, { kind: 'skip' }>): JSX.Element {
+function question(ask: Asked): JSX.Element {
   if (ask.kind === 'wallet')
     return (
       <>

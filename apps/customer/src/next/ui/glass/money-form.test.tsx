@@ -690,6 +690,14 @@ test('what stands beside a sum in the narrow list is never cut off', () => {
   expect(beside).not.toMatch(/ellipsis|overflow: hidden/);
 });
 
+// Catches: "One coin. Only dollars can be withd…", over the coins in Trading beside a loan at 1440 × 900 (#22628).
+test('that only dollars can be withdrawn is never cut off over the coins', () => {
+  const rules = readFileSync('src/next/ui/glass/money.css', 'utf8').replace(/\s+/g, ' ');
+  const line = /\.money \.v-coins \.v-group \{(.*?\}) \}/.exec(rules)?.[1];
+  expect(line).toContain('height: auto;');
+  expect(/& \.name \{([^}]*)/.exec(line ?? '')?.[1]).toContain('white-space: normal;');
+});
+
 // Catches: rejecting a wallet signature or leaving a move at `needs.what === 'signature'` immediately re-prompting the wallet via `sign()`.
 test('does not automatically re-prompt the wallet when a move waits for a signature', async () => {
   const reply = vi.fn(async () => ({ ok: true as const }));

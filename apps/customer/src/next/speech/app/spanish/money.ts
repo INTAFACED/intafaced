@@ -448,6 +448,8 @@ export default {
   'Each Friday, confirm the transfer from your gains to Spending.': 'Cada viernes, confirma la transferencia de tus ganancias a Spending.',
   'Each includes the same {cash} fee. With {cash2}, {cash3} leaves Trading and {cash4} stays in Spending after this bill.':
     'Cada una incluye la misma comisión de {cash}. Con {cash2}, {cash3} salen de Trading y {cash4} quedan en Spending después de esta factura.',
+  'Each includes the same {cash} fee. With {cash2}, {cash3} leaves Trading and {cash4} stays in your wallet after this bill.':
+    'Cada una incluye la misma comisión de {cash}. Con {cash2}, {cash3} salen de Trading y {cash4} quedan en tu billetera después de esta factura.',
   'Each member gets a personal link. Once they authorize payments, they keep access until the date they’ve paid you for, and pay here from then on.':
     'Cada miembro recibe un enlace personal. Cuando autoriza los pagos, conserva el acceso hasta la fecha que ya te pagó, y desde entonces paga aquí.',
   'Each step up is a payday, each drop is {name}. The small bars are your weeks.':
@@ -1079,7 +1081,7 @@ export default {
   'Save this link to manage or cancel your membership.': 'Guarda este enlace para gestionar o cancelar tu membresía.',
   'Save this link to see your purchase again.': 'Guarda este enlace para volver a ver tu compra.',
   'Save this month': 'Guardar este mes',
-  'Saved. Checking the bank for the latest amounts.': 'Guardado. Comprobando con el banco los últimos importes.',
+  'Saved. Reading the latest amounts.': 'Guardado. Leyendo los últimos importes.',
   'Saved in Downloads.': 'Guardado en Descargas.',
   'Savings balance': 'Saldo de ahorros',
   'Savings is off. No more deposits. Your balance is withdrawn automatically.':

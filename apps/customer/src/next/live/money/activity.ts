@@ -11,7 +11,7 @@ import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Sums, Year }
 import type { Paid } from '../../plug/rest';
 import { clockTime, dayDate } from '../../../shared/time';
 import { kept, perObject } from '../store';
-import { soldOf } from './coins';
+import { soldOf, type Sold } from './coins';
 import { comesTo } from './comes-to';
 import type { Moved } from './moved';
 import { cameIn, changeOf, isDollar, NOTHING, partsOf, touches, withoutUnsaidFee, type Moment, type PastIn } from './past';
@@ -47,6 +47,11 @@ export interface Row extends Line {
    * coin, or nobody knows what it made.
    */
   readonly sold: Scaled | null;
+  /**
+   * Of coins that were sold: what buying them cost in fees, below zero. It is in no sum of a day, because the lines of those purchases have it: it only
+   * says what came of these coins. What is still held keeps its own fee, in what it gained since it was bought. Absent: nothing.
+   */
+  readonly buying?: Scaled;
   /** A coin that was sold and whose cost nobody knows. Its fee counts, and what the sale made is in no sum. */
   readonly blind: string | null;
   readonly paid: Scaled;
@@ -95,7 +100,7 @@ export function rowsOf(
   }
   for (const list of of.values()) list.sort((a, b) => a.openedAt - b.openedAt);
   // only selling a coin makes something here, and months of futures alone have none
-  const sales = moved.some((one) => one.kind === 'spot') ? soldOf(moved) : new Map<string, Scaled | null>();
+  const sales = moved.some((one) => one.kind === 'spot') ? soldOf(moved) : new Map<string, Sold | null>();
   const tradeAt = (one: Moved): string | undefined => {
     if (one.market === null || one.where === 'ideas') return undefined;
     const hit = endedByFill.get(one.id);
@@ -132,7 +137,8 @@ export function rowsOf(
     const ended = parts ? parts.trading : ZERO;
     const paid = parts ? parts.funding : ZERO;
     const cost = parts ? parts.fees : ZERO;
-    const sold = sales.get(one.id) ?? null;
+    const sale = sales.get(one.id) ?? null;
+    const sold = sale && sale.made;
     const blind = sold === null && sales.has(one.id) ? one.asset : null;
     const closed = add(ended, sold ?? ZERO);
     const trade = isTrade(one) ? tradeAt(one) : undefined;
@@ -178,6 +184,7 @@ export function rowsOf(
     if (one.opens !== undefined) row.opens = one.opens;
     if (order) row.order = order;
     if (one.over) row.over = one.over;
+    if (sale && sale.buying !== ZERO) row.buying = -sale.buying;
     return row;
   });
 }
@@ -257,6 +264,7 @@ function whole(parts: readonly Row[]): Row {
     apart: sums('apart'),
     closed: sums('closed'),
     sold: first.sold === null ? null : sumOf(parts.map((one) => one.sold ?? ZERO)),
+    ...(parts.some((one) => one.buying) ? { buying: sumOf(parts.map((one) => one.buying ?? ZERO)) } : {}),
     blind: parts.find((one) => one.blind !== null)?.blind ?? null,
     paid: sums('paid'),
     cost: sums('cost'),
@@ -283,9 +291,11 @@ function byOrder(rows: readonly Row[]): readonly Row[] {
 /** Why these lines can't be added up to what was booked, or null when every one of them can. */
 export const uncounted = (rows: readonly Row[]): string | null => rows.find((row) => row.uncounted !== null)?.uncounted ?? null;
 
+/** What a line brought by what ended on it. A coin that was sold has the fees of buying it inside as well, and of no other coin. */
+const endedOn = (one: Row): Scaled => sumOf([one.closed, one.paid, one.cost, one.buying ?? ZERO]);
 /**
- * What came of the coins that were sold, by the market they were sold in, with the fees of buying and selling them: what its days in Activity come
- * to. Null: the cost of some of them isn't known. A market where none was sold isn't in it.
+ * What came of the coins that were sold, by the market they were sold in, with the fees of buying and selling them: the `made` of its days in Activity.
+ * Null: the cost of some of them isn't known. A market where none was sold isn't in it.
  */
 export function coinsSold(rows: readonly Row[]): Readonly<Record<MarketId, Dec | null>> {
   const by = new Map<MarketId, Row[]>();
@@ -294,7 +304,7 @@ export function coinsSold(rows: readonly Row[]): Readonly<Record<MarketId, Dec |
   return Object.fromEntries(
     [...by].map(([market, own]) => [
       market,
-      own.some((one) => one.blind !== null || one.uncounted !== null) ? null : str(sumOf(own.flatMap((one) => [one.closed, one.cost]))),
+      own.some((one) => one.blind !== null || one.uncounted !== null) ? null : str(sumOf(own.filter(isSale).map(endedOn))),
     ]),
   );
 }
@@ -593,6 +603,7 @@ export function activityOf(
         apart: _a,
         closed: _c,
         sold: _s,
+        buying: _buying,
         blind: _b,
         paid: _f,
         cost: _k,
@@ -663,14 +674,16 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
     const { closed, sold, blind, funding, fees, earned, missingFees, pending } = sumsOf(day.rows);
     const before = ever;
     [ever, soFar] = [add(ever, dec(earned)!), add(soFar, dec(earned)!)];
-    const markets = new Map<MarketId, Scaled>();
-    const sales = new Set<MarketId>();
-    const buys = day.rows.filter(isPaidBuy);
+    const markets = new Map<MarketId, { booked: Scaled; made: Scaled | null; sold: boolean }>();
     const ideas = day.rows.filter((one) => one.where === 'ideas' && one.what === 'trade' && !one.aside);
     for (const one of day.rows) {
       if (one.market === null) continue;
-      if (isSale(one)) sales.add(one.market);
-      markets.set(one.market, (markets.get(one.market) ?? ZERO) + one.closed + one.paid + one.cost);
+      const of = markets.get(one.market) ?? { booked: ZERO, made: null, sold: false };
+      of.booked += one.closed + one.paid + one.cost;
+      // the fee of buying a coin waits with it: it comes back with `buying` once that coin is sold
+      if (!isPaidBuy(one)) of.made = add(of.made ?? ZERO, endedOn(one));
+      of.sold ||= isSale(one);
+      markets.set(one.market, of);
     }
     return {
       at,
@@ -688,16 +701,13 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
       won: day.won,
       lost: day.lost,
       markets: [...markets]
-        .filter(([, booked]) => booked !== ZERO)
-        .map(([market, booked]) => {
-          const bought = buys.reduce<Time | null>((last, one) => (one.market === market && one.at > (last ?? 0) ? one.at : last), null);
-          return {
-            market,
-            booked: str(booked),
-            ...(sales.has(market) ? { sold: true as const } : {}),
-            ...(bought === null ? {} : { bought }),
-          };
-        }),
+        .filter(([, { booked, made }]) => booked !== ZERO || (made ?? ZERO) !== ZERO)
+        .map(([market, { booked, made, sold }]) => ({
+          market,
+          booked: str(booked),
+          ...(made === null ? {} : { made: str(made) }),
+          ...(sold ? { sold: true as const } : {}),
+        })),
     };
   });
 }

@@ -6,6 +6,8 @@ import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
 import type { Known, Live, Plug } from '../../../plug.ts';
 import type { Came, Morning, Offer, Page, Payment, Purchase, Sale } from '../../../plug/rooms/get-paid.ts';
+import type { Move } from '../../../plug/money.ts';
+import type { PayNow } from '../../../plug/pay.ts';
 import type { Me } from '../../../plug/person.ts';
 import type { TillChoice, TillPart } from '../../../plug/rooms/till.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
@@ -367,6 +369,70 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
   }
   expect(send).not.toHaveBeenCalled();
   expect(buy).not.toHaveBeenCalled();
+  act(() => root.unmount());
+});
+// Catches: somebody whose dollars are all in Trading stands at a counter with a refusal and no way on, or is offered the same move twice.
+it('fills the wallet from Trading for a sale, and offers no card that draws on a Spending nobody has', async () => {
+  const host = document.createElement('div'),
+    root = createRoot(host),
+    bring = vi.fn(),
+    told = new Set<() => void>();
+  let moves: Known<readonly Move[]> = { is: 'known', value: [], at: 1 };
+  const plug = partial<Plug>({
+      pay: partial<NonNullable<Plug['pay']>>({ now: live(partial<PayNow>({ most: '1', saved: '0' })) }),
+      spend: {
+        now: live(partial<SpendNow>({ parts: [{ pocket: 'wallet', amount: '1' }] })),
+        trading: live(null),
+        mayLeave: () => false,
+      },
+      money: partial<NonNullable<Plug['money']>>({
+        ways: live([]),
+        moves: { read: () => moves, watch: (f: () => void) => (told.add(f), () => told.delete(f)) } as never,
+        preview: (() => ({ way: { fee: '1', most: '100' }, problems: [] })) as never,
+      }),
+    }),
+    engine = partial<TillPart>({
+      owner: { read: () => 'alex', watch: () => () => {} },
+      sales: partial<TillPart['sales']>({
+        morning: live(partial<Morning>({ buys: [] })),
+        page: () => live(page),
+        doing: live(null),
+        cards: { offer: async () => ({ id: 'k1', tail: '4821' }), send: vi.fn() },
+      }),
+    });
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, open: vi.fn() })}>
+        <Counter plug={plug} at={'pay/' + code} engine={engine} to={vi.fn()} door={vi.fn()} bring={bring} />
+      </HouseIs.Provider>,
+    ),
+  );
+  const button = (words: string) => [...host.querySelectorAll('button')].find((one) => one.textContent === words);
+  expect(host.textContent).not.toContain('4821');
+  expect(host.textContent).toContain('$1.00, $3.50 short');
+  await act(async () => button('Move $4.50 from Trading')!.click());
+  expect(bring).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'wallet', amount: '4.5' });
+  const turn = (value: readonly Partial<Move>[]) =>
+    act(async () => {
+      moves = { is: 'known', value: value as Move[], at: 2 };
+      for (const f of told) f();
+    });
+  await turn([
+    { id: 'm', asset: 'USDC', from: { where: 'trading' }, to: { where: 'wallet' }, state: 'moving', arrives: '3.5' } as Partial<Move>,
+  ]);
+  expect(host.textContent).toContain('on its way from Trading');
+  expect(button('Move $4.50 from Trading')).toBeUndefined();
+  // It hasn't left as long as they haven't signed it.
+  await turn([
+    { id: 'm', asset: 'USDC', from: { where: 'trading' }, to: { where: 'wallet' }, state: 'needs you', arrives: '3.5' } as Partial<Move>,
+  ]);
+  expect(host.textContent).toContain('Your transfer from Trading waits for you.');
+  expect(host.textContent).not.toContain('on its way');
+  // It landed, and the wallet stands there as it was read before.
+  await turn([]);
+  expect(bring).toHaveBeenLastCalledWith(null);
+  expect(host.textContent).toContain('Checking your wallet…');
+  expect(button('Move $4.50 from Trading')).toBeUndefined();
   act(() => root.unmount());
 });
 // Catches: a page that only says "Checking" after a press nobody answered, and a wallet that pays what the card may have paid.

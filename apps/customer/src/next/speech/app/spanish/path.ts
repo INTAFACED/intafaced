@@ -272,6 +272,10 @@ export default {
   'Spending history is out of date.': 'El historial de Spending no está al día.',
   'Wallet and savings history is out of date.': 'El historial de la billetera y de los ahorros no está al día.',
   'Activity is out of date.': 'La actividad no está al día.',
+  'The wallet and savings balances at the start of the day are unknown.':
+    'Se desconocen los saldos de la billetera y de los ahorros al empezar el día.',
+  'What savings earned today is unknown.': 'Se desconoce cuánto han ganado hoy los ahorros.',
+  'Nothing came in or went out today.': 'Hoy no entró ni salió nada.',
   'Wallet activity does not reach midnight.': 'La actividad de la billetera no llega hasta medianoche.',
   'Came into Spending': 'Llegó a Spending',
   Paid: 'Pagado',
