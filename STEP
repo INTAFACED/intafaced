@@ -1,3 +1,8 @@
+print(await t.out(2000));
 await t.go('/money');
-await t.snap('l-money');
-print((await page.locator('main, body').first().innerText()).slice(0,3500));
+await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'Buy',exact:true}).nth(1).click();
+await page.waitForTimeout(4000);
+await t.snap('l-eth-buy');
+print((await page.locator('body').innerText()).slice(0,2500));
+print((await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,2000));
