@@ -1,1 +1,2 @@
-print(1)
+// kill switches and the other desks, as a founder
+const p = c1.page; for (const r of ['/trade-ops/kill-switch', '/ledger', '/health', '/identity-ops', '/bank-ops', '/tools', '/restore', '/search', '/changes/policy', '/trade-ops/builder-account']) { await p.goto(A.ADMIN + r).catch((e) => print(kit.why(e))); await kit.wait(3500); const s = (await sq(p, 9000)).replace(/^.*?Sign out/, ''); print('\n##', r, s.slice(0, 900)); print('ERR?', /something went wrong|500|unexpected error|hydration/i.test(s)); await c1.snap('desk' + r.replace(/\W/g, '-')); }
