@@ -1,5 +1,5 @@
-await page.waitForTimeout(1500); print((await say(page, 1400)).match(/Keep in wallet.*/)?.[0]);
-const f = page.locator('input').first(); print('field', await f.inputValue()); await f.fill('100'); await page.waitForTimeout(600);
-await page.getByRole('button',{name:'Turn on savings'}).click(); 
-for (let i=0;i<20;i++){ await page.waitForTimeout(1500); const s = (await say(page,3000)).replace(/.*Payments can draw/,''); if (i%4===0) print(i, s.slice(0,900)); if (/In savings|in savings \$/.test(s) && i>3) break; }
-print('buttons', (await page.getByRole('button').allInnerTexts()).join(' | ')); await t.snap('on');
+globalThis.part = async () => (await say(page, 20000)).split('/ Desk /').pop().slice(0, 1000);
+await page.getByLabel('Keep in wallet').first().fill('100'); await page.waitForTimeout(700); print('BEFORE', await part());
+await page.getByRole('button',{name:'Turn on savings'}).click(); const t0=Date.now(); let was='';
+for (let i=0;i<45;i++){ await page.waitForTimeout(700); const s=await part(); if (s!==was){ print(((Date.now()-t0)/1000).toFixed(0)+'s', s.slice(0,600)); was=s; } if (/Savings balance \/ \$399/.test(s) && /In savings|Deposited|Arrived|arrived/.test(s)) break; }
+print('END', await part()); print('buttons', (await page.getByRole('button').allInnerTexts()).join(' | ')); await t.snap('on');
