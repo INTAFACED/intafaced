@@ -1,2 +1,0 @@
-const { execFileSync } = await import('node:child_process');
-print(execFileSync('bash', ['-c', 'cat /tmp/r-diff.log; tail -4 /tmp/r-types.log | cut -c1-300; for f in /tmp/r-*-*.log; do echo "== $f"; sed "s/\\x1b\\[[0-9;]*m//g" $f | grep -E "^ FAIL|^(Assertion)?Error|Tests  |✓|×|error" | sort -u | head -14 | cut -c1-200; tail -1 $f | cut -c1-80; done; cat /tmp/r-all.log 2>/dev/null; grep -E "error TS|TS[0-9]{4}" /tmp/r-types.log | head; true']).toString());
