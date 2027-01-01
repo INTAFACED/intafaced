@@ -1,4 +1,9 @@
-await t.snap('b4-loan');
-await page.getByRole('button', { name: 'Repay all' }).click(); await page.waitForTimeout(3000); await t.snap('b5');
-const a = (await page.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').replace(/\n+/g,' | ').slice(0,1500);
-return { a, press: (await kit.pressable(page)).slice(-400) };
+t = await home('phone'); const p = t.page || page; const out = {};
+for (const [k,u] of [['borrow','/my/borrow'], ['savings','/my/savings'], ['pay','/my/pay'], ['card','/my/card'], ['getpaid','/my/get-paid'], ['ai','/my/ai'], ['payday','/my/payday'], ['tax','/money']]) {
+  await p.goto('https://app.local-test.invalid' + u); await p.waitForTimeout(3000);
+  await p.getByRole('button',{name:'Close this page'}).click({timeout:1500}).catch(()=>{});
+  if (await p.locator('.veil').count()) await p.keyboard.press('Escape'); await p.waitForTimeout(600);
+  await t.snap('ph-' + k);
+  out[k] = (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700);
+}
+return out;
