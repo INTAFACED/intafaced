@@ -1,3 +1,5 @@
+const { totpNow } = await import(process.cwd() + '/tooling/scripts/local-founder-seed.mjs');
+globalThis.totp = (s, d = 0) => totpNow(s, new Date(Date.now() + d * 30000));
 const p = o.page; const who = o.who;
-await act(o, 'Now ask for it at every sign-in'); await kit.wait(2000); print('EVERY', await side(p)); print((await kit.pressable(p)).slice(-250)); await o.snap('every-signin');
-const last = p.locator('.y-form button').filter({ visible: true }); print(await last.allInnerTexts());
+await act(o, 'Confirm with my passkey'); await kit.wait(2500); print('ON', await side(p));
+await at2(p, '/uc/account'); await act(o, /^Add an authenticator/); await kit.wait(1500); print('AUTH', await side(p, 1200)); await o.snap('auth1'); print(await p.locator('.y-form button').allInnerTexts());
