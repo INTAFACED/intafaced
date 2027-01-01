@@ -17,6 +17,8 @@ const phone = (chip = LIVE.replace('live', 'feed live')): HTMLElement =>
     <header class="top">${chip}</header><section>You have $49,312.40</section></div></div></div></div></div>`);
 
 beforeEach(() => {
+  // The day it was left: a picture from another year says its year too.
+  vi.setSystemTime(AT + 3_600_000);
   Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
     configurable: true,
     get(this: HTMLElement) {
@@ -24,7 +26,10 @@ beforeEach(() => {
     },
   });
 });
-afterEach(() => void vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 // Catches: a picture of a review, of a page over Home or of a question that waits, of prices that weren't live, of an example book, and of figures that
 // weren't there yet.

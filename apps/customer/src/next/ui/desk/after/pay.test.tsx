@@ -40,12 +40,12 @@ beforeEach(() => {
   go.mockReset();
 });
 afterEach(() => act(async () => root.unmount()));
-const draws = async (p: Plug, of: readonly Trade[], as: 'receipt' | 'word' = 'receipt'): Promise<string> => {
+const draws = async (p: Plug, of: readonly Trade[], as: 'receipt' | 'word' = 'receipt', or?: string): Promise<string> => {
   await act(async () => {
     root.render(
       <Engine.Provider value={p}>
         <Shell.Provider value={partial<NonNullable<ContextType<typeof Shell>>>({ go })}>
-          <PayMyself of={of} as={as} />
+          <PayMyself of={of} as={as} or={or} />
         </Shell.Provider>
       </Engine.Provider>,
     );
@@ -83,4 +83,10 @@ test('says nothing for a loss, an old win, somebody else’s account, a frozen o
   expect(await draws(plug({}, { ...plan, weekly: false }), win)).toBe('');
   expect(await draws(plug({ payPlan: still({ is: 'unknown', why: 'x' }) }), win)).toBe('');
   expect(await draws(plug(), win)).not.toBe('');
+});
+// Catches: two offers for the same win side by side, and none where this one has nothing to pay.
+test('takes the place of another offer only while it has something to pay', async () => {
+  expect(await draws(plug(), [trade('1085.189')], 'word', 'Move $361.72')).toBe('Pay myself $1,084.18');
+  expect(await draws(plug({}, { ...plan, weekly: false }), [trade('1085.189')], 'word', 'Move $361.72')).toBe('Move $361.72');
+  expect(await draws(plug({ payPlan: undefined } as never), [trade('1085.189')], 'word', 'Move $361.72')).toBe('Move $361.72');
 });

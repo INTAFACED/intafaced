@@ -13,11 +13,12 @@ const WEEK = 7 * 86_400_000;
 const Line = later<PayLineProps>(() => import('./PayLine').then((m) => m.PayLine));
 
 /** Trades that closed with one press are one sum: a loss among them is taken off first. Nothing is drawn where there is nothing to pay. */
-export function PayMyself({ of, as }: { of: readonly Trade[]; as: PayLineProps['as'] }) {
+export function PayMyself({ of, as, or = null }: { of: readonly Trade[] } & Pick<PayLineProps, 'as' | 'or'>) {
   const p = usePlug(),
     net = add('0', ...of.map((t) => t.result)),
     closedAt = Math.min(...of.map((t) => t.closedAt)),
     may = p.mode === 'practice' && !p.borrowed && !!p.payPlan && of.length > 0 && cmp(net, '0') > 0 && Date.now() - closedAt <= WEEK,
     way = Line.useWay(may);
-  return may && way.is ? createElement(way.is, { net, closedAt, as }) : null;
+  if (!may || way.failed) return or;
+  return way.is ? createElement(way.is, { net, closedAt, as, or }) : null;
 }
