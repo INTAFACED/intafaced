@@ -2,13 +2,14 @@ const fills = async () => { const ask = async (at, body) => (await fetch(kit.her
  const {venue}=await ask('/venue'); return (await ask('/fills',{account:{venueId:venue.id,owner:user,subAccount:null},since:new Date(0).toISOString()})).value; };
 const sold = async (p) => { const s = p.page.getByText(/Your (stop loss|take profit|limit)[^.]* (sold|bought back)/).first(); return (await kit.vis(s)) ? kit.squash(s) : 'SILENT'; };
 const look = async (p, tag) => { await p.go('/home'); await p.settle(); await kit.wait(1500); print(`${p.size} ${tag}:`, await sold(p)); };
+// a second night, looked at second by second on both sizes, for a short
+await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Escape');
+await kit.price('DOT', 7);
+print(await t.short('DOT', 700, { stop: 7.2 }));
 const ph = await home('phone');
-await look(t,'night, before OK');
-await ph.go('/home'); await ph.settle(); await kit.wait(3000);
-await ph.page.getByRole('button',{name:'OK',exact:true}).first().tap(); await kit.wait(1000);
-print('phone after OK:', await sold(ph)); 
-print('ask after OK on the phone:', (await ph.ask('what did my stop save me')).slice(0,250)); await ph.snap('ask-after-ok');
-await kit.clock(new Date(Date.now()+3.1*3600e3).toISOString()); await kit.wait(15000); await kit.price('AVAX', 26);
-await t.page.goto('https://app.local-test.invalid/home'); await t.settle(); await kit.wait(6000);
-print(new Date().toISOString(),'laptop past twelve hours:', await sold(t));
-print('ask past twelve hours:', (await t.ask('what did my stop save me')).slice(0,250));
+await ph.page.goto('about:blank'); await t.page.goto('about:blank');
+await kit.price('DOT', 7.25); await kit.price('DOT', 7.61);
+await kit.clock(new Date(Date.now()+8*3600e3).toISOString());
+await kit.wait(20000);
+for (const p of [t, ph]) { await p.page.goto('https://app.local-test.invalid/home'); const t0=Date.now(); let last=''; while (Date.now()-t0<20000) { const s=await sold(p); if (s!==last) { print(p.size, Math.round((Date.now()-t0)/100)/10+'s', s); last=s; } await kit.wait(300);} await p.snap('night-short'); }
+for (const f of (await fills()).filter(f=>f.symbol==='DOT-PERP')) print(f.symbol, f.side, f.amount, '@', f.price, 'before', f.positionBefore, f.origin ?? '');
