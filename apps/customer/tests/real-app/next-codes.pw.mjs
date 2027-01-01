@@ -168,8 +168,8 @@ test('J-identity-04 #5 my own lock on sign-in changes opens only after its wait,
       await page.setViewportSize({ width, height });
       await account();
       await button(page, /^Password/).click(wait);
-      await field(page, 'Current password').fill(who.password);
-      await field(page, 'New password').fill('TEST-' + randomBytes(12).toString('hex') + '-9a');
+      await page.getByLabel(/^Current password/).fill(who.password);
+      await page.getByLabel(/^New password/).fill('TEST-' + randomBytes(12).toString('hex') + '-9a');
       const reply = page.waitForResponse((r) => r.url().includes('auth.changePassword'));
       await button(page, 'Save password').click();
       expect((await reply).status()).toBe(412);
