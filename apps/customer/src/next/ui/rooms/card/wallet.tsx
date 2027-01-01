@@ -1,0 +1,159 @@
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { cmp } from '../../../base/dec.ts';
+import type { CardPart, WalletCardView } from '../../../plug/rooms/card.ts';
+import { useNumber } from '../../columns/number.ts';
+import { Plate } from './metal.tsx';
+import { goodMost } from './parts.tsx';
+
+export function WalletChoice({ open }: { open?: (() => void) | undefined }) {
+  return open ? (
+    <button type="button" className="m-copy" onClick={open}>
+      Wallet card
+    </button>
+  ) : null;
+}
+
+type PaneOf = ComponentType<{ className: string; label: string; children: ReactNode }>;
+export function WalletRoom({ engine, back, Pane, phone }: { engine: CardPart; back(): void; Pane: PaneOf; phone?: boolean }) {
+  const wallet = engine.walletCard!;
+  const [view, show] = useState<WalletCardView | null>(null);
+  const [error, say] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [again, reload] = useState(0);
+  const current = view?.current;
+  const waiting = busy || !!view?.pending;
+  useEffect(() => {
+    let live = true;
+    let next: ReturnType<typeof setTimeout>;
+    async function read() {
+      try {
+        const seen = await wallet.read();
+        if (!live) return;
+        show(seen);
+        if (seen.pending) next = setTimeout(read, 1500);
+      } catch (e) {
+        if (live) say(e instanceof Error ? e.message : 'Can’t read this card.');
+      }
+    }
+    if (!busy) void read();
+    return () => {
+      live = false;
+      clearTimeout(next);
+    };
+  }, [wallet, again, busy]);
+
+  async function apply(perPayment: string, perDay: string, frozen: boolean) {
+    if (waiting || !view) return;
+    setBusy(true);
+    say('');
+    try {
+      show(await wallet.change(view, { perPayment, perDay, frozen }));
+    } catch (e) {
+      say(e instanceof Error ? e.message : 'Check your card before trying again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={phone ? 'cdp' : 'cd first'}>
+      <Pane className="cd-card" label="Wallet card">
+        <Plate
+          engine={engine}
+          name="Wallet"
+          card={
+            view && current ? { panTail: view.cardId.slice(-4).toUpperCase(), status: current.frozen ? 'frozen' : 'active' } : undefined
+          }
+        />
+        {current ? (
+          <div className="cd-under">
+            <div className="cd-can">
+              <h2>{current.frozen ? 'Frozen' : 'Wallet card'}</h2>
+              <p className="rk-note">${current.spent} spent today · resets at midnight UTC</p>
+            </div>
+            <button
+              type="button"
+              className={current.frozen ? 'cd-act on' : 'cd-act'}
+              disabled={waiting}
+              onClick={() => void apply(current.perPayment, current.perDay, !current.frozen)}
+            >
+              {current.frozen ? 'Unfreeze' : 'Freeze'}
+            </button>
+          </div>
+        ) : null}
+      </Pane>
+      <Pane className="cd-tells" label="Wallet card limits">
+        <h2>Pay from your wallet</h2>
+        <p className="rk-note">Use this virtual card at an INTAFACED till. You approve each purchase in your wallet.</p>
+        {view ? <Limits key={current?.version ?? 'new'} view={view} busy={waiting} apply={apply} /> : null}
+        {error ? (
+          <p role="alert" className="rk-warn">
+            {error}{' '}
+            <button
+              className="m-copy"
+              type="button"
+              onClick={() => {
+                say('');
+                reload((x) => x + 1);
+              }}
+            >
+              Check again
+            </button>
+          </p>
+        ) : waiting || !view ? (
+          <p role="status" className="rk-note">
+            {busy ? 'Waiting for your wallet' : view?.pending ? 'Waiting for confirmation' : 'Reading your card'}
+          </p>
+        ) : null}
+        <button type="button" className="m-copy" onClick={back}>
+          Spending cards
+        </button>
+      </Pane>
+    </div>
+  );
+}
+
+function Limit({ label, value, set }: { label: string; value: string; set(next: string): void }) {
+  const typed = useNumber(value, set, { group: true });
+  return (
+    <label className="rk-field">
+      <span>{label} · $</span>
+      <input aria-label={label} inputMode="decimal" autoComplete="off" value={typed.value} onChange={typed.onChange} onBlur={typed.left} />
+    </label>
+  );
+}
+
+function Limits({
+  view: { current },
+  busy,
+  apply,
+}: {
+  view: WalletCardView;
+  busy: boolean;
+  apply(a: string, b: string, c: boolean): Promise<void>;
+}) {
+  const [one, setOne] = useState(current?.perPayment ?? '');
+  const [day, setDay] = useState(current?.perDay ?? '');
+  const valid = goodMost(one) && goodMost(day);
+  const wrong = valid && cmp(one, day) > 0;
+  const same = current && valid && cmp(one, current.perPayment) === 0 && cmp(day, current.perDay) === 0;
+  return (
+    <>
+      <Limit label="Per purchase" value={one} set={setOne} />
+      <Limit label="Per day" value={day} set={setDay} />
+      {wrong ? (
+        <p className="rk-warn" role="alert">
+          The daily limit must cover one purchase.
+        </p>
+      ) : null}
+      <button
+        className="press"
+        type="button"
+        disabled={busy || !valid || wrong || !!same}
+        onClick={() => void apply(one, day, current?.frozen ?? false)}
+      >
+        {current ? 'Save limits' : 'Create wallet card'}
+      </button>
+    </>
+  );
+}

@@ -4,6 +4,7 @@ import { claimCall, giveBackCall, openCall, takeBackCall } from '@intafaced/pers
 import type { PendingQuery, Row } from 'postgres';
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import type { App } from './app.js';
+import { cardChanges } from './card.js';
 import type { Db } from './db.js';
 import { FROZEN, isOverdue, pauseNow, UNASKED } from './freeze.js';
 import type { Head, Network, Terms, Trace } from './network.js';
@@ -249,6 +250,7 @@ export class Watch {
     const { sql, network } = this.app;
     const rows = await sql<Handed[]>`
       SELECT sent_tx, before_tx FROM payments WHERE outcome IS NULL AND seen IS NULL AND sent_tx IS NOT NULL
+      UNION ALL SELECT sent_tx, before_tx FROM card_changes WHERE sent_tx IS NOT NULL
       UNION ALL SELECT sent_tx, before_tx FROM links WHERE outcome IS NULL AND sent_tx IS NOT NULL AND ${needsCall(sql, head)} LIMIT 500`;
     const handed = rows.flatMap((r) => [r.sent_tx, r.before_tx]).flatMap((tx) => (tx === null ? [] : [{ tx }]));
     return new Map((await waitingOf(network.client, relayer.address, handed)).map((one) => [one.tx, one]));
@@ -401,6 +403,10 @@ export class Watch {
           if (l.seen === null && !back && (await network.balance(l.from_wallet)) < BigInt(l.units)) await say('money');
         },
       });
+    }
+    // Control calls are owner-signed and versioned. They share this relayer's nonce queue.
+    for (const { row, call, steps } of await cardChanges(app, head)) {
+      await this.submit(relayer, call, { ...steps, still, place: () => placeIn(row, call), raise: holdsUp(row) });
     }
   }
 

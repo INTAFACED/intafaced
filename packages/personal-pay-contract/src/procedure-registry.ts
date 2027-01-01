@@ -34,6 +34,8 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.REVIEW_LEAVE,
   m_procedures.REVIEW_PRESSED,
   m_procedures.OVERVIEW_READ,
+  m_procedures.WALLET_CARD_READ,
+  m_procedures.WALLET_CARD_CHANGE,
 ];
 
 /** Every call recorded in this package. */
