@@ -45,8 +45,7 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
     ],
     [t, stopAt, needs],
   );
-  if (!t || !a || !m)
-    return <Plain name="A trade for you" words={x.why ?? (t && !a && !m ? 'Its market isn’t traded here.' : 'Reading it…')} />;
+  if (!t || !a || !m) return <Plain name="Shared trade" words={x.why ?? (t && !a && !m ? 'Market not supported.' : 'Loading trade…')} />;
   const { taking } = t,
     off = (p: string): string => pct(offOf(p, t.entry), 1),
     coin = (): void => open({ k: 'coin', id: a.id }, at),
@@ -57,7 +56,7 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
         <Top
           face={<Face of={a.symbol} share={a.group === 'stock'} />}
           name={`${up ? 'Long' : 'Short'} ${a.name ?? a.symbol}`}
-          sub={t.onRecord ? 'Shared with you' : 'Sent to you as a link'}
+          sub={t.onRecord ? 'Shared with you' : 'Shared by link'}
           market={t.market}
         />
         <div className="f-chart">
@@ -161,7 +160,7 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
   const g = useGiven(market),
     { p, a, m, url } = g,
     [said, tell] = useState('');
-  if (!p || !a || !m) return <Plain name="Share a trade" words={g.why ?? 'Reading it…'} />;
+  if (!p || !a || !m) return <Plain name="Share a trade" words={g.why ?? 'Loading trade…'} />;
   const copy = (): void => {
       if (!url) return;
       void (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject(new Error('no clipboard'))).then(

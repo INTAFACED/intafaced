@@ -172,7 +172,7 @@ export interface Given {
   m: Market | null;
   stop: Dec | null;
   target: Dec | null;
-  /** What stands where there is no stop or target to show. */ none: 'none' | 'Unknown';
+  /** What stands where there is no stop or target to show. */ none: 'Not shared' | 'Unknown';
   /** Null: `why` says it. */ url: string | null;
   why: string | null;
   /** What whoever sends it should know before. */ note: string | null;

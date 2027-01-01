@@ -63,8 +63,8 @@ export function TakenForm(): JSX.Element {
   });
   if (!t || !a || !m)
     return (
-      <Group name="A trade for you">
-        <Say>{x.why ?? (t && !a && !m ? 'Its market isn’t traded here.' : 'Reading it…')}</Say>
+      <Group name="Shared trade">
+        <Say>{x.why ?? (t && !a && !m ? 'Market not supported.' : 'Loading trade…')}</Say>
       </Group>
     );
   const { taking } = t,
@@ -72,7 +72,7 @@ export function TakenForm(): JSX.Element {
     review = (): void => void x.take().then((d) => d && ask(d));
   return (
     <Form asked={!!asked} review={asked ? <Review draft={asked} back={back} /> : null}>
-      <Head more={<small>{t.onRecord ? 'Shared with you' : 'Sent to you as a link'}</small>}>
+      <Head more={<small>{t.onRecord ? 'Shared with you' : 'Shared by link'}</small>}>
         <b>
           {up ? 'Long' : 'Short'} {a.name ?? a.symbol}
         </b>
@@ -147,7 +147,7 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
   if (!p || !a || !m)
     return (
       <Group name="Share a trade">
-        <Say>{g.why ?? 'Reading it…'}</Say>
+        <Say>{g.why ?? 'Loading trade…'}</Say>
       </Group>
     );
   const copy = (): void => {
