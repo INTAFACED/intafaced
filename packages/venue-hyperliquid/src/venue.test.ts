@@ -1265,6 +1265,11 @@ describe('preview reads the venue and sends nothing', () => {
       resting({ oid: 13, coin: 'ETH' }),
     ];
     expect(margin(await at('sell', '0.5'))).toEqual({ known: true, value: a('0') });
+    // The venue ended its list early: what the others take of the position isn't known, so no margin is made up (#19580).
+    const many = Array.from({ length: 150 }, (_, i) => resting({ oid: 100 + i, sz: '0.001' }));
+    fake.info.frontendOpenOrders = () => many.slice(0, 100);
+    fake.info.openOrders = () => many;
+    await refusedWith(at('sell', '0.5'), 'venue_down');
     expect(fake.exchangeBodies).toHaveLength(0);
   });
 
@@ -2507,6 +2512,98 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     const markets = (await venueWith(fakeVenue()).markets(null)).value;
     expect(markets.find((m) => m.symbol === 'ETH-PERP')!.triggerSources).toEqual(['mark']);
     expect(markets.find((m) => m.symbol === 'PURR-USDC')!.triggerSources).toEqual([]);
+  });
+
+  describe('a list of waiting orders that the venue ended early (#19580)', () => {
+    const STOP = 5_000;
+    const entry = (oid: number, over: Record<string, unknown> = {}) => ({
+      coin: 'BTC',
+      side: 'A',
+      limitPx: '61000',
+      sz: '0.001',
+      origSz: '0.001',
+      oid,
+      timestamp: NOW,
+      isTrigger: false,
+      reduceOnly: false,
+      orderType: 'Limit',
+      tif: 'Gtc',
+      children: [],
+      ...over,
+    });
+    const stop = (oid: number) =>
+      entry(oid, { sz: '0.5', origSz: '0.5', reduceOnly: true, isTrigger: true, triggerPx: '50000', orderType: 'Stop Market', tif: null });
+    const entries = (many: number) => Array.from({ length: many }, (_, i) => entry(1 + i));
+    /** The venue as it is: the detailed list ends at 100, the plain one names all without saying which are stops. */
+    const holding = (resting: readonly ReturnType<typeof entry>[], ended: readonly number[] = []) => {
+      const fake = fakeVenue();
+      const asked: unknown[] = [];
+      fake.info.frontendOpenOrders = () => resting.slice(0, 100);
+      fake.info.openOrders = () =>
+        resting.map(({ coin, side, limitPx, sz, oid, timestamp, origSz }) => ({ coin, side, limitPx, sz, oid, timestamp, origSz }));
+      fake.info.orderStatus = ({ oid }) => {
+        asked.push(oid);
+        const order = resting.find((one) => one.oid === oid);
+        return order
+          ? { status: 'order', order: { order, status: ended.includes(Number(oid)) ? 'canceled' : 'open', statusTimestamp: NOW } }
+          : { status: 'unknownOid' };
+      };
+      return { fake, asked };
+    };
+    const open = async (fake: Fake) => (await venueWith(fake).openOrders(account)).value;
+
+    it('under 100 nothing more is asked than before', async () => {
+      const { fake } = holding([...entries(98), stop(STOP)]);
+      expect(await open(fake)).toHaveLength(99);
+      expect(fake.infoTypes.filter((type) => /orders|orderStatus/i.test(type))).toEqual(['frontendOpenOrders']);
+    });
+
+    it('a list of 171 that the venue told whole is taken as it is', async () => {
+      const { fake } = holding([]);
+      fake.info.frontendOpenOrders = () => entries(171);
+      expect(await open(fake)).toHaveLength(171);
+      expect(fake.infoTypes).not.toContain('openOrders');
+    });
+
+    it('exactly 100 are all of them once the plain list names no other', async () => {
+      const { fake, asked } = holding([...entries(99), stop(STOP)]);
+      expect(await open(fake)).toHaveLength(100);
+      expect([fake.infoTypes.includes('openOrders'), asked]).toEqual([true, []]);
+    });
+
+    // Catches: "BTC has no stop", and a second stop sent, because the one that is there is number 105 of 110 orders.
+    it('the stop outside the first hundred is there, with its trigger', async () => {
+      const { fake } = holding([...entries(104), stop(STOP), ...entries(110).slice(105)]);
+      const orders = await open(fake);
+      expect(orders).toHaveLength(110);
+      expect(orders.find((o) => o.venueOrderId === String(STOP))).toMatchObject({
+        reduceOnly: true,
+        remaining: a('0.5'),
+        trigger: { role: 'stop_loss', price: a('50000'), state: 'waiting' },
+      });
+    });
+
+    it('an order placed between the two lists is there, and one that ended meanwhile is not', async () => {
+      const { fake } = holding([...entries(100), entry(7_001), entry(7_002)], [7_002]);
+      const ids = (await open(fake)).map((o) => o.venueOrderId);
+      expect([ids.length, ids.includes('7001'), ids.includes('7002')]).toEqual([101, true, false]);
+    });
+
+    // Catches: a part of the orders handed on as all of them.
+    it('where too many are missing to ask for each, nobody gets a part', async () => {
+      const { fake, asked } = holding(entries(1_750));
+      const refused = await refusedWith(open(fake), 'venue_down');
+      expect(refused.refusal.detail).toContain('1750 orders wait and the venue details 100 of them');
+      expect(asked).toEqual([]);
+    });
+
+    it('an order the venue does not know yet, or an entry that hides which stops wait for it, is no list either', async () => {
+      const late = holding([...entries(100), entry(7_001)]);
+      late.fake.info.orderStatus = () => ({ status: 'unknownOid' });
+      await refusedWith(open(late.fake), 'venue_down');
+      // The venue gives the exits in this answer the number of the entry itself.
+      await refusedWith(open(holding([...entries(100), entry(7_001, { children: [stop(7_001)] })]).fake), 'venue_down');
+    });
   });
 
   // Catches: $30.76 told as kept for an order that the exchange holds $345.95 for, because most of it has filled.
