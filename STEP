@@ -1,1 +1,17 @@
-return kit.day('after', { home, user: () => user, print });
+const { execSync } = await import('node:child_process');
+execSync('npx playwright install --with-deps webkit', { stdio: 'ignore' });
+const { createRequire } = await import('node:module');
+const { webkit, devices } = createRequire(process.cwd() + '/package.json')('@playwright/test');
+await page.goto(new URL('/my/till', page.url()).href);
+await kit.wait(4000);
+const later = page.getByRole('button', { name: 'Not now' }).first(); if (await later.isVisible().catch(() => false)) await later.click();
+await page.getByLabel('Amount in dollars').fill('4.50'); await page.getByLabel('What for?').fill('Flat white');
+await page.getByRole('button', { name: 'Show code for $4.50' }).click();
+await page.getByText('Waiting for payment').first().waitFor();
+await page.getByText('Press Scan in Pay').first().waitFor();
+await page.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.copied = x; }; });
+await page.getByRole('button', { name: 'Copy link' }).first().click();
+const link = await page.evaluate(() => window.copied); print('link', link.replace(/0x[0-9a-f]{40}/, '0x…'));
+const b = await webkit.launch(); const c = await b.newContext(devices['iPhone 15']); const p = await c.newPage();
+await p.goto(link.replace(/^https:..[^/]+/, new URL(page.url()).origin)); await kit.wait(6000); print((await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 700)); await p.screenshot({ path: kit.here.out + '/iphone.png' });
+for (const n of ['Pay with your INTAFACED account', 'Pay from your INTAFACED account']) { const x = p.getByRole('button', { name: n }); if (await x.count()) { await x.first().click(); await kit.wait(5000); print('then', p.url().replace(/0x[0-9a-f]{40}/, '0x…')); await p.screenshot({ path: kit.here.out + '/iphone-2.png' }); } }
