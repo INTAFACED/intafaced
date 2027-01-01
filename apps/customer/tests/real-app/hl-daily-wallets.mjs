@@ -13,8 +13,8 @@ import { hlLiveKey } from './hl-file-run.mjs';
 
 const keyOf = (wallet) => hlLiveKey({ ...process.env, HL_DAILY_WALLET: String(wallet) });
 const cents = (text) => parseUnits(text, 6);
-/** TEST: what a wallet holds after a fill, when it gets one, and what the first keeps for its own walks. */
-const [FULL, LOW, KEEPS] = [cents('60'), cents('50'), cents('45')];
+/** TEST: what a wallet holds after a fill, when it gets one, what its walks need at least, and what the first keeps for its own. */
+const [FULL, LOW, NEEDS, KEEPS] = [cents('50'), cents('44'), cents('40'), cents('45')];
 
 async function fill() {
   const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
@@ -39,14 +39,14 @@ async function fill() {
       console.log(`wallet ${wallet}, ${to}: ${formatUnits(has, 6)} test USDC, enough`);
       continue;
     }
+    // It gives what it can spare. The account that refills it belongs to the beta's testers as well, so nothing is drawn from there here.
     const spare = (await free(first.address.toLowerCase())) - KEEPS;
-    const more = FULL - has;
-    if (spare < more) {
+    const more = spare < FULL - has ? spare : FULL - has;
+    if (has + more < NEEDS)
       console.log(
-        `::warning::wallet ${wallet}, ${to}, has ${formatUnits(has, 6)} test USDC and the first can't spare ${formatUnits(more, 6)}: send it some with hl-testnet-send.yml`,
+        `::warning::wallet ${wallet}, ${to}, has ${formatUnits(has, 6)} test USDC and the first can spare ${formatUnits(spare < 0n ? 0n : spare, 6)}: the next run needs ${formatUnits(NEEDS, 6)}`,
       );
-      continue;
-    }
+    if (more < cents('1')) continue;
     // Sent once. Without an answer nothing goes again: the next day reads what the wallet holds.
     const nonce = BigInt(Date.now());
     const { action, typedData } = hl.usdSendAction(to, formatUnits(more - (more % 10_000n), 6), nonce);

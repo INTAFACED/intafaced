@@ -29,8 +29,13 @@ export function saleCards(deps: CheckoutDeps & Pick<RoomDeps, 'running'> & Parti
   return {
     ...(sign && {
       walletOffer: async (amount: string) => {
-        if (!userId.read() || !deps.address.read()) return null;
-        return import('./checkout.ts').then((m) => m.walletChoice(deps, amount)).catch(() => null);
+        if (!userId.read() || !deps.address.read()) return [];
+        const [everyday, more] = await Promise.all([
+          import('./checkout.ts').then((m) => m.walletChoice(deps, amount)).catch(() => null),
+          import('./more.ts').then((m) => m.moreChoices(deps, amount)).catch(() => null),
+        ]);
+        // One that can't be read right now can't pay either. The wallet itself stands below them.
+        return [...(everyday ? [everyday] : []), ...(more ?? [])];
       },
       payWalletCard: async (page, choice, confirmed) =>
         (await import('./checkout.ts')).payWithCard({ ...deps, sign }, page, choice, confirmed),

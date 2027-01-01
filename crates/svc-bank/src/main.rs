@@ -601,6 +601,7 @@ fn pay_and_own_moves_wiring(
             .map(|d| Box::new(d) as Box<dyn automations::own_moves::delivery::Delivery>),
         sanctions: env.str("BANK_DESTINATION_SANCTIONS").map(str::to_owned),
         deposits: None,
+        at_home: timers::dollars_at_home(env),
     };
     if let Some(url) = env.str("BANK_WALLET_URL").filter(|url| !url.is_empty()) {
         let signer = money_signer(env, "svc-personal-pay")?;
