@@ -1,6 +1,6 @@
-const p = op.page
-const b = p.getByRole('button',{name:/trader_e94cbc0f3018 16:07/})
-await b.first().evaluate(e=>e.click()); await p.waitForTimeout(3000)
-await p.getByRole('textbox',{name:/They get|Amount/}).first().fill('200', {timeout:5000}).catch(()=>0); await p.waitForTimeout(3000)
-await op.snap('38-frozen-sheet')
-return {p:(await kit.pressable(p)).slice(-500), t:(await p.locator('dialog[open]').allInnerTexts()).join('|').slice(0,700)}
+globalThis.laptopT = t
+t = await home('phone')
+const p = t.page
+await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(8000)
+await t.snap('39-pay-room')
+return {s:(await p.locator('body').innerText()).slice(0,1000), p:(await kit.pressable(p)).slice(0,600)}
