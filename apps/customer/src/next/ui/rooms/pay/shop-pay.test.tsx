@@ -329,6 +329,24 @@ it('says before the hold that the shop can’t be paid right now', async () => {
   expect(page.holds()!.disabled).toBe(true);
   page.end();
 });
+// Catches: somebody who typed an amount above the most is told that shops can't be paid at all.
+it('names only the most for an amount no payment can be', async () => {
+  scan('a code with too much on it');
+  const page = await draw(
+    {
+      shop: async () => shop,
+      quote: async (payee, minor) => {
+        const price = await ownPrice(payee, minor);
+        return { ...price, debit: '360000', preview: { ...price.preview!, notNow: true, missing: undefined } };
+      },
+    },
+    undefined,
+    wallet('9000'),
+  );
+  expect(page.text()).toContain('One payment from your wallet to a shop can be $1,000.00 at most.');
+  expect(page.text()).not.toContain('Shops can’t be paid right now');
+  page.end();
+});
 it('warns of a known name with another number, and pays only after the shop has confirmed it', async () => {
   scan('a sticker');
   const schedule = vi.fn<BankPart['schedule']>().mockResolvedValue(order('arrived')),

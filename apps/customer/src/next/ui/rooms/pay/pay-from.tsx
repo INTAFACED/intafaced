@@ -59,6 +59,8 @@ export interface OwnWallet {
   readonly savingsFirst: boolean;
   /** What it takes out of each, where the wallet alone has too little and savings can pay the rest in the same step. */
   readonly parts: (costs: Dec) => Parts | null;
+  /** Whether it is more than one such payment can be. Then only another amount helps, and nothing else is in the way. */
+  readonly tooMuch: (costs: Dec) => boolean;
   /** When it was last read. */
   readonly at: number | null;
 }
@@ -74,6 +76,7 @@ export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'sh
     parts,
     brings: (lacks) => bringFor(now, lacks, alone),
     savingsFirst: savingsFirst(now, alone),
+    tooMuch: (costs) => cmp(costs, WAYS[way].most) > 0,
     at: read.is === 'known' ? read.at : null,
     lacks: (costs, most = WAYS[way].most) =>
       now && !now.stopped && (most === null || cmp(costs, most) <= 0) && !(now.today && cmp(costs, now.today.left) > 0)
