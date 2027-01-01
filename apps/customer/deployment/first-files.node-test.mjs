@@ -1,15 +1,18 @@
-// What a person downloads before a page can stand only ever goes down. It runs after the build, on the files that would be deployed.
+// What a person downloads before a page can stand. It runs after the build, on the files that would be deployed.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { firstFiles, LIMITS, lowered, ROOM, tooHeavy } from './first-files.mjs';
+import { building } from '../../../tooling/ci/phase.mjs';
+import { firstFiles, from, grown, LIMITS, lowered, ROOM, tooHeavy } from './first-files.mjs';
 
 const limits = JSON.parse(fs.readFileSync(LIMITS, 'utf8'));
 
-test('no page of the app is heavier than it was', () => {
+// Until the launch only what one pull request adds is judged, against main (`first-files.mjs --against`, in ci.yml).
+test('no page of the app is heavier than it was', (t) => {
   const heavy = tooHeavy(firstFiles(), limits);
+  if (building) return heavy.forEach((one) => t.diagnostic(one));
   assert.equal(
     heavy.length,
     0,
@@ -71,4 +74,19 @@ test('a page that grew is refused, one that shrank is written down, and no numbe
   assert.deepEqual(tooHeavy(now, was), ['desk: 1011 bytes over the line before it stands, 11 more than the 1000 it may have']);
   assert.deepEqual(lowered(now, was), { desk: { packed: 1000, scripts: 4000 }, home: { packed: 1500, scripts: 9000 } });
   assert.equal(tooHeavy({ door: { packed: 1, scripts: 1 } }, was).length, 2);
+});
+
+test('what grew is told by its page and by its source, the most first', () => {
+  const was = { desk: { packed: 1000 }, home: { packed: 2000 } };
+  assert.deepEqual(grown({ desk: { packed: 1200 }, home: { packed: 1900 } }, was), [
+    { page: 'desk', now: 1200, by: 200 },
+    { page: 'home', now: 1900, by: -100 },
+  ]);
+  assert.deepEqual(
+    from({ a: { size: 90, packed: 30 }, b: { size: 100, packed: 40 }, c: { size: 9, packed: 3 } }, { a: { size: 90 }, b: { size: 50 } }),
+    [
+      { file: 'b', by: 20 },
+      { file: 'c', by: 3 },
+    ],
+  );
 });
