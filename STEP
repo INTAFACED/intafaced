@@ -1,9 +1,0 @@
-const w=globalThis.walk,{p,m,sql,words}=w;
-const orders=await w.orders(),sales=await w.sales(),rows=await w.activity();
-print({start:Date.now()-w.begin20,stops:w.kills,n:w.requests.length,codes:w.sales20.length,rows:rows.length,stages:orders.reduce((a,b)=>({...a,[b.stage]:(a[b.stage]||0)+1}),{}),sales:sales.length,atShop:sales.filter(x=>x.receipt).length,lines:w.lines(),free:await w.free(),holds:sql('select count(*) n from rupiah_holds')[0].n});
-print([(await words(p)).slice(0,230),(await words(m)).slice(0,270)]);
-if(orders.length===20&&orders.every(o=>o.stage==='arrived')){
- const lines=sql("select ref,cast(-minor as text) amount from rupiah_lines where kind='paid'");
- const seen=orders.filter(o=>o.debit==='100'&&o.minor==='18522'&&sales.filter(r=>r.receipt===o.id&&r.minor===o.minor).length===1&&rows.filter(r=>r.id==='bill:'+o.id&&r.gone==='100'&&r.waits==='0'&&r.minor===o.minor).length===1&&lines.filter(l=>l.ref===o.id&&l.amount===o.minor).length===1);
- print(['matched',seen.length,'distinct',new Set(seen.map(o=>o.id)).size]);
-}
