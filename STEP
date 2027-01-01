@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","4","There it is: open orders, BTC Sell Stop 48,800, 0.04038, reduce only Yes. Position Long 5x, SL/TP 48,800. This desk is what I wanted from the start. Done."]);
+await globalThis.nc.do(print, ["report"]);
