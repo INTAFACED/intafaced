@@ -3,12 +3,13 @@
  * say when one of them is met. Every engine takes these sentences from here, so that the same line in ⌘K can't promise one thing in one
  * place and another in the next. It is arithmetic and words only: what is true is read by the engine that asks.
  */
+import { noBetter } from './cents.ts';
 import { waitingSize } from './distance.ts';
 import { coverOf } from './cover.ts';
 import type { Dec, Draft, Order, Position, Preview, Time } from '../plug';
 import type { AloneRun } from '../plug/alone';
 import type { RestOrder, Rules } from '../plug/rest';
-import { abs, add, cmp, div, isDec, mul, places, plain, round, sign, sub } from './dec';
+import { abs, add, cmp, div, isDec, mul, places, plain, sign, sub } from './dec';
 import { money, price } from './format';
 import { HOUR, lasting, MINUTE, moment, said } from './moment.ts';
 
@@ -203,7 +204,7 @@ function nowSays(runs: readonly Trades[]): string {
     held = runs.flatMap((one) => one.holds ?? []),
     holds = held.map((one) => `${coins(one.size)} ${one.coin}${one.side === 'short' ? ' sold short' : ''}`),
     made = runs.reduce<Dec | null>((all, one) => (all === null || one.inAll === null ? null : add(all, one.inAll)), '0'),
-    cents = made === null ? null : round(made, 2, 'floor'),
+    cents = made === null ? null : noBetter(made),
     result =
       cents === null
         ? `What ${alone ? 'it' : 'they'} made can’t be read right now.`

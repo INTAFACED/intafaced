@@ -3,6 +3,7 @@
  * lines that aren't an order: "alert btc 90000", "move 100 to trading", "convert 50 usdc to hype".
  * An answer never invents: no price, no position or no figure is said in words.
  */
+import { nearest } from '../cents.ts';
 import { dayOf, spanWords } from '../day.ts';
 import type { Dec, Known, Live, Market, MarketId, Plug, Order, Position, Quote, Range } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
@@ -468,9 +469,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
     ...(coins?.left ?? []),
   ].join(', ');
-  /** In cents before they are added, so that both totals and the amount between them agree as they are written. */
-  const shown = (a: Dec): Dec => round(a, 2, 'half-up'),
-    held = here ? null : positionsNow(s).positions?.value,
+  const held = here ? null : positionsNow(s).positions?.value,
     /** Drawn only where a move of prices was asked about, and never beside a sum that leaves something out. */
     drawn = (from: Dec | null | undefined, change: Dec, own: Dec | null): { picture?: AccountPicture } => {
       const picture = held && from != null ? movePicture(held, w, { now: from, change, says: words, coins: own, to: prices }) : null;
@@ -482,7 +481,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
       places = cmp(abs(exact), '0.01') < 0 ? 6 : 2,
       both = round(exact, places, 'half-up'),
       trades = round(moved, places, 'half-up'),
-      from = now.value.everything == null ? null : round(now.value.everything, 2, 'half-up'),
+      from = now.value.everything == null ? null : nearest(now.value.everything),
       to = from && add(from, both);
     return {
       title: usd(both, true),
@@ -510,7 +509,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
         : isZero(moved)
           ? 'Nothing would change'
           : usd(moved, true),
-    note: [words, balance && `account ${usd(shown(balance.from))} → ${usd(add(shown(balance.from), shown(moved)))}`, how]
+    note: [words, balance && `account ${usd(nearest(balance.from))} → ${usd(add(nearest(balance.from), nearest(moved)))}`, how]
       .filter(Boolean)
       .join(' · '),
     tone: tone(makes ?? moved),
