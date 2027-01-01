@@ -784,7 +784,10 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
           takes.push(
             'Every key ends, and we take no order from any device, except to close a trade or take an order back. What your wallet allowed stands until you end it.',
           );
-          takes.push('INTAFACED places no order for you. Your money stays in your own wallet and in your trading account.');
+          takes.push(
+            'INTAFACED places no order for you. Only a stop loss on a coin that you set or moved more than a day ago goes on: it sells that coin into your trading account.',
+          );
+          takes.push('Your money stays in your own wallet and in your trading account.');
           if (f && f.passkeys.count === 0 && !f.authenticator.on)
             takes.push('You have no passkey and no authenticator. Without one you can’t open it again yourself: support has to.');
           break;

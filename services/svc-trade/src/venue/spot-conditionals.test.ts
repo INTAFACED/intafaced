@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } 
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
-import { parseAmount } from '@intafaced/ledger-client/money';
+import { mul, parseAmount } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenueAccount } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import { PracticeStore, PracticeVenue, type ListedCoin } from '@intafaced/venue-practice';
@@ -12,7 +12,9 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemorySpotConditionalStore } from './spot-conditional-store.js';
-import { VenueSpotConditionals, spotKeys } from './spot-conditionals.js';
+import { VenueSpotConditionals } from './spot-conditionals.js';
+import { spotKeys } from './spot-keys.js';
+import { MemoryTradingRestrictionRead } from './trading-restriction.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
@@ -79,6 +81,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
   let store: InMemorySpotConditionalStore;
   let s: VenueSpotConditionals;
   let freeze: MemoryFreezeRead;
+  let gates: MemoryTradingRestrictionRead;
   let n = 0;
   let doorAhead = 0;
   let engineAhead = 0;
@@ -162,6 +165,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       spreadLimitBps: 5000,
       now: () => new Date(TEST_NOW_MS + doorAhead),
       recoverSigner: signedHere.recover,
+      tradingRestriction: (gates = new MemoryTradingRestrictionRead()),
     } as never);
     doorAhead = 0;
     engineAhead = 0;
@@ -267,6 +271,168 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       failure: 'your account is frozen, so our engine sent no order',
     });
     expect(await door.stored(person, spotKeys.fire(store.rows.get(frozen.conditional.id)!))).toBeNull();
+  });
+
+  describe('a stop on a coin in an account that its owner froze', () => {
+    const HOUR = 60 * 60 * 1000;
+    const after = (hours: number) => (engineAhead = doorAhead = hours * HOUR);
+    async function freezeNow(by: 'owner' | 'us' = 'owner') {
+      const since = new Date(TEST_NOW_MS + engineAhead);
+      freeze.frozenUsers.add(USER);
+      freeze.moments.set(USER, since);
+      gates.selfFrozenUsers.add(USER);
+      await s.applySelfFreeze(USER, by === 'owner' ? since : null);
+    }
+    const thaw = () => {
+      freeze.frozenUsers.delete(USER);
+      gates.selfFrozenUsers.delete(USER);
+    };
+    async function stop(over: Record<string, unknown> = {}) {
+      await approveAgent();
+      const made = await s.create(person, req({ kind: 'stop_market', triggerPrice: '95', ...over }), REGION);
+      if (made.restsOn !== 'engine') throw new Error('expected the engine');
+      return () => store.rows.get(made.conditional.id)!;
+    }
+    async function falls() {
+      await outside(buyer, { symbol: SYM, side: 'buy', type: 'limit', amount: a('20'), price: a('94.5'), timeInForce: 'GTC' });
+      await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('0.1'), price: a('94.5'), timeInForce: 'IOC' });
+      for (const worker of [s, engine(), s]) await worker.tick();
+    }
+    const sold = async () => (await sim.fills(account(), new Date(0))).value.filter((x) => x.symbol === SYM && x.side === 'sell');
+
+    // Catches: a freeze that takes the protection of a coin away, or one that sells twice, more than is held, or to somebody else.
+    it.each([
+      { kind: 'stop_market', quantity: '4' },
+      { kind: 'stop_market', quantity: '10' },
+      { kind: 'stop_limit', limitPrice: '94', quantity: '4' },
+      { kind: 'oco', takeProfitPrice: '110', quantity: '4' },
+    ])('goes on when it was set more than a day before, and sells once into that account: $kind $quantity', async (over) => {
+      const row = await stop(over);
+      const dollars = (await balance('USDC')).free;
+      after(24.01);
+      await freezeNow();
+      expect(['armed', 'open']).toContain(row().status);
+      expect(await s.agent(person, owner)).toMatchObject({ approved: false });
+      await falls();
+      expect(row()).toMatchObject({ status: 'fired', failure: null, cancelReason: null });
+      const sales = await sold();
+      expect(sales.reduce((all, one) => all + one.amount, 0n)).toBe(a(over.quantity));
+      expect((await balance(BASE)).free + (await balance(BASE)).locked).toBe(a('10') - a(over.quantity));
+      const fees = sales.reduce((all, one) => all + one.venueFee + one.builderFee, 0n);
+      expect((await balance('USDC')).free - dollars).toBe(sales.reduce((all, one) => all + mul(one.amount, one.price), 0n) - fees);
+    });
+
+    // Catches: a stop that whoever got in set or moved just before the freeze, which then sells for them while nobody can act.
+    it.each([
+      { what: 'set an hour too late', hours: 23 },
+      { what: 'set exactly a day before', hours: 24 },
+      { what: 'moved since', hours: 48, moved: 47 },
+      { what: 'one that buys', hours: 48, over: { side: 'buy', triggerPrice: '105' } },
+      { what: 'frozen by us and not by its owner', hours: 48, by: 'us' as const },
+    ])('ends with the freeze, and sells nothing: $what', async ({ hours, moved, over, by }) => {
+      const row = await stop(over);
+      if (moved !== undefined) {
+        after(moved);
+        await s.modify(person, row().id, { triggerPrice: '96' });
+      }
+      after(hours);
+      await freezeNow(by);
+      expect(row()).toMatchObject({ status: 'cancelled', cancelReason: 'account_frozen' });
+      await (over ? printAt('106') : falls());
+      await s.tick();
+      expect(await sold()).toEqual([]);
+      expect((await balance(BASE)).free).toBe(a('10'));
+    });
+
+    // Catches: a stop too young to stay that sells all the same, because the word of the freeze hasn't reached us yet.
+    it('asks by itself before it sells, also where nobody told it of the freeze', async () => {
+      const row = await stop();
+      after(23);
+      freeze.frozenUsers.add(USER);
+      freeze.moments.set(USER, new Date(TEST_NOW_MS + engineAhead));
+      await falls();
+      expect(row()).toMatchObject({ status: 'failed', failure: 'your account is frozen, so our engine sent no order' });
+      expect(await sold()).toEqual([]);
+    });
+
+    // Catches: the key that one old stop may still use, used for anything else.
+    it('leaves its key good for that one sale: no other order, account, coin, size or price, and nothing new', async () => {
+      const row = await stop({ quantity: '4' });
+      after(25);
+      await freezeNow();
+      await store.move(row().id, 'armed', 'firing', new Date(TEST_NOW_MS + engineAhead));
+      const sale: PlaceUserOrderIntent = {
+        kind: 'place_order',
+        symbol: SYM,
+        side: 'sell',
+        type: 'market',
+        amount: a('4'),
+        price: a('90'),
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        clientOrderKey: spotKeys.fire(row()),
+        builderFee: null,
+      };
+      for (const intent of [
+        { ...sale, amount: a('5') },
+        { ...sale, side: 'buy' as const },
+        { ...sale, type: 'limit' as const, timeInForce: 'GTC' as const },
+        { ...sale, clientOrderKey: `order:${owner}:${id('other')}` },
+      ])
+        await expect(s.sendAsAgent(row(), intent, { stop: row() })).rejects.toMatchObject({ code: 'trade.account_frozen_self' });
+      expect(await s.sendAsAgent({ ...row(), owner: trader('thief') }, sale, { stop: row() })).toMatchObject({ kind: 'refused' });
+      expect(await s.sendAsAgent(row(), sale)).toMatchObject({
+        kind: 'refused',
+        detail: 'your account is frozen, so our engine sent no order',
+      });
+      await expect(s.create(person, req({ kind: 'stop_market', triggerPrice: '90' }), REGION)).rejects.toMatchObject({ status: 409 });
+      expect(await sold()).toEqual([]);
+      await outside(buyer, { symbol: SYM, side: 'buy', type: 'limit', amount: a('4'), price: a('94.5'), timeInForce: 'GTC' });
+      expect(await s.sendAsAgent(row(), sale, { stop: row() })).toMatchObject({ kind: 'done' });
+    });
+
+    it('can be taken back by its owner in the freeze, but not moved', async () => {
+      const row = await stop();
+      after(25);
+      await freezeNow();
+      await expect(s.modify(person, row().id, { triggerPrice: '90' })).rejects.toMatchObject({ code: 'trade.account_frozen_self' });
+      await s.cancel(person, row().id);
+      expect(row().status).toBe('cancelled');
+      await falls();
+      expect(await sold()).toEqual([]);
+    });
+
+    // Catches: a stop that sells while nobody can say anything about the account, or is given up because nobody could for a moment.
+    it('waits while nobody can say whether the account is frozen, and sells once somebody can', async () => {
+      const row = await stop();
+      after(25);
+      await freezeNow();
+      for (const silent of [freeze, gates]) {
+        silent.down = true;
+        await falls();
+        expect(row()).toMatchObject({ status: 'firing', failure: null });
+        expect(await sold()).toEqual([]);
+        silent.down = false;
+      }
+      await falls();
+      expect(row().status).toBe('fired');
+      expect(await sold()).toHaveLength(1);
+    });
+
+    it('still sells after the account is open again, and not once its owner took the permission back', async () => {
+      const row = await stop({ quantity: '4' });
+      const second = await stop({ quantity: '4', triggerPrice: '80' });
+      after(25);
+      await freezeNow();
+      after(30);
+      thaw();
+      await falls();
+      expect(row().status).toBe('fired');
+      expect(second().status).toBe('armed');
+      const revoke = await s.revokeAgent(person, owner);
+      expect(revoke).toBeTruthy();
+      expect(second()).toMatchObject({ status: 'cancelled', cancelReason: 'agent_revoked' });
+    });
   });
 
   describe('a stop on a coin the person goes on trading', () => {
@@ -596,9 +762,9 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
     s.sendAsAgent = realSend;
     expect(store.rows.get(rowId)!.status).toBe('placing');
     freeze.frozenUsers.add(USER);
-    await s.applySelfFreeze(USER).catch(() => undefined);
+    await s.applySelfFreeze(USER, null).catch(() => undefined);
     await s.tick();
-    await s.applySelfFreeze(USER);
+    await s.applySelfFreeze(USER, null);
     const row = store.rows.get(rowId)!;
     expect(row.status).toBe('cancelled');
     expect((await order(spotKeys.leg(row, 'close')))?.status).not.toBe('open');
@@ -714,7 +880,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
         if (how === 'cancel') expect(await s.cancel(person, rowId)).toMatchObject({ status: 'cancelling' });
         else {
           freeze.frozenUsers.add(USER);
-          await expect(s.applySelfFreeze(USER)).rejects.toThrow(/cancel pending/);
+          await expect(s.applySelfFreeze(USER, null)).rejects.toThrow(/cancel pending/);
         }
         await s.tick();
         await s.tick();
@@ -791,7 +957,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
             }
             return rows;
           }) as typeof store.listForUser;
-          await s.applySelfFreeze(USER);
+          await s.applySelfFreeze(USER, null);
           store.listForUser = realList;
         }
         expect(raced).toBe(true);
@@ -1128,7 +1294,7 @@ describe('conditional spot orders against the real practice exchange (project-st
 
       // Self-freeze after the OCO stop-limit has fired cancels the resting fired limit order too.
       env.freeze.frozenUsers.add(USER);
-      await env.cond.applySelfFreeze(USER);
+      await env.cond.applySelfFreeze(USER, null);
       expect((await env.practice.openOrders(env.acct)).value).toHaveLength(0);
     } finally {
       env.practiceStore.close();
@@ -1221,7 +1387,7 @@ describe('conditional spot orders against the real practice exchange (project-st
 
       // Self-freeze must cancel the fired resting limit order before marking the conditional cancelled.
       env.freeze.frozenUsers.add(USER);
-      await env.cond.applySelfFreeze(USER);
+      await env.cond.applySelfFreeze(USER, null);
       expect(env.condStore.rows.get(rowId)?.status).toBe('cancelled');
       expect((await env.practice.openOrders(env.acct)).value).toHaveLength(0);
     } finally {
