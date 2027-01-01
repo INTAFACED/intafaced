@@ -1,9 +1,0 @@
-const out=[]; const p=(...a)=>out.push(a.join(' '));
-const QS=['can i afford a 5000 btc long','can i afford a 20 btc long stop 2%','long 20 btc stop 2%','can i afford long btc 5000 stop 2%','can i afford this?'];
-const read=(pg)=>pg.evaluate(()=>{const all=[...document.querySelectorAll('dialog[open], .found, .palette, [role=dialog]')].map(x=>x.innerText.trim().replace(/\s*\n\s*/g,' | ')).filter(Boolean); return (all.at(-1)??'').slice(0,300)});
-t = await home(); page=t.page; await t.go('/home'); await page.waitForTimeout(3000);
-for(const q of QS){ await t.ask(q); await page.waitForTimeout(1500); p('HOME',q,'=>',await read(page)); }
-const ph=await home('phone'); await ph.page.waitForTimeout(2000); for(const q of QS){ await ph.ask(q); await ph.page.waitForTimeout(1500); p('PHONE',q,'=>',await read(ph.page)); }
-await page.goto(new URL('/trade/futures?symbol=ETH-PERP',page.url()).href); await page.waitForTimeout(10000);
-for(const q of ['btc','btc',...QS]){ for(let i=0;i<3&&await page.locator('dialog[open]').count();i++){await page.keyboard.press('Escape');await page.waitForTimeout(250);} await page.keyboard.press('Control+k'); await page.waitForTimeout(600); await page.keyboard.press('Control+a'); await page.keyboard.insertText(q); await page.waitForTimeout(1500); p('DESK',q,'=>',await read(page)); }
-return out.join('\n');
