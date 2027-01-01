@@ -1,8 +1,7 @@
-const o=[];
-await page.getByRole('button',{name:/^Review · long/}).click();
-await t.draws(30);
-await page.getByRole('button',{name:/^Confirm buy BTC futures/}).click();
-await page.waitForTimeout(5000);
-await t.snap('long-sent');
-o.push((await page.locator('body').innerText()).slice(0,6000));
-return o.join('\n');
+await page.getByRole('button',{name:'Done'}).first().click().catch(()=>{});
+const f = page.getByRole('form',{name:'Order for BTC-PERP'});
+await f.getByRole('tab',{name:'Stop Entry'}).click().catch(async()=>{await f.getByText('Stop Entry',{exact:true}).click()});
+await t.draws(20);
+await t.snap('stopentry-form');
+const inputs = await f.locator('input').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.name||e.type)+'='+e.value));
+return (await f.innerText())+'\n---\n'+inputs.join(' | ');
