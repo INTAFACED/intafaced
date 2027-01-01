@@ -1,3 +1,6 @@
+print((await page.getByRole('dialog').first().innerText()).replace(/\n+/g,' | ').slice(0,600));
+await page.getByRole('button',{name:/^Done/}).click();
+await page.waitForTimeout(1500);
 await t.snap('d12-positions');
 await page.getByRole('button',{name:'What is liquidation?'}).click();
 await page.waitForTimeout(1200);
@@ -13,6 +16,5 @@ await page.locator('aside.manual').getByRole('button',{name:'Close the manual'})
 await page.getByRole('button',{name:'What is leverage?'}).click();
 await page.waitForTimeout(1200);
 print((await page.locator('aside.manual h1').innerText()), await page.locator('aside.manual').boundingBox());
-await t.snap('d15-lev-sheet');
 await page.keyboard.press('Escape');
 print('after esc', await page.locator('aside.manual').count());
