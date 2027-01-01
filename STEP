@@ -1,7 +1,6 @@
-await page.getByRole('button', { name: 'All of it' }).click();
-await page.waitForTimeout(4000);
-await t.snap('frozen-sell');
-const s = await page.locator('body').innerText();
-const i = s.lastIndexOf('You get dollars');
-const laptop = s.slice(i, i+500) + ' | review enabled=' + await page.getByRole('button', { name: 'Review', exact: true }).isEnabled() + ' allowButtons=' + await page.getByRole('button', { name: /Allow trading/ }).count();
-return laptop;
+await page.getByRole('button', { name: 'Close' }).click();
+await page.waitForTimeout(1000);
+t = await home('phone');
+await page.waitForTimeout(3000);
+const a = await t.snap('p-home');
+return (await t.page.locator('body').innerText()).slice(0,700) + '\n' + (await kit.pressable(t.page)).toString().slice(0,900);
