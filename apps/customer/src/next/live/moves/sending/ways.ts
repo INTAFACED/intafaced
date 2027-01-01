@@ -185,7 +185,8 @@ export function wayTo({ coin, network, chainId, first, may, decimals, keeps, gas
       : keeps === null
         ? `The network’s own fee is paid in ${gas.coin}, from your wallet`
         : `Kept back for the network’s fee. What it doesn’t take stays in your wallet`,
-    takes: null,
+    ...(byUs ? { weSend: true as const } : {}),
+    takes: byUs ? 10 : null,
     needs: ['signature'],
     legs: 1,
     off:

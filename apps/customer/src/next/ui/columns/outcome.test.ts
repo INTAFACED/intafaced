@@ -208,6 +208,13 @@ test.each([
   expect(feeAhead({ fee, way, ...(gas ? { gas } : {}) })).toBe(says);
 });
 
+// Catches: "and the network’s own fee" about a payment for which we paid the network.
+test('what we send ourselves costs them nothing, before it leaves and after', () => {
+  const sent = move({ from: { where: 'wallet' }, fee: '0', arrives: '25', state: 'arrived' });
+  expect([outcomeOf({ ...sent, weSend: true }).under, feeOf({ ...sent, weSend: true })]).toEqual(['You paid $25.00, no fee', 'None']);
+  expect([outcomeOf(sent).under, feeOf(sent)]).toEqual(['You paid $25.00 and the network’s own fee', 'The network’s own']);
+});
+
 test('a receipt for another account of yours never says it arrived here', () => {
   const deposit = move({ from: { where: 'wallet' }, to: { where: 'trading' }, elsewhere: true });
   expect(outcomeOf(deposit)).toMatchObject({
