@@ -1,7 +1,2 @@
-const b = page.getByRole('button',{name:'Copy trader'}).first();
-if (await b.count()) { await b.click(); await page.waitForTimeout(1000);
-print((await page.locator('.fo-copy').innerText()).slice(0,900)); 
-const p = page.locator('.fo-copy .picks button'); if (await p.count()) await p.first().click();
-await page.getByRole('button',{name:'Start copying'}).click();
-for (let i=0;i<10;i++){ await page.waitForTimeout(3000); if (await page.getByRole('button',{name:'Stop following'}).count()) break; }
-await t.snap('copying'); print((await page.locator('.fo-follows').innerText()).slice(0,600)); }
+await page.reload(); await page.waitForTimeout(8000);
+await t.snap('now'); print(await page.locator('.fo-side button').allInnerTexts()); print((await page.locator('.fo-hero').innerText()).slice(0,900));
