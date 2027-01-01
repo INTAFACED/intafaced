@@ -8,7 +8,7 @@ import { pretendFrontDoor } from '@intafaced/feature-test-kit';
 import { Dice } from '@intafaced/pretend-chain';
 import postgres from 'postgres';
 import { A_DAY, GONE } from './allowance.js';
-import { settles, type BankDay, type BankDayOptions } from './day.js';
+import { opensTransfers, saysWhy, settles, type BankDay, type BankDayOptions } from './day.js';
 import { amountOf, Look, OURS } from './look.js';
 import { centsOf, dollars, strangers, type Card, type Somebody } from './people.js';
 import { Paydays } from './paydays.js';
@@ -707,8 +707,7 @@ export async function playMonth(options: MonthOptions): Promise<Month> {
   try {
     await bank.issuer.start();
     await bank.rail?.start();
-    await book`INSERT INTO bank.personal_transfer_terms (asset_id, per_transfer_limit, daily_limit, fee)
-      VALUES ('USDC', 100000000, 100000000, 0) ON CONFLICT (asset_id) DO UPDATE SET per_transfer_limit = 100000000, daily_limit = 100000000, fee = 0`;
+    await opensTransfers(book);
     await bank.wallets?.begins(story.people);
     await bank.bank.start();
     await town.begins();
@@ -720,10 +719,7 @@ export async function playMonth(options: MonthOptions): Promise<Month> {
     story.opensAll();
     await story.starts();
     await town.allHome();
-    await settles(story, { look, night: town.night }, async (notice) => {
-      const rows = await book`SELECT reason FROM bank.card_notices WHERE purchase = ${notice} ORDER BY seq LIMIT 1`.catch(() => null);
-      return rows === null ? 'nobody could read why' : String(rows[0]?.['reason'] ?? 'no reason');
-    });
+    await settles(story, { look, night: town.night }, saysWhy(book));
   } catch (err) {
     failure = err;
     story.wrong('6 settles', `the month ended with ${messageOf(err).slice(0, 400)}`, 'end');

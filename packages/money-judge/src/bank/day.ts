@@ -357,8 +357,7 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
   try {
     await town.issuer.start();
     await town.rail?.start();
-    await book`INSERT INTO bank.personal_transfer_terms (asset_id, per_transfer_limit, daily_limit, fee)
-      VALUES ('USDC', 100000000, 100000000, 0) ON CONFLICT (asset_id) DO UPDATE SET per_transfer_limit = 100000000, daily_limit = 100000000, fee = 0`;
+    await opensTransfers(book);
     await town.wallets?.begins(story.people);
     await town.bank.start();
     for (const who of story.people) {
@@ -421,10 +420,7 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
     town.wallets?.station.plan(null);
     await story.starts();
     await paydays.settles(story.stays);
-    await settles(story, { look, night }, async (notice) => {
-      const rows = await book`SELECT reason FROM bank.card_notices WHERE purchase = ${notice} ORDER BY seq LIMIT 1`.catch(() => null);
-      return rows === null ? 'nobody could read why' : String(rows[0]?.['reason'] ?? 'no reason');
-    });
+    await settles(story, { look, night }, saysWhy(book));
   } catch (err) {
     failure = err;
     story.wrong('6 settles', `the day ended with ${messageOf(err).slice(0, 400)}`, 'end');
@@ -450,6 +446,18 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
   };
 }
 
+/** What one person may send another, which each bank decides for itself. */
+export async function opensTransfers(book: postgres.Sql): Promise<void> {
+  await book`INSERT INTO bank.personal_transfer_terms (asset_id, per_transfer_limit, daily_limit, fee)
+    VALUES ('USDC', 100000000, 100000000, 0) ON CONFLICT (asset_id) DO UPDATE SET per_transfer_limit = 100000000, daily_limit = 100000000, fee = 0`;
+}
+/** What the bank wrote down when it said no to a purchase. */
+export const saysWhy =
+  (book: postgres.Sql) =>
+  async (notice: string): Promise<string> => {
+    const rows = await book`SELECT reason FROM bank.card_notices WHERE purchase = ${notice} ORDER BY seq LIMIT 1`.catch(() => null);
+    return rows === null ? 'nobody could read why' : String(rows[0]?.['reason'] ?? 'no reason');
+  };
 /** Every transfer to another bank comes to its end, and the other bank has each of them once or not at all. */
 async function outside(
   story: Story,
