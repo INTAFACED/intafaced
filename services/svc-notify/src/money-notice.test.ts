@@ -1,7 +1,7 @@
 import { MemoryEventBus, type PayloadOf } from '@intafaced/events';
 import { en } from '@intafaced/i18n';
 import { expect, it } from 'vitest';
-import { isPushAllowedKind } from './channels/channel.js';
+import { isPushAllowedKind, isPushAlwaysKind } from './channels/channel.js';
 import { renderInboxCopy, renderQuiet } from './channels/render.js';
 import { subscribeNotificationEvents } from './events.js';
 import { NotifyService } from './notify-service.js';
@@ -10,6 +10,7 @@ import { MemoryNotifyStore } from './store.js';
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const AT = '2026-12-31T14:00:00.000Z';
+const BOB = '22222222-2222-4222-8222-222222222222';
 
 // Catches: a notice without words, one that shows an amount to whoever hides them, and a warning that whoever has the phone can switch off.
 it('says that money came and that a limit was raised, each once and in words', async () => {
@@ -49,4 +50,30 @@ it('says that money came and that a limit was raised, each once and in words', a
   expect(guards.map(({ href, severity }) => [href, severity])).toEqual(Array(3).fill(['/my/limits', 'action']));
   expect(guards.every(({ kind }) => categoryFromKind(kind) === 'security')).toBe(true);
   expect(categoryFromKind('money.got')).toBe('orders');
+});
+
+// Catches: a rent that didn’t go out and nobody heard of, one told twice after a restart or to somebody else, and a name or an amount on a locked screen.
+it('tells only the owner of a bill that it didn’t go out, once, and opens its receipt', async () => {
+  const [store, bus] = [new MemoryNotifyStore(), new MemoryEventBus('svc-bank')];
+  await subscribeNotificationEvents(bus, new NotifyService(store));
+  const [rent, now] = ['33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444'];
+  const say = (billId: string, scheduled: boolean) =>
+    bus.publish(
+      'billExpired',
+      { billId, userId: ALICE, scheduled, dueAt: AT, expiredAt: '2027-01-01T14:00:00.000Z' },
+      { idempotencyKey: crypto.randomUUID() },
+    );
+  await say(rent, true);
+  await say(rent, true);
+  await say(now, false);
+  const { items } = await store.list({ userId: ALICE, limit: 50, unreadOnly: false });
+  const of = (billId: string) => items.filter(({ href }) => href === `/my/pay/invoice/${billId}`);
+  expect(items).toHaveLength(2);
+  expect(of(rent).map((one) => renderInboxCopy(one, 'en'))).toEqual([
+    { title: 'A scheduled bill didn’t go out', body: 'Check the payment.' },
+  ]);
+  expect(of(now).map((one) => renderInboxCopy(one, 'en').title)).toEqual(['A bank payment didn’t go out']);
+  // The same words everywhere, so there is nothing a phone would have to hide. Switching fills off doesn’t silence it.
+  expect(items.every((one) => renderQuiet(one, 'en') === null && isPushAlwaysKind(one.kind))).toBe(true);
+  expect((await store.list({ userId: BOB, limit: 50, unreadOnly: false })).items).toEqual([]);
 });

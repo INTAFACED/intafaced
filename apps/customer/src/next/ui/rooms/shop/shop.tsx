@@ -8,6 +8,7 @@ import { ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Code } from '../till/ticket.tsx';
 import { GiveBack, WentBack } from './back.tsx';
+import { BookPage, Held } from './book.tsx';
 import { partsOf, splitAt, splitIn, SplitBill } from './split.tsx';
 import { Begin, Cashiers, WORK } from './staff.tsx';
 import '../till/till.css';
@@ -36,12 +37,13 @@ export function ShopRoom({ engine, at, to, door, pane }: Props): JSX.Element {
 }
 type Inside = Pick<Props, 'engine' | 'at' | 'to'>;
 const EDIT = 'name',
-  STAFF = 'cashiers';
+  STAFF = 'cashiers',
+  BOOK = 'book';
 function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX.Element {
   const opened = at.startsWith(WORK) ? at.slice(WORK.length) : null,
     split = splitIn(at),
     splits = split !== null,
-    id = at === EDIT || at === STAFF || split || opened !== null ? '' : at,
+    id = at === EDIT || at === STAFF || at === BOOK || split || opened !== null ? '' : at,
     // A shift that ran out leaves somebody at a till that isn't theirs any more, and no form of their own belongs there.
     [worked, work] = useState(false),
     [waits, wait] = useState(true),
@@ -59,7 +61,7 @@ function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX
     // Whose shift runs on this phone is back at the till with their link, without the PIN.
     link = opened !== null && opened === day?.link ? null : opened,
     // A cashier who types the owner's address stays at the till.
-    settles = (at === EDIT || at === STAFF) && !day?.me,
+    settles = (at === EDIT || at === STAFF || at === BOOK) && !day?.me,
     sure = asked.lost === null && !!day?.checked,
     named = async (): Promise<void> => {
       await asked.again();
@@ -98,6 +100,8 @@ function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX
             <SplitBill key={split.id} engine={engine} split={split} sales={day.sales} sure={sure} to={to} />
           ) : !day.shop || (at === EDIT && !day.me) ? (
             <Name key={day.shop?.number} engine={engine} shop={day.shop} done={named} />
+          ) : at === BOOK && !day.me ? (
+            <BookPage engine={engine} shop={day.shop.name} back={() => to('')} />
           ) : at === STAFF && !day.me ? (
             <Cashiers engine={engine} staff={day.staff} again={asked.again} back={() => to('')} />
           ) : (
@@ -114,7 +118,7 @@ function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX
           )}
         </div>
       </Pane>
-      {day?.sales.some(isToday) && !settles && link === null ? (
+      {day && (day.sales.some(isToday) || (day.held && day.held !== '0')) && !settles && link === null ? (
         <Pane className="till-box">
           <Today day={day} sure={sure} to={to} />
         </Pane>
@@ -244,6 +248,10 @@ function Form({ engine, shop, me, to, leave }: Till): JSX.Element {
               ·{' '}
               <button type="button" className="till-edit" onClick={() => to(STAFF)}>
                 Cashiers
+              </button>{' '}
+              ·{' '}
+              <button type="button" className="till-edit" onClick={() => to(BOOK)}>
+                Book
               </button>
             </>
           )}
@@ -422,6 +430,7 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
         <Sum>{rupiah(sub(came, back))}</Sum>
         <p>{(paid.length === 1 ? '1 sale' : `${paid.length} sales`) + (back === '0' ? '' : ` · ${rupiah(back)} given back`)}</p>
         {sure ? null : <p role="status">Couldn’t check just now. A new payment can be missing here.</p>}
+        <Held all={day.held} />
       </header>
       <ul>
         {lines.map((one) => (

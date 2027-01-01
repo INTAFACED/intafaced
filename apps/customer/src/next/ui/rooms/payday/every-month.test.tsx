@@ -247,6 +247,13 @@ it('keeps the ordinary stop wording for an unsent cancellation even when another
   const f = await line(order, {}, { orders: [order, { ...order, id: 'other', plan: 'other', stage: 'accepted' }] });
   expect(f.el.textContent).toContain('Every month, stopped. Nothing more leaves.');
 });
+// Catches: "skipped" on a month that nobody skipped.
+it('says that a month didn’t go out where its time ran out, and keeps the next one', async () => {
+  const f = await line({ ...january, stage: 'cancelled', expired: true }, {});
+  expect(f.el.textContent).toMatch(/This month didn’t go out\. The next one is for .*28.*Feb/);
+  expect(f.el.textContent).toContain('What was set aside is back in Spending.');
+  expect(f.el.textContent).not.toContain('skipped');
+});
 it('keeps the ways to change it on the newest month alone, and none once it is stopped', async () => {
   const february = { ...january, id: 'feb', number: '2', dueMs: at('2027-02-28T09:00:00Z') };
   const f = await line(january, {}, { orders: [january, february] });

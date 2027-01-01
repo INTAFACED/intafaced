@@ -16,6 +16,7 @@ import {
   datesOf,
   inspect,
   keys,
+  monthsAfter,
   readInvoice,
   receiptLine,
   roomFor,
@@ -71,16 +72,25 @@ function Receipt({
   const { leave } = useContext(HouseIs),
     frozen = useFrozen(usePlug());
   const recipient = home.payees.find((p) => p.id === order.payee),
-    dates = datesOf(order);
+    dates = datesOf(order),
+    after = order.expired ? monthsAfter(order, home.orders) : null;
   return (
     <div className="inv-block" role="status">
       <strong className="inv-who">{recipient?.name ?? 'Recipient details unavailable'}</strong>
-      <p>Invoice {order.reference}</p>
+      {order.reference ? <p>Invoice {order.reference}</p> : order.billLabel ? <p>{order.billLabel}</p> : null}
       {recipient ? <p>Account •••• {recipient.tail}</p> : null}
       {dates ? <p>{dates}</p> : null}
+      {order.expired ? <p>Scheduled for {dateOf(order.dueMs)}</p> : null}
       <Sum>{local(order.currency, order.minor)}</Sum>
       <strong>{receiptLine(order, frozen)}</strong>
-      <p>From Spending · ${fromMinor(order.debit)}</p>
+      {order.expired ? (
+        <>
+          {after ? <p>{after}</p> : null}
+          <p>Before you pay it now, check that it wasn’t paid another way.</p>
+        </>
+      ) : (
+        <p>From Spending · ${fromMinor(order.debit)}</p>
+      )}
       {order.stage === 'waiting' && order.missing ? <Missing cents={order.missing} due={order.dueMs} /> : null}
       {order.stage === 'waiting' || order.stage === 'reserved' ? (
         <button
@@ -170,7 +180,8 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
   const ready = !latest.lost && canStartInvoice(home);
   const reading = ready && home ? inspect(fields, home) : null;
   const seller = checkoutIn(source, typeof window === 'undefined' ? '' : window.location.origin);
-  const receipt = home?.orders.find((o) => o.reference && o.plan === (pending?.id ?? id)) ?? answer;
+  // A message about a bill that didn’t go out opens the one month it is about.
+  const receipt = home?.orders.find((o) => (o.reference ? o.plan === (pending?.id ?? id) : !!o.expired && o.id === id)) ?? answer;
   const busy = action.busy !== null;
   function paste(text: string) {
     serial.current++;
@@ -321,7 +332,7 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
           Back to Pay
         </button>
       </header>
-      <h2>{receipt ? 'Invoice receipt' : reviewing ? 'Check the transfer' : 'Pay an invoice'}</h2>
+      <h2>{receipt ? (receipt.reference ? 'Invoice receipt' : 'Payment receipt') : reviewing ? 'Check the transfer' : 'Pay an invoice'}</h2>
       {home?.unavailable ? (
         <p className="rk-note" role="status">
           The bank is unavailable. These are the last details we received.

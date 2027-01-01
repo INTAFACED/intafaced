@@ -5,7 +5,7 @@
  * Reuses the app's existing risk calculations (`dangers`, `leaving`, `walk`, `coverOf`, `stopAway`, `usualStop`).
  * Pure function `(facts: Facts) => Line | null`: exact decimals, zero floats, honest "can't be read" instead of a guess.
  */
-import { atRate, behindEach, rateOf, tradeAt, worthBehind } from '../../base/aside.ts';
+import { atRate, behindEach, coinRate, rateOf, tradeAt, worthBehind } from '../../base/aside.ts';
 import { shrinkButton, tightenButton } from '../../base/command/shared-words.ts';
 import { behindEnd, coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
 import { abs, add, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
@@ -315,8 +315,8 @@ export function leaveComes(facts: Facts): boolean {
   return !!positions?.some((pos) => isDec(pos.size) && sign(pos.size) > 0 && coverOf(pos).is !== 'whole' && lossComes(pos.market, facts));
 }
 
-/** Exact dollar stake of waiting entry orders that could open a position while away. */
-function waitingEntryStake(orders: readonly Order[], facts: Facts, rateAt: (market: MarketId) => Dec | null): Dec | null {
+/** Exact dollar stake of waiting entry orders that could open a position while away. Undefined: one of them counts in a coin whose rate isn't known. */
+function waitingEntryStake(orders: readonly Order[], facts: Facts, rateAt: (order: Order) => Dec | null): Dec | null | undefined {
   const quotes = val(facts.quotes);
   let total: Dec = '0';
   for (const order of orders) {
@@ -324,9 +324,9 @@ function waitingEntryStake(orders: readonly Order[], facts: Facts, rateAt: (mark
     const rem = waitingSize(order);
     const px = order.price ?? order.trigger ?? quotes?.[order.market]?.mark ?? null;
     if (!isDec(rem) || sign(rem) <= 0 || !px || !isDec(px) || sign(px) <= 0) continue;
-    const notional = atRate(mul(rem, px, 'ceil'), rateAt(order.market), 'ceil');
+    const notional = atRate(mul(rem, px, 'ceil'), rateAt(order), 'ceil');
     // A sum that leaves one of them out would be too small.
-    if (notional === null) return null;
+    if (notional === null) return undefined;
     total = round(sub(total, `-${notional}`), 8, 'ceil');
   }
   return sign(total) > 0 ? total : null;
@@ -417,12 +417,11 @@ export function leave(facts: Facts): Line | null {
     )
       return null;
     const orders = val(facts.orders) ?? [];
-    let stake: Dec | null = null;
-    const rateAt = (id: MarketId): Dec | null => rateOf(account, { market: id, dollar: positions.find((p) => p.market === id)?.dollar });
+    let stake: Dec | null | undefined = null;
     if (fix?.do === 'cancel') {
       const targetIds = fix.orders === 'all' ? null : new Set(fix.orders);
       const matched = orders.filter((o) => (targetIds ? targetIds.has(o.id) : !fix.market || o.market === fix.market));
-      stake = waitingEntryStake(matched, facts, rateAt);
+      stake = waitingEntryStake(matched, facts, (order) => coinRate(account, order));
     }
     if (stake === null && walk.fixLoss && isDec(walk.fixLoss) && sign(walk.fixLoss) > 0) {
       stake = walk.fixLoss;
@@ -453,7 +452,7 @@ export function leave(facts: Facts): Line | null {
               ? stopAction(false, targetPos?.side)
               : 'Check trades';
     const press: LinePress = fix ?? { open: 'walk', ...(market ? { market } : {}) };
-    if (stake === null || sign(stake) <= 0) {
+    if (stake == null || sign(stake) <= 0) {
       return {
         id: `leave:walk:${market ?? 'account'}`,
         moment: 'leave',

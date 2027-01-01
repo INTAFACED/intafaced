@@ -275,7 +275,7 @@ impl Bank {
     }
 
     /// Writes down which of this seller's open bills have their rupiah. What is written stays, whoever asks again.
-    fn collect(&self, d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
+    pub(super) fn collect(&self, d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
         let open = with(d.store(), |c| {
             c.query(
                 "SELECT s.owner::text,t.bill FROM bank.till_sales t JOIN bank.till_shops s USING(user_id)
@@ -328,9 +328,10 @@ impl Bank {
             )
             .map_err(|e| pg(&e))
         })?;
-        let staff = match at.staff {
-            None => staff::all(d, user)?,
-            Some(_) => Json::Array(Vec::new()),
+        // What a cashier needs at the till, and nothing of what the owner has.
+        let (staff, held) = match at.staff {
+            None => (staff::all(d, user)?, super::book::held(d, user)?),
+            Some(_) => (Json::Array(Vec::new()), Json::Null),
         };
         let refunds = with(d.store(), |c| {
             c.query(
@@ -348,6 +349,7 @@ impl Bank {
             ("me", at.name.as_ref().map_or(Json::Null, Json::str)),
             ("link", at.staff.as_ref().map_or(Json::Null, Json::str)),
             ("staff", staff),
+            ("held", held),
             ("shop", shop_of(d, user)?.as_ref().map_or(Json::Null, shop)),
             ("sales", Json::Array(sales)),
         ]))

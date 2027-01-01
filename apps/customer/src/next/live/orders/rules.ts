@@ -1,5 +1,7 @@
 import { rarerNow } from './rarer-later';
 import { venueBound } from '@intafaced/contracts/venue-price';
+import { noLess, usd } from '../../base/cents';
+import { mul } from '../../base/dec';
 import { stopNoun } from '../../base/stop-words';
 import { add, compare, dec, decOrNull, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import {
@@ -141,12 +143,14 @@ export function forcedAt(figures: ReturnType<typeof ticketSummary>): { readonly 
 }
 
 type Mode = VenuePosition['marginMode'];
+/** Whose figures these are, before and after alike: of a part that lies apart, or of the whole account. */
+const partly = (f: Facts): Pick<Short, 'apart'> => (f.summary?.part === undefined ? {} : { apart: true });
 /** Null where the account couldn't be read: nobody knows, and that is never zero. `mode`: the margin that the order they stand beside would have. */
 const short = (f: Facts, mode?: Mode): Short => ({
   equity: f.summary?.equity ?? null,
   free: freeFor(f, mode),
   marginUsed: setAside(f),
-  ...(f.summary?.part === undefined ? {} : { apart: true }),
+  ...partly(f),
 });
 
 /** An account that isn't known stays unknown, and so does one that a cost nobody knows comes off. */
@@ -556,6 +560,8 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   const { market, best, status, summary } = f;
   const coin = coinOf(market.symbol);
   const quote = paidIn(market);
+  /** An amount to type: in dollars, whatever coin the order is reckoned in. */
+  const typed = (amount: string): string => (f.rate ? usd(noLess(mul(amount, f.rate, 'ceil'))) : `${shown(centsUp(amount))} ${quote}`);
   const side = draft.side === 'long' ? 'buy' : 'sell';
   const problems: Found[] = [];
   const stops = (field: Problem['field'], code: string, words: string) => void problems.push({ field, code, words, weight: 'stops' });
@@ -688,7 +694,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
         buffered
           ? `The smallest order needs ${shown(centsUp(sized.minLoss))} ${quote} for the loss, including fees and a worse fill.`
           : lossUnit
-            ? `Enter at least ${shown(centsUp(sized.minLoss))} ${quote} to cover the smallest order at this stop.`
+            ? `Enter at least ${typed(sized.minLoss)} to cover the smallest order at this stop.`
             : `The smallest order here would lose ${shown(sized.minLoss)} ${quote} at that stop.`,
       );
     else if (sized.reason === 'fee_unpublished' || sized.reason === 'fee_unread') problems.push(feesUnknown(f));
@@ -1279,7 +1285,7 @@ export function afterOpen(
   if (rests) {
     const shared = margin === null ? null : sharedBy(dec(margin)!, spareFor(side, f.market.symbol, f));
     const takes = shared === null ? null : less(margin, str(shared));
-    return { equity: now.equity, free: less(now.free, takes), marginUsed: more(now.marginUsed, takes) };
+    return { equity: now.equity, free: less(now.free, takes), marginUsed: more(now.marginUsed, takes), ...partly(f) };
   }
   const [many, at, most] = [dec(size)!, dec(likely)!, dec(price)!];
   const mark = f.market.mark.known ? dec(f.market.mark.value) : null;
@@ -1294,11 +1300,13 @@ export function afterOpen(
   const shifts = f.orders.some(
     (o) => o.symbol === f.market.symbol && opposes(o, side === 'buy' ? 'long' : 'short') && keptBy(o, f) !== ZERO,
   );
-  if (shifts || behind === null || above === null || paid === null || lost === null) return { equity, free: null, marginUsed: null };
+  if (shifts || behind === null || above === null || paid === null || lost === null)
+    return { equity, free: null, marginUsed: null, ...partly(f) };
   return {
     equity,
     free: less(now.free, str(add(behind, alone ? above : lost))),
     marginUsed: more(now.marginUsed, str(alone ? sub(behind, paid) : behind)),
+    ...partly(f),
   };
 }
 
@@ -1333,7 +1341,7 @@ function afterClose(
   const swept = back === null ? null : str(back);
   if (rests) {
     const frees = freesIn(f, back, position.marginMode);
-    return { after: { equity: now.equity, free: freeAfter([frees]), marginUsed: less(now.marginUsed, swept) }, frees };
+    return { after: { equity: now.equity, free: freeAfter([frees]), marginUsed: less(now.marginUsed, swept), ...partly(f) }, frees };
   }
   const [all, part] = [dec(position.size)!, dec(size)!];
   const [margin, paid, open] = [behindTrade(position, f), dec(fee), dec(position.unrealisedPnl)];
@@ -1362,6 +1370,7 @@ function afterClose(
       equity: change === null ? null : more(now.equity, str(change)),
       free: freeAfter([frees]),
       marginUsed: shifts || left === null ? null : less(str(left), swept),
+      ...partly(f),
     },
     frees,
   };

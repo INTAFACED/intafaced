@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Known, Live } from '../../plug';
 import type { Money, Move, Way } from '../../plug/money';
-import type { Row } from './sending/rows';
+import { costOf, passedOf } from '../money/lists';
+import { movedOf } from '../money/moved';
+import { movesOf } from '../money/moves';
+import { moveAmounts, outcomeOf } from '../../ui/columns/outcome';
+import type { Entry } from './sending/book';
+import { rowOf, type Row } from './sending/rows';
 
-vi.mock('../account', () => ({ whose: () => 'me' }));
+vi.mock('../account', async (real) => ({ ...(await real<object>()), whose: () => 'me' }));
 vi.mock('../money/then', () => ({
   answer: (one: Known<unknown>) =>
     'value' in one
@@ -111,6 +116,64 @@ describe('one list of moves', () => {
       known([paid, paid]),
     ]) {
       expect(joined(listed, own).move(mine.id).read()).toEqual(known(mine));
+    }
+  });
+
+  // Catches: "including the 0.0000421 ETH fee" on a finished payment of which the network took half, because that much was kept back for it (#21958).
+  it('says what the network took once its receipt is listed, and until then only the most that it can be', () => {
+    const [OWNER, FRIEND, HASH] = [`0x${'a1'.repeat(20)}`, `0x${'b2'.repeat(20)}`, `0x${'c3'.repeat(32)}`];
+    const ETH = { symbol: 'ETH', decimals: 18 };
+    const entry = (more: Partial<Entry>): Entry =>
+      ({
+        ...{ id: 'send:1', kind: 'send', to: FRIEND, into: null, onward: false, passed: null, owner: OWNER, account: null },
+        ...{ asset: 'ETH', coin: 'ETH', amount: '0.0002', fee: '0.0000421', signed: '0.0001579', takes: null, network: 'Base Sepolia' },
+        ...{ door: { chainId: 1, token: null, decimals: 18, address: FRIEND }, key: 'k', at: 1_000, is: 'left', confirmedAt: null },
+        ...{ sentAt: 1_000, endedAt: 2_000, nonce: null, count: 4, tx: HASH, by: null, why: null, back: false, ended: null, doubt: false },
+        ...more,
+      }) as Entry;
+    /** The network's list as our service gives it: the fee is all of the receipt, a layer's own fee included. */
+    const listedBy = (fee: string | null, token: string | null = null) => {
+      const coin = { address: token, symbol: 'USDC', decimals: 6 };
+      const row = {
+        ...{ hash: HASH, blockHeight: 7, timestamp: 2, status: 'success', from: OWNER, to: token ?? FRIEND, fee },
+        transfers: token ? [{ token: coin, direction: 'out', from: OWNER, to: FRIEND, amount: '25000000' }] : [],
+        native: token ? [] : [{ direction: 'out', from: OWNER, to: FRIEND, amount: '157900000000000' }],
+      } as Parameters<typeof costOf>[0];
+      const none = { fills: [], funding: [], arrivals: [], landings: [], left: [], departed: [], apart: [], own: [], door: null };
+      const passed = passedOf(row, 'Base Sepolia', ETH, { has: new Set(token ? [token] : []), name: 'USDC' });
+      return known(movesOf(movedOf({ ...none, address: OWNER, passed, costs: costOf(row, 'Base Sepolia', ETH, OWNER) }), 9_000));
+    };
+    const shown = (listed: Known<readonly Move[]>, one: Entry) => {
+      const now = joined(listed, known([rowOf(one, {}, 9_000)]))
+        .move(one.id)
+        .read();
+      if (!('value' in now) || now.value === null) throw new Error('this move isn’t there');
+      const m = now.value;
+      return { m, facts: moveAmounts(m).map(([, value]) => value), under: outcomeOf(m).under };
+    };
+
+    for (const unsaid of [known([]), UNREAD, listedBy(null)]) {
+      const { facts, under, m } = shown(unsaid, entry({}));
+      expect(facts).toEqual(['0.0002 ETH at most', '0.0000421 ETH at most', '0.0001579 ETH']);
+      expect(under).toBe('You paid at most 0.0002 ETH, including a fee of at most 0.0000421 ETH');
+      expect(m.words).not.toContain('fee');
+    }
+    const paid = shown(listedBy('22612345678901'), entry({}));
+    expect(paid.facts).toEqual(['0.000180512345678901 ETH', '0.000022612345678901 ETH', '0.0001579 ETH']);
+    expect(paid.under).toBe('You paid 0.0001579 ETH and a 0.000022612345678901 ETH fee');
+    expect(paid.m).toMatchObject({ amount: '0.0001579', fee: '0', arrives: '0.0001579', left: '0.000180512345678901' });
+    expect(paid.m.atMost).toBeUndefined();
+    // the same payment, seen from another device that never wrote it down
+    const [other] = (listedBy('22612345678901') as { value: readonly Move[] }).value;
+    expect(moveAmounts(other!).map(([, value]) => value)).toEqual(paid.facts);
+
+    // dollars to trading or into Spending: the network takes its fee in another coin, and it is named as soon as it is known
+    const DOLLAR = `0x${'d4'.repeat(20)}`;
+    const dollars = { asset: 'USDC', coin: 'USDC', amount: '25', fee: '0', signed: '25', to: null } as const;
+    for (const kind of ['deposit', 'fill'] as const) {
+      const one = entry({ ...dollars, kind, door: { chainId: 1, token: DOLLAR, decimals: 6, address: FRIEND } });
+      expect(shown(known([]), one).facts.slice(0, 2)).toEqual(['$25.00', 'The network’s own']);
+      expect(shown(listedBy('22612345678901', DOLLAR), one).facts.slice(0, 2)).toEqual(['$25.00', '0.000022612345678901 ETH']);
     }
   });
 
