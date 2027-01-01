@@ -1,9 +1,7 @@
-const p = await open('phone'), l = await open('laptop'); p.page.setDefaultTimeout(9000); const d = () => p.page.getByRole('dialog').last();
-const t0 = Date.now(); let was = ''; const flow = async () => (await l.page.locator('body').innerText().catch(()=>'')).replace(/\n+/g,' | ').match(/Recent transfers.{0,160}/)?.[0];
-const see = async (ms, tag) => { const end = Date.now() + ms; while (Date.now() < end) { const s = await total(); if (s !== was) { print(tag + ' +' + ((Date.now() - t0) / 1000).toFixed(1) + 's ' + s); was = s; } await kit.wait(200); } };
-await see(1000, 'before'); print('LIST ' + await flow());
-await d().getByLabel('Amount', { exact: true }).fill('20'); await d().getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(2000);
-await d().getByLabel(/I am not located in/).last().check({ timeout: 2500 }).catch(() => {}); await kit.wait(500);
-const h = p.page.getByRole('button', { name: /^Hold to/ }).last(); await h.waitFor({ timeout: 9000 }); print('REVIEW ' + (await kit.squash(d())).slice(230, 650)); await h.click({ delay: 1600 });
-await see(4000, 'open laptop'); await l.page.reload(); await see(22000, 'reloaded'); await l.snap('after-back'); print('LIST ' + await flow()); print('PHONE ' + (await kit.squash(d())).slice(140, 330));
-await l.page.reload(); await see(6000, 'again');
+const l = await open('laptop'); const q = await l.ctx.newPage(); await q.goto(new URL('/money', l.page.url()).href); await kit.wait(3500);
+const read = async (pg) => { const s = (await pg.locator('body').innerText({timeout:3000}).catch(()=>'')).replace(/\n+/g,' | '); return (s.match(/Everything you have \| [^|]*/)?.[0] ?? 'no total').replace('Everything you have | ','') + ' way ' + (s.match(/On its way \|[^|]*/)?.[0] ?? '-'); };
+const t0 = Date.now(); let on = true; const log = []; let was = '';
+const watch = (async () => { let next = Date.now() + 4000; while (on) { const s = await read(q); if (s !== was) { log.push('+' + ((Date.now() - t0) / 1000).toFixed(1) + 's ' + s); was = s; } if (Date.now() > next) { await q.reload().catch(()=>{}); log.push('reload'); next = Date.now() + 7000; } await kit.wait(200); } })();
+print('back ' + JSON.stringify(await l.back(100).catch((e) => 'ERR ' + e.message.slice(0, 300)))); log.push('BACK DONE'); await kit.wait(9000);
+print('out ' + JSON.stringify(await l.out(200).catch((e) => 'ERR ' + e.message.slice(0, 300)))); log.push('OUT DONE'); await kit.wait(14000);
+on = false; await watch; print(log.join('\n')); await q.close();
