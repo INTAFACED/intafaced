@@ -1,0 +1,10 @@
+const life = (f) => import(`${process.cwd()}/tooling/life/${f}.mjs`);
+const { begin } = await life('parts');
+const { takeCard, freezeCard } = await life('steps');
+const { me, friend } = await begin(t, kit);
+const began = Date.now();
+const [mine, theirs] = await Promise.all([takeCard(me), takeCard(friend)]);
+print(`two people pressed Get card at once: ${mine.status} and ${theirs.status}, after ${Date.now() - began} ms`);
+await t.both('/my/card');
+await freezeCard(me);
+print(`after Freeze: ${(await me.read('cards.list', { limit: 50 }))[0].status}`);
