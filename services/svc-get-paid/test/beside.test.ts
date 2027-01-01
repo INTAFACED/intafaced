@@ -82,6 +82,12 @@ const signs = async (who: Human, { id, toSign }: { id: string; toSign: readonly 
 });
 /** Whether the service has heard again that svc-money is there. */
 const heard = () => until('svc-money to answer', () => w.app.promises?.told, { good: (told) => told === true });
+/** Everything that was signed is told to svc-money once more, as after an answer that got lost. */
+const toldAgain = async () => {
+  if (!w.app.promises) throw new Error('nobody asks svc-money');
+  w.app.promises.told = false;
+  await heard();
+};
 
 // Catches: a dollar promised to a friend and to a seller, and one promised to a seller that a friend gets.
 it('a dollar that another part of the app has promised buys nothing, and the other way round', async () => {
@@ -386,11 +392,16 @@ const cheaper = async (handle: string, day: string, first: 'lost' | 'gone') => {
   await w.ok(who, call.BUY_SIGN, await signs(who, { id, toSign: words.toSign.slice(0, 1) }));
   return { maya, who, id, dear };
 };
-// Catches: a no to the old price that throws away what was signed at the new one, and an old signature that nobody was asked for.
+// Catches: a no to the old price that throws away what was signed at the new one, an old signature that nobody was asked for, and a refused amount that
+// holds the money in the wallet all the same.
 it('the price falls while a question is open: the new one is asked by itself, and the old one is never forgotten', async () => {
   const { maya, who, id } = await cheaper('ivy', '60', 'gone');
   const now = await w.until('a yes to the lower one', who, id, (p) => p.state === 'door');
   expect([now.amount, now.payments[0]?.amount, (await purse(who)).promised]).toEqual(['40', '40', '40']);
+  // Told again what was signed, svc-money hears nothing of the 80 that it refused. Twice, because one can be on its way already.
+  await toldAgain();
+  await toldAgain();
+  expect((await purse(who)).promised).toBe('40');
   await w.join(who, id);
   await w.until('the first week', who, id, (p) => p.state === 'on');
   expect(await w.balance(maya)).toBe(usd(40));
@@ -398,6 +409,8 @@ it('the price falls while a question is open: the new one is asked by itself, an
   for (const first of ['gone', 'lost'] as const) {
     const both = await cheaper(`jon_${first}`, '100', first);
     await w.until('a yes to both', both.who, both.id, (p) => p.state === 'door');
+    await toldAgain();
+    await toldAgain();
     expect((await purse(both.who)).promised).toBe('80');
     await w.chain.stranger(USD, both.dear);
     await w.until('the old one to arrive', both.who, both.id, (p) => p.payments[0]?.state === 'arrived');
