@@ -191,7 +191,7 @@ export function useListedThen(): string | null {
 export const SOME = 'What could be read';
 const UNREAD = ' couldn’t be read';
 /** Each place that nobody could read, in the engine's own words. */
-export function useUnread(): readonly { id: string; words: string; why?: string }[] {
+export function useUnread(): readonly Pick<Gap, 'id' | 'words' | 'why' | 'unconnected'>[] {
   return useKnown(usePlug().money?.gaps)?.filter((g) => !g.aside && lacks(g.id)) ?? [];
 }
 /** Whether this wallet was never connected for trading, so that nothing its trading account holds can be seen here, however often it is asked. */
