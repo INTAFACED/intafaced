@@ -1,8 +1,10 @@
-await E.page.goto('https://app.local-test.invalid/uc/account');
-await E.page.waitForTimeout(7000);
-const first = await E.page.locator('body').innerText();
-await E.page.getByRole('button', { name: 'All of it' }).last().click().catch(() => {});
-await E.page.waitForTimeout(4000);
-await E.snap('holder-news');
-const b = await E.page.locator('body').innerText();
-return { helping: (first.match(/People you help[^\n]*\n?[^\n]*/g) || []), news: b.split('What happened').slice(-1)[0].replace(/0x[0-9a-fA-F]{4,}/g, '0x…').slice(0, 1500) };
+await P.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
+await P.page.waitForTimeout(8000);
+await P.page.getByRole('button', { name: /^Everyday wallet/ }).last().click();
+await P.page.waitForTimeout(3000);
+await P.snap('rename-open');
+const pick = async () => (await P.page.locator('body').innerText()).split('Protected money\n').slice(-1)[0].replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
+const s = (await pick()).split('Everyday wallet\n').slice(-1)[0].slice(0, 600);
+const inputs = await P.page.locator('input:visible').evaluateAll((e) => e.map((i) => (i.getAttribute('aria-label') || i.placeholder) + '=' + (i.value ? 'filled' : '')));
+const btns = await P.page.getByRole('button').filter({ visible: true }).allInnerTexts();
+return { s, inputs, btns: btns.slice(-12).map((x) => x.replace(/\n/g, ' ').slice(0, 50)) };
