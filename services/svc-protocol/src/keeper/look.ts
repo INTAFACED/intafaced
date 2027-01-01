@@ -16,6 +16,7 @@ import {
   keccak256,
   numberToHex,
   pad,
+  parseAbiItem,
   zeroAddress,
   type Address,
   type Hex,
@@ -38,6 +39,8 @@ const READS = 60;
 /** Blocks younger than this may still be taken back by the network, so they are read anew each time. */
 const YOUNG = 10n;
 const KEPT_ACCOUNTS = 500;
+const TRANSFER = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)');
+const MOST_CAME = 50;
 const [MOST_CHANGES, MOST_PAID, MOST_WAITING, MOST_CAPS, MOST_TOKENS] = [150, 50, 30, 40, 20];
 
 const address = z.string().transform((value) => getAddress(value));
@@ -290,6 +293,37 @@ export function protectedAccountLook({ open, since }: LookDeps) {
     return Number(timestamp);
   }
 
+  /** What was paid in during the last blocks that one answer holds. Left out where it can't be read whole: then nobody takes silence for "nothing came". */
+  async function cameTo(
+    { client, account }: At,
+    tokens: readonly Address[],
+    chainId: number,
+    head: bigint,
+  ): Promise<Pick<ProtectedAccountView, 'came'>> {
+    const from = head >= BLOCKS ? head - BLOCKS + 1n : 0n;
+    try {
+      const [since, logs] = await Promise.all([
+        timeOf(client, { chainId, block: from, head }),
+        client.getLogs({ address: [...tokens], event: TRANSFER, args: { to: account }, fromBlock: from, toBlock: head, strict: true }),
+      ]);
+      const some = logs.filter(({ args }) => args.value > 0n && !isAddressEqual(args.from, account));
+      if (some.length > MOST_CAME) return {};
+      const all = await Promise.all(
+        some.map(async ({ address: token, args, blockNumber: block, transactionHash: tx }) => ({
+          token: getAddress(token),
+          from: args.from,
+          amount: String(args.value),
+          at: await timeOf(client, { chainId, block, head }),
+          tx,
+          block: Number(block),
+        })),
+      );
+      return { came: { since, tokens: [...tokens], all } };
+    } catch {
+      return {};
+    }
+  }
+
   return async ({ chainId, keeper, account, known }: Looked): Promise<ProtectedAccountView> => {
     const client = open(chainId);
     const { number: blockNumber, timestamp } = await client.getBlock();
@@ -333,8 +367,15 @@ export function protectedAccountLook({ open, since }: LookDeps) {
 
     const named = all.flatMap(({ told }) => ('token' in told ? [told.token] : []));
     const every = [...new Set([zeroAddress, ...known.map((one) => getAddress(one)), ...named])];
+    const looked = every.slice(0, MOST_TOKENS);
+    const came = cameTo(
+      { client, keeper, account },
+      looked.filter((one) => one !== zeroAddress),
+      chainId,
+      blockNumber,
+    );
     const tokens = await Promise.all(
-      every.slice(0, MOST_TOKENS).map(async (token): Promise<ProtectedAccountToken> => {
+      looked.map(async (token): Promise<ProtectedAccountToken> => {
         const native = isAddressEqual(token, zeroAddress);
         const ask = { address: token, abi: erc20Abi, blockNumber } as const;
         const [holds, symbol, decimals, limit, ...spent] = await Promise.all([
@@ -394,6 +435,7 @@ export function protectedAccountLook({ open, since }: LookDeps) {
       waiting,
       changes,
       whole: whole && every.length <= MOST_TOKENS && paid.length + other.length === all.length,
+      ...(await came),
     };
   };
 }

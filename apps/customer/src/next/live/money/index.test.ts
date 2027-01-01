@@ -4907,6 +4907,34 @@ describe('protected money', () => {
     expect(value<{ v: number }[]>(worth('1W', 'everything')).map((one) => one.v)).toEqual([207, 1207, 1220.5]);
   });
 
+  // Catches: "Everything you have" too high by the whole amount, for as long as the exchange takes, on a page that was opened after money from trading had
+  // arrived there. What went in from their own wallet is no answer to it, and where no account can tell, the sum leaves it out and says so.
+  it.each([
+    ['there, and the account lists it', '549', [{}], '1549', 0],
+    ['not there yet', '50', [], '1549', 1],
+    ['not there yet, and as much came from the wallet', '549', [{ from: '0xANN' }], '2048', 1],
+    ['there, and nobody can read what came in', '549', null, '1549', 0],
+  ] as const)('counts what trading pays straight into it once: %s', async (_, holds, came, total, flying) => {
+    const readNow = (value: unknown) => ({ ...ok(value), at: Date.now() });
+    account('0xann', 'ann', '1000');
+    w.answers.set('b:0xann', readNow([{ asset: 'USDC', free: '1000', locked: '0', total: '1000' }]));
+    const [now, asked] = [Date.now(), Date.now() - 40_000];
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
+    w.answers.set('wallet', readNow({ block: '20', rows: [], unread: [] }));
+    w.answers.set('passage', readNow({ network: 'Test', chainId: 84532, from: 1, whole: 20, coins: null, costs: [], rows: [] }));
+    const fees = { fee: { known: true, value: '0' }, networkFee: { known: true, value: '1' } };
+    const row = { nonce: '7', asset: 'USDC', amount: '500', destination: SAFE, status: 'pending', askedAt: new Date(asked).toISOString() };
+    w.answers.set('next-withdrawals:0xann', readNow([{ ...row, ...fees }]));
+    const paidIn = { asset: 'USDC', amount: '499', from: '0xbridge', at: now - 20_000, tx: '0xin', block: 12 };
+    const list = came && { came: { since: now - 500_000, assets: ['USDC'], all: came.map((one) => ({ ...paidIn, ...one })) } };
+    await joins(says(kept({ chainId: 84532, block: 20, ...list }, holds)));
+    const money = await load('./index');
+    onTestFinished(money.ownAccount.watch(() => undefined));
+    expect(value<{ everything: string }>(money.ownAccount).everything).toBe(total);
+    expect(value<{ onItsWay?: true }[]>(money.holdings).filter((one) => one.onItsWay)).toHaveLength(flying);
+  });
+
   // Catches: a withdrawal straight to it as money that left, the coins for its key's fees as a payment to somebody, and a list that calls the address a
   // stranger's until its engine answers.
   it('knows its address and its main key wherever something goes to them', async () => {
