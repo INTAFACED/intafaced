@@ -1,4 +1,4 @@
-t = open('laptop');
+t = await home('laptop');
 await page.goto('https://app.local-test.invalid/home#take=i1~ETH-PERP~short~1613.9~1650~1500'); await page.waitForTimeout(3500);
 await t.snap('s5-eth');
 const m = (await page.locator('body').innerText()).match(/You already have[^\n]*/);
