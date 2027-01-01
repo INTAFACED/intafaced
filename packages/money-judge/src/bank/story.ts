@@ -20,7 +20,7 @@ import {
   type Wire,
 } from './people.js';
 import { Purchase, type Heard } from './purchase.js';
-import { WALLET_ROOMS, type Paid } from './wallets.js';
+import type { Paid } from './wallets.js';
 import type { Answer, BankTown, Listens, Notice, Post, ShopNotice } from './town.js';
 import { at, parsed, type Said } from './wires.js';
 
@@ -226,7 +226,7 @@ export class Story implements Listens {
     if (said === true || (said === false && isFirst && one.took === null)) one.took = said;
   }
   /** The same of money that came or went, and since when it is known. */
-  private static moves(one: Moved, said: Answer | null, isFirst: boolean): void {
+  static moves(one: Moved, said: Answer | null, isFirst: boolean): void {
     const before = one.took;
     // Turned away before, and asked again without an answer: it can have gone through this time.
     if (said === null && before === false) one.took = null;
@@ -252,7 +252,7 @@ export class Story implements Listens {
     const { wallets } = this.at;
     if (wallets === null) return;
     const to = this.dice.one(this.people.filter((one) => one !== who));
-    const one = again ?? wallets.meant(who, to, { room: this.dice.one(WALLET_ROOMS), cents });
+    const one = again ?? wallets.meant(who, to, { room: this.dice.one(wallets.rooms), cents });
     if (again === undefined) who.pays.push(one);
     const from = Date.now();
     const { took, code } = await wallets.pays(who, one);
@@ -794,11 +794,11 @@ export class Story implements Listens {
     this.say(`(the ${cut.what} goes at ${cut.at} ${cut.nth}, ${cut.side})`);
   }
   async starts(): Promise<void> {
-    const money = this.at.wallets?.station;
-    if (money?.on === false) {
-      await money.start();
-      this.say('svc-money starts');
-    }
+    for (const station of this.at.wallets?.stations ?? [])
+      if (!station.on) {
+        await station.start();
+        this.say(`${station.name} starts`);
+      }
     if (!this.at.bank.on) {
       await this.at.bank.start();
       this.say(`the bank starts, ${this.at.bank.starts}`);
@@ -841,7 +841,8 @@ export class Story implements Listens {
     for (const one of who.sends) adds(maybe(one.took, -one.cents));
     for (const one of who.gets) adds(maybe(one.took, one.cents));
     for (const one of who.bills) adds(outOf(one).map((is) => (is ? -one.cents : 0n)));
-    for (const one of who.wires) adds(costs(one).map((cents) => -cents));
+    for (const one of who.homes) adds(maybe(one.took, -one.cents));
+    for (const one of who.wires) if (one.from === undefined) adds(costs(one).map((cents) => -cents));
     for (const purchase of this.boughtBy(who)) adds(purchase.stands().map(({ held, paid }) => -held - paid));
     return ways;
   }

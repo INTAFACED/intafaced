@@ -78,6 +78,7 @@ export class Shops {
   }
   /** They scan the code and read what it costs. Null: they don't pay it, or nobody could say. */
   async scans(who: Somebody, sale: Sale): Promise<Wire | null> {
+    const isHome = who.isHome && this.story.at.wallets?.pay !== null;
     const { story } = this;
     if (sale.code === null) return null;
     const read = await story.app(who, 'bankPay.shop', { code: sale.code });
@@ -112,6 +113,8 @@ export class Shops {
       wantsOff: false,
       flying: 0,
       sale,
+      // Whoever has their dollars at home pays from there.
+      ...(isHome ? { from: 'wallet' as const } : {}),
     };
     sale.payers.push(wire);
     who.wires.push(wire);
@@ -123,25 +126,48 @@ export class Shops {
     const { owner, sale } = wire;
     const from = Date.now();
     wire.flying++;
-    const said = await story.app(owner, 'bankPay.schedule', {
-      id: wire.id,
-      payee: wire.payee.id,
-      minor: wire.minor.toString(),
-      currency: 'IDR',
-      debit: wire.cents.toString(),
-      fee: '0',
-      cadence: 'once',
-      times: '1',
-      source: 'new',
-      firstMs: 'now',
-      shopCode: sale?.code,
-    });
+    const asks = (): Promise<Answer | null> =>
+      story.app(owner, 'bankPay.schedule', {
+        id: wire.id,
+        payee: wire.payee.id,
+        minor: wire.minor.toString(),
+        currency: 'IDR',
+        debit: wire.cents.toString(),
+        fee: '0',
+        cadence: 'once',
+        times: '1',
+        source: 'new',
+        firstMs: 'now',
+        shopCode: sale?.code,
+        ...(wire.from === undefined ? {} : { from: wire.from }),
+      });
+    let said = await asks();
+    // Nothing of it has left by that: their wallet signs next, and then the shop's side goes on.
+    if (wire.from === 'wallet' && at(said?.data, 'stage') === 'waiting') {
+      await this.signs(wire);
+      said = await asks();
+    }
     wire.flying--;
     const stage = at(said?.data, 'stage');
     if (isFirst && stage === 'arrived' && owner.isShut(from, Date.now()))
       story.wrong('3 shut', `${wire.name} went while the account was shut`, wire.id);
     if (typeof stage === 'string') story.hearsWire(wire, stage);
     else if (isFirst && Story.took(said) === false) wire.stage = 'refused';
+  }
+  /** Their wallet shows what it is asked for, and they sign it. Now and then they press twice. */
+  private async signs(wire: Wire): Promise<void> {
+    const { story } = this;
+    const { wallets } = story.at;
+    if (wallets === null) return;
+    const from = Date.now();
+    const one = (): Promise<string | null> => wallets.signs(wire.owner, wire.id);
+    const all = await Promise.all(!story.calm && story.dice.chance(0.1) ? [one(), one()] : [one()]);
+    story.calls += all.length;
+    story.say(
+      `${wire.owner.name} signs for ${wire.name} (${dollars(wire.cents)}): ${all.map((said) => said ?? 'no answer').join(' and ')}`,
+    );
+    if (all.some((said) => ['sending', 'held', 'paid'].includes(said ?? '')) && wire.owner.isShut(from, Date.now()))
+      story.wrong('3 shut', `${wire.name} was signed while the account was shut`, `signed ${wire.id}`);
   }
   /** Somebody buys something. Now and then they press twice, hold two phones, or a friend pays the same bill at that moment. */
   async buys(who: Somebody, owner: Somebody, { minor, dice, friend }: { minor: bigint; dice: Dice; friend: Somebody }): Promise<void> {
@@ -197,7 +223,10 @@ export class Shops {
     const isOver = (): boolean => who.wires.every((one) => one.sale === undefined || ENDS.includes(one.stage));
     await story.listsWires(who);
     if (isOver() || who.isShut(Date.now(), Date.now())) return;
-    await story.stays(`a bill at a shop of ${who.name} comes to no end`, async () => (await story.listsWires(who), isOver()), 90_000);
+    for (const one of who.wires) if (one.from === 'wallet' && !ENDS.includes(one.stage)) await this.pays(one, false);
+    // What nobody signed in time is called off two minutes after it was asked for.
+    const most = who.wires.some((one) => one.from === 'wallet') ? 160_000 : 90_000;
+    await story.stays(`a bill at a shop of ${who.name} comes to no end`, async () => (await story.listsWires(who), isOver()), most);
   }
   /** What the owner reads of every bill, held against who paid it. Then they close the day. */
   async closes(owner: Somebody): Promise<{ readonly gross: bigint; readonly held: bigint } | null> {
@@ -332,7 +361,10 @@ export class Shops {
     const { books } = story.at;
     for (const text of books.wrong) story.wrong('2 once', text, text);
     const paid = this.sales.flatMap((sale) => this.paidBy(sale));
-    const due = new Map(paid.filter((one) => (one.ours ?? 0n) > 0n).map((one) => [`partnerShareEarn:${one.id}`, one.ours ?? 0n]));
+    // Of what came straight out of a wallet ours waits in the contract, and isn't booked before nothing of it can go back.
+    const due = new Map(
+      paid.filter((one) => one.from === undefined && (one.ours ?? 0n) > 0n).map((one) => [`partnerShareEarn:${one.id}`, one.ours ?? 0n]),
+    );
     await story.stays(
       'our part of a bill is missing in the ledger',
       async () => [...due.keys()].every((key) => books.booked.has(key)),

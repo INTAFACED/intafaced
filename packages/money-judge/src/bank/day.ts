@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { messageOf } from '@intafaced/feature-kit';
+import { pretendFrontDoor } from '@intafaced/feature-test-kit';
 import { Dice } from '@intafaced/pretend-chain';
 import postgres from 'postgres';
 import { Look } from './look.js';
@@ -61,6 +62,7 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
       : strangers(
           seed,
           Array.from({ length: crowd }, (_, i) => `p${i + 1}`),
+          pretendFrontDoor(),
         ),
   );
   story.live = options.live ?? null;
