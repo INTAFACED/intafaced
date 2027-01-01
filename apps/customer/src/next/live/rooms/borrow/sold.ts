@@ -2,13 +2,14 @@
 import { add, dec, str, sub, ZERO } from '../../../../data/decimal';
 import type { Time } from '../../../plug';
 import type { BorrowSold } from '../../../plug/rooms/borrow';
+import { isLoanSale } from '../../money/loan-sold';
 import type { Apart } from '../../money/moved';
 
 const WEEK_MS = 7 * 24 * 3_600_000;
 
 /** One moment can take of several coins. An amount that can't be read says nothing, rather than a part of it. */
 export function lastSold(moves: readonly Apart[], now: Time): BorrowSold | null {
-  const sales = moves.filter((one) => one.with === 'loan' && one.direction === 'out' && one.asset !== 'USDC' && one.debt !== undefined),
+  const sales = moves.filter(isLoanSale),
     at = Math.max(...sales.map((one) => Date.parse(one.movedAt)));
   if (!sales.length || !(now - at < WEEK_MS)) return null;
   let offLoan = ZERO;

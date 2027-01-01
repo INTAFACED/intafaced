@@ -63,6 +63,7 @@ import { billsForReview, dailyWinPrompt, matchesPayday } from '../base/payday-bi
 import { drawn, moneyWith, payFills, payPlan } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
 import { apart, everyFundingKey, leftRead } from './money/lists';
+import { eventsWith } from './money/loan-sold';
 import { depositCoin } from '../../features/protocol/plain';
 import { signsOnly } from '../../features/protocol/wallet/signs-only';
 import { placeDollars, protectedWhere } from './money/place-dollars';
@@ -1461,7 +1462,7 @@ const plug: Plug = {
   },
   measured: lazyLive(() => import('./measured').then(({ measured }) => measured)),
   past: account.past,
-  events: account.events,
+  events: eventsWith(account.events),
   dangers: liveDangers,
   dangersWith: risk.dangersWith,
   leaving,

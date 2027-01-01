@@ -1924,6 +1924,8 @@ live/money/lists.ts
   =take → value
   =up → value ×2
   =wholeOf → value
+live/money/loan-sold.ts
+  .value → value ×2
 live/money/lots.ts
   .cost → sub#0:bare | sub#1:fee | cost ×3 | add#0:own.cost | add#1:cost | own.cost | sub#0:own.cost | sub#1:own.cost
   .fee → add#0:fee ×3 | sub#0:paid ×2 | sub#1:bare ×2 | fee ×5 | add#1:fee ×2 | add#0:own.fee | own.fee | sub#0:fee | sub#1:fee | sub#0:own.fee | sub#1:own.fee
@@ -14988,6 +14990,7 @@ live/money/have.ts → 32 | 40
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 90 | 15
 live/money/lists.ts → 40 | 12
+live/money/loan-sold.ts → 1 | 0
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
 live/money/months-shared.ts → 1 | 0

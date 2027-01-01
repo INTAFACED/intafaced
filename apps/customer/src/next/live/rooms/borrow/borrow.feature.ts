@@ -29,6 +29,7 @@ export default {
   proof: [
     'apps/customer/src/next/live/rooms/borrow/borrow.test.ts',
     'apps/customer/src/next/live/rooms/borrow/sold.test.ts',
+    'apps/customer/src/next/live/money/loan-sold.test.ts',
     'apps/customer/src/next/live/lines/loan.test.ts',
     'apps/customer/src/next/ui/rooms/borrow/words.test.ts',
     'apps/customer/src/next/ui/rooms/borrow/to-pay.test.tsx',
