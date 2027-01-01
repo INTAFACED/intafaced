@@ -1,0 +1,4 @@
+await page.goto('https://app.local-test.invalid/follow').catch(async()=>t.go('/follow'));
+await page.waitForTimeout(6000);
+await t.snap('follow-room');
+print(page.url()); print((await page.locator('main').last().innerText()).slice(0,2500));
