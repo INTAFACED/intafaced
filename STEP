@@ -1,8 +1,25 @@
 t = await home('phone');
 const p = t.page ?? page;
-await p.waitForTimeout(3000);
-print(p.url(), (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
-await p.goto('https://app.local-test.invalid/coin/BTC'); await p.waitForTimeout(5000);
-const cv = await p.locator('canvas').evaluateAll((a) => a.map((x) => { const r = x.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
-print(JSON.stringify(cv));
-await t.snap('phone-coin');
+await p.goto(new URL('/coin/BTC', p.url()).href); await p.waitForTimeout(5000);
+const cv = p.locator('canvas.candles').filter({ visible: true }).first();
+await cv.scrollIntoViewIfNeeded();
+const r = await cv.boundingBox();
+print(JSON.stringify(r));
+const seen = new Set();
+for (const f of [0.02, 0.06, 0.1, 0.9, 0.96, 0.99]) {
+  await p.mouse.move(r.x + r.width / 2, r.y + r.height * 0.5); await p.mouse.down();
+  await p.mouse.move(r.x + r.width / 2, r.y + r.height * f, { steps: 4 }); await p.mouse.up();
+  await p.waitForTimeout(700);
+  const s = (await p.locator('.c-there').innerText().catch(() => 'no card')).replace(/\s+/g, ' ');
+  print(f, s);
+  if (/closes it/.test(s) && !seen.has(1)) { seen.add(1); await p.locator('.c-there').scrollIntoViewIfNeeded(); await t.snap('phone-there'); }
+}
+await p.goto(new URL('/home', p.url()).href); await p.waitForTimeout(4000);
+const l = p.getByRole('slider').first(); const b = await l.boundingBox().catch(() => null);
+print('slider', JSON.stringify(b), await l.getAttribute('aria-label').catch(() => ''));
+if (b) {
+  await p.mouse.move(b.x + b.width * 0.5, b.y + b.height / 2); await p.mouse.down();
+  await p.mouse.move(b.x + b.width * 0.72, b.y + b.height / 2, { steps: 8 }); await p.waitForTimeout(600);
+  const s = (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+  print(s.slice(0, 700)); await t.snap('phone-home'); await p.mouse.up();
+}
