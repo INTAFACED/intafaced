@@ -3,7 +3,7 @@
  * The daily run's TEST wallets on Hyperliquid's own test network (.github/workflows/hl-venue-daily.yml, on main alone). TEST funds only.
  *   hide   GitHub blacks out the stored key by itself. This has it black out the one that follows from it too.
  *   fill   After a run: the first wallet, which hl-testnet-send.yml refills, brings the others up to what one more day needs.
- *   back   By hand: what the withdrawals paid out to the first wallet goes back to the account that refills it. An error is an error here.
+ *   back   By hand: what the withdrawals paid out, to the first wallet and to "somebody else", goes back to the account that refills it. An error is an error here.
  *   gather By hand: what lies idle in these wallets goes where the next runs use it. Test ETH beyond the fees becomes test USDC in the first wallet,
  *          and the second gives what it won't need to the third and the first. An error is an error here too.
  */
@@ -12,9 +12,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseUnits, formatUnits } from 'viem';
 import { WALLETS } from '../../../../tooling/ci/hl-venue-daily.mjs';
-import { hlLiveKey } from './hl-file-run.mjs';
+import { hlLiveKey, SOMEBODY } from './hl-file-run.mjs';
 import { shares } from './hl-daily-needs.mjs';
-import { spareEtherSold, testDollarsBackAlone } from './hl-test-purse.mjs';
+import { fetched, spareEtherSold, testDollarsBackAlone } from './hl-test-purse.mjs';
 
 const keyOf = (wallet) => hlLiveKey({ ...process.env, HL_DAILY_WALLET: String(wallet) });
 const cents = (text) => parseUnits(text, 6);
@@ -96,11 +96,14 @@ async function gather() {
 
 const [what] = process.argv.slice(2);
 if (what === 'hide' && process.env.GITHUB_ACTIONS === 'true') {
-  for (const wallet of WALLETS.slice(1)) for (const text of [keyOf(wallet), keyOf(wallet).slice(2)]) console.log(`::add-mask::${text}`);
+  for (const wallet of [...WALLETS.slice(1), SOMEBODY])
+    for (const text of [keyOf(wallet), keyOf(wallet).slice(2)]) console.log(`::add-mask::${text}`);
 } else if (what === 'fill') {
   // It says nothing about the app. A wallet that stays short names itself before the next run's first walk.
   await fill().catch((error) => console.log(`::warning::${error instanceof Error ? error.message : String(error)}`));
 } else if (what === 'back') {
-  await testDollarsBackAlone(privateKeyToAccount(keyOf(1)));
+  const first = privateKeyToAccount(keyOf(1));
+  await fetched(privateKeyToAccount(keyOf(SOMEBODY)), first);
+  await testDollarsBackAlone(first);
 } else if (what === 'gather') await gather();
 else throw new Error('usage: hl-daily-wallets.mjs hide (on GitHub) | fill | back | gather');
