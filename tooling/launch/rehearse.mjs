@@ -4,7 +4,7 @@
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { setDefaultCACertificates, getCACertificates } from 'node:tls';
 import { OUTSIDE, outsideCa, ownerFile, worldOutside } from './settings.mjs';
-import { ROOT, compose, containers, onHost, pause, run, said, weight } from './stack.mjs';
+import { ROOT, compose, containers, onHost, pause, run, said, services, weight } from './stack.mjs';
 
 const part = process.argv[2];
 const began = Date.now();
@@ -108,6 +108,9 @@ async function prod() {
     await refuses(service, code, `planted ${name} in ${service} is caught`, ['-f', 'planted.yml']);
   }
   databaseIsShut();
+  // The owner's file here is silent about it, as it is until somebody decides.
+  if (services().includes('push')) fail('production pushes to phones although nobody said so');
+  else note("production pushes to nobody's phone until the owner says so");
 }
 
 /** Who stands inside our own network without our certificate, or comes with a password that everybody can read. */

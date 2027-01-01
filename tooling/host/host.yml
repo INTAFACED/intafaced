@@ -69,7 +69,9 @@ services:
     environment: { LEDGER_IDEMPOTENCY_CONFLICT_MODE: refuse }
 
   # Hands what svc-notify writes to Apple, Google and Mozilla, whose browsers ring the phones. No company of ours is in between.
+  # It stands on the copy, and on production only if the owner's file says PUSH=on.
   push:
+    profiles: ['push']
     image: intafaced/app:dev
     container_name: intafaced-push
     restart: unless-stopped
@@ -101,6 +103,7 @@ services:
       LEDGER_URL: http://svc-ledger:4001
       WATCH_KEY: ${WATCH_KEY:?}
       WATCH_RINGS: ${WATCH_RINGS:-on}
+      WATCH_PUSHES: ${WATCH_PUSHES:-off}
       WATCH_FOUNDERS: ${IDENTITY_FOUNDER_NITRO_USER_ID:-},${IDENTITY_FOUNDER_PHANTOM_USER_ID:-}
       WATCH_SECOND_PERSON: ${WATCH_SECOND_PERSON:-}
       WATCH_OTHER_SITE: ${WATCH_OTHER_SITE:-}
