@@ -34,6 +34,7 @@ for (let n = 0; n < 20; n += 1)
     const slow = await page.context().newCDPSession(page);
     await slow.send('Emulation.setCPUThrottlingRate', { rate: SLOWER[n % 4] });
     await reviewedAndSent(page, theTrade(page), [size, '5']);
+    // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- TEMP probe on a branch that never merges: it watches that the page does not reload, and nothing announces that
     await new Promise((go) => setTimeout(go, 2_500));
     expect(await page.evaluate(() => globalThis.stoodBefore22212 === true), 'the page stayed').toBe(true);
   });
