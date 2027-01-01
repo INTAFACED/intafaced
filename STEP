@@ -2,13 +2,5 @@ const T0=Date.now(); const step=async(n,f)=>{try{print('OK '+((Date.now()-T0)/10
 const B='https://app.local-test.invalid'; const ph=await home('phone'); const lt=await home('laptop'); ph.page.setDefaultTimeout(6000); lt.page.setDefaultTimeout(6000);
 const text=(t)=>t.page.evaluate(()=>document.body.innerText); const open=async(t,r)=>{await t.page.goto(B+r);await kit.settlePage(t.page);};
 const dlg=(t)=>t.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x)=>x.innerText).map((x)=>x.innerText).join(' || '));
-const f=lt.page.getByRole('form',{name:/^Order for /}).first();
-await step('form',async()=>{await open(lt,'/trade/futures');await lt.page.keyboard.press('Escape');return kit.squash(f);});
-await step('boxes',async()=>f.evaluate((x)=>[...x.querySelectorAll('input,button')].map((i)=>i.tagName+':'+(i.getAttribute('aria-label')||i.labels?.[0]?.innerText||i.innerText)).join(' ; ')));
-await step('draw',async()=>{const c=lt.page.locator('[data-box="chart1"]');await c.getByRole('button',{name:'Draw',exact:true}).click();await lt.page.waitForTimeout(600);return kit.squash(c);}); await lt.snap('draw');
-await step('draw hline',async()=>{const c=lt.page.locator('[data-box="chart1"]');await c.getByRole('button',{name:/^Horizontal|^Level|^Price line/i}).first().click();const cv=c.locator('canvas[role="application"]').first();const b=await cv.boundingBox();await lt.page.mouse.click(b.x+b.width/2,b.y+b.height/3);await lt.page.waitForTimeout(900);return Object.entries(await lt.page.evaluate(()=>({...localStorage}))).filter(([k])=>/drawings/.test(k)).map(([k,v])=>k+'='+v.slice(0,400)).join(';;');}); await lt.snap('drawn');
-await step('scanner',async()=>lt.ask('scanner')); await step('scanner2',async()=>{await lt.page.keyboard.press('Enter');await lt.page.waitForTimeout(2500);return lt.page.evaluate(()=>[...document.querySelectorAll('[data-box]')].map((b)=>b.dataset.box+':'+b.innerText.slice(0,200)).join(' ## '));}); await lt.snap('scanner');
-for (const q of ['up more than 5% today','strongest coins','show me the strongest coins as charts','rsi below 40']) await step('lt '+q,()=>lt.ask(q));
-await lt.page.keyboard.press('Escape');
-await step('ph level',async()=>{await open(ph,'/coin/BTC');return kit.pressable(ph.page);}); await ph.snap('coin');
-await step('home3',async()=>{return Object.keys(kit).join(',');});
+const charts=()=>lt.page.evaluate(()=>[...document.querySelectorAll('[data-box]')].map((b)=>b.dataset.box+':'+b.innerText.slice(0,60)).filter((x)=>/chart|scan/.test(x)).join(' ## '));
+for(const [i,q] of ['coins up today','rsi below 40','top gainers','up more than 5%','coins up more than 5% today','strongest against btc'].entries()){await open(lt,'/trade/futures');await step('desk '+q,()=>lt.ask(q));await lt.snap('q'+i);await step('  enter',async()=>{await lt.page.keyboard.press('Enter');await lt.page.waitForTimeout(2000);return lt.page.url()+' '+(await charts())+' DLG '+(await dlg(lt)).slice(0,300);});}
