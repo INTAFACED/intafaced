@@ -1,6 +1,4 @@
-const out={}; const txt=async()=>(await page.locator('body').innerText());
-await page.goto(new URL('/trade/futures?layout=pro',page.url()).href); await page.waitForTimeout(6000);
-await page.getByRole('radio',{name:/stop entry/i}).or(page.getByRole('button',{name:/stop entry/i})).or(page.getByRole('tab',{name:/stop entry/i})).first().click({timeout:5000}).catch(e=>out.e1=String(e).slice(0,200)); await page.waitForTimeout(800);
-out.inputs=await page.locator('input:visible,select:visible').evaluateAll(b=>b.map(x=>[x.id,x.getAttribute('aria-label'),x.placeholder,x.labels?.[0]?.innerText].join('/')));
-await t.snap('se-form'); const a=await txt(); out.form=a.slice(a.lastIndexOf('Buy / Long')-60,a.lastIndexOf('Buy / Long')+500);
-return out;
+const out={};
+await page.getByLabel('Trigger price').first().fill('50000'); await page.getByLabel('Size',{exact:true}).first().fill('500').catch(e=>out.s=String(e).slice(0,100)); await page.getByLabel('Stop loss price').first().fill('47000'); await page.getByLabel('Take profit price').first().fill('56000'); await page.waitForTimeout(1000);
+await page.locator('button:visible',{hasText:/^Review/}).first().click({timeout:5000}).catch(e=>out.e=String(e).slice(0,200)); await page.waitForTimeout(2000); await t.snap('stop-entry');
+const a=(await page.locator('body').innerText()); const i=a.lastIndexOf('Buy / Long'); out.t=a.slice(i,i+1500); out.end=a.slice(-900); return out;
