@@ -1,8 +1,10 @@
 const cp = await import('node:child_process');
-const seen = [];
-page.on('response', async (r) => { const u = r.url(); if (/dailyLoss|coolDown/.test(u)) seen.push([r.status(), r.request().method(), decodeURIComponent(u).slice(0, 420)]); });
-await page.waitForTimeout(9000);
-print(seen.slice(0, 6));
-print(kit.here.exchange, cp.execSync(`ss -ltnp | grep ':${new URL(kit.here.exchange).port} '`).toString());
-print(await t.ask('stop trading when I lose 500 today'));
-await t.snap('ask-limit');
+const pid = Number(/pid=(\d+)/.exec(cp.execSync(`ss -ltnp | grep ':${new URL(kit.here.exchange).port} '`).toString())[1]);
+const seen = []; let phase = 'up';
+const note = (path, status, body) => { const m = /(dailyLoss|coolDown|tradeLimit)\.\w+/.exec(path); if (!m) return; const e = body?.error; seen.push(`${phase} ${m[0]}${/terms/.test(decodeURIComponent(path)) ? ' terms' : ''} ${status} ${e?.data?.cause?.code ?? ''} ${(e?.message ?? '').slice(0, 90)}`); };
+page.on('response', async (r) => { try { const u = new URL(r.url()); if (u.pathname.endsWith('/together')) { const asks = u.searchParams.getAll('ask'); const j = await r.json(); asks.forEach((a, i) => j.answers[i] ? note(a, j.answers[i].status, j.answers[i].body) : 0); } else note(r.url(), r.status(), await r.json()); } catch {} });
+const count = () => { const c = {}; for (const s of seen.splice(0)) c[s] = (c[s] ?? 0) + 1; return c; };
+await page.waitForTimeout(12000); print(count());
+process.kill(pid, 'SIGSTOP'); phase = 'AWAY';
+try { await page.waitForTimeout(45000); print(count()); await t.snap('away'); } finally { process.kill(pid, 'SIGCONT'); phase = 'back'; }
+await page.waitForTimeout(12000); print(count());
