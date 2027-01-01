@@ -1,6 +1,11 @@
 await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{}); await page.waitForTimeout(800);
-await page.getByRole('button',{name:/ETH sold/}).first().click(); await page.waitForTimeout(6000);
-await t.snap('l-deal-win');
-const body = await page.locator('body').innerText();
-const i = body.search(/Pay myself|Covers|Pay yourself/);
-return page.url()+'\n'+(i>=0? body.slice(Math.max(0,i-900), i+500) : body.slice(0,2000))+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,700);
+await t.go('/money'); await page.waitForTimeout(8000);
+await page.getByText('Pay yourself',{exact:true}).last().click(); await page.waitForTimeout(6000);
+await t.snap('l-payday-after-win');
+const a = await page.getByRole('dialog').last().innerText();
+await page.getByRole('dialog').last().getByRole('button',{name:'Close'}).click(); await page.waitForTimeout(1000);
+await t.ask('pay myself'); await page.waitForTimeout(6000);
+await t.snap('l-ask-paymyself');
+const b = await page.locator('body').innerText();
+const i = b.search(/Pay myself|Pay with \$/);
+return a.slice(0,800)+'\n== SEARCH\n'+(i>=0?b.slice(i-200,i+400):'no offer in search');
