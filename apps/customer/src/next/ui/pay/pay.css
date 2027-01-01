@@ -820,13 +820,13 @@
   }
 }
 /* In the place of the code while nobody can find them: it begins where the title over it begins. A laptop's form has that space already. */
-.pay-hidden {
+.glass .pay-hidden {
   padding: 0 18px 8px;
 }
 .ph .pay-hidden {
   padding: 0 16px 8px;
 }
-.m-form .pay-hidden {
+.glass .m-form .pay-hidden {
   padding: 0;
 }
 

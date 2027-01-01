@@ -1142,24 +1142,27 @@ test('says their own name where people pay each other, and offers to choose one 
 // Catches: the line that stands in place of their code touching the border of its card, under a title that is inset.
 test('whoever can’t be found yet reads it as far in as the title of the card, at both sizes', async () => {
   const look = document.head.appendChild(document.createElement('style'));
+  // The glass takes every padding away first, and its sheet can come after this one.
   look.textContent =
-    readFileSync(join(import.meta.dirname, 'pay.css'), 'utf8')
+    (readFileSync(join(import.meta.dirname, 'pay.css'), 'utf8')
       .match(/^[^\n{}]*\.pay-hidden \{[^{}]*\}/gm)
-      ?.join('\n') ?? '';
+      ?.join('\n') ?? '') + '\n.glass * { padding: 0; }';
   const hidden: Plug = {
     ...plugOf(payOf({})),
     person: partial<NonNullable<Plug['person']>>({ me: live(partial<Me>({ handle: 'test_mia', findable: false, handleChanges: null })) }),
   };
   try {
     for (const [around, inset] of [
-      ['rm', '18px'],
+      ['glass', '18px'],
       ['ph', '16px'],
-      ['m-form', '0px'],
+      ['glass m-form', '0px'],
     ] as const) {
       await show(
         hidden,
-        <div key={around} className={around}>
-          <MyCode says="" go={() => undefined} />
+        <div key={around} className={around.split(' ')[0]}>
+          <div className={around.split(' ')[1]}>
+            <MyCode says="" go={() => undefined} />
+          </div>
         </div>,
       );
       const line = [...box.querySelectorAll('p')].find((p) => p.textContent?.includes('Others can’t find @test_mia yet'))!;
