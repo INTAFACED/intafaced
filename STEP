@@ -1,8 +1,8 @@
-const ins=page.locator('input:visible');
-await ins.nth(0).fill('155'); await ins.nth(1).fill('900'); 
-await page.getByRole('checkbox',{name:'Trailing'}).check(); await page.waitForTimeout(500);
-await page.getByRole('button',{name:'+ Take profit'}).click(); await page.waitForTimeout(500);
-await page.getByRole('button',{name:'+ Another target'}).click(); await page.waitForTimeout(800);
-const list=await page.locator('input:visible').evaluateAll(e=>e.map((x,i)=>[i,x.type,x.value,x.checked,(x.closest('label')?.innerText||x.parentElement.innerText).replace(/\n/g,' ').slice(0,30)].join('|')));
-await t.snap('lim-trail');
-return list.join('\n');
+await page.locator('button:visible',{hasText:/^Review/}).click(); await page.waitForTimeout(1500);
+await t.snap('lim-review');
+const a=await page.locator('body').innerText();
+const al=page.getByRole('button',{name:/Allow (trading|stops)/}); if(await al.count()){ await al.first().click(); await page.waitForTimeout(3000); }
+await page.locator('button:visible',{hasText:/confirm/i}).first().click(); await page.waitForTimeout(5000);
+await t.snap('lim-receipt');
+const book=await kit.venueBook(user);
+return a.slice(a.indexOf('Review ·'),a.indexOf('Review ·')+700)+'\n'+JSON.stringify(book.orders.filter(o=>o.status==='open'&&o.symbol==='SOL-PERP').map(o=>[o.side,o.type,o.amount,o.price,o.trigger?.price,o.trigger?.role,o.trigger?.trail]));
