@@ -31,13 +31,15 @@ const answers: Record<string, (...params: never[]) => unknown> = {
     return '0x0';
   },
   // What comes in a moment later isn't dropped any more.
-  anvil_dropAllTransactions: () => null,
+  anvil_dropAllTransactions: () => {
+    if (!byItself) waiting = 1;
+    return null;
+  },
   anvil_reorg: (depth: number) => {
     const gone = chain.at(-1)?.hash;
     chain.splice(-depth);
     for (let i = 0; i < depth; i++) mine();
     if (byItself || hasHole) mine(gone);
-    else waiting = 1;
     return null;
   },
 };
@@ -46,13 +48,12 @@ beforeAll(async () => {
     void (async () => {
       const parts: Buffer[] = [];
       for await (const part of req) parts.push(Buffer.from(part as Uint8Array));
-      const all = JSON.parse(Buffer.concat(parts).toString('utf8')) as { id: number; method: string; params: never[] }[];
-      // Whoever asks several things at once can get the answers in any order.
-      const say = ({ id, method, params }: (typeof all)[number]) =>
+      const { id, method, params }: { id: number; method: string; params: never[] } = JSON.parse(Buffer.concat(parts).toString('utf8'));
+      const said =
         method === 'anvil_reorg' && refuses
-          ? { id, error: { code: -32001, message: 'Resource not found' } }
-          : { id, result: answers[method]?.(...params) };
-      res.end(JSON.stringify(all.map(say).reverse()));
+          ? { error: { code: -32001, message: 'Resource not found' } }
+          : { result: answers[method]?.(...params) };
+      res.end(JSON.stringify({ id, ...said }));
     })();
   });
   await new Promise<void>((ready) => node.listen(0, '127.0.0.1', ready));
