@@ -278,7 +278,7 @@ export const Track = memo(function Track({
     x = at(price),
     xe = at(e);
   return (
-    <span className={`track${then || projected ? ' moved' : ''}${away ? ' away' : ''}`} title={`In at ${priced(m, entry)}`}>
+    <span className={`track${then || projected ? ' moved' : ''}${away ? ' away' : ''}`} title={`Entry price ${priced(m, entry)}`}>
       <i className={`rail${S && !part && !unsure ? '' : ' open-l'}${T ? '' : ' open-r'}`} />
       <i className={`run ${win ? 'up' : 'down'}`} style={{ left: `${Math.min(x, xe)}%`, width: `${Math.abs(x - xe)}%` }} />
       <i className="in" style={{ left: `${xe}%` }} />
