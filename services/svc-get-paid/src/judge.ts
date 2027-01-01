@@ -95,26 +95,33 @@ export function judge(c: Case): Verdict {
   // Nobody is in for having opened a link. Whoever was brought along, or has free days, begins with their yes.
   const freeUntil = payments.some((p) => p.signed && !p.asks) ? c.freeUntil : 0n;
   /** They had said yes and stood in the group, and nothing of theirs held it back. That it wasn't sent in time is ours, and nobody is put out for it. */
-  const isExcused = (p: Paying): boolean =>
-    p.excused ||
-    (now !== null &&
-      member &&
-      p.covers !== null &&
-      (paid.length > 0 || freeUntil > 0n) &&
-      p.signed &&
-      !p.stopAsked &&
-      !c.stopAsked &&
-      !p.dead &&
-      !p.skipped &&
-      p.seen === null &&
-      (p.outcome === null || p.outcome === 'missed') &&
-      now >= p.validBefore &&
-      p.willing &&
-      p.shortSince === null &&
-      p.units <= c.units &&
-      c.offer !== 'ended' &&
-      (c.door === null || c.seat === 'in'));
-  const excused = payments.filter(isExcused);
+  const isOurs = (p: Paying): boolean =>
+    now !== null &&
+    member &&
+    p.signed &&
+    !p.stopAsked &&
+    !c.stopAsked &&
+    !p.dead &&
+    !p.skipped &&
+    p.seen === null &&
+    (p.outcome === null || p.outcome === 'missed') &&
+    now >= p.validBefore &&
+    p.willing &&
+    p.shortSince === null &&
+    p.units <= c.units &&
+    c.offer !== 'ended' &&
+    (c.door === null || c.seat === 'in');
+  // Only for who was in when it began: the time right before it was free, paid for or excused itself. After a month that they missed they are out, and
+  // one that we were late for doesn't bring them back in, or charge them for those after it.
+  const excused: Paying[] = [];
+  let inFor = freeUntil;
+  for (const p of payments) {
+    if (!landed(p)) {
+      if (!p.excused && !(p.covers !== null && p.covers.from <= inFor && isOurs(p))) continue;
+      excused.push(p);
+    }
+    if (p.covers !== null && p.covers.until > inFor) inFor = p.covers.until;
+  }
   /** Time that is theirs. */
   const had = [...paid, ...excused].flatMap((p) => p.covers ?? []);
   const last = had.reduce((a, { until }) => (a > until ? a : until), freeUntil);
@@ -176,7 +183,7 @@ export function judge(c: Case): Verdict {
     }
     // One month is paid once. After one of them came in, whatever else covers the same time isn't sent.
     const { covers } = p;
-    const isPaid = covers !== null && !isExcused(p) && had.some((q) => q.from < covers.until && covers.from < q.until);
+    const isPaid = covers !== null && !excused.includes(p) && had.some((q) => q.from < covers.until && covers.from < q.until);
     if (p.validAfter >= now) {
       if (!isPaid && !over && !c.stopAsked) later.set(p.id, whyNot(p, false));
       continue;
