@@ -5745,7 +5745,7 @@ ui/desk/Review.tsx
   =usual → price ×3
   =waiting → left
   =waitingStop → value
-  =wider → stop ×2 | ifStop ×3
+  =wider → stop ×2 | ifStop
   About # → size
   Amount → amount
   Attached stop → stop
