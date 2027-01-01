@@ -1,7 +1,17 @@
 const { execFileSync } = await import('node:child_process')
-const sh = (c) => { try { return execFileSync('bash', ['-c', c]).toString().trim() } catch (e) { return 'ERR ' + (e.stderr?.toString() || e.message).slice(0,300) } }
-const who = {}
-for (const line of sh("for p in $(ss -ltnp | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u); do echo \"$p $(readlink /proc/$p/cwd) $(tr '\\0' ' ' < /proc/$p/cmdline | cut -c1-140)\"; done").split('\n')) { const m = line.match(/^(\d+) .*?(svc-[a-z-]+)/); if (m) (who[m[2]] ??= []).push(+m[1]) }
-print(JSON.stringify(who))
-const sql = (q) => sh(`psql -h /home/runner/work/_temp/stack-state/run -p 18460 -U postgres -d intafaced_local_test -c "${q}"`)
-print(sh('ls /home/runner/work/_temp/stack-state/run; whoami'), sql('select source, reason from trade.new_orders_stops'), sh('psql -h 127.0.0.1 -p 18460 -l | head'))
+const pid = (port) => +execFileSync('bash', ['-c', `ss -ltnp "sport = :${port}" | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2`]).toString().trim()
+const args = (p) => execFileSync('bash', ['-c', `tr '\\0' ' ' < /proc/${p}/cmdline | cut -c1-160; readlink /proc/${p}/cwd`]).toString().trim()
+for (const p of [17502, 17504, 17512, 17509, 17510]) print(p, args(pid(p)))
+const base = new URL(page.url()).origin
+await page.goto(base + '/status'); await page.locator('.op-parts').waitFor()
+const words = async () => (await page.locator('main').innerText()).split('How this')[0].replace(/\n+/g, ' | ')
+const until = async (re) => { const from = Date.now(); while (Date.now() - from < 100000) { if (re.test(await words())) return Math.round((Date.now()-from)/1000) + ' s ' + await words(); await new Promise(r => setTimeout(r, 1000)) } return 'NEVER ' + await words() }
+const id = pid(17502), pr = pid(17512)
+process.kill(id, 'SIGSTOP'); process.kill(pr, 'SIGSTOP')
+print('IDENTITY+PROTOCOL STOPPED', await until(/Deposits and withdrawals[^|]*\| (?!Money in and out of trading \| Works)/)); await new Promise(r => setTimeout(r, 25000)); print('LATER', await words()); await t.snap('status-two-down')
+process.kill(id, 'SIGCONT'); process.kill(pr, 'SIGCONT')
+print('BACK', await until(/Everything works/))
+// The answer itself changed in the browser: orders stopped, wallets can't sign.
+await page.route('**/api/edge/status*', async (r) => { const a = await r.fetch(); const b = await a.json(); print(JSON.stringify(b).slice(0, 300)); for (const p of b.parts) { if (p.part === 'trading') Object.assign(p, { state: 'partly', why: 'new_orders_stopped' }); if (p.part === 'moves') Object.assign(p, { state: 'down', why: 'away' }) } await r.fulfill({ response: a, json: b }) })
+await page.reload(); await page.locator('.op-parts').waitFor(); print('STOPPED+MOVES DOWN (answer changed)', await words()); await t.snap('status-orders-stopped')
+await page.unroute('**/api/edge/status*')
