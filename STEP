@@ -1,5 +1,9 @@
 t = await open('phone'); const p = t.page;
-const card = p.getByRole('button', { name: /Pay by card/ }).first();
-await card.evaluate(e => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(1500);
-await t.snap('p-pay-lower');
-return 'ok';
+await p.getByLabel('Pay to').first().fill('@trader_c34a40e2db84'); await p.waitForTimeout(4000);
+await t.snap('p-pay-name');
+const row = p.getByRole('button', { name: /trader_c34a40e2db84/ }).first();
+if (await row.count()) await row.evaluate(e => e.click());
+await p.waitForTimeout(4000);
+const inputs = await p.locator('input:visible').evaluateAll(a=>a.map(i=>(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder||'')+':'+i.type));
+await t.snap('p-pay-amount');
+return { inputs, names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-12) };
