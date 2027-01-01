@@ -62,6 +62,7 @@ import { FreezeLeft, SqlFreezeLeftStore } from './venue/freeze-left.js';
 import { SqlTradeNotesStore } from './venue/trade-notes.js';
 import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
 import { parseBuilderFee } from './venue/user-venue-door.js';
+import { OrderSender, SENDER_LINE } from './venue/who-sends.js';
 import { wireUserVenue } from './venue/wire.js';
 import { wireVenueAgents } from './venue/agents-wire.js';
 import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
@@ -154,14 +155,14 @@ registerProcessHooks(
 assertNoLocalTestFixtures(process.env);
 const testAgeDoor = testAgeDoorOpen(process.env);
 
-const sql = postgres(env.DATABASE_URL, {
+const line = {
   infer: true,
-  max: env.DATABASE_POOL_MAX,
   backoff: databaseRetrySeconds,
   ...sslFor(env.DATABASE_URL, env.DATABASE_SSL),
   connection: { search_path: 'trade,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,
-});
+} as const;
+const sql = postgres(env.DATABASE_URL, { ...line, max: env.DATABASE_POOL_MAX });
 await sql`SELECT 1 FROM trade.markets LIMIT 1`.catch((cause) => {
   throw new Error('trade schema is missing — run migrations before starting svc-trade', { cause });
 });
@@ -240,9 +241,13 @@ const stepUp = createStepUpCheck({
       })
     : null,
 });
+// There is no goodbye when this process ends: its last order may still be on its way then (who-sends.ts).
+const sender = new OrderSender(sql, postgres(env.DATABASE_URL, { ...line, ...SENDER_LINE }));
+await sender.start();
 const userVenueWiring = wireUserVenue({
   app,
   sql,
+  sender,
   bus,
   stepUp,
   perks,
