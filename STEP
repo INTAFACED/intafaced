@@ -1,81 +1,30 @@
-// December's ruler: the hand is worked out (pointer way, keys, letters), the app's own wait is measured, the network isn't counted.
-await page.setViewportSize({ width: 1710, height: 980 });
-const R = (globalThis.R = { rows: {} });
-R.print = print;
-R.begin = (job) => {
-  R.at = [855, 490]; R.job = job; R.steps = []; R.human = 0; R.presses = 0; R.travel = 0; R.wait = 0;
-};
-const reach = (d) => 137.5 + 104.63 * Math.log2(d / 35 + 1);
-const add = (kind, label, ms, presses, d = 0) => {
-  R.steps.push(`${label} ${Math.round(ms)}`); R.human += ms; R.presses += presses; R.travel += d;
-};
-const mid = async (l) => {
-  await l.waitFor({ timeout: 10000 });
-  await l.scrollIntoViewIfNeeded().catch(() => {});
-  const b = await l.boundingBox();
-  return [b.x + b.width / 2, b.y + b.height / 2];
-};
-const way = (to) => { const d = Math.hypot(to[0] - R.at[0], to[1] - R.at[1]); R.at = to; return d; };
-R.key = async (k, label = k) => { add('key', label, 140, 1); await page.keyboard.press(k); };
-R.click = async (l, label) => { const d = way(await mid(l)); add('click', label, reach(d), 1, d); await l.click(); };
-R.type = async (text, label = 'type') => { add('type', `${label} "${text}"`, 105 * text.length, text.length); await page.keyboard.type(text); };
-R.fill = async (l, text, label) => { const d = way(await mid(l)); add('fill', `${label} "${text}"`, reach(d) + 105 * text.length, 1 + text.length, d); await l.click(); await page.keyboard.press('Control+a'); await page.keyboard.type(text); };
-R.drag = async (from, to, label) => {
-  const d = way(from); const e = way(to); add('drag', label, reach(d) + 250, 1, d + e);
-  await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 4 }); await page.mouse.move(...to, { steps: 4 }); await page.mouse.up();
-};
-// What Enter would meet: how long the review keeps its button shut, by the page's own clock.
-R.yes = () => page.locator('dialog.review .confirmFoot button.primary');
-R.ready = async () => {
-  const ms = await page.evaluate(() => new Promise((ok) => {
-    const from = performance.now(); let seen = null;
-    const look = () => {
-      const b = document.querySelector('dialog.review .confirmFoot button.primary');
-      if (b && seen === null) seen = performance.now();
-      if (b && !b.disabled) return ok([performance.now() - seen, seen - from]);
-      if (performance.now() - from > 15000) return ok([-1, -1]);
-      setTimeout(look, 10);
-    };
-    look();
-  }));
-  R.shut = ms.map(Math.round);
-  // The same for every review (Review.tsx: two pictures, then 400 ms); what this machine draws slowly isn't the person's wait.
-  R.wait += 433; R.steps.push(`wait 433 (here ${R.shut})`);
-};
-R.confirm = async () => { await R.ready(); R.words = (await page.locator('dialog.review').innerText()).replace(/\s+/g, ' ').slice(0, 260); await R.key('Enter', 'Confirm'); };
-R.end = async (check) => {
-  const s = (R.human + R.wait) / 1000;
-  R.rows[R.job] = [R.presses, Number(s.toFixed(2))];
-  R.print(R.job, R.presses, 'presses', s.toFixed(2), 's', Math.round(R.travel), 'px |', R.steps.join(' · '), '|', check ?? '');
-};
-R.away = async () => { for (let i = 0; i < 4 && (await page.locator('dialog[open]').count()); i++) { await page.keyboard.press('Escape'); await new Promise((r) => setTimeout(r, 400)); } await page.evaluate(() => document.activeElement?.blur?.()); };
-R.do = async (job, f) => { R.begin(job); try { const c = await f(); await R.end(c); } catch (e) { R.print(job, 'FAILED', String(e.message).split('\n')[0].slice(0, 300), '|', R.steps.join(' · ')); await t.snap('fail-' + job); } await R.away().catch(() => {}); };
-R.form = () => page.getByRole('form', { name: /^Order for / }).first();
-R.desk = async (coin) => { await page.goto(`${new URL(page.url()).origin}/trade/futures?symbol=${coin}-PERP`); await R.form().waitFor({ timeout: 30000 }); await t.settle(); await R.away(); };
 R.print = print; await t.draws(30);
 const size = () => R.form().locator('[data-label="Size"] input');
 const b = (n) => R.form().getByRole('button', { name: n, exact: true });
 const settle = (ms = 2500) => page.waitForTimeout(ms);
-const beat = () => page.waitForTimeout(110);
-await t.long('BTC', 600, { stop: 58800 }); await R.away();
+const beat = (ms = 110) => page.waitForTimeout(ms);
+const list = (n) => page.getByRole('tab', { name: new RegExp('^' + n) }).or(page.getByRole('button', { name: new RegExp('^' + n) })).first();
+await R.form().getByRole('button', { name: /^Allow stops/ }).click(); await settle(5000);
 await R.desk('SOL');
-await R.do('J13', async () => {
-  await R.key('l', 'L'); await beat(); await R.key('i', 'I'); await beat(); await R.type('5', 'leverage'); await beat();
-  await t.snap('new-j13'); await R.key('Shift+Enter', 'Apply now'); await R.confirm(); await settle(); return R.words;
-});
-await size().fill('60'); await page.keyboard.press('Enter'); await R.begin('x'); await R.ready(); await page.keyboard.press('Enter'); await settle(3500); await R.away();
-const before = await t.book(); print(before);
 await R.do('J14', async () => {
-  await R.key('Shift+M'); await beat(); await R.type('2'); await R.key('Enter', 'Review');
+  await R.key('Shift+M'); await beat(); await R.type('2'); await beat(); await t.snap('new-j14-form'); await R.key('Enter', 'Review');
   await R.yes().waitFor({ timeout: 8000 }); await t.snap('new-j14');
-  await R.confirm(); await settle(); return R.words + ' | ' + (await t.book());
+  await R.confirm(); await settle(); return R.words;
 });
+// As fast as a machine can: what do a digit and Enter do when the form isn't there yet?
+await page.keyboard.press('Shift+M'); await page.keyboard.type('2'); await page.keyboard.press('Enter'); await settle(1500);
+print('no pause:', (await page.locator('dialog[open]').allInnerTexts()).join(' || ').replace(/\s+/g, ' ').slice(0, 300)); await R.away();
 await R.desk('BTC');
+if (await b('− Ladder').count()) { await b('− Ladder').click(); await b('Market').or(b('market')).first().click(); }
+await R.away();
 await R.do('J10', async () => {
-  await R.key('Shift+L'); await page.waitForTimeout(20);
+  await R.key('Shift+L'); await beat(20);
   await R.type('120', 'Size');
   await R.click(R.form().getByRole('button', { name: 'One order more' }), '4 orders'); await beat();
-  await R.key('Enter', 'Review'); await t.snap('new-j10');
+  await R.key('Enter', 'Review'); await R.yes().waitFor({ timeout: 5000 }); await t.snap('new-j10');
   await R.confirm(); await settle(5000); return R.words + ' | ' + (await t.book());
 });
 await t.snap('new-j10-placed');
+await R.do('J16', async () => { await R.key('Shift+X'); await R.yes().waitFor({ timeout: 5000 }); await t.snap('new-j16'); await R.confirm(); await settle(4000); return R.words + ' | ' + (await t.book()); });
+await page.keyboard.press('Shift+X'); await settle(600); print('none left:', (await page.locator('[role=status], [role=alert]').allInnerTexts()).join(' / ').replace(/\s+/g, ' ').slice(0, 200));
+await R.do('J20', async () => { const at = Date.now(); await R.key('w', 'W'); await page.locator('.m-amount input').first().waitFor({ timeout: 15000 }); const ms = Date.now() - at; await settle(2500); await t.snap('new-j20'); return ms + ' ms to the form, focus ' + (await page.evaluate(() => document.activeElement?.closest('.m-amount') ? 'Amount' : document.activeElement?.tagName)) + ' ' + new URL(page.url()).pathname + ' | ' + (await page.locator('main').first().innerText()).replace(/\s+/g, ' ').slice(0, 500); });
