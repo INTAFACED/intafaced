@@ -1,0 +1,6 @@
+await page.setViewportSize({width:1710,height:980});
+print(page.url()); const t0=Date.now();
+await page.goto(new URL('/',page.url()).href,{waitUntil:'commit'}); 
+for(const w of [1000,2500,6000]){await kit.wait(w-(Date.now()-t0)>0?w-(Date.now()-t0):0);print(Date.now()-t0, await t.snap('n1-'+w));}
+print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2500));
+print(String(await kit.pressable(page)).slice(0,1800));
