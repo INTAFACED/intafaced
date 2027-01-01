@@ -1,14 +1,12 @@
 const L = t.page;
-await t.long('ETH', 6000, { stop: false, leverage: 10 });
-await t.go('/home');
-const later = L.getByRole('button', { name: 'Later', exact: true }).filter({ visible: true });
 const line = async (p) => (await p.locator('body').innerText()).match(/.*(would close your trade|from liquidation|be confirmed|right now).*/gi)?.join(' | ') ?? 'quiet';
-await new Promise((r) => setTimeout(r, 5000));
-for (let i = 0; i < 4 && (await later.count()); i++) { print('Later on: ' + (await line(L))); await later.first().click(); await new Promise((r) => setTimeout(r, 1500)); }
-print('laptop now: ' + (await line(L)));
+print('before: ' + (await line(L)));
 const ph = await home('phone');
-const watch = async (ms, what) => { let was = null; const t0 = Date.now(); while (Date.now() - t0 < ms) { const now = await line(L); if (now !== was) print(`${what} +${Math.round((Date.now() - t0) / 1000)}s laptop: ${now}`); was = now; await new Promise((r) => setTimeout(r, 300)); } };
-const w = watch(45000, 'phone buys BTC');
-print(await ph.long('BTC', 100, { stop: false }));
-await w;
-print(await t.snap('after-btc'));
+let on = true; const t0 = Date.now(); const s = () => Math.round((Date.now() - t0) / 1000);
+const w = (async () => { let was = null; while (on) { const now = await line(L); if (now !== was) print(`+${s()}s laptop: ${now}`); was = now; await new Promise((r) => setTimeout(r, 200)); } })();
+await ph.long('BTC', 100, { stop: false }); print(`+${s()}s BTC bought on the phone`);
+await new Promise((r) => setTimeout(r, 25000));
+await ph.long('SOL', 100, { stop: false }); print(`+${s()}s SOL added on the phone`);
+await new Promise((r) => setTimeout(r, 25000));
+on = false; await w;
+print(await t.snap('after-adds'));
