@@ -1,3 +1,6 @@
 const b = globalThis.__friend; await b.bringToFront();
-print(b.url()); print(JSON.stringify((await b.getByRole('button').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').slice(0, 30)).filter(Boolean)).slice(0, 900));
-print((await b.locator('body').innerText()).slice(0, 500));
+await b.getByRole('button', { name: 'Your account' }).click({ force: true }); await b.waitForTimeout(5000);
+const x = await b.locator('body').innerText(); const m = x.match(/(trader_[a-z0-9]+)/); print('handle', m?.[1]); globalThis.__fname = m?.[1];
+const row = b.getByText('Others can find me by it'); print(await row.count());
+await b.getByRole('switch').first().click({ force: true }).catch(async () => { await row.click({ force: true }); }); await b.waitForTimeout(3000);
+print(await b.getByRole('switch').first().getAttribute('aria-checked').catch(() => '?'));
