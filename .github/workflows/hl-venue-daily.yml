@@ -37,6 +37,11 @@ on:
         required: false
         default: false
         type: boolean
+      only_return:
+        description: 'Only the test dollars that earlier runs paid out going back to the account that refills the wallet. No walk, no trade, no deposit.'
+        required: false
+        default: false
+        type: boolean
 
 permissions: {}
 
@@ -55,7 +60,7 @@ jobs:
       fail-fast: false
       matrix:
         wallet: [1, 2, 3]
-    if: github.ref == 'refs/heads/main' && !inputs.only_first_trade && !inputs.only_wallets
+    if: github.ref == 'refs/heads/main' && !inputs.only_first_trade && !inputs.only_wallets && !inputs.only_return
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -197,7 +202,7 @@ jobs:
   first-trade:
     name: The first trade, rehearsed
     needs: live
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files && !inputs.only_return }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -233,12 +238,31 @@ jobs:
         run: |
           { echo '```'; cat first-trade.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
+  # The step that the deposit walk begins with (hl-test-purse.mjs, testDollarsBack), alone: that walk needs a full wallet, and what lies on Arbitrum
+  # Sepolia is what fills it. Same wallet, same destination, and one at a time with every other run of this file. Its green says nothing about the app.
+  way-back:
+    name: Only the way back of the test dollars
+    if: github.ref == 'refs/heads/main' && inputs.only_return
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - name: What earlier runs paid out goes back once (TEST funds only)
+        env:
+          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+        run: node apps/customer/tests/real-app/hl-daily-wallets.mjs back
+
   # One issue while the live run is red: opened on the first red, commented on each later one, closed by the next green. A run of
   # only some files says nothing about the others, so it leaves the issue alone.
   issue:
     name: Keep the red-run issue
     needs: [live, first-trade]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files && !inputs.only_first_trade && !inputs.only_wallets }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files && !inputs.only_first_trade && !inputs.only_wallets && !inputs.only_return }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
