@@ -4,7 +4,20 @@ export default {
   id: 'chart',
   title: 'The chart and your own indicator',
   part: 'Find a trade',
-  asked: ['chart', 'charts', 'indicators', 'own indicator', 'custom indicator', 'pine script', 'formula', 'point of control', 'value area'],
+  asked: [
+    'chart',
+    'charts',
+    'indicators',
+    'own indicator',
+    'custom indicator',
+    'pine script',
+    'formula',
+    'point of control',
+    'value area',
+    'drawing tools',
+    'fibonacci',
+    'trend line',
+  ],
   about: ['Chart', 'An indicator of your own'],
   opens:
     'The chart shows the price with whatever you put on it: indicators, drawings, and how much was traded at each price. You can also write an indicator of your own in one line.',
@@ -12,6 +25,20 @@ export default {
     {
       title: 'Chart on the phone',
       has: ['Turn the phone. The pencil draws as on the Desk. Drag a stop loss, take profit or order by its price. Release to review.'],
+    },
+    {
+      title: 'Drawing',
+      has: [
+        'Open **Draw** and pick a tool, or name it in Search: `draw a horizontal ray`. Press once for each point, or pull from the first to the last. The star keeps a tool beside the chart’s other buttons.',
+        {
+          facts: [
+            ['Snapping', 'an end goes to the open, high, low or close it is almost on. Hold Ctrl or ⌘ for none.'],
+            ['Shift', 'keeps a line level, upright or at 45°.'],
+            ['Fib extension', 'three presses: where the move began, where it ended, and where the pullback ended.'],
+          ],
+        },
+        'A drawing is never an order. Moving one moves no stop loss.',
+      ],
     },
     {
       title: 'Volume at each price',

@@ -1,0 +1,319 @@
+// @vitest-environment happy-dom
+import { createHash } from 'node:crypto';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Candle, Draft, Known, Live, Market, Plug, Position, Preview, Quote } from '../../../plug.ts';
+import type { Hands } from '../parts.ts';
+import { SHAPES, begun, grips, kindOf, moved, openKept, type Drawing, type Drawings, type Paper, type Shape } from './drawings.ts';
+import { drawShape } from './shapes.ts';
+import { Stage, type Ears } from './stage.ts';
+import { placeOf } from './steps.ts';
+
+const partial = <T>(some: Partial<T>): T => some as T;
+const live = <T>(value: T): Live<T> => {
+  const known: Known<T> = { is: 'known', value, at: 0 };
+  return { read: () => known, watch: () => () => {} };
+};
+const HOUR = 3_600_000;
+
+// ---------------------------------------------------------------- what is kept
+
+/** One pixel for each hour and each dollar. */
+const paper: Paper = {
+  x: (t) => t / HOUR,
+  y: (p) => 400 - p,
+  edge: (t) => t / HOUR,
+  profile: () => null,
+  left: 0,
+  right: 600,
+  top: 0,
+  bottom: 400,
+};
+/** Everything that is painted for one drawing, in order: each piece with the ink, the width, the dashes and the letters it is painted with. */
+function strokes(d: Drawing, picked = false): string[] {
+  const told: string[] = [],
+    now: Record<string, unknown> = {};
+  let path: string[] = [];
+  const paints: Record<string, readonly string[]> = {
+    stroke: ['strokeStyle', 'lineWidth', 'dash'],
+    fill: ['fillStyle'],
+    fillRect: ['fillStyle'],
+    fillText: ['fillStyle', 'font', 'textAlign'],
+  };
+  const c = new Proxy(
+    {},
+    {
+      get: (_, key) => {
+        const name = String(key);
+        if (name === 'measureText') return (text: string) => ({ width: text.length * 6 });
+        return (...a: unknown[]) => {
+          const said = `${name}(${a.map((v) => (typeof v === 'number' ? +v.toFixed(3) : v)).join()})`;
+          if (name === 'setLineDash') now['dash'] = a.join();
+          else if (name === 'beginPath') path = [];
+          else if (!(name in paints)) path.push(said);
+          else told.push([said, ...(name === 'stroke' || name === 'fill' ? path : []), ...paints[name]!.map((k) => now[k])].join(' '));
+        };
+      },
+      set: (_, name, value) => ((now[String(name)] = value), true),
+    },
+  ) as CanvasRenderingContext2D;
+  drawShape(c, d, paper, {
+    head: 20,
+    words: (p) => p.toFixed(1),
+    exact: (p) => p.toFixed(1),
+    iv: '1h',
+    picked,
+    knob: 4,
+    places: (a, b) => Math.round((b - a) / HOUR),
+    source: () => '5m candles',
+  });
+  return told;
+}
+const spot = (hour: number, p: number) => ({ t: hour * HOUR, p });
+/** As the app of 1 January 2027 kept them: what people have today. */
+const TODAY: Drawings = [
+  { id: 'a', shape: 'line', at: [spot(50, 100), spot(200, 180)] },
+  { id: 'b', shape: 'ray', at: [spot(50, 100), spot(200, 180)], ink: 'sky' },
+  { id: 'c', shape: 'level', at: [spot(50, 120)], words: 'Weekly open', locked: true },
+  { id: 'd', shape: 'channel', at: [spot(50, 100), spot(200, 180), spot(90, 200)] },
+  { id: 'e', shape: 'box', at: [spot(50, 100), spot(200, 180)], ink: 'rose' },
+  { id: 'f', shape: 'fib', at: [spot(150, 100), spot(300, 320)] },
+  { id: 'g', shape: 'measure', at: [spot(50, 100), spot(200, 180)] },
+  { id: 'h', shape: 'text', at: [spot(50, 100)], words: 'Here' },
+  { id: 'i', shape: 'long', at: [spot(50, 200), spot(150, 180), spot(150, 240)] },
+  { id: 'j', shape: 'short', at: [spot(50, 200), spot(150, 220), spot(150, 160)] },
+  { id: 'k', shape: 'profile', at: [spot(50, 100), spot(200, 180)] },
+];
+// Catches: a drawing somebody has that looks, or is grabbed, otherwise after an update. The sum is that of the version before the newer tools.
+it('opens every drawing of before exactly as it was', () => {
+  expect(openKept(TODAY).list).toBe(TODAY);
+  const all = TODAY.flatMap((d) => [d.id, ...strokes(d), ...strokes(d, true)]),
+    under = TODAY.map((d) => {
+      let held = '';
+      for (let x = 10; x < 400; x += 7) for (let y = 10; y < 400; y += 7) held += String(grips(d, x, y, paper) ?? '-')[0];
+      return held;
+    });
+  expect(
+    createHash('sha256')
+      .update(JSON.stringify([all, under]))
+      .digest('hex')
+      .slice(0, 16),
+  ).toBe('1d338fef5aa28581');
+});
+
+/** What the app of 1 January 2027 can draw, and how many spots it reads of each without looking. It fails on any other. */
+const BEFORE: Readonly<Record<string, number>> = {
+  line: 2,
+  ray: 2,
+  level: 1,
+  channel: 2,
+  box: 2,
+  fib: 2,
+  measure: 2,
+  text: 1,
+  long: 3,
+  short: 3,
+  profile: 2,
+};
+const NEWER = SHAPES.filter((s) => s.of).map((s) => s.shape);
+const fresh = (shape: Shape): Drawing =>
+  begun('n', shape, [spot(100, 100), spot(200, 200), spot(260, 150)].slice(0, SHAPES.find((s) => s.shape === shape)!.spots));
+// Catches: a page that was open since yesterday, or the phone with yesterday's app, that fails on a drawing of a newer tool and shows no chart.
+it.each(NEWER)('keeps %s as something that yesterday’s app can draw', (shape) => {
+  const kept = JSON.parse(JSON.stringify(fresh(shape))) as Drawing;
+  expect(BEFORE[kept.shape]).toBeDefined();
+  expect(kept.at.length).toBeGreaterThanOrEqual(BEFORE[kept.shape]!);
+  for (const { t, p } of kept.at) expect(Number.isFinite(t) && Number.isFinite(p) && p > 0).toBe(true);
+  // That app moved one end of it and kept the rest: it is still the same tool here.
+  const there = { ...kept, at: kept.at.map((a, i) => (i ? a : { ...a, p: a.p + 10 })) };
+  expect(kindOf(there)).toBe(shape);
+  expect(strokes(there).length).toBeGreaterThan(0);
+});
+it('draws one of a tool it doesn’t know as what it was kept as', () => {
+  const line = TODAY[0]!;
+  expect(strokes({ ...line, as: 'of tomorrow' })).toEqual(strokes(line));
+});
+it.each(NEWER)('takes %s by its line, and moves it as a whole', (shape) => {
+  const d = fresh(shape),
+    held: [number, number][] = [];
+  for (let x = 1; x < 600; x += 3) for (let y = 1; y < 400; y += 3) if (grips(d, x, y, paper) !== null) held.push([x, y]);
+  expect(held.length).toBeGreaterThan(5);
+  // Never the whole chart: the candles behind it can still be pulled.
+  expect(held.length).toBeLessThan((200 * 133) / 4);
+  const on = moved(d, 'body', spot(0, 0), spot(10, 20), (p) => p);
+  expect(on.at[0]!.t).toBe(d.at[0]!.t + 10 * HOUR);
+  expect(on).toMatchObject({ id: d.id, shape: d.shape, as: shape });
+  expect(on.at).toHaveLength(d.at.length);
+});
+
+// ---------------------------------------------------------------- under a hand
+
+const [W, H] = [640, 400];
+class Seen extends Stage {
+  heightOf(kind: string): number {
+    return this.labels.find((l) => l.kind === kind)!.y;
+  }
+}
+const sheet = (): HTMLCanvasElement => {
+  const canvas = document.createElement('canvas');
+  const c: unknown = new Proxy(
+    {},
+    {
+      get: (_, name) =>
+        name === 'canvas'
+          ? canvas
+          : name === 'measureText'
+            ? (text: string) => ({ width: text.length * 7 })
+            : () => ({ addColorStop: () => {} }),
+      set: () => true,
+    },
+  );
+  vi.spyOn(canvas, 'getContext').mockReturnValue(c as CanvasRenderingContext2D);
+  return canvas;
+};
+const CANDLES: Candle[] = Array.from({ length: 300 }, (_, i) => {
+  const c = 49_000 + 900 * Math.sin(i / 9);
+  return { t: i * HOUR, o: c - 40, h: c + 100, l: c - 100, c, v: 10 };
+});
+let stage: Seen, asked: Draft[], drawn: Drawings, t: number;
+const frames = (n: number): void => {
+  for (let i = 0; i < n; i++) stage.frame((t += 16));
+};
+let touch: (type: string, x: number, y: number, held?: PointerEventInit) => void;
+const open = (drawings: Drawings = []): void => {
+  const host = document.body.appendChild(document.createElement('div')),
+    sheets = [sheet(), sheet(), sheet()] as const;
+  Object.defineProperties(host, { clientWidth: { value: W }, clientHeight: { value: H } });
+  host.getBoundingClientRect = () => new DOMRect(0, 0, W, H);
+  host.append(...sheets);
+  drawn = drawings;
+  stage = new Seen(
+    host,
+    [...sheets],
+    partial<Plug>({
+      candles: () => Object.assign(live<readonly Candle[]>(CANDLES), { older: () => Promise.resolve(false) }) as never,
+      quote: () => live(partial<Quote>({ mark: '49000', last: '49000' })),
+      positions: live([
+        partial<Position>({
+          market: 'X-PERP',
+          side: 'long',
+          size: '1',
+          entry: '49200',
+          profit: '0',
+          liquidation: null,
+          target: null,
+          stop: partial<NonNullable<Position['stop']>>({ orderId: 'stop', trigger: '48400' }),
+          guardsRead: 'known',
+        }),
+      ]),
+      orders: live([]),
+      fills: live([]),
+      book: () => live({ bids: [], asks: [], spread: '0', mid: '49000' }),
+      preview: () => partial<Preview>({ problems: [] }),
+    }),
+    partial<Market>({ id: 'X-PERP', base: 'X', priceStep: () => '1', sizeStep: '0.1' }),
+    { iv: '1h', style: 'candles', scale: 'linear', volume: false, mine: true, studies: [], vs: [] },
+    partial<Ears>({
+      hands: partial<Hands>({ held: live(null), review: (draft) => void asked.push(draft), press: () => {} }),
+      still: true,
+      say: () => {},
+      tool: () => {},
+      write: () => {},
+      drawn: (next) => void (drawn = next),
+    }),
+  );
+  stage.draw(drawings);
+  touch = (type, x, y, held = {}) =>
+    void sheets[2].dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, clientX: x, clientY: y, bubbles: true, ...held }));
+  frames(40);
+};
+const pull = (from: readonly [number, number], to: readonly [number, number], held: PointerEventInit = {}): void => {
+  touch('pointermove', ...from);
+  touch('pointerdown', ...from, held);
+  for (let i = 1; i <= 4; i++) {
+    touch('pointermove', from[0] + ((to[0] - from[0]) * i) / 4, from[1] + ((to[1] - from[1]) * i) / 4, held);
+    frames(1);
+  }
+  touch('pointerup', ...to, held);
+  frames(2);
+};
+beforeEach(() => {
+  asked = [];
+  t = 0;
+  vi.stubGlobal(
+    'Path2D',
+    class {
+      rect() {}
+      moveTo() {}
+      lineTo() {}
+      closePath() {}
+    },
+  );
+});
+afterEach(() => {
+  stage?.end();
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+// Catches: a line somebody drew on their stop that is moved instead of the stop, and the other way round, a drawing that asks for an order.
+it('gives the press to the stop where a drawing lies on it, and asks for nothing when a drawing is moved', () => {
+  const last = CANDLES.at(-1)!.t;
+  open([
+    { id: 'on', shape: 'level', at: [{ t: last, p: 48_400 }] },
+    {
+      id: 'ray',
+      shape: 'ray',
+      as: 'hray',
+      at: [
+        { t: 0, p: 48_400 },
+        { t: HOUR, p: 48_400 },
+      ],
+    },
+    { id: 'off', shape: 'level', at: [{ t: last, p: 49_600 }] },
+  ]);
+  const y = stage.heightOf('stop');
+  pull([200, y], [200, y + 30]);
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toMatchObject({ do: 'protect' });
+  expect(stage.drawings.find((d) => d.id === 'on')!.at[0]!.p).toBe(48_400);
+  expect(drawn).toBe(stage.drawings);
+  stage.answered(false);
+  frames(40);
+  const high = stage.yAt(49_600);
+  pull([200, high], [200, high + 30]);
+  expect(drawn.find((d) => d.id === 'off')!.at[0]!.p).toBeLessThan(49_600);
+  expect(asked).toHaveLength(1);
+});
+
+// Catches: an end that can't be put beside a candle's high, and a line that was meant level and isn't.
+it('snaps to what the candle did, lets go with Ctrl, and keeps a line level with Shift', () => {
+  open();
+  const at = (place: number, price: number): [number, number] => [stage.xAt(CANDLES[place]!.t), stage.yAt(price)],
+    high = CANDLES[280]!.h;
+  const [x, y] = at(280, high);
+  stage.take('hray');
+  pull([x, y + 4], [x, y + 4]);
+  expect(drawn.at(-1)).toMatchObject({ as: 'hray' });
+  expect(drawn.at(-1)!.at[0]).toEqual({ t: CANDLES[280]!.t, p: high });
+  stage.take('hray');
+  pull([x, y + 4], [x, y + 4], { ctrlKey: true });
+  expect(drawn.at(-1)!.at[0]!.p).not.toBe(high);
+  stage.take('extended');
+  pull(at(250, 49_000), [x, stage.yAt(49_000) + 12], { shiftKey: true });
+  const [a, b] = drawn.at(-1)!.at;
+  expect(b!.p).toBe(a!.p);
+  expect(b!.t).toBeGreaterThan(a!.t);
+});
+it('sets a Fibonacci extension in three presses', () => {
+  open();
+  stage.take('extension');
+  for (const [place, price] of [
+    [240, 48_600],
+    [260, 49_600],
+    [275, 49_100],
+  ] as const)
+    pull([stage.xAt(CANDLES[place]!.t), stage.yAt(price)], [stage.xAt(CANDLES[place]!.t), stage.yAt(price)]);
+  expect(drawn).toHaveLength(1);
+  expect(drawn[0]!.at.map((a) => Math.round(placeOf(CANDLES, a.t, '1h')))).toEqual([240, 260, 275]);
+  expect(kindOf(drawn[0]!)).toBe('extension');
+});

@@ -34,6 +34,14 @@
   & .pop .field{height:28px;margin:3px 3px 5px}
   & .pop .field input{text-align:left;font-weight:480}
   & .pop .field input::placeholder{color:var(--dim)}
+  & .pop.draws{width:392px}
+  & .pop.draws .two{display:grid;grid-template-columns:1fr 1fr;column-gap:4px}
+  & .pop.draws h4:first-child{padding-top:4px}
+  & .pop.draws .line{min-width:0}
+  & .pop.draws .line small{padding-left:6px;color:var(--dim)}
+  & .pop.draws .line .tool:not(.on){opacity:0}
+  & .pop.draws .line:hover .tool,& .pop.draws .line .tool:focus-visible{opacity:1}
+  & .pop.draws p{padding:5px 8px 3px;font-size:var(--sm);color:var(--dim)}
   & .pop.studies{width:262px;max-height:min(calc(66*var(--vh,1vh)),470px)}
   & .pop .setting{display:flex;align-items:center;justify-content:space-between;height:28px;padding:0 8px;gap:12px}
   & .pop .setting input{width:64px;height:22px;text-align:right;padding:0 7px;border-radius:var(--r);background:var(--inset);box-shadow:var(--hair);color:var(--fg)}
