@@ -1,8 +1,10 @@
 const o={};
-for (let n=1;n<=2;n++) {
- await page.reload({timeout:30000}); await page.waitForTimeout(3000);
- await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type('how much did I make in the last 30 days');
- const got=[]; for (const ms of [1500,4000,10000]) { await page.waitForTimeout(ms); const H=await page.innerText('body'); const m=H.match(/I can.t answer that yet|Reading[^\n]*|Your past trades[^\n]*|Your trades (lost|made)[^\n]*/); got.push(m?m[0]:'(no sentence)'); if(ms===4000) await t.snap('dk3-'+n); }
- o['try'+n]=got; for (let i=0;i<4;i++) await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-}
-return JSON.stringify(o)
+const ask=async(q,name,ms=4000)=>{ await page.keyboard.press('Control+k'); await page.waitForTimeout(600); await page.keyboard.type(q); await page.waitForTimeout(ms); if(name) await t.snap(name); const H=await page.innerText('body'); const m=H.match(/I can.t answer that yet|(Your [A-Za-z ]*trades (lost|made)|You (lost|made|are|have))[^\n]*|Reading your[^\n]*/); for (let i=0;i<4;i++) await page.keyboard.press('Escape'); await page.waitForTimeout(600); return m?m[0]:'(no sentence)'; };
+await page.reload({timeout:30000}); await page.waitForTimeout(8000);
+o.cold7=await ask('how much did I make in the last 7 days','dk4-cold7',6000);
+o.cold30=await ask('how much did I make in the last 30 days','dk4-cold30',6000);
+o.btc=await ask('how much did I make on BTC last month');
+o.then30=await ask('how much did I make in the last 30 days','dk4-then30');
+await t.go('/'); await page.reload({timeout:30000}); await page.waitForTimeout(8000);
+await page.keyboard.press('Control+k'); await page.keyboard.type('how much did I make in the last 30 days'); await page.waitForTimeout(6000); await t.snap('h-cold30'); o.homeCold30=((await page.innerText('body')).match(/I can.t answer that yet|Your trades (lost|made)[^\n]*|Your past[^\n]*|Reading[^\n]*/)||['(none)'])[0]; await page.keyboard.press('Escape');
+return JSON.stringify(o,null,1)
