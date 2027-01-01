@@ -1,8 +1,4 @@
-globalThis.k = (p) => p.locator('.k-set').last();
-globalThis.hold = async (p, name) => { const b = p.getByRole('button',{name}).last(); await b.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); };
-globalThis.tap = (l) => l.evaluate((e) => e.click()); globalThis.box = (q) => k(q).locator('.k-in');
-const ph = (globalThis.T = await home('phone')); const p = (globalThis.op = await ph.ctx.newPage()); p.setDefaultTimeout(12000);
-const cdp = await ph.ctx.newCDPSession(p); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true } });
-globalThis.U = new URL(page.url()).origin; await p.goto(U + '/uc/account?kept=protect'); await k(p).getByRole('button',{name:'Create main key'}).click({ timeout: 20000 }); await k(p).locator('input[aria-label^="A friend"]').waitFor({ timeout: 20000 });
-for (const a of ['3a','4b','5c','6d']) { await k(p).locator('input[aria-label^="A friend"]').fill('0x'+a.repeat(20)); await k(p).getByRole('button',{name:'Add'}).first().click(); await p.waitForTimeout(900); }
-await k(p).getByRole('button',{name:'$200'}).click(); await k(p).getByRole('button',{name:'Review'}).click(); print('at the review');
+globalThis.txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
+globalThis.til = async (p, re, s) => { for (let i = 0; i < s * 4; i++) { const x = await txt(p); if (re.test(x)) return x; await p.waitForTimeout(250); } return 'NOT SEEN ' + (await txt(p)).slice(0, 900); };
+globalThis.mm = await kit.metamask(); print('mm up'); await kit.signUp(mm.t, kit.freshTester()); const q = mm.t.page; await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(3000);
+print((await txt(q)).slice(0, 700)); print((await q.getByRole('button', { name: /wallet|connect/i }).allInnerTexts()).join(' / ').replace(/\n/g, ' ')); print(Object.keys(mm).join());
