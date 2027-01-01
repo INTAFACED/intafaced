@@ -44,7 +44,7 @@ import { LateHere } from '../columns/late-here.tsx';
 import { ReadyHere } from '../columns/ready-here.tsx';
 import { ScanHere } from '../columns/scan-here.tsx';
 import { mayLeave, useLeft } from '../columns/left.ts';
-import { useOnce, useSellUnread, useUnconnected, Why } from '../columns/state.tsx';
+import { useOfDays, useOnce, useSellUnread, useUnconnected, Why } from '../columns/state.tsx';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Lens, Track } from '../glass/parts.tsx';
 import { Aged } from './aged.tsx';
@@ -90,7 +90,8 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
       ? `${r.day}|${r.week}|${r.month}|${r.quarter}|${r.times}|${dayIn(r).closed}|${r.volume}|${r.usual}|${r.counts}|${r.range?.low}|${r.range?.high}`
       : '';
   });
-  const row = known(plug.daily?.board?.read())?.rows[rowId];
+  const row = known(plug.daily?.board?.read())?.rows[rowId],
+    ofDays = useOfDays();
   const mine = usePart(plug.positions, (all) => {
       const x = all.find((y) => !!a?.markets.includes(y.market));
       return x
@@ -224,13 +225,17 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
       ]
     : [...ends, ...own.slice(unread ? acts.length : PLACES), ...(late ? sell : []), ['Alert', { k: 'alert', id: a.id, market: a.main }]];
   const cells: [string, string, string][] = [
-    ['Week', pct(row?.week, 1), tone(row?.week, 3)],
-    ['Month', pct(row?.month, 1), tone(row?.month, 3)],
-    ['3 months', pct(row?.quarter, 1), tone(row?.quarter, 3)],
-    ['Median daily move', row?.usual ? `±${pct(row.usual, 1, false)}` : '–', ''],
-    [dayIn(row).closed === null ? 'Last 24h' : NY_CLOSE.replace('s', 'S'), row?.times ? `${Number(row.times).toFixed(1)}× usual` : '–', ''],
+    ['Week', ofDays(pct(row?.week, 1)), tone(row?.week, 3)],
+    ['Month', ofDays(pct(row?.month, 1)), tone(row?.month, 3)],
+    ['3 months', ofDays(pct(row?.quarter, 1)), tone(row?.quarter, 3)],
+    ['Median daily move', ofDays(row?.usual ? `±${pct(row.usual, 1, false)}` : '–'), ''],
+    [
+      dayIn(row).closed === null ? 'Last 24h' : NY_CLOSE.replace('s', 'S'),
+      ofDays(row?.times ? `${Number(row.times).toFixed(1)}× usual` : '–'),
+      '',
+    ],
     ['24h volume', row?.volume ? `$${short(row.volume)}` : '–', ''],
-    ['From high', row?.top ? pct(row.top.below, 0) : '–', ''],
+    ['From high', ofDays(row?.top ? pct(row.top.below, 0) : '–'), ''],
     ['Long $1,000', row?.carry ? `${cash(neg(row.carry), true)} a day` : '–', row?.carry ? tone(neg(row.carry)) : ''],
   ];
   return (
