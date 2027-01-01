@@ -12674,10 +12674,12 @@ ui/rooms/pay/state.ts
   =SUM → raw
   =WORTH → raw
   =much → amount
+  =ready → lacks
   =room → lost
   =there → amount ×2
   =unread → amount
   Amount → amount ×2
+  Shop adds → charge.percent
 ui/rooms/payday/index.tsx
   =left → value ×2
   =line → move | value
@@ -13481,7 +13483,7 @@ live/rooms/card/sale.ts → 1 | 3
 live/rooms/card/try.ts → 0 | 2
 live/rooms/get-paid/index.ts → 11 | 11
 live/rooms/index.ts → 10 | 5
-live/rooms/pay/identify.ts → 0 | 1
+live/rooms/pay/identify.ts → 0 | 5
 live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
 live/say/coming.ts → 3 | 6

@@ -7,6 +7,7 @@ import type { PayPart, ShopCode, TillBill } from '../../../plug/rooms/pay.ts';
 import type { Pocket, SpendNow } from '../../../plug/spend.ts';
 import type { PayAsked } from '../../pay/form.ts';
 import { nameIn } from '../../pay/my-code.tsx';
+import { fullDay } from '../../pay/words.ts';
 import { cash } from '../../columns/kit.tsx';
 import { brief, canUse, fromMinor, useAsked } from '../family.tsx';
 
@@ -115,7 +116,11 @@ export const codeSays = (code: ShopCode): readonly (readonly [string, string])[]
   [
     ['Merchant', code.name],
     ['Amount', code.amount && `${code.currency} ${code.amount}`],
+    ['Shop adds', code.charge && ('percent' in code.charge ? `${code.charge.percent}%` : `${code.currency} ${code.charge.fixed}`)],
+    ['Tip', code.asksTip ? 'You choose' : null],
     ['Recipient', code.recipient],
+    ['Bill', code.bill],
+    ['Pay by', code.until && fullDay(Date.parse(`${code.until}T12:00:00`))],
   ].filter((one): one is [string, string] => !!one[1]);
 /** Money would leave the wallet for somebody. Asking and sharing a bill take nothing out of it. */
 export const isSent = (one: Meant): boolean => one.is === 'name' || one.is === 'address' || (one.is === 'people' && one.way === 'pay');
