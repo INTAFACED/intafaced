@@ -1,7 +1,4 @@
-const nap=(ms)=>new Promise(r=>setTimeout(r,ms)); const flat=(x)=>String(typeof x==='string'?x:JSON.stringify(x)).replace(/\s*\n\s*/g,' / ');
-await t.go('/money'); await nap(1500);
-const r=page.getByRole('region',{name:'Safe money',exact:true});
-print('#buttons '+(await r.getByRole('button').allInnerTexts()).join('|')+' links '+(await r.getByRole('link').allInnerTexts()).join('|'));
-const go=page.getByText(/^Pay yourself( ›)?$/).filter({visible:true}); print('n='+await go.count());
-await r.getByText('Pay yourself').last().click(); await nap(3500);
-print('#PY '+page.url()+' => '+flat(await page.locator('body').innerText()).slice(0,2200)); await t.snap('py');
+const nap=(ms)=>new Promise(r=>setTimeout(r,ms)); const flat=(x)=>String(x).replace(/\s*\n\s*/g,' / ');
+await t.go('/money'); await nap(1200);
+await page.getByText('What your wins can pay for').filter({visible:true}).last().click(); await nap(3500);
+const b=flat(await page.locator('body').innerText()); print('#PY '+page.url()+' => '+b.slice(0,1800)); await t.snap('py2');
