@@ -1,0 +1,10 @@
+await t.go('/money');
+await page.waitForTimeout(3000);
+print(await page.getByRole('region', { name: 'Move, send, add', exact: true }).innerText());
+const api = await import(process.cwd() + '/tooling/walk/kit.mjs');
+print(Object.keys(api).join(' '), Object.keys(kit).join(' '), Object.keys(user()).join(' '));
+const send = page.getByRole('tab', { name: 'Send', exact: true }).or(page.getByRole('button', { name: /^(Pay|Send)/ })).first();
+await send.click();
+await page.waitForTimeout(1500);
+print(await page.getByRole('region', { name: 'Move, send, add', exact: true }).innerText());
+await t.snap('send');
