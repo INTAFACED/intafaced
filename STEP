@@ -1,5 +1,8 @@
+const seen = [];
+const on = async (r) => { const u = r.url(); if (/payYourself|pay-yourself|payyourself|bankPay|bank\./i.test(u)) { let b=''; try { b = (await r.text()).slice(0,400) } catch {} seen.push({ u: u.split('?')[0].split('/').slice(3).join('/'), s: r.status(), b }); } };
+page.on('response', on);
 const d = page.getByRole('dialog').last();
 await d.getByRole('button', { name: 'Back', exact: true }).click(); await page.waitForTimeout(1500);
-await d.getByRole('button', { name: 'Review bill' }).click(); await page.waitForTimeout(6000);
-await t.snap('bill-review2');
-return (await d.innerText()).slice(0, 2500);
+await d.getByRole('button', { name: 'Review bill' }).click(); await page.waitForTimeout(8000);
+page.off('response', on);
+return JSON.stringify(seen, null, 1);
