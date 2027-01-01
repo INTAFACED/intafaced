@@ -131,7 +131,7 @@ describe('what a freeze leaves', () => {
     expect(runs[1]!.more).toMatch(/has left your wallet.*comes back to your wallet by itself, from /);
     expect(runs[2]!.more).toMatch(/can’t see right now/);
     // Before the press nothing of it is promised: a freeze hasn't dropped anything yet.
-    expect(leftOf({ underWay }, false).runs[0]!.more).toBe('You signed it, and it may have left already.');
+    expect(leftOf({ underWay }, false).runs[0]!.more).toBe('You signed it. It may already be sent.');
     expect(leftOf({ underWay: { is: 'unknown', why: '' } }, true).unread).toEqual(['your payments from your wallet']);
   });
   // Catches: somebody who freezes everything and believes that nothing costs them anything any more.

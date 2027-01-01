@@ -66,9 +66,9 @@ it.each([false, true])('still asks about a payment that fell due once the accoun
 // Also: "Going back to Spending" to somebody whose dollars live in their own wallet, where nobody finds them in Spending.
 it.each([
   ['Pay now', undefined, 'Being paid'],
-  ['Take it back', 'wallet', 'Going back to your wallet'],
-  ['Take it back', 'spending', 'Going back to Spending'],
-  ['Take it back', undefined, 'Going back to Spending'],
+  ['Take it back', 'wallet', 'Returning to your wallet'],
+  ['Take it back', 'spending', 'Returning to Spending'],
+  ['Take it back', undefined, 'Returning to Spending'],
 ] as const)('keeps what came of "%s" once the bill is gone from the list, dollars in: %s', async (answer, dollarsIn, came) => {
   const bill: DueBill = {
       id: 'b',

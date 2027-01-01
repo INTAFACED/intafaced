@@ -164,14 +164,14 @@ function leftSays(x: Pick<PayItem, 'state' | 'ends' | 'settles'>, frozen: boolea
 
 /** What can still become of a payment that a partner of ours makes. One that was signed and hasn't left is dropped while the account is frozen. */
 function underWaySays({ state, until }: UnderWay, frozen: boolean): string {
-  if (state === 'unclear') return 'We can’t see right now whether it has left or is paid.';
+  if (state === 'unclear') return 'We can’t tell right now whether it was sent or paid.';
   if (state === 'held')
     return until === null
-      ? 'It has left your wallet and is being paid. If that fails, it comes back to your wallet by itself.'
+      ? 'Sent from your wallet and being paid. If that fails, it returns to your wallet.'
       : `It has left your wallet and is being paid. If that fails, it comes back to your wallet by itself, from ${billTime(until)}.`;
   return frozen
-    ? 'You signed it, and it may have left already. If it hasn’t, it only goes with a new yes from you.'
-    : 'You signed it, and it may have left already.';
+    ? 'You signed it. It may already be sent. If not, it needs your approval again.'
+    : 'You signed it. It may already be sent.';
 }
 
 /**
