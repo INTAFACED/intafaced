@@ -1,4 +1,6 @@
-const say = async (n=1800) => print((await page.locator('main').last().innerText()).slice(0,n), await kit.pressable(page));
-const pop = page.context().waitForEvent('page',{timeout:8000}).catch(()=>null);
-await page.getByRole('button',{name:'Add bot'}).click(); await t.draws(90); const p = await pop; await new Promise(r=>setTimeout(r,4000));
-const s = p || page; globalThis.dc = s; print('popup', !!p, s.url().slice(0,80)); print((await s.locator('body').innerText()).slice(0,900)); print(await kit.pressable(s));
+await page.getByRole('button',{name:'Back'}).click(); await t.draws(60);
+const url = await page.getByRole('link',{name:'Open payment page'}).getAttribute('href');
+globalThis.memUrl = new URL(url, page.url()).href;
+const ctx = await page.context().browser().newContext({viewport:{width:390,height:844}, ignoreHTTPSErrors:true});
+const g = globalThis.mem = await ctx.newPage(); await g.goto(globalThis.memUrl); await new Promise(r=>setTimeout(r,5000));
+print((await g.locator('body').innerText()).slice(0,1500)); print(await kit.pressable(g));
