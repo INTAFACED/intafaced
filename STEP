@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:'Deposit'}).first().click().catch(async()=>{ await page.getByText('Deposit',{exact:true}).first().click(); }); await page.waitForTimeout(4000);
-const amt = page.locator('input:visible').last(); await amt.fill('5').catch(()=>{}); await page.waitForTimeout(2000);
-await t.snap('l-frozen-deposit');
+const r = page.getByRole('button',{name:'Review'}).last(); await r.click(); await page.waitForTimeout(6000);
+await t.snap('l-frozen-deposit-review');
 const b = await page.locator('body').innerText();
-return (await page.getByRole('button').evaluateAll(bs=>bs.filter(x=>/Review|Deposit|Hold/.test(x.innerText)).map(x=>x.innerText+(x.disabled?' (off)':'')))).join(' | ')+'\n'+JSON.stringify(b.match(/[^\n]*(frozen|Unfreeze|Deposit|can’t|Review)[^\n]*/gi));
+const i = b.indexOf('Deposit'); 
+return b.slice(i, i+900);
