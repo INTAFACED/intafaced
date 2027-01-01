@@ -45,6 +45,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Live, MarketId, Plug, Position } from '../../plug.ts';
 import type { Back } from '../../plug/markets.ts';
 import type { Walk } from '../../plug/waits.ts';
+import { AGAIN, useAgainSince } from '../columns/again.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
 import { EndedIdeas } from '../columns/ended-idea.tsx';
 import { aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote, useUnconfirmed, type SafeNote } from '../columns/alone.ts';
@@ -1576,6 +1577,7 @@ export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
     { from, away, came, is, checking, blank, without, last, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     ended = useKnown(plug.trades),
+    again = useAgainSince(from, came),
     t = is ? told(is, 3) : null;
   const did = (lines ?? known(plug.events.read()) ?? [])
     .filter(
@@ -1598,6 +1600,8 @@ export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
       b={<span className="dim">{when(e.at)}</span>}
     />
   ));
+  // The way back into the largest loss of that time, once ten minutes of prices have followed it.
+  const lived = again ? <Line className="thin" press={again} face={<Sign of="clock" />} name={AGAIN} b="" /> : null;
   return (
     <Pane className="while" label="Since you left">
       <Title
@@ -1616,6 +1620,7 @@ export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
       {!is || !t ? (
         <>
           {happened}
+          {lived}
           <WhatChanged of={[plug.account, of]} />
         </>
       ) : (
@@ -1656,6 +1661,7 @@ export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
             <Line className="thin" to={{ k: 'activity' }} face={<Sign of="chart" />} name="Your trades and other fees" b={sum(is.trades)} />
           ) : null}
           {happened}
+          {lived}
           {without ? (
             <p className="words">{without}</p>
           ) : !t.each.length && !moved(t.rest) && !trades && !did.length ? (
