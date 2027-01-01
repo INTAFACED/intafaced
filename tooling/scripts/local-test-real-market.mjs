@@ -247,7 +247,7 @@ export function testRealMarket({ now = Date.now } = {}) {
     const { price } = coins.get(coin);
     const side = (trades += 1) % 2 === 0 ? 'B' : 'A';
     const px = text(price + (side === 'B' ? 1 : -1) * stepOf(price));
-    const row = { coin, side, px, sz: text(20 / price), time: now(), tid: trades, users: ['0x1', '0x2'] };
+    const row = { coin, side, px, sz: text(0.0002 / price), time: now(), tid: trades, users: ['0x1', '0x2'] };
     for (const { wanted, say } of sockets) if (wanted.has(JSON.stringify({ type: 'trades', coin }))) say('trades', [row]);
   };
   const beat = setInterval(() => {
