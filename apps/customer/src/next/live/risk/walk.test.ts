@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Exchange, NOW, edge, random, type Held, type Stop } from '../../night/storm.testkit';
 import type { Answer } from '../../night/answer';
 import { offeredStop, worstDayStopPrice } from '../../base/worst-day';
+import type { Spread } from '../../plug';
 import type { Store } from '../store';
 import { asksYes, ownOf } from './own.testkit';
 import type { Own } from './walk';
@@ -10,7 +11,7 @@ import type { Own } from './walk';
 // our reading of the account waits for the browser's own sign-in and wallet
 vi.stubGlobal('window', new EventTarget());
 const { goesWithout, testedStopsOf, untold, walkOf } = await import('./walk');
-const { ownKeys, sharedDollars } = await import('./own');
+const { ownKeys, sharedDollars, workedOff } = await import('./own');
 
 const asked = ({ is }: Answer) => (is === 'empty' ? 'go' : is);
 
@@ -464,12 +465,27 @@ describe('can I walk away', () => {
       ends: NOW,
       startsAt: null,
     } as const;
-    const on = (pieces: Parameters<typeof untold>[3]) =>
-      walkOf(ownOf(long([stop(95)]), { sliced: untold(false, null, '0', pieces).sliced }));
+    const on = (pieces: Parameters<typeof workedOff>[0]) =>
+      walkOf(ownOf(long([stop(95)]), { sliced: workedOff(pieces, { is: 'known', value: [], at: NOW }) }));
     expect(on([])).toMatchObject({ is: 'go' });
     expect(on([buys])).toMatchObject({ is: 'not yet', line: expect.stringContaining('still being worked in BTC') });
     expect(on([{ ...buys, closesOnly: true }])).toMatchObject({ is: 'go' });
     expect(on(null)).toMatchObject({ is: 'cant tell' });
+  });
+
+  // Catches: "You can go" on the practice exchange while our own service still buys most of a large order, beside a stop that covers only what filled.
+  it('is no yes while a spread of theirs still buys, and is one again once they paused it', () => {
+    const row = { id: 's', symbol: 'BTC-PERP', side: 'buy', totalQty: '20', filled: '4', status: 'active', paused: false } as Spread;
+    const on = (ours: Parameters<typeof workedOff>[1]) => walkOf(ownOf(long([stop(95)]), { sliced: workedOff([], ours) }));
+    const at = (more: Partial<Spread>) => on({ is: 'known', value: [{ ...row, ...more }], at: NOW });
+    const buys = { is: 'not yet', line: expect.stringContaining('still being worked in BTC') };
+    expect(at({})).toMatchObject(buys);
+    expect(on({ is: 'old', value: [row], at: NOW })).toMatchObject(buys);
+    expect(at({ paused: true })).toMatchObject({ is: 'go' });
+    // A piece that left before the pause can still fill.
+    expect(at({ paused: true, status: 'sending' })).toMatchObject(buys);
+    expect(at({ status: 'completed', filled: '20' })).toMatchObject({ is: 'go' });
+    expect(on({ is: 'unknown', why: '' })).toMatchObject({ is: 'cant tell', line: expect.stringContaining('piece by piece') });
   });
 
   it.each<[string, Partial<Own>, RegExp]>([
