@@ -16,9 +16,7 @@ const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); re
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
 await off();
-await err('scanner wait', async () => { await P.getByRole('button', { name: 'Scan', exact: true }).first().click(); await P.waitForTimeout(25000); await t.snap('scan2'); return sq(P.locator('section:visible').filter({ hasText: 'Scanner' }).last()); });
-await err('real long', () => t.long('BTC', 1500, { stop: 47000, target: 52000, leverage: 10 }));
-await err('real short', () => t.short('ETH', 900, { stop: 1700, leverage: 3 }));
-print(await exs()); await off();
-await err('portfolio', async () => { await P.getByRole('button', { name: 'Portfolio', exact: true }).first().click(); await P.waitForTimeout(4000); await t.snap('portfolio'); return sq(P.locator('section:visible').filter({ hasText: 'Exposure' }).last()); });
-print(await led());
+for (let i=0;i<3;i++) { await P.waitForTimeout(4000); print(await sq(P.locator('section:visible').filter({ hasText: 'Exposure' }).last())); print(await exs()); }
+await err('hurt', async () => t.ask('what can hurt me')); await t.snap('hurt'); await esc();
+await err('leave', async () => { const x = await t.ask('can I walk away'); return x; }); await esc();
+await err('home', async () => { await t.go('/home'); await P.waitForTimeout(4000); await t.snap('home'); return sq(P.locator('body')); });
