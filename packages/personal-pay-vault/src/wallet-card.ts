@@ -98,7 +98,9 @@ export const cardConfirmationTypedData = (at: CardPlace, p: CardPayment) =>
     domain: domain(at),
     primaryType: 'ConfirmCardPayment',
     types: { EIP712Domain, ConfirmCardPayment: [{ name: 'payment', type: 'bytes32' }] },
-    message: { payment: hashTypedData({ ...cardPaymentTypedData(at, p), message: { ...p } }) },
+    message: {
+      payment: hashTypedData({ ...cardPaymentTypedData(at, p), domain: { ...domain(at), chainId: BigInt(at.chainId) }, message: { ...p } }),
+    },
   }) as const;
 
 export const walletCardProof = ({ cardId, version, deadline }: CardPayment, signature: Hex, confirmation: Hex = '0x'): Hex =>
@@ -117,3 +119,6 @@ export const walletCardProof = ({ cardId, version, deadline }: CardPayment, sign
     ],
     [{ cardId, version, deadline, signature, confirmation }],
   );
+
+/** Both ends derive the first card from the wallet. A shopper never chooses somebody else's card number. */
+export const WALLET_CARD_SLOT = keccak256(toHex('intafaced/personal-pay/card/everyday'));
