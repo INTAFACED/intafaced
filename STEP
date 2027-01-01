@@ -1,5 +1,9 @@
-const n = await kit.openTester({ size: 'phone', shotName: (x) => `new-${x}.webp` }); globalThis.n = n;
-const p = n.page; const cdp = await p.context().newCDPSession(p);
-await cdp.send('Network.enable'); await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 400, downloadThroughput: 50_000, uploadThroughput: 50_000 });
-const began = Date.now(); const go = p.goto(kit.PUBLIC + '/', { waitUntil: 'commit' }).catch((e) => print(String(e)));
-for (let i = 1; i <= 14; i++) { await kit.wait(1700); await n.snap(`slow-${String(i).padStart(2, '0')}`).catch((e) => print(i + ' ' + e.message)); const w = await p.evaluate(() => document.body?.innerText.replace(/\s+/g, ' ').slice(0, 160)).catch(() => '?'); print(`${Date.now() - began} ms: ${w}`); }
+const n = await kit.openTester({ size: 'phone', shotName: (x) => `join-${x}.webp` }); const p = n.page; const who = kit.freshTester();
+await p.goto(kit.PUBLIC + '/register'); await p.getByLabel('Email').fill(who.email); await p.getByRole('button', { name: 'Send code' }).click();
+await p.getByLabel('6-digit code').fill(await n.mailedCode(who.email, 'signup-code'));
+await p.getByLabel('Full legal name').waitFor(); await n.snap('about-empty');
+await p.getByLabel(/Birth date/).fill('01 05 1990'); await p.getByLabel('Full legal name').fill('Walk Person'); await n.snap('about-typed');
+for (const px of ['20px', '24px']) { await p.evaluate((s) => { document.documentElement.style.fontSize = s; }, px); }
+await n.snap('about-big'); print(await p.evaluate(() => [...document.querySelectorAll('.dr-field')].slice(0,3).map((f) => { const l = f.querySelector('label').getBoundingClientRect(), i = f.querySelector('input,select').getBoundingClientRect(); return [f.querySelector('label').textContent, l.width, l.height, i.width, i.height].join(' '); }).join('\n')));
+await p.setViewportSize({ width: 320, height: 640 }); await n.snap('about-320');
+await page.goto(kit.PUBLIC + '/home'); await kit.wait(3000); await t.ask('SOL'); await kit.wait(6000); await t.snap('search-sol');
