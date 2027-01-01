@@ -191,3 +191,44 @@ it('a rate that jumped stays closed, also after a restart and when the old one c
   expect(await at(1019n, 40_000).shown('BRL', first.at)).toBeNull();
   expect((await at(1000n, 40_000).take('SGD')).perDollar > 0n).toBe(true);
 });
+
+// Catches: a shop that is paid after its payer stopped everything.
+it('a freeze after the signature asks no partner, and the dollars go back once', async () => {
+  const lea = await w.person('lea', { dollars: 20 });
+  const shops = w.running?.abroad?.partner;
+  if (!shops) throw new Error('nobody pays shops abroad');
+  const pay = shops.pay.bind(shops);
+  const asked: string[] = [];
+  const buys = async () => signs(lea, await looks(lea, codeOf('Chai Do'), { amount: '10' }));
+  const turns = async (id: string) => {
+    await w.app.sql`UPDATE abroad_payments SET asked_at = NULL WHERE id = ${id}`;
+    await w.rounds(4);
+  };
+  shops.pay = () => Promise.reject(new Error('not now'));
+  try {
+    const id = await buys();
+    await is(lea, id, 'held');
+    w.frozen.add(lea.id);
+    await w.rounds(2);
+    shops.pay = (order) => (asked.push(order.id), pay(order));
+    await turns(id);
+    expect([asked, await w.balance(lea)]).toEqual([[], usd(20) - 113_402n]);
+    // What was signed before it ended needs a new yes, here as everywhere.
+    w.frozen.delete(lea.id);
+    w.thawed.set(lea.id, new Date());
+    await turns(id);
+    expect([asked, await w.balance(lea)]).toEqual([[], usd(20) - 113_402n]);
+    await w.wait(601n);
+    await is(lea, id, 'returned');
+    await w.rounds(3);
+    expect([asked, await w.balance(lea)]).toEqual([[], usd(20)]);
+    // The control: with a new yes the same shop is paid, once.
+    const next = await buys();
+    await is(lea, next, 'paid');
+    expect([asked, await w.balance(lea)]).toEqual([[next], usd(20) - 113_402n]);
+  } finally {
+    shops.pay = pay;
+    w.frozen.delete(lea.id);
+    w.thawed.delete(lea.id);
+  }
+});
