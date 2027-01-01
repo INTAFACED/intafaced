@@ -1,6 +1,5 @@
 /** What stands around a room that came later: its files and its engine come together, and a room that doesn't run now says so. */
 import { useCallback, useEffect, useRef, useState, type ComponentType, type JSX, type ReactNode } from 'react';
-import { EVERYTHING_TITLE } from '../../base/more-of.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { roomName } from '../../base/room-names.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -17,13 +16,11 @@ export interface Stands {
   /** The room that stands there. Null: everything they can do. */
   readonly room: MoreRoom | null;
   readonly inside: ReactNode;
+  /** It isn't open, or nobody can say. What they can do instead stands under those words. */
+  readonly shut?: boolean;
 }
 /** The room this address asks for. One that stands goes on standing when its service stops for a moment: what somebody typed there stays. */
-export function useStands(
-  all: Screens,
-  { plug, at, to, door }: RoomsProps,
-  words: (say: string, title: string, press?: ReactNode) => ReactNode,
-): Stands {
+export function useStands(all: Screens, { plug, at, to, door }: RoomsProps, words: (say: string, title: string) => ReactNode): Stands {
   const last = useRef(at ?? '');
   if (at !== null) last.current = at;
   const [name = '', ...rest] = last.current.split('/'),
@@ -50,20 +47,16 @@ export function useStands(
         />
       ),
     };
-  const title = roomName(name),
-    every = (
-      <button type="button" className="press quiet" onClick={() => to('')}>
-        {EVERYTHING_TITLE}
-      </button>
-    );
+  const title = roomName(name);
   return {
+    shut: now.is !== 'loading',
     room: { name, title, called: [], also: '', tells: '', sign: 'line', under: 'keep' },
     inside:
       now.is === 'loading'
         ? words('Opening…', title)
         : now.is === 'unknown'
-          ? words('We can’t check right now whether this is open. We keep trying.', title, every)
-          : words('This isn’t open right now. It opens here by itself as soon as it is.', title, every),
+          ? words('We can’t check right now whether this is open. We keep trying.', title)
+          : words('This isn’t open right now. It opens here by itself as soon as it is.', title),
   };
 }
 /** The screen and its engine are asked for at once, and drawn once both are here. */

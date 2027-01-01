@@ -122,6 +122,9 @@ export const movesWhere = (db: Db, where: postgres.PendingQuery<postgres.Row[]>)
   SELECT m.*, r.units AS run_units, r.tx AS run_tx, r.block AS run_block, (
     SELECT o.because FROM moves o WHERE o.user_id = m.user_id AND o.sent_tx = r.tx ORDER BY o.created_at LIMIT 1) AS run_because
   FROM moves m LEFT JOIN runs r ON r.run = m.run AND r.wallet = m.wallet AND r.way = m.way ${where}`;
+/** Whether nothing goes in by the plan `p` any more: it is switched off, or they signed another one since. What it was decided by doesn't hold now. */
+export const isOutdated = (db: Db) => db`(p.off_at IS NOT NULL OR EXISTS (
+  SELECT 1 FROM plans later WHERE later.user_id = p.user_id AND later.signature IS NOT NULL AND later.number > p.number))`;
 /** The plan that counts: of all that they signed, the one with the highest number. */
 export async function planNow(db: Db, userId: string): Promise<PlanRow | undefined> {
   const [row] = await db<PlanRow[]>`SELECT * FROM plans WHERE user_id = ${userId} AND signature IS NOT NULL ORDER BY number DESC LIMIT 1`;

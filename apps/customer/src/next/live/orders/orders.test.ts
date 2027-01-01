@@ -794,6 +794,26 @@ describe('what isn’t known', () => {
     expect(w.state.position).toEqual({ side: 'long', size: '0.5' });
   });
 
+  // Catches: the ticket says 1×, and an order that was kept to wait, a ladder or a typed line goes out at the 20× a fresh market is set to.
+  it('sends a new trade that names no leverage at the one on the ticket, and one that adds at the leverage of its trade', async () => {
+    const w = world();
+    w.state.set = { leverageBps: 200_000, marginMode: 'cross' };
+    const usual = vi.fn(() => ({ leverage: '1', marginMode: 'cross' as const }));
+    const tab = w.tab({ usual });
+    const made = await reviewed(tab, buy({ wait: 'kept' }));
+    expect(made.words).toContain('Your leverage in ETH becomes 1×, cross margin.');
+    expect(made.words).not.toContain('20×');
+    expect(tab.preview(buy()).margin).toBe(tab.preview(buy({ leverage: '1' })).margin);
+    expect(tab.terms('ETH-PERP', buy())).toMatchObject({ leverageBps: 10_000, marginMode: 'cross' });
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
+    expect(w.state.set).toEqual({ leverageBps: 10_000, marginMode: 'cross' });
+    // One that says its own is not touched, and one that adds keeps the leverage of the open trade.
+    const other = world();
+    expect((await reviewed(other.tab({ usual }), buy({ leverage: '7' }))).words).toContain('becomes 7×');
+    other.state.position = { side: 'long', size: '1' };
+    expect((await reviewed(other.tab({ usual }), buy())).words).not.toContain('becomes');
+  });
+
   // Catches: a new order going out at another leverage or in a different margin mode since review.
   it.each([
     ['5', 100_000, 'cross'],

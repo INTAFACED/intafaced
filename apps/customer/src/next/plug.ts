@@ -713,7 +713,7 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       leverage?: Dec;
       /**
        * Whether it shares the account's margin or stands on its own. Set before the order goes, together with `leverage`, and only while nothing is
-       * open in this market. Absent: as the market stands (`Plug.setting`).
+       * open in this market. A new trade that names neither goes at the ones on the ticket (`usualTerms`), and what adds to an open trade at the ones it has.
        */
       marginMode?: 'cross' | 'isolated';
       stop: Dec | 'none';

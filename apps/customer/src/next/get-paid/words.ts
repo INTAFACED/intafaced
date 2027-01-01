@@ -139,10 +139,14 @@ export function standing(p: Purchase): string {
     }
     case 'paused': {
       if (isChecking(p)) return 'You have signed, and it is still being checked. Nothing leaves your wallet before that.';
-      const out = p.outAt === null ? '' : ` You stay in until ${when(p.outAt, every)}.`;
-      return p.payments.some(({ why }) => why === 'door')
-        ? 'The group’s chat doesn’t answer us right now, so nothing is charged. You stay in.'
-        : `We can’t check your account right now, so nothing leaves your wallet.${out} Once we can, it goes by itself.`;
+      if (p.payments.some(({ why }) => why === 'door'))
+        return 'The group’s chat doesn’t answer us right now, so nothing is charged. You stay in.';
+      // It never goes after their place ends, nor after a freeze: neither may read as a promise.
+      const then =
+        p.outAt === null
+          ? 'It can still go by itself once we can, unless your account was frozen in the meantime.'
+          : `You stay in until ${when(p.outAt, every)}. The payment goes by itself only if we can check before then and your account wasn’t frozen in the meantime.`;
+      return `We can’t check your account right now, so nothing leaves your wallet. ${then}`;
     }
     case 'ends':
       return sent === null

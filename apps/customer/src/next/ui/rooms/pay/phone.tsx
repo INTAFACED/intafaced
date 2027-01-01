@@ -13,7 +13,7 @@ import type { ScreenProps } from '../screen.ts';
 import { sum } from '../../pay/words.ts';
 import { GoesOut, useDue } from './next.tsx';
 import { usePrepared } from './prepared.ts';
-import { AtShop, Bill, Examples, Line, People, Ways, type Begins } from './parts.tsx';
+import { AtShop, Bill, Examples, Line, People, useHasCard, Ways, type Begins } from './parts.tsx';
 import { Invoice } from './invoice.tsx';
 import './pay.css';
 
@@ -25,6 +25,7 @@ export function PayPhone(props: ScreenProps<PayPart>): JSX.Element {
 function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   const pay = usePay(),
     open = useOpens(),
+    card = useHasCard(),
     people = useKnown(usePlug().pay?.people),
     between = useBetween(usePlug().pay),
     due = useDue(between ? between.on : null),
@@ -104,9 +105,11 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
           <GoesOut due={due} opens={(one) => open({ k: 'paid', id: one })} />
         </Pane>
       ) : null}
-      <Pane className="py-shop-pane" label="At a shop">
-        <AtShop engine={engine} />
-      </Pane>
+      {card ? (
+        <Pane className="py-shop-pane" label="At a shop">
+          <AtShop engine={engine} />
+        </Pane>
+      ) : null}
       {pay ? (
         <Pane label="Also between people">
           <div className="ttl">

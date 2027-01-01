@@ -123,7 +123,10 @@ export const paymentSchema = z.object({
   amount: sumSchema,
   note: z.string(),
   from: personSchema,
+  /** Without a name when it goes to `toAddress`. */
   to: personSchema,
+  /** It was made out to a wallet by its address, and not to a person. Only the one who pays has it here. */
+  toAddress: addressSchema.optional(),
   /**
    * For whoever pays, until it is signed: they paid another person under the name that is to be paid here. Whoever asks can be that other person, so
    * its words need `sawChange`, exactly as given here, whether it was typed or asked for.
@@ -268,6 +271,8 @@ export const standingSchema = z.object({
   token: addressSchema,
   service: z.enum(['on', 'off', 'waiting']),
   links: z.boolean(),
+  /** A wallet can be paid by its address too. Left out: only people can. */
+  addresses: z.literal(true).optional(),
   /** We can see the newest blocks. False: whatever isn't final is `unclear`. */
   seesNetwork: z.boolean(),
   asOf: instantSchema.nullable(),
