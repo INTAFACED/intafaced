@@ -1,7 +1,5 @@
 const main = async () => (await page.locator('body').innerText()).split('Which trade needs attention?').pop().split('Actividad').pop();
-await page.goto('https://app.local-test.invalid/my/till'); await page.waitForTimeout(6000);
-const es = page.getByRole('button', { name: 'Español' }); if (await es.count()) { await es.click(); await page.waitForTimeout(2000); }
-await page.getByRole('button', { name: /Tus dólares y proveedores/ }).click().catch((e)=>print(e.message.slice(0,100))); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: 'Pagar a un proveedor' }).click(); await page.waitForTimeout(4000);
 print(page.url(), (await main()).slice(0, 900));
-print(JSON.stringify(await kit.pressable(page)).slice(0, 700));
-await t.snap('es-dollars');
+print(await page.getByRole('textbox').evaluateAll((els) => els.map((e) => (e.getAttribute('aria-label') || e.placeholder || e.closest('label')?.innerText || '') + ' =' + e.value)));
+print(JSON.stringify(await kit.pressable(page)).slice(0, 600));
