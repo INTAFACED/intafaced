@@ -1,4 +1,0 @@
-await t.snap('l-first');
-console.log(page.url(), await page.viewportSize());
-console.log((await page.getByRole('button').allInnerTexts()).map(s=>s.trim().replace(/\s+/g,' ')).filter(Boolean).slice(0,60).join(' | '));
-console.log('feedback:', await page.getByRole('button',{name:/feedback/i}).count());
