@@ -1,4 +1,7 @@
-await page.getByRole('button', { name: /^BTC Long 1×/ }).first().click(); await page.waitForTimeout(3000);
-await t.snap('s1');
-const press = await kit.pressable(page);
-return { text: (await page.locator('body').innerText()).slice(-1500).replace(/\n+/g,' | '), press: press.slice(0,1200) };
+await page.context().grantPermissions(['clipboard-read','clipboard-write']).catch(()=>{});
+await page.getByRole('button', { name: 'Share', exact: true }).click(); await page.waitForTimeout(3000);
+await t.snap('s2');
+const all = await page.locator('body').innerText();
+const i = all.indexOf('Close half');
+const links = await page.locator('a, input, [data-url]').evaluateAll(els => els.map(e => e.value || e.href || '').filter(x => /share|take|#|\?t=|trade=/.test(x)).slice(0,10));
+return { text: all.slice(-1500).replace(/\n+/g,' | '), press: (await kit.pressable(page)).slice(0,1200), links };
