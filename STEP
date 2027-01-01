@@ -1,5 +1,7 @@
 const o={};
 const b=async()=>(await page.innerText('body'));
-await page.getByText('Why did my cash change today?').click(); await page.waitForTimeout(4000); await t.snap('cash-day');
-let H=await b(); const i=H.indexOf('Why did my cash'); o.page=H.slice(i, i+1800);
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'$100',exact:true}).first().click(); await page.waitForTimeout(2000); await t.snap('move-stopped');
+let H=await b(); const i=H.indexOf('Add money'); o.panel=H.slice(H.indexOf('Move\n',i-200), i+900);
+o.buttons=(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-40);
 return JSON.stringify(o,null,1)
