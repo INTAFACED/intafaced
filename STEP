@@ -1,6 +1,6 @@
-await t.go('/home').catch(()=>{});
-console.log(await t.long('BTC', 1000, { stop: 58800.37 }));
+await t.go('/home');
+console.log(await t.long('BTC', 1000, { stop: 58813 }));
 await t.ask('alert me when btc is above 61000');
 await page.waitForTimeout(3000);
 await t.snap('alert-ask');
-return { p: await kit.pressable(page) };
+return { s: (await kit.squash(page.locator('body'))).slice(0,900), p: (await kit.pressable(page)).slice(0,1500) };
