@@ -296,10 +296,34 @@ describe('a payment that savings help with', () => {
           wallet: { free: '0' },
           fresh: on('0', { savings, moves: leaving(because), coming: '300', spokenFor: '300' }),
         }).pay.review(draft({ amount }));
-    expect(await says('payment', '400')).toMatchObject({ refused: 'next.pay_short' });
-    expect(await says('payment', '200')).toMatchObject({ have: { before: '200', after: '0' } });
-    // It comes out for their level, and who was told that their money is there gives way.
-    expect(await says('level', '400')).toMatchObject({ have: { before: '500', after: '100' } });
+    // Also of what comes out for their level: another payment can wait for a part of it, and the service gives that to nobody else.
+    for (const because of ['payment', 'level'] as const) {
+      expect(await says(because, '400')).toMatchObject({ refused: 'next.pay_short' });
+      expect(await says(because, '200')).toMatchObject({ have: { before: '200', after: '0' } });
+    }
+  });
+  // Catches: a yes to $400 of $700 while another payment of $400 takes $200 of the wallet and waits for $200 out of savings: only the $200 on their way were
+  // left to it, and the service said no after the yes.
+  it('leaves to another payment that waits also what it takes from the wallet, and nothing to one that has its money and doesn’t pay', async () => {
+    const savings = { ...savingsNow.on.savings!, worth: '500', canLeaveNow: '300' },
+      moves = [{ ...savingsNow.on.moves[0]!, way: 'out', because: 'payment', state: 'sending', final: false, amount: '200' } as const],
+      says = (amount: string, free: string, more: Partial<SavingsNow>) =>
+        withSavings(there, { wallet: { free }, fresh: on(free, { savings, ...more }) }).pay.review(draft({ amount }));
+    const waits = { moves, coming: '200', spokenFor: '400' };
+    expect(await says('400', '200', waits)).toMatchObject({
+      refused: 'next.pay_short',
+      words: expect.stringMatching(/^Another payment of yours is waiting for its money from your savings/),
+    });
+    // More than there is at all has nothing to do with the other one.
+    expect(await says('750', '200', waits)).toMatchObject({
+      refused: 'next.pay_short',
+      words: expect.stringMatching(/^There is less to pay with than a moment ago/),
+    });
+    expect(await says('300', '200', waits)).toMatchObject({ have: { before: '300', after: '0' } });
+    // The $200 are there now, and it still hasn't paid: with too little for both it gives way.
+    const told = { savings: { ...savings, worth: '300' }, moves: [], coming: '0', spokenFor: '400' };
+    expect(await says('300', '400', told)).toMatchObject({ have: { before: '300', after: '0' } });
+    expect(await says('400', '400', told)).toMatchObject({ have: { after: '0' } });
   });
   it('never counts a payment’s own need against it when it is reviewed again', async () => {
     const savings = { ...savingsNow.on.savings!, worth: '300', canLeaveNow: '300' },

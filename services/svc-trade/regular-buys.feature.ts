@@ -6,6 +6,7 @@ export default {
   note: 'Orders from the own wallet repeat too, and that is another service.',
   reads: ['balance', 'price', 'permission'],
   changes: ['order', 'rule'],
+  on: { desktop: 'not on the desktop', phone: 'not on the phone' },
   code: ['services/svc-trade/src/recurring/recurring-buys.ts', 'packages/contracts/src/trade-recurring-procedures.ts'],
   marks: ['RECURRING_CREATE', 'RECURRING_LIST'],
   proof: ['services/svc-trade/src/recurring/recurring-buys.test.ts', 'services/svc-trade/src/recurring/store.pg.test.ts'],

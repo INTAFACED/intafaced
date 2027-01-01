@@ -13,6 +13,7 @@ export default {
   note: 'After a stop a trade can stay open: read now.stays.',
   reads: ['idea', 'balance', 'permission', 'spendable'],
   changes: ['idea', 'balance', 'position'],
+  on: { desktop: 'apps/customer/src/next/ui/lab/alone/parts.tsx', phone: 'apps/customer/src/next/ui/lab/alone/parts.tsx' },
   code: [
     'apps/customer/src/next/live/alone/index.ts#createAlone',
     'apps/customer/src/next/ui/lab/alone/parts.tsx',

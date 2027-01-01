@@ -59,7 +59,11 @@ async function handle(req, res) {
 const server = createServer((req, res) => {
   void handle(req, res).catch(() => send(res, 500, {}));
 });
-server.listen(Number(origin.port), '127.0.0.1', () => process.send?.({ ready: true, port: server.address().port }));
+server.listen(Number(origin.port), '127.0.0.1', () => {
+  const port = server.address().port;
+  if (process.send) process.send({ ready: true, port });
+  else if (env.APP_ENV === 'test' && origin.port === '0') process.stdout.write(port + '\n');
+});
 process.on('message', (m) => {
   if (m?.incoming) return process.send?.({ ok: book.incoming(m.incoming) });
   if (typeof m?.drop === 'string') drop = m.drop;

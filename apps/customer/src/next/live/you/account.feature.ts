@@ -39,6 +39,7 @@ export default {
     'person:forget device',
     'person:sign out the others',
   ],
+  on: { desktop: 'apps/customer/src/next/ui/you/room.tsx', phone: 'apps/customer/src/next/ui/you/sheet.tsx' },
   code: [
     'apps/customer/src/next/live/you/orders.ts',
     'apps/customer/src/next/live/you/facts.ts',

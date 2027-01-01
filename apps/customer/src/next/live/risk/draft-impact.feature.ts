@@ -6,6 +6,7 @@ export default {
   for: 'Shows, while an order is written, what it does to every other trade and to coming bills.',
   never: ['It counts exactly, and says nothing where a figure is missing.'],
   reads: ['ticket', 'position', 'protection', 'balance', 'price', 'spendable'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/Ticket.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#TradeForm' },
   code: [
     'apps/customer/src/next/live/risk/draft-impact.ts',
     'apps/customer/src/next/live/risk/impact-adapter.ts',

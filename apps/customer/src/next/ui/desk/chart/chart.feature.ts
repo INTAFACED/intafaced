@@ -13,6 +13,7 @@ export default {
   reads: ['price', 'position', 'order', 'protection', 'selection'],
   changes: ['ticket', 'setup'],
   panels: ['chart'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/chart/Chart.tsx', phone: 'apps/customer/src/next/ui/phone/candles.tsx' },
   code: [
     'apps/customer/src/next/ui/desk/chart/Chart.tsx',
     'packages/conditions/src/studies.ts#STUDIES',

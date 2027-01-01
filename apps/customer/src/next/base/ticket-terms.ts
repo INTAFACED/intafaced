@@ -13,7 +13,9 @@ export const defaults = {
 };
 
 const initial = still({ is: 'known', value: defaults, at: 0 });
-const OPTIONS = 'desk:order-preferences';
+/** The names the browser keeps them under: what the ticket is set to, and what was picked in each market. */
+export const OPTIONS = 'desk:order-preferences';
+export const PICKED = 'order-margins';
 export const ticketOptions = (p: Plug) => (p.kept ? keptOnce(p, OPTIONS, () => p.kept!(OPTIONS, defaults)) : initial);
 
 /** Before sign-in or connection, review explains how to get access. No account defaults are inferred. */
@@ -32,13 +34,13 @@ export function ticketStop(m: Market, entry: Dec, side: 'long' | 'short', distan
 
 /** What somebody picked in a market. A field that is not there was never picked. */
 export type Picked = Partial<Setting>;
-type All = Readonly<Record<MarketId, Picked>>;
-type Kept = Live<All> & { set(next: All): void };
+export type Picks = Readonly<Record<MarketId, Picked>>;
+type Kept = Live<Picks> & { set(next: Picks): void };
 
 /** One memory for every ticket on the desk: what is picked in one stands in the other, and is there again after a look at another market. */
 const stores = new WeakMap<Plug, Kept>();
 function inThisPage(): Kept {
-  let now = { is: 'known', value: {} as All, at: 0 } as const;
+  let now = { is: 'known', value: {} as Picks, at: 0 } as const;
   const watchers = new Set<() => void>();
   return {
     read: () => now,
@@ -55,7 +57,7 @@ function inThisPage(): Kept {
 export function marginStore(p: Plug): Kept {
   const known = stores.get(p);
   if (known) return known;
-  const made = p.kept?.<All>('order-margins', {}) ?? inThisPage();
+  const made = p.kept?.<Picks>(PICKED, {}) ?? inThisPage();
   stores.set(p, made);
   return made;
 }
@@ -72,7 +74,7 @@ export const readMargin = (one: Picked | undefined) => {
 /** The exchange's leverage is not a default for a new trade. A position already open keeps its own terms.
  * An explicit request stays intact for the order checks, even when it exceeds the market limit. */
 export function ticketTerms(
-  m: Market,
+  m: Pick<Market, 'isolatedOnly' | 'maxLeverage'>,
   open: Setting | undefined,
   picked: ReturnType<typeof readMargin>,
   usual: Dec,
@@ -85,6 +87,14 @@ export function ticketTerms(
     marginMode: explicit.marginMode ?? modeIn(m, open?.marginMode, picked.marginMode ?? set?.marginMode) ?? null,
   };
 }
+
+/** The leverage and the margin of a new trade that names none: those on the ticket, never what the exchange happens to be set to. */
+export const usualTerms = (
+  m: Pick<Market, 'id' | 'isolatedOnly' | 'maxLeverage'>,
+  picked: Picks | undefined,
+  usual: Dec | undefined,
+  set: Setting | null,
+) => ticketTerms(m, undefined, readMargin(picked?.[m.id]), usual ?? LOSS_LEVERAGE, set);
 
 function awaitTerms(said: Said, words: string): Said {
   return {

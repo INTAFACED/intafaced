@@ -58,6 +58,18 @@
     }
   }
 }
+/* On a wide screen the three stay beside each other in its middle, so nobody reads across half a meter of glass. */
+@media (min-width: 2000px) {
+  .glass main.rm-all {
+    grid-template-columns: repeat(3, minmax(0, 560px));
+    justify-content: center;
+  }
+}
+@media (min-width: 2000px) and (min-height: 1100px) {
+  .glass main.rm-all {
+    align-content: center;
+  }
+}
 @media (max-width: 900px) {
   .glass main.rm-all {
     overflow: hidden auto;
@@ -66,9 +78,22 @@
     grid-auto-rows: max-content;
   }
 }
-.glass .rm-words {
+/* A room that isn't open: its name and why, over what they can do instead. */
+.rm > .rm-words {
+  display: grid;
+  gap: 6px;
+  grid-column: 1 / -1;
   align-self: start;
-  padding: 18px;
+  padding: 16px 18px;
+  & > .title,
+  & > .words {
+    height: auto;
+    margin: 0;
+    padding: 0;
+  }
+}
+.glass main.rm-all:has(> .rm-words) {
+  grid-template-rows: max-content max-content minmax(0, max-content);
 }
 .ph main.rm {
   display: flex;

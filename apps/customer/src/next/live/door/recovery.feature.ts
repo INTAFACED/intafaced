@@ -19,6 +19,7 @@ export default {
     'person:use the link',
     'person:appeal',
   ],
+  on: { desktop: 'apps/customer/src/next/ui/door/back-in.tsx', phone: 'apps/customer/src/next/ui/door/back-in.tsx' },
   code: [
     'apps/customer/src/next/live/door/back-in.ts',
     'apps/customer/src/next/live/door/mail-links.ts',
