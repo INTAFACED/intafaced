@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Allow","trading"]);
+await globalThis.nc.do(print, ["say","15","Now it's the other way round: the stop loss says -$81.23 and -$100 is 'loss at worst entry'. On the screen before, -$100 was the stop loss. And size changed from 2.3506 to 2.3451 ETH. OK, at least it's clearer now: about 81, at most 100, unless the stop slips. Stop loss 1,581.3 is there. Hold."]);
