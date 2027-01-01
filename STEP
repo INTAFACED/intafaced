@@ -1,3 +1,22 @@
-print((await ph.long('BTC',8000,{stop:false,send:false}))?.toString().slice(0,300));
-print('phone',(await ph.page.locator('button:visible').allTextContents()).slice(-8));
-await ph.snap('04-phone-review');
+const press=async(pg,b)=>{await b.scrollIntoViewIfNeeded();const r=await b.boundingBox();await pg.mouse.move(r.x+r.width/2,r.y+r.height/2);await pg.mouse.down();await pg.waitForTimeout(2600);await pg.mouse.up();};
+const log=[];let traded=false;
+await page.route(/strategyRuns\.start/,async route=>{
+ const body=route.request().postData()||'',signed=/"signed":\{/.test(body),step=(body.match(/"actionKey":"([^"]*)"/)||[])[1];
+ if(signed&&!traded){traded=true;
+  await press(ph.page,ph.page.getByRole('button',{name:/^Hold to long/i}).last());
+  await ph.page.waitForTimeout(4000);
+  log.push('phone trade: '+kit.bookLine(await kit.venueBook(user)));}
+ const res=await route.fetch();const text=await res.text();
+ log.push(`start signed=${signed} ${step?'key':''} -> ${res.status()} ${text.slice(0,230)}`);
+ await route.fulfill({response:res,body:text});
+});
+page.on('request',r=>{if(/start_refused/.test(r.postData()||''))log.push('reason passed on');});
+try{
+await page.getByRole('button',{name:'Review trading limits'}).click({timeout:9000});
+const h=page.getByRole('button',{name:/^Hold to (trade|start)/}).last();await h.waitFor({timeout:12000});
+await press(page,h);
+await page.waitForTimeout(16000);
+}catch(e){print('stopped',e.message.slice(0,200));}
+print(log.join('\n'));
+print('laptop:',(await page.locator('.ai').innerText()).replace(/\n+/g,' | ').slice(-1500));
+await t.snap('05-refused');
