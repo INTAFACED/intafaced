@@ -1,7 +1,5 @@
 const m = await open('phone'); const p = m.page;
-await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(9000);
-const row = p.getByRole('button', { name: /every week to/ }); print(await row.count(), (await p.locator('body').innerText()).split('Pending payments')[1]?.slice(0, 200));
-await row.first().click(); await p.waitForTimeout(5000);
-const x = await p.locator('body').innerText(); print(x.slice(x.indexOf('every week'), x.indexOf('every week') + 600));
-print(JSON.stringify((await p.getByRole('button').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').slice(0, 40)).filter(Boolean)).slice(-400));
+await p.getByRole('button', { name: /cada semana/ }).first().click(); await p.waitForTimeout(5000);
+const d = p.getByRole('dialog').last(); print((await d.innerText()).slice(0, 700));
+print(JSON.stringify(await d.getByRole('button').allInnerTexts()));
 await m.snap('repeat-notstarted');
