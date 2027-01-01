@@ -1,4 +1,7 @@
-await globalThis.h2?.letGo().catch(()=>0)
-await page.waitForTimeout(12000)
-await t.snap('78-after-hold')
-return {after:(await page.locator('body').innerText()).split('End time')[1]?.slice(0,900), head:(await page.locator('body').innerText()).slice(0,300), p:(await kit.pressable(page)).slice(-300)}
+await page.waitForTimeout(20000)
+await page.goto('https://app.local-test.invalid/my/ai'); await page.waitForTimeout(12000)
+await t.snap('79-refused-reload')
+const a = await page.locator('body').innerText()
+await ph.page.goto('https://app.local-test.invalid/my/ai'); await ph.page.waitForTimeout(12000)
+await ph.snap('79-refused-phone')
+return {laptop:a.slice(0,1800), phone:(await ph.page.locator('body').innerText()).slice(0,1500)}
