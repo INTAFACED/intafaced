@@ -1,8 +1,5 @@
-const o = new URL(page.url()).origin; const out = [];
-for (let k = 0; k < 3; k++) {
-  await page.goto(o + '/money'); await page.waitForTimeout(6000);
-  const s = await kit.squash(page.locator('body'));
-  out.push(new Date().toISOString().slice(11,19) + ' ' + s.match(/Opening balance.{0,200}/)?.[0]);
-  await page.waitForTimeout(25000);
-}
-return out;
+const o = new URL(page.url()).origin;
+await page.goto(o + '/my/till'); await page.waitForTimeout(5000); await t.snap('till-final');
+const l = await kit.squash(page.locator('body'));
+const ph = (await open('phone')).page; await ph.goto(o + '/my/till'); await ph.waitForTimeout(5000); await (await open('phone')).snap('till-final-ph');
+return { now: new Date().toISOString(), l: l.slice(-400), p: (await kit.squash(ph.locator('body'))).slice(-300) };
