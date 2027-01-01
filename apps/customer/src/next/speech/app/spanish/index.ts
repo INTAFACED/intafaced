@@ -1,7 +1,7 @@
 /** The whole app in Spanish. Only whoever chose it loads this file, before the first page is drawn. */
 import { readInk } from '../../../base/ink.ts';
 import { Fragment, speakThrough } from '../jsx.ts';
-import { propsSaid } from '../says.ts';
+import { OWN, propsSaid } from '../says.ts';
 import { said } from './said.ts';
 
 /** Beside a candle these are four prices, and on a button something to press. */
@@ -23,7 +23,9 @@ function byHand(): void {
     Object.defineProperty(of, name, {
       ...was,
       set(this: unknown, text: unknown) {
-        set.call(this, speaking && typeof text === 'string' ? said.late(text) : text);
+        // The stylesheet of a kept picture holds its letters too: looked for among the sentences, it held the whole page up for minutes (#22775).
+        const ours = speaking && typeof text === 'string' && !(this instanceof Element && OWN.has(this.localName));
+        set.call(this, ours ? said.late(text) : text);
       },
     });
   }
