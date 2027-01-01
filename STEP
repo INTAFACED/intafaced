@@ -1,7 +1,11 @@
-await page.setViewportSize({width:1710,height:980});
-// one-click via search
-await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
-await page.keyboard.type('one-click'); await page.waitForTimeout(800);
-print(await page.getByRole('option').allInnerTexts());
-await t.snap?.('search-oneclick'); 
-print(Object.keys(t));
+await page.keyboard.press('Enter'); await page.waitForTimeout(600);
+const card = page.getByRole('dialog',{name:/One-click/}); 
+print(await page.locator('body').getByText('One press sends an order of up to').count());
+await t.snap('oc-card');
+await page.getByLabel('Largest order').fill('1500');
+await page.getByText('Market orders too, from the order key').click();
+await page.waitForTimeout(300);
+await t.snap('oc-card-set');
+await page.getByRole('button',{name:'Turn it on'}).click();
+await page.waitForTimeout(600);
+await t.snap('oc-on');
