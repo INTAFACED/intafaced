@@ -1,5 +1,2 @@
-await t.go('/follow');
-await t.draws?.(10).catch(()=>{});
-await page.waitForTimeout(4000);
-console.log((await page.locator('body').innerText()).slice(0,2500));
+console.log((await page.locator('body').innerText()));
 await t.snap('follow-laptop');
