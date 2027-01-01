@@ -583,7 +583,7 @@ function shareAt(t: Pick<Times, 'of' | 'made'>, ...ids: readonly string[]): stri
 const NeedLine = ({ n }: { n: Need }): JSX.Element => {
   const plug = usePlug();
   return (
-    <Item to={pressOf(plug, n)} className="need">
+    <Item {...(n.press ? { press: n.press } : { to: pressOf(plug, n) })} className="need">
       {n.market ? <Face of={baseOf(plug, n.market)} share={share(plug, n.market)} /> : <Sign of="between" />}
       <span className="name">
         <b>{n.words}</b>

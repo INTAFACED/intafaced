@@ -1,5 +1,6 @@
 import { defineProcedure, NO_INPUT, type RefusalStatus, type Refusals } from './procedure.js';
 import {
+  protocolEmbeddedWalletBackedUpInputSchema,
   protocolEmbeddedWalletBackedUpOutputSchema,
   protocolEmbeddedWalletCreateInputSchema,
   protocolEmbeddedWalletOutcomeInputSchema,
@@ -267,9 +268,15 @@ export const PROTOCOL_EMBEDDED_WALLET_BACKED_UP = defineProcedure({
   path: 'embeddedWallet.backedUp',
   access: PERSON,
   refusals: join(),
-  input: NO_INPUT,
+  input: protocolEmbeddedWalletBackedUpInputSchema,
   output: protocolEmbeddedWalletBackedUpOutputSchema,
-  samples: [{ verdict: 'accept' }],
+  samples: [
+    { verdict: 'accept' },
+    { verdict: 'accept', input: { with: 'key' } },
+    { verdict: 'accept', input: { with: 'passkey', credentialId: 'TEST-credential', synced: null } },
+    { verdict: 'accept', input: { with: 'mail', on: true } },
+    { verdict: 'refuse', input: { with: 'mail' } },
+  ],
 });
 
 export const PROTOCOL_EMBEDDED_WALLET_OUTCOME = defineProcedure({

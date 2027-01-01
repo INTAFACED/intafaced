@@ -166,6 +166,14 @@ export const en = {
   'notify.identity.security.api_key_revoked.title': 'API key revoked',
   'notify.identity.security.api_key_revoked.body':
     'One of your API keys was revoked because a copy of it was reported found where it should not be. Programs using it are now refused. Make a new key in Security and keep it out of code you share.',
+  'notify.identity.security.wallet_recovery_started.title': 'Wallet recovery started',
+  'notify.identity.security.wallet_recovery_started.body':
+    'Somebody signed in as you asked to open your wallet with a new passkey. If this was not you, open your wallet now and press Stop it, then sign out everywhere.',
+  'notify.identity.security.wallet_recovery_stopped.title': 'Wallet recovery stopped',
+  'notify.identity.security.wallet_recovery_stopped.body': 'Nobody gets a new passkey for your wallet. It opens as before.',
+  'notify.identity.security.wallet_recovery_done.title': 'The code for your wallet was used',
+  'notify.identity.security.wallet_recovery_done.body':
+    'A new passkey can open your wallet now, and take the earlier ones away. If this was not you, move what is in it to another wallet while yours still opens, and freeze your account.',
   'notify.identity.security.factor_changed.body':
     'A way to sign in to your account changed. If this was not you, open Security, sign out everywhere and contact Support.',
   'notify.identity.rank.updated.title': 'Rank updated',

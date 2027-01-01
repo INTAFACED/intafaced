@@ -49,6 +49,7 @@ const TO_WHO_ASKED: Readonly<Record<ClientFailure, (failed: Failed) => string>> 
   passkey: () => 'The passkey check did not pass. Nothing was signed or sent.',
   refused: () => 'The wallet provider refused the passkey check. Nothing was signed or sent.',
   other_passkey: () => `${OTHER_PASSKEY} Nothing was signed or sent.`,
+  passkey_here: () => 'That device opens this wallet already. Nothing was signed or sent.',
   unsupported: ({ nothingSent }) => `This wallet cannot sign or send here yet.${nothingSent ? ' Nothing was signed or sent.' : ''}`,
   down: ({ nothingSent, ...lost }) =>
     lostWords(lost) ??
@@ -86,6 +87,7 @@ const WHO_PAYS: Readonly<Record<ClientFailure, (waits?: WaitsFor) => string>> = 
     'Your passkey didn’t confirm it. Nothing left. If it isn’t on this device, press again and point the phone that has it at the code your browser shows.',
   refused: () => 'Your wallet didn’t send it. Nothing left.',
   other_passkey: () => `${OTHER_PASSKEY} Nothing left.`,
+  passkey_here: () => 'That device opens this wallet already. Nothing left.',
   busy: () => 'Your wallet is asked too often right now. Nothing left. Try again in a minute.',
   unsupported: () => 'Your wallet can’t send this. Nothing left.',
   spent: () => `${spentWords()} Nothing left.`,
