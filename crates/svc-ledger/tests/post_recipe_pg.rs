@@ -11,8 +11,10 @@ use service_kit::json::Json;
 use service_kit::s2s::Mode;
 use support::TestDb;
 use support::door::{DIRECT, Kit, Setup, fx, migrated};
+use svc_ledger::db::with_client;
 use svc_ledger::errors::{CALLER_FORBIDDEN, FROZEN, IDEMPOTENCY_CONFLICT, INSUFFICIENT_FUNDS};
 use svc_ledger::freeze;
+use svc_ledger::status::read_freeze;
 
 const USER: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OPERATOR: &str = "11111111-1111-4111-8111-111111111111";
@@ -124,11 +126,15 @@ fn pg_frozen_refused_412_a_definite_refusal_nothing_booked_after_the_thaw_the_sa
     assert_eq!(status, 412);
     assert_eq!(k.rows(&key()), 0);
 
+    let of = with_client(k.store.pool().unwrap(), read_freeze)
+        .unwrap()
+        .changed_at_precise;
     freeze::write(
         &k.store,
         freeze::Command::Thaw {
             actor: OPERATOR,
             confirm_operator_id: Some(CHECKER),
+            of: &of,
         },
     )
     .unwrap();

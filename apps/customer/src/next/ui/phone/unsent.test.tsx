@@ -20,7 +20,7 @@ const partial = <T,>(some: Partial<T>): T => some as T,
   none = live([] as never);
 type Trade = Extract<Page, { k: 'trade' }>;
 const LONG: Trade = { k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long' };
-let orders: Readonly<Record<string, Unsent>>, root: Root, box: HTMLElement, asked: Draft[], unit: 'quote' | 'loss';
+let orders: Readonly<Record<string, Unsent>>, root: Root, box: HTMLElement, asked: Draft[], unit: 'quote' | 'base' | 'loss';
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
   orders = {};
@@ -176,5 +176,35 @@ it('comes late where nobody knew whose account this is, unless they have begun a
       expect(field('Worth')!.value).toBe('20');
     },
     { whose },
+  );
+});
+
+// Catches: "0.5" that counts coins sent or kept as half a dollar, or an amount in dollars read as coins because that is what they chose the last time.
+it('keeps what an amount counts, coins or dollars, with its order and against an open trade', async () => {
+  const toCoins = () => act(async () => box.querySelector<HTMLButtonElement>('.f-unit')!.click());
+  await opened(async () => {
+    await toCoins();
+    await write('Size', '0.5');
+    await press('At a price');
+    await act(async () => box.querySelector<HTMLInputElement>('.f-tick input')!.click());
+    expect(asked.at(-1)).toMatchObject({ size: { in: 'base', amount: '0.5' }, kind: 'limit', lasts: 'maker only' });
+  });
+  await opened(() => {
+    expect(field('Size')!.value).toBe('0.5');
+    expect(asked.at(-1)).toMatchObject({ size: { in: 'base', amount: '0.5' }, lasts: 'maker only' });
+  });
+  orders = {};
+  await opened(begun);
+  unit = 'base';
+  counts(true);
+  await opened(() => expect(asked.at(-1)).toMatchObject({ size: { in: 'quote', amount: '777' } }));
+  orders = {};
+  await opened(() => expect(asked.at(-1)).toMatchObject({ size: { in: 'quote', amount: '50' } }), { page: { ...LONG, amount: '50' } });
+  await opened(
+    async () => {
+      await write('Size', '0.5');
+      expect(asked.at(-1)).toMatchObject({ do: 'close', share: '0.25' });
+    },
+    { open: [{ market: 'BTC-PERP', side: 'short', size: '2', mark: '60000', value: '120000' }] },
   );
 });

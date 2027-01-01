@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { MemoryResponseTargetBook, ResponseTargetError, type ResponseTargetBook, type ResponseTargetPolicy } from './response-targets.js';
 import { AuthError, requireScope, type Principal } from '@intafaced/auth';
 import { isPersonalText } from '@intafaced/contracts/personal-text';
@@ -1965,6 +1965,7 @@ export class SupportService implements SupportContract {
     query: string;
     clientRequestId: string;
     viewer?: SupportKbViewer;
+    userId: string | null;
   }): Promise<{ recorded: boolean }> {
     this.requireClientRequestId(input.clientRequestId);
     const q = input.query.trim();
@@ -1975,15 +1976,21 @@ export class SupportService implements SupportContract {
     ) {
       throw new SupportError('search query is longer than the maximum', SUPPORT_SEARCH_QUERY_TOO_LONG);
     }
-    if (await this.store.hasSearchClick(input.clientRequestId)) return { recorded: true };
+    // What people open decides which articles come first, so one person counts once a day for each, and a visitor nobody knows not at all.
+    if (input.userId === null) return { recorded: false };
+    const at = this.now().toISOString();
+    const once = createHash('sha256')
+      .update(JSON.stringify([input.userId, input.articleId, at.slice(0, 10)]))
+      .digest('hex');
+    if (await this.store.hasSearchClick(once)) return { recorded: true };
     const viewer = input.viewer ?? ANONYMOUS_KB_VIEWER;
     const article = await this.store.getPublishedKb(input.articleId);
     if (!article || !kbAudienceVisibleTo(article.audience, viewer)) return { recorded: false };
     await this.store.recordSearchClick({
       query: q,
       articleId: input.articleId,
-      clientRequestId: input.clientRequestId,
-      at: this.now().toISOString(),
+      clientRequestId: once,
+      at,
     });
     return { recorded: true };
   }

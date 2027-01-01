@@ -2,7 +2,7 @@
 import { noBetter, noLess } from '../../base/cents.ts';
 import { useRef, useState } from 'react';
 import { add, cmp, sub } from '../../base/dec.ts';
-import type { Dec, Refused } from '../../plug.ts';
+import type { Dec } from '../../plug.ts';
 import type { Move } from '../../plug/money.ts';
 import type { PayAct, PayDraft, PayItem, PayNow, PayOutcome, PayReviewed } from '../../plug/pay.ts';
 import { ENGLISH, useSpeech, type Plain, type Speech } from '../../speech/speech.ts';

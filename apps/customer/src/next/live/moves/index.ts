@@ -10,6 +10,7 @@ import { standing } from '../act';
 import * as market from '../market';
 import { PRICE_LIVES_MS } from '../orders/facts';
 import { ourWayOut } from '../orders/so-far';
+import { oursOn } from '../our-fee';
 import { feeFirst, feeWords, refusedAs, type Refusal } from '../orders/words';
 import { dec, ZERO } from '../../../data/decimal';
 import { api, listing, read, userId, type Reading } from '../services';
@@ -196,7 +197,7 @@ export function createMoves({
       },
       around(pair, side) {
         const [up, agreed] = [access.status(), most() ?? undefined];
-        const ours = up && (ourWayOut({ status: up, feeAgreed: lacksFor('fee') ? undefined : agreed }) ?? '0');
+        const ours = up && (ourWayOut({ status: up, feeAgreed: lacksFor('fee') ? undefined : agreed }, 'sale') ?? '0');
         return around(pair, side, ours);
       },
       isCoin,
@@ -261,7 +262,7 @@ export function createMoves({
         stops: rows.data.orders,
         orders: open.ok ? open.data.value : null,
         allowed: agent.data.approved,
-        agreed: (dec(up?.builder?.feeBps ?? null) ?? ZERO) <= ZERO ? true : fee?.ok ? (dec(fee.data.value) ?? ZERO) > ZERO : null,
+        agreed: (dec(oursOn(up, 'sale')) ?? ZERO) <= ZERO ? true : fee?.ok ? (dec(fee.data.value) ?? ZERO) > ZERO : null,
         feeAgreed: fee?.ok ? fee.data.value : undefined,
         fee: coinFee(row, own().tier),
       });

@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { VenueLane } from './budget.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BOX_WEIGHT_BUDGET, type VenueLane } from './budget.js';
 import { READ_FRESH_MS, type FetchLike, type Json } from './core.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
+
+const NOW = Date.parse('2026-12-27T00:00:00.000Z');
 
 class Probe extends HyperliquidTestnetUserVenue {
   read(body: Record<string, Json>) {
@@ -165,6 +167,135 @@ describe("an order's reads when the page has spent the room", () => {
     await vi.advanceTimersByTimeAsync(8_000);
     await page;
     expect(pageAnswered).toBe(true);
+  });
+});
+
+describe('many long histories at once', () => {
+  /** External: Hyperliquid's limit for one internet address, and what a history weighs there: 20, and 1 more per 20 entries. */
+  const LIMIT = 1_200;
+
+  beforeEach(() => void vi.useFakeTimers({ now: Date.parse('2026-12-27T00:00:00.000Z') }));
+  afterEach(() => vi.useRealTimers());
+
+  function exchange(entries: number) {
+    let lane: VenueLane = 'person';
+    const pending: (() => void)[] = [];
+    const counted: { readonly atMs: number; readonly type: string; readonly weight: number }[] = [];
+    const fetch: FetchLike = async (_url, init) => {
+      const { type } = JSON.parse(init.body) as { type: string };
+      const list = type === 'userFillsByTime' ? entries : 0;
+      counted.push({ atMs: Date.now(), type, weight: (type === 'clearinghouseState' ? 2 : 20) + Math.floor(list / 20) });
+      await new Promise<void>((r) => pending.push(r));
+      return { ok: true, status: 200, text: async () => JSON.stringify(Array.from({ length: list }, () => 0)) };
+    };
+    const venue = new Probe({ appEnv: 'test', fetch, shareReads: true, lane: () => lane, budget: BOX_WEIGHT_BUDGET });
+    const read = (as: VenueLane, type: string, user: string) => {
+      lane = as;
+      return venue.read({ type, user }).then(
+        () => 'answered',
+        () => 'refused',
+      );
+    };
+    /** Answers what was asked, and what is asked because of that, until nothing is asked any more. */
+    const answer = async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      while (pending.length > 0) {
+        for (const go of pending.splice(0)) go();
+        await vi.advanceTimersByTimeAsync(100);
+      }
+    };
+    const inAMinute = () => counted.filter(({ atMs }) => atMs > Date.now() - 60_000).reduce((a, { weight }) => a + weight, 0);
+    return { read, answer, counted, inAMinute };
+  }
+
+  // Catches: more weight spent in a minute than the exchange allows, so that it answers nobody for a while, an order least of all:
+  // each history was counted as a short one until its answer came.
+  it('never cost more than the exchange allows, and an order, a close or a stop goes before them all', async () => {
+    const { read, answer, counted, inAMinute } = exchange(2_000);
+    const histories = Array.from({ length: 11 }, (_, i) => read('person', 'userFillsByTime', `0xf${i}`));
+    await vi.advanceTimersByTimeAsync(0);
+    const before = counted.length;
+    const orders = ['frontendOpenOrders', 'clearinghouseState', 'orderStatus'].map((type) => read('order', type, '0xa'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(counted.slice(before).map(({ type }) => type)).toEqual(['frontendOpenOrders', 'clearinghouseState', 'orderStatus']);
+    await answer();
+    expect(await Promise.all(orders)).toEqual(['answered', 'answered', 'answered']);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(inAMinute()).toBeLessThanOrEqual(LIMIT);
+    const late = read('order', 'frontendOpenOrders', '0xb');
+    await answer();
+    expect(await late).toBe('answered');
+    // Those that found no room say so and are read when asked again.
+    const first = await Promise.all(histories);
+    expect(first.filter((said) => said === 'answered').length).toBeGreaterThanOrEqual(6);
+    await vi.advanceTimersByTimeAsync(60_000);
+    const again = first.flatMap((said, i) => (said === 'refused' ? [read('person', 'userFillsByTime', `0xf${i}`)] : []));
+    await answer();
+    expect(new Set(await Promise.all(again))).toEqual(new Set(['answered']));
+  });
+
+  // Catches: people refused for what a history could have cost and didn't, or our own margin watch starved by them.
+  it('that turn out short are all read soon after one another, and a job of our own beside them too', async () => {
+    const { read, answer, inAMinute } = exchange(10);
+    const histories = Array.from({ length: 24 }, (_, i) => read('person', 'userFillsByTime', `0xf${i}`));
+    const watch = read('watch', 'clearinghouseState', '0xa');
+    const startedMs = Date.now();
+    await answer();
+    expect(Date.now() - startedMs).toBeLessThan(1_000);
+    expect(new Set(await Promise.all([...histories, watch]))).toEqual(new Set(['answered']));
+    expect(inAMinute()).toBe(24 * 20 + 2);
+  });
+
+  // Catches: the margin watch kept from looking by lists that are still open.
+  it('leave orders and the margin watch their room while they are open', async () => {
+    const open = exchange(2_000);
+    const histories = Array.from({ length: 7 }, (_, i) => open.read('person', 'userFillsByTime', `0xf${i}`));
+    const orders = Array.from({ length: 4 }, (_, i) => open.read('order', 'frontendOpenOrders', `0xe${i}`));
+    await vi.advanceTimersByTimeAsync(8_000);
+    const before = open.counted.length;
+    const watch = open.read('watch', 'clearinghouseState', '0xc');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(open.counted.slice(before).map(({ type }) => type)).toEqual(['clearinghouseState']);
+    await open.answer();
+    await Promise.all([...histories, ...orders, watch]);
+    expect(open.inAMinute()).toBeLessThanOrEqual(LIMIT);
+  });
+
+  // Catches: our own jobs that spend at once what people need. The last list may go over by its length, and no further.
+  it('of our own jobs stay within the share those have, but for the length of one', async () => {
+    const { read, answer, inAMinute } = exchange(2_000);
+    const lists = Array.from({ length: 7 }, (_, i) => read('background', 'userFillsByTime', `0xb${i}`));
+    await answer();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await answer();
+    await Promise.all(lists);
+    expect(inAMinute()).toBeLessThanOrEqual(BOX_WEIGHT_BUDGET.background + 100);
+  });
+});
+
+// Catches: one person's long history that the exchange refuses, and a close of somebody else that waits ten seconds for it.
+describe('after the exchange refused a read for its rate', () => {
+  it('a close still reads what it needs at once, and everybody else waits', async () => {
+    let lane: VenueLane = 'person';
+    const sent: string[] = [];
+    const fetch: FetchLike = async (_url, init) => {
+      const { type } = JSON.parse(init.body) as { type: string };
+      sent.push(type);
+      const status = type === 'historicalOrders' ? 429 : 200;
+      return { ok: status === 200, status, text: async () => '[]' };
+    };
+    const venue = new Probe({ appEnv: 'test', fetch, clock: () => new Date(NOW), lane: () => lane, budget: BOX_WEIGHT_BUDGET });
+    const read = (as: VenueLane, type: string) => (
+      (lane = as),
+      venue.read({ type, user: '0xa' }).then(
+        () => 'answered',
+        () => 'held',
+      )
+    );
+    expect(await read('person', 'historicalOrders')).toBe('held');
+    expect(await read('order', 'frontendOpenOrders')).toBe('answered');
+    expect(await read('person', 'clearinghouseState')).toBe('held');
+    expect(sent).toEqual(['historicalOrders', 'frontendOpenOrders']);
   });
 });
 

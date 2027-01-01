@@ -163,16 +163,18 @@ it('shows somebody without money in Spending the whole bill, and brings just wha
 // Catches: two moves for one bill, a second fee with them, and money offered that open trades or safe money need.
 it('offers $50 in the same move, and nothing more once either of the two was sent', async () => {
   scan('a small bill');
-  const { money, turn } = trading(),
+  // Every move out of Trading comes with a notice like this one. It is no reason against either amount.
+  const { money, turn } = trading('10000', [{ words: 'It leaves the exchange.', weight: 'warns' }]),
     short = async (payee: string, minor: string) => {
       const price = await quote(payee, minor);
       return { ...price, preview: { ...price.preview!, missing: '243' } };
     };
   let answer: () => ReturnType<BankPart['quote']> = () => short('p', '45000');
   const mayLeave = vi.fn(() => true),
+    watch = vi.fn(() => () => undefined),
     page = await draw({ shop: async () => shop, quote: () => answer() }, undefined, {
       money,
-      spend: partial<NonNullable<Plug['spend']>>({ mayLeave }),
+      spend: partial<NonNullable<Plug['spend']>>({ mayLeave, trading: { read: () => ({ is: 'loading' }), watch } }),
       safeMoney: partial<NonNullable<Plug['safeMoney']>>({ status: still({ is: 'known', at: 1, value: safe('200', '30') }) }),
     });
   expect(page.text()).toContain(
@@ -180,6 +182,8 @@ it('offers $50 in the same move, and nothing more once either of the two was sen
   );
   // What safe money still lacks has to be free beside it.
   expect(mayLeave).toHaveBeenLastCalledWith('81');
+  // Nothing of it is read as long as nobody listens, and then the offer would never come.
+  expect(watch).toHaveBeenCalled();
   // Each opens a review of its own in the same place. Neither sends anything here.
   await act(async () => page.press('Bring $50 to Spending'));
   expect(page.bring).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'spending', amount: '51' });
@@ -207,10 +211,14 @@ it('offers $50 in the same move, and nothing more once either of the two was sen
   page.end();
 });
 it('offers only the exact amount where more isn’t free, or nobody can say so', async () => {
-  const may = partial<NonNullable<Plug['spend']>>({ mayLeave: () => true }),
+  const may = partial<NonNullable<Plug['spend']>>({ mayLeave: () => true, trading: still({ is: 'loading' }) }),
     safeIs = (status: NonNullable<Plug['safeMoney']>['status']) => partial<NonNullable<Plug['safeMoney']>>({ status });
   for (const [name, more, missing] of [
-    ['open trades need it', { spend: partial<NonNullable<Plug['spend']>>({ mayLeave: () => false }) }, '243'],
+    [
+      'open trades need it',
+      { spend: partial<NonNullable<Plug['spend']>>({ mayLeave: () => false, trading: still({ is: 'loading' }) }) },
+      '243',
+    ],
     ['nobody knows what open trades need', {}, '243'],
     ['safe money isn’t read', { spend: may, safeMoney: safeIs(still({ is: 'loading' })) }, '243'],
     [

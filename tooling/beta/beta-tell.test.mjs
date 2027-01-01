@@ -5,6 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { signedJwt, testLogin } from './beta-login.test-util.mjs';
 import { frontApp, PUBLIC_ORIGIN } from './beta-front.mjs';
 import { actorHash } from './beta-rewind-scrub.mjs';
 import { RewindStore } from './beta-rewind-store.mjs';
@@ -27,8 +28,7 @@ import { ownTemp } from '../scripts/own-temp.test-util.mjs';
 
 process.env.TMPDIR = ownTemp();
 const own = () => fs.mkdtempSync(path.join(os.tmpdir(), 'beta-tell-'));
-const jwt = (email, service) =>
-  `CF_Authorization=h.${Buffer.from(JSON.stringify({ email, common_name: service })).toString('base64url')}.s`;
+const jwt = (email, service) => `CF_Authorization=${signedJwt({ email, common_name: service })}`;
 const ID = '0123456789abcdef';
 const voice = Buffer.from('a voice, as far as this test needs one');
 const said = (more = {}) => ({
@@ -64,7 +64,7 @@ async function beta(t, options = {}) {
   const dir = own(),
     told = [],
     came = new EventEmitter(),
-    front = frontApp({ dir, rewindEnabled: false, onTold: () => (told.push(1), came.emit('told')), ...options });
+    front = frontApp({ ...testLogin, dir, rewindEnabled: false, onTold: () => (told.push(1), came.emit('told')), ...options });
   await new Promise((r) => front.listen(0, '127.0.0.1', r));
   t.after(() => front.close());
   const { port } = front.address();

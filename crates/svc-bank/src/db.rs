@@ -100,7 +100,7 @@ fn with_session(
     Ok(url.into())
 }
 
-const NO_TLS: &str = "DATABASE_SSL=true: svc-bank's Rust port has no TLS client yet; it refuses to connect without it";
+const NO_TLS: &str = "DATABASE_SSL=true: say sslmode=verify-full in DATABASE_URL instead; svc-bank has no encrypted line that checks nobody";
 
 pub fn open(
     database_url: &str,
