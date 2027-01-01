@@ -1,9 +1,12 @@
 const o={};
 const b=async()=>(await page.innerText('body'));
-await t.go('/'); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/By link/}).click(); await page.waitForTimeout(1500);
+const seen=[]; 
+page.__seen=seen;
+await page.route('**/v1/**', async (route)=>{ const r=route.request(), u=new URL(r.url()).pathname; if(/\/sign$|outcome|\/v1\/(link|links)[^?]*\/sign/.test(u)) { seen.push(r.method()+' '+u.replace(/[0-9a-f-]{8,}/gi,'<id>')); return route.abort('connectionfailed'); } return route.continue(); });
 const d=page.getByRole('dialog').first();
-o.form=await d.innerText();
-o.inputs=await d.locator('input').evaluateAll(x=>x.map(i=>[i.getAttribute('aria-label'), i.placeholder, i.type, i.inputMode]));
+await d.locator('input').first().fill('5'); await page.waitForTimeout(1500);
+await d.getByRole('button',{name:/Review|Make|Create|Pay/}).last().click(); await page.waitForTimeout(5000);
+await t.snap('link-review'); o.review=await page.getByRole('dialog').first().innerText().catch(async()=>(await b()).slice(-900));
+o.buttons=(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-12);
+o.seen=seen;
 return JSON.stringify(o,null,1)
