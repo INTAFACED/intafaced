@@ -1251,7 +1251,10 @@ const heldBack = createHeldBack({
   whose: riskScope.read,
 });
 const loanNear = createLoanLine({
-  owes: (get) => signOf(dollarsAt(get)?.owed ?? '0') > 0,
+  owes: (get) => {
+    const rows = account.balances(get);
+    return !has(rows) && rows.missing === 'unread' ? null : signOf(dollarsAt(get)?.owed ?? '0') > 0;
+  },
   loan: account.loan,
   whose: account.whose,
 });

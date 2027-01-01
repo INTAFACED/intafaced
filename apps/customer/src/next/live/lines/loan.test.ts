@@ -25,20 +25,56 @@ const loanAt = (fall: Dec | null, owed: Dec = '596.571', coins = [coin('BTC', '0
 const sign = (owed: Dec): boolean => owed !== '0';
 
 describe('a loan that comes near its liquidation', () => {
-  it('says how near, at which price and what is owed, and never makes the way longer than it is', () => {
+  it('says how near and at which price, and never makes the way longer than it is', () => {
     expect(loanLine(loanAt('0.0999'), false)).toMatchObject({
-      words: 'BTC is 9.9% from $15,909. Below that, the exchange can sell it to repay your loan of $596.58.',
+      words: 'BTC is 9.9% from $15,909. Below that, the exchange can sell it to repay your loan.',
       button: 'Repay',
       press: { open: 'borrow' },
     });
     expect(loanLine(loanAt('0.0002'), false)?.words).toContain('BTC is 0.1% from');
     expect(loanLine(loanAt('0'), false)?.words).toBe(
-      'Your collateral is at its liquidation price. The exchange can sell it now to repay your loan of $596.58.',
+      'Your collateral is at its liquidation price. The exchange can sell it now to repay your loan.',
     );
     expect(loanLine(loanAt('0.04', '596.571', [coin('BTC', '0.05'), coin('HYPE', '3')]), false)?.words).toBe(
-      'Your collateral is 4% from liquidation. Below that, the exchange can sell it to repay your loan of $596.58.',
+      'Your collateral is 4% from liquidation. Below that, the exchange can sell it to repay your loan.',
     );
     expect(loanLine(loanAt(null, '0'), false)).toBeNull();
+  });
+
+  // Catches: a debt in dollars on a locked screen, which "Hide amounts" can't cover there.
+  it('never says the debt in a notice outside the app', () => {
+    for (const fall of ['0.09', '0.04', '0.01', '0']) {
+      const plan = planUrgentNotice(loanLine(loanAt(fall), false), EMPTY_NOTICE_MEMORY, { now: NOW, allowed: true, hidden: true });
+      expect(plan.send && plan.notice.tag).toBe('one-line:loan:near');
+      expect(JSON.stringify(plan.send && plan.notice)).not.toContain('596');
+    }
+  });
+
+  // Catches: a loan near its end that nobody hears of, because the balances couldn't be read.
+  it('asks for the loan itself where the balances can’t be read, and claims none that was never seen', () => {
+    const now = cell<number>({ is: 'known', value: 0, at: 0 });
+    let owes: boolean | null = null,
+      answer: Answer<Loan> = { missing: 'unread', why: '' };
+    const line = createLoanLine({
+      owes: () => owes,
+      whose: () => 'a',
+      loan: (get) => {
+        get(now);
+        return answer;
+      },
+      now: () => NOW,
+    });
+    const at = (owed: boolean | null, next: Answer<Loan>): unknown => {
+      [owes, answer] = [owed, next];
+      now.set({ is: 'known', value: Math.random(), at: NOW });
+      const said = line.read();
+      return 'value' in said ? (said.value?.id ?? null) : said.is;
+    };
+    const unread: Answer<Loan> = { missing: 'unread', why: '' };
+    expect(at(null, unread)).toBeNull();
+    expect(at(null, { value: loanAt('0.05'), at: NOW })).toBe('loan:near');
+    expect(at(null, unread)).toBe('loan:unread');
+    expect(at(null, { value: loanAt(null, '0'), at: NOW })).toBeNull();
   });
 
   // Catches: a sentence that comes and goes at every tick, and a phone that rings each time it is back.
