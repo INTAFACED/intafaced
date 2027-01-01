@@ -1,4 +1,14 @@
-print(await t.long('SOL', 1000, { stop: 140 }));
-await t.ask('alert SOL above 160');
-await t.snap('alert-ask');
-print(await kit.pressable(page));
+await page.getByRole('button', { name: /Set the alert/ }).click();
+await kit.wait(2500);
+await t.snap('alert-set');
+const chat = page.context().pages().find((p) => p.url().includes('practice_bot'));
+await kit.price('SOL', 161);
+let words = '';
+for (let i = 0; i < 40; i++) { await chat.goto(kit.TELEGRAM + '/practice_bot?as=1'); words = await chat.locator('main').innerText(); if (/160/.test(words)) break; await kit.wait(1500); }
+print(words.replace(/[0-9a-f]{64}/, '…'));
+await kit.price('SOL', 139);
+for (let i = 0; i < 40; i++) { await chat.goto(kit.TELEGRAM + '/practice_bot?as=1'); words = await chat.locator('main').innerText(); if (/stop/i.test(words)) break; await kit.wait(1500); }
+print('---\n' + words.replace(/[0-9a-f]{64}/, '…'));
+await chat.setViewportSize({ width: 640, height: 900 });
+await chat.screenshot({ path: '/tmp/chat-told.png', fullPage: true });
+print(JSON.stringify(kit.phone()));
