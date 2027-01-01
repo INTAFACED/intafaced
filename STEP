@@ -1,4 +1,3 @@
-for (let i=0;i<3;i++) { await page.keyboard.press('Escape'); await t.draws(5); }
-await page.getByRole('button', { name: 'Open the desk' }).click().catch(async()=>{ await page.getByRole('button', { name: 'Desk' }).click(); }); await t.draws(30);
-await t.snap('l-desk');
-return [page.url(), (await kit.pressable(page)).slice(0,2500)];
+await page.mouse.click(760, 103, { button: 'right' }); await t.draws(10);
+await t.snap('l-desk-menu');
+return (await page.locator('[role=menu], [role=dialog]').allInnerTexts()).join(' | ').slice(0,900);
