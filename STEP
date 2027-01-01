@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","8","Keep holding until it is full. Full? What fills? Oh, I must keep my finger on it. Alright."]);
+await globalThis.nc.do(print, ["hold","390","1583"]);
