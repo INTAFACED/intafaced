@@ -126,6 +126,12 @@ function lineOf(row: SpendingRow): Moved {
 
 const done = (words: string, at?: number): MoveStep => ({ words, at: at ?? null, state: 'done' });
 const next = (words: string): MoveStep => ({ words, at: null, state: 'now' });
+/** Our part of a payment to a shop. What the shop gives back takes the same share of it along, and what came back whole has none. */
+function oursOf({ ours, stage, cents, gone, waits }: SpendingRow): string {
+  if (!ours || stage === 'returned' || stage === 'released' || stage === 'cancelled') return '0';
+  const whole = BigInt(cents);
+  return str(inUnits(String((BigInt(ours) * (BigInt(gone) + BigInt(waits)) + whole - 1n) / whole)));
+}
 /** The same as the screens tell one move. No network and no address is in it. */
 function spentMove(one: Moved, row: SpendingRow): Move {
   const told = toldOf(row);
@@ -176,7 +182,7 @@ function spentMove(one: Moved, row: SpendingRow): Move {
     words: one.words,
     asset: one.asset,
     amount,
-    fee: '0',
+    fee: oursOf(row),
     arrives: row.kind === 'bank' && row.currency !== 'USD' ? null : amount,
     ...(row.kind === 'bank' && row.currency && row.minor ? { bankDelivery: { currency: row.currency, minor: row.minor } } : {}),
     from: isIn ? { where: 'outside', address: null, name: isSale ? 'somebody’s card' : 'a bank transfer' } : { where: 'spending' },

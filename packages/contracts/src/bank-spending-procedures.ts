@@ -19,6 +19,8 @@ export const spendingRowSchema = z.object({
     .string()
     .regex(/^[1-9]\d{0,11}$/)
     .nullish(),
+  /** How much of `cents` stays with us, where a shop was paid. Nothing: none of it. */
+  ours: cents.nullish(),
   /** How much of it left Spending. Below zero: it came in. */
   gone: cents,
   /** How much of it is held or set aside for it. That is still in Spending, and in its balance. */

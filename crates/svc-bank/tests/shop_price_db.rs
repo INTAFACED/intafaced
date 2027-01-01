@@ -107,6 +107,17 @@ fn a_guest_pays_two_percent_at_most_and_the_partner_is_sent_its_own_price() {
     assert_eq!(has(&k, HOLDER), "37.53");
     assert_eq!(count(&k, "SELECT count(*) FROM bank.shop_payments"), 1);
 
+    // Their list of payments says so too.
+    let listed = call(&k, HOLDER, CUSTOMER, "spending.list", &Json::Null).ok();
+    let Some(Json::Array(rows)) = listed.get("rows") else {
+        panic!("no rows");
+    };
+    let row = rows.first().unwrap();
+    assert_eq!(
+        (text(row, "cents"), text(row, "ours")),
+        ("247".into(), "4".into())
+    );
+
     // Given back whole, it is their own dollars with our part in them.
     let back = Json::obj([
         ("id", Json::str(uuid())),

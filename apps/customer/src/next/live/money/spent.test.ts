@@ -63,6 +63,20 @@ describe('what was paid from Spending', () => {
     expect(outcomeOf(line({ ...bank, stage: 'returned', gone: '0' }).move).line).toBe('$2.50 back from Cottage');
   });
 
+  it('says what of a shop’s payment is ours, and takes the same share of it back with a refund', () => {
+    const shop = { kind: 'bank', name: 'Kopi Satu', cents: '247', gone: '247', currency: 'IDR', minor: '45000', ours: '4' } as const;
+    expect(outcomeOf(line(shop).move).under).toBe('You paid $2.47, including the $0.04 fee');
+    expect(moveAmounts(line(shop).move)).toContainEqual(['Fee', '$0.04']);
+    for (const [more, fee] of [
+      [{ stage: 'on_way', gone: '0', waits: '247' }, '0.04'],
+      [{ stage: 'partly_returned', gone: '124' }, '0.03'],
+      [{ stage: 'returned', gone: '0' }, '0'],
+      [{ stage: 'released', gone: '0' }, '0'],
+      [{ ours: null }, '0'],
+    ] as const)
+      expect(line({ ...shop, ...more }).move.fee).toBe(fee);
+  });
+
   it('does not describe the dollar debit as the delivery when the bank supplied no currency', () => {
     const { move } = line({ kind: 'bank', name: 'Cottage', cents: '250', gone: '250' });
     expect(outcomeOf(move).lead).toBe('Left Spending');
