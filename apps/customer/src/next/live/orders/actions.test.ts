@@ -306,6 +306,16 @@ describe('post only', () => {
     expect(await ours({ do: 'change order', orderId: x.resting(BTC)[0]!.venueClientOrderId!, price: '44500' })).toBe('1.068');
   });
 
+  // Catches: a size by what it may lose, worked out with the lower fee and judged with the ordinary one just before it goes: refused every time.
+  it('goes out with the size it was reviewed with, when that follows from what it may lose', async () => {
+    const x = exchange();
+    Object.assign(x.state, { ourOther: { waitingFeeBps: '0.6', mostFeeBps: '1' } });
+    x.alone(BTC, '100000');
+    const sized = post({ size: { in: 'risk', amount: '1000', atReach: false } });
+    expect(await press(x.tab(), sized)).toMatchObject({ result: 'accepted' });
+    expect(x.resting(BTC)[0]).toMatchObject({ timeInForce: 'ALO' });
+  });
+
   // Catches: an order that was only to wait, and trades at once with the fee of that.
   it('never trades at once: not in its review, not when the price moves before it goes, and not on its way', async () => {
     const x = exchange();

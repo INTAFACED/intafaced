@@ -94,6 +94,7 @@ export function createMoves({
   makesRoom,
   offer,
   turnedDown,
+  isFrozen,
   changed,
   waiting,
   holdings,
@@ -108,6 +109,8 @@ export function createMoves({
   readonly offer: (what: Offered) => NonNullable<Problem['next']>;
   /** Why it didn't come when it was last asked for. */
   readonly turnedDown: (what: Offered) => string | null;
+  /** Whether their account is known to be frozen this moment. */
+  readonly isFrozen: () => boolean;
   /** Something may have been written into the memory of what was sent: whoever shows it looks again. */
   readonly changed: () => void;
   readonly waiting: (draft: Draft) => Preview;
@@ -138,6 +141,8 @@ export function createMoves({
     missing: () => permissions()?.missing.flatMap(({ what }) => (lacksFor(what) ? [what] : [])) ?? null,
     unread: () => permissions()?.unread ?? null,
     mayTrade: access.mayTrade,
+    isFrozen,
+    frozenNow: access.frozenNow,
     asksThem,
     ...(makesRoom ? { makesRoom } : {}),
     offer,

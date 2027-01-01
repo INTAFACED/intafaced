@@ -104,7 +104,7 @@ function modeOf(f: Facts, mode?: Mode): Mode | null | undefined {
  * may also use what waits on the other side keeps more. Null: it isn't known.
  */
 export function freeFor(f: Facts, mode?: Mode, side?: VenueOrder['side']): string | null {
-  const free = f.summary && freeIn(f.summary, f.market.symbol, modeOf(f, mode));
+  const free = f.summary && freeIn(f.summary, f.market.symbol, modeOf(f, mode), side && (side === 'buy' ? 'long' : 'short'));
   const [spare] = (side && spareFor(side, f.market.symbol, f)) || [ZERO];
   return freeOnce(free, str(-spare));
 }
