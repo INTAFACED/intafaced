@@ -101,7 +101,7 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
           </header>
         ) : null}
         {!now || f.begins ? (
-          <p className="words fo-none">{f.look.is === 'unknown' ? f.look.why : 'Opening what you looked at last.'}</p>
+          <p className="words fo-none">{f.look.is === 'unknown' ? f.look.why : 'Loading recent traders…'}</p>
         ) : s?.is === 'reading' ? (
           <>
             <Reading look={now} state={s} />
@@ -138,21 +138,21 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
       ) : null}
       {whole && now ? (
         <Pane className="fo-days">
-          <Title>{view === 'copy' ? 'Before you followed them, by the page' : 'Your money, day by day'}</Title>
+          <Title>{view === 'copy' ? 'Historical estimate' : 'Daily balance'}</Title>
           <Worth key={now.id} answer={whole} />
         </Pane>
       ) : null}
       {whole && now && !view ? (
         <>
           <Pane className="fo-begun">
-            <Title>Begun on another day</Title>
+            <Title>Other start dates</Title>
             <Starts key={now.id} answer={whole} />
           </Pane>
           <Pane className="fo-cost">
             <Title>{slowerWords(whole)}</Title>
             <div className="list">
               <Costs look={now} answer={whole} />
-              <h3>What you would have paid</h3>
+              <h3>Estimated costs</h3>
               <Paid answer={whole} />
             </div>
           </Pane>
@@ -160,7 +160,7 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
       ) : null}
       <div className="fo-side">
         <Pane className="fo-mine">
-          <Title>Whom you looked at</Title>
+          <Title>Recent traders</Title>
           <div className="list">
             <Looks follow={f} copies={part.copies} />
             {drawn && !isAmongThem ? (
@@ -170,7 +170,7 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
             ) : null}
             {f.rows.length < 3 ? (
               <>
-                <h3>What you get, on made-up traders</h3>
+                <h3>Example traders</h3>
                 <Examples follow={f} />
               </>
             ) : null}
@@ -186,13 +186,13 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
         ) : null}
         {a && !isAmongThem ? (
           <Pane className="fo-unknown">
-            <Title>What nobody can know</Title>
+            <Title>Sources of uncertainty</Title>
             <Fit of={a.unknown} />
           </Pane>
         ) : null}
         {a?.assumed.length && !isAmongThem ? (
           <Pane className="fo-given">
-            <Title>What this rests on</Title>
+            <Title>Calculation method</Title>
             <Fit of={a.assumed} />
           </Pane>
         ) : null}
