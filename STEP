@@ -1,1 +1,2 @@
-print(1)
+await at2(page, '/home', 2500); const b = page.getByRole('textbox', { name: /address/i }).first(); await b.fill('0x6a9e481d930f8502e651baab32bf3fc7a1a313a6'); await press(page, 'View account'); await kit.wait(7000); print(page.url().replace(kit.PUBLIC, ''), (await sq(page, 2600)).slice(60)); await t.snap('same-as-raycast');
+const s = page.getByRole('combobox', { name: /Search or say/ }); await s.click(); await s.fill('am i safe?'); await kit.wait(2000); print('ASK', (await page.locator('[role=listbox],[role=dialog]').filter({ visible: true }).last().innerText()).replace(/\s+/g, ' ').slice(0, 700));
