@@ -258,6 +258,23 @@ it.each([false, true])('a Scanner still loading takes focus and respects a later
   expect(target.hasAttribute('data-here')).toBe(true);
 });
 
+// Catches: "Closest to that… My wallet" for the plainest question of the morning.
+it.each([
+  ['coins up more than 5% today', [{ of: 'day', way: 'above', than: 5 }]],
+  [
+    'down at least 3% and rsi below 30',
+    [
+      { of: 'rsi', way: 'below', than: 30 },
+      { of: 'day', way: 'most', than: -3 },
+    ],
+  ],
+])('opens the scanner on "%s"', async (text, when) => {
+  await asks(text);
+  await enter();
+  const asked = JSON.parse(panels('scanner')[0]!.dataset['asks']!) as { of: string }[];
+  expect(asked).toHaveLength(when.length);
+  expect(asked).toEqual(expect.arrayContaining(when));
+});
 // Catches: a scan opened from Search that takes the market, the size or the group of a half-written order away, or leaves the cursor in the order's field.
 it('opens by key and by press, with the cursor in the scanner and the order as it was typed', async () => {
   save('ann', scan('1', 'Morning Breakouts', breakout), scan('2', 'Top 10 longs', { sort: 'funding' }));
