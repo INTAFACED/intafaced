@@ -1,3 +1,4 @@
-const p = mp, box = (x) => x.locator('.k-set').last().locator('.k-in');
-await box(p).getByLabel('Amount').fill('180.01'); await p.waitForTimeout(500); await box(p).getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(7000); await hold(p, /Hold to request withdrawal/); await p.waitForTimeout(16000); print('ASKED', await say(p, 700));
-const keep = T.page; T.page = p; await k(p).evaluate((x)=>x.scrollIntoView()); await T.snap('phone-asked').catch((e)=>print(String(e))); T.page = keep;
+const q = await T.ctx.browser().newContext({ viewport: { width: 1440, height: 900 }, storageState: await T.ctx.storageState() }); globalThis.lq = await q.newPage(); await lq.goto(mp.url().split('/uc/')[0] + '/uc/account'); await lq.waitForTimeout(9000);
+print(lq.url(), await lq.locator('.k-door').allInnerTexts()); await lq.locator('.k-door').first().click(); await lq.waitForTimeout(4000); print('LAP', await say(lq, 900));
+await lq.locator('.k-list .y-row',{hasText:'Withdraw'}).first().click(); await lq.locator('.k-in').getByLabel('Amount').fill('180.01'); await lq.waitForTimeout(600); print('LOVER', (await lq.locator('.k-in').innerText()).replace(/\n+/g,' / '), await lq.locator('.k-in .k-order button').isDisabled());
+const keep = t.page; t.page = lq; await t.snap('laptop-over').catch((e)=>print(String(e))); t.page = keep;
