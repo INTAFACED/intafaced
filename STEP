@@ -1,11 +1,14 @@
-const el = (await t.native.hand('POST', '/elements', { using: 'predicate string', value: 'name BEGINSWITH "TabOverviewItemView"' })).at(-1);
-await kit.wait(2000);
-await t.native.hand('POST', '/appium/settings', { settings: { snapshotMaxDepth: 200 } });
-t.device.again();
-print(t.snap('20-back'), JSON.stringify(await t.state()));
-await t.js(() => document.getElementById("walk-pane")?.remove()); await t.tap("Nationality", { box: true });
-await kit.wait(1500);
-print(t.snap('21-open'));
-const s = await t.native.source();
-const at = s.search(/Collection|Table|Popover|Albania|Afghanistan/);
-print(s.length, at, s.slice(Math.max(0, at - 600), at + 2500));
+if (t.renewed) await t.renewed('03d985809bbd721cf82815287406cf4b9f44acce', print);
+else {
+  const fs = await import('node:fs'); const path = await import('node:path');
+  const to = path.resolve('.walk/tooling/walk/phone-03d985809bbd721cf82815287406cf4b9f44acce'.slice(0, -30));
+  fs.mkdirSync(to, { recursive: true });
+  for (const f of ['index.mjs', 'eyes.mjs', 'journey.mjs', t.kind + '.mjs', 'inspector.py']) {
+    const r = await fetch('https://raw.githubusercontent.com/INTAFACED/intafaced/03d985809bbd721cf82815287406cf4b9f44acce/tooling/walk/phone/' + f);
+    if (!r.ok) throw new Error(f + ' ' + r.status);
+    fs.writeFileSync(path.join(to, f), await r.text());
+  }
+  const { who } = t;
+  Object.assign(t, await (await import(path.join(to, 'index.mjs'))).phoneOf(t.kind, { say: print }), { who });
+}
+print('renewed', t.device.pages ? JSON.stringify(await t.device.pages()) : '');
