@@ -2543,6 +2543,7 @@ live/orders/engine.ts
   =has → filled
   =left → max·0 | max#1:left | beside
   =less → filled | amount
+  =marginIn → intent.amount
   =market → data.value
   =more → filled | sub#0:filled | sub#1:filled
   =name → made
@@ -2723,15 +2724,15 @@ live/orders/margin.ts
   .free → free
   .margin → margin | add#0:margin | add#1:change
   .marginUsed → add#0:used | add#1:change
+  .steps → order.amount
   =account → before
   =adds → change
   =after → change
-  =amount → amount
+  =asked → amount
   =before → liquidationPrice
   =end → liquidationPrice ×2
   =most → free | removable
   =said → free
-  =toCent → add#0:down | add#1:CENT
   =used → marginUsed
   At most # → removable
   You have # → free
@@ -2782,6 +2783,7 @@ live/orders/moved.ts
   to # → preview.size
 live/orders/plan.ts
   # at → trigger
+  # of → size ×2
   , for a loss of about # → makes
   , you can lose more than # → size.amount | size
   , you could lose more, about # → makes
@@ -2789,50 +2791,71 @@ live/orders/plan.ts
   .amount → size ×3
   .closes → covers
   .free → coins.dollars
+  .lot → market.lotSize
   .onceSet → leverage
+  .practiceCloseSpread → whole
   .price → price ×2
   .size → size
+  .title → size
   =all → before
-  =at → ask | bid | trigger.price | order.trigger
+  =at → ask | bid
   =bare → stop | sub#0:of | sub#1:closes
-  =brings → made
+  =brings → made ×3
   =cancelled → remaining
   =close → size
   =entry → size ×2
   =even → exits.stop
   =exit → trigger.price | trigger ×3
+  =follows → cover.taken
+  =itemized → effect | exits.stop | ifStop | stopReach.makes | size ×2
   =leftovers → trigger ×2
+  =leverage → leverage
   =leverageBps → leverage
   =made → earns.amount | result
   =marginUsed → sub#0:used | sub#1:back
   =middle → add#0:before
   =most → max·1
   =near → filled.ifStop | filled
+  =prices → trigger.price | trigger
   =restingIds → trigger | remaining
   =role → trigger
   =same → size ×2
   =sameBehind → margin ×2
+  =signsExits → spread
+  =spread → spread
+  =targets → size
   =to → leverage
+  =unset → owed
   =used → marginUsed
+  =where → trigger.price | trigger
+  =words → remaining
   Close # of your → size
-  The added # → adds
+  Close # → size
+  Mark trigger → trigger.price ×2 | order.trigger ×2
+  Set take profit on # of your # # # at a mark price of #.# .after → size
+  Size → size
+  The added # → adds ×2
   What still rested in # is cancelled.# .whole → whole
   Your order to close rests at #. → price
   at # is cancelled. → price
   at # off your → trigger.price | order.trigger
   at # or better → price ×2
   at # then has no → price
-  at # → trigger.price ×2 | trigger ×2 | price | triggerPrice
+  at # → trigger.price ×2 | trigger ×2 | price ×2 | triggerPrice
   at #. → price
   bareWords() dec#0 → covers
-  from # to → trigger.price | order.trigger
+  from # to → trigger.price ×2 | order.trigger ×2
   if the order gets in at # → price
   it, the exchange closes the trade near # → price
-  of your # → size
+  of # → size
+  of your # → size ×2
+  on # of your → size
   orderYour order to close rests at #.# → size
   than # → price
   than #. → price
+  to # → trigger.price | trigger
   to #, for a loss of about → price
+  to follow the price, for # of it. It begins at → size
   too#. → made
   waitingExitParentWords() → add#0:line
 live/orders/plans.ts
@@ -5026,7 +5049,7 @@ ui/columns/margin.ts
   In this trade now → margin
   In this trade → before.margin | ownMargin.before | after.margin | ownMargin.after
   Liquidation → liquidation.before | liquidation ×3 | liquidation.after
-  Margin added Margin taken out .words → amount
+  Margin added Margin taken out .words → result | took | amount
   useMarginForm() useState#0 → amount
 ui/columns/mine.tsx
   =list → value ×2
@@ -5176,6 +5199,7 @@ ui/columns/state.tsx
   =usePastComes → made
   =whole → everything
 ui/columns/sure.tsx
+  # # at ### , from now → makes
   # of → pct·2 | share
   .price → price
   .size → filled
@@ -5195,27 +5219,33 @@ ui/columns/sure.tsx
   =say → x
   =t → max·0 | max#1:asleepMs
   =was → before
+  At all take profits, estimated from now At all take profits → makes
+  Available → free | freeAfter
   Bought # → many·8 | size
   Done() → plain#0:words
   Fee → fee
-  Free to use → free | freeAfter
   It brings → earns.amount
   It brought → earned
+  Limit price #. → price
   Lost() map#0 → plain#0:words
   Lost() → plain#0:words
-  Never worse than → worst
   Order() makes#0 → makes | stop | other.makes | other | reach.makes | reach | limit.makes | limit | target
   Order() priced#1 → price
   Reserved → marginUsed | marginUsedAfter
   Size → many·8 | size
+  Split into smaller orders over # min. → spread
   Take profit at # → at
   Take profit at ## → makes
   The whole trade at its ###es# stop losses → whole
+  Worst price → worst
   Worth → value
   You get → arrives
   Your # made, after fees# → result
+  at # or → price
+  at # → at
   className=<b → earns.amount | earned | result
-  className=<span → makes ×2 | stop | other.makes | other | reach.makes | reach | whole | limit.makes | limit | target | result
+  className=<span → makes ×4 | stop | other.makes | other | reach.makes | reach | whole | limit.makes | limit | target | result
+  name=# # at ### , from now → many·8 | size
   name=<Fact → at ×2 | other ×2 | other.price | reach ×2 | reach.price | limit.price | limit | plain#0:words
   name=<Row → left
   name=Take profit at ## → at
@@ -5228,7 +5258,7 @@ ui/columns/sure.tsx
   sold .price → price
   sure .draft → left
   …No action pending. → plain#0:words ×3 | result | left
-  …none → plain#0:no | plain#0:words ×2 | changed
+  …none → plain#0:no | changed | plain#0:words
 ui/columns/taken.ts
   .leverage → min#1:FIRST_LEVER
   .moved → sub#0:div·half-up | div#0:mark | div#1:entry
@@ -8983,9 +9013,11 @@ ui/glass/stage-parts.tsx
   =step → max·1 | min#0:most
   =take → max·1 | min#0:most | round#0:max·0 | max#1:min·1 | min#1:left
 ui/glass/stage-sure.tsx
+  # at → many·8 | size
   #, at ### from now estimated for this order → stop | price | near | reach ×3 | reach.price | reach.makes
   #at ## from now, → limit.price | limit ×2 | limit.makes | target
   , at # → s
+  .makes → makes
   .price → price
   .size → filled
   .word → makes ×4
@@ -8993,27 +9025,29 @@ ui/glass/stage-sure.tsx
   =ends → x
   =figure → earns.amount | set | value ×2
   =filled → size
+  =fromHere → ahead
+  =near → ahead
   =parts → result
+  =partsMake → makes
   =red → stop
   =set → exits.stop | exits.target | stop | target
   =waiting → left
   =was → before
   =worth → size | price
   At → price
+  Available → free | freeAfter
   Dollars in your wallet → dollars
   Dollars → dollars.after | dollars
+  Est. fill → price
   Fee inside it → fee
   Fee → fee ×2
-  Free to use → free | freeAfter
   Hold to sell # → many·8 | amount
   It sells → many·8 | size
   Lead() map#0 → plain#0:x
   Lead() → plain#0:no
   Leaves your wallet → many·8 | amount
   Lost() → plain#0:words
-  Never worse than → worst
   Nothing changed → plain#0:words
-  Price you get → price
   Receipt() cash#0 → result
   Receipt() map#0 → plain#0:words
   Receipt() → plain#0:words
@@ -9022,6 +9056,7 @@ ui/glass/stage-sure.tsx
   Stop → makes
   Take profit → makes
   The whole trade → whole
+  Worst price → worst
   Worth → value ×2
   You get about You get → arrives
   You keep → left
@@ -9038,12 +9073,12 @@ ui/glass/stage-sure.tsx
   figure=<Slip → earned | many·8 | size | worth | trigger
   figure=Sell ## → gets
   name=<Tell → plain#0:words
+  of=<Sentences → makes
   was=<Tell → a | many·8 | have
   was=Dollars → dollars.before | dollars
-  words=<Lead → plain#0:words
   words=Sell ## → plain#0:words
   …Hold to ## → equity | equityAfter
-  …Your money now after Your trading account now after → plain#0:words | price
+  …Your money now after Your trading account now once it fills  → plain#0:words | price
 ui/glass/stage-taken.tsx
   .from → entry ×2
   .lines → entry | makes | put | target
@@ -11876,7 +11911,7 @@ ui/columns/record.tsx → 6 | 8
 ui/columns/rest.tsx → 1 | 3
 ui/columns/stands.ts → 3 | 1
 ui/columns/state.tsx → 17 | 28
-ui/columns/sure.tsx → 0 | 8
+ui/columns/sure.tsx → 0 | 9
 ui/columns/taken.ts → 6 | 8
 ui/columns/times.tsx → 32 | 3
 ui/columns/trade-amount.ts → 1 | 2
@@ -12014,7 +12049,7 @@ ui/glass/stage-forms.tsx → 17 | 13
 ui/glass/stage-lists.tsx → 3 | 19
 ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
-ui/glass/stage-sure.tsx → 0 | 21
+ui/glass/stage-sure.tsx → 0 | 22
 ui/glass/stage-taken.tsx → 1 | 6
 ui/glass/stage-told.ts → 76 | 98
 ui/glass/stage.tsx → 1 | 4

@@ -125,6 +125,11 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
   }
   return null;
 }
+/** Of the most of a margin less may have come out than was reviewed, and only that goes back in. */
+const tookLess = (d: Draft, out: Outcome, before: Undo | null): Undo | null =>
+  before && d.do === 'margin' && out.result === 'accepted' && out.took
+    ? { ...before, do: { to: 'review', draft: { do: 'margin', market: d.market, change: 'add', amount: out.took } } }
+    : before;
 /**
  * What an order left behind can take it back: one that waits for its price is cancelled, as long as nothing of it was filled. Everything else as `undoOf` said
  * before it went out. Of several orders some may fill and the others wait: then the ones that wait can still go.
@@ -158,7 +163,7 @@ export function undoAfter(plug: Plug, d: Draft, out: Outcome, before: Undo | nul
   if (out.result === 'accepted' && out.parts?.some((x) => x.state !== 'done'))
     return { undo: null, why: 'Not every part of it is known to be done. Your positions and orders show what stands.' };
   return {
-    undo: before,
+    undo: tookLess(d, out, before),
     ...(d.do === 'cancel'
       ? { why: 'What was cancelled is gone. You can place it again.' }
       : before

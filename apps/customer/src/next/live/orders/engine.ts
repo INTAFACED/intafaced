@@ -409,6 +409,8 @@ function turnsAway({ draft, plan }: { readonly draft: Draft; readonly plan: Plan
   return fee && nothingSent(fee);
 }
 
+const marginIn = (step: Step): string[] => (step.do === 'act' && step.intent.kind === 'update_isolated_margin' ? [step.intent.amount] : []);
+
 const UNREADABLE: Refusal = {
   refused: 'next.no_memory',
   words: "This browser can't show what it sent before, so an order could go out twice. Nothing was sent.",
@@ -1549,6 +1551,8 @@ export function createOrders(deps: OrdersDeps) {
           words: `The terms changed. Nothing was sent. ${next.words} Review it again.`,
         });
     }
+    const goes = mine.plan.goesNow?.(seen) ?? { steps: mine.plan.steps, words: mine.words };
+    if ('refused' in goes) return refused(goes);
     // Whoever comes next has this market's turn by now.
     if (way.over.aborted) return refused(way.over.reason as Refusal);
     try {
@@ -1562,7 +1566,7 @@ export function createOrders(deps: OrdersDeps) {
     let hold: Held = { review: mine.id, market, does, since: Date.now(), words: '', sent: [], asked: [], lost: false };
     plans.set(mine.id, hold);
     const parts: Part[] = [];
-    const { steps } = mine.plan;
+    const { steps } = goes;
     const went = () => parts.filter((part) => part.state === 'done').map((part) => sentence(part.words));
     const failed = () => parts.filter((part) => part.state !== 'done').map((part) => sentence(part.words));
     let at = 0;
@@ -1601,7 +1605,7 @@ export function createOrders(deps: OrdersDeps) {
               [...leftUndone(steps, at, market), ...(step.moves ? failed() : notBefore(failed()))],
               went(),
             )
-          : `${mine.words} Sent at ${clock(since)}, no answer yet. Don't send it again: we are asking the exchange.`;
+          : `${goes.words} Sent at ${clock(since)}, no answer yet. Don't send it again: we are asking the exchange.`;
       const next: Held = {
         ...hold,
         does: beside ? 'other' : does,
@@ -1677,6 +1681,7 @@ export function createOrders(deps: OrdersDeps) {
         orders: did.ids,
         protected: isProtected || (position === null && alone),
         ...(left === undefined ? {} : { left }),
+        ...(mine.plan.goesNow ? { took: steps.flatMap((step) => marginIn(step))[0]! } : {}),
         ...(parts.length > 1 || steps[0]?.moves || steps.some((step) => step.rung) ? { parts: [...parts] } : {}),
       };
     };
