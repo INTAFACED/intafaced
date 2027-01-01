@@ -6718,7 +6718,7 @@ ui/desk/chart/stage.ts
   =figures → value ×2
   =fillStyle → last ×5 | fall ×6 | up | down
   =finest → hi ×2
-  =first → max·0
+  =first → max·0 ×2
   =from → max·0 ×2 | price ×2 | max#0:PAD | to | value
   =gutter → max·131 | max#1:min·172
   =hi → max#0:hi ×4 | max#1:p ×2 | max·0 | quote.high24h
@@ -6753,7 +6753,6 @@ ui/desk/chart/stage.ts
   =share → size
   =size → abs#0:v
   =stands → stands
-  =start → max·0
   =step → p
   =strokeStyle → last ×2 | up | down
   =t → max·0 | max#1:min·1
