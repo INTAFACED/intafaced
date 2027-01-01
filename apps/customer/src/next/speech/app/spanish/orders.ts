@@ -869,6 +869,9 @@ export default {
   'can make your {side} smaller.': 'puede reducir tu {side}.',
   'This also stops your spread with {left} left to {side}. A piece already on its way may still fill.':
     'Esto también detiene tu orden repartida, con {left} por {side}. Una parte que ya esté en camino todavía puede ejecutarse.',
+  'This can also stop your spread with {left} left to {side}.': 'Esto también puede detener tu orden repartida, con {left} por {side}.',
+  'Removing the stop loss a spread was set with stops its remaining pieces.':
+    'Quitar el stop loss con el que se puso una orden repartida detiene sus partes restantes.',
   'The exchange takes one target here, for all of the trade.': 'El exchange acepta aquí un solo objetivo, para toda la operación.',
   'Set up to {MOST_TARGETS} targets.': 'Pon hasta {MOST_TARGETS} objetivos.',
   'Say how much of the trade {name} closes.': 'Di cuánto de la operación cierra {name}.',

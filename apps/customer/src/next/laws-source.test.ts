@@ -3737,6 +3737,7 @@ live/orders/still-trades.ts
   =other → add#0:other
   =reduces → add#0:reduces
   =row → spread ×2
+  =stopsFor → spread.stop ×2 | spread ×2 | price
   =total → min#0:reduces | min#1:size | add#1:other
   The spread was set with its own stop at #. Changing or removing it → stop
   is for the # → size
@@ -14947,7 +14948,7 @@ live/orders/plans.ts → 0 | 4
 live/orders/record.ts → 1 | 0
 live/orders/rules.ts → 4 | 11
 live/orders/spread.feature.ts → 0 | 1
-live/orders/still-trades.ts → 0 | 2
+live/orders/still-trades.ts → 2 | 2
 live/orders/trail.ts → 0 | 1
 live/orders/trailing-stop.feature.ts → 0 | 2
 live/orders/words.ts → 0 | 6
