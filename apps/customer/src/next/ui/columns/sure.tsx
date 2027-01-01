@@ -54,6 +54,7 @@ import {
   waitsAt,
   useStep,
   type Step,
+  useSomeRead,
 } from './kit.tsx';
 import { useLeftOpen } from './all-ends.tsx';
 import { dealAfter, tellPressed, trades } from './landed.ts';
@@ -813,7 +814,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
     about = useDraftMarket(draft),
     m = useMarket(about),
     b = about ? baseOf(plug, about) : '',
-    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
+    p = useSomeRead(plug.positions).find((x) => x.market === market),
     safeEnabled = oneLineOn() && Boolean(plug.safeMoney),
     safeLine = useKnown(safeEnabled ? plug.safeMoney?.line : undefined);
   useKnown(plug.dangers);

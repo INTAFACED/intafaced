@@ -2,6 +2,7 @@
  * What people ask about their own money and about one coin, each answered with the figure that stands on its own page. A question that nobody can answer
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
+import { someRead } from '../../base/known.ts';
 import { drawn, nearest, noBetter } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
 import { alertStateLabel, goesSays, isOpen } from '../../base/alerts.ts';
@@ -670,7 +671,7 @@ function lastIn(plug: Plug, text: string): Asked | null {
         ? []
         : [says('Whether one is open', 'not known now')],
     // One that the exchange doesn't list in full any more ended after it, so it isn't the last one.
-    lost = (known(plug.money?.untold?.read()) ?? []).some((x) => its(x) && (!f || x.at >= f.closedAt));
+    lost = someRead(plug.money?.untold?.read()).some((x) => its(x) && (!f || x.at >= f.closedAt));
   if (lost)
     return say(
       `How your last ${a.symbol} trade went isn’t known`,
@@ -831,7 +832,7 @@ function lists(plug: Plug, t: string): Asked | null {
       )
     );
   }
-  const open = [...(known(plug.positions.read()) ?? [])].sort((x, y) => cmp(y.profit, x.profit));
+  const open = [...someRead(plug.positions.read())].sort((x, y) => cmp(y.profit, x.profit));
   if (/\bleverage\b/.test(t) && !/\b(change|set|can|max\w*|most)\b/.test(t)) {
     // How much stands on borrowed money moves with both, so one of before is no answer either.
     const no = noTrades(plug) ?? notNow(plug, plug.positions, plug.account);
@@ -939,7 +940,7 @@ function days(plug: Plug, t: string): Asked | null {
     if (s === 'lost') return null;
     const bad = which[1] === 'worst' || /losing|red/.test(which[2] ?? '') || /\bloss\b/.test(t),
       by = which[3] as 'day' | 'week' | 'month',
-      of = (by === 'day' ? all : (known(plug.money?.days?.('ALL', by).read()) ?? []))
+      of = (by === 'day' ? all : someRead(plug.money?.days?.('ALL', by).read()))
         .filter((d) => !s || (d.at >= s.from && d.at < s.to))
         .filter((d) => Number(d.booked)),
       f = [...of].sort((x, y) => (Number(y.booked) - Number(x.booked)) * (bad ? -1 : 1))[0];
@@ -1236,7 +1237,7 @@ function whatOpen(plug: Plug, t: string): Asked | null {
   const no = noTrades(plug) ?? notRead('orders', plug.orders) ?? notNow(plug, plug.positions, plug.orders);
   if (no) return no;
   const by = marketsBy(plug),
-    trades = [...(known(plug.positions.read()) ?? [])].sort((x, y) => cmp(y.value, x.value)),
+    trades = [...someRead(plug.positions.read())].sort((x, y) => cmp(y.value, x.value)),
     orders = (known(plug.orders.read()) ?? []).filter((o) => o.role !== 'stop' && o.role !== 'target'),
     also = alsoIn(plug),
     { ideas, orders: wallet, pays } = also,

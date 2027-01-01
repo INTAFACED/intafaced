@@ -8,7 +8,7 @@ import { useLive } from '../../base/use-live.ts';
 import { tradeHistory } from '../../base/ended.ts';
 import { isZero } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
-import { ColIs, Face, Moved, Price, Sign, day, useKnown, useOpen, usePlug, type Col } from '../columns/kit.tsx';
+import { ColIs, Face, Moved, Price, Sign, day, useKnown, useOpen, usePlug, type Col, useSomeRead } from '../columns/kit.tsx';
 import { sinceWhen } from '../columns/rest.tsx';
 import { Why } from '../columns/state.tsx';
 import type { Page } from '../columns/trail.ts';
@@ -157,7 +157,9 @@ function Begin(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
     paths = useKnown(plug.daily?.paths?.('1D')),
-    three = (useKnown(plug.daily?.assets) ?? []).filter((a) => a.own && ['BTC', 'ETH', 'SOL'].includes(a.symbol)).slice(0, 3),
+    three = useSomeRead(plug.daily?.assets)
+      .filter((a) => a.own && ['BTC', 'ETH', 'SOL'].includes(a.symbol))
+      .slice(0, 3),
     go = (page: Page) => () => open('', page);
   return (
     <Pane className="a-begin" label="How a day begins">
