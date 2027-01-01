@@ -1,6 +1,15 @@
 import { randomInt } from 'node:crypto';
 import { formatAmount, SCALE, type Amount } from '@intafaced/ledger-client/money';
-import { venueClientOrderId, type UserVenueFill, type UserVenueMarket } from '@intafaced/venue-contracts';
+import {
+  entryKeyOf,
+  exitKeyBesideEntry,
+  PRACTICE_VENUE_ID,
+  takesExitsWithEntry,
+  venueClientOrderId,
+  type UserVenueDescriptor,
+  type UserVenueFill,
+  type UserVenueMarket,
+} from '@intafaced/venue-contracts';
 import type { SpreadOrder } from '@intafaced/contracts/trade-spread-procedures';
 import { TradeError } from '../spot/types.js';
 import type { VenueAlgoOrder } from './venue-algo-store.js';
@@ -9,6 +18,20 @@ export const spreadStopKey = (row: Pick<VenueAlgoOrder, 'id'>) => 'spread-stop:'
 export const PIECE_MS = 30_000;
 export const venueAlgoKey = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'>, slice: number) =>
   `venue-algo:${row.owner}:${row.clientKey}:${slice}`;
+
+/**
+ * Our engine works a large order off here. The practice exchange keeps one stop for all of it. Elsewhere each piece leaves together with a stop of its own,
+ * which the exchange holds: nothing that filled depends on us.
+ */
+export const takesSpreads = (venue: UserVenueDescriptor): boolean => venue.practice === true || takesExitsWithEntry(venue);
+
+export const bringsItsStop = (row: Pick<VenueAlgoOrder, 'stop' | 'venueId'>): boolean =>
+  row.stop !== undefined && row.venueId !== PRACTICE_VENUE_ID;
+/** A piece that leaves with its own stop: the two orders of one signed action. */
+export const pieceKeys = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'>, slice: number) => {
+  const entry = entryKeyOf(venueAlgoKey(row, slice));
+  return { entry, stop: exitKeyBesideEntry(entry, 'stop_loss')! };
+};
 
 /** Divide whole lots. Vary neighbouring pieces in pairs, without changing their total or crossing the minimum. Persist this plan once. */
 export function spreadPlan(market: UserVenueMarket, total: Amount, { minutes, vary }: { minutes: number; vary: boolean }) {
@@ -41,7 +64,7 @@ export function spreadPlan(market: UserVenueMarket, total: Amount, { minutes, va
 export function spreadProgress(row: VenueAlgoOrder, fills: ReadonlyMap<string, UserVenueFill[]>, pausedByPlatform: boolean): SpreadOrder {
   if (row.spreadBps === undefined) throw new TradeError('Not a spread order.', 'trade.algo_bad_state');
   const childIds = Array.from({ length: Math.min(row.nextSlice + 1, row.plan.length) }, (_, i) =>
-    venueClientOrderId(row.venueId, venueAlgoKey(row, i)),
+    venueClientOrderId(row.venueId, bringsItsStop(row) ? pieceKeys(row, i).entry : venueAlgoKey(row, i)),
   );
   let filled = 0n;
   let cost = 0n;
