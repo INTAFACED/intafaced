@@ -1,14 +1,11 @@
 const z = (ms) => new Promise((r) => setTimeout(r, ms));
 const flat = (s) => s.replace(/\s+/g, ' ');
-await t.go('/trade/futures'); await z(3000);
-await page.getByText(/^Open orders/).first().click(); await z(1500);
-await page.getByRole('button', { name: 'Cancel BTC limit' }).click(); await z(2500);
-await page.getByRole('dialog').last().getByRole('button', { name: /confirm/i }).first().click(); await z(4000);
-print('BOOK', kit.bookLine(await kit.venueBook(user)));
-await t.go('/home');
-for (let i = 0; i < 8; i++) { await z(3000); const s = flat(await page.locator('body').innerText()); const k = s.search(/Before you leave|Account status|No action pending/); if (k >= 0) { print('CARD', s.slice(k, k + 420)); if (/Before/.test(s)) break; } }
-const s = flat(await page.locator('body').innerText()); print('DENIES', /no stop loss/i.test(s), /on our server/.test(s));
-await t.snap('home-card');
-const p = await home('phone'); await p.go('/money'); await z(6000);
-const ph = flat(await p.page.locator('body').innerText()); print('PHONE MONEY', JSON.stringify(ph.match(/[^.]{0,40}(?:no stop loss|our server)[^.]*\.[^.]*\./g))); await p.snap('phone-money');
-await p.go('/home'); await z(6000); const hh = flat(await p.page.locator('body').innerText()); print('PHONE HOME', JSON.stringify(hh.match(/.{0,60}(?:no stop loss|our server|Before you leave).{0,200}/gi))); await p.snap('phone-home');
+const find = (s) => JSON.stringify(s.match(/.{0,90}(?:no stop loss|our server|Before you leave).{0,260}/gi));
+const p = await home('phone'); await p.go('/home'); await z(4000);
+await p.page.getByText('Before you leave').first().click(); await z(4000);
+print('PHONE', find(flat(await p.page.locator('body').innerText()))); await p.snap('phone-before');
+const l = await home(); await l.go('/home'); await z(4000);
+await l.page.getByText('Upcoming', { exact: true }).first().click(); await z(4000);
+print('LAPTOP', find(flat(await l.page.locator('body').innerText()))); await l.snap('laptop-before');
+await l.page.setViewportSize({ width: 1710, height: 980 }); await l.page.goto('https://app.local-test.invalid/home'); await z(12000);
+print('1710', find(flat(await l.page.locator('body').innerText()))); await l.snap('laptop-1710');
