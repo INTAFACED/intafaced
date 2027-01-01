@@ -1,8 +1,10 @@
 const ph = await open('phone');
-const cdp = await ph.page.context().newCDPSession(ph.page);
-await cdp.send('WebAuthn.enable').catch(()=>{});
-let note='';
-await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,hasPrf:true,automaticPresenceSimulation:true}}).then(r=>note='added').catch(e=>note=e.message);
-await ph.page.getByRole('button',{name:'Create main key'}).click(); await ph.page.waitForTimeout(15000);
-await ph.snap('phone-protect-key');
-return note+' | '+(await ph.page.locator('[role=dialog]').last().innerText().catch(()=>'no dialog')).slice(0,900)+'\nINPUTS '+JSON.stringify(await ph.page.locator('input:visible,textarea:visible').evaluateAll(els=>els.map(e=>[e.type,e.getAttribute('aria-label'),e.placeholder,e.value])));
+const p = await ph.page.context().newPage();
+const cdp = await p.context().newCDPSession(p);
+await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,hasPrf:true,automaticPresenceSimulation:true}});
+await p.goto(new URL('/uc/account', ph.page.url()).href); await p.waitForTimeout(12000);
+const b = p.getByRole('button',{name:'Create main key'});
+if (await b.count()) { await b.first().click(); await p.waitForTimeout(15000); }
+await p.screenshot({path:'/tmp/w15/pics/phone-key2.png', animations:'disabled'}).catch(()=>{});
+return (await p.locator('body').innerText()).slice(-1200)+'\nINPUTS '+JSON.stringify(await p.locator('input:visible,textarea:visible').evaluateAll(els=>els.map(e=>[e.type,e.getAttribute('aria-label'),e.placeholder,e.value])));
