@@ -1,2 +1,5 @@
-const p = await home('phone') && await open('phone');
-return 'ok';
+t = await open('phone');
+const page2 = t.page ?? page;
+await t.go('/my/get-paid');
+await t.snap('ph-gp1');
+return [Object.keys(t), (await page2.locator('body').innerText()).slice(0, 900), JSON.stringify(await kit.pressable(page2)).slice(0,1200)];
