@@ -1,0 +1,7 @@
+await t.both('/trade/futures?symbol=xyz:SKHX-PERP', 'skhx');
+await t.both('/trade/futures?symbol=xyz:SMSN-PERP', 'smsn');
+for (const s of ['SKHX','SMSN','HYUNDAI']) {
+  await page.goto('/trade/futures?symbol=xyz:' + s + '-PERP').catch(() => {});
+  await page.locator('.exposure').first().waitFor({ timeout: 9000 }).catch(() => {});
+  print(s, await page.locator('.exposure').allInnerTexts());
+}
