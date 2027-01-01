@@ -76,5 +76,6 @@ K.try = async ({ name, act, moment, how = 'rollback', press, also, pg = page, mo
   K.print('   ' + kit.bookLine(await kit.venueBook(K.user)));
 };
 print('healthy ' + (await K.health()), 'cmd ' + K.trade.argv.map((a) => a.split('/').slice(-3).join('/')).join(' '), 'history ' + (await K.history()).length);
-; const f = await K.front(); await page.keyboard.press('Escape'); await t.short('ETH', 400, { stop: 1700, send: false }); await page.keyboard.press('Escape');
-await K.try({ name: '8 ETH short market+stop, killed 250 ms after the press, no staged pause', act: f.theTrade(page), moment: 250, shot: 'k12' });
+; const f = await K.front(); await page.keyboard.press('Escape');
+await t.short('HYPE', 400, { stop: 80 }).then(print); await t.close('BTC').then(print);
+await K.try({ name: '10 close SOL, killed 120 ms after the press, no staged pause', act: f.closeAll(page, 'SOL-PERP'), moment: 120, shot: 'k15', most: 25000 });
