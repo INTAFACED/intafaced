@@ -1,1 +1,4 @@
-console.log('hi', page.url());
+await t.go('/money');
+await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0,3000));
+print(await kit.pressable(page));
