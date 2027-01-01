@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","20","Wait, the size changed: before 2.5591 ETH, now 2.6057 ETH, and order value from 4,132 to 4,210. I didn't touch anything. Now the stop line says -79.17 and 'loss at worst entry' -100. So it sized up to make the worst case 100? Numbers keep moving under me. Still, stop loss 1,643.8 is there, worst is about 100. Hold to short."]);
+await globalThis.nc.do(print, ["hold","Hold","to","short","ETH"]);
