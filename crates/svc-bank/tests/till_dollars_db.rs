@@ -299,7 +299,7 @@ fn a_day_in_dollars_has_its_own_cashiers_and_closes_to_the_cent() {
         if going != "0" {
             assert_eq!(
                 ask(&k, HOLDER, "tillClose", &[("id", &*uuid())]).code(),
-                "bank.till_day_open"
+                "bank.till_refund_open"
             );
         }
     }

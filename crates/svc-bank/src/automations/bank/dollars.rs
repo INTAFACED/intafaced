@@ -408,7 +408,7 @@ pub(super) fn answer(d: &Deps<'_>, p: &Principal, ctx: &Ctx<'_>) -> Result<Json,
             let collect = || match look(d, shop)?.going {
                 0 => Ok(()),
                 _ => Err(refuse(
-                    "bank.till_day_open",
+                    "bank.till_refund_open",
                     "A refund isn’t finished yet, so this day stays open.",
                 )),
             };
