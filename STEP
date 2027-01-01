@@ -1,0 +1,4 @@
+await t.long('OP', 40000, { leverage: 5, stop: 0.058, send: false }); await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(3000);
+print((await t.page.locator('.spreadField').allInnerTexts()).join('|') || 'nothing'); await t.snap('l7-ticket-large');
+const r = await t.page.locator('.spreadField').first().boundingBox(); print(JSON.stringify(r));
+t = await home(); print(String(await t.ask('my rent is 9500 on the 5th')).slice(0,500)); await t.snap('q1-bill');
