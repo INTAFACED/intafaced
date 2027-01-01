@@ -1,6 +1,14 @@
-const x = F.H;
-await auth(x);
-await x.page.goto(hlink); await x.page.waitForTimeout(10000);
-await x.snap('heir-can-take');
-const btns = (await x.page.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-6).map((s) => s.replace(/\n/g, ' ').slice(0, 60));
-return { heir: (await sheet(x, 'People you help\n')).slice(0, 900), btns };
+const x = F.H, pg = x.page;
+await pg.getByText('$200', { exact: true }).last().click();
+const f = pg.getByLabel('A friend: their @name or the address of their wallet');
+for (const k of ['A', 'B', 'C']) { await f.fill(addr[k]); await f.press('Enter'); await pg.waitForTimeout(2500); }
+await pg.getByRole('button', { name: 'Review', exact: true }).last().click(); await pg.waitForTimeout(5000);
+const rev = (await sheet(x, 'Action\n')).slice(0, 500);
+await hold(x, /^Hold/); await pg.waitForTimeout(25000);
+await x.snap('heir-took');
+const after = (await sheet(x, 'People you help\n')).slice(0, 600);
+await pg.goto(APP + '/uc/account?kept=protect'); await pg.waitForTimeout(9000);
+await x.snap('heir-own');
+await P.page.goto(APP + '/uc/account?kept=protect'); await P.page.waitForTimeout(8000);
+await P.snap('owner-after-heir');
+return { rev, after, heirOwn: (await text(x)).split('Your account\n').slice(-1)[0].slice(0, 600), owner: (await sheet(P)).slice(0, 500) };
