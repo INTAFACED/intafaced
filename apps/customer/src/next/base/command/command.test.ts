@@ -602,7 +602,7 @@ it('says before a rule is set that nothing is sent without a yes', () => {
   box.open();
   box.type('if eth falls to 1400 close it');
   expect(box.read().rows[0]?.note).toMatch(
-    /^Loses \$5\. We watch until .+, also while this page is closed\. Then we ask you: nothing is sent without your yes\. A stop needs none\.$/,
+    /^Loses \$5\. Monitoring continues until .+, even with the app closed\. Orders require your confirmation\. A stop loss triggers automatically\.$/,
   );
 });
 

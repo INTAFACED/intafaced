@@ -1,5 +1,6 @@
 /** What a line is read against: the markets, and this person's own positions, orders and money. Nothing here sends or decides. */
 import { abs, div, formatAmount, max, min, mul, parseAmount, SCALE, ZERO, type Amount } from '@intafaced/money-math';
+import { centsNear } from '../../base/cents.ts';
 import { roundScaled } from '../../../data/decimal';
 import type { Dec, Draft, Market, MarketId, Preview } from '../../plug';
 
@@ -100,7 +101,7 @@ export function num(one: Amount, places = 8): string {
 }
 /** "214.30 USDC" */
 export function usd(one: Amount, quote = 'USDC'): string {
-  const [whole = '0', part = ''] = formatAmount(abs(round(one, 2))).split('.');
+  const [whole = '0', part = ''] = formatAmount(abs(centsNear(one))).split('.');
   return `${one < ZERO ? '-' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${part.padEnd(2, '0')} ${quote}`;
 }
 

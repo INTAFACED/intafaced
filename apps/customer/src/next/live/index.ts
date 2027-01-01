@@ -1272,6 +1272,13 @@ const plug: Plug = {
   },
   who,
   trails: derive((get): Known<boolean> => ({ is: 'known', value: get(venueStatus).up?.trailsStops === true, at: 0 })),
+  stopEntries: {
+    ...derive((get): Known<boolean> => {
+      const up = get(venueStatus).up;
+      return { is: 'known', value: up?.entersOnTrigger === true && up.exitsOnTriggerEntry === true, at: 0 };
+    }),
+    reader: reader.stopEntry,
+  },
   manyTargets: derive((get): Known<boolean> => ({ is: 'known', value: get(venueStatus).up?.severalTargets === true, at: 0 })),
   markets: reader.tells(market.markets),
   quotes: market.quotes,

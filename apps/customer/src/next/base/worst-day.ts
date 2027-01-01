@@ -11,6 +11,7 @@ import { noBetter, noLess, usd } from './cents.ts';
 import { NO_STOP_FALLBACK_MOVE, worstDayEnds } from '@intafaced/contracts/no-stop-gate';
 import type { Dec, Position, Time } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
+import { behindEnd } from './cover.ts';
 import { add, cmp, div, inUnits, isDec, max, min, mul, round, sign, sub, toStep } from './dec.ts';
 import { stopNoun } from './stop-words.ts';
 
@@ -290,7 +291,7 @@ export interface UnprotectedLineInput {
   /** Uncovered size in base units. */
   readonly bareSize: Dec;
   readonly mark: Dec;
-  readonly kind: 'no-stop' | 'late-stop' | 'part-stop';
+  readonly kind: 'no-stop' | 'late-stop' | 'part-stop' | 'unsure-stop';
   /** For `part-stop`, human-readable covered share (e.g. "half" or "40%"). */
   readonly coveredShare?: string;
   /** Maximum dollar loss the person can really suffer on this position (`maxRealLossForPosition`). Null: not known, and then no sum is said. */
@@ -322,7 +323,9 @@ export function unprotectedLine(input: UnprotectedLineInput): UnprotectedLineRes
       ? `${coin} ${guard} comes after liquidation.`
       : kind === 'part-stop'
         ? `${coin} ${guard} only covers ${coveredShare ?? 'part of it'}.`
-        : `Your ${coin} trade has no ${guard}${side === 'long' ? ' on drops' : ` if ${coin} rises`}.`;
+        : kind === 'unsure-stop'
+          ? `${coin} ${guard} may not hold.`
+          : `Your ${coin} trade has no ${guard}${side === 'long' ? ' on drops' : ` if ${coin} rises`}.`;
 
   if (!posDec(bareSize) || !posDec(mark) || !posDec(maxLoss)) {
     const unreadTail =
@@ -416,12 +419,12 @@ export function worstDayStopPrice(input: WorstDayStopInput): Dec | null {
     if (sign(raw) <= 0) return null;
     stop = toStep(raw, input.tick, 'ceil');
     if (!posDec(stop) || cmp(stop, input.mark) >= 0) return null;
-    if (posDec(input.liquidation) && cmp(stop, input.liquidation) <= 0) return null;
+    if (posDec(input.liquidation) && behindEnd('long', stop, input.liquidation)) return null;
   } else {
     const raw = add(input.mark, offset);
     stop = toStep(raw, input.tick, 'floor');
     if (!posDec(stop) || cmp(stop, input.mark) <= 0) return null;
-    if (posDec(input.liquidation) && cmp(stop, input.liquidation) >= 0) return null;
+    if (posDec(input.liquidation) && behindEnd('short', stop, input.liquidation)) return null;
   }
 
   return stop;

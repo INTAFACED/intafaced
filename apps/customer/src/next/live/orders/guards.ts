@@ -17,10 +17,17 @@ export interface OwedExit {
   readonly triggerPrice: string;
   readonly status: 'waiting' | 'failed';
   readonly unprotected: string;
+  /** The exchange's name for the entry they are for. */
+  readonly entryId?: string | undefined;
 }
 
 /** A stop or a target, also one whose entry hasn't filled. Every other order is one that rests: to get in or to get out. */
 export const isExit = (o: Pick<VenueOrder, 'reduceOnly' | 'trigger'>): boolean => o.reduceOnly && !!o.trigger;
+/** An entry that waits at the exchange for its price. Once that came it is an order like any other. */
+export const waitsToEnter = (o: Pick<VenueOrder, 'reduceOnly' | 'trigger'>): boolean => !o.reduceOnly && o.trigger?.state === 'waiting';
+/** The stop and the target our service sets once such an entry fills. */
+export const exitsOnceIn = (owed: readonly OwedExit[], id: string): OwedExit[] =>
+  owed.filter((one) => one.status === 'waiting' && one.entryId?.toLowerCase() === id.toLowerCase());
 /** An attached exit can already protect a partial fill while the rest of the entry waits. */
 export const attachedExits = ({ orders }: { readonly orders: readonly VenueOrder[] }, id: string): VenueOrder[] =>
   orders.filter((o) => o.trigger && o.parentClientOrderId?.toLowerCase() === id.toLowerCase());

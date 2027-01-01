@@ -2798,7 +2798,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^(In the last 24 hours|What moved lately|Your trades and other fees|\d+ earlier|See it under Activity)\b/, is('activity')],
   [/^(What )?[Cc]omes next\b/, any(is('next'), (d) => d['part'] === 'next')],
   [/^(Where this money is|Money arrives)\b/, is('move')],
-  [/^This trade, from its first\b/, is('deal')],
+  [/^View trade history$/, is('deal')],
   [/^Look at your\b/, is('place')],
   [/^Look at it$/, (d) => !!(d['popup'] as { trade?: string }).trade],
   // The recorded hour, and no other place.
@@ -2810,6 +2810,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
     ),
   ],
   [/^Look at\b/, is('coin')],
+  [/^Open market · /, is('coin')],
   [
     /^([A-Z] )?(Bitcoin|Ether|Solana|Dogecoin)\b/,
     any(is('coin'), is('swap', { way: 'buy' }), (d) => (!d.k && !!d.market) || d['back'] === 1),

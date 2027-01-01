@@ -13,6 +13,7 @@
  *   4. NOT ONE withdrawal or close ever blocked or slowed.
  */
 import { coinName } from '@intafaced/contracts/coin-name';
+import { centsDown, centsUp } from '../../../base/cents.ts';
 import { describe, expect, it } from 'vitest';
 import { PAR_ASSETS } from '../../../../features/money/screen/standing.ts';
 import type { Bill, Dec, Holding } from '../../../plug.ts';
@@ -28,8 +29,6 @@ import {
   computeMaxSafeWithdrawal,
   formatDec,
   formatUsd,
-  roundCentsCeil,
-  roundCentsFloor,
   SAFE_DIP_AFTER_LOSS_HOLD_MS,
   SAFE_DIP_HOLD_MS,
   SAFE_NORMAL_HOLD_MS,
@@ -956,7 +955,7 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
           if (parseDec(status.shortfall) !== expectedShort) centViolations += 1;
           // Exact cent addition identity: floor_cents(outside) + ceil_cents(shortfall) === target (for cent targets)
           if (expectedShort > 0n && independentTarget % CENT === 0n) {
-            if (roundCentsFloor(independentSafeAfterTotalWipeout) + roundCentsCeil(expectedShort) !== independentTarget) {
+            if (centsDown(independentSafeAfterTotalWipeout) + centsUp(expectedShort) !== independentTarget) {
               centViolations += 1;
             }
           }

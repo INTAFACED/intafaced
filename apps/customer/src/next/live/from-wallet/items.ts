@@ -3,7 +3,8 @@ import type { BegunView, DeskView, OrderView, PlanView, TradesView, WalletView }
 import { endsWithHome, takenBy } from '@intafaced/onchain-desk-contract/signed';
 import { NETWORK } from '@intafaced/onchain-desk-contract';
 import { parseUnits } from 'viem';
-import { add, compare, dec, ratio, roundScaled, str, ZERO } from '../../../data/decimal';
+import { add, compare, dec, ratio, str, ZERO } from '../../../data/decimal';
+import { eachAt } from '../../base/cents.ts';
 import type { Dec } from '../../plug';
 import type { Every, Permit, Put, Sum, WalletAsk, WalletOrder, WalletState, WalletTrade, WalletTrades } from '../../plug/from-wallet';
 import { COUNTING, ofOrderNote, ofPlanNote } from './notes';
@@ -20,11 +21,11 @@ export const coinsOf = (desk: DeskView): string[] =>
   tokenOf(desk, DOLLARS) ? desk.tokens.map((t) => coinOf(t.symbol)).filter((c) => c !== DOLLARS) : [];
 
 const named = (desk: DeskView, address: string, amount: Dec): Sum => ({ asset: coinOf(tokenAt(desk, address)?.symbol ?? '?'), amount });
-/** Dollars for one coin, to the cent. Null: there is nothing to divide. */
+/** Dollars for one coin, in the digits it is written with. Null: there is nothing to divide. */
 export function priceOf(dollars: Dec, coins: Dec): Dec | null {
   const [d, c] = [dec(dollars), dec(coins)];
   const one = d === null || c === null || c === ZERO ? null : ratio(d, c);
-  return one === null ? null : str(roundScaled(one, 2));
+  return one === null ? null : eachAt(str(one));
 }
 /** The network's own page of a transaction. A network nobody here knows has none. */
 const EXPLORERS: Readonly<Record<number, string>> = { 11155111: 'https://sepolia.etherscan.io' };
