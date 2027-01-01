@@ -212,6 +212,11 @@ const signatureSchema = z
      * the app promises it: no more than this amount, to this address and no longer. Whatever else is signed under its number counts.
      */
     staysTheirs: z.literal(true).optional(),
+    /**
+     * It is their yes to a payment that somebody else signs with a card of theirs, and `nonce` is that payment's number. The token knows nothing of it, so
+     * whatever goes under the same number of their own wallet doesn't end it.
+     */
+    yes: z.literal(true).optional(),
   })
   .strict()
   .refine(inOrder, 'it ends before it begins');

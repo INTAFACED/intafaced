@@ -26,3 +26,9 @@ CREATE TABLE money.card_payments (
   -- Nothing can take it back any more.
   sure boolean NOT NULL
 );
+
+-- An owner's yes to a payment that somebody else signs with their card. Its number is that payment's. What the wallet itself signs under the same number, to
+-- the same contract and for as much, is another thing.
+ALTER TABLE money.signatures ADD COLUMN yes boolean NOT NULL DEFAULT false;
+ALTER TABLE money.signatures DROP CONSTRAINT signatures_once;
+ALTER TABLE money.signatures ADD CONSTRAINT signatures_once UNIQUE NULLS NOT DISTINCT (wallet, nonce, pay_to, units, valid_from, dies_at, yes);
