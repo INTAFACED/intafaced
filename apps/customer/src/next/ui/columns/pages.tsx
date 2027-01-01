@@ -70,6 +70,7 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
     case 'add':
     case 'send':
     case 'shift':
+    case 'leave':
     case 'sure':
     case 'suremoney':
     case 'suresell':
@@ -159,6 +160,8 @@ export function titleOf(plug: Plug, p: Page): string {
       return known(plug.pay?.came.read())?.item?.way === 'out' ? 'Your link' : 'For you';
     case 'shift':
       return p.to === 'wallet' ? 'Withdraw' : 'Move';
+    case 'leave':
+      return 'Walk away';
     case 'sure':
     case 'suremoney':
     case 'suresell':

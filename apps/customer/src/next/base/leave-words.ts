@@ -10,3 +10,20 @@ export const leaveTitle = ({ orders, stops }: Pick<Leave, 'orders' | 'stops'>): 
   ];
   return does.map((one, i) => (i ? one.toLowerCase() : one)).join(', ') || 'Check again';
 };
+/** What somebody types to leave, and not to ask. */
+export const LEAVING: readonly string[] = [
+  'walk away',
+  'leave the desk',
+  'i’m leaving',
+  "i'm leaving",
+  'im leaving',
+  'i am leaving',
+  'away from my desk',
+];
+export const asksToLeave = (text: string): boolean =>
+  LEAVING.includes(
+    text
+      .trim()
+      .toLowerCase()
+      .replace(/[.!]+$/, ''),
+  );

@@ -45,10 +45,14 @@ const words = (out: Outcome): string => (out.result === 'accepted' ? (out.parts 
 it('names each order and each stop in one review, and does each of them once', async () => {
   const { x, tab, leave } = await desk();
   const made = await reviewed(tab, leave);
-  expect(made.words).toContain('Set a stop loss on one open trade: BTC long at 47,500');
-  expect(made.words).toContain('Cancel 2 waiting orders: buy 0.1 BTC at 45,000 and buy 1 ETH at 2,800.');
+  expect(made.words).toContain('Set a stop loss on one open trade, for all of it.');
+  expect(made.words).toContain('Cancel 2 waiting orders.');
+  expect(made.preview.guards).toMatchObject([{ market: BTC, side: 'long', stop: '47500' }]);
   expect(made.words).toContain('No position is closed.');
-  expect(made.preview.cancels).toHaveLength(2);
+  expect(made.preview.cancels).toMatchObject([
+    { market: BTC, side: 'buy', size: '0.1', price: '45000' },
+    { market: ETH, side: 'buy', size: '1', price: '2800' },
+  ]);
   const [one, two] = await running(Promise.all([tab.send(made), tab.send(made)]));
   expect(two).toBe(one);
   expect(one).toMatchObject({ result: 'accepted' });

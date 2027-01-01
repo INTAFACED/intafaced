@@ -299,10 +299,15 @@ export function together(
       );
   const atStops = guards && total(guards.map((one) => one.makes));
   const exitsText = { a: 'a stop loss', each: 'stop loss', plural: 'stop losses', withTargets: 'stop losses and take profits' };
-  const ends = cancels?.length ? [`Cancel ${some(cancels.length, 'waiting order')}: ${list(cancels.map(orderSaid))}.`] : [];
+  const ends = cancels?.length
+    ? [`Cancel ${some(cancels.length, 'waiting order')}${leavingNow ? '' : `: ${list(cancels.map(orderSaid))}`}.`]
+    : [];
   const words = guards
     ? [
-        `Set ${exitsText.a} on ${guards.length === 1 ? 'one open trade' : `${guards.length} open trades`}: ${list(guards.map((one) => `${coinOf(one.market)} ${one.side} at ${shown(one.stop)}`))}, each for all of it.`,
+        // Every screen lists them under this sentence, each with its own tick.
+        leavingNow
+          ? `Set ${exitsText.a} on ${guards.length === 1 ? 'one open trade' : `${guards.length} open trades`}, for all of it.`
+          : `Set ${exitsText.a} on ${guards.length === 1 ? 'one open trade' : `${guards.length} open trades`}: ${list(guards.map((one) => `${coinOf(one.market)} ${one.side} at ${shown(one.stop)}`))}, each for all of it.`,
         atStops == null
           ? "What that would lose can't be worked out right now."
           : `If ${guards.length === 1 ? 'it is' : 'all of them are'} hit, that ${atStops.startsWith('-') ? 'loses' : 'makes'} about ${cents(atStops).replace('-', '')} ${quote} from the prices now, the fees of closing included.`,

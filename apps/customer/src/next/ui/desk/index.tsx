@@ -149,6 +149,7 @@ const PriceFromModal = modalLater<ComponentProps<typeof import('./PriceFrom').Pr
   import('./PriceFrom').then((m) => m.PriceFrom),
 );
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
+const LeaveModal = modalLater<Record<string, never>>(() => import('./Leave').then((m) => m.WalkAway));
 const SettingsModal = modalLater<Record<string, never>>(() => import('./Settings').then((m) => m.Settings));
 const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace').then((m) => m.Shortcuts));
 const MorningModal = modalLater<ComponentProps<typeof import('./Morning').Morning>>(() => import('./Morning').then((m) => m.Morning));
@@ -1383,6 +1384,7 @@ function WorkspaceApp({
               </Card>
             )}
             {modal === 'risk' && <RiskModal shut={shutModal} props={{}} />}
+            {modal === 'leave' && <LeaveModal shut={shutModal} props={{}} />}
             {modal === 'flow' && <FlowBox />}
             {modal &&
               typeof modal === 'object' &&
