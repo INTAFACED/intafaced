@@ -1,8 +1,8 @@
-const b = globalThis.__buyer;
-await b.getByRole('button', { name: 'Pagar US$ 730' }).first().click({ force: true, timeout: 8000 }); await b.waitForTimeout(5000);
-let x = (await b.locator('body').innerText()).split('Heladera').pop().slice(0, 500); print('A', x);
-for (let i = 0; i < 3; i++) { const c = b.getByRole('button', { name: /^(Pagar|Enviar|Aprobar|Confirmar|Sí)/ }).first(); if (await c.count() && await c.isEnabled()) { print('press', await c.innerText()); await c.click({ force: true, timeout: 8000 }).catch((e)=>print(e.message.slice(0,100))); await b.waitForTimeout(6000); } }
-print('B', (await b.locator('body').innerText()).split('Heladera').pop().slice(0, 700));
-await b.screenshot({ path: '/tmp/es-buyer.png' }).catch(()=>{});
-await page.bringToFront(); await page.waitForTimeout(6000);
-print('TILL', (await page.locator('body').innerText()).split('English').pop().slice(0, 600));
+print((await page.locator('body').innerText()).split('English').pop().slice(0, 500));
+print(JSON.stringify(await kit.pressable(page)).slice(0, 500));
+await page.getByRole('button', { name: 'English' }).click().catch(()=>{}); await page.waitForTimeout(2000);
+await page.goto('https://app.local-test.invalid/my'); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: /^Your shop/ }).click(); await page.waitForTimeout(6000);
+print(page.url(), (await page.locator('body').innerText()).split('Which trade needs attention?').pop().slice(0, 1200));
+print(JSON.stringify(await kit.pressable(page)).slice(0, 600));
+await t.snap('shop-first');
