@@ -1,0 +1,12 @@
+const look = async (who, name) => {
+  await who.ask('can i sleep'); await who.page.waitForTimeout(2000); await who.snap(name);
+  const b = who.page.locator('.found button, .found [role=option]').filter({hasText:'any Hyperliquid address'}).first();
+  const n = await b.count(); if (!n) return name+': NOT THERE';
+  const [tab] = await Promise.all([who.page.context().waitForEvent('page',{timeout:15000}), b.click()]);
+  await tab.waitForLoadState().catch(()=>{}); await tab.waitForTimeout(1500);
+  const r = name+': opened '+new URL(tab.url()).pathname+' "'+await tab.title()+'"'; await tab.close(); return r;
+};
+const out=[await look(t,'home-sleep')];
+const p = await home('phone');
+out.push(await look(p,'phone-sleep'));
+return out.join('\n');
