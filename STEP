@@ -1,1 +1,3 @@
-console.log('HELLO', await page.title())
+print?.('p')
+console.log('A')
+process.stdout.write('B\n')
