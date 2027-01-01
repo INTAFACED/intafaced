@@ -1,6 +1,4 @@
 const p = globalThis.p2;
-await p.getByRole('button', { name: 'Create main key' }).click({ timeout: 10000 });
-await p.waitForTimeout(12000);
-const txt = (await p.locator('body').innerText());
-const names = (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean);
-return { url: p.url(), tail: txt.slice(-1500), names, inputs: await p.locator('input').evaluateAll(a=>a.map(i=>i.placeholder||i.getAttribute('aria-label')||i.type)) };
+if (!p) return 'no p2';
+await p.screenshot({ path: '/tmp/w5859/gh/p2.png', scale: 'css', timeout: 20000 });
+return { url: p.url(), text: (await p.locator('body').innerText()).slice(-1200), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>[b.innerText.replace(/\s+/g,' '), !!b.offsetParent]))).filter(x=>x[0]).slice(-15) };
