@@ -12,7 +12,7 @@ import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
 import { SPENDING_STAYS, placesOf } from '../columns/can.ts';
 import { BecauseOf } from '../columns/because.tsx';
-import { EARNS_HERE, NOT_SAID, isWayIn, useByName, useLeaves } from '../columns/leaves.ts';
+import { EARNS_HERE, NOT_SAID, heldAt, isWayIn, useByName, useLeaves } from '../columns/leaves.ts';
 import {
   Face,
   HouseIs,
@@ -342,7 +342,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
       lit={lit}
       more={
         <>
-          {p?.keptBy ? <span className="v-bit">{`Kept by ${p.keptBy}${made ? ', ' : ''}`}</span> : null}
+          {p && heldAt(p) ? <span className="v-bit">{heldAt(p)}</span> : null}
           {made ? (
             <span className="v-bit">
               <i className={tone(made)}>{cash(made, true)}</i> in 24h
