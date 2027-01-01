@@ -1,3 +1,2 @@
-print(await t.long('SOL', 1000, { stop: false })); await kit.price('SOL', 165); await page.waitForTimeout(3000); print(await t.close('SOL'));
-const p = await home('phone'); await p.page.waitForTimeout(6000); await p.ask('pay myself'); await p.page.waitForTimeout(5000); await p.snap('e3-search-paymyself');
-print((await kit.pressable(p.page)).slice(0,700));
+await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Your account' }).first().click(); await page.waitForTimeout(4000); await t.snap('f1-account');
+print((await kit.pressable(page)).slice(-900));
