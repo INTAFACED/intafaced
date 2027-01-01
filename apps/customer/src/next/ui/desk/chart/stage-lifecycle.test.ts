@@ -367,6 +367,9 @@ describe('Stage pause/resume lifecycle', () => {
       get middle(): number {
         return this.timeOf(this.X / 2);
       }
+      pullsTo(to: { lo: number; hi: number }): void {
+        this.manual = to;
+      }
     }
     const stage = new Looked(makeHost(), [makeCanvas(), makeCanvas(), makeCanvas()], plug, market, setup, ears);
     try {
@@ -383,6 +386,17 @@ describe('Stage pause/resume lifecycle', () => {
       minute.set(said(bars(60_000, 120)));
       stage.frame(50);
       expect(stage.left).toBeLessThan(at);
+      // Pulled up or down as well: some of 99 to 102 is always in the picture.
+      for (const pulled of [
+        { lo: 300, hi: 340 },
+        { lo: 20, hi: 60 },
+      ]) {
+        stage.pullsTo(pulled);
+        stage.frame(60);
+        const [lo, hi] = stage.shows();
+        expect(lo).toBeLessThan(102);
+        expect(hi).toBeGreaterThan(99);
+      }
     } finally {
       stage.end();
     }

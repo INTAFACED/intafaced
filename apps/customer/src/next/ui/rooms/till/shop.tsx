@@ -29,6 +29,7 @@ export function TillShop({
         engine={shop}
         pane={pane}
         simple={simple}
+        link={(code) => sales.urlOf({ code })}
         first={
           <>
             <TakenBack sales={sales} />

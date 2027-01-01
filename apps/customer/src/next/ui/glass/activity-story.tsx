@@ -342,7 +342,7 @@ function OfTrade({ t, children }: { t: Trade; children: ReactNode }): JSX.Elemen
   if (s) {
     if (!isZero(s.price))
       parts.push(
-        `${cash(s.price, true)} because it ended ${t.ended === 'by hand' ? 'by hand' : t.ended === 'target' ? 'at its target' : 'elsewhere'}`,
+        `${cash(s.price, true)} because it ended ${t.ended === 'by hand' ? 'by hand' : t.ended === 'target' ? 'at take profit' : 'elsewhere'}`,
       );
     if (Math.abs(Number(s.slippage)) >= 0.01) parts.push(`${cash(s.slippage, true)} because the price slipped`);
     if (Math.abs(Number(s.funding)) >= 0.01) parts.push(`${cash(s.funding, true)} funding`);
@@ -370,7 +370,7 @@ function OfTrade({ t, children }: { t: Trade; children: ReactNode }): JSX.Elemen
       <Foot
         market={t.market}
         id={t.id}
-        more={`Open for ${long(t.closedAt - t.openedAt)}, ${t.ended === 'unknown' ? '' : 'ended '}${t.ended === 'stop' ? `by its ${stopNoun(t.side)}` : t.ended === 'target' ? 'at its target' : ENDED[t.ended]}`}
+        more={`Open for ${long(t.closedAt - t.openedAt)}, ${t.ended === 'unknown' ? '' : 'ended '}${t.ended === 'stop' ? `by its ${stopNoun(t.side)}` : t.ended === 'target' ? 'at take profit' : ENDED[t.ended]}`}
       />
     </>
   );

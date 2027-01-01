@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 /** What all open trades put at risk, said only as far as it is known. TEST figures. */
 import '../no-owner-stacks.testkit.ts';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -117,6 +119,15 @@ test('adds up what is open to the cent, the nearest to its liquidation first', a
   expect([...document.querySelectorAll('tbody tr')].map((tr) => tr.getAttribute('data-market'))).toEqual(['SOL-PERP', 'BTC-PERP']);
   expect(row('SOL')).toEqual(['SOL▼ Short 10×', '$100.20 0.67×', '⚠ 1.8%', 'No stop loss', '−$1.81 at +1.8%']);
   expect(row('BTC')).toEqual(['BTC▲ Long 10×', '$200.10 1.34×', '20.0%', '95.0 5.0%', '−$10.01 at −5.0%']);
+});
+
+// Catches: "If every stop fills" on a second line that is cut off, so the loss at the stops can't be read (intafaced#22414).
+test('the totals take the lines they need, and none is cut off', () => {
+  const css = readFileSync(path.join(import.meta.dirname, 'portfolio-risk.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/& \.riskTotals(?:\[data-low\])? \{([^}]*)\}/g)].map(([, says]) => says!);
+  expect(rules).toHaveLength(2);
+  expect(rules[0]).toMatch(/flex-wrap: wrap/);
+  for (const says of rules) expect(says).not.toMatch(/(?:^|[\s;])(?:max-)?(?:height|block-size):|overflow/);
 });
 
 // Catches: a sum that is rounded by itself and stands a cent beside its own rows (intafaced#21962).

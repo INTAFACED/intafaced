@@ -110,7 +110,7 @@ describe('an order that adds to a position with a stop', () => {
       problems: [],
     });
     // 0.2 from 50,250 at worst to 48,000 and 5.5 in 10,000 each way
-    expect(made.words).toContain('The added 0.2 BTC gets your stop loss at 48,000 too: if it fires there, this order loses about');
+    expect(made.words).toContain('The added 0.2 BTC gets your stop loss at 48,000 too: est. loss on this order');
     expect(made.words).toContain('The stop losses cover all 0.6 BTC.');
     const before = x.state.submits;
     expect(await sent(tab, made)).toMatchObject({ result: 'accepted', filled: '0.2', protected: true });
@@ -151,7 +151,7 @@ describe('an order that adds to a position with a stop', () => {
     expect((await reviewed(tab, open('0.2', '48000', { cover: 'as meant' }))).preview.cover).toMatchObject({ taken: true });
     const other = await reviewed(tab, open('0.2', '49000', { cover: 'as meant' }));
     expect(other.preview).not.toHaveProperty('cover');
-    expect(other.words).toContain('Stop loss at 49,000: if it fires there');
+    expect(other.words).toContain('Stop loss at 49,000: est. loss');
     const silent = await reviewed(tab, open('0.2', 'none'));
     expect(silent.preview).not.toHaveProperty('cover');
   });

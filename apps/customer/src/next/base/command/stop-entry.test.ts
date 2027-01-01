@@ -135,7 +135,7 @@ describe('a breakout in one line of Search', () => {
   ])('“%s”', (text, side, when, size, stop) => {
     const [row] = typed(text);
     expect(row).toMatchObject({ id: 'stop-entry', off: null });
-    expect(row!.note).toContain('goes by itself, also with the app closed');
+    expect(row!.note).toContain('The exchange holds the order, also with the app closed');
     expect(asked(row)).toMatchObject({ do: 'open', side, when, size, stop, kind: 'market' });
   });
 
@@ -154,7 +154,7 @@ describe('a breakout in one line of Search', () => {
     const waits = typed('if btc crosses 52000, buy $1000 stop 2%');
     expect(ids(waits)).toEqual(['wait', 'stop-entry']);
     expect(waits.find((x) => x.id === 'wait')!.note).toContain('Orders require your confirmation.');
-    expect(waits.find((x) => x.id === 'stop-entry')!.note).toContain('goes by itself, also with the app closed');
+    expect(waits.find((x) => x.id === 'stop-entry')!.note).toContain('The exchange holds the order, also with the app closed');
     expect(asked(waits.find((x) => x.id === 'stop-entry'))).toMatchObject({ when: '52000', stop: '50960' });
     expect(ids(typed('buy btc above 52000 $1000 stop 2%'))).toEqual(['stop-entry', 'wait']);
     expect(ids(typed('buy stop btc 52000 $1000 stop 2%'))).toEqual(['stop-entry']);

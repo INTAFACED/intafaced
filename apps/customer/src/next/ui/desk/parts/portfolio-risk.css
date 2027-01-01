@@ -4,11 +4,10 @@
     flex: none;
     display: flex;
     flex-wrap: wrap;
-    gap: 12px 22px;
-    height: 36px;
+    gap: 2px 22px;
+    /* Every figure stays in sight: one that has no room beside the others takes another line, and the table below scrolls. */
+    min-height: 36px;
     padding: 0 12px 4px;
-    /* A figure that has no room is left out whole: it wraps under the edge. */
-    overflow: clip;
     white-space: nowrap;
   }
   & .riskStat {
@@ -25,9 +24,9 @@
     font-weight: 520;
   }
   & .riskTotals[data-low] {
-    height: 20px;
-    gap: 6px 14px;
-    padding-bottom: 0;
+    min-height: 20px;
+    gap: 2px 14px;
+    padding-bottom: 2px;
   }
   & [data-low] .riskStat {
     display: flex;
@@ -149,33 +148,33 @@
     padding: 0;
   }
   & .guestRiskIntro {
-    display:flex;
+    display: flex;
     flex-wrap: wrap;
-    align-items:center;
+    align-items: center;
     padding: 0 12px;
     gap: 4px 12px;
   }
   & .guestRiskIntro span {
-    font-size:var(--sm);
+    font-size: var(--sm);
   }
   & .guestRange {
-    position:relative;
-    display:inline-block;
-    width:clamp(68px, 82%, 300px);
-    height:3px;
-    vertical-align:middle;
-    background:var(--edge);
+    position: relative;
+    display: inline-block;
+    width: clamp(68px, 82%, 300px);
+    height: 3px;
+    vertical-align: middle;
+    background: var(--edge);
   }
   & .guestRange i {
-    position:absolute;
-    top:-3px;
-    width:3px;
-    height:9px;
-    margin-left:-1.5px;
-    background:var(--fg);
+    position: absolute;
+    top: -3px;
+    width: 3px;
+    height: 9px;
+    margin-left: -1.5px;
+    background: var(--fg);
   }
   & .guestRiskIntro > button {
-    margin-inline-start:auto;
+    margin-inline-start: auto;
     align-self: flex-start;
     height: 24px;
     padding: 0 10px;

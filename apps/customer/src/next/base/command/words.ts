@@ -180,7 +180,9 @@ function laddered(count: number, o: Extract<Outcome, { result: 'accepted' }>, m:
         : `All ${count} orders ${bare ? 'are in' : 'wait'}.`
       : `${there.length} of ${count} orders ${there.length === 1 ? 'is' : 'are'} in${filled ? `, and ${filled}` : ''}. The rest ${count - there.length === 1 ? 'was' : 'were'} not placed.`;
   // Whatever ends a ladder ends it at once, so this is about one of them at most. Its stop can be missing, or have been set by itself afterwards.
-  return bare ? `${said} ${there.length === 1 ? 'It' : 'One of them'} didn’t get its stop or target the way you asked: look at it.` : said;
+  return bare
+    ? `${said} ${there.length === 1 ? 'It' : 'One of them'} didn’t get the stop loss or take profit you asked for. Check it.`
+    : said;
 }
 /** What happened, in the past tense. Never "closed" while a part is open, and never silent about a stop that doesn't stand. */
 export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, m: Market | undefined): string {

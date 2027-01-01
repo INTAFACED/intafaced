@@ -1349,7 +1349,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
               ) : null}
               {t ? (
                 <>
-                  {stopAt === 'none' || s ? ', at' : 'At'} the target <i className={tone(t)}>{makes(t)}</i>
+                  {stopAt === 'none' || s ? ', at' : 'At'} take profit <i className={tone(t)}>{makes(t)}</i>
                 </>
               ) : null}
             </>
@@ -2358,12 +2358,14 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
   useEffect(() => plug.book(market).watch(() => {}), [plug, market]);
   // What was typed is closed to its last digit: a share that is rounded down would leave a crumb of it open.
   const typed = share ? null : good(text),
+    /** More than is open: the figures below are those of all of it, and it waits until somebody says so. */
+    over = !!typed && !!p && cmp(typed, p.size) > 0,
     part: Dec | null = share ?? (typed && p ? min(div(typed, p.size, 'ceil'), '1') : null);
   const how = kind === 'now' ? { kind: 'market' as const } : limit ? { kind: 'limit' as const, price: limit } : null;
   const draft: Draft | null = part && p && how && cmp(part, '0') > 0 ? { do: 'close', market, share: part, ...how } : null,
     v = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems as readonly Problem[] | undefined),
-    ready = !!draft && trouble?.weight !== 'stops';
+    ready = !!draft && !over && trouble?.weight !== 'stops';
   if (!p)
     return (
       <div className="sh-body">
@@ -2394,7 +2396,13 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
             ['All', '1'],
           ]}
           means={v?.size ? many(v.size) : null}
-          wrong={trouble?.weight === 'stops' && trouble.field === 'size' ? plain(trouble.words) : null}
+          wrong={
+            over
+              ? `Your position is only ${many(p.size, 8)} ${a?.symbol ?? ''}`
+              : trouble?.weight === 'stops' && trouble.field === 'size'
+                ? plain(trouble.words)
+                : null
+          }
           have={p.size}
         />
         <Slider

@@ -87,6 +87,7 @@ async function draw(at: string, part: Partial<ShopPart>, knows = '') {
       owner: shop.owner,
       shop,
       sales: partial<TillPart['sales']>({
+        urlOf: ({ code }) => 'https://shop.test/pay/' + code,
         morning: live(partial<Morning>({ buys: [], came: [], more: 0, since: '2020-01-01T00:00:00.000Z' })),
       }),
     });
@@ -150,6 +151,12 @@ it('says what the network says of a code', async () => {
     const page = await draw(id(2), { day: async () => ({ ...day, sales: [sale(2, '450', more)] }) });
     expect(page.text()).toContain(says);
     expect(page.text()).not.toContain(not);
+    // What a phone that touches or scans it opens: the one link of this sale.
+    if (says === 'Waiting for payment') {
+      const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+      await page.press('Copy link');
+      expect(copied).toHaveBeenCalledWith('https://shop.test/pay/ABC123123123');
+    }
     await page.close();
   }
 });

@@ -11,6 +11,7 @@ import { fromMinor, ReceiptNo, Sum, toMinor, useAsked, useOne } from '../family.
 import { MoneyIn, Typed, useShopMoney, type ShopMoney } from './money.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Chips, onceEach } from '../till/again.tsx';
+import { HeldOut } from '../till/tap.tsx';
 import { Code } from '../till/ticket.tsx';
 import { GiveBack, WentBack } from './back.tsx';
 import { useShopTill } from './arrivals.ts';
@@ -27,17 +28,20 @@ type Props = ScreenProps<ShopPart> & {
   /** The laptop and the phone each have their own. */ readonly pane: Box;
   /** What stands on the first page for somebody who has no shop and works in none. `opens`: here they could open one. Missing: they are asked to. */
   readonly simple?: (opens: boolean) => ReactNode;
+  /** Where whoever pays opens a code. Missing: the code is no link, and is scanned as it stands. */ readonly link?: (
+    code: string,
+  ) => string;
   /** What the owner alone has to see first, over every page of the shop. */ readonly first?: ReactNode;
 };
 /** What this browser knows of them before the shop has answered: a shop of their own, a shift in somebody's, or nothing. */
 type Before = '' | 'own' | 'works';
-export function ShopRoom({ engine, at, to, door, pane, plug, simple, first }: Props): JSX.Element {
+export function ShopRoom({ engine, at, to, door, pane, plug, simple, first, link }: Props): JSX.Element {
   const { owner } = engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read),
     { say, usd } = useShopMoney(),
     Pane = pane;
   return user ? (
-    <Mine key={user} plug={plug} engine={engine} at={at} to={to} pane={pane} simple={simple} first={first} />
+    <Mine key={user} plug={plug} engine={engine} at={at} to={to} pane={pane} simple={simple} first={first} link={link} />
   ) : (
     <Pane className="till-box" label={say('Your shop')}>
       <div className="till">
@@ -73,7 +77,8 @@ function Mine({
   plug,
   simple,
   first,
-}: Inside & Pick<Props, 'pane' | 'plug' | 'simple' | 'first'>): JSX.Element {
+  link: linkOf,
+}: Inside & Pick<Props, 'pane' | 'plug' | 'simple' | 'first' | 'link'>): JSX.Element {
   const { say, usd } = useShopMoney(),
     opened = at.startsWith(WORK) ? at.slice(WORK.length) : null,
     split = splitIn(at),
@@ -155,6 +160,7 @@ function Mine({
               to={to}
               engine={day.me ? null : engine}
               again={asked.again}
+              link={linkOf}
               cash={cash}
               kept={engine}
               cancel={async () => {
@@ -439,6 +445,7 @@ function Sale({
   engine,
   again,
   cancel,
+  link,
   cash: till,
   kept,
 }: {
@@ -451,6 +458,7 @@ function Sale({
   again(): Promise<unknown>;
   /** True: somebody had paid it already. */
   cancel(): Promise<boolean>;
+  link: Props['link'];
   cash: CashTill | null;
   /** What holds cash that the shop hasn't heard of. */
   kept: ShopPart;
@@ -580,8 +588,8 @@ function Sale({
           ) : (
             <p role="status">{say('Can’t check this sale right now. It may have been paid: don’t take it a second time.')}</p>
           )}
-          {usd ? (
-            <Code url={`${location.origin}/my/till/pay/${code}`} words={say('Press Scan in Pay, or open the link. It lasts 15 minutes.')} />
+          {link ? (
+            <HeldOut url={link(code)} />
           ) : (
             <Code url={code} words="Your customer opens Pay and presses Scan. It can be paid once." copy="Copy code" />
           )}
