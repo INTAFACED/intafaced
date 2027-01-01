@@ -283,7 +283,7 @@ export function Line({
                   </dl>
                 </>
               ) : null}
-              <p className="rk-note">We can’t verify this shop or pay this code yet.</p>
+              <p className="rk-note">We can’t verify this merchant or pay this code yet.</p>
             </div>
           ) : null}
           {meant.is === 'sale' ? (

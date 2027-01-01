@@ -145,7 +145,7 @@ function Between(): JSX.Element | null {
 function Outside({ door }: { door(): void }): JSX.Element {
   return (
     <Pane className="py-main" label="Pay">
-      <h2 className="py-says">Pay people, wallets and shops</h2>
+      <h2 className="py-says">Pay people, wallets and merchants</h2>
       <Examples />
       <button type="button" className="press" onClick={door}>
         Sign in to pay

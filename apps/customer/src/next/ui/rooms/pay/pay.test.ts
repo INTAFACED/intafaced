@@ -142,7 +142,7 @@ describe('the line of the Pay room', () => {
     expect(meant('upi://pay?pa=test@bank&am=4.20')).toMatchObject({ is: 'shop' });
     const named = meant('upi://pay?pa=test@bank&pn=Cafe&am=4.20');
     expect(named.is === 'shop' && named.code && codeSays(named.code)).toEqual([
-      ['Shop', 'Cafe'],
+      ['Merchant', 'Cafe'],
       ['Amount', 'INR 4.20'],
       ['Recipient', 'test@bank'],
     ]);
@@ -184,7 +184,7 @@ describe('a card and a bill', () => {
     expect(cantPay(card, { ...bill, minor: '10001' })).toBe('Limit $100 per purchase');
     expect(cantPay({ ...card, status: 'frozen' }, bill)).toBe('Frozen');
     expect(cantPay({ ...card, onlyMerchant: 'Kopi' }, bill)).toBe('Kopi only');
-    expect(cantPay({ ...card, onlyCategory: '5411' }, bill)).toBe('Different shop category');
+    expect(cantPay({ ...card, onlyCategory: '5411' }, bill)).toBe('Different merchant category');
   });
 });
 describe('what goes out in the next days', () => {

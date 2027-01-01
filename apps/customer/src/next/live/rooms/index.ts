@@ -86,7 +86,7 @@ export const ROOMS: readonly RoomOf[] = [
     title: ROOM_NAMES.pay,
     called: ['pay', 'scan', 'pay somebody'],
     also: 'send person name address link code qr bill split ask shop',
-    tells: 'Pay people, wallets and shops.',
+    tells: 'Pay people, wallets and merchants.',
     sign: 'out',
     under: 'pay',
     needs: ['bank'],

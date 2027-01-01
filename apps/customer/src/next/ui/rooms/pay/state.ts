@@ -99,7 +99,7 @@ export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant 
 /** What a shop's code claims, each with its name. None of it is checked, so it is never said without "the code says". */
 export const codeSays = (code: ShopCode): readonly (readonly [string, string])[] =>
   [
-    ['Shop', code.name],
+    ['Merchant', code.name],
     ['Amount', code.amount && `${code.currency} ${code.amount}`],
     ['Recipient', code.recipient],
   ].filter((one): one is [string, string] => !!one[1]);
@@ -122,7 +122,7 @@ export function cantPay(card: PocketCard, bill: TillBill): string | null {
   const amount = fromMinor(bill.minor);
   if (card.status !== 'active') return card.status === 'frozen' ? 'Frozen' : 'Inactive';
   if (card.onlyMerchant && card.onlyMerchant !== bill.shop) return `${card.onlyMerchant} only`;
-  if (card.onlyCategory && card.onlyCategory !== bill.category) return 'Different shop category';
+  if (card.onlyCategory && card.onlyCategory !== bill.category) return 'Different merchant category';
   return cmp(amount, card.perAuthorizationLimit) > 0 ? `Limit ${brief(card.perAuthorizationLimit)} per purchase` : null;
 }
 const OPEN_MS = 2_000,
@@ -249,9 +249,9 @@ export function billSays(now: Pick<BillNow, 'bill' | 'card' | 'lost'>): { readon
         state: 'Paid',
         means:
           bill.mine && now.card && bill.cardId === now.card.id
-            ? `${now.card.purpose?.trim() || 'Everyday'} •• ${now.card.panTail}. Shop notified.`
+            ? `${now.card.purpose?.trim() || 'Everyday'} •• ${now.card.panTail}. Merchant notified.`
             : bill.mine
-              ? 'Shop notified.'
+              ? 'Merchant notified.'
               : 'Payment collected.',
       };
     case 'refunded':
@@ -264,16 +264,16 @@ export function billSays(now: Pick<BillNow, 'bill' | 'card' | 'lost'>): { readon
     case 'partially_paid':
       return {
         state: 'Partially collected',
-        means: bill.mine ? 'See the amount on your card. Ask the shop before you pay the rest.' : 'Part of the payment was collected.',
+        means: bill.mine ? 'See the amount on your card. Ask the merchant before you pay the rest.' : 'Part of the payment was collected.',
       };
     case 'declined':
       return { state: 'Card declined', means: 'No money was taken. See the reason on your card, then retry or use another card.' };
     case 'expired':
-      return { state: 'Bill expired', means: 'No money was taken. Ask the shop for a new bill.' };
+      return { state: 'Bill expired', means: 'No money was taken. Ask the merchant for a new bill.' };
     case 'review':
       return {
         state: 'Under review',
-        means: 'The shop requested a different amount. Don’t pay again until this is resolved.',
+        means: 'The merchant requested a different amount. Don’t pay again until this is resolved.',
       };
   }
 }
