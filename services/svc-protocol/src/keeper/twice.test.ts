@@ -64,7 +64,7 @@ const tester = () => createTestClient({ mode: 'anvil', chain, transport: http(rp
 const TWICE = storySeeds({
   count: Number(process.env.TWICE ?? 6),
   from: process.env.SEED,
-  failed: [],
+  failed: [32_273_570_704],
   about: ['services/svc-protocol/src/keeper', 'services/svc-protocol/src/embedded-wallet'],
 });
 const met = new Map<string, number>();
