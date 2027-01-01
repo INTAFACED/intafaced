@@ -1,0 +1,12 @@
+for (const size of ['laptop', 'phone']) {
+  const t = await home(size);
+  await t.ask('buy sol $600 in 3 steps from 140 to 130 stop 120');
+  await t.page.getByText(/^(Est\. fill|Price now)$/).filter({ visible: true }).first().waitFor();
+  await kit.wait(1000);
+  print(size, (await t.page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()).replace(/\s+/g, ' ').slice(0, 600));
+  await t.snap('card');
+}
+const t = await home('phone');
+await t.ask('buy sol $600');
+await t.page.getByText('Price now').filter({ visible: true }).first().waitFor();
+print('market order', (await t.page.locator('.found').last().innerText()).replace(/\s+/g, ' ').slice(0, 300));
