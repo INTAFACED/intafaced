@@ -1,2 +1,0 @@
-print(await page.evaluate(() => [sessionStorage.getItem('if.web3.wallet'), Object.entries(localStorage).filter(([k]) => /\.wallet$/.test(k)).map(([k, v]) => v), document.querySelector('header')?.textContent?.slice(0,300)]));
-print((await kit.squash(page.locator('body'))).slice(0, 900));
