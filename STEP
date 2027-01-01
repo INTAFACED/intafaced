@@ -1,6 +1,4 @@
 t = await home('phone'); const p = t.page ?? page;
-await p.getByRole('button',{name:/^(Back|Close)/}).first().click().catch(()=>{}); await p.waitForTimeout(800); await t.snap('ph3');
-const b = p.getByRole('button',{name:'Stop entry'}); print('tab '+await b.count());
-if(!await b.count()){ await p.getByRole('button',{name:/^Long/}).first().click(); await p.waitForTimeout(1200); print('tab '+await b.count()); }
-await p.getByLabel('Worth').first().fill('500').catch(e=>print('fill '+String(e).slice(0,200)));
-await b.first().click(); await p.waitForTimeout(1200); await t.snap('ph4');
+await p.getByRole('button',{name:'Close this page'}).click(); await p.waitForTimeout(700);
+await p.goto(new URL('/coin/SOL', p.url()).href); await p.waitForTimeout(4000); await t.snap('ph3');
+print(p.url()); for (const b of await p.getByRole('button').all()) print('b '+(await b.innerText().catch(()=>'' )).replace(/\n/g,' | ').slice(0,60)+' / '+await b.getAttribute('aria-label'));
