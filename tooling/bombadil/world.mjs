@@ -14,6 +14,8 @@ import { judge } from './judge.mjs';
 const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
 export const PRICES = { BTC: 60000, ETH: 3000, SOL: 150 };
 const body = async (stream) => Buffer.concat(await Array.fromAsync(stream));
+/** The line ends here, and the browser never learns why. */
+const gone = (res) => void (res.stream ?? res).destroy();
 const parsed = (text) => {
   try {
     return JSON.parse(text);
@@ -190,7 +192,7 @@ export async function world({ kit, who, owner, device, kept, plant = null, keys 
         if (mine.never) {
           mine.never--;
           entry.went = 'never arrived';
-          return void res.stream?.destroy?.() ?? res.destroy();
+          return gone(res);
         }
       }
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([name]) => !name.startsWith(':') && !OF_ONE_LINE.has(name)));
@@ -203,7 +205,7 @@ export async function world({ kit, who, owner, device, kept, plant = null, keys 
         if (mine.lose) {
           mine.lose--;
           entry.went += ', answer lost';
-          return void (res.stream ?? res).destroy();
+          return gone(res);
         }
         return void res.writeHead(from.statusCode, back).end(whole);
       }
@@ -220,7 +222,7 @@ export async function world({ kit, who, owner, device, kept, plant = null, keys 
       res.on('close', () => from.destroy());
     } catch (e) {
       if (new URL(req.url, kit.PUBLIC).pathname.startsWith('/__world/')) console.log(`world: ${kit.why(e)}`);
-      if (res.headersSent) (res.stream ?? res).destroy();
+      if (res.headersSent) gone(res);
       else res.writeHead(502, { 'content-type': 'text/plain' }).end('the world does not answer');
     }
   });
