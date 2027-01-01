@@ -1,7 +1,10 @@
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  BETA_POSTURE_ENV,
+  BETA_POSTURE_VALUE,
   KNOWN_DEV_ADDRESSES,
   KNOWN_DEV_PRIVATE_KEYS,
   PUBLISHED_DATABASE_PASSWORDS,
@@ -51,6 +54,22 @@ describe('productionPostureIssues', () => {
       expect(productionPostureIssues(realProd({ HOT_KEY: k.slice(2).toUpperCase() })).length).toBe(1);
     }
     expect(KNOWN_DEV_PRIVATE_KEYS).toHaveLength(20);
+  });
+
+  // Catches: a seed that somebody typed, which would stand behind every person's trading key.
+  it('takes a key seed only as 32 random bytes, except for the TEST fees of the beta', () => {
+    const random = randomBytes(32).toString('hex');
+    for (const key of ['TRADE_AGENT_KEY_SEED', 'TRADE_BUILDER_KEY_SEED']) {
+      const issues = (value: string, more = {}) => productionPostureIssues({ APP_ENV: 'production', [key]: value, ...more });
+      for (const weak of ['a', 'correct horse battery staple', 'a'.repeat(64), 'ab'.repeat(32), random.slice(2)])
+        expect(issues(weak), weak).toEqual([expect.stringContaining(key)]);
+      expect(issues(random)).toEqual([]);
+      expect(issues('')).toEqual([]);
+      expect(productionPostureIssues({ APP_ENV: 'test', [key]: 'a' })).toEqual([]);
+      expect(issues('a', { APP_ENV: 'staging', [BETA_POSTURE_ENV]: BETA_POSTURE_VALUE })).toHaveLength(
+        key === 'TRADE_AGENT_KEY_SEED' ? 1 : 0,
+      );
+    }
   });
 
   it('refuses the Anvil mnemonic', () => {

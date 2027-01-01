@@ -1,4 +1,5 @@
 /** What is said of a payment, an ask, a bill, a link: the same words on the phone and on the Mac. Never "sent" for what nobody saw arrive. */
+import { FROZEN } from '../../base/stopped.ts';
 import { add, sub } from '../../base/dec.ts';
 import { dateWords, timeWords } from '../../base/locale.ts';
 import type { Dec } from '../../plug.ts';
@@ -9,7 +10,7 @@ import { exact } from '../columns/cents.ts';
 /** The service won't ask or pay under a name that is somebody else's than the last time, until that was seen. */
 export const NAME_CHANGED = 'personal_pay.name_changed';
 /** While the account is frozen: instead of what there is, and of what their limit still lets go. */
-export const FROZEN = 'Your account is frozen, so nothing goes out.';
+export { FROZEN };
 export const at = (p: Pick<Payee, 'handle'> | null, { say }: Speech = ENGLISH): string => (p ? `@${p.handle}` : say('Somebody'));
 /** Whom it is with. Somebody else can have their name by now, and then the name alone would be the wrong person. */
 export const withOf = (x: Pick<PayItem, 'who' | 'once'>, speech: Speech = ENGLISH): string =>

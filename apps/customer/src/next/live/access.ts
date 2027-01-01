@@ -30,6 +30,7 @@ import {
 } from '../../features/trade/plain';
 import type { Known, Refused } from '../plug';
 import { feeFirst, notSent, refusedAs } from './orders/words';
+import { mostOfOurs } from './our-fee';
 import { cell } from './cell';
 import { wentNowhere, type ApiClient, type ApiResult } from '../../shared/api';
 import { accountTurn, watchAccountTurns } from '../../shared/account-stands';
@@ -290,7 +291,7 @@ export function createAccess(person: Person, wallet: Wallet) {
       const answer = await venue.builderFeeApproval(mine, signal);
       if (!answer.ok) return null;
       if (!late() && of?.who === whose(userId, mine)) of.most = answer.data.value;
-      return compare(dec(answer.data.value) ?? ZERO, dec(on.builder.feeBps) ?? ZERO) >= 0;
+      return compare(dec(answer.data.value) ?? ZERO, dec(mostOfOurs(on)) ?? ZERO) >= 0;
     }
     const answer = await venue.protectionAgent(mine, signal);
     if (!answer.ok) return null;
@@ -588,7 +589,8 @@ export function createAccess(person: Person, wallet: Wallet) {
       }
       if (what === 'fee') {
         if (!on.builder) return null;
-        const { address, feeBps } = on.builder;
+        const { address } = on.builder;
+        const feeBps = mostOfOurs(on) ?? on.builder.feeBps;
         const key = keys.builderApproval(mine, address, feeBps, undefined, draftId());
         return ended(notSent(await actions.run({ kind: 'approve_builder_fee', builder: address, maxFeeBps: feeBps }, { actionKey: key })));
       }

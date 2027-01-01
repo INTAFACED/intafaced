@@ -542,7 +542,7 @@ describe('leave ("Before you go")', () => {
       stop: { orderId: 's2', trigger: '83000', result: null, open: null, covers: '0', bare: '0.2' },
     });
     const lateLine = leave(baseFacts({ positions: { is: 'known', at: MORNING, value: [late] } }));
-    expect(lateLine?.words).toBe('BTC stop loss comes after liquidation. A 10% fall would cost you $1,800.');
+    expect(lateLine?.words).toBe('BTC stop loss doesn’t clear liquidation. A 10% fall would cost you $1,800.');
     expect(lateLine?.button).toBe('Move stop loss');
 
     // It stands for all of it and may not hold: nobody says that it has none, and nobody is silent either.

@@ -243,7 +243,7 @@ describe('public book SSE wire-text reuse', () => {
             });
           return venue;
         },
-        appEnv: 'test',
+        appEnv: test ? 'test' : 'prod',
         store: new InMemoryPreparedActionStore(),
         stepUp: createStepUpCheck({ service: 'svc-trade', approvals: null, skip: true }),
         builder: null,

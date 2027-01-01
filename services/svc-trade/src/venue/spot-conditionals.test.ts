@@ -179,7 +179,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       [buyer, 'USDC'],
     ] as const)
       sim.deposit(account(who), asset, a(asset === 'USDC' ? '100000' : '10'), `chain:spot-cond:${id('d')}`);
-    applyUnsigned(sim, account(), { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') });
+    applyUnsigned(sim, account(), { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') });
     await printAt('100');
   });
 
@@ -1169,7 +1169,7 @@ describe('conditional spot orders against the real practice exchange (project-st
           await door.prepare(person, {
             owner,
             signer: { role: 'owner', address: owner },
-            intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+            intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
             actionKey: `builder-fee:${owner}:practice`,
           }),
         )
