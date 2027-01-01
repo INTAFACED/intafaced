@@ -11,7 +11,7 @@ interface Seen {
   readonly outside: Card;
   readonly wallet: Card;
   readonly people: Card;
-  readonly spending: Card;
+  /** Only who has dollars there has this card. */ readonly spending?: Card;
 }
 function picture({ gap, ...cards }: Seen): HTMLElement {
   const flow = document.createElement('div'),
@@ -21,6 +21,7 @@ function picture({ gap, ...cards }: Seen): HTMLElement {
   put(flow, 0, 900, [0, 600]);
   Object.defineProperty(flow, 'offsetWidth', { value: 900 });
   for (const [name, at] of Object.entries(cards)) {
+    if (!at) continue;
     const card = flow.appendChild(document.createElement('div'));
     card.className = name === 'outside' || name === 'people' ? name : `vessel ${name}`;
     put(card, name === 'trading' ? 0 : 480 + gap, name === 'trading' ? 480 : 420 - gap, at);
@@ -59,4 +60,18 @@ test('on a wide screen the words of the way to somebody end before the lanes to 
   )!;
   expect(at.over.x + at.over.w).toBeLessThan(480 + 124 - 24);
   expect(at.over.w).toBeGreaterThan(57);
+});
+
+// Catches: somebody whose dollars all lie in their own wallet sees no line at all, because a card is missing that they don't have.
+test('without Spending every other line stays where it was', () => {
+  const { spending: _, ...own } = LAPTOP,
+    lines = (seen: Seen) => lay(picture(seen))!.tracks;
+  expect(lines(own)).toEqual(lines(LAPTOP).filter((t) => t.from !== 'spending' && t.to !== 'spending'));
+  expect(lines(own).map((t) => t.id)).toEqual([
+    'wallet>trading',
+    'trading>wallet',
+    'trading>somebody',
+    'outside>wallet',
+    'wallet>somebody',
+  ]);
 });

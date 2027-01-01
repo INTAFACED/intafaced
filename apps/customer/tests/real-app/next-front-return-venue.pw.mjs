@@ -66,7 +66,7 @@ test('a new browser gets in, and a browser whose sign-in is gone signs in again'
   // A link from Support that is over says so, and leaves somebody who is signed in where they were.
   await page.goto('/support/guest/verify');
   await expectFront(page, 'next');
-  await expect(page.getByRole('heading', { name: 'This link doesn’t work any more' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: 'This link is no longer valid' })).toBeVisible({ timeout: 30_000 });
   await page.goto('/home');
   await expectFront(page, 'next');
   await expectSignedIn(page, other);

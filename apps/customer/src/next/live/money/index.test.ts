@@ -3807,6 +3807,34 @@ describe('whose money it is', () => {
     [...w.readings].find(([name]) => name === 'next-arrivals:0xann')![1].set(no);
     expect(it()).toMatchObject({ state: 'moving', late: false, unread: true });
   });
+  // Catches: "The exchange's history doesn't match your balance" for good, and no month any more, because $10 had left the account that stood there the
+  // day before another one was copied (the beta, 1 Jan 2027). Our service still lists that withdrawal, and the exchange lists it for the old account only.
+  it('takes nothing off the account that stands here for what left the one before it', async () => {
+    const at = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    const row = { nonce: '7', asset: 'USDC', amount: '10', destination: '0xann', status: 'done', askedAt: at };
+    const costs = { fee: { known: true, value: '0' }, networkFee: { known: true, value: '1' } };
+    const own = { departureId: 'withdrawal:7', kind: 'withdrawal', asset: 'USDC', amount: '9', accountFee: '1', destination: '0xann' };
+    /** `here`: what the exchange lists as gone from the account that stands here. */
+    const weekWith = async (here: readonly unknown[]) => {
+      reload();
+      w.readings.clear();
+      account('0xann', 'ann', '1020.5');
+      history('0xann');
+      beside('0xann');
+      w.answers.set('next-withdrawals:0xann', ok([{ ...row, ...costs }]));
+      w.answers.set('next-departures:0xann', { ...ok(here), at: Date.now() });
+      const value = { account: '2', copy: true, paidElsewhere: ['84532:0xAB:0'] };
+      (await load('./copied')).asksWhich(w.store({ is: 'known', value, at: 1 }) as never);
+      return (await load('./then')).change('1W', 'trading').read();
+    };
+    expect(await weekWith([])).toMatchObject({ value: { deposits: '1000', withdrawals: '0', trading: '20.5', to: '1020.5' } });
+    const said = (await load('./rooms')).moneyWith().activity({ what: 'money' }).read();
+    expect('value' in said && said.value.lines.find((one) => one.id === 'withdrawal:7')).toMatchObject({
+      more: 'From the account you had then',
+    });
+    // one that did leave the account of now still counts, so here something really is missing
+    expect(await weekWith([{ ...own, leftAt: at, nonce: '7' }])).not.toHaveProperty('value');
+  });
   // Catches: the same "late" for a move this browser wrote down itself: a deposit that a copy received, told on the account that "Clear" brought back,
   // and a deposit or a withdrawal from before a move named its account, told on a copy.
   it('tells of what this browser sent only what the account that stands here sent or received', async () => {
@@ -4829,6 +4857,16 @@ describe('protected money', () => {
     expect(all).toContainEqual(expect.objectContaining({ words: 'ETH sent to your main key', name: 'your main key' }));
     expect(all.some((one) => one.other === SAFE)).toBe(false);
     expect(value(moneyWith().people)).toEqual([]);
+  });
+
+  // Catches: "Went out −$56.70" beside payments of $50.14, because $6.56 had gone to their own main key for its fees (the beta, 2 Jan 2027).
+  it('never counts what their own main key got for its fees as money that went out', async () => {
+    const at = Date.now() - day / 4;
+    const fee = moved({ hash: '0xfee', id: 'wallet:0xfee:0', with: '0xKEY', amount: '6.56', at });
+    listsOf(fee, moved({ hash: '0xshop', id: 'wallet:0xshop:0', with: SHOP, amount: '50.14', at }));
+    await joins(says(kept({}, '0')));
+    const { change } = await load('./then');
+    expect(change('1W', 'everything').read()).toMatchObject({ value: { withdrawals: '-50.14', apart: '-6.56' } });
   });
 
   // Catches: the total that falls for the minute between the wallet's answer and the account's, and "Sent to 0x5afe…" about their own money.

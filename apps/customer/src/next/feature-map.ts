@@ -81,7 +81,7 @@ const states = {
       'crates/svc-bank/src/cards/reads.rs#spendable',
       'crates/svc-bank/src/cards/controls.rs#capacity',
     ],
-    never: 'A card reaches Spending alone, never trading.',
+    never: 'A card reaches what somebody put there to spend, never trading.',
   },
   transfer: {
     is: 'Money that left one place and hasn’t been seen in the other.',
