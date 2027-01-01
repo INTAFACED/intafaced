@@ -1,12 +1,14 @@
-const dlg = () => page.locator('dialog, [role=dialog], aside').filter({ hasText: 'BTC · long' }).last();
-await page.getByRole('button', { name: '3%', exact: true }).last().click();
-await page.waitForTimeout(600);
-await page.getByRole('button', { name: 'Review exits' }).click();
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+await page.getByRole('button', { name: /^Edit exits/ }).first().click();
 await page.waitForTimeout(1500);
-await t.snap('l12-review-3');
-const r1 = await page.locator('dialog, [role=dialog]').last().innerText();
-await page.getByRole('button', { name: /^Confirm/ }).first().click();
-await page.waitForTimeout(6000);
+await page.getByRole('button', { name: '3%', exact: true }).last().click();
+await page.waitForTimeout(400);
+await page.getByRole('button', { name: 'Review exits' }).click();
+await page.waitForTimeout(1200);
+await page.getByLabel('Accept wider stop').check();
+await page.getByRole('button', { name: 'Set BTC trailing stop 3%' }).click();
+await page.waitForTimeout(7000);
 await t.snap('l13-after-3');
+const rec = await page.locator('dialog, [role=dialog]').last().innerText().catch(()=>null);
 const after = await page.locator('body').innerText();
-return [r1, after.slice(after.indexOf('Open orders'), after.indexOf('Open orders')+600), await page.locator('dialog, [role=dialog]').last().innerText().catch(()=>null)]
+return [rec, after.slice(after.indexOf('Open orders'), after.indexOf('Open orders')+600)]
