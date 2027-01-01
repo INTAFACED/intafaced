@@ -1,12 +1,10 @@
 const ph = await open('phone');
-await ph.page.getByRole('button', { name: /Back/ }).first().click();
-await ph.page.getByRole('tab', { name: 'Home' }).click().catch(()=>{});
-await ph.page.waitForTimeout(1000);
-await ph.go('/money');
-await ph.page.waitForTimeout(2000);
-await ph.page.getByRole('button', { name: 'To an address' }).first().click();
+await ph.page.getByRole('button', { name: /sent once 15:00/ }).first().click();
+await ph.page.waitForTimeout(1500);
+const go = ph.page.getByRole('button', { name: 'Go on' });
+if (await go.count() && await go.first().isEnabled()) await go.first().click();
 await ph.page.waitForTimeout(2000);
 const els = await ph.page.locator('input:visible').evaluateAll(e=>e.map(x=>(x.type+':'+(x.placeholder||'')+':'+(x.getAttribute('aria-label')||'')+'='+x.value)));
 const btns = await ph.page.getByRole('button').evaluateAll(e=>e.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(Boolean));
-await ph.snap('50-phone-to-address');
-return JSON.stringify(els) + JSON.stringify(btns.slice(-14));
+await ph.snap('51-phone-amount');
+return JSON.stringify(els) + JSON.stringify(btns.slice(-16)) + (await ph.page.getByRole('dialog').last().innerText().catch(()=>'')).slice(0,600);
