@@ -15,13 +15,4 @@ const go2 = async (act, name) => { const r = await F.review(act); if (name) awai
 const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); return b.positions.map((p) => `${p.side} ${p.size} ${p.symbol} @${p.entryPrice} ${p.marginMode} ${p.leverageBps / 10000}x upnl ${p.unrealisedPnl}`).join('; ') + ' || ' + b.orders.map((o) => `${o.side} ${o.remaining}/${o.amount} ${o.symbol} ${o.type} ${o.trigger?.role ?? ''}${o.trigger?.price ?? ''} px ${o.price}${o.reduceOnly ? ' RO' : ''}${o.waitsForEntry ? ' waits' : ''}`).join('; ') + ' || free ' + Number(await kit.venueMoney(w.user ?? user)) / 1e18; };
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
-// loses the answer at the browser's own network layer: the service has it, the page hears nothing
-await P.evaluate(() => 1);
-const w = await P.evaluate(() => performance.getEntriesByType('resource').filter(x => /submit|venue/.test(x.name)).slice(-5).map(x => x.name + ' ' + x.initiatorType)); print(JSON.stringify(w));
-const cdp = await P.context().newCDPSession(P); await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*venue/submit*', requestStage: 'Response' }] });
-let n = 0; cdp.on('Fetch.requestPaused', async (e) => { n++; print('submit answer ' + e.responseStatusCode + ' n' + n); if (n === kill) await cdp.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionReset' }); else await cdp.send('Fetch.continueRequest', { requestId: e.requestId }); });
-let kill = 1;
-await err('lost order', () => t.long('ETH', 300, { stop: 2900, leverage: 3 })); await t.snap('L1');
-await P.waitForTimeout(9000); await t.snap('L2'); print(await top()); print(await exs()); await off(); print((await led()).slice(0, 400));
-n = 0; await err('lost close', () => t.close('ETH')); await P.waitForTimeout(9000); await t.snap('L3'); print(await top()); print(await exs());
-await cdp.send('Fetch.disable');
+print(1)
