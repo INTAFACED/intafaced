@@ -145,7 +145,8 @@ impl Bank {
     }
 }
 
-/// `kind`, its number, our rupiah and theirs. Ours are read by number from whatever day they are on.
+/// `kind`, its number, our rupiah and theirs, and for a number that stood in a statement before, the line that says it again. Ours are read by
+/// number from whatever day they are on, and one of ours explains one line of theirs. Filling up explains itself only where it brings rupiah.
 const GAPS: &str = "
 WITH ours AS (
   SELECT 'paid' AS kind,o.id::text AS ref,-p.minor AS minor,o.arrived_ms AS at_ms
@@ -153,14 +154,16 @@ WITH ours AS (
   UNION ALL
   SELECT 'refund',ref::text,minor,gave_ms FROM bank.shop_refunds WHERE gave_ms IS NOT NULL
 ), theirs AS (
-  SELECT kind,ref,minor,at_ms FROM bank.shop_lines WHERE day=$1::text::date AND kind<>'filled'
+  SELECT l.kind,l.ref,l.minor,l.at_ms,CASE WHEN EXISTS(
+    SELECT 1 FROM bank.shop_lines b WHERE b.kind=l.kind AND b.ref=l.ref AND b.seq<l.seq) THEN l.seq ELSE 0 END AS again
+  FROM bank.shop_lines l WHERE l.day=$1::text::date AND (l.kind<>'filled' OR l.minor<=0)
 )
-SELECT t.kind,t.ref,COALESCE(u.minor,0)::int8,t.minor FROM theirs t LEFT JOIN ours u USING(kind,ref)
+SELECT t.kind,t.ref,COALESCE(u.minor,0)::int8,t.minor,t.again FROM theirs t LEFT JOIN ours u ON u.kind=t.kind AND u.ref=t.ref AND t.again=0
   WHERE u.minor IS DISTINCT FROM t.minor AND t.at_ms<=$4
 UNION ALL
-SELECT u.kind,u.ref,u.minor,0::int8 FROM ours u WHERE u.at_ms>=$2 AND u.at_ms<$3 AND u.at_ms<=$4
+SELECT u.kind,u.ref,u.minor,0::int8,0::int8 FROM ours u WHERE u.at_ms>=$2 AND u.at_ms<$3 AND u.at_ms<=$4
   AND NOT EXISTS(SELECT 1 FROM bank.shop_lines l WHERE l.kind=u.kind AND l.ref=u.ref)
-ORDER BY 1,2";
+ORDER BY 1,2,5";
 /// The same for one shop, from every day. A refund that is still under way counts as ours, so nothing closes over it.
 const OF_SHOP: &str = "
 WITH ours AS (
@@ -168,41 +171,49 @@ WITH ours AS (
   UNION ALL
   SELECT 'refund',ref::text,-minor FROM bank.shop_refunds WHERE user_id=$1 AND refused_ms IS NULL
 ), theirs AS (
-  SELECT l.kind,l.ref,-l.minor AS minor FROM bank.shop_lines l WHERE l.kind='paid' AND EXISTS(
+  SELECT l.kind,l.ref,-l.minor AS minor,row_number() OVER(PARTITION BY l.ref ORDER BY l.seq) AS n
+    FROM bank.shop_lines l WHERE l.kind='paid' AND EXISTS(
     SELECT 1 FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan JOIN bank.till_sales t ON t.code=s.code
     WHERE o.id::text=l.ref AND t.user_id=$1)
   UNION ALL
-  SELECT l.kind,l.ref,-l.minor FROM bank.shop_lines l WHERE l.kind='refund' AND EXISTS(
+  SELECT l.kind,l.ref,-l.minor,row_number() OVER(PARTITION BY l.ref ORDER BY l.seq)
+    FROM bank.shop_lines l WHERE l.kind='refund' AND EXISTS(
     SELECT 1 FROM bank.shop_refunds f WHERE f.ref::text=l.ref AND f.user_id=$1)
 )
-SELECT COALESCE(u.ref,t.ref),u.minor,t.minor FROM ours u FULL JOIN theirs t ON t.kind=u.kind AND t.ref=u.ref
+SELECT COALESCE(u.ref,t.ref),u.minor,t.minor FROM ours u FULL JOIN theirs t ON t.kind=u.kind AND t.ref=u.ref AND t.n=1
   WHERE u.minor IS DISTINCT FROM t.minor ORDER BY 1";
-/// Payments and refunds of the day whose dollars aren't in the book as they should be: the number, and the cents that should be there.
+/// Payments and refunds of the day whose dollars aren't in the book as they should be: the number, and the cents that should be there. `$2`:
+/// the day is over, so dollars still on their way back are missing too.
 const DOLLARS: &str = "
 SELECT l.ref,p.debit FROM bank.shop_lines l JOIN bank.bank_orders o ON o.id::text=l.ref JOIN bank.bank_plans p ON p.id=o.plan
   WHERE l.day=$1::text::date AND l.kind='paid' AND o.stage='arrived' AND NOT EXISTS(
     SELECT 1 FROM bank.partner_moves m WHERE m.key='dated-bill:'||l.ref||':pay' AND m.amount*100=p.debit)
 UNION ALL
 SELECT l.ref,f.cents FROM bank.shop_lines l JOIN bank.shop_refunds f ON f.ref::text=l.ref
-  WHERE l.day=$1::text::date AND l.kind='refund' AND f.back_ms IS NOT NULL AND f.cents>0 AND NOT EXISTS(
+  WHERE l.day=$1::text::date AND l.kind='refund' AND (f.back_ms IS NOT NULL OR $2) AND f.cents>0 AND NOT EXISTS(
     SELECT 1 FROM bank.partner_moves m WHERE m.key='dated-bill:'||f.paid||':refund:'||l.ref AND m.amount*100=f.cents)
 ORDER BY 1";
 
-fn named(kind: &str, number: &str, ours: i64, theirs: i64) -> String {
+fn named(kind: &str, number: &str, ours: i64, theirs: i64, again: bool) -> String {
     let what = match kind {
         "paid" => format!("Payment {number}"),
         "refund" => format!("Refund {number}"),
         _ => format!("Move {number}"),
     };
+    let off = rail::rupiah((ours - theirs).abs());
+    if again {
+        return format!(
+            "{what} stands in the partner’s statements more than once. {off} unexplained."
+        );
+    }
     let side = |who: &str, minor: i64| match minor {
         0 => format!("{who} doesn’t have it"),
         minor => format!("{who} says {}", rail::rupiah(minor.abs())),
     };
     format!(
-        "{what}: {}, {}. {} unexplained.",
+        "{what}: {}, {}. {off} unexplained.",
         side("our book", ours),
         side("the partner’s statement", theirs),
-        rail::rupiah((ours - theirs).abs())
     )
 }
 
@@ -214,6 +225,7 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
         .map(|l| (l.reference.as_str(), l.kind.as_str()))
         .unzip();
     let (minors, times): (Vec<i64>, Vec<i64>) = read.lines.iter().map(|l| (l.minor, l.at)).unzip();
+    let places: Vec<i64> = read.lines.iter().map(|l| l.seq).collect();
     let gaps = in_tx(d.store(), |tx| {
         let broken = |e: postgres::Error| pg(&e);
         tx.execute(
@@ -229,9 +241,9 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
         )
         .map_err(broken)?;
         tx.execute(
-            "INSERT INTO bank.shop_lines(ref,kind,day,minor,at_ms) SELECT r,k,$1::text::date,m,t
-             FROM unnest($2::text[],$3::text[],$4::int8[],$5::int8[]) AS l(r,k,m,t)",
-            &[&read.day, &numbers, &kinds, &minors, &times],
+            "INSERT INTO bank.shop_lines(ref,kind,day,minor,at_ms,seq) SELECT r,k,$1::text::date,m,t,s
+             FROM unnest($2::text[],$3::text[],$4::int8[],$5::int8[],$6::int8[]) AS l(r,k,m,t,s)",
+            &[&read.day, &numbers, &kinds, &minors, &times, &places],
         )
         .map_err(broken)?;
         // On a day that is over, nothing is under way any more.
@@ -246,10 +258,13 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
             .iter()
             .map(|r| {
                 let (kind, number): (String, String) = (r.get(0), r.get(1));
-                let (ours, theirs): (i64, i64) = (r.get(2), r.get(3));
+                let (ours, theirs, again): (i64, i64, i64) = (r.get(2), r.get(3), r.get(4));
                 Found {
-                    says: named(&kind, &number, ours, theirs),
-                    about: format!("{kind}:{number}"),
+                    says: named(&kind, &number, ours, theirs, again > 0),
+                    about: match again {
+                        0 => format!("{kind}:{number}"),
+                        line => format!("{kind}:{number}:{line}"),
+                    },
                     off: (ours - theirs).abs(),
                 }
             })
@@ -273,7 +288,10 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
                 off: left.abs(),
             });
         }
-        for r in tx.query(DOLLARS, &[&read.day]).map_err(broken)? {
+        for r in tx
+            .query(DOLLARS, &[&read.day, &read.ended])
+            .map_err(broken)?
+        {
             let (number, cents): (String, i64) = (r.get(0), r.get(1));
             gaps.push(Found {
                 about: format!("dollars:{number}"),
