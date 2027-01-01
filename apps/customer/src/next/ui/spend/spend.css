@@ -78,3 +78,16 @@
     display: none;
   }
 }
+/* In half a window the three don't fit beside each other: the amounts stand under the two sums, over the whole width. */
+@media (max-width: 820px) {
+  .money .m-total.spends:has(.m-keys > :nth-child(4)) {
+    flex-wrap: wrap;
+    row-gap: 12px;
+    & .m-spend {
+      flex: 1 1 0;
+    }
+    & .m-lies {
+      flex: 1 0 100%;
+    }
+  }
+}
