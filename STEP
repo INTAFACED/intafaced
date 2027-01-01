@@ -1,4 +1,1 @@
-const p = page; const A1 = '0x52908400098527886E0F7030069857D2E4169EE7', A2 = '0x8617E340B3D01FA5F11F6F4090FD50E238070D31', bad = '0x8617E340B3D01FA5F11F6F4090FD50E238070d31';
-await p.getByRole('textbox', { name: 'Title' }).fill('Jan wages');
-await p.getByRole('textbox', { name: 'The list' }).fill(`name,address,reference,amount\nAda,${A1},jan-1,1.250\nBram,${bad},jan-2,61.80\nCleo,${A1},jan-1,10.00\nDan,0x123,jan-4,5\nEve,${A2},jan-5,600.00`);
-await press(p, 'Check the list'); await kit.wait(2500); print('BAD LIST', await sq(p, 3000)); print(await kit.pressable(p)); await t.snap('badlist');
+const p = page; await press(p, 'Payouts'); await press(p, 'New'); await kit.wait(800); await press(p, /^Three made-up people/, false); await kit.wait(1500); print('A', (await sq(p, 4000)).slice(0, 1500)); print(await kit.pressable(p)); const c = p.getByRole('button', { name: 'Check the list' }); if (await kit.vis(c)) { await c.click(); await kit.wait(2500); } print('B', (await sq(p, 4000)).slice(400, 3000)); print(await kit.pressable(p)); await t.snap('approve');
