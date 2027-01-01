@@ -865,7 +865,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
                     : cover?.is === 'whole'
                       ? ` has a ${stopNoun(focus.side)} at ` + priced(m, cover.at) + '. '
                       : cover?.is === 'late'
-                        ? ` has a ${stopNoun(focus.side)} at ` + priced(m, cover.at) + ', after its liquidation. '
+                        ? ` has a ${stopNoun(focus.side)} at ` + priced(m, cover.at) + ', and it doesn’t clear its liquidation. '
                         : cover?.is === 'unsure'
                           ? ` has a ${stopNoun(focus.side)} at ` + priced(m, cover.at) + ', and it may not hold. '
                           : cover?.is === 'fired'

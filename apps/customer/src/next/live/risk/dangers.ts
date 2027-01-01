@@ -140,7 +140,7 @@ const SHORT: Record<NonNullable<Cover['not']>['worth'], (name: string, guard: st
 };
 /** Why a stop that is there doesn't protect. */
 const WHY: Record<NonNullable<Cover['not']>['worth'], (name: string, at: string, guard: string) => string> = {
-  late: (name, at, guard) => `Your ${name} ${guard} at ${at} comes after the liquidation`,
+  late: (name, at, guard) => `Your ${name} ${guard} at ${at} doesn’t clear the liquidation`,
   limit: (name, at, guard) => `Your ${name} ${guard} at ${at} is a limit order, so a fast move can jump over it`,
   server: (name, at, guard) => `Your ${name} ${guard} at ${at} waits on our server and not at the exchange`,
   unsure: (name, at, guard) => `Nobody can tell whether your ${name} ${guard} at ${at} comes before the liquidation`,

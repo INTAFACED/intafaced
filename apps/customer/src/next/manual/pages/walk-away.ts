@@ -63,7 +63,7 @@ export default {
             ['Liquidation is near:', 'less than 10% away, and again below 5% and 2%.'],
             [
               'A trade isn’t covered:',
-              'the stop covers only a part, it comes after the liquidation, or there is none and a bad day could liquidate the trade.',
+              'the stop covers only a part, it doesn’t clear the liquidation (past it, or within 0.1% of it), or there is none and a bad day could liquidate the trade.',
             ],
             [
               'You get no warning about a trade without a stop',

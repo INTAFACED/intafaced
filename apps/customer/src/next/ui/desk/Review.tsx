@@ -800,7 +800,7 @@ function Confirm({
         <Details sealed={sealed} sums={sums} />
       </details>
       {current && d.do === 'protect' && valid(d.stop) && tooLate(current, d.stop) && (
-        <p className="warn">Liquidation at {price(current.liquidation)} comes before this stop.</p>
+        <p className="warn">This stop doesn’t clear liquidation at {price(current.liquidation)}.</p>
       )}
       {wider && <p className="warn">{wider.less ? cash(wider.less) + ' more at risk.' : 'This moves your stop further away.'}</p>}
       {!!v.removes?.length && v.effect !== 'closes' && <p className="warn">Removes your {v.removes.join(' and ')}.</p>}
@@ -811,6 +811,11 @@ function Confirm({
         .map((problem, i) => (
           <p key={i} className="warn">
             {dollars(problem.words)}
+            {problem.fits && d.do === 'open' && !busy && !held && (
+              <button type="button" className="impactCut" onClick={() => instead({ size: { in: 'quote', amount: problem.fits! } })}>
+                Use {cash(problem.fits)}
+              </button>
+            )}
           </p>
         ))}
       {hurts && (
@@ -2521,7 +2526,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       )}
       {tooLate(current ?? r, shownStop) && (
         <p role="status" className="warn">
-          Liquidation at {price((current ?? r).liquidation)} comes before this {stopNoun(r.side)}.
+          This {stopNoun(r.side)} doesn’t clear liquidation at {price((current ?? r).liquidation)}.
         </p>
       )}
       {!trail && !stop && active.trigger && <small className="warn">This position will have no {stopNoun(r.side)}.</small>}

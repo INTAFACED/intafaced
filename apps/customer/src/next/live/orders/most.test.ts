@@ -83,7 +83,8 @@ describe('a share of the most that fits', () => {
   it('stays so small that the stop comes before the liquidation, and the share is taken of that', () => {
     const stopped = (share: string) => judgeOpen(open('long', share, { stop: '95' }), facts(40));
     const [bare, whole, half] = [judgeOpen(open('long', '1'), facts(40)), stopped('1'), stopped('0.5')];
-    expect(whole.problems).toEqual([]);
+    // The very most leaves the stop close to the liquidation, and the order says so.
+    expect(whole.problems).toMatchObject([{ code: 'next.stop_close_to_liquidation', weight: 'warns' }]);
     expect(Number(whole.order!.size)).toBeLessThan(Number(bare.order!.size));
     const more = (Number(whole.order!.size) + 0.01).toFixed(2);
     expect(judgeOpen(open('long', '1', { stop: '95', size: { in: 'base', amount: more } }), facts(40)).problems).toMatchObject([
@@ -234,4 +235,23 @@ describe('what is free in this market', () => {
     });
     expect(withMoreFree({ ...f, summary: { ...f.summary!, free: null } }, 1n)!.free).toBeNull();
   });
+});
+
+// Catches: an order that goes out with its stop a hair before the liquidation, so that the first fee or fill puts the liquidation in front (project-state#6129).
+it('turns down a stop at the liquidation, offers the size that clears it, and warns of one that is only close', () => {
+  const sized = (amount: string, stop: string, unit: 'base' | 'quote' = 'base') =>
+    judgeOpen(open('long', '1', { size: { in: unit, amount }, stop }), facts(20));
+  const end = Number(sized('150', '99').preview.liquidation.after);
+  const near = (share: number) => (Math.ceil(end * (1 + share) * 100) / 100).toFixed(2);
+  const hair = sized('150', near(0.0005));
+  expect(hair.order).toBeNull();
+  expect(hair.problems).toMatchObject([{ code: 'next.stop_past_liquidation', weight: 'stops' }]);
+  const { fits } = hair.problems[0]!;
+  expect(Number(fits)).toBeGreaterThan(0);
+  const taken = sized(fits!, near(0.0005), 'quote');
+  expect([taken.problems, Number(taken.order!.size) < 150]).toEqual([[], true]);
+  const close = sized('150', near(0.004));
+  expect(close.order).not.toBeNull();
+  expect(close.problems).toMatchObject([{ code: 'next.stop_close_to_liquidation', weight: 'warns' }]);
+  expect(sized('150', near(0.01)).problems).toEqual([]);
 });

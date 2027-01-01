@@ -1,6 +1,7 @@
 /** Everything of mine that stands at a price: what it is called, how sure it is, and what dragging it would ask for. */
 import { pulledTo, trailShown } from '../../../base/trail.ts';
 import { alertStateShort, isOpen } from '../../../base/alerts.ts';
+import { comesLate, endSays } from '../../../base/cover.ts';
 import { madeInCents } from '../../../base/total.ts';
 import type { Alert } from '../../../plug/markets.ts';
 import type { PriceWhen, Wait, WaitLook } from '../../../plug/waits.ts';
@@ -110,7 +111,17 @@ export function marksOf(m: Mine): Mark[] {
       const sure = p.guardsRead === 'known';
       const first = (g.kind === 'stop' ? p.stop : p.target)?.orderId,
         only = alike.some((x) => x.orderId === first);
-      const name = !sure ? `${word}?` : { armed: word, waiting: `${word} waits`, asked: `${word} sent`, lost: `${word} lost` }[g.state];
+      // The liquidation comes first, or is about to: the line says so itself, and one that comes too late is never drawn as protection.
+      const ends = g.kind === 'stop' && g.state === 'armed' && sure ? endSays(p, g.trigger) : null,
+        late = ends !== null && comesLate(p, g.trigger);
+      const name = !sure
+        ? `${word}?`
+        : {
+            armed: ends ? `${word} ${ends.toLowerCase().replace(' price', '')}` : word,
+            waiting: `${word} waits`,
+            asked: `${word} sent`,
+            lost: `${word} lost`,
+          }[g.state];
       out.push({
         key: g.orderId,
         id: g.orderId,
@@ -122,8 +133,8 @@ export function marksOf(m: Mine): Mark[] {
           : g.trail
             ? { extra: `trails ${trailShown(g.trail)}` }
             : {}),
-        ink: g.state === 'lost' ? 'risk' : g.kind === 'stop' ? 'warn' : 'up',
-        firm: sure && g.state === 'armed', // a moved stop takes the place of every other, whichever of them was pulled
+        ink: g.state === 'lost' || late ? 'risk' : g.kind === 'stop' ? 'warn' : 'up',
+        firm: sure && g.state === 'armed' && !late, // a moved stop takes the place of every other, whichever of them was pulled
         drag: sure && (only || g.kind === 'stop' || alike.length === 1) && g.state === 'armed',
       });
     }

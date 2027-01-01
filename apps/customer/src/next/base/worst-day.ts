@@ -320,7 +320,7 @@ export function unprotectedLine(input: UnprotectedLineInput): UnprotectedLineRes
   const guard = stopNoun(side);
   const lead =
     kind === 'late-stop'
-      ? `${coin} ${guard} comes after liquidation.`
+      ? `${coin} ${guard} doesn’t clear liquidation.`
       : kind === 'part-stop'
         ? `${coin} ${guard} only covers ${coveredShare ?? 'part of it'}.`
         : kind === 'unsure-stop'

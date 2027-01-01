@@ -1,6 +1,6 @@
 import { parseAmount as a } from '@intafaced/ledger-client/money';
 import { describe, expect, it } from 'vitest';
-import { closedBy, coverOfStops, standsAsExit, type CoveredTrade, type StandingExit } from './cover.js';
+import { closedBy, coverOfStops, standsAsExit, stopWorth, type CoveredTrade, type StandingExit } from './cover.js';
 
 const long: CoveredTrade = { side: 'long', size: a('10'), end: a('80') };
 const stop = (trigger: string, size = '0', more: Partial<StandingExit> = {}): StandingExit => ({
@@ -20,6 +20,13 @@ describe('what protects a trade', () => {
     expect(coverOfStops({ ...long, end: null }, [stop('90')]).weak[0]?.worth).toBe('unsure');
     expect(coverOfStops({ ...long, end: 'none' }, [stop('1')]).kind).toBe('whole');
     expect(coverOfStops({ side: 'short', size: a('10'), end: a('120') }, [stop('120')]).weak[0]?.worth).toBe('late');
+  });
+
+  // Catches: a stop a dollar before the liquidation told as protection, which a fill, a fee or its own slippage takes past it.
+  it('counts no stop within a thousandth of the forced close', () => {
+    const worth = (side: 'long' | 'short', trigger: string) => stopWorth({ side, end: a('54019') }, stop(trigger));
+    expect(['54020', '54073.019', '54073.02'].map((at) => worth('long', at))).toEqual(['late', 'late', 'counts']);
+    expect(['54018', '53964.981', '53964.98'].map((at) => worth('short', at))).toEqual(['late', 'late', 'counts']);
   });
 
   it('gives several stops what those before them left open', () => {

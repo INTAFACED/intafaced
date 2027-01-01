@@ -438,7 +438,7 @@ function pastStop(draft: Ladder, rungs: readonly Rung[], f: Facts): Found | null
     const { at } = endOf(draft, rungs.slice(0, many), f);
     if (at === null || !stopPastLiquidation({ side: sideOf(draft), stop, liquidation: at, reduceOnly: false })) continue;
     const some = many === 1 ? 'the first of these orders has' : `the first ${many} of these orders have`;
-    const early = `Once only ${some} filled, the exchange would close the trade near ${shown(at)}, before your stop is reached.`;
+    const early = `Once only ${some} filled, the exchange would close the trade near ${shown(at)}, before your stop can fill.`;
     return stopping('stop', PAST_END, many === rungs.length ? pastEnd(at) : early);
   }
   return null;

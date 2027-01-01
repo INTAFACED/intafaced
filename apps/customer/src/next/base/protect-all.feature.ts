@@ -7,6 +7,7 @@ export default {
   never: [
     'A stop that couldn’t be read is “not checked”, never “none” and never “safe”.',
     'Every screen and every notice says the same about the same trade.',
+    'A stop past the liquidation, at it or within 0.1% of it counts as none, and no order goes out with one.',
   ],
   reads: ['position', 'price', 'order'],
   changes: ['protection'],
