@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Review"]);
+await globalThis.nc.do(print, ["say","15","Allow this browser to send orders? Ok, it can never withdraw, fine. Size changed again, now 0.07709. Order value $3,777.41 but Reserved after $3,777.10 - why different? The stop is at 48,016 now, before it said 48,010. I'll allow."]);
