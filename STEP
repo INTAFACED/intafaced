@@ -1,6 +1,5 @@
-await page.getByRole('button',{name:'Close'}).last().click().catch(()=>{});
-await page.keyboard.press('Escape');
-await t.ask('buy stop btc 62000 $1000 stop 2%');
-await page.waitForTimeout(2500);
-await t.snap('21-search-stop-entry');
-return (await page.getByRole('dialog').last().innerText().catch(async()=>(await page.locator('body').innerText()).slice(0,1500))).slice(0,1500);
+await page.keyboard.press('Enter');
+await page.waitForTimeout(3000);
+await t.snap('22-stop-entry-review');
+const d=await page.getByRole('dialog').last().innerText().catch(()=> '');
+return d.slice(0,1800);
