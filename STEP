@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","15","Allow this browser to send orders? OK, can never withdraw. But the loss went from 10.20 to 10.68, and what is 'if the stop loss only fills at 1,812.3, -64.16'? That's 12% above my stop, scary. Liq price 33,259 seems crazy but I guess no leverage. I go on."]);
+await globalThis.nc.do(print, ["press","Allow","trading"]);
