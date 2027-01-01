@@ -73,6 +73,8 @@ export const STATE: Record<PayState, readonly [string, Tone]> = {
 };
 /** Its page went before it was signed. */
 const CUT: readonly [string, Tone] = ['Nothing was sent', 'doubt'];
+/** Made, and not confirmed as far as anybody here knows, so not one of its times goes. */
+const NOT_STARTED: readonly [string, Tone] = ['Hasn’t started yet', 'doubt'];
 /** They froze their account before it went. */
 const PAUSED: readonly [string, Tone] = ['Paused', 'doubt'];
 const KEPT_LINK: readonly [string, Tone] = ['Not sent: your account was frozen', 'over'];
@@ -111,7 +113,9 @@ export const stateOf = (
         ? PAUSED
         : x.kind === 'repeat' && x.state === 'stopped'
           ? stoppedOf(x)
-          : STATE[x.state];
+          : x.kind === 'repeat' && x.state === 'not there'
+            ? NOT_STARTED
+            : STATE[x.state];
 /** It is over, and no money changed hands: its amount is struck out wherever it stands in a list. */
 export const nothingMoved = (x: Pick<PayItem, 'state' | 'cut' | 'each'>): boolean =>
   // One that repeats can be stopped after some of its times went out, or while nobody can say so of one.
@@ -166,7 +170,7 @@ export function meansOf(x: PayItem): string | null {
     return x.kind === 'link'
       ? 'Nothing was sent, and nobody can collect it. Make a new link if you still want one.'
       : x.may.includes('finish') || x.may.includes('yes')
-        ? `Nothing was sent, and it never goes by itself. Once your account is open you can pay it now${untilOf(x)}, or leave it.`
+        ? `Nothing was sent, and it never goes by itself. Once your account is open you can pay it now${untilOf(x)}, or leave it.${x.setAside ? ` If you leave it, the ${short(x.amount)} is yours to spend again.` : ''}`
         : 'Nothing was sent, and it can’t go any more.';
   if (x.waits === 'frozen') return 'Paused: you froze your account. What comes due while it is frozen isn’t paid later by itself.';
   if (x.waits === 'left_before_freeze') return 'It went out before you froze your account and can’t be called back. It can still arrive.';
@@ -192,12 +196,14 @@ export function meansOf(x: PayItem): string | null {
       return x.may.includes('again')
         ? `The connection broke. ${x.ends ? `It may still go out${untilOf(x)}. ` : 'It never got through. '}If you try it again, it is the very same one, so it can never go twice.`
         : x.may.includes('finish')
-          ? `It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out${untilOf(x)}. Finish this one instead of a new one: it can never go twice.`
-          : `It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out${untilOf(x)}. After that nothing leaves for it.`;
+          ? `It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out${untilOf(x)}. Finish this one instead of a new one: it can never go twice. Or leave it, and it never goes.`
+          : `It was opened in another tab, on another device, or here before you signed out. If you confirmed it there, it may still ${x.kind === 'repeat' ? 'start' : 'go out'}${untilOf(x)}. Leave it, and it never does.`;
     case 'never left':
       // It says why, and that nothing was sent.
       return x.refused ? `${x.refused} It doesn’t go by itself. You can try it again, or pay something else.` : null;
     case 'stopping':
+      // One that a freeze kept back: nobody is paid by us any more, and its money waits for the network.
+      if (x.heldBack) return `${settlesIn(x)}Once the network confirms it, the ${short(x.amount)} is yours to spend again.`;
       return `${settlesIn(x)}Until the network confirms the stop, it can still be paid.`;
     case 'asked':
       return x.way === 'in' ? null : x.ends ? `They can pay until ${fullDay(x.ends)}.` : null;

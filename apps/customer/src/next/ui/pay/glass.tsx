@@ -16,7 +16,7 @@ import { Bar, Face } from './between.tsx';
 import {
   agreesTo,
   COLLECTS,
-  DOES,
+  doesOf,
   ASKED_ONCE,
   factsOf,
   holds,
@@ -629,7 +629,7 @@ export function GlassPaid({ id }: { id: string }): JSX.Element {
           .filter((k) => x.may.includes(k) && (k !== 'remind' || (x.reminded?.next ?? 0) <= Date.now()))
           .map((k) => (
             <button key={k} type="button" className="m-copy" disabled={!!a.busy} onClick={() => void a.act(x.id, k)}>
-              {a.busy === `${x.id} ${k}` ? 'One moment' : DOES[k]}
+              {a.busy === `${x.id} ${k}` ? 'One moment' : doesOf(x, k)}
             </button>
           ))}
         {x.proof ? (

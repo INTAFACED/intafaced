@@ -182,7 +182,9 @@ it('without an answer it waits and is not sent, and a no that comes later throws
 });
 
 // Catches: "it goes by itself" about something that a freeze keeps back, wherever they read it, and a payment that goes by itself once they are back.
+// Also where the network's clock is ahead of ours and no block comes for a while: then it mustn't seem to come due after the freeze.
 it('what still waits for its yes says that it is paused while they have frozen their account, and doesn’t go afterwards', async () => {
+  await w.wait(60n);
   const [nia, oli] = [await w.person('nia', { dollars: 30 }), await w.person('oli')];
   const one = await made(nia, { to: 'oli', amount: '7' });
   const key = privateKeyToAccount(generatePrivateKey());
@@ -213,6 +215,7 @@ it('what still waits for its yes says that it is paused while they have frozen t
   expect(JSON.stringify(await w.ok(oli, call.OVERVIEW_READ))).not.toContain('"frozen"');
   w.frozen.clear();
   w.thawed.set(nia.id, new Date());
+  await new Promise((go) => setTimeout(go, 2_500));
   line.isCut = null;
   await until('the payment to be kept back', () => w.payment(nia, one.at.id), { good: (p) => p.heldBack === true });
   await until('the link to be kept back', () => w.link(nia, link.code), { good: (l) => l.heldBack === true });
@@ -451,6 +454,44 @@ it('what a freeze kept back stays promised once, and "Pay now" can take the whol
   await w.rounds(3);
   expect(await w.chain.transfers(lea.wallet.address, max.wallet.address)).toEqual([usd(10)]);
   await until('the purse to agree', () => purse(lea), { good: ({ has, promised }) => has === '0' && promised === '0' });
+});
+
+// Catches: money that a freeze kept back and that never becomes theirs again, and one that somebody left and whoever has its first signature still takes.
+it('what a freeze kept back is theirs to spend again once they leave it, at once or by letting its time pass', async () => {
+  const [ida, jon] = [await w.person('ida', { dollars: 10 }), await w.person('jon')];
+  const stops = async (id: string) => {
+    const { toSign } = await w.ok(ida, call.PAYMENT_STOP_WORDS, { at: { id }, body: {} });
+    return { at: { id }, body: await w.sign(ida, toSign) };
+  };
+  const keptBack = async (amount: string) => {
+    const one = await made(ida, { to: 'jon', amount });
+    let asked = 0;
+    w.freezeAsked = (id) => void (id === ida.id && ++asked === 2 && w.frozen.add(id));
+    await w.ok(ida, call.PAYMENT_SIGN, one);
+    await until('it to be kept back', () => w.payment(ida, one.at.id), { good: (p) => p.heldBack === true });
+    w.freezeAsked = null;
+    w.frozen.clear();
+    return one;
+  };
+  const [left, waits] = [await keptBack('3'), await keptBack('2')];
+  expect(await free(ida)).toBe('5');
+  const leaves = await stops(left.at.id);
+  expect(await w.ok(ida, call.PAYMENT_STOP, leaves)).toMatchObject({ state: 'stopping', can: [] });
+  // Pressed again, and a late "pay now" from another page: it stays left.
+  await w.ok(ida, call.PAYMENT_STOP, leaves);
+  expect(await w.no(ida, call.PAYMENT_SIGN, { at: left.at, body: { ...left.body, payNow: true } })).toMatch(/^409 /);
+  await until('the first to be free again', () => free(ida), { good: (is) => is === '8' });
+  await w.chain.finish();
+  const over = await until('it to be over', () => w.payment(ida, left.at.id), { good: (p) => p.final });
+  expect([over.state, 'setAside' in over]).toEqual(['stopped', false]);
+  // The other one is only left alone.
+  expect(await w.payment(ida, waits.at.id)).toMatchObject({ state: 'to_sign', setAside: true });
+  await w.wait(3_700n);
+  await w.chain.finish();
+  await until('the second to be free again', () => free(ida), { good: (is) => is === '10' });
+  await until('it to be over', () => w.payment(ida, waits.at.id), { good: (p) => p.state === 'missed' });
+  expect([await free(ida), await w.chain.transfers(ida.wallet.address, jon.wallet.address)]).toEqual(['10', []]);
+  await w.send(ida, { to: 'jon', amount: '10' });
 });
 
 // Catches: a payment that never left and takes up their day for good.
