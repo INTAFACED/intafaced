@@ -1,1 +1,8 @@
-const j = await t.journey(print); await j.closes('Half','15-half'); await j.closes('Close','17-close'); await j.money();
+const { execFileSync } = await import('node:child_process');
+const id = process.env.PHONE_ID;
+const sim = (...a) => execFileSync('xcrun', ['simctl','spawn',id,'notifyutil',...a],{encoding:'utf8',timeout:120000});
+print(sim('-s','com.apple.BiometricKit.enrollmentChanged','1'), sim('-p','com.apple.BiometricKit.enrollmentChanged'));
+await t.go('/uc/account'); await kit.wait(6000);
+print(await t.js(() => PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then((x)=>{window.__uv=x}) && 1)); await kit.wait(1500); print('uv', await t.js(()=>window.__uv));
+await t.tap('Add a passkey'); await kit.wait(4000); print(t.snap('p1'));
+await t.tap('Make my passkey'); await kit.wait(8000); print(t.snap('p2'), await t.native.says(900));
