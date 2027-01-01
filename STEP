@@ -1,4 +1,7 @@
-await page.getByRole('textbox',{name:'Keep in wallet $'}).fill('50'); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'Turn on savings'}).click(); await page.waitForTimeout(6000);
-await t.snap('l-savings-review');
-return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,1000), await kit.pressable(page)];
+await page.waitForTimeout(40000);
+const sv = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(80,500);
+await page.goto('https://app.local-test.invalid/my/limits'); await page.waitForTimeout(8000);
+const before = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(80,250);
+await page.getByRole('button',{name:'Stop now'}).click(); await page.waitForTimeout(6000);
+await t.snap('l-stopped');
+return [sv, before, (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(80,1900), await kit.pressable(page)];
