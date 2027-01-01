@@ -15,6 +15,8 @@ import type { InOrders } from './orders-wallet';
 import type { InProtected } from './protected';
 import type { InSavings } from './savings';
 
+/** Why nobody can say what in the trading account is theirs, although it was read. */
+export const LENDING_UNREAD = 'What you lent and borrowed there isn’t known right now';
 /** Only what the words of the gap don't say already. */
 const noneBefore = (why: string): string | undefined => (why === HAD_NONE ? why : undefined);
 
@@ -44,6 +46,12 @@ export interface Trading {
   readonly forCoins?: Dec | undefined;
   /** Of the dollars: those borrowed on coins that lie there too. They can be spent, and are no money of theirs. */
   readonly owed?: Dec | undefined;
+  /** Other coins that are owed there. */
+  readonly owes?: readonly Coin[];
+  /** What the exchange lent on for them. It is theirs, and lies there only once they take it back. */
+  readonly lent?: readonly Coin[];
+  /** What of the dollars is interest on what is lent or owed, which no list tells before it is paid. Below zero: it costs them. */
+  readonly interest?: Dec;
   /** Play money that can’t leave (`stays`). */
   readonly stays: boolean;
   /** What the exchange holds beside the account and we don't count. Null: whether there is any couldn't be read. */
@@ -126,6 +134,8 @@ export interface Have {
   /** Out of the savings and in the wallet, which was last read before that: it is among what is on its way, and can be paid with. Left out: nothing is. */
   readonly refill?: Dec;
   readonly copied: boolean;
+  /** Of the dollars in trading: the interest that no list of moves tells yet (`Trading.interest`). Left out: none. */
+  readonly interest?: Dec;
   /**
    * The places behind these gaps had answered and don't now. In the rows, and so in `everything`, stands what they said. The sum to show is the last
    * whole one, of this time.
@@ -324,12 +334,16 @@ export function haveOf(seen: Seen, now: number): Have {
       ...own.coins,
       ...separate,
       ...(owed === ZERO ? [] : [{ asset: 'USDC', amount: str(sub(ZERO, owed)), sure: true }]),
+      ...(own.lent ?? []),
+      ...(own.owes ?? []).map((one) => ({ ...one, amount: str(sub(ZERO, dec(one.amount) ?? ZERO)) })),
     ]);
     if (own.separate === null) gap('dex-equity', 'trading', 'Your separate futures balances couldn’t be valued');
-    incomplete = own.separate === null || separate.some((one) => seen.price(one.asset, 'trading') === null);
+    // A coin without a price is missing from the sum by name. A debt without one would make the sum larger than what they have.
+    incomplete = own.separate === null || [...separate, ...(own.owes ?? [])].some((one) => seen.price(one.asset, 'trading') === null);
     // Keep the original withdrawal cap even if another futures account owes more than this one holds.
     const apart = sumOf(separate.filter((one) => seen.price(one.asset, 'trading') === '1').map((one) => dec(one.amount)!));
-    const dollars = add(sub(total(rows.filter((one) => seen.price(one.asset, 'trading') === '1')), apart), owed);
+    const lent = sumOf((own.lent ?? []).filter((one) => seen.price(one.asset, 'trading') === '1').map((one) => dec(one.amount)!));
+    const dollars = add(sub(total(rows.filter((one) => seen.price(one.asset, 'trading') === '1')), add(apart, lent)), owed);
     const coins = rows.filter((one) => seen.price(one.asset, 'trading') !== '1');
     const leaves = dec(own.leaves);
     const stuck: Stuck[] = [
@@ -342,6 +356,7 @@ export function haveOf(seen: Seen, now: number): Have {
       },
     ];
     if (owed !== ZERO) stuck.push({ why: 'loan', words: 'Borrowed on your coins', amount: str(sub(ZERO, owed)), until: null });
+    if (lent !== ZERO) stuck.push({ why: 'lent', words: 'Lent out at the exchange', amount: str(lent), until: null });
     if (apart !== ZERO) stuck.push({ why: 'other', words: 'In separate futures accounts', amount: str(apart), until: null });
     const may = leaves === null ? ZERO : least(leaves, dollars);
     // dollars below zero are a debt: they count in the value, and nothing can leave
@@ -394,7 +409,10 @@ export function haveOf(seen: Seen, now: number): Have {
           since: now,
           unconnected: true,
         });
-      else gap('trading', 'trading', 'Your trading account couldn’t be read');
+      else {
+        const why = seen.trading.why === LENDING_UNREAD ? LENDING_UNREAD : undefined;
+        gap('trading', 'trading', 'Your trading account couldn’t be read', null, null, undefined, why);
+      }
     place('trading', keeper, seen.address, ZERO, [], 'unknown', now);
   }
 
@@ -577,6 +595,7 @@ export function haveOf(seen: Seen, now: number): Have {
     flying: seen.between.flying ?? [],
     ...(refill > ZERO ? { refill: str(refill) } : {}),
     copied,
+    ...(has(seen.trading) && seen.trading.value.interest ? { interest: seen.trading.value.interest } : {}),
     everything: incomplete || nobody ? null : str(sum),
   };
 }

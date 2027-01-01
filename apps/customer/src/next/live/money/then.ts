@@ -437,21 +437,24 @@ function driftNow(
   holdings: readonly Holding[],
   held: readonly VenuePosition[],
   all: VenueAccountHistory,
-  traded = ZERO,
-) {
+  { traded = ZERO, interest = '0' }: { readonly traded?: Scaled; readonly interest?: string | undefined } = {},
+): Scaled | null {
   const dollars = sumOf(
     holdings.filter((one) => one.where === 'trading' && !one.onItsWay && isDollar(one.asset)).map((one) => dec(one.amount) ?? ZERO),
   );
+  // no list tells of interest before it is paid, so it is explained and still belongs to what lately came
+  const unpaid = dec(interest) ?? ZERO;
+  const told = sub(dollars, unpaid);
   const open = add(sumOf(held.map((one) => positive(times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO)))), traded);
   const pnl = pnlOf(all);
   const [first, last] = [dec(pnl[0]?.value) ?? ZERO, dec(pnl.at(-1)?.value) ?? ZERO];
   const began = all.accountValue.known ? all.accountValue.value[0] : undefined;
-  return (
+  const drift =
     // the record counts from nothing, also where its first point already holds the first trade
-    driftOf(dollars, { at: -Infinity, worth: ZERO, made: last }, there, open) ??
+    driftOf(told, { at: -Infinity, worth: ZERO, made: last }, there, open) ??
     // an account that didn't start empty, such as one with play money: from what the exchange recorded first
-    (began ? driftOf(dollars, { at: Date.parse(began.at), worth: dec(began.value) ?? ZERO, made: sub(last, first) }, there, open) : null)
-  );
+    (began ? driftOf(told, { at: Date.parse(began.at), worth: dec(began.value) ?? ZERO, made: sub(last, first) }, there, open) : null);
+  return drift === null ? null : add(drift, unpaid);
 }
 /**
  * Whether the exchange's lists explain what lies in the trading account. If they don't, money left that no list tells of, and profit from before it reads
@@ -465,12 +468,19 @@ export const explained = derive((get): boolean | 'loading' => {
   const until = Date.parse(all.value.pnl.value.at(-1)?.at ?? '');
   const traded = lists.value.fills.filter((one) => !(Date.parse(one.filledAt) <= until));
   const worth = sumOf(traded.map((one) => times(dec(one.amount) ?? ZERO, dec(one.price) ?? ZERO)));
-  return driftNow(cameIn(lists.value.moved), seen.value.holdings, held.value, all.value, worth) !== null;
+  return (
+    driftNow(cameIn(lists.value.moved), seen.value.holdings, held.value, all.value, { traded: worth, interest: seen.value.interest }) !==
+    null
+  );
 });
 const reached = kept(({ moved, passages }: Pick<Listed, 'moved' | 'passages'>) => cameBefore(moved, passages));
-/** What is borrowed on their coins, below zero. */
-const owedIn = (places: Have['places']): Scaled =>
-  sumOf(places.flatMap((one) => one.stuck.flatMap(({ why, amount }) => (why === 'loan' ? [dec(amount) ?? ZERO] : []))));
+/** The dollars that are borrowed on their coins, below zero, and with `lent` those that are lent out. */
+const besideIn = (places: Have['places'], lent: boolean): Scaled =>
+  sumOf(
+    places.flatMap((one) =>
+      one.stuck.flatMap(({ why, amount }) => (why === 'loan' || (lent && why === 'lent') ? [dec(amount) ?? ZERO] : [])),
+    ),
+  );
 function groundNow(key: string, firstOnly: boolean) {
   const [range, asked] = key.split(' ') as [Range, Of];
   /** `one`: the account's own worth counts all its dollars. */
@@ -503,9 +513,11 @@ function groundNow(key: string, firstOnly: boolean) {
       (one) => one.where !== null && one.amount === null && !one.id.startsWith('leaves-') && !stands?.without.includes(one.id),
     );
     const unread = hidden.map((one) => `${one.words}, so it isn’t counted here.`);
-    // The exchange counts borrowed dollars into its worth, for they stand behind trades. Theirs is what is left without them.
-    const [gross, owes] = [dec(account.worthNow(now.value)), owedIn(seen.value.places)];
-    const equity = gross === null ? null : add(gross, owes);
+    // The exchange counts borrowed dollars into its worth, for they stand behind trades. Theirs is what is left without them, and what is lent out. Where the
+    // account has two sides, both lie on the other one.
+    const isOneSided = coinName(now.value.asset) === now.value.asset;
+    const gross = dec(account.worthNow(now.value));
+    const equity = gross === null ? null : isOneSided ? add(gross, besideIn(seen.value.places, true)) : gross;
     if (
       equity === null ||
       (!atExchange(of) && everything === null) ||
@@ -517,7 +529,7 @@ function groundNow(key: string, firstOnly: boolean) {
     const known = reached({ moved, passages: lists.value.passages });
     const there = cameIn(moved);
     const here = holdings.filter((one) => one.where === 'trading' && !one.onItsWay);
-    const drift = driftNow(there, holdings, held.value, all.value);
+    const drift = driftNow(there, holdings, held.value, all.value, { interest: seen.value.interest });
 
     const time = Date.now();
     const silent = !atExchange(of) && spent(get, holdings);

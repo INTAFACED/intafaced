@@ -32,6 +32,7 @@ import {
   venueFillSchema,
   venueArrivalSchema,
   venuePositionSchema,
+  venueLendingSchema,
   venueLoanReadSchema,
   venueLeverageChangeSchema,
   venueIsolatedMarginSchema,
@@ -550,6 +551,7 @@ export function venueApi(api: ApiClient) {
     departures: (owner: string, signal?: AbortSignal) => ownRead('departures', '/departures', venueDeparturesSchema, { owner }, signal),
     ownMoves: (owner: string, signal?: AbortSignal) => ownRead('ownMoves', '/own-moves', venueOwnMovesSchema, { owner }, signal),
     loan: (owner: string, signal?: AbortSignal) => ownRead('loan', '/loan', venueLoanReadSchema, { owner }, signal),
+    lending: (owner: string, signal?: AbortSignal) => ownRead('lending', '/lending', asOf(venueLendingSchema), { owner }, signal),
     openOrders: (owner: string, signal?: AbortSignal) =>
       ownRead('openOrders', '/orders/open', asOf(z.array(venueOrderSchema)), { owner }, signal),
     orderHistory: (owner: string, query: VenueHistoryQuery, signal?: AbortSignal) =>

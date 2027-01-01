@@ -57,9 +57,16 @@ const w = (() => {
 })();
 const services = () => {
   const nothing = { data: null, failure: null, at: 0 };
+  /** Nearly nobody lends or borrows there, and that stands for as long as a test runs. */
+  const neverLent = { data: { value: null }, failure: null, at: Number.MAX_SAFE_INTEGER };
   const read = (key: string) => {
     if (!w.readings.has(key))
-      w.readings.set(key, w.store(w.answers.get(/^next-(passage|wallet|months):/.exec(key)?.[1] ?? key) ?? nothing));
+      w.readings.set(
+        key,
+        w.store(
+          w.answers.get(/^next-(passage|wallet|months):/.exec(key)?.[1] ?? key) ?? (key.startsWith('next-lending:') ? neverLent : nothing),
+        ),
+      );
     return w.readings.get(key);
   };
   return {
