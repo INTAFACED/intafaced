@@ -552,7 +552,7 @@ describe('a run that follows a trader', () => {
     await looks(4);
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'day_unread' });
     expect((await looks(3)).held).toEqual({});
-    expect((await words()).join('\n')).toContain('nobody could say what was made today');
+    expect((await words()).join('\n')).toContain('Today’s result couldn’t be read');
   });
   // Catches: the minutes counted from when somebody first looked, instead of from midnight, since when the price is missing.
   it('counts those minutes from midnight, not from its first look', async () => {
