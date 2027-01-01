@@ -14731,7 +14731,7 @@ live/money/copied.ts → 8 | 4
 live/money/files.ts → 0 | 6
 live/money/have.ts → 32 | 40
 live/money/ideas.ts → 13 | 6
-live/money/index.ts → 90 | 15
+live/money/index.ts → 89 | 15
 live/money/lists.ts → 40 | 12
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
