@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","4","Good, it says if BTC falls to 48,105 it sells, loss about 10 dollars. That's my stop. Fine. Review."]);
+await globalThis.nc.do(print, ["press","Review"]);
