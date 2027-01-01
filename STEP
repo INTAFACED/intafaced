@@ -1,3 +1,5 @@
-const o=globalThis.other; const k=(x)=>x&&typeof x==='object'?Object.keys(x).join(','):typeof x;
-const lap=await open('laptop');
-return ['other.user: '+k(o.user), 'other.who: '+k(o.who), 'lap.book: '+k(lap.book), 'lap.keep: '+k(lap.keep), 'kit.signIn params: '+String(kit.signIn).slice(0,120), 'signUp: '+String(kit.signUp).slice(0,120)];
+const lap=await open('laptop'); t=lap; const q=lap.page;
+await q.locator('input[type=password]:visible').last().fill(globalThis.other.who.password); await q.waitForTimeout(1000);
+const h=q.getByRole('button',{name:/Hold to freeze/}); await h.scrollIntoViewIfNeeded(); const box=await h.boundingBox(); await q.mouse.move(box.x+box.width/2, box.y+box.height/2); await q.mouse.down(); await q.waitForTimeout(2500); await q.mouse.up(); await q.waitForTimeout(10000);
+await lap.snap('g-frozen');
+const x=(await q.locator('body').innerText()); return x.slice(0,2000);
