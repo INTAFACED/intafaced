@@ -174,8 +174,9 @@ export async function freeOfUnified({ state, others, one, rests }: Unified): Pro
  * Whether those against it do too, no account told: where that changes the figure, it isn't known.
  * An order that only closes counts as one of those, with all it was sent with. So one that was sent for more than twice what is open now holds margin
  * (26,747 for 4,000 with 919.74 open), and one far from the mark leaves a new order on its side less than is free (46.78 and 62,976.34 where 63.50 and
- * 86,306.77 were). One on the other side may use all of it. Four accounts, each asked at one moment, 1 January 2027. Beside other orders against the
- * position no account told.
+ * 86,306.77 were). One on the other side may use all that they hold, less what the orders there do: 673,852.53 in ZEN beside 650,482.17 elsewhere, with
+ * 40,037.06 held for such exits and 16,666.67 for a buy. Seven accounts, each asked at one moment, 1 and 2 January 2027. Beside other orders against
+ * the position no account told.
  * `orders`: what rests in that list. Null: it couldn't be read, and then no open position's market is known. `side`: only for a new order on it.
  */
 export function heldApart(
@@ -225,21 +226,28 @@ export function heldApart(
       times,
       'ceil',
     );
-    const moreBy = (rows: readonly State[], sizeOf: Size): Amount | null => {
+    /** What the larger side holds already, and what it holds more once a new order comes to it. Null: nobody says it. */
+    const holdsBy = (rows: readonly State[], sizeOf: Size): { said: Amount; more: Amount } | null => {
       const [all, amount] = [worth(rows, sizeOf), many(rows, sizeOf)];
       const byAverage = div(sub(all, div(mul(all, add(abs(size), abs(size)), 'floor'), amount, 'floor')), times, 'floor');
       const anew = sub(div(all, times, 'ceil'), taken);
-      if (max(byAverage, anew) <= beside) return ZERO;
+      if (max(byAverage, anew) <= beside) return { said: beside, more: ZERO };
       const said = alone ?? (long ? max(max(beside, byAverage), ZERO) : null);
-      return said === null ? null : sub(max(beside, anew), said);
+      return said === null ? null : { said, more: sub(max(beside, anew), said) };
     };
-    const side = long ? 'sell' : 'buy';
+    const [side, other] = long ? (['sell', 'buy'] as const) : (['buy', 'sell'] as const);
     if (against.length === 0) {
-      const more = moreBy(exits, sent);
-      return more === ZERO ? [] : [[p.coin, more, side]];
+      const holds = holdsBy(exits, sent);
+      if (holds === null) return [[p.coin, null, side]];
+      // The larger side is held for both, so a new order on the other one may use what it holds above the orders there.
+      const spare = sub(holds.said, beside);
+      return [
+        ...(holds.more === ZERO ? [] : [[p.coin, holds.more, side] as const]),
+        ...(spare > ZERO ? [[p.coin, sub(ZERO, spare), other] as const] : []),
+      ];
     }
-    const more = moreBy(against, left);
-    if (more !== moreBy(against, sent)) return [[p.coin, null]];
+    const more = holdsBy(against, left)?.more ?? null;
+    if (more !== (holdsBy(against, sent)?.more ?? null)) return [[p.coin, null]];
     const unsaid = sub(div(worth(exits, sent), times, 'ceil'), taken);
     return [...(more === ZERO ? [] : [[p.coin, more] as const]), ...(unsaid > ZERO ? [[p.coin, null, side] as const] : [])];
   });
