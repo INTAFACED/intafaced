@@ -1,2 +1,3 @@
-const pg = p.page; await pg.goto(pg.url().replace(/^(https?:\/\/[^/]+).*/, '$1/you')); await pg.waitForTimeout(3500); print(pg.url());
-print((await pg.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ').slice(0, 700)); await p.snap('y6-you');
+const pg = p.page; await pg.getByRole('button', { name: /Your account|^Me$/ }).first().click({ timeout: 5000 }); await pg.waitForTimeout(2500);
+const out = pg.getByRole('button', { name: /^Sign out/ }); print((await out.allInnerTexts()).join(' / ')); await out.last().scrollIntoViewIfNeeded(); await out.last().click({ timeout: 4000 }); await pg.waitForTimeout(4000); print(pg.url()); await p.snap('y7-out');
+print('phone keeps: ' + await pg.evaluate(() => sessionStorage.getItem('walk-push')));
