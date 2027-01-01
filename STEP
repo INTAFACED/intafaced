@@ -1,13 +1,14 @@
 const input = page.locator('input:focus'), out = [];
 const txt = () => page.evaluate(() => { let e = document.activeElement; while (e.parentElement && e.getBoundingClientRect().height < 150) e = e.parentElement; return (e.parentElement || e).innerText.split('\nLive')[0].replace(/\n+/g,' | '); });
-for (const w of ['what is protected money','what is a waiting order','what is set aside a bill','what is what can leave','protected money','waiting order','what is your money doing','what is a trailing stop','how does leverage work','what is a loan','what is copy trading','what is a backtest','what is a win rate','what is safe money','safe money','is my money safe','forgot password','spanish','close my account','is this real money','order book','offline','stop payments','how do I withdraw','card','pay myself','pay a shop','cashier','partner desk','iban','is it down','phone','lost my phone','sell at a counter','sell acorn','recurring buy','going short','partial close','close the day','buy crypto','borrow','stop','follow a trader','how do I borrow','share a card']) {
+for (const w of ['how do I borrow','how do I take a loan','how do I buy a coin','how do I send money','how do I add money','how do I deposit','how do I follow a trader','how do I backtest','how do I get a card','how do I pay a friend','how do I set a stop loss','how do I freeze my account','share a card','family card','team card','card for two people','shared card','what is a shared card']) {
   await input.fill(''); await page.waitForTimeout(80);
-  await input.fill(w); await page.waitForTimeout(450);
-  let a = await txt();
-  const first = a.slice(0, 230);
-  let second = '';
-  if (!/Help \|/.test(a)) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(450); second = await txt(); }
-  const help = (second || a).match(/Help \| ([^|]+)/);
-  out.push(`== ${w}: ${first}${/Read more/.test(a) ? ' [READ MORE]' : ''}  => HELP: ${help ? help[1] : '-'}`);
+  await input.fill(w); await page.waitForTimeout(600);
+  const a = await txt();
+  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(500);
+  const b = await txt();
+  const help = (b.match(/Help \| ([^|]+)/) || a.match(/Help \| ([^|]+)/));
+  out.push(`== ${w}: ${a.slice(0,200)}${/Read more/.test(a) ? ' [READ MORE]' : ''}  => HELP: ${help ? help[1] : '-'}`);
+  if (w === 'how do I borrow') await t.snap('l-how-borrow');
+  if (w === 'share a card') { await input.fill(w); await page.waitForTimeout(600); await t.snap('l-share-card'); }
 }
 return out.join('\n');
