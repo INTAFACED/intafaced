@@ -1,14 +1,10 @@
+const out={}
+await page.goto('https://app.local-test.invalid/my/ai'); await page.waitForTimeout(12000)
+await t.snap('85-laptop-refused')
+const a = await page.locator('body').innerText()
+out.laptop = a.match(/[^\n]*(didn’t start|Didn’t start|Trading status|isn’t listed|turned down)[^\n]*/g)
 const p = ph.page
-await t.close('BTC',{half:true})
-await p.goto('https://app.local-test.invalid/my/ai'); await p.waitForTimeout(9000)
-await p.getByRole('button',{name:'Review trading limits'}).evaluate(e=>e.click()); await p.waitForTimeout(7000)
-globalThis.net = []
-let release; const gate = new Promise(r=>release=r); let seen=false
-await p.route(/strategyRuns\.start/, async route => { if(!seen){seen=true; await gate} await route.continue() })
-await hold(p,'Hold to start trading anyway'); await p.waitForTimeout(2000)
-const held = seen
-const r = await t.long('BTC', 4200, {leverage:1, stop:false}).catch(e=>'ERR '+e.message.slice(0,300))
-release(); await p.bringToFront(); await p.waitForTimeout(25000)
-await p.unroute(/strategyRuns\.start/)
-await ph.snap('84-phone-after-hold')
-return {held, r:r.slice?.(0,60), net:globalThis.net.map(n=>({u:n.u,s:n.s,b:n.b.replace(/"typedData":\{.*/,'…'),req:n.req})), after:(await p.locator('body').innerText()).slice(0,1700)}
+await p.goto('https://app.local-test.invalid/my/ai'); await p.waitForTimeout(12000)
+await ph.snap('86-phone-reloaded-refused')
+out.phone = (await p.locator('body').innerText()).match(/[^\n]*(didn’t start|Didn’t start|Trading status|isn’t listed|turned down)[^\n]*/g)
+return out
