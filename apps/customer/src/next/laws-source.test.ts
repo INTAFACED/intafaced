@@ -13991,6 +13991,7 @@ live/risk/walk.ts → 10 | 5
 live/risk/worst-days.ts → 2 | 1
 live/rooms/borrow/index.ts → 5 | 6
 live/rooms/card/card.feature.ts → 0 | 1
+live/rooms/card/closed.ts → 3 | 0
 live/rooms/card/index.ts → 7 | 8
 live/rooms/card/notices.ts → 0 | 5
 live/rooms/card/sale.ts → 1 | 3

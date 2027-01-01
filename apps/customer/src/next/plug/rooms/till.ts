@@ -1,7 +1,7 @@
 import type { GetPaidPart, Page } from './get-paid';
 
 /** The till has no separate record of a payment. Both phones watch the same sale. */
-export interface TillChoice {id:string;tail:string;wallet?:boolean;version?:string;frozen?:boolean;limit?:string|null;confirm?:boolean}
+export interface TillChoice {id:string;tail:string;wallet?:boolean;version?:string;frozen?:boolean;limit?:'This costs more than your limit per purchase.'|'This would take you over your daily card limit.'|null;confirm?:boolean}
 export interface TillCards {
  walletOffer?(amount:string):Promise<TillChoice|null>;
  payWalletCard?(page:Page,choice:TillChoice,confirmed:boolean):Promise<'taken'|'declined'|'unanswered'>;

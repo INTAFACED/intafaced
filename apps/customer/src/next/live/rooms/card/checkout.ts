@@ -13,7 +13,7 @@ import {
 } from '@intafaced/personal-pay-vault';
 import { getAddress, parseUnits } from 'viem';
 import type { WalletCardView } from '../../../plug/rooms/card.ts';
-import type { TillCards } from '../../../plug/rooms/till.ts';
+import type { TillCards, TillChoice } from '../../../plug/rooms/till.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import { byOwner, cardSignature, checkCard, readWalletCard, type CardDeps } from './wallet.ts';
 
@@ -22,7 +22,7 @@ const changed = () => new Error('The card or the sale changed. Check both again 
 const needsOwner = (c: NonNullable<WalletCardView['current']>, amount: bigint) =>
   c.withoutPin >= CARD_CONFIRM_COUNT || units(c.sinceConfirmation) + amount > CARD_CONFIRM_TOTAL;
 
-function overLimit(card: NonNullable<WalletCardView['current']>, amount: bigint) {
+function overLimit(card: NonNullable<WalletCardView['current']>, amount: bigint): TillChoice['limit'] {
   if (amount > units(card.perPayment)) return 'This costs more than your limit per purchase.';
   if (amount + units(card.spent) > units(card.perDay)) return 'This would take you over your daily card limit.';
   return null;

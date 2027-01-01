@@ -1,6 +1,7 @@
 import { live, LOADING } from '../../store';
 import type { RoomDeps } from '../index';
 import { tryPhone, tryTaps } from '@intafaced/rail-kit';
+import { WALLET_FIRST } from './first.ts';
 import { trial, starterId } from './try.ts';
 import {
   BANK_CARDS_LIST,
@@ -43,8 +44,7 @@ export function createCard(deps: CheckoutDeps & Partial<Pick<RoomDeps, 'read' | 
     ...trial({ api, userId, moved }),
     ...(sign && {
       walletCard: {
-        // One switch for both screens. Existing cards open by their own number either way.
-        first: true,
+        first: WALLET_FIRST,
         read: async () => (await import('./wallet.ts')).readWalletCard(deps),
         change: async (view, settings) => (await import('./wallet.ts')).changeWalletCard({ ...deps, sign }, view, settings),
       },

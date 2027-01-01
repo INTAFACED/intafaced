@@ -9,7 +9,7 @@ import { cardsClosed } from './closed.ts';
 
 const DOWN: Reading<unknown>['failure'] = { ok: false, reason: 'unreachable', message: 'Down.' };
 /** What the room says for what the bank answers: null is no answer yet, 'down' none at all. */
-function said(user: string | null, makes: boolean | null | 'down', cards: number | null | 'down' = null) {
+function said(user: string | null, makes: boolean | null | 'down', cards: number | null | 'down' = null, wallet = false) {
   const told = (answer: unknown): Store<Reading<unknown>> => {
       const now = { data: answer === 'down' ? null : answer, failure: answer === 'down' ? DOWN : null, at: 1 };
       return { read: () => now, watch: () => () => undefined };
@@ -23,7 +23,15 @@ function said(user: string | null, makes: boolean | null | 'down', cards: number
           : told(typeof cards === 'number' ? Array.from({ length: cards }, () => ({})) : cards)
       ) as Store<Reading<T>>;
     },
-    now = cardsClosed({ api: () => ({}) as never, userId: { read: () => user, watch: () => () => undefined }, read }).read();
+    now = cardsClosed({
+      api: () => ({}) as never,
+      userId: { read: () => user, watch: () => () => undefined },
+      read,
+      ...(wallet && {
+        sign: async () => ({ status: 'rejected' as const }),
+        address: { read: () => 'owner', watch: () => () => undefined },
+      }),
+    }).read();
   return { now: 'value' in now ? now.value : now.is, asked };
 }
 
@@ -32,6 +40,11 @@ it('is closed only for somebody without a card while none can be made', () => {
   expect(said('one', false, 0).now).toBe(true);
   expect(said('one', false, 1).now).toBe(false);
   expect(said('one', true).now).toBe(false);
+});
+
+// Catches: hiding a new wallet card on Pay when the Spending card programme is closed.
+it('lets a signed-in wallet make a card without waiting for the bank', () => {
+  expect(said('one', false, 0, true)).toEqual({ now: false, asked: [] });
 });
 
 // Catches: a room that goes away because its service doesn't answer, and one offered before the answer is there.
