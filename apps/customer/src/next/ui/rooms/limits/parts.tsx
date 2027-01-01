@@ -103,7 +103,7 @@ function Used({ ward, frozen }: { ward: Ward; frozen: boolean }): JSX.Element {
           ? `${cash(ward.wentOut)} of your ${brief(ward.day)} a day is used or promised.`
           : `Up to ${brief(ward.day)} in any 24 hours. Nothing has gone yet.`}
         {first && !frozen
-          ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It is free again' : `${cash(first.amount)} more can go`} ${sameDay(first.from, now) ? 'at ' : ''}${said(first.from, now)}.${theRest(ward.frees, null, cash, now)}`
+          ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It is free again' : `${cash(first.amount)} more can go`} ${sameDay(first.from, now) ? 'at ' : ''}${said(first.from, now)}.${theRest(ward.frees, null, cash, now, left)}`
           : ''}
       </p>
     </div>
