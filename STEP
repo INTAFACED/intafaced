@@ -1,3 +1,4 @@
-const old = t.page; t.page = N.page; const r = await Promise.race([t.out(300).catch((e) => 'ERR ' + String(e).slice(0, 200)), new Promise((y) => setTimeout(() => y('25 s over'), 25000))]); t.page = old; print('out', r, (await txt(N.page, 500)));
-globalThis.M = await kit.sameAt('phone', N, N.who, { shotName: (x) => 'm-' + x + '.webp' }); await M.page.goto(ats('/home')); globalThis.np = N.page; globalThis.mp = M.page;
-await np.goto(ats('/my/pay/shop')); await till(np, /Show all/, 12000); await np.waitForTimeout(400); await np.getByRole('button', { name: /Show all/ }).click(); await np.getByRole('button', { name: /Ran Song/ }).first().click(); print('bill', await till(np, /Hold to pay/, 10000), (await txt(np, 99999)).match(/Ran Song.{0,220}/)?.[0]);
+await np.getByRole('button', { name: /^\$50/ }).first().click(); await np.waitForTimeout(800); const bs = await np.getByRole('button').allInnerTexts(); print('buttons', bs.filter((x) => /Hold|Review|Move|Bring|Transfer/.test(x)).join(' | ').replace(/\n/g, ' '));
+const h = np.getByRole('button', { name: /^Hold to/ }).last(); if (await h.count()) { await hold(np, /^Hold to/); print('moved', await till(np, /Hold to pay/, 30000)); }
+print((await txt(np, 99999)).match(/Ran Song.{0,400}/)?.[0]);
+await mp.getByRole('button', { name: 'Your account' }).first().evaluate((e) => e.click()); await mp.waitForTimeout(1500); await mp.getByRole('button', { name: /^Freeze everything/ }).last().evaluate((e) => e.click()); await mp.locator('input[type=password]').last().fill(N.who.password); print('freeze form ready');
