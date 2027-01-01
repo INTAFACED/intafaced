@@ -191,8 +191,7 @@ export class Watch {
     const { app, runner } = this;
     const { sql, network } = app;
     const due = sql`now() - ${app.settings.env.SAVINGS_RETRY_SECONDS} * interval '1 second'`;
-    // Without an answer nothing of it is forgotten.
-    await runner.begins(await network.madeBy(app.runner, final).catch(() => 0n));
+    await runner.begins(await network.madeBy(app.runner, final).catch(() => null));
     // Only one address proves how it was made, and anybody may put it there.
     if (!(await network.isThere(network.savings)))
       await runner.submit(network.making(network.savingsPlace), {

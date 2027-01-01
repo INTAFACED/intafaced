@@ -51,10 +51,10 @@ export class Sender {
           Noted[]
         >`SELECT tx, nonce::int AS number, what, asked_at AS at FROM handed WHERE runner = ${lowerHex(this.account.address)}`,
     );
-  /** A new round: where ours stand is asked anew. `done`: so many of ours stand in blocks that nothing can take back. */
-  async begins(done: bigint): Promise<void> {
+  /** A new round: where ours stand is asked anew. `done`: so many of ours stand in blocks that nothing can take back. Null: nobody can say, so nothing is forgotten. */
+  async begins(done: bigint | null): Promise<void> {
     this.places = this.look();
-    await this.app.sql`DELETE FROM handed WHERE runner = ${lowerHex(this.account.address)} AND nonce < ${done}`;
+    if (done !== null) await this.app.sql`DELETE FROM handed WHERE runner = ${lowerHex(this.account.address)} AND nonce < ${done}`;
   }
   /**
    * One that was given up, or that came too late, and offers less than the network asks for: nobody will raise it, and everything else of ours waits behind

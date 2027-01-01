@@ -3,7 +3,7 @@ import * as call from '@intafaced/savings-contract';
 import { createTestClient, http, parseGwei, parseTransaction, type Hex } from 'viem';
 import { baseSepolia } from 'viem/chains';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
-import { Line, type Handed } from './support/line.js';
+import { beginOf, Line, only, type Handed } from './support/line.js';
 import { until, usd, World, type Human } from './support/world.js';
 
 /** The network's fee rises after something went out, so it lies there. Whatever is sent then, each dollar moves once when the line goes on. */
@@ -37,6 +37,14 @@ const handed = (who: Human, way: 'in' | 'out'): readonly Handed[] =>
 const handsIn = async (who: Human, way: 'in' | 'out', count: number): Promise<readonly Handed[]> => {
   await until(`${count} to be handed in`, () => handed(who, way).length, { good: (now) => now >= count });
   return handed(who, way);
+};
+/** New money of theirs is about to go in, and from now on nothing gets into a block by itself. */
+const goingIn = async (who: Human, dollars: number): Promise<void> => {
+  const stop = line.stopAt('eth_sendRawTransaction', beginOf('putIn'), ...only(who, usd(dollars)));
+  await w.chain.mint(who.wallet.address, usd(dollars));
+  await stop.here;
+  await w.chain.automine(false);
+  stop.goOn();
 };
 const receipt = (tx: Hex) => w.chain.read.getTransactionReceipt({ hash: tx }).catch(() => null);
 /** Its next tries are due at once, and the service has made them. */
@@ -86,11 +94,9 @@ it.each([
   ['out', 'the fee is enough'],
 ] as const)('goes %s once, in its own place: %s', async (way, fee) => {
   const ben = await w.saver(1_000, '0');
-  if (way === 'in') await w.chain.mint(ben.wallet.address, usd(300));
-  // What lies there from now on gets into a block only when this says so.
   const had = way === 'in' ? 1 : 0;
-  await until('nothing of it to be in yet', () => handed(ben, way).length, { good: (now) => now >= had });
-  await w.chain.automine(false);
+  if (way === 'in') await goingIn(ben, 300);
+  else await w.chain.automine(false);
   const id = way === 'out' ? await asks(ben, '300') : null;
   const [first] = (await handsIn(ben, way, had + 1)).slice(had);
   if (first === undefined) throw new Error('nothing was handed in');
@@ -118,8 +124,7 @@ it.each([
 // Catches: everybody's savings held up by a move that nobody sends any more, because its owner froze their account and it offers too little.
 it('given up while it lies there: its place goes to nothing, those behind it get in, and the same money goes in once after the thaw', async () => {
   const [cid, dan] = [await w.saver(1_000, '0'), await w.saver(1_000, '0')];
-  await w.chain.mint(cid.wallet.address, usd(300));
-  await w.chain.automine(false);
+  await goingIn(cid, 300);
   const [first] = (await handsIn(cid, 'in', 2)).slice(1);
   if (first === undefined) throw new Error('nothing was handed in');
   w.identity.frozen.add(cid.id);
