@@ -1580,13 +1580,13 @@ live/money/cents.ts
   =over → add#0:down | sub#1:around
   =owes → value
   =own → amount ×2
-  =rest → sub#0:whole | sub#0:value | sub#1:amount
+  =rest → sub#0:total | sub#0:whole | sub#0:value | sub#1:amount
   =said → amount
+  =savings → value
   =says → amount
   =takes → amount
-  =top → sub#0:total
   =under → sub#0:total
-  =whole → value | amount
+  =whole → value ×2 | amount
   =written → value | sub#0:whole | sub#1:coins
   writtenOf() filter#0 → value
 live/money/closes.ts
@@ -4806,6 +4806,8 @@ live/rooms/card/notices.ts
 live/rooms/card/sale.ts
   =decimal → plain#0:amount
   =open → value
+live/rooms/fees/index.ts
+  .value → usual
 live/rooms/get-paid/book-file.ts
   =came → amount
   =cents → plain#0:sum
@@ -4844,6 +4846,7 @@ live/rooms/index.ts
   =all → value | goes
   =says → goes
   =value → needs | value
+  fees .title → fees
   group .goes → waits
   savings .title → savings
 live/rooms/pay/abroad.ts
@@ -5444,10 +5447,12 @@ ui/alerts/TellHere.tsx
   .part → part
   .value → value
   =all → value
+  =fresh → value
   =stops → waits
   =to → to
   =told → value
   onChange=The six digits in our message → target.value | target
+  …Show Close → price ×3
 ui/alerts/offer.ts
   =kind → about
 ui/app/coin.tsx
@@ -7598,13 +7603,11 @@ ui/desk/parts.ts
   =madeAt → add#0:size | add#0:price | size
 ui/desk/parts/ActivityNotice.tsx
   =failed → value
-  =fresh → value
-  =now → value
+  =fresh → value ×2
   =volume → volume
   =waits → value ×2
+  ActivityNotice() price#0 → price
   ActivityNotice() useEffect#0 → value | add#0:id ×2
-  Alert ·# → on.says
-  fell to rose to# → price
 ui/desk/parts/AlertSound.tsx
   .volume → target.value | target
   knock() exponentialRampToValueAtTime#0 → max·0.0002
@@ -9435,6 +9438,13 @@ ui/glass/candles.tsx
   Low → min#0:l | min#1:c
   onPointerDown=<canvas → current.moved
   onPointerMove=<canvas → moved
+ui/glass/cost-rows.ts
+  # to ## .fee → fee
+  # to ## .network → from ×2 | to ×2
+  # to ## .takes → takes
+  # to → from
+  =all → to | from
+  to # → to
 ui/glass/deal-chart.tsx
   .price → to
   .v → price | entry | exit
@@ -9898,7 +9908,6 @@ ui/glass/money-lately.tsx
   # went out → neg#0:out
   .at → price
   .left → from
-  =all → to | from
   =avail → max·0
   =brief → plain#0:words
   =cols → min#1:max·1
@@ -9906,7 +9915,6 @@ ui/glass/money-lately.tsx
   =fit → max·3
   =rate → pct·3 | add#0:exchange | add#1:ours
   =rows → max·3 | min#0:fit | min#1:max·5
-  =twice → from ×2 | to ×2
   =whose → trading
   Bought Sold at on its way → usd | what | amount
   From $# → next.volume
@@ -9918,14 +9926,11 @@ ui/glass/money-lately.tsx
   Traded in 14 days → volume | next.waits
   You have now It ended with → to | end
   move .id → move
-  not known network’s free → takes
   of=The fees → money.fees
-  to on → fee
-  to → to
+  on → fee | takes
   waits=<Rate → waits
   …Futures, post only less → trading
   …less → pct·3 | postOnly
-  …to → from
 ui/glass/money-lines.ts
   .w → max·0
   =along → min#0:n | min#1:max·0
@@ -13117,8 +13122,35 @@ ui/rooms/card/wallet.tsx
 ui/rooms/family.tsx
   .after → sub#0:has | sub#1:takes
   .missing → sub#0:takes | sub#1:has
+  =a → mul·half-up | mul#0:share
   =brief → of
   =canUse → noBetter#0:of
+ui/rooms/fees/parts.tsx
+  # on → fee
+  .exchange → waits.exchange | waits
+  .ours → sub#0:waits.ours | sub#0:waits | sub#1:postOnly
+  .places → max·2
+  =Cells → percentOf#0:exchange | percentOf#0:ours | add#0:exchange ×2 | add#1:ours ×2
+  =a → mul·half-up | mul#0:share | mul#1:THOUSAND
+  =fees → money.fees
+  =here → here
+  =onThousand → usd· | a
+  =rows → trading
+  Exchange → percentOf#0:cost.exchange | percentOf#0:cost
+  Futures, from → next.volume
+  INTAFACED → percentOf#0:fee | percentOf#0:cost.ours | percentOf#0:cost
+  Leader → percentOf#0:cost.leader | percentOf#0:cost
+  Leader() → add#0:cost.exchange | add#0:cost | add#1:cost.leader | add#1:cost | add#2:cost.ours | add#2:cost
+  Leader’s usual part → percentOf#0:usual
+  Moving() map#0 → fee
+  On → usd·0 | THOUSAND
+  Order Exchange INTAFACED You pay On → postOnly
+  Waits .rate → waits
+  Waits → next.waits
+  You: → volume
+  more=<Line → takes
+  of=The trading fees → money.fees
+  on # → usd·0 | THOUSAND
 ui/rooms/get-paid/buying.tsx
   # refunded# → amount
   , to → leader
@@ -13177,13 +13209,11 @@ ui/rooms/get-paid/web.tsx
 ui/rooms/group/parts.tsx
   .all → add#0:exchange | add#1:leader | add#2:ours
   .places → max·2
-  =a → mul·half-up | mul#0:share
   =alone → add#0:mul·half-up | mul#0:exchange | mul#1:dollars ×2 | add#1:mul·half-up | mul#0:alone
   =c → cost
   =exactly → usd· | a
   =free → free
   =linked → value
-  =percentOf → money· | a
   =trade → add#0:leader | add#1:ours
   Led by wallet → leader ×2
   Sees() costsOf#0 → cost
@@ -13525,6 +13555,14 @@ ui/rooms/payday/ready.tsx
   bills, # → all
   of=<Said → noBetter#0:arrives
   press() done#0 → move
+ui/rooms/payday/setup.tsx
+  =at → min#0:last | min#1:day
+  =balance → spend
+  =exact → rent
+  =free → amount | value
+  =plan → value
+  amount=<Delay → rent
+  n=<Money → sub#0:rent | sub#1:free
 ui/rooms/payday/win-pays.ts
   # made. → net
   # of it can leave now. → out
@@ -13577,7 +13615,6 @@ ui/rooms/savings/words.ts
   #% a year. Variable, not g → hundredths·floor | hundredths#0:percent
   =over → sub#0:free | sub#1:keep
   =s → savings
-  =savedCents → add#0:worth
   Wallet balance #. No deposit yet. Only mo → free
   earned() cash#0 → neg#0:of | noBetter#0:of
   nextSays() cash#0 → amount
@@ -14528,6 +14565,7 @@ live/rooms/card/more.ts → 0 | 1
 live/rooms/card/notices.ts → 0 | 5
 live/rooms/card/sale.ts → 1 | 3
 live/rooms/card/try.ts → 0 | 2
+live/rooms/fees/index.ts → 3 | 2
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
 live/rooms/get-paid/index.ts → 14 | 14
 live/rooms/get-paid/web.ts → 0 | 1
@@ -14593,7 +14631,7 @@ live/you/wallets.feature.ts → 0 | 1
 live/you/wallets.ts → 7 | 20
 ui/account-scope.ts → 5 | 0
 ui/alerts/Condition.tsx → 8 | 2
-ui/alerts/TellHere.tsx → 10 | 6
+ui/alerts/TellHere.tsx → 11 | 6
 ui/alerts/offer.ts → 2 | 1
 ui/app/coin.tsx → 1 | 0
 ui/around/film.ts → 1 | 0
@@ -14706,7 +14744,7 @@ ui/desk/look/Field.tsx → 0 | 1
 ui/desk/margins.ts → 1 | 0
 ui/desk/one-click-go.tsx → 7 | 1
 ui/desk/one-click-send.ts → 3 | 0
-ui/desk/parts/ActivityNotice.tsx → 10 | 0
+ui/desk/parts/ActivityNotice.tsx → 9 | 0
 ui/desk/parts/Book.tsx → 15 | 5
 ui/desk/parts/ContextPanels.tsx → 8 | 4
 ui/desk/parts/DepthCost.tsx → 4 | 2
@@ -14780,7 +14818,7 @@ ui/glass/activity-story.tsx → 0 | 3
 ui/glass/activity.tsx → 1 | 1
 ui/glass/asked.tsx → 14 | 13
 ui/glass/candles.tsx → 3 | 1
-ui/glass/cost-rows.ts → 3 | 0
+ui/glass/cost-rows.ts → 3 | 1
 ui/glass/deal-chart.tsx → 1 | 3
 ui/glass/door.tsx → 1 | 1
 ui/glass/found.tsx → 24 | 5
@@ -14794,7 +14832,7 @@ ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 13
 ui/glass/money-form.tsx → 4 | 19
-ui/glass/money-lately.tsx → 0 | 5
+ui/glass/money-lately.tsx → 0 | 4
 ui/glass/money-picture.tsx → 0 | 11
 ui/glass/money-routes.tsx → 4 | 4
 ui/glass/money.tsx → 16 | 5
@@ -14897,6 +14935,7 @@ ui/rooms/card/state.ts → 3 | 11
 ui/rooms/card/trouble.tsx → 1 | 1
 ui/rooms/card/wallet.tsx → 0 | 4
 ui/rooms/family.tsx → 0 | 4
+ui/rooms/fees/fees.feature.ts → 0 | 1
 ui/rooms/get-paid/buying.tsx → 1 | 4
 ui/rooms/get-paid/kit.tsx → 0 | 1
 ui/rooms/get-paid/offer.tsx → 1 | 4
@@ -14925,6 +14964,7 @@ ui/rooms/payday/named-bill.ts → 1 | 0
 ui/rooms/payday/on-its-way.tsx → 2 | 1
 ui/rooms/payday/plan.tsx → 13 | 25
 ui/rooms/payday/ready.tsx → 3 | 2
+ui/rooms/payday/setup.tsx → 3 | 0
 ui/rooms/payday/win-pays.ts → 4 | 0
 ui/rooms/payday/win-row.tsx → 2 | 0
 ui/rooms/pays-to.tsx → 0 | 2

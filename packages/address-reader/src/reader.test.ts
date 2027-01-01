@@ -31,6 +31,11 @@ it('reads until two readings agree: the first one mixed two prices, and its doll
   expect(exchange.asked.map(({ body }) => body.type)).toEqual(['allPerpMetas']);
 });
 
+it('takes the entry of a position as the exchange prints it', async () => {
+  const { reader } = reading({ open: [position({ entryPx: '90000.1' })], coins: [usdc('6000.0')] });
+  expect(formatAmount((await reader.account(ADDRESS)).lists[0]!.positions[0]!.entry!)).toBe('90000.1');
+});
+
 it('asks how an account keeps its money only when the live line does not say it', async () => {
   const { exchange, reader } = reading({ coins: [usdc('5.0')] });
   exchange.money = null;

@@ -485,6 +485,8 @@ export const cameSchema = z.object({
   kind: offerSchema.shape.kind,
   /** An order of a web shop, which the till doesn't offer again. Left out by a service that doesn't know of them. */
   web: z.boolean().optional(),
+  /** Sold at the till of a shop with cashiers, which has it in a book of its own. Left out by a service that doesn't know of them. */
+  till: z.boolean().optional(),
   code: codeSchema,
   amount: sumSchema,
   back: sumSchema,
