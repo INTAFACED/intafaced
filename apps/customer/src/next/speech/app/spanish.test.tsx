@@ -55,7 +55,7 @@ it('no text that moves money says the opposite, and none is called like a coin',
     time =
       /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|\bended short\b|\bcut short\b|\bshort of\b|\bshort word\b|^You’re\s+short for the bills\b|^Money outside trading is\s+short for your bills\b|\bis still short \(|\bbill falls short\b|\b(bills are|money is)\s+short$|\bshort (for ,|in free )|\bbeen\s+short\b|\bis \$\s*short\b|^\s*short$|^— |\b(is|are)\s+short( together|[.,]| —)/i,
     /** In an order book a bid buys and an ask sells. Everywhere else somebody asks for something. */
-    book = /^(?:[▲▼] |\{n\} )?(Bid|Ask)s?( \{(?!name|length)|, average|$)|\bbids?\b.*\basks?\b/i,
+    book = /^(?:[▲▼] |\{n\} )?(Bid|Ask)s?( \{(?!name|length)|, average|$)|\bbids?\b.*\basks?\b|^(Move the|No) \{coin\} (bid|ask)s? /i,
     wrong = rows.filter(({ en: whole, es: said }) => {
       if (book.test(whole))
         return ([/\bbids?\b/i, /\basks?\b/i] as const).some(
@@ -182,6 +182,22 @@ it('what follows a colon may be several sentences, and the permission before the
     expect(it).toContain('0.025%');
     expect(it).not.toMatch(/\b(?:the|takes|each|wallet|unless)\b/);
   }
+});
+it('a part of everything keeps the space before the next word', () => {
+  expect(['Close half of everything', 'Close 30% of all positions', 'Closed 0.1 BTC at 48,000.'].map(said)).toEqual([
+    'Cerrar la mitad de todo',
+    'Cerrar el 30% de todas las posiciones',
+    'Cerrados 0.1 BTC a 48,000.',
+  ]);
+});
+it('the label of a level outside the picture says the same as inside it', () => {
+  expect(['↓ Buy 0.0075', '↑ Sell above 1.5', '↓ Liquidation', '↑ 3 more', '↑ Popcat'].map(said)).toEqual([
+    '↓ Comprar 0.0075',
+    '↑ Vender por encima de 1.5',
+    '↓ Liquidación',
+    '↑ 3 más',
+    '↑ Popcat',
+  ]);
 });
 it('a day keeps its figures', () => {
   expect(['2 Jan', 'Fri 2 Jan, 14:05', '1 Dec, 00:00 UTC', '2 January 2027', 'Mon', 'March'].map(some)).toEqual([
