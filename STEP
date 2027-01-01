@@ -1,2 +1,6 @@
-const z = await page.locator('body').innerText(); print(z.split('What stays yours').pop().slice(0, 600));
-print(JSON.stringify((await page.getByRole('button').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').slice(0, 60)).filter((s) => /stop|Stop|freeze|Freeze|Pause|pause/.test(s))));
+await page.getByRole('button', { name: 'Stop now' }).click(); await page.waitForTimeout(3000);
+const b = page.getByRole('button', { name: /^(Hold|Stop new payments|Stop them|Confirm)/ }).first();
+if (await b.count()) { print('confirm', await b.innerText()); const box = await b.boundingBox(); await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(8000); }
+let z = await page.locator('body').innerText(); print(z.split('What stays yours').pop().slice(-700));
+await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(10000);
+z = await page.locator('body').innerText(); print('PAY', z.slice(z.indexOf('You can'), z.indexOf('You can') + 600));
