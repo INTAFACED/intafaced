@@ -11,7 +11,7 @@ import { AskReferral } from './referral.tsx';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
 const live = <T,>(value: T): Live<T> => still<T>({ is: 'known', value, at: 1 });
-const TERMS: Referral = { takesOff: '0.04', pays: '0.1' };
+const TERMS: Referral = { takesOff: '0.04', bringsUs: '0.1' };
 let root: Root | null = null;
 afterEach(() => {
   act(() => root?.unmount());

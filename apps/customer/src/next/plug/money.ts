@@ -589,7 +589,7 @@ export interface Referral {
   /** Theirs: so much less they pay. */
   takesOff: Dec;
   /** Ours: so much of what they pay there comes to us. */
-  pays: Dec;
+  bringsUs: Dec;
 }
 
 // ---------------------------------------------------------------- the money part of the plug

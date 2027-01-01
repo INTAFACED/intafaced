@@ -21,7 +21,7 @@ export function AskReferral({
     [is, set] = useState<'ask' | 'asking' | { no: string }>('ask'),
     refer = plug.money?.refer;
   if (plug.mode === 'watching' || !kept || !refer || said.is !== 'known' || said.value || !('value' in asks) || !asks.value) return null;
-  const { takesOff, pays } = asks.value;
+  const { takesOff, bringsUs } = asks.value;
   const yes = (): void => {
     set('asking');
     void refer().then(
@@ -36,7 +36,7 @@ export function AskReferral({
           <p>
             <span>
               Name INTAFACED as your referral: the exchange takes {pct(takesOff, 0, false)} off its fees for you, and pays us{' '}
-              {pct(pays, 0, false)} of what you pay there. You can do this once, and not change it later.
+              {pct(bringsUs, 0, false)} of what you pay there. You can do this once, and not change it later.
             </span>
           </p>
           {typeof is === 'object' ? <p role="status">{is.no}</p> : null}

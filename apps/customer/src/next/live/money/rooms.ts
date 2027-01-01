@@ -530,7 +530,7 @@ const fees = part((get): Answer<Fees> => {
 const referral = part((get): Answer<Referral | null> => {
   if (!get(venueStatus).up?.referralCode) return { value: null, at: 0 };
   return all([account.summary(get), account.referral(get)], (now, { referredBy, takesOff, pays }) =>
-    !referredBy && (dec(account.worthNow(now)) ?? ZERO) > ZERO ? { takesOff, pays } : null,
+    !referredBy && (dec(account.worthNow(now)) ?? ZERO) > ZERO ? { takesOff, bringsUs: pays } : null,
   );
 });
 

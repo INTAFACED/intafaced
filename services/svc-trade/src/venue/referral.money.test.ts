@@ -9,6 +9,8 @@ import { PracticeStore, PracticeVenue } from '@intafaced/venue-practice';
 import type { TestVenueTypedData } from '@intafaced/venue-sim';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { parseReferralCode, UserVenueDoor } from './user-venue-door.js';
+import { MemoryVenueListingStore } from './venue-listing-store.js';
+import { StoreVenueRoutingGate } from './venue-listing.js';
 
 const NOW = new Date('2026-12-31T12:00:00.000Z');
 const USER = '11111111-1111-4111-8111-1111111110ef';
@@ -38,6 +40,7 @@ const doorWith = (referralCode: string | null, venue: UserVenue = practice) =>
     referralCode,
     slippageCapBps: null,
     now: () => NOW,
+    listings: new StoreVenueRoutingGate(new MemoryVenueListingStore()),
   });
 const press = async (door: UserVenueDoor, intent: VenueIntent, role: 'owner' | 'agent' = 'owner') => {
   const actionKey = `referrer:${owner}:${(made += 1)}`;
