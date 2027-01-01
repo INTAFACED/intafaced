@@ -1,4 +1,4 @@
-await page.keyboard.press('Escape'); await page.goto(new URL(page.url()).origin + '/my/pay'); await page.waitForTimeout(9000);
-await t.snap('pay-room');
-const b = await page.locator('body').innerText(); print(b.slice(-1500).replace(/\n+/g,' | '));
-print(String(await kit.pressable(page)).slice(-1200));
+await page.getByRole('button', { name: /^Send by link/ }).click(); await page.waitForTimeout(4000);
+await t.snap('link-form');
+print(String(await kit.pressable(page)).slice(-500));
+print(await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'), e.placeholder, e.closest('label')?.innerText])));
