@@ -1,6 +1,7 @@
-const txt = async (n=2600)=> (await page.evaluate(()=>{const m=document.querySelector('main')||document.body;return m.innerText})).replace(/\n+/g,' | ').slice(0,n);
-for (const p of ['/more','/more/card','/more/borrow','/follow','/lab','/more/savings','/more/limits','/more/ai','/more/shop','/more/till','/more/pay','/more/get-paid','/more/group']) {
-  await page.goto('https://app.local-test.invalid'+p); await page.waitForTimeout(3500);
+const settle = async ()=>{ let was=''; for(let i=0;i<25;i++){ await page.waitForTimeout(600); const now=await page.evaluate(()=>document.body.innerText); if(now.length>60&&now===was) return; was=now; } };
+const txt = async (n=3000)=> (await page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,n);
+for (const p of ['/my','/my/card','/my/borrow','/follow','/lab']) {
+  await page.goto('https://app.local-test.invalid'+p); await settle();
   print('=== '+p+' -> '+page.url()+'\n'+await txt());
   await t.snap('d'+p.replaceAll('/','-'));
 }
