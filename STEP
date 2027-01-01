@@ -1,11 +1,4 @@
-const paths = ["/money","/money/activity","/money/pnl","/my/card","/my/payday","/uc/safe","/notifications","/help"]; const out = []; let i = 1;
-for (const u of paths) {
-  try {
-    await page.goto('https://app.local-test.invalid' + u, { timeout: 30000 });
-    await page.waitForTimeout(700); if (await page.locator('.veil').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
-    await page.waitForTimeout(3000);
-    await t.snap('m' + (i++));
-    out.push({ u, at: page.url().replace('https://app.local-test.invalid',''), text: (await page.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').slice(0, 2600).replace(/\n+/g,' | ') });
-  } catch (e) { out.push({ u, err: String(e).slice(0,300) }); }
-}
-return out;
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(2500); if (await page.locator('.veil').count()) await page.keyboard.press('Escape');
+await t.ask('buy stop btc $1000 at 52000 stop 2%'); await page.waitForTimeout(2000); await t.snap('o1ask');
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await t.snap('o1review');
+return { text: (await page.locator('body').innerText()).slice(0,2500).replace(/\n+/g,' | '), press: (await kit.pressable(page)).slice(0,1500) };
