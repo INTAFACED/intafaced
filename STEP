@@ -1,4 +1,9 @@
 await page.keyboard.press('Escape');
-print(await t.long('ETH', 3000, { leverage: 20, stop: 2900, send: false }));
+print(await t.long('ETH', 3000, { leverage: 20, stop: 2900 }));
+await page.waitForTimeout(3000);
 await page.setViewportSize({ width: 1710, height: 980 });
-await t.snap('07-eth-review-hurts-btc');
+await page.waitForTimeout(1500);
+await t.snap('08-desk-late');
+print(await page.locator('table.openPositions').innerText());
+await t.go('/'); await page.waitForTimeout(3000); await t.snap('09-home-late');
+await t.go('/money'); await page.waitForTimeout(3000); await t.snap('10-money-late');
