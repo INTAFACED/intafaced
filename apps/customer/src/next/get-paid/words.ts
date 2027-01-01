@@ -49,6 +49,7 @@ const WHY: Record<NonNullable<Payment['why']>, Plain> = {
   stray: 'Sent without a purchase',
   funds: 'Awaiting funds',
   frozen: 'Not paid: the account was frozen',
+  yours: 'Waiting for the wallet to send it',
 };
 /** Signed for a later day, and nobody has agreed to it yet. */
 const isUnchecked = ({ state, why }: Pick<Payment, 'state' | 'why'>): boolean => state === 'planned' && why === 'paused';
@@ -72,7 +73,7 @@ export function paymentSays({ state, why }: Pick<Payment, 'state' | 'why'>, { sa
     held: 'On hold',
     planned: 'Scheduled',
     sending: 'Sending',
-    arrived: 'Paid',
+    arrived: 'Received',
     paid: 'Paid',
     stopping: 'Canceling',
     stopped: 'Canceled, not charged',
@@ -118,6 +119,9 @@ export function boughtBefore({ amount, payments }: Pick<Purchase, 'amount' | 'pa
   const at = payments.find(({ paidAt }) => paidAt !== null)?.paidAt ?? null;
   return at === null ? `Your payment of ${sum(amount)} for this is still open.` : `You already paid for this: ${sum(amount)}, ${when(at)}.`;
 }
+/** It came for a sale that somebody else had paid, for one that was over, or without a yes here: it bought nothing, and its seller can give it back. */
+export const extraOf = ({ state, payments }: Pick<Purchase, 'state' | 'payments'>): Payment | undefined =>
+  state === 'over' || state === 'to_sign' ? payments.find(({ why }) => why === 'stray') : undefined;
 /** One sentence on where somebody stands with what they bought. */
 export function standing(p: Purchase, speech: Speech = ENGLISH): string {
   const { every, seat } = p,
@@ -128,6 +132,14 @@ export function standing(p: Purchase, speech: Speech = ENGLISH): string {
     undone =
       p.kind !== 'member' && ['going', 'over'].includes(p.state) ? p.payments.find((one) => one.undone && one.state !== 'held') : undefined;
   if (undone) return say(undoneSays(isAgain(undone)));
+  const extra = extraOf(p);
+  if (extra)
+    return extra.back === '0'
+      ? say('{amount} arrived, but it bought nothing. {name} sees it and can send it back to your wallet.', {
+          amount: money(sum(extra.amount)),
+          name: p.leader.handle === null ? say('The seller') : who(p.leader.handle),
+        })
+      : say('{amount} is back in the wallet you paid with.', { amount: money(sum(extra.back)) });
   // Only a membership lasts, so none of its words are said of anything else.
   if (p.kind === 'sale' && ['short', 'ends', 'door', 'to_fund'].includes(p.state)) return say('This payment isn’t paid yet.');
   // What a freeze keeps back isn't on its way.
@@ -180,8 +192,6 @@ export function standing(p: Purchase, speech: Speech = ENGLISH): string {
         ? `Canceled. You have access until ${until}. Nothing more is charged.`
         : `Canceled. You have access until ${until}. ${sent} Nothing after it is charged.`;
     case 'over': {
-      if (p.payments.some(({ why }) => why === 'stray'))
-        return say('This payment was sent without a purchase. Ask {name} for a refund.', { name: who(p.leader.handle, speech) });
       if (sent !== null) return `${say('Canceled')}. ${sent} ${say('Nothing after it is charged.')}`;
       if (!hasPaid(p) && p.payments.some(({ why }) => why === 'frozen'))
         return p.address

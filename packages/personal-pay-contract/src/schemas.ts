@@ -318,3 +318,36 @@ export const overviewSchema = z.object({
     .nullish(),
 });
 export type Overview = z.infer<typeof overviewSchema>;
+
+/** A single virtual card belongs to the wallet returned by the account directory. */
+const cardVersion = z.string().regex(/^(0|[1-9]\d{0,18})$/);
+export const walletCardSettingsSchema = z.object({
+  perPayment: amountSchema,
+  perDay: amountSchema,
+  frozen: z.boolean(),
+  version: cardVersion,
+});
+export const walletCardSchema = z.object({
+  owner: addressSchema,
+  chainId: z.number().int().positive(),
+  token: addressSchema,
+  guard: addressSchema,
+  cardId: hashSchema,
+  time: cardVersion,
+  pending: z.boolean(),
+  current: walletCardSettingsSchema
+    .extend({
+      spent: amountSchema,
+      sinceConfirmation: amountSchema,
+      withoutPin: z.number().int().nonnegative(),
+    })
+    .nullable(),
+});
+export const walletCardChangeSchema = walletCardSettingsSchema
+  .extend({
+    deadline: cardVersion,
+    signature: signatureSchema,
+  })
+  .strict();
+export type WalletCardView = z.infer<typeof walletCardSchema>;
+export type WalletCardChange = z.infer<typeof walletCardChangeSchema>;

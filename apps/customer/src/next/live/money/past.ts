@@ -82,6 +82,8 @@ interface Coin {
 }
 /** What everything was worth at a moment, and what each part brought from then until now. */
 export interface Moment extends Parts {
+  /** Coins that no list saw come, and the price at which they count in `worth`. Only on paper. */
+  readonly unseen?: readonly { readonly asset: string; readonly amount: Scaled; readonly price: Scaled }[];
   readonly t: Time;
   readonly worth: Scaled;
   /** Each coin for itself. Together they come to `coins` of a change. Left out: a move since then can't be put to one coin. */

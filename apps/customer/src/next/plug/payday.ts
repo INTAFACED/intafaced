@@ -40,6 +40,8 @@ export type PaydayEdit =
   | { kind: 'bill'; action: 'reserve' | 'cancel' | 'release' | 'resume'; pause?:string | undefined; account?:string | undefined; id: string; name: string; amount: Dec; dueAt: string };
 export interface PaydayPlan {
   readonly weekly?: boolean | undefined;
+  /** Where a payday goes: with one press into their own wallet, or to Spending. Left out by an older bank: to Spending. */
+  readonly paydayTo?: 'wallet' | 'spending' | undefined;
   readonly paydayWallets?: readonly string[] | undefined;
   readonly paydayUnread?: boolean | undefined;
   readonly rule: null | {
@@ -71,6 +73,7 @@ export interface PaydayPlan {
   readonly bills?: readonly DueBill[] | undefined;
 }
 export interface PaydayGuard {
-  allowed(key: string, owner: string, amount: Dec): boolean;
+  /** `into`: where this one would go. It has to be where the bank lets a payday go now. */
+  allowed(key: string, owner: string, amount: Dec, into: 'wallet' | 'spending'): boolean;
   recorded(key: string, owner: string, amount: Dec, nonce: string): Promise<void>;
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PLANES, type Plane } from '@intafaced/config/modules';
+import { PLANES } from '@intafaced/config/modules';
 
 export const decimalString = z
   .string({ error: (issue) => (issue.input === undefined ? undefined : 'JS number refused — amounts are decimal strings') })
@@ -24,13 +24,10 @@ export type AssetClass = z.infer<typeof assetClassSchema>;
 
 export const INSTRUMENT_UNITS = ['unit', 'troy_ounce', 'barrel', 'mmbtu'] as const;
 export const instrumentUnitSchema = z.enum(INSTRUMENT_UNITS);
-export type InstrumentUnit = z.infer<typeof instrumentUnitSchema>;
 
 export const instrumentKindSchema = z.enum(['spot', 'futures', 'options']);
-export type InstrumentKind = z.infer<typeof instrumentKindSchema>;
 
 export const instrumentStatusSchema = z.enum(['pending', 'active', 'halted', 'delisted']);
-export type InstrumentStatus = z.infer<typeof instrumentStatusSchema>;
 
 export const quoteConventionSchema = z.object({
   priceAsset: z.string().min(2).max(16),
@@ -38,7 +35,6 @@ export const quoteConventionSchema = z.object({
   unitSize: positiveDecimal,
   pipSize: positiveDecimal.nullable(),
 });
-export type QuoteConvention = z.infer<typeof quoteConventionSchema>;
 
 const timeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'session times are HH:MM, 24-hour');
 
@@ -54,7 +50,6 @@ export const tradingWindowSchema = z.object({
   open: sessionBoundarySchema,
   close: sessionBoundarySchema,
 });
-export type TradingWindow = z.infer<typeof tradingWindowSchema>;
 
 export const tradingScheduleSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('continuous') }),
@@ -111,10 +106,6 @@ export const scheduleKeySchema = z.enum(SCHEDULE_KEYS);
 
 export function isScheduleKey(value: unknown): value is ScheduleKey {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(TRADING_SCHEDULES, value);
-}
-
-export function isAssetClass(value: unknown): value is AssetClass {
-  return typeof value === 'string' && (ASSET_CLASSES as readonly string[]).includes(value);
 }
 
 const WEEKDAY_INDEX: Readonly<Record<string, number>> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
@@ -264,120 +255,3 @@ export const instrumentSchema = z
     }
   });
 export type Instrument = z.infer<typeof instrumentSchema>;
-
-export function isInstrumentOpen(instrument: Instrument, at: Date = new Date()): boolean {
-  if (instrument.status !== 'active') return false;
-  return isScheduleOpen(TRADING_SCHEDULES[instrument.schedule], at);
-}
-
-export function instrumentsForPlane(catalogue: readonly Instrument[], plane: Plane): Instrument[] {
-  return catalogue.filter((i) => i.planes.includes(plane));
-}
-
-export function instrumentsByClass(catalogue: readonly Instrument[], assetClass: AssetClass): Instrument[] {
-  return catalogue.filter((i) => i.assetClass === assetClass);
-}
-
-const id = (v: string): InstrumentId => instrumentIdSchema.parse(v);
-
-const crypto = (base: string, quote: string, displayName: string, tickSize: string, lotSize: string, minNotional: string): Instrument => ({
-  id: id(`${base}-${quote}`),
-  symbol: `${base}/${quote}`,
-  assetClass: 'crypto',
-  base,
-  quote,
-  kind: 'spot',
-  displayName,
-  quoteConvention: { priceAsset: quote, unit: 'unit', unitSize: '1', pipSize: null },
-  tickSize,
-  lotSize,
-  minQty: lotSize,
-  maxQty: null,
-  minNotional,
-  makerBps: 10,
-  takerBps: 20,
-  schedule: 'crypto-24x7',
-  planes: ['fiat', 'protocol'],
-  status: 'active',
-});
-
-const commodity = (
-  base: string,
-  displayName: string,
-  unit: InstrumentUnit,
-  tickSize: string,
-  lotSize: string,
-  pipSize: string,
-  minNotional: string,
-): Instrument => ({
-  id: id(`${base}-USD`),
-  symbol: `${base}/USD`,
-  assetClass: 'commodity',
-  base,
-  quote: 'USD',
-  kind: 'spot',
-  displayName,
-  quoteConvention: { priceAsset: 'USD', unit, unitSize: '1', pipSize },
-  tickSize,
-  lotSize,
-  minQty: lotSize,
-  maxQty: null,
-  minNotional,
-  makerBps: 15,
-  takerBps: 25,
-  schedule: 'cme-globex',
-  planes: ['fiat'],
-  status: 'active',
-});
-
-const forex = (base: string, quote: string, displayName: string, tickSize: string, pipSize: string): Instrument => ({
-  id: id(`${base}-${quote}`),
-  symbol: `${base}/${quote}`,
-  assetClass: 'forex',
-  base,
-  quote,
-  kind: 'spot',
-  displayName,
-  quoteConvention: { priceAsset: quote, unit: 'unit', unitSize: '1', pipSize },
-  tickSize,
-  lotSize: '1000',
-  minQty: '1000',
-  maxQty: null,
-  minNotional: '1000',
-  makerBps: 5,
-  takerBps: 10,
-  schedule: 'fx-global',
-  planes: ['fiat'],
-  status: 'active',
-});
-
-export const INSTRUMENTS: readonly Instrument[] = [
-  crypto('BTC', 'USDT', 'Bitcoin', '0.01', '0.00001', '5'),
-  crypto('ETH', 'USDT', 'Ether', '0.01', '0.0001', '5'),
-  crypto('BTC', 'USDC', 'Bitcoin', '0.01', '0.00001', '5'),
-  crypto('ETH', 'USDC', 'Ether', '0.01', '0.0001', '5'),
-  crypto('IFC', 'USDT', 'INTAFACED Coin', '0.0001', '0.01', '5'),
-
-  commodity('XAU', 'Gold', 'troy_ounce', '0.01', '0.01', '0.01', '10'),
-  commodity('XAG', 'Silver', 'troy_ounce', '0.001', '0.1', '0.01', '10'),
-  commodity('WTI', 'Crude Oil (WTI)', 'barrel', '0.01', '1', '0.01', '10'),
-  commodity('BRENT', 'Crude Oil (Brent)', 'barrel', '0.01', '1', '0.01', '10'),
-  commodity('NATGAS', 'Natural Gas', 'mmbtu', '0.001', '10', '0.001', '10'),
-
-  forex('EUR', 'USD', 'Euro', '0.00001', '0.0001'),
-  forex('GBP', 'USD', 'Pound Sterling', '0.00001', '0.0001'),
-  forex('USD', 'JPY', 'US Dollar', '0.001', '0.01'),
-  forex('AUD', 'USD', 'Australian Dollar', '0.00001', '0.0001'),
-  forex('USD', 'CHF', 'US Dollar', '0.00001', '0.0001'),
-  forex('USD', 'CAD', 'US Dollar', '0.00001', '0.0001'),
-];
-
-export const CATALOGUE_ASSETS: readonly string[] = [...new Set(INSTRUMENTS.flatMap((i) => [i.base, i.quote]))].sort();
-
-export function instrumentById(id: string): Instrument | undefined {
-  return INSTRUMENTS.find((i) => i.id === id);
-}
-
-export function instrumentBySymbol(symbol: string): Instrument | undefined {
-  return INSTRUMENTS.find((i) => i.symbol === symbol.toUpperCase());
-}

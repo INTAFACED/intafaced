@@ -2,8 +2,16 @@
  * What a wallet may be asked to sign for something that is bought by its link, whoever buys it: here with an account or on the page without one. The
  * fields of a message are checked by `live/pay/may-sign.ts`. This says whether its days are the ones that the person read. Null: they are.
  */
-import { ADDRESS_WAITS_SECONDS, FIRST_MINUTES, type Came, type Every, type Purchase, type ToSign } from '@intafaced/get-paid-contract';
-import { wrongWith } from '../live/pay/may-sign';
+import {
+  ADDRESS_WAITS_SECONDS,
+  FIRST_MINUTES,
+  type Came,
+  type Every,
+  type Purchase,
+  type ToSend,
+  type ToSign,
+} from '@intafaced/get-paid-contract';
+import { units, wrongWith } from '../live/pay/may-sign';
 
 const MINUTE = 60_000,
   HOUR = 60 * MINUTE,
@@ -105,6 +113,22 @@ export async function wrongToBuy(toSign: readonly ToSign[], purchase: Pick<Purch
       when: days.map((d) => ({ from: read.every === null ? null : d.from, until: d.until })),
     }) ?? wrongDays(days, read)
   );
+}
+/** `transferWithAuthorization` with the signature in one piece: six words, where the signature begins, its length, and its 65 bytes. */
+const PAYS = /^0xcf092995((?:[0-9a-f]{64}){11})$/;
+/**
+ * The same once more before their own wallet sends it, because a wallet shows little of what it hands to the token: it is the payment that they signed,
+ * from this wallet to that seller, for this amount, and it goes to the dollars themselves.
+ */
+export async function wrongToSend(send: ToSend, { wallet, to, amount, network }: Omit<Read, 'every' | 'freeDays'>): Promise<string | null> {
+  const words = PAYS.exec(send.data.toLowerCase())?.[1]?.match(/.{64}/g) ?? [],
+    address = (of: string): string => of.slice(2).toLowerCase().padStart(64, '0');
+  if (send.chainId !== network.chainId || send.to.toLowerCase() !== network.token.toLowerCase() || words.length !== 11)
+    return 'What has to be sent isn’t this payment. Nothing was sent.';
+  if (words[0] !== address(wallet)) return 'Another wallet signed this payment. Open that one.';
+  return words[1] === address(to) && BigInt(`0x${words[2]}`) === units(amount) && `0x${words[5]}` === (await numberOf(send.payment))
+    ? null
+    : 'What has to be sent isn’t this payment. Nothing was sent.';
 }
 /** Giving back pays the very wallet that this payment came from, and what is left at an address goes where its owner said: this much, once, within a day. */
 export async function wrongToGiveBack(

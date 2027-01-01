@@ -77,18 +77,6 @@ export function tallyOrders(orders: readonly AdminOrderRow[]): Map<string, Order
   return out;
 }
 
-export function sumTallies(orders: readonly AdminOrderRow[]): OrderTally {
-  let t = ZERO_TALLY;
-  for (const o of orders)
-    if (o.status === 'open') t = { open: t.open + 1, seeded: t.seeded + (o.seeded ? 1 : 0), held: t.held + (o.held ? 1 : 0) };
-  return t;
-}
-
-export function seededPercent(t: OrderTally | null): number | null {
-  if (!t || t.open === 0) return null;
-  return Math.round((t.seeded * 100) / t.open);
-}
-
 const SCALE_DIGITS = 18;
 
 function scaledQty(v: string): bigint | null {
@@ -114,10 +102,6 @@ export function lifecycleOf(view: MarketRowView): LifecycleRow | null {
   return view.lifecycle?.kind === 'ok' ? view.lifecycle.data : null;
 }
 
-function viewLook(view: MarketRowView): LifecycleLook {
-  return lifecycleLook(lifecycleOf(view)?.state ?? null);
-}
-
 export interface MarketFilter {
   readonly status: 'all' | MarketRecordStatus;
   readonly kind: 'all' | MarketRow['kind'];
@@ -134,30 +118,6 @@ export function filterMarkets(rows: readonly MarketRowView[], f: MarketFilter): 
       (f.kind === 'all' || r.market.kind === f.kind) &&
       (q === '' || r.market.symbol.toLowerCase().includes(q)),
   );
-}
-
-export interface MarketCounts {
-  readonly total: number;
-  readonly byGroup: Readonly<Record<StatusGroup, number>>;
-  readonly byRecord: Readonly<Record<MarketRecordStatus, number>>;
-  readonly lifecycleRead: number;
-  readonly lifecycleProblems: readonly string[];
-}
-
-export function countMarkets(rows: readonly MarketRowView[]): MarketCounts {
-  const byGroup: Record<StatusGroup, number> = { open: 0, restricted: 0, halted: 0, ended: 0, not_live: 0, unknown: 0 };
-  const byRecord: Record<MarketRecordStatus, number> = { pending: 0, active: 0, halted: 0, delisted: 0 };
-  const problems = new Set<string>();
-  let read = 0;
-  for (const r of rows) {
-    byRecord[r.market.status] += 1;
-    byGroup[viewLook(r).group] += 1;
-    if (r.lifecycle?.kind === 'ok') read += 1;
-    else if (r.lifecycle?.kind === 'refused') problems.add(r.lifecycle.code);
-    else if (r.lifecycle?.kind === 'unknown') problems.add('no answer');
-    else problems.add('not read (limit)');
-  }
-  return { total: rows.length, byGroup, byRecord, lifecycleRead: read, lifecycleProblems: [...problems] };
 }
 
 export function oldestAsOf(times: readonly (string | null | undefined)[]): string | null {

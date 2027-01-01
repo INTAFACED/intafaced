@@ -14,9 +14,9 @@ use support::TestDb;
 use support::door::{Kit, Setup, migrated};
 use svc_ledger::db::with_client;
 use svc_ledger::desk::{self, Actor};
-use svc_ledger::errors::{FROZEN, INVALID_ENTRY};
+use svc_ledger::errors::{FROZEN, Failure, INVALID_ENTRY, POSTING_REVERSED};
 use svc_ledger::freeze;
-use svc_ledger::posting::{self};
+use svc_ledger::posting::{self, rules};
 use svc_ledger::reversal::{self, ALREADY_REVERSED, REVERSAL_FINAL, TX_NOT_FOUND};
 use svc_ledger::status::read_freeze;
 
@@ -62,8 +62,8 @@ fn fees(asset: &str) -> Json {
     account("treasury", "rail:local-test-b", asset)
 }
 
-fn seed(k: &Kit) -> String {
-    k.engine(&Json::obj([
+fn seed_post() -> Json {
+    Json::obj([
         ("idempotencyKey", Json::str(SEED_KEY)),
         ("module", Json::str("ledger")),
         ("reason", Json::str("test.seed")),
@@ -76,7 +76,11 @@ fn seed(k: &Kit) -> String {
                 leg(fees("BTC"), "debit", "0.000000000000000001"),
             ]),
         ),
-    ]));
+    ])
+}
+
+fn seed(k: &Kit) -> String {
+    k.engine(&seed_post());
     k.tx(SEED_KEY).unwrap().0
 }
 
@@ -195,6 +199,32 @@ fn a_second_ordinal_is_refused_already_reversed_naming_the_first() {
     assert_eq!(s(&refused, "reversedBy"), s(&first, "txId"));
     assert_eq!(k.rows(&key(&original, "2")), 0);
     assert_eq!(reversals(&k), 1);
+}
+
+// Catches: whoever books it again under its own key is told that it stands, while the books lack it.
+#[test]
+fn a_booking_that_was_reversed_is_refused_when_it_is_sent_again_and_names_the_reversal() {
+    let Some((_db, k)) = door() else { return };
+    let original = seed(&k);
+    let again = || {
+        posting::book(
+            &k.store,
+            k.door.posting(),
+            &rules::read_post(&seed_post()).unwrap(),
+        )
+    };
+    assert_eq!(again().unwrap().id, original);
+    let (_, reply) = reverse(&k, "svc-ops", &original, "1");
+
+    match again() {
+        Err(Failure::Ledger { code, message }) => {
+            assert_eq!(code, POSTING_REVERSED);
+            assert!(message.contains(&s(&reply, "txId")), "{message}");
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+    assert_eq!(k.rows(SEED_KEY), 1);
+    assert_eq!(k.bal(&fees("USDT")), "0");
 }
 
 // Catches: taking a reversal back, which books the original a second time.

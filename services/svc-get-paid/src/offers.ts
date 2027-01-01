@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { Refusal } from '@intafaced/feature-kit';
-import type { Group, Member, Offer, Sale } from '@intafaced/get-paid-contract';
+import { hexOf, Refusal } from '@intafaced/feature-kit';
+import { offerData, type Group, type Member, type Offer, type Sale } from '@intafaced/get-paid-contract';
 import type { App } from './app.js';
 import { transact, type Db } from './db.js';
 import { hashOf, idFrom, newCode, ownId } from './ids.js';
-import { sumOf, toUnits } from './money.js';
+import { sumOf, toAmount, toUnits } from './money.js';
+import { signedBy } from './network.js';
 import { walletOf, type Who } from './people.js';
 import { oneAtATime } from './purse.js';
 import { isOnlyOnce, isUnsigned, unfunded, wholes, type GroupRow, type OfferRow } from './rows.js';
@@ -102,7 +103,7 @@ export async function changeOffer(app: App, who: Who, { id, change }: { id: stri
     if (offer.state === 'ended') throw over('This one has ended.');
     if ('amount' in change) {
       if (isOnlyOnce(offer)) throw over('This stays as it was made. End it, and make a new one.');
-      await tx`UPDATE offers SET units = ${positive(change.amount).toString()} WHERE id = ${offer.id}`;
+      await tx`UPDATE offers SET units = ${positive(change.amount).toString()}, signed = NULL WHERE id = ${offer.id}`;
     } else if ('state' in change) await tx`UPDATE offers SET state = ${change.state} WHERE id = ${offer.id} AND state <> 'ended'`;
     else {
       if (offer.kind !== 'member') throw over('Only a membership has a group.');
@@ -114,6 +115,19 @@ export async function changeOffer(app: App, who: Who, { id, change }: { id: stri
       await tx`UPDATE offers SET group_id = ${group.id} WHERE id = ${offer.id}`;
     }
   });
+  return oneOffer(app, who, id);
+}
+
+/** The wallet that is paid says so itself. It stays with the offer, and whoever opens the link checks it without having to believe us. */
+export async function signOffer(app: App, who: Who, { id, signature }: { id: string; signature: string }): Promise<Offer> {
+  const offer = await myOffer(app.sql, who, id);
+  if (offer.state === 'ended') throw over('This one has ended.');
+  const { to_wallet: wallet, code, title, units } = offer;
+  const asked = offerData({ wallet, code, title, amount: toAmount(BigInt(units)), network: app.network.at });
+  if (!(await signedBy(wallet, asked, hexOf(signature))))
+    throw new Refusal('get_paid.signature_wrong', 'The signature doesn’t fit. Nothing was sent.');
+  // Another price is another word. Only the one that was signed is written down.
+  await app.sql`UPDATE offers SET signed = ${signature} WHERE id = ${offer.id} AND units = ${units}`;
   return oneOffer(app, who, id);
 }
 

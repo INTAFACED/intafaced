@@ -10,7 +10,8 @@ import { RankService } from '../rank/rank-service.js';
 import { AuthService } from './auth-service.js';
 import { recordFactorChange, relaySecurityFactorEvents } from './factor-changed-notice.js';
 import { localMailLine } from './local-mail.js';
-import { relayMailOutbox } from './password-reset.js';
+import { relayMailOutbox, type PasswordResetMail } from './password-reset.js';
+import { EmailChange } from '../account/email-change.js';
 import { securityLog } from './security-log.js';
 import { MemoryPendingTotpEnrolmentStore } from './pending-totp-store.js';
 import { totp } from './totp.js';
@@ -168,6 +169,41 @@ if (!available) {
       expect(mine[0]).toMatchObject({ email: `fc${process.pid}x${n}@example.com`, detail: 'totp_added' });
       expect(localMailLine({ ...mine[0]!, code: '', expiresAt: new Date(0) } as never)).toContain('purpose=factor-changed email=');
       expect(localMailLine({ ...mine[0]!, code: '', expiresAt: new Date(0) } as never)).toContain('change=totp_added');
+    });
+
+    // Catches: the one mail that tells the owner their address was moved lost to a failed send or a restart, or its freeze link given to an address nobody had confirmed.
+    it('the old address hears of an e-mail change, also when the first send fails, and only a confirmed one gets a link to freeze', async () => {
+      for (const proved of [true, false]) {
+        const userId = await account({ proved });
+        const old = `fc${process.pid}x${n}@example.com`;
+        const [session] = await db.sql<Array<{ id: string }>>`SELECT id FROM sessions WHERE user_id = ${userId}`;
+        const mine = { userId, sessionId: session!.id };
+        const mail = (send: PasswordResetMail['send']) => ({
+          sql: db.sql,
+          mail: { send },
+          ttlSeconds: 900,
+          maxAttempts: 3,
+          log: { warn: () => undefined },
+        });
+        let code = '';
+        const change = new EmailChange({
+          ...mail(async (m) => {
+            if (m.purpose !== 'email-change') throw new Error('the provider is down');
+            code = m.code;
+          }),
+          approvals: { consume: async () => undefined },
+          now: () => new Date('2026-06-01T00:00:00.000Z'),
+        });
+        await change.begin({ ...mine, newEmail: `moved.${old}`, stepUpApprovalId: 'approval' });
+        await change.confirm({ ...mine, code });
+
+        const relay = (at: string, send: PasswordResetMail['send']) => relayMailOutbox({ ...mail(send), now: () => new Date(at) } as never);
+        await relay('2026-06-01T00:00:00.000Z', async () => Promise.reject(new Error('the provider is down')));
+        const sent: Parameters<PasswordResetMail['send']>[0][] = [];
+        for (const at of ['2026-06-01T00:02:00.000Z', '2026-06-01T00:04:00.000Z']) await relay(at, async (m) => void sent.push(m));
+        const heard = sent.filter((m) => m.email === old);
+        expect(heard.map((m) => [m.purpose, m.userId])).toEqual([['email-change-notice', proved ? userId : undefined]]);
+      }
     });
 
     // Catches: the Security log showing another account's events, one row per token refresh, or a mail that never left; it is one SQL union no type reads.

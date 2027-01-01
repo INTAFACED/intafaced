@@ -4,7 +4,7 @@ import type { App } from './app.js';
 import { sees } from './app.js';
 import { countedTo, flowsOf, lostAt, type Flows } from './book.js';
 import { movesWhere, planNow, type Db, type MoveRow, type PersonRow, type PlanRow } from './db.js';
-import { nobodyThere, type Head, type PoolNow, type Position } from './network.js';
+import { nobodyThere, type Dollar, type Head, type PoolNow, type Position } from './network.js';
 import { kept, type Settled } from './spoken.js';
 
 /** All we know about one person's savings. What the network says is of one block, the same that our own books were read up to. */
@@ -26,12 +26,20 @@ export interface Picture {
   readonly mayTake: boolean;
   /** What lies in the wallet itself. */
   readonly has: bigint;
+  /** What a dollar trades at. */
+  readonly dollar: Dollar;
 }
 export const NOTHING: Position = { shares: 0n, worth: 0n, pays: 0n, allowed: false };
 
 /** Less than a cent that somebody sent by hand changes nothing worth saying, and must not hide what the rest has earned. */
 const CENT = 10_000n;
-export function earned({ position, flows }: Pick<Picture, 'position' | 'flows'>): bigint | null {
+export function earned({
+  position,
+  flows,
+}: {
+  readonly position: Pick<Position, 'shares' | 'worth'>;
+  readonly flows: Flows;
+}): bigint | null {
   // Our own books and the pool don't agree: then nobody can say.
   if (flows.shares !== position.shares) return null;
   const { byHand } = flows;
@@ -62,14 +70,16 @@ export async function pictureOf(app: App, person: PersonRow): Promise<Picture | 
         if (left > 0) continue;
         throw new Error('our own books moved on each time they were read');
       }
+      const savings = plan === undefined ? network.savings : network.of(plan);
       const ask = () =>
         Promise.all([
-          there ? network.position(pool, wallet, at) : NOTHING,
+          there ? network.position({ pool, savings }, wallet, at) : NOTHING,
           // Only our own practice pool says it in these words.
           there && app.borrower !== null ? network.pool(pool, at) : null,
-          network.lowest(wallet, at),
-          network.mayTake(wallet, at),
+          network.lowest(savings, wallet, at),
+          network.mayTake(savings, wallet, at),
           network.has(wallet, at),
+          network.dollar(at),
         ]);
       const answers = await network.exactlyAt(at, before, ask).catch((err: unknown) => {
         // A pool that is made in this moment can be there for one question and not yet for the next. Once more, then both are of one moment.
@@ -77,11 +87,11 @@ export async function pictureOf(app: App, person: PersonRow): Promise<Picture | 
         throw err;
       });
       if (answers === null) continue;
-      const [position, now, lowest, mayTake, has] = answers;
+      const [position, now, lowest, mayTake, has, dollar] = answers;
       // Our own books moved on while the network was asked. Once more, so that it is as new as it can be. What we have is of one block all the same.
       const after = await countedTo(sql);
       if (after?.newest.hash !== at.hash && left > 0) continue;
-      return { person, plan, head, position, pool: now, flows, lostAt: lost, ...partOf(open), lowest, mayTake, has };
+      return { person, plan, head, position, pool: now, flows, lostAt: lost, ...partOf(open), lowest, mayTake, has, dollar };
     }
   } catch (err) {
     app.log.warn({ err }, 'somebody’s savings could not be read');

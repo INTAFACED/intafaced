@@ -8,12 +8,13 @@ import { Asks, Cannot, Costs, FIRST, Join, NoInvite, Sees, useInvite } from './p
 
 export function GroupPhone(props: ScreenProps<GroupPart>): JSX.Element {
   const open = useOpens(),
-    at = useInvite(props, () => open(FIRST, -1), props.door),
+    markets = () => open({ k: 'markets' }, -1),
+    at = useInvite(props, { start: () => open(FIRST, -1), others: markets }),
     { group } = at;
   if (!group)
     return (
       <Pane className="gi-pane" label="The invitation">
-        <NoInvite at={at} home={() => open({ k: 'markets' }, -1)} />
+        <NoInvite at={at} home={markets} />
       </Pane>
     );
   return (

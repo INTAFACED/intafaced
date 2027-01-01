@@ -99,11 +99,6 @@
   max-width: 100%;
 }
 /* Long keys, ids and hashes break inside their cell, so every column of a wide table fits the page. */
-.dk-grid-2 {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 16px;
-}
 @media (max-width: 640px) {
   .dk-kv {
     grid-template-columns: 1fr;

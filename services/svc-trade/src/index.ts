@@ -105,6 +105,7 @@ import { busRiskAlertNotices, VenueRiskAlerts } from './venue/risk-alerts.js';
 import { MarginUseLevelsUnsetError, MarginUseWatch, marginUseLevels } from './venue/margin-use-watch.js';
 import { SqlMarginUseStore } from './venue/margin-use-store.js';
 import { registerNewOrdersStop, SqlNewOrdersStop } from './venue/new-orders-stop.js';
+import { busUncoveredNotices } from './venue/uncovered-notice.js';
 import { UrgentNoticeWatch } from './venue/urgent-notice-watch.js';
 import { SqlUrgentNoticeStore } from './venue/urgent-notice-store.js';
 import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
@@ -314,9 +315,11 @@ const {
 const serverAgentKeys = new SqlServerAgentKeyStore(sql);
 const protectionTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const protectionFreeze = createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const protectionEngineMs = /^\d+$/.test(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
-  ? Number(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
-  : 0;
+const protectionEngineMs = env.TRADE_PROTECTION_ENGINE_INTERVAL_MS;
+if (userVenue && protectionEngineMs === 0)
+  process.stderr.write(
+    `${JSON.stringify({ level: 'error', msg: 'trade.protection_engine.off', message: 'TRADE_PROTECTION_ENGINE_INTERVAL_MS is 0: no stop follows a fill, and nobody hears of one' })}\n`,
+  );
 const venueEntryExits = userVenue
   ? new VenueEntryExits({
       door: userVenue,
@@ -343,6 +346,7 @@ const venueProtections: VenueProtections | null =
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         liveTier: (userId) => protectionTier.tierOf(userId),
         freeze: protectionFreeze,
+        notices: busUncoveredNotices(bus),
         now: () => new Date(),
       })
     : null;
@@ -359,6 +363,7 @@ const venueSpotConditionals: VenueSpotConditionals | null = userVenue
       keySeed: env.TRADE_AGENT_KEY_SEED,
       liveTier: (userId) => protectionTier.tierOf(userId),
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
+      notices: busUncoveredNotices(bus),
       now: () => new Date(),
     })
   : null;
@@ -531,9 +536,7 @@ if (ownRuleWatch && protectionEngineMs > 0) {
       });
   }, protectionEngineMs).unref();
 }
-const balanceWatchMs = /^\d+$/.test(env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS.trim())
-  ? Number(env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS.trim())
-  : protectionEngineMs;
+const balanceWatchMs = env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS;
 if (venueBalanceWatch && protectionEngineMs > 0 && balanceWatchMs > 0) {
   let busy = false;
   setInterval(() => {

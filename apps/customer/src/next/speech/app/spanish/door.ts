@@ -433,10 +433,10 @@ export default {
   'INTAFACED takes no part of a trade now, so {name} earns nothing from yours.':
     'INTAFACED no cobra nada por operación ahora, así que {name} no gana nada con las tuyas.',
   '{name} earns {exactly} each time you buy or sell for $1,000.': '{name} gana {exactly} cada vez que compras o vendes por $1,000.',
-  'One signature: never more than {percentOf} on top of the exchange’s own fee.':
-    'Una firma: nunca más de {percentOf} además de la comisión del propio exchange.',
-  'One signature for the app fee: {percentOf} on a trade like this, and never more than {percentOf2} on any order.':
-    'Una firma para la comisión de la app: {percentOf} en una operación como esta, y nunca más de {percentOf2} en ninguna orden.',
+  'You agree to the app fee once: never more than {percentOf} on top of the exchange’s own fee.':
+    'Aceptas la comisión de la app una sola vez: nunca más de {percentOf} además de la comisión del propio exchange.',
+  'You agree to the app fee once: {percentOf} on a trade like this, and never more than {percentOf2} on any order.':
+    'Aceptas la comisión de la app una sola vez: {percentOf} en una operación como esta, y nunca más de {percentOf2} en ninguna orden.',
   'Without the group you pay the same {exactly}.': 'Sin el grupo pagas lo mismo: {exactly}.',
   'Without the group you pay {exactly}.': 'Sin el grupo pagas {exactly}.',
   'You trade in': 'Operas en',
@@ -472,6 +472,11 @@ export default {
   'Join {name}': 'Unirme a {name}',
   'The leader changed what a trade pays them. Your old terms stay until you agree.':
     'El líder cambió lo que gana con cada operación. Tus condiciones anteriores siguen hasta que aceptes.',
+  'You’re in. You can use {gets} of simulated funds. Your first ticket opens without leverage.':
+    'Ya estás dentro. Puedes usar {gets} de fondos simulados. Tu primera orden se abre sin apalancamiento.',
+  'You’re in. You can use {gets}. Your first ticket opens without leverage.':
+    'Ya estás dentro. Puedes usar {gets}. Tu primera orden se abre sin apalancamiento.',
+  'Choose another market': 'Elegir otro mercado',
   'You’re in. Your first ticket opens without leverage.': 'Ya estás dentro. Tu primera orden se abre sin apalancamiento.',
   'You trade in {name} now. It’s one group at a time: leave that one to join this one.':
     'Ahora operas en {name}. Solo se puede estar en un grupo a la vez: sal de ese para unirte a este.',

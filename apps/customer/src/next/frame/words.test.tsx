@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Known, Live, Market, Plug } from '../plug';
+import { FIRST_DESK } from '../base/around-desk';
 import { FRAME } from '../base/first-picture';
 import { sizeAhead } from '../base/size';
 import Desktop from '../ui/desk';
@@ -118,4 +119,42 @@ it('says nothing that the desk does not say in the same element', async () => {
     new Set(['topbar', 'foot', 'account1', 'watchlist1', 'strip1', 'chart1', 'book1', 'positions1', 'ticket1']),
   );
   expect(ours.size).toBeGreaterThan(50);
+});
+
+// Catches: somebody new on an ultrawide who stands in front of another desk than Pro, whichever way they came.
+it.each([
+  ['a link to a market', 5120, 1440, null, 'pro'],
+  ['a link to a market', 3440, 1440, null, 'pro'],
+  ['Skip', 5120, 1440, FIRST_DESK, 'pro'],
+  ['Skip', 3440, 1440, FIRST_DESK, 'pro'],
+  ['a link to a market', 1710, 980, null, 'open'],
+  ['Skip', 1710, 980, FIRST_DESK, 'first'],
+])('opens by %s at %i × %i on the right desk', async (_, w, h, kept, desk) => {
+  vi.stubGlobal('innerWidth', w);
+  vi.stubGlobal('innerHeight', h);
+  // The desk without its edges and its two bars.
+  for (const [name, size] of [
+    ['clientWidth', w - 8],
+    ['clientHeight', h - 62],
+  ] as const)
+    Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => size });
+  const theirs = new Proxy(plug, {
+    get: (all, name) =>
+      name === 'kept' ? <T,>(of: string, none: T) => live(of === 'desk:boxes' ? (kept as T) : none) : all[name as keyof Plug],
+  });
+  await act(async () =>
+    root.render(<Desktop plug={theirs} version={1} bolder at={{ room: 'desk', market: 'ETH-PERP' }} leave={() => {}} />),
+  );
+  const stand = [...document.querySelectorAll<HTMLElement>('#beside .box:not([hidden])')].map((one) => one.dataset['box']);
+  const has = (...all: string[]) => all.every((one) => stand.includes(one));
+  expect({
+    pro: has('scanner1', 'exposure1', 'chart3'),
+    first: has('chart2') && !has('watchlist1'),
+    open: has('chart2', 'watchlist1') && !has('scanner1'),
+  }).toEqual({
+    pro: desk === 'pro',
+    first: desk === 'first',
+    open: desk === 'open',
+  });
+  vi.unstubAllGlobals();
 });
