@@ -27,16 +27,12 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-const P2 = P.page; const hist = async (coin) => (await rec('/order-history')).map((x) => x.order ?? x).filter((o) => o.symbol === coin + '-PERP').length;
-await T.visit(P, '/coin/SOL'); await P2.getByRole('button', { name: /^Long$/ }).last().tap(); await kit.wait(1200);
-const s = P2.getByRole('dialog').last(); const box = (n) => s.getByRole('textbox', { name: n });
-await s.getByRole('button', { name: 'Limit', exact: true }).tap(); await kit.wait(500);
-await box('Limit price').fill('56'); await box('Size').fill('5'); await kit.wait(1500);
-print((await s.getByRole('textbox').evaluateAll((a) => a.map((x) => x.ariaLabel + '=' + x.value))).join(' | '));
-print('TICKET ' + flat(await s.innerText()).slice(-420)); await P.snap('e3-ready', { fullPage: true });
-const hold = P2.getByRole('button', { name: /^Hold to / }).last(); print('BUTTON ' + flat(await hold.innerText({ timeout: 4000 }).catch(() => 'none')));
-const n0 = await hist('SOL'); await hold.tap(); await kit.wait(2500); print(`before ${n0}, a tap alone ${await hist('SOL')} ${await held('SOL')}`);
-await hold.click({ delay: 1300 }); await hold.click({ delay: 1300, timeout: 3000 }).catch(() => print('a second hold found no button')); await kit.wait(4000); await P.snap('e3-held'); print('after a hold, and a second at once: ' + await hist('SOL') + ' ' + await held('SOL')); print(flat(await s.innerText().catch(() => '')).slice(-420));
-await T.visit(P, '/coin/SOL'); print('PHONE COIN ' + (await body(P)).slice(900, 2000)); await P.snap('e3-coin', { fullPage: true });
-await T.visit(L, '/trade/futures?symbol=SOL-PERP'); await L.snap('e3-desk');
-for (const q of ['what am I waiting for', 'can I walk away']) { await kit.wait(800); print(`SEARCH "${q}" → ` + (await L.ask(q).catch((e) => kit.why(e))).slice(0, 300)); await L.page.keyboard.press('Escape'); }
+await L.page.keyboard.press('Escape'); await kit.wait(500);
+for (const q of ['what am I waiting for', 'can I walk away', 'am I safe']) {
+  await L.page.keyboard.press('Control+k'); await kit.wait(700);
+  const f = await L.page.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.ariaLabel} "${document.activeElement?.value}"`);
+  await L.page.keyboard.type(q, { delay: 40 }); await kit.wait(2500);
+  const now = await L.page.evaluate(() => `${document.activeElement?.tagName} "${document.activeElement?.value}"`);
+  print(`${q}: focus ${f} then ${now} → ` + flat(await L.page.getByRole('dialog').last().innerText().catch(() => 'no dialog')).slice(0, 260)); await L.snap('e4-' + q.slice(0, 4).trim());
+  await L.page.keyboard.press('Escape'); await kit.wait(700); print('after Esc: dialogs ' + await L.page.getByRole('dialog').count());
+}
