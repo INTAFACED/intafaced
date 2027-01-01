@@ -1,5 +1,5 @@
 const f = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-for (const size of ['laptop']) {
+for (const size of ['phone']) {
   const tester = await open(size);
   const p = tester.page;
   const phone = size === 'phone';
@@ -8,7 +8,6 @@ for (const size of ['laptop']) {
   for (const action of ['stop','half','close']) {
     await p.goto(origin + (phone ? '/coin/BTC' : '/trade/futures?symbol=BTC-PERP'));
     if (!phone) {
-      await p.locator(".spreadLine").first().waitFor(); await kit.wait(1100);
       const act=action==='stop'?await f.anotherStop(p,'BTC-PERP','51000'):action==='half'?f.closeHalf(p,'BTC-PERP'):f.closeAll(p,'BTC-PERP');
       await f.review(act);
     } else if (action === 'stop') {
