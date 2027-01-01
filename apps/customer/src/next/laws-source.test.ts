@@ -4368,8 +4368,7 @@ live/you/answers.ts
 live/you/closing.ts
   closingOf() set#1 → add#1:amount
 live/you/inbox.ts
-  % the exchange closes a trade. # more would have brought → asked
-  %. # more would have brought → asked
+  % threshold would have required # more margin. → asked
   .fee → fee
   .price → price ×2
   .result → result
@@ -4380,8 +4379,9 @@ live/you/inbox.ts
   =from → value
   =look → value | add#0:id
   =newest → max·0 | max#1:value
-  Your trades held # of the → used
-  of the # you had for trading then → value
+  Margin used then: # of → used
+  hing that threshold would have required # more margin. → asked
+  of #. Higher margin use incre → value
 live/you/index.ts
   .before → before
   .most → limit
@@ -4905,7 +4905,7 @@ ui/columns/lists.tsx
   of # → size
   of=<Did → effect
 ui/columns/made.ts
-  , this close alone # → alone
+  . Final close # after closing fees → alone
   .alone → brings
   .amount → brings
   =closed → did ×2
@@ -4918,9 +4918,8 @@ ui/columns/made.ts
   =tells → result
   =whole → whole
   =worthOf → mul·half-up | mul#0:price | mul#1:size
-  The whole trade made # after fees and funding → amount
-  This alone made # after its fees. → net
-  This part made # after its fee. → amount
+  Net PnL # after fees and funding → amount
+  Realized PnL # after closing fees. → net | amount
 ui/columns/margin.ts
   .after → liquidation.after | liquidation
   .drag → change | amount
