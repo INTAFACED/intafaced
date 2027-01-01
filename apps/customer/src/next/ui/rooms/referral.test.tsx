@@ -21,7 +21,12 @@ async function show({ asks = TERMS, no = false, answer = null }: { asks?: Referr
   const kept = { ...live(no), set: vi.fn() },
     refer = vi.fn(async () => answer),
     plug = partial<Plug>({
-      kept: <T,>() => kept as Live<unknown> as Live<T> & { set(next: T): void },
+      kept: <T,>() =>
+        partial<Live<T> & { set(next: T): void }>({
+          read: () => kept.read() as never,
+          watch: kept.watch,
+          set: (next: T) => kept.set(next),
+        }),
       money: partial<Money>({ referral: live(asks), refer }),
     }),
     box = document.body.appendChild(document.createElement('div'));
