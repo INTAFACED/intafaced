@@ -1288,6 +1288,23 @@ export const otherShopNumber = defineEvent(
   'Somebody scanned a code with the name of this person’s shop and another number behind it. svc-notify tells the owner to look at the code at their till.',
 );
 
+export const billExpired = defineEvent(
+  'bank',
+  'bill',
+  'expired',
+  1,
+  z.object({
+    /** One month of a repeating bill has its own. */
+    billId: z.string().guid(),
+    userId: userIdSchema,
+    /** False: it was asked to go at once. */
+    scheduled: z.boolean(),
+    dueAt: z.string().datetime({ offset: true }),
+    expiredAt: z.string().datetime({ offset: true }),
+  }),
+  'The time to pay a bill ran out before the bank took it, and it is certain that nothing left. A skip, a stop or a duplicate never sends this. svc-notify tells the owner once per bill.',
+);
+
 export const moneyNotice = defineEvent(
   'money',
   'notice',
@@ -1610,6 +1627,7 @@ export const EVENT_CATALOG = {
   personalTransferPosted,
   billToNewPayee,
   otherShopNumber,
+  billExpired,
   moneyNotice,
   orderFilled,
   orderUpdated,

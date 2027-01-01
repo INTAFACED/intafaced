@@ -30,7 +30,7 @@ export default {
         {
           steps: [
             'Open Pay, or type `send 20 to` and their name in Search. That only fills in the form.',
-            'Check the name and the amount. The app says so if that name belongs to somebody else than last time.',
+            'Check the name and the amount. The app warns you if that name belongs to somebody new.',
             'Read the review: what leaves, what arrives and the fee.',
             'Hold the button. The money leaves your wallet.',
           ],
@@ -62,10 +62,7 @@ export default {
       has: [
         {
           ways: [
-            [
-              'One person',
-              '**Request money**, or type `ask` and their name `for 20` in Search on Home. They pay it with one press, or decline.',
-            ],
+            ['One person', '**Request money**, or type `ask` and their name `for 20` in Search on Home.'],
             ['Several', '**Split a bill**, or type `split 60` there. You see who has paid.'],
           ],
         },
@@ -78,11 +75,12 @@ export default {
           steps: [
             'Type `get paid` in Search.',
             'Say what you sell and for how much: once, every week or every month.',
-            'Press **Create link**. Send it, or put it on your page.',
+            'Press **Create link** and send it.',
             'Whoever opens it pays into your wallet, with or without an account here.',
           ],
         },
         'A monthly price can include a place in your Telegram group or Discord server. If somebody stands in front of you, choose **Take a payment**: you type the sum, and they scan it.',
+        'Those dollars stay in your wallet. **Your dollars and suppliers** there pays invoices with them.',
       ],
     },
     {
@@ -103,9 +101,7 @@ export default {
     },
     {
       title: 'How you know it worked',
-      has: [
-        'The payment stands under **Recent payments** on Pay, and on the phone under **Payments**. Once it has arrived, it says so there.',
-      ],
+      has: ['The payment stands under **Recent payments** on Pay, on the phone under **Payments**, and says when it has arrived.'],
     },
   ],
   act: { words: 'Open Pay', desktop: { room: 'more', part: 'pay' }, phone: { room: 'more', part: 'pay' } },

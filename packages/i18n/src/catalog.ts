@@ -454,6 +454,9 @@ export const en = {
   'notify.bank.shop_other_number.title': 'Look at the code at your till',
   'notify.bank.shop_other_number.body':
     'Somebody scanned a code that says “{name}” and pays a number ending in {number}. Yours ends in {yours}. If it stands at your till, take it away.',
+  'notify.bank.bill_missed.title': 'A scheduled bill didn’t go out',
+  'notify.bank.bill_missed.now.title': 'A bank payment didn’t go out',
+  'notify.bank.bill_missed.body': 'Check the payment.',
   'notify.trade.recurring_buy_suspended.title': 'Recurring buy paused: not enough {asset}',
   'notify.trade.recurring_buy_suspended.body':
     'Your recurring buy needed {amount} {asset} and your venue account had {free} {asset} free, so nothing was bought. It resumes by itself once the funds arrive.',

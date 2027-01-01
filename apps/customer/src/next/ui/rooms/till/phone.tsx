@@ -1,13 +1,37 @@
-import type { JSX } from 'react';
+import { useEffect, useEffectEvent, type JSX } from 'react';
 import type { TillPart } from '../../../plug/rooms/till.ts';
+import { usePay } from '../../pay/here.ts';
+import { useOpens } from '../../phone/opens.ts';
 import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Counter } from './counter.tsx';
+import { Dollars, useSimulated } from './dollars.tsx';
 import { anyIn, Today, useToday } from './today.tsx';
 
 export function Till(props: ScreenProps<TillPart>): JSX.Element {
-  const pays = props.at.startsWith('pay/'),
-    day = useToday(props.engine);
+  const { at, engine, to } = props,
+    pays = at.startsWith('pay/'),
+    day = useToday(engine),
+    open = useOpens(),
+    pay = usePay(),
+    simulated = useSimulated(engine),
+    supplier = (): void => open({ k: 'pay', supplier: simulated ? 'simulated' : 'real' }, -1),
+    begin = useEffectEvent(() => {
+      if (at === 'supplier') supplier();
+      else open({ k: 'paid', id: at.slice(5) }, -1);
+      to('dollars');
+    }),
+    deep = !!pay && (at === 'supplier' || at.startsWith('paid/'));
+  // Its own address opens the form once, and nothing goes by that.
+  useEffect(() => {
+    if (deep) begin();
+  }, [deep]);
+  if (engine.owner.read() && /^(dollars|supplier|paid\/.+)$/.test(at))
+    return (
+      <Pane className="till-box">
+        <Dollars pays={supplier} opens={(id) => open({ k: 'paid', id }, -1)} back={() => to('')} />
+      </Pane>
+    );
   return (
     <>
       <Pane className="till-box" label={pays ? 'Pay a shop' : 'Take a payment'}>
@@ -15,7 +39,7 @@ export function Till(props: ScreenProps<TillPart>): JSX.Element {
       </Pane>
       {day && anyIn(day) && !pays ? (
         <Pane className="till-box">
-          <Today day={day} to={props.to} />
+          <Today day={day} to={to} />
         </Pane>
       ) : null}
     </>

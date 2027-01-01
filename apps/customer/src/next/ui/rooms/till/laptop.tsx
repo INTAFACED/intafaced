@@ -1,27 +1,68 @@
-import { useState, type JSX } from 'react';
+import { useCallback, useState, type JSX } from 'react';
+import type { Dec } from '../../../plug.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { Pane } from '../../glass/pool.tsx';
+import { usePay } from '../../pay/here.ts';
+import { Flowing, type Flow } from '../pay/flowing.tsx';
 import type { ScreenProps } from '../screen.ts';
+import { TestMoney } from '../test-money.tsx';
 import { Counter, type Typed } from './counter.tsx';
+import { Dollars, useSimulated } from './dollars.tsx';
 import { TheyRead } from './they-read.tsx';
 import { anyIn, Today, useToday } from './today.tsx';
 
 export function Till(props: ScreenProps<TillPart>): JSX.Element {
-  const pays = props.at.startsWith('pay/'),
-    day = useToday(props.engine),
+  const { at, to, engine } = props,
+    user = engine.owner.read(),
+    pays = at.startsWith('pay/'),
+    day = useToday(engine),
     [typed, typing] = useState<Typed>({ title: '', amount: null });
+  // The owner's own page: no code stands on it, and it stands beside none.
+  if (user && /^(dollars|supplier|paid\/.+)$/.test(at))
+    return (
+      <>
+        <Pane className="till-box">
+          <Dollars pays={() => to('supplier')} opens={(id) => to(`paid/${id}`)} back={() => to('')} />
+        </Pane>
+        {at === 'dollars' ? null : (
+          <Pane className="till-box" label="Pay a supplier">
+            <Supplier key={`${user} ${at}`} {...props} />
+          </Pane>
+        )}
+      </>
+    );
   return (
     <>
       <Pane className="till-box" label={pays ? 'Pay a shop' : 'Take a payment'}>
         <Counter {...props} typing={typing} />
       </Pane>
       {/* An empty day beside a code that waits says nothing the code doesn't. */}
-      {day && !pays && (props.at === '' || anyIn(day)) ? (
+      {day && !pays && (at === '' || anyIn(day)) ? (
         <Pane className="till-box">
-          <Today day={day} to={props.to} />
-          {props.at === '' && !anyIn(day) ? <TheyRead typed={typed} /> : null}
+          <Today day={day} to={to} />
+          {at === '' && !anyIn(day) ? <TheyRead typed={typed} /> : null}
         </Pane>
       ) : null}
     </>
   );
+}
+/** The same form, review and receipt as in Pay, so a shop pays in one way only. */
+function Supplier({ engine, at, to }: ScreenProps<TillPart>): JSX.Element | null {
+  const pay = usePay(),
+    simulated = useSimulated(engine),
+    paid = at.startsWith('paid/') ? at.slice(5) : null,
+    [flow, set] = useState<Flow>(() => ({
+      n: 1,
+      asked: { supplier: simulated ? 'simulated' : 'real' },
+      over: paid ? { k: 'paid', id: paid } : null,
+      ...(paid ? { bare: true as const } : {}),
+    })),
+    [leaves, take] = useState<Dec | null>(null),
+    end = useCallback(() => to('dollars'), [to]);
+  return pay ? (
+    <div className="till-supplier">
+      {simulated ? <TestMoney /> : null}
+      <Flowing flow={flow} set={set} end={end} leaves={leaves} take={take} />
+    </div>
+  ) : null;
 }

@@ -531,3 +531,186 @@ fn a_stopped_plan_confirms_an_unsubmitted_month_before_returning_it() {
         assert_eq!(k.money().moves(&format!("dated-bill:{id}:return")).len(), 1);
     }
 }
+
+/// The month went to the handoff while the bank was away: it left Spending here, and no submission ever reached the bank.
+fn handed_over(k: &Kit, id: &str) {
+    use svc_bank::partner::{MoveRequest, payouts_account};
+    let reserve = k
+        .money()
+        .moves(&format!("dated-bill:{id}:reserve"))
+        .remove(0);
+    k.money()
+        .0
+        .lock()
+        .move_raw(
+            &MoveRequest {
+                key: format!("dated-bill:{id}:pay"),
+                from: reserve.to,
+                to: payouts_account("USDC"),
+                amount: reserve.amount,
+                payees: None,
+            },
+            clock(),
+        )
+        .unwrap();
+    let mut db = k.db.client();
+    db.execute(
+        "UPDATE bank.bank_orders SET stage='submitting',retry_ms=0 WHERE id=$1::text::uuid",
+        &[&id],
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE bank.dated_bills SET sent_at=due_at WHERE id=$1::text::uuid",
+        &[&id],
+    )
+    .unwrap();
+}
+fn set_aside(k: &Kit, payee: &str) -> String {
+    let id = uuid();
+    k.money().fund(HOLDER, None, "USDC", "49");
+    call(
+        k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.schedule",
+        &rent(&id, payee, "4900"),
+    )
+    .ok();
+    id
+}
+/// Every notice that a bill didn't go out: its key and whose it is.
+fn missed(k: &Kit) -> Vec<(String, String)> {
+    k.bus
+        .sent()
+        .into_iter()
+        .filter(|(subject, _, _)| subject == "intafaced.bank.bill.expired")
+        .map(|(_, key, envelope)| (key, text(envelope.get("payload").unwrap(), "userId")))
+        .collect()
+}
+fn order(k: &Kit, id: &str) -> Json {
+    orders(k).into_iter().find(|o| text(o, "id") == id).unwrap()
+}
+
+// Catches: a rent that the bank was away for and nobody heard of, one told while the money may still have left, and one told twice.
+#[test]
+fn an_expired_month_is_told_once_to_its_owner_when_nothing_can_have_left() {
+    for sent in [false, true] {
+        let bank = PretendBank::start();
+        let Some((k, payee)) = setup(&bank, true) else {
+            return;
+        };
+        let id = set_aside(&k, &payee);
+        if sent {
+            CLOCK.set(at("2027-01-30T23:10:00Z"));
+            handed_over(&k, &id);
+        }
+        assert_eq!(missed(&k), vec![]);
+        // The inbox can't be reached at first. The money is back all the same, and the notice waits.
+        k.bus.down(true);
+        CLOCK.set(at("2027-02-01T00:00:00Z"));
+        for _ in 0..2 {
+            let _unsent = k.door.run_bank_orders();
+        }
+        let rent = order(&k, &id);
+        assert_eq!(text(&rent, "stage"), "cancelled");
+        assert_eq!(rent.get("expired"), Some(&Json::Bool(true)));
+        assert_eq!(missed(&k), vec![]);
+        k.bus.down(false);
+        for _ in 0..2 {
+            k.door.run_bank_orders().unwrap();
+        }
+        let told = (format!("bank.bill_expired:{id}"), HOLDER.to_owned());
+        assert_eq!(missed(&k), vec![told.clone()]);
+        // The service stopped after sending and before writing that down: the same notice again, under the same key.
+        k.db.client()
+            .execute("UPDATE bank.bank_orders SET expiry_told=false", &[])
+            .unwrap();
+        k.door.run_bank_orders().unwrap();
+        assert_eq!(missed(&k), vec![told.clone(), told]);
+        // The next month stands, and its money is there for it.
+        let next = orders(&k)
+            .into_iter()
+            .find(|o| text(o, "id") != id)
+            .unwrap();
+        assert!(matches!(
+            text(&next, "stage").as_str(),
+            "waiting" | "reserved"
+        ));
+        assert_eq!(next.get("expired"), None);
+        let back = if sent { "return" } else { "cancel" };
+        assert_eq!(k.money().moves(&format!("dated-bill:{id}:{back}")).len(), 1);
+        let others = call(&k, OTHER, CUSTOMER, "bankPay.orders", &Json::Null).ok();
+        assert_eq!(others, Json::Array(vec![]));
+    }
+}
+
+// Catches: an expiry that is forgotten when the service stops between writing it down and giving the money back.
+#[test]
+fn an_expiry_survives_a_stop_before_the_money_is_back() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank, true) else {
+        return;
+    };
+    let id = set_aside(&k, &payee);
+    CLOCK.set(at("2027-02-01T00:00:00Z"));
+    let mut db = k.db.client();
+    db.execute("UPDATE bank.bank_orders SET stage='cancelling',retry_ms=0,expired_ms=$2 WHERE id=$1::text::uuid", &[&id, &clock().0]).unwrap();
+    db.execute(
+        "UPDATE bank.dated_bills SET stage='cancelling' WHERE id=$1::text::uuid",
+        &[&id],
+    )
+    .unwrap();
+    assert_eq!(order(&k, &id).get("expired"), None);
+    k.door.run_bank_orders().unwrap();
+    assert_eq!(text(&order(&k, &id), "stage"), "cancelled");
+    assert_eq!(missed(&k).len(), 1);
+}
+
+// Catches: "didn't go out" for a month somebody skipped or stopped, and for one that may have left.
+#[test]
+fn a_skip_a_stop_and_a_payment_in_doubt_never_say_that_a_bill_expired() {
+    for end in ["skip", "stop", "stop after it went", "doubt"] {
+        let bank = PretendBank::start();
+        let Some((k, payee)) = setup(&bank, true) else {
+            return;
+        };
+        let id = set_aside(&k, &payee);
+        let stop = Json::obj([("id", Json::str(&id))]);
+        match end {
+            "skip" => {
+                let skip = Json::obj([("monthlyPlan", Json::str(&id)), ("skip", Json::str(&id))]);
+                call(&k, HOLDER, CUSTOMER, "bankPay.cancel", &skip).ok();
+            }
+            "stop" => {
+                call(&k, HOLDER, CUSTOMER, "bankPay.cancel", &stop).ok();
+            }
+            _ => {
+                CLOCK.set(at("2027-01-30T23:10:00Z"));
+                handed_over(&k, &id);
+                if end == "doubt" {
+                    k.db.client()
+                        .execute(
+                            "UPDATE bank.bank_orders SET attempted=true WHERE id=$1::text::uuid",
+                            &[&id],
+                        )
+                        .unwrap();
+                } else {
+                    call(&k, HOLDER, CUSTOMER, "bankPay.cancel", &stop).ok();
+                }
+            }
+        }
+        CLOCK.set(at("2027-02-01T00:00:00Z"));
+        for _ in 0..2 {
+            k.door.run_bank_orders().unwrap();
+        }
+        let rent = order(&k, &id);
+        let stage = if end == "doubt" {
+            "review"
+        } else {
+            "cancelled"
+        };
+        assert_eq!(text(&rent, "stage"), stage, "{end}");
+        assert_eq!(rent.get("expired"), None, "{end}");
+        assert_eq!(missed(&k), vec![], "{end}");
+    }
+}

@@ -62,7 +62,7 @@ export function EveryMonth({
       <p>
         Every month.{' '}
         {order.stage === 'cancelled'
-          ? `This month was skipped.${next ? ` The next one is for ${next}.` : ''}`
+          ? `${order.expired ? 'This month didn’t go out.' : 'This month was skipped.'}${next ? ` The next one is for ${next}.` : ''}`
           : next
             ? `This one is for ${when}, the one after for ${next}.`
             : ''}

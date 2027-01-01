@@ -60,6 +60,7 @@ interface Making {
   readonly creator: string;
   readonly units: bigint;
   readonly note: string;
+  readonly supplier?: boolean;
   readonly validAfter: bigint;
   readonly validBefore: bigint;
   readonly hash: string;
@@ -72,10 +73,10 @@ export async function addPayment(tx: Db, m: Making): Promise<void> {
   // Two accounts with one wallet would pay themselves.
   if (m.from.wallet === m.to.wallet) throw new Refusal('personal_pay.yourself', 'This is your own wallet.');
   await tx`
-    INSERT INTO payments (id, given, kind, creator, from_user, to_user, from_wallet, to_wallet, from_handle, to_handle, units, note, bill_id, repeat_id, place,
+    INSERT INTO payments (id, given, kind, creator, from_user, to_user, from_wallet, to_wallet, from_handle, to_handle, units, note, supplier, bill_id, repeat_id, place,
       valid_after, valid_before, nonce, request_hash)
     VALUES (${m.id}, ${m.given ?? null}, ${m.kind}, ${m.creator}, ${m.from.user_id}, ${m.to.user_id}, ${m.from.wallet}, ${m.to.wallet}, ${m.from.handle}, ${m.to.handle},
-      ${m.units.toString()}, ${m.note}, ${m.bill ?? null}, ${m.repeat ?? null}, ${m.place ?? null}, ${m.validAfter}, ${m.validBefore},
+      ${m.units.toString()}, ${m.note}, ${m.supplier ?? false}, ${m.bill ?? null}, ${m.repeat ?? null}, ${m.place ?? null}, ${m.validAfter}, ${m.validBefore},
       ${nonceOf(m.id)}, ${m.hash})`;
 }
 
@@ -136,10 +137,21 @@ type Words = { payment: Payment; paidTo: Address; toSign: ToSign[] };
 export async function createSend(
   app: App,
   who: Who,
-  input: { id: string; to: string; amount: string; note: string; sawChange?: string | undefined; savingsFirst?: boolean | undefined },
+  input: {
+    id: string;
+    to: string;
+    amount: string;
+    note: string;
+    supplier?: true | undefined;
+    sawChange?: string | undefined;
+    savingsFirst?: boolean | undefined;
+  },
 ): Promise<Words> {
   const me = await walletOf(app, who);
-  const [units, hash] = [positive(input.amount), hashOf(['send', input.to, input.amount, input.note])];
+  const [units, hash] = [
+    positive(input.amount),
+    hashOf(['send', input.to, input.amount, input.note, ...(input.supplier ? ['supplier'] : [])]),
+  ];
   const known = async (db: Db) => {
     const [row] = await db<PaymentRow[]>`SELECT * FROM payments WHERE given = ${input.id} AND creator = ${who.id}`;
     return madeBefore(row, hash);
@@ -163,6 +175,7 @@ export async function createSend(
         to,
         units,
         note: input.note,
+        supplier: input.supplier ?? false,
         hash,
       });
     });

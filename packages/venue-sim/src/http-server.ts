@@ -917,6 +917,8 @@ async function route(
       return sim.agents(account(body));
     case '/order-history':
       return sim.orderHistory(account(body));
+    case '/orders-over-time':
+      return sim.ordersOverTime(account(body));
     case '/order-by-client-id':
       return sim.orderByClientId(account(body), str(body, 'venueClientOrderId'));
     case '/order-signer':

@@ -150,7 +150,7 @@ it('has an empty Spending for somebody the bank names an address for, and none w
     Response.json({
       result: { data: { payIn: to, partnerFee: '0', realised: { unread: 'x' }, moves: [], credits: [], rule: null } },
     });
-  expect(await seenBy('new', says(payIn))).toMatchObject({ value: { label: 'TEST', coins: [], leaves: [] } });
+  expect(await seenBy('new', says(payIn))).toMatchObject({ value: { label: 'Partner bank', coins: [], leaves: [] } });
   expect(await seenBy('closed', says({ unset: 'bank.pay_in_unset' }))).toBeNull();
   expect(await seenBy('silent', () => Response.json({}, { status: 503 }))).toBeNull();
 });
