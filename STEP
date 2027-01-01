@@ -1,3 +1,4 @@
 const p = await home('phone'), pg = p.page;
-const hit = await pg.evaluate(()=>{const e=document.elementFromPoint(195,203); return e ? (e.closest('button,[role=button],a')||e).outerHTML.slice(0,600) : 'none'});
-return hit + ' || ' + JSON.stringify(pg.viewportSize()) + ' scroll ' + await pg.evaluate(()=>window.scrollY);
+await p.snap('sheet-now');
+const els = await pg.evaluate(()=>[...document.querySelectorAll('button,[role=button]')].filter(b=>{const r=b.getBoundingClientRect(); return r.width>300 && r.height>40 && r.y>150 && r.y<260}).map(b=>b.outerHTML.slice(0,300)));
+return JSON.stringify(els);
