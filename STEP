@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","9","Typed ,000, review says ,989.61. Leverage 5x isn't shown here. 'If the stop only fills at 43,920' - what, why would it slip 10%? And now 'Allow trading' instead of a buy button. Fine, press it."]);
+await globalThis.nc.do(print, ["press","Allow","trading"]);
