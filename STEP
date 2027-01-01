@@ -1,6 +1,10 @@
-await page.getByRole('textbox', { name: 'Amount in dollars' }).fill('12.50');
-await page.getByRole('textbox', { name: 'What for?' }).fill('Coffee');
-await page.getByRole('button', { name: 'Show code' }).click(); await page.waitForTimeout(5000);
-await t.snap('till-code');
-const links = await page.evaluate(() => [...document.querySelectorAll('a[href], input[readonly]')].map(a => a.href || a.value).filter(h => /pay|till|sale|bill/i.test(h||'')));
-return JSON.stringify({ text: (await page.locator('body').innerText()).slice(0, 1500), press: (await kit.pressable(page)).slice(-1200), links }, null, 1);
+await page.context().grantPermissions(['clipboard-read','clipboard-write']).catch(()=>{});
+await page.getByRole('button', { name: 'Copy link' }).click(); await page.waitForTimeout(800);
+const link = await page.evaluate(() => navigator.clipboard.readText()).catch(e => 'ERR ' + e.message);
+globalThis.saleLink = link;
+const p2 = await page.context().newPage();
+await p2.goto(link); await p2.waitForTimeout(8000);
+await p2.screenshot({ path: '/dev/null' }).catch(()=>{});
+const out = { link: link.replace(/0x[0-9a-fA-F]{8,}/g,'0x…').slice(0, 200), text: (await p2.locator('body').innerText()).slice(0, 2000), press: (await kit.pressable(p2)).slice(-2000) };
+globalThis.p2 = p2;
+return JSON.stringify(out, null, 1);
