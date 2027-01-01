@@ -1,10 +1,3 @@
-globalThis.side = async (p, n = 900) => { for (const s of ['.y-form', '.y-say']) { const f = p.locator(s).filter({ visible: true }).last(); if (await f.count()) return (await f.locator('xpath=ancestor::*[self::section or self::aside or @role="dialog"][1]').innerText().catch(() => f.innerText())).replace(/\s+/g, ' ').slice(0, n); } return 'NO FORM: ' + (await sq(p, 300)); };
-globalThis.act = async (t, name, exact = false) => { const b = t.page.getByRole('button', { name, exact }).filter({ visible: true }).last(); await (t.size === 'phone' ? b.tap({ timeout: 8000 }) : b.click({ timeout: 8000 })); await kit.wait(1500); };
-globalThis.hold = async (t, name, ms = 1500) => { const b = t.page.getByRole('button', { name }).filter({ visible: true }).last(); await b.click({ delay: ms, timeout: 8000 }); await kit.wait(2500); };
-globalThis.pic = (t, n) => t.snap(n);
 const p = o.page; const who = o.who;
-await p.getByRole('textbox', { name: 'Call it' }).fill('My laptop'); await press(p, 'Make my passkey'); await kit.wait(3000); print('1', await side(p));
-await o.snap('passkey-step2'); print(await kit.pressable(p).then((x) => x.slice(-400)));
-// old proof: wrong password first
-const pw = p.locator('.y-form input[type=password]'); print('pw fields', await pw.count());
-if (await pw.count()) { await pw.first().fill('wrong-password-1'); await p.locator('.y-form').last().locator('button').filter({ visible: true }).last().click(); await kit.wait(2500); print('wrong', await side(p)); }
+await act(o, 'Now ask for it at every sign-in'); await kit.wait(2000); print('EVERY', await side(p)); print((await kit.pressable(p)).slice(-250)); await o.snap('every-signin');
+const last = p.locator('.y-form button').filter({ visible: true }); print(await last.allInnerTexts());
