@@ -27,25 +27,7 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-const P2 = P.page; const hist = async (coin) => (await rec('/order-history')).map((x) => x.order ?? x).filter((o) => o.symbol === coin + '-PERP').length;
-// one-click on for the laptop, a ready key, then a lock for today made on the phone, then both are pressed
-const at = async () => { const f = L.page.getByRole('form', { name: 'Order for SOL-PERP', exact: true }); return f; };
-await T.visit(L, '/trade/futures?symbol=SOL-PERP');
-await L.page.getByRole('button', { name: 'Desk settings', exact: true }).click(); await kit.wait(600);
-await L.page.getByRole('button', { name: /^One-click trading/ }).click(); await kit.wait(1000);
-const dlg = L.page.getByRole('dialog').last(); await dlg.getByRole('textbox', { name: 'Largest order' }).fill('1000'); await dlg.getByRole('button', { name: 'Turn it on', exact: true }).click(); await kit.wait(1500);
-await T.visit(L, '/trade/futures?symbol=SOL-PERP'); const form = await at();
-await form.getByRole('button', { name: 'Buy / Long', exact: true }).click(); await form.getByRole('button', { name: 'limit', exact: true }).click();
-await F.sizeIn(form, 'base'); await form.getByRole('textbox', { name: 'Size' }).fill('5'); await form.getByRole('textbox', { name: 'Limit price' }).fill('57');
-await form.getByRole('checkbox', { name: /^Stop loss$/ }).setChecked(true); await form.getByRole('textbox', { name: /^Stop loss price$/ }).fill('55'); await kit.wait(1200);
-const key = form.locator('button').filter({ hasText: /Buy|Long|long/ }).last(); print('LAPTOP KEY ' + flat(await key.innerText())); await L.snap('e5-key');
-// the phone's ticket stands ready too
-await T.visit(P, '/coin/SOL'); await P2.getByRole('button', { name: /^Long$/ }).last().tap(); await kit.wait(1200);
-const s = P2.getByRole('dialog').last(); const box = (n) => s.getByRole('textbox', { name: n });
-await s.getByRole('button', { name: 'Limit', exact: true }).tap(); await box('Limit price').fill('56'); await box('Size').fill('5'); await kit.wait(1500);
-const hold = P2.getByRole('button', { name: /^Hold to / }).last(); print('PHONE BUTTON ' + flat(await hold.innerText({ timeout: 4000 }).catch(() => 'none')));
-// a second window of the same person sets the lock
-const W = await L.page.context().newPage(); await W.goto(kit.PUBLIC + '/home'); await kit.wait(5000);
-await W.keyboard.press('Control+k'); await kit.wait(800); await W.keyboard.type('done for today', { delay: 30 }); await kit.wait(2000); print('LOCK ' + flat(await W.getByRole('dialog').last().innerText()).slice(0, 400));
-await W.keyboard.press('Enter'); await kit.wait(2500); print('LOCK THEN ' + flat(await W.getByRole('dialog').last().innerText().catch(() => 'no dialog')).slice(0, 700)); print(await kit.pressable(W)); await W.screenshot({ path: kit.folder ? kit.folder + '/e5-lock.png' : '/tmp/e5-lock.png' }).catch(() => {});
-globalThis.W6014 = W; print('hist ' + await hist('SOL') + ' ' + await held('SOL'));
+const W = L.page.context().pages().at(-1);
+const txt = async () => flat(await W.evaluate(() => [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],.command,[role=listbox]')].map((d) => d.innerText).join(' ## ')));
+print('LOCK ' + (await txt()).slice(0, 500));
+await W.keyboard.press('Enter'); await kit.wait(2500); print('REVIEW ' + (await txt()).slice(0, 900)); print((await kit.pressable(W)).slice(0, 500));
