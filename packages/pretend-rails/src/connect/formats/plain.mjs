@@ -13,11 +13,12 @@ const STATES = new Map([
   ['failed', 'failed'],
 ]);
 /** Every reason it gives for a no: it writes them in three places. */
-const reasons = (error) => [...(error?.context?.details ?? []), ...(Array.isArray(error?.details) ? error.details : []), error ?? {}].map((one) => one.code);
+const reasons = (error) =>
+  [...(error?.context?.details ?? []), ...(Array.isArray(error?.details) ? error.details : []), error ?? {}].map((one) => one.code);
 
 /**
  * @param {{ origin: string, clock: () => number, words?: object, keys: { merchant: string, name: string, password: string, calls: string },
- *   terms: { doubtMs: number, margin?: string } }} with_
+ *   terms: { doubtMs: number, lateMs?: number, margin?: string } }} with_
  */
 export function format({ origin, words, keys, terms }) {
   const ask = line({ origin });
@@ -46,7 +47,7 @@ export function format({ origin, words, keys, terms }) {
   return {
     unit: 'USDT',
     places: PLACES,
-    facts: { doubtMs: terms.doubtMs, margin: terms.margin, shopSees: false },
+    facts: { doubtMs: terms.doubtMs, margin: terms.margin, lateMs: terms.lateMs, shopSees: false },
     async price(minor) {
       const said = must(await call('GET', '/rates', { kind: 'pay_out', from: 'USDT', to: 'IDR', amount: minor, direction: 'reverse' }));
       const [units, fee] = [unitsOf(said.costs, PLACES), unitsOf(said.fees, PLACES)];

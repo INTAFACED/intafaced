@@ -16,7 +16,7 @@
  *   `missing` (only `ask`). They throw `Unknown` when nobody can say.
  * - `balance()` in units, `added(since)`: `[{ ref, units, at }]` that came into it.
  * - `heard({ headers, raw })`: the number that a signed call is about, or null. Its word is never taken: the partner is asked.
- * - `facts`: `doubtMs`, `margin`, `shopSees` (the shop has the number of `receipt` too), `guest` (see `formats/from-guest.mjs`).
+ * - `facts`: `doubtMs`, `margin`, `lateMs` (a question to it that got lost can't arrive any more after so long; blank: never a no by itself), `shopSees` (the shop has the number of `receipt` too), `guest` (see `formats/from-guest.mjs`).
  */
 import { randomUUID } from 'node:crypto';
 import { fits, readCode } from './code.mjs';
@@ -131,9 +131,13 @@ export function connection({ db, format, clock, samples = () => null }) {
     if (!isMinor(minor) || !db.prepare('SELECT 1 FROM shops WHERE token=?').get(String(token))) return null;
     const { units, perDollar } = await format.price(minor);
     const debit = String(isRupiah ? (BigInt(minor) * 100n + BigInt(perDollar) - 1n) / BigInt(perDollar) : (units + cent - 1n) / cent);
-    db.prepare(
-      'INSERT INTO prices VALUES(?,?,?,?,?) ON CONFLICT(token,minor,debit) DO UPDATE SET units=excluded.units,at=excluded.at',
-    ).run(token, minor, debit, String(units), clock());
+    db.prepare('INSERT INTO prices VALUES(?,?,?,?,?) ON CONFLICT(token,minor,debit) DO UPDATE SET units=excluded.units,at=excluded.at').run(
+      token,
+      minor,
+      debit,
+      String(units),
+      clock(),
+    );
     return { units, debit, perDollar };
   }
   const head = () => ({
@@ -154,14 +158,18 @@ export function connection({ db, format, clock, samples = () => null }) {
       state,
       events: all('SELECT state,at FROM events WHERE ref=? ORDER BY at,rowid', ref),
       ...(row.units !== null && !isRupiah ? { cost: row.units } : {}),
-      ...(state === 'arrived' ? { proof: { by: 'answer', receipt: row.receipt ?? row.theirs, shopSees: format.facts.shopSees === true } } : {}),
+      ...(state === 'arrived'
+        ? { proof: { by: 'answer', receipt: row.receipt ?? row.theirs, shopSees: format.facts.shopSees === true } }
+        : {}),
     };
   }
   /** What the partner said about a payment. What is paid stays paid until it says that it came back. */
-  const learn = (ref, { state, units, theirs, receipt }) =>
+  const learn = (ref, { state: word, units, theirs, receipt }) =>
     atomic(() => {
       const row = order.get(ref);
       const wasPaid = ['paid', 'back'].includes(row.state);
+      // Some partners have one word for "never paid" and "paid and came back". What was paid before is the second. The day's file checks it.
+      const state = wasPaid && word === 'failed' ? 'back' : word;
       if (state === 'missing' || (wasPaid && !['paid', 'back'].includes(state)) || (row.state === 'back' && state === 'paid')) return;
       changes += 1;
       const cost = units === undefined ? row.units : String(units);
@@ -182,12 +190,17 @@ export function connection({ db, format, clock, samples = () => null }) {
       if (is > quoted + cent + (quoted * SLACK_BP) / 10_000n)
         db.prepare('UPDATE book SET halted=coalesce(halted,?) WHERE id=1').run(`${ref} cost ${is}, and its price was ${quoted}`);
     });
-  /** Asks the partner. Without an answer everything stays as it is. */
+  /** Asks the partner. Without an answer everything stays as it is. It doesn't have it: that is a no only once nothing sent can still get there, and
+   * only where the partner has said in writing how long that takes. */
   async function refresh(ref) {
     const row = order.get(ref);
     if (!row || ['failed', 'refused', 'kept'].includes(row.state) || running.has(ref)) return;
     try {
-      learn(ref, await format.ask({ ref, n: row.n, day: row.day, at: row.at, code: row.code, ...JSON.parse(row.terms), theirs: row.theirs }));
+      const about = { ref, n: row.n, day: row.day, at: row.at, code: row.code, ...JSON.parse(row.terms), theirs: row.theirs };
+      const word = await format.ask(about);
+      const { lateMs } = format.facts;
+      const never = word.state === 'missing' && row.state === 'unknown' && lateMs !== undefined && clock() - row.at > lateMs;
+      learn(ref, never ? { state: 'refused' } : word);
     } catch (err) {
       if (!(err instanceof Unknown)) throw err;
     }
@@ -245,7 +258,8 @@ export function connection({ db, format, clock, samples = () => null }) {
     if (before !== changes || open.all(...OPEN).length > 0) return;
     const { perDollar } = isRupiah ? { perDollar: '1' } : await format.price('50000');
     atomic(() => {
-      const write = (ref, kind, moved) => writeLine.run(ref, kind, String(inRupiah(moved, perDollar) || (moved < 0n ? -1n : 1n)), String(moved), clock());
+      const write = (ref, kind, moved) =>
+        writeLine.run(ref, kind, String(inRupiah(moved, perDollar) || (moved < 0n ? -1n : 1n)), String(moved), clock());
       for (const one of came) write(one.ref, 'filled', one.units);
       const off = units - BigInt(book.get().units) - sum(all('SELECT moved FROM lines'), 'moved');
       if (off !== 0n) write(`unexplained-${db.prepare('SELECT count(*) AS n FROM lines').get().n}`, 'unexplained', off);
@@ -264,7 +278,13 @@ export function connection({ db, format, clock, samples = () => null }) {
     const [from, until, now] = [n * DAY - JAKARTA, (n + 1) * DAY - JAKARTA, clock()];
     const began = BigInt(book.get().units);
     const upTo = (at) => String(began + sum(all('SELECT moved FROM lines WHERE at<?', at), 'moved'));
-    const found = all('SELECT seq,ref,kind,minor,moved,at FROM lines WHERE at>=? AND at<? AND seq>? ORDER BY seq LIMIT ?', from, until, Number(after), PAGE + 1);
+    const found = all(
+      'SELECT seq,ref,kind,minor,moved,at FROM lines WHERE at>=? AND at<? AND seq>? ORDER BY seq LIMIT ?',
+      from,
+      until,
+      Number(after),
+      PAGE + 1,
+    );
     return {
       day,
       ended: now >= until,

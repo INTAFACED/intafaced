@@ -7,13 +7,22 @@ const PLACES = 6;
 const WORDS = { under_way: 'processing', paid: 'paid', failed: 'failed', back: 'failed' };
 
 export async function standIn({ clock, words, ...with_ }) {
-  const keys = { merchant: 'TEST_MERCHANT', name: 'test', password: randomBytes(16).toString('hex'), calls: randomBytes(32).toString('hex') };
+  const keys = {
+    merchant: 'TEST_MERCHANT',
+    name: 'test',
+    password: randomBytes(16).toString('hex'),
+    calls: randomBytes(32).toString('hex'),
+  };
   const book = partnerBook({ clock, has: 5_000_000_000n, places: PLACES, ...with_ });
   const say = tongue(words);
   const yes = (data) => ({ status: 200, body: { status: 'success', data } });
   const no = (code, message) => ({
     status: 400,
-    body: { status: 'failure', error: { message, code: 'VALIDATION_ERROR', context: { details: [{ code, message }] } }, errorId: randomUUID() },
+    body: {
+      status: 'failure',
+      error: { message, code: 'VALIDATION_ERROR', context: { details: [{ code, message }] } },
+      errorId: randomUUID(),
+    },
   });
   const amount = (units) => textOf(units, PLACES);
   const answer = (method, path, tail, q) => {
@@ -27,10 +36,17 @@ export async function standIn({ clock, words, ...with_ }) {
     if (method === 'POST') {
       const { one, no: why } = book.pay({ ref: q.ref, code: q.destination.code, minor: q.destination.amount });
       if (one) return { ...yes({ flow: 'PAYOUT', order: one.id }), op: 'submit' };
-      return { ...{ known: no('known_ref', 'already used'), short: no('too_little', 'balance'), shop: no('unread_code', 'code') }[why], op: 'submit' };
+      return {
+        ...{ known: no('known_ref', 'already used'), short: no('too_little', 'balance'), shop: no('unread_code', 'code') }[why],
+        op: 'submit',
+      };
     }
     if (!tail)
-      return yes({ orders: book.added().map((one) => ({ id: one.id, state: 'completed', kind: 'pay_in', destination: { currency: 'USDT', amount: amount(one.units) } })) });
+      return yes({
+        orders: book
+          .added()
+          .map((one) => ({ id: one.id, state: 'completed', kind: 'pay_in', destination: { currency: 'USDT', amount: amount(one.units) } })),
+      });
     const one = book.find(decodeURIComponent(tail));
     if (!one) return no('unknown_order', 'not found');
     return yes({
@@ -43,8 +59,11 @@ export async function standIn({ clock, words, ...with_ }) {
   };
   const right = `Basic ${Buffer.from(`${keys.name}:${keys.password}`).toString('base64')}`;
   const server = await serve(book, ({ method, url, headers, raw }) => {
-    if (headers.authorization !== right || headers[say.header('x-merchant').toLowerCase()] !== keys.merchant) return { status: 401, body: {} };
-    const path = ['/rates', '/read', '/balance', '/orders'].find((one) => url.pathname === say.path(one) || url.pathname.startsWith(`${say.path(one)}/`));
+    if (headers.authorization !== right || headers[say.header('x-merchant').toLowerCase()] !== keys.merchant)
+      return { status: 401, body: {} };
+    const path = ['/rates', '/read', '/balance', '/orders'].find(
+      (one) => url.pathname === say.path(one) || url.pathname.startsWith(`${say.path(one)}/`),
+    );
     if (!path) return { status: 404, body: {} };
     const q = say.hear(method === 'POST' ? read(raw) : Object.fromEntries(url.searchParams));
     const { body, ...rest } = answer(method, path, url.pathname.slice(say.path(path).length + 1), q);

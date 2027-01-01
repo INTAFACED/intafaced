@@ -53,7 +53,16 @@ export function partnerBook({ clock, rate = 18_500n, fee = 0n, step = 1n, places
       if (units > balance) return { no: 'short' };
       balance -= units;
       n += 1;
-      const one = { ref, n, id: `P${String(n).padStart(9, '0')}`, minor, units, at: clock(), state: 'under_way', closed: shop.token === 'shop_closed' };
+      const one = {
+        ref,
+        n,
+        id: `P${String(n).padStart(9, '0')}`,
+        minor,
+        units,
+        at: clock(),
+        state: 'under_way',
+        closed: shop.token === 'shop_closed',
+      };
       one.receipt = String(700_000_000_000 + n);
       payments.set(key, one);
       return { one: now(one) };

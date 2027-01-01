@@ -45,14 +45,25 @@ export async function standIn({ clock, words, ...with_ }) {
     },
     '/pay'(q) {
       if (!q.payer?.company && !q.payer?.name) return no(1001, 'payer cannot be empty');
-      if (q.payCurrency !== 'IDR' || q.from !== 'USDT' || !/^\d+$/.test(q.payAmount) || BigInt(q.payAmount) < 1_000n) return no(1001, 'amount');
+      if (q.payCurrency !== 'IDR' || q.from !== 'USDT' || !/^\d+$/.test(q.payAmount) || BigInt(q.payAmount) < 1_000n)
+        return no(1001, 'amount');
       const { one, no: why } = book.pay({ ref: q.ref, code: q.code, minor: q.payAmount });
       if (one) return yes(row(one));
       return { known: no(3003, 'already accepted'), short: no(4000, 'insufficient balance'), shop: no(1001, 'code') }[why];
     },
-    '/payments': ({ refs }) => yes(refs.map((ref) => book.find(ref)).filter(Boolean).map(row)),
+    '/payments': ({ refs }) =>
+      yes(
+        refs
+          .map((ref) => book.find(ref))
+          .filter(Boolean)
+          .map(row),
+      ),
     '/balance': () => yes([{ coin: 'USDT', amount: amount(book.balance()) }]),
-    '/deposits': () => yes({ total: number(String(book.added().length)), rows: book.added().map((one) => ({ id: one.id, state: 'RECEIVED', amount: amount(one.units) })) }),
+    '/deposits': () =>
+      yes({
+        total: number(String(book.added().length)),
+        rows: book.added().map((one) => ({ id: one.id, state: 'RECEIVED', amount: amount(one.units) })),
+      }),
   };
   const routes = new Map(['/token', ...Object.keys(does)].map((path) => [say.path(path), path]));
   const server = await serve(book, ({ method, url, headers, raw }) => {
@@ -83,7 +94,13 @@ export async function standIn({ clock, words, ...with_ }) {
   const call = (ref, state = 'PAID', key = keys.calls) => {
     const stamp = String(clock());
     const raw = JSON.stringify(say.say({ id: randomUUID(), group: 'payout', data: { ref, state } }));
-    return { raw, headers: { 'x-webhook-timestamp': stamp, 'x-webhook-signature': `sha256=${createHmac('sha256', key).update(`${stamp}.${raw}`).digest('hex')}` } };
+    return {
+      raw,
+      headers: {
+        'x-webhook-timestamp': stamp,
+        'x-webhook-signature': `sha256=${createHmac('sha256', key).update(`${stamp}.${raw}`).digest('hex')}`,
+      },
+    };
   };
   return { ...server, keys, book, call };
 }

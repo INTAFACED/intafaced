@@ -26,7 +26,7 @@ export const hash = (raw) => createHash('sha256').update(raw).digest('hex');
 
 /**
  * @param {{ origin: string, clock: () => number, words?: object, keys: { merchant: string, apiKey: string, privateKey: string, calls: string },
- *   terms: { fee: string, doubtMs: number, margin?: string, payer: string } }} with_
+ *   terms: { fee: string, doubtMs: number, lateMs?: number, margin?: string, payer: string } }} with_
  * `terms`: what the contract with it says. `fee` in dollars for each payment: its rate doesn't name one. `payer`: who pays, by name. It wants one.
  */
 export function format({ origin, clock, words, keys, terms }) {
@@ -57,7 +57,9 @@ export function format({ origin, clock, words, keys, terms }) {
     const [stamp, nonce] = fresh();
     const path = say.path(to);
     const raw = tidy(say.say(body));
-    const signature = createHmac('sha512', secret).update(['POST', path, bearer, hash(raw), stamp, nonce].join(':')).digest('base64');
+    const signature = createHmac('sha512', secret)
+      .update(['POST', path, bearer, hash(raw), stamp, nonce].join(':'))
+      .digest('base64');
     const head = { ...headers(signature, stamp, nonce), [say.header('x-pass')]: `Bearer ${bearer}` };
     const { status, said } = await ask({ method: 'POST', path, headers: head, raw });
     const heard = say.hear(said);
@@ -80,7 +82,7 @@ export function format({ origin, clock, words, keys, terms }) {
   return {
     unit: 'USDT',
     places: PLACES,
-    facts: { doubtMs: terms.doubtMs, margin: terms.margin, shopSees: true },
+    facts: { doubtMs: terms.doubtMs, margin: terms.margin, lateMs: terms.lateMs, shopSees: true },
     async price(minor) {
       const { rates } = must(await call('/rate', { source: 'USDT', targets: ['IDR'], kind: 'C2B' }));
       // So many millionths of a rupiah for a dollar.
