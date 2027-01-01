@@ -1,7 +1,11 @@
-const who = kit.freshTester();
-const a = await kit.openTester({ size: 'laptop', shotName: x => 'fz-laptop-' + x + '.webp' });
-await kit.signUp(a, who);
-await kit.getFunded(a);
-globalThis.fz = { who, a };
-await a.go('/money'); await a.page.waitForTimeout(5000);
-return (await a.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,400);
+const { who, a } = globalThis.fz;
+await a.out(300);
+await a.go('/money'); await a.page.waitForTimeout(3000);
+const b = await kit.sameAt('phone', a, who, { shotName: x => 'fz-phone-' + x + '.webp' });
+globalThis.fz.b = b;
+await b.go('/money'); await b.page.waitForTimeout(5000);
+await b.page.getByRole('button', { name: 'Pay', exact: true }).first().click(); await b.page.waitForTimeout(3000);
+await b.snap('pay-before');
+const tab = await b.ctx.newPage(); await tab.goto('/money'); await tab.waitForTimeout(5000);
+globalThis.fz.tab = tab;
+return 'PHONE ' + (await b.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,200) + '\nTAB ' + (await tab.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,200);
