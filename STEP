@@ -1,3 +1,0 @@
-const b = globalThis.b, page = b.page;
-for (let i=0;i<120;i++){ if(/Stopped, \d/.test(await page.locator('body').innerText())) break; await page.waitForTimeout(5000); }
-const s = await page.locator('body').innerText(); const i=s.indexOf('Stopped,'); print(i<0?'not yet':s.slice(i-120,i+500)); await b.snap('frozen-stopped');
