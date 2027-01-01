@@ -1,6 +1,7 @@
-await page.getByRole('tab',{name:/Open orders/}).or(page.getByRole('button',{name:/Open orders/})).first().click().catch(()=>{}); await t.draws(30);
-const r = page.locator('tr',{hasText:'Stop'}).filter({hasText:'61,740'}).first();
-const bb = await r.boundingBox();
-await page.mouse.click(506, bb.y+bb.height/2); await t.draws(60);
-await t.snap('d10-edit-again');
-return [await page.locator('body').evaluate(()=>{const h=[...document.querySelectorAll('*')].find(e=>e.childElementCount===0&&e.textContent==='Change BTC stop'); let p=h; for(let i=0;i<3&&p;i++) p=p.parentElement; return p? p.innerText+' || '+[...p.querySelectorAll('input')].map(i=>i.value)+' || '+[...p.querySelectorAll('button,select')].map(b=>(b.getAttribute('aria-label')||b.textContent)).join(';') : null})]
+const inputs = page.getByRole('textbox').or(page.getByRole('spinbutton'));
+const panelVals = async()=> await page.locator('input').evaluateAll(a=>a.filter(i=>i.offsetParent && i.getBoundingClientRect().left>1170 && i.getBoundingClientRect().top<200).map(i=>i.value));
+const a = await panelVals();
+await page.getByRole('button',{name:'Distance in'}).last().click(); await t.draws(30);
+await t.snap('d11-unit-open');
+const opts = await page.locator('[role=option], [role=menuitem], [role=menuitemradio], [role=radio]').allInnerTexts();
+return [a, opts]
