@@ -1,5 +1,4 @@
 t = await open('phone'); const pg=t.page;
-await pg.getByRole('button',{name:'Close this page'}).click(); await pg.waitForTimeout(1500);
-await pg.getByText('Ethereum').first().click(); await pg.waitForTimeout(2500);
-await t.snap('p-eth');
-return (await kit.pressable(pg)).slice(0,900);
+await pg.getByRole('button',{name:'Long',exact:true}).click(); await pg.waitForTimeout(2000);
+await t.snap('p-long-sheet');
+return {p:(await kit.pressable(pg)).slice(0,1200), i: await pg.locator('input:visible').count()};
