@@ -240,6 +240,31 @@ export const BANK_OPS_PARTNER_PAY_IN_RECON = defineProcedure({
   ],
 });
 
+const rupiahString = z.string().regex(/^\d{1,15}$/);
+/** The rupiah that lie ready for shops at the partner that pays them. Null: it has never said, which isn't none. */
+export const BANK_OPS_SHOP_RAIL = defineProcedure({
+  ...base,
+  name: 'bank.ops.shopRail',
+  kind: 'query',
+  path: 'ops.shopRail',
+  access: { caller: 'scope', scope: 'admin:read' },
+  output: z.object({
+    balance: rupiahString.nullable(),
+    free: rupiahString.nullable(),
+    low: z.boolean().nullable(),
+    readAt: z.string().nullable(),
+  }),
+});
+/** Everything about paying shops that somebody has to look at. What still holds comes first. */
+export const BANK_OPS_SHOP_ALARMS = defineProcedure({
+  ...base,
+  name: 'bank.ops.shopAlarms',
+  kind: 'query',
+  path: 'ops.shopAlarms',
+  access: { caller: 'scope', scope: 'admin:read' },
+  output: z.array(z.object({ id: z.string(), kind: z.string(), says: z.string(), at: z.string(), endedAt: z.string().nullable() })),
+});
+
 export const BANK_OPS_TRANSFER_DETAIL = defineProcedure({
   ...base,
   name: 'bank.ops.transferDetail',

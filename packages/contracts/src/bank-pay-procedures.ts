@@ -175,6 +175,8 @@ export const BANK_PAY_QUOTE = defineProcedure({
           .regex(/^[1-9]\d*$/)
           .optional(),
         leavesMs: z.string().optional(),
+        // A shop's partner can't pay it at this moment, so nobody is asked to.
+        notNow: z.literal(true).optional(),
       })
       .optional(),
   }),

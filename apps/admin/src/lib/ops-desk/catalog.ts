@@ -3,6 +3,8 @@ import type { Column, DeskSpec, DeskSection, OpsDeskId, ReadSpec, Unavailable } 
 import {
   BANK_OPS_CUSTOMER_BALANCES,
   BANK_OPS_CUSTOMER_BALANCE_ENTRIES,
+  BANK_OPS_SHOP_ALARMS,
+  BANK_OPS_SHOP_RAIL,
   BANK_OPS_TRANSFER_DETAIL,
 } from '@intafaced/contracts/bank-ops-procedures';
 import { BANK_HEALTH } from '@intafaced/contracts/bank-health-procedures';
@@ -47,6 +49,43 @@ const bankSections: readonly DeskSection[] = [
         why: 'Run due transfers, accrue interest, risk sweep, resume or abandon pending loans, reconcile the loan reserve. They run as treasury jobs and already have their own forms.',
       },
     ],
+  },
+  {
+    id: 'shops',
+    title: 'Paying shops',
+    intro: 'The rupiah that lie ready at the partner that pays shops, and everything about it that needs a look.',
+    reads: [
+      {
+        id: 'bank.shop-rail',
+        title: 'Rupiah for shops',
+        note: 'What the partner last said, at most half a minute old while it answers. Ready is what no payment under way has set aside. A payment that needs more is refused before any dollars move.',
+        ...readOf(BANK_OPS_SHOP_RAIL),
+        shape: 'record',
+        columns: [
+          amount('balance', 'Rupiah there', { nullable: true }),
+          amount('free', 'Rupiah ready', { nullable: true }),
+          bool('low', 'Running low', { nullable: true }),
+          time('readAt', 'Said at', { nullable: true }),
+        ],
+        emptyText: '',
+        forbiddenText: FORBID_BANK_OPS,
+      },
+      {
+        id: 'bank.shop-alarms',
+        title: 'Alarms',
+        note: 'What still holds comes first. Without an end it is still so.',
+        ...readOf(BANK_OPS_SHOP_ALARMS),
+        shape: 'list',
+        idKey: 'id',
+        page: 50,
+        columns: [time('at', 'Since'), text('says', 'What'), time('endedAt', 'Over since', { nullable: true })],
+        emptyText: 'No alarm about paying shops has been raised.',
+        forbiddenText: FORBID_BANK_OPS,
+      },
+    ],
+    unavailable: [],
+    disabledActions: [],
+    links: [],
   },
   {
     id: 'pools',

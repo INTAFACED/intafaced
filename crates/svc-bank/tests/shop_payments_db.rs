@@ -276,3 +276,99 @@ fn pay_stage(k: &Kit, id: &str) -> Json {
     let orders = list(call(k, HOLDER, CUSTOMER, "bankPay.orders", &Json::Null).ok());
     orders.into_iter().find(|o| text(o, "id") == id).unwrap()
 }
+
+fn alarms(k: &Kit) -> Vec<Json> {
+    list(call(k, HOLDER, &["admin:read"], "ops.shopAlarms", &Json::Null).ok())
+}
+
+#[test]
+fn when_rupiah_run_low_one_of_two_is_paid_and_the_other_is_told_before_any_dollars_move() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    let code = code_of(&k, "Simulated Warung Dua");
+    let shops = [HOLDER, OTHER].map(|user| (user, scan(&k, user, &code), uuid()));
+    let bill = |id| Pay {
+        id,
+        code: &code,
+        minor: "150000",
+        debit: "810",
+    };
+    let rail = || call(&k, HOLDER, &["admin:read"], "ops.shopRail", &Json::Null).ok();
+    assert_eq!(rail().get("free"), Some(&Json::Null));
+    tick(&k);
+    assert_eq!(text(&rail(), "free"), "50000000");
+    assert!(alarms(&k).is_empty());
+
+    // The alarm comes before anybody is refused, and once.
+    bank.leave("200000");
+    for _ in 0..2 {
+        tick(&k);
+        let raised = alarms(&k);
+        assert_eq!(raised.len(), 1);
+        assert_eq!(text(&raised[0], "kind"), "rupiah_low");
+        assert!(text(&raised[0], "says").starts_with("Rp 200,000 left"));
+    }
+
+    let answers = std::thread::scope(|s| {
+        let both: Vec<_> = shops
+            .iter()
+            .map(|(user, shop, id)| {
+                let (k, bill) = (&k, &bill);
+                s.spawn(move || (*user, pay(k, user, shop, &bill(id))))
+            })
+            .collect();
+        both.into_iter()
+            .map(|t| t.join().unwrap())
+            .collect::<Vec<_>>()
+    });
+    let paid: Vec<&str> = answers
+        .iter()
+        .filter(|(_, a)| a.0 == 200)
+        .map(|(user, _)| *user)
+        .collect();
+    assert_eq!(paid.len(), 1);
+    for (user, answer) in &answers {
+        if *user == paid[0] {
+            assert_eq!(has(&k, user), "31.9");
+        } else {
+            assert_eq!(answer.code(), "bank.shop_not_now");
+            assert_eq!(has(&k, user), "40");
+        }
+    }
+    // Nothing of the refused one was written down, so nothing of it can leave later.
+    assert_eq!(count(&k, "SELECT count(*) FROM bank.shop_payments"), 1);
+    assert_eq!(count(&k, "SELECT count(*) FROM bank.bank_orders"), 1);
+    tick(&k);
+    assert_eq!(text(&rail(), "balance"), "50000");
+    // The price says it before the hold, and a smaller bill still goes.
+    let (user, shop, _) = shops.iter().find(|(u, ..)| *u != paid[0]).unwrap();
+    for (minor, not_now) in [("50001", Some(&Json::Bool(true))), ("50000", None)] {
+        let price = call(
+            &k,
+            user,
+            CUSTOMER,
+            "bankPay.quote",
+            &Json::obj([
+                ("payee", Json::str(text(shop, "payee"))),
+                ("minor", Json::str(minor)),
+            ]),
+        )
+        .ok();
+        assert_eq!(price.get("preview").unwrap().get("notNow"), not_now);
+    }
+    // Filled up again, both alarms are over.
+    assert_eq!(
+        alarms(&k)
+            .iter()
+            .filter(|a| a.get("endedAt") == Some(&Json::Null))
+            .count(),
+        2
+    );
+    bank.leave("50000000");
+    tick(&k);
+    assert!(
+        alarms(&k)
+            .iter()
+            .all(|a| a.get("endedAt") != Some(&Json::Null))
+    );
+}

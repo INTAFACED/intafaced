@@ -1,6 +1,7 @@
 pub mod balances;
 pub mod partner_recon;
 pub mod pauses;
+pub mod shops;
 pub mod stops;
 pub mod transfer_reads;
 
@@ -286,6 +287,8 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
                 d.now,
             )
         })(),
+        "ops.shopRail" => with(d.store, shops::rail),
+        "ops.shopAlarms" => with(d.store, shops::alarms),
         "ops.partnerStops" => partner_stops(d, input),
         "ops.setPartnerStop" => set_partner_stop(d, input),
         _ => return None,
