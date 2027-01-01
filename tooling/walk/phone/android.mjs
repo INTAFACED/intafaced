@@ -112,6 +112,8 @@ export async function android({ say, zone, door, spki }) {
   adb('push', settings, '/data/local/tmp/chrome-command-line');
   shell('am', 'set-debug-app', '--persistent', CHROME);
   shell('am', 'force-stop', CHROME);
+  // Else it asks for its own notices before it shows the first page.
+  shell('pm', 'grant', CHROME, 'android.permission.POST_NOTIFICATIONS');
   shell('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1');
   // The door stands on this machine, and the phone reaches it over its cable.
   const cables = () => {
