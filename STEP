@@ -1,5 +1,5 @@
-const out=[]; page.on('response', async r=>{ if(/payYourself.summary/.test(r.url())&&r.request().method()!=='OPTIONS') { let b=''; try{b=await r.text()}catch{} if(b) out.push(b); }});
-await page.goto('/money'); await page.waitForTimeout(4500);
-const d = JSON.parse(out.at(-1)||'{}').result?.data ?? {};
-print(Object.entries(d).map(([k,v])=>k+'='+JSON.stringify(v).slice(0,160)).join('\n'));
-print(await page.evaluate(()=>document.cookie.length));
+await page.goto('/money'); await page.waitForTimeout(2500);
+await page.getByRole('button',{name:/^Withdraw|Move it to your wallet/}).first().click(); await page.waitForTimeout(1500);
+print(await page.evaluate(()=>document.body.innerText.replace(/\n+/g,' | ').slice(-1500))); await t.snap('shift');
+await page.goto('/activity'); await page.waitForTimeout(2500); await t.snap('activity');
+print(await page.evaluate(()=>document.body.innerText.replace(/\n+/g,' | ').slice(0,900)));
