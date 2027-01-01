@@ -1,4 +1,7 @@
 const p = mm.t.page;
-await p.getByRole('button',{name:'$20 one-time Sticker pack'}).click(); await p.waitForTimeout(6000);
-await mm.t.snap('p3-link');
-return [new URL(p.url()).pathname, (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900), await kit.pressable(p).then(x=>JSON.stringify(x).slice(0,900))];
+await p.getByRole('button',{name:'Create link'}).click(); await p.waitForTimeout(8000);
+await mm.t.snap('p4-made');
+const txt=(await p.locator('body').innerText()).replace(/\n+/g,' | ');
+const hrefs=await p.locator('a[href*="/pay"], a[href*="pay."]').evaluateAll(a=>a.map(x=>x.href));
+const inputs=await p.locator('input').evaluateAll(a=>a.map(x=>x.value).filter(v=>/http|\/pay/.test(v)));
+return [txt.slice(0,700), hrefs.slice(0,3), inputs.slice(0,3)];
