@@ -1,3 +1,4 @@
+await page.goto('/uc/account');
 const name = (await page.locator('.y-row', { hasText: 'the name others see' }).first().innerText()).split('\n')[0].trim();
 const rows = await lk.sql`SELECT id FROM users WHERE lower(handle) = lower(${name})`;
 print('this tester', rows.length);
