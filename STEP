@@ -1,5 +1,3 @@
-const to = typeof B.user==='string' ? B.user : (B.wallet?.address ?? await B.page.evaluate(()=>fetch('/').then(()=>null))); print('have', !!to, typeof B.user, typeof B.wallet);
-const pane = page.getByRole('region',{name:'Move, send, add',exact:true}); const a = pane.getByRole('button',{name:'To an address'}); if (await a.count()) { await a.click(); await page.waitForTimeout(700); }
-await pane.locator('input[inputmode=decimal]').first().fill('300'); const f = pane.getByRole('textbox',{name:/^To/}).first(); if(to){ await f.fill(to); await f.press('Tab');} await page.waitForTimeout(3000);
-print('PANE', (await pane.innerText()).replace(/\n+/g,' / ').slice(0,1200)); await t.snap('pay300');
-print('buttons', (await pane.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | '));
+const pane = page.getByRole('region',{name:'Move, send, add',exact:true}); print('PANE', (await pane.innerText()).replace(/\n+/g,' / ').slice(0,900));
+await pane.getByRole('button',{name:'Pay by name'}).click(); await page.waitForTimeout(800); print('NAME', (await pane.innerText()).replace(/\n+/g,' / ').slice(0,700));
+print('who', typeof B.who, B.who && Object.keys(B.who).join(',')); print('help', await pane.getByText(/savings/i).allInnerTexts());
