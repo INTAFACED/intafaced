@@ -335,6 +335,15 @@ it('answers "pay myself" with the newest win that still pays', async () => {
   expect(open).toHaveBeenCalledWith({ k: 'suremoney', draft }, 99, undefined, undefined);
 });
 
+// Catches: "Money" in Search that opens what everything is worth, where "Pay yourself" and moving money aren't, and not the room of its own button.
+it('opens the Money room for "money", as the button in the dock does', async () => {
+  for (const l of 'money') await letter(l);
+  await passes(1000);
+  const row = [...box.querySelectorAll<HTMLElement>('[role=option]')].find((b) => b.textContent!.startsWith('Money'));
+  await does(() => row!.click());
+  expect(open.mock.calls.map(([page]) => page)).toEqual([{ k: 'money' }]);
+});
+
 // Catches: a page of the manual opened from an answer, whose button goes on to Money: the answer and the keyboard stood over that room (#21788).
 it('is shut and has let go of the keyboard once a page of the manual comes', async () => {
   const { manual } = await import('../../base/manual.ts');
