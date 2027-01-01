@@ -71,7 +71,8 @@ export function withOwn(now: readonly Used[], { name, text }: Own): readonly Use
   const id = ownId(name, text);
   if (now.some((u) => u.id === id)) return now;
   const taken = new Set(now.map((u) => u.ink ?? studyOf(u.id)?.traces[0]?.ink)),
-    ink = INKS.find((i) => !taken.has(i));
+    // Gold belongs to the stop line.
+    ink = INKS.find((i) => i !== 'sand' && !taken.has(i));
   return [...now, { key: `own${Date.now().toString(36)}${made++}`, id, p: [], ...(ink ? { ink } : {}) }];
 }
 /** Kept under its name. One of that name takes the new formula. */
