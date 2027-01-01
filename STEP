@@ -1,9 +1,8 @@
-const d = page.getByRole('dialog', { name: 'One-click trading' });
-await d.getByRole('textbox', { name: 'Largest order' }).fill('600');
-await d.getByRole('switch', { name: 'Market orders too, from the order key' }).click();
-await page.waitForTimeout(600); await t.snap('b7-oneclick');
-await d.getByRole('button', { name: 'Turn it on' }).click(); await page.waitForTimeout(1500); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
 const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true }).first();
-await form.getByRole('textbox', { name: /^Size/ }).first().fill('500'); await page.waitForTimeout(1500);
-print((await form.ariaSnapshot()).split('\n').filter(l => /button|Worst/i.test(l)).join('\n'));
-await t.snap('b8-armed');
+const key = form.getByRole('button', { name: /^Buy .* BTC now$/ });
+await key.click(); await page.waitForTimeout(250); await key.click({ timeout: 2000 }).catch(e => print('second press: ' + e.message.slice(0, 100)));
+await page.waitForTimeout(700); await t.snap('b9-pressed-twice');
+print((await form.innerText()).split('\n').filter(l => /sent|filled|again|second|did|Bought|Order/i.test(l)).join(' | '));
+await page.waitForTimeout(5000); await t.snap('b10-after');
+const body = await page.locator('body').innerText(); print(body.slice(body.indexOf('Positions'), body.indexOf('Positions') + 420));
+print(kit.bookLine(await kit.venueBook(user)));
