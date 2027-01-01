@@ -1,0 +1,4 @@
+await t.go('/money');
+await t.snap('money');
+print((await page.locator('body').innerText()).slice(0,2500));
+print(await kit.pressable(page));
