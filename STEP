@@ -1,3 +1,9 @@
-await page.getByRole('button', { name: 'To an address' }).click(); await page.waitForTimeout(2000);
-await t.snap('64-to-address');
-return [await kit.pressable(page).then(s=>s.slice(-700)), (await page.locator('body').innerText()).slice(-700)];
+const q = globalThis.t5 = await kit.another('laptop', 'fifth'), p = q.page;
+await p.waitForTimeout(3000);
+await q.go('/money'); await p.waitForTimeout(3000);
+await p.getByRole('button', { name: 'Pay somebody' }).click(); await p.waitForTimeout(3000);
+await p.getByRole('button', { name: 'Let others find me' }).click(); await p.waitForTimeout(3000);
+await q.snap('65-fifth-find');
+const s = await p.locator('body').innerText();
+globalThis.fifth = s.match(/@(trader_\w+)/)?.[1];
+return [s.slice(-600), await kit.pressable(p).then(x=>x.slice(-400))];
