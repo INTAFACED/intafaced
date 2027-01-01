@@ -1,7 +1,5 @@
 const o={};
 const b=async()=>(await page.innerText('body'));
-await t.go('/'); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(3500); await t.snap('pay');
-let H=await b(); o.url=page.url().replace(/https?:\/\/[^/]+/,''); const i=H.search(/You can spend|You could spend/); o.pay=H.slice(Math.max(0,i-600), i+700);
-o.buttons=(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,40);
+await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{}); await page.keyboard.press('Escape');
+await page.keyboard.press('Control+k'); await page.keyboard.type('stop payments'); await page.waitForTimeout(2000); await t.snap('q-stop-payments'); o.said=(await b()).split('Your account')[0].slice(0,700);
 return JSON.stringify(o,null,1)
