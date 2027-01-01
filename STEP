@@ -1,4 +1,2 @@
-await t.go('/home'); await page.waitForTimeout(3000);
-await page.goto(page.url().replace(/\/[a-z/]*(\?.*)?$/, '/follow')); await page.waitForTimeout(6000); await t.draws(30);
-const made = await page.getByRole('group', { name: 'Traders we made up' }).getByRole('button').evaluateAll(e => e.map(x => [x.innerText, x.getAttribute('aria-label')]));
-return { made, c: (await kit.pressable(page)).slice(0, 900) };
+await t.snap('l-follow');
+return (await page.locator('body').innerText()).slice(0, 2500);
