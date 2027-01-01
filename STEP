@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Review"]);
+await globalThis.nc.do(print, ["say","15","Finally the review. But wait: stop loss at 48,154 says -, and the next line says loss at the stop -.53. Which is it? And 'if the stop loss only fills at 43,339, -.88' – that's scary, why would it fill so far down? Bybit doesn't show me that. It says estimated... Stop is listed at least. And first I must 'allow this browser', only once, can never withdraw. OK, Allow trading."]);
