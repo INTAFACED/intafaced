@@ -1,2 +1,4 @@
-const r = await t.long('BTC', 8400, {leverage:1, stop:false}).catch(e=>'ERR '+e.message.slice(0,300))
-return typeof r==='string'?r:JSON.stringify(r).slice(0,800)
+await page.goto('https://app.local-test.invalid/my/ai'); await page.waitForTimeout(8000)
+await page.getByRole('button',{name:'Review trading limits'}).click(); await page.waitForTimeout(5000)
+await t.snap('76-review-limits')
+return {a:(await page.locator('body').innerText()).split('Loss limit')[1]?.slice(0,900), all:(await page.locator('dialog[open]').allInnerTexts()).join('|').slice(0,900), p:(await kit.pressable(page)).slice(-500)}
