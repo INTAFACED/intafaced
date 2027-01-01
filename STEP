@@ -1,1 +1,2 @@
-const fs = await import("node:fs"); for (const n of ["app","svc"]) print(fs.readFileSync("/tmp/plant-"+n+".log","utf8"));
+const { execSync, spawn } = await import('node:child_process'); execSync('git checkout -q . && git fetch -q origin keeper/taker-outside && git checkout -q FETCH_HEAD'); print(execSync('git log -1 --format=%H').toString());
+spawn('bash', ['-c', 'node /tmp/plant.mjs app > /tmp/plant-app.log 2>&1'], { detached: true, stdio: 'ignore' }).unref();
