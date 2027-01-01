@@ -4980,8 +4980,8 @@ ui/columns/coin.tsx
   Yours() slice#1 → max·0
   a=# ## Buy Sell → trigger | price
   a=<Row → trigger | stop.trigger | stop | many·8 | x
-  a=In ## → amount
   a=No ## → coinIs ×2 | trigger | stop.trigger | stop
+  a=On its wayIn ## → amount
   a=Take profit## No take profit Take profit not read → target.trigger | target
   at=Entry → entry
   at=Liquidation Liquidation, in all Liquidation, from entry → liquidation
@@ -5003,7 +5003,7 @@ ui/columns/coin.tsx
   c=A usual day. #: #×# The last 24h A usual day → pct·1 | usual
   c=Best and worst → worst
   c=Highest ever, # ## → pct·0 | top.below
-  c=In ## → change24h
+  c=On its wayIn ## → change24h
   c=Unrealized PnL → pct·1 | share
   className=<span → change24h | share | carry.amount | carry | target | makes | sold | closed | best | worst | result | neg#0:carry
   name=# ## Buy Sell → size
@@ -8181,7 +8181,7 @@ ui/glass/activity.tsx
 ui/glass/apart.ts
   =freeSpot → from ×2 | to ×2
 ui/glass/asked.tsx
-  #:# You own → many·5 | add#0:n ×2 | add#1:amount
+  #:# You own → many·5 | amount | worth
   .enough → neg#0:v | mul·floor | mul#0:than
   .exact → exact
   .far → pct·1 | v
@@ -8190,7 +8190,6 @@ ui/glass/asked.tsx
   .price → v
   .text → about | v | pct·2
   .title → made | than
-  =all → amount
   =before → everything
   =cut → money.cut
   =days → amount ×2
@@ -8298,7 +8297,7 @@ ui/glass/door.tsx
   =sorted → open | volume24h ×3
   trade trades → made
 ui/glass/found.tsx
-  # ###:# You own → add#0:n
+  # ###:# You own → worth
   # #, closed# .end → trade.result
   .note → leverage | plain#0:why | position.leverage | position.value | plain#0:note
   .title → plain#0:title
@@ -8331,7 +8330,7 @@ ui/glass/found.tsx
   bare=<Makes → bare.stop | bare ×2 | bare.target
   className=<span → trade.result
   found() → add#0:id
-  name=# ###:# You own → many·4 | add#0:n | add#1:amount
+  name=# ###:# You own → many·5 | amount
   name=<Pair → at ×2 | price | reach ×2 | reach.price | limit.price | limit
   name=Take profit at ## → at
   of=<Makes → makes ×2
@@ -9277,9 +9276,9 @@ ui/glass/stage-own.tsx
   …Close Make it smaller Cover all of it Repair it Leave it Lea → plain#0:words
   …Close Share → pct·1 | share
   …best worst → closed
-  …bought at , → amount
+  …on its way → amount
   …on the # you sold, fees inside#for the # you sold: some of i → sold
-  …since you bought in 24h → made | share
+  …since you bought in 24h → says | made | share
   …worst → best
 ui/glass/stage-parts.tsx
   .onChange → target.value | target
@@ -9406,13 +9405,13 @@ ui/glass/stage-told.ts
   #×, worth → leverage
   , # together → v
   , worth # → value
-  .amount → add#0:n | add#1:amount | cents
+  .amount → cents
   .c → carry
   .change → sub#0:open | sub#1:profit | mul·half-up | sub#0:trigger | sub#1:mark | mul#1:size | neg#0:size
   .fee → fee
   .lines → plug | a | week | month
   .most → nearest#0:most
-  =all → value ×5 | amount | result ×2 | to ×2 | add#0:change | add#0:trade | add#1:coins | add#1:change
+  =all → value ×5 | result ×2 | to ×2 | add#0:change | add#0:trade | add#1:coins | add#1:change
   =at → mul·half-up | mul#0:mark | add#1:move
   =away → daily.away
   =booked → booked
@@ -12734,7 +12733,7 @@ ui/glass/activity-list.tsx → 1 | 4
 ui/glass/activity-look.ts → 0 | 1
 ui/glass/activity-story.tsx → 0 | 3
 ui/glass/activity.tsx → 1 | 1
-ui/glass/asked.tsx → 13 | 14
+ui/glass/asked.tsx → 13 | 13
 ui/glass/candles.tsx → 3 | 1
 ui/glass/cost-rows.ts → 3 | 0
 ui/glass/deal-chart.tsx → 1 | 3
