@@ -1907,7 +1907,11 @@ describe('whose money it is', () => {
       const row = { hash: '0xa', id: 'w', at: now - 2_000, network: 'Test', asset: 'USDC', amount: '499', way: 'in', with: '0xdoor' };
       const list = (whole: number | null) =>
         readNow({
-          ...{ network: 'Test', chainId: 84532, from: whole === null ? null : Date.parse(from), coins: null, costs: [] },
+          network: 'Test',
+          chainId: 84532,
+          from: whole === null ? null : Date.parse(from),
+          coins: null,
+          costs: [],
           ...(whole === null ? {} : { whole }),
           rows: whole === null || whole < 118 ? [] : [{ ...row, block: 118, sure: true, failed: false, link: null }],
         });

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { Where } from '../../plug/money';
 import { createOnce, type Lying, type Way } from './once';
 
