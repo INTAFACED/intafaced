@@ -1,7 +1,6 @@
-await page.getByRole('button', { name: /Set aside a bill/ }).first().click();
-await page.waitForTimeout(2500);
-await t.snap('25-set-aside');
-const els = await page.locator('input:visible, select:visible').evaluateAll(e=>e.map(x=>(x.tagName+':'+x.type+':'+(x.placeholder||x.getAttribute('aria-label')||x.name)+'='+x.value)));
-const b = await page.getByRole('button').evaluateAll(e=>e.map(x=>x.innerText.trim().replace(/\n/g,' ')).filter(Boolean));
-const body = await page.locator('body').innerText();
-return JSON.stringify(els) + JSON.stringify(b.slice(-25)) + '\n' + body.slice(body.indexOf('Set aside a bill'), body.indexOf('Set aside a bill')+1200);
+await page.getByText('Set aside a bill', { exact: true }).click();
+await page.waitForTimeout(2000);
+await t.snap('26-bill-form');
+const dlg = page.getByRole('dialog').last();
+const els = await dlg.locator('input:visible, select:visible').evaluateAll(e=>e.map(x=>(x.tagName+':'+x.type+':'+(x.placeholder||x.getAttribute('aria-label')||x.name)+'='+x.value+(x.min?' min='+x.min:''))));
+return JSON.stringify(els) + '\n' + (await dlg.innerText());
