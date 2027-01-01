@@ -13,6 +13,7 @@ import type { Page } from '../columns/trail.ts';
 import { AddMoney } from './add.tsx';
 import { CoinSlim, PhoneCoin } from './coin.tsx';
 import { PhoneDeal } from './deal.tsx';
+import { Feedback } from '../../base/feedback.tsx';
 import { AlertForm, CloseForm, ExitForm, MarginForm, SellForm, SendForm, ShiftForm, TradeForm } from './forms.tsx';
 import { Lens } from './lens.tsx';
 import { BehindSheet } from './pool.tsx';
@@ -555,6 +556,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         </div>
         <div className="sh-head" inert={!on}>
           <i className="grab" />
+          <Feedback />
           <button type="button" className="sh-x" aria-label="Close this page" onClick={close}>
             <Sign of="shut" />
           </button>

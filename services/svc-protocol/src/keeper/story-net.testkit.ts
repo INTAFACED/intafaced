@@ -116,6 +116,8 @@ export class StoryNet {
   facts: Fact[] = [];
   /** How often blocks were taken back. */
   turned = 0;
+  /** What a wallet of ours hands in gets lost on the way, and nobody hears so. */
+  loses = false;
   /** Somebody of ours hands this in now, whatever becomes of it. */
   tap: ((raw: Hex) => void) | null = null;
   tell: ((what: string) => void) | null = null;
@@ -157,6 +159,10 @@ export class StoryNet {
     if (method === 'eth_sendRawTransaction') {
       const raw = hexOf.parse(params[0]);
       this.tap?.(raw);
+      if (this.loses) {
+        this.hold(raw);
+        throw new Error('no answer in time');
+      }
       if (luck < 0.03) throw new Error('the node is away');
       if (luck < 0.1) {
         this.hold(raw);

@@ -140,7 +140,7 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
         switch (e.code) {
           case 'KeyZ':
             return e.shiftKey ? store.redo() : store.undo();
-          case 'KeyT':
+          case 'KeyG':
             return go(store.tab(id));
           case 'KeyD':
             return go(store.add(store.read().desk.boxes[id]!.kind, { ...store.read().desk.boxes[id]! }, undefined, id));

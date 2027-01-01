@@ -11,6 +11,7 @@ import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { useEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
+import { nearest } from '../../base/cents.ts';
 import { goesItself, stopEntry } from '../../base/distance.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
@@ -165,7 +166,6 @@ function End({
   );
 }
 /** To the cent, as every sum of dollars is said here. */
-const toCent = (x: Dec, way: 'floor' | 'half-up'): Dec => toStep(x, '0.01', way);
 /** Now, or when the price gets there. */
 const WHEN = [
   ['now', 'Now'],
@@ -476,7 +476,7 @@ export function TradeForm({
       <Big
         label="Worth"
         dollars
-        value={share && v?.value ? toCent(v.value, 'half-up').replace(/\.\d$/, (x) => `${x}0`) : text}
+        value={share && v?.value ? nearest(v.value).replace(/\.\d$/, (x) => `${x}0`) : text}
         set={set}
         go={go}
         wrong={trouble?.field === 'size' && trouble.weight === 'stops'}
@@ -1343,7 +1343,7 @@ function One({
         {p.coin && v?.arrives ? <small>You get about {cash(v.arrives.amount)}, after fees.</small> : null}
         {brings && !ahead && price && mark ? (
           <>
-            <small>From now: {cash(toCent(mul(sub(up ? price : mark, up ? mark : price), p.size, 'half-up'), 'half-up'), true)}.</small>
+            <small>From now: {cash(nearest(mul(sub(up ? price : mark, up ? mark : price), p.size, 'half-up')), true)}.</small>
             <small>{p.coin ? `It cost you ${priced(m, p.entry)} each.` : `The first is from your entry, ${priced(m, p.entry)}.`}</small>
           </>
         ) : null}

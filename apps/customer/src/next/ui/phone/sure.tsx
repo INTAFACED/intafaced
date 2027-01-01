@@ -54,6 +54,7 @@ import {
   arrives,
   draftTitle,
   notYet,
+  entryReview,
   priceIs,
   sendReviewed,
   soldPage,
@@ -168,6 +169,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
     stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot'),
     ends = endsAt(v, (x) => priced(m, x)),
     cuts = useCuts(draft, v, m?.kind === 'spot'),
+    entry = entryReview(draft, m, b, cuts),
     title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || draft.do === 'close' || (draft.do === 'protect' && draft.stop === 'none');
   return (
@@ -175,10 +177,11 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
       <div className="s-head">
         {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         <span>
-          <b>{title}</b>
+          <b>{entry?.title ?? title}</b>
           <small>{state === 'read' ? `${none ? 'Not set yet. ' : ''}Review order` : SAYS[state]}</small>
         </span>
       </div>
+      {entry?.lead ? <p className="lead">{entry.lead}</p> : null}
       {no ? (
         <p className="lead warn">{plain(no)}</p>
       ) : (

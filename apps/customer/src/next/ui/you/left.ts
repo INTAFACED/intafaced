@@ -60,7 +60,7 @@ export interface LeftFrom {
   readonly paid?: Known<readonly PayItem[]> | undefined;
   readonly moves?: Known<readonly Move[]> | undefined;
   readonly bills?: Known<PaydayPlan> | undefined;
-  readonly bank?: Known<Pick<BankHome, 'orders' | 'payees'>> | undefined;
+  readonly bank?: Known<Pick<BankHome, 'orders' | 'payees' | 'unavailable'>> | undefined;
   readonly standing?: Known<LeftStanding> | undefined;
   readonly trades?: Known<readonly Position[]> | undefined;
   readonly alone?: Known<AloneNow> | undefined;
@@ -316,7 +316,11 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
         ? { of: 'bill', edit: { kind: 'bill', action: 'cancel', id, name, amount, dueAt } }
         : order && { of: 'bank', plan: order.plan },
       missed: missed
-        ? { bill: missed, to: !b.bankRouted ? name : sameMiss(b, order) ? to : null, later: goes.is === 'asks' && goes.later }
+        ? {
+            bill: missed,
+            to: !b.bankRouted ? name : !bank?.unavailable && sameMiss(b, order) ? to : null,
+            later: goes.is === 'asks' && goes.later,
+          }
         : undefined,
     });
   }
@@ -352,6 +356,14 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
       face: 'alarm',
       name: `${coinOf(s.coin)} has no ${stopNoun(s.holds)} any more`,
       more: `${exactly(s.size)} ${s.holds === 'coin' ? 'that you own' : s.holds}. Its ${stopNoun(s.holds)} at ${exactly(s.price)} ended with the freeze. ${s.holds === 'coin' ? (frozen ? 'To sell it, open your account again.' : 'You can sell it.') : 'You can close it now.'}`,
+      at: HOME,
+    });
+  for (const s of at?.keeps ?? [])
+    runs.push({
+      id: `keeps ${s.id}`,
+      face: 'lock',
+      name: `Your ${stopNoun('coin')} on ${coinOf(s.coin)} at ${exactly(s.price)}`,
+      more: `It goes on${frozen ? ', because you set it more than a day before the freeze' : ''}. At that price it sells up to ${exactly(s.size)} ${coinOf(s.coin)} into dollars in your own trading account, and nothing else. You can take it away at any time.`,
       at: HOME,
     });
   // One whose stop ended with the freeze stands above already.

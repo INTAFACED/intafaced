@@ -242,7 +242,8 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
         venue: async () =>
           partial<UserVenue>({
             venue: partial<UserVenue['venue']>({ id: account.venueId }),
-            markets: async () => asOf([partial<UserVenueMarket>({ symbol: 'BTC-PERP', kind: 'perpetual' })]),
+            markets: async () =>
+              asOf([partial<UserVenueMarket>({ symbol: 'BTC-PERP', kind: 'perpetual', tickSize: a('0.1'), priceSignificantFigures: 5 })]),
             fills: async () => asOf(total === a('100') ? [] : fills),
             balances: async () => asOf([{ asset: 'USDC', free: total, locked: a('0'), total }]),
             orderHistory,
@@ -274,6 +275,7 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
         side: 'sell',
         amount: '0.002',
         price: '45108',
+        priceStep: '1',
         exit: { as: 'stop_loss', trigger: '45115' },
         result: '-0.4',
         fee: '0.06',
@@ -377,7 +379,8 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
       venue: async () =>
         partial<UserVenue>({
           venue: partial<UserVenue['venue']>({ id: account.venueId }),
-          markets: async () => asOf([partial<UserVenueMarket>({ symbol: 'BTC-PERP', kind: 'perpetual' })]),
+          markets: async () =>
+            asOf([partial<UserVenueMarket>({ symbol: 'BTC-PERP', kind: 'perpetual', tickSize: a('0.1'), priceSignificantFigures: 5 })]),
           balanceGlance: reads('glance', () => ({
             spot: [{ asset: 'USDC', total: held.spot }],
             perps: { asset: 'USDC-PERP', total: perps(), settled: held.settled },

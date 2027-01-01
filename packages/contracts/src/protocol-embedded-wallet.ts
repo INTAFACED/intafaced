@@ -64,6 +64,8 @@ export const protocolEmbeddedWalletRecordSchema = z.object({
   idempotencyKey: z.string(),
   createdAt: z.string(),
   test: z.boolean(),
+  /** The passkey that opens it, by its public id, so a device that has several offers only this one. Left out: nobody noted it. */
+  credentialId: base64url.max(1400).optional(),
   holdsKey: z.literal(false),
 });
 export type ProtocolEmbeddedWalletRecord = z.infer<typeof protocolEmbeddedWalletRecordSchema>;

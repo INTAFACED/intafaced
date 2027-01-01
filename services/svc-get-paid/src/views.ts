@@ -111,6 +111,8 @@ const givenUp = (b: PaymentRow) => (b.dead_at !== null && b.signature === null &
 /** Money that goes back waits until the payment itself is there for good. Otherwise the network could take the one back and keep the other. */
 export async function backOf(app: App, b: PaymentRow, pay: PaymentRow): Promise<Back> {
   const [who] = await app.sql<{ name: string }[]>`SELECT name FROM members WHERE id = ${b.member_id}`;
+  // Something else that was signed from the seller's wallet contradicts itself. Then it isn't the payment that this waits for.
+  const isContradicted = pay.outcome === 'paid' && b.asks && b.no_code === 'money.wallet_held';
   // svc-money has to see for itself that the payment is there for good, a moment after we do.
   const waits = pay.outcome !== 'paid' || (b.asks && b.problem === null);
   const kept = givenUp(b);
@@ -118,7 +120,7 @@ export async function backOf(app: App, b: PaymentRow, pay: PaymentRow): Promise<
     ? { state: 'stopped' as const, why: kept.why }
     : stateOfPayment(payingOf(b), {
         verdict: {
-          held: new Map(waits ? [[b.id, 'final' as const]] : []),
+          held: new Map(waits ? [[b.id, isContradicted ? ('paused' as const) : ('final' as const)]] : []),
           dies: new Set(isGone(pay) ? [b.id] : []),
           excuses: new Set(),
           send: new Set(),

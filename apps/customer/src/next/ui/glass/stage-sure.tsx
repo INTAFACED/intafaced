@@ -62,6 +62,7 @@ import {
   doneTitle,
   draftTitle,
   notYet,
+  entryReview,
   priceIs,
   sendReviewed,
   soldPage,
@@ -86,6 +87,7 @@ const clock = (at = Date.now()): string => timeWords(at);
 function Lead({
   face,
   title,
+  condition,
   figure,
   no,
   words,
@@ -94,6 +96,7 @@ function Lead({
 }: {
   face: JSX.Element;
   title: string;
+  condition?: string | undefined;
   figure?: ReactNode;
   no: string | null;
   words: string;
@@ -107,6 +110,7 @@ function Lead({
         <b>{title}</b>
       </p>
       {figure ? <strong>{figure}</strong> : null}
+      {condition ? <Say>{condition}</Say> : null}
       {no ? <Say warn>{plain(no)}</Say> : <Say>{words}</Say>}
       {changed?.map((x) => (
         <Say key={x} warn>
@@ -330,6 +334,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
     ends = endsAt(v, (x) => priced(m, x)),
     own = v ? marginRows(m, v) : null,
     cuts = useCuts(draft, v, m?.kind === 'spot'),
+    entry = entryReview(draft, m, b, cuts),
     title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none'),
     sized = draft.do !== 'protect' && draft.do !== 'cancel',
@@ -357,7 +362,8 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
       {!back && v && coin?.k === 'coin' ? <Laid draft={draft} v={v} id={coin.id} market={market!} side={stopSide} /> : null}
       <Lead
         face={b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
-        title={title}
+        title={entry?.title ?? title}
+        condition={entry?.lead}
         figure={figure}
         no={no}
         words={r && !old ? plain(reviewLine(r)) : waits}

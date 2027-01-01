@@ -25,10 +25,10 @@ const card: PocketCard = {
 describe('what can pay a shop bill', () => {
   const report = { available: '5', spending: '10', held: '23.5', limit: '100', why: 'A shared limit.', notices: [] };
   it('shows the available purchase amount at a shop even when the limit is higher', () => {
-    expect(shopSays(card, { ...report, available: '1', spending: '1' })).toBe('This card can pay up to $1.00 now.');
+    expect(shopSays(card, { ...report, available: '1', spending: '1' })).toBe('$1.00 available');
     expect(shopSays(card, { ...report, available: '4.09' })).toContain('$4.09');
     expect(shopSays(card, { ...report, available: '0' })).toContain('$0.00');
-    expect(shopSays({ ...card, status: 'frozen' }, report)).toBe('Your card is frozen.');
+    expect(shopSays({ ...card, status: 'frozen' }, report)).toBe('Card frozen');
     expect(shopSays(card, undefined)).not.toContain('$');
     expect(shopSays(card, { ...report, available: null })).not.toContain('$');
     expect(shopSays(card, { ...report, spending: null })).not.toContain('$');
@@ -113,7 +113,7 @@ describe('the line of the Pay room', () => {
     ['maya 40 dinner', { way: 'pay', names: ['maya'], amount: '40', note: 'dinner' }, 'Pay @maya $40'],
     ['@maya $40.50', { way: 'pay', names: ['maya'], amount: '40.5' }, 'Pay @maya $40.50'],
     ['40 to maya for the taxi', { way: 'pay', names: ['maya'], amount: '40', note: 'the taxi' }, 'Pay @maya $40'],
-    ['ask tomas for 24', { way: 'ask', names: ['tomas'], amount: '24' }, 'Ask @tomas for $24'],
+    ['ask tomas for 24', { way: 'ask', names: ['tomas'], amount: '24' }, 'Request $24 from @tomas'],
     ['split 120 with ana and leo', { way: 'split', names: ['ana', 'leo'], amount: '120' }, 'Split $120 with @ana and @leo'],
   ])('reads "%s"', (text, asked, says) => {
     const is = meant(text);
@@ -142,9 +142,9 @@ describe('the line of the Pay room', () => {
     expect(meant('upi://pay?pa=test@bank&am=4.20')).toMatchObject({ is: 'shop' });
     const named = meant('upi://pay?pa=test@bank&pn=Cafe&am=4.20');
     expect(named.is === 'shop' && named.code && codeSays(named.code)).toEqual([
-      ['Shop', 'Cafe'],
+      ['Merchant', 'Cafe'],
       ['Amount', 'INR 4.20'],
-      ['Goes to', 'test@bank'],
+      ['Recipient', 'test@bank'],
     ]);
     expect(meant('m\u0430ya 40').is).toBe('unknown');
   });
@@ -181,10 +181,10 @@ describe('a card and a bill', () => {
   });
   it('says why a card can’t pay it before anybody presses', () => {
     expect(cantPay(card, bill)).toBeNull();
-    expect(cantPay(card, { ...bill, minor: '10001' })).toBe('Pays at most $100 at once');
+    expect(cantPay(card, { ...bill, minor: '10001' })).toBe('Limit $100 per purchase');
     expect(cantPay({ ...card, status: 'frozen' }, bill)).toBe('Frozen');
-    expect(cantPay({ ...card, onlyMerchant: 'Kopi' }, bill)).toBe('Only for Kopi');
-    expect(cantPay({ ...card, onlyCategory: '5411' }, bill)).toBe('Only for another kind of shop');
+    expect(cantPay({ ...card, onlyMerchant: 'Kopi' }, bill)).toBe('Kopi only');
+    expect(cantPay({ ...card, onlyCategory: '5411' }, bill)).toBe('Different merchant category');
   });
 });
 describe('what goes out in the next days', () => {
@@ -222,7 +222,7 @@ describe('what goes out in the next days', () => {
       now,
     );
     expect(due.all.map((x) => x.name)).toEqual(['@wayan', 'Rent']);
-    expect(due.all[0]).toMatchObject({ amount: '110.2', under: 'Cleaning · 2 times $55.10', at: now + 4 * day });
+    expect(due.all[0]).toMatchObject({ amount: '110.2', under: 'Cleaning · 2 payments of $55.10', at: now + 4 * day });
     expect(due.sum).toBe('910.2');
   });
   it('gives no sum while the bills can’t be read, and leaves out what comes to them', () => {
@@ -239,7 +239,7 @@ describe('what goes out in the next days', () => {
     ).toHaveLength(0);
   });
 });
-// Catches: "Goes out in the next 30 days, $110.20" under "Your account is frozen, so nothing goes out".
+// Catches: "Scheduled · Next 30 days, $110.20" under "Your account is frozen, so nothing goes out".
 describe('what goes out in the next days while the account is frozen', () => {
   const now = Date.parse('2026-12-01T10:00:00Z'),
     day = 86_400_000;
@@ -279,7 +279,7 @@ describe('what goes out in the next days while the account is frozen', () => {
     },
     at: now,
   });
-  const PAUSED = 'Paused while your account is frozen';
+  const PAUSED = 'Paused · Account frozen';
   it('says that all of it is paused, and counts none of it, as soon as either the payments or the account say so', () => {
     for (const due of [
       dueOf([weekly(at(4 * day, 'frozen'), at(11 * day, 'frozen'))], rent('paused'), now),
@@ -294,7 +294,7 @@ describe('what goes out in the next days while the account is frozen', () => {
   });
   it('still counts one that may be going this very minute, and only that one', () => {
     const due = dueOf([weekly(at(30_000), at(7 * day, 'frozen'))], rent('paused'), now, true);
-    expect(due).toMatchObject({ title: 'Goes out in the next 30 days', sum: '55.1' });
+    expect(due).toMatchObject({ title: 'Scheduled · Next 30 days', sum: '55.1' });
     expect(due.all.map((x) => [x.name, x.amount, x.paused])).toEqual([
       ['@wayan', '55.1', false],
       ['@wayan', '55.1', true],
@@ -303,7 +303,7 @@ describe('what goes out in the next days while the account is frozen', () => {
     expect(new Set(due.all.map((x) => x.key)).size).toBe(3);
   });
   it('counts all of it again once the account is open', () => {
-    expect(dueOf([weekly(at(4 * day))], rent(), now)).toMatchObject({ title: 'Goes out in the next 30 days', sum: '855.1' });
+    expect(dueOf([weekly(at(4 * day))], rent(), now)).toMatchObject({ title: 'Scheduled · Next 30 days', sum: '855.1' });
   });
   it('says that the bills can’t be read, also while the rest is paused', () => {
     const due = dueOf([weekly(at(4 * day, 'frozen'))], { is: 'unknown', why: 'No answer' }, now, true);
@@ -339,9 +339,9 @@ describe('bills that don’t simply go out on their day', () => {
   it('lists one that nobody can answer for right now, and counts it nowhere', () => {
     const due = dueOf([], with_({ dueAt: iso(now + 5 * HOUR), pause: 'unknown' }), now);
     expect(due).toMatchObject({
-      title: 'Due in the next 30 days',
+      title: 'Due · Next 30 days',
       sum: null,
-      all: [{ under: 'Can’t be checked right now', paused: false }],
+      all: [{ under: 'Status unknown', paused: false }],
     });
   });
   it('says that the bills can’t be read where the answer came without them', () => {
@@ -424,10 +424,10 @@ it('says where the money lies, and names what couldn’t be read', () => {
         { pocket: 'wallet', amount: wallet },
       ],
     });
-  expect(say('0', '12.50')).toBe('All of it is in Spending.');
-  expect(say('30', '1486.40')).toBe('$1,486.40 is in Spending and $30.00 in your wallet.');
-  expect(say(null, '12.50')).toBe('All of it is in Spending. It is without your wallet, which can’t be read right now.');
-  expect(say(null, '0')).toBe('It is without your wallet, which can’t be read right now.');
+  expect(say('0', '12.50')).toBe('All in Spending.');
+  expect(say('30', '1486.40')).toBe('$1,486.40 in Spending · $30.00 in your wallet.');
+  expect(say(null, '12.50')).toBe('All in Spending. Not included: your wallet. Balance unavailable.');
+  expect(say(null, '0')).toBe('Not included: your wallet. Balance unavailable.');
   const earning = (wallet: string, savings: string | null) =>
     splitSays({
       bills: null,
@@ -436,22 +436,18 @@ it('says where the money lies, and names what couldn’t be read', () => {
         { pocket: 'savings', amount: savings },
       ],
     });
-  expect(earning('100', '901.45')).toBe('$100.00 in your wallet · $901.45 earning, comes back by itself when you pay.');
-  expect(earning('0', '901.45')).toBe('All of it is earning, and comes back by itself when you pay.');
-  expect(earning('100', null)).toBe('All of it is in your wallet. It is without Savings, which can’t be read right now.');
+  expect(earning('100', '901.45')).toBe('$100.00 in your wallet · $901.45 in Savings, withdrawn automatically when you pay.');
+  expect(earning('0', '901.45')).toBe('All in Savings, withdrawn automatically when you pay.');
+  expect(earning('100', null)).toBe('All in your wallet. Not included: Savings. Balance unavailable.');
   expect(splitSays({ bills: null, promised: '80', parts: [{ pocket: 'wallet', amount: '20' }] })).toBe(
-    'All of it is in your wallet. $80.00 more is promised already, to links and payments that haven’t left yet.',
+    'All in your wallet. $80.00 more reserved for links and pending payments.',
   );
   expect(splitSays({ bills: null, elsewhere: '200', parts: [{ pocket: 'wallet', amount: '100' }] })).toBe(
-    'All of it is in your wallet. $200.00 more in your wallet is another coin or on another network, so it can’t pay by name.',
+    'All in your wallet. $200.00 more in your wallet is in other coins or on other networks and can’t be sent by name.',
   );
   // What the bank laid aside is in none of the figures, so nobody counts the rent as theirs to spend.
-  expect(say('0', '12.50', { amount: '800', many: 1, name: 'Rent', due: 0 })).toBe(
-    'All of it is in Spending. $800.00 more is set aside for Rent.',
-  );
-  expect(say('0', '0', { amount: '838.5', many: 2, name: 'Rent', due: 0 })).toBe(
-    'Nothing is there yet. $838.50 more is set aside for 2 bills.',
-  );
+  expect(say('0', '12.50', { amount: '800', many: 1, name: 'Rent', due: 0 })).toBe('All in Spending. $800.00 more is set aside for Rent.');
+  expect(say('0', '0', { amount: '838.5', many: 2, name: 'Rent', due: 0 })).toBe('No balance yet. $838.50 more is set aside for 2 bills.');
 });
 
 describe('the way to money for an empty wallet', () => {

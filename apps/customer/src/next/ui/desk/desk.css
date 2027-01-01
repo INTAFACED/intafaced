@@ -415,6 +415,16 @@
     gap: 9px;
     min-width: 0;
   }
+  /* The beta's own button stands beside the search; the rest keeps the corner. */
+  & .status:has(> .feedback) {
+    justify-self: stretch;
+  }
+  & .status .feedback {
+    margin-right: auto;
+    color: var(--fg);
+    border-radius: var(--corner);
+    box-shadow: var(--hair);
+  }
   & .mode {
     gap: 7px;
     font-size: var(--sm);

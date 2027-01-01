@@ -334,7 +334,7 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
       .filter((one) => one.waitsOnBeta)
       .map((one) => one.name)
       .sort(),
-    ['get-paid', 'savings'],
+    [],
     'those whose first check is still to come',
   );
   // A room that moves money and doesn't wait stands on this machine's own practice network, with every address it is told on this machine.
@@ -353,7 +353,7 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   }
   // The one that would do the most harm stands for whichever waits next.
   const all = real.map((one) => (one.name === 'onchain' ? { ...one, waitsOnBeta: 'why' } : one));
-  const waits = ['onchain', 'get-paid', 'savings'];
+  const waits = ['onchain'];
   const paths = roomPaths(folder('waits'));
   // Whatever stands on the box, its settings among it, changes nothing about that.
   fs.mkdirSync(paths.rooms, { recursive: true });
@@ -388,15 +388,30 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   const asWalk = (rooms, options) => rooms.map((one) => keep(one, options()));
   const rooms = all.filter(edge);
   const beta = await begins(rooms, asBeta);
-  assert.deepEqual(beta.started.sort(), [4037, 4038, 4061, 4062]);
+  assert.deepEqual(beta.started.sort(), [4037, 4038, 4061, 4062, 4064, 4067]);
   assert.deepEqual(
     beta.prepared.sort(),
-    ['svc_follow', 'svc_money', 'svc_personal_pay', 'svc_strategy_lab'],
+    ['svc_follow', 'svc_get_paid', 'svc_money', 'svc_personal_pay', 'svc_savings', 'svc_strategy_lab'],
     'no build, no role and no tables for one that waits',
   );
   assert.deepEqual((await begins(rooms, asWalk)).started.sort(), [4037, 4038, 4039, 4061, 4062, 4064, 4067]);
-  assert.deepEqual(Object.keys(edgeRooms('on', rooms)).sort(), ['FOLLOW_URL', 'LAB_URL', 'MONEY_URL', 'PERSONAL_PAY_URL']);
-  assert.deepEqual(Object.keys(edgeRooms('on')).sort(), ['FOLLOW_URL', 'LAB_URL', 'MONEY_URL', 'ONCHAIN_DESK_URL', 'PERSONAL_PAY_URL']);
+  assert.deepEqual(Object.keys(edgeRooms('on', rooms)).sort(), [
+    'FOLLOW_URL',
+    'GET_PAID_URL',
+    'LAB_URL',
+    'MONEY_URL',
+    'PERSONAL_PAY_URL',
+    'SAVINGS_URL',
+  ]);
+  assert.deepEqual(Object.keys(edgeRooms('on')).sort(), [
+    'FOLLOW_URL',
+    'GET_PAID_URL',
+    'LAB_URL',
+    'MONEY_URL',
+    'ONCHAIN_DESK_URL',
+    'PERSONAL_PAY_URL',
+    'SAVINGS_URL',
+  ]);
   assert.equal(Object.keys(edgeRooms('all')).length, 7);
   assert.deepEqual(edgeRooms(undefined), {}, 'an ordinary stack has none');
   // The word is all there is to it.
@@ -427,18 +442,21 @@ test('a part inside a service that waits is shut on the beta, and open on a mach
     [
       ['protected-money', 'svc-protocol', false],
       ['ideas-alone', 'svc-trade', false],
+      ['payday', 'svc-bank', false],
+      ['borrowing', 'test-venue', false],
     ],
   );
-  assert.deepEqual(
-    partSettings('on'),
-    { LOCAL_STACK_PROTECTED_ACCOUNT: 'on', LOCAL_STACK_STRATEGY_RUNS: 'on' },
-    'on the beta the ones whose repairs were checked',
-  );
+  const open = {
+    LOCAL_STACK_PROTECTED_ACCOUNT: 'on',
+    LOCAL_STACK_STRATEGY_RUNS: 'on',
+    LOCAL_STACK_WEEKLY_PAYDAY: 'on',
+    PRACTICE_VENUE_LENDS: 'on',
+  };
+  assert.deepEqual(partSettings('on'), open, 'on the beta the ones whose repairs were checked');
   assert.deepEqual(partSettings(undefined), {}, 'nor on an ordinary stack');
-  const both = { LOCAL_STACK_PROTECTED_ACCOUNT: 'on', LOCAL_STACK_STRATEGY_RUNS: 'on' };
-  assert.deepEqual(partSettings('all'), both);
+  assert.deepEqual(partSettings('all'), open);
   const free = PARTS.map((part) => ({ ...part, waitsOnBeta: undefined }));
-  assert.deepEqual(partSettings('on', free), both, 'the word is all there is to it');
+  assert.deepEqual(partSettings('on', free), open, 'the word is all there is to it');
 });
 
 // Catches: another room that can speak to the beta's services, and a room that doesn't start because that one word isn't there yet.

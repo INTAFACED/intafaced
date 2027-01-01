@@ -82,6 +82,24 @@ test('the beta keeps its database through a box restart: durable writes and no t
   assert.match(pgServerFlags({}), /fsync=off/);
 });
 
+test('Friday payday and dated bills reach the beta test bank and stay off on an ordinary stack', async (t) => {
+  const { localTestServiceEnvs } = await import('../scripts/local-test-stack.mjs');
+  const beta = stackEnv(betaPaths('/home/x'), {});
+  const bank = () => localTestServiceEnvs().find((d) => d.name === 'bank').env;
+  const before = process.env.LOCAL_STACK_WEEKLY_PAYDAY;
+  t.after(() => {
+    if (before === undefined) delete process.env.LOCAL_STACK_WEEKLY_PAYDAY;
+    else process.env.LOCAL_STACK_WEEKLY_PAYDAY = before;
+  });
+  delete process.env.LOCAL_STACK_WEEKLY_PAYDAY;
+  assert.equal(bank().BANK_WEEKLY_PAYDAY, undefined);
+  process.env.LOCAL_STACK_WEEKLY_PAYDAY = beta.LOCAL_STACK_WEEKLY_PAYDAY;
+  const weekly = bank();
+  assert.equal(weekly.BANK_TEST_PARTNER, 'test');
+  assert.equal(weekly.BANK_WEEKLY_PAYDAY, 'on');
+  assert.equal(weekly.BANK_MONTHLY_BILLS, undefined);
+});
+
 test('outsideAddresses: loopback passes, any other host is named by key and host, never by value', () => {
   const found = outsideAddresses(
     environEntries(
@@ -346,6 +364,17 @@ test("passkeys and wallet messages work on the beta's public name: svc-identity'
     assert.equal(publicCopy(stackPublicOrigin(), TEST_ASSET_ROWS), TEST_ASSET_ROWS, 'unset: the journeys keep their TEST rows');
     process.env.LOCAL_STACK_PUBLIC_ORIGIN = origin;
     const identity = identityEnv();
+    const defs = localTestServiceEnvs(PLAN_SECRETS);
+    for (const name of ['edge', 'ws']) {
+      const env = defs.find((d) => d.name === name).env;
+      const key = name.toUpperCase() + '_TRUST_PROXY';
+      assert.equal(env[key], '127.0.0.1');
+      assert.deepEqual(
+        outsideAddresses(Object.entries(env), BETA_OWN_HOSTS).filter((a) => a.key === key),
+        [],
+      );
+      assert.equal(outsideAddresses([[key, 'example.org:80']]).length, 1);
+    }
     assert.equal(identity.WEBAUTHN_RP_ID, 'beta.intafaced.com');
     assert.equal(identity.WEBAUTHN_ORIGIN, 'https://beta.intafaced.com');
     assert.deepEqual(
@@ -441,6 +470,12 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
     '{"84532":"0x00000000000000000000000000000000000A11cE"}',
     'on',
   ]);
+  // Catches: an exchange that lends while the wallet doesn't know it, so nobody could pay a loan back out of a frozen account.
+  assert.equal(stackSettings(betaPaths('/home/x')).PRACTICE_VENUE_LENDS, 'on');
+  assert.deepEqual(
+    [beside, { ...beside, PRACTICE_VENUE_LENDS: 'on' }].map((more) => protocolEnv(more).PRACTICE_VENUE_LENDS),
+    [undefined, 'on'],
+  );
   const onChain = protocolEnv({ LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' }, () => ({ rpcUrl: 'http://127.0.0.1:8545' }));
   assert.deepEqual(
     JSON.parse(onChain.PROTOCOL_WALLET_NODE_URLS),
@@ -1304,4 +1339,16 @@ test('a change of the list of parts brings the new copy up, so what it switches 
   const list = fileURLToPath(new URL('./beta-rooms-list.mjs', import.meta.url));
   assert.ok(READ_AT_START.includes(list));
   for (const file of READ_AT_START) assert.ok(fs.existsSync(file), `${file} is there to be compared`);
+});
+
+test('a proxy setting is an outside route even without a scheme or with a local address', () => {
+  for (const key of ['http_proxy', 'HTTPS_PROXY', 'ALL_PROXY', 'socks_proxy', 'Proxy']) {
+    const entries = [
+      [key, 'example.org:8080'],
+      [key, 'http://127.0.0.1:9000'],
+      ['NO_PROXY', 'localhost'],
+      ['HTTP_PROXY', ''],
+    ];
+    assert.deepEqual(outsideAddresses(entries), Array(2).fill({ key, scheme: 'proxy', host: 'configured' }));
+  }
 });

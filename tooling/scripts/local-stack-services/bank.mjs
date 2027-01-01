@@ -69,7 +69,7 @@ function sharedDay({ moneyRooms }, { MONEY_URL } = edgeRooms()) {
   return MONEY_URL && moneyRooms ? { BANK_MONEY_URL: MONEY_URL, BANK_MONEY_SIGNING: moneyRooms } : {};
 }
 
-export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGIN, testChain, cardIssuer }) => ({
+export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGIN, testChain }) => ({
   name: 'bank',
   rust: true,
   env: () => ({
@@ -94,7 +94,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
       ? { BANK_TEST_SALES_URL: 'http://127.0.0.1:4064', BANK_TEST_SALES_SIGNING: secrets.moneyRooms }
       : {}),
     ...sharedDay(secrets),
-    ...cardIssuer,
     ...addressBookCap(),
     ...offrampCooling(),
     BANK_DESTINATION_SANCTIONS: LOCAL_TEST_SANCTIONED_DESTINATION,
@@ -102,6 +101,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     BANK_WALLET_PROOF_VALID_DAYS: '180',
     BANK_ADDRESS_APPROVAL_LINK_MINUTES: '30',
     BANK_TEST_PARTNER: 'test',
+    ...(process.env.LOCAL_STACK_WEEKLY_PAYDAY === 'on' ? { BANK_WEEKLY_PAYDAY: 'on' } : {}),
     ...(PUBLIC_ORIGIN
       ? { BANK_TEST_PARTNER_WRITES: 'tools', BANK_TEST_PARTNER_LABEL: publicName(PUBLIC_ORIGIN, 'TEST partner bank') }
       : {}),

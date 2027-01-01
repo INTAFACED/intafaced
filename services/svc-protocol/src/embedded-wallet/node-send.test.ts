@@ -351,6 +351,29 @@ describe('our service hands on what a made wallet signed', () => {
     }
   });
 
+  // Catches: "nothing was sent" about a transaction that another try of the same press had handed in.
+  it('a no to one try says nothing while the very same went in with another', async () => {
+    for (const [stops, code] of [
+      [(s: Awaited<ReturnType<typeof stand>>) => (s.frozen.is = true), 'wallet.send_frozen'],
+      [(s: Awaited<ReturnType<typeof stand>>) => (s.limit.says = 'off'), 'wallet.send_off'],
+      [(s: Awaited<ReturnType<typeof stand>>) => (s.limit.says = 'over day'), 'wallet.send_over_day'],
+    ] as const) {
+      // The first one's answer was lost on its way from the node, which doesn't show it yet.
+      const s = await stand('dies');
+      const own = s.as(ALICE);
+      const signed = await alice.signTransaction(FIELDS);
+      const { to, value, data, nonce } = FIELDS;
+      const id = randomUUID();
+      await own.open({ id, chainId: CHAIN, wallet: alice.address, nonce, call: callOf({ chainId: CHAIN, to, value, data }), from: 0 });
+      expect(await said(own.handIn({ id, chainId: CHAIN, signed }))).toBe('no code');
+      stops(s);
+      expect(await said(own.handIn({ id, chainId: CHAIN, signed })), code).toBe('no code');
+      // Something else under the next number did surely not go.
+      const other = await alice.signTransaction({ ...FIELDS, nonce: 1, value: 8n });
+      expect(await said(own.send({ chainId: CHAIN, signed: other }))).toBe(code);
+    }
+  });
+
   // Catches: one that arrives late and goes in, after its owner was told on another device that nothing was sent.
   it('hands in only for a press that is open, of whoever owns the wallet', async () => {
     const s = await stand();

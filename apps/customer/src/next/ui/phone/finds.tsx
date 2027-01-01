@@ -41,6 +41,7 @@ import { useWould } from '../glass/would.ts';
 import { toOwnTrades } from '../replay/own-trades.ts';
 import { createRoomCommand } from '../room-command.ts';
 import { Aged } from './aged.tsx';
+import { chartSaid } from './study-said.ts';
 import type { Again } from './compared.ts';
 import { Answer, Ideas } from './dock-first.tsx';
 import type { Line, Search } from './dock-line.ts';
@@ -109,6 +110,7 @@ export function Finds({
         turn(true);
       },
       phone: true,
+      chart: (text) => chartSaid(plug, hereRef.current, text),
       own: () => {
         field.current?.blur();
         clear();

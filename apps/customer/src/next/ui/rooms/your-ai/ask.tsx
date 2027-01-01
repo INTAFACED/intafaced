@@ -41,9 +41,7 @@ export const CantStart = ({ unread, ...p }: { idea: TestIdea; limits: Limits; un
   <>
     <Allows {...p} />
     <p className="rk-note">
-      {unread
-        ? 'What trades by itself can’t be read right now, so nothing new can begin. We keep asking.'
-        : 'An idea can’t start by itself here yet. As soon as it can, the button appears here.'}
+      {unread ? 'Trading status unavailable. New strategies are blocked while we check again.' : 'Automated trading is unavailable here.'}
     </p>
   </>
 );
@@ -122,7 +120,7 @@ export function AsksToRun({
     void one.run('read', async () => {
       const r = await inbox.decide({ action: 'check_run', id: job.id, testId });
       if (!r.ok || r.job?.id !== job.id || r.job.checked?.[0]?.testId !== testId)
-        throw new Error('The Lab couldn’t confirm the figures of its test right now. Nothing began.');
+        throw new Error('Backtest results unavailable. Trading didn’t start.');
       warn(null);
       show(r.job.checked);
     });
@@ -140,7 +138,7 @@ export function AsksToRun({
           });
           if (!r.ok || r.job?.id !== job.id || r.job.reviewedTest !== testId) {
             forget();
-            throw new Error('This job changed or ended meanwhile. Nothing began. Read it again.');
+            throw new Error('This request changed or expired. Trading didn’t start. Review the request again.');
           }
           const a = await alone.start(
             {
@@ -170,29 +168,27 @@ export function AsksToRun({
           else if (a.is === 'asks') warn(a);
           else throw new Error(a.words);
         },
-        'No answer came. Look here again in a moment before you press: it may have begun.',
+        'Start unconfirmed. The strategy may be trading. Check its status before retrying.',
       )
       .then(() => at(null));
   // The list is read every few seconds. Where it still doesn't show it, the same press looks for it again, and never makes a second one.
   if (begun !== null && now - begun < SHOWS_MS)
     return (
       <p className="rk-note" role="status">
-        It begins. This page shows how it does as soon as the first answer is there.
+        Strategy starting. Waiting for trading status.
       </p>
     );
   return (
     <>
       <Allows idea={idea} limits={limits} />
       <p className="rk-note">
-        A price that jumps can take more than a limit says, but never more than the {short(idea.money)} it gets. Your own limit for a day
-        holds as well.
+        A price gap can push losses past the strategy’s limit. The full {short(idea.money)} allocation is at risk. Your daily loss limit
+        also applies.
       </p>
-      {again ? (
-        <p className="rk-note">You agreed to this before, and it isn’t in your list. Starting it again never makes a second one.</p>
-      ) : null}
+      {again ? <p className="rk-note">You approved this strategy, but it isn’t listed. Retrying uses the same request.</p> : null}
       {refused && !shown && !warning && !one.bad ? (
         <p className="rk-warn" role="status">
-          It didn’t start, {whenOf(refused.at)}. {refused.words}
+          Strategy didn’t start · {whenOf(refused.at)}. {refused.words}
         </p>
       ) : null}
       {shown && !changed ? (
@@ -200,19 +196,18 @@ export function AsksToRun({
           {shown.map((x) => (
             <li key={x.testId} className={isBad(x) ? 'bad' : undefined}>
               <span>
-                {x.kind === 'final' ? 'The last' : 'The first'} {dayWords(x.kind === 'final' ? daysOf(idea).closed : daysOf(idea).open)}
+                {x.kind === 'final' ? 'Last' : 'First'} {dayWords(x.kind === 'final' ? daysOf(idea).closed : daysOf(idea).open)}
               </span>
               <b className={x.net.startsWith('-') ? 'down' : undefined}>{exact(x.net)}</b>
               <small>
-                {x.trades} {x.trades === 1 ? 'trade' : 'trades'}, fell {pct(x.fallPercent.replace('-', ''), 1, false)} at most
-                {x.net.startsWith('-') ? '. It lost money, so we would leave it off.' : isBad(x) ? '. This result may not hold up.' : ''}
+                {x.trades} {x.trades === 1 ? 'trade' : 'trades'} · Max drawdown {pct(x.fallPercent.replace('-', ''), 1, false)}
+                {x.net.startsWith('-') ? '. Net loss in this period.' : isBad(x) ? '. Results may not hold up.' : ''}
               </small>
             </li>
           ))}
           {shown.length === 1 ? (
             <li className="rk-note">
-              {uncheckable(t.state.is === 'done' ? t.state.result : null) ??
-                `Nobody has looked at the last ${dayWords(daysOf(idea).closed)} yet. They would tell you more first.`}
+              {uncheckable(t.state.is === 'done' ? t.state.result : null) ?? `Last ${dayWords(daysOf(idea).closed)} not yet checked.`}
             </li>
           ) : null}
         </ul>
@@ -223,10 +218,10 @@ export function AsksToRun({
         </p>
       ) : null}
       {over ? (
-        <p className="rk-warn">The end it asked for has passed. Ask your assistant for a new one.</p>
+        <p className="rk-warn">End time passed. Ask your assistant for a new end time.</p>
       ) : lacks && !one.busy ? (
         <p className="rk-warn" role="status">
-          {lacks} It gets {dollars(idea.money)}, so it can’t begin before that much can go to it.
+          {lacks} Starting requires {dollars(idea.money)} available.
         </p>
       ) : !shown || changed ? (
         <button type="button" className="press" disabled={!!one.busy} onClick={read}>
@@ -240,10 +235,10 @@ export function AsksToRun({
             words: one.busy
               ? step
                 ? 'Waiting for your wallet'
-                : 'Starting it'
+                : 'Starting strategy…'
               : warning || bad.length
-                ? 'Hold to let it trade anyway'
-                : `Hold to let it trade with ${short(idea.money)}`,
+                ? 'Hold to start trading anyway'
+                : `Hold to trade with ${short(idea.money)}`,
           })}
           {step ? (
             <p className="rk-note" role="status">
@@ -316,36 +311,34 @@ export function AsksToPay({
           For a group on {CHAT[group.chat]}.{' '}
           {group.freeDays
             ? `The first ${dayWords(group.freeDays)} ${group.freeDays === 1 ? 'is' : 'are'} free.`
-            : 'It is paid from the first day.'}
+            : 'Billing starts on day one.'}
         </p>
       ) : null}
       {job.receipt ? (
         <p className="rk-note" role="status">
-          You paid it, and your assistant has the receipt.
+          Paid. Receipt shared with your assistant.
         </p>
       ) : shut && !paid ? (
         <p className="rk-note" role="status">
-          {rooms
-            ? 'A group can’t be joined from here yet. Nothing was sent.'
-            : 'Whether this group can be joined here can’t be read right now. Nothing was sent.'}
+          {rooms ? 'Joining groups is unavailable here. Nothing sent.' : 'Group availability unknown. Nothing sent.'}
         </p>
       ) : (
         <div className="ai-presses">
           {paid ? (
             <button type="button" className="press quiet" disabled={!!one.busy} onClick={show}>
-              {one.busy ? 'One moment' : 'Show it the receipt'}
+              {one.busy ? 'One moment' : 'Share receipt'}
             </button>
           ) : (
             <button type="button" className="press quiet" disabled={!!one.busy || !leave || (!group && !pay)} onClick={go}>
-              {one.busy ? 'One moment' : group ? 'Look at the group' : went ? 'See this payment' : 'Go on in Pay'}
+              {one.busy ? 'One moment' : group ? 'View group' : went ? 'View payment' : 'Continue in Pay'}
             </button>
           )}
           <span className="rk-note">
             {paid
-              ? 'You paid it. Your assistant knows that only if you show it.'
+              ? 'Paid. Your assistant won’t see the receipt unless you share it.'
               : went
-                ? 'You said yes to it already. Its receipt can be shown once nothing can undo it.'
-                : 'Nothing is sent before your yes there.'}
+                ? 'Payment approved. You can share the receipt after settlement.'
+                : 'Confirm there to send payment.'}
           </span>
         </div>
       )}

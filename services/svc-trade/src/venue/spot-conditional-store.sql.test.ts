@@ -32,6 +32,7 @@ const row = (id: string, clientKey: string, over: Partial<SpotConditional> = {})
   cancelReason: null,
   firedAt: null,
   createdAt: new Date('2026-11-17T12:00:00Z'),
+  termsAt: new Date('2026-11-17T12:00:00Z'),
   ...over,
 });
 
@@ -65,6 +66,27 @@ describe('SqlSpotConditionalStore on Postgres (trade.user_venue_spot_conditional
         whilePriced: { trigger: a('90'), limit: a('89') },
       }),
     ).toBe(true);
+  });
+
+  // Catches: a stop moved just before its owner froze the account that passes for an old one, or an old one that passes for new because it fired.
+  it('knows since when a stop stands as it is: a new price counts from then, and nothing else that happens to it does', async () => {
+    const at = (day: number) => new Date(`2026-12-0${day}T00:00:00.000Z`);
+    const prices = { kind: 'stop_limit', triggerPrice: a('95'), limitPrice: a('94'), takeProfitPrice: null, status: 'armed' } as const;
+    const r = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000e1', 'since-1', prices));
+    const since = async () => (await store.get(USER, r.id))!.termsAt;
+    expect(await since()).toEqual(r.createdAt);
+    await store.reprice(r.id, 'armed', a('95'), a('94'), at(1));
+    expect(await since()).toEqual(r.createdAt);
+    for (const [day, trigger, limit] of [
+      [2, '96', '94'],
+      [3, '96', '95'],
+    ] as const) {
+      await store.reprice(r.id, 'armed', a(trigger), a(limit), at(day));
+      expect(await since()).toEqual(at(day));
+    }
+    await db!.sql`UPDATE trade.user_venue_spot_conditionals SET terms_at = ${at(1)} WHERE id = ${r.id}`;
+    await store.move(r.id, 'armed', 'firing', at(5));
+    expect(await since()).toEqual(at(3));
   });
 
   it('records a cancel asked while the exits are placing without ending the row; the placement then cannot open it', async () => {

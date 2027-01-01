@@ -94,7 +94,7 @@ export async function takeCard(p) {
   await cardRoom(p);
   const { page } = p.t;
   const mine = page.getByRole('button', { name: 'Freeze', exact: true });
-  const get = page.getByRole('button', { name: 'Get this card', exact: true });
+  const get = page.getByRole('button', { name: 'Get card', exact: true });
   await mine.or(get).first().waitFor({ timeout: 15_000 });
   if (await get.isVisible()) await get.click();
   await mine.waitFor({ timeout: 20_000 });
@@ -115,7 +115,7 @@ export async function payStall(p, bill) {
   await page.goto(`/my/pay/bill/${bill}`);
   await p.t.settle();
   const said = () => text(page.locator('.py-bill'));
-  const hold = page.getByRole('button', { name: /^Hold to (pay|ask again|try)/ }).last();
+  const hold = page.getByRole('button', { name: /^Hold to (pay|retry)/ }).last();
   await until(
     'the page says that the stall is paid',
     async () => {
