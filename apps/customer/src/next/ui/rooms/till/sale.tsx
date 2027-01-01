@@ -678,7 +678,11 @@ export function Buyer({ sales, code, plug, bring }: BuyerProps): JSX.Element {
       ) : page.shut === 'paid' ? (
         <p>{say('This sale has been paid.')}</p>
       ) : page.shut === 'busy' ? (
-        <p role="status">{say('Somebody is paying this right now.')}</p>
+        <p role="status">
+          {page.freeAt
+            ? say('Nobody paid this. You can pay it here from {time}.', { time: clock(page.freeAt) })
+            : say('Somebody is paying this right now.')}
+        </p>
       ) : page.shut === 'overdue' || until <= now ? (
         <h2>{say('Expired')}</h2>
       ) : page.shut ? (

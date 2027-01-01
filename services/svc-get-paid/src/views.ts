@@ -229,12 +229,24 @@ async function keptUntil({ sql }: App, { id }: OfferRow): Promise<string | null>
     WHERE offer_id = ${id} AND kind = 'pay' AND own_send AND signature IS NOT NULL AND dead_at IS NULL AND outcome IS NULL AND seen IS NULL`;
   return row?.until == null ? null : new Date(Number(row.until) * 1000).toISOString();
 }
+/**
+ * The same of a payment with a card that won't be made any more. `null`: somebody may still be paying. `over`: the sale has run out by then, so nobody can pay
+ * it any more.
+ */
+async function refusedUntil({ sql }: App, { id, due_at }: OfferRow): Promise<string | null> {
+  const [row] = await sql<{ until: bigint | null }[]>`
+    SELECT max(valid_before) AS until FROM payments
+    WHERE offer_id = ${id} AND kind = 'pay' AND declined_at IS NOT NULL AND dead_at IS NULL AND outcome IS NULL AND seen IS NULL`;
+  if (row?.until == null) return null;
+  return due_at !== null && Number(row.until) >= Math.floor(due_at.getTime() / 1000) ? 'over' : iso(row.until);
+}
 export async function pageOf(
   app: App,
   offer: OfferRow,
   { group, shut, backTo }: { group: GroupRow | null; shut: Page['shut']; backTo: Page['backTo'] },
 ): Promise<Page> {
   const leader = await leaders(app, [offer]);
+  const refused = shut === 'busy' ? await refusedUntil(app, offer) : null;
   return {
     code: offer.code,
     kind: offer.kind,
@@ -249,8 +261,9 @@ export async function pageOf(
     shop: offer.shop,
     dueAt: offer.due_at?.toISOString() ?? null,
     backTo,
-    shut,
-    busyUntil: shut === 'busy' ? await keptUntil(app, offer) : null,
+    shut: refused === 'over' ? 'overdue' : shut,
+    busyUntil: shut === 'busy' && refused !== 'over' ? await keptUntil(app, offer) : null,
+    freeAt: refused === 'over' ? null : refused,
     sends: theySend(app, offer) ? 'buyer' : 'us',
     signed: offer.signed,
     network: networkOf(app),

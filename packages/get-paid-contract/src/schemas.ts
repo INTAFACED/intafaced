@@ -158,6 +158,8 @@ export const pageSchema = z.object({
   shut: z.enum(['closed', 'ended', 'paid', 'busy', 'overdue', 'door', 'service']).nullable(),
   /** With `busy`, where the buyer sends it: until then it is kept for whoever signed. Null: nobody can say. */
   busyUntil: instantSchema.nullable().optional(),
+  /** With `busy`, where nobody is paying any more: a card's payment was refused, and its number can be used until then. Whose no it was isn't said. */
+  freeAt: instantSchema.nullable().optional(),
   network: networkSchema,
   /** `buyer`: whoever pays without an account sends it from their own wallet, and pays the network's fee. Otherwise we do both. */
   sends: z.enum(['us', 'buyer']).optional(),
