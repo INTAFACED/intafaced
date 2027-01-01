@@ -1,7 +1,6 @@
+await s.page.goto('https://app.local-test.invalid/my/pay'); await s.page.waitForTimeout(3000); if (await s.page.locator('.veil').count()) await s.page.keyboard.press('Escape');
+const m = (await s.page.locator('body').innerText()).match(/@trader_[0-9a-f]+/); s.name = m && m[0].slice(1);
 const T = async (pg) => (await pg.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').replace(/\n+/g,' | ');
-const who = s.who.handle;
-await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(2500); if (await page.locator('.veil').count()) await page.keyboard.press('Escape');
-await page.getByRole('button', { name: /^Request money/ }).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('textbox', { name: /You ask for/ }).fill('12'); await page.getByRole('textbox', { name: 'From' }).fill(who); await page.getByRole('textbox', { name: 'For', exact: true }).fill('dinner'); await page.waitForTimeout(3000); await t.snap('rq1');
+await page.getByRole('textbox', { name: 'From' }).fill(s.name); await page.waitForTimeout(3000);
 const a = (await T(page)).slice(0,500); const p = (await kit.pressable(page)).slice(-900,-300);
-return { a, p };
+return { n: s.name, a, p };
