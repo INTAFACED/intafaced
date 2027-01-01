@@ -1,3 +1,2 @@
-globalThis.linkOf=async()=>{const S=shop.page; await S.evaluate(()=>{window.__c='';navigator.clipboard.writeText=async x=>{window.__c=x}}); await S.getByRole('button',{name:'Copy link'}).click(); await S.waitForTimeout(600); return S.evaluate(()=>window.__c);};
-const u=await linkOf(); print('LINK '+u); globalThis.here=x=>x.replace(/^https:\/\/[^/]+/,B);
-await two.page.goto(here(u)); await two.page.waitForTimeout(4000); print('BUYER '+two.page.url()+' '+await txt(two.page,1300)); await two.snap('till');
+const H=two.page; await H.getByText('Pay with your INTAFACED account').first().click(); await H.waitForTimeout(5000); print('BUYER '+H.url()+' '+await txt(H,1300)); await two.snap('till2');
+print((await H.getByRole('radio').evaluateAll(a=>a.map(e=>(e.innerText||e.getAttribute('aria-label')||e.labels?.[0]?.innerText||'').replace(/\n/g,' ')+(e.disabled?'(off)':'')))).join(' ; ')); print((await H.getByRole('button').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.innerText.slice(0,60)))).join(' ; '));
