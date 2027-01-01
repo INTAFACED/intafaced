@@ -95,7 +95,7 @@ export function firstOf({ payments: [first], amount, seat }: Pick<Purchase, 'pay
 }
 /** Their link says free days, and they had those by another purchase. */
 export const freeUsed = (amount: string): string =>
-  `Free trial already used. The first ${sum(amount)} is due now. Nothing was signed. Review the charge before confirming.`;
+  `You’ve already used your free trial. The first ${sum(amount)} is due now. Nothing was signed. Review the charge before confirming.`;
 export const INVITE_USED = 'This link was already used, or the seller made you a new one. Ask them for it. Nothing was charged.';
 /** Something of it has come. In their free days somebody is a member and has paid nothing yet. */
 export const hasPaid = ({ payments }: { readonly payments: readonly Pick<Payment, 'state' | 'why'>[] }): boolean =>

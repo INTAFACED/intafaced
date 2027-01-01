@@ -266,7 +266,7 @@ function Arrived({ morning, late }: { morning: Morning; late: boolean }): JSX.El
   const { arrived, parts, coming } = morning,
     says =
       arrived === null
-        ? 'Total unavailable. Check again when the network responds.'
+        ? 'Total unknown. Check again when the network responds.'
         : late
           ? 'Updated a moment ago. Refreshing.'
           : [coming ? arrives(coming) : null, members(morning)].filter(Boolean).join(' ') || (parts?.got === '0' ? 'No payments yet.' : '');

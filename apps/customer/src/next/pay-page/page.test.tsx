@@ -402,7 +402,7 @@ test('whoever had their free days here reads that the first payment goes now, be
   await press(at, 'Use a new wallet with $600');
   await sees(() => expect(button(at, 'Authorize and join')).toBeDefined());
   await press(at, 'Authorize and join');
-  await sees(() => expect(at.textContent).toContain('Free trial already used. The first $50 is due now.'));
+  await sees(() => expect(at.textContent).toContain('You’ve already used your free trial. The first $50 is due now.'));
   expect([signed, at.textContent?.includes('Free trial')]).toEqual([0, false]);
   await press(at, 'Authorize and join');
   await sees(() => expect(signed).toBe(1));
