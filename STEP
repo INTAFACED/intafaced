@@ -1,0 +1,17 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+if (!(await page.locator('.topbar').isVisible())) await page.getByRole('button', { name: 'Open the desk' }).first().click();
+await page.locator('.topbar').waitFor({ state: 'visible' });
+await page.waitForTimeout(5000);
+await t.snap('01-empty');
+await page.getByRole('button', { name: 'Add a box', exact: true }).click();
+await page.waitForTimeout(1200);
+await t.snap('04-picker');
+const trees = [];
+for (const name of ['Trades', 'Watchlist', 'Alerts']) {
+  if (!(await page.getByRole('dialog', { name: 'Add a box' }).isVisible())) await page.getByRole('button', { name: 'Add a box', exact: true }).click();
+  await page.waitForTimeout(300);
+  await page.getByRole('dialog', { name: 'Add a box' }).getByRole('button', { name: new RegExp('^' + name) }).first().click();
+  await page.waitForTimeout(600);
+}
+await t.snap('05-three-added');
+print(await page.evaluate(() => [...document.querySelectorAll('.boxes > .box:not([hidden])')].map((b) => [b.dataset.box, b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight].join(' '))));
