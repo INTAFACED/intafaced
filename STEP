@@ -1,9 +1,5 @@
-await t.native.tap('Allow'); await kit.wait(3500);
-print(t.snap('15-allowed'), await t.names()); print((await t.text()).slice(-300));
-print('permission', await t.js(() => Notification.permission), await t.js(() => 'PushManager' in window));
-await t.tap('Done'); await kit.wait(1200);
-print(t.snap('16-after'), await t.names());
-await t.tap('Close this page'); await kit.wait(1200);
-await t.go('/'); await kit.wait(3000);
-print(t.snap('17-home'), JSON.stringify(await t.state()), await t.names());
-print((await t.text()).slice(0, 1500));
+await t.tap('Half'); await kit.wait(1800);
+print(t.snap('18-half'), await t.names()); print((await t.text()).slice(-500));
+const j = await t.journey(print);
+print(await j.holds('19-half-held'));
+print((await t.text()).slice(-500), await t.names());
