@@ -1,7 +1,7 @@
-const mask=s=>s.replace(/0x[0-9a-fA-F]{4,}[^ ·]*/g,'[acct]');
-await page.waitForTimeout(5000);
-await t.go('/money'); await page.waitForTimeout(8000); await t.snap('money-copy');
-const m=mask((await page.locator('body').innerText()).replace(/\n+/g,' · '));
-await page.getByRole('button',{name:/Pay yourself/}).first().click(); await page.waitForTimeout(8000); await t.snap('payyourself-copy');
-const a=mask((await page.locator('body').innerText()).replace(/\n+/g,' · '));
-return {money:m.slice(0,700), pay: a.slice(a.indexOf('Comes in'), a.indexOf('Comes in')+600)};
+await page.getByRole('button',{name:'Close',exact:true}).first().click().catch(()=>{});
+await t.go('/'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Clear'}).first().click(); await page.waitForTimeout(12000);
+const o = await t.out(92.48).catch(e=>'ERR '+e.message.slice(0,300));
+await t.go('/money'); await page.waitForTimeout(30000);
+const m=(await page.locator('body').innerText()).replace(/\n+/g,' · ').replace(/0x[0-9a-fA-F]{4,}[^ ·]*/g,'[acct]');
+return {o, money:m.slice(0,500)};
