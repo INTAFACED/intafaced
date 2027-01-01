@@ -615,6 +615,9 @@ interface Placed {
   readonly placedAt: string;
 }
 const timesOf = perObject((rows: readonly Placed[]) => new Map(rows.map((one) => [orderId(one.order), Date.parse(one.placedAt)])));
+/** An entry whose price came and that rests at its limit since: nothing of it waits for a breakout any more, and it fills at its limit or better. */
+const openOrderOf = (one: VenueOrder, at: number): Order =>
+  one.trigger && !one.reduceOnly && !waitsToEnter(one) ? { ...orderOf(one, at), kind: 'limit', trigger: null } : orderOf(one, at);
 /** Each open order as it came out last. It is made again only once the exchange says something else about it, or its time is another one. */
 const madeOrders = new WeakMap<VenueOrder, Order>();
 /** What waits, each with the time it was placed. One whose time isn't among the last placed carries the time of this read, and says so. */
@@ -626,7 +629,7 @@ export function ordersOf(rows: readonly VenueOrder[], readAt: number, last: read
     const undated = placedAt === undefined;
     const made = madeOrders.get(one);
     if (made && Object.is(made.at, at) && (made.undated === true) === undated) return made;
-    const now: Order = undated ? { ...orderOf(one, at), undated } : orderOf(one, at);
+    const now: Order = undated ? { ...openOrderOf(one, at), undated } : openOrderOf(one, at);
     madeOrders.set(one, now);
     return now;
   });
@@ -653,7 +656,7 @@ export const orders: Live<readonly Order[]> = live(whose, (get) => {
   const open = openOrders(get);
   const last = orNull(placed(get));
   if (!has(open)) return open;
-  const waits = new Set(open.value.filter(waitsToEnter).map(orderId));
+  const waits = new Set(open.value.filter((one) => one.trigger && !one.reduceOnly).map(orderId));
   const owed = waits.size > 0 ? orNull(onceIn(get)) : null;
   return map(open, (rows) => {
     const made = ordersOf(rows, open.at, last);

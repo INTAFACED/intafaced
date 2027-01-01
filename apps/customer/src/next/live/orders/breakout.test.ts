@@ -184,6 +184,31 @@ describe('an entry that waits for a breakout', () => {
     expect(waits(x)).toEqual(['buy 0.2 opens at 53000 limit 53100']);
   });
 
+  // Catches: an order the price jumped past that still reads as a breakout, can't be moved, or loses its stop when it is.
+  it('rests at its limit after a jump past it, and moves from there with its stop', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, buyAbove({ kind: 'limit', price: '52100' }));
+    x.priceTo(BTC, '52500');
+    expect([x.held(BTC), x.resting(BTC)[0]!.trigger?.state]).toEqual(['0', 'triggered']);
+    const id = x.resting(BTC)[0]!.venueClientOrderId!;
+    const made = await reviewed(tab, { do: 'change order', orderId: id, price: '52300' });
+    expect(made.words).toContain('from 52,100 to 52,300');
+    expect(made.words).toContain('Its stop at 51,000 comes along.');
+    await sent(tab, made);
+    expect(waits(x)).toEqual(['buy 0.1 opens at 52300 limit 52300', 'sell 0.1 closes at 51000']);
+    x.priceTo(BTC, '52290');
+    expect([x.held(BTC), waits(x)]).toEqual(['0.1', ['sell 0.1 closes at 51000']]);
+  });
+
+  it('gets its stop where it fills at its limit after such a jump', async () => {
+    const x = exchange();
+    await press(x.tab(), buyAbove({ kind: 'limit', price: '52100' }));
+    x.priceTo(BTC, '52500');
+    x.priceTo(BTC, '52100');
+    expect([x.held(BTC), waits(x)]).toEqual(['0.1', ['sell 0.1 closes at 51000']]);
+  });
+
   it('is not moved once it has fired', async () => {
     const x = exchange();
     const tab = x.tab();

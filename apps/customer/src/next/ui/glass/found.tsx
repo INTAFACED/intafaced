@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { UNSEEN } from '../../base/command/command.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { leadsThere } from '../../base/command/rows.ts';
+import { STOP_ENTRY } from '../../base/command/typed.ts';
 import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index.ts';
 import { goesItself } from '../../base/distance.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
@@ -260,7 +261,8 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
         (r) => r.thing.is === 'line' && r.off && (cmd.c.isSpoken() || (r.thing.said.parts.length === 0 && r.thing.said.next.length > 0)),
       ),
     told = tradeChoice || (clear && cmd.c.isSpoken()) ? null : asked(plug, text, clear, allRows[0]),
-    there = leadsThere(allRows[0]),
+    // "Buy stop btc 61000" is a new order, and no stop of a trade.
+    there = leadsThere(allRows[0]) || allRows[0]?.id === STOP_ENTRY,
     forms = told || clear || spokenLine || there ? [] : formsOf(plug, text),
     opens = new Set(forms.map((f) => JSON.stringify(f.page))),
     /** What the line itself found wrong with a number that was said. */ why =

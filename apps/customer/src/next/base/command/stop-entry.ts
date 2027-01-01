@@ -132,7 +132,10 @@ export function stopEntryIn(s: Seen, names: Shelf, line: string, limit: Dec | nu
   const at = w.when.price,
     draft: Open = { ...d, when: at, ...(limit ? { kind: 'limit' as const, price: limit } : {}) },
     preview = s.plug.preview(draft),
-    problem = preview.problems.find((x) => x.weight === 'stops' && !x.reading)?.words ?? null,
+    stops = preview.problems.filter((x) => x.weight === 'stops' && !x.reading),
+    // What they can allow on the spot is asked in the review, as with every other order.
+    allow = stops.find((x) => x.next)?.words,
+    problem = stops.find((x) => !x.next)?.words ?? null,
     shown = (x: Dec): string => price(x, m.priceStep(x)),
     cost = preview.ownIfStop ?? preview.ifStop,
     exits = [
@@ -144,7 +147,7 @@ export function stopEntryIn(s: Seen, names: Shelf, line: string, limit: Dec | nu
   return make(
     STOP_ENTRY,
     `Stop entry: ${d.side === 'long' ? 'buy' : 'sell'} ${label(m, names.by)} ${d.side === 'long' ? 'above' : 'below'} ${shown(at)}`,
-    `${exits.join(' · ')}. ${GOES}`,
+    `${exits.join(' · ')}. ${allow ?? GOES}`,
     problem,
     `${d.market}|${d.side}|${at}|${draft.price ?? ''}`,
     { of: [d.market], acts: problem ? [] : [{ id: 'review', title: 'Review', do: { to: 'review', draft } }] },

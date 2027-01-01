@@ -24,6 +24,11 @@ const GONE: Refusal = { refused: 'next.no_such_order', words: 'That order is no 
 export const orderIn = (f: Pick<Facts, 'orders'>, id: string): VenueOrder | null =>
   f.orders.find((o) => o.venueClientOrderId === id || o.venueOrderId === id) ?? null;
 
+const UNREAD_EXITS = no(
+  'next.stop_not_together',
+  "What is to protect this order once it fills can't be read right now, so nothing is changed.",
+);
+
 /** The account as if this order had never been placed: the margin the exchange keeps for it is free. */
 export function withoutIt(f: Facts, order: VenueOrder): Facts {
   const goes = [order, ...exitsOf(f, order.venueClientOrderId ?? '')];
@@ -49,7 +54,10 @@ export function planChange(draft: Change, f: Facts): Planned {
   const id = order.venueClientOrderId;
   if (!id) return no('next.order_not_ours', "This order wasn't placed here, so it can't be changed here. Cancel it and place a new one.");
   if (order.trigger && isExit(order)) return moveExit(draft, order, f);
-  if (order.trigger) return moveEntry(draft, order, f);
+  if (waitsToEnter(order)) return moveEntry(draft, order, f);
+  /** Its price came, and it rests at its limit since. Our service sets its stop and its target, and the exchange holds none of them yet. */
+  const fired = order.trigger !== null && order.trigger !== undefined;
+  if (fired && f.owed === null) return UNREAD_EXITS;
   if (order.type !== 'limit') return no('next.not_here', 'Only a limit order can be changed.');
   const [filled, total] = [dec(order.filled) ?? ZERO, dec(order.amount) ?? ZERO];
   const price = draft.price ?? order.price;
@@ -63,7 +71,14 @@ export function planChange(draft: Change, f: Facts): Planned {
   const samePrice = compare(dec(price) ?? ZERO, dec(order.price)!) === 0;
   if (samePrice && size === total) return no('next.no_change', 'That is how it already is.');
 
-  const exits = attachedExits(f, id);
+  const exits = fired
+    ? exitsOnceIn(f.owed ?? [], id).map(({ kind, triggerPrice }): VenueOrder => ({
+        ...order,
+        reduceOnly: true,
+        waitsForEntry: true,
+        trigger: { ...order.trigger!, role: kind, price: triggerPrice },
+      }))
+    : attachedExits(f, id);
   if (exits.some((o) => !o.waitsForEntry))
     return no(
       'next.stop_not_together',
@@ -128,7 +143,7 @@ export function planChange(draft: Change, f: Facts): Planned {
       replaces: { id, filled: orderFill(order) },
     },
     // Only where a part fills while the old one is on its way out: the exchange drops the stop and the target of that part with it.
-    ...legs
+    ...(fired ? [] : legs)
       .filter(([, , , part]) => part === undefined)
       .map(
         ([role, at]) =>
@@ -206,10 +221,7 @@ export function planChange(draft: Change, f: Facts): Planned {
 function moveEntry(draft: Change, order: VenueOrder, f: Facts): Planned {
   const coin = coinOf(f.market.symbol);
   const id = order.venueClientOrderId!;
-  if (!waitsToEnter(order))
-    return no('next.not_here', 'Its price has come, so this order can no longer be moved. Cancel what is left of it.');
-  if (f.owed === null)
-    return no('next.stop_not_together', "What is to protect this order once it fills can't be read right now, so nothing is changed.");
+  if (f.owed === null) return UNREAD_EXITS;
   const was = order.trigger!.price;
   const [to, size] = [canonical(draft.price ?? was), canonical(draft.size ?? order.amount)];
   const moved = sub(dec(to) ?? ZERO, dec(was)!);

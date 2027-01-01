@@ -4599,7 +4599,7 @@ ui/columns/coin.tsx
   =marks → entry | stop.trigger | stop ×4 | trail.away | stop.covers | stop.bare | size | target.trigger | target | trigger
   =sold → sold
   =stop → stop
-  =waiting → price | size | filled
+  =waiting → price | size | filled | trigger
   =wallet → price
   =watching → price
   At a # day → pct·0 | on.level

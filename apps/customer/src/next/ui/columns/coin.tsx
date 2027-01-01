@@ -120,7 +120,7 @@ export function useMarks(a: Asset | null): readonly Mark[] {
     here = (market: string) => a?.markets.includes(market),
     waiting = (orders ?? [])
       .filter((o) => here(o.market))
-      .map((o) => [o.id, o.price, o.side, o.role, o.size, typeof o.filled, waitingSize(o)].join('|'))
+      .map((o) => [o.id, o.price, o.trigger, o.kind, o.side, o.role, o.size, typeof o.filled, waitingSize(o)].join('|'))
       .join(),
     watching = (alerts?.list ?? [])
       .filter((x) => here(x.market))
@@ -148,8 +148,8 @@ export function useMarks(a: Asset | null): readonly Mark[] {
     if (coin?.stop)
       out.push({ price: coin.stop.trigger, word: coinStop(coin) + (p ? `, ${a.symbol} you own` : ''), kind: 'stop', of: coin.market });
     for (const o of orders ?? [])
-      if (a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target' && o.price)
-        out.push({ price: o.price, word: waitingOrder(o), kind: o.side });
+      if (a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target' && (o.trigger ?? o.price))
+        out.push({ price: (o.trigger ?? o.price)!, word: waitingOrder(o), kind: o.side });
     for (const x of wallet) out.push({ price: x.price!, word: `${x.side === 'buy' ? 'Buy' : 'Sell'}, your wallet`, kind: x.side });
     for (const x of alerts?.list ?? [])
       if (a.markets.includes(x.market) && hasPlace(x) && !x.on)

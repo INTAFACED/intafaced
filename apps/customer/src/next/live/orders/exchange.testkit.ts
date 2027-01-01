@@ -872,9 +872,10 @@ export function exchange() {
     for (const [id, o] of orders) {
       if (o.symbol !== symbol || !live(o)) continue;
       const at = price.get(symbol)!;
-      if (!o.trigger) {
+      if (!o.trigger || (!o.reduceOnly && o.trigger.state === 'triggered')) {
         const limit = dec(o.price)!;
         if (o.side === 'buy' ? at <= limit : at >= limit) orders.set(id, trade(o, limit, dec(o.remaining)!));
+        if (o.trigger && !live(orders.get(id)!)) setExits(orders.get(id)!);
         for (const [child, one] of orders)
           if (one.parentClientOrderId === id && orders.get(id)!.status === 'filled') orders.set(child, { ...one, waitsForEntry: false });
         continue;
@@ -891,9 +892,12 @@ export function exchange() {
       if (!o.reduceOnly) {
         if (!fires(o)) continue;
         const reaches = o.side === 'buy' ? at <= dec(o.price)! : at >= dec(o.price)!;
-        const done = reaches ? trade(o, at, dec(o.remaining)!) : { ...o, status: 'rejected' as const };
-        const entered = { ...done, trigger: { ...o.trigger, state: reaches ? 'triggered' : 'failed' } } as VenueOrder;
+        // A limit the price jumped past rests there from now on, like any other.
+        const rests = !reaches && o.type === 'limit';
+        const done = reaches ? trade(o, at, dec(o.remaining)!) : rests ? o : { ...o, status: 'rejected' as const };
+        const entered = { ...done, trigger: { ...o.trigger, state: reaches || rests ? 'triggered' : 'failed' } } as VenueOrder;
         orders.set(id, entered);
+        if (rests) continue;
         setExits(entered);
         continue;
       }

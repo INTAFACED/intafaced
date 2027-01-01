@@ -174,6 +174,17 @@ describe('a breakout in one line of Search', () => {
     expect(typed('buy stop btc 52000 $1000', plugOf({ offers: false }))[0]!.off).toContain('Use a limit order');
   });
 
+  // Catches: a dead end for whoever never allowed stops: the review is where they can.
+  it('says what has to be allowed first and still leads to its review', () => {
+    const plug = plugOf(),
+      words = 'Allow INTAFACED to set your stop the moment it does.',
+      next = { words: 'Allow stops', start: async () => undefined };
+    plug.preview = (draft) => partial<Preview>({ problems: [{ field: 'stop', words, weight: 'stops', next }], ...sized(draft) });
+    const [row] = typed('buy stop btc 52000 $1000 stop 2%', plug);
+    expect(row).toMatchObject({ id: 'stop-entry', off: null, note: expect.stringContaining(words) });
+    expect(asked(row)).toMatchObject({ when: '52000' });
+  });
+
   // Catches: the stop of an open trade read as a new short.
   it.each([
     ['sell stop btc 48000', 'long'],
