@@ -1,10 +1,8 @@
-const o = globalThis.o
-await o.draws(100)
-const b = await o.page.locator('body').innerText()
-await t.go('/money')
-await page.getByRole('button',{name:'Pay somebody'}).click()
-await page.getByRole('textbox',{name:'To'}).fill('@trader_e1f1358365a8')
-await page.getByRole('textbox',{name:/They get/}).fill('7')
+const to = page.getByRole('textbox',{name:'To'})
+const v = await to.inputValue()
+await to.fill('')
+await to.pressSequentially('trader_e1f1358365a8',{delay:20})
 await t.draws(100)
+await t.snap('04-payee')
 const a = await page.locator('body').innerText()
-return {second:b.slice(b.indexOf('Between you and others'), b.indexOf('Between you and others')+500), first:a.slice(a.indexOf('They get'), a.indexOf('They get')+900), wallet:a.slice(0,200)}
+return {v, first:a.slice(a.indexOf('They get'), a.indexOf('They get')+700), p:(await kit.pressable(page)).slice(-900)}
