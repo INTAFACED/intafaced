@@ -1,0 +1,10 @@
+const T0=Date.now(); const step=async(n,f)=>{try{print('OK '+((Date.now()-T0)/1000|0)+'s '+n, String((await f())??'').replace(/\s*\n\s*/g,' | ').slice(0,1600));}catch(e){print('BAD '+n,String(e?.message??e).slice(0,400));}};
+const B='https://app.local-test.invalid'; const ph=await home('phone'); const lt=await home('laptop'); ph.page.setDefaultTimeout(6000); lt.page.setDefaultTimeout(6000);
+const text=(t)=>t.page.evaluate(()=>document.body.innerText); const open=async(t,r)=>{await t.page.goto(B+r);await kit.settlePage(t.page);};
+const dlg=(t)=>t.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x)=>x.innerText).map((x)=>x.innerText).join(' || '));
+await open(lt,'/trade/futures?symbol=BTC-PERP'); await kit.wait(2500);
+print(await lt.page.getByRole('form',{name:/^Order for /}).count());
+for (const q of ['add order ticket','new ticket','add panel','duplicate']) { try { const s=await lt.ask(q); print(q+' => '+s.replace(/\s+/g,' ').slice(0,500)); } catch(e){print(q,String(e).slice(0,200));} await lt.page.keyboard.press('Escape'); await lt.page.keyboard.press('Escape'); }
+print(JSON.stringify(await lt.page.evaluate(()=>[...document.querySelectorAll('[data-box]')].map(x=>x.dataset.box))));
+print((await lt.page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.getAttribute('aria-label')||b.innerText).join(' ; '))).slice(0,3000));
+await lt.snap('two1');
