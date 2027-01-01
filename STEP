@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["wait","8"]);
+await globalThis.nc.do(print, ["say","10","It left trading, 9 dollars on its way, 'should be there any moment'. My wallet still says 0.00. I want to see it land before I trust this. I'll give it a few seconds."]);
