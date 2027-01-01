@@ -1,4 +1,3 @@
-// newcomer words on the desk + indicators + drawing tools available
-await page.bringToFront(); await page.setViewportSize({width:1710,height:980}); await page.goto(new URL('/trade/futures?layout=pro&from=film',page.url()).href); await kit.wait(2500);
-await page.getByText('Indicators',{exact:true}).first().click(); await kit.wait(700); print(await t.snap('n21-indicators')); print('IND',String(await kit.pressable(page)).slice(-1500));
-await page.keyboard.press('Escape'); await page.getByText('Draw',{exact:true}).first().click(); await kit.wait(700); print(await t.snap('n22-draw')); print('DRAW',String(await kit.pressable(page)).slice(-900));
+// newcomer: get some money out and give a friend 20 dollars, from the phone
+const p=await open('phone'),P=p.page; await P.goto(new URL('/money',page.url()).href); await kit.wait(2000);
+await P.getByText('Transfer from Trading').last().click(); await kit.wait(1500); print(await p.snap('n23-transfer')); print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700)); print(String(await kit.pressable(P)).slice(-400));
