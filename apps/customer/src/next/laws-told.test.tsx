@@ -5610,8 +5610,8 @@ Arrives @ glass send → $6,542.21
 Arrives @ glass shift → $6,542.21
 Ask @ desk ticket → 151.31
 At stop loss @ desk a → −$89.43
-At stop loss @ desk ticket → −$1.31
-At stop loss → −$8.93
+At stop loss @ desk ticket → −$1.06
+At stop loss → −$11.04
 At stop loss from now · est. after fees → −$20.65
 At stop loss · after fees → −$52.00
 At or above @ phone swap → +1.0% | +1% | +2% | +3% | +5%
