@@ -1,6 +1,6 @@
 const m=mm.t; const out=[];
-await m.page.getByRole('button',{name:'MetaMask Connect'}).click(); await new Promise(r=>setTimeout(r,6000));
-for(let i=0;i<5;i++){ const a=await mm.asks().catch(()=>null); if(!a) break; out.push('ask: '+String(a).slice(0,120)); await mm.yes().catch(e=>out.push(String(e.message).slice(0,80))); await new Promise(r=>setTimeout(r,5000)); }
-await m.snap('k12-connected'); out.push(JSON.stringify(await kit.pressable(m.page)).slice(-600));
-out.push(((await m.page.locator('body').innerText()).match(/[^\n]*MetaMask[^\n]*/g)||[]).join(' | '));
+await mm.lock(); out.push('locked');
+await m.page.goto(new URL('/home',m.page.url()).href); await new Promise(r=>setTimeout(r,9000));
+await m.snap('k13-home-locked'); out.push(((await m.page.locator('body').innerText()).match(/[^\n]*(MetaMask|closed|balance|wallet)[^\n]*/gi)||[]).join(' | '));
+out.push(JSON.stringify(await kit.pressable(m.page)).match(/[^,]*(MetaMask|wallet|INTAFACED)[^,]*/gi)?.join(' '));
 return out.join('\n');
