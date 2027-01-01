@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","6","'You set $99.23 aside. Sized at the worst fill, to stay within $100.00.' Slightly odd wording, but I get it. Stop loss -$3.13 at 47,652. Review."]);
+await globalThis.nc.do(print, ["press","Review"]);
