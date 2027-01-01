@@ -7,12 +7,14 @@ import { completedSchema, deadLinkSchema, limitsSchema } from './customer-public
 import { loggedOutEverywhereSchema } from './identity-account-room.js';
 import {
   ACCOUNT_TYPES,
+  clientRequestId,
   loginCodeAccepted,
   SELF_FREEZE_REASONS,
   sessionOutput,
   signUpTradingSchema,
   signUpOpened,
   socialProviderName,
+  stepUpApprovalId,
   authenticationOptions,
   walletChallengeInput,
   walletChallengeOutput,
@@ -81,7 +83,12 @@ export const IDENTITY_AUTH_CHANGE_PASSWORD = defineProcedure({
   path: 'auth.changePassword',
   access: { caller: 'signedIn' },
   refusals: {},
-  input: z.object({ currentPassword: z.string().min(1).max(200), newPassword: z.string().max(200) }),
+  input: z.object({
+    currentPassword: z.string().min(1).max(200),
+    newPassword: z.string().max(200),
+    clientRequestId: clientRequestId.optional(),
+    stepUpApprovalId,
+  }),
   output: z.object({ ok: z.literal(true) }),
   samples: [
     { verdict: 'accept', input: { currentPassword: 'placeholder', newPassword: 'placeholder' } },
