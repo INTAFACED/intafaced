@@ -1,4 +1,4 @@
-await t.go('/desk').catch(e=>console.log(e.message));
-await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Desk',exact:true}).first().click().catch(async e=>{console.log(e.message.slice(0,200)); await page.getByRole('link',{name:'Desk',exact:true}).first().click();});
+await page.waitForTimeout(5000);
 await t.snap('02-desk');
-return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,3000);
+return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,2500);
