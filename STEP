@@ -1,2 +1,24 @@
-const w=globalThis.walk,r=w.act.page;
-const a=r.getByText("Activity",{exact:true}).first(); await a.click();await w.wait(2800);print([new URL(r.url()).pathname,await r.getByText(/Kopi Bulan/).evaluateAll(els=>els.map(e=>[e.closest('section')?.className,e.parentElement.innerText.slice(0,165)])),(await w.words(r)).slice(-310)]);
+const w=globalThis.walk,{p,m,words,btn,waitText,sql,set,guest,shop,assert}=w;
+w.give=async(amt)=>{
+ await btn(m,/^Give money back/).click();
+ await m.getByLabel('Give back in rupiah').fill(amt);
+ await btn(m,/Hold to give back Rp/).click({delay:1600});
+};
+w.see=async (back,part)=>{
+ const r=w.act.page;
+ await waitText(p,/The shop gave back/,14).catch(()=>null);
+ await waitText(p,back,10).catch(()=>null);
+ await waitText(r,part,23).catch(()=>null);
+ const activity=await words(r);let i=activity.lastIndexOf('Kopi Bulan');
+ print([await words(m,'.till-receipt'),await words(p,'.py-till'),await w.free(),activity.slice(Math.max(0,i-95),i+160),(await w.activity()).map(x=>[x.stage,x.gone])]);
+};
+await w.give('100000');await waitText(m,/100,000 given back/);
+await w.see(/gave back \$5\.40/,/5\.40 came back/);
+await Promise.all([guest.t.snap('refund-part'),shop.t.snap('refund-part'),w.act.snap('refund-part')]);
+set('lose','refund','1');
+await w.give('200000');await waitText(m,/on its way back/);print([await words(m,'.till-receipt'),await w.free()]);
+await shop.t.snap('refund-waiting');
+await waitText(m,/200,000 given back/,42);
+await w.see(/gave back \$16\.20/,/came back from Kopi Bulan/);
+print([await btn(m,/Give money back/).count(),w.lines(),(await w.sales()).map(x=>[x.minor,x.refunded])]);
+await Promise.all([guest.t.snap('refund-done'),shop.t.snap('refund-done'),w.act.snap('refund-done')]);
