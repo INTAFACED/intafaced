@@ -1136,7 +1136,7 @@ export default {
   'Set up your trading desk': 'Prepara tu mesa de trading',
   'Track crypto, stocks, gold and oil side by side.': 'Sigue cripto, acciones, oro y petróleo lado a lado.',
   'Pick a layout': 'Elige un diseño',
-  'Choose from eight layouts.': 'Elige entre ocho diseños.',
+  'Choose from twelve layouts.': 'Elige entre doce diseños.',
   'Add a widget': 'Añade un widget',
   'Charts, order book, trades and more.': 'Gráficos, libro de órdenes, operaciones y más.',
   'Move and resize': 'Mueve y cambia el tamaño',
@@ -1807,7 +1807,7 @@ export default {
     'Ejemplo de solo lectura. Pega una dirección pública. No hace falta ninguna clave.',
   'Paste your address': 'Pega tu dirección',
   'Your trades appear on the charts.': 'Tus operaciones aparecen en los gráficos.',
-  'SOL has no stop loss. A 10% rise could cost $531.': 'SOL no tiene stop loss. Una subida del 10% podría costar $531.',
+  'SOL has no stop loss. A 10% rise could cost $546.': 'SOL no tiene stop loss. Una subida del 10% podría costar $546.',
   'Pasting a public address in Search shows five positions with entry prices, stop losses and take profits on the charts. A risk check flags the position without a stop loss.':
     'Al pegar una dirección pública en Buscar se ven cinco posiciones con precios de entrada, stop loss y take profit en los gráficos. Una revisión de riesgo señala la posición sin stop loss.',
   '{words}Your {kindOf} holds {coin}, and nothing protects it.': '{words}Tu {kindOf} tiene {coin}, y nada lo protege.',

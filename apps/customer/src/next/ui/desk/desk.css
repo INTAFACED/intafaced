@@ -1639,6 +1639,7 @@
   & .resultScale {
     display: flex;
     justify-content: space-between;
+    gap: 12px;
     margin: 3px 0;
     color: var(--dim);
     font-size: var(--sm);
