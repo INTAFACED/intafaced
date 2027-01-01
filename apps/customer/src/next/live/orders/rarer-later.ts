@@ -5,7 +5,7 @@
 import type { Draft } from '../../plug';
 
 type Rarer = typeof import('./rarer');
-const RARER: ReadonlySet<Draft['do']> = new Set(['ladder', 'change order', 'move orders', 'flip']);
+const RARER: ReadonlySet<Draft['do']> = new Set(['ladder', 'change order', 'move orders', 'flip', 'leave']);
 let here: Rarer | null = null,
   coming: Promise<void> | null = null;
 

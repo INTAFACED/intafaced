@@ -138,6 +138,15 @@ export interface Walk {
   other?: Walk;
   /** `go`: a stop in time closes all of every open trade. */
   covered?: boolean;
+  /**
+   * What one press can do about what is missing (`do: 'leave'`): the orders that can still open something, and the stop for each trade that lacks one. `then`: the same
+   * check on the account as it would be after it, so a screen never promises a yes that wouldn't come. Left out: there is nothing of it to do.
+   */
+  ready?: {
+    readonly orders: readonly string[];
+    readonly stops: readonly { readonly market: MarketId; readonly stop: Dec }[];
+    readonly then: Pick<Walk, 'is' | 'line'>;
+  };
   /** `cant tell`: only because of a read that is asked again within seconds, so whoever keeps this answer asks again soon too. */
   soon?: true;
 }
