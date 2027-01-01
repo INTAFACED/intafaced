@@ -1,0 +1,36 @@
+// t is the owner; then the friend and the shop, each their own account.
+const named = async (s, name) => {
+  await s.page.goto('/my/till'); await s.settle(); await kit.wait(2500);
+  await s.page.getByRole('button', { name: 'Choose a name', exact: true }).click(); await kit.wait(1500);
+  const full = name + Date.now().toString(36).slice(-4);
+  await s.page.getByLabel('Customers see').fill(full);
+  await s.page.getByRole('button', { name: 'Take it', exact: true }).click(); await kit.wait(3000);
+  return full;
+};
+await t.out(300);
+const owner = await named(t, 'ada_');
+const friend = await kit.openTester({ shotName: (x) => `friend-${x}.webp` });
+await kit.signUp(friend, kit.freshTester());
+const rio = await named(friend, 'rio_');
+const shop = await kit.openTester({ shotName: (x) => `shop-${x}.webp` });
+await kit.signUp(shop, kit.freshTester());
+const warung = await named(shop, 'warung_');
+globalThis.all = { owner, rio, warung, friend, shop };
+print(owner, rio, warung);
+await friend.page.goto('/my/pay'); await kit.wait(4000); await friend.page.getByRole('button', { name: 'Let others find me' }).click(); await kit.wait(2500);
+await friend.page.goto('/my/card'); await kit.wait(4000);
+print('friend card room', await kit.squash(friend.page.locator('main')));
+await page.goto('/my/card'); await kit.wait(4000);
+const more = page.getByRole('region', { name: 'More cards', exact: true });
+print(await t.snap('pane-empty'));
+await more.getByRole('button', { name: 'Share a card' }).click();
+await more.getByLabel('Who pays with it').fill('@' + rio); await more.getByLabel('Card name').fill('Kitchen'); await more.getByLabel('Per day').fill('20');
+print(await t.snap('share-form'));
+await more.getByRole('button', { name: 'Continue' }).click(); await kit.wait(2500);
+print(await kit.squash(more)); print(await t.snap('share-who'));
+await more.getByRole('button', { name: 'Share card' }).click();
+for (let i = 0; i < 30; i++) { await kit.wait(1500); const now = await kit.squash(more); if (/left today/.test(now)) break; if (i % 6 === 5) print(now); }
+print(await kit.squash(more)); print(await t.snap('shared'));
+print(await kit.squash(more)); print(await t.snap('shared'));
+await friend.page.goto('/my/card'); await kit.wait(4000);
+print('friend', await kit.squash(friend.page.getByRole('region', { name: 'More cards', exact: true }))); print(await friend.snap('lent'));
