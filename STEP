@@ -1,0 +1,8 @@
+const { page } = t;
+print(await t.out(600));
+await t.go('/more/pay');
+await page.waitForTimeout(3000);
+print(page.url());
+const way = page.getByText('Pay an invoice', { exact: false }).first();
+print(await way.count(), (await page.locator('main').first().innerText().catch(() => page.locator('body').innerText())).slice(0, 1500));
+await t.snap('pay-room');
