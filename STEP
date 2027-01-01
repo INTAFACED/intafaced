@@ -1,12 +1,13 @@
 t = await home('phone');
+await t.go('/money');
 const p = t.page;
 const title = p.getByRole('button', { name: /^Month by month/ }).first();
+await title.waitFor({ timeout: 20000 });
 await title.scrollIntoViewIfNeeded();
 await title.tap();
 await p.waitForTimeout(1500);
 print(await p.getByRole('dialog').last().innerText());
-await t.snap('phone-page');
-// The longest month there can be, in the same lines: only the text is exchanged, for the widths.
+await t.snap('page');
 await p.evaluate(() => {
   const box = [...document.querySelectorAll('.month-lines')].at(-1);
   const rows = [...box.children];
@@ -14,14 +15,16 @@ await p.evaluate(() => {
   rows.slice(0,7).forEach((r, i) => (r.querySelector('dd').textContent = long[i]));
   const last = rows.at(-1);
   for (const [n, v] of [['Your savings','+$12.30'],['Not counted here','+$5.00'],['Rounding','−$0.01'],['Correction','+$0.17'],['Not listed yet','−$3.50']]) {
-    const r = rows[2].cloneNode(true);
+    const r = rows[3].cloneNode(true);
     r.querySelector('dt').textContent = n; r.querySelector('dd').textContent = v; box.insertBefore(r, last);
   }
   last.querySelector('dd').textContent = '$175,307,764,357.11';
 });
 await p.waitForTimeout(500);
-await t.snap('phone-long');
-print(await p.evaluate(() => { const b=[...document.querySelectorAll('.month-lines')].at(-1); const w=b.getBoundingClientRect(); return [...b.querySelectorAll('dd')].every(d=>{const r=d.getBoundingClientRect();return r.left>=w.left&&r.right<=w.right&&d.scrollWidth<=d.clientWidth+1}) + ' rows ' + b.children.length; }));
+await t.snap('long');
+const fits = () => p.evaluate(() => { const b=[...document.querySelectorAll('.month-lines')].at(-1); const w=b.getBoundingClientRect(); return [...b.querySelectorAll('dd')].every(d=>{const r=d.getBoundingClientRect();return r.left>=w.left&&r.right<=w.right&&d.scrollWidth<=d.clientWidth+1}) + ' rows ' + b.children.length + ' last bottom ' + b.lastElementChild.getBoundingClientRect().bottom + ' of ' + innerHeight; });
+print(await fits());
 await p.setViewportSize({ width: 320, height: 640 });
-await p.waitForTimeout(700);
-await t.snap('phone-320');
+await p.waitForTimeout(900);
+print(await fits());
+await t.snap('small');
