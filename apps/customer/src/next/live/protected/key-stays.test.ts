@@ -121,6 +121,8 @@ const written: Record<number, string> = {};
 let stranger: boolean;
 /** Of an allowance our service says something only to whoever showed that wallet. */
 let unshown: boolean;
+/** What the contract wrote down of the payments that are asked about, and how far our service has read. */
+let paidBy: { block: number; whole: boolean; txs: string[] };
 
 const good: ProtectedAccountCheck = {
   is: 'good',
@@ -229,6 +231,8 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
       }
       turnedAway.clear();
       return { hash: `0x${'ab'.repeat(32)}` };
+    case 'protectedAccount.paid':
+      return paidBy;
     case 'protectedAccount.landed':
       return { state: landed === 'done' && turnedAway.has(String(input?.hash)) ? 'unseen' : landed };
     default:
@@ -314,6 +318,7 @@ beforeEach(() => {
   ];
   shut = null;
   unshown = false;
+  paidBy = { block: 99, whole: true, txs: [] };
   [left, sent, state, nextCheck, landed, gas, holds] = [[], [], null, null, 'done', 10n ** 18n, null];
   const storage = {
     getItem: () => null,
@@ -359,6 +364,7 @@ beforeEach(() => {
     if (method === 'eth_call' && wallets.elsewhere === null) throw new Error('its node is away');
     if (method === 'eth_call')
       return wallets.elsewhere === true ? '0x' : `0x${(wallets.elsewhere ? 1 : 259_200).toString(16).padStart(64, '0')}`;
+    if (method === 'eth_blockNumber') return '0x9';
     return method === 'eth_getTransactionCount'
       ? `0x${counts[params[1] === 'latest' ? 'latest' : 'pending'].toString(16)}`
       : `0x${gas.toString(16)}`;
@@ -389,8 +395,12 @@ beforeEach(() => {
     next: async (_, __, how) => (how?.urgent ? counts.latest : counts.pending),
     waits: async () => counts.pending > counts.latest,
     // Without a hash its number tells: it is free, a block has it, or nobody can say.
-    became: async (_, __, { hash = null, nonce }) =>
-      hash === null && nonce === counts.pending
+    became: async (_, __, { hash = null, nonce, there }) => {
+      if (there && hash === null && nonce! < counts.latest) {
+        const is = await there();
+        return is === null ? { is: 'waits', hash, words: null } : is ? { is: 'done', hash, block: null } : { is: 'replaced' };
+      }
+      return hash === null && nonce === counts.pending
         ? { is: 'unseen' }
         : landed === 'waiting' || (hash === null && nonce! >= counts.latest)
           ? { is: 'waits', hash, words: null }
@@ -398,7 +408,8 @@ beforeEach(() => {
             ? { is: 'done', hash, block: 1 }
             : landed === 'failed'
               ? { is: 'turned down', hash: hash ?? '' }
-              : { is: 'unseen' },
+              : { is: 'unseen' };
+    },
     reach: async () => node,
     paysAhead: () => paysAhead,
     alone: async (_, work) => (isBusy ? null : { done: await work() }),
@@ -1525,6 +1536,44 @@ describe('whose account it is', () => {
     // The wallet can still hold that request, and nobody here can close it there.
     expect(await plug.review(order)).toMatchObject({ open: true });
     expect(await plug.review({ ...order, amount: '0.000000000000000002' })).not.toHaveProperty('open');
+  });
+  // Catches: a wallet that can never take its allowance again in this browser after one lost answer, and one that takes it twice because of that.
+  it('finds out by the contract what became of one whose answer was lost, and goes on once that is sure', async () => {
+    await known(plug.offer);
+    const allowances = [{ who: WALLET, token: `0x${'0'.repeat(40)}`, perDay: '2', total: '3', until: NOW + 60, payees: [], left: '1' }];
+    state = {
+      ...stateOf(
+        other,
+        other,
+        friends.map((one) => one.address),
+      )!,
+      allowances,
+    };
+    expect(await plug.help(SAFE, 'Nora')).toBe(true);
+    await vi.waitFor(async () => expect((await known(plug.helps))[0]?.may).toHaveLength(1));
+    const order = { do: 'draw', account: SAFE, asset: 'ETH', amount: '0.000000000000000001', to: WALLET } satisfies ProtectedOrder,
+      [old, mine] = [`0x${'a1'.repeat(32)}`, `0x${'b2'.repeat(32)}`];
+    paidBy.txs = [old];
+    walletSays = { is: 'lost' };
+    expect(await press(order)).toMatchObject({ result: 'unanswered' });
+    // Something else took its number. The same payment of another day isn't this one, and nobody takes an answer for a no that doesn't reach as far.
+    [walletSays, counts] = [null, { latest: 1, pending: 1 }];
+    for (const now of [
+      { block: 99, whole: false, txs: [old] },
+      { block: 0, whole: true, txs: [old] },
+    ]) {
+      paidBy = now;
+      expect(await press(order)).toMatchObject({ result: 'refused', code: 'protected.not_found_out' });
+    }
+    expect(walletSent).toHaveLength(1);
+    paidBy = { block: 99, whole: true, txs: [mine, old] };
+    expect(await press(order)).toMatchObject({ result: 'done', words: expect.stringMatching(/already went through/) });
+    expect(walletSent).toHaveLength(1);
+    walletSays = { is: 'lost' };
+    expect(await press(order)).toMatchObject({ result: 'unanswered' });
+    [walletSays, counts] = [null, { latest: 2, pending: 2 }];
+    expect(await press(order)).toMatchObject({ result: 'done', words: 'Sent.' });
+    expect(walletSent).toHaveLength(3);
   });
   // Catches: a friend with a wallet of their own in this browser, whom our service has never seen it with and turns away from an account that names them.
   it('lets a wallet that our service doesn’t know say whose it is, and asks nobody else for that', async () => {

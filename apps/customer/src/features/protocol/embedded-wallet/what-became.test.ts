@@ -280,9 +280,45 @@ describe('what became of a number, in a wallet that they brought', () => {
   it('says nothing where so many came after it that nobody looks through them', async () => {
     const net = network();
     const one = sent(0);
-    net.mine(...Array.from({ length: 70 }, (_, n) => sent(n)));
+    net.mine(...Array.from({ length: 300 }, (_, n) => sent(n)));
     net.rests(5);
     expect(await fateOf(brought(net), callOf(one), { nonce: 0, hash: null })).toMatchObject({ is: 'waits' });
+  });
+  // Catches: a browser that never lets anything out of that wallet again, because too much came after it or too long ago.
+  it('finds out what became of it however much came after it, and however long ago', async () => {
+    for (const [others, blocks] of [
+      [70, 5],
+      [1, 5_200],
+    ] as const) {
+      const net = network();
+      const one = sent(0);
+      for (let n = 0; n < others; n += 1) net.mine(sent(n));
+      net.rests(blocks);
+      expect(await fateOf(brought(net), callOf(one), { nonce: 0, hash: null }), `${others}`).toEqual({ is: 'replaced' });
+      const real = sent(others, { ...one, nonce: others });
+      net.mine(real);
+      net.rests(blocks);
+      expect(await fateOf(brought(net), callOf(one), { nonce: 0, hash: null }), `${others}`).toMatchObject({ is: 'done', hash: real.hash });
+    }
+  });
+  // Catches: the same, on a network that only keeps its last blocks. There what it does says it, and only once nothing can change that any more.
+  it('goes by what it does where nobody can look so far back', async () => {
+    const net = network({ keeps: 8 });
+    const one = sent(0);
+    const asks = (is: boolean | null) => fateOf(brought(net), callOf(one), { nonce: 0, hash: null, there: async () => is });
+    for (let n = 0; n < 300; n += 1) net.mine(sent(n));
+    expect(await asks(false)).toMatchObject({ is: 'waits' });
+    net.rests(3);
+    expect(await asks(false)).toEqual({ is: 'replaced' });
+    expect(await asks(true)).toMatchObject({ is: 'done' });
+    expect(await asks(null)).toMatchObject({ is: 'waits' });
+    const next = sent(300);
+    net.queues(next);
+    expect(await asks(false)).toMatchObject({ is: 'waits' });
+    net.mine(next);
+    expect(await asks(false)).toMatchObject({ is: 'waits' });
+    net.rests(3);
+    expect(await asks(false)).toEqual({ is: 'replaced' });
   });
   // Catches: "it is in your wallet" about one that waits behind a number which the network forgot. Whoever pays again has paid twice once that is filled.
   it('is not unseen while a number before it is missing', async () => {

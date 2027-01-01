@@ -12,6 +12,7 @@ import {
   PROTOCOL_PROTECTED_ACCOUNT_HELD,
   PROTOCOL_PROTECTED_ACCOUNT_LANDED,
   PROTOCOL_PROTECTED_ACCOUNT_LOOK,
+  PROTOCOL_PROTECTED_ACCOUNT_PAID,
   PROTOCOL_PROTECTED_ACCOUNT_SEND,
   PROTOCOL_PROTECTED_ACCOUNT_VOUCH,
   PROTOCOL_PROTECTED_ACCOUNT_VOUCHED,
@@ -75,6 +76,7 @@ export function createProtectedAccountRouter({ places, warnings, use, used, fill
       return use.check(ctx.principal.userId, input);
     }),
     send: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_SEND, ({ ctx, input }) => use.send(ctx.principal.userId, input)),
+    paid: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_PAID, ({ input }) => use.paid(input)),
     landed: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_LANDED, ({ input }) => use.landed(input)),
     vouched: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_VOUCHED, ({ input }) => use.vouched(input)),
     asking: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_ASKING, ({ ctx, input }) => use.asking(ctx.principal.userId, input)),

@@ -324,7 +324,7 @@ export function protectedAccountLook({ open, since }: LookDeps) {
     }
   }
 
-  return async ({ chainId, keeper, account, known }: Looked): Promise<ProtectedAccountView> => {
+  const look = async ({ chainId, keeper, account, known }: Looked): Promise<ProtectedAccountView> => {
     const client = open(chainId);
     const { number: blockNumber, timestamp } = await client.getBlock();
     const now = Number(timestamp);
@@ -438,4 +438,21 @@ export function protectedAccountLook({ open, since }: LookDeps) {
       ...(await came),
     };
   };
+
+  /** Every payment like this one, out of everything that the contract ever wrote down about the account. */
+  const paidBy = async ({
+    chainId,
+    keeper,
+    account,
+    of,
+  }: Omit<Looked, 'known'> & { readonly of: Readonly<Record<'by' | 'token' | 'to' | 'amount', string>> }) => {
+    const client = open(chainId);
+    const { number: head } = await client.getBlock();
+    const { events, whole } = await history({ client, keeper, account }, chainId, head);
+    const like = events.filter(
+      ({ told }) => told.what === 'paid' && told.by === of.by && told.token === of.token && told.to === of.to && told.amount === of.amount,
+    );
+    return { block: Number(head), whole, txs: [...new Set(like.map(({ tx }) => tx))].toReversed().slice(0, MOST_PAID) };
+  };
+  return { look, paidBy };
 }

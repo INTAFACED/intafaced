@@ -135,9 +135,10 @@ async function sentIn(ask: AskNetwork, address: string, height: bigint): Promise
     })
   );
 }
-/** So far back it is looked for. A network answers for older blocks only where it keeps all of them. */
-const FAR = 5_000n;
-/** The one that has this number, which is used up: the block in which the count went past it holds it. Null: nobody could say. */
+/**
+ * The one that has this number, which is used up: the block in which the count went past it holds it. However long ago that was, it takes a few more
+ * questions, and a network that doesn't keep its older blocks answers none of them. Null: nobody could say.
+ */
 async function ownerOf(ask: Asks, address: string, nonce: number): Promise<Found | null> {
   const top = await blockAt(ask, 'latest');
   if (!top) return null;
@@ -145,7 +146,7 @@ async function ownerOf(ask: Asks, address: string, nonce: number): Promise<Found
   for (let step = 4n; low === high; step *= 8n) {
     const at = top.height > step ? top.height - step : 0n;
     const count = await countOf(ask, address, heightOf(at));
-    if (count === null || top.height - at > FAR || (at === 0n && count > BigInt(nonce))) return null;
+    if (count === null || (at === 0n && count > BigInt(nonce))) return null;
     if (count > BigInt(nonce)) low = high = at;
     else low = at;
   }
@@ -160,7 +161,7 @@ async function ownerOf(ask: Asks, address: string, nonce: number): Promise<Found
 }
 const wordsOf = ({ chainId, to, value, data }: Called): string => callWords({ chainId, to, value: BigInt(value), data });
 /** With more than this after it nobody looks through them all, and then nobody can say. */
-const MANY = 64n;
+const MANY = 256n;
 /**
  * The same thing under a later number than the one it was given. A wallet that they brought takes its own number, and another page can have had the first
  * one a moment before. Every number after that one has to be found, each for good, or nobody can say that it isn't among them: that is null.
@@ -176,8 +177,7 @@ async function laterOnes(ask: Asks, address: string, first: Found, is: (call: Fo
     const middle = (low + high) / 2n;
     const count = await counted(middle);
     if (count === null) return null;
-    const below = await grows(low, atLow, middle, count);
-    const above = below && (await grows(middle, count, high, atHigh));
+    const [below, above] = await Promise.all([grows(low, atLow, middle, count), grows(middle, count, high, atHigh)]);
     return below && above && [...below, ...above];
   }
   const [before, now] = [await counted(first.height), await counted(top.height)];
@@ -251,9 +251,14 @@ async function soFar(
   if (used <= BigInt(nonce)) return sent === BigInt(nonce) ? { is: 'unseen' } : waits(hash);
   // Their wallet can have sent it anew by itself, with a higher fee and another hash. So the one that has its number is looked at.
   const it = await ownerOf(ask, address, nonce);
+  const is = (one: Found['call']): boolean => wordsOf({ ...one, chainId: call.chainId }) === wordsOf(call);
+  if (it && is(it.call)) return fateByHash(ask, it.hash);
+  if (does === false) {
+    // It isn't there. With nothing on its way, and everything that went out too deep to be taken back, no number is left under which it could still come.
+    const settled = sent > used ? null : await settledOf(ask, address);
+    return settled !== null && settled >= used ? { is: 'replaced' } : waits(hash);
+  }
   if (it) {
-    const is = (one: Found['call']): boolean => wordsOf({ ...one, chainId: call.chainId }) === wordsOf(call);
-    if (is(it.call)) return fateByHash(ask, it.hash);
     if (!(await isUnder(ask, it.height, it.blockHash))) return waits(hash);
     const later = await laterOnes(ask, address, it, is);
     // What is still on its way can be this very one, and no network says what that does.
@@ -263,10 +268,6 @@ async function soFar(
     if (!counts) return { is: 'replaced' };
     has(Number(counts.one.nonce));
     return counts.fate;
-  }
-  if (does === false) {
-    const settled = await settledOf(ask, address);
-    if (settled !== null && settled > BigInt(nonce)) return { is: 'replaced' };
   }
   return waits(hash, TAKEN);
 }

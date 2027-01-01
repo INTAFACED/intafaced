@@ -50,6 +50,7 @@ import {
   ASKED_ANEW,
   WENT_IN,
   NO_ALLOWANCE,
+  NOT_FOUND_OUT,
   EVERYDAY_OVER,
   toldTo,
   BROUGHT,
@@ -146,7 +147,11 @@ export interface Flight {
   /** Out of the everyday wallet: where it went and with how much, so that somebody can say what became of it. */
   readonly to?: string;
   readonly value?: string;
+  /** What it takes out of somebody's account, and the same payments that were there before it: any other one is this one. */
+  readonly takes?: Takes & { readonly had: readonly string[] };
 }
+/** One payment out of a protected account, as the contract writes it down. */
+type Takes = Readonly<Record<'account' | 'by' | 'token' | 'to' | 'amount', string>>;
 export interface ProtectedDeps {
   readonly api: () => Pick<ApiClient, 'call' | 'scopedRest'>;
   readonly userId: Store<string | null>;
@@ -221,6 +226,8 @@ interface Sealed {
   readonly most: { readonly fee: bigint; readonly gift: bigint };
   /** It takes this out for the person's own wallet. */
   readonly pays: Omit<Paying, 'tx'> | null;
+  /** It takes this by an allowance, with a wallet that they brought. */
+  readonly takes: Takes | null;
   going: Promise<ProtectedOutcome> | null;
   /** The transaction that carries it out. */
   tx: string | null;
@@ -701,15 +708,36 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
    * for itself, and out of the everyday wallet the one place answers. Null: nobody could be asked.
    */
   async function stateOf(one: Flight): Promise<'done' | 'over' | 'waiting' | 'maybe' | 'unseen' | null> {
-    const { chainId, from, to, value, data, nonce, hash } = one;
+    const { chainId, from, to, value, data, nonce, hash, takes } = one;
     if (to !== undefined && value !== undefined) {
-      const fate = await deps.became({ chainId, to, value, data }, from, { nonce, hash });
+      const there = takes && { there: () => isPaid({ chainId, from, takes }) },
+        fate = await deps.became({ chainId, to, value, data }, from, { nonce, hash, ...there });
       if (fate.is === 'waits') return fate.again || fate.hash === null ? 'maybe' : 'waiting';
       return fate.is === 'done' || fate.is === 'unseen' ? fate.is : 'over';
     }
     if (hash === null) return 'unseen';
     const now = await api().landed(chainId, hash);
     return now.ok ? (now.data.state === 'failed' ? 'over' : now.data.state) : null;
+  }
+  /**
+   * Whether that payment went through, as the contract wrote it down. Null: nobody could say. Our service has to have read as far as this wallet's own
+   * network is now, or what it doesn't show may only be too new for it.
+   */
+  async function isPaid({
+    chainId,
+    from,
+    takes: { had, ...of },
+  }: Pick<Flight, 'chainId' | 'from'> & { takes: NonNullable<Flight['takes']> }) {
+    const node = await deps.reach(from, chainId),
+      top = node && (await node('eth_blockNumber', []).catch(() => null));
+    if (typeof top !== 'string' || !/^0x[0-9a-f]+$/i.test(top)) return null;
+    for (let n = 0; n < 5; n += 1) {
+      const now = await api().paid({ chainId, ...of });
+      if (now.ok && now.data.txs.some((tx) => !had.includes(tx))) return true;
+      if (now.ok && now.data.block >= Number(top)) return now.data.whole ? false : null;
+      await wait(STEP_MS);
+    }
+    return null;
   }
   /** What stands in the way of a new one: an earlier one that nobody has heard of since. Null: nothing. */
   async function before({ from, chainId, data, nonce, ahead, urgent, still = SENDING }: Coming): Promise<ProtectedOutcome | null> {
@@ -734,7 +762,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (one.data === data && one.nonce > nonce) return refuse(one.to === undefined ? STILL_OUT : STILL_OUT_OF_WALLET);
     // Its number is still free, so the new one takes that number and only one of the two can ever go in. Beside it nothing else of the wallet may wait.
     if (nonce <= one.nonce) return one.to !== undefined && ahead > 0 ? refuse(still) : null;
-    if (state === 'maybe') return refuse(still);
+    // Its number is used and nothing is on its way, so "wait until it goes through" would say too much.
+    if (state === 'maybe') return refuse(one.to !== undefined && ahead === 0 && !deps.made(from) ? NOT_FOUND_OUT : still);
     land(one);
     refresh();
     return refuse(MOVED_ON);
@@ -787,16 +816,20 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     const holds = await balanceOf(node, from),
       value = less && holds !== null && holds < less.under ? less.value : most;
     if (holds !== null && holds <= value) return refuse(noGas(chainId, from, holds, value));
+    // Known before it goes, so that it can be told apart from the same payment of another day, should its answer get lost.
+    const had = of?.takes ? await api().paid({ chainId, ...of.takes }) : null;
+    if (had && !had.ok) return refuse(UNREAD);
     if (gone()) return refuse(OTHER);
-    const flight = { from, chainId, nonce, hash: null, data, to, value: `0x${value.toString(16)}` },
-      had = flying(from, chainId).find((one) => one.nonce === nonce);
+    const takes = of?.takes && had ? { takes: { ...of.takes, had: had.data.txs } } : {},
+      flight: Flight = { from, chainId, nonce, hash: null, data, to, value: `0x${value.toString(16)}`, ...takes },
+      earlier = flying(from, chainId).find((one) => one.nonce === nonce);
     fly(flight);
     const paid = await deps
       .pay({ to, data, value: `0x${value.toString(16)}`, chainId }, from, nonce, ahead ? { urgent: true } : {})
       .catch(() => ({ is: 'lost' }) as const);
     if (paid.is === 'lost') return LOST;
     if (paid.is === 'no') {
-      flyBack(flight, had);
+      flyBack(flight, earlier);
       const why = no(paid.refused, paid.words);
       return refuse(of ? toldTo(of.order, why) : why);
     }
@@ -1318,6 +1351,10 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       good: now.data,
       most: { fee, gift },
       pays: paysOf(order),
+      takes:
+        order.do === 'draw' && told.call.do === 'pay' && !deps.made(from)
+          ? { account: told.call.safe, by: from, token: told.call.token, to: told.call.to, amount: String(told.call.amount) }
+          : null,
       going: null,
       tx: null,
       out: signal(),
