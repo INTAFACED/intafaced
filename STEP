@@ -1,10 +1,8 @@
-const say = (x, n = 900) => (x || 'NONE').replace(/\n+/g, ' | ').slice(0, n);
+const say = (x, n = 700) => (x || 'NONE').replace(/\n+/g, ' | ').slice(0, n);
 const go = async (name, f) => { try { await f(); print('OK', name); } catch (e) { print('FAIL', name, String(e).slice(0, 350)); } };
-t = await home('phone'); const p = t.page || page; p.setDefaultTimeout(6000);
-const body = () => p.evaluate(() => document.body.innerText);
-const last = async (n) => { const x = (await body()).replace(/\n+/g, ' | '); return x.slice(-n); };
-await p.goto('/trade/futures/BTC'); await p.waitForTimeout(5000);
-await go('move stop', async () => { await p.getByRole('button', { name: 'Move stop loss' }).click(); await p.waitForTimeout(1500); await t.snap('ph-stop'); print('FORM', await last(700)); });
-await go('trailing', async () => { await p.getByText('Trailing', { exact: true }).first().click(); await p.waitForTimeout(1000); await t.snap('ph-trail'); print('TRAIL', await last(700)); });
-await go('leverage', async () => { await p.goto('/trade/futures/ETH'); await p.waitForTimeout(5000); await p.getByRole('button', { name: /^Long/ }).first().click(); await p.waitForTimeout(1500); await t.snap('ph-long'); print('LONG', await last(800)); await p.getByRole('button', { name: /Leverage/ }).or(p.getByText('Leverage', { exact: true })).first().click(); await p.waitForTimeout(1200); await t.snap('ph-lev'); print('LEV', await last(500)); });
-for (const w of ['what can i spend', 'what is a trailing stop', 'what can hurt me']) await go(w, async () => { await p.goto('/home'); await p.waitForTimeout(4000); await t.ask(w); await p.waitForTimeout(1500); await t.snap('ph-' + w.replace(/ /g, '-')); print('ASK', w, say(await p.evaluate(() => document.querySelector('.ans')?.innerText))); const m = p.getByRole('button', { name: 'Read more' }); if (await m.count()) { await m.first().click(); await p.waitForTimeout(1200); print('READ', say(await p.evaluate(() => document.querySelector('.mn, [class*=mn-sheet], [class*=manual]')?.innerText), 150)); await t.snap('ph-read-more'); } });
+for (const size of ['laptop', 'phone']) {
+  t = await home(size); const p = t.page || page; p.setDefaultTimeout(6000);
+  await go(size + ' money', async () => { await p.goto('/money'); await p.waitForTimeout(5000); print(say(await p.evaluate(() => document.body.innerText), 500)); await t.snap('money'); });
+  await go(size + ' trading', async () => { await p.getByText(/^(Trading|Dollars in trading|In trading|Trading account)$/).first().click(); await p.waitForTimeout(1500); await t.snap('money-trading'); print(say(await p.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.innerText || b.ariaLabel).join(' ; ')), 900)); });
+  await go(size + ' move', async () => { await p.getByRole('button', { name: /Move it to your wallet/ }).first().click(); await p.waitForTimeout(1500); await t.snap('money-move'); print('MOVE', say((await p.evaluate(() => document.body.innerText)).slice(-700))); });
+}
