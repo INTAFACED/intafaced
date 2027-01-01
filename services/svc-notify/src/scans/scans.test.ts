@@ -120,7 +120,8 @@ describe('a saved scan that is watched with the app closed', () => {
     w.moves['XRP-PERP'] = -0.06;
     w.moves['ADA-PERP'] = -0.07;
     await w.pass(10);
-    expect(w.said()[1]).toEqual(['Fallen: XRP, ADA', '2 markets match now: 24h below −5%.']);
+    // Four match by then, and the message counts the two that are new.
+    expect(w.said()[1]).toEqual(['Fallen: XRP, ADA', '2 markets newly match: 24h below −5%.']);
     expect(w.sent).toHaveLength(2);
   });
 
