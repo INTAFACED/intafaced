@@ -1,8 +1,9 @@
-await kit.price('BTC', 57000); await kit.price('ETH', 2880);
-await page.waitForTimeout(12000);
-const texts = async (p) => (await p.locator('body').innerText()).split('\n').filter((x) => /stop loss|Later|liquidat|worst|cost/i.test(x));
-print('before', await texts(page));
-await t.snap('before');
-const later = page.getByRole('button', { name: /Later/ });
-print('later buttons', await later.count());
-for (const n of ['first', 'second']) if (await later.count()) { await later.first().click(); await page.waitForTimeout(3000); print('after', n, await texts(page)); await t.snap('after-' + n); }
+await kit.price('BTC', 56000);
+await page.reload(); await page.waitForTimeout(15000);
+const line = async () => (await page.locator('.one-line-pane').allInnerTexts()).join(' | ').replace(/\n/g, ' / ');
+print('0', await line()); await t.snap('two-0');
+const later = page.locator('.one-line-pane').getByRole('button', { name: 'Later' });
+for (const n of [1, 2, 3]) if (await later.count()) { await later.first().click(); await page.waitForTimeout(3000); print(n, await line()); await t.snap('two-' + n); }
+const ph = await home('phone'); await ph.page.waitForTimeout(12000);
+print('phone', (await ph.page.locator('body').innerText()).split('\n').filter((x) => /worst day|Later|no daily/i.test(x)));
+await ph.snap('phone-0');
