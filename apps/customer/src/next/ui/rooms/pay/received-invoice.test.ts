@@ -8,6 +8,7 @@ import {
   dueDay,
   inspect,
   invoiceIn,
+  linesOf,
   priceOf,
   readInvoice,
   receiptLine,
@@ -50,6 +51,23 @@ it('takes an invoice from the line where people pay, as pasted lines or as the c
   });
   expect(readInvoice(invoiceIn(code('EUR1,000'), at) ?? '').amount).toBe('');
   expect(invoiceIn(code('EUR45.5').replace('SCT', 'INST'), at)).toBeNull();
+});
+// Catches: an invoice that was copied as one line and is called unreadable, or a figure of it that runs into the next one.
+it('gives an invoice that came as one line its lines back, and leaves everything else alone', () => {
+  expect(
+    readInvoice(linesOf('Invoice: INV-78 Pay to: Test House IBAN: DE09 0000 0000 0000 0000 01 Total due: EUR 5.00 Due date: 2027-01-20')),
+  ).toEqual({
+    name: 'Test House',
+    account: 'DE09 0000 0000 0000 0000 01',
+    bank: '',
+    amount: 'EUR 5.00',
+    due: '2027-01-20',
+    reference: 'INV-78',
+  });
+  // A figure nobody knows stays beside the total, so the total is asked for and never guessed.
+  expect(priceOf(readInvoice(linesOf('Pay to: Test House IBAN: DE09 Subtotal: EUR 4 Total: EUR 5.00 VAT: EUR 1.00')).amount)).toBeNull();
+  for (const text of ['maya 25 dinner', 'https://here.test/pay/abcdef1234567890', 'ana 20 from: me', original])
+    expect(linesOf(text)).toBe(text);
 });
 it('hands a seller link back to checkout without relying on pasted terms', () => {
   const link = '/pay/abcdef1234567890';

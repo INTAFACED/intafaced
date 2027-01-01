@@ -34,6 +34,18 @@ export function readInvoice(text: string): InvoiceFields {
   return result;
 }
 
+/** The labels above as they stand in the middle of a line, the longest first: "Total due:" is one label and not two. */
+const INSIDE =
+  /(^|\s)((?:invoice|account|routing) (?:number|no\.?|#)|(?:payment )?reference|ref\.?|invoice|bank account|bank code|sort code|account name|(?:beneficiary|recipient|supplier|payee|vendor) name|pay to|beneficiary|recipient|supplier|payee|vendor|account|iban|bank|(?:amount|balance|total) due|grand total|total|amount|due (?:date|day)|due|pay by|from) ?[:=]/gi;
+/** An invoice that was copied as one line gets its lines back. Anything else stays as it is. */
+export function linesOf(text: string): string {
+  const line = text.trim();
+  if (line.includes('\n')) return line;
+  const lines = line.replace(INSIDE, '\n$2:').trim(),
+    { account, amount, name } = readInvoice(lines);
+  return account && (amount || name) ? lines : line;
+}
+
 /** The square code on a European invoice: one fact on each line. As the lines that an invoice has. */
 function slipIn(text: string): string | null {
   const [tag, version, letters, kind, , name, iban, amount = '', , structured, free] = text.split(/\r?\n/).map((x) => x.trim());
