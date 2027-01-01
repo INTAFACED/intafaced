@@ -1,3 +1,7 @@
-const g = () => page.evaluate(async () => { const f=document.querySelector('.mo-foot'); let flips=0; const o=new MutationObserver((l)=>{flips+=l.length}); o.observe(f,{attributes:true}); await new Promise(d=>setTimeout(d,1000)); o.disconnect(); const b=document.querySelector('.mo-in'), w=f.querySelector('.words'); return {flips, cls:f.className, pane:document.querySelector('.months').clientHeight, box:b.clientHeight, words:[w.clientWidth,w.clientHeight,w.scrollHeight]}; });
-for (const [w,h] of [[1440,900],[1440,960],[1710,980],[1280,800]]) { await page.setViewportSize({width:w,height:h}); await new Promise(d=>setTimeout(d,700)); print(w,h,JSON.stringify(await g())); }
-await page.setViewportSize({width:1440,height:900});
+await page.unrouteAll({ behavior: 'ignoreErrors' });
+await page.addInitScript(() => { const f = window.fetch; window.fetch = async (...a) => { const r = await f(...a); const u = String(a[0]?.url ?? a[0]); if (!/keptMonths\.list/.test(u)) return r; const j = await r.clone().json(); window.__kept = JSON.stringify(j); const walk=(o)=>{ if(o&&typeof o==='object'){ if(o.opening) o.opening.value=(Number(o.opening.value)-5).toFixed(2); Object.values(o).forEach(walk);} }; walk(j); return new Response(JSON.stringify(j),{status:r.status,headers:r.headers}); }; });
+await page.goto('/money'); await t.settle(); await new Promise((d)=>setTimeout(d,9000));
+print(await page.evaluate(()=>window.__kept));
+print(await page.evaluate(()=>document.querySelector('.mo-in')?.innerText));
+print(JSON.stringify(await page.evaluate(()=>{const w=document.querySelector('.mo-foot .words');return w&&[w.clientWidth,w.clientHeight,w.scrollHeight]})));
+await t.snap('before-correction');
