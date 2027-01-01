@@ -1,3 +1,1 @@
-const { spawn } = await import('node:child_process'); const fs = await import('node:fs');
-print(fs.readFileSync('/tmp/m-p.log','utf8').replace(/\x1b\[[0-9;]*m/g,'').slice(0, 1200));
-spawn('bash', ['-c', '(npx turbo run build --filter=@intafaced/svc-protocol^... && cd services/zz-p && npx vitest run src/keeper/while-frozen.test.ts) > /tmp/m-p.log 2>&1; echo DONE >> /tmp/m-p.log'], { detached: true, stdio: 'ignore' }).unref();
+const fs = await import('node:fs'); for (const n of ['base','a','b','p','f']) { let x=''; try { x = fs.readFileSync('/tmp/m-'+n+'.log','utf8'); } catch {} x = x.replace(/\x1b\[[0-9;]*m/g,''); print('== ' + n + (x.includes('DONE') ? ' done' : ' running')); print(x.split('\n').filter((l) => /^\s+(✓|×)|Tests |AssertionError|Cannot|Error:/.test(l)).slice(0, 14).join('\n').slice(0, 1400)); }
