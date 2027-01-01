@@ -271,7 +271,7 @@ test('a payment that the network leaves waiting is offered more for, and arrives
   await button(page, 'Review').tap(wait);
   const hold = button(page, /^Hold to send \$4\.27$/);
   const sheet = page.getByRole('dialog').filter({ has: hold });
-  const ceiling = await most(sheet.getByText(/never more than [\d.]+$/));
+  const ceiling = await most(sheet.getByText(/Network fee about .+, at most [\d.]+$/));
   await picture(page, 'raise-1-the-review-says-the-most');
   for (const risk of await sheet.getByRole('checkbox').all()) await risk.check();
   const four = sheet.getByRole('textbox', { name: /last four|last 4/i });
