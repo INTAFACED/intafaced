@@ -1,1 +1,6 @@
-await t.page.waitForTimeout(1500); await t.snap('x2-payday'); print((await t.page.locator('[role=dialog]:visible, .stage:visible, .room:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').slice(0,900)).join('\n==\n'));
+const d = t.page.getByRole('dialog').last();
+await d.getByText('Set aside a bill').first().click(); await t.page.waitForTimeout(2500);
+const due = new Date(Date.now()+10*864e5).toISOString().slice(0,10);
+await d.getByLabel('Bill name').fill('Rent'); await d.getByLabel('Recipient name').fill('TEST Landlord'); await d.getByLabel('Account or IBAN').fill('DE89370400440532013000');
+await d.getByLabel('Amount with currency').fill('USD 9000'); await d.getByLabel('Due date').fill(due); await t.page.waitForTimeout(1500); await t.snap('x3-bill-form');
+print((await d.innerText()).replace(/\s+/g,' ').slice(-900)); print((await d.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).join(' | '));
