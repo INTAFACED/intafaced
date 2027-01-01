@@ -171,6 +171,16 @@ describe('the line of the Pay room', () => {
       ['Recipient', 'test@bank'],
     ]);
     expect(meant('m\u0430ya 40').is).toBe('unknown');
+    const bill = { ways: [], scheme: 'PayNow', currency: 'SGD', name: null, recipient: '200012345K', amount: '45.50', bill: 'T-17' };
+    expect(codeSays({ ...bill, charge: { percent: '10' }, until: '2027-01-02' })).toEqual([
+      ['Amount', 'SGD 45.50'],
+      ['Shop adds', '10%'],
+      ['Recipient', '200012345K'],
+      ['Bill', 'T-17'],
+      ['Pay by', 'Sat 2 Jan'],
+    ]);
+    expect(codeSays({ ...bill, charge: { fixed: '2.50' } })).toContainEqual(['Shop adds', 'SGD 2.50']);
+    expect(codeSays({ ...bill, asksTip: true })).toContainEqual(['Tip', 'You choose']);
   });
   it('opens nothing for the bill of another site, and takes no amount it can’t read whole', () => {
     expect(meant('https://elsewhere.example/my/pay/bill/6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11').is).toBe('unknown');
