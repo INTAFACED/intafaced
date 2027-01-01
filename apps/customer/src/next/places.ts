@@ -46,6 +46,8 @@ const BACK_IN: Readonly<Record<string, string>> = {
   appeal: 'frozen',
   'recovery-link': 'help',
 };
+/** In the room "Follow a trader" a part is an answer about one, or with this before it a copy. */
+export const COPY_PART = 'copy:';
 const GUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const PARTS: Readonly<Record<string, string>> = {
   'account/security': '/uc/safe',
@@ -137,11 +139,14 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
   }
   if (path === PATHS.replay) return { room: 'replay' };
   if (path === PATHS.follow) {
-    const look = new URLSearchParams(search).get('look');
-    return { room: 'follow', ...(look ? { part: look } : {}) };
+    // `copy`: one of their copies, by its number. The messages about it carry this address (`runPage` in svc-notify).
+    const params = new URLSearchParams(search),
+      look = params.get('look'),
+      copy = params.get('copy');
+    return { room: 'follow', ...(look ? { part: look } : copy && GUID.test(copy) ? { part: COPY_PART + copy } : {}) };
   }
   if (path === PATHS.lab) {
-    // `run`: one idea that trades by itself. The messages about it carry this address (`ideaPage` in svc-notify).
+    // `run`: one idea that trades by itself. The messages about it carry this address (`runPage` in svc-notify).
     const params = new URLSearchParams(search),
       market = params.get('symbol'),
       run = params.get('run');
@@ -187,6 +192,7 @@ export function hrefOf(to: Visit): string {
   }
   if (to.room === 'lab' && (to.market || to.part))
     return `${PATHS.lab}?${new URLSearchParams({ ...(to.market ? { symbol: to.market } : {}), ...(to.part ? { run: to.part } : {}) }).toString()}`;
+  if (to.room === 'follow' && to.part?.startsWith(COPY_PART)) return `${PATHS.follow}?copy=${to.part.slice(COPY_PART.length)}`;
   if (to.room === 'follow' && to.part) return `${PATHS.follow}?${new URLSearchParams({ look: to.part }).toString()}`;
   if (to.room === 'more' && to.part) return NEXT_MY + to.part;
   if (to.room === 'door')

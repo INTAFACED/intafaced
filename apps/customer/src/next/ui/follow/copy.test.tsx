@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
+import { followLook } from '../../base/follow-of.ts';
 import { lookOf } from '../../live/follow/shape.ts';
 import type { Live, Plug } from '../../plug.ts';
 import type { FollowLook, FollowPart, FollowRow } from '../../plug/follow.ts';
@@ -193,6 +194,22 @@ describe.each([
     expect(stop).not.toHaveBeenCalled();
     await press('Close positions and stop');
     expect(stop.mock.calls).toEqual([['run']]);
+  });
+
+  // Catches: a message about a copy that opens the newest answer, which is about somebody else.
+  it('a message leads to the copy it is about, whoever was looked at last', async () => {
+    const other = { ...seen('b', 'scalper'), address: `0x${'cd'.repeat(20)}` };
+    const { at, says } = open(phone, [other, seen('a', 'holder')], { all: [COPY] });
+    expect(at.querySelector('.fo-copy')).toBeNull();
+    await act(async () => followLook.set('copy:run'));
+    expect(says()).toContain('PnL to date −$12.41 on $1,000.');
+    expect(followLook.read()).toBeNull();
+  });
+  it('without that answer the trader stands in the field, so that a new one opens the copy', async () => {
+    const other = { ...seen('b', 'scalper'), address: `0x${'cd'.repeat(20)}` };
+    const { at } = open(phone, [other], { all: [COPY] });
+    await act(async () => followLook.set('copy:run'));
+    expect([...at.querySelectorAll('input')].map((one) => one.value)).toContain(COPY.address);
   });
 
   // Catches: a copy that vanishes behind a button the moment it ends, with why it ended and the press for its money.

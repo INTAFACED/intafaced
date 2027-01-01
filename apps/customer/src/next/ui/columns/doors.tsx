@@ -35,7 +35,9 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
     sends = !plug.fromWallet?.sends || known(may) === true,
     coin = known(useLive(plug.fromWallet?.now ?? NOT_YET))?.coins.find((one) => one !== 'USDC') ?? 'ETH',
     also = known(useLive(plug.also ?? NOT_YET)),
-    ideas = also?.ideas.filter(({ run }) => run.state === 'running').length ?? 0,
+    running = also?.ideas.filter(({ run }) => run.state === 'running') ?? [],
+    copies = running.filter(({ run }) => run.what === 'copy').length,
+    ideas = running.length - copies,
     orders = also?.orders.length ?? 0;
   // What goes on stands first, so nothing is drawn before that is read: a row would move away under a finger.
   const later = useLive(plug.more?.goes ?? NOT_YET),
@@ -55,7 +57,13 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
         () => toIdeaPage(leave),
       );
     if (leave && rooms && followRuns(plug))
-      door(FOLLOW_TITLE, 'people', 'Estimate returns from copying a trader.', null, () => leave({ room: 'follow' }));
+      door(
+        FOLLOW_TITLE,
+        'people',
+        'Estimate returns from copying a trader.',
+        copies ? `You copy ${copies} trader${copies === 1 ? '' : 's'}.` : null,
+        () => leave({ room: 'follow' }),
+      );
     if (orders > 0 || (sends && !!plug.fromWallet && known(rooms)?.some((one) => one.name === 'onchain')))
       door(
         orders ? 'Wallet orders' : 'Order from your own wallet',
@@ -80,5 +88,5 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
       return out;
     }
     return out.sort((a, b) => Number(b.on) - Number(a.on));
-  }, [plug, leave, waits, goes, person, rooms, here, accounts, sends, coin, ideas, orders, open]);
+  }, [plug, leave, waits, goes, person, rooms, here, accounts, sends, coin, ideas, copies, orders, open]);
 }

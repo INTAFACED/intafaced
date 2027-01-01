@@ -5,6 +5,7 @@ import { addressIn, followLook, followRuns } from '../../base/follow-of.ts';
 import { cmp, isDec } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
+import { COPY_PART } from '../../places.ts';
 import type { Known, Plug } from '../../plug.ts';
 import type { FollowExample, FollowLook, FollowNo, FollowPart, FollowTerms } from '../../plug/follow.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
@@ -27,6 +28,7 @@ export function useFollow(plug: Plug, part: FollowPart, door: () => void) {
   useLive(plug.nextDoor ?? NOT_YET);
   /** Known to be away. While nobody knows, nothing is said about it. */
   const away = followRuns(plug) === false;
+  const copies = useLive(part.copies?.all ?? NOT_YET);
   const looks = useLive(part.looks),
     rows = known(looks) ?? [];
   const [text, setText] = useState(carriedNow),
@@ -88,9 +90,19 @@ export function useFollow(plug: Plug, part: FollowPart, door: () => void) {
   const led = useSyncExternalStore(followLook.watch, followLook.read, followLook.read);
   useEffect(() => {
     if (!led || as !== 'person' || !whose) return;
+    // A copy lies open with the answer it rests on, and only the list of copies says which that is.
+    const isCopy = led.startsWith(COPY_PART);
+    if (isCopy && (copies.is === 'loading' || looks.is === 'loading')) return;
     followLook.set(null);
-    open(led);
-  }, [led, as, whose]);
+    if (!isCopy) return open(led);
+    const copy = known(copies)?.find((one) => one.id === led.slice(COPY_PART.length));
+    if (!copy) return;
+    const isTheirs = (one: { address: string }): boolean => one.address.toLowerCase() === copy.address.toLowerCase();
+    const row = rows.find((one) => one.id === copy.look) ?? rows.find(isTheirs);
+    if (row) return open(row.id);
+    // They deleted that answer. With a new one about the same trader the copy lies open again.
+    setText(copy.address);
+  }, [led, as, whose, copies, looks]);
   /** One question about an address. The same one again is the same look, so asking twice costs nothing. */
   async function ask(from: string, how: FollowTerms, again = false): Promise<void> {
     if (busy || away) return;
