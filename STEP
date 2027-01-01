@@ -1,8 +1,0 @@
-t = await home('phone'); const p = t.page;
-await t.go('/money'); await p.waitForTimeout(3000);
-const line = p.getByText(/received 0\.0001579 ETH/).filter({ visible: true }).last();
-await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await p.waitForTimeout(600);
-await line.tap({ timeout: 8000 }).catch((e) => print(String(e).slice(0, 400)));
-await p.waitForTimeout(2500);
-print('SHEET', (await p.getByRole('dialog').last().innerText().catch(() => 'none')).replace(/\s+/g, ' ').slice(0, 900));
-await t.snap('phone-move');
