@@ -1,6 +1,4 @@
 t = await open('phone'); const ph = t.page;
-await ph.waitForTimeout(3000);
-await t.snap('p-both');
-const s = await ph.locator('body').innerText();
-const sub = await ph.evaluate(() => ({ p: Notification.permission, kept: !!localStorage.getItem('standin'), keys: Object.keys(localStorage).filter(k => /push|standin/.test(k)) }));
-return { phone: s.slice(s.indexOf('On this device') - 400, s.indexOf('On this device') + 400), sub };
+const read = p => p.evaluate(() => ({ e: JSON.parse(localStorage.getItem('standin') || '{}').endpoint, o: localStorage.getItem('intafaced:push-device-owner') }));
+const a = await read(page), b = await read(ph);
+return { sameAddress: a.e === b.e, sameOwnerRecord: a.o === b.o, laptopHas: !!a.e };
