@@ -1,6 +1,4 @@
-const o = await t.out(500); print(JSON.stringify(o));
-await t.go('/money');
-print(await page.locator('main').innerText().then((x)=>x.slice(0,1800)));
-await page.goto(new URL('/my/protected', page.url()).href); await page.waitForTimeout(4000);
-print(page.url(), await page.locator('body').innerText().then((x)=>x.slice(0,2000)));
+await page.getByRole('button',{name:/^Protected money: daily limit/}).first().click(); await page.waitForTimeout(5000);
+const b = await page.locator('body').innerText(); print(page.url(), b.slice(0,2500));
+print((await kit.pressable(page)).toString().slice(0,1500));
 await t.snap('protected-room');
