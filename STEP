@@ -1,2 +1,2 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); const q = globalThis.friend; const base = new URL(page.url()).origin;
-await q.bringToFront(); await q.goto(base+'/my/till'); await s(15000); print(q.url()); const a = await q.locator('body').innerText(); print(a.slice(-900)); print((await kit.pressable(q)).slice(-700));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); const q = globalThis.friend;
+await q.getByRole('button',{name:'Not now'}).click({force:true}); await s(4000); const a = await q.locator('body').innerText(); print(a.slice(-600)); print((await kit.pressable(q)).slice(-900));
