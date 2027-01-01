@@ -18,6 +18,7 @@ import { Network } from './network.js';
 import { Directory, People, whoReader } from './people.js';
 import { Practice } from './practice.js';
 import { Promises } from './promises.js';
+import { moneyGate } from './real-money.js';
 import { registerRoutes } from './routes.js';
 import { ShopDoor } from './shop-door.js';
 import { Trading } from './trading.js';
@@ -82,6 +83,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
             settings: env,
             log: server.log,
           }),
+    gate: moneyGate({ sql, log: server.log }, settings.network.chainId),
     trading: recordUrl === null ? null : new Trading({ sql, log: server.log, settings: env }, recordUrl),
     network,
     directory: new Directory(settings),
