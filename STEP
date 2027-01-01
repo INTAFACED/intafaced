@@ -1,5 +1,16 @@
 const q=ph.page; const out=[];
-const k=q.getByRole('button',{name:'Hold to short XRP with 3 orders'}); await k.scrollIntoViewIfNeeded(); await k.hover(); await q.mouse.down(); for(let j=0;j<22;j++){await ph.draws(5); await new Promise(r=>setTimeout(r,120));} await q.mouse.up(); await ph.draws(30); await new Promise(r=>setTimeout(r,8000)); await ph.draws(30);
-const bk=await kit.venueBook(ph.user); out.push(bk.orders.filter(o=>o.symbol.startsWith('XRP')).map(o=>[o.side,o.type,o.price,o.amount,o.origin,o.trigger?.price||''].join(' ')).join(' ; '));
-await ph.snap('g19-laddersent');
+await q.getByRole('button',{name:'Done'}).first().click({timeout:1500}).catch(()=>{});
+if(!(await q.getByRole('button',{name:'Ladder',exact:true}).filter({visible:true}).count())){ await q.getByRole('button',{name:/^Short|^Long/}).first().click({timeout:3000}).catch(()=>{}); await ph.draws(12); }
+await q.getByRole('button',{name:'Start again'}).click({timeout:2000}).catch(()=>{}); await ph.draws(8);
+await q.getByRole('button',{name:'Stop',exact:true}).click(); await ph.draws(10);
+const trig=q.getByRole('textbox',{name:/Trigger|Stop price|When|price/i}).filter({visible:true}).first();
+out.push(await trig.getAttribute('aria-label')+' = '+await trig.inputValue());
+const row=q.getByRole('button',{name:/^Bid /}).filter({visible:true}).nth(5);
+const box=await row.boundingBox(); out.push('row '+(await row.getAttribute('aria-label')));
+const n0=(await kit.venueBook(ph.user)).orders.length;
+await q.mouse.move(box.x+30,box.y+box.height/2); await q.mouse.down(); await new Promise(r=>setTimeout(r,700)); await ph.draws(15);
+await ph.snap('g20-held'); await q.mouse.move(box.x+30,box.y+box.height*3.5,{steps:6}); await ph.draws(12); await ph.snap('g21-slid'); await q.mouse.up(); await ph.draws(12);
+out.push('after slide '+await trig.inputValue()+' orders '+n0+'->'+(await kit.venueBook(ph.user)).orders.length);
+await q.getByRole('button',{name:'Put the book on the right'}).click(); await ph.draws(12); await ph.snap('g22-lefthand');
+out.push(JSON.stringify(await kit.pressable(q)).slice(0,200));
 return out.join('\n');
