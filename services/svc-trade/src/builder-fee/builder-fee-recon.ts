@@ -10,7 +10,9 @@ import {
   isTestVenue,
   splitBuilderFee,
   VenueRefusalError,
+  type BuilderFeeShare,
   type UserVenue,
+  type UserVenueAccount,
   type UserVenueBuilderClaim,
   type UserVenueFill,
 } from '@intafaced/venue-contracts';
@@ -162,6 +164,8 @@ export interface BuilderFeeReconDeps {
   readonly routedOrders: (venueId: string, venueClientOrderIds: readonly string[]) => Promise<ReadonlyMap<string, Amount>>;
   /** As in the poster: what the venue credited to others of an order's fee is never compared with our books as ours. */
   readonly ourOrders: OurOrders;
+  /** To whom else the venue credited parts of the fee on an order that a restored database has forgotten. Absent: to nobody. */
+  readonly forgottenShares?: (account: UserVenueAccount, filledAt: Date) => Promise<readonly BuilderFeeShare[]>;
   /** Absent: no order carries a part for anybody. */
   readonly missedParts?: (venueId: string, until: Date) => Promise<readonly MissedLeaderPart[]>;
   readonly builder: string | null;
@@ -256,7 +260,7 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
         if (fill.builderFee > 0n)
           reported.push({
             ...fill,
-            ourPart: part ?? fill.builderFee,
+            ourPart: part ?? splitBuilderFee(fill.builderFee, await deps.forgottenShares?.(account, fill.filledAt)).kept,
             ours: part !== null,
             userId,
             venueAccount: builderFeeVenueAccount(account),

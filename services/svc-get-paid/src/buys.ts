@@ -539,7 +539,9 @@ export async function stopSigned(
   const rows = stoppable(payments).filter((p) => signatures.some((s) => s.id === p.id));
   const good = await fitting(rows, signatures, (p) => app.network.stopData(termsOf(p)));
   for (const { id: one } of rows)
-    await app.sql`UPDATE payments SET stop_signature = coalesce(stop_signature, ${good.get(one) ?? null}), sent_at = NULL WHERE id = ${one} AND outcome IS NULL AND stop_asked_at IS NOT NULL`;
+    // The network can have taken it back in the very moment they said stop, when it still stood there as arrived and nothing was asked of it. Signed is asked.
+    await app.sql`UPDATE payments SET stop_signature = coalesce(stop_signature, ${good.get(one) ?? null}), stop_asked_at = coalesce(stop_asked_at, now()),
+      sent_at = NULL WHERE id = ${one} AND outcome IS NULL`;
   return answer(app, buyer, id);
 }
 /** They come with another account than the one that opened their door before. Only whoever has the purchase can say so, and only while nobody is in with it. */

@@ -203,6 +203,22 @@ it('two servers that ask for the same pass at once get one, with one code', asyn
   }
 });
 
+// Catches: "This pass isn't there" to somebody who has just read "Paid", because another copy of the service answered and was a block behind.
+it('a copy of the service that is a block behind gives its buyer the code of a paid pass too', async () => {
+  const hal = await w.person('hal', { dollars: 30 });
+  const other = await w.another();
+  try {
+    await Promise.all([other.running.passes?.stop(), other.running.watch.stop()]);
+    const id = await buys(hal, chosen('station-books', '10'));
+    await is(hal, id, 'paid');
+    const [row] = await w.app.sql<{ seen_block: bigint }[]>`SELECT seen_block FROM spends WHERE id = ${id}`;
+    expect(other.running.app.head?.block).toBeLessThan(row?.seen_block ?? 0n);
+    expect((await w.ok(hal, call.PASS_CODE, { at: { id }, by: other.url })).code).toBe(await codeOf(hal, id));
+  } finally {
+    await other.running.close();
+  }
+});
+
 it('only what a shop sells for that price can be bought, and pressed twice it is one payment', async () => {
   const gus = await w.person('gus', { dollars: 30 });
   for (const [shop, price, face] of [

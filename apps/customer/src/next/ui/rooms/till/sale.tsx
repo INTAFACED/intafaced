@@ -334,6 +334,16 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
   );
 }
 
+/** What a single-use card may cost is its own. What lies there before and after is the wallet's, and the card keeps nothing. */
+export function OnceSays({ card, wallet }: { card: TillChoice; wallet: string }): JSX.Element {
+  const { say, money } = useSpeech();
+  return (
+    <>
+      {card.upTo ? <small>{say('Limit {limit} · Closes after this payment', { limit: money(cash(card.upTo)) })}</small> : null}
+      <small>{say('Your wallet: {balance}', { balance: wallet })}</small>
+    </>
+  );
+}
 /** Two ways to pay, each with what it leaves them, and one yes for the one they chose. */
 function Pay({
   sales,
@@ -425,9 +435,10 @@ function Pay({
                   : one.limit
                     ? say(one.limit)
                     : one.once
-                      ? `${say('Single-use card')} •• ${one.tail} · ${after(one).words}`
+                      ? `${say('Single-use card')} •• ${one.tail}`
                       : `${one.wallet ? say('Your wallet') : 'Spending'} · ${after(one).words}`}
               </small>
+              {one.once && !one.limit && !one.frozen ? <OnceSays card={one} wallet={after(one).words} /> : null}
             </span>
           </button>
         ))}

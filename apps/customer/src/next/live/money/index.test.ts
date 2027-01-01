@@ -5491,6 +5491,14 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
         sums: null,
         coming: ['Deposits to your wallet for orders couldn’t be read'],
       });
+      // Catches: the same $22,000 as a correction while that list doesn't answer, which a month that ends then keeps for good (#22593)
+      reload();
+      await orders(desk({ have: { USDC: '9995', ETH: '5.0025' }, fuel: '0.9999' }), undefined, told({ given: null }));
+      const unread = (await openStatements()).moneyWith().statements.read();
+      expect(unread).toMatchObject({
+        is: 'unknown',
+        why: 'Deposits to your wallet for orders couldn’t be read.',
+      });
     } finally {
       vi.useRealTimers();
     }

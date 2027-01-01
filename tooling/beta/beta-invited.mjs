@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { keepFilled, keptWhole } from './active-account-kept.mjs';
 import { viewerToken } from './beta-front.mjs';
-import { atHome, bringHome, homeChain, homeFile, payFirst, planFirst, readHome, staysFor } from './beta-home.mjs';
+import { atHome, bringHome, homeChain, homeFile, payFirst, payForgotten, planFirst, readHome, staysFor } from './beta-home.mjs';
 import { actorHash } from './beta-rewind-scrub.mjs';
 import { deleteActorTapes, loadOrCreateSalt } from './beta-rewind-store.mjs';
 import { CHAIN_HOST, CHAIN_PORTS } from '../scripts/local-test-facts.mjs';
@@ -56,7 +56,13 @@ export function planPartner({ granted, tokens, bankInstance = null, whole = new 
     .map(([userId, g]) => ({ userId, first: !g.partnerAt }));
 }
 
-export function planPass({ users, approved, pending, tokens, granted, revoked = new Set() }) {
+/**
+ * From here on the beta gives the first dollars into somebody's own wallet, and waits for no ID with them: it asks nobody for one, and it is play money
+ * (project-state decision PR #5589). Whoever came before keeps what they have.
+ */
+export const AT_HOME_FROM = '2027-01-01T15:44:00Z';
+
+export function planPass({ users, approved, pending, tokens, granted, revoked = new Set(), home = false }) {
   const owned = users.map((u) => ({ ...u, token: invitedOwner(u.email, tokens) })).filter((u) => u.token && !revoked.has(u.token));
   const waiting = new Set(pending.filter((r) => r.tier === 'full' || r.tier === 'basic').map((r) => r.userId));
   const approve = owned.filter((u) => waiting.has(u.id)).map((u) => u.id);
@@ -65,7 +71,8 @@ export function planPass({ users, approved, pending, tokens, granted, revoked = 
   const fund = [];
   for (const u of owned) {
     const tiers = approved.get(u.id) ?? new Set();
-    if (granted[u.id] || !(tiers.has('full') || tiers.has('institutional'))) continue;
+    const isNew = home && u.createdAt >= AT_HOME_FROM;
+    if (granted[u.id] || !(isNew || tiers.has('full') || tiers.has('institutional'))) continue;
     const n = perPerson.get(u.token) ?? 0;
     if (n >= MAX_FUNDED_PER_PERSON && !agentsInvite(u.token)) continue;
     perPerson.set(u.token, n + 1);
@@ -222,7 +229,8 @@ async function pass({ root, checkout }) {
   const read = () => {
     const { users, approved, pending } = gates.listAccountsAndTiers(secrets);
     for (const u of users) ownerOf.set(u.id, invitedOwner(u.email, tokens));
-    return planPass({ users, approved, pending, tokens, granted: readJson(files.granted, {}), revoked: readRevoked(files.invited) });
+    const revoked = readRevoked(files.invited);
+    return planPass({ users, approved, pending, tokens, granted: readJson(files.granted, {}), revoked, home: atHome() });
   };
   let plan = read();
   if (plan.approve.length) {
@@ -264,6 +272,7 @@ export async function bringFirst({
   tokens,
   files,
   first = (one) => payFirst({ url: `http://${CHAIN_HOST}:${CHAIN_PORTS.relay}/payin-deliver`, ...one }),
+  forgotten = () => payForgotten(`http://${CHAIN_HOST}:${CHAIN_PORTS.relay}/payin-again`),
   chainOf = homeChain,
   door = partnerToolDoor,
   log = (l) => console.log(l),
@@ -284,6 +293,16 @@ export async function bringFirst({
     } catch (err) {
       log(`invited ${one.user}: the first dollars are NOT in their wallet yet: ${err.message}`);
     }
+  }
+  try {
+    const again = await forgotten();
+    if (again) log(`invited: the TEST chain had forgotten ${again} payments, and they are made again`);
+    // Each first payment is asked for once more under its name, so that it stands in the chain's own list, also one from before there was a list. From then on
+    // the line above looks after it.
+    for (const [user, g] of Object.entries(readJson(files.granted, {})).filter(([, one]) => one.homeAt && !one.homeNamed))
+      keep(user, { homeTx: await first({ user, wallet: g.homeWallet, amount: g.amount }), homeNamed: true });
+  } catch (err) {
+    log(`invited: what the TEST chain may have forgotten could not be looked for: ${err.message}`);
   }
   const home = readHome(homeFile(root)).people,
     moved = new Set(Object.keys(home).filter((user) => !home[user].stays)),
