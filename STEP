@@ -1,21 +1,17 @@
-const result=await page.evaluate(async wallet=>{const r=await fetch('/api/get-paid/v1/open/practice/dollars',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({wallet,amount:'80'})});const j=await r.json().catch(()=>({}));return [r.status,j.has,j.code]},user)
-await t.go('/my/card')
-await page.getByRole('button',{name:'Wallet card',exact:true}).click({timeout:4700})
-await kit.wait(1600)
-await page.getByLabel('Per purchase',{exact:true}).fill('10',{timeout:4500});await page.getByLabel('Per day',{exact:true}).fill('35')
-const began=Date.now()
-await page.getByRole('button',{name:'Create wallet card'}).click({timeout:3000})
-await page.getByRole('button',{name:'Freeze',exact:true}).waitFor({timeout:13000})
-const elapsed=Date.now()-began
-await t.snap('card')
-const s=kit.here.shop??=await kit.another('phone','shop')
-await s.go('/my/till')
-await kit.wait(1100)
-const no=s.page.getByRole('button',{name:'Not now'})
-if(await no.isVisible()) await no.click()
-await s.page.getByLabel('Amount in dollars').fill('4.50',{timeout:4500})
-await s.page.locator('.till-form input').last().fill('Coffee')
-await s.page.locator('.till-form button.press').click({timeout:3500})
-await kit.wait(2500)
-await s.snap('coffee')
-return [elapsed,result,(await page.locator('body').innerText()).slice(-340),(await s.page.locator('body').innerText()).slice(-360),s.page.url().includes('/sale/')]
+const s=kit.here.shop
+kit.here.saleOne=new URL(s.page.url()).pathname.split('/').pop()
+const phone=await home('phone')
+const screens=[t,phone]
+const log=[]
+await Promise.all(screens.map(async (a,i)=>{
+const p=a.page
+await a.go('/my/till/pay/'+kit.here.saleOne)
+const choice=p.getByRole('radio',{name:i?/^Your wallet/:/Card ••/})
+await choice.click({timeout:9500})
+await a.snap('chosen')
+p.on('response', r=>{if(r.request().method()==='POST' && /\/wallet-card|\/spends\/|\/buys|signature/.test(r.url()))log.push([i,r.status(),r.url().includes('wallet-card')?'card':'step'])})
+}))
+await Promise.all(screens.map(a=>a.page.getByRole('button',{name:/Hold to pay/}).first().click({delay:1200,timeout:4400}).catch(()=>null)))
+await kit.wait(6600)
+await Promise.all([...screens,s].map(a=>a.snap('same-sale')))
+return [log,await Promise.all([...screens,s].map(a=>a.page.locator('body').innerText().then(x=>x.slice(-320))))]
