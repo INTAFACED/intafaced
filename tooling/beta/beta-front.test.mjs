@@ -3,6 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { signedJwt as jwt, testLogin } from './beta-login.test-util.mjs';
 import { PUBLIC_ORIGIN, VIEWER_HEADER, appRequestHeaders, viewerFromAccess, viewerToken } from './beta-front.mjs';
 import { viewerRows } from './beta-host.mjs';
 import { TOKEN_RE, agentsInvite } from './beta-invited.mjs';
@@ -31,7 +32,6 @@ test("Cloudflare Access's token never reaches the stack; the app's own cookies d
 });
 
 test("the mailbox's viewer comes from the Access token's email; without a token there is no viewer", () => {
-  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
   assert.equal(viewerToken('Alice@Gmail.com'), viewerToken('alice@gmail.com'));
   assert.match(viewerToken('alice@gmail.com'), /^alice-gmail-com-[0-9a-f]{10}$/);
   assert.equal(viewerToken('no at sign'), null);
@@ -64,7 +64,6 @@ test("each viewer sees only the mail of the TEST addresses they created; no toke
 });
 
 test("an Access service token is the walk's one viewer, which sees only its own TEST addresses' mail; no token is still no viewer", () => {
-  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
   const service = (clientId) => ({ 'cf-access-jwt-assertion': jwt({ common_name: clientId, sub: '', type: 'app' }) });
   const walker = viewerFromAccess(service('e11ea159be0e5834de06e78022aa59f1.access'));
   assert.ok(walker, 'a service token names a viewer');
@@ -109,7 +108,6 @@ test("through the front, a service token's mailbox holds only the walk's mail, a
   const http = await import('node:http');
   const { frontApp, frontMail } = await import('./beta-front.mjs');
   const { betaPaths, serveMailbox } = await import('./beta-host.mjs');
-  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
   const listening = (server) =>
     new Promise((r) => (server.listening ? r(server.address().port) : server.on('listening', () => r(server.address().port))));
   const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-walk-')));
@@ -125,7 +123,7 @@ test("through the front, a service token's mailbox holds only the walk's mail, a
   );
   const mailbox = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
   const mailPort = await listening(mailbox);
-  const front = frontMail({ upstream: mailPort }).listen(0, '127.0.0.1');
+  const front = frontMail({ upstream: mailPort, ...testLogin }).listen(0, '127.0.0.1');
   const port = await listening(front);
   const ask = (p, { method = 'GET', path: at = '/', headers = {}, body } = {}) =>
     new Promise((resolve, reject) => {
@@ -145,10 +143,12 @@ test("through the front, a service token's mailbox holds only the walk's mail, a
     res.end('{"result":{"data":{"accepted":true}}}');
   });
   stack.listen(0, '127.0.0.1');
-  const app = frontApp({ upstream: await listening(stack), dir: ownBetaDir(), statusFile: '/nonexistent/status.json' }).listen(
-    0,
-    '127.0.0.1',
-  );
+  const app = frontApp({
+    ...testLogin,
+    upstream: await listening(stack),
+    dir: ownBetaDir(),
+    statusFile: '/nonexistent/status.json',
+  }).listen(0, '127.0.0.1');
   const appPort = await listening(app);
   const signUp = (email) => {
     const body = JSON.stringify({ channel: 'email', handle: 'pubx', email, password: 'x', country: 'DE', dateOfBirth: '1990-01-01' });
@@ -246,7 +246,7 @@ test("two callers through the front get two of Edge's rate-limit buckets; a spoo
     req.pipe(up);
   });
   const customerPort = await listen(customer);
-  const front = frontApp({ upstream: customerPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ ...testLogin, upstream: customerPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
   const frontPort = await listen(front);
 
   const call = (headers) =>
@@ -287,7 +287,6 @@ test("a sign-up with any address but the viewer's TEST address or own Access ema
   const http = await import('node:http');
   const { frontApp, MAILBOX_URL } = await import('./beta-front.mjs');
   const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
-  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
   const seen = [];
   const upstream = http.createServer((req, res) => {
     const chunks = [];
@@ -299,7 +298,7 @@ test("a sign-up with any address but the viewer's TEST address or own Access ema
     });
   });
   const upPort = await listen(upstream);
-  const front = frontApp({ upstream: upPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ ...testLogin, upstream: upPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
   const frontPort = await listen(front);
   const token = viewerToken('alice@gmail.com');
   const signUp = (input, headers = {}) =>
@@ -379,9 +378,8 @@ test("the front names when the viewer's account changed, and an open tab reloads
   const changedFile = path.join(dir, 'changed.json');
   const alice = viewerToken('alice@gmail.com');
   fs.writeFileSync(changedFile, JSON.stringify({ tokens: { [alice]: '2026-11-28T01:00:00.000Z' } }));
-  const front = frontApp({ upstream: 1, dir, statusFile: path.join(dir, 'status.json'), changedFile, cacheMs: 0 });
+  const front = frontApp({ ...testLogin, upstream: 1, dir, statusFile: path.join(dir, 'status.json'), changedFile, cacheMs: 0 });
   const port = await new Promise((resolve) => front.listen(0, '127.0.0.1', () => resolve(front.address().port)));
-  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
   const state = (headers = {}) =>
     new Promise((resolve, reject) => {
       http
@@ -570,7 +568,6 @@ test("every address-taking identity call is refused at the front for any address
   const { frontApp, MAILBOX_URL, REFUSED_CALLS } = await import('./beta-front.mjs');
   const calls = await routerAddressCalls();
   const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
-  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
   const seen = [];
   const upstream = http.createServer((req, res) => {
     const chunks = [];
@@ -582,7 +579,7 @@ test("every address-taking identity call is refused at the front for any address
     });
   });
   const upPort = await listen(upstream);
-  const front = frontApp({ upstream: upPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ ...testLogin, upstream: upPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
   const frontPort = await listen(front);
   const token = viewerToken('alice@gmail.com');
   const alice = { cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}` };
@@ -681,7 +678,6 @@ test('#12399: failed identity calls, signed out included, and app crashes are lo
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-events-'));
   const eventsFile = path.join(dir, 'front-events.log');
   const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
-  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
   const token = viewerToken('alice@gmail.com');
   const upstream = http.createServer((req, res) => {
     req.resume();
@@ -697,7 +693,7 @@ test('#12399: failed identity calls, signed out included, and app crashes are lo
     });
   });
   const upPort = await listen(upstream);
-  const front = frontApp({ upstream: upPort, dir, statusFile: '/nonexistent/status.json', eventsFile });
+  const front = frontApp({ ...testLogin, upstream: upPort, dir, statusFile: '/nonexistent/status.json', eventsFile });
   const port = await listen(front);
   const send = (method, p, body, cookie = `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`) =>
     new Promise((resolve, reject) => {
@@ -812,7 +808,13 @@ async function frontHarness(options = {}) {
       res.end('{"result":{"data":{"accepted":true}}}');
     });
   });
-  const front = frontApp({ upstream: await listen(upstream), dir: ownBetaDir(), statusFile: '/nonexistent/status.json', ...options });
+  const front = frontApp({
+    ...testLogin,
+    upstream: await listen(upstream),
+    dir: ownBetaDir(),
+    statusFile: '/nonexistent/status.json',
+    ...options,
+  });
   const port = await listen(front);
   const ask = (at, { method = 'POST', body, headers = {} } = {}) =>
     new Promise((resolve, reject) => {
@@ -840,7 +842,7 @@ async function frontHarness(options = {}) {
     });
   return { seen, ask, port, front, close: () => (front.close(), upstream.close()) };
 }
-const accessCookie = (email) => ({ cookie: `CF_Authorization=h.${Buffer.from(JSON.stringify({ email })).toString('base64url')}.s` });
+const accessCookie = (email) => ({ cookie: `CF_Authorization=${jwt({ email })}` });
 
 test('the code-less auth.register door is refused at the front, by every route, whoever asks (#12398)', async () => {
   const h = await frontHarness();
@@ -1010,7 +1012,6 @@ test("#14902: a viewer's own Access email signs up with its code filled for them
   const { frontApp, OWN_CODE_PATH, OWN_EMAIL_HEADER, WATCH_SCRIPT } = await import('./beta-front.mjs');
   const { betaPaths, serveMailbox } = await import('./beta-host.mjs');
   const { invitedOwner, planPass, readInvited, revokeInvited, revokePlan } = await import('./beta-invited.mjs');
-  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
   const listening = (server) =>
     new Promise((r) => (server.listening ? r(server.address().port) : server.on('listening', () => r(server.address().port))));
   const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-own-email-')));
@@ -1036,6 +1037,7 @@ test("#14902: a viewer's own Access email signs up with its code filled for them
   });
   stack.listen(0, '127.0.0.1');
   const front = frontApp({
+    ...testLogin,
     upstream: await listening(stack),
     mailUpstream: await listening(mailbox),
     dir: ownBetaDir(),
@@ -1205,7 +1207,7 @@ test('public HTTPS beta responses mark upstream Set-Cookie headers Secure while 
     res.end('{"result":{"data":{"ok":true}}}');
   });
   const upstreamPort = await new Promise((resolve) => upstream.listen(0, '127.0.0.1', () => resolve(upstream.address().port)));
-  const front = frontApp({ upstream: upstreamPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ ...testLogin, upstream: upstreamPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
   const port = await new Promise((resolve) => front.listen(0, '127.0.0.1', () => resolve(front.address().port)));
   const ask = (reqPath, host) =>
     new Promise((resolve, reject) => {
@@ -1255,7 +1257,6 @@ test("the tour's code is the viewer's own newest, never another's; no Access tok
   const http = await import('node:http');
   const { frontApp } = await import('./beta-front.mjs');
   const { betaPaths, serveMailbox } = await import('./beta-host.mjs');
-  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
   const listening = (server) =>
     new Promise((r) => (server.listening ? r(server.address().port) : server.on('listening', () => r(server.address().port))));
   const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-tour-')));
@@ -1283,6 +1284,7 @@ test("the tour's code is the viewer's own newest, never another's; no Access tok
   });
   stack.listen(0, '127.0.0.1');
   const front = frontApp({
+    ...testLogin,
     upstream: await listening(stack),
     mailUpstream: await listening(mailbox),
     dir: ownBetaDir(),
@@ -1362,6 +1364,8 @@ test('the sheet that keeps the film on the screen comes late, empty, and never f
     const asked = new Promise((resolve) => h.front.once('request', (_req, res) => resolve(res)));
     const answer = h.ask('/hold.css', { method: 'GET', headers: accessCookie('alice@gmail.com') });
     const res = await asked;
+    // It proves the login first; only after that does it begin to wait.
+    for (let i = 0; i < 3; i += 1) await new Promise((resolve) => setImmediate(resolve));
     // The clock moves only once the front has the question, so an answer that comes too soon is seen.
     t.mock.timers.tick(2_899);
     assert.equal(res.writableEnded, false, 'nothing is said before its time');
@@ -1473,7 +1477,7 @@ test('a preview shows only to whoever opened its link, never at the beta’s own
     res.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': "connect-src 'self'" });
     res.end('<html><head></head><body>the beta</body></html>');
   });
-  const front = frontApp({ upstream: await listen(stack), dir });
+  const front = frontApp({ ...testLogin, upstream: await listen(stack), dir });
   const port = await listen(front);
   const ask = (path, cookie = '', { method = 'GET', body, says } = {}) =>
     new Promise((resolve, reject) => {
@@ -1561,7 +1565,6 @@ test('beta front unpacks 207 and failed identity tRPC batch replies into per-pro
   const dir = ownBetaDir();
   const eventsFile = join(dir, 'front-events.log');
   const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
-  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
   const token = viewerToken('alice@gmail.com');
 
   const mixedBody = JSON.stringify([
@@ -1595,7 +1598,7 @@ test('beta front unpacks 207 and failed identity tRPC batch replies into per-pro
       res.end(allFailBody);
     });
   });
-  const front = frontApp({ upstream: await listen(upstream), dir, statusFile: '/nonexistent/status.json', eventsFile });
+  const front = frontApp({ ...testLogin, upstream: await listen(upstream), dir, statusFile: '/nonexistent/status.json', eventsFile });
   const port = await listen(front);
   const get = (p) =>
     new Promise((resolve, reject) => {
