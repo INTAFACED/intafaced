@@ -1,4 +1,0 @@
-await page.setViewportSize({width:390,height:844}); await page.waitForTimeout(6000);
-await page.screenshot({path:'/tmp/w15/pics/narrow-frozen-payday.png', animations:'disabled'});
-await page.setViewportSize({width:1440,height:900});
-return 'ok';
