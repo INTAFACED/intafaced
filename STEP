@@ -1,5 +1,5 @@
-const lap = await open('laptop'); t = lap; const q=lap.page;
-await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(8000);
-await q.getByRole('button',{name:/Protected money/}).first().click(); await q.waitForTimeout(8000);
-await lap.snap('g-prot');
-return [(await q.locator('body').innerText()).slice(100,2000), JSON.stringify(await kit.pressable(q)).slice(0,900)];
+const ph = await open('phone'); t = ph; const p=ph.page;
+await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(8000);
+await p.getByRole('button',{name:/Protected money/}).first().click(); await p.waitForTimeout(7000);
+await ph.snap('g-ph-prot');
+return [(await p.locator('body').innerText()).slice(-1200), JSON.stringify(await kit.pressable(p)).slice(0,900)];
