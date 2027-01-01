@@ -1,7 +1,11 @@
 t = await home('phone'); const p = t.page;
-await t.go('/activity'); await p.waitForTimeout(3000);
-const line = p.getByText(/ETH sent/).first(); await line.scrollIntoViewIfNeeded().catch(() => {});
-await line.tap().catch((e) => print('no line', String(e).slice(0, 200)));
-await p.waitForTimeout(1500);
-print('PHONE', (await p.locator('[role=dialog]').last().innerText().catch(() => 'no sheet')).replace(/\s+/g, ' ').slice(0, 900));
+await t.go('/money'); await p.waitForTimeout(3500);
+print((await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500));
+await p.evaluate(() => [...document.querySelectorAll('b')].find((b) => b.textContent === 'ETH sent')?.closest('button')?.scrollIntoView({ block: 'center' }));
+await p.waitForTimeout(600);
+const line = p.getByRole('button', { name: /ETH sent/ }).first();
+print('lines', await line.count());
+if (await line.count()) await line.tap({ timeout: 8000 }).catch(() => line.dispatchEvent('click'));
+await p.waitForTimeout(2000);
+print('SHEET', (await p.getByRole('dialog').last().innerText().catch(() => 'none')).replace(/\s+/g, ' ').slice(0, 900));
 await t.snap('phone-move');
