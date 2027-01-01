@@ -1,7 +1,0 @@
-const r=[];
-await t.go('/notifications').catch(e=>r.push('go fail '+e.message.slice(0,300)));
-await page.waitForTimeout(3000);
-await t.snap('lap-inbox-late');
-const b=await page.locator('body').innerText(); r.push(b.slice(b.indexOf('What happened'), b.indexOf('What happened')+600));
-r.push(JSON.stringify(kit.phone().slice(5).map(x=>[x.kind,x.title,x.body,x.quiet?.body,x.href])));
-return r.join('\n');
