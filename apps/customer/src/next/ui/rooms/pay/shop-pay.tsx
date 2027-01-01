@@ -21,7 +21,7 @@ import { topUpPage, useTopUp, type More } from './bring.tsx';
 import { Camera } from './camera.tsx';
 import { PayFrom, useOwnWallet, type From } from './pay-from.tsx';
 import { useSpending } from './invoice.tsx';
-import { Abroad, AbroadReceipt, AbroadTries, isAbroad, isPaidHere, receiptOf } from './abroad.tsx';
+import { Abroad, AbroadLately, AbroadReceipt, AbroadTries, isAbroad, isPaidHere, receiptOf } from './abroad.tsx';
 import { Top } from './shop-top.tsx';
 import './shop-pay.css';
 
@@ -62,13 +62,23 @@ export function ShopPay({ engine, id, to, hold, bring }: Props): JSX.Element {
       ) : code ? (
         <Bill key={code} engine={engine} code={code} to={to} hold={hold} bring={bring} back={() => take(null)} />
       ) : (
-        <Scan engine={engine} read={take} back={() => to('')} />
+        <Scan engine={engine} read={take} to={to} back={() => to('')} />
       )}
     </div>
   );
 }
 
-function Scan({ engine, read, back }: { engine: PayPart; read(code: string): void; back(): void }): JSX.Element {
+function Scan({
+  engine,
+  read,
+  to,
+  back,
+}: {
+  engine: PayPart;
+  read(code: string): void;
+  to: (where: string) => void;
+  back(): void;
+}): JSX.Element {
   const { bank } = engine,
     [camera, look] = useState(false),
     [pasted, paste] = useState(''),
@@ -180,6 +190,7 @@ function Scan({ engine, read, back }: { engine: PayPart; read(code: string): voi
           ))}
         </section>
       ) : null}
+      {others.length ? <AbroadLately abroad={engine.abroad} to={to} /> : null}
       {others.length ? <AbroadTries codes={others} read={read} /> : null}
     </>
   );

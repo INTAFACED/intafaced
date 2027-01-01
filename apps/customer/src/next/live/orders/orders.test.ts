@@ -95,6 +95,10 @@ function world() {
     feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
     initialMarginBps: null,
     maintenanceMarginBps: null,
+    marginTiers: {
+      known: true,
+      value: [{ fromNotional: '0', maxLeverageBps: 500_000, maintenanceRate: '0.01', maintenanceDeduction: '0' }],
+    },
     feed: { known: true, value: { state: 'live', lastOracleUpdateAt: stamp() } },
   };
   const legsOf = (intent: Intent): [Intent, ...Intent[]] => (intent.kind === 'place_orders' ? intent.orders : [intent]);

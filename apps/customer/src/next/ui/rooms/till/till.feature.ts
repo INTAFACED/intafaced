@@ -2,7 +2,17 @@ import type { Feature } from '../../../feature';
 
 export default {
   name: 'Take a payment',
-  called: ['shop till', 'counter', 'take a payment', 'shop receipt', 'pay a supplier', 'supplier invoice'],
+  called: [
+    'shop till',
+    'counter',
+    'tap to pay',
+    'hold the phone',
+    'nfc',
+    'take a payment',
+    'shop receipt',
+    'pay a supplier',
+    'supplier invoice',
+  ],
   for: 'Show one price, give both the same receipt, keep the dollars and pay suppliers.',
   rooms: ['my/till'],
   never: [
@@ -22,6 +32,9 @@ export default {
     'apps/customer/src/next/ui/rooms/till/counter.tsx#Counter',
     'apps/customer/src/next/ui/rooms/till/sale.tsx#Buyer',
     'apps/customer/src/next/ui/rooms/till/sale.tsx#Seller',
+    'apps/customer/src/next/ui/rooms/till/tap.tsx#HeldOut',
+    'apps/mobile/tap/talk/src/main/kotlin/app/intafaced/tap/TillTag.kt',
+    'apps/mobile/tap/talk/src/main/kotlin/app/intafaced/tap/Bill.kt',
     'apps/customer/src/next/ui/rooms/pay/parts.tsx#useSale',
     'apps/customer/src/next/ui/rooms/till/dollars.tsx#Dollars',
     'apps/customer/src/next/ui/rooms/pay/flowing.tsx#Flowing',
@@ -32,6 +45,7 @@ export default {
     'apps/customer/src/next/live/rooms/card/sale.test.ts',
     'apps/customer/src/next/ui/rooms/till/till.test.tsx',
     'apps/customer/src/next/ui/rooms/till/dollars.test.tsx',
+    'apps/mobile/tap/talk/src/test/kotlin/app/intafaced/tap/TalkTest.kt',
     'services/svc-get-paid/test/till.test.ts',
     'services/svc-get-paid/test/undone.test.ts',
   ],
