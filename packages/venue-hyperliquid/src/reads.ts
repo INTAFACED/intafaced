@@ -49,6 +49,7 @@ import {
   type UserVenueOwnMove,
   type UserVenueDeposit,
   type UserVenueBuilderClaim,
+  type UserVenueReferral,
   type UserVenueAssetRoute,
   type VenueBuilderTotals,
   type SignedScheduledCancels,
@@ -2559,6 +2560,15 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   async builderFeeApproval(account: UserVenueAccount, builder: string): Promise<AsOf<Amount>> {
     const tenths = await this.info({ type: 'maxBuilderFee', user: account.owner.toLowerCase(), builder: builder.toLowerCase() });
     return this.asOf(tenthsToBps(int(tenths, 'maxBuilderFee')));
+  }
+
+  async referral(account: UserVenueAccount): Promise<AsOf<UserVenueReferral>> {
+    const { referredBy } = obj(await this.info({ type: 'referral', user: this.user(account) }), 'referral');
+    const by = referredBy == null ? null : obj(referredBy, 'referredBy');
+    return this.asOf({
+      ...REFERRAL_TERMS,
+      referredBy: by && { address: str(by.referrer, 'referrer').toLowerCase(), code: str(by.code, 'referral code') },
+    });
   }
 
   async builderTotals(builder: string): Promise<AsOf<MaybeKnown<VenueBuilderTotals>>> {

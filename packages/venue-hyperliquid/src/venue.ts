@@ -75,6 +75,7 @@ import {
   actionHash,
   assertSignedFor,
   CLAIM_REWARDS_ACTION,
+  setReferrerAction,
   createSubAccountAction,
   l1TypedData,
   subAccountTransferAction,
@@ -1145,6 +1146,10 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
       }
       case 'claim_rewards':
         return l1(CLAIM_REWARDS_ACTION);
+      case 'set_referrer':
+        if ((await this.referral(account)).value.referredBy)
+          throw refusal(venueId, 'venue_rejected', 'this account has named who brought it there, and that stands for good');
+        return l1(setReferrerAction(intent.code));
       case 'approve_agent': {
         const name = intent.agentName;
         if (name.trim() === '') throw refusal(venueId, 'venue_rejected', 'an agent needs a name, so it can be listed and replaced');
