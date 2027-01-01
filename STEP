@@ -1,6 +1,6 @@
 const page = n.page
 const list = await page.locator('body').innerText()
-const row = page.getByRole('button',{name:/A Buy BTC on the 1 minute/})
+const row = page.getByRole('button',{name:/Buy BTC on the 1 minute/}).first()
 const rowText = await row.innerText()
 await row.click(); await page.waitForTimeout(8000)
 await n.snap('100-never-traded')
