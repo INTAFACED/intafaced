@@ -88,8 +88,9 @@ describe('the most a trade can cost from now on, worked out by hand', () => {
     const a = lists('995', '0.995');
     expect(mostLost(a, 'BTC-PERP', [btc, eth, tsla])).toBe('-850');
     expect(mostLost(a, 'xyz:NVDA-PERP', [btc, eth, tsla])).toBe('-597');
-    // as before: the isolated trade itself is said in the coin that its own figures count in
-    expect(mostLost(a, 'xyz:TSLA-PERP', [btc, eth, tsla])).toBe('-400');
+    // Catches: 400 of that coin written as $400.
+    expect(mostLost(a, 'xyz:TSLA-PERP', [btc, eth, tsla])).toBe('-398');
+    expect(mostLost(lists('995', null), 'xyz:TSLA-PERP', [btc, eth, tsla])).toBeNull();
     // unread trades: never more than what is in the market's own list
     expect(mostLost(a, 'xyz:NVDA-PERP', null)).toBe('-995');
   });
