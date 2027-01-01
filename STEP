@@ -1,10 +1,4 @@
-const measure = () => page.evaluate(() => {
-  const r = (s) => [...document.querySelectorAll('.money ' + s)].map((e) => { const b = e.getBoundingClientRect(); return `${e.className.replace(/\s+/g,'.')} y${b.top.toFixed(0)}-${b.bottom.toFixed(0)} h${b.height.toFixed(0)}`; });
-  return JSON.stringify({ total: r('.m-total'), flow: r('.flow'), right: r('.f-right'), kids: r('.f-right > *'), pair: r('.m-pair .aparts'), months: r('.months'), lens: r('.months .lens button').length, text: document.querySelector('.money .m-total')?.innerText }, null, 1);
-});
-const seen = new Set();
-page.on('response', async (r) => { const u = new URL(r.url()); if (!u.pathname.startsWith('/api/')) return; for (const a of [u.pathname, ...u.searchParams.getAll('ask')]) if (/onth/i.test(a) && !seen.has(a)) { seen.add(a); print(r.status() + ' ' + a.slice(0, 250) + ' ' + (await r.text().catch(() => '')).slice(0, 300)); } });
-for (const [c, n] of [['BTC', 600], ['ETH', 500], ['SOL', 400], ['XRP', 300], ['DOGE', 300]]) print(await t.long(c, n, { stop: false }).catch((e) => c + ' ' + e.message.slice(0, 200)));
-await page.goto('/money'); await page.waitForTimeout(8000);
-print(await measure());
-await t.snap('trades');
+const urls = new Set(); page.on('request', (r) => { if (/onth/i.test(r.url() + (r.postData() ?? ''))) urls.add(r.method() + ' ' + r.url().slice(0, 400) + ' ' + (r.postData() ?? '').slice(0, 300)); });
+const all = new Set(); page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/')) for (const a of [u.pathname, ...u.searchParams.getAll('ask')]) all.add(a.split('?')[0]); });
+await page.goto('/money'); await page.waitForTimeout(9000);
+print([...urls].join('\n')); print([...all].join(' ')); print(page.url());
