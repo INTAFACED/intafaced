@@ -1,12 +1,9 @@
-await page.context().unrouteAll({behavior:'ignoreErrors'}).catch(()=>{});
-const sw = await page.evaluate(() => !!navigator.serviceWorker?.controller);
 const src = () => {
-  if (window.__edited) return; window.__edited = true;
+  if (window.__e2) return; window.__e2 = true;
   const walk = (o) => {
     if (Array.isArray(o)) return o.forEach(walk);
     if (!o || typeof o !== 'object') return;
-    if (o.symbol === 'BTC-PERP' && 'liquidationPrice' in o) { o.liquidationPrice = { known: false }; window.__hits = (window.__hits||0)+1; }
-    if (o.symbol === 'ETH-PERP' && o.kind === 'stop_loss' && 'triggerPrice' in o) { o.limitPrice = '1490'; window.__lim = (window.__lim||0)+1; }
+    if (o.symbol === 'ETH-PERP' && o.trigger?.role === 'stop_loss' && o.type) { o.type = 'stop_limit'; o.price = '1490'; window.__lim2 = (window.__lim2||0)+1; }
     Object.values(o).forEach(walk);
   };
   const real = window.fetch.bind(window);
@@ -20,7 +17,14 @@ const src = () => {
 await page.addInitScript(src);
 await page.reload();
 await page.waitForTimeout(12000);
-await t.snap('warn-desk');
-const a = await page.locator('body').innerText();
-const lines = a.split('\n').filter((l) => /stop loss|Unsure|can’t|may not/i.test(l));
-return {sw, hits: await page.evaluate(() => [window.__hits, window.__lim]), url: page.url(), lines: lines.slice(0,20)};
+await t.snap('limit-desk');
+let a = await page.locator('body').innerText();
+const row = a.split('\n').filter((l) => /0\.3119|Unsure|can’t count|jump over/i.test(l));
+for (let i=0;i<3;i++) await page.keyboard.press('Escape');
+await t.ask('what can hurt me');
+await page.waitForTimeout(2000);
+await t.snap('limit-ask');
+a = await page.locator('body').innerText();
+const ask = a.split('\n').filter((l) => /stop loss|Unsure|can’t|may not|jump|covers|Every open/i.test(l));
+for (let i=0;i<3;i++) await page.keyboard.press('Escape');
+return {hits: await page.evaluate(() => window.__lim2), row, ask: ask.slice(0,20)};
