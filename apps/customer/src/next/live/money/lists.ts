@@ -222,6 +222,22 @@ export function passages(get: Get): { name: string; chainId: number; now: Answer
 /** Asks what moved in the wallet now, and not at its next turn. */
 export const askPassages = (): void => reloadVenueReads(...passageKeys((one) => one.read()).map(({ key }) => `next-passage:${key}`));
 
+/** Up to which block the wallet's list on this network is whole, for that coin. Null: nobody can read it. Undefined: it is still being read. */
+const wholeOf = (now: Answer<Passage>, asset: string): number | null | undefined => {
+  if (!has(now)) return now.missing === 'loading' ? undefined : null;
+  const { coins, whole } = now.value;
+  return coins === null || coins.includes(asset) ? (whole ?? null) : null;
+};
+/** Everything that left the wallet, as its own lists have it. They tell it before the place it goes to does. */
+export const leftWallet = (get: Get): readonly (Passed & { readonly chainId: number })[] =>
+  passages(get).flatMap(({ chainId, now }) =>
+    has(now) ? now.value.rows.filter((row) => row.way === 'out' && !row.failed).map((row) => ({ ...row, chainId })) : [],
+  );
+export const departsOn = (get: Get, chainId: number, asset: string): Pick<Arrival, 'whole'> => ({
+  whole: Object.fromEntries(
+    passages(get).flatMap((one) => (one.chainId === chainId ? [[`wallet-${chainId}`, wholeOf(one.now, asset)]] : [])),
+  ),
+});
 /**
  * What the wallet's own lists say of these withdrawals: which arrived, by number, and with which block. The exchange says so later, with some bridges by
  * minutes, and until then a page that is opened anew finds the money in the wallet and still on its way. `cameAt`: when each of them arrived.
@@ -254,11 +270,6 @@ export function landedIn(
     cameAt.set(nonce, found.row.at);
     if (found.row.block !== undefined) came.set(nonce, { id: `wallet-${found.chainId}`, block: found.row.block });
   }
-  const wholeOf = (now: Answer<Passage>, asset: string) => {
-    if (!has(now)) return now.missing === 'loading' ? undefined : null;
-    const { coins, whole } = now.value;
-    return coins === null || coins.includes(asset) ? (whole ?? null) : null;
-  };
   return {
     cameAt,
     arrivalOf: (nonce, asset) => {

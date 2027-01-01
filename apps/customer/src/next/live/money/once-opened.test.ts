@@ -17,6 +17,9 @@ interface Move {
   /** When it reached its new place, in seconds after it left the old one at 0, and when its own list says so. */
   readonly came: number;
   readonly said: number;
+  /** When its own list first tells of it at all. Until then the wallet's list does, and this browser where it sent it. */
+  readonly told?: number;
+  readonly sent?: true;
 }
 const MOVES: Record<string, Move> = {
   'trading to the wallet': { from: 'trading', to: 'wallet', came: 8, said: 20 },
@@ -25,6 +28,15 @@ const MOVES: Record<string, Move> = {
   'trading to Spending': { from: 'trading', to: 'spending', came: 8, said: 8 },
   'trading to protected money': { from: 'trading', to: 'protected', came: 8, said: 8 },
   'the wallet to Spending': { from: 'wallet', to: 'spending', came: 8, said: 8 },
+  'the wallet to trading, sent by this browser and listed late': {
+    from: 'wallet',
+    to: 'trading',
+    came: 30,
+    said: 30,
+    told: 12,
+    sent: true,
+  },
+  'the wallet to trading, sent by another device and listed late': { from: 'wallet', to: 'trading', came: 30, said: 30, told: 12 },
 };
 /** How often each is read while nobody asks for it sooner. */
 const EVERY: Partial<Record<Where | 'list' | 'wallet’s list', number>> = { trading: 2, wallet: 10, spending: 15, protected: 8 };
@@ -44,9 +56,9 @@ interface Phase {
 /** Every sum the page says from when it is opened, second by second in halves, and whether it says beside it that something isn't known. */
 function saysOf(move: Move, { opens, after, behind }: Phase) {
   const once = createOnce();
-  const { from, to, came, said } = move;
+  const { from, to, came, said, told = 0, sent = false } = move;
   const lies = (where: Where, at: number) => (where === from ? (at >= 0 ? HAD - TAKES : HAD) : at >= came ? LANDS : 0);
-  const list = (at: number): Partial<Way> | null => (at < 0 ? null : at < said ? {} : { there: true });
+  const list = (at: number): Partial<Way> | null => (at < told ? null : at < said ? {} : { there: true });
   const reads = { old: -Infinity, next: -Infinity, list: -Infinity, own: -Infinity };
   const every = { old: EVERY[from]!, next: EVERY[to]!, list: LIST_S, own: 20 };
   const first = { old: after[0], next: after[1], list: after[2], own: after[3] };
@@ -74,6 +86,9 @@ function saysOf(move: Move, { opens, after, behind }: Phase) {
     // the wallet's own list knows every block up to this one, and nothing after it
     const whole = behind === null ? null : reads.own === -Infinity ? undefined : BLOCK + Math.floor(reads.own) - behind;
     const row = typeof whole === 'number' && whole >= BLOCK + came ? { came: { id: 'wallet-1', block: BLOCK + came } } : {};
+    const isGone = from === 'wallet' && typeof whole === 'number' && whole >= BLOCK;
+    const early: Partial<Way> | null = sent ? { unsaid: true, departs: { whole: { 'wallet-1': whole } } } : isGone ? {} : null;
+    const is = heard ?? early;
     const way: Way = {
       id: '1',
       from,
@@ -84,9 +99,10 @@ function saysOf(move: Move, { opens, after, behind }: Phase) {
       leftAt: T,
       heardAt: T + reads.list * 1000,
       ...(from === 'trading' && to === 'wallet' ? { arrival: { whole: { 'wallet-1': whole }, ...row }, cameAt: T + came * 1000 } : {}),
-      ...heard,
+      ...(isGone && (told > 0 || sent) ? { debit: { id: 'wallet-1', block: BLOCK } } : {}),
+      ...is,
     };
-    const now = once('ann', places, { value: heard ? [way] : [], at: Date.now() });
+    const now = once('ann', places, { value: is ? [way] : [], at: Date.now() });
     asks = now.asks === true;
     if (now.apart || !('value' in now)) continue;
     const away = now.value.reduce((sum, one) => sum + Math.round(Number(one.amount) * 100), 0);
@@ -110,7 +126,7 @@ describe('a page that is opened while money is on its way counts it once', () =>
           for (const list of AFTER) {
             const isOut = move.from === 'trading' && move.to === 'wallet';
             for (const own of isOut ? AFTER : [0.5])
-              for (const behind of isOut ? [0, 3, 12] : [0]) {
+              for (const behind of isOut || move.sent ? [0, 3, 12] : [0]) {
                 const phase: Phase = { opens, after: [old, next, list, own], behind };
                 const found = wrong(move, phase);
                 if (found.length > 0) expect({ phase, found: found.slice(0, 3) }).toEqual({ phase, found: [] });

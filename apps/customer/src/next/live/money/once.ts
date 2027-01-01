@@ -29,6 +29,8 @@ export interface Way extends Between {
   readonly unsaid?: true;
   /** What the wallet's own lists say of it, where it goes there. They are read apart from the wallet, and can be behind it. */
   readonly arrival?: Arrival;
+  /** For one that leaves the wallet and that only this browser tells: up to which block the wallet's list is whole, which doesn't have it yet. */
+  readonly departs?: Pick<Arrival, 'whole'>;
   /** When it left its old place and when it reached the new one, as its list says, and when that list was read. */
   readonly leftAt?: Time;
   readonly cameAt?: Time;
@@ -133,7 +135,7 @@ interface Known {
   twiceAt: number | null;
   /** Both of trading's reads have it, or nobody can tell any more. */
   whole: boolean;
-  /** It was there when the page was opened, so nobody saw it leave, and perhaps nobody will see it arrive. */
+  /** It was there when the page was opened, so perhaps nobody saw it leave, and nobody will see it arrive. */
   readonly met: boolean;
 }
 
@@ -220,6 +222,20 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
   let known: Map<string, Known> | null = null;
   /** What had arrived before anybody looked: it lies in its place. */
   let settled = new Set<string>();
+  /**
+   * On a page just opened this browser says that it sent something, and no list does yet. Nobody saw it leave, so either it lies in its old place still, or
+   * it is in no sum. The wallet's list tells it once it is whole up to the wallet's own block. For another place the next answer of its list does.
+   */
+  function isUnsaid({ way, met, left }: Known, places: readonly Lying[]): boolean {
+    if (!met || left || !way.unsaid || way.leftAt === undefined) return false;
+    if (!way.departs) return way.from === 'trading';
+    return places.some(({ id, block, coins }) => {
+      if (coins === null || !(id in way.departs!.whole)) return false;
+      const whole = way.departs!.whole[id];
+      return whole === undefined || whole === null || (block !== undefined && whole < block);
+    });
+  }
+
   /** The first answer of each place on this page. What lay in it was never seen to arrive. */
   let firsts = new Map<string, Pick<Lying, 'at' | 'block' | 'coins'>>();
   const firstAt = (id: string) => firsts.get(id)?.at;
@@ -335,7 +351,10 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
     const before = known ?? new Map<string, Known>();
     known = new Map();
     for (const way of ways.value) {
-      const had = before.get(way.id);
+      const last = before.get(way.id);
+      // One transaction can carry two payments. What leaves the wallet arrives whole, so another amount is another payment.
+      const had =
+        last && (way.from !== 'wallet' || last.way.from !== 'wallet' || dec(last.way.amount) === dec(way.amount)) ? last : undefined;
       if (settled.has(way.id)) continue;
       const one: Known = had ?? {
         way,
@@ -351,7 +370,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         before: null,
         landedBy: null,
         unsureAt: null,
-        met: opened && !way.unsaid,
+        met: opened,
       };
       if (!had && way.there && opened && !isAhead(way, places) && !isEarly(one, places, firstAt)) {
         settled.add(way.id);
@@ -429,7 +448,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       }
       if (!one.landed && listed === null) {
         const first = byFirst(one, places);
-        if (first === 'unsure' || isEarly(one, places, firstAt)) {
+        if (first === 'unsure' || isUnsaid(one, places) || isEarly(one, places, firstAt)) {
           one.unsureAt ??= now;
           if (now - one.unsureAt < ASKS_MS) {
             apart = asks = true;

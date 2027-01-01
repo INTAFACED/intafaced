@@ -13,16 +13,17 @@ import { quotes } from '../market';
 import { its } from '../moves/sending/own';
 import { keepers } from '../orders/aside';
 import { stays } from '../moves/sending/ways';
-import { owner, venueStatus } from '../services';
+import { owner, venueSays, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, perObject, reached, type Answer, type Get, type Store } from '../store';
 import { createBehind, SOON_MS, WAIT_MS } from './behind';
 import { behindOf, written } from './cents';
 import { AS_NOW, boughtOf, cameUnseen, dayOf, soldInADay, unexplained } from './coins';
 import { COPY_UNREAD, copyStands } from './copied';
 import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
-import { askPassages, coinsReadAt, landedIn, listed, passages } from './lists';
+import { askPassages, coinsReadAt, departsOn, landedIn, leftWallet, listed, passages } from './lists';
 import type { Moved } from './moved';
 import { type InIdeas, inIdeas, waysOfIdeas } from './ideas';
+import { doorIn } from '../../../features/protocol/plain';
 import { createOnce, type Lying, type Way } from './once';
 import { inOrders, type InOrders } from './orders-wallet';
 import { cameIn, isDollar } from './past';
@@ -184,6 +185,7 @@ function between(get: Get): Answer<readonly Way[]> {
   const route: ReturnType<typeof depositRoute> = waits ? depositRoute(get) : { value: null, at: Date.now() };
   const none = { value: null, at: Date.now() };
   const bank = spending(get) !== null;
+  const says = get(venueSays);
   const into = bank ? intoSpending(get) : none;
   const filling: ReturnType<typeof credits> = bank ? credits(get) : { value: [], at: none.at };
   return all([coming, account.withdrawals(get), route, into, filling], (landing, going, by, till, filled): Way[] => {
@@ -228,7 +230,50 @@ function between(get: Get): Answer<readonly Way[]> {
     const told = account.withdrawals(get);
     const heardAt = has(told) ? Math.min(told.at, has(filling) ? filling.at : told.at) : undefined;
     const listed = new Set([...going.map((one) => one.nonce), ...[...landing, ...filled].map((one) => one.txHash.toLowerCase())]);
+    const gone = leftWallet(get);
+    /** What the wallet's own list has of a transaction: the block it left with. */
+    const leaves = (tx: string) => {
+      const row = gone.find((one) => one.hash === tx);
+      return row?.block === undefined ? {} : { debit: { id: `wallet-${row.chainId}`, block: row.block } };
+    };
+    const isSent = new Set(sent.flatMap((one) => (one.tx ? [one.tx.toLowerCase()] : [])));
+    const own = has(says) ? doorIn(says.value) : null;
+    /** Paid in at the exchange's own address, in the coin it takes there. */
+    const isTaken = (one: (typeof gone)[number]) =>
+      !!own &&
+      own.credits !== 'account' &&
+      own.chainId === one.chainId &&
+      ownEnd(own.address.toLowerCase(), one.with) &&
+      own.token.toLowerCase() === one.token &&
+      coinName(own.asset) === one.asset;
     return [
+      // The wallet's own list tells it first, also of what another device sent: until the other place tells it too, it would be in no sum.
+      ...gone.flatMap((one): Way[] => {
+        if (!one.sure || !one.block || listed.has(one.hash) || isSent.has(one.hash) || Date.now() - one.at > UNSEEN_MS) return [];
+        const to = isProtected(one.with)
+          ? 'protected'
+          : till && ownEnd(till.address, one.with)
+            ? 'spending'
+            : isTaken(one)
+              ? 'trading'
+              : null;
+        if (to === null) return [];
+        return [
+          {
+            id: one.hash,
+            from: 'wallet',
+            to,
+            asset: one.asset,
+            amount: one.amount,
+            takes: one.amount,
+            leftAt: one.at,
+            ...leaves(one.hash),
+            // one transaction takes it out of one and puts it into the other
+            ...(to === 'protected' ? { there: true, cameAt: one.at } : {}),
+            ...(to === 'trading' && has(coming) ? { heardAt: coming.at } : {}),
+          },
+        ];
+      }),
       // this browser sent it a moment ago, and no list tells it yet
       ...sent.flatMap((one): Way[] => {
         const id = one.kind === 'withdraw' ? one.nonce : one.kind === 'deposit' || one.kind === 'fill' ? one.tx?.toLowerCase() : null;
@@ -251,6 +296,9 @@ function between(get: Get): Answer<readonly Way[]> {
             amount: str(sub(dec(one.amount) ?? ZERO, dec(one.fee) ?? ZERO)),
             takes: one.amount,
             unsaid: true,
+            leftAt: one.sentAt,
+            ...(one.kind !== 'withdraw' && one.door ? { ...leaves(id), departs: departsOn(get, one.door.chainId, one.coin) } : {}),
+            ...(one.kind === 'deposit' && has(coming) ? { heardAt: coming.at } : {}),
           },
         ];
       }),
@@ -259,8 +307,11 @@ function between(get: Get): Answer<readonly Way[]> {
         const over = one.is === 'over' || (one.endedAt !== null && Date.now() - one.endedAt > UNSEEN_MS);
         if (one.kind !== 'send' || !one.tx || over || !isProtected(one.to)) return [];
         const end = one.endedAt === null ? { unsaid: true as const } : { there: true as const };
+        const id = one.tx.toLowerCase();
+        const departs = one.door ? { ...leaves(id), departs: departsOn(get, one.door.chainId, one.coin) } : {};
+        const when = { ...(one.sentAt === null ? {} : { leftAt: one.sentAt }), ...(one.endedAt === null ? {} : { cameAt: one.endedAt }) };
         return [
-          { id: one.tx.toLowerCase(), from: 'wallet', to: 'protected', asset: one.coin, amount: one.amount, takes: one.amount, ...end },
+          { id, from: 'wallet', to: 'protected', asset: one.coin, amount: one.amount, takes: one.amount, ...departs, ...when, ...end },
         ];
       }),
       ...outOfProtected(get, address),

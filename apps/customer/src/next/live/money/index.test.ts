@@ -311,21 +311,22 @@ describe('whose money it is', () => {
     expect(wallets()).toHaveLength(2);
   });
 
-  // Catches: a deposit already debited when the page opens, or still inside a delayed wallet reading.
+  // Catches: a deposit already debited when the page opens, or still inside a delayed wallet reading. And one that is in no sum for the ten seconds before
+  // the exchange lists it, on every page but the one that sent it (1 Jan 2027): the wallet's own list tells it first. `first`: the total until then.
   it.each([
-    ['99', '60', '9998', {}],
-    ['100', '24', '9998', {}],
-    ['101', '24', '9998', {}],
-    ['102', '60', '9998', { failed: true }],
-    ['103', '60', '9998', { sure: false }],
-    ['104', '60', '9998', { way: 'in' }],
-    ['105', '60', '9998', { amount: '3.6' }],
-    ['106', '60', '9998', { hash: '0xother' }],
-    ['107', '60', '9998', { asset: 'ETH' }],
-    ['108', '60', '9998', { block: 0 }],
-    ['109', '60', '9998', { with: '0xwrong' }],
-    ['110', '60', '9998', { token: '0xother' }],
-  ] as const)('counts the transfer from block 100 once with a wallet at block %s', async (block, balance, total, row) => {
+    ['99', '60', '9998', '9998', {}],
+    ['100', '24', '9998', '9998', {}],
+    ['101', '24', '9998', '9998', {}],
+    ['102', '60', '9998', '9998', { failed: true }],
+    ['103', '60', '9998', '9998', { sure: false }],
+    ['104', '60', '9998', '9998', { way: 'in' }],
+    ['105', '60', '10001.6', '9998', { amount: '3.6' }],
+    ['106', '60', '10034', '10034', { hash: '0xother' }],
+    ['107', '60', '9998', '9998', { asset: 'ETH' }],
+    ['108', '60', '9998', '9998', { block: 0 }],
+    ['109', '60', '9998', '9998', { with: '0xwrong' }],
+    ['110', '60', '9998', '9998', { token: '0xother' }],
+  ] as const)('counts the transfer from block 100 once with a wallet at block %s', async (block, balance, first, total, row) => {
     account('0xann', 'ann', '9938');
     const token = '0xdollar';
     const deposit = { chainId: 84532, token, asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
@@ -351,8 +352,11 @@ describe('whose money it is', () => {
     };
     w.answers.set('passage', ok({ network: 'Test', chainId: 84532, from: 0, coins: null, rows: [transfer], costs: [] }));
     const money = await load('./index');
-    expect(money.ownAccount.read()).toMatchObject({ value: { everything: balance === '60' ? '9998' : '9962' } });
+    money.have.read();
     const deposits = w.readings.get('next-deposits:0xann')!;
+    // read after the account was, and it still doesn't know of any
+    deposits.set({ ...ok([]), at: 3_000 });
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: first } });
     const payment = { txHash: '0xABC', amount: '36', asset: 'USDC', depositRef: '1', seenAt: new Date().toISOString() };
     deposits.set(ok([{ ...payment, status: 'confirming' }]));
     expect(money.ownAccount.read()).toMatchObject({ value: { everything: total } });
@@ -3368,9 +3372,14 @@ describe('whose money it is', () => {
     };
     const now = { takes: 10, network: null, key: 'k', at: Date.now(), is: 'left', confirmedAt: null, sentAt: Date.now(), endedAt: null };
     const text = JSON.stringify({ ...sent, ...now, nonce: '77', count: null, tx: null, why: null, back: false, doubt: false });
-    vi.stubGlobal('localStorage', { length: 1, key: () => key, getItem: () => text });
+    let length = 0;
+    const box = { key: () => key, getItem: () => text };
+    vi.stubGlobal('localStorage', Object.defineProperty(box, 'length', { get: () => length }));
+    onTestFinished(() => void vi.unstubAllGlobals());
     const [{ change }, money] = [await load('./then'), await load('./index')];
     const month = change('1W', 'everything');
+    money.drawnAccount.read();
+    length = 1;
     const reading = (start: string) => [...w.readings].find(([name]) => name.startsWith(start))![1];
     const said = () => {
       const [now, past] = [money.drawnAccount.read(), month.read()];
@@ -4807,7 +4816,7 @@ describe('protected money', () => {
       back: false,
       doubt: false,
     };
-    const box = new Map([['if.next.money.0xann.m', JSON.stringify(sent)]]);
+    const box = new Map<string, string>();
     vi.stubGlobal('localStorage', {
       get length() {
         return box.size;
@@ -4821,6 +4830,8 @@ describe('protected money', () => {
     const { accounts } = await joins(says(kept({}, '20')));
     const money = await load('./index');
     const total = () => value<{ everything: string }>(money.ownAccount).everything;
+    expect(total()).toBe('1325');
+    box.set('if.next.money.0xann.m', JSON.stringify(sent));
     expect(total()).toBe('1325');
     const wallet = [...w.readings].find(([key]) => key.startsWith('next-wallet:'))![1];
     wallet.set(ok({ block: '2', rows: [{ symbol: 'USDC', token, amount: '5' }], unread: [] }));
