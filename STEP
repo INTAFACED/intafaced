@@ -1,6 +1,11 @@
 const page = n.page
-await page.getByRole('button',{name:'Disconnect',exact:true}).click(); await page.waitForTimeout(3000)
-await page.getByRole('button',{name:'Disconnect only'}).click(); await page.waitForTimeout(12000)
-await page.goto('https://app.local-test.invalid/my/ai'); await page.waitForTimeout(12000)
-await n.snap('99-disconnected')
-return {s:(await page.locator('body').innerText()).slice(0,900), p:(await kit.pressable(page)).slice(-400)}
+const list = await page.locator('body').innerText()
+const row = page.getByRole('button',{name:/A Buy BTC on the 1 minute/})
+const rowText = await row.innerText()
+await row.click(); await page.waitForTimeout(8000)
+await n.snap('100-never-traded')
+const a = await page.locator('body').innerText()
+await nph.page.goto('https://app.local-test.invalid/my/ai'); await nph.page.waitForTimeout(12000)
+await nph.snap('101-never-phone-list')
+const p = await nph.page.locator('body').innerText()
+return {rowText, page:a.slice(0,700), phone:p.slice(0,600)+' ... '+(p.match(/[^\n]*(Over|never|Trading status|Before)[^\n]*\n?[^\n]*/g)||[]).join(' | ')}
