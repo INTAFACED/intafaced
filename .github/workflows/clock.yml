@@ -1,0 +1,71 @@
+# Throw-away: the tests of the services and packages on a machine whose clock stands at a later date. Never merged.
+name: Clock
+on:
+  push:
+    branches: [chance/clock-all]
+permissions:
+  contents: read
+jobs:
+  clock:
+    name: ${{ matrix.at }} ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 24
+      matrix:
+        at: [now, '2027-01-12 12:10', '2027-02-01 00:10', '2028-01-01 00:10']
+        part:
+          [
+            svc-trade 1/3,
+            svc-trade 2/3,
+            svc-trade 3/3,
+            svc-identity 1/2,
+            svc-identity 2/2,
+            desks,
+            rest,
+            packages,
+          ]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash tooling/ci/services.sh start intafaced redis
+      - run: bash tooling/ci/prepull-images.sh
+      - uses: ./.github/actions/node-modules
+      - uses: ./.github/actions/test-infra
+        with:
+          evm: 'true'
+      - name: Play
+        env:
+          AT: ${{ matrix.at }}
+          PART: ${{ matrix.part }}
+          TYPES_CHECKED_APART: 1
+        run: |
+          set +e
+          piece=()
+          case "$PART" in
+            svc-*) of=("services/${PART% *}"); piece=("--shard=${PART#* }");;
+            desks) of=(services/svc-partner-desk services/svc-payout-desk services/svc-strategy-lab services/svc-trader-record services/svc-support services/svc-notify services/svc-ops services/svc-ws);;
+            rest) of=(services/svc-get-paid services/svc-money services/svc-personal-pay services/svc-follow services/svc-edge services/svc-indexer);;
+            packages) of=(); for d in packages/*/; do grep -q '"test": "vitest' "$d/package.json" && of+=("${d%/}"); done; of+=(apps/admin);;
+          esac
+          f=(); for d in "${of[@]}"; do f+=("--filter=$(node -p "require('./$d/package.json').name")..."); done
+          node_modules/.bin/turbo run build "${f[@]}" > /tmp/build.txt 2>&1 || { tail -40 /tmp/build.txt; exit 1; }
+          ahead=0
+          if [ "$AT" != now ]; then
+            sudo timedatectl set-ntp false; sudo systemctl stop chrony chronyd systemd-timesyncd 2> /dev/null
+            ahead=$(( $(date -ud "$AT" +%s) - $(date +%s) )); sudo date -us "$AT" > /dev/null
+          fi
+          date -u
+          root=$PWD
+          for d in "${of[@]}"; do
+            cd "$root/$d"
+            timeout 1000 npx vitest run "${piece[@]}" > /tmp/out.txt 2>&1; echo "== $d exit $?"
+            sed -i 's/\x1b\[[0-9;]*m//g' /tmp/out.txt
+            grep -E "^ FAIL |^ +Tests |Unhandled" /tmp/out.txt | sort -u | head -60 | cut -c1-260
+            grep -E -A9 "^ FAIL " /tmp/out.txt | tail -130 | cut -c1-260
+          done
+          date -u
+          [ "$ahead" = 0 ] || sudo date -us "@$(( $(date +%s) - ahead ))"
+          exit 0
