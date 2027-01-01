@@ -14,6 +14,10 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const lp = globalThis.lap, p = lp.page;
-await eshold(p, p.getByRole('button', { name: /^Mantén pulsado para abrir long/ }).last()); await p.waitForTimeout(3500); await lp.snap('bought'); await left(p, 'laptop bought'); print((await esnames(p)).slice(-14));
-await p.goto('https://app.local-test.invalid/home'); await lp.settle(); await p.waitForTimeout(1500); await lp.snap('home-trade'); await left(p, 'laptop home trade');
-await p.goto('https://app.local-test.invalid/coin/BTC'); await lp.settle(); await p.waitForTimeout(1500); await lp.snap('coin-trade'); await left(p, 'laptop coin trade'); print((await esnames(p)).slice(-22));
+await p.goto('https://app.local-test.invalid/home'); await lp.settle();
+const ask = ['what if btc falls 20%','what if everything falls 10%','what can i lose today','my last trade','did i make money on btc this week','how far am i from liquidation','are all my stops set','can i sleep tonight','what did i pay in fees this week','what am i spending','how much can i withdraw','which trades lose money','what is open','close everything except eth','sell half of my btc','alert me when btc rsi 14 goes below 30 on the 1h','if eth falls to 1000 buy 50 stop 2%','30m twap long btc 5000 stop 20000','is bitcoin up','what should i buy','my funding this week','borrow a public account','stop everything','change my stop on btc','pay @nobody 5','is my money safe','how do i close a trade','risk 20 on sol stop 3%','long btc 100 stop 1% take 3%','btc funding'];
+for (const [i, line] of ask.entries()) {
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.keyboard.press('Control+k'); await p.waitForTimeout(600);
+  await p.keyboard.press('Control+a'); await p.keyboard.type(line, { delay: 5 }); await p.waitForTimeout(1700); await left(p, 'ask: ' + line);
+  const text = await p.evaluate(() => (document.querySelector('[role=dialog]') ?? document.activeElement?.closest('section,div[class]'))?.innerText?.replace(/\s+/g, ' ').slice(0, 260)); print('SAY ' + line + ' => ' + text);
+}
