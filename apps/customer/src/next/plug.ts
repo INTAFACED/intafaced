@@ -1287,7 +1287,21 @@ export interface SpreadTerms {
   vary: boolean;
 }
 export type Spread = import('@intafaced/contracts/trade-spread-procedures').SpreadOrder;
+/** An order that the exchange itself works off in small pieces over time (a TWAP), started in another app. We show it and never change it. */
+export interface OverTime {
+  readonly id: string;
+  readonly market: MarketId;
+  readonly side: 'buy' | 'sell';
+  /** In all, and how much of it has traded. */
+  readonly size: Dec;
+  readonly filled: Dec;
+  readonly closesOnly: boolean;
+  /** Null: it hasn't begun, and waits for `startsAt`. */
+  readonly ends: Time | null;
+  readonly startsAt: { readonly price: Dec; readonly above: boolean } | null;
+}
 export interface Plug {
+  overTime?: Live<readonly OverTime[]>;
   /** Schedules on this person's own account. Pausing or stopping leaves filled trades alone. */
   spreads?: { orders: Live<readonly Spread[]>; change(row: Spread, action: 'stop' | 'pause' | 'resume'): Promise<boolean> };
   payPlan?: Live<import('./plug/payday.ts').PaydayPlan>;

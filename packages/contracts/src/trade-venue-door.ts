@@ -533,6 +533,20 @@ export const venueOrderSchema = z.object({
 });
 export type VenueOrder = z.infer<typeof venueOrderSchema>;
 
+/** An order the venue itself carries out in small pieces over a set time. `startsAt`: it waits for that price, and its time hasn't begun. */
+export const venueOrderOverTimeSchema = z.object({
+  venueOrderId: z.string(),
+  symbol: z.string(),
+  side: z.enum(['buy', 'sell']),
+  amount: decimalSchema,
+  filled: decimalSchema,
+  reduceOnly: z.boolean(),
+  startedAt: isoTime.nullable(),
+  endsAt: isoTime.nullable(),
+  startsAt: z.object({ price: decimalSchema, above: z.boolean() }).nullable(),
+});
+export type VenueOrderOverTime = z.infer<typeof venueOrderOverTimeSchema>;
+
 export const venueHistoryPageSchema = z.object({
   venueId: z.string().optional(),
   account: accountRead,

@@ -7,6 +7,7 @@ import { coinAtStops } from '../../base/if-moved.ts';
 import { stopRisk } from '../../base/held.ts';
 import { coverOf, forAll, several, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
+import { UNREAD_OVER_TIME } from '../../base/spread.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
 import type { Alerts } from '../../plug/markets.ts';
@@ -18,7 +19,7 @@ import { countedIn, inCents, placesRead, pricesRead, tenthsText } from '../../ba
 import { still } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { orderMarket, waitLines } from '../../base/wait-lines.ts';
-import type { Danger, Dec, Holding, Known, Live, MarketId, Owned, Plug, Position } from '../../plug.ts';
+import type { Danger, Dec, Holding, Known, Live, MarketId, OverTime, Owned, Plug, Position } from '../../plug.ts';
 import {
   Away,
   Face,
@@ -100,6 +101,7 @@ function useOtherLines(plug: Plug): void {
   );
   usePart(plug.waits ?? (NONE as never), waitLines);
   usePart(plug.money?.gaps ?? (NONE as never), (all: readonly Gap[]) => all.some((g) => g.id === 'trading' && !g.aside));
+  usePart(plug.overTime ?? (NONE as never), (all: readonly OverTime[]) => JSON.stringify(all));
   usePart(plug.fromWallet?.items ?? (NONE as never), (all: readonly WalletOrder[]) =>
     JSON.stringify(all.filter((x) => x.stuck || waitsWell(x)).map((x) => [x.id, x.state, x.stuck?.is, x.price, x.times?.next])),
   );
@@ -155,6 +157,8 @@ export function waitingFor(plug: Plug, timed = false) {
   if (plug.owned) of.push(plug.owned);
   if (plug.daily?.alerts) of.push(plug.daily.alerts);
   if (plug.waits) of.push(plug.waits);
+  // One that can't be read has a line of its own in the list.
+  if (plug.overTime && plug.overTime.read().is !== 'unknown') of.push(plug.overTime);
   if (timed && plug.money?.moves) of.push(plug.money.moves);
   if (plug.owned && plug.money?.gaps) of.push(plug.money.gaps);
   if (plug.fromWallet && known(plug.fromWallet.here.read())) of.push(plug.fromWallet.items);
@@ -178,7 +182,11 @@ export function waitingFor(plug: Plug, timed = false) {
 
 /** A transfer with no arrival time still waits for an arrival, never a price. */
 export const byTime = (x: Soon): boolean =>
-  x.page.k === 'move' || x.page.k === 'paid' || x.id === 'funding' || (x.page.k === 'fromwallet' && !x.at);
+  x.page.k === 'move' ||
+  x.page.k === 'paid' ||
+  x.id === 'funding' ||
+  (x.id.startsWith('overtime:') && !x.at) ||
+  (x.page.k === 'fromwallet' && !x.at);
 /** Everything that will happen without anybody touching it: first what has a time, then the prices, the nearest first. */
 export function soon(plug: Plug): Soon[] {
   const out: Soon[] = [],
@@ -266,6 +274,31 @@ export function soon(plug: Plug): Soon[] {
           brings: null,
         });
     }
+  const timed = plug.overTime?.read();
+  // Where the other orders weren't read either, the list says that of all of them.
+  if (timed?.is === 'unknown' && known(plug.orders.read()))
+    out.push({
+      id: 'overtime:unread',
+      near: -3e12,
+      market: null,
+      face: <Sign of="warn" />,
+      name: UNREAD_OVER_TIME,
+      page: { k: 'next' },
+      brings: null,
+    });
+  for (const o of known(timed) ?? []) {
+    const at = o.startsAt?.price;
+    out.push({
+      id: `overtime:${o.id}`,
+      near: at ? far(o.market, at) : -1e12 + (o.ends ?? 0) / 1e3,
+      market: o.market,
+      face: face(o.market),
+      name: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${baseOf(plug, o.market)} TWAP · ${many(o.filled)} of ${many(o.size)}`,
+      page: coinOf(plug, o.market),
+      ...(at ? { at } : o.ends ? { until: o.ends } : {}),
+      brings: null,
+    });
+  }
   for (const a of known(plug.daily?.alerts.read())?.list ?? [])
     if (hasPlace(a))
       out.push({

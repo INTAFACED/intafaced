@@ -55,6 +55,7 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   orders: null,
   // A schedule reserves nothing. Each actual fill is already in the trading account.
   spreads: null,
+  overTime: null,
   fills: null,
   payPlan: null,
   previewBill: null,

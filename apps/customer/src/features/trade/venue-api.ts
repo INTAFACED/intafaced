@@ -27,6 +27,7 @@ import {
   venueCandlesReadSchema,
   venueBalanceSchema,
   venueOrderSchema,
+  venueOrderOverTimeSchema,
   venueHistoryPageSchema,
   type VenueHistoryQuery,
   venueFillSchema,
@@ -554,6 +555,8 @@ export function venueApi(api: ApiClient) {
     lending: (owner: string, signal?: AbortSignal) => ownRead('lending', '/lending', asOf(venueLendingSchema), { owner }, signal),
     openOrders: (owner: string, signal?: AbortSignal) =>
       ownRead('openOrders', '/orders/open', asOf(z.array(venueOrderSchema)), { owner }, signal),
+    ordersOverTime: (owner: string, signal?: AbortSignal) =>
+      ownRead('ordersOverTime', '/orders/over-time', asOf(z.array(venueOrderOverTimeSchema)), { owner }, signal),
     orderHistory: (owner: string, query: VenueHistoryQuery, signal?: AbortSignal) =>
       ownRead('orderHistory', '/orders/history', venueHistoryPageSchema, { ...query, owner }, signal),
     orderByClientId: (owner: string, clientOrderId: string, signal?: AbortSignal) =>

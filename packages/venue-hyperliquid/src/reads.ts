@@ -36,6 +36,7 @@ import {
   type UserVenueMarketMargin,
   type UserVenueOrder,
   type UserVenueOrderRecord,
+  type UserVenueOrderOverTime,
   type VenueEndReason,
   type UserVenuePosition,
   type UserVenueScheduledCancel,
@@ -326,6 +327,12 @@ interface MadeOrderHistory {
   readonly closedSizesVersion: number;
   readonly leverages: readonly (readonly [string, number | null])[];
 }
+
+const TWAP_PIECES = {
+  request: (user: string, startTime: number): Record<string, Json> => ({ type: 'userTwapSliceFillsByTime', user, startTime }),
+  unwrap: (entry: Json): { [key: string]: Json } => obj(obj(entry, 'twap slice fill').fill, 'twap slice fill.fill'),
+  what: 'twap slice fills',
+};
 
 export abstract class HyperliquidReads extends HyperliquidCore {
   private madeList: MadeList | null = null;
@@ -1451,6 +1458,71 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   /**
+   * External: `twapHistory` names every order over time with each state it came to, newest first, also those on coins and on lists of their own. The
+   * size done in it is the one from the moment it came to that state, and one piece behind where it was ended early (seen on the test network, 1
+   * January 2027), so what is done is the sum of its pieces.
+   */
+  async ordersOverTime(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderOverTime[]>> {
+    const user = this.user(account);
+    const unreadable = (why: string) => refusal(this.venue.id, 'venue_down', `an order over time can't be read: ${why}`);
+    const newest = new Map<number, { readonly state: { [key: string]: Json }; readonly status: string }>();
+    const ended = new Set<number>();
+    for (const row of arr(await this.info({ type: 'twapHistory', user }), 'orders over time')) {
+      const entry = obj(row, 'order over time');
+      const status = str(obj(entry.status, 'order over time status').status, 'order over time status');
+      const over = status === 'finished' || status === 'terminated' || status === 'error';
+      if (typeof entry.twapId !== 'number') {
+        // External: the oldest ones have no number. One that isn't over can't be told from another, nor can its pieces.
+        if (over) continue;
+        throw unreadable('it has no number');
+      }
+      if (over) ended.add(entry.twapId);
+      else if (!newest.has(entry.twapId)) newest.set(entry.twapId, { state: obj(entry.state, 'order over time state'), status });
+    }
+    const open = [...newest].filter(([id]) => !ended.has(id));
+    const begun = open.flatMap(([, { state, status }]) => (status === 'activated' ? [int(state.timestamp, 'order over time start')] : []));
+    const pieces = begun.length > 0 ? await this.twapPiecesSince(account, new Date(Math.min(...begun))) : new Map<number, Amount>();
+    const list: UserVenueOrderOverTime[] = [];
+    for (const [id, { state, status }] of open) {
+      if (str(state.user, 'order over time user').toLowerCase() !== user) throw unreadable('it is another account’s');
+      if (status !== 'activated' && status !== 'waitingForTrigger') throw unreadable(`its state is ${status}`);
+      if (state.side !== 'B' && state.side !== 'A') throw unreadable('it names no side');
+      const coin = str(state.coin, 'order over time coin');
+      const market = await this.marketOfCoin(coin);
+      const startedMs = status === 'activated' ? int(state.timestamp, 'order over time start') : null;
+      const trigger = startedMs === null ? obj(state.trigger, 'order over time trigger') : null;
+      const amount = amt(state.sz, 'order over time sz');
+      const filled = max(pieces.get(id) ?? ZERO, amt(state.executedSz, 'order over time executedSz'));
+      if (compare(filled, amount) > 0) throw unreadable('its pieces come to more than it was sent for');
+      list.push({
+        venueOrderId: String(id),
+        symbol: market?.symbol ?? coin,
+        side: state.side === 'B' ? 'buy' : 'sell',
+        amount,
+        filled,
+        reduceOnly: state.reduceOnly === true,
+        startedAt: startedMs === null ? null : new Date(startedMs),
+        endsAt: startedMs === null ? null : new Date(startedMs + int(state.minutes, 'order over time minutes') * 60_000),
+        startsAt: trigger ? { price: amt(trigger.px, 'order over time trigger px'), above: trigger.above === true } : null,
+      });
+    }
+    return this.asOf(list);
+  }
+
+  private async twapPiecesSince(account: UserVenueAccount, since: Date): Promise<Map<number, Amount>> {
+    const byOrder = new Map<number, Amount>();
+    const pieces = await this.pagedFillsSince(account, since, {
+      ...TWAP_PIECES,
+      unwrap: (entry) => ({ ...TWAP_PIECES.unwrap(entry), twapId: int(obj(entry, 'twap slice fill').twapId, 'twap slice fill twapId') }),
+    });
+    for (const piece of pieces.values()) {
+      const id = int(piece.twapId, 'twap slice fill twapId');
+      byOrder.set(id, add(byOrder.get(id) ?? ZERO, amt(piece.sz, 'twap slice fill sz')));
+    }
+    return byOrder;
+  }
+
+  /**
    * External: The account's order history (J-cex-spot-06 #1): Hyperliquid's `historicalOrders`, its 2000 most recent orders, each
    * the order as last reported with its status. The venue answers one entry per status change under the order's `oid`
    * (an `open` entry, then its final one), so each order is shown once, by its latest entry. An open entry's
@@ -1723,12 +1795,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     since: Date,
     how: { readonly fresh?: boolean } = {},
   ): Promise<Map<string, { [key: string]: Json }>> {
-    return this.pagedFillsSince(account, since, {
-      request: (user, startTime) => ({ type: 'userTwapSliceFillsByTime', user, startTime }),
-      unwrap: (entry) => obj(obj(entry, 'twap slice fill').fill, 'twap slice fill.fill'),
-      what: 'twap slice fills',
-      ...how,
-    });
+    return this.pagedFillsSince(account, since, { ...TWAP_PIECES, ...how });
   }
 
   async liquidations(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueLiquidation[]>> {

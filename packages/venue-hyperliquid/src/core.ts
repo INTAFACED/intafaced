@@ -70,7 +70,7 @@ const MARKETS_REFRESH_GRACE_MS = 60_000;
 const MARKETS_MISS_REFRESH_MS = 10_000;
 const MARKETS_FAILED_HOLD_MS = 15_000;
 const LIGHT_READS = new Set(['l2Book', 'allMids', 'clearinghouseState', 'orderStatus', 'spotClearinghouseState', 'exchangeStatus']);
-const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs']);
+const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs', 'twapHistory']);
 const HISTORY_READS = new Set(['historicalOrders', 'portfolio', 'predictedFundings']);
 export const HOUR_MS = 3_600_000;
 export const NO_ACCOUNT = '0x0000000000000000000000000000000000000000';
@@ -110,6 +110,7 @@ export const parseJson = (text: string): Json => JSON.parse(text);
 const PER_ITEM_READS = new Set([
   'recentTrades',
   'historicalOrders',
+  'twapHistory',
   'userFills',
   'userFillsByTime',
   'userTwapSliceFillsByTime',

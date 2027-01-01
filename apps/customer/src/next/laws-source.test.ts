@@ -2798,6 +2798,9 @@ live/orders/moved.ts
   movedIn() pricesMoved#1 → made
   pricesMoved() dec#0 → preview.size ×2 | preview.fee ×2
   to # → preview.size
+live/orders/over-time.ts
+  .filled → filled
+  .size → amount
 live/orders/plan.ts
   # at → trigger
   # of → size ×2
@@ -4944,7 +4947,7 @@ ui/columns/home.tsx
   .near → price
   .price → did.price | did
   .width → max·1 | max#1:b
-  =at → trigger | price | toFixed·1 ×2 | most | sum
+  =at → trigger | price | startsAt.price | toFixed·1 ×2 | most | sum
   =broughtWords → many·32 | v ×2
   =carried → add#1:carry.amount | add#1:carry
   =cents → add#0:cents
@@ -4972,9 +4975,11 @@ ui/columns/home.tsx
   Made() listed#1 → amount
   Money arrives Money lands .brings → arrives
   Pays ## .brings → neg#0:amount
+  TWAP · # of → filled
   Your idea’s # ## .at → stop
   Your idea’s # ## .brings → neg#0:stop.loss | neg#0:stop
   Your idea’s # ## .near → stop
+  of # → size
   shareText() tenthsText#2 → whole
   soon() known#0 → waits
   soon() sort#0 → near ×2
@@ -5260,6 +5265,11 @@ ui/columns/sell.tsx
   at → price
   figure=# sold# → gets
   …at → many·8 | amount
+ui/columns/spread.tsx
+  Spread over time → value
+  checked=<input → value
+  rows=<Rows → value
+  spreadBudget() → mul·ceil | mul#0:size | mul#1:worst | value
 ui/columns/stands.ts
   =differs → left
   =filled → size | filled
@@ -5897,11 +5907,12 @@ ui/desk/boxes/Boxes.tsx
   () → last
   .h → max·200
   .w → max·300
+  =Content → add#0:one
   =b → away
   =eye → add#0:item
+  =go → from
   =held → value ×2
   =item → target
-  =keyOf → away
   =marked → away ×2
   =t → target ×2
   =traded → open | volume24h ×3
@@ -11911,6 +11922,7 @@ live/orders/keep.ts → 0 | 1
 live/orders/ladder.ts → 2 | 2
 live/orders/margin.ts → 0 | 7
 live/orders/moved.ts → 2 | 0
+live/orders/over-time.feature.ts → 0 | 1
 live/orders/plan.ts → 3 | 3
 live/orders/plans.ts → 0 | 3
 live/orders/record.ts → 1 | 0
@@ -12023,7 +12035,7 @@ ui/columns/deal-words.ts → 7 | 4
 ui/columns/deal.tsx → 3 | 3
 ui/columns/fresh.tsx → 1 | 0
 ui/columns/holds.tsx → 2 | 1
-ui/columns/home.tsx → 26 | 4
+ui/columns/home.tsx → 29 | 7
 ui/columns/kept.ts → 0 | 4
 ui/columns/kit.tsx → 13 | 20
 ui/columns/landed.ts → 2 | 0
@@ -12044,6 +12056,7 @@ ui/columns/outcome.ts → 1 | 8
 ui/columns/paper.tsx → 0 | 1
 ui/columns/record.tsx → 6 | 8
 ui/columns/rest.tsx → 1 | 3
+ui/columns/spread.tsx → 4 | 4
 ui/columns/stands.ts → 3 | 1
 ui/columns/state.tsx → 17 | 28
 ui/columns/sure.tsx → 0 | 9
@@ -12069,7 +12082,7 @@ ui/desk/after/memory.ts → 5 | 2
 ui/desk/after/missed.ts → 1 | 0
 ui/desk/after/receipt.ts → 1 | 0
 ui/desk/asked.ts → 2 | 0
-ui/desk/boxes/Boxes.tsx → 1 | 1
+ui/desk/boxes/Boxes.tsx → 3 | 2
 ui/desk/boxes/desks.ts → 12 | 0
 ui/desk/boxes/glide.ts → 3 | 0
 ui/desk/boxes/kinds.ts → 1 | 0
@@ -12103,7 +12116,7 @@ ui/desk/parts/History.tsx → 9 | 11
 ui/desk/parts/IfItMoves.tsx → 0 | 1
 ui/desk/parts/Keep.tsx → 6 | 6
 ui/desk/parts/LastVisit.tsx → 1 | 3
-ui/desk/parts/Ledger.tsx → 22 | 8
+ui/desk/parts/Ledger.tsx → 24 | 9
 ui/desk/parts/Levels.tsx → 3 | 2
 ui/desk/parts/Lists.tsx → 0 | 1
 ui/desk/parts/LookOnly.tsx → 3 | 3
