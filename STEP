@@ -7,8 +7,13 @@ const form = (c) => P.getByRole('form', { name: `Order for ${c}-PERP`, exact: tr
 const dlg = () => P.getByRole('dialog').last();
 const err = async (what, f) => { try { const r = await f(); print('OK ' + what + ': ' + (r ?? '')); return r; } catch (e) { print('ERR ' + what + ': ' + String(e.message).slice(0, 700)); await t.snap('err-' + what.replace(/\W+/g, '-').slice(0, 40)).catch(() => {}); } };
 const size = (w = 1710, h = 980) => P.setViewportSize({ width: w, height: h });
-await size(); await t.go('/trade/futures'); await t.settle();
-await err('limit', () => t.long('ETH', 600, { limit: 2900, stop: 2800, target: 3300, leverage: 3 }));
+await F.windowsAway(P);
+print(JSON.stringify(await F.ordersShown(P)));
+await err('change price', async () => { const a = await F.anotherPrice(P, 2900, '2950'); const r = await F.review(a); await t.snap('change'); await F.send(a); return r.words.replace(/\n/g,' | ') + ' => ' + JSON.stringify(await F.answer(a)); });
 print(await ex());
-await err('ladderkey', async () => { await F.windowsAway(P); await P.keyboard.press('Shift+L'); await P.waitForTimeout(800); return sq(dlg()); });
-await t.snap('ladder');
+await kit.depth('ETH', 100); 
+await err('partial', async () => { await kit.price('ETH', 2949); return ex(); });
+await err('shown', async () => { await F.windowsAway(P); return JSON.stringify([await F.ordersShown(P), await F.positionsShown(P)]) ; });
+await err('cancel rest', async () => { const a = F.cancel(P, 2950); const r = await F.review(a); await t.snap('cancel'); if (r.sends) { await F.send(a); return r.words.replace(/\n/g,' | ') + ' => ' + JSON.stringify(await F.answer(a)); } return r.words; });
+await P.waitForTimeout(2500); print(await ex()); await F.windowsAway(P); await t.snap('after-cancel');
+print(await sq(P.locator('section.ledger:visible').first()));
