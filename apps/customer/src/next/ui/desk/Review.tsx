@@ -118,7 +118,7 @@ import { TargetResults, TargetRow, TargetsLeft } from './parts/Targets';
 import { TrailField, TrailPicks } from './parts/TrailField';
 import { ONE_TARGET, standingAims } from '../../base/targets';
 import { standingFields, useTargets } from '../../base/use-targets';
-import { HoldingCost, memory, TradeReceipt } from './after';
+import { HoldingCost, memory, PayMyself, TradeReceipt } from './after';
 import './after/receipt.css';
 import { isTrade, type Kept } from './after/receipt';
 import { ENTER } from '../../base/keys.ts';
@@ -1538,7 +1538,13 @@ function Cleared({
       : { ...r, words: end.words, ended: true, gone };
   });
   const open = parts.filter((r) => r.state !== 'done'),
-    earned = out.earned ?? (parts.every((r) => r.result != null) ? add(...parts.map((r) => r.result!)) : null);
+    earned = out.earned ?? (parts.every((r) => r.result != null) ? add(...parts.map((r) => r.result!)) : null),
+    ended = trades?.filter((t) => t.closedAt >= since && parts.some((r) => r.market === t.market)),
+    // Only where the trades behind it are read, one for each close, and come to the sum that stands above.
+    paid =
+      !partial && !open.length && earned != null && ended?.length === parts.length && cmp(add(...ended.map((t) => t.result)), earned) === 0
+        ? ended
+        : null;
   return (
     <div className="receipt cleared" role={open.length ? 'alert' : 'status'}>
       {earned != null && (
@@ -1590,6 +1596,7 @@ function Cleared({
         })}
       </div>
       {waiting && <p className="warn">{waiting.words}</p>}
+      {paid && <PayMyself of={paid} as="receipt" />}
       <div className="confirmFoot">
         {waiting ? (
           <button
