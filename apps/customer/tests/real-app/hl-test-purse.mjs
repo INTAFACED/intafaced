@@ -12,6 +12,7 @@ import {
   parseUnits,
   stringToHex,
   toHex,
+  withRetry,
 } from 'viem';
 import { createBundlerClient, toSimple7702SmartAccount } from 'viem/account-abstraction';
 import { arbitrumSepolia } from 'viem/chains';
@@ -46,7 +47,7 @@ const NOBODY = '0x0000000000000000000000000000000000000000';
 /** TEST: a deposit costs about 0.000001. Below this it is time for more. */
 export const ENOUGH = parseUnits('0.0002', 18);
 const SWAPPED = parseUnits('2', 6);
-/** The most the paymaster may take for the fee. It takes a few cents. */
+/** The most the paymaster may take for the fee, and Circle for the way back. They take a few cents. */
 const FEE_AT_MOST = parseUnits('1', 6);
 
 const abi = parseAbi([
@@ -206,6 +207,8 @@ export async function testDollarsBack(owner, { say = console.log, node = HL_TEST
   if (!answer.ok) throw new Error(`Circle's test fees: HTTP ${answer.status}`);
   const fee = (await answer.json()).find((one) => one.finalityThreshold === FAST);
   if (!fee || fee.minimumFee !== 0) throw new Error('Circle asks for another fee than this step knows');
+  if (BigInt(fee.forwardFee.med) > FEE_AT_MOST)
+    throw new Error(`Circle asks ${formatUnits(BigInt(fee.forwardFee.med), 6)} for the way back`);
   const mined = async (hash) => {
     const { status } = await client.waitForTransactionReceipt({ hash, timeout: 120_000 });
     if (status !== 'success') throw new Error(`test USDC back: ${hash} failed`);
@@ -227,4 +230,63 @@ export async function testDollarsBack(owner, { say = console.log, node = HL_TEST
   await mined(hash);
   say(`test USDC back to ${REFILLS}, which refills this wallet: ${formatUnits(spare, 6)} in ${hash}`);
   return spare;
+}
+
+/** External: what Hyperliquid's test network wrote down for an account, and the account there that credits what came over Circle. */
+const LEDGER = 'https://api.hyperliquid-testnet.xyz/info';
+const CREDITS = '0x2000000000000000000000000000000000000000';
+
+/**
+ * The same way back alone, by hand (hl-venue-daily.yml, only_return): no walk, no trade, and no swap for test ETH either. It signs nothing while a
+ * transaction of this address is still under way, or without test ETH for the fee. Everything goes once. Without an answer it ends with an error
+ * and sends nothing again, and it is done only when the exchange lists the credit. The answer: how much went.
+ */
+export async function testDollarsBackAlone(
+  owner,
+  { say = console.log, node = HL_TESTNET_WALLET_NODE.url, looks = 60, every = 10_000 } = {},
+) {
+  const client = createPublicClient({ chain: CHAIN, transport: http(node), cacheTime: 0 });
+  const { address } = owner;
+  if ((await client.getChainId()) !== CHAIN.id) throw new Error('the node answers for another network, so nothing is signed');
+  const [done, all, ether, code] = await Promise.all([
+    client.getTransactionCount({ address, blockTag: 'latest' }),
+    client.getTransactionCount({ address, blockTag: 'pending' }),
+    client.getBalance({ address }),
+    client.getCode({ address }),
+  ]);
+  if (all !== done) throw new Error(`a transaction of ${address} is still under way, so nothing is signed`);
+  if (code) throw new Error(`${address} isn't a plain wallet now, so nothing is signed`);
+  if (ether < ENOUGH) throw new Error(`${address} holds ${formatEther(ether)} test ETH, too little for the fee, so nothing is signed`);
+
+  const began = Date.now();
+  const sent = await testDollarsBack(owner, { say, node });
+  if (sent === 0n) {
+    say(`nothing went back: less than ${formatUnits(WORTH_SENDING, 6)} test USDC lie there beside what stays`);
+    return 0n;
+  }
+  const credited = async () => {
+    const answer = await fetch(LEDGER, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      // Its clock may be a little behind this one.
+      body: JSON.stringify({ type: 'userNonFundingLedgerUpdates', user: REFILLS, startTime: began - 30_000 }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
+    return (await answer.json())
+      .filter(({ delta }) => delta.type === 'spotTransfer' && delta.user === CREDITS && delta.token === 'USDC')
+      .map(({ delta }) => delta.amount)
+      .find((amount) => parseUnits(amount, 6) <= sent && parseUnits(amount, 6) >= sent - FEE_AT_MOST);
+  };
+  // Only this reading is tried again. The money went once.
+  const amount = await withRetry(async () => (await credited()) ?? Promise.reject(new Error('the exchange lists no credit yet')), {
+    retryCount: looks,
+    delay: every,
+  }).catch((error) => {
+    throw new Error(
+      `${formatUnits(sent, 6)} test USDC went, and their credit isn't seen: ${error.message}. Look before anything is sent again`,
+    );
+  });
+  say(`the exchange credited ${amount} of ${formatUnits(sent, 6)} test USDC to ${REFILLS}`);
+  return sent;
 }
