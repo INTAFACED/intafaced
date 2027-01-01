@@ -1,3 +1,6 @@
+await page.keyboard.press('Escape'); 
+print(await t.long('BTC', 90000, { leverage: 20, stop: 54020 }));
+await page.waitForTimeout(4000);
 await page.setViewportSize({ width: 1710, height: 980 });
-print(await t.long('BTC', 90000, { leverage: 20, stop: 57000, send: false }));
-await t.snap('01-review-20x');
+await t.snap('02-desk-tight');
+print(await page.locator('table.openPositions').innerText());
