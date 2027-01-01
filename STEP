@@ -1,3 +1,3 @@
-const p=await open('phone'),P=p.page; await P.getByRole('textbox',{name:'Amount'}).fill('50'); await kit.wait(800); await P.getByRole('button',{name:'Review'}).last().click(); await kit.wait(1500); print(await p.snap('n24-withdraw-review')); print(String(await kit.pressable(P)).slice(-200));
-const b=P.getByRole('button',{name:/Hold/i}).last(); const bb=await b.boundingBox({timeout:4000}); const t0=Date.now(); await P.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2);await P.mouse.down();await kit.wait(1800);await P.mouse.up(); 
-for(let i=0;i<24;i++){await kit.wait(1000);const s=(await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-350);if(/arrived|Arrived|Done|in your wallet now|Received/i.test(s)||i==23){print(Date.now()-t0,s);break;}} print(await p.snap('n25-withdrawn'));
+// pay a friend: who can I pay? and then the card / spend
+const p=await open('phone'),P=p.page; await P.keyboard.press('Escape'); await P.goto(new URL('/money',page.url()).href); await kit.wait(1800); print(await p.snap('n26-money-after')); 
+await P.getByRole('button',{name:'Pay',exact:true}).last().click(); await kit.wait(1400); print(await p.snap('n27-pay')); print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600)); print(String(await kit.pressable(P)).slice(-400));
