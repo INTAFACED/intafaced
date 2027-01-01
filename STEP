@@ -1,1 +1,2 @@
-return ['signIn','comeIn','signUp','freshTester','openTester','another'].map(k => `${k}: ${String(kit[k]).split('\n')[0].slice(0,160)}`);
+globalThis.who = kit.freshTester();
+return Object.keys(globalThis.who);
