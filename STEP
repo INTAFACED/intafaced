@@ -1,11 +1,13 @@
-const q = globalThis.q;
-const read = async () => { const s = await q.locator('body').innerText(); const i = s.indexOf('Month by month'); return i < 0 ? '(none)' : s.slice(i+14, i+90).replace(/\n+/g,' ').split(' Tax')[0].trim(); };
-const runs = [];
-for (let r=0;r<2;r++) {
-  await q.goto('https://app.local-test.invalid/home'); await q.waitForTimeout(12000);
-  await q.getByRole('tablist', { name: 'Rooms' }).getByRole('tab', { name: 'Activity' }).click(); await q.waitForTimeout(12000);
-  await q.getByRole('tablist', { name: 'Rooms' }).getByRole('tab', { name: 'Money' }).click(); const t0 = Date.now(); const seen = []; let last = null;
-  for (let n=0;n<100;n++) { await q.waitForTimeout(1000); const v = await read(); if (v !== last) { seen.push([Math.round((Date.now()-t0)/1000), v.slice(0,80)]); last = v; } if (v.startsWith('This wallet') && n > 5) break; }
-  runs.push(seen);
-}
-return runs;
+await globalThis.q.close();
+const m = await import('/home/runner/work/intafaced/intafaced/apps/customer/tests/real-app/test-wallet.mjs');
+t = await home('phone'); const p = t.page;
+await m.installTestWallet(p, { chainId: 11155111, rpcUrl: 'http://127.0.0.1:6262' });
+await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(8000);
+await p.getByRole('button', { name: 'Your account' }).click(); await p.waitForTimeout(3000);
+await p.getByRole('button', { name: /^Your wallet/ }).click(); await p.waitForTimeout(3000);
+await p.getByRole('button', { name: /TEST Wallet.*Connect/ }).first().click(); await p.waitForTimeout(6000);
+await p.goto('https://app.local-test.invalid/coin/ETH'); await p.waitForTimeout(8000);
+await p.getByRole('button', { name: 'Buy', exact: true }).last().click(); await p.waitForTimeout(3000);
+await p.getByText('From my wallet').last().click(); await p.waitForTimeout(3000);
+await t.snap('p-un-buy');
+return (await kit.pressable(p)).slice(-600);
