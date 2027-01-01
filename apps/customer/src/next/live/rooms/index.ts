@@ -11,6 +11,7 @@ import type { Dec, Refused } from '../../plug';
 import type { Connector } from '../../plug/rooms/ai';
 import type { BorrowPart } from '../../plug/rooms/borrow';
 import type { CardPart } from '../../plug/rooms/card';
+import type { FeesPart } from '../../plug/rooms/fees';
 import type { GetPaidPart } from '../../plug/rooms/get-paid';
 import type { GroupPart } from '../../plug/rooms/group';
 import type { PayPart } from '../../plug/rooms/pay';
@@ -19,7 +20,7 @@ import type { ShopPart } from '../../plug/rooms/shop';
 import type { TillPart } from '../../plug/rooms/till';
 import type { LimitsPart } from '../../plug/rooms/limits';
 import { later, type Later } from '../later';
-import type { pay } from '../moves/sending/pay';
+import type { next, pay } from '../moves/sending/pay';
 import type { read } from '../services';
 import type { Acting } from '../../../features/trade/plain';
 import { has, lazyLive, live, LOADING, map, perKey, reached, type Answer, type Get, type Store } from '../store';
@@ -36,6 +37,8 @@ export interface RoomDeps {
   /** Whether that wallet can send, and not only sign. */
   readonly sends: Store<boolean>;
   readonly pay: typeof pay;
+  /** The number that the wallet's next payment takes. Null: nobody can say. */
+  readonly next: typeof next;
   /** Who answers for that network, after the wallet was asked to go there. */
   readonly reach: (address: string, chainId: number) => Promise<unknown>;
   /** One thing at a time for this wallet, in every tab of this browser. Null: another one is at it. */
@@ -204,6 +207,17 @@ export const ROOMS: readonly RoomOf[] = [
     emptyFor: (deps) => lazyLive(() => import('./group').then((m) => m.groupOf(deps).none)),
     engine: (deps) => import('./group').then((m) => m.groupOf(deps)),
     goes: (group) => group.waits,
+  }),
+  roomOf<FeesPart>({
+    name: 'fees',
+    title: ROOM_NAMES.fees,
+    called: ['all fees', 'fee page', 'fee schedule', 'what does it cost'],
+    also: 'fee tier maker taker commission costs prices',
+    tells: 'What trading, swapping and moving money cost, and who gets it.',
+    sign: 'line',
+    under: 'keep',
+    needs: [],
+    engine: (deps) => import('./fees').then((m) => m.createFees(deps)),
   }),
 ];
 

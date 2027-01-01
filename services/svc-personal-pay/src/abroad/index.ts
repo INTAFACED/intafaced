@@ -21,6 +21,7 @@ import type { z } from 'zod';
 import type { App } from '../app.js';
 import { toAmount } from '../money.js';
 import type { Who } from '../people.js';
+import { inTime } from '../in-time.js';
 import { isFixed, offer, said, seen, spendById, spendTermsOf } from '../spends.js';
 import type { KnownShop, Partner } from './partner.js';
 import type { Rates } from './rates.js';
@@ -30,6 +31,8 @@ const WAY: Readonly<Record<Abroad, WayId>> = { SGD: 'shop-sg', THB: 'shop-th', M
 const SIGN_SECONDS = 120;
 /** The partner isn't asked about more than so many at once. */
 const AT_ONCE = 20;
+/** Whoever got no answer is asked about again after so long, behind everybody who waits longer. */
+const AGAIN_MS = 1_000;
 export const shopsClosed = () =>
   new Refusal('personal_pay.shops_closed', 'Shops abroad can’t be paid right now. Nothing was paid. Pay another way.');
 const unknown = () => new Refusal('personal_pay.shop_unknown', 'This shop can’t be paid here. Nothing was paid.');
@@ -142,9 +145,16 @@ export class ShopsAbroad {
   /** One round: whoever's dollars are held is paid for, and the partner's word is handed on. Both can be said again, and count once. */
   async look(): Promise<void> {
     const { app } = this;
+    // Whoever waited longest since the last try comes first, so that payments nobody answers for never keep the others waiting. Without a word, one that is
+    // past its time for asking isn't asked about any more (`askBefore` in spends.ts).
     const rows = await app.sql<{ id: string; word: 'made' | 'not_made' | null; word_signature: Hex | null }[]>`
-      SELECT a.id, a.word, a.word_signature FROM abroad_payments a JOIN spends s ON s.id = a.id
-      WHERE s.seen = 'held' AND s.said IS NULL AND s.outcome IS NULL ORDER BY a.created_at LIMIT ${AT_ONCE}`;
+      UPDATE abroad_payments SET asked_at = clock_timestamp() WHERE id IN (
+        SELECT a.id FROM abroad_payments a JOIN spends s ON s.id = a.id
+        WHERE s.seen = 'held' AND s.said IS NULL AND s.outcome IS NULL
+          AND (a.word IS NOT NULL OR s.until - ceil(s.open_for / 3.0) > ${Math.floor(Date.now() / 1000)})
+          AND (a.asked_at IS NULL OR a.asked_at < clock_timestamp() - ${AGAIN_MS} * interval '1 millisecond')
+        ORDER BY COALESCE(a.asked_at, a.created_at), a.id LIMIT ${AT_ONCE} FOR UPDATE OF a SKIP LOCKED)
+      RETURNING id, word, word_signature`;
     await Promise.all(
       rows.map(async ({ id, word, word_signature: signature }) => {
         try {
@@ -163,13 +173,9 @@ export class ShopsAbroad {
     const row = await spendById(app.sql, id);
     if (spend.state !== 'held' || askBefore === null || !isFixed(row) || Date.now() >= Date.parse(askBefore)) return null;
     const at = { chainId: app.network.at.chainId, pay: app.network.pay };
-    const { made, signature } = await this.partner.pay({
-      id,
-      at,
-      terms: spendTermsOf(row),
-      agreed: row.agreed,
-      before: Date.parse(askBefore),
-    });
+    const { made, signature } = await inTime(
+      this.partner.pay({ id, at, terms: spendTermsOf(row), agreed: row.agreed, before: Date.parse(askBefore) }),
+    );
     const word = made ? 'made' : 'not_made';
     await app.sql`UPDATE abroad_payments SET word = ${word}, word_signature = ${signature} WHERE id = ${id} AND word IS NULL`;
     return { word, signature };

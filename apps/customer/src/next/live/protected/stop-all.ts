@@ -9,18 +9,11 @@ import { cmp } from '../../base/dec';
 import { running, stopsWith, toStop } from '../../base/protected-said';
 import type { Known, Live } from '../../plug';
 import type { Account, Protected, ProtectedOrder } from '../../plug/protected';
+import { MOST_MS, type StopsToo } from '../you/every-stop';
 
-/** So long the freeze waits for somebody's face and for the network, and not a moment longer. */
-export const MOST_MS = 12_000;
 /** So long an answer from before the stop may still stand here. Only a later one says whether anybody was named since. */
 const JUST_MS = 60_000;
 
-export interface StopsToo {
-  /** What the press does there, before it. */
-  says(): readonly string[];
-  /** Does it. What came of it, for a person. Null: there was nothing to stop. */
-  run(): Promise<string | null>;
-}
 type Part = Pick<Protected, 'here' | 'offer' | 'accounts' | 'again' | 'review' | 'send' | 'out'>;
 /** Which accounts there are. `loading` and `unread`: nobody knows yet, or nobody could say, and neither is "none". */
 type Read = readonly Account[] | 'loading' | 'unread';
@@ -120,31 +113,28 @@ export function stopsToo(part: Part, most = MOST_MS): StopsToo {
     return true;
   }
   return {
+    unsure: NOT_STOPPED,
     says() {
       const now = read();
-      if (now === 'loading') return ['If you have protected money, this stops it on the network too, where this device has a key for it.'];
+      if (now === 'loading') return ['If you have protected money, this also stops it on the network, if this device has a key for it.'];
       if (now === 'unread') return [`${UNREAD} Our app takes nothing out of it, but whoever has its everyday wallet can go past our app.`];
       const { claimed, mine, others, done, unsure, empty, key } = sorted(now);
       return [
         ...(done.length ? ['Protected money is stopped on the network already.'] : []),
-        ...(unsure.length
-          ? ['Protected money was stopped on the network a moment ago. This looks again whether anybody was named there since.']
-          : []),
+        ...(unsure.length ? ['Protected money was just stopped on the network. This checks whether a wallet was named there since.'] : []),
         ...(mine.length
           ? [
-              `Protected money stops on the network too: the everyday wallet, every allowance and everything pending.${key ? ' Your main key signs it, so this device asks for your face, finger or code.' : ''} Only your main key names a wallet for it again.`,
+              `Protected money stops on the network too: the everyday wallet, all allowances and all pending requests.${key ? ' Your main key signs, so this device asks for your face, fingerprint or passcode.' : ''} Only your main key can name a wallet again.`,
             ]
           : []),
         ...(others.length
           ? [
-              'Protected money can’t be stopped on the network from here: neither its main key nor its everyday wallet is open on this device. Our app takes nothing out of it, but whoever has one of them can go past our app. Stop it on the device that holds the key.',
+              'Protected money can’t be stopped on the network from here. Neither its main key nor its everyday wallet is open on this device. Our app withdraws nothing, but anyone with one of those keys can withdraw without our app. Stop it on the device that holds the key.',
             ]
           : []),
         ...(claimed.length ? [CLAIMED] : []),
         ...(empty.length
-          ? [
-              'Protected money with nothing in it isn’t stopped: its everyday wallet and its allowances can take what comes in later. End them there.',
-            ]
+          ? ['Empty protected accounts aren’t stopped. Their everyday wallet and allowances can withdraw later deposits. End them there.']
           : []),
       ];
     },
@@ -176,10 +166,10 @@ export function stopsToo(part: Part, most = MOST_MS): StopsToo {
   };
 }
 const STOPPED = 'Your protected money is stopped on the network too.';
-const OUT = 'The network has the stop for your protected money too, but it isn’t through yet. Look there that it went through.';
+const OUT = 'The stop for your protected money was sent to the network but isn’t confirmed yet. Check there that it went through.';
 const UNSURE =
-  'Your protected money was stopped on the network a moment ago. We couldn’t look since whether anybody was named there again. Look there.';
-const LATER = 'Once you are signed in, open it and press “Stop everything”, on the device that holds its main key.';
-const NOT_STOPPED = `Your protected money isn’t surely stopped on the network. ${LATER}`;
-const UNREAD = 'We couldn’t look whether you have protected money.';
-const CLAIMED = 'Your friends’ claim on your protected money goes on, and nothing leaves it meanwhile.';
+  'Your protected money was just stopped on the network. We couldn’t check whether a wallet was named there since. Check there.';
+const LATER = 'After signing in, open it on the device that holds its main key and press “Stop everything”.';
+const NOT_STOPPED = `We couldn’t confirm that your protected money is stopped on the network. ${LATER}`;
+const UNREAD = 'We couldn’t check whether you have protected money.';
+const CLAIMED = 'Your friends’ claim on your protected money continues. Withdrawals stay blocked meanwhile.';

@@ -98,6 +98,33 @@ describe('the first trade', () => {
     expect((await sim.openOrders(account)).value).toEqual([]);
   });
 
+  // Catches: a right account called wrong because Hyperliquid rounds the result it writes on a fill (-0.012775 for -0.01278), and a wrong one passed.
+  it('works out the balance from what was paid and got, never from the result on each fill, and ends on any other figure', async () => {
+    const { venue } = await exchange();
+    const rounded: RunningVenue = {
+      ...venue,
+      fills: async (...asked) => {
+        const seen = await venue.fills(...asked);
+        const off = (made: bigint | null) => (made === null ? null : made + a('0.000005'));
+        return { ...seen, value: seen.value.map((f) => ({ ...f, realisedPnl: f.side === 'sell' ? off(f.realisedPnl) : f.realisedPnl })) };
+      },
+    };
+    expect((await run(rounded, { ...PLAN, run: 'rounded' })).ended).toBeNull();
+
+    let passed = 0;
+    let looks = 0;
+    const time = { clock: () => new Date(Date.now() + passed), wait: async (ms: number) => void (passed += ms) };
+    const less: RunningVenue = {
+      ...venue,
+      balances: async (...asked) => {
+        const seen = await venue.balances(...asked);
+        const gone = (looks += 1) === 1 ? 0n : a('0.00001');
+        return { ...seen, value: seen.value.map((b) => ({ ...b, total: b.total - gone })) };
+      },
+    };
+    expect((await run(less, { ...PLAN, run: 'less' }, time)).ended).toMatch(/^the balance: we have/);
+  });
+
   // Catches: a trading key that lives on because the minute had no room for its end, and an order or a second signature sent for the same reason.
   it('sends the same signature for the end of the key again when there was no room for it', async () => {
     const { venue } = await exchange();

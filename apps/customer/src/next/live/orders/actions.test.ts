@@ -335,6 +335,46 @@ describe('post only', () => {
     expect(await press(tab, near)).toMatchObject({ result: 'refused', code: 'next.post_would_trade' });
     expect([x.state.submits, x.took, x.resting()]).toEqual([1, [], []]);
   });
+
+  // Catches: a close that was only to wait and takes the market's price, opens a trade, names another fee than it pays, or turns into a plain limit once it is moved.
+  it('closes a trade with an order that only makes it smaller, at our lower fee, and never at once', async () => {
+    const x = exchange();
+    Object.assign(x.state, { ourOther: { waitingFeeBps: '0.6', mostFeeBps: '1' } });
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', '44000'));
+    const close = (over = {}): Draft => ({
+      do: 'close',
+      market: BTC,
+      share: '0.5',
+      kind: 'limit',
+      price: '51000',
+      lasts: 'maker only',
+      ...over,
+    });
+    expect(await refusedIn(tab, close({ kind: 'market', price: undefined }))).toMatchObject({ refused: 'next.post_needs_price' });
+    expect(await refusedIn(tab, close({ price: '49999' }))).toMatchObject({
+      refused: 'next.post_would_trade',
+      words: expect.stringContaining('Set a price above'),
+    });
+    const fee = async (draft: Draft) => dec((await reviewed(tab, draft)).preview.fee)!;
+    // 0.2 at 51,000 is 10,200, on which 0.004% less is taken.
+    expect(str(sub(await fee(close({ lasts: 'rests' })), await fee(close())))).toBe('0.408');
+    const made = await reviewed(tab, close());
+    expect(made.words).toContain('at 51,000 or better, post only: the exchange turns it down if it would trade at once.');
+    expect(made.preview.orderSummary?.title).toMatch(/· Limit, post only$/);
+    expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', filled: '0' });
+    const waits = () => x.resting(BTC).find((one) => !one.trigger)!;
+    expect(waits()).toMatchObject({ side: 'sell', price: '51000', reduceOnly: true, timeInForce: 'ALO' });
+    const id = waits().venueClientOrderId!;
+    expect(await refusedIn(tab, { do: 'change order', orderId: id, price: '49000' })).toMatchObject({ refused: 'next.post_would_trade' });
+    await press(tab, { do: 'change order', orderId: id, price: '52000' });
+    expect(waits()).toMatchObject({ price: '52000', reduceOnly: true, timeInForce: 'ALO' });
+    const sent = x.state.submits;
+    const late = await reviewed(tab, close({ share: '0.25' }));
+    x.priceTo(BTC, '51500');
+    expect(await running(tab.send(late))).toMatchObject({ result: 'refused' });
+    expect(x.state.submits).toBe(sent);
+  });
 });
 
 describe('cancel all', () => {

@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import type { SpendDeps } from '../../pay/spend.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import type { BankPlan } from '../../../plug/rooms/bank.ts';
-import { bankPay, isBill } from './bank.ts';
+import { bankPay, isBill, isInvoice } from './bank.ts';
 
 const partial = <T>(fields: Partial<T>): T => fields as T;
 const answering = (answer: object) =>
@@ -68,6 +68,16 @@ it('takes only the bill that was read for the one that gets signed', () => {
   for (const lie of [{ code: 'other' }, { currency: 'THB' }, { minor: '300001' }, { debit: '1653' }, { ours: '33' }, { minor: 300000 }])
     expect(fits(JSON.stringify({ ...said, ...lie }))).toBe(false);
   for (const text of ['', 'null', '[]', '1652']) expect(fits(text)).toBe(false);
+});
+
+// Catches: a wallet that signs a bill for another account, another invoice or another sum than the page said.
+it('takes only the bill and the account that were read for the one that gets signed', () => {
+  const { shopCode: _, ...bill } = PLAN,
+    said = { to: 'Test Cottage', country: 'GB', account: '0001', reference: 'INV-7', currency: 'IDR', minor: '300000', debit: '1652' },
+    fits = isInvoice({ ...bill, reference: 'INV-7' }, { shop: 'Test Cottage', bill: { country: 'GB', tail: '0001' } });
+  expect(fits(JSON.stringify({ ...said, perDollar: '18160' }))).toBe(true);
+  for (const lie of [{ to: 'Other' }, { country: 'DE' }, { account: '0002' }, { reference: 'INV-8' }, { minor: '1' }, { debit: '1653' }])
+    expect(fits(JSON.stringify({ ...said, ...lie }))).toBe(false);
 });
 
 it('asks the wallet for nothing when the payment is already on its way or over', async () => {

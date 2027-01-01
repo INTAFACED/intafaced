@@ -1605,6 +1605,26 @@ it('only offers the current safe-money move, and never an external send or an un
   box.close();
 });
 
+// Catches: one trade without a stop named as if it were the only one, a shortfall without the bill and its day, and a question for advice that reads as
+// if nobody had understood it.
+it('names every trade without a full stop, the bill that is due first, and gives no advice', () => {
+  const trade = (market: string) =>
+      partial<Position>({ market, side: 'long', size: '1', mark: '100', profit: '0', guardsRead: 'known', stop: null }),
+    said = (text: string, facts: Omit<QuestionFacts, 'now'>) => sentence(answerQuestion(questionOf(text)!, { now: 1, ...facts }));
+  expect(said('where are my stops', { positions: [trade('ETH-PERP'), trade('BTC-PERP'), trade('SOL-PERP')] })).toBe(
+    'Your ETH trade has no stop loss covering the full trade. Also not fully covered: BTC, SOL.',
+  );
+  expect(said('where are my stops', { positions: [trade('ETH-PERP')] })).toBe('Your ETH trade has no stop loss covering the full trade.');
+  const next = { name: 'Rent', amount: '9500', days: 7 };
+  expect(said('what bills are due', { cover: { short: '9500', through: null, next } })).toBe(
+    'You’re $9,500 short for the bills you entered. Next: Rent, $9,500, due in 7 days.',
+  );
+  expect(said('when is my rent due', { cover: { short: '0', through: '8 Jan 2027', next: { ...next, days: -1 } } })).toBe(
+    'Money outside trading covers the bills you entered through 8 Jan 2027. Next: Rent, $9,500, overdue.',
+  );
+  expect(said('should i buy btc?', {})).toBe('Nobody can tell you that. We give no advice on what to buy or sell.');
+});
+
 // Catches: "No. You’ve lost $111,892.53 today with no daily limit." to somebody who has just closed everything, or whose trades all have a stop
 // (seen on the beta).
 it('says what can still hurt, and not what today already cost', () => {

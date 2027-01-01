@@ -117,7 +117,10 @@ export default {
             ],
             ['Some markets count in another dollar coin.', 'USDH, for example. You still type and read dollars.'],
             ['A breakout can turn back.', 'The stop entry has filled by then, so give it a stop loss.'],
-            ['**Reduce only** never opens a trade.', 'Choose it when an order is only meant to make one smaller.'],
+            [
+              '**Reduce only** never opens a trade.',
+              'Choose it when an order is only meant to make one smaller. With **Post only** beside it, a limit close only waits.',
+            ],
           ],
         },
       ],

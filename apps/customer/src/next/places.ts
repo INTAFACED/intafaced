@@ -101,7 +101,7 @@ const BEFORE: readonly (readonly [RegExp, Visit | ((rest: string | undefined) =>
   [/^\/(?:account|uc|uc\/trade|view|notifications|notice|announcement)(?:\/|$)/, { room: 'account' }],
   [/^\/developers(?:\/|$)/, { room: 'account', part: 'keys' }],
   [/^\/(?:support|help|helplist|helpdetail)(?:\/|$)/, { room: 'account', part: 'support' }],
-  [/^\/fees(?:\/|$)/, nowhere('fees')],
+  [/^\/fees(?:\/|$)/, { room: 'more', part: 'fees' }],
 ];
 const KEPT: ReadonlySet<string> = new Set(['protect', 'key lost', 'key taken', 'help friend', 'helped', 'hand over']);
 /** What this address asks for. */

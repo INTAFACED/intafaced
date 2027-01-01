@@ -30,11 +30,29 @@ const SAME: readonly (readonly [RegExp, string])[] = [
   [/^limit(?: order)?(?: to)? (buy|sell|long|short) ((?!.*\b(?:limit|market)\b).+?) (?:at|@) ?(\$?\d.*)$/, '$1 $2 limit $3'],
   [
     /^(?:which|what|do any|any)(?: of)?(?: my)? (?:open )?(?:trades?|positions?)(?: (?:has|have|are|is))? (?:no|without(?: an?)?|missing(?: an?)?|un)(?: ?stops?(?: ?loss(?:es)?)?|protected)$/,
-    'am i safe',
+    'where are my stops',
   ],
   [/^(?:show |see |list )?(?:me )?(?:my |the )?(?:open |working |running )?(?:spread|twap|over time) orders?$/, 'open orders'],
   [/^(?:split|work|spread)(?: (?:up|out))? (?:my |an? |the )?(?:big |large )?(?:order|trade)s?$/, 'long over 30 minutes'],
-  [/^(?:unprotected|naked) (?:trades?|positions?)$/, 'am i safe'],
+  [/^(?:unprotected|naked) (?:trades?|positions?)$/, 'where are my stops'],
+  [/^(?:show (?:me )?)?(?:(?:all )?(?:my |the )?trades (?:from |of )?today|today['’]?s trades)$/, 'how did my trades go today'],
+  [/^(?:show (?:me )?)?(?:my |the |open |upcoming )*bills$/, 'what bills are due'],
+  // The bills are counted against the money outside trading, and no stop reaches that.
+  [
+    /^can i (?:still )?pay (?:my |the )?(?:rent|bills?) (?:if|when|after) (?:all )?(?:(?:of )?my |the )?(?:stops?|stop loss(?:es)?) (?:all )?(?:get |are |is )?(?:hit|fire|fired|trigger|triggered|fill|filled|go off)$/,
+    'can i pay my rent',
+  ],
+  [
+    /^(?:move|put|transfer|add|stash|set aside)(?: (?:\$?\d[\d.,]*k?(?: ?(?:usdc?|dollars?|bucks))?|(?:some |my )?money|cash))? (?:in|into|to) (?:my |the )?savings?(?: account)?$/,
+    'savings',
+  ],
+  [/^sell everything$/, 'close everything'],
+  [
+    new RegExp(
+      String.raw`^how much funding (?:do|am|will) i (?:pay|paying|get|earn)(?:ing)? (?:on|for|in) (?:my )?${COIN}(?: (?:long|short|trade|position))?$`,
+    ),
+    '$1 funding',
+  ],
   // Said in a bad moment, and the reason comes first: it is the lock that is asked for, and no report of the loss.
   [
     /^(?:i(?:['’]ve| have| am|['’]m)? (?:just )?(?:lost|los(?:e|ing)|tilt\w*|on tilt|angry|done)(?:(?!\b(?:don['’]?t|do not|never|not)\b)[^?])*?[,.;]? )?(?:(?:so|and|please|now|just),? )*(?:lock me out|stop me(?: from trading)?|block me(?: from trading)?|keep me out|don['’]?t let me trade)(?:,? (?:please|now|(?:for )?(?:today|the day|the rest of the day)))*$/,
@@ -148,14 +166,15 @@ const CHARTS: readonly (readonly [RegExp, coin: number, time: number])[] = [
     ['(?:up|rising|moving up|gaining)(?: (?:the )?most)?(?: today)?', 'top gainers'],
     ['(?:down|falling|dropping|losing)(?: (?:the )?most)?(?: today)?', 'biggest losers today'],
   ];
+const ON_TIME = new RegExp(`\\bon (?:the |a )?${TIME}$`);
 const LIST = LISTS.map(([said, means]) => [new RegExp(`^${SHOW}${WHICH}(?:${said})(?: (?:right )?now)?$`), means] as const),
   /** Words between "show" and a time that are no coin: "open the last 24 hours", "show my 7 day pnl". */ NO_COIN =
-    /^(?:my|the|last|past|next|every|for|in|on|this|a|an|all|me|wait|break|pause|done|chart|charts|to|of|over|within|since|after|stop|alert|long|short|buy|sell|close|send|pay)$/;
+    /^(?:my|the|last|past|next|every|for|in|on|this|a|an|all|me|wait|break|pause|done|chart|charts|to|of|over|within|since|after|stop|alert|long|short|buy|sell|close|send|pay|pnl|profits?|results?|trades?|fees|funding|volume|markets?)$/;
 function deskSaid(text: string): string | null {
   for (const [said, coin, time] of CHARTS) {
     const m = said.exec(text);
     // "Btc 24 hours" asks what it did in a day. Only a sentence about a chart, or one that wants it shown, is one.
-    if (!m || NO_COIN.test(m[coin]!) || !/\b(?:chart|candles?|time ?frame|bars?)\b/.test(text)) continue;
+    if (!m || NO_COIN.test(m[coin]!) || !(/\b(?:chart|candles?|time ?frame|bars?)\b/.test(text) || ON_TIME.test(text))) continue;
     const word = m[time + 2],
       unit = word ? { hourly: 'h', daily: 'd', weekly: 'w' }[word] : m[time + 1]![0];
     const step = word ? `1${unit}` : `${Number(m[time])}${unit}`.replace(/^60m$/, '1h').replace(/^24h$/, '1d').replace(/^7d$/, '1w');
@@ -175,7 +194,7 @@ export function tradersWords(typed: string): string {
   for (const [said, means] of SAME) if (said.test(text)) return text.replace(said, means).trim();
   return (
     (text.length < 90 &&
-      /\b(?:chart|candles?|time ?frame|bars?|markets?|coins?|tokens?|pairs?|ones?|everything)\b/.test(text) &&
+      (/\b(?:chart|candles?|time ?frame|bars?|markets?|coins?|tokens?|pairs?|ones?|everything)\b/.test(text) || ON_TIME.test(text)) &&
       deskSaid(text)) ||
     typed
   );

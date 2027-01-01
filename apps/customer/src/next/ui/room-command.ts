@@ -2,7 +2,6 @@
 import { pageForLine } from './columns/one-line.ts';
 import { Command, type Ask, type Place, type Row as Found } from '../base/command/index.ts';
 import type { Visit } from '../base/house.ts';
-import { feesPlace } from '../base/nowhere.ts';
 import { FOLLOW_ALSO, FOLLOW_CALLED, FOLLOW_TITLE, followRuns } from '../base/follow-of.ts';
 import { asTicket, marginStore, needsAccount, ticketOptions } from '../base/ticket-terms.ts';
 import { asksRealTrades, onDesk } from '../base/command/desk-things.ts';
@@ -90,6 +89,13 @@ export function createRoomCommand({
       'year file csv export statement',
       { k: 'taxes' },
     ],
+    [
+      'months',
+      'Month by month',
+      ['monthly', 'months', 'statement', 'statements', 'monthly statement', 'bank statement'],
+      'came in went out opening balance file csv export',
+      { k: 'months' },
+    ],
     ['add', 'Add money', ['deposit'], 'receive fund', { k: 'add' }],
     ['people', 'Send money', ['transfer', 'pay', 'send to somebody'], '', { k: 'people' }],
     ['withdraw', 'Withdraw to your wallet', ['cash out'], 'take', { k: 'shift', from: 'trading', to: 'wallet' }],
@@ -143,7 +149,6 @@ export function createRoomCommand({
       onColours();
     },
   });
-  places.push(feesPlace((it) => to(nowherePage(it))));
   // The desk alone reads the signed-in person's saved scans in this browser.
   /** "My real trades", or the public address itself. The address goes to the one reader of it, and into no link. */
   const real = (text: string): Place | null => {

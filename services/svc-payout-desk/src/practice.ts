@@ -157,5 +157,5 @@ export function transactionPage(tx: Transaction | null, only?: number): string {
       : `<h1>${title}</h1>${own ? '' : `<p><code>${tx.hash}</code></p>`}<p>${tx.done ? 'Done' : 'Failed, nothing moved'}, in block ${tx.block}. ${
           tx.done ? words : ''
         }</p><table><thead><tr><th>From</th><th>To</th><th class="n">USDC</th></tr></thead><tbody>${moves.map(row).join('')}</tbody></table>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>${title} · INTAFACED</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/assets/page.css"></head><body><div class="glass"><main class="one-tx">${said}<p class="small">This is for practice: the money isn’t real.</p></main></div></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>${title} · INTAFACED</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/assets/page.css"></head><body><div class="glass surfaceControls"><main class="one-tx">${said}<p class="small">This is for practice: the money isn’t real.</p></main></div></body></html>`;
 }

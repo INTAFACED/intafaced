@@ -295,6 +295,8 @@ it('never makes one purchase of several orders over a range of prices', () => {
     'buy sol $600 between 57 and 59',
     'buy sol $600 from 59 to 57',
     'buy sol $600 in 3 tranches from 59 to 57',
+    'buy sol $600 in 3 tranches',
+    'long sol $600 and sell half at 70',
     'buy sol $200 at 59, 58 and 57',
     'buy sol $600 spread over 3 orders',
     'buy sol 3 times $200 at 59',

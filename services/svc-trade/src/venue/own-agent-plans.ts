@@ -142,6 +142,10 @@ interface Pass {
   readonly actor: Principal;
 }
 
+interface OrderPass extends Pass {
+  readonly pending: PendingOrder;
+}
+
 interface Refused {
   readonly code: string;
   readonly part: string;
@@ -313,22 +317,25 @@ export class OwnAgentPlans {
   }
 
   async tick(): Promise<void> {
-    for (const plan of await this.deps.store.due(this.deps.now())) {
+    for (let plan of await this.deps.store.due(this.deps.now())) {
       try {
-        await this.step(plan);
+        const order = await this.step(plan);
+        if (order) {
+          plan = order.plan;
+          await this.settle(order);
+        }
       } catch (error) {
         const code = refusalCode(error);
         if (code === null)
           process.stderr.write(
             `${JSON.stringify({ level: 'warn', msg: 'trade.own_agent_plan.step_failed', plan: plan.planId, message: error instanceof Error ? error.message : String(error) })}\n`,
           );
-        const now = await this.deps.store.find(plan.userId, plan.agentId);
-        if (now?.status === 'running' && now.planId === plan.planId)
-          await this.wait(
-            now,
-            { lastCode: code ?? now.lastCode },
-            cameBackEmpty(error) || code === null || code.startsWith('agents.agent.') ? AGAIN_MS : REFUSED_MS,
-          );
+        // Only retry the revision we worked on. Another worker may already have set the next date.
+        await this.wait(
+          plan,
+          { lastCode: code ?? plan.lastCode },
+          cameBackEmpty(error) || code === null || code.startsWith('agents.agent.') ? AGAIN_MS : REFUSED_MS,
+        );
       }
     }
   }
@@ -337,7 +344,7 @@ export class OwnAgentPlans {
     return this.deps.store.swap(plan, { ...patch, nextAt: new Date(this.deps.now().getTime() + ms) });
   }
 
-  private async step(plan: PlanRecord): Promise<void> {
+  private async step(plan: PlanRecord): Promise<OrderPass | void> {
     const admitted = await admitEngineOrder(this.deps.gates, plan);
     if ('refusal' in admitted) {
       await this.wait(plan, { lastCode: 'agents.plan_not_permitted' }, REFUSED_MS);
@@ -355,20 +362,20 @@ export class OwnAgentPlans {
     }
     if (rules.kind === 'rebalance') return this.rebalance(plan, rules, actor);
     const { pending } = plan.state;
-    if (pending) return this.settle({ plan, actor }, pending);
+    if (pending) return { plan, actor, pending };
     if (rules.kind === 'dca') {
       const size = await this.sized(room, rules.base, parseAmount(rules.amount));
-      return this.send({ plan, actor }, plan.state, { side: 'buy', base: rules.base, size: formatAmount(size), cell: null });
+      return this.claim({ plan, actor }, plan.state, { side: 'buy', base: rules.base, size: formatAmount(size), cell: null });
     }
     return this.grid({ plan, actor }, rules, room);
   }
 
-  private async send({ plan, actor }: Pass, state: PlanState, pending: PendingOrder): Promise<void> {
+  private async claim({ plan, actor }: Pass, state: PlanState, pending: PendingOrder): Promise<OrderPass | void> {
     const named = await this.deps.store.swap(plan, { state: { ...state, pending } });
-    if (named) await this.settle({ plan: named, actor }, pending);
+    if (named) return { plan: named, actor, pending };
   }
 
-  private async settle({ plan, actor }: Pass, pending: PendingOrder): Promise<void> {
+  private async settle({ plan, actor, pending }: OrderPass): Promise<void> {
     const orderId = planOrderId(plan, String(plan.state.n));
     let filled = ZERO;
     let code: string | null = null;
@@ -405,7 +412,7 @@ export class OwnAgentPlans {
     await this.deps.store.swap(plan, { state, lastCode, nextAt: next });
   }
 
-  private async grid(pass: Pass, rules: Rules<'grid'>, room: Room): Promise<void> {
+  private async grid(pass: Pass, rules: Rules<'grid'>, room: Room): Promise<OrderPass | void> {
     const { plan } = pass;
     const market = await this.deps.trading.quote(room.venue, room.allowance, { side: 'buy', base: rules.base, size: parseAmount('1') });
     const book = (await room.venue.book(market.symbol, 1)).value;
@@ -426,13 +433,13 @@ export class OwnAgentPlans {
       const held = parseAmount(sell.held ?? '0');
       const size = floorTo(compare(held, free) > 0 ? free : held, market.lotSize);
       if (compare(size, ZERO) > 0)
-        return this.send(pass, stateOf(), { side: 'sell', base: rules.base, size: formatAmount(size), cell: sell.i });
+        return this.claim(pass, stateOf(), { side: 'sell', base: rules.base, size: formatAmount(size), cell: sell.i });
       Object.assign(sell, EMPTY_CELL);
     }
     const buy = steps.find((step) => step.held === null && step.armed && compare(ask, step.buyAt) <= 0);
     if (buy) {
       const size = floorTo(div(parseAmount(rules.perGrid), buy.buyAt, 'floor'), market.lotSize);
-      return this.send(pass, stateOf(), { side: 'buy', base: rules.base, size: formatAmount(size), cell: buy.i });
+      return this.claim(pass, stateOf(), { side: 'buy', base: rules.base, size: formatAmount(size), cell: buy.i });
     }
     const state = stateOf();
     const moved = steps.some((step) => step.armed !== was[step.i]?.armed || step.held !== was[step.i]?.held);

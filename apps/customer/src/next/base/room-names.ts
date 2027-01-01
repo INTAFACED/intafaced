@@ -10,5 +10,6 @@ export const ROOM_NAMES = {
   borrow: 'Borrow',
   limits: 'What can leave',
   group: 'Trading group',
+  fees: 'Fees',
 } as const;
 export const roomName = (name: string): string => (Object.hasOwn(ROOM_NAMES, name) ? ROOM_NAMES[name as keyof typeof ROOM_NAMES] : '');
