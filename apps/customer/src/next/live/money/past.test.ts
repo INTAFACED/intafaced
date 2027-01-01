@@ -203,6 +203,8 @@ describe('the days the exchange wrote down', () => {
   it('are worth what the lists say where its figure counts something else', () => {
     expect(told({ said: undefined })).toEqual(lists);
     expect(told({ moved: [{ ...moves[0]!, beside: 'vault' }] }), 'a vault beside the account').toEqual(lists);
+    const vault = { ...moves[0]!, id: 'later', at: ago(6), legs: [], beside: 'vault' as const };
+    expect(told({ moved: [vault, ...moves] }), 'a vault since day 6').toEqual(['1000', '1030', '1034.8', '1040', '1049.7', '1050']);
     expect(told({ unpriced: [{ where: 'trading', asset: 'ETH' }] }), 'a coin nobody has a price of').toEqual(lists);
     const off = { ...said, at: new Map(said.at).set(ago(10), d('900')) };
     expect(told({ said: off })[1], 'further off than what is left out: as the day after it').toBe('1030.2');

@@ -2,6 +2,7 @@
 import { noBetter, noLess } from '../../base/cents.ts';
 import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp, sub } from '../../base/dec.ts';
+import { ENGLISH, useSpeech, type Speech } from '../../speech/speech.ts';
 import { cash } from '../columns/kit.tsx';
 import type { Dec } from '../../plug.ts';
 import './family.css';
@@ -15,12 +16,19 @@ export const toMinor = (dollars: Dec): string => {
 /** What somebody can still use, to the cent below: a cent too many would be one that isn't there. */
 export const canUse = (of: Dec | null | undefined): string => (of ? cash(noBetter(of)) : '–');
 /** What lies there now, and what stays once this is paid. What is short is told to the cent above. Null: it can't be read, and that is no zero. */
-export function afterSays(has: Dec | null | undefined, takes: Dec): { readonly words: string; readonly short: boolean } {
-  if (has === undefined) return { words: 'Loading balance', short: false };
-  if (has === null) return { words: 'Balance unavailable', short: false };
-  const short = cmp(has, takes) < 0;
+export function afterSays(
+  has: Dec | null | undefined,
+  takes: Dec,
+  { say, money }: Speech = ENGLISH,
+): { readonly words: string; readonly short: boolean } {
+  if (has === undefined) return { words: say('Loading balance'), short: false };
+  if (has === null) return { words: say('Balance unavailable'), short: false };
+  const short = cmp(has, takes) < 0,
+    now = money(canUse(has));
   return {
-    words: short ? `${canUse(has)}, ${cash(noLess(sub(takes, has)))} short` : `${canUse(has)} now, ${canUse(sub(has, takes))} after`,
+    words: short
+      ? say('{now}, {missing} short', { now, missing: money(cash(noLess(sub(takes, has)))) })
+      : say('{now} now, {after} after', { now, after: money(canUse(sub(has, takes))) }),
     short,
   };
 }
@@ -29,17 +37,20 @@ export const brief = (of: Dec): string => cash(of).replace(/\.00$/, '');
 
 /** The one figure of a pane. Its cents stand back. */
 export function Sum({ children }: { children: string }): JSX.Element {
-  const [whole, cents] = children.split('.');
+  const mark = useSpeech().lang === 'es' ? ',' : '.',
+    [whole, cents] = children.split(mark);
   return (
     <strong className="rk-sum">
       {whole}
-      {cents ? <i>{`.${cents}`}</i> : null}
+      {cents ? <i>{`${mark}${cents}`}</i> : null}
     </strong>
   );
 }
 /** A long number by its last six, as somebody reads it out. Pressed, it is there whole. */
-export function ReceiptNo({ of, name = 'Receipt' }: { of: string; name?: string }): JSX.Element {
-  const [whole, show] = useState(of.length < 16);
+export function ReceiptNo({ of, name: called }: { of: string; name?: string }): JSX.Element {
+  const { say } = useSpeech(),
+    name = called ?? say('Receipt'),
+    [whole, show] = useState(of.length < 16);
   return whole ? (
     <bdi className="rk-number">
       {name} {of}
@@ -132,12 +143,13 @@ export function useOne(): {
 } {
   const [busy, wait] = useState<string | null>(null),
     [bad, fail] = useState<string | null>(null),
+    { say } = useSpeech(),
     on = useRef(false);
   return {
     busy,
     bad,
     hush: () => fail(null),
-    async run(name, work, otherwise = 'No confirmation yet. Check again in a moment.') {
+    async run(name, work, otherwise = say('No confirmation yet. Check again in a moment.')) {
       if (on.current) return false;
       on.current = true;
       wait(name);
