@@ -211,7 +211,7 @@ function databaseCertificate(dir) {
 }
 
 /** Writes them beside the code: `.env`, and `.env.d/` that nobody else on the host may open. */
-export function writeSettings(root, { env, own, store }, { storeCa, outsideCa } = {}) {
+export function writeSettings(root, { env, own, store }, { storeCa, outsideCa, certificate } = {}) {
   const dir = join(root, '.env.d');
   mkdirSync(dir, { mode: 0o700 });
   for (const name of ['db', 'front']) mkdirSync(join(dir, name));
@@ -222,7 +222,11 @@ export function writeSettings(root, { env, own, store }, { storeCa, outsideCa } 
   open('ca.pem', `${ours}${outsideCa ?? ''}`);
   open('store.pem', storeCa ?? readFileSync('/etc/ssl/certs/ca-certificates.crt', 'utf8'));
   open('roles.sql', rolesSql(env));
-  writeFileSync(join(root, '.env'), lines(env), { mode: 0o600 });
+  // A certificate the owner brings. Without one the front gets its own.
+  for (const [i, text] of (certificate ?? []).entries())
+    writeFileSync(join(dir, 'front', ['site.pem', 'site.key'][i]), text, { mode: 0o600 });
+  const front = certificate ? { SITE_CERTIFICATE: 'tls /settings/site.pem /settings/site.key' } : {};
+  writeFileSync(join(root, '.env'), lines({ ...env, ...front }), { mode: 0o600 });
   writeFileSync(join(dir, 'postgres.env'), lines(store), { mode: 0o600 });
   for (const [service, values] of Object.entries(own)) writeFileSync(join(dir, `${service}.env`), lines(values), { mode: 0o600 });
 }

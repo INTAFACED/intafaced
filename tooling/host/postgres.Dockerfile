@@ -7,6 +7,7 @@ COPY --chmod=755 postgres-start.sh backup.sh /usr/local/bin/
 ENV PGBACKREST_STANZA=main \
     PGBACKREST_PG1_PATH=/var/lib/postgresql/data \
     PGBACKREST_PG1_USER=intafaced \
+    PGBACKREST_PG1_SOCKET_PATH=/var/run/postgresql \
     PGBACKREST_LOG_LEVEL_CONSOLE=warn \
     PGBACKREST_LOG_LEVEL_FILE=off \
     PGBACKREST_LOCK_PATH=/tmp/pgbackrest \

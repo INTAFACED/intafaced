@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // One machine, from nothing to the whole platform, and everything somebody has to do on it afterwards:
 //   node tooling/host/host.mjs first <owner's file> [--as copy]   makes it: production, or with `copy` its twin for testing
-//   node tooling/host/host.mjs open | shut "<why>"                lets people in, or shows everybody a closed door
+//   node tooling/host/host.mjs open | shut                        lets people in, or shows everybody a closed door
+//   node tooling/host/host.mjs founders                           names the two founders, once both have opened their accounts
 //   node tooling/host/host.mjs stop-orders "<why>" | allow-orders new orders stop; closing, cancelling and taking money out go on
 //   node tooling/host/host.mjs version <commit>                   a new version, one service after the other
 //   node tooling/host/host.mjs look                               what runs, since when, and how old the backup is
@@ -37,7 +38,7 @@ const made = () => {
   return one;
 };
 
-async function emptyMachine() {
+async function emptyMachine(as) {
   if (existsSync(WRITTEN) || existsSync(join(ROOT, '.env')) || existsSync(join(ROOT, '.env.d')))
     throw new Error('this machine already has settings (.env, .env.d); making new ones would lock everybody out of what is here');
   const volumes = run('docker', ['volume', 'ls', '-q', '--filter', 'name=intafaced_pgdata'], { quiet: true }).stdout.trim();
@@ -47,7 +48,8 @@ async function emptyMachine() {
   const gb = (bytes) => Math.round(bytes / 2 ** 30);
   say(`this machine: ${cpus} processors, ${gb(memory)} GB memory, ${gb(bavail * bsize)} GB free`);
   if (gb(memory) < 7 || gb(bavail * bsize) < 25) throw new Error('too small: it takes 8 GB of memory and 25 GB of free disk');
-  for (const port of [80, 443]) {
+  // A rehearsal shares its machine with GitHub's own programs.
+  for (const port of as === 'rehearsal' ? [] : [80, 443]) {
     const taken = await new Promise((done) => {
       const one = createServer()
         .once('error', (err) => done(err.code === 'EADDRINUSE'))
@@ -61,14 +63,15 @@ async function emptyMachine() {
 function writeDown(as, also) {
   const site = /^SITE=(.+)$/m.exec(readFileSync(join(ROOT, '.env'), 'utf8'))[1];
   const files = ['tooling/host/host.yml', ...also, '.env.d/line.json'];
-  const note = { as, site, commit: git('rev-parse', 'HEAD'), made: new Date().toISOString(), files };
-  writeFileSync(join(ROOT, '.env.d', 'line.json'), '{}\n');
-  writeFileSync(WRITTEN, `${JSON.stringify(note, null, 2)}\n`, { mode: 0o600 });
+  remember({ as, site, commit: git('rev-parse', 'HEAD'), made: new Date().toISOString(), files, unfinished: true });
   fitToVersion();
+}
+function remember(more) {
+  writeFileSync(WRITTEN, `${JSON.stringify({ ...host(), ...more }, null, 2)}\n`, { mode: 0o600 });
 }
 /** What follows from the compose files of this version: who may check the database's certificate, and whom the probes ask. */
 function fitToVersion() {
-  writeFileSync(join(ROOT, '.env.d', 'line.json'), '{}\n');
+  writeFileSync(join(ROOT, '.env.d', 'line.json'), '{"services":{}}\n');
   const all = JSON.parse(read('config', '--format', 'json')).services;
   const line = {
     environment: { NODE_EXTRA_CA_CERTS: '/settings/ca.pem', DATABASE_CA_FILE: '/settings/ca.pem' },
@@ -138,36 +141,90 @@ function keepSettings() {
 async function first() {
   const as = option('as') ?? 'production';
   const also = option('also')?.split(',') ?? [];
-  const storeCa = option('store-ca');
-  const outsideCa = option('outside-ca');
-  const owner = readOwnerFile(readFileSync(need(given[0], 'which file holds what the owner decided?'), 'utf8'));
-  await emptyMachine();
   const text = (path) => (path ? readFileSync(path, 'utf8') : undefined);
+  const more = {
+    storeCa: text(option('store-ca')),
+    outsideCa: text(option('outside-ca')),
+    certificate: option('certificate')?.split(',').map(text),
+  };
+  // What broke off half way goes on where it was: the secrets that are made stay the ones that are used.
+  if (host()?.unfinished) {
+    say('this machine was begun before: its settings stay, and the rest goes on');
+    return finish();
+  }
+  const owner = readOwnerFile(readFileSync(need(given[0], 'which file holds what the owner decided?'), 'utf8'));
+  await emptyMachine(as);
   const settings = makeSettings({ as, owner, compose: readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8') });
   if (process.env.GITHUB_ACTIONS === 'true') for (const value of settings.secrets) console.log(`::add-mask::${value}`);
-  writeSettings(ROOT, settings, { storeCa: text(storeCa), outsideCa: text(outsideCa) });
+  writeSettings(ROOT, settings, more);
   const code = recoveryCode();
   const { endpoint, region, bucket, id, secret } = storeOf(settings.store);
   const sheet = `AS=${as}\nENDPOINT=${endpoint}\nREGION=${region}\nBUCKET=${bucket}\nKEY_ID=${id}\nKEY_SECRET=${secret}\nRECOVERY_CODE=${code}\n`;
   writeFileSync(join(ROOT, '.env.d', 'sheet.env'), sheet, { mode: 0o600 });
-  writeDown(as, also);
-  say('the settings are made: every secret is random and every service has a key of its own');
-  build();
-  await database();
-  compose(['run', '--rm', '-T', '--no-deps', 'backup', 'now', 'full'], { quiet: true });
-  keepSettings();
-  say('the first backup and the sealed settings lie at the other place');
-  await everything();
   writeFileSync(
     SHEET,
     `INTAFACED, ${as}, made ${new Date().toISOString().slice(0, 10)}\n\n` +
       `1. Each founder keeps this block in their password manager. With it a new machine becomes this one:\n\n${sheet}\n` +
-      `2. Each founder opens their account at https://${host().site} with one of these, within 24 hours:\n\n${settings.invites.join('\n')}\n\n` +
+      `2. Each founder opens their account at https://${owner.env.SITE} with one of these, within a day:\n\n${settings.invites.join('\n')}\n\n` +
+      `   Then, on this machine: node tooling/host/host.mjs founders\n\n` +
       `3. Then delete this file: rm ${SHEET}\n`,
     { mode: 0o600 },
   );
+  writeDown(as, also);
+  say('the settings are made: every secret is random and every service has a key of its own');
+  await finish();
+}
+
+async function finish() {
+  build();
+  await database();
+  compose(['run', '--rm', '-T', '--no-deps', 'backup', 'now', 'full'], { quiet: true });
+  await everything();
+  remember({ unfinished: undefined });
+  keepSettings();
+  say('the first backup and the sealed settings lie at the other place');
   say(`what the founders keep, and their two invitations: ${SHEET}`);
   say('the door is shut until somebody opens it: node tooling/host/host.mjs open');
+}
+
+/** The ids of the two accounts that were opened with our invitations go into the settings: only these two can approve anything. */
+async function founders() {
+  made();
+  const settings = valuesIn(join(ROOT, '.env'));
+  const hashes = settings.IDENTITY_FOUNDER_INVITE_HASHES.split(',');
+  const found = new Map(
+    compose(
+      [
+        'exec',
+        '-T',
+        'postgres',
+        'psql',
+        '-XAtq',
+        '-F',
+        ' ',
+        '-U',
+        'intafaced',
+        '-d',
+        'intafaced',
+        '-c',
+        'SELECT hash, user_id FROM identity.founder_invites_used',
+      ],
+      { quiet: true },
+    )
+      .stdout.trim()
+      .split('\n')
+      .map((line) => line.split(' ')),
+  );
+  const ids = hashes.map((hash) => found.get(hash)).filter(Boolean);
+  if (ids.length !== 2) throw new Error(`${ids.length} of the two invitations were used so far`);
+  const rest = readFileSync(join(ROOT, '.env'), 'utf8').replace(/^IDENTITY_FOUNDER_(NITRO|PHANTOM)_USER_ID=.*\n/gm, '');
+  writeFileSync(join(ROOT, '.env'), `${rest}IDENTITY_FOUNDER_NITRO_USER_ID=${ids[0]}\nIDENTITY_FOUNDER_PHANTOM_USER_ID=${ids[1]}\n`, {
+    mode: 0o600,
+  });
+  compose(['up', '-d', '--no-build', '--no-deps', 'svc-identity'], { quiet: true });
+  if (broke(await healthy(['svc-identity']))) throw new Error('sign-in does not start with the two founders named');
+  keepSettings();
+  say('the two founders are named');
 }
 
 async function back() {
@@ -175,8 +232,9 @@ async function back() {
   const sheet = valuesIn(need(given[0], 'where is the recovery sheet?'));
   const ca = option('store-ca');
   if (to && Number.isNaN(Date.parse(`${to.replace(' ', 'T')}Z`))) throw new Error('--to is a time in UTC, such as "2027-01-01 12:30"');
-  await emptyMachine();
-  const sealed = get({ ...storeOf(sheet), ca }, `${sheet.AS}/${LATEST}`);
+  const { AS: as } = sheet;
+  await emptyMachine(as);
+  const sealed = get({ ...storeOf(sheet), ca }, `${as}/${LATEST}`);
   unpack(ROOT, unseal(sealed, sheet.RECOVERY_CODE));
   const { commit } = host();
   say(`the settings of the lost machine are here again; it ran ${commit.slice(0, 12)}`);
@@ -216,10 +274,9 @@ async function back() {
   say('the door is shut until somebody opens it. The lost machine must stay off: two of them would trade side by side');
 }
 
-/** The kill-switch file of the public door. Without one it keeps everything shut (docs/runbooks/OPS-KILL-SWITCH-RUNBOOK.md). */
-async function door(killed) {
-  const text = JSON.stringify({ killed });
-  compose(['exec', '-T', 'svc-edge', 'sh', '-c', 'cat > "$EDGE_KILL_STATE_PATH"'], { input: text });
+/** The kill-switch file of the public door. Without one it keeps everything shut, apart from the ways out (docs/runbooks/OPS-KILL-SWITCH-RUNBOOK.md). */
+async function door(line) {
+  compose(['exec', '-T', 'svc-edge', 'sh', '-c', line], { quiet: true });
   compose(['restart', 'svc-edge'], { quiet: true });
   if (broke(await healthy(['svc-edge', 'vendor-shell', 'front']))) throw new Error('the public door does not answer');
 }
@@ -246,7 +303,7 @@ async function version() {
     fitToVersion();
     throw new Error(`the new version did not go in, and ${before.slice(0, 12)} is what the settings name again`);
   }
-  writeFileSync(WRITTEN, `${JSON.stringify({ ...host(), commit: git('rev-parse', 'HEAD') }, null, 2)}\n`);
+  remember({ commit: git('rev-parse', 'HEAD') });
   keepSettings();
   say(`${commit} runs`);
 }
@@ -264,12 +321,15 @@ const COMMANDS = {
   back,
   version,
   look,
-  open: async () => (made(), await door([]), say(`https://${host().site} is open`)),
+  founders,
+  open: async () => {
+    const { site } = made();
+    await door(`printf %s '{"killed":[]}' > "$EDGE_KILL_STATE_PATH"`);
+    say(`https://${site} is open`);
+  },
   shut: async () => {
-    const reason = need(given[0], 'why? It is kept beside the switch');
-    const modules = made() && /'([a-z-]+)'/g;
-    const list = readFileSync(join(ROOT, 'services/svc-edge/src/kill-switch.ts'), 'utf8').split('MODULE_IDS = [')[1].split(']')[0];
-    await door([...list.matchAll(modules)].map(([, module]) => ({ module, reason })));
+    made();
+    await door('rm -f "$EDGE_KILL_STATE_PATH"');
     say('everything that starts something new is shut; reading, closing and taking money out go on');
   },
   'stop-orders': () => (made(), newOrders('stop', need(given[0], 'why? It is kept beside the switch'))),
@@ -285,7 +345,7 @@ if (!COMMANDS[command]) {
   console.error(
     readFileSync(new URL(import.meta.url), 'utf8')
       .split('\n')
-      .slice(1, 10)
+      .slice(1, 11)
       .map((line) => line.slice(3))
       .join('\n'),
   );

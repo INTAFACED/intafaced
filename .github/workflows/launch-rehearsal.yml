@@ -4,6 +4,8 @@
 name: Launch rehearsal
 
 on:
+  push: # BRANCH ONLY, taken out before the merge
+    branches: [production/one-command]
   workflow_dispatch:
     inputs:
       parts:
@@ -25,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.parts) }}
+        part: ${{ fromJSON(inputs.parts || '["prod","bad-day"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,10 +35,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
+      - name: The addresses of the rehearsal
+        run: echo '127.0.0.1 intafaced.test mail.intafaced.test store.intafaced.test' | sudo tee -a /etc/hosts
       - name: What a visitor brings
         if: matrix.part != 'prod'
         run: |
-          echo '127.0.0.1 intafaced.test mail.intafaced.test' | sudo tee -a /etc/hosts
           corepack enable
           pnpm install --frozen-lockfile --ignore-scripts --filter . --filter '@intafaced/customer...'
           sudo apt-get install -y --no-install-recommends libnss3-tools

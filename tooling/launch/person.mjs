@@ -37,7 +37,7 @@ export const onRecord = async (owner, path, more = {}) => {
 
 export async function post(to, seen = 0) {
   for (let tries = 0; tries < 120; tries += 1) {
-    const mails = await (await fetch(`https://mail.intafaced.test/?to=${encodeURIComponent(to)}`)).json();
+    const mails = await (await fetch(`https://mail.intafaced.test:8443/?to=${encodeURIComponent(to)}`)).json();
     const code = mails.length > seen ? /\b(\d{6})\b/.exec(mails.at(-1).text)?.[1] : null;
     if (code) return { code, count: mails.length };
     await pause(500);

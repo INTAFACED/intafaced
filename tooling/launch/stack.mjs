@@ -1,7 +1,10 @@
 // What a rehearsal asks of a host, and the one call to the stand-in exchange.
-import { compose } from '../host/stack.mjs';
+import { compose, run } from '../host/stack.mjs';
 
 export * from '../host/stack.mjs';
+
+/** What somebody on the host would type (tooling/host/host.mjs); it says itself what it does and why it can't. */
+export const onHost = (...words) => run('node', ['tooling/host/host.mjs', ...words], { allow: true });
 
 /** One call to the stand-in exchange, from inside its own container: it answers nobody else. */
 export async function exchange(path, body) {

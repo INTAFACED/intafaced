@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { totpNow } from '../scripts/local-founder-seed.mjs';
 import { headlessChromiumArgs } from '../uiproof/playwright-browsers.mjs';
 import { MARKET, Person, deposit, onRecord, opensWithLeverage, post } from './person.mjs';
-import { SITE } from './settings.mjs';
+import { OUTSIDE, SITE } from './settings.mjs';
 import { ROOT, exchange, pause, run } from './stack.mjs';
 
 const { chromium } = createRequire(import.meta.url)('@playwright/test');
@@ -105,10 +105,10 @@ export async function stranger({ note, fail, stay = false }) {
   const { installTestWallet } = await import(new URL('test-wallet.mjs', walks).href);
   const { enrolOnAccount } = await import(new URL('next-authenticator.mjs', walks).href);
   // The browser trusts the rehearsal's own authority from a home of its own, never the machine's.
-  const home = `${ROOT}/.env.d`;
+  const home = `${OUTSIDE}/browser`;
   mkdirSync(`${home}/.pki/nssdb`, { recursive: true });
   run('certutil', ['-N', '--empty-password', '-d', `sql:${home}/.pki/nssdb`]);
-  run('certutil', ['-A', '-t', 'C,,', '-n', 'rehearsal', '-i', `${home}/ca.pem`, '-d', `sql:${home}/.pki/nssdb`]);
+  run('certutil', ['-A', '-t', 'C,,', '-n', 'rehearsal', '-i', `${OUTSIDE}/ca.pem`, '-d', `sql:${home}/.pki/nssdb`]);
   const browser = await chromium.launch({
     channel: 'chrome',
     args: headlessChromiumArgs(),

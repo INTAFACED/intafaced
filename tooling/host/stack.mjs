@@ -12,7 +12,7 @@ const BESIDE = ['node-exporter', 'blackbox-exporter'];
 export const WRITTEN = `${ROOT}/.env.d/host.json`;
 /** What this machine is: `{ as, site, commit, files }`. Null: nothing was made here yet. */
 export const host = () => (existsSync(WRITTEN) ? JSON.parse(readFileSync(WRITTEN, 'utf8')) : null);
-const files = () => ['docker-compose.apps.yml', ...(host()?.files ?? [])].flatMap((file) => ['-f', file]);
+export const files = () => ['docker-compose.apps.yml', ...(host()?.files ?? [])].flatMap((file) => ['-f', file]);
 
 export const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 export function run(command, args, { input, quiet = false, allow = false } = {}) {
