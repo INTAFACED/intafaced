@@ -1,0 +1,4 @@
+await t.long('BTC', 500, { stop: false }).catch(e => console.log('long', e.message.slice(0,200)));
+await t.go('/notifications');
+await t.snap('l-notifications');
+console.log((await page.locator('main').innerText().catch(()=>page.locator('body').innerText())).slice(0,3000));
