@@ -13,4 +13,5 @@ const left = async (p, name) => {
   const big = all.filter((a) => !all.some((b) => b !== a && b.includes(a)));
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
-const p = t.page; await p.waitForTimeout(1000); await t.snap('desks-signed'); print(await p.evaluate(() => [location.href, document.body.innerText.slice(0, 400), [...document.querySelectorAll('button,a,input')].filter((e) => e.checkVisibility()).map((e) => `${e.tagName}:${e.getAttribute('aria-label') || e.textContent.trim().slice(0, 50)}=${e.value ?? e.href ?? ''}`).slice(0, 40)]));
+const nu = sololaptop, p = nu.page;
+await p.goto('https://app.local-test.invalid/join/26Dd4kaA4Cm_EOYP'); await nu.settle(); await p.waitForTimeout(1500); await nu.snap('invitation'); await left(p, 'laptop invitation'); print(await p.evaluate(() => document.body.innerText.slice(0, 1500))); print(await esnames(p));
