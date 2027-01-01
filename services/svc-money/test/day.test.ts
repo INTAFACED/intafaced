@@ -589,6 +589,12 @@ it('lets go what gives back no more than was paid, above any limit, and once', a
   expect((await s.door('get-paid').take({ userId: shop.me, wallet: shop.wallet, takes: [most] })).ok).toBe(true);
   expect(await givesBack(shop, buyer, { ...rest, amount: '100.01' })).toEqual({ ok: false, code: 'money.refund_too_much' });
   expect(await givesBack(shop, buyer, rest)).toEqual({ ok: true });
+  // Nobody asked for the last one yet, so the newest stands in its place and the other is a payment, until it is said again. What was asked for stays.
+  expect(await givesBack(shop, buyer, over)).toEqual({ ok: true });
+  expect((await signs(shop.me, shop.wallet, rest)).no).toBe('over_day');
+  expect(await givesBack(shop, buyer, rest)).toEqual({ ok: true });
+  expect((await signs(shop.me, shop.wallet, over)).no).toBe('over_day');
+  expect((await signs(shop.me, shop.wallet, rest)).no).toBeNull();
   expect(await givesBack(shop, buyer, over)).toEqual({ ok: false, code: 'money.refund_too_much' });
   expect(await used(shop.asks)).toBe('1000');
   await goes(shop.wallet, most);
