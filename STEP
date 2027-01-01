@@ -1,21 +1,12 @@
-// People who just traded on a few markets, and among them those who open a few trades an hour and not hundreds.
-const post = async (b) => { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); return r.ok ? r.json() : null; };
-globalThis.seenU ??= new Map(); globalThis.judged ??= new Map();
-for (const coin of ['BTC','ETH','SOL','HYPE','XRP','DOGE','ZEC','SUI','FARTCOIN','PUMP']) for (const x of (await post({ type: 'recentTrades', coin })) ?? []) for (const u of x.users ?? []) globalThis.seenU.set(u, (globalThis.seenU.get(u) ?? 0) + 1);
-const todo = [...globalThis.seenU].filter(([u, n]) => n <= 3 && !globalThis.judged.has(u)).map(([u]) => u);
-const end = Date.now() + 60000; let asked = 0, no = 0;
-for (const u of todo) {
-  if (Date.now() > end) break;
-  const c = await post({ type: 'clearinghouseState', user: u }); asked++;
-  const v = Number(c?.marginSummary?.accountValue ?? 0);
-  if (!c) { no++; await new Promise(r => setTimeout(r, 1500)); continue; }
-  if (v < 1000) { globalThis.judged.set(u, null); continue; }
-  const f = await post({ type: 'userFills', user: u }); if (!f) { no++; await new Promise(r => setTimeout(r, 1500)); continue; }
-  const now = Date.now(), span = f.length ? (now - f.at(-1).time) / 8.64e7 : 0, by = new Map();
-  for (const x of f) { const o = by.get(x.oid) ?? { usd: 0, dir: x.dir, coin: x.coin, t: x.time }; o.usd += x.px * x.sz; by.set(x.oid, o); }
-  const opens = [...by.values()].filter(o => o.dir?.startsWith('Open') && o.usd / v > 0.03);
-  const day = f.filter(x => now - x.time < 8.64e7).length;
-  globalThis.judged.set(u, { u, v: Math.round(v), h1: opens.filter(o => now - o.t < 3.6e6).length, h6: opens.filter(o => now - o.t < 2.16e7).length, h24: opens.filter(o => now - o.t < 8.64e7).length, fillsDay: day, fills: f.length, days: +span.toFixed(1), coins: [...new Set(f.map(x => x.coin))].length, c: [...new Set(opens.slice(0, 20).map(o => o.coin))].slice(0, 4).join() });
+await page.getByRole('button', { name: /^0x7c80/ }).first().click(); await page.waitForTimeout(800);
+await page.getByRole('button', { name: 'Delete', exact: true }).first().click(); await page.waitForTimeout(800);
+const sure = page.getByRole('button', { name: /^(Delete|Yes)/ }).first(); if (await sure.isVisible().catch(() => false)) print('asks again:', await sure.innerText());
+globalThis.urls ??= {};
+for (const a of ['0xec31c16f2ec50d846580c74b0ed1645d94f0d4da', '0x9c4b0e0669aba9212e1764f07ad82120ef669383']) {
+  await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(2000);
+  await page.getByPlaceholder(/public address|0x/).or(page.getByLabel(/public address/)).first().fill(a);
+  for (const n of ['30 days', 'At once', 'Stop loss 10% away']) { const b = page.getByRole('button', { name: n, exact: true }).first(); if ((await b.getAttribute('aria-pressed')) !== 'true') await b.click().catch((e) => print(n, String(e).slice(0, 80))); }
+  await page.getByRole('button', { name: 'View results', exact: true }).first().click(); await page.waitForTimeout(3000);
+  globalThis.urls[a] = page.url(); print(a.slice(0, 6), page.url());
 }
-print('asked', asked, 'no answer', no, 'judged', globalThis.judged.size, 'people', globalThis.seenU.size);
-for (const r of [...globalThis.judged.values()].filter(r => r && r.fillsDay < 290 && (r.fills < 2000 || r.days > 13) && r.h6 >= 3).sort((a, b) => b.h6 - a.h6).slice(0, 15)) print(JSON.stringify(r));
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x/.test(x)).join(' | '));
