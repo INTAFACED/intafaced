@@ -1,3 +1,1 @@
-await page.goto('https://record.local-test.invalid/#check'); await page.reload(); await kit.wait(1500);
-for (const n of ['one digit changed','saved again by another program','an overview']) { await page.getByText(n,{exact:false}).filter({visible:true}).last().click({timeout:5000}).catch(e=>print(n, kit.why(e))); await kit.wait(1500); print('==',n,(await sq(page,5000)).match(/Is a file genuine\?.{0,900}/)?.[0]?.slice(180,800)); await page.getByText('Check another file').click({timeout:4000}).catch(()=>{}); await kit.wait(600);}
-await page.goto(recUrl); await page.reload();
+print(1)
