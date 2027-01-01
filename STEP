@@ -5,7 +5,7 @@ const t0 = Date.now(); let person = 0, n = 0; const rows = [];
 const at = () => ((Date.now() - t0) / 1000).toFixed(1);
 const look = async (s) => { person += s; await P.waitForTimeout(s * 1000); };
 const mark = async (what) => { rows.push(`${at()} s  ${what}`); const a = Date.now(); await P.screenshot({ type: 'webp', quality: 75, path: undefined }).catch(() => {}); await T.snap(`${++n}-${what.replace(/\W+/g, '-').slice(0, 30)}`); };
-const b = (name) => P.getByRole('button', { name }).filter({ visible: true }).last();
+const b = (name) => P.locator('button:not([inert] *)').filter({ visible: true }).and(P.getByRole('button', { name })).last();
 const press = async (one) => { await one.waitFor({ timeout: 30000 }); await (phone ? one.tap() : one.click()); };
 const type = async (one, text) => { await one.waitFor({ timeout: 30000 }); await (phone ? one.tap() : one.click()); await look(0.8); for (const c of text) await one.pressSequentially(c, { delay: 0 }), await look(0.2); };
 const box = (name) => P.getByLabel(name, { exact: true }).filter({ visible: true }).first();
