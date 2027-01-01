@@ -1,3 +1,6 @@
 const T = async (pg) => (await pg.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').replace(/\n+/g,' | ');
-await page.getByRole('button', { name: '$7 one-time One hour with me' }).click(); await page.waitForTimeout(3000); await t.snap('gp2');
-return { a: (await T(page)).slice(0,1800), press: (await kit.pressable(page)).slice(-700) };
+await page.getByRole('button', { name: 'Create link' }).click(); await page.waitForTimeout(6000); await t.snap('gp3');
+const a = (await T(page)).slice(0,1800);
+const links = await page.locator('input').evaluateAll(els => els.map(e => e.value).filter(v => /http/.test(v)));
+s.link = links[0] || (a.match(/https:\/\/[^\s|]+/)||[])[0];
+return { a, links, press: (await kit.pressable(page)).slice(-700) };
