@@ -1,6 +1,1 @@
-await t.out(500)
-await page.waitForTimeout(15000)
-await t.go('/money'); await t.snap('money-after-out')
-console.log(await page.getByRole('main').innerText().catch(async()=> (await page.locator('body').innerText())).then(s=>String(s).slice(0,1500)))
-await t.ask('set a daily limit'); await t.snap('ask-limit')
-console.log(kit.squash ? (await page.locator('body').innerText()).slice(0,900) : '')
+console.log((await page.locator('body').innerText()).slice(0,2500))
