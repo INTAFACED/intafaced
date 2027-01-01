@@ -1,5 +1,6 @@
-await page.getByRole('button',{name:/Borrowers repay/}).click(); await page.waitForTimeout(5000);
-await t.go('/money');
-await page.getByRole('button',{name:'Pay somebody'}).first().click(); await page.waitForTimeout(3000);
-await t.snap('p-pay');
-return (await page.locator('body').innerText()).slice(0,900) + '\n---\n' + (await kit.pressable(page)).toString().slice(0,900);
+await page.keyboard.press('Escape');
+await t.ask('pay $300 to 0x2222222222222222222222222222222222222222');
+await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(6000);
+await t.snap('p-pay-a-review');
+return (await page.locator('body').innerText()).slice(-900) + '\n---\n' + (await kit.pressable(page)).toString().slice(0,700);
