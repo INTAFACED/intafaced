@@ -1,6 +1,4 @@
 const ph = await open('phone'); t = ph; const p=ph.page;
-await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(9000);
-const head=(await p.locator('body').innerText()).slice(0,700);
-await p.getByRole('button',{name:'To an address'}).first().click(); await p.waitForTimeout(3000);
-await ph.snap('g-ph-toaddr');
-return [head, (await p.locator('body').innerText()).slice(0,900), await p.evaluate(()=>[...document.querySelectorAll('input')].map(e=>(e.getAttribute('aria-label')||'')+'|'+e.placeholder+'|'+e.value).join('; ')), JSON.stringify(await kit.pressable(p)).slice(0,900)].join('\n===\n');
+await p.getByRole('textbox',{name:'To'}).fill('0x2222222222222222222222222222222222222222'); await p.getByRole('button',{name:'Go on'}).click(); await p.waitForTimeout(3000);
+await ph.snap('g-ph-amount');
+return [(await p.locator('body').innerText()).slice(-900), await p.evaluate(()=>[...document.querySelectorAll('input')].map(e=>(e.getAttribute('aria-label')||'')+'|'+e.placeholder+'|'+e.value).join('; ')), JSON.stringify(await kit.pressable(p)).slice(0,900)].join('\n===\n');
