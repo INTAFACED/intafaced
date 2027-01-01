@@ -1,17 +1,12 @@
-const { execFileSync } = await import('node:child_process'); const W = kit.within;
-const ps = () => execFileSync('ps', ['-eo', 'pid,stat,time,pcpu,args', '--sort=-time']).toString().split('\n').filter((l) => /--type=|load/.test(l)).map((l) => l.slice(0, 30) + (/--type=([\w-]+)/.exec(l)?.[1] ?? '')).slice(0, 8).join('\n');
-print(ps()); await new Promise((r) => setTimeout(r, 3000)); print('3 s later\n' + ps());
-print('url', ph.page.url());
-const c = ph.cdp1;
-if (!c) print('no cdp session kept');
-else {
-  print('eval:', await W(4000, c.send('Runtime.evaluate', { expression: 'innerWidth+" "+document.visibilityState+" "+Math.round(performance.now())', returnByValue: true }), 'no answer').then((x) => x.result.value, (e) => e.message));
-  await W(3000, c.send('Debugger.enable'), 'dbg enable: no answer').catch((e) => print(e.message));
-  for (let i = 0; i < 5; i++) {
-    const got = new Promise((r) => c.once('Debugger.paused', r));
-    c.send('Debugger.pause').catch(() => {});
-    const e = await W(3000, got, 'never paused').catch((x) => { print(x.message); });
-    if (e) print('STACK ' + e.callFrames.slice(0, 20).map((f) => `${f.functionName || '(anon)'}@${f.url.split('/').pop()}:${f.location.lineNumber + 1}:${f.location.columnNumber}`).join(' < '));
-    await W(2000, c.send('Debugger.resume'), 'x').catch(() => {}); await new Promise((r) => setTimeout(r, 300));
-  }
-}
+const W = kit.within, c = ph.cdp1; const sec = (x) => new Promise((r) => setTimeout(r, x * 1000));
+const m = () => W(4000, c.send('Performance.getMetrics'), 'metrics: no answer').then((x) => Object.fromEntries(x.metrics.map((y) => [y.name, y.value])), (e) => { print(e.message); });
+const a = await m(); await sec(2); const b = await m();
+if (a && b) print(Object.keys(b).filter((k) => b[k] !== a[k]).map((k) => `${k} ${a[k]} -> ${b[k]}`).join('\n'));
+const { execSync } = await import('node:child_process');
+const sh = (x) => { try { return execSync(x, { timeout: 15000 }).toString(); } catch (e) { return 'E ' + String(e.stderr || e.message).slice(0, 300); } };
+print(sh('which gdb perf eu-stack strace; sudo -n true && echo sudo ok'));
+const pid = Number(sh("ps -eo pid,args --sort=-time | grep -- --type=renderer | grep -v grep | head -1 | awk '{print $1}'"));
+print(pid, sh(`ps -L -o tid,comm,time,stat -p ${pid} --sort=-time | head -4`));
+print(W && (await W(3000, c.send('Runtime.terminateExecution'), 'terminate: no answer').then(() => 'terminated', (e) => e.message)));
+await sec(1);
+print('eval after:', await W(4000, c.send('Runtime.evaluate', { expression: 'innerWidth', returnByValue: true }), 'no answer').then((x) => x.result.value, (e) => e.message));
