@@ -1,7 +1,0 @@
-const p = globalThis.mine; const old = t.page; 
-await p.setViewportSize({ width: 390, height: 844 }).catch(()=>0);
-const shot = async (n) => { const b = await p.screenshot({ type: 'jpeg', quality: 70 }); print(n + ':' + b.length); };
-await p.getByRole('button',{name:'My main key is on this device'}).first().click(); await p.waitForTimeout(9000);
-print('--- found'); print((await p.locator('.k-set').first().innerText()).slice(0,420));
-await p.locator('.y-doors button', { hasText: 'Somebody else has it' }).last().click(); await p.waitForTimeout(5000);
-print('--- stolen'); print((await p.locator('.k-rescue').last().innerText()).slice(0,900));
