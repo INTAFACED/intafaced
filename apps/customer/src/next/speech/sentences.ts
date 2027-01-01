@@ -155,6 +155,8 @@ export const SENTENCES = {
     'Hold to confirm {amount}': 'Mantené apretado para confirmar {amount}',
     'Wallet card frozen': 'Tarjeta de la billetera congelada',
     'Single-use card': 'Tarjeta de un solo uso',
+    'Limit {limit} · Closes after this payment': 'Límite {limit} · Se cierra después de este pago',
+    'Your wallet: {balance}': 'Tu billetera: {balance}',
     'This costs more than your limit per purchase.': 'El importe supera tu límite por compra.',
     'This would take you over your daily card limit.': 'Con esta compra superarías el límite diario de tu tarjeta.',
     'Confirmed. Hold again to pay.': 'Confirmado. Volvé a mantener apretado para pagar.',

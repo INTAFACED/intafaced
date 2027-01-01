@@ -4799,6 +4799,7 @@ live/rooms/card/index.ts
   .left → data.left
   .limit → limit
 live/rooms/card/more.ts
+  .upTo → limit
   =alone → done
   moreChoices() cmp#0 → limit
 live/rooms/card/notices.ts
@@ -13723,6 +13724,7 @@ ui/rooms/till/dollars.tsx
   …USDC##. ## → most
 ui/rooms/till/sale.tsx
   .amount → amount ×7 | back | backComing | left | sub#0:left | sub#1:part | noBetter#0:amount
+  .limit → upTo
   .wallet → amount
   =after → amount
   =amount → left
