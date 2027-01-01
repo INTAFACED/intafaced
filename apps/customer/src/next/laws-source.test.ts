@@ -5323,6 +5323,13 @@ ui/columns/no-stop.ts
   all of # can go → value
   mostLost() → max#0:dollars
   you can lose all of it: #. → value
+ui/columns/note.tsx
+  .setup → target.value | target
+  .words → target.value | target
+  =has → saved
+  There it says: “#”. Save again to put your → other ×2
+  disabled=<button → changed
+  …Change the note Change Write why you take this trade Write w → saved ×2
 ui/columns/number.ts
   =el → target
   =v → el.value | value
@@ -6000,6 +6007,7 @@ ui/desk/after/Line.tsx
   Set → stop
   from=<Gone → from
   key=<Gone → to
+  more, → add#1:result | add#2:result
   onClick=<button → bare
   to=<Gone → to
   useBare() useEffect#0 → bare
@@ -6008,8 +6016,7 @@ ui/desk/after/Picture.tsx
   onPointerEnter=Picture Trade picture , → near
 ui/desk/after/SaidWas.tsx
   =all → abs#0:amount ×2
-  =amount → add#0:amount ×2 | sub#0:whole
-  =cent → round·2·half-up | round#0:x
+  =cents → amount
   =whole → nearest#0:result | noBetter#0:amount
   Said → said.amount
   SaidWas() cash#0 → result
@@ -6018,7 +6025,6 @@ ui/desk/after/SaidWas.tsx
   className=<b → result ×2
   funding .amount → funding
   parts() isZero#0 → amount
-  parts() → amount
   slippage .amount → add#0:slippage | add#1:fees | slippage
   target liquidation exit .amount → add#0:price | add#1:fees
 ui/desk/after/fresh.ts
@@ -12327,6 +12333,7 @@ live/moves/sending/send.feature.ts → 0 | 1
 live/moves/sending/send.ts → 49 | 17
 live/moves/sending/ways.ts → 1 | 4
 live/next-door.ts → 0 | 1
+live/notes.feature.ts → 0 | 1
 live/orders/as-it-stands.ts → 7 | 1
 live/orders/coin.ts → 0 | 7
 live/orders/end.ts → 0 | 4
@@ -12468,6 +12475,7 @@ ui/columns/money-asked.ts → 0 | 2
 ui/columns/money.tsx → 5 | 12
 ui/columns/nearest.ts → 1 | 0
 ui/columns/no-stop.ts → 0 | 2
+ui/columns/note.tsx → 0 | 1
 ui/columns/one-line.ts → 6 | 2
 ui/columns/outcome.ts → 1 | 8
 ui/columns/paper.tsx → 0 | 1

@@ -15,6 +15,7 @@ import { memory, nothing, type Bare } from './memory';
 import { useKept } from './receipt';
 import { SaidWas, usePlayed } from './SaidWas';
 import { PayMyself } from './PayMyself';
+import { Note } from './Note';
 import { Picture } from './Picture';
 import { Ready, useReady } from '../waits';
 import { later } from '../../columns/later.tsx';
@@ -246,6 +247,8 @@ export function LastTrade({ open, win = null, sold = null }: { open: (kind: stri
         <SaidWas trade={last} />
       </button>
       <Picture trade={last} />
+      {/* While they still know why. Of several closed with one press each has its own, in History. */}
+      {also === 0 && <Note of={last} />}
       {/* The sum stands before what it can pay: beside one trade's own result another amount would read as a mistake. */}
       {also > 0 && (
         <button className="muted" onClick={() => open('history')}>
