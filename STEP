@@ -1,5 +1,6 @@
-const cdp = await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable').catch(()=>{});
-await page.getByRole('button',{name:'Confirm with my passkey'}).click(); await page.waitForTimeout(15000);
-const b = await page.locator('body').innerText();
-await t.snap('l-unfrozen');
-return (b.includes('Your account is frozen')?'STILL FROZEN':'open') + ' ' + JSON.stringify(b.match(/[^\n]*(unfrozen|unfreeze|passkey.*(fail|wrong)|tomorrow|wait)[^\n]*/gi));
+await t.go('/'); await page.waitForTimeout(3000);
+const r = await t.long('ETH', 2000, { stop: false }).catch(e=>'LONG ERR '+e.message.slice(0,300));
+await page.waitForTimeout(3000);
+await kit.price('ETH', 3960); await page.waitForTimeout(3000);
+const c = await t.close('ETH').catch(e=>'CLOSE ERR '+e.message.slice(0,300));
+return JSON.stringify({r, c}).slice(0,900);
