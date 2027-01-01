@@ -1,3 +1,12 @@
-const { execFileSync } = await import('node:child_process');
-const sh = (c) => { try { return execFileSync('bash', ['-c', c], { encoding: 'utf8', timeout: 110000 }); } catch (e) { return 'ERR ' + (e.stdout || '').slice(-1500) + (e.stderr || '').slice(-900); } };
-print(sh('ls tooling/ci/services.sh; docker ps --format "{{.Names}} {{.Image}} {{.Ports}}" | head; which postgres psql pg_ctl; ls /usr/lib/postgresql 2>/dev/null; ss -ltn | grep -E "543|65432" ; env | grep -E "^LOCAL_STACK_(PG|SLOT)|DATABASE" | cut -d= -f1; sed -n 1,60p tooling/ci/services.sh'));
+const d = await import(process.cwd() + '/tooling/walk/day.mjs');
+const { spawn } = await import('node:child_process');
+spawn('bash', ['-c', 'bash tooling/ci/services.sh start intafaced_test redis; bash tooling/ci/services.sh ready postgres > /tmp/pg.log 2>&1'], { detached: true, stdio: 'ignore' }).unref();
+const f = await kit.another('phone', 'friend');
+globalThis.__friend = f;
+f.page.setDefaultTimeout(8000);
+await d.visit(f, '/money');
+await f.page.getByRole('button', { name: 'Let others find me', exact: true }).tap();
+let name;
+await d.until('a name', async () => { name = /You are @(\w+)/.exec(await f.page.evaluate(() => document.body.innerText))?.[1]; return !!name; });
+globalThis.__name = name;
+print('NAME ' + name);
