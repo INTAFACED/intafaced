@@ -3,7 +3,7 @@
  * liquidation". The engine answers with figures that stand on other screens too; here they are drawn, one under the other, and never guessed.
  */
 import { ownedOf } from '../../base/owned-of.ts';
-import { useScheduledOrders } from '../../base/spread-orders.ts';
+import { useScheduledOrders } from '../../base/use-scheduled-orders.ts';
 import { someRead } from '../../base/known.ts';
 import { NY_CLOSE, dayIn, spanWords } from '../../base/day.ts';
 import { borrowedNow } from '../../base/borrowed.ts';

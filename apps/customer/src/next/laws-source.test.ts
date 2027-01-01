@@ -5830,6 +5830,7 @@ ui/columns/home.tsx
   shareText() tenthsText#2 → whole
   soon() someRead#0 → waits
   soon() sort#0 → near ×2
+  soon() → ideas
   split() → add#0:asset | value | cents
   stop → stop
   swapped() cash#0 → usd
@@ -5838,6 +5839,7 @@ ui/columns/home.tsx
   target → target
   tradeAhead() → target.ahead | target
   useOtherLines() map#0 → price ×2 | on.says | amount | each | stop.trigger | stop ×2 | stop.covers | failed.stop
+  useOtherLines() stringify#0 → ideas
   useOtherLines() usePart#0 → waits
   useShares() usePart#1 → everything
   useSoonLines() map#0 → size ×2 | filled | price | trigger | stop.trigger | stop ×3 | stop.covers | stop.bare | target.trigger | target | carry | fired.left
@@ -10575,7 +10577,7 @@ ui/glass/stage-told.ts
   =gone → from | to | booked | alone.settled | alone
   =has → min·1 | min#0:n
   =held → change ×2
-  =ideas → round·12·half-up | round#0:move | mark
+  =ideas → ideas | round·12·half-up | round#0:move | mark
   =last → value.everything | value ×2 | coins
   =limited → most
   =lines → many·5 | amount | leverage
