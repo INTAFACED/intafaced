@@ -1,6 +1,14 @@
-for (let n=0;n<30;n++){ await page.waitForTimeout(3000); if (await page.getByRole('textbox',{name:'In the link $'}).count()) break }
-const a = await page.locator('body').innerText(); const i = a.indexOf('Save it as a file')
-await t.snap('16-back-at-payment')
-const amt = await page.getByRole('textbox',{name:'In the link $'}).inputValue().catch(()=>null)
-const note = await page.getByRole('textbox',{name:'For'}).inputValue().catch(()=>null)
-return {amt, note, s:a.slice(i, i+500)}
+await page.getByRole('textbox',{name:'In the link $'}).fill('')
+const b = page.getByRole('button',{name:/^Pay yourself/}).first()
+const out = []
+const state = () => page.evaluate(()=>({open: !!document.querySelector('dialog[open]'), focus: document.activeElement?.tagName+' '+(document.activeElement?.textContent||'').slice(0,30), url: location.pathname}))
+for (const how of ['escape','button','escape']) {
+  await b.focus(); await page.keyboard.press('Enter'); await t.draws(30)
+  out.push({how, opened: await state()})
+  if (out.length===1) await t.snap('17-payyourself-open')
+  if (how==='escape') await page.keyboard.press('Escape'); else await page.locator('dialog[open]').getByRole('button',{name:/Close|Done|×/}).first().click()
+  await t.draws(30)
+  out.push({after: await state()})
+}
+await t.snap('18-payyourself-closed')
+return out
