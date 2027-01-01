@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Home"]);
+await globalThis.nc.do(print, ["say","10","There it is: 'Open positions BTC Long 1x, $99', stop at 47,652, and top right '1 stop loss stays at the exchange.' Upcoming: 'BTC stop loss 47,652 -$2.96'. That's what I wanted. Odd: the Ethereum row shows $0.00 and $1.62 side by side, and four cards just say 'Waiting for history'. I'm done."]);
