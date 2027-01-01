@@ -7,8 +7,20 @@ use crate::{errors::Refusal, spaces::space::pg};
 fn when(ms: i64) -> Json {
     Json::str(Instant(ms).iso())
 }
-/// Null rupiah: the partner has never said how much there is, which isn't nothing.
+/// Null rupiah: the partner has never said how much there is, which isn't nothing. Null market: nobody has heard a rate yet, or none is asked for.
 pub fn rail(c: &mut Client) -> Result<Json, Refusal> {
+    let market = c
+        .query_opt(
+            "SELECT bid,ask,asked_ms FROM bank.shop_rates ORDER BY asked_ms DESC LIMIT 1",
+            &[],
+        )
+        .map_err(|e| pg(&e))?;
+    let side = |i: usize| {
+        market.as_ref().map_or(Json::Null, |r| {
+            let n: i64 = r.get(i);
+            Json::str(format!("{}.{:02}", n / 100, n % 100))
+        })
+    };
     let row = c
         .query_opt("SELECT balance,free,low,read_ms FROM bank.shop_rail", &[])
         .map_err(|e| pg(&e))?;
@@ -30,6 +42,12 @@ pub fn rail(c: &mut Client) -> Result<Json, Refusal> {
         (
             "readAt",
             row.as_ref().map_or(Json::Null, |r| when(r.get(3))),
+        ),
+        ("marketBid", side(0)),
+        ("marketAsk", side(1)),
+        (
+            "marketAt",
+            market.as_ref().map_or(Json::Null, |r| when(r.get(2))),
         ),
     ]))
 }

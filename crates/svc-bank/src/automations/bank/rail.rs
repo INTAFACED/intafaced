@@ -196,6 +196,7 @@ impl Bank {
 
     /// Twice no answer: phones say that shops can't be paid before anybody scans. It is over once the partner answers and every open payment has its end.
     pub(super) fn watch(&self, d: &Deps<'_>) -> Result<(), Refusal> {
+        self.watch_rate(d)?;
         let ask = || self.ask(Json::obj([("op", Json::str("rupiah"))]));
         let Ok(said) = ask().or_else(|_| ask()) else {
             return alarm(d, "silence", "", Some(SILENCE));

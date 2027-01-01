@@ -15,6 +15,14 @@ function testValue(name) {
   return entry.value;
 }
 
+/** A dollar in rupiah from a market the partner has no part in. The open beta asks a real one. A stack without it has one rate for good, the partner's own. */
+const shopRate = (open) => ({
+  BANK_SHOP_RATE_SOURCE: open ? testValue('BANK_SHOP_RATE_SOURCE') : 'fixed:18522',
+  BANK_SHOP_RATE_OLD_SECONDS: testValue('BANK_SHOP_RATE_OLD_SECONDS'),
+  BANK_SHOP_RATE_APART_BP: testValue('BANK_SHOP_RATE_APART_BP'),
+  BANK_SHOP_RATE_JUMP_BP: testValue('BANK_SHOP_RATE_JUMP_BP'),
+});
+
 function offrampCooling() {
   const asked = process.env.LOCAL_STACK_BANK_OFFRAMP_COOLING;
   if (asked === undefined || asked === '') return { BANK_OFFRAMP_COOLING_HOURS: '24' };
@@ -102,6 +110,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     BANK_WALLET_PROOF_VALID_DAYS: '180',
     BANK_ADDRESS_APPROVAL_LINK_MINUTES: '30',
     BANK_TEST_PARTNER: 'test',
+    ...shopRate(PUBLIC_ORIGIN === TEST_SITE),
     ...(process.env.LOCAL_STACK_WEEKLY_PAYDAY === 'on' ? { BANK_WEEKLY_PAYDAY: 'on' } : {}),
     ...(process.env.LOCAL_STACK_PAYDAY_TO_WALLET === 'on' ? { BANK_PAYDAY_TO: 'wallet' } : {}),
     ...(process.env.LOCAL_STACK_DOLLARS_AT_HOME === 'on' ? { BANK_DOLLARS_IN: 'wallet' } : {}),
