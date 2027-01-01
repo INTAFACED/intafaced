@@ -1,11 +1,6 @@
-await page.locator('[data-goes="account"]').filter({visible:true}).first().click().catch(()=>{}); 
-await page.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(1500);
-const fill = await t.long('BTC', 100000, { stop:false, leverage:20 });
 const done = page.getByRole('button',{name:/^Done/}); if (await done.count()) await done.first().click();
-await kit.price('XRP', 2.3);
-await page.waitForTimeout(200000);
-const msgs = kit.phone().slice(n3).map(m=>[m.kind, m.title, m.body.replace(/^TEST[^.]*\. /,'').slice(0,90)]);
-await page.getByRole('tab',{name:'Home'}).click().catch(()=>{}); await page.waitForTimeout(2000);
-await t.snap('m-off-home');
-const c = await t.close('BTC').catch(e=>e.message.slice(0,200));
-return { fill: String(JSON.stringify(fill)).slice(0,300), msgs, later: kit.phone().slice(n3).map(m=>m.title) }
+await page.locator('[data-goes="account"]').filter({visible:true}).first().click(); await page.waitForTimeout(2000);
+const back = page.getByRole('button',{name:'What happened'}); if (await back.count()) await back.first().click(); await page.waitForTimeout(1500);
+await t.snap('m-inbox');
+const b = await page.locator('body').innerText(); const i = b.lastIndexOf('What happened\nAll');
+return b.slice(i, i+2200)
