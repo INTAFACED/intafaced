@@ -32,7 +32,7 @@ export async function play({ kit, minutes = 3, room = '/trade/futures', size = [
   mkdirSync(dir, { recursive: true });
   const bin = await got(dir);
   // The person allows everything once, so that no run ends at a question only a wallet can answer.
-  if (!globalThis.__ready?.cookies) {
+  if (!globalThis.__ready?.jar) {
     const t = await kit.another();
     await t.long('SOL', 300, { limit: 100, stop: 90 });
     await t.page.goto(kit.PUBLIC + room);
@@ -40,7 +40,8 @@ export async function play({ kit, minutes = 3, room = '/trade/futures', size = [
     const kept = await t.page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => !/\.next\.(candles|list\.)|unsent-orders/.test(k))));
     await t.page.close();
     const cookies = (await t.ctx.cookies()).filter((c) => c.domain.endsWith(kit.ZONE));
-    globalThis.__ready = { owner: t.user, cookies, kept };
+    const jar = new Map(cookies.map((c) => [`${c.name} ${c.path}`, `${c.name}=${c.value}; Path=${c.path}; Secure; SameSite=${c.sameSite}${c.httpOnly ? '; HttpOnly' : ''}`]));
+    globalThis.__ready = { owner: t.user, jar, kept };
     await t.ctx.close();
   }
   const w = await world({ kit, ...globalThis.__ready, plant });

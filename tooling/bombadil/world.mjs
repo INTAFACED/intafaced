@@ -25,10 +25,10 @@ const parsed = (text) => {
 };
 
 /**
- * `kit` is the walk's own (tooling/walk/kit.mjs). `cookies` and `kept` are what the browser of somebody signed in holds (the key it trades with among it),
- * `owner` is their wallet. `plant` makes one thing wrong on purpose, to see that its rule catches it.
+ * `kit` is the walk's own (tooling/walk/kit.mjs). `jar` and `kept` are what the browser of somebody signed in holds, its cookies and its memory (the key
+ * it trades with among it), `owner` is their wallet. `plant` makes one thing wrong on purpose, to see that its rule catches it.
  */
-export async function world({ kit, owner, cookies, kept, plant = null, keys = path.join(process.env.RUNNER_TEMP, 'door') }) {
+export async function world({ kit, owner, jar, kept, plant = null, keys = path.join(process.env.RUNNER_TEMP, 'door') }) {
   const [host, port] = kit.here.door.split(':');
   const exchange = async (at, more) => {
     const r = await fetch(kit.here.exchange + at, {
@@ -85,11 +85,7 @@ export async function world({ kit, owner, cookies, kept, plant = null, keys = pa
       r.on('error', no);
       r.end(sending);
     });
-  /**
-   * The cookies of the one sign-in all runs share, as a browser would hold them by now: the key that trades belongs to this sign-in, and each answer may
-   * bring a newer cookie. Signing in again would end every run at "Allow trading".
-   */
-  const jar = new Map(cookies.map((c) => [`${c.name} ${c.path}`, `${c.name}=${c.value}; Path=${c.path}; Secure; SameSite=${c.sameSite ?? 'Lax'}${c.httpOnly ? '; HttpOnly' : ''}`]));
+  /** The jar outlives a run, as all runs share one sign-in: the key that trades belongs to it, and each answer may bring a newer cookie. */
   const keep = (set) => {
     for (const one of [].concat(set ?? [])) jar.set(`${one.slice(0, one.indexOf('='))} ${/;\s*path=([^;]+)/i.exec(one)?.[1] ?? '/'}`, one);
   };
