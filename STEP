@@ -1,5 +1,2 @@
 const S = kit.wait, g = X.g;
-await page.evaluate(() => { window.__c = []; navigator.clipboard.writeText = async (x) => { window.__c.push(x); }; });
-await page.getByRole('button', { name: 'Copy link' }).click(); await S(500); X.link = (await page.evaluate(() => window.__c))[0]; print('LINK ' + X.link);
-print('OUT ' + JSON.stringify(await g.out(100)).slice(0, 300));
-await g.page.goto(kit.PUBLIC + new URL(X.link).pathname); await S(5000); print('BUYER ' + g.page.url() + ' ' + (await X.text(g.page, 1500)) + ' || ' + (await X.btn(g.page))); await g.snap('b1-pay');
+await g.page.getByRole('button', { name: 'Pay with your INTAFACED account' }).click(); await S(5000); print('BUYER ' + g.page.url() + ' ' + (await X.text(g.page, 1500)).slice(-700) + ' || ' + (await X.btn(g.page)).slice(-300)); await g.snap('b2-app');
