@@ -824,11 +824,11 @@ it('says that the list of ideas can’t be read, and keeps the way to stop every
   function Beside({
     runs,
     now = { is: 'loading' },
-    as = 'owner',
+    as = 'person',
   }: {
     runs: Known<never[]>;
     now?: Known<AloneNow>;
-    as?: string;
+    as?: Who['as'];
   }): JSX.Element {
     const alone = useAlone({
       ...plugWith({ runs: still(runs), now: still(now) }),
