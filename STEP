@@ -1,2 +1,17 @@
 const T = await import(process.cwd() + '/apps/mobile/tap/played/together.mjs');
-globalThis.W = await T.open({ kit, mailed: (...m) => t.mailedCode(...m) }); print('open');
+const P = await import(process.cwd() + '/apps/mobile/tap/played/phones.mjs');
+const pic = async (n) => { for (const one of [W.till, W.pay]) await one.snap(`${kit.here.out}/r-${n}-${one.name}.png`); };
+const $ = async () => `${await W.dollars(W.guest.wallet)} ${await W.dollars(W.shop.wallet)}`;
+print('before', await $());
+const link = await T.sell(W, '4.50', 'Coffee');
+await P.hold(W.pay.radio, W.till.radio);
+const b = W.bill = await T.billOf(W, link);
+await b.says('Hold to pay $4.50'); await b.press('Hold to pay $4.50', 1300);
+await b.says('Receipt', 60000); await W.counter.says('Receipt', 60000);
+await kit.wait(1000); await pic('1-paid'); print('after', await $());
+const s = Date.now(); await W.counter.says('Refund a part', 400000); print('refund offered after s', (Date.now() - s) / 1000);
+await pic('2-final'); print('TILL', (await W.counter.text()).slice(0, 500));
+await W.counter.press('Refund a part'); await W.counter.fill('Amount to refund in dollars', '1.25'); await kit.wait(800); await pic('3-part');
+print('TILL', (await W.counter.text()).slice(0, 500));
+await W.counter.press('Hold to refund $1.25', 1600);
+await kit.wait(15000); await pic('4-refunded'); print('TILL', (await W.counter.text()).slice(0, 700)); print('PAY', (await b.text()).slice(0, 700)); print('after refund', await $());
