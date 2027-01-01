@@ -1,5 +1,9 @@
-globalThis.plain = (p) => p.evaluate(() => [...document.querySelectorAll('span.coin.letters')].filter((e) => !(e.nextElementSibling?.tagName === 'IMG')).map((e) => (e.closest('button,a,li,tr,.row')?.innerText ?? e.textContent).replace(/\s+/g, ' ').slice(0, 60)));
-globalThis.text = async (p, n = 2500) => (await p.locator('main').filter({ visible: true }).last().innerText()).replace(/\n+/g, ' | ').slice(0, n);
-await t.page.goto(kit.PUBLIC + '/trade'); await t.settle(); await t.snap('markets-1710');
-print(t.page.url(), 'letters', await plain(t.page), await t.page.evaluate(() => document.querySelectorAll('.coin').length));
-print(await text(t.page, 3500));
+const listed = async () => { // the list is drawn as it scrolls
+  const got = new Set();
+  for (let i = 0; i < 60; i++) {
+    const now = await t.page.evaluate(() => { const o = [...document.querySelectorAll('[role=option]')]; const l = o.at(-1); l?.scrollIntoView(); return o.map((e) => e.innerText.replace(/\s+/g, ' ').split(/ [\d–]/)[0]); });
+    const was = got.size; now.forEach((n) => got.add(n)); await t.page.waitForTimeout(120); if (got.size === was && i > 3) break;
+  }
+  return [...got];
+};
+for (const tab of ['Coins', 'Shares', 'Indexes']) { await t.page.getByRole('tab', { name: tab, exact: true }).click(); await t.page.waitForTimeout(600); const l = await listed(); print(tab, l.length, l.join(', ').slice(0, 3800)); print('letters', await plain(t.page)); }
