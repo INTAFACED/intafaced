@@ -1,4 +1,3 @@
-await page.getByRole('button', { name: 'Close', exact: true }).click().catch(()=>{}); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: /Set aside a bill/ }).click(); await page.waitForTimeout(4000);
-await t.snap('99-bill');
-return [(await page.locator('body').innerText()).match(/Set aside a bill[\s\S]{0,900}/g)?.at(-1), await kit.pressable(page).then(x=>x.slice(-900))];
+await page.getByRole('button', { name: /^Pay yourself/ }).click(); await page.waitForTimeout(5000);
+await t.snap('100-payday2');
+return await page.evaluate(() => [...document.querySelectorAll('button,a,summary,[role=button]')].filter(e => /bill|Friday|Compare/i.test(e.innerText)).map(e => e.tagName + ':' + e.innerText.slice(0,80) + ' inert=' + !!e.closest('[inert]')));
