@@ -263,6 +263,24 @@ export class Judge {
     return is ?? true;
   }
 
+  /** By how much less their savings were worth after each loan that was lost, as the network has it now. */
+  async lost(told: Told): Promise<bigint> {
+    const { read } = this.w.chain;
+    const { address: owner } = told.who.wallet;
+    let all = 0n;
+    for (const address of new Set((await this.went(told)).map((one) => one.pool))) {
+      const pool = { address, abi: PRACTICE_POOL_ABI } as const;
+      const worthAt = (shares: bigint, blockHash: Hex): Promise<bigint> =>
+        read.readContract({ ...pool, functionName: 'convertToAssets', args: [shares], blockHash });
+      for (const { blockHash } of await read.getContractEvents({ ...pool, eventName: 'LoanLost', fromBlock: 0n, strict: true })) {
+        const { parentHash } = await read.getBlock({ blockHash });
+        const shares = await read.readContract({ ...pool, functionName: 'balanceOf', args: [owner], blockHash: parentHash });
+        all += (await worthAt(shares, parentHash)) - (await worthAt(shares, blockHash));
+      }
+    }
+    return all;
+  }
+
   /** Once the weather is calm and nothing is on its way. */
   async atRest(told: Told, seen: Overview): Promise<string[]> {
     const wrong = await this.always(told, seen);

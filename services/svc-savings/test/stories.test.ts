@@ -27,7 +27,7 @@ const ABOUT = [
   'packages/money-contract',
 ];
 /** Every story that once failed, whether the service was wrong or the judge. Whoever repairs one adds its number. */
-const FAILED: readonly number[] = [328373018, 1200009, 2704000];
+const FAILED: readonly number[] = [328373018, 1200009, 2704000, 52730460014];
 const SEEDS = storySeeds({ count: Number(process.env.RUNS ?? 2), from: process.env.SEED, failed: FAILED, about: ABOUT });
 const [PEOPLE, STEPS] = [3, 11];
 /** So long the longest wait there is can take: a move that never happens is over after 30 seconds, or after 90 where a wrong time was believed. */
@@ -96,6 +96,8 @@ class Story {
   private readonly began = Date.now();
   /** How often the network has taken blocks back. */
   private replaced = 0;
+  /** How often it had by the time somebody asked for the money of a payment, by its number. */
+  private readonly askedAt = new Map<Hex, number>();
   private over = false;
   private other: string | null = null;
   /** Each person has dice of their own, and so has the weather: what one of them does never depends on how fast the others are. */
@@ -189,7 +191,8 @@ class Story {
   }
 
   /** Whoever was promised a payment fetches it. Money that was promised is there. */
-  private async collects({ who, paid }: Told, nonce: Hex): Promise<void> {
+  private async collects(told: Told, nonce: Hex): Promise<void> {
+    const { who, paid } = told;
     const terms = paid.get(nonce);
     if (terms === undefined) return;
     let last = '';
@@ -203,9 +206,13 @@ class Story {
         return false;
       }
     };
-    await until('the payment to be fetched', () => this.alone(once), { good: (is) => is, seconds: 30 }).catch(() =>
-      this.bad(who, [`$${terms.amount} was promised to somebody, and the wallet couldn't pay it: ${last}`]),
-    );
+    await until('the payment to be fetched', () => this.alone(once), { good: (is) => is, seconds: 30 }).catch(async () => {
+      // The network can take back the block in which this money came out of savings. When a loan is lost before it comes out again, it is less by that much.
+      const isReplaced = this.replaced > (this.askedAt.get(nonce) ?? this.replaced);
+      const isLost = isReplaced && (await w.chain.has(who.wallet.address)) + (await judge.lost(told)) >= units(terms.amount);
+      if (isLost) return this.say(`${who.key} can't pay ${terms.amount}, and is short by no more than savings lost`);
+      this.bad(who, [`$${terms.amount} was promised to somebody, and the wallet couldn't pay it: ${last}`]);
+    });
   }
   private async pays(told: Told, amount: string, order?: Order): Promise<boolean> {
     const { who, paid } = told;
@@ -227,6 +234,7 @@ class Story {
   /** So that this much is free in their wallet. What the service says became of it. Most ask again when it is no. */
   private async brings({ who, came }: Told, need: bigint, { alone, pays }: { alone: boolean; pays: Order }): Promise<string> {
     const mine = { moves: new Set<string>(), alone };
+    this.askedAt.set(pays.nonce, this.replaced);
     came.push(mine);
     for (let tries = 0; ; tries++) {
       const id = randomUUID();
