@@ -276,7 +276,7 @@ describe('a change to the account', () => {
       again = asked(await prove(code, { with: 'authenticator', code: '222222' }));
     expect(first.next).toBeUndefined();
     // Catches: the same empty field after a right code, without a word, as if that code had failed (25 Dec 2026).
-    expect(code.next).toContain('That was right');
+    expect(code.next).toContain('Code accepted');
     expect(again.because).toBeTruthy();
     const second = asked(await prove(again, { with: 'authenticator', code: '333333' }));
     expect(await prove(second, { with: 'authenticator', code: '444444' })).toMatchObject({ result: 'done' });
@@ -367,7 +367,7 @@ describe('a change to the account', () => {
     expect(await prove(asked(await run(order)), { with: 'authenticator', code: '123456' })).toMatchObject({
       result: 'refused',
       field: 'now',
-      words: 'That isn’t your password.',
+      words: 'Wrong password.',
     });
     wants = false;
     old = true;
@@ -435,7 +435,7 @@ describe('a change to the account', () => {
     const { sent, do: run, prove } = orders(facts(0, false, true), () => answers.shift() ?? { ok: true, data: {} });
     const first = asked(await run({ do: 'renew password', next: 'the one I have already' }));
     const other = asked(await prove(first, { with: 'mailed code', code: '123456' }));
-    expect(other).toMatchObject({ good: ['new password'], because: 'That is the password you have already.' });
+    expect(other).toMatchObject({ good: ['new password'], because: 'That is already your password.' });
     expect(await prove(other, { with: 'new password', code: 'short' })).toMatchObject({ result: 'refused', code: 'next.password' });
     expect(await prove(other, { with: 'new password', code: 'another long password' })).toMatchObject({ result: 'done' });
     expect(sent.map(({ path }) => path)).toEqual(['auth.requestPasswordReset', 'auth.completePasswordReset', 'auth.completePasswordReset']);
@@ -458,7 +458,7 @@ describe('a change to the account', () => {
       };
     };
     const all = orders({}, service());
-    expect(await all.do({ do: 'end all keys' })).toEqual({ result: 'done', words: 'No key works any more.' });
+    expect(await all.do({ do: 'end all keys' })).toEqual({ result: 'done', words: 'All keys ended.' });
     expect(all.sent.filter(({ path }) => path === 'developerKeys.revoke').map(({ input }) => input['keyId'])).toEqual(['one', 'two']);
     expect(await orders({}, service(['two'])).do({ do: 'end all keys' })).toMatchObject({ result: 'refused', code: 'next.some_left' });
     expect(await orders({}, service([], true)).do({ do: 'end all keys' })).toMatchObject({ result: 'refused', code: 'next.unread' });
@@ -535,9 +535,9 @@ describe('a change to the account', () => {
   });
 
   it('says before a freeze that nobody without a second factor can end it', () => {
-    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('can’t open it again yourself');
-    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('set or moved more than a day ago goes on');
-    expect(orders(facts(1)).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).not.toContain('can’t open it again yourself');
+    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('only Support can unfreeze your account');
+    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('set or moved more than a day ago stays active');
+    expect(orders(facts(1)).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).not.toContain('only Support can unfreeze your account');
   });
 });
 

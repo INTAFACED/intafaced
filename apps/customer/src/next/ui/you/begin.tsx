@@ -148,7 +148,7 @@ function Runs({ runs, now }: { runs: NonNullable<Plug['runs']>; now: RunsNow }):
                     label={`Restore the account with ${holdsOf(one)}, archived on ${day(one.since)}`}
                     press={() => press(one.id, runs.back(one.id))}
                   >
-                    {busy === one.id ? 'Restoring…' : 'Bring back'}
+                    {busy === one.id ? 'Restoring…' : 'Restore'}
                   </Press>
                 }
               />

@@ -28,7 +28,7 @@ const ABOUT: Readonly<Record<CategoryId, string>> = {
   price_alerts: 'Price alerts',
   promotions: 'Offers and rewards',
   news: 'App updates',
-  status: 'Repairs and outages',
+  status: 'Maintenance and outages',
 };
 const STATE: Readonly<Record<Exclude<ChannelState, 'always'>, readonly [Telling['ways'][number]['state'], string]>> = {
   platformOff: ['off', 'Channel unavailable.'],

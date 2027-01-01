@@ -803,7 +803,7 @@ export function movedOf(all: Lists): Moved[] {
         kind: isDollars ? 'apart' : 'swap',
         what: isCost ? 'fee' : 'transfer',
         words: isCost
-          ? 'Interest on what you borrowed'
+          ? 'Borrow interest'
           : isDollars
             ? besideWords('loan', back, asset)
             : `${asset} sold to pay back your loan`,

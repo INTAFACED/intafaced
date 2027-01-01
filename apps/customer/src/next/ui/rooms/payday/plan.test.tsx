@@ -39,7 +39,7 @@ it('distinguishes a bill still waiting for money from an unconfirmed payment at 
   expect(billWords(rent, at + 86_400_000)).toContain('confirm payment or release');
   expect(billWords(rent, at - 1)).toContain('Set aside, so it’s already out of');
   expect(billWords(rent, at)).toContain('Set aside and due now');
-  expect(billWords({ ...rent, stage: 'checking' }, at)).toContain('may have been paid already');
+  expect(billWords({ ...rent, stage: 'checking' }, at)).toContain('may already be paid');
   expect(billWords({ ...rent, stage: 'cancelling' }, at)).toContain('back in Spending');
 });
 // Catches: "it leaves tomorrow" of a bill to somebody new while the account is frozen, on the line whose other words say that it is paused.

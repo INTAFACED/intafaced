@@ -411,7 +411,7 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
       id: `stop ${s.id}`,
       face: 'alarm',
       name: `${coinOf(s.coin)} no longer has a ${stopNoun(s.holds)}`,
-      more: `${exactly(s.size)} ${s.holds === 'coin' ? 'that you own' : s.holds}. Its ${stopNoun(s.holds)} at ${exactly(s.price)} ended with the freeze. ${s.holds === 'coin' ? (frozen ? 'To sell it, open your account again.' : 'You can sell it.') : 'You can close it now.'}`,
+      more: `${exactly(s.size)} ${s.holds === 'coin' ? 'that you own' : s.holds}. Its ${stopNoun(s.holds)} at ${exactly(s.price)} ended with the freeze. ${s.holds === 'coin' ? (frozen ? 'To sell it, unfreeze your account.' : 'You can sell it.') : 'You can close it now.'}`,
       at: HOME,
     });
   for (const s of at?.keeps ?? [])

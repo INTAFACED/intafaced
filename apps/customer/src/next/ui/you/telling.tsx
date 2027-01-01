@@ -13,7 +13,7 @@ import { Row, Switch } from './parts.tsx';
 type Way = Told['ways'][number]['way'];
 const BY: Readonly<Record<Way, string>> = {
   app: 'in the app',
-  email: 'by mail',
+  email: 'by email',
   push: 'on this device',
   sms: 'by text message',
   telegram: 'on Telegram',

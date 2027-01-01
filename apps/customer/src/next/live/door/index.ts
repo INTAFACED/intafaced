@@ -108,7 +108,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
   const invite = (): Invite | null => {
     const code = codeIn(back);
     if (code !== null && leader?.code === code) return { from: null, state: 'good', words: leader.words };
-    return inviteToken ? { from: null, state: 'unread', words: 'Your invitation comes along.' } : null;
+    return inviteToken ? { from: null, state: 'unread', words: 'Your invitation will be applied.' } : null;
   };
   async function readLeader(): Promise<void> {
     const code = codeIn(back);
@@ -194,7 +194,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
   /** Nobody knows what became of it. If it went through, this browser is signed in, and our service says so. */
   async function lost(): Promise<Answer> {
     await deps.look();
-    return deps.signedIn() ? isIn() : refused('no_answer', 'No answer came, and nobody was signed in. Try again.');
+    return deps.signedIn() ? isIn() : refused('no_answer', 'No response. You aren’t signed in. Try again.');
   }
 
   // ---------------------------------------------------------------- what our service said
@@ -220,7 +220,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
         ...(options?.totp !== false && way.again ? (['authenticator', 'recovery code'] as const) : []),
       ];
       if (good.length === 0)
-        return refused('no_second_step', 'This account asks for a second step that this way in can’t take. Use a code by mail.');
+        return refused('no_second_step', 'This account needs a second step that this sign-in method doesn’t support. Use an email code.');
       if (second) clearTimeout(second.ends);
       second = { options, again: way.again, from: way.from, ends: setTimeout(() => toName(TOOK_TOO_LONG), HOLD_MS) };
       stand({ at: 'second step', good, until: Date.now() + HOLD_MS });
@@ -410,10 +410,10 @@ export function createDoor(deps: DoorDeps): AtDoor {
           signal: signal(),
         }),
       );
-      if (signed.status === 'none') return { said: refused('no_wallet', 'No wallet answered in this browser.') };
+      if (signed.status === 'none') return { said: refused('no_wallet', 'No wallet found in this browser.') };
       if (signed.status === 'rejected')
-        return { said: refused('wallet_rejected', 'You turned it down in your wallet. Nobody was signed in.') };
-      if (signed.status === 'failed') return { said: refused('wallet_failed', 'Your wallet couldn’t sign. Nobody was signed in.') };
+        return { said: refused('wallet_rejected', 'Rejected in your wallet. You aren’t signed in.') };
+      if (signed.status === 'failed') return { said: refused('wallet_failed', 'Your wallet couldn’t sign. You aren’t signed in.') };
       if (signed.status === 'refused') return { done: signed.result };
       const { flowId, message, signature } = signed.answer;
       const input = { flowId, message, signature, ...(totpCode ? { totpCode } : {}) };
@@ -452,7 +452,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
       return mine === turn ? take(answer, { name: sent?.name ?? '', field: undefined, from: was.from, again: was.again }) : NONE_DUE;
     }
     const code = proof === 'authenticator' ? typed.replace(/\s/g, '') : typed.trim();
-    if (!code || !was.again) return refused('no_code', 'Type the code first.', { field: 'code' });
+    if (!code || !was.again) return refused('no_code', 'Enter the code first.', { field: 'code' });
     const answer = await was.again(code);
     return mine === turn ? take(answer, { name: sent?.name ?? '', field: 'code', from: was.from, again: was.again }) : NONE_DUE;
   }
@@ -531,7 +531,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
       if (!validAuthSession(session)) return false;
       deps.arrive(session);
       const wallet = deps.wallet();
-      if (opened) stand({ at: 'outside', invite: null, said: 'Your account is open. Its wallet is being made.' });
+      if (opened) stand({ at: 'outside', invite: null, said: 'Account created. Setting up its wallet.' });
       if (opened) await Promise.race([wallet, pause(NEW_WALLET_MS)]);
       await isIn({ new: opened });
       return true;
@@ -614,7 +614,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
       case 'use the link':
         return backIn.useLink(order.password);
       default:
-        return Promise.resolve(refused('not_here', 'That can’t be done here.'));
+        return Promise.resolve(refused('not_here', 'Not available here.'));
     }
   }
   let running: Promise<Answer> | null = null;

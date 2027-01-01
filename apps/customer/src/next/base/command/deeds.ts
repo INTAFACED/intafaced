@@ -552,7 +552,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     for (const w of val(d.alerts.ways.read()) ?? [])
       if (w.id !== 'here') {
         const on = w.state === 'on',
-          by = w.id === 'push' ? 'on your device' : 'by mail';
+          by = w.id === 'push' ? 'on your device' : 'by email';
         one(
           `way:${w.id}`,
           `Price alerts ${by}`,
@@ -1043,7 +1043,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         'notifications notify messages mail push telegram text alerts tell me what we tell you',
         room(s, 'account', 'telling'),
       );
-    const by2 = { app: 'in the app', email: 'by mail', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' } as const;
+    const by2 = { app: 'in the app', email: 'by email', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' } as const;
     for (const w of tell?.ways ?? [])
       if (w.way === 'push' && w.state !== 'off' && p.can('tell me by')) {
         const here = w.state === 'on' && w.here === true;
