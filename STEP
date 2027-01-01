@@ -1,4 +1,4 @@
 const p = globalThis.mm2.t.page;
-await p.getByRole('button',{name:'Close'}).first().click().catch(()=>{}); await p.waitForTimeout(2000);
-await globalThis.mm2.t.snap('q3-home');
-return [new URL(p.url()).pathname, await kit.pressable(p).then(x=>JSON.stringify(x).slice(0,1200))];
+await p.getByRole('button',{name:'Sign in'}).click(); await p.waitForTimeout(4000);
+await globalThis.mm2.t.snap('q4-signin');
+return [new URL(p.url()).pathname, (await p.locator('[role=dialog]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,500), await kit.pressable(p).then(x=>JSON.stringify(x).slice(0,900))];
