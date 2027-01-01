@@ -6,10 +6,10 @@ import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { TestMoney } from '../test-money.tsx';
-import { Buy, One, Shops, TELLS, useAhead, useOwner, Yours } from './parts.tsx';
+import { Buy, One, Shops, TELLS, useAhead, useSignedIn, Yours } from './parts.tsx';
 
 export function Passes(props: ScreenProps<PassesPart>): JSX.Element {
-  const user = useOwner(props.engine);
+  const user = useSignedIn(props.engine);
   return user ? (
     <Mine key={user} {...props} />
   ) : (

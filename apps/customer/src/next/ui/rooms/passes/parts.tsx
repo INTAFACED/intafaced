@@ -35,7 +35,7 @@ const isOver = (state: SpendState): boolean => state === 'paid' || state === 're
 /** Codes that are fetched ahead, so that they are there when the connection isn't. */
 const AHEAD = 12;
 
-export const useOwner = ({ owner }: PassesPart): string | null => useSyncExternalStore(owner.watch, owner.read, owner.read);
+export const useSignedIn = ({ owner }: PassesPart): string | null => useSyncExternalStore(owner.watch, owner.read, owner.read);
 const useAll = ({ all }: PassesPart) => useLive(all);
 /** A shop's cellar has no reception: the codes of whatever can still be used come along with the list. */
 export function useAhead(engine: PassesPart): void {

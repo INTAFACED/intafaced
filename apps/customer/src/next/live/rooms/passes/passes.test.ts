@@ -8,8 +8,9 @@ import { createPasses, heldOf, isPass, leftSays } from './index';
 
 const partial = <T>(some: Partial<T>): T => some as T;
 const shop = { id: 'grocer-one', name: 'Grocer One', about: '', min: '10', max: '100', step: null, amounts: ['10', '25', '50', '100'] };
+const ID = 'a1b2c3d4-0000-4000-8000-000000000001';
 const pass = (more: Partial<Pass> = {}): Pass => ({
-  ...{ id: 'p1', shop: 'Grocer One', price: '23.47', face: '25', state: 'paid', used: '23.47', left: '1.53' },
+  ...{ id: ID, shop: 'Grocer One', price: '23.47', face: '25', state: 'paid', used: '23.47', left: '1.53' },
   createdAt: '2027-01-01T15:00:00.000Z',
   ...more,
 });
@@ -22,7 +23,7 @@ function room(answers: Readonly<Record<string, unknown>>) {
       asked.push(path);
       const is = answers[how?.method === 'POST' ? `POST ${path}` : path];
       return is === undefined || is instanceof Error
-        ? { ok: false, reason: 'refused', code: is?.message ?? 'personal_pay.not_found', message: '' }
+        ? { ok: false, reason: 'error', code: is?.message ?? 'personal_pay.not_found', message: '' }
         : { ok: true, data: output.parse(is) };
     },
     engine = createPasses(
@@ -59,25 +60,25 @@ it('says what is left to the cent, on passes that still have something', () => {
     null,
   ]);
   expect(heldOf(all).map(({ title, tells, part }) => [title, tells, part])).toEqual([
-    ['Grocer One pass', '$1.53 left. Show its code at the till.', 'passes/p1'],
+    ['Grocer One pass', '$1.53 left. Show its code at the till.', `passes/${ID}`],
     ['Coffee Two pass', '$7.00 left. Show its code at the till.', 'passes/p2'],
   ]);
 });
 // Catches: a code that is as good as cash, still in the page for whoever signs in next.
 it('keeps a code for a page without a connection, and for nobody else', async () => {
-  const { engine, asked, be } = room({ '/v1/passes': { passes: [pass()] }, '/v1/passes/p1/code': { id: 'p1', code: 'SIM1' } });
-  expect(await engine.code('p1')).toBe('SIM1');
+  const { engine, asked, be } = room({ '/v1/passes': { passes: [pass()] }, [`/v1/passes/${ID}/code`]: { id: ID, code: 'SIM0001' } });
+  expect(await engine.code(ID)).toBe('SIM0001');
   const before = asked.length;
-  expect([await engine.code('p1'), asked.length]).toEqual(['SIM1', before]);
-  expect(engine.kept('p1')).toEqual({ pass: pass(), code: 'SIM1' });
+  expect([await engine.code(ID), asked.length]).toEqual(['SIM0001', before]);
+  expect(engine.kept(ID)).toEqual({ pass: pass(), code: 'SIM0001' });
   be('two');
-  expect(engine.kept('p1')).toBeNull();
+  expect(engine.kept(ID)).toBeNull();
   be('one');
-  expect(engine.kept('p1')).toBeNull();
+  expect(engine.kept(ID)).toBeNull();
 });
 it('asks for no code of a pass that isn’t paid, and a refusal says that nothing was paid', async () => {
   const { engine, asked } = room({ '/v1/passes': { passes: [pass({ state: 'returned', left: '0' })] }, 'POST /v1/passes': new Error('x') });
-  await expect(engine.code('p1')).rejects.toThrow('This pass isn’t there.');
+  await expect(engine.code(ID)).rejects.toThrow('This pass isn’t there.');
   expect(asked.filter((path) => path.endsWith('/code'))).toEqual([]);
   await expect(engine.buy('p9', { shop, price: '25', face: '25' })).rejects.toMatchObject({
     name: 'PassNo',

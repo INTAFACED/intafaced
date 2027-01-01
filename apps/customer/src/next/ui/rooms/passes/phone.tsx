@@ -6,10 +6,10 @@ import { Hold } from '../../glass/hold.tsx';
 import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { TestMoney } from '../test-money.tsx';
-import { Buy, One, Shops, TELLS, useAhead, useOwner, Yours } from './parts.tsx';
+import { Buy, One, Shops, TELLS, useAhead, useSignedIn, Yours } from './parts.tsx';
 
 export function PassesPhone(props: ScreenProps<PassesPart>): JSX.Element {
-  const user = useOwner(props.engine);
+  const user = useSignedIn(props.engine);
   return user ? (
     <Mine key={user} {...props} />
   ) : (
