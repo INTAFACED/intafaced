@@ -44,9 +44,9 @@ import { became, landed, next, nodeFor, pay, paysItself } from './pay';
 import type { Known, Purse } from './person';
 import { depositIn, rowOf, type Row } from './rows';
 import { createSending, gone, networkOf, outFacts, type Passed, type SendingDeps, type Why } from './send';
-import { keeperOf, type InFacts, type OutFacts, type TillFacts } from './ways';
+import { keeperOf, READING as BEING_READ, type InFacts, type OutFacts, type TillFacts } from './ways';
 
-const READING: Why = { why: 'Still being read. One moment.' };
+const READING: Why = { why: BEING_READ };
 const why = (one: Answer<unknown>): Why => ('why' in one ? { why: one.why } : READING);
 const hides = (chainId: number): boolean => walletHides(walletNow.read().connected?.info.rdns, chainId);
 /** Whether the wallet that is open here says itself that it is on another network than that one. */

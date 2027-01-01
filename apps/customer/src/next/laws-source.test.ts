@@ -2254,14 +2254,18 @@ live/moves/sending/index.ts
   .decimals → decimals ×3
   .fee → fee
   .flying → to
+  .frozen → value
   .has → amount ×2
   .may → sub#0:may
   .places → value
   .price → mark
+  .value → value ×2
   .verified → value
   .watch → add#0:onChange
+  =behind → to ×2
   =facts → value ×2
   =flies → value
+  =handedIn → value
   =holds → amount | coins.value
   =look → value
   =match → value
@@ -12149,7 +12153,7 @@ live/moves/listed.ts → 9 | 1
 live/moves/owned.ts → 11 | 6
 live/moves/rule-engine.ts → 1 | 0
 live/moves/sending/book.ts → 5 | 1
-live/moves/sending/index.ts → 26 | 6
+live/moves/sending/index.ts → 30 | 5
 live/moves/sending/own.ts → 2 | 0
 live/moves/sending/pace.ts → 1 | 0
 live/moves/sending/pay.ts → 0 | 1
@@ -12157,7 +12161,7 @@ live/moves/sending/person.ts → 0 | 4
 live/moves/sending/rows.ts → 32 | 3
 live/moves/sending/send.feature.ts → 0 | 1
 live/moves/sending/send.ts → 49 | 17
-live/moves/sending/ways.ts → 1 | 4
+live/moves/sending/ways.ts → 1 | 5
 live/next-door.ts → 0 | 1
 live/orders/as-it-stands.ts → 7 | 1
 live/orders/coin.ts → 0 | 7

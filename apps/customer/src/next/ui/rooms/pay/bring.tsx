@@ -37,8 +37,8 @@ const inTime = (seconds: number): string => (seconds < 90 ? `in about ${seconds}
 /** What a shop's bill lacks in Spending, and the move from Trading that brings just that, its fee on top. */
 export interface TopUp {
   /** On its way already, so nobody brings it twice. */ readonly coming: Move | undefined;
-  /** Null: Trading can't cover it, or nobody can say. Undefined: it is being read. */
-  readonly move: { readonly leaves: Dec; readonly fee: Dec } | null | undefined;
+  /** `less`: Trading is known to have too little. `why`: it can't be moved or can't be read, in a sentence. Null: it is still being read. */
+  readonly move: { readonly leaves: Dec; readonly fee: Dec } | 'less' | { readonly why: string } | null;
 }
 const toSpending = (amount: Dec) => ({ do: 'move', asset: 'USDC', amount, from: 'trading', to: 'spending' }) as const;
 /** `landed`: what came from Trading is in Spending now. */
@@ -58,10 +58,13 @@ export function useTopUp(lacks: Dec | null, landed: () => void): TopUp {
     waited.current = coming?.id ?? null;
   }, [coming]);
   if (lacks === null || !money) return { coming, move: null };
-  if (ways.is === 'loading') return { coming, move: undefined };
-  const fee = noLess(money.preview(toSpending(lacks)).fee ?? '0'),
+  if (ways.is === 'loading') return { coming, move: null };
+  const way = money.preview(toSpending(lacks)).way,
+    fee = noLess(way?.fee ?? '0'),
     leaves = leavesFor(noLess(lacks), { fee });
-  return { coming, move: money.preview(toSpending(leaves)).problems.some((one) => one.weight === 'stops') ? null : { leaves, fee } };
+  if (way && way.fee !== null && way.most !== null && cmp(leaves, way.most) > 0) return { coming, move: 'less' };
+  const stop = money.preview(toSpending(leaves)).problems.find((one) => one.weight === 'stops');
+  return { coming, move: !stop ? { leaves, fee } : stop.reading ? null : { why: stop.words } };
 }
 /** The form of that move, with the amount in it. */
 export const topUpPage = (amount: Dec): Page => ({ k: 'shift', from: 'trading', to: 'spending', amount });

@@ -195,6 +195,8 @@ export interface MoneyProblem {
   words: string;
   /** `stops`: it can't be reviewed. `warns`: shown, and it may go on. */
   weight: 'stops' | 'warns';
+  /** Nothing is wrong: what it takes to judge the draft is still being read. */
+  reading?: true;
 }
 /** What the draft would do, from what is known this moment. Cheap: ask on every key press. */
 export interface MoneyPreview {

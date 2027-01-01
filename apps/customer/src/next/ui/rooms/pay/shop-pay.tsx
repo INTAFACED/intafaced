@@ -225,6 +225,8 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       began.current = false;
       void asked.again();
     }),
+    brings = move && typeof move === 'object' && 'leaves' in move ? move : null,
+    why = move && typeof move === 'object' && 'why' in move ? move.why : null,
     goBring = (page: Page): void => {
       began.current = true;
       bring(page);
@@ -337,23 +339,27 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           {bad}
         </p>
       ) : null}
-      {lacks ? (
+      {lacks && !coming && why ? (
+        <p className="rk-warn">{why}</p>
+      ) : lacks ? (
         <>
           <button
             type="button"
             className="press"
-            disabled={!coming && move === undefined}
+            disabled={!coming && move === null}
             onClick={() =>
               coming
                 ? goBring({ k: 'move', id: coming.id })
-                : move
-                  ? goBring(topUpPage(move.leaves))
+                : brings
+                  ? goBring(topUpPage(brings.leaves))
                   : leave?.({ room: 'money', part: 'add' })
             }
           >
-            {coming ? 'View transfer' : move ? `Move ${cash(move.leaves)} from Trading` : move === null ? 'Add money' : 'Checking Trading…'}
+            {coming ? 'View transfer' : brings ? `Move ${cash(brings.leaves)} from Trading` : move ? 'Add money' : 'Checking Trading…'}
           </button>
-          {!coming && move && !isZero(move.fee) ? <p className="rk-note">Includes a {sumIn('USDC', move.fee)} fee.</p> : null}
+          {!coming && brings && !isZero(brings.fee) ? (
+            <p className="rk-note">Includes a {sumIn('USDC', brings.fee)} fee, the same for any amount.</p>
+          ) : null}
         </>
       ) : (
         hold({ off: !ready, go: pay, words: busy ? 'Paying…' : costs ? `Hold to pay ${cash(costs)}` : 'Hold to pay' })

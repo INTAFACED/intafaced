@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
 import type { Known, Plug } from '../../../plug.ts';
-import type { Move } from '../../../plug/money.ts';
+import type { MoneyProblem, Move } from '../../../plug/money.ts';
 import type { BankOrder, BankPart, TillShop } from '../../../plug/rooms/bank.ts';
 import type { PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
 import { HouseIs } from '../../columns/kit.tsx';
@@ -89,12 +89,12 @@ it('says the price, the rate and the rounding before the hold, and looks a lost 
   page.end();
 });
 /** Trading has dollars, and a move from there costs a dollar. */
-function trading() {
+function trading(most: string | null = '10000', problems: readonly Partial<MoneyProblem>[] = []) {
   const first: Known<Move[]> = { is: 'known', at: 1, value: [] },
     told = new Set<() => void>();
   let now = first;
   const moves = { read: () => now, watch: (f: () => void) => (told.add(f), () => told.delete(f)) },
-    preview = vi.fn(() => ({ fee: '1', problems: [] }));
+    preview = vi.fn(() => ({ way: { fee: '1', most }, problems }));
   return {
     money: partial<NonNullable<Plug['money']>>({
       ways: still({ is: 'known', at: 1, value: [] }),
@@ -124,7 +124,13 @@ it('shows somebody without money in Spending the whole bill, and brings just wha
       undefined,
       { money },
     );
-  for (const words of ['Rp 45,000', 'You pay$2.43', 'From Spending$0.00', 'Spending is $2.43 short.', 'Includes a $1.00 fee.'])
+  for (const words of [
+    'Rp 45,000',
+    'You pay$2.43',
+    'From Spending$0.00',
+    'Spending is $2.43 short.',
+    'Includes a $1.00 fee, the same for any amount.',
+  ])
     expect(page.text()).toContain(words);
   expect(page.text()).not.toContain('can’t be checked');
   expect(page.holds()).toBeNull();
@@ -160,6 +166,31 @@ it('offers no other way while it is still reading what Trading has', async () =>
   expect(page.text()).toContain('Checking Trading…');
   expect(page.text()).not.toContain('Add money');
   page.end();
+});
+it('sends to Add money only who has too little in Trading, and says what else is in the way', async () => {
+  for (const [money, says, button] of [
+    [trading('3.42', [{ words: '3.42 USDC may leave trading now.', weight: 'stops' }]).money, 'Add money', 'Add money'],
+    [trading(null, [{ words: 'Still being read.', weight: 'stops', reading: true }]).money, 'Checking Trading…', 'Checking Trading…'],
+    [trading(null, [{ words: 'Trading can’t be read right now.', weight: 'stops' }]).money, 'Trading can’t be read right now.', null],
+  ] as const) {
+    scan('a code with Trading in question');
+    const page = await draw(
+      {
+        shop: async () => shop,
+        quote: async (payee, minor) => {
+          const price = await quote(payee, minor);
+          return { ...price, preview: { ...price.preview!, missing: '243' } };
+        },
+      },
+      undefined,
+      { money },
+    );
+    expect(page.text()).toContain('Spending is $2.43 short.');
+    expect(page.text()).toContain(says);
+    expect(page.text().includes('Add money')).toBe(button === 'Add money');
+    expect(page.text()).not.toContain('from Trading');
+    page.end();
+  }
 });
 it('asks nobody to move money for a bill that couldn’t be paid with it either', async () => {
   for (const [more, words] of [
