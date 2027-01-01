@@ -1,4 +1,5 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n)); const q = globalThis.friend;
-await q.getByRole('textbox',{name:'What for?'}).fill('Two coffees'); await s(1000); await q.getByRole('button',{name:'Show code for $7.00'}).click({force:true}); await s(8000);
-const a = await q.locator('body').innerText(); const i = a.indexOf('Take a payment'); print(a.slice(i-200, i+700)); print((await kit.pressable(q)).slice(-500));
-const hrefs = await q.locator('a[href*="/pay/"]').evaluateAll(es=>es.map(e=>e.href)); const m = a.match(/[a-z.-]+\.invalid\/pay\/\S+/); globalThis.sale = hrefs[0] || (m && 'https://'+m[0]); print('has link', !!globalThis.sale);
+await q.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__copied = x; }; }); await q.getByRole('button',{name:'Copy link'}).click({force:true}); await s(1500);
+globalThis.sale = await q.evaluate(()=>window.__copied); print('has', !!globalThis.sale, (globalThis.sale||'').replace(/0x[0-9a-f]+/gi,'0x…'));
+t = await open('laptop'); const pg = t.page; await pg.bringToFront(); await pg.goto(globalThis.sale); await t.draws(90); await s(12000); await t.draws(30);
+print((await pg.locator('body').innerText()).slice(0,900)); print((await kit.pressable(pg)).slice(-600));
