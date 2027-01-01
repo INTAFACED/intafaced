@@ -1,1 +1,11 @@
-const v = Q.page; await Q.snap('p-now'); const b = await X.text(v, 20000); const i = b.lastIndexOf('Protected money Protected money'); print(i < 0 ? 'no panel' : b.slice(i, i + 900)); print(v.url());
+const S = kit.wait; const v = Q.page; page.setDefaultTimeout(6000);
+X.net = (p, name) => p.on('response', async (r) => { if (/embeddedWallet\.(send|open|signT|sign|maySign)|protectedAccount\.send/.test(r.url())) X.log.push(name + ' ' + r.url().match(/\.(\w+)(\?|$)/)?.[1] + ' ' + r.status() + ' ' + ((await r.text().catch(() => '')).match(/"(?:code|key|reason)":"([^"]+)"/)?.[1] ?? '')); }); X.log = []; X.net(page, 'laptop'); X.net(v, 'phone');
+// out of protected money, while stopped
+await v.getByRole('button', { name: /^Send back/ }).last().click(); await S(1000); print('BACK ' + (await v.locator('.k-set input:visible').evaluateAll((a) => a.map((x) => x.getAttribute('aria-label')))).join(' | '));
+await v.getByLabel('How much', { exact: true }).last().fill('5').catch((e) => print('no amount')); await S(400);
+await v.getByRole('button', { name: 'Look at it once more' }).last().click().catch(() => print('no look')); await S(3000);
+if (await v.getByRole('button', { name: /^Hold to send it back/ }).count()) { await X.hold(v, /^Hold to send it back/); await S(6000); }
+await Q.snap('p-back'); print('SAID ' + (await v.locator('.k-order').last().innerText().catch(() => '')).replace(/\s+/g, ' ')); print(X.log.join(' ; ')); X.log = [];
+// laptop: to trading, and to an address
+print('TO TRADING ' + JSON.stringify(await t.back(10).catch((e) => String(e.message).slice(0, 400)))); print(X.log.join(' ; ')); X.log = []; await t.snap('stopped-to-trading');
+print('OUT ' + JSON.stringify(await t.out(20).catch((e) => String(e.message).slice(0, 300)))); print(X.log.join(' ; '));
