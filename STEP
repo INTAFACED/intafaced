@@ -1,10 +1,7 @@
 const o={};
-const ask=async(q,name,ms=4000)=>{ await page.keyboard.press('Control+k'); await page.waitForTimeout(600); await page.keyboard.type(q); await page.waitForTimeout(ms); if(name) await t.snap(name); const H=await page.innerText('body'); const m=H.match(/I can.t answer that yet|(Your [A-Za-z ]*trades (lost|made)|You (lost|made|are|have))[^\n]*|Reading your[^\n]*/); for (let i=0;i<4;i++) await page.keyboard.press('Escape'); await page.waitForTimeout(600); return m?m[0]:'(no sentence)'; };
-await page.reload({timeout:30000}); await page.waitForTimeout(8000);
-o.cold7=await ask('how much did I make in the last 7 days','dk4-cold7',6000);
-o.cold30=await ask('how much did I make in the last 30 days','dk4-cold30',6000);
-o.btc=await ask('how much did I make on BTC last month');
-o.then30=await ask('how much did I make in the last 30 days','dk4-then30');
-await t.go('/'); await page.reload({timeout:30000}); await page.waitForTimeout(8000);
-await page.keyboard.press('Control+k'); await page.keyboard.type('how much did I make in the last 30 days'); await page.waitForTimeout(6000); await t.snap('h-cold30'); o.homeCold30=((await page.innerText('body')).match(/I can.t answer that yet|Your trades (lost|made)[^\n]*|Your past[^\n]*|Reading[^\n]*/)||['(none)'])[0]; await page.keyboard.press('Escape');
+const p=await home('phone'); await p.page.waitForTimeout(2500);
+const body=async()=>(await p.page.innerText('body'));
+await p.snap('p-home'); let H=await body(); o.stops=(H.match(/[^\n]* stop loss\n[^\n]*\n[^\n]*|[^\n]*\nat every stop loss|at one stop loss[^\n]*/g)||[]);
+for (const q of ['how much can I lose','am I safe','how much can I spend','how much did I make in the last 30 days','how much did I make on BTC last month','how much did I make in the last 7 days','how much SOL do I have']) { try { await p.ask(q); await p.page.waitForTimeout(3500); await p.snap('p-'+q.replace(/\W+/g,'-').slice(-18)); o[q]=(await body()).replace(/\n+/g,' | ').slice(0,420); } catch(e){o[q]=String(e).slice(0,150)} await p.page.keyboard.press('Escape'); await p.page.waitForTimeout(500); }
+await p.go('/money'); await p.page.waitForTimeout(3000); await p.snap('p-money'); H=await body(); o.money=H.slice(Math.max(0,H.search(/You can spend/)), H.search(/You can spend/)+300)+' ... '+(H.match(/[^\n]*Solana[^\n]*(\n[^\n]*){0,2}/g)||[]).join(' / ');
 return JSON.stringify(o,null,1)
