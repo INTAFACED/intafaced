@@ -1,2 +1,10 @@
-const h = await home('phone'); const q = h.page; await q.goto(new URL('/my/pay', q.url()).href); await q.getByLabel('Pay to').waitFor(); await q.waitForTimeout(4500); await h.snap('ph1'); print('PHONE', (await q.locator('.people').last().innerText()).replace(/\n+/g,' | '));
-await q.getByRole('button', { name: /Kopitiam One/ }).first().click(); await q.waitForTimeout(2500); print('PHONE OPENS', q.url(), (await q.locator('.py-main').first().innerText()).replace(/\n+/g,' | '));
+t = await home(); page = t.page;
+const p = t.page; const all = async () => (await p.locator('body').innerText()).replace(/\n+/g,' | ').replace(/^.*?Desk \| /,'');
+const ready = async () => { await p.getByText('Opening…').first().waitFor({state:'detached',timeout:25000}).catch(()=>{}); await p.waitForTimeout(1200); };
+const show = async (n, len=900) => { await ready(); print(n, p.url().replace(/.*\/my/,'/my'), (await all()).slice(0,len)); };
+const tap = async (re) => { await p.getByRole('button',{name:re}).filter({visible:true}).first().click({timeout:8000}); await p.waitForTimeout(1500); };
+const ui = async () => { print('BTN', JSON.stringify(await p.locator('button:visible').evaluateAll(a=>a.slice(9).map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\n/g,' / ').slice(0,50)+(x.disabled?' (off)':''))))); print('IN', JSON.stringify(await p.locator('input:visible').evaluateAll(a=>a.slice(1).map(x=>(x.getAttribute('aria-label')||x.placeholder||x.closest('label')?.innerText)+'='+x.value)))); };
+await p.goto(new URL('/my/pay', p.url()).href); await p.getByLabel('Pay to').waitFor(); await p.waitForTimeout(2000);
+await p.getByLabel('Pay to').evaluate((el) => { const d = new DataTransfer(); d.setData('text/plain', 'Invoice: INV-90 Pay to: Test House IBAN: DE09000000000000000001 Total: EUR 5.00 Due: 2027-01-20'); el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:d})); }); await p.waitForTimeout(3500); await show('INVOICE', 500); await ui();
+await p.goto(new URL('/my/till', p.url()).href); await ready(); await tap(/^Not now$/).catch(()=>{}); await tap(/Cashiers, cash and closing/); await ready();
+const n = p.getByPlaceholder('Corner Café'); await n.fill('Pay Look Kiosk'); await tap(/^Open the shop$/); await p.waitForTimeout(3000); await show('SHOP', 1000); await ui(); await t.snap('s1');
