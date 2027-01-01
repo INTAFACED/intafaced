@@ -1,7 +1,7 @@
 const out = {};
-const close = async () => { for (let i=0;i<3;i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(300);} };
-await close(); await t.ask('bring my hyperliquid account'); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
-await t.snap('w28-import');
-await close(); await t.ask('how does a stop loss work'); await page.waitForTimeout(2500); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-await t.snap('w28-help');
+t = await home('phone'); await page.waitForTimeout(2000);
+await t.snap('p1-home');
+out.home = (await page.locator('body').innerText()).split('\n').filter(l=>l.trim()).join(' | ').slice(0,900);
+out.tp = await t.long('BTC', 500, { target: 52000 }).catch(e=>e.message.slice(0,500));
+await t.snap('p1-receipt');
 return out;
