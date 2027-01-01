@@ -1,6 +1,9 @@
-await page.getByLabel('Amount in dollars').fill('12.35'); await page.getByPlaceholder('Coffee and a pastry').fill('Lunch');
-await page.getByRole('button',{name:'Show code'}).click(); await page.waitForTimeout(6000);
-await t.snap('l-till-code');
-const b = await page.locator('body').innerText();
-const links = await page.locator('a[href], [data-link]').evaluateAll(a=>a.map(e=>e.href||e.dataset.link).filter(h=>/pay|till|sale|\/p\//i.test(h)));
-return b.slice(0,900)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,600)+'\nLINKS '+links.join(' ');
+await page.context().grantPermissions(['clipboard-read','clipboard-write']).catch(()=>{});
+await page.getByRole('button',{name:'Copy link'}).click(); await page.waitForTimeout(800);
+const link = await page.evaluate(()=>navigator.clipboard.readText());
+const p2 = await page.context().newPage(); await p2.goto(link); await p2.waitForTimeout(6000);
+await p2.screenshot({path:'/tmp/w15/pics/buyer-sale.png'});
+const b = await p2.locator('body').innerText();
+const out = link.replace(/[A-Za-z0-9_-]{16,}/g,'…')+'\n'+b.slice(0,1500)+'\nBUTTONS '+(await p2.getByRole('button').allInnerTexts()).join(' | ').slice(0,500);
+globalThis.__p2 = p2;
+return out;
