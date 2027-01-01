@@ -1,1 +1,2 @@
-print(1)
+const q=c1.page; print(await q.goto(A.ADMIN+'/health').then(()=>kit.wait(3500)).then(()=>kit.pressable(q))); print((await q.locator('a').allInnerTexts()).join('|').slice(0,1500));
+await at2(R.page,'/help',2500); print(R.page.url(), await sq(R.page,900)); 
