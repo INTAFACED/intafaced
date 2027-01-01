@@ -109,6 +109,9 @@ it('says that orders may be missing once the exchange named as many as it ever n
   });
   expect(await cut(some(100))).toBe(true);
   expect(await cut([...some(98), inside])).toBe(false);
+  // Every person's account with more than 100 was named whole, up to 2,000.
+  expect(await cut(some(171))).toBe(false);
+  expect(await cut(some(2_000))).toBe(true);
   expect(await cut([])).toBe(false);
 });
 

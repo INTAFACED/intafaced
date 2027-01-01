@@ -59,8 +59,12 @@ const mostOf = (p: PaymentRow): bigint => p.was_units.map(BigInt).reduce((a, b) 
 /** What the open question names. */
 const askedOf = (p: PaymentRow): bigint => BigInt(p.asked_units ?? p.units);
 
+/** An earlier press may be on its way already, so this never says that nothing was sent. */
 export const unseen = () =>
-  new Refusal('get_paid.network_unseen', 'We can’t see the network right now. Nothing was sent. Try again in a moment.');
+  new Refusal(
+    'get_paid.network_unseen',
+    'We can’t see the network right now. Try again in a moment. However often you press, it goes out only once.',
+  );
 /** It fell due in a freeze, and this yes is from before it. */
 export const heldBack = () =>
   new Refusal('get_paid.held_back', 'Not paid: your account was frozen when this was due. Look at it again to pay it now.');

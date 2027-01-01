@@ -61,6 +61,7 @@ describe('addresses are confirmed before anything is sent to them', () => {
     const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
       maxAttempts: 3,
       outOfAppEnabled: true,
+      liveSignIns: async () => 'unknown',
     });
     const notify = new NotifyService(
       store,
@@ -90,7 +91,11 @@ describe('addresses are confirmed before anything is sent to them', () => {
     const targets = new MemoryTargetStore();
     const deliveries = new MemoryDeliveryStore();
     const channels = registry([push]);
-    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, { maxAttempts: 3, outOfAppEnabled: true });
+    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
+      maxAttempts: 3,
+      outOfAppEnabled: true,
+      liveSignIns: async () => 'unknown',
+    });
     const service = (limiter: TargetRateLimiter) =>
       new NotifyService(
         new MemoryNotifyStore(),
@@ -130,6 +135,7 @@ describe('addresses are confirmed before anything is sent to them', () => {
     const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
       maxAttempts: 3,
       outOfAppEnabled: true,
+      liveSignIns: async () => 'unknown',
     });
     const notify = new NotifyService(
       store,
@@ -260,7 +266,11 @@ describe('verify-code pepper', () => {
       new UnconfiguredChannel('push', ['NOTIFY_PUSH_GATEWAY_URL', 'NOTIFY_PUSH_GATEWAY_TOKEN']),
       new UnconfiguredChannel('sms', ['NOTIFY_SMS_GATEWAY_URL', 'NOTIFY_SMS_GATEWAY_TOKEN']),
     ]);
-    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, { maxAttempts: 3, outOfAppEnabled: true });
+    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
+      maxAttempts: 3,
+      outOfAppEnabled: true,
+      liveSignIns: async () => 'unknown',
+    });
     const notify = new NotifyService(store, { fanoutEnabled: true, verifyTtlMinutes: 15, ...extra } as NotifyServiceOptions, {
       targets,
       deliveries,

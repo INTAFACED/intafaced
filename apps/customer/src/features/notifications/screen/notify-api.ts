@@ -3,6 +3,7 @@ import {
   NOTIFY_MARK_ALL_READ,
   NOTIFY_MARK_READ,
   NOTIFY_PUSH_KEY,
+  NOTIFY_KEEP_DEVICE,
   NOTIFY_REGISTER_TARGET,
   NOTIFY_REMOVE_TARGET,
   NOTIFY_TARGETS,
@@ -92,6 +93,8 @@ export const verifyTarget = (api: ApiClient, input: ProcedureInput<typeof NOTIFY
 /** `device`: only the one with this endpoint. */
 export const removeTarget = (api: ApiClient, channel: OutOfAppChannel, device?: string) =>
   api.call(NOTIFY_REMOVE_TARGET, { channel, ...(device ? { device } : {}) });
+/** This browser's push device hears for the sign-in it is in now. */
+export const keepDevice = (api: ApiClient, device: string) => api.call(NOTIFY_KEEP_DEVICE, { device });
 export function setMute(api: ApiClient, channel: OutOfAppChannel, muted: boolean): Promise<ApiResult<MutePref[]>> {
   return api.call(
     NOTIFY_SET_MUTE,

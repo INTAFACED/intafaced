@@ -641,21 +641,12 @@ interface Sent {
   /** The order that it places, or the payment that it is. Null: it is a permission. */
   readonly places: string | null;
   readonly data: string;
-  /** The number that our page asked for. A wallet that somebody brought can take another one all the same. */
-  readonly asked: number;
+  /** The wallet took another number than the one it was given. */
+  readonly own: boolean;
   /** The network had it right after it was sent. Two payments that are the same in every field have one hash. */
   got: boolean;
 }
-/**
- * A wallet that somebody brought can take a number of its own, and nobody but that wallet can stop it. That is why something is there twice only if our page had
- * asked for one and the same number each time: with that, the network would have taken just one of them, whatever else happened.
- */
-export const onlyByTheirNumber = (all: readonly Pick<Sent, 'asked' | 'nonce'>[]): boolean =>
-  all.length > 1 && all.some(({ asked, nonce }) => asked !== nonce) && new Set(all.map(({ asked }) => asked)).size === 1;
-/** What our page can't help. It is told and doesn't fail. */
-export const NOT_OURS: Kind = 'twice, only by the number that their wallet took';
 export type Kind =
-  | 'twice, only by the number that their wallet took'
   | 'twice, by a number of its own'
   /** They had heard that this very payment went out or still can, and confirmed it once more. */
   | 'twice, after they were told'
@@ -726,6 +717,14 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
   /** When somebody heard of a press that the very same went out before, or may be on its way. */
   const warned: { readonly press: Press; readonly at: number; readonly page: Page }[] = [];
   const declined = new Set<Press>();
+  /** What the network had when they pressed, and which presses they had heard a yes of by then. */
+  const when = new Map<Press, { readonly there: ReadonlySet<string>; readonly yes: ReadonlySet<Press> }>();
+  const yes = new Set<Press>();
+  /** They had heard that the first one went out, the network still had it, and they ordered the same once more. So they want both, whatever is lost later. */
+  const wantsBoth = (first: Sent, second: Sent): boolean => {
+    const then = when.get(second.press);
+    return first.press !== second.press && then !== undefined && then.yes.has(first.press) && then.there.has(first.hash);
+  };
   const outs: { readonly device: Device; readonly at: number }[] = [];
   let presses = 0;
   const bad = new Set<string>();
@@ -756,7 +755,11 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
     bad,
     sent,
     posted,
-    press: (ask: Ask): Press => ({ n: (presses += 1), ask, at: clock.now() }),
+    press(ask: Ask): Press {
+      const press: Press = { n: (presses += 1), ask, at: clock.now() };
+      when.set(press, { there: new Set([...chain.waiting.keys(), ...chain.mined.keys()]), yes: new Set(yes) });
+      return press;
+    },
     signsOut: (device: Device): void => void outs.push({ device, at: clock.now() }),
     /** They look at a new payment. Whoever heard on this device that the very same one went out before has to be asked whether they want another. */
     looks(page: Page, press: Press, { asks, agrees }: { asks: boolean; agrees: boolean }): void {
@@ -807,14 +810,14 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       if (other) wrong('beside', `the order of ${short(press)} leaves while that of ${short(other.press)} still waits in the network`);
     },
     /** `data`: what the transaction does. */
-    goesOut(page: Page, { hash, nonce, data, asked = nonce }: { hash: string; nonce: number; data: string; asked?: number }): void {
+    goesOut(page: Page, { hash, nonce, data, own = false }: { hash: string; nonce: number; data: string; own?: boolean }): void {
       const [now, order] = [page.run?.press, [...drafts].find(([, { rule }]) => rule !== null && data.toLowerCase().includes(rule))?.[0]];
       const places = order ?? (now?.ask.do === 'pay' && isTransfer(data) ? `payment ${now.n}` : null);
       if (places) this.names(page, places);
       const press = places ? owns.get(places) : page.run?.press;
       if (!press || takesAway(data)) return;
       if (!sent.some((one) => one.hash === hash && one.page === page && one.at === clock.now()))
-        sent.push({ hash, nonce, press, page, at: clock.now(), places, data, asked, got: false });
+        sent.push({ hash, nonce, press, page, at: clock.now(), places, data, own, got: false });
     },
     /** What was just sent under this hash is there now. */
     got(hash: string): void {
@@ -833,24 +836,18 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
     counts(): void {
       for (const hash of chain.mined.keys()) beenIn.add(hash);
       const there = new Map<Press, string[]>();
-      const went = new Map<Press, Sent[]>();
       const add = (press: Press, what: string) => there.set(press, [...(there.get(press) ?? []), what]);
       for (const one of new Map(sent.filter(gotThere).map((x) => [x.hash, x])).values())
-        if (one.places && works(one.hash)) {
-          add(one.press, `${one.places.slice(0, 8)} under number ${one.nonce}`);
-          went.set(one.press, [...(went.get(one.press) ?? []), one]);
-        }
+        if (one.places && works(one.hash)) add(one.press, `${one.places.slice(0, 8)} under number ${one.nonce}`);
       for (const one of posted) add(one.press, `${one.id.slice(0, 8)} signed`);
       for (const [press, all] of there)
         if (all.length > 1)
           wrong(
-            (went.get(press) ?? []).length === all.length && onlyByTheirNumber(went.get(press) ?? [])
-              ? NOT_OURS
-              : sent.some((one) => one.press === press && one.asked !== one.nonce && works(one.hash))
-                ? 'twice, by a number of its own'
-                : isWarned(press)
-                  ? 'twice, after they were told'
-                  : 'twice',
+            sent.some((one) => one.press === press && one.own && works(one.hash))
+              ? 'twice, by a number of its own'
+              : isWarned(press)
+                ? 'twice, after they were told'
+                : 'twice',
             `${short(press)} is there ${all.length} times: ${all.join(', ')}`,
           );
       for (const one of sent) {
@@ -865,12 +862,13 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
         if (declined.has(one.press))
           wrong('without their yes', `${short(one.press)} went out under number ${one.nonce}, and they never said yes to another one`);
       // Of the very same payment a later one has a lower number: that one was sent instead of the first, which the network had lost. Both went in.
+      // Of a wallet we made our service lets no second one out while the first can still go in, however it was ordered.
       const paid = [...new Map(sent.filter((one) => one.places && works(one.hash)).map((one) => [one.hash, one])).values()];
       for (const one of paid) {
         const old = paid.find((x) => x.data === one.data && x.hash !== one.hash && x.at < one.at && x.nonce > one.nonce);
-        if (old)
+        if (old && (isMade || !wantsBoth(old, one)))
           wrong(
-            isMade ? 'twice, the lost one came back' : onlyByTheirNumber([one, old]) ? NOT_OURS : 'twice, by a number of its own',
+            isMade ? 'twice, the lost one came back' : 'twice, by a number of its own',
             `${short(one.press)} went in under number ${one.nonce}, and so did the same of ${short(old.press)} under number ${old.nonce}, which was lost before`,
           );
       }
@@ -886,6 +884,7 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       log(
         `${page.name} hears of ${short(press)}: ${said.ok ? 'yes' : 'no'}${said.code ? ` ${said.code}` : ''} ${said.words.slice(0, 160)}`,
       );
+      if (said.ok) yes.add(press);
       if (said.ok && !said.words && said.id) accepted.push({ press, id: said.id });
       if (said.code === 'wallet.twice') {
         warned.push({ press, at: clock.now(), page });
@@ -1526,7 +1525,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     highest = Math.max(highest, nonce);
     const hash = viem.keccak256(raw);
     log(`the wallet sends ${hash.slice(0, 8)} under number ${nonce}`);
-    judge.goesOut(page, { hash, nonce, data: String(request['data']), asked: Number(request['nonce']) });
+    judge.goesOut(page, { hash, nonce, data: String(request['data']), own: nonce !== Number(request['nonce']) });
     judge.got(hash);
     return how.wallet === 'loses the answer' ? lost : { status: 'sent', hash };
   };

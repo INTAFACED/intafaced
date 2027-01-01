@@ -16,8 +16,6 @@ import {
   ASKS,
   clockOf,
   hookup,
-  NOT_OURS,
-  onlyByTheirNumber,
   storyOf,
   turn,
   worldOf,
@@ -225,10 +223,6 @@ describe(`${SEEDS.length} random stories of orders from a wallet, the last from 
       for (const { kind, words } of faults)
         if (found.get(kind)?.at(-1)?.seed !== seed) found.set(kind, [...(found.get(kind) ?? []), { seed, words }]);
     }
-    // The one thing that our page can't help is told and doesn't fail. Everything else that is there twice does, also from the same wallet.
-    const notOurs = found.get(NOT_OURS) ?? [];
-    found.delete(NOT_OURS);
-    for (const { seed, words } of notOurs) process.stdout.write(`${NOT_OURS}: story ${seed}, ${words}\n`);
     const about = `${SEEDS.length} stories, ${ordered} orders, ${Math.round((performance.now() - began) / SEEDS.length)} ms each`;
     if (process.env['TELL']) appendFileSync(process.env['TELL'], `${about}\n`);
     if (found.size === 0) {
@@ -254,60 +248,5 @@ describe(`${SEEDS.length} random stories of orders from a wallet, the last from 
       );
     }
     expect.fail(`${about}\n${all.join('\n')}`);
-  });
-  // Catches: an excuse for a wallet that somebody brought which also covers a page that asks for two numbers.
-  it.each([
-    [
-      'our page asked for the same number, and the wallet took another',
-      [
-        [3, 3],
-        [3, 0],
-      ],
-      true,
-    ],
-    [
-      'the wallet took its own both times',
-      [
-        [3, 4],
-        [3, 5],
-      ],
-      true,
-    ],
-    [
-      'our page asked for two numbers',
-      [
-        [3, 3],
-        [4, 4],
-      ],
-      false,
-    ],
-    [
-      'our page asked for two, and the wallet took its own as well',
-      [
-        [3, 3],
-        [4, 0],
-      ],
-      false,
-    ],
-    [
-      'two of three were asked for under the same',
-      [
-        [3, 3],
-        [3, 0],
-        [5, 5],
-      ],
-      false,
-    ],
-    [
-      'the network took one number twice',
-      [
-        [3, 3],
-        [3, 3],
-      ],
-      false,
-    ],
-    ['it is there once', [[3, 0]], false],
-  ] as const)('%s', (_, all, isTheirs) => {
-    expect(onlyByTheirNumber(all.map(([asked, nonce]) => ({ asked, nonce })))).toBe(isTheirs);
   });
 });

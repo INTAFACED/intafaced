@@ -1501,7 +1501,7 @@ function startPushOwnerGuard(): () => void {
     const uid = userId.read();
     const toldNow = telling.read();
     const pushWay = toldNow && 'value' in toldNow ? (toldNow.value.ways.find((w) => w.way === 'push') ?? null) : null;
-    void reconcilePushOwner(uid, pushWay);
+    void reconcilePushOwner(uid, pushWay, undefined, api.read()).then((again) => again && notifyChannels.again());
   };
   sync();
   const stopUser = userId.watch(sync);

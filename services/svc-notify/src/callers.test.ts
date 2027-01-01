@@ -71,7 +71,7 @@ const doors = [
     'notify.answerWait notify.cancelAlert notify.createAlert notify.createAlerts notify.createWait notify.createWatch',
   ),
   ...group('notify:write', 'mutation', 'notify.createWatchlistAlert notify.deleteAlert notify.markRead notify.registerTarget'),
-  ...group('notify:write', 'mutation', 'notify.removeTarget notify.setAlertActive notify.setCategoryPref notify.setMute'),
+  ...group('notify:write', 'mutation', 'notify.keepDevice notify.removeTarget notify.setAlertActive notify.setCategoryPref notify.setMute'),
   ...group('notify:write', 'mutation', 'notify.stopWatchlistAlert notify.updateAlert notify.verifyTarget telegram.setProfitTarget'),
   ...group('notify:write', 'mutation', 'scans.remove scans.setActive scans.watch'),
   ...group('notify:write', 'mutation', 'notify.markAllRead telegram.linkCode telegram.unlink', false),
@@ -320,6 +320,7 @@ describe('category choices', () => {
     const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
       maxAttempts: 3,
       outOfAppEnabled: true,
+      liveSignIns: async () => 'unknown',
       mutePrefsOf: (userId) => new MemoryMuteStore().get(userId),
       planOutOfApp: planOutOfApp(categories),
     });
@@ -408,6 +409,19 @@ describe('category choices', () => {
     });
     expect(critical.dispatch?.outcomes.find((row) => row.channel === 'email')).toMatchObject({ status: 'accepted' });
     expect(h.spy.sent).toHaveLength(1);
+  });
+
+  // Catches: a device bound to no sign-in, or to the one somebody names, so that it doesn't end with the browser it is in.
+  it('ties a push device to the sign-in of whoever asks', async () => {
+    const h = harness();
+    const fam = '77777777-7777-4777-8777-777777777777';
+    const device = 'https://push.example.com/device-1';
+    const mine = createNotifyRouter(h.notify).createCaller(signed(USER, { fam }));
+    await expect(h.caller.notify.registerTarget({ channel: 'push', address: device })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await mine.notify.registerTarget({ channel: 'push', address: device });
+    expect(await h.targets.list(USER)).toMatchObject([{ channel: 'push', address: device, signIn: fam }]);
+    expect(await h.caller.notify.keepDevice({ device })).toEqual({ kept: false });
+    await expect(h.key.notify.keepDevice({ device })).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
   // Catches: a program's key that switches off the messages about the person's own limits, or sends them somewhere else.

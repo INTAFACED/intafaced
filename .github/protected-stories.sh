@@ -27,12 +27,14 @@ for k in 1 2 3; do timeout 60 bash -c "until curl -sf -X POST -H 'content-type: 
 cd services/svc-protocol
 cd ../../apps/customer
 run() { APP_ENV=test INTAFACED_SCREENING_FAIL_CLOSED=off SEED=$1 STORIES=$2 timeout 1300 node node_modules/vitest/vitest.mjs run src/next/live/from-wallet/order-stories.test.ts --testTimeout=1200000 > $O/$3.txt 2>&1; }
+T=src/next/live/from-wallet/order-stories.testkit.ts
 case $MACHINE in
-1) for s in 732065339 46160503 62066911 67066536 91641204; do run $s 1 s$s; done; node_modules/.bin/tsc --noEmit -p . > $O/types.txt 2>&1 || ../../node_modules/.bin/tsc --noEmit -p . >> $O/types.txt 2>&1; echo "types $?" >> $O/types.txt;;
-2|3|4) WALLET=brought run $((101000000 + MACHINE * 100000)) 2500 fresh;;
-5) run 101500000 2500 fresh;;
-6) # a page that asks for the next number while the first can still come has to stay red
-  sed -i 's/asks: \(.*\)/&/' src/next/live/from-wallet/order-stories.testkit.ts; run 1 300 plain;;
+1) for s in 732065339 46160503 62066911 67066536 91641204 35069027 78510002 88240712 91642206; do run $s 1 s$s; done; ../../node_modules/.bin/tsc --noEmit -p . > $O/types.txt 2>&1; echo "types $?" >> $O/types.txt;;
+2|3|4) WALLET=brought run $((102000000 + MACHINE * 100000)) 2500 fresh;;
+5) run 102500000 2500 fresh;;
+6) # Whatever goes in beside a lost one counts as both wanted: the scene of two forgotten ones has to go red without the rule, and green with it
+  WALLET=brought run 102600000 1500 withrule
+  sed -i 's/if (old \&\& (isMade || !wantsBoth(old, one)))/if (old)/' $T; WALLET=brought run 102600000 1500 withoutrule;;
 esac
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
