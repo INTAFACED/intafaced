@@ -1,2 +1,5 @@
-const says = page.locator('.ai-trust'); await says.waitFor({ timeout: 45000 }).catch(() => {});
-print(await kit.squash(page.locator('.ai'))); await t.snap('laptop');
+await page.locator('.ai-trust').scrollIntoViewIfNeeded(); await t.snap('laptop-one-trade');
+const m = await home('phone'); await m.page.goto('/my/ai'); await m.settle();
+const says = m.page.locator('.ai-trust'); await says.waitFor({ timeout: 30000 }).catch(() => {});
+print((await kit.squash(says)) || (await kit.squash(m.page.locator('body'))).slice(0, 900));
+if (await kit.vis(says)) await says.evaluate((e) => e.scrollIntoView({ block: 'center' })); await m.snap('one-trade');
