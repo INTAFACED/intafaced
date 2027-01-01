@@ -152,6 +152,7 @@ const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace'
 const MorningModal = modalLater<ComponentProps<typeof import('./Morning').Morning>>(() => import('./Morning').then((m) => m.Morning));
 const NO_PROPS = {};
 const OneClickModal = modalLater(() => import('./one-click-go').then((m) => m.OneClickAsk));
+const SlippageModal = modalLater(() => import('./slippage').then((m) => m.SlippageCard));
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 /** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
 function DeskSearch({ opened, ...props }: Omit<ComponentProps<typeof SearchModal>, 'alerts'> & { opened: boolean }) {
@@ -1367,6 +1368,7 @@ function WorkspaceApp({
             {(modal === 'keys' || modal === 'keyGuide') && <ShortcutsModal shut={shutModal} props={{ guide: modal === 'keyGuide' }} />}
             {modal === 'account' && <AccountBox />}
             {modal === 'oneClick' && <OneClickModal shut={shutModal} props={NO_PROPS} />}
+            {modal === 'slippage' && p.slippage && <SlippageModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'watch' && (
               <Card title="Markets">
                 <div style={{ height: 'calc(52*var(--vh,1vh))', display: 'grid' }}>

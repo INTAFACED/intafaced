@@ -1870,15 +1870,15 @@ export class UserVenueDoor {
   }
 
   /**
-   * What one press sends without a review: one limit order that rests on no trigger, worth at most the largest instant order. Its own stop and target may
-   * come signed with it (`assertTogetherIntent` holds them to that entry), because they can only close it.
+   * What one press sends without a review: one order that waits for no trigger, worth at most the largest instant order. One at the market is worth what it
+   * makes at the worst price it carries, as a limit order is at its limit. Its own stop and target may come signed with it (`assertTogetherIntent` holds them to that entry), because they can only close it.
    */
   private async assertInstantOrder(asked: PlaceUserOrderIntent | PlaceUserOrdersIntent, traderMaxQuote?: string | null): Promise<void> {
     const group = asked.kind === 'place_orders' ? entryWithExitsOf(asked.orders) : null;
     const intent = asked.kind === 'place_order' ? asked : group && !entryWithExitsProblem(group) ? group.entry : null;
-    if (!intent || intent.type !== 'limit' || intent.trigger) {
+    if (!intent || intent.trigger) {
       throw new UserVenueDoorError(
-        'only one limit order at a time, with its own stop and target, is sent without its review; review this one to place it. Nothing was prepared',
+        'only one order at a time, with its own stop and target, is sent without its review; review this one to place it. Nothing was prepared',
         'trade.instant_limit_only',
         422,
       );

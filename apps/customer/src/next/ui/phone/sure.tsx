@@ -13,6 +13,7 @@ import {
   reviewStop,
   targetOf,
 } from '../../base/exits.ts';
+import { slipSaid } from '../../base/slippage.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays, worthName } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
@@ -227,7 +228,9 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           {!reversal && v.price && draft.do !== 'protect' && draft.do !== 'change order'
             ? fact(priceIs(draft, v), priced(m, v.price))
             : null}
-          {!reversal && !(summary && stop.other) && v.worst && draft.do !== 'protect' ? fact('Worst price', priced(m, v.worst)) : null}
+          {!reversal && !(summary && stop.other) && v.worst && draft.do !== 'protect'
+            ? fact('Worst price', [priced(m, v.worst), slipSaid(v)].filter(Boolean).join(' · '))
+            : null}
           {v.earns
             ? fact(
                 details ? (v.earns.whole ? 'Est. net PnL' : 'Est. PnL after close fee') : 'It brings',

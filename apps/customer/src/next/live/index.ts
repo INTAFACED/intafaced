@@ -25,10 +25,12 @@ import { hrefOf, visitAt } from '../places';
 import { rateOf } from '../base/aside';
 import type { Visit } from '../base/house';
 import { manual } from '../base/manual';
-import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
+import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Slippage, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
 import { toldAtTheDoor } from '../base/ended-by-freeze';
 import { oneLineOn } from '../base/one-line';
+import { mul } from '../base/dec';
+import { NO_SLIPS, slipsIn, type OwnSlips } from '../base/slippage';
 import { defaults, usualTerms, type OPTIONS, type PICKED, type Picks } from '../base/ticket-terms';
 import { askedNext, createAccess, mayCancelAway, partsOf, type Allow, type Offered } from './access';
 import { earlierAlerts } from './alert-refresh';
@@ -169,6 +171,12 @@ const lacks = (one: Allow): boolean => {
   const now = access.now.read();
   return 'value' in now && now.value.wallet === connected() && now.value.missing.some(({ what }) => what === one);
 };
+/** Their own largest slippage as it is this moment: another tab may have changed it. */
+function slipsNow(): OwnSlips {
+  ownSlips.look();
+  const now = ownSlips.read();
+  return slipsIn('value' in now ? now.value : null);
+}
 const orders = createOrders({
   spreads: spreads.orders,
   api: () => api.read(),
@@ -215,6 +223,7 @@ const orders = createOrders({
   },
   overTime: { shown: () => forReview(overTime.read()), now: piecesNow },
   atMost: (draft, then) => risk.atMost(draft, then),
+  slips: slipsNow,
   usual({ symbol, marginModes, maxLeverageBps }, set) {
     // The ticket writes them through a reader of its own, so what the browser has by now is what counts.
     ticketPicks.look();
@@ -327,6 +336,7 @@ const {
   owned,
   sending,
 } = createMoves({
+  slips: slipsNow,
   payday: {
     allowed(key, owner, amount) {
       return paydayAllowed(plug, payPlan.read(), {
@@ -447,7 +457,8 @@ const setup = setupSoon({ api: () => api.read(), userId }),
   /** What the ticket is set to, and what was picked in each market. */
   // Written out, so that `left-behind` sees which names stay. They are the ticket's own.
   ticketUsual = kept('desk:order-preferences' satisfies typeof OPTIONS, defaults),
-  ticketPicks = kept<Picks>('order-margins' satisfies typeof PICKED, {});
+  ticketPicks = kept<Picks>('order-margins' satisfies typeof PICKED, {}),
+  ownSlips = kept<OwnSlips>('largest-slippage', NO_SLIPS);
 if (typeof window !== 'undefined') setup.start();
 /** One of a person's own reads as it is now. `why` is said when nobody could read it. */
 function told<T>(one: Reading<T>, why: string): Answer<T> {
@@ -905,7 +916,7 @@ const waiting = createWaits({
     make: (ask) => theDay.alerts.make(ask),
     remove: (id) => theDay.alerts.remove(id),
   },
-  from: [orders.looks, ticketPicks, ticketUsual],
+  from: [orders.looks, ticketPicks, ticketUsual, ownSlips],
 });
 const ownRules = createRules({
   whose: account.whose,
@@ -1165,6 +1176,21 @@ const seen: Plug['seen'] = {
   activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
 };
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything'), { keep: whole }));
+
+const slippageNow = derive((get): Known<Slippage> => {
+  get(orders.looks);
+  const now = get(ownSlips),
+    share = (bps: string | null): string | null => (bps === null ? null : mul(bps, '0.0001', 'floor')),
+    close = access.status()?.closeSlippageBps;
+  return {
+    is: 'known',
+    value: {
+      ...slipsIn('value' in now ? now.value : null),
+      most: { open: share(orders.slipCap()), close: share(close == null ? null : String(close)) },
+    },
+    at: 0,
+  };
+});
 
 /** How the next trade in a market would stand. Asking reads it, and every read of a market tells whoever watches. */
 const setting = perKey((id: MarketId) =>
@@ -1465,6 +1491,10 @@ const plug: Plug = {
   watchlist,
   bills,
   kept,
+  slippage: {
+    ...slippageNow,
+    set: (next) => void ownSlips.set(slipsIn(next)),
+  },
   previewChanges,
   setting,
   marginFor: orders.marginFor,

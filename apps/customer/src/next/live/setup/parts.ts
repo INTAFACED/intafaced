@@ -163,7 +163,13 @@ const wordsOnly = list(SETUP_SETTINGS_NAMESPACE, 'word'),
   };
 
 /** How the ticket opens. On a page that somebody works on it never changes by itself: the 100 they typed would be another amount, or have another leverage. */
-export const TICKET: ReadonlySet<string> = new Set(['desk:order-preferences', 'desk:order-unit', 'phone:order-unit', 'phone:pro']);
+export const TICKET: ReadonlySet<string> = new Set([
+  'desk:order-preferences',
+  'desk:order-unit',
+  'phone:order-unit',
+  'phone:pro',
+  'largest-slippage',
+]);
 /** `order-margins` isn't here: the leverage somebody picked in a market is a part of the trade they were thinking of on that computer.
  * By the name it is kept under (`live/kept.ts`). A `*` at the end stands for anything after it. */
 const FOLLOWS: Readonly<Record<string, Way>> = {
@@ -180,6 +186,7 @@ const FOLLOWS: Readonly<Record<string, Way>> = {
   // By field, so that a switch that lets orders go without a review can never come along with how the ticket opens.
   'desk:order-preferences': fields(SETUP_SETTINGS_NAMESPACE, ['kind', 'leverage', 'sizes', 'sounds']),
   'desk:order-unit': whole(SETUP_SETTINGS_NAMESPACE),
+  'largest-slippage': fields(SETUP_SETTINGS_NAMESPACE, ['open', 'close']),
   'desk:tape-from': whole(SETUP_SETTINGS_NAMESPACE),
   'phone:order-unit': whole(SETUP_SETTINGS_NAMESPACE),
   'tax-as': whole(SETUP_SETTINGS_NAMESPACE),

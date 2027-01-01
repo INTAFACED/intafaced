@@ -52,7 +52,7 @@ export function describeSpread(draft: Open, order: OpenOrder, f: Facts, key: str
         minutes: draft.spread.minutes,
         vary: draft.spread.vary,
         clientAlgoId: 'spread-' + key,
-        slipBps: Number(round(min('300', min(f.capBps ?? '0', mul(draft.slip ?? '0.03', '10000', 'floor'))), 0, 'floor')),
+        slipBps: Number(round(min('300', min(f.capBps ?? '0', mul(draft.slip ?? f.slips?.open ?? '0.03', '10000', 'floor'))), 0, 'floor')),
       }
     : undefined;
   if (spread && spread.slipBps < 1) return { error: 'Each piece needs at least 0.01% price tolerance.' };

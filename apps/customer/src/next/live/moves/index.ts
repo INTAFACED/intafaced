@@ -2,6 +2,7 @@
 import { slippageLimit, venueApi } from '../../../features/trade/plain';
 import { venueConvertApi, type ConvertPair } from '../../../features/trade/venue-convert-api';
 import { reloadAllVenueReads } from '../../../features/trade/venue/venue-reads';
+import { capOf, slipOf, type OwnSlips } from '../../base/slippage';
 import type { Dec, Draft, Holding, Live, Preview, Problem } from '../../plug';
 import type { Behind } from '../../plug/spend';
 import { ALLOW, type Allow, type Offered, type createAccess } from '../access';
@@ -69,17 +70,19 @@ const bestNow = (symbol: string) => {
 
 const why = <T>(one: Answer<T>): string => ('why' in one ? one.why : 'Your balance is still being read.');
 
-function around(pair: ConvertPair, side: CoinSide, ownBps: string | null): Around {
+function around(pair: ConvertPair, side: CoinSide, ownBps: string | null, slip: Dec | null): Around {
   const best = bestNow(pair.symbol).data as null | {
     value: { symbol: string; bid: string | null; ask: string | null };
     slippageCapBps?: { known: boolean; value?: string };
   };
   const row = listing.read().data?.value.find((one) => one.symbol === pair.symbol);
-  const cap = best?.slippageCapBps;
+  const most = best?.slippageCapBps?.known ? (best.slippageCapBps.value ?? null) : null;
+  const cap = capOf(slip, most);
   return {
     bid: best?.value.bid ?? null,
     ask: best?.value.ask ?? null,
-    limit: best && cap?.known && cap.value ? slippageLimit(side, best.value, cap.value, pair.tickSize) : null,
+    limit: best && cap ? slippageLimit(side, best.value, cap, pair.tickSize) : null,
+    ...slipOf(cap, most),
     depth: market.depth(pair.symbol),
     venueBps: coinFee(row, own().tier),
     ownBps,
@@ -98,7 +101,10 @@ export function createMoves({
   changed,
   waiting,
   holdings,
+  slips,
 }: {
+  /** The person's own largest slippage, as the browser has it this moment. */
+  readonly slips: () => OwnSlips;
   readonly payday?: import('../../plug/payday.ts').PaydayGuard;
   /** What the open trades feel when so much leaves trading. Null: nobody can tell yet. */
   readonly feels?: (out: Dec) => Behind | null;
@@ -134,6 +140,7 @@ export function createMoves({
   };
   const lacksFor = (what: Allow): boolean => what !== 'fee' || (dec(most()) ?? ZERO) <= ZERO;
   const coins = createCoins({
+    slips,
     convert: () => venueConvertApi(api.read()),
     venue: () => venueApi(api.read()),
     status: access.status,
@@ -195,10 +202,10 @@ export function createMoves({
         if (!has(now.balances)) return { why: why(now.balances) };
         return has(now.mode) ? sidesOf(now.balances.value, now.mode.value, pair) : { why: why(now.mode) };
       },
-      around(pair, side) {
+      around(pair, side, own) {
         const [up, agreed] = [access.status(), most() ?? undefined];
         const ours = up && (ourWayOut({ status: up, feeAgreed: lacksFor('fee') ? undefined : agreed }, 'sale') ?? '0');
-        return around(pair, side, ours);
+        return around(pair, side, ours, own);
       },
       isCoin,
     },

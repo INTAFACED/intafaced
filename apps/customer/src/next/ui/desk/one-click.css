@@ -11,7 +11,8 @@
     color: var(--dim);
     font-size: var(--sm);
     line-height: 16px;
-    & > b {
+    & > b,
+    & > button > b {
       color: var(--warn);
       white-space: nowrap;
     }

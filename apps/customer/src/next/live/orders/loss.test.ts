@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { priceStepOf } from '../../../features/trade/plain';
 import { abs, add, cmp, div, mul, round, sub, toStep } from '../../base/dec';
-import { reviewStop } from '../../base/exits';
+import { losesAt, reviewStop } from '../../base/exits';
 import { lossStop } from '../../base/loss';
 import type { Draft, Side } from '../../plug';
 import { exchange, OWNER } from './exchange.testkit';
@@ -344,6 +344,8 @@ it('shows the current and limit losses, rechecks fees, and sends the reviewed lo
   expect(before.words.match(/ USDC/g)).toHaveLength(1);
   const v = before.preview;
   const loss = reviewStop(before.draft, v);
+  // Catches: −$11.20 on the phone's ticket and −$10.70 in the review it opens (seen on a walk).
+  expect(losesAt(before.draft, v)).toBe(loss.makes);
   expect(loss.makes).toBe(v.filled!.ifStop);
   expect(loss.other).toMatchObject({ price: v.worst, makes: v.ifStop });
   expect(loss.other?.label('50,251')).toBe('Loss at worst entry 50,251');

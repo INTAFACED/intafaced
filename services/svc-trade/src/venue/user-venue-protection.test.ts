@@ -429,10 +429,17 @@ describe('what one press may send without its review', () => {
     expect(answer.asked.prepares).toBe(code === 'passed' ? 1 : 0);
   });
 
-  // Catches: a market order, an order that waits, or several at once going out without the review that says their terms.
-  it('refuses a market order, an order that waits for a price, and several orders together', async () => {
+  // Catches: a market order judged on the price of now while it may trade up to its worst one.
+  it('holds a market order to the largest at the worst price it carries, and refuses one that carries none', async () => {
+    const now = (amount: string, over: Partial<PlaceUserOrderIntent> = {}) =>
+      press({ type: 'market', timeInForce: 'IOC', price: a('60300'), amount: a(amount), ...over });
+    expect((await now('0.165')).code).not.toMatch(/^trade\.instant/);
+    expect(await now('0.166')).toMatchObject({ code: 'trade.instant_over_cap', asked: { prepares: 0 } });
+    expect(await now('0.01', { price: undefined as never })).toMatchObject({ code: 'trade.venue_request_invalid', asked: { prepares: 0 } });
+  });
+  // Catches: an order that waits, or several at once going out without the review that says their terms.
+  it('refuses an order that waits for a price, and several orders together', async () => {
     const waits: Partial<PlaceUserOrderIntent> = { trigger: { role: 'stop_loss', price: a('61000'), source: 'mark' } };
-    expect((await press({ type: 'market', timeInForce: 'IOC', amount: a('0.001') })).code).toBe('trade.instant_limit_only');
     expect((await press({ ...waits, amount: a('0.001') })).code).toBe('trade.instant_limit_only');
     const { d, asked } = door(50, undefined, TEST_SPREAD_LIMIT_BPS, a('20000'));
     const legs = [1, 2].map((n) => order({ type: 'limit', timeInForce: 'GTC', price: a('60000'), clientOrderKey: `split:t:${n}` }));
