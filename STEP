@@ -1,9 +1,6 @@
-t = await open('phone'); const ph=t.page;
-const body=async()=>(await ph.locator('body').innerText()).replace(/\n+/g,' | ');
-await ph.keyboard.press('Escape'); await ph.waitForTimeout(500);
-const x=ph.getByRole('button',{name:'Close this page'}); if(await x.count()) await x.first().click().catch(()=>{});
-await ph.waitForTimeout(500);
-await ph.getByRole('button',{name:'Home',exact:true}).click(); await ph.waitForTimeout(800);
-await ph.getByRole('button',{name:/^Buy 0\.4 ETH/}).click(); await ph.waitForTimeout(1500); await t.snap('order');
-print('order page: '+(await ph.locator('[role=dialog], dialog[open]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(-500));
-print('btns '+(await ph.locator('[role=dialog] button:visible, dialog[open] button:visible').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0,300));
+t = await open('phone'); const ph=t.page; const posts=[]; const on=r=>{ if(r.method()!=='GET' && !/preview/.test(r.url())) posts.push(new URL(r.url()).pathname); }; ph.on('request',on);
+const top=async()=>(await ph.locator('[role=dialog], dialog[open]').last().innerText().catch(()=>'(none)')).replace(/\n+/g,' | ').slice(-350);
+await ph.getByRole('button',{name:'Cancel it'}).click(); await ph.waitForTimeout(2000); print('review: '+await top()); await t.snap('cancel-review'); print('posts '+JSON.stringify(posts));
+const btn=ph.locator('[role=dialog] button:visible, dialog[open] button:visible').last(); print('last button '+await btn.innerText());
+await btn.click({delay: /hold/i.test(await btn.innerText())?2500:0}); await ph.waitForTimeout(4000); print('after: '+await top()); print('posts '+JSON.stringify(posts)); await t.snap('cancel-done');
+ph.off('request',on);
