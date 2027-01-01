@@ -1,10 +1,6 @@
-await h1.letGo().catch(()=>{}); await h2.letGo().catch(()=>{});
-globalThis.h3 = await t.holdBack('orders/history', { fail: 503 });
-await page.evaluate(() => sessionStorage.setItem('away', '1'));
-await page.reload(); await page.waitForTimeout(25000);
-await t.snap('l-away-history');
+await h3.letGo().catch(()=>{});
+await page.reload(); await page.waitForTimeout(15000);
 await t.ask('what happened while I was away');
 await page.waitForTimeout(6000);
-await t.snap('l-search-history');
+await t.snap('l-search-fine');
 await page.keyboard.press('Escape');
-return { history: h3.times() };
