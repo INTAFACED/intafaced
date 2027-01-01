@@ -3729,7 +3729,7 @@ live/pay/spend.ts
 live/pay/whose-payment.ts
   .value → value
   =before → value.by | value
-  =by → value.by | value
+  =by → value ×2
   =other → to | from
   =shares → shares
   betweenOf() put#1 → from ×2
