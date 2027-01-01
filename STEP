@@ -1,4 +1,18 @@
-const lap=await open('laptop'); t=lap; const q=lap.page;
-await q.getByRole('button',{name:'Back'}).first().click(); await q.waitForTimeout(4000);
-await lap.snap('g37-money2');
-return [await q.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.replace(/\n/g,' ')+(b.offsetParent?'':' (hidden)')).filter(s=>/yourself|wins|bill/i.test(s)).join(' | ')), await q.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.childElementCount===0&&/Pay yourself/.test(e.textContent)).length)];
+const SIZE='laptop', NAME='Internet';
+const me = await open(SIZE); t = me; const q = me.page;
+const open_ = SIZE === 'laptop' ? q.getByRole('button', { name: /^Pay yourself/ }) : q.getByText('Pay yourself').first();
+if (SIZE === 'phone') { await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(10000); }
+await open_.first().click(); await q.waitForTimeout(6000);
+await q.getByText('Set aside a bill').first().click(); await q.waitForTimeout(3000);
+await q.getByRole('textbox', { name: 'Bill name' }).fill(NAME);
+await q.getByRole('textbox', { name: 'Bill in dollars' }).fill('5');
+const day = await q.evaluate(() => new Date(Date.now() + 86400000).toISOString().slice(0, 10));
+await q.locator('input[type=date]:visible').first().fill(day); await q.waitForTimeout(3000);
+const rb = q.getByRole('button', { name: 'Review bill' });
+if (await rb.isDisabled()) return ['review off', (await q.locator('body').innerText()).match(/Set aside a bill[\s\S]{0,600}/)?.[0]];
+await rb.click(); await q.waitForTimeout(6000);
+await me.snap('g37-bill-review-' + SIZE);
+const a = (await q.locator('body').innerText()).match(/Set aside a bill[\s\S]{0,600}/)?.[0];
+const c = q.getByRole('button', { name: /^(Confirm|Hold)/ }).first(); let after = 'no confirm button';
+if (await c.count()) { await c.scrollIntoViewIfNeeded(); const box = await c.boundingBox(); await q.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await q.mouse.down(); await q.waitForTimeout(2500); await q.mouse.up(); await q.waitForTimeout(15000); after = (await q.locator('body').innerText()).match(/Comes in[\s\S]{0,900}/)?.[0]; await me.snap('g37-bill-set-' + SIZE); }
+return [day, a, '===', after];
