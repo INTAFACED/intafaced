@@ -558,12 +558,17 @@ export async function signUp(t, who) {
   await fill('Email', who.email);
   await btn(p, 'Send code').click();
   await fill('6-digit code', await t.mailedCode(who.email, 'signup-code'));
-  await fill('Full legal name', 'TEST Walk Person');
-  await fill('Birth date · DDMMYYYY', '01051990');
-  for (const list of ['Nationality', 'Country of residence']) await field(p, list).selectOption('DE');
+  // Main's tester also opens older app revisions. Match one complete form, never a mixture of the two.
+  const legal = field(p, 'Full legal name');
+  const previous = field(p, 'Full name, as on your papers');
+  await legal.or(previous).waitFor();
+  const current = await legal.isVisible();
+  await (current ? legal : previous).fill('TEST Walk Person');
+  await fill(current ? 'Birth date · DDMMYYYY' : 'Born: day month year', '01051990');
+  for (const list of ['Nationality', current ? 'Country of residence' : 'Country you live in']) await field(p, list).selectOption('DE');
   await p.getByRole('radio', { name: 'No', exact: true }).check();
   await fill('Choose a password', who.password);
-  await btn(p, 'Create account').click();
+  await btn(p, current ? 'Create account' : 'Open my account').click();
   await letIn(p, 'after "About you"');
 }
 export async function signIn(t, who) {
