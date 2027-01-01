@@ -15,7 +15,7 @@ import { atRate, rateIn, tradeAt } from '../aside.ts';
 import { bareTradesLine, bareTradesOf } from '../bare-trades.ts';
 import { money } from '../format.ts';
 import { dueIn } from '../afford.ts';
-import { coverOf, shareCovered, unsureSays, type Cover } from '../cover.ts';
+import { coverOf, saidAs, shareCovered, unsureSays, type Cover } from '../cover.ts';
 import { abs, cmp, isDec, mul, round, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
 import { amount, billsShortWords, cents, grouped, safeShortWords, valid } from '../safe-short.ts';
@@ -175,22 +175,12 @@ export function unprotected(market: MarketId | null, f: QuestionFacts): Unprotec
   const own = tradeAt(pos, rate);
   const maxLoss =
     own && maxRealLossForPosition(own, bareSize, f.backingEquity?.[pos.market] ?? null, liqCap && atRate(liqCap, rate, 'ceil'));
-  const kind =
-    cover.is === 'late'
-      ? 'late-stop'
-      : cover.is === 'part'
-        ? 'part-stop'
-        : cover.is === 'unsure'
-          ? cover.why === 'server'
-            ? 'server-stop'
-            : 'unsure-stop'
-          : 'no-stop';
   return unprotectedLine({
     coin: targetCoin,
     side: pos.side,
     bareSize,
     mark: own?.mark ?? pos.mark,
-    kind,
+    kind: saidAs(cover),
     ...(cover.is === 'part' ? { coveredShare: shareCovered(cover, pos.size) } : {}),
     maxLoss,
     worstDay: f.worstDay?.[pos.market] ?? f.worstDay?.[market] ?? null,

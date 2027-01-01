@@ -409,7 +409,12 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
     api: () => api.read(),
     acting,
     status,
-    summary: (...asked) => venueApi(api.read()).accountSummary(...asked),
+    summary: async (...asked) => {
+      const now = await venueApi(api.read()).accountSummary(...asked);
+      return now.ok
+        ? { ...now, data: { ...now.data, value: account.keptSaid(now.data.value, () => account.covers((one) => one.read()).by) } }
+        : now;
+    },
     positions: (...asked) => venueApi(api.read()).positions(...asked),
     account: () => createVenueAccountApi(api.read()),
     allowed: (address, action) => createVenueWalletApi(api.read()).authorize(address, action),

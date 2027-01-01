@@ -60,6 +60,7 @@ export function ownOf(x: Exchange, more: Partial<Own> = {}): Own {
     now: NOW,
     at: account.atMs,
     pricedAt: NOW,
+    covers: new Map(),
     positions: all.map((one) => ({
       symbol: symbolOf(one.coin),
       side: one.side,

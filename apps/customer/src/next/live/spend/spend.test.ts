@@ -447,6 +447,18 @@ describe('what trading could add', () => {
     expect(part().mayLeave(now.most!)).toBe(true);
     expect(part().mayLeave((Number(now.most) + 0.01).toFixed(2))).toBe(false);
   });
+  // Catches: "Your BTC trade has no stop loss" in Money while the trade's own row says that our server holds one (#22910).
+  it('names a stop that our server holds, and keeps back to the cent what it kept back without it', () => {
+    own = long(200, []);
+    const none = said(part())!;
+    own = { ...own, covers: new Map([['BTC-PERP', { is: 'unsure', at: '90', why: 'server' }]]) };
+    const ours = said(part())!;
+    expect(ours.words).toMatch(
+      /^Your BTC trade has its stop loss on our server and not at the exchange, so up to \$100\.\d\d stays behind it\.$/,
+    );
+    expect({ ...ours, words: null }).toEqual({ ...none, words: null });
+    expect(part().mayLeave((Number(none.most) + 0.01).toFixed(2))).toBe(false);
+  });
   // Catches: "Every trade still reaches its auto-sell" where a trade has none, because nothing had to be held back for it (review, 31 Dec 2026).
   it('says that every trade reaches its stop only where each has one', () => {
     own = long(200, [stop]);
