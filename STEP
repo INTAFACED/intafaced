@@ -1,4 +1,4 @@
-await t.go('/money'); await page.waitForTimeout(2000);
-await t.ask('card'); await page.waitForTimeout(2500);
-await t.snap('search-card');
-const snap = await page.locator('body').ariaSnapshot(); const i = snap.search(/option|listbox/); print(snap.slice(i, i+1200));
+const u = new URL(page.url()); await page.goto(u.origin + '/my/card'); await page.waitForTimeout(8000);
+await t.snap('card');
+const b = await page.locator('body').innerText(); print(b.slice(-1500));
+print(String(await kit.pressable(page)).slice(0,1500));
