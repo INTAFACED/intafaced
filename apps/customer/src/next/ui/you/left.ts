@@ -109,7 +109,7 @@ const coinOf = (market: string): string => market.replace(/^.*:/, '').replace(/[
 /** More trades than this are said in one line, so that they don't push down what somebody has to decide. */
 const EACH = 4;
 /** What becomes of an open trade, from its stop. `bare`: a price can take all of it, or nobody could say that it can't. */
-function tradeOf(p: Position): { readonly name: string; readonly more: string; readonly bare: boolean } {
+function tradeOf(p: Position, frozen: boolean): { readonly name: string; readonly more: string; readonly bare: boolean } {
   const coin = coinOf(p.market),
     worth = p.dollar && p.dollar !== 'USDC' ? '' : `, ${sum(nearest(p.value))} now`,
     name = `${exactly(p.size)} ${coin} ${p.side}${worth}`,
@@ -123,8 +123,14 @@ function tradeOf(p: Position): { readonly name: string; readonly more: string; r
         return `It stays open. Its ${guard} at ${exactly(at)} closes only a part, and ${exactly(bare)} ${coin} has none. You can close it.`;
       },
       late: () => `It stays open. It would be liquidated before its ${guard} at ${exactly((cover as { at: Dec }).at)}. You can close it.`,
-      unsure: () =>
-        `It stays open. Its ${guard} at ${exactly((cover as { at: Dec }).at)} lies at the exchange, but ${unsureSays(cover as Extract<Cover, { is: 'unsure' }>, guard)}. You can close it.`,
+      unsure: () => {
+        // The server hands it over with the freeze (`applySelfFreeze`), and ends it where the exchange doesn't take it.
+        if ((cover as Extract<Cover, { is: 'unsure' }>).why === 'server')
+          return frozen
+            ? `It stays open. Its ${guard} at ${exactly((cover as { at: Dec }).at)} isn’t confirmed at the exchange. You can close it.`
+            : `It stays open. Its ${guard} at ${exactly((cover as { at: Dec }).at)} waits on our server. A freeze tries to move it to the exchange. If that fails, it ends and nothing closes the trade. You can close it.`;
+        return `It stays open. Its ${guard} at ${exactly((cover as { at: Dec }).at)} lies at the exchange, but ${unsureSays(cover as Extract<Cover, { is: 'unsure' }>, guard)}. You can close it.`;
+      },
       fired: () => `Its ${guard} was reached, and the exchange is closing it.`,
       none: () => `It stays open and has no ${guard}, so nothing closes it when the price ${way}. You can close it.`,
       unread: () => `It stays open. Whether its ${guard} still stands can’t be read right now. You can close it.`,
@@ -421,7 +427,7 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
     held = (of(from.trades) ?? []).filter((p) => !ended.has(coinOf(p.market))),
     trades = held.map((p) => ({
       id: `${p.market} ${p.side}`,
-      ...tradeOf(p),
+      ...tradeOf(p, frozen),
       there: { at: HOME, page: { k: 'deal', market: p.market, id: null } } as const,
     })),
     calm = trades.filter((x) => !x.bare);
@@ -432,7 +438,7 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
     runs.push({
       id: 'trades',
       face: 'lock',
-      name: `${calm.length} open trades, each with its ${stopNouns(held.filter((p) => !tradeOf(p).bare).map((p) => p.side))}`,
+      name: `${calm.length} open trades, each with its ${stopNouns(held.filter((p) => !tradeOf(p, frozen).bare).map((p) => p.side))}`,
       more: 'They stay open. What closes them lies at the exchange and still works.',
       at: HOME,
     });
