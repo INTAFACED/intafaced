@@ -159,6 +159,9 @@ const FACTOR_CHANGED_TITLE_KEYS: Record<PayloadOf<'securityFactorChanged'>['chan
   password_changed: 'notify.identity.security.password_changed.title',
   new_device: 'notify.identity.security.new_device.title',
   api_key_revoked: 'notify.identity.security.api_key_revoked.title',
+  wallet_recovery_started: 'notify.identity.security.wallet_recovery_started.title',
+  wallet_recovery_stopped: 'notify.identity.security.wallet_recovery_stopped.title',
+  wallet_recovery_done: 'notify.identity.security.wallet_recovery_done.title',
 };
 
 type AgentActionKind = PayloadOf<'agentActionCompleted'>['kind'];
@@ -531,7 +534,13 @@ export async function subscribeNotificationEvents(
                 ? 'notify.identity.security.new_device.body'
                 : payload.change === 'api_key_revoked'
                   ? 'notify.identity.security.api_key_revoked.body'
-                  : 'notify.identity.security.factor_changed.body',
+                  : payload.change === 'wallet_recovery_started'
+                    ? 'notify.identity.security.wallet_recovery_started.body'
+                    : payload.change === 'wallet_recovery_stopped'
+                      ? 'notify.identity.security.wallet_recovery_stopped.body'
+                      : payload.change === 'wallet_recovery_done'
+                        ? 'notify.identity.security.wallet_recovery_done.body'
+                        : 'notify.identity.security.factor_changed.body',
           params: { noticeKey: payload.noticeKey },
           href: '/uc/safe',
           severity: 'action',

@@ -346,7 +346,7 @@ it('shows the current and limit losses, rechecks fees, and sends the reviewed lo
   const loss = reviewStop(before.draft, v);
   expect(loss.makes).toBe(v.filled!.ifStop);
   expect(loss.other).toMatchObject({ price: v.worst, makes: v.ifStop });
-  expect(loss.other?.label('50,251')).toBe('At the entry limit of 50,251');
+  expect(loss.other?.label('50,251')).toBe('Loss at worst entry 50,251');
   const risk = reviewStop({ ...draft, size: { in: 'risk', amount: '50' } }, v);
   expect(risk.makes).toBe(v.ifStop);
   expect(risk.other).toMatchObject({ price: v.price, makes: v.filled!.ifStop });

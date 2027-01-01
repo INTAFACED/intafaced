@@ -421,7 +421,15 @@ function GlassBody({
         ) : null}
         {trades.length ? (
           <Pane className="trades" label="Open positions">
-            <Title more={<Sum />}>Open positions</Title>
+            <Title
+              more={
+                <>
+                  <span className="dim">before fees</span> <Sum />
+                </>
+              }
+            >
+              Open positions
+            </Title>
             <div className="list" style={{ '--said': Math.max(...trades.map(lengthOf)) } as CSSProperties}>
               {trades.map((p) => (
                 <Trade key={p.market} id={p.market} />
@@ -575,7 +583,7 @@ function shareAt(t: Pick<Times, 'of' | 'made'>, ...ids: readonly string[]): stri
 const NeedLine = ({ n }: { n: Need }): JSX.Element => {
   const plug = usePlug();
   return (
-    <Item to={pressOf(plug, n)} className="need">
+    <Item {...(n.press ? { press: n.press } : { to: pressOf(plug, n) })} className="need">
       {n.market ? <Face of={baseOf(plug, n.market)} share={share(plug, n.market)} /> : <Sign of="between" />}
       <span className="name">
         <b>{n.words}</b>
