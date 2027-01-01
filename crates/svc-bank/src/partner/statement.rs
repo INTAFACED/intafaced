@@ -155,18 +155,20 @@ impl Day {
             .chain(&self.paid)
             .filter_map(|line| line.name_key.as_deref())
             .collect();
-        let mut names = HashMap::<String, String>::new();
+        // Of a bill: whether it was paid at a shop, so that a line doesn't call it a bank transfer.
+        let mut names = HashMap::<String, (String, bool)>::new();
         if !keys.is_empty() {
             let rows = with(store, |c| {
-                c.query("SELECT 'bill:'||id::text,label FROM bank.dated_bills
-                WHERE user_id=$1 AND 'bill:'||id::text=ANY($2::text[])
-                UNION ALL (SELECT DISTINCT ON (n.purchase) 'card:'||n.purchase,n.body::jsonb#>>'{shop,name}'
+                c.query("SELECT 'bill:'||b.id::text,b.label,
+                  EXISTS(SELECT 1 FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan WHERE o.id=b.id)
+                FROM bank.dated_bills b WHERE b.user_id=$1 AND 'bill:'||b.id::text=ANY($2::text[])
+                UNION ALL (SELECT DISTINCT ON (n.purchase) 'card:'||n.purchase,n.body::jsonb#>>'{shop,name}',false
                 FROM bank.card_notices n JOIN bank.cards c ON n.card_id=c.id
                 WHERE c.user_id=$1 AND 'card:'||n.purchase=ANY($2::text[]) AND n.body::jsonb#>>'{shop,name}' IS NOT NULL ORDER BY n.purchase,n.seq)",
                 &[&user,&keys]).map_err(|e|pg(&e))
             })?;
             for row in rows {
-                names.insert(row.get(0), row.get(1));
+                names.insert(row.get(0), (row.get(1), row.get(2)));
             }
         }
         let lines = |mut rows: Vec<Line>| {
@@ -174,17 +176,18 @@ impl Day {
             Json::Array(
                 rows.into_iter()
                     .map(|r| {
+                        let named = r.name_key.and_then(|key| names.get(&key));
+                        let kind = match r.kind {
+                            "bank_aside" if named.is_some_and(|n| n.1) => "shop_paid",
+                            "bank_back" | "came" if named.is_some_and(|n| n.1) => "shop_back",
+                            other => other,
+                        };
                         Json::obj([
                             ("id", Json::str(r.id)),
                             ("at", Json::str(r.at.iso())),
                             ("amount", Json::str(format_amount(r.amount))),
-                            ("kind", Json::str(r.kind)),
-                            (
-                                "name",
-                                r.name_key
-                                    .and_then(|key| names.get(&key))
-                                    .map_or(Json::Null, |v| Json::str(v.clone())),
-                            ),
+                            ("kind", Json::str(kind)),
+                            ("name", named.map_or(Json::Null, |n| Json::str(n.0.clone()))),
                             ("ref", r.reference),
                         ])
                     })

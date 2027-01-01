@@ -147,6 +147,27 @@ it('cancels only a transfer with the same reference, leaving its fee and a separ
   ).toHaveProperty('why');
 });
 
+it('says of a shop that it was paid there by QRIS, and what came back from it', () => {
+  const at = '2027-01-01T09:00:00.000Z';
+  const line = (id: string, kind: string, amount: string) => ({ id, at, kind, amount, name: 'Kopi Satu', ref: null });
+  const shops = {
+    ...bank,
+    opening: '40',
+    closing: '38',
+    changes: [line('a', 'shop_paid', '-3'), line('b', 'shop_back', '1')],
+    fromAside: [],
+  };
+  const still = { ...chain, closes: chain.opens, earned: '0' };
+  expect(cashRecord(day, shops, still, [], 'Base')).toMatchObject({
+    statement: {
+      changes: [
+        { words: 'Paid at a shop by QRIS · Kopi Satu', amount: '-3' },
+        { words: 'Back from a shop · Kopi Satu', amount: '1' },
+      ],
+    },
+  });
+});
+
 it('requires a confirmed empty Spending day even if the other balances add up without it', () => {
   const untouched = { ...chain, closes: chain.opens, earned: '0' };
   expect(cashRecord(day, { held: false }, untouched, [], 'Base')).toEqual({ why: 'Spending history is unavailable.' });

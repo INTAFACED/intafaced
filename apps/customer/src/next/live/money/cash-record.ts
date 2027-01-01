@@ -40,6 +40,8 @@ const names: Readonly<Record<string, string>> = {
   bill_back: 'Released from bill',
   bank_aside: 'Reserved for a bank transfer',
   bank_back: 'Bank transfer released',
+  shop_paid: 'Paid at a shop by QRIS',
+  shop_back: 'Back from a shop',
   space_in: 'Moved to Space',
   space_back: 'Back from Space',
   card_held: 'Card hold',

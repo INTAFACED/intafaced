@@ -33,7 +33,7 @@ SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, ce
   WHERE c.user_id=$1 AND EXISTS (SELECT 1 FROM bank.card_notices n
     WHERE n.card_id=s.card_id AND n.purchase=s.purchase AND n.done AND n.hold+n.capture>0)
   UNION ALL
-  SELECT 'bill:'||b.id, CASE WHEN b.bank_routed THEN 'bank' ELSE 'bill' END, coalesce(b.sent_at,b.set_up_at), b.label, 'USDC',
+  SELECT 'bill:'||b.id, CASE WHEN t.shop THEN 'shop' WHEN b.bank_routed THEN 'bank' ELSE 'bill' END, coalesce(b.sent_at,b.set_up_at), b.label, 'USDC',
     (b.amount*100)::int8,
     CASE WHEN n.stage IN ('returned','stopped','cancelled','reserved') THEN 0 ELSE (b.amount*100)::int8-r.cents END,
     CASE WHEN n.stage='reserved' THEN (b.amount*100)::int8 ELSE 0 END,

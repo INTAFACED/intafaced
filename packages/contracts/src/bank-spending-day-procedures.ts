@@ -12,6 +12,9 @@ const line = z.object({
     'bill_back',
     'bank_aside',
     'bank_back',
+    // Paid at a shop from its QRIS code, and what of it came back.
+    'shop_paid',
+    'shop_back',
     'space_in',
     'space_back',
     'card_held',

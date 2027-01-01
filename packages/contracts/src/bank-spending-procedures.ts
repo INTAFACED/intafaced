@@ -5,8 +5,8 @@ const cents = z.string().regex(/^-?(?:0|[1-9]\d{0,14})$/);
 /** One payment out of Spending or into it. The same payment always has the same `id`, however far it is. */
 export const spendingRowSchema = z.object({
   id: z.string().min(1).max(200),
-  /** `bill`: to the practice biller. `bank`: a bank transfer, also one for a bill. `arrival`: it came in by bank. `sale`: somebody paid at their shop. */
-  kind: z.enum(['card', 'bill', 'bank', 'arrival', 'sale']),
+  /** `bill`: to the practice biller. `bank`: a bank transfer, also one for a bill. `shop`: paid at a shop from its QRIS code. `arrival`: it came in by bank. `sale`: somebody paid at their shop. */
+  kind: z.enum(['card', 'bill', 'bank', 'shop', 'arrival', 'sale']),
   atMs: z.string().regex(/^\d{1,15}$/),
   /** The shop or the payee, as the bank knows them. Of a sale: their own shop. Who paid isn't said. */
   name: z.string().nullable(),

@@ -29,7 +29,18 @@ fn activity(k: &Kit) -> (String, String) {
         return Default::default();
     };
     let row = rows.first().unwrap();
+    assert_eq!(text(row, "kind"), "shop", "it isn't called a bank transfer");
     (text(row, "stage"), text(row, "gone"))
+}
+/// How the day's statement names each change: what was paid, and every part that came back. Over midnight that is two days.
+fn statement(k: &Kit) -> Vec<(String, String)> {
+    let mut said = Vec::new();
+    for day in k.db.client().query("SELECT DISTINCT to_char(to_timestamp(moved_at_ms/1000.0) AT TIME ZONE 'UTC','YYYY-MM-DD') FROM bank.partner_moves WHERE from_user=$1 OR to_user=$1 ORDER BY 1", &[&HOLDER]).unwrap() {
+        let day = call(k, HOLDER, CUSTOMER, "spendingDay", &Json::obj([("day", Json::str(day.get::<_, String>(0)))])).ok();
+        let Some(Json::Array(rows)) = day.get("changes") else { continue };
+        said.extend(rows.iter().filter(|r| text(r, "kind") != "came").map(|r| (text(r, "kind"), text(r, "amount"))));
+    }
+    said
 }
 
 #[test]
@@ -96,6 +107,15 @@ fn a_sale_goes_back_in_two_parts_once_each_and_the_customer_has_their_own_dollar
     let again = refund(&k, OTHER, &second, &sale, "200000").ok();
     assert_eq!(text(&again, "state"), "done");
     assert_eq!(activity(&k), ("returned".into(), "0".into()));
+    let named = [
+        ("shop_paid", "-16.2"),
+        ("shop_back", "5.4"),
+        ("shop_back", "10.8"),
+    ];
+    assert_eq!(
+        statement(&k),
+        named.map(|(kind, n)| (kind.to_owned(), n.to_owned()))
+    );
     assert_eq!(
         refund(&k, OTHER, &uuid(), &sale, "1").code(),
         "bank.shop_refund_refused"
