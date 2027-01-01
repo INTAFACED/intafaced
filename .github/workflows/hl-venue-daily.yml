@@ -42,6 +42,11 @@ on:
         required: false
         default: false
         type: boolean
+      only_gather:
+        description: 'Only what lies idle in the three test wallets going where the next runs use it. No walk and no deposit.'
+        required: false
+        default: false
+        type: boolean
 
 permissions: {}
 
@@ -60,7 +65,7 @@ jobs:
       fail-fast: false
       matrix:
         wallet: [1, 2, 3]
-    if: github.ref == 'refs/heads/main' && !inputs.only_first_trade && !inputs.only_wallets && !inputs.only_return
+    if: github.ref == 'refs/heads/main' && !inputs.only_first_trade && !inputs.only_wallets && !inputs.only_return && !inputs.only_gather
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -202,7 +207,7 @@ jobs:
   first-trade:
     name: The first trade, rehearsed
     needs: live
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files && !inputs.only_return }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files && !inputs.only_return && !inputs.only_gather }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -257,12 +262,36 @@ jobs:
           HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
         run: node apps/customer/tests/real-app/hl-daily-wallets.mjs back
 
+  # By hand as well: test ETH beyond what fees need, and what the second wallet won't use. It stays within the three wallets of this file.
+  gather:
+    name: Only the idle test money gathered
+    if: github.ref == 'refs/heads/main' && inputs.only_gather
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - name: Hide the keys that follow from the daily one
+        env:
+          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+        run: node apps/customer/tests/real-app/hl-daily-wallets.mjs hide
+      - name: Build what it runs
+        run: node_modules/.bin/turbo run build --filter=@intafaced/venue-hyperliquid
+      - name: What lies idle goes where it is used (TEST funds only)
+        env:
+          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+        run: node apps/customer/tests/real-app/hl-daily-wallets.mjs gather
+
   # One issue while the live run is red: opened on the first red, commented on each later one, closed by the next green. A run of
   # only some files says nothing about the others, so it leaves the issue alone.
   issue:
     name: Keep the red-run issue
     needs: [live, first-trade]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files && !inputs.only_first_trade && !inputs.only_wallets && !inputs.only_return }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files && !inputs.only_first_trade && !inputs.only_wallets && !inputs.only_return && !inputs.only_gather }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
