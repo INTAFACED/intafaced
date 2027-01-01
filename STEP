@@ -1,4 +1,5 @@
-const p = await home('phone');
-await p.page.getByRole('button',{name:/^Create main key/}).last().click(); await p.page.waitForTimeout(6000);
-const b=(await p.page.locator('body').innerText()); print(b.slice(b.indexOf('Protect your money',1500)));
-print(await p.page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.textContent.slice(0,50)).slice(-28).join(' | ')), await p.page.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(i=>[i.getAttribute('aria-label'),i.placeholder].join('/')).join(' | '))); await p.snap('phone-key');
+const p = await home('phone'); const P=p.page;
+const see = async (n)=>{ const b=await P.locator('body').innerText(); print('--'+n+'\n'+b.slice(-1500)); print(await P.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(i=>[i.getAttribute('aria-label'),i.placeholder].join('/')).join(' | '))); await p.snap(n); };
+await P.getByRole('button',{name:/^Protect your money/}).first().click(); await P.waitForTimeout(3000);
+await P.getByText('Create main key',{exact:true}).last().click(); await P.waitForTimeout(6000); await see('k1');
+const more=P.getByText(/^(Name your friends|Go on|Next|Continue)/).last(); if(await more.isVisible().catch(()=>false)){ await more.click(); await P.waitForTimeout(3000); await see('k2'); }
