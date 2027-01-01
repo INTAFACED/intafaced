@@ -8,7 +8,7 @@ import { cell } from '../../../live/cell';
 import type { Known, Market, Order, OverTime, Plug, Position, Quote, Spread } from '../../../plug';
 import { asked, useAskedTime } from '../../glass/asked';
 import { useKept } from '../../columns/kept';
-import { soon } from '../../columns/home';
+import { soon, useSoonLines } from '../../columns/home';
 import { SpreadRows } from '../../columns/spread';
 import { Engine, Shell } from '../core';
 import { TicketLink } from '../Link';
@@ -207,4 +207,37 @@ test('both answers keep a place per schedule and count only the lists that have 
     expect(answer().lines.at(-1)?.text).toContain('0.5 left');
     expect(soon(plug)).toHaveLength(10);
   }
+});
+
+// Catches: Home reopening before the exchange has enabled spreads, then missing fills until another page reads them.
+test('an open Home and Search follow a schedule that becomes available after sign-in', async () => {
+  const orders = cell<readonly Spread[]>();
+  const plug = { ...account(known([])), holdings: cell(known([])) };
+  function Home() {
+    useSoonLines(plug);
+    return <output>{soon(plug)[0]?.name}</output>;
+  }
+  function Question() {
+    const current = useAskedTime(plug, 'my orders');
+    const answer = useKept([current], () => asked(plug, 'my orders', false));
+    return <output>{answer?.lines[0]?.text}</output>;
+  }
+  const view = () =>
+    shown(
+      plug,
+      <>
+        <Home />
+        <Question />
+      </>,
+    );
+  await view();
+  plug.spreads = { orders, change: async () => true };
+  await view();
+  act(() =>
+    orders.set(known([partial<Spread>({ id: '7', symbol: RUNS.market, status: 'active', side: 'buy', totalQty: '1', filled: '0.25' })])),
+  );
+  expect([...document.querySelectorAll('output')].map((el) => el.textContent)).toEqual([
+    expect.stringContaining('0.75 left'),
+    expect.stringContaining('0.75 left'),
+  ]);
 });
