@@ -1,11 +1,3 @@
-await page.getByRole('button',{name:'Stop it and close'}).first().click(); await page.waitForTimeout(3000)
-const h = page.getByRole('button',{name:/^Hold/}); if (await h.count()) { await hold(page,/^Hold/) } else { const c=page.getByRole('button',{name:/Stop it and close/}); if (await c.count()) await c.last().click().catch(()=>0) }
-await page.waitForTimeout(20000)
-await t.close('BTC',{half:true})
-await t.go('/money'); await page.waitForTimeout(5000)
-const m = await page.locator('body').innerText()
-const free = Number(m.match(/Free in trading\nFree[^$]*\$([\d,.]+)/)?.[1].replace(/,/g,''))
-globalThis.free = free
-await connect(); await draftRun()
-await page.getByRole('button',{name:'Review trading limits'}).click(); await page.waitForTimeout(7000)
-return {free, p:(await kit.pressable(page)).slice(-300)}
+await page.getByRole('button',{name:'Connect your assistant'}).click(); await page.waitForTimeout(5000)
+await t.snap('93-connect-from-list')
+return {s:(await page.locator('body').innerText()).slice(0,900), p:(await kit.pressable(page)).slice(-600)}
