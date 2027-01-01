@@ -1,7 +1,3 @@
-const S = globalThis.S = { hidden: [], out: '/tmp/money-os/second/pic', p: {} };
-S.txt = async (p) => (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
-S.pic = async (x, n) => x.page.screenshot({ path: `${S.out}/${n}.png`, timeout: 25000 }).then(() => n, (e) => 'no picture ' + e.message.slice(0, 80));
-S.until = async (p, re, s = 20) => { for (let i = 0; i < s * 2; i++) { const b = await S.txt(p); if (re.test(b)) return b; await p.waitForTimeout(500); } return 'NOT SEEN ' + re + ' :: ' + (await S.txt(p)).slice(0, 700); };
-S.o = await home('laptop'); const o = S.o.page; await o.setViewportSize({ width: 1710, height: 980 });
-await o.goto(kit.PUBLIC + '/my/till/supplier').catch(() => 0); print('FORM ' + (await S.until(o, /They get/, 30)).slice(40, 800));
-const a = o.locator('.m-amount input').last(); for (const x of ['700', '810', '1200']) { await a.fill(x); await o.waitForTimeout(900); print(x + ': ' + JSON.stringify(await o.locator('.pay-limit').allInnerTexts()) + ' warn ' + JSON.stringify(await o.locator('.pay-mac .m-warn, .pay-mac .m-note').allInnerTexts())); if (x === '810') print(await S.pic(S.o, 'w1-near')); }
+const o = S.o.page; if (await o.locator('.pay-limit button').count()) { await o.locator('.m-amount input').last().fill('900'); await o.waitForTimeout(600); await o.locator('.pay-limit button').last().click(); } else await o.goto(kit.PUBLIC + '/my/limits').catch(() => 0);
+print(o.url() + ' ' + (await S.until(o, /can still go now|No limit|Set one/, 20)).slice(40, 900)); print('CHIPS ' + JSON.stringify(await o.locator('.lm-set button').allInnerTexts())); print(await S.pic(S.o, 'w2-limits'));
+await o.locator('.lm-set button', { hasText: 'Another' }).last().click(); await o.getByLabel('Another limit in dollars').last().fill('2000'); await o.waitForTimeout(500); print('ASKED 2000: ' + (await o.locator('.lm-set').innerText()).replace(/\n+/g, ' | ')); print(await S.pic(S.o, 'w2-2000'));
