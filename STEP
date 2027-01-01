@@ -1,14 +1,8 @@
-if (!(await page.getByRole('combobox', { name: 'Alert metric' }).count())) {
-  let nw = page.getByRole('button', { name: 'New alert' }).last();
-  if (!(await nw.count())) { await page.getByRole('button', { name: 'Add a box' }).click(); await page.waitForTimeout(500); await page.getByRole('dialog').last().getByText('Alerts', { exact: false }).first().click(); await page.waitForTimeout(1500); }
-  if (!(await page.getByRole('combobox', { name: 'Alert metric' }).count())) { await nw.click(); await page.waitForTimeout(700); }
-}
-const f = page.locator('form.cond').last();
-await f.getByRole('combobox', { name: 'Alert metric' }).selectOption('price'); 
-await f.getByRole('button', { name: 'Goes above' }).click(); await f.getByRole('button', { name: 'As soon as it happens' }).click(); await f.getByRole('button', { name: 'Once' }).click();
-await f.getByRole('textbox', { name: 'The number' }).fill('64500'); await page.waitForTimeout(500);
-await f.getByRole('button', { name: 'Set the alert' }).click(); await page.waitForTimeout(2500);
-const txt = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
-print('alerts', txt.match(/.{20}rises to.{80}/)?.[0] ?? txt.match(/Alerts .{160}/)?.[0]);
-await t.snap('alert-set');
-print('sofar', JSON.stringify({ n: W.n, wrong: W.wrong, late: W.late, cur: W.cur, says: W.says, errs: W.errs }));
+W.study(); const last = W.mins.slice(-3), pct = (a, q) => a.length ? [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * q)] : null;
+print('hours open', Math.round((Date.now() - W.began) / 36000) / 100, 'now', new Date().toISOString(), JSON.stringify({ n: { ...W.n, press: undefined }, price: W.price }));
+print('wrong', JSON.stringify(W.wrong)); print('late', JSON.stringify(W.late.slice(-15)), W.late.length);
+print('lag ms median/95%/max', pct(W.lag, 0.5), pct(W.lag, 0.95), pct(W.lag, 1), 'of', W.lag.length, '· old price under "Live prices"', JSON.stringify(W.cur), JSON.stringify(W.stale.slice(-12)), W.stale.length);
+print('cuts', W.cuts.map((c) => JSON.stringify(c)).join('\n'));
+print('mem', W.mem.filter((_, i, a) => i < 2 || i > a.length - 3 || i % Math.ceil(a.length / 14) === 0).map((m) => [m.min, m.heap, m.nodes, m.ears, m.press, m.busy, m.script, JSON.stringify(m.rss)].join(' ')).join('\n'));
+print('mins', JSON.stringify(last)); print('says', JSON.stringify((W.says ?? []).slice(-25))); print('errs', JSON.stringify(W.errs)); print('exchange', kit.bookLine(await kit.venueBook(user)));
+await t.snap('at-' + Math.round((Date.now() - W.began) / 60000));
