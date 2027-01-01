@@ -657,7 +657,7 @@ async function writeDown(
     const { approval } = await provenBy(app, row, proof);
     if ((approval !== '0x') !== approved) throw wrongSignature();
   }
-  const spent = row.card === null || row.card_owner === null || approved ? 0n : await spentToday(app, row.card);
+  const spent = row.card === null || row.card_owner === null || approved ? null : await spentToday(app, row.card);
   const part = from === undefined ? null : await keepPart(app, from.who, row, from.savings);
   const { promises } = app;
   return withMoney(app, payer, async (tx, enough) => {
@@ -668,7 +668,7 @@ async function writeDown(
     const units = BigInt(row.units);
     if (row.card !== null) {
       const card = await mayPayWith(tx, { card: row.card, holder: row.owner, units }, row.id);
-      if (isShared(card) && !approved) await paysItself(tx, card, { units, spent, spend: row.id });
+      if (isShared(card) && spent !== null) await paysItself(tx, card, { units, spent, spend: row.id });
     }
     await enough(fromWallet(row));
     const ours = promises === null ? null : await promises.next(tx);

@@ -88,10 +88,12 @@ const openShared = (db: Db, { owner, wallet, guard }: { owner: string; wallet: A
  * So much of a shared card's day is signed by its holder and not in the block that is asked. What is there already the contract counts itself. Two that are
  * signed at the same moment can't both pass the limit here, and the contract would undo the second one.
  */
-async function goingWith(db: Db, card: string, spend?: string): Promise<bigint> {
+/** What goes with this card and isn't in what the network said of it at `block` yet: also one that came into a block right after that. */
+async function goingWith(db: Db, card: string, block: bigint, spend?: string): Promise<bigint> {
   const [row] = await db<{ units: string }[]>`
     SELECT coalesce(sum(units), 0)::text AS units FROM spends
-    WHERE card = ${card} AND id IS DISTINCT FROM ${spend ?? null}::uuid AND is_signed AND NOT approved AND outcome IS NULL AND seen IS NULL`;
+    WHERE card = ${card} AND id IS DISTINCT FROM ${spend ?? null}::uuid AND is_signed AND NOT approved
+      AND ((outcome IS NULL AND seen IS NULL) OR seen_block > ${block})`;
   return BigInt(row?.units ?? '0');
 }
 const atLeastNothing = (units: bigint): bigint => (units > 0n ? units : 0n);
@@ -135,7 +137,12 @@ export async function listCards(app: App, who: Who): Promise<HeldCards> {
     if (!card) return [];
     const its = spends.filter((s) => s.card === row.id);
     const limit = card.version > 0n ? card.limit : BigInt(row.units);
-    const going = its.filter((s) => s.is_signed && !s.approved && s.outcome === null && s.seen === null);
+    const going = its.filter(
+      (s) =>
+        s.is_signed &&
+        !s.approved &&
+        ((s.outcome === null && s.seen === null) || (s.seen_block !== null && BigInt(s.seen_block) > head.block)),
+    );
     const view = {
       id: row.id,
       name: row.name,
@@ -357,18 +364,22 @@ export async function mayPayWith(db: Db, { card: id, holder, units }: { card: st
   if (other) throw cardOver();
   return card;
 }
+export interface Spent {
+  readonly units: bigint;
+  readonly block: bigint;
+}
 /** What a shared card has paid by itself today. Read before anything is locked, because the network can be slow. */
-export async function spentToday(app: App, card: Hex): Promise<bigint> {
+export async function spentToday(app: App, card: Hex): Promise<Spent> {
   const { head } = here(app);
   const now = await cardAt(app, card, head.hash).catch(() => {
     throw unseen();
   });
   if (now.over || now.version === 0n) throw cardOver();
-  return now.spent;
+  return { units: now.spent, block: head.block };
 }
 /** Asked under its owner's lock. */
-export async function paysItself(db: Db, card: CardRow, { units, spent, spend }: { units: bigint; spent: bigint; spend: string }) {
-  if (units + spent + (await goingWith(db, card.id, spend)) > BigInt(card.units))
+export async function paysItself(db: Db, card: CardRow, { units, spent, spend }: { units: bigint; spent: Spent; spend: string }) {
+  if (units + spent.units + (await goingWith(db, card.id, spent.block, spend)) > BigInt(card.units))
     throw new Refusal('personal_pay.card_asks', 'This is more than the card pays today without asking. Ask its owner.');
 }
 
