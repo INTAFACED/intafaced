@@ -1,3 +1,2 @@
-await page.getByRole('option', { name: 'Allow alerts on this device Position risk, fills and price alerts' }).click(); await page.waitForTimeout(3000); await t.snap('15-after-allow');
-let ph; try { ph = await kit.phone(); } catch (e) { ph = 'phone: '+e.message }
-return [Array.isArray(ph)?ph.slice(-3):ph, (await page.locator('body').innerText()).slice(0,900), await kit.pressable(page)];
+await page.getByRole('button', { name: /^Do it/ }).click(); await page.waitForTimeout(3000); await t.snap('16-do-it');
+return [(await page.locator('body').innerText()).slice(0,900), (await kit.pressable(page)).slice(0,600)];
