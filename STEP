@@ -1,10 +1,3 @@
-await page.keyboard.press('Escape'); const f = await K.front();
-// A first one without any kill, as the measure.
-await t.long('BTC', 1000, { stop: 45000, send: false }).then(print);
-await page.keyboard.press('Escape');
-const act = f.theTrade(page); const r = await f.review(act); const t0 = Date.now(); const w = K.watch(page, t0);
-await page.locator('dialog.review .confirmFoot').getByRole('button', { name: /^Confirm / }).click(); await kit.wait(4000);
-for (const [s, x] of await w.stop()) print(`${s}s ${x}`);
-print(JSON.stringify((await K.history()).slice(0, 3)));
-print((await K.sql`SELECT extract(epoch from at)*1000 AS ms, left(md5(key),4) AS k, kind, what FROM walk.trace ORDER BY n`).map((x) => `${((x.ms - t0) / 1000).toFixed(2)} ${x.k} ${x.kind} ${x.what}`).join(' | '));
-print(kit.bookLine(await kit.venueBook(user)));
+const f = await K.front(); await page.keyboard.press('Escape');
+await t.long('BTC', 500, { stop: 45000, send: false }); await page.keyboard.press('Escape');
+await K.try({ name: '1 market+stop, killed while it is being signed (before it leaves)', act: f.theTrade(page), moment: 'sign', shot: 'k1' });
