@@ -1,5 +1,3 @@
 const ask = [];
-page.on('response', async (r) => { if (/accountStatus|standing|self/i.test(r.url())) ask.push(r.url().replace(/^https?:\/\/[^/]+/,'').slice(0,120)+' '+(await r.text().catch(()=>'')).slice(0,1800)); });
-await page.goto(new URL('/my/out', page.url()).href); await page.waitForTimeout(4000);
-print(page.url(), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,600));
-print(ask.join('\n').slice(0,4000));
+page.on('response', async (r) => { if (/savings\/v1\/overview/.test(r.url())) { const b=await r.text().catch(()=>''); ask.push((b.match(/"held":[^,]*/)||[''])[0]); } if (/accountStatus/.test(r.url())) ask.push((await r.text().catch(()=>'')).slice(0,1500)); });
+for (const p of ['/my/savings','/my/settings','/my/security','/my/signing-in']) { await page.goto(new URL(p, page.url()).href); await page.waitForTimeout(3500); const s=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(p, page.url(), ask.splice(0).join(' | ').slice(0,1800)); const i=s.search(/locked|frozen|unfreeze/i); if(i>=0) print('   ', s.slice(Math.max(0,i-120), i+250)); }
