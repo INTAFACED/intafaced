@@ -1,1 +1,0 @@
-await t.go('/home'); await t.go('/money'); await page.waitForTimeout(12000); const a = (await page.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | '); print((a.match(/You can spend \| [^|]+/) ?? [''])[0]); const j = a.indexOf('Recent transfers'); print(a.slice(j, j + 170)); print('receipt shown: ' + await page.locator('details.pd-win:visible').count());
