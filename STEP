@@ -1,6 +1,6 @@
 const o={};
-await page.locator('button[aria-label="Close"]').last().click({timeout:5000}).catch(async()=>{await page.keyboard.press('Escape')}); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(3000);
-await t.snap('d-pay');
+await page.locator('button[aria-label="Close"]').last().click({timeout:5000}).catch(async()=>{await page.keyboard.press('Escape')}); await page.waitForTimeout(1000);
+await t.ask('pay a shop'); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await t.snap('d-shop');
 o.btn = (await kit.pressable(page)).slice(0,1500);
 return o;
