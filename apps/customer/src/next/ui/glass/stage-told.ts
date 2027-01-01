@@ -360,7 +360,9 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           `${x.unread.length ? `${SOME}:` : 'You own'} ${many(x.amount, 5)} ${a.symbol}${x.value === null ? '. What it is worth isn’t known now' : `, worth ${usd(x.value, false)}`}`,
           [
             ...x.all.map((h) => says(h.onItsWay ? 'On its way' : WHERE[h.where], `${many(h.amount, 5)} ${a.symbol}`)),
-            ...(share?.tenths != null && x.value !== null ? [says('Of everything you have', shareText(share))] : []),
+            ...(share?.tenths != null && x.value !== null && share.value !== null && cmp(share.value, x.value) === 0
+              ? [says('Of everything you have', shareText(share))]
+              : []),
             ...(x.day === null || x.unread.length ? [] : [gain('In 24 hours', x.day)]),
             ...trade,
           ],

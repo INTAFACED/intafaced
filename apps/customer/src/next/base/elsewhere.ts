@@ -1,22 +1,35 @@
-/** Their wallets that aren't open, in one sentence each: what lies there is in no total on the screen, and nobody should have to look for it. */
+/** Their wallets that aren't open, in one sentence each: what lies there is in the total, and nobody can trade or pay with it from the open one. */
 import { cmp } from './dec.ts';
-import type { Dec } from '../plug.ts';
-import type { Elsewhere } from '../plug/money.ts';
+import type { Dec, Live, Plug } from '../plug.ts';
+import type { Elsewhere, Gap } from '../plug/money.ts';
 
-const some = (one: Dec | null): one is Dec => one !== null && cmp(one, '0.01') >= 0;
+const some = (one: Dec | null | undefined): one is Dec => one != null && cmp(one, '0.01') >= 0;
+/** What a list calls it. */
+export const walletName = ({ address, ours }: Pick<Elsewhere, 'address' | 'ours'>): string =>
+  ours ? 'INTAFACED wallet' : `Wallet ${address.slice(0, 6)}…${address.slice(-4)}`;
 /** `shown`: an amount as the screen writes it. */
-export function elsewhereSays({ address, ours, wallet, trading }: Elsewhere, shown: (amount: Dec) => string): string {
+export function elsewhereSays(one: Elsewhere, shown: (amount: Dec) => string): string {
+  const { address, ours, wallet, trading, onItsWay, copy } = one;
   const it = ours ? 'INTAFACED wallet' : `wallet ${address.slice(0, 6)}…${address.slice(-4)}`;
-  if (some(wallet)) {
-    if (some(trading)) return `${shown(wallet)} in your ${it} and ${shown(trading)} in its trading account aren’t counted here`;
-    const silent = trading === null ? ', and its trading account couldn’t be read' : '';
-    return `${shown(wallet)} in your ${it} isn’t counted here${silent}`;
-  }
-  if (some(trading)) {
-    const silent = wallet === null ? ', and the wallet couldn’t be read' : '';
-    return `${shown(trading)} in the trading account of your ${it} isn’t counted here${silent}`;
-  }
-  return wallet === null
-    ? `Your ${it} couldn’t be read and isn’t counted here`
-    : `The trading account of your ${it} couldn’t be read and isn’t counted here`;
+  if (copy) return `Your ${it} trades with a copied account, so nothing of it is counted here`;
+  const silent =
+    wallet === null && trading === null
+      ? `Your ${it} couldn’t be read and isn’t counted here`
+      : wallet === null
+        ? `Your ${it} couldn’t be read, so only its trading account is counted here`
+        : trading === null
+          ? `The trading account of your ${it} couldn’t be read and isn’t counted here`
+          : null;
+  const has =
+    some(wallet) && some(trading)
+      ? `${shown(wallet)} of it is in your ${it} and ${shown(trading)} in its trading account`
+      : some(wallet)
+        ? `${shown(wallet)} of it is in your ${it}`
+        : some(trading)
+          ? `${shown(trading)} of it is in the trading account of your ${it}`
+          : null;
+  const goes = some(onItsWay) ? `${shown(onItsWay)} of it is on its way between your ${it} and another place of yours` : null;
+  return [has, goes, silent].filter((each) => each !== null).join('. ');
 }
+/** What is missing of the total over all their wallets. `money.gaps` says it of the open one, for whoever trades or pays. */
+export const missingOf = (plug: Pick<Plug, 'money'>): Live<readonly Gap[]> | undefined => plug.money?.missing ?? plug.money?.gaps;

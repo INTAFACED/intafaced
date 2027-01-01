@@ -2,7 +2,7 @@
  * What the account was worth before now, or what stands in for it. The place of the line is kept from the start, so nothing jumps when it comes.
  * How much of this shows depends on the height of the place (`before.css`): a laptop has room for one of them, a tall screen for both.
  */
-import { madeInCents } from '../../base/total.ts';
+import { hereOf, madeInCents } from '../../base/total.ts';
 import { wholeOf } from '../../base/aside.ts';
 import { abs, add } from '../../base/dec.ts';
 import type { Position } from '../../plug.ts';
@@ -122,7 +122,7 @@ function Each({ note }: { note: string }) {
 function Awaited({ note }: { note: string }) {
   const { account } = useReading()!;
   // As wide as the figures that come, and never to be read.
-  const wide = dollars(account?.everything ?? '0', 0);
+  const wide = dollars(hereOf(account) ?? '0', 0);
   return (
     <div className="ft-past ft-awaited">
       <div className="ft-record">

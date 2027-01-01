@@ -1105,6 +1105,11 @@ function askDay(get: Get): void {
   // of more than that only some get their own, and which ones only the whole list says
   for (const market of all.length > MOST_OWN ? open.slice(0, MOST_OWN) : all) ownCloses(get, market, STEPS['1D']);
 }
+/** What a move between two of their own wallets added to the one whose list has it, at the prices of that time. */
+export function worthOf(get: Get, one: Moved): Scaled {
+  const price = paidAt(get, [one]);
+  return price === 'loading' ? ZERO : (partsOf(one, price)?.crossed ?? ZERO);
+}
 /** What happened in a range, by its two ends. Everything that is told of a range comes from here, also the sum over several wallets (`together.ts`). */
 export const spans = perKey((key) =>
   live<Span>(whichOne, (get): Answer<Span> => {

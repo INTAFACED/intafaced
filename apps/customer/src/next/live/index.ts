@@ -72,6 +72,7 @@ import { askWallet, depositRoute, intoSpending, takenName, wallet as walletOn } 
 import { pastComes, standsAnew } from './money/settled';
 import * as called from './money/named';
 import * as then from './money/then';
+import * as together from './money/together';
 import type { Going } from './from-wallet';
 import { fromWalletLater } from './from-wallet/later';
 import { createLasts, type Counted } from './lasts';
@@ -1118,13 +1119,16 @@ const copied = {
 /** What is told of everything they have is kept only with every place in it: the next visit draws it before it knows any gap. */
 function whole<T>(now: T): T | null {
   const all = money.have.read();
-  return 'value' in all && lacksPlace(all.value) ? null : now;
+  const missing = together.missing.read();
+  return 'value' in all && (lacksPlace(all.value) || ('value' in missing && lacksPlace({ gaps: missing.value }))) ? null : now;
 }
-const seenAccount = remembered('account', money.drawnAccount, {
+const seenAccount = remembered('account', together.drawnAccount, {
   stays: true,
   // trading answers first: until the other places did, the sum is still the last one that was whole
   fill: (get, now, last) =>
-    now.everything === undefined && last.everything !== undefined && get(money.have).is === 'loading'
+    now.everything === undefined &&
+    last.everything !== undefined &&
+    (get(money.have).is === 'loading' || get(together.total).is === 'loading')
       ? { ...now, everything: last.everything }
       : null,
   keep: (now) => (now.everything === undefined ? null : whole(now)),
@@ -1142,10 +1146,10 @@ const seen: Plug['seen'] = {
   }),
   positions: remembered('positions', account.positions, { stays: true }),
   orders: remembered('orders', account.orders, { stays: true }),
-  day: remembered('day', then.change('1D', 'everything'), { stays: true, keep: (now) => (now.misses ? null : whole(now)) }),
+  day: remembered('day', together.change('1D', 'everything'), { stays: true, keep: (now) => (now.misses ? null : whole(now)) }),
   activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
 };
-const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything'), { keep: whole }));
+const line = perKey((range) => remembered(`worth ${range}`, together.worth(range as Range, 'everything'), { keep: whole }));
 
 const slippageNow = derive((get): Known<Slippage> => {
   get(orders.looks);
@@ -1417,13 +1421,13 @@ const plug: Plug = {
   lately: market.lately,
   interestSince: market.interestSince,
   hourlyRsi: market.hourlyRsi,
-  account: money.ownAccount,
+  account: together.ownAccount,
   worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
-  change: then.change,
-  changeUntil: then.changeUntil,
-  changeSince: then.changeSince,
-  fees: then.fees,
-  began: then.began,
+  change: together.change,
+  changeUntil: together.changeUntil,
+  changeSince: together.changeSince,
+  fees: together.fees,
+  began: together.began,
   holdings: then.holdings,
   owned,
   seen: { ...seen, said },

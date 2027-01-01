@@ -1,12 +1,12 @@
 /** What may leave a place, as a person reads it: now, when it was last read, or not known. What nobody said is never a zero, and an old figure no promise. */
 import { byNameIn, type ByName } from '../../base/by-name.ts';
 import { useFrozen } from '../../base/frozen.ts';
-import { NOT_YET } from '../../base/known.ts';
+import { NOT_YET, still } from '../../base/known.ts';
 import { placeShares } from '../../base/total.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Known, Plug } from '../../plug.ts';
-import type { Gap, Place } from '../../plug/money.ts';
+import type { Elsewhere, Gap, Place } from '../../plug/money.ts';
 import type { PayNow } from '../../plug/pay.ts';
 import { useKnown, usePlug } from './kit.tsx';
 import { hadWords, useUnread } from './state.tsx';
@@ -110,16 +110,19 @@ export function useLeaves(p: Place | undefined): ReturnType<typeof leavesOf> | n
   return may.now && may.label !== LIMIT && !p.aside && keptFrom(pay, may.amount) ? { ...may, label: 'Can move now' } : may;
 }
 
+/** Who is given no such list has no other wallet. */
+const NO_OTHERS = still<readonly Elsewhere[]>({ is: 'known', value: [], at: 0 });
 /** A cached row can still be read even when the whole is uncertain. */
 export function usePlaces() {
   const plug = usePlug(),
     money = plug.money,
     moving = usePart(plug.holdings, (all) => all.some((h) => !h.aside && h.onItsWay)),
     rows = useLive<readonly Place[]>(money?.places ?? NOT_YET),
-    missing = useLive<readonly Gap[]>(money?.gaps ?? NOT_YET);
+    missing = useLive<readonly Gap[]>(money?.gaps ?? NOT_YET),
+    others = useLive<readonly Elsewhere[]>(money?.elsewhere ?? NO_OTHERS);
   return {
     places: 'value' in rows ? rows.value : [],
     gaps: 'value' in missing ? missing.value : [],
-    byPlace: placeShares(rows, missing, moving),
+    byPlace: placeShares(rows, missing, moving, others),
   };
 }

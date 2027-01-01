@@ -11,7 +11,7 @@ export const FIRST_RISK = RISKS[1];
 export const FIRST_LEVER = 5;
 /** Never more than the share, to the cent. Null: what there is isn't known, or is less than a cent. */
 export function riskOf(a: Account | null, share: Dec): Dec | null {
-  const own = a && (a.equity ?? totalOf(a)),
+  const own = a && (a.equity ?? a.here ?? totalOf(a)),
     risk = own ? noBetter(mul(own, share, 'floor')) : null;
   return risk && cmp(risk, '0') > 0 ? risk : null;
 }

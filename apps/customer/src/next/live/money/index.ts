@@ -1,12 +1,12 @@
 /** Everything a person has, for the screens: `account.everything`, `holdings`, and of `money` its places, what may leave and the gaps. */
 import { coinName } from '@intafaced/contracts/coin-name';
 import { CENT } from '../../base/cents.ts';
-import { add, dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
+import { add, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import type { VenueAccountSummary, VenueBalance, VenueLending, VenuePosition } from '../../../features/trade/venue-api';
 import { coinFullName } from '../../../shared/coin-names';
 import type { Account, Dec, Holding, Known, Live, Quote, Time } from '../../plug';
-import type { Because, Elsewhere, Gap, Place, Where } from '../../plug/money';
+import type { Because, Gap, Place, Where } from '../../plug/money';
 import * as account from '../account';
 import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import { quotes } from '../market';
@@ -55,11 +55,11 @@ import {
   protectedMoves,
   protectedReads,
 } from './protected';
-import { askWallet, asOpen, credits, depositRoute, intoSpending, spending, theirWallets, wallet } from './reads';
+import { askWallet, credits, depositRoute, intoSpending, spending, wallet } from './reads';
 import { whichOne } from './settled';
 import { createStands } from './stands';
 
-const asAnswer = <T>(one: Known<T>): Answer<T> => {
+export const asAnswer = <T>(one: Known<T>): Answer<T> => {
   if (one.is === 'known' || one.is === 'old') return { value: one.value, at: one.at, ...(one.is === 'old' ? { late: true } : {}) };
   // it stays as long as it can by itself, so nothing that stands on it does so longer
   return one.is === 'loading' ? LOADING : { missing: 'unread', why: one.why, over: true };
@@ -206,6 +206,74 @@ const nameOf = <T extends { readonly txHash: string }>(rows: readonly T[], other
   for (const one of rows) if (!first.has(one.txHash.toLowerCase())) first.set(one.txHash.toLowerCase(), one);
   return (one: T): string => (first.get(one.txHash.toLowerCase()) === one ? one.txHash.toLowerCase() : other(one));
 };
+type Withdrawals = Extract<ReturnType<typeof account.withdrawals>, { value: unknown }>['value'];
+interface Ends {
+  readonly going: Withdrawals;
+  readonly till: { readonly address: string } | null;
+  readonly filled: Extract<ReturnType<typeof credits>, { value: unknown }>['value'];
+  readonly heardAt: Time | undefined;
+}
+/** What left a trading account for a place of the wallet that is looked at. It can be the account of another wallet of theirs (`crossing.ts`). */
+export function outOfTrading(
+  get: Get,
+  { going, till, filled, heardAt }: Ends,
+): { readonly ways: readonly Way[]; readonly paidOut: ReadonlySet<unknown> } {
+  const { address } = get(owner);
+  const kept = get(protectedMoves).at;
+  const isProtected = (to: string | null) => to !== null && kept.includes(to.toLowerCase());
+  const seen = (tx: string | undefined) => filled.find((one) => one.txHash.toLowerCase() === tx?.toLowerCase());
+  /** Paid out to Spending a moment ago, and not on its list. */
+  const unseen = (one: Withdrawals[number]) => !seen(one.txHash) && Date.now() - Date.parse(one.arrivedAt ?? one.askedAt) < UNSEEN_MS;
+  const paidOut = new Set<unknown>();
+  const arrivedAt = (one: Withdrawals[number]) => (one.arrivedAt ? Date.parse(one.arrivedAt) : undefined);
+  // asked for only while one is under way, or came a moment ago: the list of a wallet can be long
+  const slow = going.some(
+    (one) =>
+      ownEnd(address, one.destination) &&
+      !one.unanswered &&
+      (one.status === 'pending' || (one.status === 'done' && Date.now() - (arrivedAt(one) ?? Date.parse(one.askedAt)) < UNSEEN_MS)),
+  );
+  const landedThere = slow ? landedIn(get, going) : null;
+  const inside = going.some((one) => isProtected(one.destination)) ? landedInProtected(get, going) : null;
+  // one without an answer may still lie in the trading account, so counting it here could count it twice
+  const ways = going.flatMap((one): Way[] => {
+    const to = ownEnd(address, one.destination)
+      ? 'wallet'
+      : till && ownEnd(till.address, one.destination)
+        ? 'spending'
+        : isProtected(one.destination)
+          ? 'protected'
+          : null;
+    if (to === null || one.unanswered || one.status === 'failed') return [];
+    const [asked, credit] = [dec(one.amount) ?? ZERO, to === 'spending' ? seen(one.txHash) : undefined];
+    // Spending has seen it, and it is the same money: it stands there once more in its own list
+    if (credit) paidOut.add(credit);
+    const seenThere = (to === 'protected' ? inside : landedThere)?.cameAt;
+    const arrival = to === 'protected' ? inside?.arrivals.get(one.nonce) : undefined;
+    const flies =
+      (one.status === 'pending' && !seenThere?.has(one.nonce)) ||
+      (to === 'spending' && (credit ? credit.status === 'pending' : unseen(one)));
+    const came = to === 'spending' ? undefined : (seenThere?.get(one.nonce) ?? arrivedAt(one));
+    const lands = sub(asked, one.networkFee.known ? (dec(one.networkFee.value) ?? ZERO) : ZERO);
+    return [
+      {
+        id: one.nonce,
+        from: 'trading',
+        to,
+        asset: coinName(one.asset),
+        amount: credit?.amount ?? str(lands > ZERO ? lands : ZERO),
+        takes: str(add(asked, one.fee.known ? (dec(one.fee.value) ?? ZERO) : ZERO)),
+        ...(flies ? {} : { there: true }),
+        leftAt: Date.parse(one.askedAt),
+        ...(came === undefined ? {} : { cameAt: came }),
+        ...(heardAt === undefined ? {} : { heardAt }),
+        ...(to === 'wallet' && landedThere ? { arrival: landedThere.arrivalOf(one.nonce, coinName(one.asset)) } : {}),
+        ...(arrival ? { arrival } : {}),
+      },
+    ];
+  });
+  return { ways, paidOut };
+}
 /** What its list says is between two of the person's own places, or is there by now. */
 function between(get: Get): Answer<readonly Way[]> {
   const { address } = get(owner);
@@ -221,10 +289,6 @@ function between(get: Get): Answer<readonly Way[]> {
   const filling: ReturnType<typeof credits> = bank ? credits(get) : { value: [], at: none.at };
   const isWhole = countsPersonal();
   return all([coming, account.withdrawals(get), route, into, filling], (landing, going, by, till, filled): Way[] => {
-    const seen = (tx: string | undefined) => filled.find((one) => one.txHash.toLowerCase() === tx?.toLowerCase());
-    /** Paid out to Spending a moment ago, and not on its list. */
-    const unseen = (one: (typeof going)[number]) => !seen(one.txHash) && Date.now() - Date.parse(one.arrivedAt ?? one.askedAt) < UNSEEN_MS;
-    const paidOut = new Set<unknown>();
     // Check the same transaction on the same network. A reply that came later can describe an earlier block.
     const chain = waits && by?.credits === 'sender' ? by.chainId : undefined;
     const transfers = chain === undefined ? undefined : passages(get).find((one) => one.chainId === chain)?.now;
@@ -249,19 +313,10 @@ function between(get: Get): Answer<readonly Way[]> {
       used.add(match.id);
       return { debit: { id: `wallet-${chain}`, block: match.block } };
     };
-    const arrivedAt = (one: (typeof going)[number]) => (one.arrivedAt ? Date.parse(one.arrivedAt) : undefined);
-    // asked for only while one is under way, or came a moment ago: the list of a wallet can be long
-    const slow = going.some(
-      (one) =>
-        ownEnd(address, one.destination) &&
-        !one.unanswered &&
-        (one.status === 'pending' || (one.status === 'done' && Date.now() - (arrivedAt(one) ?? Date.parse(one.askedAt)) < UNSEEN_MS)),
-    );
-    const landedThere = slow ? landedIn(get, going) : null;
-    const inside = going.some((one) => isProtected(one.destination)) ? landedInProtected(get, going) : null;
     const [landed, credited] = [nameOf(landing, (one) => one.depositRef), nameOf(filled, (one) => one.key)];
     const told = account.withdrawals(get);
     const heardAt = has(told) ? Math.min(told.at, has(filling) ? filling.at : told.at) : undefined;
+    const out = outOfTrading(get, { going, till, filled, heardAt });
     const listed = new Set([...going.map((one) => one.nonce), ...[...landing, ...filled].map((one) => one.txHash.toLowerCase())]);
     const gone = leftWallet(get);
     /** What the wallet's own list has of a transaction: the block it left with. */
@@ -385,46 +440,10 @@ function between(get: Get): Answer<readonly Way[]> {
           ...(has(coming) ? { heardAt: coming.at } : {}),
           ...(one.status === 'credited' ? { there: true as const } : {}),
         })),
-      // one without an answer may still lie in the trading account, so counting it here could count it twice
-      ...going.flatMap((one): Way[] => {
-        const to = ownEnd(address, one.destination)
-          ? 'wallet'
-          : till && ownEnd(till.address, one.destination)
-            ? 'spending'
-            : isProtected(one.destination)
-              ? 'protected'
-              : null;
-        if (to === null || one.unanswered || one.status === 'failed') return [];
-        const [asked, credit] = [dec(one.amount) ?? ZERO, to === 'spending' ? seen(one.txHash) : undefined];
-        // Spending has seen it, and it is the same money: it stands there once more in its own list
-        if (credit) paidOut.add(credit);
-        const seenThere = (to === 'protected' ? inside : landedThere)?.cameAt;
-        const arrival = to === 'protected' ? inside?.arrivals.get(one.nonce) : undefined;
-        const flies =
-          (one.status === 'pending' && !seenThere?.has(one.nonce)) ||
-          (to === 'spending' && (credit ? credit.status === 'pending' : unseen(one)));
-        const came = to === 'spending' ? undefined : (seenThere?.get(one.nonce) ?? arrivedAt(one));
-        const lands = sub(asked, one.networkFee.known ? (dec(one.networkFee.value) ?? ZERO) : ZERO);
-        return [
-          {
-            id: one.nonce,
-            from: 'trading',
-            to,
-            asset: coinName(one.asset),
-            amount: credit?.amount ?? str(lands > ZERO ? lands : ZERO),
-            takes: str(add(asked, one.fee.known ? (dec(one.fee.value) ?? ZERO) : ZERO)),
-            ...(flies ? {} : { there: true }),
-            leftAt: Date.parse(one.askedAt),
-            ...(came === undefined ? {} : { cameAt: came }),
-            ...(heardAt === undefined ? {} : { heardAt }),
-            ...(to === 'wallet' && landedThere ? { arrival: landedThere.arrivalOf(one.nonce, coinName(one.asset)) } : {}),
-            ...(arrival ? { arrival } : {}),
-          },
-        ];
-      }),
+      ...out.ways,
       // Spending has seen it and doesn't let it be spent yet
       ...filled
-        .filter((one) => !paidOut.has(one))
+        .filter((one) => !out.paidOut.has(one))
         .map((one) => ({
           id: credited(one),
           from: 'wallet' as const,
@@ -440,7 +459,7 @@ function between(get: Get): Answer<readonly Way[]> {
 /** After this long what lies in the account of somebody who lends or owes was surely read again. */
 const LENDING_AGAIN_MS = 15_000;
 /** What lies in each of the person's places by itself. In trading that is the cash: its worth changes with every price. */
-function lyingNow(
+export function lyingNow(
   get: Get,
   networks: Seen['wallet'],
   bank: Seen['spending'],
@@ -506,7 +525,7 @@ function lyingNow(
   ];
 }
 
-function pricesOf(prices: Answer<Readonly<Record<string, Quote>>>): Pick<Seen, 'price' | 'change' | 'name'> {
+export function pricesOf(prices: Answer<Readonly<Record<string, Quote>>>): Pick<Seen, 'price' | 'change' | 'name'> {
   const priced = has(prices) ? prices.value : {};
   // A coin in the trading account is the one the exchange trades by that name. In a wallet a future's price will do, as for the fee coin.
   const marketOf = (asset: string, where: Where) => priced[`${asset}-USDC`] ?? (where === 'trading' ? undefined : priced[`${asset}-PERP`]);
@@ -521,7 +540,7 @@ const onces = perLens(createOnce);
 /** While nobody can tell whether something has arrived yet, the lists and places that tell are asked again, and not at their next turn. */
 const ASKS_EVERY_MS = 2_500;
 const asked = perLens(() => ({ at: 0 }));
-function asksAgain(get: Get) {
+export function asksAgain(get: Get) {
   const last = asked();
   if (Date.now() - last.at >= ASKS_EVERY_MS) {
     last.at = Date.now();
@@ -712,32 +731,24 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
 });
 export const places: Live<readonly Place[]> = part((now) => written(now).places);
 export const gaps: Live<readonly Gap[]> = part((now) => now.gaps);
-/**
- * Their wallets beside the open one, each worth what it is when it is open. Every list and month above is of the open one, so these aren't in the total: a
- * sum that jumped with no move behind it would stand in the month as money that came. They are named with it instead. None beside a copy, which is a
- * total of its own.
- */
-export const elsewhere: Live<readonly Elsewhere[]> = live(account.whose, (get): Answer<readonly Elsewhere[]> => {
-  const [{ address }, copied, prices] = [get(owner), copyStands(get), asAnswer(get(quotes))];
-  if (address === null || !has(copied) || copied.value) return { value: [], at: Date.now() };
-  const others = theirWallets(get).filter((one) => one.address !== address);
-  const all = others.flatMap((other): Elsewhere[] => {
-    const as = asOpen(get, other.address);
-    const [own, coins] = [trading(as), wallet(as)];
-    const reads: readonly Answer<unknown>[] = [own, prices, ...coins.map((one) => one.coins)];
-    if (reads.some((one) => !has(one) && one.missing === 'loading')) return [];
-    const seen = { address: other.address, exchange: '', trading: own, wallet: coins, spending: null, between: { value: [], at: 0 } };
-    const { places } = haveOf({ ...seen, ...pricesOf(prices) }, Date.now());
-    const worth = (where: Where): Dec | null => {
-      const place = places.find((one) => one.where === where);
-      return place && place.read !== 'unknown' ? place.value : null;
-    };
-    const [inWallet, inAccount] = [worth('wallet'), worth('trading')];
-    const isNothing = [inWallet, inAccount].every((one) => one !== null && (dec(one) ?? ZERO) < CENT);
-    return isNothing ? [] : [{ ...other, wallet: inWallet, trading: inAccount }];
-  });
-  return { value: all, at: Date.now() };
-});
+/** What lies in one wallet and in its trading account. Null: that one couldn't be read, which is no zero. */
+export interface LiesElsewhere {
+  readonly wallet: Scaled | null;
+  readonly trading: Scaled | null;
+  /** What each of the two is made of, by its exact worth. */
+  readonly made: Readonly<Record<'wallet' | 'trading', readonly { readonly asset: string; readonly name?: string; readonly of: Scaled }[]>>;
+}
+export function elsewhereOf(now: Have | null): LiesElsewhere {
+  const worth = (where: Where): Scaled | null => {
+    const place = now?.places.find((one) => one.where === where);
+    return place && place.read !== 'unknown' ? dec(place.value) : null;
+  };
+  const made = (where: Where) =>
+    (now?.holdings ?? [])
+      .filter((one) => one.where === where && !one.aside && !one.onItsWay && one.value !== null)
+      .map(({ asset, name, value }) => ({ asset, ...(name ? { name } : {}), of: dec(value) ?? ZERO }));
+  return { wallet: worth('wallet'), trading: worth('trading'), made: { wallet: made('wallet'), trading: made('trading') } };
+}
 /** The moves that the picture above still counts as on their way, by the number or the transaction of each: none of them is told as arrived. */
 export const flying: Live<Have['flying']> = part((now) => now.flying);
 const NONE_LANDED: readonly string[] = [];

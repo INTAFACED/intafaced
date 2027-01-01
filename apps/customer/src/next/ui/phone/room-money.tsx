@@ -14,6 +14,8 @@ import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Bill, Dec, Live } from '../../plug.ts';
 import type { Move, Where } from '../../plug/money.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
+import { missingOf } from '../../base/elsewhere.ts';
+import { linesElsewhere, useElsewhere } from '../columns/beside.tsx';
 import { shareText, useShares } from '../columns/home.tsx';
 import { Beside } from '../columns/beside.tsx';
 import { HouseIs, Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
@@ -565,6 +567,8 @@ export function MoneyRoom(): JSX.Element {
   const { leave } = useContext(HouseIs),
     passes = useKnown(plug.more?.goes)?.find((one) => one.room.name === 'passes'),
     { places, gaps, byPlace } = usePlaces(),
+    elsewhere = useElsewhere(plug),
+    missing = useKnown(missingOf(plug)) ?? [],
     on = useCountedOn(),
     people = useKnown(plug.money?.people) ?? [],
     moves = useKnown(plug.money?.moves) ?? [],
@@ -601,7 +605,7 @@ export function MoneyRoom(): JSX.Element {
       (x) => x.amount === null && places.some((p) => p.where === x.where && p.read !== 'unknown'),
     ),
     silent = useUnread(),
-    /** One calm line for all places that don't answer. */ beyond = gaps.filter(
+    /** One calm line for all places that don't answer. */ beyond = missing.filter(
       (g) => silent.length < 2 || (!silent.some((x) => x.id === g.id) && !g.id.startsWith('leaves-')),
     ),
     hold = plug.holdings.read(),
@@ -749,6 +753,17 @@ export function MoneyRoom(): JSX.Element {
             }
             b={p.read === 'unknown' ? 'Not read' : cash(p.value)}
             d={p.read === 'unknown' ? '' : <span className="dim">{p.aside ? 'not counted' : (byPlace.get(p.where) ?? '–')}</span>}
+          />
+        ))}
+        {elsewhere.flatMap(linesElsewhere).map((x) => (
+          <Line
+            key={x.id}
+            className="place"
+            to={{ k: 'worth' }}
+            face={<Sign of="wallet" />}
+            name={x.name}
+            sub={x.id.endsWith('-way') ? 'In the total' : 'Not open now'}
+            b={x.amount === null ? 'Not read' : cash(x.amount)}
           />
         ))}
         {passes && leave ? (

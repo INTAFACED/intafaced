@@ -1,6 +1,7 @@
 /** Why a piece of a page is empty, in words. Only what was read and holds nothing may say "nothing", and reading never goes on for ever without a word. */
 import { useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
+import { missingOf } from '../../base/elsewhere.ts';
 import { NOT_YET, still } from '../../base/known.ts';
 import { hadWords } from '../../base/locale.ts';
 import { gapLine, lacks } from '../../base/total.ts';
@@ -192,7 +193,7 @@ export const SOME = 'What could be read';
 const UNREAD = ' couldn’t be read';
 /** Each place that nobody could read, in the engine's own words. */
 export function useUnread(): readonly { id: string; words: string; why?: string }[] {
-  return useKnown(usePlug().money?.gaps)?.filter((g) => !g.aside && lacks(g.id)) ?? [];
+  return useKnown(missingOf(usePlug()))?.filter((g) => !g.aside && lacks(g.id)) ?? [];
 }
 /** Whether this wallet was never connected for trading, so that nothing its trading account holds can be seen here, however often it is asked. */
 export const useUnconnected = (): boolean => useKnown(usePlug().money?.gaps)?.some((g) => g.unconnected) === true;

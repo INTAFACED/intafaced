@@ -17,7 +17,7 @@ import { metNoun, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { alsoNow } from '../../base/also.ts';
 import { ideasMoved } from '../../base/ideas-moved.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
-import { countedIn, madeInCents } from '../../base/total.ts';
+import { countedIn, hereOf, madeInCents } from '../../base/total.ts';
 import { accountWord } from '../../base/borrowed.ts';
 import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import { still } from '../../base/known.ts';
@@ -134,7 +134,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const distance = distanceAsked(move, focus);
   const empty = !!positions && !!holdings && !trades.length && !coins.some((h) => h.asset !== 'USDC');
   /** What somebody left behind: no price can move it by a cent worth reading. */
-  const dust = !empty && !!positions && !trades.length && account?.everything !== undefined && cmp(account.everything, '1') < 0;
+  const dust = !empty && !!positions && !trades.length && hereOf(account) !== null && cmp(hereOf(account)!, '1') < 0;
   /** Everything the sentence is worked out from. While the newest is away the last of it stays, and `late` says from when it is. */
   const there =
     (snapshot || first.copied) &&
@@ -596,7 +596,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
   const peak = Math.max(1, ...points.map((p) => Math.abs(toPixel(p ?? '0'))));
   const y = (n: number) => 85 - (74 * n) / peak;
   const path = points.map((p, i) => (i ? 'L' : 'M') + i * 25 + ' ' + y(toPixel(p ?? '0'))).join(' ');
-  const total = account?.everything;
+  const total = hereOf(account);
   const then = total && project && answer?.change ? add(total, answer.change) : total;
   const [whole, cents] = cash(then).split('.');
   const slide = (e: PointerEvent<HTMLDivElement>) => {
