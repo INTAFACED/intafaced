@@ -1,2 +1,3 @@
-// real trades; follow an example account with play money
-await at2(page, '/my'); await press(page, /^A trader’s record/, false).catch((e) => print(kit.why(e))); await kit.wait(2500); print('RECORD', t.ctx.pages().length, page.url(), await sq(page, 600));
+// real trades on the desk and on the phone, with an address
+const ps = t.ctx.pages(); const rec = ps.at(-1); await kit.wait(1500); print('RECORD PAGE', rec.url(), await sq(rec, 900)); print(await kit.pressable(rec));
+await at2(page, '/trade/futures'); print(await t.ask('my real trades')); await page.keyboard.press('Enter'); await kit.wait(2000); print('REAL', await sq(page, 1200)); print(await kit.pressable(page)); await t.snap('real');
