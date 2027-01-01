@@ -1,15 +1,5 @@
-const win=async()=>{const d=page.locator('.summit dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | ').slice(0,250):'(no window)'};
-const row=page.locator('.summit dialog[open]').getByText('Cancel all orders',{exact:true}).locator('xpath=..');
-await row.locator('button, input, kbd').last().click(); await page.waitForTimeout(300); await page.keyboard.press('j'); await page.waitForTimeout(500);
-print('row now: '+(await row.innerText()).replace(/\n/g,' '));
-await page.keyboard.press('Escape'); await page.waitForTimeout(500); if((await win())!=='(no window)') {await page.keyboard.press('Escape'); await page.waitForTimeout(400);} await page.evaluate(()=>document.activeElement?.blur());
-await page.keyboard.press('Shift+X'); await page.waitForTimeout(900); print('old ⇧X: '+await win());
-await page.keyboard.press('j'); await page.waitForTimeout(1500); print('J: '+await win()); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-await page.getByText(/^Open orders/).first().click().catch(()=>{}); await page.waitForTimeout(500);
-print('title '+await page.getByRole('button',{name:/^Cancel all$/}).first().getAttribute('title'));
-await page.evaluate(()=>document.activeElement?.blur()); await page.keyboard.press('Control+/'); await page.waitForTimeout(700);
-await page.getByRole('button',{name:'Restore defaults'}).click(); await page.waitForTimeout(300); await page.getByLabel('Enable trading keys').click(); await page.waitForTimeout(300);
-await page.keyboard.press('Escape'); await page.waitForTimeout(500); await page.evaluate(()=>document.activeElement?.blur());
-print('off title '+await page.getByRole('button',{name:/^Cancel all$/}).first().getAttribute('title'));
-await page.keyboard.press('x'); await page.waitForTimeout(700); print('off X: '+await win());
-await page.keyboard.press('Control+/'); await page.waitForTimeout(700); if((await win())!=='(no window)'){await page.getByLabel('Enable trading keys').click(); await page.keyboard.press('Escape');}
+t = await home('phone'); await page.waitForTimeout(1500);
+await t.snap('home');
+await t.go('/trade/futures?symbol=SOL-PERP').catch(e=>print('go '+e.message.slice(0,200)));
+await page.waitForTimeout(2000); print(page.url().replace(/.*invalid/,'')); await t.snap('trade');
+print('buttons: '+(await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' / ').slice(0,900));
