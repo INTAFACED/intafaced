@@ -255,7 +255,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
                 ? fact(stopSide ? stopCap(stopSide) : 'Stop loss', <span className="warn">none, all of it can go</span>)
                 : null}
           {past.stop ? fact(STOP_SAYS.since, <span className={tone(past.stop)}>{makes(past.stop)}</span>) : null}
-          {stop.other
+          {!reversal && stop.other
             ? fact(stop.other.label(priced(m, stop.other.price)), <span className={tone(stop.other.makes)}>{makes(stop.other.makes)}</span>)
             : null}
           {!reversal && stop.reach
@@ -286,13 +286,13 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>,
               )
             : null}
-          {target.at && !v.targets
+          {!reversal && target.at && !v.targets
             ? fact(
                 near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Take profit at ${priced(m, target.at)}`,
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>,
               )
             : null}
-          {target.limit
+          {!reversal && target.limit
             ? fact(
                 STOP_SAYS.limit(priced(m, target.limit.price)),
                 <span className={tone(target.limit.makes)}>{makes(target.limit.makes)}</span>,

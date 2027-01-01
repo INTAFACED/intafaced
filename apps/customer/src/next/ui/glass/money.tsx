@@ -79,6 +79,7 @@ const BESIDE: ReadonlySet<string> = new Set([
     'told',
     'activity',
     'taxes',
+    'months',
     'done',
     'pay',
     'surepay',

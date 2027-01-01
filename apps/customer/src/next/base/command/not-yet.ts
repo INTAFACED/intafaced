@@ -55,7 +55,7 @@ const ALL: readonly (readonly [RegExp, string, readonly string[], string])[] = [
     'performance scanner',
   ],
   [
-    /^(?:show (?:me )?)?(?:the )?(?:support|resistance)(?: (?:and|&|\/) (?:support|resistance)(?: (?:levels?|lines?|zones?))?| (?:levels?|lines?|zones?))(?: (?:on|of|for) \w+)?$/,
+    /^(?:show (?:me )?)?(?:the )?(?:support|resistance)(?: (?:and|&|\/) (?:support|resistance)(?: (?:levels?|lines?|zones?))?| (?:levels?|lines?|zones?))(?: (?:(?:on|of|for|in) )?\w+)?$|^\w+ (?:support|resistance) (?:levels?|lines?|zones?)$/,
     'No levels are drawn for you yet. You can draw them',
     [],
     'draw indicators',

@@ -305,6 +305,11 @@ describe('everything a person has', () => {
     addsUp(dry);
     expect(at(dry, 'wallet')).toMatchObject({ value: '12', mayLeave: '0' });
     expect(at(dry, 'wallet').stuck[0]?.parts?.[0]?.words).toBe('Needs ETH on Base for the network fee');
+    // Our service moves these dollars for this wallet and pays the network. Nothing else there goes without its coin.
+    const ours = { ...coin('USDC', '12'), token: '0xours' };
+    const moved = (coins: Coin[]) => at(haveOf(seen({ wallet: [{ ...network('Base', read(coins)), byUs: '0xours' }] }), NOW), 'wallet');
+    expect(moved([ours])).toMatchObject({ value: '12', mayLeave: '12' });
+    expect(moved([ours, { ...coin('USDC', '3'), token: '0xother' }])).toMatchObject({ value: '15', mayLeave: '12' });
     // and it says what of it is dollars, and where: those can be paid by name without that coin (#20463)
     const coins = [coin('USDC', '12'), coin('USDC', '900', false), coin('BTC', '0.01')];
     const mixed = haveOf(seen({ wallet: [network('Base', read(coins), { chainId: 8453 })] }), NOW);

@@ -514,7 +514,6 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       made.worst &&
       !before.length &&
       !keeps.length &&
-      !targets.length &&
       !made.shares &&
       !made.stops &&
       !made.problems?.length
@@ -524,7 +523,13 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
             leverage: `${leverage.leverageBps / 10_000}× ${leverage.marginMode === 'cross' ? 'Cross' : 'Isolated'}`,
           }
         : undefined;
-    return { preview: { ...made, riskSummary: { full, brief, ...(marketTerms ? { market: marketTerms } : {}) } }, words };
+    return {
+      preview: {
+        ...made,
+        riskSummary: { full, brief, ...(marketTerms && (targets.length ? { withTarget: marketTerms } : { market: marketTerms })) },
+      },
+      words,
+    };
   };
   const { cover: _asked, ...asked } = draft;
   /** What was reviewed: the size and the stop don't follow the account on the way out. */

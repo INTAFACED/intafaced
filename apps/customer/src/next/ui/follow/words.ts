@@ -1,5 +1,5 @@
 /** What the room says. The lower end stands beside the upper one at the same size, and bad news is said in the same words as good news. */
-import { noBetter, noLess, percentOf, usd } from '../../base/cents.ts';
+import { centsTo, noBetter, noLess, percentOf, usd } from '../../base/cents.ts';
 import { abs, add, cmp, isDec, isZero, max, min, mul, neg, round, sign, sub, div } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
 import { dayIn, monthShort, numberFormatter, yearOf } from '../../base/shared.ts';
@@ -362,6 +362,20 @@ export const usedUp = (a: FollowAnswer): boolean => {
   const first = a.steps.find((one) => one.step === 'not_followed');
   return a.began !== null && sign(add(a.began, first?.amount ?? '0')) <= 0;
 };
+/**
+ * What each step took or spared, in the cents it is written in, so that from their result, as it is written, they lead exactly to yours. The sentence and the
+ * bars both take it from here. Less than a cent is "0".
+ */
+function stepsInCents(a: FollowAnswer): FollowAnswer['steps'] {
+  if (a.left === null || a.began === null) return a.steps;
+  const amounts = a.steps.map((one) => one.amount),
+    made = (of: Dec): Dec => noBetter(sub(of, a.money)),
+    whole = sub(made(a.left), made(a.began)),
+    cents = centsTo(amounts, whole),
+    // Steps that aren't all of the way have no sum: each is cut by itself.
+    isAll = cmp(add('0', ...cents), whole) === 0;
+  return a.steps.map((one, i) => ({ ...one, amount: isAll ? cents[i]! : noBetter(one.amount) }));
+}
 export interface Reason {
   readonly step: FollowStep;
   readonly words: string;
@@ -375,7 +389,7 @@ export function reasonsOf(a: FollowAnswer, how: How): { readonly begins: string;
   if (a.left === null || a.began === null || usedUp(a)) return null;
   const down = cmp(a.left, a.began) < 0,
     least = mul(a.money, '0.005', 'floor'),
-    pulls = a.steps
+    pulls = stepsInCents(a)
       .filter(
         ({ step, amount }) => (down ? sign(amount) < 0 : sign(amount) > 0 && SPARED[step] !== undefined) && cmp(abs(amount), least) > 0,
       )
@@ -555,10 +569,10 @@ export function wayOf(a: FollowAnswer, terms: Pick<FollowTerms, 'delaySeconds'> 
     ];
   let at = begins;
   if (!usedUp(a))
-    for (const { step, amount } of a.steps) {
+    for (const [i, { step, amount }] of stepsInCents(a).entries()) {
       const from = at;
-      at = add(at, amount);
-      if (sign(noBetter(abs(amount))) === 0) continue;
+      at = add(at, a.steps[i]!.amount);
+      if (isZero(amount)) continue;
       rows.push({
         key: step,
         name: names[step],
