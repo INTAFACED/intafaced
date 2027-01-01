@@ -1,2 +1,2 @@
-let last=''; const end = Date.now()+5000;
-while (Date.now() < end) { const r=(await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x(85|03)/.test(x)).map(x=>x.slice(0,6)+x.slice(x.indexOf('10% ')+3)).join(' | '); if (r!==last) print(new Date().toISOString().slice(11,19), r); last=r; await page.waitForTimeout(4000); }
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x/.test(x)).join(' | '));
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
