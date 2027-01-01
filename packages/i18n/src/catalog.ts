@@ -511,6 +511,8 @@ export const en = {
   'notify.money.got.body': 'It is in your wallet. Activity says who it came from.',
   'notify.money.came_back.title': '${amount} came back to you',
   'notify.money.came_back.body': 'It is in your wallet. Activity says what it was for.',
+  'notify.money.card_asks.title': '${amount} waits for your yes',
+  'notify.money.card_asks.body': 'Somebody wants to pay with a card you shared. Without an answer within five minutes, nothing is paid.',
   'notify.money.guard.higher_limit.title': 'Your limit for a day goes up',
   'notify.money.guard.higher_limit.body':
     'From {holdsFrom} (UTC) up to ${amount} a day can leave your wallet. If this wasn’t you, keep the old limit and freeze your account.',

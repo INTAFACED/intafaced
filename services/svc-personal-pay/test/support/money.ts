@@ -69,6 +69,16 @@ export class Money {
     return moneyDoor({ url: this.url, service: 'svc-personal-pay', secret: this.secret, timeoutMs: 20_000 });
   }
 
+  /** What somebody's phone is told of. */
+  async tells(userId: string): Promise<{ kind: string; units: string | null }[]> {
+    const sql = postgres(this.env['DATABASE_URL'] ?? '', { max: 1, onnotice: () => undefined });
+    try {
+      return await sql<{ kind: string; units: string | null }[]>`SELECT kind, units FROM money.notices WHERE user_id = ${userId}`;
+    } finally {
+      await sql.end();
+    }
+  }
+
   async start(): Promise<void> {
     let last = '';
     const child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {

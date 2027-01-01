@@ -946,15 +946,15 @@ export const moneyNotice = defineEvent(
     userId: userIdSchema,
     /**
      * `got`: somebody paid them. `came_back`: something they paid came back. Both only once nobody can take it back. `higher_limit`: a higher one was asked
-     * for and holds from `holdsFrom`. `payments_on`: the payments they had stopped go again.
+     * for and holds from `holdsFrom`. `payments_on`: the payments they had stopped go again. `card_asks`: a payment with a card they shared waits for their yes.
      */
-    kind: z.enum(['got', 'came_back', 'higher_limit', 'payments_on']),
-    /** What came, or how much may then leave in 24 hours. Null: there is none to say, and it is never written as 0. */
+    kind: z.enum(['got', 'came_back', 'higher_limit', 'payments_on', 'card_asks']),
+    /** What came, how much may then leave in 24 hours, or what they are asked for. Null: there is none to say, and it is never written as 0. */
     amount: amountSchema.nullable(),
     holdsFrom: z.string().datetime({ offset: true }).nullable(),
     at: z.string().datetime({ offset: true }),
   }),
-  'Money came to somebody’s wallet, or what protects it was loosened. svc-notify writes one line for each noticeKey. Who paid, and for what, stands in the app and not here.',
+  'Money came to somebody’s wallet, what protects it was loosened, or a payment waits for their yes. svc-notify writes one line for each noticeKey. Who paid, and for what, stands in the app and not here.',
 );
 
 const reconciliationAlertIdSchema = z.string().guid();

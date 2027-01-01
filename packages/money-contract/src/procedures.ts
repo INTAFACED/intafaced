@@ -7,6 +7,7 @@ import {
   elsewhereSchema,
   forSchema,
   cameBackSchema,
+  cardAsksSchema,
   givesBackSchema,
   keySchema,
   leavesSchema,
@@ -204,6 +205,20 @@ export const MONEY_CAME_BACK = defineProcedure({
   samples: [
     { verdict: 'accept', input: { userId: NINA, wallet: WALLET, key: sample.key, transactions: [sample.nonce] } },
     { verdict: 'refuse', input: { userId: NINA, wallet: WALLET, key: sample.key, transactions: [] } },
+  ],
+});
+/** A question to whoever owns a shared card. They hear of it once, and nothing here decides anything about that payment. */
+export const MONEY_CARD_ASKS = defineProcedure({
+  ...base,
+  access: { caller: 'service', callers: ['svc-personal-pay'] },
+  name: 'money.notices.card_asks',
+  path: '/s2s/v1/notices/card-asks',
+  refusals: CALL,
+  input: cardAsksSchema,
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: { userId: NINA, key: sample.key, amount: '50' } },
+    { verdict: 'refuse', input: { userId: NINA, key: sample.key, amount: 50 } },
   ],
 });
 /** Of this wallet for its owner, and for nobody else. */

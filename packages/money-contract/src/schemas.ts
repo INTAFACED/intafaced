@@ -285,6 +285,9 @@ export const cameBackSchema = z
   })
   .strict();
 export type CameBack = z.infer<typeof cameBackSchema>;
+/** Somebody wants to pay more with a card of theirs than it pays by itself. `key`: the same question always has the same one. */
+export const cardAsksSchema = z.object({ userId: userSchema, key: keySchema, amount: payAmountSchema }).strict();
+export type CardAsks = z.infer<typeof cardAsksSchema>;
 
 /** A transfer that the network shows: `<chain>:<transaction>:<number of its log>`. In every other list the same one is the same payment. */
 const transferSchema = promiseSchema.shape.fact.unwrap();
