@@ -1,1 +1,3 @@
-return (await page.locator('body').innerText()).slice(0,2500)
+await page.keyboard.press('Escape')
+await t.ask('stop payments'); await t.snap('ask-stop')
+return (await page.locator('body').innerText()).slice(0,700)
