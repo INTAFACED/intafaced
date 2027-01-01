@@ -1,6 +1,5 @@
-const P2=two.page; globalThis.handle=((await txt(P2,9000)).match(/trader_[0-9a-f]+/)||[])[0]; print(handle);
-const fillS=async(w,n,l)=>{await page.getByLabel('Who pays with it').fill(w);await page.getByLabel('Card name').fill(n);await C(page).getByLabel('Per day').fill(l);await page.getByRole('button',{name:'Continue'}).click();await page.waitForTimeout(2500);print('CONT '+(await C(page).innerText()).replace(/\n+/g,' | '));};
-await fillS('@'+handle,'Groceries','20');
-const sw=P2.getByText('Others can find me by it').first(); const s=P2.getByRole('switch',{name:/Others can find me/}).or(P2.getByRole('checkbox',{name:/Others can find me/})).or(P2.getByRole('button',{name:/Others can find me/})).first(); print('switches '+await s.count()); if(await s.count()) {print('was '+(await s.getAttribute('aria-checked'))+' '+(await s.getAttribute('aria-pressed'))); await s.click();} else await sw.click(); await P2.waitForTimeout(2500); await two.snap('found-by'); print('AFTER '+(await txt(P2,9000)).match(/trader_.{0,200}/)?.[0]);
-await page.waitForTimeout(500);
-if(await page.getByRole('button',{name:'Continue'}).count()) await fillS('@'+handle,'Groceries','20'); await t.snap('share-check');
+const t0=Date.now(); await page.getByRole('button',{name:'Share card',exact:true}).click();
+for(let i=0;i<60;i++){await page.waitForTimeout(1500); const x=(await C(page).innerText()); if(/left today/.test(x)) break;} print('took '+(Date.now()-t0)/1000+' '+(await C(page).innerText()).replace(/\n+/g,' | ')); await t.snap('shared');
+await two.page.goto(B+'/my/card'); await two.page.waitForTimeout(5000); print('HOLDER '+(await C(two.page).innerText()).replace(/\n+/g,' | '));
+await C(two.page).getByRole('button',{name:/Groceries/}).click(); await two.page.waitForTimeout(800); print('HOLDER OPEN '+(await C(two.page).innerText()).replace(/\n+/g,' | ')); await two.snap('holder');
+globalThis.shop = await kit.another('laptop','shop'); await shop.page.goto(B+'/my/till'); await shop.page.waitForTimeout(3000); print('TILL '+shop.page.url()+' '+await txt(shop.page,900));
