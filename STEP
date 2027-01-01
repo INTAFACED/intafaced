@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: /^Solana/ }).last().click(); await page.waitForTimeout(3000);
-await t.snap('sol-holding-l');
+await page.getByRole('button', { name: /Set stop loss/ }).first().click(); await page.waitForTimeout(3000);
+await t.snap('sol-stop-form-l');
 const s = await page.locator('body').innerText();
-return (s.match(/.{0,300}[Ss]top loss.{0,300}/s)?.[0] ?? s.slice(-1200)) + '\nBTN: ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x.length<60&&x).slice(-14).join(' | ');
+return s.split('You own').pop().slice(0,900) + '\nINPUTS: ' + (await page.locator('input:visible').evaluateAll(a=>a.map(i=>(i.getAttribute('aria-label')||i.placeholder||i.name)+'='+i.value).join(' | '))) + '\nBTN: ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x.length<60&&x).slice(-10).join(' | ');
