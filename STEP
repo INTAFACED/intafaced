@@ -1,7 +1,5 @@
 const o={};
 const b=async()=>(await page.innerText('body'));
-const cut=async()=>(await b()).split('Activity\nDesk\n')[1]?.slice(0,900);
-await page.getByRole('button',{name:/^Buy the dip/}).click(); await page.waitForTimeout(2000);
-if (await page.getByRole('button',{name:'Review strategy'}).isVisible().catch(()=>false)) await page.getByRole('button',{name:'Review strategy'}).click().catch(()=>{});
-await page.waitForTimeout(4000); o.a=await cut(); o.ab=(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(2,20); await t.snap('lab-review');
+const cut=async()=>(await b()).split('Activity\nDesk\n')[1];
+await page.getByRole('button',{name:'Run backtest'}).click(); await page.waitForTimeout(20000); await t.snap('lab-result'); o.a=(await cut())?.slice(0,1500); o.ab=(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(2,40);
 return JSON.stringify(o,null,1)
