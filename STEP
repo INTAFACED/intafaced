@@ -1,7 +1,7 @@
-let d = page.getByRole('dialog').last();
-await d.getByRole('button',{name:'Buy',exact:true}).first().click().catch(()=>d.getByText('Buy',{exact:true}).first().click()); await page.waitForTimeout(3000);
-d = page.getByRole('dialog').last();
-const w = d.getByText('From my wallet'); print('wallet choice: '+await w.count());
-if (await w.count()) { await w.first().click(); await page.waitForTimeout(3000); }
-print((await d.innerText()).replace(/\n+/g,' · ').slice(0,1300));
-await t.snap('eth-wallet');
+const d = page.getByRole('dialog').last();
+await d.getByRole('button',{name:/Show that it/}).click(); await page.waitForTimeout(6000);
+print('1: '+(await d.innerText()).replace(/\n+/g,' · ').slice(330,1200));
+const inp = d.locator('input').first(); print('inputs '+await d.locator('input').evaluateAll(a=>a.map(i=>[i.placeholder,i.ariaLabel,i.type].join('|')).join(' ; ')));
+await inp.fill('20').catch(e=>print(e.message.slice(0,100))); await page.waitForTimeout(5000);
+print('2: '+(await d.innerText()).replace(/\n+/g,' · ').slice(330,1400));
+await t.snap('wallet-20');
