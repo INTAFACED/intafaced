@@ -1,6 +1,7 @@
-await t.js(() => location.assign('/home') ?? 1); await kit.wait(6000);
+await t.turn('upright'); await kit.wait(1500);
+t.device.again(); t.device.open('https://app.local-test.invalid/home'); await kit.wait(9000); t.device.again();
 await t.js(() => { const s = document.createElement('style'); s.textContent = '@media (orientation: landscape) and (max-height: 520px) { .ph .page :is(.total, .td, .bars, .groups) { margin-inline: -10px; } }'; document.head.append(s); });
-await t.turn('sideways'); await kit.wait(3000); print(t.snap('87-home'));
+await t.turn('sideways'); await kit.wait(3000); print(t.snap('87-home'), JSON.stringify(await t.state()));
 await t.tap('Markets'); await kit.wait(2500); print(t.snap('88-markets'));
 await t.tap('Activity'); await kit.wait(3000); print(t.snap('89-activity'));
 await t.turn('upright'); await kit.wait(2500); print(t.snap('90-upright'));
