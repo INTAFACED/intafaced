@@ -1,7 +1,6 @@
-await page.getByRole('button',{name:'Done'}).first().click().catch(()=>{});
-const f = page.getByRole('form',{name:'Order for BTC-PERP'});
-await f.getByRole('tab',{name:'Stop Entry'}).click().catch(async()=>{await f.getByText('Stop Entry',{exact:true}).click()});
+await page.getByRole('button',{name:'Close',exact:true}).last().click().catch(()=>{});
+await page.getByText('Stop Entry',{exact:true}).first().click();
 await t.draws(20);
+const inputs = await page.locator('input:visible').evaluateAll(els=>els.map((e,i)=>i+':'+(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.name||e.type)+'='+e.value));
 await t.snap('stopentry-form');
-const inputs = await f.locator('input').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.name||e.type)+'='+e.value));
-return (await f.innerText())+'\n---\n'+inputs.join(' | ');
+return inputs.join(' | ');
