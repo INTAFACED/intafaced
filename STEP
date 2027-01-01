@@ -1,0 +1,17 @@
+const say = (x, n = 700) => (x || 'NONE').replace(/\s*\n+\s*/g, ' | ').slice(0, n);
+const go = async (name, f) => { try { await f(); } catch (e) { print('FAIL', name, String(e).slice(0, 300)); } };
+page.setDefaultTimeout(6000);
+const wait = (n) => page.waitForTimeout(n);
+const ask = async (w) => { await page.keyboard.press('ControlOrMeta+k'); await wait(500); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(w); await wait(1800); };
+const openText = () => page.evaluate(() => [...document.querySelectorAll('dialog[open], [popover]:popover-open, .window, [role=dialog]')].filter((e) => e.offsetParent !== null || e.open || e.matches(':popover-open')).map((e) => e.innerText).join(' # '));
+const ticket = () => page.evaluate(() => document.querySelector('[aria-label^="Order for"]')?.innerText);
+const positions = () => page.evaluate(() => [...document.querySelectorAll('[data-box]')].find((b) => /^\s*Positions/.test(b.innerText))?.innerText);
+const btn = (name, root = page) => root.getByRole('button', { name }).first();
+await page.goto('/trade/futures'); await wait(8000);
+await go('pick btc', async () => { await page.getByText('BTC', { exact: true }).first().click(); await wait(1200); });
+await go('side', async () => { await btn('Buy / Long').click(); await page.getByRole('tab', { name: /^market$/i }).first().click().catch(() => page.getByText(/^market$/i).first().click()); await wait(500); print('TICKET', say(await ticket())); });
+await go('risk', async () => { const f = page.locator('[aria-label^="Order for"] input[type=text], [aria-label^="Order for"] input:not([type])').first(); await f.click(); await page.keyboard.type('20'); await wait(1200); print('RISK 20', say(await ticket(), 1100)); await t.snap('a-ticket'); });
+await go('review', async () => { await page.getByRole('button', { name: /^Review/ }).first().click(); await wait(1500); print('REVIEW', say(await openText(), 1300)); await t.snap('a-review'); await page.keyboard.press('Enter'); await wait(3500); print('SENT', say(await openText(), 500)); print('POS', say(await positions(), 600)); await t.snap('a-open'); });
+await go('search trade', async () => { await ask('long eth risk 20 stop 2%'); await page.keyboard.press('Enter'); await wait(1800); print('SEARCH TRADE', say(await openText(), 900)); await page.keyboard.press('Escape'); await wait(400); await page.keyboard.press('Escape'); });
+for (const q of ['long btc $500 at 45000', 'buy btc above 90000 $500 stop 2%', 'long btc $500 stop 2%', 'buy $50 of btc', 'can i walk away', 'notifications', 'alert btc 65000', 'alert btc rsi above 70', 'what is funding', 'show me coins down today', 'why am i down', 'what can hurt me', 'fees', 'what did i pay in fees', 'close everything', 'close half btc', 'somebody got in', 'split 60', 'protected money', 'freeze'])
+  await go(q, async () => { await ask(q); print('ASK', q, '=>', say(await page.evaluate(() => { let e = document.activeElement; while (e.parentElement && (e.innerText?.length ?? 0) < 60) e = e.parentElement; return e.innerText; }), 420)); await page.keyboard.press('Escape'); await wait(300); await page.keyboard.press('Escape'); await wait(200); });
