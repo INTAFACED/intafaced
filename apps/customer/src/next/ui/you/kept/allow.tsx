@@ -52,9 +52,9 @@ export function Allowances({
         {sum(limit)} a day.
       </p>
       {all.map((one) => (
-        <div className="k-part" key={`${one.who.address} ${one.asset}`}>
+        <div className="k-part k-takes" key={`${one.who.address} ${one.asset}`}>
           <h3>
-            {named(one.who)} <small>{one.until > account.now ? short(one.who.address) : 'over'}</small>
+            {named(one.who)} <small>{one.until <= account.now ? 'over' : one.who.name ? short(one.who.address) : ''}</small>
           </h3>
           <p className="y-say">{terms(one)}</p>
           {one.until > account.now ? <Copy of={linkHelp(account.address)}>Copy their link</Copy> : null}

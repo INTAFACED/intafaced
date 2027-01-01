@@ -33,9 +33,9 @@ export function helpedNow({ who, account, guardian, heir, may }: Helped): {
     };
   if (!guardian && !heir)
     return {
-      head: 'We don’t know this as yours',
+      head: 'You have no part in this account now',
       words:
-        'You get our warnings about it, and that is all. If it is yours, open “Protected money” on the device with its main key. If you don’t know whose it is, send nothing there and take it off your list.',
+        'If you had an allowance from it, or a place as friend or heir, that has ended. You only hear our warnings about it. If it is yours, open “Protected money” on the device with its main key. If you don’t know whose it is, send nothing there and take it off your list.',
       worry: false,
     };
   if (account.next?.by === 'guardians')

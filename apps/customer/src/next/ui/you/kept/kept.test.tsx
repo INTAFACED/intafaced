@@ -1108,7 +1108,7 @@ describe('whom one helps', () => {
       press = (says: string) => act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === says)!.click());
     // Whatever goes on there is none of their business.
     const said = await show({ helps: friend({ now: 9, heir: { ...heir, opens: 1 } }, only), drop }, 'helped');
-    expect(said).toContain('We don’t know this as yours');
+    expect(said).toContain('If you had an allowance from it, or a place as friend or heir, that has ended');
     expect(said).not.toMatch(/one press|you help|you are the heir|Ask for the account/);
     await press('Take it off my list');
     expect(drop).not.toHaveBeenCalled();
