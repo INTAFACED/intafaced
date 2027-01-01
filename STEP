@@ -1,8 +1,6 @@
-await page.keyboard.press('Escape'); await page.getByRole('button',{name:'Close',exact:true}).first().click({timeout:3000}).catch(()=>{});
-const o=[];
-o.push(JSON.stringify(await t.long('ETH', 8000, { leverage: 20, stop: false, send:false })));
-await t.snap('eth-nostop-review');
 await page.keyboard.press('Escape'); await t.draws(20);
-o.push(JSON.stringify(await t.long('ETH', 8000, { leverage: 20, stop: 1300, send:false })));
-await t.snap('eth-liq-stop-review');
+const o=[];
+try { o.push(JSON.stringify(await t.long('ETH', 150000, { leverage: 20, stop: 1300, send:false }))); } catch(e) { o.push('ERR '+e.message.slice(0,600)); }
+await t.snap('eth-liq-review');
+o.push((await page.getByRole('form',{name:/Order for ETH/}).innerText().catch(()=>'noform')));
 return o.join('\n---\n');
