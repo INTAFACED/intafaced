@@ -1,14 +1,10 @@
-await page.getByRole('button', { name: /^Review/ }).click({ timeout: 10000 });
-const hold = page.getByRole('button', { name: /^Hold to buy/i });
-for (let i = 0; i < 20 && !(await hold.isVisible()); i++) { const a = page.getByRole('button', { name: /^(Allow|Agree)/ }).first(); if (await a.isVisible()) await a.click().catch(() => {}); await page.waitForTimeout(500); }
-await hold.click({ delay: 1300, timeout: 15000 });
-await page.waitForTimeout(4000);
-await t.snap('2-bought');
-await page.goto('/coin/SOL').catch(() => {});
-await page.waitForTimeout(3500);
-const stop = page.getByRole('button', { name: /^Stop loss\b/ }).first();
-await stop.click({ timeout: 15000 });
-await page.getByRole('textbox', { name: /^Sell if it falls to/ }).fill('145');
-await page.waitForTimeout(1500);
-await t.snap('3-stop');
-print(await kit.pressable(page));
+await page.getByRole('button', { name: /^Allow stops/ }).click({ timeout: 10000 });
+const rev = page.getByRole('button', { name: /^Review\b/, disabled: false });
+for (let i = 0; i < 40 && !(await rev.isVisible()); i++) { const a = page.getByRole('button', { name: /^(Allow|Agree)/ }).first(); if (await a.isVisible()) await a.click().catch(() => {}); await page.waitForTimeout(500); }
+await rev.click({ timeout: 10000 });
+const hold = page.getByRole('button', { name: /^Hold to set the stop/i });
+await hold.click({ delay: 1300, timeout: 20000 });
+await page.waitForTimeout(3000);
+await t.snap('4-stop-stands');
+const acct = { venueId: 'practice', owner: user().wallet ?? user().address ?? '', subAccount: null };
+print(Object.keys(user()));
