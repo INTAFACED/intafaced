@@ -1,4 +1,9 @@
-await P.page.getByRole('button', { name: /Tell me on this/ }).last().click();
-await P.page.waitForTimeout(12000);
-await P.snap('told');
-return { perm: await P.page.evaluate(() => Notification.permission), got: kit.phone().slice(-3), txt: (await P.page.locator('body').innerText()).split('Protected money\n').slice(-1)[0].slice(0, 400).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), w: ((await P.page.locator('body').innerText()).match(/Warnings:[^\n]*/) || [])[0] };
+await P.page.waitForTimeout(5000);
+const out = await t.out(500);
+await P.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
+await P.page.waitForTimeout(8000);
+const txt = await P.page.locator('body').innerText();
+await P.page.getByRole('button', { name: /^Deposit/ }).last().click();
+await P.page.waitForTimeout(4000);
+await P.snap('deposit');
+return { out: JSON.stringify(out).slice(0, 300), warn: (txt.match(/Warnings[^\n]*/g) || []), tx: (await P.page.locator('body').innerText()).split('Deposit').slice(-2).join('Deposit').slice(0, 900).replace(/0x[0-9a-fA-F]{4,}/g, '0x…') };
