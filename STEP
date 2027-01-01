@@ -1,0 +1,56 @@
+const L='es'; const sec = (x) => new Promise((r) => setTimeout(r, x * 1000));
+const es = L === 'es';
+const t0 = Date.now(), lap = () => `${((Date.now() - t0) / 1000).toFixed(0)}s`;
+const ph = globalThis.ph ??= await home('phone'); const p = ph.page;
+const U = 'https://app.local-test.invalid';
+await p.evaluate((l) => localStorage.setItem('if.speech', l), L);
+await p.goto(U + '/coin/BTC'); await ph.settle();
+await p.getByRole('button', { name: 'Long', exact: true }).filter({ visible: true }).last().tap();
+const sh = p.getByRole('dialog').last();
+await sh.getByRole('button', { name: es ? 'Valor' : 'Worth', exact: true }).tap();
+await sh.getByRole('textbox', { name: es ? 'Valor' : 'Worth' }).fill('300');
+await sh.getByRole('textbox', { name: /^Stop loss,/ }).fill('47500');
+for (let i = 0; i < 6; i++) {
+  const ask = sh.getByRole('button', { name: /^(Allow|Agree|Permitir|Aceptar)/ }).first();
+  if (await ask.isVisible().catch(() => false)) await ask.tap().catch(() => {});
+  const r = sh.getByRole('button', { name: es ? 'Revisar' : 'Review', exact: true });
+  if (await r.isEnabled().catch(() => false)) { await r.tap(); break; }
+  await new Promise((r) => setTimeout(r, 1000));
+}
+await new Promise((r) => setTimeout(r, 1200));
+const hold = p.getByRole('button', { name: es ? /^Mant/ : /^Hold to/ }).last();
+for (let i = 0; i < 8 && !(await hold.isVisible().catch(() => false)); i++) { const ask = p.getByRole('dialog').last().getByRole('button', { name: /^(Allow|Agree|Permitir|Aceptar)/ }).first(); if (await ask.isVisible().catch(() => false)) await ask.tap().catch(() => {}); await new Promise((r) => setTimeout(r, 700)); }
+if (!(await hold.isVisible())) { print(await p.getByRole('dialog').last().innerText()); }
+await hold.click({ delay: 1300 });
+await new Promise((r) => setTimeout(r, 5000));
+await ph.snap(L + '-receipt'); print(lap(), (await p.getByRole('dialog').last().innerText().catch(() => 'no dialog')).replace(/\s+/g, ' ').slice(0, 400));
+const { createRequire } = await import('node:module'), pathM = await import('node:path'), { execSync } = await import('node:child_process');
+const { chromium } = createRequire(pathM.join(process.cwd(), 'package.json'))('@playwright/test');
+const h = kit.here, W = kit.within, kept = await ph.keep();
+const state = structuredClone(kept.state);
+const srv = await chromium.launch({ args: [`--host-resolver-rules=MAP *.local-test.invalid:443 ${h.door}`, `--ignore-certificate-errors-spki-list=${h.spki}`, '--user-agent-marker=own'] });
+const kids = () => execSync(`ps -eo pid,ppid,args | grep -- '--type=renderer' | grep -v grep | awk '{print $1}'`).toString().trim().split('\n').map(Number);
+const mine0 = new Set(kids());
+try {
+  const ctx = await srv.newContext({ viewport: { width: 390, height: 844 }, storageState: state }); const pg = await ctx.newPage(); const c = await ctx.newCDPSession(pg);
+  await c.send('Debugger.enable'); await c.send('Performance.enable');
+  const mt = async () => Object.fromEntries((await c.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+  await pg.goto(kit.PUBLIC + '/home'); await pg.getByText('47,500').filter({ visible: true }).first().waitFor({ timeout: 20000 });
+  const own = kids().filter((x) => !mine0.has(x)); print(L, 'own renderers', own.join());
+  const all = [];
+  const ask = async (n) => { const a = Date.now(); const ok = await W(12000, pg.evaluate(() => 1), 'stuck').then(() => 1, () => 0); const d = Date.now() - a; all.push(d); if (d > 1000) print(L, n, ok ? 'slow' : 'STUCK', d); if (ok) return true;
+    for (let k = 0; k < 5; k++) { const got = new Promise((r) => c.once('Debugger.paused', r)); c.send('Debugger.pause').catch(() => {}); const e = await W(3000, got, 'never paused').catch((x) => print(x.message)); if (e) print('STACK ' + e.callFrames.slice(0, 22).map((f) => `${f.functionName || '(anon)'}:${f.location.lineNumber + 1}:${f.location.columnNumber}`).join(' < ')); await c.send('Debugger.resume').catch(() => {}); await sec(0.2); } return false; };
+  const stop = (on) => own.forEach((x) => { try { process.kill(x, on ? 'SIGSTOP' : 'SIGCONT'); } catch {} });
+  const sizes = [[1710, 980], [390, 844], [1710, 980], [1440, 900]]; let good = true;
+  for (let n = 0; n < 4 && good; n++) {
+    const m0 = await mt();
+    await pg.setViewportSize({ width: sizes[n][0], height: sizes[n][1] }); good = await ask(`turn ${n} resized`); if (!good) break; await sec(2);
+    if (n === 1) { const q = await ctx.newPage(); await q.goto(kit.PUBLIC + '/home').catch(() => {}); await sec(2); await q.close(); }
+    stop(true); await sec(15); stop(false);
+    for (let i = 0; i < 12 && good; i++) { good = await ask(`turn ${n} after the pause, ${i}`); await sec(0.4); }
+    if (good) { const b = await mt(); print(L, `turn ${n} ${sizes[n][0]}: script ${(b.ScriptDuration - m0.ScriptDuration).toFixed(2)} layout ${(b.LayoutDuration - m0.LayoutDuration).toFixed(2)} (${b.LayoutCount - m0.LayoutCount}) style ${(b.RecalcStyleDuration - m0.RecalcStyleDuration).toFixed(2)} (${b.RecalcStyleCount - m0.RecalcStyleCount}) task ${(b.TaskDuration - m0.TaskDuration).toFixed(2)}`); }
+  }
+  if (good) { const seen = async () => { await pg.getByText('47,500').filter({ visible: true }).first().waitFor({ timeout: 15000 }); await pg.getByText('BTC', { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 5000 }); };
+    for (const [n, w, hh] of [['wide', 1710, 980], ['phone', 390, 844]]) { await pg.setViewportSize({ width: w, height: hh }); await pg.reload(); await seen(); await sec(3); await ask(n + ' reloaded'); await pg.screenshot({ path: h.out + '/' + L + '-' + n + '.png' }); print(L, n, 'reloaded: trade and stop shown'); } }
+  print(L, 'answers', all.length, 'longest', Math.max(...all), 'ms', good ? 'never stuck' : 'STUCK');
+} catch (e) { print('E ' + e.message.slice(0, 400)); } finally { await W(5000, srv.close(), 'x').catch(() => {}); }
