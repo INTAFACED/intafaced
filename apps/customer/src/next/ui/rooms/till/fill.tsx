@@ -3,6 +3,7 @@ import { useRef, type JSX } from 'react';
 import type { Dec } from '../../../plug.ts';
 import { useSpeech } from '../../../speech/speech.ts';
 import { cash } from '../../columns/kit.tsx';
+import { sumIn } from '../../columns/outcome.ts';
 import type { Page } from '../../columns/trail.ts';
 import { topUpPage, useTopUp } from '../pay/bring.tsx';
 import { useOwnWallet } from '../pay/pay-from.tsx';
@@ -45,7 +46,7 @@ export function Fill({ amount, bring }: { amount: Dec; bring(page: Page | null):
       <button type="button" className="press" onClick={() => open(topUpPage(move.leaves, 'wallet'))}>
         {say('Move {amount} from Trading', { amount: money(cash(move.leaves)) })}
       </button>
-      <p className="rk-note">{say('Includes a {fee} fee, the same for any amount.', { fee: money(cash(move.fee)) })}</p>
+      <p className="rk-note">{say('Includes a {fee} fee, the same for any amount.', { fee: money(sumIn('USDC', move.fee)) })}</p>
     </>
   );
 }
