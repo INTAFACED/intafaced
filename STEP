@@ -1,4 +1,4 @@
-await page.locator('button:has-text("BitcoinBTC")').first().click();
-await page.waitForTimeout(3000);
-await t.snap('coin0');
-return [(await page.locator('body').innerText()).slice(0,2500), await kit.pressable(page)];
+await page.getByRole('button', { name: 'Open the desk' }).click();
+await page.waitForTimeout(4000);
+await t.snap('desk0');
+return [(await kit.pressable(page)).slice(0,4000)];
