@@ -1,6 +1,9 @@
-t = await home('phone');
-await t.go('/follow');
+t = await open('phone');
+const r = await t.out(200);
 await page.waitForTimeout(3000);
-const txt = await t.page?.evaluate?.(() => document.body.innerText) ?? await page.evaluate(() => document.body.innerText);
-await t.snap('follow-phone');
-return { txt: String(txt).slice(0, 2500) };
+await t.go('/money');
+await page.waitForTimeout(12000);
+const m = (await page.evaluate(() => document.body.innerText));
+await t.snap('after-out-phone');
+const i = m.indexOf('Everything you have');
+return { r, m: m.slice(0, 1200) };
