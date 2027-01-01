@@ -13,9 +13,11 @@ const look = async (p) => p.evaluate(() => {
   const on = [...document.querySelectorAll('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"]')].map((e) => e.textContent.trim()).filter(Boolean).slice(0, 3);
   return { url: location.pathname + location.search, on, late: (tx.match(/candles are late/gi)||[]).length, depth: /\bDepth\b/.test(tx.replace(/Linked charts[^\n]*/,'')), flow: /Trade flow/.test(tx), scanner: /Scanner/.test(tx), charts: (tx.match(/EMA 21|\b15m\b/g)||[]).length, welcome: /Watch the tour/.test(tx) };
 });
-for (const w of [3440, 5120]) {
+const w = 3440;
+let p, t0 = Date.now();
+
   // plain address, Skip, reload
-  let p = await fresh(w, '/trade/futures');
+  p = await fresh(w, '/trade/futures');
   const a = await look(p);
   await p.getByRole('button', { name: /^Skip$/ }).first().click().catch((e) => (a.skipError = e.message.slice(0, 100)));
   await p.waitForTimeout(5000);
@@ -23,28 +25,5 @@ for (const w of [3440, 5120]) {
   await p.reload(); await p.waitForTimeout(8000);
   out['plain' + w] = { before: a, skipped: s, reload: await look(p) };
   await p.context().close();
-  // market link
-  p = await fresh(w, '/trade/futures?symbol=ETH-PERP');
-  out['market' + w] = await look(p);
-  await p.context().close();
-  // tour to its last button
-  p = await fresh(w, '/trade/futures?around');
-  const steps = [];
-  await p.waitForTimeout(4000);
-  const watch = p.getByRole('button', { name: 'Watch the tour' });
-  if (await watch.count()) {
-    await watch.first().click({ timeout: 8000 }).catch(async () => { steps.push('watch not clickable'); await watch.first().evaluate((e) => e.click()); });
-    for (let i = 0; i < 25; i++) {
-      await p.waitForTimeout(1500);
-      const names = (await p.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
-      const go = p.getByRole('button', { name: /^(Continue|Next|Start|Open|Done|Finish|Trade|Go|Begin)/ }).last();
-      if (!(await go.count()) || !(await go.isVisible())) { steps.push('END ' + names.slice(-6).join(';')); break; }
-      steps.push((await go.innerText()).replace(/\s+/g, ' '));
-      await go.click({ timeout: 8000 }).catch((e) => steps.push('err'));
-    }
-  } else steps.push('no tour button');
-  await p.waitForTimeout(5000);
-  out['tour' + w] = { steps, end: await look(p) };
-  await p.context().close();
-}
-return JSON.stringify(out);
+  
+return JSON.stringify(out) + ' secs=' + (Date.now()-t0)/1000;
