@@ -1,0 +1,61 @@
+/** What a shop is paid with: the dollars in somebody's own wallet, or Spending. */
+import type { JSX } from 'react';
+import { WAYS } from '@intafaced/money-contract/ways';
+import { cmp, isZero, sub } from '../../../base/dec.ts';
+import type { Dec } from '../../../plug.ts';
+import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
+import { canUse } from '../family.tsx';
+
+export type From = 'wallet' | 'spending';
+export interface OwnWallet {
+  /** What can go from it now, without what earns in savings. Undefined: still being read. Null: nobody can say. */
+  readonly has: Dec | null | undefined;
+  /** Why this much can't go from it, in one sentence. Null: it can. */
+  readonly no: (costs: Dec) => string | null;
+}
+export function useOwnWallet(): OwnWallet {
+  const now = useKnown(usePlug().pay?.now);
+  const has = now ? (now.most === null || now.saved === null ? null : sub(now.most, now.saved ?? '0')) : undefined;
+  return {
+    has,
+    no: (costs) => {
+      if (!now) return 'Your wallet is still being read.';
+      if (now.stopped) return 'You stopped payments from your wallet, so nothing goes out of it.';
+      if (has === null || has === undefined) return 'Your wallet can’t be read right now.';
+      if (cmp(costs, WAYS.shop.most) > 0) return `One payment from your wallet to a shop can be ${cash(WAYS.shop.most)} at most.`;
+      if (cmp(costs, has) > 0)
+        return `Your wallet is ${cash(sub(costs, has))} short.${now.saved && !isZero(now.saved) ? ` ${canUse(now.saved)} more is in Savings.` : ''}`;
+      const left = now.today?.left;
+      if (left === undefined || cmp(costs, left) <= 0) return null;
+      return isZero(left) ? 'Your daily limit is used up.' : `Your daily limit lets ${canUse(left)} go now.`;
+    },
+  };
+}
+export function PayFrom({
+  is,
+  set,
+  off,
+  wallet,
+  spending,
+}: {
+  is: From;
+  set(from: From): void;
+  off: boolean;
+  wallet: Dec | null | undefined;
+  spending: Dec | null | undefined;
+}): JSX.Element {
+  const ways = [
+    ['wallet', 'Your wallet', wallet],
+    ['spending', 'Spending', spending],
+  ] as const;
+  return (
+    <div className="py-from" role="radiogroup" aria-label="Pay from">
+      {ways.map(([from, name, has]) => (
+        <button key={from} type="button" role="radio" aria-checked={is === from} disabled={off} onClick={() => set(from)}>
+          <span>{name}</span>
+          <b>{canUse(has)}</b>
+        </button>
+      ))}
+    </div>
+  );
+}

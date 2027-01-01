@@ -1,4 +1,5 @@
 import { incomingBook } from './incoming.mjs';
+import { wordBook, wordFor } from './partner-words.mjs';
 import { RUPIAH_PER_DOLLAR, fits, isClosed, readShopCode, sampleCodes, shopOf } from './shops.mjs';
 import { refundBook } from './refunds.mjs';
 import { dateOf, dayOf, rupiahBook } from './rupiah.mjs';
@@ -213,6 +214,11 @@ export function bankBook(db, clock, wallet) {
     return atomic(() => {
       if (q.bookId !== undefined && q.bookId !== incoming.status().bookId) return null;
       if (q.payment !== undefined && (!wallet || !words.note(q.ref, q.payment))) return { state: 'conflict', ref: q.ref };
+      // Paid this late, its word might not reach the network before the dollars go back, so it never pays.
+      if (q.payment !== undefined && !read.get(q.ref) && !(clock() < Date.parse(q.payment.before))) {
+        db.prepare('INSERT OR IGNORE INTO cancelled VALUES(?)').run(q.ref);
+        rupiah.release(q.ref);
+      }
       if (cancelled.get(q.ref)) return withWord(lookup(q.ref));
       const existing = read.get(q.ref);
       if (existing) {

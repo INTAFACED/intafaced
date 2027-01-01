@@ -40,6 +40,7 @@ fn payment_of(offered: &Json) -> Result<Json, Refusal> {
         ("id", Json::str(field(offered, "payment")?)),
         ("contract", Json::str(field(offered, "contract")?)),
         ("chain", inner(offered, "chainId")?.clone()),
+        ("before", Json::str(field(offered, "askBefore")?)),
     ]))
 }
 /// Another number that always follows from this one, for a refund whose time ran out at the network.

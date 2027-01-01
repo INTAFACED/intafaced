@@ -86,6 +86,8 @@ mod spending_list_db;
 mod store_pg;
 #[path = "till_days_db.rs"]
 mod till_days_db;
+#[path = "shop_wallet_db.rs"]
+mod shop_wallet_db;
 #[path = "till_db.rs"]
 mod till_db;
 #[path = "transfers_guards_db.rs"]

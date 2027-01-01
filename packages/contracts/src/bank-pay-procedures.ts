@@ -27,6 +27,8 @@ const order = price.extend({
   billLabel: z.string().optional(),
   // The name of a shop that was paid at its till.
   shop: z.string().optional(),
+  // Paid from their own wallet and not from Spending. Its number there is this order's own.
+  fromWallet: z.literal(true).optional(),
   // Dollars of it that came back: the shop gave it back, or they had paid another way too.
   backCents: unit.optional(),
   // Cents of `debit` that stay with us. The rest went to the partner that pays the shop.
@@ -457,6 +459,11 @@ export const BANK_PAY_QUOTE = defineProcedure({
         leavesMs: z.string().optional(),
         // A shop's partner can't pay it at this moment, so nobody is asked to.
         notNow: z.literal(true).optional(),
+        // At a shop that can be paid from somebody's own wallet: the address of whoever pays it in rupiah.
+        wallet: z
+          .string()
+          .regex(/^0x[0-9a-fA-F]{40}$/)
+          .optional(),
         // At a shop: cents of `debit` that are ours. `free`: cents left this month on which somebody who trades here pays us nothing.
         ours: cents.optional(),
         free: cents.optional(),
@@ -488,6 +495,8 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
     warned: numberEnd.optional(),
     /** The cents they read would come back to them. If that has changed, nothing is paid. */
     back: unit.optional(),
+    /** A shop, straight from their own wallet: nothing leaves by this, their wallet signs next. Asked again after that, it goes on and says how it stands. */
+    from: z.literal('wallet').optional(),
     billLabel: z.string().min(1).max(60).optional(),
     source: z.enum(['new', 'bill']),
     id,

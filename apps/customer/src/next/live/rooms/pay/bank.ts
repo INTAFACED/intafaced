@@ -12,8 +12,9 @@ import {
   BANK_PAY_SHOP_OFFERS,
   BANK_PAY_SHOPS_OPEN,
 } from '@intafaced/contracts/bank-pay-procedures';
+import { createSpends, type SpendDeps } from '../../pay/spend.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
-import type { BankPart } from '../../../plug/rooms/bank.ts';
+import type { BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
 const NOT_NOW = 'This shop can’t be paid right now. Nothing was sent. Pay another way.';
 class BankRefusal extends Error {
   override name = 'BankRefusal';
@@ -22,7 +23,23 @@ class BankRefusal extends Error {
 class NoBankHere extends Error {
   override name = 'NoBankHere';
 }
-export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
+/** Cents as dollars, as a payment from the wallet names them. */
+const dollars = (cents: string): string => `${BigInt(cents) / 100n}.${String(BigInt(cents) % 100n).padStart(2, '0')}`;
+/** Whether the text that gets signed is the bill they read: this code, this many rupiah, this price. */
+export const isBill =
+  (plan: BankPlan, ours: string) =>
+  (agreed: string): boolean => {
+    try {
+      const said: unknown = JSON.parse(agreed);
+      const wanted = { code: plan.shopCode, currency: plan.currency, minor: plan.minor, debit: plan.debit, ours };
+      return typeof said === 'object' && said !== null && Object.entries(wanted).every(([name, is]) => Reflect.get(said, name) === is);
+    } catch {
+      return false;
+    }
+  };
+export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
+  const { api, userId, moved, again } = deps,
+    spends = createSpends(deps);
   async function request<T>(
     run: () => Promise<{ ok: false; code?: string | undefined; reason?: string; message?: string } | { ok: true; data: T }>,
     cancelling = false,
@@ -88,6 +105,17 @@ export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
       const who = userId.read();
       if (who) again('next-money-pay-yourself:' + who, 'next-money-partner-holds:' + who, 'next-money-spaces:' + who);
       return receipt;
+    },
+    async fromWallet(plan, { shop, ours, partner }) {
+      // Nothing leaves by this: it is written down, and the wallet signs next. Pressed again it is the same payment.
+      const goes = () => request(() => api().call(BANK_PAY_SCHEDULE, { ...plan, from: 'wallet' }));
+      const { stage } = await goes();
+      if (stage !== 'waiting') return;
+      const read = { amount: dollars(plan.debit), ours: dollars(ours), payee: shop, partner, fits: isBill(plan, ours) };
+      const done = await spends.sign(plan.id, read);
+      if ('refused' in done) throw new BankRefusal(done.words);
+      // Asked again it goes on with it at once, and whoever pays reads how far it is meanwhile. If nobody asks, the bank goes on by itself.
+      void goes().then(moved, () => undefined);
     },
     cancel: (id) => cancel({ id }),
     skipMonth: (monthlyPlan, skip) => cancel({ monthlyPlan, skip }),

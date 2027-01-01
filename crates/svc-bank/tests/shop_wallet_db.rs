@@ -1,0 +1,570 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, reason = "integration test")]
+//! A shop is paid straight from somebody's own wallet, by a guest who has no Spending at all. The pretend partner runs for real. Who keeps the dollars is
+//! played here: it knows what svc-personal-pay promises, and its own tests are there. Every cent is counted after every story.
+use crate::bank_orders_db::PretendBank;
+use crate::card_ops_kit::{
+    Answer, CUSTOMER, HOLDER, Kit, OTHER, Opts, call, count, text, uuid, with_settings,
+};
+use crate::new_guests_db::{ALL_DAY, ask, days_later, offer};
+use crate::shop_payments_db::{code_of, identity, scan, tick};
+use crate::shop_price_db::Trades;
+use crate::support::partner_of;
+use crate::till_db::{joins, sales, till};
+use service_kit::{
+    http::{Fetch, FetchError, HttpRequest, HttpResponse},
+    json::{self, Json},
+    s2s::CallSigner,
+    time::Instant,
+};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use svc_bank::automations::{Wiring, bank::Spends, pay_yourself};
+
+struct Waits {
+    offer: Json,
+    state: &'static str,
+    said: Option<String>,
+    /// Number, cents, state.
+    back: Vec<(String, i64, &'static str)>,
+}
+#[derive(Default)]
+struct Book {
+    all: BTreeMap<String, Waits>,
+    /// The next answers to this get lost: it is done, and nobody hears of it.
+    lose: Option<(&'static str, u32)>,
+    offers: u32,
+}
+/// What a wallet and the contract do, without either.
+#[derive(Clone, Default)]
+struct Wallet(Arc<Mutex<Book>>);
+
+const HOUSE: &str = "0x00000000000000000000000000000000000000aa";
+const DOLLAR: &str = "0x00000000000000000000000000000000000000dd";
+
+fn cents(amount: &str) -> i64 {
+    let (whole, part) = amount.split_once('.').unwrap_or((amount, "00"));
+    whole.parse::<i64>().unwrap() * 100 + format!("{part:0<2}").parse::<i64>().unwrap()
+}
+fn number(id: &str) -> String {
+    format!("0x{}{}", id.replace('-', ""), "0".repeat(32))
+}
+fn no(status: u16, code: &str) -> (u16, Json) {
+    (status, Json::obj([("code", Json::str(code))]))
+}
+impl Waits {
+    fn view(&self, id: &str) -> Json {
+        let soon = svc_bank::door::system_now().0 + 1_000_000;
+        Json::obj([
+            (
+                "spend",
+                Json::obj([("id", Json::str(id)), ("state", Json::str(self.state))]),
+            ),
+            ("payment", Json::str(number(id))),
+            ("contract", Json::str(HOUSE)),
+            ("chainId", Json::int(31337)),
+            ("askBefore", Json::str(Instant(soon).iso())),
+            ("said", self.said.clone().map_or(Json::Null, Json::str)),
+        ])
+    }
+    fn amount(&self) -> i64 {
+        cents(&text(&self.offer, "amount"))
+    }
+    fn gone_back(&self) -> i64 {
+        self.back.iter().map(|one| one.1).sum()
+    }
+}
+impl Book {
+    fn refund_to_sign(&self, id: &str, n: usize) -> Json {
+        let waits = self.all.get(id).unwrap();
+        let (refund, cents, state) = waits.back.get(n).unwrap();
+        let field = |name: &str, kind: &str| {
+            Json::obj([("name", Json::str(name)), ("type", Json::str(kind))])
+        };
+        let fields = [
+            ("from", "address"),
+            ("to", "address"),
+            ("value", "uint256"),
+            ("validAfter", "uint256"),
+            ("validBefore", "uint256"),
+            ("nonce", "bytes32"),
+        ];
+        let until = svc_bank::door::system_now().0 / 1000 + 600;
+        let typed = Json::obj([
+            (
+                "domain",
+                Json::obj([
+                    ("name", Json::str("USD Coin")),
+                    ("version", Json::str("2")),
+                    ("chainId", Json::int(31337)),
+                    ("verifyingContract", Json::str(DOLLAR)),
+                ]),
+            ),
+            (
+                "types",
+                Json::obj([(
+                    "ReceiveWithAuthorization",
+                    Json::Array(fields.map(|(n, t)| field(n, t)).to_vec()),
+                )]),
+            ),
+            ("primaryType", Json::str("ReceiveWithAuthorization")),
+            (
+                "message",
+                Json::obj([
+                    ("from", Json::str(text(&waits.offer, "partner"))),
+                    ("to", Json::str(HOUSE)),
+                    ("value", Json::str((cents * 10_000).to_string())),
+                    ("validAfter", Json::str("0")),
+                    ("validBefore", Json::str(until.to_string())),
+                    ("nonce", Json::str(number(refund))),
+                ]),
+            ),
+        ]);
+        Json::obj([
+            ("offered", waits.view(id)),
+            (
+                "refund",
+                Json::obj([("id", Json::str(refund)), ("state", Json::str(*state))]),
+            ),
+            ("toSign", Json::obj([("typedData", typed)])),
+        ])
+    }
+    fn answer(&mut self, what: &str, ask: &Json) -> (u16, Json) {
+        let id = text(ask, "id");
+        match what {
+            "" => {
+                self.offers += 1;
+                let new = || Waits {
+                    offer: ask.clone(),
+                    state: "to_sign",
+                    said: None,
+                    back: Vec::new(),
+                };
+                let waits = self.all.entry(id.clone()).or_insert_with(new);
+                if waits.offer != *ask {
+                    return no(409, "personal_pay.id_used");
+                }
+                (200, waits.view(&id))
+            }
+            "/seen" => match self.all.get(&id) {
+                Some(waits) => (200, waits.view(&id)),
+                None => no(404, "personal_pay.not_found"),
+            },
+            "/said" => {
+                assert!(text(ask, "signature").starts_with("0x"));
+                let waits = self.all.get_mut(&id).unwrap();
+                if waits.said == Some(text(ask, "said")) {
+                    return (200, waits.view(&id));
+                }
+                if waits.state != "held" {
+                    return no(409, "personal_pay.not_waiting");
+                }
+                let said = text(ask, "said");
+                waits.state = if said == "made" { "paid" } else { "returned" };
+                waits.said = Some(said);
+                (200, waits.view(&id))
+            }
+            "/refund" => {
+                let (refund, cents) = (text(ask, "refund"), cents(&text(ask, "amount")));
+                let waits = self.all.get_mut(&id).unwrap();
+                let known = waits.back.iter().position(|one| one.0 == refund);
+                let n = known.unwrap_or(waits.back.len());
+                if known.is_none() {
+                    if waits.state != "paid" {
+                        return no(409, "personal_pay.not_refundable");
+                    }
+                    if waits.gone_back() + cents > waits.amount() {
+                        return no(400, "personal_pay.amount_wrong");
+                    }
+                    waits.back.push((refund, cents, "to_sign"));
+                }
+                assert_eq!(waits.back[n].1, cents, "the same number for another amount");
+                (200, self.refund_to_sign(&id, n))
+            }
+            "/refund-signed" => {
+                assert!(text(ask, "signature").starts_with("0x"));
+                let refund = text(ask, "refund");
+                let mut all = self.all.values_mut().flat_map(|one| &mut one.back);
+                all.find(|one| one.0 == refund).unwrap().2 = "arrived";
+                (200, Json::obj([("state", Json::str("arrived"))]))
+            }
+            _ => no(404, "nothing"),
+        }
+    }
+}
+impl Fetch for Wallet {
+    fn fetch(&self, req: &HttpRequest) -> Result<HttpResponse, FetchError> {
+        let (_, what) = req.url.split_once("/s2s/v1/spends").unwrap();
+        let mut book = self.0.lock().unwrap();
+        let (status, body) = book.answer(what, &json::parse(req.body.as_ref().unwrap()).unwrap());
+        let lost = matches!(book.lose, Some((one, n)) if one == what && n > 0);
+        if let (true, Some((_, n))) = (lost, &mut book.lose) {
+            *n -= 1;
+            return Ok(HttpResponse {
+                status: 502,
+                body: String::new(),
+            });
+        }
+        Ok(HttpResponse {
+            status,
+            body: body.compact(),
+        })
+    }
+}
+impl Wallet {
+    fn is(&self, id: &str, state: &'static str) {
+        self.0.lock().unwrap().all.get_mut(id).unwrap().state = state;
+    }
+    fn state(&self, id: &str) -> &'static str {
+        self.0.lock().unwrap().all.get(id).unwrap().state
+    }
+    fn lose(&self, what: &'static str, times: u32) {
+        self.0.lock().unwrap().lose = Some((what, times));
+    }
+    /// Cents that this payment has taken out of the wallet for good.
+    fn gone(&self, id: &str) -> i64 {
+        let book = self.0.lock().unwrap();
+        let waits = book.all.get(id).unwrap();
+        match waits.state {
+            "held" | "paid" => waits.amount() - waits.gone_back(),
+            _ => 0,
+        }
+    }
+}
+
+/// The guest has no account at the bank that holds Spending. The shop has one.
+fn start(bank: &PretendBank) -> Option<(Kit, Wallet)> {
+    let opts = Opts {
+        lasts: true,
+        partner: Some(partner_of(&[OTHER])),
+        ..Opts::default()
+    };
+    let mut k = with_settings(opts, bank.settings())?;
+    let wallet = Wallet::default();
+    let signer = CallSigner::new("svc-bank", "svc-personal-pay", &"x".repeat(40), None);
+    let mut wiring = Wiring::none();
+    wiring.spends = Some(Spends::new(
+        "http://wallets",
+        signer,
+        Box::new(wallet.clone()),
+    ));
+    // They don't trade here, so a part of what they pay is ours.
+    wiring.pay_yourself = pay_yourself::Wiring {
+        realised: Some(Box::new(Trades::say(false))),
+    };
+    let wired = identity(&k, false);
+    k.door = k.door.with_transfers(wired).with_automations(wiring);
+    Some((k, wallet))
+}
+struct Bill {
+    sale: String,
+    code: String,
+    minor: String,
+    payee: String,
+    debit: String,
+    back: Option<String>,
+}
+fn reads(k: &Kit, code: &str, sale: &str, minor: &str) -> Bill {
+    let payee = text(&scan(k, HOLDER, code), "payee");
+    let fields = [("payee", &*payee), ("minor", minor), ("shopCode", code)];
+    let said = ask(k, HOLDER, "bankPay.quote", &fields).ok();
+    let preview = said.get("preview").unwrap();
+    assert!(text(preview, "wallet").starts_with("0x"));
+    Bill {
+        sale: sale.to_owned(),
+        code: code.to_owned(),
+        minor: minor.to_owned(),
+        payee,
+        debit: text(&said, "debit"),
+        back: preview.get("back").map(|one| text(one, "cents")),
+    }
+}
+fn bill(k: &Kit, minor: &str) -> Bill {
+    let sale = uuid();
+    let code = text(&till(k, OTHER, &sale, minor).ok(), "code");
+    reads(k, &code, &sale, minor)
+}
+fn presses(k: &Kit, user: &str, id: &str, bill: &Bill) -> Answer {
+    let mut fields = vec![
+        ("id", id),
+        ("payee", &*bill.payee),
+        ("minor", &*bill.minor),
+        ("currency", "IDR"),
+        ("debit", &*bill.debit),
+        ("fee", "0"),
+        ("cadence", "once"),
+        ("times", "1"),
+        ("source", "new"),
+        ("firstMs", "now"),
+        ("shopCode", &*bill.code),
+        ("from", "wallet"),
+    ];
+    if let Some(back) = &bill.back {
+        fields.push(("back", back));
+    }
+    ask(k, user, "bankPay.schedule", &fields)
+}
+/// They press, their wallet signs, and the app asks how it stands.
+fn pays(k: &Kit, wallet: &Wallet, id: &str, bill: &Bill) -> Json {
+    assert_eq!(text(&presses(k, HOLDER, id, bill).ok(), "stage"), "waiting");
+    wallet.is(id, "held");
+    presses(k, HOLDER, id, bill).ok()
+}
+fn order(k: &Kit, id: &str) -> Json {
+    let Json::Array(all) = call(k, HOLDER, CUSTOMER, "bankPay.orders", &Json::Null).ok() else {
+        return Json::Null;
+    };
+    all.iter()
+        .find(|one| text(one, "plan") == id)
+        .unwrap()
+        .clone()
+}
+fn is_paid(k: &Kit, sale: &str) -> bool {
+    let all = sales(k, OTHER).1;
+    let one = all.iter().find(|one| text(one, "id") == sale).unwrap();
+    one.get("arrivedMs").is_some_and(|at| *at != Json::Null)
+}
+/// What the partner has left, as it says itself.
+fn rupiah(k: &Kit) -> String {
+    tick(k);
+    let rail = call(k, HOLDER, &["admin:read"], "ops.shopRail", &Json::Null).ok();
+    text(&rail, "balance")
+}
+fn gives_back(k: &Kit, bill: &Bill, id: &str, minor: &str) -> Json {
+    let back = [("id", id), ("sale", &*bill.sale), ("minor", minor)];
+    ask(k, OTHER, "bankPay.tillRefund", &back).ok()
+}
+
+#[test]
+fn a_new_guest_without_spending_pays_once_and_gets_back_to_the_cent() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+    offer(&k, OTHER, true, "500000", ALL_DAY).ok();
+    let first = bill(&k, "300000");
+    assert_eq!(first.back.as_deref(), Some("81"));
+    let id = uuid();
+
+    // The yes alone moves nothing, and pressed again it is the same payment.
+    for _ in 0..2 {
+        let said = presses(&k, HOLDER, &id, &first).ok();
+        assert_eq!(text(&said, "stage"), "waiting");
+        assert_eq!(said.get("fromWallet"), Some(&Json::Bool(true)));
+    }
+    assert_eq!(wallet.0.lock().unwrap().offers, 1);
+    assert!(!is_paid(&k, &first.sale));
+    // Nobody else goes on with it, and nobody changes it.
+    assert_ne!(presses(&k, OTHER, &id, &first).0, 200);
+    let other = Bill {
+        minor: "300001".into(),
+        ..reads(&k, &first.code, &first.sale, "300000")
+    };
+    assert_ne!(presses(&k, HOLDER, &id, &other).0, 200);
+    assert_eq!(rupiah(&k), "50000000");
+
+    wallet.is(&id, "held");
+    for _ in 0..2 {
+        assert_eq!(
+            text(&presses(&k, HOLDER, &id, &first).ok(), "stage"),
+            "arrived"
+        );
+    }
+    assert!(is_paid(&k, &first.sale));
+    assert_eq!((wallet.gone(&id), &*rupiah(&k)), (1652, "49700000"));
+    // What was offered is what they read: our part of it stands beside it.
+    let offered = wallet.0.lock().unwrap().all.get(&id).unwrap().offer.clone();
+    assert_eq!(
+        ["amount", "title", "payee", "way"].map(|name| text(&offered, name)),
+        ["16.52", "Rp 300,000", "Kopi Satu", "shop"]
+    );
+    assert_eq!(
+        cents(&text(&offered, "ours")).to_string(),
+        text(&order(&k, &id), "ours")
+    );
+
+    // A third goes back, once.
+    let back = uuid();
+    for _ in 0..2 {
+        assert_eq!(
+            text(&gives_back(&k, &first, &back, "100000"), "state"),
+            "done"
+        );
+    }
+    assert_eq!(wallet.gone(&id), 1101);
+    // After seven days the shop gives its tenth, and half of it comes into the wallet.
+    days_later(&k, 8);
+    for _ in 0..3 {
+        tick(&k);
+    }
+    assert_eq!(wallet.gone(&id), 1047);
+    let mine = order(&k, &id);
+    assert_eq!(text(mine.get("newGuest").unwrap(), "state"), "came");
+    assert_eq!(rupiah(&k), "49820000");
+    // The bank that holds Spending never heard of any of it.
+    assert_eq!(count(&k, "SELECT count(*) FROM bank.dated_bills"), 0);
+    assert_eq!(
+        count(
+            &k,
+            "SELECT count(*) FROM bank.shop_booked WHERE asset='USDC'"
+        ),
+        0
+    );
+    // The rest goes back too.
+    gives_back(&k, &first, &uuid(), "200000");
+    days_later(&k, 1);
+    tick(&k);
+    let gone = wallet.gone(&id);
+    assert!((0..=0).contains(&gone), "{gone} cents stayed away");
+}
+
+#[test]
+fn a_partner_that_says_nothing_leaves_it_open_and_the_shop_unpaid() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+    let one = bill(&k, "45000");
+    let id = uuid();
+    presses(&k, HOLDER, &id, &one).ok();
+    wallet.is(&id, "held");
+    bank.rehearse(&["silent", "600"]);
+    let said = presses(&k, HOLDER, &id, &one).ok();
+    assert_eq!(text(&said, "stage"), "submitting");
+    assert_eq!(wallet.state(&id), "held");
+    // After twenty seconds they may pay another way.
+    k.db.client()
+        .execute("UPDATE bank.bank_orders SET due_ms=due_ms-21000", &[])
+        .unwrap();
+    assert_eq!(order(&k, &id).get("inDoubt"), Some(&Json::Bool(true)));
+    // It answers again when the two minutes are over: it hasn't paid, so it never will.
+    k.db.client()
+        .execute("UPDATE bank.bank_orders SET due_ms=due_ms-120000", &[])
+        .unwrap();
+    bank.rehearse(&["over"]);
+    tick(&k);
+    assert_eq!(text(&order(&k, &id), "stage"), "returned");
+    assert_eq!((wallet.gone(&id), &*rupiah(&k)), (0, "50000000"));
+    // The same bill can be paid again, under another number.
+    let again = reads(&k, &one.code, &one.sale, "45000");
+    let second = uuid();
+    assert_eq!(
+        text(&pays(&k, &wallet, &second, &again), "stage"),
+        "arrived"
+    );
+    assert!(is_paid(&k, &one.sale));
+    assert_eq!(rupiah(&k), "49955000");
+}
+
+#[test]
+fn every_answer_that_gets_lost_is_asked_for_again_and_pays_once() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+    for (n, lost) in ["", "/seen", "/said"].into_iter().enumerate() {
+        let one = bill(&k, "45000");
+        let id = uuid();
+        if lost.is_empty() {
+            wallet.lose(lost, 1);
+        }
+        presses(&k, HOLDER, &id, &one).ok();
+        presses(&k, HOLDER, &id, &one).ok();
+        wallet.is(&id, "held");
+        wallet.lose(lost, 1);
+        bank.rehearse(&["lose", "submit", "1"]);
+        for _ in 0..4 {
+            presses(&k, HOLDER, &id, &one).ok();
+        }
+        assert_eq!(text(&order(&k, &id), "stage"), "arrived", "{lost}");
+        let left = 50_000_000 - 45_000 * (i64::try_from(n).unwrap() + 1);
+        assert_eq!(rupiah(&k), left.to_string(), "{lost}");
+    }
+    assert_eq!(count(&k, "SELECT count(*) FROM bank.bank_orders"), 3);
+}
+
+#[test]
+fn a_shop_that_cant_be_paid_and_a_yes_that_was_never_signed_cost_nothing() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    let closed = reads(&k, &code_of(&k, "Toko Empat"), "", "25000");
+    let id = uuid();
+    assert_eq!(text(&pays(&k, &wallet, &id, &closed), "stage"), "returned");
+    assert_eq!(wallet.state(&id), "returned");
+
+    joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+    let one = bill(&k, "45000");
+    let id = uuid();
+    presses(&k, HOLDER, &id, &one).ok();
+    // While it may still be signed, the same bill isn't paid a second time.
+    wallet.is(&id, "missed");
+    tick(&k);
+    assert_eq!(text(&order(&k, &id), "stage"), "cancelled");
+    // Signed too late, or by somebody whose money is frozen by now: the partner isn't asked, and it comes back.
+    let again = reads(&k, &one.code, &one.sale, "45000");
+    let late = uuid();
+    presses(&k, HOLDER, &late, &again).ok();
+    k.db.client()
+        .execute("UPDATE bank.bank_orders SET due_ms=due_ms-121000", &[])
+        .unwrap();
+    wallet.is(&late, "held");
+    tick(&k);
+    assert_eq!(text(&order(&k, &late), "stage"), "returned");
+    assert_eq!((wallet.gone(&late), &*rupiah(&k)), (0, "50000000"));
+    assert!(!is_paid(&k, &one.sale));
+}
+
+#[test]
+fn a_freeze_stops_it_before_the_partner_is_asked() {
+    let bank = PretendBank::start();
+    let Some((mut k, wallet)) = start(&bank) else {
+        return;
+    };
+    joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+    let one = bill(&k, "45000");
+    let id = uuid();
+    presses(&k, HOLDER, &id, &one).ok();
+    wallet.is(&id, "held");
+    let frozen = identity(&k, true);
+    k.door = k.door.with_transfers(frozen);
+    tick(&k);
+    assert_eq!(text(&order(&k, &id), "stage"), "returned");
+    assert_eq!((wallet.gone(&id), &*rupiah(&k)), (0, "50000000"));
+    assert_ne!(presses(&k, HOLDER, &uuid(), &one).0, 200);
+}
+
+#[test]
+fn whoever_paid_another_way_gets_this_one_back_once() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+    let one = bill(&k, "45000");
+    let id = uuid();
+    presses(&k, HOLDER, &id, &one).ok();
+    wallet.is(&id, "held");
+    // The partner has paid, and nobody hears of it in time.
+    bank.rehearse(&["lose", "submit", "1"]);
+    bank.rehearse(&["lose", "lookup", "1"]);
+    bank.rehearse(&["silent", "600"]);
+    presses(&k, HOLDER, &id, &one).ok();
+    bank.rehearse(&["over"]);
+    bank.rehearse(&["lose", "submit", "1"]);
+    k.door.run_bank_orders().unwrap();
+    k.db.client()
+        .execute("UPDATE bank.bank_orders SET due_ms=due_ms-21000", &[])
+        .unwrap();
+    let told = ask(&k, HOLDER, "bankPay.shopElsewhere", &[("id", &id)]).ok();
+    assert_eq!(told.get("elsewhere"), Some(&Json::Bool(true)));
+    for _ in 0..3 {
+        tick(&k);
+    }
+    assert_eq!(wallet.gone(&id), 0);
+    let waits = wallet.0.lock().unwrap();
+    assert!(waits.all.get(&id).unwrap().back.len() <= 1);
+}

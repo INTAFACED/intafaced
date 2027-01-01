@@ -4226,7 +4226,8 @@
         ["nextMs", 505],
         ["shopCode", 527],
         ["warned", 549],
-        ["back", 553]
+        ["back", 553],
+        ["from", 555]
       ]
     },
     {
@@ -4539,7 +4540,9 @@
         ["most", 529]
       ]
     },
-    { "t": "optional", "in": 481 }
+    { "t": "optional", "in": 481 },
+    { "t": "enum", "values": ["wallet"] },
+    { "t": "optional", "in": 554 }
   ],
   "inputs": {
     "addMoney.methods": 10,
