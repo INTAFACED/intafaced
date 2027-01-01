@@ -1,5 +1,4 @@
-const ph = await home('phone');
-await ph.go('/money'); await ph.page.waitForTimeout(10000);
-await ph.snap('phone-money-after-payday');
-const body = await ph.page.locator('body').innerText();
-return page.url()+' money: ' + JSON.stringify(body.match(/[^\n]*(What this win|paid for|Moved to your wallet|296|Month by month)[^\n]*/gi))+'\n'+body.slice(0,1200);
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/Protected money: daily limit/}).first().click(); await page.waitForTimeout(6000);
+await t.snap('l-protect-setup');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,1800)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,600)+'\nINPUTS '+JSON.stringify(await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.type,e.getAttribute('aria-label'),e.closest('label')?.innerText,e.value])));
