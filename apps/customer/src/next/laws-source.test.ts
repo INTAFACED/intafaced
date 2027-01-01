@@ -10661,6 +10661,7 @@ ui/glass/stage-lists.tsx
   =away → exit | entry | daily.away
   =c → everything
   =funded → carry | abs#0:carry ×2
+  =leaving → leaving
   =list → volume
   =mine → value ×2
   =most → max·1
@@ -10682,6 +10683,7 @@ ui/glass/stage-lists.tsx
   It didn’t happen → plain#0:words
   Planned PnL at ## → said.amount
   Price → price
+  Then() → face
   What it is made of → cents | each
   What we told you → told
   Why() cash#0 → v
@@ -15232,7 +15234,7 @@ ui/columns/kit.tsx → 17 | 20
 ui/columns/landed.ts → 2 | 0
 ui/columns/last-home.ts → 0 | 1
 ui/columns/last-trades.ts → 1 | 2
-ui/columns/leaves.ts → 1 | 6
+ui/columns/leaves.ts → 1 | 8
 ui/columns/left.ts → 1 | 0
 ui/columns/lists.tsx → 0 | 8
 ui/columns/made.ts → 2 | 0
