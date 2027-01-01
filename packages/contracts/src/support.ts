@@ -3,7 +3,6 @@ import { accountStateSchema } from './identity.js';
 import { supportTicketCategorySchema } from './support-categories.js';
 import { supportCreateFormSchema } from './support-forms.js';
 import { SUPPORT_HEADERS_TOO_LONG, SUPPORT_MESSAGE_HEADERS_MAX } from './support-categories.js';
-import { jsonValueSchema } from './procedure-strict-schema.js';
 
 export const supportTicketStatusSchema = z.enum(['open', 'pending', 'on_hold', 'resolved', 'closed']);
 export type SupportTicketStatus = z.infer<typeof supportTicketStatusSchema>;
@@ -23,11 +22,9 @@ export {
 } from './support-categories.js';
 
 export { SUPPORT_HEADERS_TOO_LONG, SUPPORT_MESSAGE_HEADERS_MAX };
-export const SUPPORT_ROUTING_ACTOR_ID = '00000000-0000-4000-8000-0000000a0001';
 
 export const SUPPORT_CUSTOMER_STATUSES = ['awaiting_reply', 'open', 'solved'] as const;
 export const supportCustomerStatusSchema = z.enum(SUPPORT_CUSTOMER_STATUSES);
-export type SupportCustomerStatus = z.infer<typeof supportCustomerStatusSchema>;
 
 export const supportTicketSchema = z.object({
   id: z.string().guid(),
@@ -45,9 +42,6 @@ export const supportTicketSchema = z.object({
 });
 export type SupportTicket = z.infer<typeof supportTicketSchema>;
 
-export const supportCreatedByRequestInputSchema = z.object({ clientRequestId: z.string().min(1).max(200) });
-export type SupportCreatedByRequestInput = z.infer<typeof supportCreatedByRequestInputSchema>;
-
 export const supportCommentSchema = z.object({
   id: z.string().guid(),
   ticketId: z.string().guid(),
@@ -58,15 +52,6 @@ export const supportCommentSchema = z.object({
   createdAt: z.string().datetime(),
 });
 export type SupportComment = z.infer<typeof supportCommentSchema>;
-
-export const SUPPORT_NOTE_MAX = 10_000;
-
-export const supportInternalNoteInputSchema = z.object({
-  ticketId: z.string().guid(),
-  body: z.string().max(SUPPORT_NOTE_MAX),
-  clientRequestId: z.string().min(1).max(200),
-});
-export type SupportInternalNoteInput = z.infer<typeof supportInternalNoteInputSchema>;
 
 export const createTicketInputSchema = z.object({
   category: supportTicketCategorySchema,
@@ -83,24 +68,10 @@ export const createTicketWireInputSchema = createTicketInputSchema.extend({ cate
 
 export const SUPPORT_KB_AUDIENCES = ['public', 'signed_in', 'staff'] as const;
 export const supportKbAudienceSchema = z.enum(SUPPORT_KB_AUDIENCES);
-export type SupportKbAudience = z.infer<typeof supportKbAudienceSchema>;
-
-export interface SupportKbViewer {
-  signedIn: boolean;
-  staff: boolean;
-}
-
-export function kbAudienceVisibleTo(audience: SupportKbAudience | undefined, viewer: SupportKbViewer): boolean {
-  if (audience === undefined || audience === 'public') return true;
-  if (audience === 'signed_in') return viewer.signedIn;
-  return viewer.staff;
-}
 
 export const SUPPORT_KB_TITLE_MAX = 200;
 export const SUPPORT_KB_BODY_MAX = 20_000;
 export const SUPPORT_KB_LIBRARY_ID_MAX = 64;
-export const SUPPORT_KB_STORED_TITLE_KEY = 'support.kb.stored.title';
-export const SUPPORT_KB_STORED_BODY_KEY = 'support.kb.stored.body';
 
 export const supportKbArticleSchema = z.object({
   id: z.string().min(1),
@@ -119,37 +90,6 @@ export const supportKbArticleSchema = z.object({
   updatedAt: z.string().datetime().optional(),
 });
 export type SupportKbArticle = z.infer<typeof supportKbArticleSchema>;
-
-export const searchKbInputSchema = z
-  .object({
-    q: z.string().max(200).optional(),
-    limit: z.number().int().positive().max(500).optional(),
-  })
-  .optional();
-export type SearchKbInput = z.infer<typeof searchKbInputSchema>;
-
-export const getKbArticleInputSchema = z.object({
-  id: z.string().min(1).max(200),
-  version: z.number().int().positive().optional(),
-});
-export type GetKbArticleInput = z.infer<typeof getKbArticleInputSchema>;
-
-export const setKbAudienceInputSchema = z.object({
-  id: z.string().min(1).max(200),
-  baseRevision: z.number().int().positive(),
-  audience: supportKbAudienceSchema,
-});
-export type SetKbAudienceInput = z.infer<typeof setKbAudienceInputSchema>;
-
-export function publicKbArticleOrNull(article: SupportKbArticle | null | undefined): SupportKbArticle | null {
-  if (article == null) return null;
-  if (article.published === false) return null;
-  return article;
-}
-
-export function publishedKbArticles(articles: readonly SupportKbArticle[]): SupportKbArticle[] {
-  return articles.filter((a) => publicKbArticleOrNull(a) !== null);
-}
 
 export const supportTicketEventKindSchema = z.enum([
   'opened',
@@ -177,7 +117,6 @@ export const supportTicketEventSchema = z.object({
 export type SupportTicketEvent = z.infer<typeof supportTicketEventSchema>;
 
 export const supportCitationKindSchema = z.enum(['kb_article', 'account_state', 'ticket_comment']);
-export type SupportCitationKind = z.infer<typeof supportCitationKindSchema>;
 
 export const supportCitationSchema = z.object({
   kind: supportCitationKindSchema,
@@ -185,7 +124,6 @@ export const supportCitationSchema = z.object({
   digest: z.string().regex(/^[0-9a-f]{64}$/),
   readAt: z.string().datetime(),
 });
-export type SupportCitation = z.infer<typeof supportCitationSchema>;
 
 export const supportAccountGroundingSchema = z.discriminatedUnion('status', [
   z.object({
@@ -198,7 +136,6 @@ export const supportAccountGroundingSchema = z.discriminatedUnion('status', [
     reason: z.enum(['plane_dark', 'not_attempted']),
   }),
 ]);
-export type SupportAccountGrounding = z.infer<typeof supportAccountGroundingSchema>;
 
 export const supportEscalationReasonSchema = z.enum(['account_state', 'kyc_review', 'money_request', 'technical', 'other']);
 export type SupportEscalationReason = z.infer<typeof supportEscalationReasonSchema>;
@@ -213,14 +150,6 @@ export const supportCaseFileSchema = z.object({
   createdAt: z.string().datetime(),
 });
 export type SupportCaseFile = z.infer<typeof supportCaseFileSchema>;
-
-export const escalateTicketInputSchema = z.object({
-  ticketId: z.string().guid(),
-  reason: supportEscalationReasonSchema,
-  summary: z.string().min(1).max(2_000),
-  citedArticleIds: z.array(z.string().min(1).max(200)).max(20).optional(),
-});
-export type EscalateTicketInput = z.infer<typeof escalateTicketInputSchema>;
 
 export const supportWaitingOnSchema = z.enum(['team', 'customer']);
 export type SupportWaitingOn = z.infer<typeof supportWaitingOnSchema>;
@@ -258,76 +187,6 @@ export const supportTicketPropertiesSchema = z.object({
 });
 export type SupportTicketProperties = z.infer<typeof supportTicketPropertiesSchema>;
 
-const propertyChangeBase = {
-  logId: z.string().regex(/^[0-9]+$/),
-  ticketId: z.string().guid(),
-  setBy: z.string(),
-  reason: z.string().nullable(),
-  setAt: z.string().datetime(),
-};
-export const supportTicketPropertyChangeSchema = z.discriminatedUnion('field', [
-  z.object({
-    ...propertyChangeBase,
-    field: z.literal('priority'),
-    from: supportTicketPrioritySchema.nullable(),
-    to: supportTicketPrioritySchema.nullable(),
-  }),
-  z.object({
-    ...propertyChangeBase,
-    field: z.literal('type'),
-    from: supportTicketTypeSchema.nullable(),
-    to: supportTicketTypeSchema.nullable(),
-  }),
-  z.object({
-    ...propertyChangeBase,
-    field: z.literal('labels'),
-    from: z.array(supportLabelSchema).max(SUPPORT_LABELS_MAX),
-    to: z.array(supportLabelSchema).max(SUPPORT_LABELS_MAX),
-  }),
-]);
-export type SupportTicketPropertyChange = z.infer<typeof supportTicketPropertyChangeSchema>;
-
-export const SUPPORT_CUSTOMER_PROPERTIES = ['priority', 'type'] as const;
-export type SupportCustomerProperty = (typeof SUPPORT_CUSTOMER_PROPERTIES)[number];
-export const SUPPORT_CUSTOMER_PROPERTIES_UNSET = 'support.customer_properties_unset';
-
-export const supportMyTicketPropertiesSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('unset'), code: z.literal(SUPPORT_CUSTOMER_PROPERTIES_UNSET) }),
-  z.object({
-    status: z.literal('ok'),
-    priority: z.object({ value: supportTicketPrioritySchema.nullable() }).nullable(),
-    ticketType: z.object({ value: supportTicketTypeSchema.nullable() }).nullable(),
-  }),
-]);
-export type SupportMyTicketProperties = z.infer<typeof supportMyTicketPropertiesSchema>;
-
-export const setTicketPropertiesInputSchema = z
-  .object({
-    ticketId: z.string().guid(),
-    priority: supportTicketPrioritySchema.nullable().optional(),
-    ticketType: supportTicketTypeSchema.nullable().optional(),
-    labels: z.array(supportLabelSchema).max(SUPPORT_LABELS_MAX).optional(),
-    reason: z.string().min(1).max(500).optional(),
-    clientRequestId: z.string().min(1).max(200),
-  })
-  .refine((v) => v.priority !== undefined || v.ticketType !== undefined || v.labels !== undefined, {
-    message: 'set at least one of priority, ticketType or labels',
-  });
-export type SetTicketPropertiesInput = z.infer<typeof setTicketPropertiesInputSchema>;
-
-export const SUPPORT_VIEW_ERROR_CODES = [
-  'support.view_cap_unset',
-  'support.view_cap_reached',
-  'support.filter_invalid',
-  'support.sort_invalid',
-  'support.view_not_owner',
-  'support.view_revision_stale',
-] as const;
-export type SupportViewErrorCode = (typeof SUPPORT_VIEW_ERROR_CODES)[number];
-
-export const SUPPORT_VIEW_PERSONAL_CAP_KEY = 'support.view_personal_cap' as const;
-export const SUPPORT_VIEW_SHARED_CAP_KEY = 'support.view_shared_cap' as const;
-
 export const SUPPORT_VIEW_SORT_KEYS = ['created', 'updated', 'subject', 'status', 'priority', 'score'] as const;
 export const supportViewSortSchema = z
   .object({
@@ -337,79 +196,6 @@ export const supportViewSortSchema = z
   .strict();
 export type SupportViewSort = z.infer<typeof supportViewSortSchema>;
 
-export const supportViewCapSchema = z
-  .object({
-    cap: z.number().int().min(0).nullable(),
-    missing: z.enum([SUPPORT_VIEW_PERSONAL_CAP_KEY, SUPPORT_VIEW_SHARED_CAP_KEY]).nullable(),
-  })
-  .strict()
-  .refine((v) => (v.cap === null) !== (v.missing === null), {
-    message: 'a cap is a number or a missing setting, not both and not neither',
-  });
-export type SupportViewCap = z.infer<typeof supportViewCapSchema>;
-
-export const supportViewSchema = z
-  .object({
-    id: z.string().guid(),
-    name: z.string().min(1).max(80),
-    ownerId: z.string().guid(),
-    shared: z.boolean(),
-    filter: jsonValueSchema,
-    sort: supportViewSortSchema.nullable(),
-    layout: z.string().min(1).max(40).nullable(),
-    favourite: z.boolean(),
-    revision: z.number().int().positive(),
-    updatedAt: z.string().datetime(),
-  })
-  .strict();
-export type SupportView = z.infer<typeof supportViewSchema>;
-
-export const supportViewListSchema = z
-  .object({
-    personalCap: supportViewCapSchema,
-    sharedCap: supportViewCapSchema,
-    views: z.array(supportViewSchema),
-  })
-  .strict();
-export type SupportViewList = z.infer<typeof supportViewListSchema>;
-
-export const supportViewCountsSchema = z
-  .object({
-    counts: z.array(
-      z
-        .object({
-          viewId: z.string().guid(),
-          count: z.number().int().min(0),
-        })
-        .strict(),
-    ),
-  })
-  .strict();
-export type SupportViewCounts = z.infer<typeof supportViewCountsSchema>;
-
-export const supportViewSaveInputSchema = z
-  .object({
-    viewId: z.string().guid().optional(),
-    name: z.string().trim().min(1).max(80),
-    expectedRevision: z.number().int().min(0),
-    shared: z.boolean(),
-    filter: jsonValueSchema,
-    sort: jsonValueSchema.nullable().optional(),
-    layout: jsonValueSchema.nullable().optional(),
-    favourite: z.boolean().optional(),
-    reason: z.string().trim().min(1).max(500),
-  })
-  .strict();
-export type SupportViewSaveInput = z.infer<typeof supportViewSaveInputSchema>;
-
-export const supportViewDeleteInputSchema = z
-  .object({
-    viewId: z.string().guid(),
-    reason: z.string().trim().min(1).max(500),
-  })
-  .strict();
-export type SupportViewDeleteInput = z.infer<typeof supportViewDeleteInputSchema>;
-
 export interface SupportContract {
   createTicket(input: { userId: string } & CreateTicketInput): Promise<SupportTicket>;
   listMyTickets(input: { userId: string }): Promise<SupportTicket[]>;
@@ -418,11 +204,4 @@ export interface SupportContract {
   comment(input: { userId: string; ticketId: string; body: string; asOperator?: boolean }): Promise<SupportComment>;
   listComments(input: { userId: string; ticketId: string; asOperator?: boolean }): Promise<SupportComment[]>;
   setStatus(input: { operatorId: string; ticketId: string; status: SupportTicketStatus; note?: string }): Promise<SupportTicket>;
-  listKb(): Promise<SupportKbArticle[]>;
-  searchKb(query: string): Promise<SupportKbArticle[]>;
-  getKbArticle(id: string): Promise<SupportKbArticle | null>;
-  listTicketEvents(input: { userId: string; ticketId: string; asOperator?: boolean }): Promise<SupportTicketEvent[]>;
-  readAccountState(input: { operatorId: string; ticketId: string }): Promise<SupportAccountGrounding>;
-  escalate(input: { operatorId: string } & EscalateTicketInput): Promise<SupportCaseFile>;
-  getCaseFile(input: { operatorId: string; ticketId: string }): Promise<SupportCaseFile | null>;
 }

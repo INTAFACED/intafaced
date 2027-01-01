@@ -47,6 +47,14 @@ it('makes no zero of what can’t be read', () => {
   expect(leftOver(lies(undefined), [bill('waiting', '5')])).toMatchObject({ sum: '5', name: 'Still missing' });
   expect(said(leftOver(lies('700'), undefined))).toContain('without knowing your bills');
 });
+it('doesn’t call Spending empty beside a copied account, nor a bill short of money nobody counted', () => {
+  const beside = moneyOf(plan({}), known(null), { is: 'loading' });
+  for (const bills of [[], [bill('waiting', '38.50')], undefined])
+    expect(leftOver(beside, bills)).toMatchObject({ sum: null, words: 'Not counted', under: [expect.stringContaining('copied account')] });
+  // Somebody who has no Spending at all still hears that.
+  const none = moneyOf(plan({}), known({ now: '5', atShop: null, stillComing: '0', bills: null, parts: [] }), { is: 'loading' });
+  expect(leftOver(none, []).words).toBe('Nothing yet');
+});
 it('counts neither a paid nor a cancelled bill, and says while one is being checked', () => {
   expect(promised([bill('paid', '5'), bill('cancelled', '6'), bill('cancelling', '7')]).sum).toBe('0');
   expect(said(leftOver(lies('700'), [bill('checking', '5')]))).toContain('while Rent is being checked');

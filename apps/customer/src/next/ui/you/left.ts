@@ -13,7 +13,8 @@ import type { PayAct, PayItem } from '../../plug/pay.ts';
 import type { PaydayEdit, PaydayPlan } from '../../plug/payday.ts';
 import type { BankHome } from '../../plug/rooms/bank.ts';
 import type { SavingsNow } from '../../plug/rooms/savings.ts';
-import type { LeftStanding } from '../../plug/person.ts';
+import type { LeftStanding, Wallets } from '../../plug/person.ts';
+import { passkeyReach } from '../../base/protected-said.ts';
 import type { Account } from '../../plug/protected.ts';
 import type { Room } from '../../base/house.ts';
 import type { Page } from '../columns/trail.ts';
@@ -66,6 +67,7 @@ export interface LeftFrom {
   readonly alone?: Known<AloneNow> | undefined;
   /** Of the wallet that is open. */ readonly orders?: Known<readonly WalletOrder[]> | undefined;
   readonly kept?: Known<readonly Account[]> | undefined;
+  /** The one we made with them is in it. */ readonly wallets?: Known<Pick<Wallets, 'made'>> | undefined;
   readonly savings?: Known<Pick<SavingsNow, 'state' | 'savings'>> | undefined;
   /** What they borrowed on their coins, where they did. */
   readonly loan?: Known<Dec> | undefined;
@@ -81,6 +83,7 @@ const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
   alone: 'what trades by itself',
   orders: 'the orders from your wallet',
   kept: 'your protected money',
+  wallets: 'your wallet',
   savings: 'your savings',
   loan: 'what you borrowed',
 };
@@ -151,9 +154,12 @@ function leftSays(x: Pick<PayItem, 'state' | 'ends' | 'settles'>, frozen: boolea
 
 /**
  * Protected money lies on the network, which knows nothing of a freeze: only our own app stops. So somebody with a key of theirs is held by the limit and
- * the waits alone, and what a key asked for before goes on.
+ * the waits alone, and what a key asked for before goes on. `held`: the wallet we made asks our service before it signs, so a freeze holds that one.
  */
-function keptOf(one: Account, frozen: boolean, many: boolean): { readonly line: LeftLine; readonly asks: boolean }[] {
+function keptOf(
+  one: Account,
+  { frozen, many, held }: { frozen: boolean; many: boolean; held: boolean },
+): { readonly line: LeftLine; readonly asks: boolean }[] {
   const at = { room: 'account', part: `kept:kept money:${one.address}` } as const,
     called = `Your protected money${many ? `, ${one.name ?? `${one.address.slice(0, 6)}…${one.address.slice(-4)}`}` : ''}`,
     ours = frozen ? 'Our app takes nothing out of it now.' : 'Our app takes nothing out of it then.',
@@ -183,9 +189,11 @@ function keptOf(one: Account, frozen: boolean, many: boolean): { readonly line: 
             name: called,
             more: `${ours} ${
               one.key === 'wallet' || one.key === 'wallet, closed'
-                ? 'The wallet that owns it gives nothing away either, if we made it for you. Whoever has the key of one that you brought, or whose key you took out,'
+                ? held
+                  ? 'The wallet that owns it gives nothing away either, if we made it for you. Whoever has the key of one that you brought, or whose key you took out,'
+                  : 'Whoever has the passkey or the key of the wallet that owns it'
                 : 'Whoever has your main key'
-            } can go to the network without us: only your limit a day and the waits hold them.`,
+            } can go to the network without us: they can take your limit a day, and more after the wait if you don’t stop it.`,
             at,
           },
         }
@@ -195,7 +203,9 @@ function keptOf(one: Account, frozen: boolean, many: boolean): { readonly line: 
             id: `kept ${one.address}`,
             face: 'alarm',
             name: called,
-            more: `${ours} The wallet we made for you gives nothing away either. But if you brought your everyday wallet, or took its key out, whoever has that key can take ${today} without us. If somebody may have it, switch it off as well.`,
+            more: held
+              ? `${ours} The wallet we made for you gives nothing away either. But if you brought your everyday wallet, or took its key out, whoever has that key can take ${today} without us. If somebody may have it, switch it off as well.`
+              : `${ours} But whoever has the passkey or the key of your everyday wallet can take ${today} without us. If somebody may have it, switch it off as well.`,
             at,
             ...(frozen && (one.key === 'main' || one.key === 'wallet') && { off: one.address }),
           },
@@ -471,9 +481,13 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
       });
     for (const one of now.unread) unread.add(`${one[0]!.toLowerCase()}${one.slice(1)}`);
   }
-  const own = from.kept ? of(from.kept) : null;
+  const own = from.kept ? of(from.kept) : null,
+    made = of(from.wallets)?.made;
+  if (made?.opens === 'passkey')
+    runs.push({ id: 'wallet', face: 'lock', name: 'Your wallet', more: passkeyReach(frozen), at: { room: 'account' } });
   for (const one of own ?? [])
-    for (const { line, asks } of keptOf(one, frozen, own!.length > 1)) (asks && frozen ? decide : runs).push(line);
+    for (const { line, asks } of keptOf(one, { frozen, many: own!.length > 1, held: made?.opens === 'sign-in' }))
+      (asks && frozen ? decide : runs).push(line);
   // It keeps earning, and nothing of it moves by itself. The way back into their own wallet stays open to them, and what was on that way goes on.
   const saved = frozen ? of(from.savings) : null,
     worth = saved?.savings?.worth;

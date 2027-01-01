@@ -184,7 +184,9 @@ export function Finds({
     !understood(typed.rows) &&
     !leadsThere(typed.rows[0]) &&
     typed.rows[0]?.id !== STOP_ENTRY
-      ? (formsOf(plug, typed.text).find((f) => !f.which && (f.deed === 'margin' || fills(f.page) || asksMuch(f, typed.text))) ?? null)
+      ? (formsOf(plug, typed.text).find(
+          (f) => !f.which && !f.leaves && (f.deed === 'margin' || fills(f.page) || asksMuch(f, typed.text)),
+        ) ?? null)
       : null,
   );
   const stays = usePriceCommand(times.line, move, home, () => leave());

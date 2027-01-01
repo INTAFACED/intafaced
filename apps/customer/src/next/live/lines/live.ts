@@ -62,6 +62,8 @@ export interface KeptValue<T> extends Live<T> {
 
 export interface LinesDeps {
   readonly mode: () => 'practice' | 'test' | 'watching';
+  /** Whose trades these are. Once it is another person or account, nothing put off before counts. */
+  readonly whose?: (get: Get) => string;
   readonly account: Live<Account>;
   readonly positions: Live<readonly Position[]>;
   readonly orders: Live<readonly Order[]>;
@@ -153,8 +155,14 @@ export function createLines(deps: LinesDeps): {
   }
 
   const speakers = deps.speakers ?? SPEAKERS;
-  /** Non-forced episode keys deferred via "Later" during this session; cleared automatically once the underlying danger ends. */
-  const deferredKeys = new Set<string>();
+  /**
+   * Non-forced episode keys deferred via "Later" during this session, with the line and, for a line about one trade, its market. Cleared once the
+   * underlying danger ends, and not because it is being read again.
+   */
+  const deferredKeys = new Map<string, { readonly id: string; readonly market: MarketId | null }>();
+  /** Every open trade as it was read last. After an order nobody knows for a moment when it was opened, and it is still the same trade. */
+  const openTrades = new Map<MarketId, { readonly side: Position['side']; readonly openedAt: Time | null }>();
+  let heldBy: string | undefined;
   const currentMarketsById = new Map<string, MarketId>();
   let deferredVersion = 0;
   const deferredTick = cell<number>({ is: 'known', value: 0, at: 0 });
@@ -181,6 +189,36 @@ export function createLines(deps: LinesDeps): {
     const key = episodeKeyOf(line, positions);
     return key.length <= SAFE_MONEY_SILENCE_KEY_MAX ? key : line.id;
   };
+  /** What a line is put off under until the danger ends: as above, and while nobody knows when the trade was opened, as it was known last. */
+  const deferKeyOf = (
+    line: { readonly id: string; readonly market?: MarketId | null | undefined },
+    positions: Known<readonly Position[]>,
+  ): string => {
+    const key = episodeKeyOf(line, positions);
+    const market = line.market ?? currentMarketsById.get(line.id) ?? null;
+    if (key !== line.id || !market || !('value' in positions)) return key;
+    const [pos, last] = [positions.value.find((one) => one.market === market), openTrades.get(market)];
+    return pos && last && last.side === pos.side && last.openedAt !== null ? tradeKey(line.id, last.openedAt) : key;
+  };
+  /** Reads the open trades into `openTrades`. What was put off before anybody knew when its trade was opened goes on under that time. */
+  const followTrades = (positions: Known<readonly Position[]>): void => {
+    // Nothing is read only before the first reading of an account, so what stands here was another one's.
+    if (!('value' in positions)) return openTrades.clear();
+    const open = new Map(positions.value.map((one) => [one.market, one] as const));
+    for (const market of openTrades.keys()) if (!open.has(market)) openTrades.delete(market);
+    for (const [market, { side, openedAt = null }] of open) {
+      const last = openTrades.get(market);
+      const same = last?.side === side;
+      if (same && last.openedAt === null && openedAt !== null) {
+        for (const [key, of] of [...deferredKeys]) {
+          if (of.market !== market || key !== of.id) continue;
+          deferredKeys.delete(key);
+          deferredKeys.set(tradeKey(of.id, openedAt), of);
+        }
+      }
+      openTrades.set(market, { side, openedAt: openedAt ?? (same ? last.openedAt : null) });
+    }
+  };
   const roomOf = (market: MarketId | null | undefined, positions: Known<readonly Position[]>): Dec | null =>
     ('value' in positions ? positions.value.find((one) => one.market === market)?.room : null) ?? null;
   const addDeferred = (
@@ -188,11 +226,12 @@ export function createLines(deps: LinesDeps): {
   ): void => {
     const positions = deps.positions.read();
     const market = line.market ?? currentMarketsById.get(line.id) ?? null;
-    const keys = [line.id, ...(line.moment === 'leave' ? nearPast(line.id, roomOf(market, positions)) : [])]
-      .map((id) => episodeKeyOf({ id, market }, positions))
-      .filter((key) => !deferredKeys.has(key));
-    if (!keys.length) return;
-    for (const key of keys) deferredKeys.add(key);
+    const ofTrade = line.moment === 'leave';
+    const fresh = [line.id, ...(ofTrade ? nearPast(line.id, roomOf(market, positions)) : [])]
+      .map((id) => [deferKeyOf({ id, market }, positions), { id, market: ofTrade ? market : null }] as const)
+      .filter(([key]) => !deferredKeys.has(key));
+    if (!fresh.length) return;
+    for (const [key, of] of fresh) deferredKeys.set(key, of);
     deferredVersion += 1;
     deferredTick.set({ is: 'known', value: deferredVersion, at: now() });
   };
@@ -259,27 +298,29 @@ export function createLines(deps: LinesDeps): {
     const silence = readVal(silenceKnown, EMPTY_SILENCE);
     const all = collectAllowed(facts, extras, silenceKnown);
     // `leave` names one trade at a time. What was put off about that one must not hide the others.
-    const trades =
-      applyDeferred && speakers.includes(leave) ? leaveEach(facts).filter(({ line }) => allowWhenSilenceUnread(line, silenceKnown)) : [];
+    const each = applyDeferred && speakers.includes(leave) ? leaveEach(facts) : null;
+    const trades = each?.trades.filter(({ line }) => allowWhenSilenceUnread(line, silenceKnown)) ?? [];
     if (pruneDeferred) {
+      followTrades(facts.positions);
       currentMarketsById.clear();
       const activeKeys = new Set<string>();
       for (const candidate of [...all, ...trades.flatMap(({ line, near }) => (near ? [line, near] : [line]))]) {
         if (candidate.market) currentMarketsById.set(candidate.id, candidate.market);
-        activeKeys.add(episodeKeyOf(candidate, facts.positions));
+        activeKeys.add(deferKeyOf(candidate, facts.positions));
       }
       for (const { line } of trades) {
-        for (const id of nearKept(line, roomOf(line.market, facts.positions)))
-          activeKeys.add(episodeKeyOf({ ...line, id }, facts.positions));
+        for (const id of nearKept(line, roomOf(line.market, facts.positions))) activeKeys.add(deferKeyOf({ ...line, id }, facts.positions));
       }
-      for (const key of deferredKeys) {
-        if (!activeKeys.has(key)) deferredKeys.delete(key);
+      for (const [key, of] of deferredKeys) {
+        // After an order the figures of every trade are read again. Until they are there, nobody can say that the danger has ended.
+        const isOpen = of.market !== null && !!each?.unjudged.has(of.market) && deferKeyOf(of, facts.positions) === key;
+        if (!activeKeys.has(key) && !isOpen) deferredKeys.delete(key);
       }
     }
     const isQuiet = (candidate: Line): boolean =>
       isSilenced({ ...candidate, id: silenceKeyOf(candidate, facts.positions) }, silence, facts.now);
     const isTold = (candidate: Line): boolean =>
-      !(applyDeferred && urgencyOf(candidate) !== 'forced' && deferredKeys.has(episodeKeyOf(candidate, facts.positions))) &&
+      !(applyDeferred && urgencyOf(candidate) !== 'forced' && deferredKeys.has(deferKeyOf(candidate, facts.positions))) &&
       !isQuiet(candidate);
     const told = all.filter(isTold);
     // A trade whose sentence was put off is named again when its liquidation comes near. That one goes first, then the trades nobody put off.
@@ -296,6 +337,12 @@ export function createLines(deps: LinesDeps): {
   const liveNow: Live<Line | null> = derive((get) => {
     const silenceKnown = get(deps.silence);
     get(deferredTick);
+    const holder = deps.whose?.(get);
+    if (holder !== heldBy) {
+      heldBy = holder;
+      deferredKeys.clear();
+      openTrades.clear();
+    }
     const facts = snapshot(get);
     const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(get(feed), null)) : [];
     const next = pickAllowed(facts, extras, silenceKnown, true, true);

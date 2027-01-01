@@ -10,6 +10,7 @@ import { nameIn } from '../../pay/my-code.tsx';
 import { fullDay } from '../../pay/words.ts';
 import { cash } from '../../columns/kit.tsx';
 import { brief, canUse, fromMinor, useAsked } from '../family.tsx';
+import { invoiceIn } from './received-invoice.ts';
 
 export type Meant =
   | { readonly is: 'nothing' }
@@ -24,7 +25,9 @@ export type Meant =
   /** What somebody sells here, by its link: opened, it says what it is and what it costs. */
   | { readonly is: 'sale'; readonly code: string }
   /** An account at a bank, read whole. */
-  | { readonly is: 'bank' }
+  | { readonly is: 'bank'; readonly text: string }
+  /** An invoice from elsewhere, with its lines. */
+  | { readonly is: 'invoice'; readonly text: string }
   /** A sum that isn't in dollars. */
   | { readonly is: 'other money' }
   | { readonly is: 'unknown'; readonly why: string };
@@ -63,8 +66,12 @@ const NOT_READ = 'Not recognized. Enter a name, wallet address or payment link.'
 export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant {
   const line = text.trim();
   if (!line) return { is: 'nothing' };
+  const origin = typeof location === 'undefined' ? '' : location.origin,
+    invoice = invoiceIn(line, origin);
+  if (invoice) return { is: 'invoice', text: invoice };
+  if (/^SPC\r?\n/.test(line)) return { is: 'unknown', why: 'This is a Swiss payment slip. Francs can’t be paid here yet.' };
   // Somebody's own code or link: it says who they are, and pays nothing.
-  const own = nameIn(line, typeof location === 'undefined' ? '' : location.origin);
+  const own = nameIn(line, origin);
   if (own) return { is: 'name', name: own };
   const sends = (SENDS[0]!.exec(line) ?? SENDS[1]!.exec(line))?.groups;
   if (sends) {
@@ -76,7 +83,10 @@ export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant 
   }
   // Before anything is read as a name and a sum: "ID 014 1234567890" is an account, and not a payment to @id.
   const it = engine.identify(line);
-  if (it.kind === 'bank') return { is: 'bank' };
+  if (it.kind === 'bank') {
+    const { account, bank } = it.account ?? { account: line, bank: '' };
+    return { is: 'bank', text: `Account: ${account}${bank ? `\nBank code: ${bank}` : ''}` };
+  }
   const g = (QUICK.exec(line) ?? TURNED.exec(line))?.groups;
   if (HALF.test(line) || /^\$?0\d/.test(g?.['sum'] ?? '')) return { is: 'unknown', why: NOT_READ };
   if (g && isMoney(g['note'])) return { is: 'other money' };

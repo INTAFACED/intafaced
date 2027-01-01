@@ -39,8 +39,16 @@ export const FROZEN_HOLDS =
   'You froze everything. Until you open it again, our app takes nothing out of your protected money and loosens nothing.';
 export const FROZEN_WORKS = 'You can still stop something, switch the everyday wallet off and get back in with your friends.';
 /** A freeze is ours and the network knows nothing of it, so nobody may count on more. */
-export const FROZEN_REACH =
-  'The wallet we made for you gives nothing away meanwhile. Whoever has your main key and goes to the network without our app isn’t stopped by this: only your limit a day and the waits hold them. The same goes for a wallet that you brought, or whose key you took out. If somebody may have that one, switch it off as well.';
+const AROUND_US =
+  'Whoever has your main key and goes to the network without our app isn’t stopped by this: they can take your limit a day, and more after the wait if you don’t stop it.';
+/** `isHeld`: the wallet we made opens with their sign-in, so it asks our service before it signs. */
+export const frozenReach = (isHeld: boolean): string =>
+  isHeld
+    ? `The wallet we made for you gives nothing away meanwhile. ${AROUND_US} The same goes for a wallet that you brought, or whose key you took out. If somebody may have that one, switch it off as well.`
+    : `${AROUND_US} The same goes for a wallet that opens with a passkey, one that you brought, or one whose key you took out. If somebody may have that one, switch it off as well.`;
+/** Its keeper obeys its passkey and not us, so a freeze holds only what our own pages ask of it. */
+export const passkeyReach = (frozen: boolean): string =>
+  `A freeze doesn’t lock it: whoever can use its passkey can still send from it without our app. If that may be somebody else, ${frozen ? 'unfreeze your account and send your money to another wallet' : 'send your money to another wallet first'}.`;
 /** At an account that is there, where the wallet that is open here only signs. */
 export const CANT_SEND = 'Your wallet can’t send this yet.';
 /** Before the first step, by the one rule in the engine: nothing begins with a wallet that can't send, or of which nobody knows it. */

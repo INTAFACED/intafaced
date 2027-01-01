@@ -2274,13 +2274,13 @@
     flex: 1;
   }
 }
-/* A low box with a line for everything, a correction too: the lines move closer, so that what they come to stays in sight. */
+/* A low box with a line for everything, savings and a correction too: the lines share the height there is, so that what they come to stays in sight. */
 .money .mo-in:has(> .mo-foot.low) {
   padding-bottom: 4px;
   & .mo-line {
-    min-height: 13px;
+    min-height: 11px;
     & :is(.name, .n) {
-      line-height: 13px;
+      line-height: 12px;
     }
   }
 }

@@ -36,7 +36,12 @@ async function draw(at: string, part: Partial<ShopPart>) {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
     to = vi.fn(),
-    engine = partial<ShopPart>({ owner: { read: () => 'alex', watch: () => () => {} }, ...part });
+    nothing = { is: 'known', value: [], at: 0 } as const,
+    engine = partial<ShopPart>({
+      owner: { read: () => 'alex', watch: () => () => {} },
+      kept: { read: () => nothing, watch: () => () => {} },
+      ...part,
+    });
   await act(async () => root.render(<YourShop plug={partial<Plug>({})} at={at} engine={engine} to={to} door={() => {}} />));
   const write = (text: string, nth = 0) =>
     act(async () => {
@@ -248,7 +253,10 @@ it('splits a bill into parts that add up to it, to the rupiah', async () => {
 // Catches: a cancelled code that the shop goes on showing.
 it('calls a code off, and then shows no code', async () => {
   let sale = open;
-  const cancel = vi.fn<ShopPart['cancel']>(async () => void (sale = { ...open, closed: true })),
+  const cancel = vi.fn<ShopPart['cancel']>(async () => {
+      sale = { ...open, closed: true };
+      return { paid: false };
+    }),
     { host, press, close } = await draw(id, { ...till([]), cancel, day: async () => ({ ...(await till([sale]).day())! }) });
   await press('Cancel this code');
   expect(cancel).toHaveBeenCalledWith(id);
@@ -341,7 +349,7 @@ it('closes the day only when every rupiah is explained, and once after a lost an
   // The closed day stays the big figure until something new comes in.
   expect(host.querySelector('header .rk-sum')?.textContent).toBe('Rp 100,000');
   expect(host.querySelector('header h2')?.textContent).toBe('Day 1, closed');
-  expect(host.textContent).toContain('Rp 100,000 of yours is at the payment partner. Nothing has been paid out to a bank account.');
+  expect(host.textContent).toContain('Rp 100,000 of yours is at the payment partner. Nothing has been paid out.');
   await close();
 });
 // Catches: an owner who can't tell where yesterday's rupiah are, and a cashier who reads what the shop has.
@@ -366,9 +374,9 @@ it('makes a file of whole rupiah that adds up', () => {
       'Asia/Makassar',
     ).split('\r\n');
   expect(text[0]).toContain('Time (Asia/Makassar)');
-  expect(text[1]).toBe("2027-01-01,18:40:00,r1,Sale,'=1+1,Made,300000,0,0,0,300000,2027-01-01,18:40:01,,1");
-  expect(text[2]).toBe('2027-01-01,18:40:00,r2,Given back,,,0,0,100000,0,-100000,2027-01-01,18:40:01,r1,1');
-  expect(text[3]).toBe(',,,Total,,,300000,0,100000,0,200000,,,,');
+  expect(text[1]).toBe("2027-01-01,18:40:00,r1,Sale,'=1+1,Made,300000,0,0,0,300000,0,2027-01-01,18:40:01,,1");
+  expect(text[2]).toBe('2027-01-01,18:40:00,r2,Given back,,,0,0,100000,0,-100000,0,2027-01-01,18:40:01,r1,1');
+  expect(text[3]).toBe(',,,Total,,,300000,0,100000,0,200000,0,,,,');
   expect(text.join('\n')).not.toMatch(/\$|USD|dollar/i);
   const january = monthOf('last', new Date(2027, 1, 1));
   expect([january.name, january.to - january.from]).toEqual(['2027-01', 31 * 86_400_000]);

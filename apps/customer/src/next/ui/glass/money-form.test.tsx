@@ -254,6 +254,19 @@ test('pasting a complete address moves Send to Amount and the stranger can still
         </HouseIs.Provider>,
       ),
     );
+    // Pasted before a field was touched: a whole address is who gets it, anything else is nothing.
+    const drop = (text: string) =>
+      act(() => {
+        const e = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { getData: () => text } });
+        (document.activeElement ?? document.body).dispatchEvent(e);
+      });
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    drop(address.slice(0, -1));
+    expect(to()).not.toBeNull();
+    drop(` ${address} `);
+    expect(to()).toBeNull();
+    act(() => box.querySelector<HTMLButtonElement>('.m-people button[aria-pressed="true"]')!.click());
+    expect(to()?.value).toBe(address);
     act(() => to()!.focus());
     paste(`${address.slice(0, -1)}g`);
     expect(document.activeElement).toBe(to());
