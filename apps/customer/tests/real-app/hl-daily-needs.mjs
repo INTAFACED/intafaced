@@ -11,6 +11,7 @@ import { createPublicClient, erc20Abi, formatUnits, http, parseUnits, withRetry 
 import { privateKeyToAccount } from 'viem/accounts';
 import { HL_TESTNET_WALLET_NODE } from '../../../../tooling/scripts/local-test-venue.mjs';
 import { hlLiveKey } from './hl-file-run.mjs';
+import { toUnits } from './stack.mjs';
 
 const usd = (text) => parseUnits(text, 6);
 const INFO = 'https://api.hyperliquid-testnet.xyz/info';
@@ -25,6 +26,8 @@ export const DAYS_AHEAD = 2;
 /** TEST: what trading holds at the start of each walk, and what stays beside it with the coins. */
 export const TRADING_NEEDS = '35';
 export const COINS_KEEP = '20';
+/** TEST: less than this isn't worth moving over from the coins. */
+export const WORTH_A_MOVE = '1';
 
 /** TEST: what a walk takes out of trading for good, measured on 1 and 2 January 2027 and rounded up: its trades, and what it pays out to a wallet. */
 const COSTS = { 'next-hl-deposit-venue.pw.mjs': '0.5', 'next-hl-money-venue.pw.mjs': '3.5' };
@@ -60,7 +63,22 @@ export function leastFor(files, onArbitrum) {
   return most;
 }
 
-/** What it can trade with: an open trade's margin and result count, and so do dollars that lie idle with the coins, which each walk moves over first. */
+/** Whole cents, like the walk moves them, and a wallet's millionths. */
+const [CENT, MILLIONTH] = [toUnits('0.01'), toUnits('0.000001')];
+const down = (units, step) => units - (((units % step) + step) % step);
+
+/**
+ * What it can trade with, in millionths and never rounded up. An open trade's margin and result count. Of the dollars that lie with the coins only what the
+ * walk then really moves over does (next-hl.mjs, `purse`): nothing that an order there holds, and nothing of what stays. An answer that isn't an amount
+ * throws: that is unknown, and never zero.
+ */
+export function tradable({ marginSummary }, { balances }) {
+  const dollars = balances.find((one) => one.coin === 'USDC') ?? { total: '0', hold: '0' };
+  const spare = toUnits(dollars.total) - toUnits(dollars.hold) - toUnits(COINS_KEEP);
+  const idle = spare >= toUnits(WORTH_A_MOVE) ? down(spare, CENT) : 0n;
+  return down(toUnits(marginSummary.accountValue) + idle, MILLIONTH) / MILLIONTH;
+}
+
 export async function holds(owner) {
   const ask = async (type) => {
     const reply = await fetch(INFO, {
@@ -72,9 +90,7 @@ export async function holds(owner) {
     if (!reply.ok) throw new Error(`${type}: HTTP ${reply.status}`);
     return await reply.json();
   };
-  const [{ marginSummary }, { balances }] = await Promise.all([ask('clearinghouseState'), ask('spotClearinghouseState')]);
-  const idle = usd(Number(balances.find((one) => one.coin === 'USDC')?.total ?? '0').toFixed(6)) - usd(COINS_KEEP);
-  return usd(marginSummary.accountValue) + (idle > 0n ? idle : 0n);
+  return tradable(...(await Promise.all([ask('clearinghouseState'), ask('spotClearinghouseState')])));
 }
 
 /** Every question is asked up to four times: one without an answer says nothing about the money. */
