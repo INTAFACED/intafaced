@@ -13,13 +13,14 @@ import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type 
 import { createBehind } from './behind';
 import { between, stands, type BetweenIn, type BetweenKept, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
-import { cameBefore, countsAs, sinceNobodyKnows, unexplained } from './coins';
+import { cameBefore, countsAs, sinceNobodyKnows, unexplained, unseenIn, type Unseen } from './coins';
 import { copyReadAt } from './copied';
 import type { Have } from './have';
 import { coinsBehind, have, holdings as own } from './index';
 import { listed, type Listed } from './lists';
 import { pinnedIn, WITHOUT_SPENDING, type Pins } from './months-shared';
 import { pins } from './months-kept';
+import { atTheirTime } from './months-unseen';
 import type { Leg, Moved } from './moved';
 import {
   cameIn,
@@ -295,6 +296,8 @@ const PROTECTED_AS_NOW = 'Not everything that came into protected money or left 
 const IDEAS_AS_NOW = 'Not everything your ideas and copies made is listed, so the rest of it counts here as it is now.';
 const SAVINGS_AS_NOW = 'What your savings earned counts here as it is now, and not on the day it came.';
 const ORDERS_AS_NOW = 'Your wallet for orders counts here as it is now, except for what is listed of it: when the rest came isn’t known.';
+const ORDERS_ALWAYS =
+  'When some of what lies in your wallet for orders came isn’t known, so it counts here as if it had been there from the start.';
 const SPENDING_AS_NOW = 'Spending counts here as it is now: what was in it before isn’t recorded.';
 /** What is no part of the total, though it is theirs or owed by them, for whoever ever moved something there. */
 const NOT_COUNTED: Readonly<Record<string, readonly NonNullable<Moved['beside']>[]>> = {
@@ -385,6 +388,8 @@ interface Ground {
   readonly of: Of;
   /** What savings made since the beginning, read with what lies there. Only on paper. */
   readonly grown?: Dec;
+  /** Coins that no list saw come. Only on paper. */
+  readonly unseen: readonly Unseen[];
   readonly in: Pick<PastIn, 'now' | 'has' | 'unpriced' | 'worth' | 'drift' | 'said' | 'moved' | 'only' | 'notes'>;
   /** What lies there now, while the rest is what was known before something moved. */
   readonly lies?: Scaled;
@@ -606,10 +611,12 @@ function groundNow(key: string, firstOnly: boolean) {
     const late = parts.some((one) => has(one) && one.late);
     const savings = of === 'recorded' ? inSavings(get) : null;
     const grown = savings && has(savings) ? savings.value.grown : undefined;
+    const unseen = of === 'recorded' ? unseenIn(lying, (one) => unexplained(one.where, holdings, known), lists.value.passages) : [];
     return {
       value: {
         time,
         ...(grown === undefined ? {} : { grown }),
+        unseen,
         lists: lists.value,
         holdings: lying,
         records,
@@ -638,7 +645,7 @@ function groundNow(key: string, firstOnly: boolean) {
             ...(!atExchange(of) && isUnlisted('protected', holdings, moved) ? [PROTECTED_AS_NOW] : []),
             ...(!atExchange(of) && isUnlisted('ideas', holdings, moved) ? [IDEAS_AS_NOW] : []),
             ...(!atExchange(of) && grown === undefined && isUnlisted('savings', holdings, moved) ? [SAVINGS_AS_NOW] : []),
-            ...(!atExchange(of) && isOlderInOrders(holdings, moved) ? [ORDERS_AS_NOW] : []),
+            ...(!atExchange(of) && isOlderInOrders(holdings, moved) ? [of === 'recorded' ? ORDERS_ALWAYS : ORDERS_AS_NOW] : []),
             ...Object.entries(NOT_COUNTED).flatMap(([words, places]) =>
               moved.some((one) => one.beside !== undefined && places.includes(one.beside)) ? [words] : [],
             ),
@@ -723,9 +730,11 @@ export const pastFor = perKey((key) => {
       if (on.missing === 'loading' && key !== `${range} trading`) askCoins(get, range);
       return on;
     }
-    const { time, lists, records, dense, trades, together, end, of, lies, grown, in: all } = on.value;
+    const { time, lists, records, dense, trades, together, end, of, lies, grown, unseen, in: all } = on.value;
     const { drift, has: counts, moved } = all;
-    const coins = [...new Set([...counts.map((one) => one.asset), ...assetsIn(moved)])].filter((one) => !isDollar(one));
+    const coins = [...new Set([...counts.map((one) => one.asset), ...unseen.map((one) => one.asset), ...assetsIn(moved)])].filter(
+      (one) => !isDollar(one),
+    );
     const price = pricesAt(get, coins, STEPS[range], true, steady);
     const paid = paidAt(get, lists.moved);
     const { closes, waiting, partial } = pricesOf(get, range, trades, lists.moved, time, dense, shared);
@@ -766,6 +775,7 @@ export const pastFor = perKey((key) => {
       ...on,
       value: {
         ...past,
+        ...(unseen.length > 0 ? { moments: atTheirTime(past.moments, unseen, { price: costs, last: pinned?.last ?? null }) } : {}),
         ...(waiting ? { waiting } : {}),
         ...(older ? { older } : {}),
         ...(left ? { partial: true } : {}),

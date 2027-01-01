@@ -66,7 +66,7 @@ function countedIn(
 }
 
 /** What stands in our service, as the screens read it. It has no line for the rounding, which lies with the coins there: whoever had no coin had only that. */
-function told({ id, note, from, to, apart, savings = '0', corrected, coins, made: _m, prices, ...sums }: KeptMonth): Statement {
+function told({ id, note, from, to, apart, savings = '0', corrected, coins, made: _m, prices, unseen: _u, ...sums }: KeptMonth): Statement {
   const cents = dec(coins)!;
   const rounded = cents !== ZERO && prices.length === 0 && cents <= MOST_ROUNDING && -cents <= MOST_ROUNDING;
   return {
@@ -107,8 +107,9 @@ export function keptAlone({ months }: KeptMonths, why: string): Months {
 const NONE_KEPT: KeptMonths = { opening: null, months: [] };
 const MISSING = 'Some prices of that time are missing.';
 /** What a moment is counted with again later. */
-const countedWith = ({ costs }: Past, { t, made = ZERO }: Moment): Pick<KeptMonth, 'made' | 'prices'> => ({
+const countedWith = ({ costs }: Past, { t, made = ZERO, unseen = [] }: Moment): Pick<KeptMonth, 'made' | 'prices' | 'unseen'> => ({
   made: str(made),
+  ...(unseen.length === 0 ? {} : { unseen: unseen.map(({ asset, amount, price }) => ({ asset, amount: str(amount), price: str(price) })) }),
   prices: (costs?.coins ?? []).flatMap((asset) => {
     const price = costs!.price(asset, t);
     return price === null ? [] : [{ asset, price: str(price) }];

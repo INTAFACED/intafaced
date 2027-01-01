@@ -1582,9 +1582,9 @@ live/money/coins.ts
   .cost → add#0:cost | add#1:paid | cost
   .fee → each.price | each
   .gain → sub#0:value | sub#1:cost
-  .many → add#0:many | add#1:many
+  .many → add#0:many ×2 | add#1:many ×2
   .size → add#0:many | add#1:fee | add#0:size | add#1:size | size
-  .value → sub#0:worth | sub#1:still
+  .value → add#0:value | add#1:value | sub#0:worth | sub#1:still
   = → sub#0:cost | sub#1:share
   =cost → add#0:cost ×2 | add#1:paid | sub#0:bare | sub#1:fee | cost
   =dollars → add#0:sum | add#1:amount
@@ -1600,16 +1600,19 @@ live/money/coins.ts
   =stays → many
   =steps → add#1:amount
   =was → add#0:ONE | add#1:change
+  =worth → value
   boughtOf() dec#0 → value | amount
   cameBefore() compare#0 → many
   cameBefore() compare#1 → many
   countsAs() dec#0 → amount
+  countsAs() → many | value
   dayOf() dec#0 → value | price | change24h | amount
   dayOf() str#0 → sub#0:value | sub#1:cost
   readSteps() → add#0:key | fee ×2 | fee.amount | add#0:steps
   soldOf() set#1 → sub#0:fee | sub#1:bare | sub#1:share
   unexplained() dec#0 → amount
   unexplained() put#1 → amount
+  unseenOf() dec#0 → amount
 live/money/copied.ts
   .value → value
   =names → value
@@ -1794,6 +1797,11 @@ live/money/months-savings.ts
   =from → to
   =point → value
   madeWithout() dec#0 → savings
+live/money/months-shared.ts
+  .at → to
+  .until → sub#0:end | sub#1:was
+  =at → to
+  =pinsOf → made
 live/money/months-spending.ts
   .fees → sub#0:fees | sub#1:fees | fees
   .in → add#0:net | add#1:gone
@@ -1820,6 +1828,14 @@ live/money/months-spending.ts
   =there → amount
   =wentOut → add#0:wentOut | add#1:seen
   inSpendingNow() dec#0 → value
+live/money/months-unseen.ts
+  .each → value | many
+  .price → price | each
+  =counted → each
+  =each → asset | t | each
+  =now → add#0:price | sub#0:many | sub#1:same | add#1:each
+  =same → amount
+  =worth → worth | add#0:worth | sub#0:now | sub#1:value
 live/money/months.ts
   .apart → apart
   .at → to
@@ -2170,7 +2186,7 @@ live/money/then.ts
   .from → from
   .interest → value.interest ×2 | value ×2
   .keptAt → made
-  .last → max#0:at | max#1:last
+  .last → max#0:at | max#1:last | last
   .legs → fee
   .lies → in.worth | value
   .lists → value
@@ -2255,6 +2271,7 @@ live/money/then.ts
   =traded → value ×2
   =trades → value ×2 | in.moved
   =unpriced → fee | each | value
+  =unseen → value
   =until → pnl.value | value
   =value → value
   =was → before
@@ -13546,6 +13563,7 @@ live/money/index.ts → 81 | 15
 live/money/lists.ts → 38 | 12
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
+live/money/months-shared.ts → 1 | 0
 live/money/months-spending.ts → 1 | 0
 live/money/months.ts → 0 | 4
 live/money/moved.ts → 15 | 0
@@ -13566,7 +13584,7 @@ live/money/stands.ts → 12 | 2
 live/money/statements.ts → 16 | 7
 live/money/tax-file.ts → 1 | 5
 live/money/tax-report.feature.ts → 0 | 1
-live/money/then.ts → 130 | 36
+live/money/then.ts → 130 | 37
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 8
 live/moves/coin-ask.ts → 3 | 4
