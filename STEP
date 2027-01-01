@@ -1,5 +1,15 @@
-await t.close('BTC',{half:true})
-await connect()
-const r = await draftRun()
-await t.snap('82-second-job')
-return {r, s:(await page.locator('body').innerText()).split('End time')[1]?.slice(0,400), p:(await kit.pressable(page)).slice(-300)}
+const p = ph.page
+await p.goto('https://app.local-test.invalid/my/ai'); await p.waitForTimeout(9000)
+await p.getByRole('button',{name:'Review trading limits'}).evaluate(e=>e.click()); await p.waitForTimeout(7000)
+await ph.snap('83-phone-review')
+globalThis.net = []
+p.on('response', async r => { const u=r.url(); if (/strategyRuns\.start|assistant\.decide/.test(u)) { let b=''; try{ b=await r.text() }catch{}; globalThis.net.push({u:u.split('/trpc/')[1]?.slice(0,30), s:r.status(), req:(r.request().postData()||'').slice(0,60), b:b.slice(0,420)}) } })
+const ready = await p.getByRole('button',{name:'Hold to start trading anyway'}).count()
+const free = (await p.locator('body').innerText()).split('End time')[1]?.slice(0,300)
+const r = await t.long('BTC', 4200, {leverage:1, stop:false}).catch(e=>'ERR '+e.message.slice(0,300))
+await p.bringToFront()
+const b = p.getByRole('button',{name:'Hold to start trading anyway'})
+const was = await b.count() ? await b.isEnabled() : 'gone'
+if (was===true) { await hold(p,'Hold to start trading anyway'); await p.waitForTimeout(12000) }
+await ph.snap('84-phone-after-hold')
+return {ready, free, r, was, net:globalThis.net.map(n=>({u:n.u,s:n.s,b:n.b.replace(/"typedData":\{.*/,'…')})), after:(await p.locator('body').innerText()).split('End time')[1]?.slice(0,800)}
