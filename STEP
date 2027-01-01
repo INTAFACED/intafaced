@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","5","Where is Solana? Not in the list I see. The search bar says 'Am I safe?' which is weird for a search. Scroll a bit first."]);
+await globalThis.nc.do(print, ["scroll","down"]);
