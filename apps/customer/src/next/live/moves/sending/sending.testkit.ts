@@ -641,6 +641,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       next: asks.next,
       became,
       landed: asks.landed,
+      stays: asks.stays,
       ours: () => state.ours,
       hides,
       purses: async () => purses(),
