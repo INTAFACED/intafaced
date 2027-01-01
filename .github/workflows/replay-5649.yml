@@ -2,7 +2,7 @@
 name: Proof of the refunds
 on:
   push:
-    branches: [local/5649-plants-proof]
+    branches: [local/5649-plants-proof, local/5649-plants-before]
 permissions:
   contents: read
 jobs:
@@ -14,12 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { of: planted get-paid, n: 21 }
-          - { of: planted get-paid, n: 22 }
-          - { of: planted get-paid, n: 23 }
-          - { of: planted get-paid, n: 24 }
-          - { of: planted get-paid, n: 25 }
-          - { of: planted get-paid, n: 26 }
+          - { of: one of get-paid, n: 20 }
+          - { of: one of get-paid, n: 25 }
+          - { of: one of get-paid, n: 26 }
+          - { of: one of get-paid, n: 34 }
     env:
       TURBO_TELEMETRY_DISABLED: 1
       OF: ${{ matrix.of }}
@@ -39,6 +37,7 @@ jobs:
           out="$RUNNER_TEMP/out"; mkdir -p "$out"; cd packages/money-judge; code=0
           days() { node dist/play.js --part "$1" --from $((81000000000 + N * 10000)) --days 9000 --minutes "$2" --at-once 4 --steps 50 --out "$out/days" > "$out/said.txt" 2>&1; }
           case "$OF" in
+            one\ of*) node dist/plants.js --of get-paid --only "$N" --from 5000 --days 300 --out "$out/planted" > "$out/said.txt" 2>&1 || code=$? ;;
             planted\ get-paid) node dist/plants.js --of get-paid --part "$((N - 20))/6" --out "$out/planted" > "$out/said.txt" 2>&1 || code=$? ;;
             as\ *) node dist/plants.js --of wallet-promises --only "$N" --days 500 --out "$out/planted" > "$out/said.txt" 2>&1 || code=$? ;;
             planted\ wallet-promises) node dist/plants.js --of wallet-promises --part "$N/3" --out "$out/planted" > "$out/said.txt" 2>&1 || code=$? ;;
