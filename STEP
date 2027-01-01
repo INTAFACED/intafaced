@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Create","account"]);
+await globalThis.nc.do(print, ["say","8","Account made, back here. Join Night Shift... fee 0.025%, but above it says /bin/zsh.70 per . Which is it? Whatever, a friend sent the link, I'll join so I can trade."]);
