@@ -1,7 +1,11 @@
 const out = [];
-await page.keyboard.press('Escape');
-await page.keyboard.press('Control+k'); await page.waitForTimeout(600);
-await page.locator('input:focus').fill('follow a trader'); await page.waitForTimeout(900);
-await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
-out.push(page.url() + ' ' + (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
+const b = page.getByRole('button', { name: 'View results' }).first();
+const buttons = await page.getByRole('button').allInnerTexts();
+out.push(buttons.map(s=>s.replace(/\n/g,' ')).filter(Boolean).slice(0,50).join(' / '));
+const ex = page.getByText('Fictional trader').first();
+await ex.click().catch(()=>{}); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Stop loss 10% away' }).first().click().catch(()=>{}); await page.waitForTimeout(1500);
+const m = await page.locator('.manualMark').evaluateAll(a => a.filter(e => e.offsetParent).map(e => e.getAttribute('aria-label')));
+out.push('marks ' + m.join('; '));
+out.push((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(600,2200));
 return out.join('\n');
