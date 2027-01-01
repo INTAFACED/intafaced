@@ -1,5 +1,4 @@
-await t.draws(600)
+for (let n=0;n<24;n++){ await page.waitForTimeout(5000); const a = await page.locator('body').innerText(); if (/Fri 1 Jan\n(Arrived|Paid)/.test(a)) break }
 const a = await page.locator('body').innerText()
 const i = a.indexOf('Save it as a file')
-await t.snap('08-weekly-after')
-return {s:a.slice(i, i+1200)}
+return {s:a.slice(i, i+600)}
