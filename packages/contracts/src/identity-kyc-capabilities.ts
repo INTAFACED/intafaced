@@ -18,7 +18,6 @@ export const kycCapabilityRowSchema = z.object({
   reasonText: z.string().min(1).nullable(),
   changedAt: z.string().datetime({ offset: true }).nullable(),
 });
-export type KycCapabilityRow = z.infer<typeof kycCapabilityRowSchema>;
 
 export const kycCapabilitiesOutputSchema = z.object({
   mapped: z.boolean(),

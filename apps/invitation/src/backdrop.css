@@ -9,9 +9,6 @@
   background: #000;
   contain: strict;
 }
-.lb.is-settled-bg {
-  background: #07090a;
-}
 
 /* Everything that resolves in the entrance lives in the stage. */
 .lb__stage {

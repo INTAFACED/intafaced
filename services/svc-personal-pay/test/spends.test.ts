@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { hexOf } from '@intafaced/feature-kit';
+import { MONEY_DAY, MONEY_RECEIPTS } from '@intafaced/money-contract';
 import * as call from '@intafaced/personal-pay-contract';
 import { spendDoor, type SpendDoor } from '@intafaced/personal-pay-contract/spend-door';
 import { notPaidTypedData, paidCall, paidTypedData, PRACTICE_HOUSE, PAY_ONCE_ABI, type TypedData } from '@intafaced/personal-pay-vault';
@@ -184,6 +185,40 @@ it('not made, or nobody says a thing: it comes back once, and a late "paid" chan
   await until('it to be over', () => bank.seen({ id: silent.id }), { good: (s) => s.spend.final });
   await w.rounds(3);
   expect([await w.balance(dan), await w.balance(eve), await at(partner.address)]).toEqual([usd(10), usd(10), before]);
+});
+
+// Catches: a shop that was never paid and still reads "paid" in the receipts, and two tries at one that says nothing using up somebody's whole day.
+it('svc-money hears what came back: the receipt says so, and the day has room for it again', async () => {
+  const jan = await w.person('jan', { dollars: 30 });
+  const receipts = async () => (await w.ok(jan, MONEY_RECEIPTS, { by: money.url })).receipts;
+  await w.ok(jan, MONEY_DAY, { by: money.url, body: { day: '10' } });
+  const first = await held(jan, { amount: '9' });
+  const second = await pays(jan, { amount: '9' });
+  expect(await w.no(jan, call.SPEND_SIGN, second.press)).toBe('409 personal_pay.over_day');
+  await bank.said({ id: first.id, said: 'not_made', signature: await word(first.payment, 'not_made') });
+  await is(first.id, 'returned');
+  const [said] = await until('the receipt to say it', receipts, { good: ([one]) => one?.refunded === '9' });
+  expect([said?.what.payee, said?.refundedBy.length]).toEqual(['Warung Ibu Sari', 1]);
+  // The network could still take that back, so the day goes on counting it until it is for good.
+  expect((await purse(jan)).day).toMatchObject({ left: '1' });
+  await w.chain.finish();
+  await until('the day to have room again', () => purse(jan), { good: (p) => p.day.left === '10' });
+
+  // A part of a payment that was made: only that part.
+  const third = await held(jan, { amount: '9' });
+  await bank.said({ id: third.id, said: 'made', signature: await word(third.payment, 'made') });
+  await is(third.id, 'paid');
+  const refund = randomUUID();
+  const { toSign } = await bank.refund({ id: third.id, refund, amount: '4' });
+  if (toSign === null) throw new Error('nothing to sign');
+  await bank.refundSigned({ refund, signature: await signWith(partner, toSign.typedData) });
+  await until('it to arrive', () => bank.seen({ id: third.id }), { good: (s) => s.spend.refunded === '4' });
+  await w.chain.finish();
+  await until('the day to count only what stayed away', () => purse(jan), { good: (p) => p.day.left === '5' });
+  expect((await receipts()).map((one) => [one.fact?.amount, one.refunded])).toEqual([
+    ['9', '4'],
+    ['9', '9'],
+  ]);
 });
 
 // Catches: a dollar promised to a shop and sent somewhere else, and one that is sent though svc-money's yes got lost and its owner was told no.

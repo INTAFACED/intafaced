@@ -78,11 +78,6 @@ function testMakerKey(name: string) {
 }
 const makerKeys = new Map<string, ReturnType<typeof privateKeyToAccount>>();
 
-export interface TestVenueHttpOptions {
-  readonly sim: TestVenueSimulator;
-  readonly deposit?: UserVenueDepositRoute | null;
-}
-
 type Answer = readonly [status: number, body: unknown];
 
 function account(body: Record<string, unknown>): UserVenueAccount {

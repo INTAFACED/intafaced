@@ -48,17 +48,6 @@ body {
 }
 
 /* Numerics never jitter as they tick. */
-.if-numeric {
-  font-family: var(--if-font-mono);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-}
-
-.if-display {
-  font-family: var(--if-font-display);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
 
 /* ── Panel ────────────────────────────────────────────────────────────────── */
 
@@ -100,66 +89,13 @@ body {
 
 /* ── Ticker ───────────────────────────────────────────────────────────────── */
 
-.if-ticker {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  font-family: var(--if-font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.if-ticker__symbol {
-  font-family: var(--if-font-display);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  color: var(--if-text-muted);
-}
-
 .if-ticker__price {
   font-size: 16px;
   color: var(--if-text);
   transition: color var(--if-motion-base);
 }
 
-.if-ticker__change[data-direction='up'] {
-  color: var(--if-long);
-}
-
-.if-ticker__change[data-direction='down'] {
-  color: var(--if-short);
-}
-
-.if-ticker__change[data-direction='flat'] {
-  color: var(--if-text-faint);
-}
-
 /* ── RankBadge ────────────────────────────────────────────────────────────── */
-
-.if-rank {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  border: 1px solid var(--if-border);
-  border-radius: 999px;
-  background: var(--if-surface-raised);
-  font-family: var(--if-font-display);
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--if-accent);
-}
-
-.if-rank[data-tier='elite'] {
-  border-color: var(--if-border-strong);
-  box-shadow: var(--if-shadow-glow);
-}
-
-.if-rank__number {
-  font-family: var(--if-font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--if-text);
-}
 
 /* ── StatBlock ────────────────────────────────────────────────────────────── */
 
@@ -203,30 +139,6 @@ body {
 
 /* ── LobbyCard ────────────────────────────────────────────────────────────── */
 
-.if-lobby {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  background: var(--if-surface);
-  border: 1px solid var(--if-border);
-  border-radius: var(--if-radius-lg);
-  backdrop-filter: var(--if-blur-panel);
-  -webkit-backdrop-filter: var(--if-blur-panel);
-  transition:
-    border-color var(--if-motion-base),
-    transform var(--if-motion-base);
-}
-
-.if-lobby:hover {
-  border-color: var(--if-border-strong);
-  transform: translateY(-1px);
-}
-
-.if-lobby[data-live='true'] .if-lobby__status {
-  color: var(--if-accent);
-}
-
 .if-lobby__status {
   display: inline-flex;
   align-items: center;
@@ -236,25 +148,6 @@ body {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--if-text-faint);
-}
-
-.if-lobby__pulse {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: currentColor;
-  box-shadow: 0 0 8px currentColor;
-}
-
-.if-lobby[data-live='true'] .if-lobby__pulse {
-  animation: if-pulse 2s ease-in-out infinite;
-}
-
-.if-lobby__title {
-  font-family: var(--if-font-display);
-  font-size: 14px;
-  letter-spacing: 0.04em;
-  color: var(--if-text);
 }
 
 .if-lobby__meta {
@@ -276,11 +169,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .if-lobby,
   .if-ticker__price {
     transition: none;
-  }
-  .if-lobby[data-live='true'] .if-lobby__pulse {
-    animation: none;
   }
 }

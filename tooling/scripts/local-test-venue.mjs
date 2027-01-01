@@ -421,10 +421,11 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route
   return started;
 }
 
-/** What a test may do to the made-up market: move a price, as on the simulator, and cut the line to it for some seconds. Every other request is the exchange's own. */
+/** What a test may do to the made-up market: move a price, as on the simulator, leave less in a book, and cut the line to it for some seconds. Every other request is the exchange's own. */
 function answerTestsAt(server, market) {
   const does = {
     '/test/set-mark': ({ symbol, price }) => market.setPrice(symbol, price),
+    '/test/set-depth': ({ symbol, dollars }) => market.setDepth(symbol, dollars),
     '/test/set-funding': ({ symbol, rate }) => market.setFunding(symbol, rate),
     '/test/cut-line': ({ seconds }) => market.cutLine(seconds),
   };

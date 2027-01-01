@@ -67,6 +67,8 @@ export class Line {
   fee: bigint | null = null;
   /** The node that answers doesn't know what was handed in and is in no block yet, as another one than we handed it to. */
   isBlind = false;
+  /** Blocks of which the node no longer says what lay anywhere, by their hash or number, as our practice network does with every start. */
+  readonly forgotten = new Set<string>();
   readonly handed: Handed[] = [];
   private readonly server: Server;
   private constructor(
@@ -96,6 +98,7 @@ export class Line {
     this.ahead = 0n;
     this.fee = null;
     this.isBlind = false;
+    this.forgotten.clear();
     for (const stop of this.stops.splice(0)) stop.goOn();
   }
   end(): void {
@@ -133,6 +136,12 @@ export class Line {
       const one = handedOf(asked.params?.[0] as Hex);
       if (one !== null) this.handed.push(one);
     }
+    if ((asked.method === 'eth_call' || asked.method === 'eth_getCode') && [...this.forgotten].some((one) => words.includes(`"${one}"`)))
+      return {
+        jsonrpc: '2.0',
+        id: (asked as { id?: unknown }).id,
+        error: { code: -32602, message: 'BlockOutOfRangeError: no state of it' },
+      };
     const last = asked.method === 'eth_getLogs' ? (asked.params?.[0] as { toBlock?: string } | undefined)?.toBlock : undefined;
     if (last?.startsWith('0x')) {
       // As the beta's network (Anvil 1.9) does. The one that the tests run on (1.5) answers this all the same.

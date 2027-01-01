@@ -55,8 +55,11 @@ export type Over = (nonce: number) => boolean;
 export interface SendStore {
   /** Writes only for an id that was never seen. `closed`: that press is over, and needs another one. */
   open(press: Press): Promise<'open' | 'closed'>;
-  /** What `handIn` would say now. It writes nothing, so whatever counts a payment is asked only about one that goes. */
-  wouldTake(press: Of & Pick<Press, 'id'>, one: Whole, over: Over): Promise<Verdict>;
+  /**
+   * What `handIn` would say now, asked before anything counts the payment. From a yes on the same thing under another number hears `twin` for a moment, so of
+   * two that come at once only one is counted.
+   */
+  claim(press: Of & Pick<Press, 'id'>, one: Whole, over: Over): Promise<Verdict>;
   /** Written before the node gets it. The very same one may go in again, whoever pressed, and then that press is over: it was meant for this one. */
   handIn(press: Of & Pick<Press, 'id'>, one: Whole, over: Over): Promise<Verdict>;
   /** The node surely doesn't have it, so its press is closed. Unless it went in more than once: then nobody can say that of the other try. */
@@ -79,6 +82,8 @@ export const AGAIN_MS = 86_400_000;
 export const OPEN_MS = 10 * 60_000;
 /** So long nothing else takes the number of a stop. The pages wait as long for one without an answer. */
 const URGENT_MS = 5 * 60_000;
+/** So long the same thing under another number waits for one that is being counted. That asks others, and each of them answers within seconds. */
+export const CLAIM_MS = 30_000;
 /** So long after our service put one in again, the same thing under another number waits, wherever the first one is by then. The page says how long. */
 export const JUST_AGAIN_MS = 5 * 60_000;
 
@@ -122,6 +127,7 @@ export function signedOf(signed: TransactionSerialized & Hex, chainId: number, u
 
 interface Kept extends Closing {
   readonly openedAt: number;
+  claimedAt?: number;
   one: (Whole & { readonly at: number; againAt?: number }) | null;
   tries: number;
   isClosed: boolean;
@@ -150,8 +156,16 @@ export class MemorySendStore implements SendStore {
       !row.one && !row.isClosed && row.id === id && row.nonce === one.nonce && row.call === one.call && row.openedAt > this.now() - OPEN_MS;
     return this.of(of).find((it) => it.one?.hash === one.hash) ?? this.of(of).find(isOpen);
   }
-  async wouldTake(press: Of & Pick<Press, 'id'>, one: Whole, over: Over): Promise<Verdict> {
-    return judge(await this.handedIn(press, 0), one, over) ?? (one.urgent || this.rowOf(press, one) ? 'handed in' : 'closed');
+  async claim(press: Of & Pick<Press, 'id'>, one: Whole, over: Over): Promise<Verdict> {
+    const against = judge(await this.handedIn(press, 0), one, over);
+    if (against || one.urgent) return against ?? 'handed in';
+    const row = this.rowOf(press, one);
+    if (!row) return 'closed';
+    if (row.one) return 'handed in';
+    const isCounted = (it: Kept) => !it.one && !it.isClosed && (it.claimedAt ?? -Infinity) > this.now() - CLAIM_MS;
+    if (this.of(press).some((it) => it.call === one.call && it.nonce !== one.nonce && isCounted(it) && !over(it.nonce))) return 'twin';
+    row.claimedAt = this.now();
+    return 'handed in';
   }
   async handIn({ id, ...of }: Of & Pick<Press, 'id'>, one: Whole, over: Over): Promise<Verdict> {
     const at = this.now();
@@ -288,13 +302,26 @@ export class PostgresSendStore implements SendStore {
     return by`id = ${id} AND nonce = ${one.nonce} AND call = ${one.call}
       AND hash IS NULL AND closed_at IS NULL AND opened_at > clock_timestamp() - ${OPEN_MS} * interval '1 millisecond'`;
   }
-  async wouldTake({ id, ...of }: Of & Pick<Press, 'id'>, one: Whole, over: Over): Promise<Verdict> {
-    const against = judge(await this.read(this.sql, of, this.sql`nonce = ${one.nonce} OR call = ${one.call}`), one, over);
-    if (against || one.urgent) return against ?? 'handed in';
-    const known = await this.sql`
-      SELECT 1 FROM protocol.wallet_sends
-      WHERE wallet = ${of.wallet.toLowerCase()} AND chain_id = ${of.chainId} AND (hash = ${one.hash} OR (${this.isOpenFor(this.sql, id, one)}))`;
-    return known.length > 0 ? 'handed in' : 'closed';
+  async claim({ id, ...of }: Of & Pick<Press, 'id'>, one: Whole, over: Over) {
+    return this.inTurn(of, async (sql, wallet): Promise<Verdict> => {
+      const against = judge(await this.read(sql, of, sql`nonce = ${one.nonce} OR call = ${one.call}`), one, over);
+      if (against || one.urgent) return against ?? 'handed in';
+      const [row] = await sql<{ is_in: boolean }[]>`
+        SELECT hash IS NOT NULL AS is_in FROM protocol.wallet_sends
+        WHERE wallet = ${wallet} AND chain_id = ${of.chainId} AND (hash = ${one.hash} OR (${this.isOpenFor(sql, id, one)}))
+        ORDER BY is_in DESC LIMIT 1`;
+      if (!row) return 'closed';
+      if (row.is_in) return 'handed in';
+      const counted = await sql<{ nonce: string }[]>`
+        SELECT nonce::text FROM protocol.wallet_sends
+        WHERE wallet = ${wallet} AND chain_id = ${of.chainId} AND call = ${one.call} AND nonce <> ${one.nonce} AND hash IS NULL AND closed_at IS NULL
+          AND claimed_at > clock_timestamp() - ${CLAIM_MS} * interval '1 millisecond'`;
+      if (counted.some(({ nonce }) => !over(Number(nonce)))) return 'twin';
+      await sql`
+        UPDATE protocol.wallet_sends SET claimed_at = clock_timestamp()
+        WHERE wallet = ${wallet} AND chain_id = ${of.chainId} AND id = ${id}`;
+      return 'handed in';
+    });
   }
 
   async handIn({ id, ...of }: Of & Pick<Press, 'id'>, one: Whole, over: Over) {
