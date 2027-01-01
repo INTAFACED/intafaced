@@ -1,8 +1,6 @@
-const pane = (await page.locator('body').innerText()).match(/You can send now[^\n]*\n?[^\n]*/)?.[0];
-await page.getByRole('button',{name:/^Let them go again/}).click(); await page.waitForTimeout(5000);
-const u = page.url(); const still = (await page.locator('body').innerText()).includes('New payments are stopped');
-// savings: take out and put in while stopped
-await page.goto('https://app.local-test.invalid/my/savings'); await page.waitForTimeout(8000);
-await page.getByRole('textbox',{name:'Keep in wallet $'}).fill('40'); await page.getByRole('textbox',{name:'Keep in wallet $'}).press('Enter'); await page.waitForTimeout(6000);
-await t.snap('l-savings-stopped');
-return [pane, u, still, (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,1100), await kit.pressable(page)];
+await page.getByRole('button',{name:'Save',exact:true}).click(); await page.waitForTimeout(40000);
+await t.snap('l-savings-stopped-saved');
+const a = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,700);
+await page.getByRole('button',{name:'Turn off and withdraw all'}).click(); await page.waitForTimeout(6000);
+await t.snap('l-savings-stopped-out1');
+return [a, (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,900), await kit.pressable(page)];
