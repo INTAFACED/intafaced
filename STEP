@@ -1,7 +1,7 @@
-await page.getByRole('button',{name:'Turn it on'}).click();
-await page.waitForTimeout(3000);
-await page.mouse.click(1209,104); // Limit tab
-await page.waitForTimeout(1500);
-await t.snap('50-limit-oneclick');
-const inputs = await page.locator('input').evaluateAll(els=>els.filter(e=>e.offsetParent).map(e=>[e.getAttribute('aria-label')||e.closest('label')?.textContent,e.type,e.value,e.checked]));
+const b = page.locator('input[type=text]:visible');
+await page.mouse.click(1300,135); await page.keyboard.press('Control+a'); await page.keyboard.type('61000');
+await page.keyboard.press('Tab');
+await page.mouse.click(1244,172); await page.waitForTimeout(500);
+await t.snap('51-oneclick-ticket');
+const inputs = await page.locator('input').evaluateAll(els=>els.filter(e=>e.offsetParent&&e.type==='text').map(e=>{const r=e.getBoundingClientRect(); return [e.value,Math.round(r.x+r.width/2),Math.round(r.y+r.height/2)]}));
 return JSON.stringify(inputs);
