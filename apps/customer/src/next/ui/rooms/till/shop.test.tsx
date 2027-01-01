@@ -210,7 +210,7 @@ it('keeps what was sold before the shop was opened where the owner finds it, and
 it('says what the network says of a code', async () => {
   for (const [more, says, not] of [
     [{}, 'Waiting for payment', 'received'],
-    [{ onWay: 'busy' }, 'Confirming payment…', 'Cancel this code'],
+    [{ onWay: 'busy' }, 'Not paid yetSomebody is paying this right now.', 'Cancel this code'],
     [{ onWay: 'received' }, '$4.50 receivedFor a few more minutes the network could still undo it.', 'Give money back'],
     [paid, 'Give money back', 'could still undo'],
     [{ closed: true }, 'Nobody can pay this code any more.', 'Waiting'],
@@ -292,6 +292,20 @@ it('says what is still going back, and closes no day before it is there', async 
   const done = await draw('book', { book: async () => ({ open: sums, gaps: [], going: '0', days: [] }) });
   expect(done.button('Close the day').disabled).toBe(false);
   await done.close();
+});
+// Catches: a shopkeeper who reads "just paid" and hands a coat over, while the owner of the buyer's card is still asked, or has said no.
+it('says just paid only of what has come in', async () => {
+  const sales = [
+      sale(2, '3300', { what: 'Coat', onWay: 'busy' }),
+      sale(3, '820', { what: 'Scarf', onWay: 'received' }),
+      sale(4, '450', { what: 'Hat' }),
+    ],
+    page = await draw('', { day: async () => ({ ...day, sales }) });
+  expect(page.text()).toContain('Coatnot paid yet, somebody is paying$33.00');
+  expect(page.text()).toContain('Scarfjust paid$8.20');
+  expect(page.text()).toContain('Hatnot paid yet$4.50');
+  expect(page.text()).toContain('0 sales');
+  await page.close();
 });
 // Catches: $8.20 paid a moment ago that stands in no day, and a Book that says nothing of it or even that nothing came.
 it('says in the Book what was just paid and is in no day yet', async () => {

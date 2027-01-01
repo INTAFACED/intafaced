@@ -297,23 +297,28 @@ async function seated(
   if (!made) throw new Error('a purchase that was made is gone');
   return made;
 }
-/** Of what is paid once: whether somebody has paid it, or is paying it. An address that no money has come to keeps nobody from it. */
-export async function takenBy(db: Db, offer: OfferRow): Promise<'paid' | 'busy' | null> {
+/**
+ * Of what is paid once: whether somebody has paid it, or is paying it. An address that no money has come to keeps nobody from it. `declined`: nobody is paying
+ * it, and until the time of that payment is over nobody else can either, because its number could still be used.
+ */
+export type Taken = 'paid' | 'busy' | 'declined' | null;
+export async function takenBy(db: Db, offer: OfferRow): Promise<Taken> {
   // What came without anybody's yes here is no sale: it is the seller's to give back, and whoever stands at the till can still pay.
   const [taken] = !isOnlyOnce(offer)
     ? []
-    : await db<{ came: boolean }[]>`
-        SELECT outcome IS NOT DISTINCT FROM 'paid' OR seen IS NOT DISTINCT FROM 'paid' AS came FROM payments
+    : await db<{ came: boolean; declined: boolean }[]>`
+        SELECT outcome IS NOT DISTINCT FROM 'paid' OR seen IS NOT DISTINCT FROM 'paid' AS came, declined_at IS NOT NULL AS declined FROM payments
         WHERE offer_id = ${offer.id} AND kind = 'pay' AND NOT waits AND (signature IS NOT NULL OR how = 'card' OR agreed)
-          AND (outcome = 'paid' OR (outcome IS NULL AND (seen = 'paid' OR dead_at IS NULL))) ORDER BY came DESC LIMIT 1`;
-  return taken === undefined ? null : taken.came ? 'paid' : 'busy';
+          AND (outcome = 'paid' OR (outcome IS NULL AND (seen = 'paid' OR dead_at IS NULL))) ORDER BY came DESC, declined LIMIT 1`;
+  return taken === undefined ? null : taken.came ? 'paid' : taken.declined ? 'declined' : 'busy';
 }
 export async function shutNow(app: App, db: Db, offer: OfferRow) {
   const [group] =
     offer.group_id === null
       ? []
       : await db<{ chat_id: string | null; trouble: string | null }[]>`SELECT chat_id, trouble FROM groups WHERE id = ${offer.group_id}`;
-  return shutOf(app, offer, { group: group ?? null, paid: await takenBy(db, offer) });
+  const taken = await takenBy(db, offer);
+  return shutOf(app, offer, { group: group ?? null, paid: taken === 'declined' ? 'busy' : taken });
 }
 
 export async function words(app: App, buyer: Buyer, id: string): Promise<{ purchase: Purchase; toSign: ToSign[] }> {

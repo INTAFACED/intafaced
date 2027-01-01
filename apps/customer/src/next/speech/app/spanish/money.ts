@@ -1662,6 +1662,7 @@ export default {
   'its words': 'sus palabras',
   'not connected': 'no conectado',
   'not paid yet': 'aún no pagado',
+  'not paid yet, somebody is paying': 'aún no pagado, alguien está pagando',
   'of new wins, on {day}': 'de las nuevas ganancias, el {day}',
   'on its way to Spending': 'en camino a Spending',
   'one more way in': 'una forma más de entrar',

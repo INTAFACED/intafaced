@@ -76,6 +76,7 @@ export class Watch {
   async stop(): Promise<void> {
     this.going = false;
     await this.round;
+    await this.hearing;
   }
   private async run(): Promise<void> {
     const { app } = this;
@@ -96,6 +97,7 @@ export class Watch {
   async look(): Promise<void> {
     const { app } = this;
     app.promises?.round();
+    this.hearing ??= this.hearNoes().finally(() => (this.hearing = null));
     if (app.practice !== null) await this.keepTime();
     const read = notBehind(app.head, await app.network.head());
     const asked = Date.now();
@@ -110,6 +112,28 @@ export class Watch {
     app.head = head;
     app.sawAt = asked;
     await this.send(head);
+  }
+
+  private hearing: Promise<void> | null = null;
+  /**
+   * The owner of a shared card says no over there, and the till would say that somebody is paying until the time is over. Beside the rounds and never in their
+   * way. What can't be asked stays as it was: only an answer makes it a no.
+   */
+  private async hearNoes(): Promise<void> {
+    const { sql, spends, log } = this.app;
+    if (!spends) return;
+    try {
+      const open = await sql<{ id: string }[]>`
+        SELECT id FROM payments WHERE wallet_card AND kind = 'pay' AND declined_at IS NULL AND outcome IS NULL AND seen IS NULL AND dead_at IS NULL
+        ORDER BY created_at DESC LIMIT 50`;
+      const said = await Promise.all(
+        open.map(async ({ id }) => ((await spends.seen({ id }).catch(() => null))?.spend.state === 'missed' ? [id] : [])),
+      );
+      const noes = said.flat();
+      if (noes.length > 0) await sql`UPDATE payments SET declined_at = now() WHERE id IN ${sql(noes)} AND outcome IS NULL AND seen IS NULL`;
+    } catch (err) {
+      log.warn({ err: messageOf(err) }, 'what became of the card payments could not be read');
+    }
   }
 
   /** On the practice network time stands still while nothing happens. So whoever waits for a time or for a block that is final makes one. */

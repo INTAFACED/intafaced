@@ -844,6 +844,7 @@ export const SENTENCES = {
     received: 'recibido',
     'closed, not paid': 'cerrado, sin pagar',
     'not paid yet': 'sin pagar todavía',
+    'not paid yet, somebody is paying': 'sin pagar todavía, alguien está pagando',
     'Newest today, by you': 'Lo último de hoy, tuyo',
     'Today, by you': 'Hoy, tuyo',
     'Couldn’t check just now. A new payment can be missing here.': 'Recién no pudimos revisar. Puede faltar un pago nuevo.',

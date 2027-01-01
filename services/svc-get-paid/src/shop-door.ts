@@ -15,7 +15,7 @@ import {
 } from '@intafaced/get-paid-contract';
 import type { Address } from 'viem';
 import type { App } from './app.js';
-import { takenBy } from './buys.js';
+import { takenBy, type Taken } from './buys.js';
 import { transact, type Db } from './db.js';
 import type { Settings } from './env.js';
 import { hashOf, idFrom, newCode, ownId } from './ids.js';
@@ -189,7 +189,7 @@ export async function endOrder(app: App, shop: ShopRow, ref: string): Promise<Sh
     if (!offer) throw notFound();
     if (offer.state === 'ended') return;
     const taken = await takenBy(tx, offer);
-    if (taken !== null)
+    if (taken === 'paid' || taken === 'busy')
       throw new Refusal('get_paid.over', taken === 'paid' ? 'This is paid already.' : 'Somebody is paying this at this moment.');
     await tx`UPDATE offers SET state = 'ended' WHERE id = ${id}`;
   });
@@ -206,7 +206,7 @@ export async function ordersOf({ sql }: App, who: Who) {
 /** What there is to say about it, out of its payments alone. */
 function standingOf(
   app: App,
-  { ref, offer, all, taken }: { ref: string; offer: OfferRow; all: readonly Whole[]; taken: 'paid' | 'busy' | null },
+  { ref, offer, all, taken }: { ref: string; offer: OfferRow; all: readonly Whole[]; taken: Taken },
 ): Omit<ShopOrder, 'version' | 'at'> {
   const lines = all
     .flatMap(cameTo)

@@ -566,7 +566,8 @@ function Sale({
           <Sum>{show(minor)}</Sum>
           {what ? <bdi>{what}</bdi> : null}
         </section>
-        <h2 role="status">{say('Confirming payment…')}</h2>
+        <h2 role="status">{say('Not paid yet')}</h2>
+        <p>{say('Somebody is paying this right now.')}</p>
         {handBack}
       </>
     );
@@ -661,6 +662,8 @@ function stateOf(sale: ShopSale, { say, show, usd }: ShopMoney): string {
   if (refunded !== '0')
     return cash ? say('{amount} given back in cash', { amount: show(refunded) }) : say('{amount} given back', { amount: show(refunded) });
   if (cash) return say('cash');
+  // Somebody has begun to pay: a phone that signs, or an owner who is still asked. Nothing of it is here.
+  if (!arrivedMs && onWay === 'busy') return say('not paid yet, somebody is paying');
   if (!arrivedMs && onWay) return say('just paid');
   return arrivedMs ? say('received') : closed ? (usd ? say('closed, not paid') : 'cancelled') : say('not paid yet');
 }
