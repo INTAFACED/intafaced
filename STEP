@@ -1,12 +1,9 @@
 const T0=Date.now(); const say=(n,x)=>print(((Date.now()-T0)/1000).toFixed(0)+'s',n,String(x??'').replace(/\s*\n\s*/g,' | ').slice(0,900));
 const step=async(n,f)=>{try{say('OK '+n,await f());}catch(e){say('BAD '+n,String(e?.message??e).slice(0,500));}};
 const text=(p)=>p.evaluate(()=>document.body.innerText); const book=async()=>kit.bookLine(await kit.venueBook(user));
-const ph = await home('phone'); const lt = await home('laptop');
-const ord = async () => { const b = await kit.venueBook(user); return JSON.stringify(b.orders.map((o) => [o.symbol, o.side, o.type, o.remaining, o.price, o.trigger?.role, o.trigger?.price, o.status, o.waitsForEntry])) + ' ' + JSON.stringify(b.positions.map((p) => [p.symbol, p.side, p.size, p.entryPrice])); };
-await step('lt market', () => lt.long('BTC', 1200, { stop: 58000 })); say('b', await ord());
-await step('ph market', () => ph.long('ETH', 900, { stop: 2900, target: 3200 })); say('b', await ord()); await ph.snap('ph-sent');
-await step('lt limit', () => lt.long('SOL', 300, { limit: 145, stop: 140 })); await step('ph limit short', () => ph.short('SOL', 300, { limit: 160, stop: 165 })); say('b', await ord());
-await step('lt half', () => lt.close('BTC', { half: true })); await step('ph half', () => ph.close('ETH', { half: true })); say('b', await ord());
-await lt.page.goto('https://app.local-test.invalid/trade/futures'); await kit.settlePage(lt.page); await lt.snap('desk'); say('lt press', await kit.pressable(lt.page));
-await ph.page.goto('https://app.local-test.invalid/home'); await kit.settlePage(ph.page); await ph.snap('home'); say('ph press', await kit.pressable(ph.page));
-await ph.page.goto('https://app.local-test.invalid/coin/ETH'); await kit.settlePage(ph.page); await ph.snap('coin'); say('ph coin press', await kit.pressable(ph.page));
+const lt = await home('laptop');
+await lt.go('/trade/futures'); await kit.settlePage(lt.page); const f = lt.page.getByRole('form', { name: /^Order for / });
+await step('size in', async () => { await f.getByRole('combobox', { name: 'Size in', exact: true }).click(); return f.getByRole('listbox', { name: 'Size in', exact: true }).innerText(); }); await lt.page.keyboard.press('Escape');
+say('form', await f.innerText()); say('ticket press', (await f.getByRole('button').allInnerTexts()).join(' ~ '));
+await step('close all', async () => { await lt.page.getByRole('button', { name: 'Close all', exact: true }).first().click(); await wait1(); return lt.page.evaluate(() => [...document.querySelectorAll('dialog[open],[role=dialog]')].map((x) => x.innerText).join(' || ')); }); await lt.snap('closeall');
+async function wait1() { await lt.page.waitForTimeout(1500); }
