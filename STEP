@@ -1,15 +1,35 @@
-const laptop = t;
-const phone = await home('phone');
-const look = async (n) => {
-  for (const [size, x] of [['laptop', laptop], ['phone', phone]]) {
-    await x.page.goto(new URL('/', x.page.url()).href);
-    for (const words of ['sell my position', 'close my long']) {
-      print({ n, size, words, answer: await x.ask(words) });
-      await x.snap(`${n}-${words.split(' ')[0]}-${size}`);
-    }
-  }
+const stub = () => {
+  const KEY = 'walk-sub';
+  const sub = () => { const v = sessionStorage.getItem(KEY) ?? localStorage.getItem(KEY); if (!v) return null; const j = JSON.parse(v);
+    return { endpoint: j.endpoint, options: {}, toJSON: () => j, unsubscribe: async () => { localStorage.removeItem(KEY); return true; } }; };
+  const b64 = (u) => btoa(String.fromCharCode(...new Uint8Array(u))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  PushManager.prototype.getSubscription = async () => sub();
+  PushManager.prototype.subscribe = async () => {
+    const k = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    localStorage.setItem(KEY, JSON.stringify({ endpoint: 'https://fcm.googleapis.com/fcm/send/walk-' + crypto.randomUUID(), keys: { p256dh: b64(await crypto.subtle.exportKey('raw', k.publicKey)), auth: b64(crypto.getRandomValues(new Uint8Array(16))) } }));
+    return sub();
+  };
+  Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+  Notification.requestPermission = async () => 'granted';
 };
-for (const c of ['BTC', 'ETH', 'SOL', 'DOGE', 'HYPE']) await laptop.long(c, 200, { stop: false });
-await look(5);
-for (const c of ['XRP', 'BNB', 'AVAX', 'LINK', 'SUI']) await laptop.long(c, 200, { stop: false });
-await look(10);
+
+for (const size of ['laptop', 'phone']) {
+  const o = await home(size);
+  const p = o.page;
+  await p.context().addInitScript(stub);
+  await p.goto(new URL('/uc/account', p.url()).href);
+  const to = p.getByRole('button', { name: /Notifications/ }).filter({ visible: true }).first();
+  await to.click({ timeout: 20000 });
+  const n = kit.phone().length;
+  await p.getByRole('button', { name: /Alerts on this device/ }).or(p.getByRole('switch', { name: /Alerts on this device/ })).filter({ visible: true }).first().click({ timeout: 10000 });
+  const box = p.getByLabel('6-digit verification code');
+  await box.waitFor({ timeout: 40000 });
+  await box.fill(/code: (\d{6})/.exec(kit.phone().filter((x) => /verify/.test(x.kind)).at(-1).body)[1]);
+  await p.getByRole('button', { name: 'Confirm this device' }).click();
+  await p.getByText('Alerts are on for this device').waitFor({ timeout: 20000 });
+  await p.goto(new URL('/uc/account', p.url()).href);
+  await to.click({ timeout: 20000 });
+  await p.getByText('You get no warning about any other trade without a stop').waitFor({ timeout: 20000 });
+  await p.waitForTimeout(1000);
+  print(size + ' ' + await o.snap('notifications'));
+}
