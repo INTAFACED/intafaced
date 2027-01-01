@@ -82,7 +82,7 @@ function useSeen(box: RefObject<HTMLElement | null>, inbox: Inbox | undefined, u
     const look = setInterval(() => {
       const now = Date.now();
       // In another tab, or under a sheet that lies over it, nobody reads it.
-      if (document.visibilityState !== 'visible' || box.current?.closest('[inert]')) {
+      if (document.visibilityState !== 'visible' || box.current?.closest('[inert],[data-shut]')) {
         for (const id of since.keys()) since.set(id, now);
         return;
       }

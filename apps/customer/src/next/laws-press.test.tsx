@@ -3026,6 +3026,7 @@ const isAway = seenAt(
   new WeakMap<Element, [number, boolean]>(),
   (b: Element): boolean =>
     b.hasAttribute('inert') ||
+    b.hasAttribute('data-shut') ||
     b.hasAttribute('hidden') ||
     !!b.getAttribute('style')?.includes('display: none') ||
     (!!b.parentElement && isAway(b.parentElement)),
@@ -3251,7 +3252,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         like.set(kindOfRow(k), (like.get(kindOfRow(k)) ?? 0) + 1);
         return now.get(k);
       }
-      if (modal() || box.querySelector('[inert]')) await escape();
+      if (modal() || box.querySelector('[inert],[data-shut]')) await escape();
       else {
         // One press in a window can close it with the others unpressed: it is opened once more.
         const by = [...through].find(([x, y]) => y && !done.has(x) && now.has(y) && (again.get(y) ?? 0) < 6)?.[1];
@@ -3623,7 +3624,7 @@ async function folds(): Promise<string[]> {
     if (kinds.get(kind)! > 3) continue;
     await press(one());
     if (!open()) {
-      if (!opened.length && !box.querySelector('[inert]')) out.push(`“${says}” doesn’t open`);
+      if (!opened.length && !box.querySelector('[inert],[data-shut]')) out.push(`“${says}” doesn’t open`);
       continue;
     }
     await press(one());
@@ -5811,7 +5812,7 @@ it('the desk: every window goes with its cross, Escape and the key that opened i
         await press(x);
       }
       await settle();
-      if (dialog() || box.querySelector('.workArea[inert]')) {
+      if (dialog() || box.querySelector('.workArea[data-shut]')) {
         wrong.push(`${how} keeps ${name}`);
         await show(<b />);
         await show(desktop(plugOf()));

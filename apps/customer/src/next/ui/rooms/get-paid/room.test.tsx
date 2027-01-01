@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -653,4 +655,13 @@ it('who shows nothing yet reads that all of it is shown before the wallet is ask
   await act(async () => host.querySelector<HTMLButtonElement>('.press:not(.quiet)')?.click());
   expect(showTrading).toHaveBeenCalledTimes(1);
   close();
+});
+
+// Catches: on a phone in Spanish, "Guardar el mes pasado" past the edge of its box and of the screen (#22916). Two fixed halves are as wide as
+// their longest words, and push the whole box out.
+it('two buttons side by side go under each other where their words need more than half', () => {
+  const css = readFileSync(path.join(import.meta.dirname, 'room.css'), 'utf8'),
+    does = css.split('\n.gr-does {')[1]!.split('\n}')[0]!.replace(/\s+/g, '');
+  expect(does).toContain('display:flex;flex-wrap:wrap;');
+  expect(does).not.toContain('min-width:0');
 });

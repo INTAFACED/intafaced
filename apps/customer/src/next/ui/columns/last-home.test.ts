@@ -43,6 +43,7 @@ it.each<[string, () => HTMLElement, boolean]>([
   ['a review', () => glass('', { beside: '<dialog open>Sell 0.25 BTC</dialog>' }), false],
   ['a menu', () => glass('', { beside: '<div role="menu"></div>' }), false],
   ['a page that steps back', () => glass('', { beside: '<div inert></div>' }), false],
+  ['a page that is shut behind a sheet', () => glass('', { beside: '<div data-shut></div>' }), false],
   ['old prices', () => glass('', { chip: '<span class="warn"><i></i>Prices from 14:01</span>' }), false],
   ['old prices on the phone', () => phone('<span class="feed warn"><i></i>Prices from 14:01</span>'), false],
   ['trades that are being read', () => glass('', { home: 'home ft-reading' }), false],

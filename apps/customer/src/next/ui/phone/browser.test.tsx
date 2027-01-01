@@ -92,11 +92,11 @@ it('returns to the same coin, then to a usable Home, with no second closing anim
   expect(page('coin')).toBe(below);
   expect(below.style.getPropertyValue('scale')).toBe('');
   expect(below.style.getPropertyValue('translate')).toBe('');
-  expect(scene.hasAttribute('inert')).toBe(true);
+  expect(scene.hasAttribute('data-shut')).toBe(true);
   expect(scene.style.getPropertyValue('scale')).not.toBe('');
   swipe(home);
   expect(box.querySelector('[role="dialog"]')).toBeNull();
-  expect(scene.hasAttribute('inert')).toBe(false);
+  expect(scene.hasAttribute('data-shut')).toBe(false);
   expect(scene.style.getPropertyValue('scale')).toBe('');
 });
 
