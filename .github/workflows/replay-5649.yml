@@ -1,0 +1,73 @@
+# Plays new days with the repairs of two pull requests in them. Never merged.
+name: Proof of the refunds
+on:
+  push:
+    branches: [local/5649-two-plants-try]
+permissions:
+  contents: read
+jobs:
+  play:
+    name: ${{ matrix.of }} ${{ matrix.n }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { of: one of get-paid, n: 26 }
+          - { of: one of get-paid, n: 34 }
+          - { of: 'get-paid,wallet-promises', n: 70 }
+          - { of: 'get-paid,wallet-promises,people-pay', n: 71 }
+          - { of: wallet-promises, n: 72 }
+          - { of: told get-paid, n: 73 }
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      OF: ${{ matrix.of }}
+      N: ${{ matrix.n }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: false
+        run: |
+          git fetch -q --depth=1 origin local/5649-dearer && git checkout FETCH_HEAD -- packages services pnpm-lock.yaml package.json tooling
+          git log -1 --format=%H FETCH_HEAD
+      - uses: ./.github/actions/node-modules
+      - run: node_modules/.bin/turbo run build --filter=@intafaced/money-judge --filter=@intafaced/svc-money --filter=@intafaced/svc-get-paid --filter=@intafaced/svc-personal-pay
+      - name: Play
+        run: |
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"; cd packages/money-judge; code=0
+          days() { node dist/play.js --part "$1" --from $((81000000000 + N * 10000)) --days 9000 --minutes "$2" --at-once 4 --steps 50 --out "$out/days" > "$out/said.txt" 2>&1; }
+          case "$OF" in
+            one\ of*) node dist/plants.js --of get-paid --only "$N" --from 5000 --days 300 --out "$out/planted" > "$out/said.txt" 2>&1 || code=$? ;;
+            planted\ get-paid) node dist/plants.js --of get-paid --part "$((N - 20))/6" --out "$out/planted" > "$out/said.txt" 2>&1 || code=$? ;;
+            as\ *) node dist/plants.js --of wallet-promises --only "$N" --days 500 --out "$out/planted" > "$out/said.txt" 2>&1 || code=$? ;;
+            planted\ wallet-promises) node dist/plants.js --of wallet-promises --part "$N/3" --out "$out/planted" > "$out/said.txt" 2>&1 || code=$? ;;
+            planted\ people-pay) node dist/plants.js --of people-pay --only "$N" --out "$out/planted" > "$out/said.txt" 2>&1 || code=$? ;;
+            # A money service that answers nothing about what goes back: no day is wrong, and the round has to say that it proves nothing.
+            silent) python3 - <<'P'
+          import re
+          p='../../services/svc-money/dist/promises.js'
+          s=open(p).read()
+          a='const back = takes.flatMap(({ refunds }) => refunds ?? []);'
+          assert s.count(a)==1
+          open(p,'w').write(s.replace(a, a+" if (back.length > 0) throw new Error('silent');"))
+          P
+              days wallet-promises 15 || code=$? ;;
+            unanswered\ *) python3 -I ../../replay/forced.py dist/parts/get-paid.js "${OF#* }" && days get-paid 30 || code=$? ;;
+            told\ *) node dist/play.js --part get-paid --from 81000730000 --days 80 --at-once 4 --steps 50 --log --out "$out/days" > "$out/said.txt" 2>&1 || code=$?
+              echo "held back: $(cat "$out"/days/*.txt | grep -c 'get_paid.held_back')"; echo "read as frozen: $(cat "$out"/days/*.txt | grep -c 'reads to_sign, frozen')" ;;
+            *) days "$OF" 30 || code=$? ;;
+          esac
+          grep -E '^[0-9]+ days|^This says|^caught|^MISSED|, [0-9]+ wrong' "$out/said.txt" | cut -c1-60,1-200 | sed -E 's/(caught +[^:]*:).*/\1/' || true
+          echo "ended with $code"
+      - name: Seal what was said
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP" && tar czf out.tgz out && openssl smime -encrypt -binary -aes256 -outform DER -in out.tgz -out said.sealed "$GITHUB_WORKSPACE/replay/cert.pem"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: proof-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/said.sealed
+          retention-days: 2
