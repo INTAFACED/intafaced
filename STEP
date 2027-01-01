@@ -1,4 +1,3 @@
-const l = page.locator('button').filter({hasText:/RSI/});
-const info = await l.evaluateAll(els=>els.map(e=>[e.innerText, e.getAttribute('aria-label'), e.getBoundingClientRect().toJSON().y, e.getBoundingClientRect().width]));
-await t.snap('m-scan-now');
-return info
+await page.mouse.click(920,506); await page.waitForTimeout(1500);
+await t.snap('m-scan-rsi-open');
+return String(await kit.pressable(page)).slice(-900)
