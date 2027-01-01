@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","5","$500 worth but '$497.03 aside'? Why not 500? Small thing. Stop loss -$15.60 at 47,924, good. Review."]);
+await globalThis.nc.do(print, ["press","Review"]);
