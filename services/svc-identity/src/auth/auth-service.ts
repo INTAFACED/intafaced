@@ -176,6 +176,7 @@ import {
   requestHandleRecovery,
   requestPasswordReset,
   type PasswordResetMail,
+  type MailLang,
 } from './password-reset.js';
 import type { MerchantEmailInviteClaimer } from './merchant-email-invite-claim.js';
 import { generateRecoveryCodes, generateSecret, matchTotpStep, totpUri } from './totp.js';
@@ -1202,6 +1203,7 @@ export class AuthService {
 
   async loginCodeRequest(input: {
     identifier: string;
+    lang?: MailLang | undefined;
     sourceIp?: string | undefined;
     mayJoin: NewAddressMayJoin;
   }): Promise<LoginCodeAccepted> {
@@ -1209,7 +1211,12 @@ export class AuthService {
     return requestLoginCode(this.loginCodeDeps(), input);
   }
 
-  async loginCodeResend(input: { flowId: string; sourceIp?: string | undefined; mayJoin: NewAddressMayJoin }): Promise<LoginCodeAccepted> {
+  async loginCodeResend(input: {
+    flowId: string;
+    lang?: MailLang | undefined;
+    sourceIp?: string | undefined;
+    mayJoin: NewAddressMayJoin;
+  }): Promise<LoginCodeAccepted> {
     return resendLoginCode(this.loginCodeDeps(), input);
   }
 

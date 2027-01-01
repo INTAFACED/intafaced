@@ -4,7 +4,7 @@ import type { Answer, Person, Settings } from '../../plug/person';
 import { has, type Store } from '../store';
 import { readClosing } from './closing';
 import type { Whole } from './index';
-import { createOrders } from './orders';
+import { createOrders, type OrdersDeps } from './orders';
 
 export type Acts = Pick<Person, 'before' | 'do' | 'prove' | 'again' | 'over' | 'closing'>;
 
@@ -14,6 +14,7 @@ export function createActs({
   changed,
   settings,
   freezesHere,
+  stopsToo,
   person,
 }: {
   readonly api: () => ApiClient;
@@ -21,6 +22,7 @@ export function createActs({
   readonly changed: () => void;
   readonly settings: (change: Partial<Settings>) => Answer;
   readonly freezesHere: (is: boolean) => void;
+  readonly stopsToo: NonNullable<OrdersDeps['stopsToo']>;
   readonly person: Whole;
 }): Acts {
   const { reads, walletOrder, endTrading } = person.behind;
@@ -28,6 +30,7 @@ export function createActs({
     api,
     settings,
     freezesHere,
+    stopsToo,
     userId: () => userId.read(),
     reads,
     changed,

@@ -135,6 +135,9 @@ export const IDENTITY_AUTH_REQUEST_EMAIL_CONFIRMATION = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
+/** The language of the mail with the code. Left out, it is English. */
+const mailLang = z.enum(['en', 'es']).optional();
+
 export const IDENTITY_AUTH_LOGIN_CODE_REQUEST = defineProcedure({
   ...base,
   name: 'identity.auth.loginCodeRequest',
@@ -142,7 +145,7 @@ export const IDENTITY_AUTH_LOGIN_CODE_REQUEST = defineProcedure({
   path: 'auth.loginCodeRequest',
   access: { caller: 'public' },
   refusals: {},
-  input: z.object({ identifier: z.string().trim().min(1).max(320) }),
+  input: z.object({ identifier: z.string().trim().min(1).max(320), lang: mailLang }),
   output: loginCodeAccepted,
   samples: [
     { verdict: 'accept', input: { identifier: 'USDC' } },
@@ -193,7 +196,7 @@ export const IDENTITY_AUTH_LOGIN_CODE_RESEND = defineProcedure({
   path: 'auth.loginCodeResend',
   access: { caller: 'public' },
   refusals: {},
-  input: z.object({ flowId: z.string().guid() }),
+  input: z.object({ flowId: z.string().guid(), lang: mailLang }),
   output: loginCodeAccepted,
   samples: [
     { verdict: 'accept', input: { flowId: '11111111-1111-4111-8111-111111111111' } },

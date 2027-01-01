@@ -243,7 +243,7 @@ export const strategyRunsNowSchema = z.object({
   runs: z.array(z.object({ ...standing, isCertain: z.boolean() })),
   others: z.array(
     z.object({
-      kind: z.enum(['recurring_buy', 'order_in_parts', 'agent_plan', 'assistant', 'armed_entry']),
+      kind: z.enum(['order_in_parts', 'agent_plan', 'assistant', 'armed_entry']),
       id: z.string(),
       /** It may still open something. */
       trades: z.boolean(),

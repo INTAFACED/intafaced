@@ -15,6 +15,7 @@ import { AccountRoom } from '../room.tsx';
 import { AccountSheet } from '../sheet.tsx';
 import { visitAt } from '../../../places.ts';
 import { pageAt } from '../../columns/trail.ts';
+import { orderWords } from './said.ts';
 import { endsOf, linkHelp, linkTo, proposed, requestOf } from './ends.ts';
 
 const partial = <T,>(one: Partial<T>): T => one as T,
@@ -217,10 +218,39 @@ it('says what a freeze does here and what it can’t, and only while everything 
   expect(await page('open')).not.toContain('froze');
   const said = await page('frozen');
   expect(said).toContain('our app takes nothing out of your protected money and loosens nothing');
-  expect(said).toContain('You can still stop something, switch the everyday wallet off');
-  expect(said).toContain('without our app isn’t stopped by this');
+  expect(said).toContain('You can still stop everything here, which holds on the network too');
+  expect(said).toContain('A freeze doesn’t stop whoever goes to the network without our app');
   // Catches: "send money in" while the wallet it would come from gives nothing away.
   expect(said).not.toContain('send money in');
+});
+// Catches: a stop that leaves the everyday wallet paying, and "stop" where nothing here can do it.
+it('offers to stop everything only where this device can and something is to stop', async () => {
+  const offers = async (more: Partial<Account>, offer: Partial<Offer> = {}): Promise<boolean> =>
+    (await show({ accounts: some(account(more)), offer: is(partial<Offer>({ waits, ...offer })) }, 'kept money')).includes(
+      'Stop everything',
+    );
+  expect(await offers({ key: 'main', everyday: '0xday' })).toBe(true);
+  expect(await offers({ key: null, everydayHere: true, everyday: '0xday' })).toBe(true);
+  expect(await offers({ key: null, everydayHere: true, everyday: '0xday' }, { onlySigns: true })).toBe(false);
+  expect(await offers({ key: null, everyday: '0xday' })).toBe(false);
+  expect(await offers({ key: 'main', everyday: null })).toBe(false);
+});
+// Catches: somebody whose friends are bringing the account back, who ends that themselves without a word about it.
+it('says that stopping everything ends the friends’ claim, where it does', async () => {
+  const claim = partial<NonNullable<Account['next']>>({ by: 'guardians', key: '0xnew', overrules: false }),
+    said = async (more: Partial<Account>): Promise<boolean[]> => {
+      const one = account({ everyday: '0xday', ...more });
+      return [
+        (await show({ accounts: some(one), offer: is(partial<Offer>({ waits })) }, 'kept money')).includes(
+          'It ends your friends’ claim too',
+        ),
+        orderWords({ do: 'stop all', account: one.address }, one, '0xmain').includes('It ends your friends’ claim too'),
+      ];
+    };
+  expect(await said({ key: 'main', next: claim })).toEqual([true, true]);
+  expect(await said({ key: 'main', next: null })).toEqual([false, false]);
+  expect(await said({ key: 'main', next: { ...claim, overrules: true } })).toEqual([false, false]);
+  expect(await said({ key: null, everydayHere: true, next: claim })).toEqual([false, false]);
 });
 const telling = (state: 'on' | 'not set up' | 'off', here: boolean, others = 0) =>
   partial<NonNullable<Plug['person']>>({
