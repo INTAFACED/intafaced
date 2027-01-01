@@ -127,7 +127,7 @@ export function Letters({ phone = false, go }: { phone?: boolean; go: Go }): JSX
 }
 
 /** Asked once it is settled, and never again once they said it. Until it is known whether they did, nothing is asked. */
-function Helped({ id, phone }: { id: string; phone: boolean }): JSX.Element | null {
+function Helped({ id }: { id: string }): JSX.Element | null {
   const letters = usePlug().person!.letters!,
     said = useKnown(letters.rated(id)),
     { busy, wrong, send } = useSending();
@@ -142,10 +142,10 @@ function Helped({ id, phone }: { id: string; phone: boolean }): JSX.Element | nu
     <>
       <div className="y-after" role="group" aria-label="Did this help?">
         <span>Did this help?</span>
-        <Press quiet small={!phone} off={busy} press={() => tell(true)}>
+        <Press quiet small off={busy} press={() => tell(true)}>
           Yes
         </Press>
-        <Press quiet small={!phone} off={busy} press={() => tell(false)}>
+        <Press quiet small off={busy} press={() => tell(false)}>
           No
         </Press>
       </div>
@@ -214,7 +214,7 @@ export function Letter({ id, phone = false, go }: { id: string; phone?: boolean;
       </ol>
       {lines ? null : <Why what="Conversation" of={[letters.lines(id)]} />}
       <div ref={end} />
-      {one.is === 'settled' || one.is === 'over' ? <Helped id={id} phone={phone} /> : null}
+      {one.is === 'settled' || one.is === 'over' ? <Helped id={id} /> : null}
       {one.is === 'over' ? (
         <Press quiet press={() => go({ do: 'letters' })}>
           Write a new one
