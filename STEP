@@ -1,16 +1,4 @@
-await s.page.getByRole('button', { name: 'Create an account to join' }).click();
-await s.page.waitForTimeout(3000);
-const p = s.page; const fill = (n, v) => p.getByLabel(n, { exact: true }).fill(v);
-await fill('Email', who2.email);
-await p.getByRole('button', { name: 'Send code', exact: true }).click();
-await p.waitForTimeout(1500);
-await fill('6-digit code', await s.mailedCode(who2.email, 'signup-code'));
-await fill('Full legal name', 'TEST Walk Person');
-await fill('Birth date · DDMMYYYY', '01051990');
-for (const list of ['Nationality', 'Country of residence']) await p.getByLabel(list, { exact: true }).selectOption('DE');
-await p.getByRole('radio', { name: 'No', exact: true }).check();
-await fill('Choose a password', who2.password);
-await p.getByRole('button', { name: 'Create account', exact: true }).click();
-await p.waitForTimeout(9000);
-await s.snap('02-back-after-signup');
-return [p.url(), (await p.locator('body').innerText()).slice(0,700), await kit.pressable(p).then(x=>String(x).slice(0,600))]
+await s.page.getByRole('button', { name: 'Join Blue Harbour Walk' }).click();
+await s.page.waitForTimeout(8000);
+await s.snap('03-joined');
+return [s.page.url(), (await s.page.locator('body').innerText()).slice(0,900), await kit.pressable(s.page).then(x=>String(x).slice(0,700))]
