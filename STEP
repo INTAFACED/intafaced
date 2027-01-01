@@ -1,13 +1,13 @@
-const read = async ()=>{const a=(await page.locator('body').innerText()).replace(/\n+/g,' · '); const i=a.indexOf('Needs you'); return i<0?'(no Needs you)':a.slice(i,i+160);};
-const r={pressed:[]};
-for (let k=0;k<4;k++){ const b=page.getByRole('button',{name:'Later'}); if(!(await b.count())) break; r.pressed.push(await read()); await b.first().click(); await page.waitForTimeout(3000); }
-r.afterLater=await read(); await t.snap('later-pressed');
-r.btc=(await t.long('BTC',100,{stop:false}).catch(e=>'ERR '+e.message.slice(0,200))).slice(-80);
-await t.go('/'); const seen=[]; for(let s=0;s<8;s++){ await page.waitForTimeout(2000); seen.push((await read()).slice(0,70)); }
+const read = async ()=>{const a=(await page.locator('body').innerText()).replace(/\n+/g,' · '); const i=a.indexOf('Needs you'); return i<0?'(no Needs you)':a.slice(i,i+110).split(' · In the last')[0];};
+await t.go('/'); const r={pressed:[]};
+for (let k=0;k<5;k++){ const b=page.getByRole('button',{name:'Later'}); try{ await b.first().waitFor({timeout:12000}); }catch{ break; } r.pressed.push(await read()); await b.first().click(); await page.waitForTimeout(3000); }
+r.quiet=await read(); await t.snap('later-pressed');
+r.btc=(await t.long('BTC',100,{stop:false}).catch(e=>'ERR '+e.message.slice(0,200))).slice(-60);
+await t.go('/'); const seen=[]; for(let s=0;s<12;s++){ await page.waitForTimeout(1500); seen.push(await read()); }
 r.afterOrder=[...new Set(seen)]; await t.snap('after-order');
 const h = await t.holdBack('orders/open',{fail:503});
-r.btc2=(await t.long('BTC',100,{stop:false}).catch(e=>'ERR '+e.message.slice(0,300))).slice(-200);
-await t.go('/'); const s2=[]; for(let s=0;s<5;s++){ await page.waitForTimeout(2000); s2.push((await read()).slice(0,90)); }
-await h.letGo(); for(let s=0;s<6;s++){ await page.waitForTimeout(2000); s2.push((await read()).slice(0,90)); }
+r.btc2=(await t.long('BTC',100,{stop:false}).catch(e=>'ERR '+e.message.slice(0,200))).slice(-200);
+await t.go('/'); const s2=[]; for(let s=0;s<6;s++){ await page.waitForTimeout(2000); s2.push(await read()); }
+await h.letGo(); for(let s=0;s<10;s++){ await page.waitForTimeout(1500); s2.push(await read()); }
 r.unreadable=[...new Set(s2)]; await t.snap('after-order2');
 return r;
