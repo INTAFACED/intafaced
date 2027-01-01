@@ -1,15 +1,11 @@
 const p = await open('phone');
-p.page.setDefaultTimeout(5000);
+p.page.setDefaultTimeout(8000);
 const d = () => p.page.getByRole('dialog').last();
-for (const n of [1, 2, 3, 4]) {
-  await d().getByLabel(/A friend: /).first().fill('0x' + String(n).repeat(40));
-  await d().getByLabel('Name for them').fill('Friend ' + n, { timeout: 1500 }).catch(() => {});
-  await d().getByRole('button', { name: 'Add', exact: true }).first().tap();
-  await kit.wait(1200);
-}
-await p.snap('friends');
+const again = d().getByRole('button', { name: 'Review', exact: true });
+if (await kit.vis(again)) await again.tap();
+const hold = p.page.getByRole('button', { name: /^Hold to protect/ }).last();
+await hold.waitFor();
+await hold.click({ delay: 1500 });
+await d().getByLabel('Amount to deposit').waitFor({ timeout: 45000 }).catch(() => print('no deposit field yet'));
+await p.snap('protected');
 print(await kit.squash(d()));
-await d().getByRole('button', { name: 'Review', exact: true }).tap();
-await p.page.getByRole('button', { name: /^Hold to / }).last().waitFor({ timeout: 15000 });
-await p.snap('protect-review');
-print('REVIEW ' + (await kit.squash(d())).slice(-900));
