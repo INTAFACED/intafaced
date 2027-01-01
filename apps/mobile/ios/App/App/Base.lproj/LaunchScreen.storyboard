@@ -11,7 +11,7 @@
         <scene sceneID="EHf-IW-A2E">
             <objects>
                 <viewController id="01J-lp-oVM" sceneMemberID="viewController">
-                    <!-- #080909, the site's own ground (apps/customer/index.html), so that opening the app never flashes white. -->
+                    <!-- #080909, the site's own ground (apps/customer/index.html), and the web view's after it (ios.backgroundColor in capacitor.config.json). -->
                     <view key="view" contentMode="scaleToFill" id="snD-IY-ifK">
                         <rect key="frame" x="0.0" y="0.0" width="375" height="667"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
