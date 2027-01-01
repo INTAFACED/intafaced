@@ -5959,6 +5959,7 @@ ui/desk/Commands.tsx
   =a → state.ask
   =next → value ×2
   =payOut → out
+  =places → slippage
   =whole → value
   Add .go → add#0:kind
   At the #, #about# stop loss from now → makes
