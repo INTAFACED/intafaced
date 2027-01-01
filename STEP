@@ -1,4 +1,5 @@
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=OP-PERP');
-await page.waitForTimeout(6000);
-await t.snap('c-desk-op');
-return String(await kit.pressable(page)).split('button "ADA')[1]?.slice(-2500) + ' ||| ' + (await page.locator('body').innerText()).slice(-1200);
+const panel = page.locator('body');
+await page.getByText('Loss', {exact:true}).last().click();
+await page.waitForTimeout(600);
+await t.snap('d-unit');
+return String(await kit.pressable(page)).split('button "Buy / Long"')[1]?.slice(0,900);
