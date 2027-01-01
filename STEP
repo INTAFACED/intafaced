@@ -1,9 +1,4 @@
-await page.getByText('Stop loss',{exact:true}).filter({visible:true}).first().click();
-await page.waitForTimeout(800);
-const b = page.locator('button.cta:visible').last();
-print(await b.innerText(), await b.isDisabled());
-if (await b.isDisabled()) { await t.snap('l-ticket-disabled'); return; }
-await b.click();
+await page.getByRole('button',{name:/^Review · add to long/}).filter({visible:true}).first().click();
 await page.getByRole('dialog').last().waitFor(); await page.waitForTimeout(1500);
 print(await page.getByRole('dialog').last().innerText());
 await t.snap('l-spread-review');
