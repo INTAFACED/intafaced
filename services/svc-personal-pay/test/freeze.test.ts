@@ -261,6 +261,75 @@ it('what went out a moment before says that it can’t be called back', async ()
   expect(await got(gil, hal)).toHaveLength(1);
 });
 
+// Catches: "on its way, usually under a minute" about a payment that stays because its account is frozen, or "nothing of it has gone out" about one that did.
+it.each(['stays', 'has gone'])('the moment somebody freezes it, what was on its way says that it %s', async (how) => {
+  const one = how === 'stays' ? 'a' : 'b';
+  const [lea, tom] = [await w.person(`lea_${one}`, { dollars: 60 }), await w.person(`tom_${one}`)];
+  const first = await newLink(lea, '1');
+  await w.ok(lea, call.LINK_SIGN, first);
+  await w.until('the first link to be open', () => w.link(lea, first.code), 'open');
+  const [pay, link] = [await words(lea, `tom_${one}`, '5'), await newLink(lea, '7')];
+  const claim = await claimOf(tom, first);
+  await w.chain.automine(false);
+  await w.ok(lea, call.PAYMENT_SIGN, pay);
+  await w.ok(lea, call.LINK_SIGN, link);
+  await w.ok(tom, call.LINK_COLLECT, claim);
+  const { sql } = w.app;
+  const codes = [link.code, first.code];
+  const out = () =>
+    sql<{ tx: Hex | null; problem: string | null }[]>`
+      SELECT sent_tx AS tx, problem FROM payments WHERE given = ${pay.id} UNION ALL SELECT sent_tx, problem FROM links WHERE code IN ${sql(codes)}`;
+  await until('all three to be out', out, { good: (all) => all.every(({ tx, problem }) => tx !== null && problem === null) });
+  // No round of ours touches them now, and nothing troubles them.
+  const left = how === 'has gone';
+  const at = new Date(Date.now() + 3_600_000);
+  const rest = async () => {
+    await sql`UPDATE payments SET sent_at = ${at}, problem = NULL, sent_tx = CASE WHEN ${left} THEN sent_tx END WHERE given = ${pay.id}`;
+    await sql`UPDATE links SET sent_at = ${at}, problem = NULL, sent_tx = CASE WHEN ${left} THEN sent_tx END WHERE code IN ${sql(codes)}`;
+  };
+  // Once more after whatever was still at it.
+  await rest();
+  await both();
+  await rest();
+  const reads = async () => {
+    const all = await w.ok(lea, call.OVERVIEW_READ);
+    const ofLinks = codes.map((code) => all.links.find((l) => l.code === code));
+    const alone = [await w.payment(lea, pay.id), await w.link(lea, link.code), await w.link(lea, first.code)];
+    return [all.sent.find((p) => p.id === pay.id), ...ofLinks, ...alone].map((it) => `${it?.state} ${it?.waitsFor}`);
+  };
+  const say = (why: string | null) => ['sending', 'sending', 'leaving', 'sending', 'sending', 'leaving'].map((state) => `${state} ${why}`);
+  expect(await reads()).toEqual(say(null));
+  w.frozen.add(lea.id);
+  expect(await reads()).toEqual(say(left ? 'left_before_freeze' : 'frozen'));
+  // Whoever collects it hears nothing of somebody else's freeze.
+  expect((await w.link(tom, first.code)).waitsFor).toBe(null);
+});
+
+// Catches: "nothing of it has gone out", read in the very moment before it goes: whoever believes that pays once more.
+it.each([1, 2, 3])('frozen right after answer %i, what says that nothing of it has gone out never goes', async (nth) => {
+  const [ola, rex] = [await w.person(`ola_${nth}`, { dollars: 20 }), await w.person(`rex_${nth}`)];
+  const pay = await words(ola, `rex_${nth}`, '5');
+  const said: unknown[] = [];
+  let asked = 0;
+  w.freezeAsked = async (id) => {
+    if (id !== ola.id || ++asked !== nth) return;
+    w.freezeAsked = null;
+    w.frozen.add(ola.id);
+    // Read before our service hears that answer, and acts on it.
+    said.push((await w.payment(ola, pay.id)).waitsFor);
+  };
+  await w.ask(ola, call.PAYMENT_SIGN, pay);
+  await both();
+  w.frozen.clear();
+  await both();
+  const gone = await got(ola, rex);
+  expect(said).toHaveLength(1);
+  // The third is the last before it goes, and by then it is written down.
+  expect([said[0] === 'frozen' ? 'says that it stays' : said[0], gone]).toEqual(
+    nth === 3 ? ['left_before_freeze', [usd(5)]] : [nth === 1 ? null : 'says that it stays', []],
+  );
+});
+
 // Catches: "nothing was sent" because one node no longer knows a payment that another one still has, and a payment that we send again by ourselves.
 it.each(['arrives', 'is left alone'])('what was handed in and forgotten by a node says that it can still arrive, and %s', async (then) => {
   const one = then === 'arrives' ? 'a' : 'b';
