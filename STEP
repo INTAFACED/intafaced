@@ -1,4 +1,0 @@
-const p = mm.t.page, a = mm.t; await p.bringToFront(); await a.snap('c2-spending');
-print((await mm.text()).match(/Spending Money you pay with.{0,60}/)?.[0], '|', await mm.wallet()); print((await mm.text()).match(/Recent transfers.{0,160}/)?.[0]);
-print('rest back:', JSON.stringify(await mm.answer(a.back()))); await p.bringToFront(); await kit.wait(3000);
-print('book:', String(await kit.venueMoney(mm.address)), '|', await mm.wallet(), '|', (await mm.text()).match(/You can spend.{0,90}/)?.[0]); await a.snap('d-end');
