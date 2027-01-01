@@ -1,5 +1,6 @@
 const ph = await open('phone'); t = ph; const p=ph.page; const lap = await open('laptop'); const q=lap.page;
-await q.locator('input[placeholder="0"]').last().fill('600'); await q.waitForTimeout(3000);
-await p.locator('input[placeholder="0"]').last().fill('300'); await p.waitForTimeout(2000);
-const btns=async(x)=>x.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).filter(s=>/pay|review|link|hold|send|create|say/i.test(s)).join(' | '));
-return [await btns(q), await btns(p)];
+await q.getByRole('button',{name:/^Review/}).click(); await q.waitForTimeout(4000);
+await lap.snap('g-link600');
+const review=(await q.locator('body').innerText()); const i=review.indexOf('By link'); 
+const btns=await q.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).filter(s=>/hold|confirm|back|pay|create|make/i.test(s)).join(' | '));
+return [review.slice(-1500), btns];
