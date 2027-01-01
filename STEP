@@ -1,9 +1,5 @@
-await page.bringToFront();
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Pay somebody/}).click(); await page.waitForTimeout(3000);
-await page.getByRole('textbox',{name:'They get $'}).fill('7');
-await page.getByRole('textbox',{name:'To'}).fill(otherName); await page.waitForTimeout(3000);
-await page.getByRole('textbox',{name:'For'}).fill('Rent share');
-await page.getByRole('button',{name:'Every week'}).click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/you never paid them/}).click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(5000);
+await t.snap('l-repeat-review');
 const s = await page.locator('body').ariaSnapshot();
 return s.split('region "Move, send, add"')[1]?.split('region "Lower')[0].slice(0,1500);
