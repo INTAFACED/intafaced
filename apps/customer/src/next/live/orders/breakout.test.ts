@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
 import type { Orders } from './engine';
+import { reviewLine, stopOf } from '../../base/exits';
 import { exchange, type Exchange } from './exchange.testkit';
 
 const BTC = 'BTC-PERP';
@@ -159,6 +160,20 @@ describe('an entry that waits for a breakout', () => {
     x.priceTo(BTC, '52000');
     expect(x.held(BTC)).toBe('0.5');
     expect(waits(x)).toEqual(['sell 0.4 closes at 48000', 'sell 0.1 closes at 48000']);
+  });
+
+  // Catches: three losses in one paragraph right above the rows that say the same three.
+  it('adds to a trade with a stop of its own, and says its losses once, in the rows', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, buyAbove({ when: undefined, stop: '48000', size: { in: 'base', amount: '0.4' } }));
+    const made = await reviewed(tab, buyAbove());
+    const { near, reach, at, whole } = stopOf(made.preview);
+    expect([at, near, reach?.makes, whole].every(Boolean)).toBe(true);
+    expect(made.words).toContain('est. loss on this order');
+    expect(reviewLine(made)).toBe(
+      'Buy 0.1 BTC at market, at no more than 52,260, once the mark price rises to 52,000. The exchange holds the order, also with this page closed. Estimates include fees. A stop loss can fill at a worse price or fail to fill. BTC leverage stays at 5×, cross margin. INTAFACED places the stop loss once it fills.',
+    );
   });
 
   it('moves with its stop, and only one of it ever stands there', async () => {
