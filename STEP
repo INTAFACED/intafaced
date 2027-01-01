@@ -1,4 +1,4 @@
 const cdp = await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable').catch(()=>{});
-await page.getByRole('button',{name:'Sign in again'}).click(); await page.waitForTimeout(8000);
-await t.snap('l-frozen-signin');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(-900)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,500);
+await page.getByRole('button',{name:'Passkey'}).click(); await page.waitForTimeout(10000);
+await t.snap('l-frozen-account');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,3000)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,700);
