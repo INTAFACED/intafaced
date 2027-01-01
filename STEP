@@ -1,6 +1,5 @@
 const ctxs=page.context().browser().contexts(); let q=null; for(const c of ctxs) for(const pg of c.pages()) if(/\/pay\//.test(pg.url())) q=pg;
-let x=await q.locator('body').innerText(); print('free trial still shown:', /Free trial\n7 days/.test(x));
-await q.screenshot({path:'/tmp/look-5988/gh/paid-from-day-one.png'}).catch(e=>print('shot failed'));
-await q.getByRole('button',{name:'Authorize and join'}).click(); await q.waitForTimeout(25000);
-x=await q.locator('body').innerText(); print('--- after third press', x.slice(100,1300)); print(await q.getByRole('button').allInnerTexts());
-await q.screenshot({path:'/tmp/look-5988/gh/joined-paid.png'}).catch(e=>print('shot failed'));
+await q.setViewportSize({width:390,height:844}); await q.waitForTimeout(2000); await q.screenshot({path:'/tmp/look-5988/gh/member-phone.png', fullPage:true}); print(await q.evaluate(()=>document.documentElement.scrollWidth));
+await q.close();
+await page.bringToFront(); await page.reload(); await page.waitForTimeout(12000); await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Protected money/}).click(); await page.waitForTimeout(8000); await t.snap('protected'); let x=await page.locator('body').innerText(); print(x.slice(-1800)); print(JSON.stringify(await kit.pressable(page)).slice(-900));
