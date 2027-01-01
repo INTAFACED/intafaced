@@ -1,9 +1,7 @@
 const at = new URL(page.url()).origin, M='how much did I make in the last 30 days', W='how much did I make in the last 7 days';
-const state = () => page.evaluate(()=>{const v=e=>e.offsetParent; return [...document.querySelectorAll('[role=combobox]')].filter(v).map(e=>e.value).join('|')+' => '+[...document.querySelectorAll('.inkbody')].filter(v).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,120)).join('|')});
-const open = async () => { await page.goto(at + '/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(2000); await page.keyboard.press('Control+k'); };
-const type = async (w) => { await page.keyboard.press('Control+a'); await page.keyboard.type(w, {delay:15}); await page.waitForTimeout(1500); };
-await open(); await type(W); print('7:', await state()); await type(M); print('then 30:', await state());
+const state = () => page.evaluate(()=>[...document.querySelectorAll('.inkbody')].filter(e=>e.offsetParent).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,120)).join('|'));
+const type = async (w) => { await page.keyboard.press('Control+a'); await page.keyboard.type(w, {delay:10}); };
 const h = await t.holdBack('venue/account-history', { fail: 503 });
-await open(); await type(W); print('fail 7 early:', await state()); await page.waitForTimeout(13000); print('fail 7 late:', await state()); await t.snap('fail-7');
-await type(M); print('fail then 30:', await state());
-print(await h.letGo()); for (let i=0;i<10;i++){ await page.waitForTimeout(2000); const s=await state(); if(!/read/i.test(s)||i===9){print('back 30 after '+(i+1)*2+'s:', s);break;} }
+await page.goto(at + '/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(2000); await page.keyboard.press('Control+k'); await type(W);
+const t0=Date.now(); let last=''; while(Date.now()-t0<50000){const s=await state(); if(s!==last){print(((Date.now()-t0)/1000).toFixed(1)+'s', s); last=s;} await page.waitForTimeout(200);}
+await t.snap('fail-7-50s'); await type(M); await page.waitForTimeout(1000); print('30 then:', await state()); print(await h.letGo());
