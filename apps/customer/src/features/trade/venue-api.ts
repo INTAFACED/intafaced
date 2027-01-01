@@ -462,7 +462,10 @@ export function venueApi(api: ApiClient) {
     return answer;
   };
   const status = async (signal?: AbortSignal): Promise<ApiResult<VenueStatus>> => {
-    const answer = await notePractice(api.rest('/venue/status', venueStatusSchema, { signal }));
+    const flight = api.rest('/venue/status', venueStatusSchema, { signal });
+    // Every read of the own account waits to hear how it is read: on a page that opens, this answer says it, and nobody asks a second time.
+    noteVenueStatusFlight(api, flight);
+    const answer = await notePractice(flight);
     if (!answer.ok) return answer;
     const says = JSON.stringify(answer.data);
     if (refused.status !== null && refused.status !== says) refused.answers.clear();

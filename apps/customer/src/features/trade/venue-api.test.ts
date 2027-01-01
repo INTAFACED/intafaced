@@ -151,6 +151,24 @@ describe('venue client', () => {
   });
 });
 
+// Catches: a page that opens asks how the exchange is read, and then a second time before it reads the own account, which waited for both.
+it('reads the own account by the answer that is on its way already', async () => {
+  const urls: string[] = [];
+  let answer!: (one: Response) => void;
+  const api = createApiClient({
+    fetch: async (url) => {
+      urls.push(String(url).replace(/\?.*/, ''));
+      return String(url).endsWith('/venue/status') ? new Promise((go) => (answer = go)) : Response.json({}, { status: 503 });
+    },
+  });
+  const venue = venueApi(api);
+  const [status, positions] = [venue.status(), venue.positions(OWNER)];
+  await vi.waitFor(() => expect(urls).toEqual(['/api/v1/venue/status']));
+  answer(Response.json({}, { status: 503 }));
+  await Promise.all([status, positions]);
+  expect(urls).toEqual(['/api/v1/venue/status', '/api/v1/venue/positions']);
+});
+
 // Catches: an hour of funding that was taken and isn't told yet, lost on the way, so that the list reads as if nothing had been paid.
 it.each([
   ['the first hour that waits for its rate', '2026-12-31T11:00:00.000Z', { pendingFrom: '2026-12-31T11:00:00.000Z' }],

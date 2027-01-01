@@ -51,6 +51,7 @@ import { onceSeen } from './base/windows';
 import { layOutHidden, leaving, seen } from './base/rest';
 import { Settled } from './base/way';
 import { BoxesAhead } from './base/boxes-ahead';
+import { holdsLong } from '../shared/together';
 import { freeMoments, thinLine } from './base/free';
 import { askNow } from './base/ask-ahead';
 import { askPublic, publicRead } from './base/figures';
@@ -816,4 +817,32 @@ export function askFirstChart(plug: Plug): void {
     if (saved && (saved.is !== 'known' || saved.value !== null)) return;
     for (const panel of linked) askNow(plug.candles(market, panel.step, 'chart'), true);
   });
+}
+
+/** The long lists wait no longer than this for the total. */
+const TOTAL_FIRST_MS = 2_500;
+/**
+ * What Home says first is asked for as soon as the app knows whose Home it is, and not only once it stands there without it: on a busy computer the page's
+ * first picture took over a second, and only then the account was asked. They look at it already, so nothing is asked that they don't see.
+ */
+export function askFirstHome(plug: Plug): void {
+  if (pageSession.getState().session === null || visitAt(location).room !== 'home') return;
+  const { money } = plug;
+  holdsLong(
+    new Promise((over) => {
+      let off: (() => void) | null = null;
+      const end = (): void => {
+          clearTimeout(late);
+          off?.();
+          over();
+        },
+        late = setTimeout(end, TOTAL_FIRST_MS),
+        look = (): void => {
+          if (plug.holdings.read().is !== 'loading') end();
+        };
+      off = plug.holdings.watch(look);
+      look();
+    }),
+  );
+  for (const feed of [plug.holdings, plug.account, plug.positions, plug.dangers, plug.events, money?.ways, money?.moves]) askNow(feed);
 }
