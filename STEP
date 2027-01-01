@@ -1,7 +1,5 @@
-await page.getByPlaceholder('0x…').fill('0x1111111111111111111111111111111111111111');
-const amt = page.locator('input[placeholder="0"]').first();
-await amt.fill('60');
-await page.getByPlaceholder('Dinner on Friday').fill('cleaner');
-await page.waitForTimeout(1500);
-await t.snap('toaddress-filled');
-const all = String(await kit.pressable(page)); print(all.slice(all.indexOf('tab "People"')));
+await page.getByRole('button', { name: /^Review/ }).click();
+await page.waitForTimeout(3000);
+await t.snap('toaddress-review');
+const b = await page.locator('body').innerText();
+const i = b.indexOf('Withdraw'); print(b.slice(i, i+900));
