@@ -1,10 +1,8 @@
-const fills = async () => page.evaluate(async (o) => (await (await fetch('/api/v1/venue/fills?owner=' + o + '&since=1970-01-01T00:00:00.000Z&origins=true')).json()), user);
-const show = async (w) => { const f = await fills(); const l = Array.isArray(f) ? f : (f.fills ?? f); print(w, JSON.stringify(l).slice(0, 3000)); };
-await show('FUTURES');
-// plain limit that waits
-print(await t.long('BTC', 1000, { limit: 58000, stop: false }));
-await kit.price('BTC', 57990); await page.waitForTimeout(4000);
-await show('AFTER PLAIN LIMIT');
-await page.goto(kit.PUBLIC + '/trade/spot?symbol=ETH-USDC').catch(()=>{}); await page.waitForTimeout(5000);
-await t.snap('spot');
-print('URL', page.url(), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
+const got = [];
+const on = async (r) => { if (/together|fills/.test(r.url())) { try { const b = await r.text(); for (const m of b.matchAll(/\{[^{}]*"(?:builderFee|fee)"[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g)) got.push(m[0]); } catch {} } };
+page.on('response', on);
+await page.goto(kit.PUBLIC + '/activity'); await page.waitForTimeout(6000);
+await t.snap('activity');
+print('N', got.length); for (const g of [...new Set(got)].slice(0, 8)) print(g.slice(0, 700));
+print('TEXT', (await page.locator('main').innerText()).replace(/\s+/g,' ').slice(0,1200));
+page.off('response', on);
