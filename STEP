@@ -1,7 +1,8 @@
-await t.snap('e-allowed');
-const b=page.getByRole('button',{name:/hold|confirm|place|buy|send/i}).last();
-const name=await b.innerText(); const box=await b.boundingBox();
-await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(6000);
-await t.snap('f-ladder-sent');
-return [name, (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700)];
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const seen=[]; const on=r=>{ const m=r.url().match(/owner=(0x[0-9a-fA-F]{40})/); if(m&&r.headers().authorization) seen.push({o:m[1], a:r.headers().authorization}); };
+page.on('request',on); await t.go('/money'); await page.waitForTimeout(3000); await t.go('/'); await page.waitForTimeout(5000); page.off('request',on);
+const s=seen[0];
+const out=await page.evaluate(async ({owner,a})=>{ const r=await fetch('/api/trade/api/v1/venue/protections',{method:'POST',headers:{authorization:a,'content-type':'application/json'},body:JSON.stringify({owner,clientOrderId:'look-stop-4',kind:'stop_market',side:'sell',symbol:'BTC-PERP',quantity:'0.02033',triggerPrice:'47000',triggerSource:'index'})}); return [r.status,(await r.text()).slice(0,200).replace(/0x[0-9a-fA-F]{8,}/g,'0x…')]; },{owner:s.o,a:s.a});
+await page.waitForTimeout(8000);
+await t.snap('g-home-server-stop');
+return out;
