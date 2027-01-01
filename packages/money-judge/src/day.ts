@@ -369,7 +369,12 @@ async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; 
     }
     const next = book.nextTime();
     if (next === null && left.length === 0) return;
-    if (next !== null) await world.jump(next - world.seconds + 5);
+    // Something is said to come later, and nothing is due any more: that has to change by itself, or it hangs.
+    if (next === null) {
+      await sleep(100);
+      continue;
+    }
+    await world.jump(next - world.seconds + 5);
     [since, looks] = [performance.now(), 0];
   }
   book.complain(
