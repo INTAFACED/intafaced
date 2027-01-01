@@ -1,3 +1,3 @@
-const q = globalThis.friend; const s=(n)=>new Promise(r=>setTimeout(r,n)); const base = new URL(q.url()).origin;
-await q.goto(base+'/money'); await s(15000);
-print((await q.locator('body').innerText()).slice(0,300)); print((await kit.pressable(q)).slice(0,900));
+const q = globalThis.friend; const s=(n)=>new Promise(r=>setTimeout(r,n));
+await q.getByRole('tab',{name:'People'}).click({force:true}); await s(5000);
+const pane = q.getByRole('region',{name:'Move, send, add',exact:true}); print((await pane.innerText()).slice(0,900)); print((await kit.pressable(q)).slice(-500));
