@@ -144,8 +144,9 @@ async function door(ports, beside) {
       a.on('error', () => b.destroy()).on('close', () => b.destroy());
   });
   await new Promise((up) => server.listen(0, '127.0.0.1', up));
-  const spki = new X509Certificate(readFileSync(cert)).publicKey.export({ type: 'spki', format: 'der' });
-  return { door: `127.0.0.1:${server.address().port}`, spki: createHash('sha256').update(spki).digest('base64') };
+  const shown = readFileSync(cert, 'utf8');
+  const spki = new X509Certificate(shown).publicKey.export({ type: 'spki', format: 'der' });
+  return { door: `127.0.0.1:${server.address().port}`, cert: shown, spki: createHash('sha256').update(spki).digest('base64') };
 }
 
 /** Sends a folder as an artifact of this run, with the pinned upload action the workflow already brought. */
@@ -316,9 +317,12 @@ async function stand() {
       const run = new Step('t', 'page', 'user', 'open', 'home', 'kit', 'print', `{ ${code}\n}`);
       const said = await Promise.race([run(t, t.page, user, open, home, kit, print), late]);
       if (said !== undefined) print(said);
+      if (kit.wrong.length) throw kit.wrong.shift();
       return true;
     } catch (e) {
       print(`ERROR ${String(e?.message ?? e).slice(0, 1200)}`);
+      // Often the reason for the first.
+      for (const one of kit.wrong.splice(0)) if (one !== e) print(`ERROR ${one.message}`);
       await screens(print);
       return false;
     } finally {
