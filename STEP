@@ -1,4 +1,6 @@
-await page.keyboard.press('Escape'); await t.draws(30);
-await page.getByRole('tab',{name:/Open orders/}).or(page.getByRole('button',{name:/Open orders/})).first().click(); await t.draws(40);
-await t.snap('d8-orders');
-return [await page.locator('tr',{hasText:'0.01658'}).allInnerTexts(), JSON.stringify(await page.locator('tr',{hasText:'0.01658'}).first().locator('button').evaluateAll(b=>b.map(x=>x.getAttribute('aria-label')||x.textContent)))]
+const r = page.locator('tr',{hasText:'Stop'}).filter({hasText:'61,740'}).first();
+const btns = await r.locator('button').evaluateAll(b=>b.map(x=>x.getAttribute('aria-label')||x.textContent));
+await r.getByRole('button',{name:/Edit/}).first().click(); await t.draws(60);
+await t.snap('d9-edit-order');
+const dlg = page.getByRole('dialog').last();
+return [btns, await dlg.innerText(), await dlg.locator('button, select, input').evaluateAll(b=>b.map(x=>(x.getAttribute('aria-label')||x.textContent||'')+'='+(x.value??'')))]
