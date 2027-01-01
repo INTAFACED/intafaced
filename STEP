@@ -1,1 +1,0 @@
-t = await home('phone'); const pg = t.page; await pg.setViewportSize({width:844,height:390}); await pg.goto('/coin/BTC'); await t.settle(); await kit.wait(3500); print('pencil', await pg.getByRole('button',{name:/draw/i}).count()); await t.snap('s-lying'); await pg.setViewportSize({width:390,height:844});
