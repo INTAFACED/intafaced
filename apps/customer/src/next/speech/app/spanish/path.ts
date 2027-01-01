@@ -1387,7 +1387,6 @@ export default {
   'Coins to own{a}': 'Monedas para tener{a}',
   '{length} markets': '{length} mercados',
   'Trading fees': 'Comisiones de trading',
-  'Trading fees {a}': 'Lo que te cuesta operar {a}',
   'when it waits': 'cuando espera',
   'The fees': 'Las comisiones',
   'Futures, post only': 'Futuros, solo maker',

@@ -21,7 +21,5 @@ it('says whose trades were closed where ideas or copies closed them', () => {
   expect(closedByIdeas([{}, copied])).toBe(true);
   expect(noneEnded({ parts: closedParts(copied), untold: false, ideas: true, when: 'yet' })).toBe('Closed by your ideas and copies');
   const both = { closed: '-20', ideas: '-24.39' };
-  expect(noneEnded({ parts: closedParts(both), untold: false, ideas: true, when: 'yet' })).toBe(
-    'No trade of your own closed in full yet',
-  );
+  expect(noneEnded({ parts: closedParts(both), untold: false, ideas: true, when: 'yet' })).toBe('No trade of your own closed in full yet');
 });

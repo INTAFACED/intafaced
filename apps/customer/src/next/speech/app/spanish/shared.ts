@@ -4482,8 +4482,8 @@ export default {
   'Name search isn’t available right now.': 'La búsqueda por nombre no está disponible ahora mismo.',
   'Until the network confirms the stop, the remaining payments can still go out.':
     'Hasta que la red confirme la detención, los pagos restantes todavía se pueden pagar.',
-  'Taker': 'Taker',
-  'Maker': 'Maker',
+  Taker: 'Taker',
+  Maker: 'Maker',
   'No closed trades in these weeks': 'Sin operaciones cerradas en estas semanas',
   'No trade closed in full in 30 days': 'Ninguna operación se cerró por completo en 30 días',
   'No trade closed in full that day': 'Ninguna operación se cerró por completo ese día',
