@@ -1,39 +1,21 @@
-// Savings on for real; then the overview is told as the service tells it to somebody with another wallet since, and they are switched off for real.
-await t.go('/my/savings');
-const on = t.page.getByRole('button', { name: 'Turn on savings', exact: true });
-await on.waitFor({ timeout: 60000 });
-await t.page.getByLabel('Keep in wallet').fill('100');
-await t.page.waitForFunction(() => ![...document.querySelectorAll('button')].find((b) => b.textContent === 'Turn on savings')?.disabled, null, { timeout: 60000 });
-await on.click();
-await t.page.getByText('Savings balance', { exact: true }).waitFor({ timeout: 90000 });
-await t.page.waitForFunction(() => /Arrived|Deposit/.test(document.body.innerText) && !/On its way/.test(document.body.innerText) && /can be withdrawn now/.test(document.body.innerText), null, { timeout: 90000 });
-await t.snap('own-wallet');
-const who = '0x' + 'e1'.repeat(20);
-const tell = (one, at) => one && typeof one === 'object' && 'spokenFor' in one ? { ...one, elsewhere: at, free: null, freeAt: null, coming: null, spokenFor: null, spokenBy: null } : one;
-let at = who;
-const change = (page) => page.route('**/api/savings/**', async (route) => {
-  const response = await route.fetch().catch(() => null);
-  if (!response) return;
-  const json = await response.json().catch(() => null);
-  if (!json) return route.fulfill({ response });
-  const owner = json.toSign?.[0]?.typedData.message.person;
-  if (owner) at = owner;
-  await route.fulfill({ response, json: json.overview ? { ...json, overview: tell(json.overview, at) } : tell(json, at) });
-});
-await change(t.page);
-await t.page.reload();
-await t.page.getByText('Held by your previous wallet').waitFor({ timeout: 60000 });
-print(await t.page.locator('.sv').innerText());
-await t.snap('before-off');
-const phone = await open('phone');
-await change(phone.page);
-await phone.go('/my/savings');
-await phone.page.getByText('Held by your previous wallet').waitFor({ timeout: 60000 });
-await phone.snap('before-off');
-await t.page.getByRole('button', { name: 'Turn off and withdraw all', exact: true }).click();
-await t.page.getByText('Savings is off.').first().waitFor({ timeout: 60000 });
-await t.page.waitForFunction(() => /Withdrawals went to your previous wallet/.test(document.body.innerText), null, { timeout: 90000 });
-print(await t.page.locator('.sv').innerText());
-await t.snap('after-off');
-await phone.page.getByText('Withdrawals went to your previous wallet').waitFor({ timeout: 60000 });
-await phone.snap('after-off');
+// Types a size, reloads many times, and says how often the ticket came back empty while the browser still held it.
+await t.long('BTC', 500);
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
+await kit.settlePage(page);
+const form = () => page.getByRole('form', { name: /^Order for / }).first();
+const size = () => form().getByRole('textbox', { name: 'Size', exact: true });
+await size().fill('777');
+await new Promise((r) => setTimeout(r, 500));
+const held = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith('.unsent-orders')).map((k) => localStorage.getItem(k).includes('777')));
+print('held before', JSON.stringify(await held()));
+let lost = 0, n = 0;
+const end = Date.now() + 60_000;
+while (Date.now() < end && n < 60) {
+  n++;
+  await page.reload();
+  let ok = false;
+  for (const stop = Date.now() + 7000; Date.now() < stop && !ok; await new Promise((r) => setTimeout(r, 100)))
+    ok = (await size().inputValue({ timeout: 500 }).catch(() => '')) === '777';
+  if (!ok) { lost++; print('reload', n, 'empty; browser holds it:', JSON.stringify(await held())); }
+}
+print('reloads', n, 'came back empty', lost);
