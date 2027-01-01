@@ -2741,7 +2741,7 @@ live/orders/in-dollars.ts
   .restIfStop → restIfStop
   .restIfTarget → restIfTarget
   .shares → shares
-  .slippage → slippage
+  .slippage → slippage ×2
   .spread → spread
   .stop → stop
   .target → target
@@ -5419,6 +5419,8 @@ ui/columns/sell.tsx
   figure=# sold# → gets
   …at → many·8 | amount
 ui/columns/spread.tsx
+  =current → mul·floor | mul#0:slippage
+  Est. slippage at market → noLess#0:slips | value
   Spread over time → value
   checked=<input → value
   rows=<Rows → value

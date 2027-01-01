@@ -60,6 +60,7 @@ export function previewInDollars(p: Preview, rate: Dec | null): Preview {
     waits: maybe(p.waits),
     shares: maybe(p.shares),
     fee: at(p.fee),
+    slippage: at(p.slippage),
     feeParts: feeParts && rate !== null ? { venue: at(feeParts.venue)!, platform: at(feeParts.platform)! } : undefined,
     inAndOut:
       inAndOut && rate !== null
