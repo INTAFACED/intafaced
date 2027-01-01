@@ -27,6 +27,7 @@ import { useDraftEpoch } from '../drafts';
 import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
 import { useGuest } from './TakeOver';
+import { closeWords } from '../close-words';
 import { DepthCost } from './DepthCost';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { IfItMoves } from './Borrowed';
@@ -563,7 +564,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         stop entry <span className="direction">{side === 'long' ? 'buy' : 'sell'}</span>
       </>
     ) : selected ? (
-      `close ${t.closeIn === 'base' ? `${units(t.sizeValue)} ${m.base}` : t.closeIn === 'quote' ? cash(t.sizeValue) : `${t.sizeValue}%`}`
+      closeWords(t.sizeValue, t.closeIn, m.base)
     ) : t.ladder ? (
       <>
         {t.count}-step <span className="direction">{m.kind !== 'spot' ? side : side === 'long' ? 'buy' : 'sell'}</span>

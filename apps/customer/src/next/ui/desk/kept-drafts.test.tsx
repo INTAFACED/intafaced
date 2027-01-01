@@ -393,8 +393,15 @@ describe('the opening order beside a close', () => {
     expect(main().querySelector('.orderAction .cta')!.textContent).toContain('close 0.0123 BTC');
     await type('Close', '2');
     expect(main().textContent).toContain('Your position is only 1 BTC');
+    await press('ETH');
+    expect(ask()!.textContent).toContain('close 2 BTC');
+    await read();
+    await click(ask()!.querySelector('[data-start]'));
     await click(at('[aria-label="Close in"]'));
     await click(at('[data-unit="quote"]'));
+    // Catches: a form that breaks while nothing stands in the field.
+    expect(field('Close')!.value).toBe('');
+    expect(main().querySelector('.orderAction .cta')!.textContent).toMatch(/close\s*$/);
     await type('Close', '500');
     expect(main().querySelector('.orderAction .cta')!.textContent).toContain('close $500.00');
     await type('Close', '81%');

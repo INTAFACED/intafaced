@@ -25,7 +25,7 @@ import { partOf } from '../../../base/part-of';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
 import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, units, useShell, val } from '../core';
 import { useOverdue } from '../overdue';
-import { useDrafts, useEmptied, type Seat, type Typed } from '../drafts';
+import { useDrafts, useEmptied, type CloseIn, type Seat, type Typed } from '../drafts';
 
 /** Every order that opens asks about the part it adds to a trade that has a stop: that part gets it too, unless somebody says no. */
 export const asMeant = (d: Draft): Draft =>
@@ -119,9 +119,7 @@ function useWays(p: Plug, m: Market, mark: Dec | undefined, ready: boolean): Way
 
 /** Only the fields displaced by a close. Kept with the same position-bound draft, never in a second store. */
 type Opening = Pick<Typed, 'kind' | 'limit' | 'size' | 'unit' | 'laddered' | 'from' | 'to' | 'count'>;
-type TicketDraft = Typed & { readonly opening?: Opening; readonly closeIn?: CloseIn };
-/** What the size of a close counts: percent of the trade, coins, or dollars. */
-export type CloseIn = 'percent' | 'base' | 'quote';
+type TicketDraft = Typed & { readonly opening?: Opening };
 
 /** The desk can still hold the last click after a new account or tab has replaced the ticket that answered it. */
 const answeredPrices = new WeakSet<object>();

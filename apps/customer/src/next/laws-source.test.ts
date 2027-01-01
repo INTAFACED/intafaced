@@ -6360,11 +6360,11 @@ ui/desk/PriceFrom.tsx
   # now# → mark
   #% of free money → size
   =at → v
-  Limit → price
+  Stop entry Limit → price
   at → price
-  close #% → size
   limit # → limit
   sizeWords() cash#0 → size
+  sizeWords() closeWords#0 → size
   sizeWords() units#0 → size
   sizeWords() → size
   stop # → stop
@@ -7243,6 +7243,8 @@ ui/desk/chart/studies.ts
   loosely() → money·
 ui/desk/chart/use-drawn.ts
   =drawings → value
+ui/desk/close-words.ts
+  close # → size
 ui/desk/core.tsx
   .cents → nearest#0:sum | sub#1:before
   .value → value
@@ -8083,7 +8085,6 @@ ui/desk/parts/Ticket.tsx
   at=<LossLine → stopValue
   change=Take profit price → targetTo
   className=<span → ownIfStop
-  close # → sizeValue
   cost=<LossLine → abs#0:loss
   disabled=Maximum order with leverage, after fees % of available as or → free
   hidden=<div → borrowed
