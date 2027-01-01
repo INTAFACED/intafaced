@@ -1,4 +1,0 @@
-const look = async (w)=> print(w+': '+kit.bookLine(await kit.venueBook(user)));
-await look('140'); await page.goto('about:blank').catch(()=>{}); if (t?.page) await t.page.goto('about:blank').catch(()=>{});
-await kit.price('SOL',141.3); await new Promise(r=>setTimeout(r,4000)); await look('141.3 closed');
-await kit.price('SOL',141.6); await new Promise(r=>setTimeout(r,1500)); await look('141.6 closed'); await new Promise(r=>setTimeout(r,5000)); await look('later');
