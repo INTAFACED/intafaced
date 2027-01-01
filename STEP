@@ -1,5 +1,4 @@
-await page.reload(); await page.waitForTimeout(5000);
-await t.go('/money'); await page.waitForTimeout(4000);
-await page.getByRole('button', { name: /^Pay yourself/ }).click(); await page.waitForTimeout(6000);
-await t.snap('98-payday');
-return [(await page.locator('body').innerText()).slice(-1600).replace(/0x[0-9a-fA-F…]+/g,'<a>'), await kit.pressable(page).then(x=>x.slice(-900))];
+await page.getByRole('button', { name: 'Close', exact: true }).click().catch(()=>{}); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: /Set aside a bill/ }).click(); await page.waitForTimeout(4000);
+await t.snap('99-bill');
+return [(await page.locator('body').innerText()).match(/Set aside a bill[\s\S]{0,900}/g)?.at(-1), await kit.pressable(page).then(x=>x.slice(-900))];
