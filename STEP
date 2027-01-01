@@ -1,4 +1,3 @@
-const p=t.page; await p.getByText('you never paid them').first().click(); await p.waitForTimeout(1500);
-const last=async()=>(await p.getByRole('button').allInnerTexts()).slice(-12).join(' | '); print(await last());
-await p.getByRole('button',{name:/^Review/}).last().click({timeout:5000}); await p.waitForTimeout(3000);
-const h=p.getByRole('button',{name:/^Hold/}).last(); print(await h.innerText()); await h.click({delay:2000}); await p.waitForTimeout(8000); print(await last()); await t.snap('week3');
+const p=t.page; await p.goto('/my/limits'); await p.waitForTimeout(4000); print('OPEN', (await p.locator('main').last().innerText()).slice(0,2200)); await t.snap('limits-open');
+await p.goto('/uc/account'); await p.waitForTimeout(3000); await p.getByRole('button',{name:/^Freeze everything/}).first().click(); await p.waitForTimeout(2500);
+print((await p.getByRole('button').allInnerTexts()).slice(-12).join(' | ')); await t.snap('freeze'); 
