@@ -1,25 +1,16 @@
-globalThis.auth = async (x) => { const cdp = await x.ctx.newCDPSession(x.page); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable'); const r = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } }); x.cdp = cdp; x.authId = r.authenticatorId; };
-globalThis.hold = async (x, name) => { const b = x.page.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await x.page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await x.page.mouse.down(); await x.page.waitForTimeout(2200); await x.page.mouse.up(); };
-globalThis.red = (s) => s.replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
-globalThis.APP = 'https://app.local-test.invalid';
-globalThis.text = async (x) => red(await x.page.locator('body').innerText());
-globalThis.sheet = async (x, after = 'Protected money\n') => (await text(x)).split(after).slice(-1)[0];
-globalThis.addr = {}; globalThis.F = {};
-for (const [k, n] of [['A', 'ana'], ['B', 'ben'], ['C', 'cleo'], ['D', 'dan']]) { const x = await kit.another('laptop', n); await x.page.goto(APP + '/money'); await x.page.waitForTimeout(2500); try { await x.madeWallet(); } catch {} F[k] = x; addr[k] = (await x.wallet()).address; }
-globalThis.P = await home('phone'); const pg = P.page;
-await P.ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: APP });
+const pg = P.page;
+await pg.getByRole('button', { name: /^Withdraw / }).last().click(); await pg.waitForTimeout(1500);
+await pg.getByLabel(/^Amount$/).last().fill('350'); await pg.waitForTimeout(2000);
+await pg.getByRole('button', { name: 'Review', exact: true }).last().click(); await pg.waitForTimeout(4000);
+await hold(P, 'Hold to request withdrawal'); await pg.waitForTimeout(20000);
+const pending = ((await pg.locator('body').innerText()).match(/Withdrawal: [^\n]*\n[^\n]*/) || [''])[0].replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
+// the thief keeps a copy of the main key; the owner goes on with a fresh device
+globalThis.oldKey = (await P.cdp.send('WebAuthn.getCredentials', { authenticatorId: P.authId })).credentials[0];
 await auth(P);
-await t.out(700);
+await pg.evaluate(() => Object.keys(localStorage).filter((k) => /\.(main-key|main-key-shown|protected-draft|setup)$/.test(k)).forEach((k) => localStorage.removeItem(k)));
 await pg.goto(APP + '/uc/account?kept=protect'); await pg.waitForTimeout(8000);
-await pg.getByRole('button', { name: 'Create main key' }).last().click(); await pg.waitForTimeout(10000);
-await pg.getByText('$200', { exact: true }).last().click();
-const f = pg.getByLabel('A friend: their @name or the address of their wallet');
-for (const k of ['A', 'B', 'C', 'D']) { await f.fill(addr[k]); await f.press('Enter'); await pg.waitForTimeout(2500); }
-await pg.getByRole('button', { name: 'Review', exact: true }).click(); await pg.waitForTimeout(5000);
-await hold(P, 'Hold to protect'); await pg.waitForTimeout(22000);
-await pg.getByRole('button', { name: /^Deposit/ }).last().click(); await pg.waitForTimeout(3000);
-await pg.getByLabel('Amount to deposit').last().fill('400');
-await pg.getByRole('button', { name: 'Review', exact: true }).last().click(); await pg.waitForTimeout(3000);
-const tick = pg.getByText(/I am not located in/); if (await tick.count()) await tick.last().click();
-await hold(P, 'Hold to deposit'); await pg.waitForTimeout(20000);
-return (await sheet(P)).slice(0, 400);
+await pg.getByRole('button', { name: 'Somebody else has my main key' }).last().click(); await pg.waitForTimeout(6000);
+await P.snap('stolen');
+const s = (await sheet(P, 'Somebody else has my main key\n')).slice(0, 900);
+const btns = (await pg.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-4);
+return { pending, have: !!oldKey, s, btns };
