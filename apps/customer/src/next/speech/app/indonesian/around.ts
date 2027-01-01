@@ -5,6 +5,8 @@ export default {
   Language: 'Bahasa',
   Home: 'Beranda',
   Money: 'Saldo',
+  Markets: 'Pasar',
+  Activity: 'Aktivitas',
   Back: 'Kembali',
   '← Back': '← Kembali',
   '← Home': '← Beranda',
