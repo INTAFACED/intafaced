@@ -1,0 +1,7 @@
+const r = await t.long('BTC', 1000, { stop: false });
+console.log(JSON.stringify(r).slice(0,900));
+await t.both('/');
+const s = await t.long('ETH', 500, { stop: true });
+console.log(JSON.stringify(s).slice(0,900));
+console.log((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('desk-two');
