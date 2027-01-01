@@ -1,4 +1,5 @@
 import { priceStepOf } from '../../../features/trade/screen/perps/price-step';
+import { behindEnd } from '../../base/cover';
 import { add, cmp, div, max, min, mul, sub, toStep } from '../../base/dec';
 import type { ReplayMarketInfo, ReplayPosition } from '../../plug/replay';
 
@@ -17,5 +18,5 @@ export function suggestedStop(pos: ReplayPosition, m: ReplayMarketInfo): string 
 
 export function liquidationFirst(pos: ReplayPosition, stop: string) {
   const liq = pos.liquidationPrice;
-  return liq !== null && (pos.side === 'long' ? cmp(stop, liq) <= 0 : cmp(stop, liq) >= 0);
+  return liq !== null && behindEnd(pos.side, stop, liq);
 }

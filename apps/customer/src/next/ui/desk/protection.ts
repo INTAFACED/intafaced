@@ -1,7 +1,7 @@
 import { waitingSize } from '../../base/distance.ts';
 import { useEffect, useRef } from 'react';
 export { aged } from '../../base/held.ts';
-import { bareOf, comesLate, several } from '../../base/cover.ts';
+import { bareOf, comesLate, forAll, several } from '../../base/cover.ts';
 import { add, cmp, isZero, sub, mul } from '../../base/dec.ts';
 import { noStopStatus, stopCap } from '../../base/stop-words.ts';
 import type { Dec, Exit, Guard, Order, Position, Preview } from '../../plug';
@@ -40,7 +40,7 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   if (orders?.some((g) => g.state === 'lost')) return { status: 'Lost ' + kind, full: false };
   if (!orders && kind === 'stop' && exit && comesLate(p, exit.trigger))
     return { status: 'After liquidation', full: false, trigger: exit.trigger };
-  if (!orders && exit?.covers != null && cmp(exit.covers, '1') < 0) {
+  if (!orders && exit && !forAll(exit)) {
     return { status: partOf(p, sub(p.size, bareOf(exit, p.size))), uncovered: bareOf(exit, p.size), full: false, trigger };
   }
   if (trigger) return { status: 'Active', full: true, trigger, ...unsure };

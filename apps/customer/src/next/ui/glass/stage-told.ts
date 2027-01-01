@@ -6,7 +6,7 @@ import { farTold } from '../../base/distance.ts';
 import { alertStateLabel, isOpen } from '../../base/alerts.ts';
 import { wholeOf } from '../../base/aside.ts';
 import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../../base/held.ts';
-import { coverAll, openPart, several } from '../../base/cover.ts';
+import { coverAll, forAll, openPart, several } from '../../base/cover.ts';
 import { safeAgainst } from '../../base/safe-short.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
@@ -1290,7 +1290,7 @@ function riskOfCoins(plug: Plug, lying: readonly Holding[]) {
     } else if (!x.stop) {
       if (x.failed) loose.push(says(name, 'its stop loss fired but didn’t sell'));
       else bare.push(h);
-    } else if (x.stop.covers !== undefined && cmp(x.stop.covers, '1') < 0) {
+    } else if (!forAll(x.stop)) {
       loose.push(says(name, 'its stop loss doesn’t sell all of it'));
     } else if (h.value === null || x.value === null || cmp(x.value, h.value) !== 0) {
       loose.push(says(name, 'what its stop loss costs isn’t known'));

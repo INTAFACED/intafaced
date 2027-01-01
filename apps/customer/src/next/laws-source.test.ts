@@ -7115,7 +7115,7 @@ ui/desk/protection.ts
   .status → sub#0:size ×2 | sub#1:size ×2
   .trigger → trigger ×4
   .uncovered → size | sub#0:size | sub#1:covers
-  =active → near
+  =active → near | trigger
   =covers → add#0:covers
   =lost → mul·half-up | sub#0:stop | sub#1:price | sub#0:price | sub#1:stop
   =near → room ×2
@@ -11371,7 +11371,7 @@ ui/desk/waits/index.tsx → 11 | 7
 ui/desk/wishes.ts → 3 | 0
 ui/door/back-in.tsx → 1 | 1
 ui/door/steps.tsx → 0 | 5
-ui/first/book.tsx → 19 | 28
+ui/first/book.tsx → 19 | 27
 ui/first/entry.ts → 21 | 9
 ui/first/own.ts → 3 | 1
 ui/first/reading.tsx → 0 | 4

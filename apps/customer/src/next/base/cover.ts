@@ -25,16 +25,21 @@ export function several(p: Pick<Position, 'guards'> | null | undefined, kind: 's
   const prices = new Set(p?.guards?.filter((g) => g.kind === kind && g.state === 'armed').map((g) => plain(g.trigger)));
   return prices.size > 1 ? prices.size : 0;
 }
+/** At one and the same price the exchange comes first. */
+export const behindEnd = (side: Position['side'], stop: Dec, liquidation: Dec): boolean =>
+  cmp(stop, liquidation) * (side === 'long' ? 1 : -1) <= 0;
 /** The exchange closes this position before its stop is reached: such a stop protects nothing. Unread or ruled out liquidation says nothing. */
 export const comesLate = (p: Pick<Position, 'side' | 'liquidation' | 'unread'>, stop: Dec | null | undefined): boolean =>
-  !!stop && p.liquidation != null && !p.unread?.includes('liquidation') && cmp(stop, p.liquidation) * (p.side === 'long' ? 1 : -1) <= 0;
+  !!stop && p.liquidation != null && !p.unread?.includes('liquidation') && behindEnd(p.side, stop, p.liquidation);
+/** It is for all of it: whether that protects is another question (`coverOf`). */
+export const forAll = ({ covers }: Pick<Exit, 'covers'>): boolean => covers == null || cmp(covers, '1') >= 0;
 /** What an exit leaves open of a trade: nothing, unless it closes only a part of it. */
-export const bareOf = ({ covers, bare }: Pick<Exit, 'covers' | 'bare'>, size: Dec): Dec =>
-  covers === undefined || cmp(covers, '1') >= 0 ? '0' : (bare ?? sub(size, round(mul(covers, size, 'half-up'), 8, 'half-up')));
+export const bareOf = (exit: Pick<Exit, 'covers' | 'bare'>, size: Dec): Dec =>
+  forAll(exit) ? '0' : (exit.bare ?? sub(size, round(mul(exit.covers!, size, 'half-up'), 8, 'half-up')));
 export function coverOf({ size, stop, fired, guardsRead, guards }: Of): Cover {
   if (!stop) return fired ? { is: 'fired' } : guardsRead === 'known' ? { is: 'none' } : { is: 'unread' };
-  const { covers, trigger: at } = stop;
-  if (covers === undefined || cmp(covers, '1') >= 0) {
+  const at = stop.trigger;
+  if (forAll(stop)) {
     // Nobody read it, so nobody may say that it protects.
     if (guardsRead !== 'known' && guardsRead !== 'old') return { is: 'unread' };
     return stop.unsure ? { is: 'unsure', at, why: stop.unsure } : { is: 'whole', at };

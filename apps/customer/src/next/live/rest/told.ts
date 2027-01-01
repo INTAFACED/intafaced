@@ -222,7 +222,8 @@ function stops(open: readonly Position[], topic: Topic | null): Told {
   const lines = open.map((one): Line => {
     const words = `${coinOf(one.market)} ${one.side}`;
     const guard = stopNoun(one.side);
-    if (!one.stop && one.fired)
+    const cover = coverOf(one);
+    if (cover.is === 'fired' && one.fired)
       return {
         words: `${words}, its ${guard} fired`,
         text: stillGoes({ side: one.side, fired: one.fired }, coinOf(one.market), shown),
@@ -231,7 +232,7 @@ function stops(open: readonly Position[], topic: Topic | null): Told {
     if (!one.stop) return { words, text: bare.includes(one) ? noStopStatus(one.side) : 'Not known', bad: true };
     const { result, trigger } = one.stop;
     const at = `${words}, ${guard} at $${shown(trigger)}`;
-    const cover = coverOf(one);
+    if (cover.is === 'unread') return { words: at, text: 'Not known', bad: true };
     if (cover.is === 'part')
       return { words: at, text: `${openPart(cover, one.size, coinOf(one.market), shown)} has no ${guard}`, bad: true };
     if (cover.is === 'late') return { words: at, text: 'Liquidation comes first', bad: true };

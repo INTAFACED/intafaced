@@ -10,6 +10,7 @@
 import { NO_STOP_FALLBACK_MOVE, worstDayEnds } from '@intafaced/contracts/no-stop-gate';
 import type { Dec, Position, Time } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
+import { behindEnd } from './cover.ts';
 import { add, cmp, div, inUnits, isDec, max, min, mul, round, sign, sub, toStep } from './dec.ts';
 import { money } from './format.ts';
 import { stopNoun } from './stop-words.ts';
@@ -418,12 +419,12 @@ export function worstDayStopPrice(input: WorstDayStopInput): Dec | null {
     if (sign(raw) <= 0) return null;
     stop = toStep(raw, input.tick, 'ceil');
     if (!posDec(stop) || cmp(stop, input.mark) >= 0) return null;
-    if (posDec(input.liquidation) && cmp(stop, input.liquidation) <= 0) return null;
+    if (posDec(input.liquidation) && behindEnd('long', stop, input.liquidation)) return null;
   } else {
     const raw = add(input.mark, offset);
     stop = toStep(raw, input.tick, 'floor');
     if (!posDec(stop) || cmp(stop, input.mark) <= 0) return null;
-    if (posDec(input.liquidation) && cmp(stop, input.liquidation) >= 0) return null;
+    if (posDec(input.liquidation) && behindEnd('short', stop, input.liquidation)) return null;
   }
 
   return stop;
