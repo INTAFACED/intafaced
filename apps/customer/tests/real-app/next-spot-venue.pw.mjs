@@ -81,14 +81,14 @@ test('dollars that lie with the futures become one balance where the purchase st
   await page.getByRole('navigation', { name: 'What you can do' }).getByRole('button', { name: 'Buy', exact: true }).click();
   const pays = page.getByRole('textbox', { name: /^You pay/ });
   await pays.fill('200');
-  await expect(page.getByText(/\$1,000\.00 lies on the futures side.* stand behind your trades/).first()).toBeVisible();
+  await expect(page.getByText(/\$1,000\.00 is in your futures balance.* as margin for your trades/).first()).toBeVisible();
   await stepPicture();
   expect((await read('/account-mode')).mode).toBe('standard');
   const before = signed();
   await page.getByRole('button', { name: /^Use one balance for coins and futures/ }).click();
 
   await expect.poll(async () => (await read('/account-mode')).mode, { timeout: 60_000 }).toBe('unified');
-  await expect(page.getByText(/lies on the futures side/)).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByText(/is in your futures balance/)).toHaveCount(0, { timeout: 60_000 });
   expect(signed() - before, 'the wallet was asked once').toBe(1);
   const review = page.getByRole('button', { name: /^Review\b/, disabled: false });
   await allowUntil(page, review, new Set());

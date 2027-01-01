@@ -1562,7 +1562,7 @@ export default {
   'You started this test before. Looking for it in the Lab.': 'Ya empezaste esta prueba antes. Buscándola en el laboratorio.',
   'You trade here, so your first {cash} a month in shops has no part of ours. {cash2} of it is left.':
     'Operas aquí, así que tus primeros {cash} al mes en tiendas no llevan parte nuestra. Quedan {cash2}.',
-  'You turned it down in your wallet.': 'Lo rechazaste en tu billetera.',
+  'Rejected in your wallet.': 'Lo rechazaste en tu billetera.',
   'Your {cash} a day for cards and transfers has no room for it yet. It could leave from about {day}.':
     'Tus {cash} al día para tarjetas y transferencias aún no tienen espacio para esto. Podría salir desde alrededor del {day}.',
   'Your AI drafts a strategy': 'Tu IA prepara una estrategia',

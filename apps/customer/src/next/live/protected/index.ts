@@ -793,7 +793,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (paid.is === 'lost') return LOST;
     if (paid.is === 'no') {
       flyBack(flight, had);
-      const why = no(paid.refused, paid.words.replace('Nothing left.', 'Nothing was sent.'));
+      const why = no(paid.refused, paid.words);
       return refuse(of ? toldTo(of.order, why) : why);
     }
     fly({ ...flight, hash: paid.hash });

@@ -250,7 +250,6 @@ export default {
   'The exchange buys by itself once the price rises there, also with the app closed.':
     'El exchange compra solo cuando el precio sube hasta ahí, también con la app cerrada.',
   'The exchange didn’t answer.': 'El exchange no respondió.',
-  'The exchange is being asked to send it.': 'Se está pidiendo al exchange que lo envíe.',
   'The exchange is too slow right now. Nothing was sent.': 'El exchange va demasiado lento ahora. No se envió nada.',
   'The exchange isn’t answering right now.': 'El exchange no responde ahora.',
   'The exchange no longer lists every trade in full': 'El exchange ya no muestra completas todas las operaciones',
@@ -261,7 +260,6 @@ export default {
   'The fees aren’t known right now.': 'Las comisiones no se conocen ahora.',
   'The order type decides when your order fills and at what price. Market fills now, Limit waits for your price or better, and Stop Entry waits for the price to break through a level.':
     'El tipo de orden decide cuándo se ejecuta y a qué precio. A mercado se ejecuta ya, Límite espera tu precio o uno mejor, y Entrada stop espera a que el precio rompa un nivel.',
-  'The payment still waits with the fee it had.': 'El pago sigue esperando con la comisión que tenía.',
   'The rest: open trades, fees': 'El resto: operaciones abiertas, comisiones',
   'The stop is gone': 'El stop ya no está',
   'The sum': 'La suma',

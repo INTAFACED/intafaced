@@ -72,7 +72,7 @@ interface Swept {
   readonly left: readonly string[];
 }
 
-const NO_WALLET = 'Connect the wallet you trade with first.';
+const NO_WALLET = 'Connect your trading wallet first.';
 const UNREAD = 'Your limits can’t be read right now, so nothing is changed. Try again in a moment.';
 const SILENT = 'No answer came, so it may count already. Look at your limits before you try again.';
 const OWN_TOO = 'It holds for your own account too.';

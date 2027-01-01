@@ -482,16 +482,16 @@ async function outside(
       if (wire.stage === 'waiting') await story.funds(who, wire.cents);
       // The bank needs up to a quarter of a minute after each start until it has asked over there.
       const how = story.dice.one(['resume', 'release'] as const);
-      let since = 0;
+      let since: number | null = null;
       await until(
         `${wire.name} is ${wire.stage} and comes to no end`,
         async () => {
           // After many days it has hundreds to ask for before it comes to this one, and with each night to all of them again.
           const rest = wire.stage === 'arrived' && story.nights.length > 5 ? 90_000 : 20_000;
-          if (Date.now() - since > rest && (wire.stage === 'waiting' || wire.stage === 'arrived')) {
+          if ((since === null || performance.now() - since > rest) && (wire.stage === 'waiting' || wire.stage === 'arrived')) {
             await night();
             await story.keeps();
-            since = Date.now();
+            since = performance.now();
           }
           await story.listsBills(who);
           if (story.lacks.delete(wire)) await story.funds(who, wire.cents);

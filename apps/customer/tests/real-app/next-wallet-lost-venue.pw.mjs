@@ -295,7 +295,7 @@ test('a payment that the network leaves waiting is offered more for, and arrives
     await raise.tap();
     await expect.poll(() => sent().length, wait).toBe(2);
     await expect(raise).toHaveCount(0, wait);
-    await expect(page.getByText(/^You raised the network’s fee to at most /)).toBeVisible(wait);
+    await expect(page.getByText(/^You raised the network fee to at most /)).toBeVisible(wait);
     await picture(page, 'raise-3-raised');
     const [first, second] = sent();
     expect([second.nonce ?? 0, second.to, second.data, second.value ?? 0n]).toEqual([
