@@ -10,6 +10,8 @@ mod ours;
 mod rail;
 mod refund;
 mod share;
+mod spends;
+pub use spends::Spends;
 mod shop;
 mod staff;
 mod till;
@@ -140,10 +142,21 @@ impl Bank {
         })
         .map(|row| row.is_some())
     }
-    /// Somebody new reads a shop's code and the price of its bill before their first dollars are here. Nothing moves by that.
-    fn only_reads_a_shop(d: &Deps<'_>, user: &str, ctx: &Ctx<'_>) -> Result<bool, Refusal> {
+    /// Somebody new reads a shop's code and the price of its bill before their first dollars are here, and pays it from their own wallet. Nothing of that
+    /// touches Spending.
+    fn needs_no_spending(d: &Deps<'_>, user: &str, ctx: &Ctx<'_>) -> Result<bool, Refusal> {
         match ctx.call.path {
-            "bankPay.shop" | "bankPay.shopCodes" | "bankPay.shopsOpen" => Ok(true),
+            "bankPay.shop" | "bankPay.shopCodes" | "bankPay.shopsOpen" | "bankPay.shopOffers" => Ok(true),
+            "bankPay.schedule" => Ok(text(&ctx.input, "from") == "wallet"),
+            // Of one they paid from their own wallet.
+            "bankPay.orders" | "bankPay.home" | "bankPay.shopElsewhere" => with(d.store(), |c| {
+                c.query_opt(
+                    "SELECT 1 FROM bank.shop_payments WHERE user_id=$1 AND offer IS NOT NULL LIMIT 1",
+                    &[&user],
+                )
+                .map_err(|e| pg(&e))
+            })
+            .map(|row| row.is_some()),
             "bankPay.quote" => with(d.store(), |c| {
                 c.query_opt(
                     "SELECT 1 FROM bank.test_payees WHERE id=$1::text::uuid AND user_id=$2 AND shop",
@@ -300,6 +313,13 @@ impl Bank {
                 fields.push(("free".to_owned(), Json::str(free.to_string())));
             }
         }
+        // A partner that takes dollars from a wallet names the one they go to.
+        if d.w.spends.is_some()
+            && let Ok(wallet) = field(&charge, "wallet")
+            && let Json::Object(fields) = &mut preview
+        {
+            fields.push(("wallet".to_owned(), Json::str(wallet)));
+        }
         // Only a shop's partner says this: it has too few rupiah for it right now, or it doesn't answer others.
         if (charge.get("enough") == Some(&Json::Bool(false))
             || (charge.get("enough").is_some() && rail::stopped(d)?))
@@ -326,7 +346,7 @@ impl Bank {
         let is_till = ctx.call.path.starts_with("bankPay.till");
         if !is_till
             && d.t.custody.bank_for(user).is_none()
-            && !(d.t.custody.is_new(user) && Self::only_reads_a_shop(d, user, ctx)?)
+            && !(d.t.custody.is_new(user) && Self::needs_no_spending(d, user, ctx)?)
         {
             if ctx.call.path == "bankPay.home"
                 && d.t.custody.surely_none_for(user)
@@ -399,6 +419,10 @@ impl Bank {
                 }
             }
             "bankPay.tillSales" => bank()?.till_sales(d, &staff::at(d, p)?),
+            "bankPay.schedule" if v("from") == "wallet" => {
+                may_pay(d, user)?;
+                orders::from_wallet(bank()?, d, user, ctx)
+            }
             "bankPay.schedule" => {
                 may_pay(d, user)?;
                 bank()?.schedule(d, user, ctx)

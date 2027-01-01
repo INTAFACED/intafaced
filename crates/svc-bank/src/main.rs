@@ -596,6 +596,11 @@ fn pay_and_own_moves_wiring(
         sanctions: env.str("BANK_DESTINATION_SANCTIONS").map(str::to_owned),
         deposits: None,
     };
+    if let Some(url) = env.str("BANK_WALLET_URL").filter(|url| !url.is_empty()) {
+        let signer = call_signer(env, "svc-personal-pay")?;
+        let fetch = Box::new(UreqFetch::new());
+        wiring.spends = Some(automations::bank::Spends::new(url, signer, fetch));
+    }
     Ok(wiring)
 }
 

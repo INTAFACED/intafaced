@@ -1,0 +1,438 @@
+//! A shop paid straight from somebody's own wallet. The dollars wait in our contract, the partner is asked only while they do, and its signed word sends them
+//! to it or back. What svc-personal-pay says of them is the truth about the dollars, and what the partner says is the truth about the rupiah. Nothing here
+//! holds or moves money, and every step can be taken again.
+//!
+//! `waiting`: offered, and nothing has left or it is on its way. `submitting`: the dollars wait, the partner is asked. `on_way`: the shop has its rupiah and
+//! the partner's word is on its way to the network. `arrived`: the partner has its dollars too. `cancelling`: it isn't paid and the dollars come back.
+//! `returned`: they are back. `cancelled`: they never left.
+use super::{
+    Bank, Deps, Json, Order, RETRY_MS, Refusal, SHOP_MS, field, invalid, is_sure_no, load, may_pay,
+    pg, unavailable, with,
+};
+use crate::automations::bank::{guests, positive, rail, shop, spends::Said, text};
+use crate::{door::Ctx, spaces::space::in_tx};
+use service_kit::time::Instant;
+use sha2::{Digest, Sha256};
+use std::time::{Duration, Instant as Clock};
+
+/// Whoever stands at the till and has just signed waits this long for an answer. Then the app asks again.
+const WATCHES: Duration = Duration::from_secs(9);
+/// What they don't sign in this time never goes.
+const SIGNS_S: u32 = 90;
+const MOST_TRIES: u32 = 20;
+
+enum Next {
+    /// Something has changed: look again at once.
+    Again,
+    /// It waits for the person, the partner or the network.
+    Later,
+}
+
+fn dollars(cents: i64) -> String {
+    format!("{}.{:02}", cents / 100, cents % 100)
+}
+fn inner<'a>(said: &'a Json, name: &str) -> Result<&'a Json, Refusal> {
+    said.get(name).ok_or_else(unavailable)
+}
+/// What the partner has to know to give its word on it.
+fn payment_of(offered: &Json) -> Result<Json, Refusal> {
+    Ok(Json::obj([
+        ("id", Json::str(field(offered, "payment")?)),
+        ("contract", Json::str(field(offered, "contract")?)),
+        ("chain", inner(offered, "chainId")?.clone()),
+    ]))
+}
+/// Another number that always follows from this one, for a refund whose time ran out at the network.
+fn another(number: &str, n: u32) -> String {
+    if n == 0 {
+        return number.to_owned();
+    }
+    let hash = format!("{:x}", Sha256::digest(format!("{number}/{n}")));
+    let part = |from: usize, to: usize| hash.get(from..to).unwrap_or_default();
+    format!(
+        "{}-{}-4{}-8{}-{}",
+        part(0, 8),
+        part(8, 12),
+        part(13, 16),
+        part(17, 20),
+        part(20, 32)
+    )
+}
+
+/// The yes of somebody at a till. Nothing leaves by it: their wallet signs next. The same call again, also after that, says how it stands and goes on with it.
+pub(in super::super) fn take(
+    bank: &Bank,
+    d: &Deps<'_>,
+    user: &str,
+    ctx: &Ctx<'_>,
+) -> Result<Json, Refusal> {
+    let v = |k| text(&ctx.input, k);
+    let id = v("id").to_ascii_lowercase();
+    let (minor, debit) = (positive(v("minor"))?, positive(v("debit"))?);
+    let same = |c: &mut postgres::Client| {
+        c.query_opt(
+            "SELECT p.user_id=$2 AND p.payee=$3::text::uuid AND p.minor=$4 AND p.debit=$5 AND s.code=$6 AND o.wallet
+             FROM bank.bank_plans p JOIN bank.bank_orders o ON o.plan=p.id LEFT JOIN bank.shop_payments s ON s.plan=p.id WHERE p.id=$1::text::uuid",
+            &[&id, &user, &v("payee"), &minor, &debit, &v("shopCode")],
+        )
+        .map(|row| row.map(|r| r.get::<_, Option<bool>>(0) == Some(true)))
+        .map_err(|e| pg(&e))
+    };
+    match with(d.store(), same)? {
+        Some(true) => {}
+        Some(false) => return Err(invalid()),
+        None => write_down(bank, d, user, ctx, (&id, minor, debit))?,
+    }
+    let order = load(d, user, &id, 0)?;
+    advance(bank, d, &order, true)
+}
+fn write_down(
+    bank: &Bank,
+    d: &Deps<'_>,
+    user: &str,
+    ctx: &Ctx<'_>,
+    (id, minor, debit): (&str, i64, i64),
+) -> Result<(), Refusal> {
+    let v = |k| text(&ctx.input, k);
+    if d.w.spends.is_none() {
+        return Err(unavailable());
+    }
+    let price = bank.price(d, user, v("payee"), v("minor"), Some(id), "")?;
+    if field(&price, "debit")? != v("debit") || field(&price, "currency")? != v("currency") {
+        return Err(invalid());
+    }
+    let preview = inner(&price, "preview")?;
+    let ours: i64 = field(preview, "ours")?.parse().map_err(|_| invalid())?;
+    let partner = field(preview, "wallet")?;
+    let at_shop = bank.at_shop(d, user, ctx, &price)?.ok_or_else(invalid)?;
+    crate::partner::door::fits_a_day(
+        "USDC",
+        service_kit::money::Amount::from_scaled(i128::from(debit) * super::CENT),
+    )?;
+    let now = d.now().0;
+    let code = v("shopCode");
+    let name: String = with(d.store(), |c| {
+        c.query_one(
+            "SELECT name FROM bank.test_payees WHERE id=$1::text::uuid AND user_id=$2",
+            &[&v("payee"), &user],
+        )
+        .map(|r| r.get(0))
+        .map_err(|e| pg(&e))
+    })?;
+    let agreed = Json::obj([
+        ("shop", Json::str(&name)),
+        ("code", Json::str(code)),
+        ("currency", Json::str(v("currency"))),
+        ("minor", Json::str(minor.to_string())),
+        ("perDollar", Json::str(field(preview, "perDollar")?)),
+        ("debit", Json::str(debit.to_string())),
+        ("ours", Json::str(ours.to_string())),
+    ]);
+    let offer = Json::obj([
+        ("id", Json::str(id)),
+        ("userId", Json::str(user)),
+        ("way", Json::str("shop")),
+        ("payee", Json::str(&name)),
+        ("title", Json::str(rail::rupiah(minor))),
+        ("partner", Json::str(partner)),
+        ("amount", Json::str(dollars(debit))),
+        ("ours", Json::str(dollars(ours))),
+        ("agreed", Json::str(agreed.compact())),
+        ("signWithin", Json::int(SIGNS_S.into())),
+        ("signBefore", Json::str(Instant(now + SHOP_MS).iso())),
+    ])
+    .compact();
+    bank.set_aside(d, id, code, v("minor"))?;
+    let written = in_tx(d.store(), |tx| {
+        tx.execute(
+            "INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,'once',1,0,'new')",
+            &[&id, &user, &v("payee"), &minor, &debit],
+        )
+        .map_err(|e| pg(&e))?;
+        shop::record(tx, id, user, (code, at_shop.once), ours)?;
+        tx.execute(
+            "UPDATE bank.shop_payments SET offer=$2 WHERE plan=$1::text::uuid",
+            &[&id, &offer],
+        )
+        .map_err(|e| pg(&e))?;
+        if !v("back").is_empty() {
+            guests::claim(tx, (id, user), (code, minor, debit - ours), v("back"), now)?;
+        }
+        tx.execute(
+            "INSERT INTO bank.bank_orders(id,plan,occurrence,due_ms,retry_ms,wallet) VALUES($1::text::uuid,$1::text::uuid,0,$2,$3,true)",
+            &[&id, &now, &now.saturating_add(RETRY_MS)],
+        )
+        .map(|_| ())
+        .map_err(|e| pg(&e))
+    });
+    if written.is_err() {
+        bank.give_back(id);
+    }
+    written
+}
+
+/// Takes a payment as far as it can go now. `watched`: whoever pays is looking, so it waits a moment for the network.
+pub(super) fn advance(
+    bank: &Bank,
+    d: &Deps<'_>,
+    of: &Order,
+    watched: bool,
+) -> Result<Json, Refusal> {
+    let end = Clock::now() + WATCHES;
+    loop {
+        let mut order = load(d, &of.user, &of.plan, of.n)?;
+        if order.is_over() {
+            return order.view(d);
+        }
+        // The timer keeps its hands off it for as long as somebody here is at it.
+        with(d.store(), |c| {
+            c.execute(
+                "UPDATE bank.bank_orders SET retry_ms=$2 WHERE id=$1::text::uuid",
+                &[&order.id, &d.now().0.saturating_add(RETRY_MS)],
+            )
+            .map_err(|e| pg(&e))
+        })?;
+        let waits = watched && Clock::now() < end;
+        match order.step(bank, d, waits) {
+            Ok(Next::Again) => {}
+            Ok(Next::Later) if waits && order.stage != "waiting" => {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            // An answer that got lost: the next round asks again.
+            Ok(Next::Later) | Err(Refusal::Bank(_) | Refusal::Trpc(_)) => {
+                return load(d, &of.user, &of.plan, of.n)?.view(d);
+            }
+            Err(ours) => return Err(ours),
+        }
+    }
+}
+/// Everything that is still under way, whoever left.
+pub(super) fn run(bank: &Bank, d: &Deps<'_>) -> Result<(), Refusal> {
+    let rows = with(d.store(), |c| {
+        c.query(
+            &format!(
+                "{} WHERE o.wallet AND o.stage NOT IN ('cancelled','returned','stopped') AND o.retry_ms<=$1 ORDER BY o.retry_ms,o.id LIMIT 32",
+                super::select()
+            ),
+            &[&d.now().0],
+        )
+        .map_err(|e| pg(&e))
+    })?;
+    // One that can't go on holds up no other.
+    let mut all = Ok(());
+    for row in rows {
+        all = all.and(advance(bank, d, &Order::row(&row), false).map(|_| ()));
+    }
+    all
+}
+
+impl Order {
+    fn is_over(&self) -> bool {
+        !self.open() && (self.stage != "arrived" || !self.elsewhere || self.back > 0)
+    }
+    fn step(&mut self, bank: &Bank, d: &Deps<'_>, waits: bool) -> Result<Next, Refusal> {
+        if self.stage == "arrived" {
+            // They paid the shop another way too, and were told that this one comes back then.
+            let number = another(&self.id, 1);
+            bank.dollars_back(d, &self.id, &number, self.debit, true)?;
+            rail::paid_twice(d, &self.plan)?;
+            self.save_at(d, "arrived", i64::MAX)?;
+            return Ok(Next::Again);
+        }
+        let (offered, state) = match self.seen(d, None)? {
+            Some((_, state)) if waits && state == "sending" => {
+                self.seen(d, Some("sending"))?.ok_or_else(unavailable)?
+            }
+            Some(seen) => seen,
+            None => return self.offer(bank, d),
+        };
+        match (self.stage.as_str(), state.as_str()) {
+            (_, "unclear" | "to_sign" | "sending") => Ok(Next::Later),
+            // It never left, and never will.
+            (_, "missed") => {
+                bank.give_back(&self.id);
+                self.save(d, "cancelled")?;
+                Ok(Next::Again)
+            }
+            (_, "returned") => self.came_back(bank, d, &offered),
+            ("on_way", "paid") => {
+                if self.in_doubt(d.now().0) {
+                    rail::settled_late(d, &self.plan)?;
+                }
+                // Somebody who has paid another way is looked at once more.
+                let again = if self.elsewhere { 0 } else { i64::MAX };
+                self.save_at(d, "arrived", again)?;
+                Ok(Next::Again)
+            }
+            ("waiting", "held") => {
+                let stops = self.too_late(d.now().0)
+                    || may_pay(d, &self.user).as_ref().is_err_and(is_sure_no);
+                self.save(d, if stops { "cancelling" } else { "submitting" })?;
+                Ok(Next::Again)
+            }
+            // Its word is there, and the network doesn't have it yet.
+            ("on_way" | "cancelling", "held") if field(&offered, "said").is_ok() => {
+                if waits {
+                    self.seen(d, Some("held"))?;
+                }
+                Ok(Next::Later)
+            }
+            ("waiting", _) => Err(unavailable()),
+            _ => self.word(bank, d, &offered),
+        }
+    }
+    /// What became of the dollars. None: it was never offered.
+    fn seen(&self, d: &Deps<'_>, not: Option<&str>) -> Result<Option<(Json, String)>, Refusal> {
+        let mut ask = vec![("id".to_owned(), Json::str(&self.id))];
+        if let Some(not) = not {
+            ask.push(("not".to_owned(), Json::str(not)));
+        }
+        let spends = d.w.spends.as_ref().ok_or_else(unavailable)?;
+        match spends.ask("/seen", Json::Object(ask).compact()) {
+            Said::Yes(offered) => {
+                let state = field(inner(&offered, "spend")?, "state")?.to_owned();
+                Ok(Some((offered, state)))
+            }
+            Said::No(code) if code == "personal_pay.not_found" => Ok(None),
+            _ => Err(unavailable()),
+        }
+    }
+    fn offer(&mut self, bank: &Bank, d: &Deps<'_>) -> Result<Next, Refusal> {
+        let spends = d.w.spends.as_ref().ok_or_else(unavailable)?;
+        let offer = self.offer.clone().ok_or_else(invalid)?;
+        match spends.ask("", offer) {
+            Said::Yes(_) => Ok(Next::Again),
+            // It was never there, so nothing can have left.
+            Said::No(_) if self.stage == "waiting" => {
+                bank.give_back(&self.id);
+                self.save(d, "cancelled")?;
+                Ok(Next::Again)
+            }
+            _ => Err(unavailable()),
+        }
+    }
+    /// The partner is asked to pay, or to say that it never will, and its word goes to the contract.
+    fn word(&mut self, bank: &Bank, d: &Deps<'_>, offered: &Json) -> Result<Next, Refusal> {
+        let payment = payment_of(offered)?;
+        let (mut answer, head) = self.look_up(d, bank)?;
+        if field(&answer, "ref")? != self.id {
+            return Err(invalid());
+        }
+        if field(&answer, "state")? == "missing" {
+            let stops = self.too_late(d.now().0)
+                || may_pay(d, &self.user).as_ref().is_err_and(is_sure_no);
+            if self.stage == "submitting" && stops {
+                self.save(d, "cancelling")?;
+            }
+            answer = match self.stage.as_str() {
+                "submitting" => self.hand_over(d, bank, &answer, head, Some(&payment))?,
+                "cancelling" => self.confirm_stop(d, bank, &answer, head, Some(&payment))?,
+                _ => return Ok(Next::Later),
+            };
+        }
+        let state = field(&answer, "state")?.to_owned();
+        let is_it = state == "cancelled" && field(&answer, "ref")? == self.id
+            || state != "cancelled" && state != "review" && self.is_this(&answer, &state)?;
+        let said = match state.as_str() {
+            "arrived" if is_it => "made",
+            "stopped" | "cancelled" if is_it => "not_made",
+            "accepted" | "on_way" if is_it => return Ok(Next::Later),
+            _ => {
+                // Nobody knows what the partner did. Its dollars come back by themselves if it never says.
+                self.save(d, "review")?;
+                return Ok(Next::Later);
+            }
+        };
+        self.note_times(&answer);
+        let Ok(signature) = field(&answer, "signature") else {
+            return Err(unavailable());
+        };
+        let spends = d.w.spends.as_ref().ok_or_else(unavailable)?;
+        let word = Json::obj([
+            ("id", Json::str(&self.id)),
+            ("said", Json::str(said)),
+            ("signature", Json::str(signature)),
+        ]);
+        let Said::Yes(_) = spends.ask("/said", word.compact()) else {
+            return Err(unavailable());
+        };
+        self.save(d, if said == "made" { "on_way" } else { "cancelling" })?;
+        Ok(Next::Again)
+    }
+    /// The dollars are in the wallet again. If the partner has paid all the same, its word came too late, and somebody here has to hear of it.
+    fn came_back(&mut self, bank: &Bank, d: &Deps<'_>, offered: &Json) -> Result<Next, Refusal> {
+        let (mut answer, head) = self.look_up(d, bank)?;
+        if field(&answer, "state")? == "missing" {
+            if self.stage != "cancelling" {
+                self.save(d, "cancelling")?;
+            }
+            answer =
+                self.confirm_stop(d, bank, &answer, head, Some(&payment_of(offered)?))?;
+        }
+        if field(&answer, "state")? == "arrived" {
+            self.note_times(&answer);
+            rail::alarm(
+                d,
+                "partner_unpaid",
+                &self.plan,
+                Some(&format!(
+                    "Payment {} reached its shop, and its dollars had gone back to the customer by then. The shops’ partner hasn’t got them.",
+                    self.id
+                )),
+            )?;
+        }
+        self.save(d, "returned")?;
+        Ok(Next::Again)
+    }
+}
+
+impl Bank {
+    /// Back to the wallet it was paid from, out of the partner's and our part together. Ok: they are there. Otherwise it is asked again later, under the same
+    /// number. `elsewhere`: the shop gave no rupiah back for it.
+    pub(in super::super) fn dollars_back(
+        &self,
+        d: &Deps<'_>,
+        paid: &str,
+        number: &str,
+        cents: i64,
+        elsewhere: bool,
+    ) -> Result<(), Refusal> {
+        let spends = d.w.spends.as_ref().ok_or_else(unavailable)?;
+        for n in 0..MOST_TRIES {
+            let refund = another(number, n);
+            let ask = Json::obj([
+                ("id", Json::str(paid)),
+                ("refund", Json::str(&refund)),
+                ("amount", Json::str(dollars(cents))),
+            ]);
+            for _ in 0..8 {
+                let Said::Yes(said) = spends.ask("/refund", ask.compact()) else {
+                    return Err(unavailable());
+                };
+                match field(inner(&said, "refund")?, "state")? {
+                    "arrived" => return Ok(()),
+                    "missed" => break,
+                    "to_sign" => {
+                        let to_sign = inner(inner(&said, "toSign")?, "typedData")?;
+                        let word = self.ask(Json::obj([
+                            ("op", Json::str("dollars")),
+                            ("ref", Json::str(number)),
+                            ("of", Json::str(paid)),
+                            ("elsewhere", Json::Bool(elsewhere)),
+                            ("toSign", to_sign.clone()),
+                        ]))?;
+                        let signed = Json::obj([
+                            ("refund", Json::str(&refund)),
+                            ("signature", Json::str(field(&word, "signature")?)),
+                        ]);
+                        let Said::Yes(_) = spends.ask("/refund-signed", signed.compact()) else {
+                            return Err(unavailable());
+                        };
+                    }
+                    _ => std::thread::sleep(Duration::from_millis(500)),
+                }
+            }
+        }
+        Err(unavailable())
+    }
+}
