@@ -55,6 +55,7 @@ export const ALLOWED_PUSH_KINDS = new Set([
   'trade.risk.margin',
   'trade.risk.margin_call',
   'trade.risk.liquidation',
+  'bank.shop.other_number',
   'trade.fill',
   'trade.wait.ready',
   'trade.wait.ended',
