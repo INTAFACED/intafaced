@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","35","Oh. It buys 0.08009 Bitcoin. That is about 4,000 dollars, not 100! The 100 is what I lose if it falls to 48,371. So that is the stop loss, it sells there. Okay, I understand now, but I thought I was buying 100 dollars. It is simulated money and I lose only 100, so I accept. Review."]);
+await globalThis.nc.do(print, ["press","Review"]);
