@@ -404,7 +404,7 @@ it('preserves trade and stop word meanings on the desk', async () => {
   expect(optionTexts().some((t) => t.includes('Stop automated trading'))).toBe(false);
 });
 
-it('opens the cold LabRoom directly to What trades without you after Stop automated trading in Desk Search', async () => {
+it('opens the cold LabRoom directly to Automated trading after Stop automated trading in Desk Search', async () => {
   vi.resetModules();
   const { Commands: ColdCommands, useDeskReader: coldDeskReader } = await import('./Commands');
   const { Engine: ColdEngine, Shell: ColdShell } = await import('./core');
@@ -429,5 +429,5 @@ it('opens the cold LabRoom directly to What trades without you after Stop automa
   // Only now load LabRoom cold, as when navigating from Desk before Home/Lab ever loaded.
   const { LabRoom } = await import('../lab/index.tsx');
   await act(async () => root.render(<LabRoom plug={plug} door={() => {}} />));
-  expect(document.body.textContent).toContain('What trades without you');
+  expect(document.body.textContent).toContain('Automated trading');
 });

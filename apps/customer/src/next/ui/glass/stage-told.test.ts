@@ -948,7 +948,7 @@ it('says whether the account can be left alone, and what needs the person', () =
         );
       return [x?.title, x?.topic?.text ?? x?.lines.map((l) => l.words)];
     };
-  const waits = '“Buy the dip” on BTC ended by itself. $999.13 waits in its account.';
+  const waits = '“Buy the dip” on BTC ended. $999.13 is still in its account.';
   expect(nowOf([])).toEqual(['An idea of yours ended', [waits]]);
   expect(nowOf([], bare)).toEqual(['1 item to review', ['BTC has no stop', waits]]);
   // Put away on Home is put away here.

@@ -293,7 +293,7 @@ describe('what a freeze leaves', () => {
     expect(names(left).decide).toEqual([
       'BTC no longer has a stop loss',
       'Your order to buy 0.5 ETH at 2,100 can still fill',
-      '1 repeated buy from your own wallet',
+      '1 recurring buy from your own wallet',
     ]);
     expect(names(left).runs).toEqual(['Stop losses that protect a coin in your wallet']);
   });
