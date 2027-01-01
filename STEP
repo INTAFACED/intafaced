@@ -1,9 +1,10 @@
-const out = [];
-for (const [k, q] of [['mlim2','buy $500 btc limit at 50000'], ['slim','short btc $500 limit 51000 stop 2%'], ['spread','long btc $5000 over 30 minutes stop 2%']]) {
-  await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(2200); if (await page.locator('.veil').count()) await page.keyboard.press('Escape');
-  await t.ask(q); await page.waitForTimeout(1500); await t.snap('a-' + k); const asked = (await page.locator('body').innerText()).slice(0,500).replace(/\n+/g,' | '); await page.keyboard.press('Enter'); await page.waitForTimeout(2800); await t.snap('o-' + k);
-  const all = await page.locator('body').innerText();
+if (!t.phone) t = await home('phone'); else t = open('phone');
+const page2 = t.page || page; const out = [];
+for (const [k, q] of [['sstop','sell stop btc $1000 at 46000 stop 2%'], ['stoplim','buy stop btc $1000 at 52000 limit 52100 stop 2%'], ['lim','buy $500 btc limit at 48000'], ['spread','long btc $5000 over 30 minutes stop 2%']]) {
+  await page2.goto('https://app.local-test.invalid/home'); await page2.waitForTimeout(2200); if (await page2.locator('.veil').count()) await page2.keyboard.press('Escape');
+  await t.ask(q); await page2.waitForTimeout(1500); await page2.keyboard.press('Enter'); await page2.waitForTimeout(2800); await t.snap('o-' + k);
+  const all = await page2.locator('body').innerText();
   const i = all.search(/[^\n]* · (Stop entry|Limit order|Spread order)/);
-  out.push([k, q, asked, i < 0 ? 'NO TYPE TITLE: ' + all.slice(0,900).replace(/\n+/g,' | ') : all.slice(i, i + 650).replace(/\n+/g,' | ')]);
+  out.push([k, i < 0 ? 'NO TYPE TITLE: ' + all.slice(0,900).replace(/\n+/g,' | ') : all.slice(i, i + 300).replace(/\n+/g,' | ')]);
 }
-return out;
+return { w: page2.viewportSize(), out };
