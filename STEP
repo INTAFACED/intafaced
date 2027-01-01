@@ -1,9 +1,5 @@
-globalThis.hold = async (p, name) => { const b = p.getByRole('button',{name}); await b.scrollIntoViewIfNeeded(); await b.hover(); await p.mouse.down(); await new Promise(r=>setTimeout(r,2600)); await p.mouse.up() }
-const main = async () => (await page.locator('body').innerText())
-const review = await page.locator('dialog, [role=dialog], body').first().innerText()
-await hold(page,'Hold to pay')
-await t.draws(250)
-await t.snap('07-weekly-sent')
-const a = await main()
-const i = a.indexOf('Month by month')
-return {review: review.slice(review.indexOf('trader_e1f')-200, review.indexOf('trader_e1f')+400), after:a.slice(0,300), p:(await kit.pressable(page)).slice(-700), tail: a.slice(i-600,i)}
+await t.draws(600)
+const a = await page.locator('body').innerText()
+const i = a.indexOf('Save it as a file')
+await t.snap('08-weekly-after')
+return {s:a.slice(i, i+1200)}
