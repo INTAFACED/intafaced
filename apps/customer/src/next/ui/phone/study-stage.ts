@@ -153,8 +153,9 @@ export class PhoneStage extends Stage {
   }
   /** A tap puts a point, a pull draws from where it began to where it ends, and a finger that rests aims first. */
   private draws(shape: Shape, x0: number, y0: number): Hand {
-    let aims = !!this.making,
-      pulls = false;
+    const first = !this.making;
+    let pulls = false,
+      goes = false;
     const show = (x: number, y: number): void => {
       const p = this.inside(x, y),
         at = this.hit(p.x, p.y);
@@ -162,19 +163,13 @@ export class PhoneStage extends Stage {
       this.aimAt(at, this.making?.at.at(-2) ?? null);
     };
     return {
-      rests: () => {
-        if (pulls) return;
-        aims = true;
-        show(x0, y0);
-      },
-      go: (x, y) => {
-        if (!aims) {
-          aims = true;
-          if (spotsOf(shape) > 1) {
-            pulls = true;
-            this.dot({ x: x0, y: y0 });
-          }
+      rests: () => show(x0, y0),
+      go: (x, y, rested) => {
+        if (!goes && first && !rested && spotsOf(shape) > 1) {
+          pulls = true;
+          this.dot({ x: x0, y: y0 });
         }
+        goes = true;
         show(x, y);
       },
       end: (x, y) => {

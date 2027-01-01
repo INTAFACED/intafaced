@@ -8,7 +8,7 @@ import { useLive } from '../../base/use-live.ts';
 import { atStop, winsAt } from '../../base/exits.ts';
 import type { Dec, Known, Live, Market, Plug } from '../../plug.ts';
 import type { Mark } from '../columns/chart.tsx';
-import { Sign, cash, pct, plain, priced, tone, usePlug } from '../columns/kit.tsx';
+import { cash, pct, plain, priced, tone, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
 import { alike, onto, setsOf, words } from '../desk/chart/chart-sets.ts';
 import { NONE, SHAPES, type Drawing, type Drawings, type Shape, type Shelf } from '../desk/chart/drawings.ts';
@@ -392,7 +392,7 @@ export function DrawRow({ pen, done }: { pen: Pen; done(): void }): JSX.Element 
           </button>
         </div>
         <button type="button" onClick={() => stage.picked.set(null)}>
-          <Sign of="done" />
+          <Glyph d="M5 12.500l4.500 4.500L19 7.500" />
           Done
         </button>
       </div>
@@ -427,7 +427,7 @@ export function DrawRow({ pen, done }: { pen: Pen; done(): void }): JSX.Element 
           done();
         }}
       >
-        <Sign of="done" />
+        <Glyph d="M5 12.500l4.500 4.500L19 7.500" />
         Done
       </button>
     </div>
@@ -459,7 +459,7 @@ function Note({ pen: { stage }, d, done }: { pen: Pen; d: Drawing; done(): void 
         onChange={(e) => type(e.target.value)}
       />
       <button type="submit">
-        <Sign of="done" />
+        <Glyph d="M5 12.500l4.500 4.500L19 7.500" />
         Done
       </button>
     </form>

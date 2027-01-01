@@ -20,9 +20,10 @@ export interface Board {
 }
 /** Something on the chart that goes along with one finger: a line of theirs, a shape that is being drawn, an end of one that is picked. */
 export interface Hand {
-  /** The finger rested before it moved. */
+  /** The finger rests where it came down. */
   rests?(): void;
-  go(x: number, y: number): void;
+  /** `rested`: it did so before it moved. By its own clock: a busy page hears of a move late. */
+  go(x: number, y: number, rested: boolean): void;
   /** The finger has left. True: it only tapped, and that means what a tap there always means. */
   end(x: number, y: number, moved: boolean): boolean;
   /** Something else began: nothing comes of it. */
@@ -159,10 +160,13 @@ export function thumb(el: HTMLElement, on: Told): () => void {
     }
     keep(e);
     if (mode === 'hand') {
-      if (!moved && far <= SLOP) return;
+      if (!moved) {
+        if (far <= SLOP) return;
+        free = e.timeStamp - t0 >= AIMS;
+      }
       moved = true;
       clearTimeout(timer);
-      hand?.go(p.x, p.y);
+      hand?.go(p.x, p.y, free);
       return;
     }
     if (mode === 'line') {

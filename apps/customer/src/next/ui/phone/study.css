@@ -273,7 +273,8 @@
   &.aim {
     width: 132px;
   }
-  &.aim canvas {
+  & canvas {
+    position: static;
     height: 72px;
   }
   &.pulled {
