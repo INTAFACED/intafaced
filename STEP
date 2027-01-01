@@ -1,0 +1,4 @@
+t = await home('phone');
+await t.page.waitForTimeout(3000);
+await t.snap('p01-home');
+return [(await t.page.locator('body').innerText()).slice(0,800), await kit.pressable(t.page).then(x=>String(x).slice(0,900))]
