@@ -4714,6 +4714,8 @@ live/rooms/index.ts
   =all → value | goes
   =says → goes
   =value → needs | value
+  group .goes → waits
+  savings .title → savings
 live/rooms/pay/abroad.ts
   .amount → amount
   .dollars → amount
