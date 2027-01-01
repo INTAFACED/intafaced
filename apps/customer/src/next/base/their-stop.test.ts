@@ -27,7 +27,7 @@ it('an order starts at its own price while it waits, and at the price now once i
   expect(startsAt('long', '0.19', undefined)).toBe('0.19');
 });
 
-test('a limit says that it waits only where the market has still to come to it', () => {
+it('a limit says that it waits only where the market has still to come to it', () => {
   const q = { mark: '100', bid: '99', ask: '101' };
   expect(tradesNow('short', '99', q), 'a long closed just at the bid').toBe(true);
   expect(tradesNow('short', '98.5', q)).toBe(true);

@@ -1470,7 +1470,7 @@ export function SwapForm({
           <Fact name="All it costs, fees included">{s?.cost ? costs(s.cost) : '–'}</Fact>
         </div>
         <Say of={trouble} />
-        {limit && !trouble ? <Waiting side={down ? 'long' : 'short'} limit={limit} quote={known(quote)} /> : null}
+        {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
         <div className="sh-end" />
       </div>
       <GoBar
