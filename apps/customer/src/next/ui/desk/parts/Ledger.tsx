@@ -12,6 +12,7 @@ import { listed } from '../../../base/keys';
 import { usePart } from '../../../base/use-live';
 import { ManualMark } from '../../../base/manual-mark';
 import { useStopKeys, useStopMove } from './StopKeys';
+import { useKeyOf } from '../key-of';
 import { RowExit } from './RowExit';
 import { watchRows } from './steady';
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -77,6 +78,7 @@ const PositionRow = memo(function PositionRow({
 }) {
   const { market, go, popup, review } = useShell(),
     m = useMarket(r.market),
+    keyOf = useKeyOf(),
     watching = usePlug().mode === 'watching';
   // Nothing new from the exchange: the exits stand here as they were, and the head says once that nobody could check them.
   const stop = old ? asRead(r) : coverage(r),
@@ -155,7 +157,11 @@ const PositionRow = memo(function PositionRow({
         </td>
         <td className="extra">
           {r.marginMode === 'isolated' && !watching ? (
-            <button title="Add or remove margin" aria-label={'Edit ' + base(r.market) + ' margin'} onClick={() => popup({ margin: r })}>
+            <button
+              title={'Add or remove margin' + keyOf('Edit margin')}
+              aria-label={'Edit ' + base(r.market) + ' margin'}
+              onClick={() => popup({ margin: r })}
+            >
               {cash(margin)} <Icon name="edit" size={11} />
             </button>
           ) : (
@@ -335,7 +341,8 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
     positions = useFeed(isPositions ? p.positions : NO_POSITIONS),
     latestOrders = useFeed(p.orders),
     orders = useDisplay(latestOrders),
-    waits = useWaits();
+    waits = useWaits(),
+    keyOf = useKeyOf();
   const [picks, pick] = useState<string[] | null>(null);
   const toggleOrder = useCallback(
     (id: string) => pick((current) => (current?.includes(id) ? current.filter((x) => x !== id) : [...(current ?? []), id])),
@@ -481,11 +488,19 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
               ) : (
                 <>
                   {marketOrders && (
-                    <button className="dangerAction" onClick={() => review({ do: 'cancel', orders: 'all', market })}>
+                    <button
+                      className="dangerAction"
+                      title={'Cancel ' + base(market) + keyOf('Cancel market orders')}
+                      onClick={() => review({ do: 'cancel', orders: 'all', market })}
+                    >
                       Cancel {base(market)}
                     </button>
                   )}
-                  <button className="dangerAction" onClick={() => review({ do: 'cancel', orders: 'all' })}>
+                  <button
+                    className="dangerAction"
+                    title={'Cancel all' + keyOf('Cancel all orders')}
+                    onClick={() => review({ do: 'cancel', orders: 'all' })}
+                  >
                     Cancel all
                   </button>
                 </>

@@ -317,16 +317,16 @@ describe('what nobody has asked for', () => {
     await w.file(taken, 'csv');
     await w.service.kill();
 
-    // Nothing is set: nothing goes.
-    await w.start();
+    // More days are set than any of them is old: nothing goes.
+    await w.start({ TRADER_RECORD_KEEP_DAYS: '92' });
     await w.until(async () => (await w.call('/ready')).body.ready === true, 'the service goes round');
     const there = await throughout(1_500, () => Promise.all(ids.map(isThere)));
     expect(there.flat()).not.toContain(false);
-    expect((await w.call('/v1/pace')).body.keepDays).toBeNull();
+    expect((await w.call('/v1/pace')).body.keepDays).toBe(92);
     await w.service.kill();
 
-    // Also while nobody has set a share.
-    await w.start({ TRADER_RECORD_KEEP_DAYS: '90', TRADER_RECORD_WEIGHT_PER_MINUTE: '' });
+    // Nothing is set, as on a server that nobody gave a file of settings: the 90 that people are promised. Also while nobody has set a share.
+    await w.start({ TRADER_RECORD_KEEP_DAYS: '', TRADER_RECORD_WEIGHT_PER_MINUTE: '' });
     await w.until(async () => !(await isThere(old)) && !(await isThere(followed)), 'the old ones are gone');
     expect(await Promise.all([young, opened, taken].map(isThere))).toEqual([true, true, true]);
     expect([await named(people[0]!.address), await named(people[1]!.address), await orphans()]).toEqual([[], [], 0]);

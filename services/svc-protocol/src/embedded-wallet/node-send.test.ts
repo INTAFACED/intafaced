@@ -325,6 +325,17 @@ describe('our service hands on what a made wallet signed', () => {
     expect(await s.paid.count(month)).toBe(before);
   });
 
+  // Catches: the same payment from two devices in one moment that takes twice as much of what a day lets go.
+  it('the same thing under two numbers at once is counted once and goes once', async () => {
+    const s = await stand();
+    const both = await Promise.all([0, 1].map((nonce) => alice.signTransaction({ ...FIELDS, nonce })));
+    const answers = await Promise.all(both.map((signed) => said(s.as(ALICE).send({ chainId: CHAIN, signed }))));
+    expect(answers.filter((one) => one === 'wallet.send_twice')).toHaveLength(1);
+    expect(s.limit.asked).toHaveLength(1);
+    expect(await s.paid.count(monthOf(new Date()))).toBe(1);
+    expect(s.node.has.size).toBe(1);
+  });
+
   // Catches: a payment that somebody heard no about in a freeze, and that goes later all the same; and "it is out" about one that never went.
   it('a press that hears no is over, whatever the reason', async () => {
     const signed = await alice.signTransaction(FIELDS);
