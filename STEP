@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Create","account"]);
+await globalThis.nc.do(print, ["say","4","OK I'm in I think. Still this Night Shift page. The only big button is Join Night Shift, guess that's the next step."]);
