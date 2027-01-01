@@ -1,5 +1,4 @@
-await t.go('/money'); await t.draws(30)
-await page.getByRole('button',{name:'Savings',exact:true}).click(); await t.draws(60)
+await t.draws(200)
 const a = await page.locator('body').innerText()
 await t.snap('20-savings')
-return {url:page.url(), s:a.slice(0,1500), p:(await kit.pressable(page)).slice(0,1500)}
+return a.slice(0,1500)
