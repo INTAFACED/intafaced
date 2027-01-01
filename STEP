@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["wait","3"]);
+await globalThis.nc.do(print, ["say","8","It never asked me for any signature, it just said I'm in. Fine. Trade Bitcoin, that's what I know. But do I even have money here? I haven't put any in."]);
