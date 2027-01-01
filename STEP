@@ -2,11 +2,7 @@ const got=[];
 page.on('response', async r=>{ if(/candle/i.test(r.url())) { try{ got.push([r.url(),await r.text()]) }catch{} } });
 await page.setViewportSize({width:1710,height:980});
 await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(6000);
-await t.ask('volume profile'); await page.waitForTimeout(500); await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
-await page.getByRole('button',{name:'Draw',exact:true}).first().click(); await page.waitForTimeout(200);
-await page.locator('button:visible',{hasText:/^Volume profile$/}).first().click();
-await page.mouse.move(380,500); await page.mouse.down(); await page.mouse.move(430,420,{steps:6}); await page.mouse.move(480,400,{steps:6}); await page.mouse.up();
-await page.waitForTimeout(4000); await t.snap('drawn');
+await page.waitForTimeout(6000);
 print('KEPT'+JSON.stringify(await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/drawings:BTC/.test(k)).map(([k,v])=>v.slice(0,160)))));
 // pull its right end: on the POC line
 await page.waitForTimeout(500);
