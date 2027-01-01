@@ -1,6 +1,5 @@
-t = await open('phone');
 const p = t.page;
-await t.go('/money');
+await p.getByRole('button', { name: /Protected money/ }).click();
 await p.waitForTimeout(3000);
-const names = (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean);
-return { names, url: p.url(), text: (await p.locator('body').innerText()).slice(0, 2600) };
+await t.snap('protected-phone');
+return { url: p.url(), text: (await p.locator('body').innerText()).slice(0, 1800), names: (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean) };
