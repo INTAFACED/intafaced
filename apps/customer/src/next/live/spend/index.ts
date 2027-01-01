@@ -281,6 +281,9 @@ export function createSpend({
         }
       : undefined;
   };
+  // What the exchange lets go stands beside this on the Trading card, which follows every reading of the account. Judged only at its own pace, this said
+  // $5,483.32 under a card of $5,483.41 (#22837). That figure changes with a reading of the account and not with every price, so it is heard of at once.
+  const paced: Pace = { ...pace, but: derive((get): readonly unknown[] => [get(pace.but), withdrawable(get)]) };
   const trading = derive((get): Known<FromTrading | null> => {
     if (get(mine) === null) return NOBODY;
     const now = asked(get);
@@ -314,7 +317,7 @@ export function createSpend({
       words: held === 'missing' || held === 'unread' ? words[held] : after.is === 'missing' ? walk.line : null,
       next: next && { market: marketOf(next.market), stop: str(next.price), first: next.first, more: written(next.more) },
     });
-  }, pace);
+  }, paced);
   let last: { readonly whose: string; readonly at: number; readonly of: SpendNow } | null = null;
   const now = derive((get): Known<SpendNow | null> => {
     const whose = get(mine);
