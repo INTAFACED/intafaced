@@ -1,10 +1,6 @@
-print(await t.long('BTC', 1000, { stop: 57000, target: 66000, leverage: 2 }));
-t = await home('phone');
-const row = t.page.getByRole('button', { name: /Bitcoin|BTC/ }).filter({ visible: true }).first();
-await row.tap();
-await t.page.getByRole('button', { name: 'More', exact: true }).filter({ visible: true }).last().tap();
-await t.page.getByRole('button', { name: /^Take profit/ }).filter({ visible: true }).last().tap();
-await t.page.getByRole('button', { name: '+ Another target' }).tap();
+const sheet = () => t.page.getByRole('dialog').last();
+await t.page.getByRole('button', { name: 'Review', exact: true }).filter({ visible: true }).last().tap();
 await t.page.waitForTimeout(1500);
-await t.snap('phone-two');
-print(await t.page.getByRole('dialog').last().innerText());
+await t.snap('phone-review');
+print(await sheet().innerText());
+print((await t.page.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-8));
