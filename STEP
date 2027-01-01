@@ -1,1 +1,4 @@
-const b=page.getByRole('button',{name:/^Hold to move/}); const r=await b.boundingBox(); await page.mouse.move(r.x+r.width/2,r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(3000); print(await page.evaluate(()=>(document.body.innerText.match(/Back[^]{0,300}/)||[''])[0].replace(/\n/g,' ')));
+await page.waitForTimeout(25000); await page.goto('/money'); await page.waitForTimeout(6000); await t.snap('arrived');
+print(await page.evaluate(()=>(document.body.innerText.match(/You can spend[^]{0,300}/)||[''])[0].replace(/\n/g,' ')));
+await page.goto('/trade/futures'); await page.waitForTimeout(3000);
+print('OFFERS '+await page.evaluate(()=>[...document.querySelectorAll('.payLine,.payWord')].map(x=>x.innerText).join(';')));
