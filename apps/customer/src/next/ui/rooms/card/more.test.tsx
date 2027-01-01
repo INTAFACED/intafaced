@@ -3,6 +3,10 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import type { CardPart, HeldCard, HeldCards } from '../../../plug/rooms/card.ts';
+import { SPANISH } from '../../../speech/spanish.ts';
+import { ENGLISH, SpeechIs } from '../../../speech/speech.ts';
+import { afterSays } from '../family.tsx';
+import { OnceSays } from '../till/sale.tsx';
 import { More } from './more.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,6 +49,7 @@ it('says of each card what it can still do, and that money is on its way only wh
   ]);
   const said = [...host.querySelectorAll('small')].map((one) => one.textContent);
   expect(said).toEqual(['One purchase, up to $120.50', 'One purchase, up to $120.50', 'Paying Warung', 'Used · Warung']);
+  expect(host.querySelector('h3')?.textContent).toBe('Closed cards');
   await end();
 });
 
@@ -86,3 +91,25 @@ it('the same form pressed again is the same card, and another form another one',
   expect(once).toHaveBeenCalledWith({ slot: slots[0], name: 'Concert', limit: '20' });
   await end();
 });
+
+// Catches: the wallet's money beside a single-use card, read as what that card can still pay.
+it.each([
+  ['English', ENGLISH, 'Limit $12.50 · Closes after this payment', 'Your wallet: $299.00 now, $289.60 after'],
+  ['Spanish', SPANISH, 'Límite US$ 12,50 · Se cierra después de este pago', 'Tu billetera: US$ 299,00 ahora, US$ 289,60 después'],
+] as const)(
+  'at the till a card says its own limit and that it closes, and the balance is the wallet’s: %s',
+  async (_, speech, own, wallet) => {
+    const host = document.createElement('div'),
+      root = createRoot(host);
+    const once = { id: '0x1', tail: '00AB', wallet: true, once: true, upTo: '12.5' };
+    await act(async () =>
+      root.render(
+        <SpeechIs value={speech}>
+          <OnceSays card={once} wallet={afterSays('299', '9.4', speech).words} />
+        </SpeechIs>,
+      ),
+    );
+    expect([...host.querySelectorAll('small')].map((one) => one.textContent?.replaceAll('\u00a0', ' '))).toEqual([own, wallet]);
+    await act(async () => root.unmount());
+  },
+);

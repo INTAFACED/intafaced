@@ -169,6 +169,8 @@ export interface Way {
   /** Only from outside. */
   address?: string;
   network?: string; // "Arbitrum"
+  /** Out of the wallet to somebody: the same network by its number. Two sources can name one network differently. */
+  chainId?: number;
   /**
    * What loses money on this way, worst first. Always on screen beside the address, never behind an "i":
    * "Less than 5 USDC is never credited and doesn't come back."
