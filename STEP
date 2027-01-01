@@ -1,5 +1,5 @@
 const S = kit.wait, s = X.s;
-await s.page.goto(kit.PUBLIC + '/money'); await S(2500); await s.page.getByRole('button', { name: 'People', exact: true }).last().click(); await S(2500);
-X.name = (await X.text(s.page, 20000)).match(/@trader_\w+/)?.[0]; print('name ' + X.name); if (!X.name) print((await X.text(s.page, 3000)));
+await s.page.getByRole('tab', { name: 'People', exact: true }).last().click(); await S(2500);
+X.name = (await X.text(s.page, 20000)).match(/@trader_\w+/)?.[0]; print('name ' + X.name); if (!X.name) print((await X.text(s.page, 3000)).slice(-1200));
 await page.getByPlaceholder('0').first().fill('7.25'); await page.getByPlaceholder('Their @handle').fill(X.name ?? ''); await S(2000); print('FORM ' + (await X.text(page, 1500)).slice(150)); await t.snap('a7-noinvoice');
 await page.getByPlaceholder('Its number, or what it is for').fill('INV-204'); await S(1500); print((await X.btn(page))); await t.snap('a8-filled');
