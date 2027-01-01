@@ -1,7 +1,4 @@
-const p = await kit.sameAt('phone', a, a.who, { shotName: (x) => `fifth-phone-${x}.webp` });
-globalThis.p = p;
-await kit.go(p.page, '/trade/futures');
-await kit.wait(6000);
-await p.snap('desk');
-print(await kit.squash(p.page.locator('body')).then((s) => s.slice(0, 500)));
-print(await kit.pressable(p.page));
+await p.page.getByRole('button', { name: 'Half', exact: true }).first().tap();
+await kit.wait(4000);
+await p.snap('review');
+print((await kit.squash(p.page.getByRole('dialog').last())).slice(0, 500));
