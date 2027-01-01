@@ -1,5 +1,8 @@
 const look = async (w)=> print(w+': '+kit.bookLine(await kit.venueBook(user)));
-let p=t.page??page; await p.getByRole('button',{name:/^Allow stops/}).click(); await p.waitForTimeout(5000);
-const h=p.getByRole('button',{name:/^Hold/}).last(); print(await h.innerText()); const bb=await h.boundingBox();
+t=await home('phone'); let p=t.page??page;
+await t.ask('sell stop sol 145 limit 144.5 $500 stop 2%'); await p.waitForTimeout(1000);
+await p.getByRole('button',{name:'Review'}).first().click(); await p.waitForTimeout(1000);
+const al=p.getByRole('button',{name:'Allow stops'}); await al.waitFor({timeout:8000}).then(()=>al.click()).catch(()=>print('no allow step'));
+const h=p.getByRole('button',{name:/^Hold/}).last(); await h.waitFor({timeout:12000}); await p.waitForTimeout(1500); print(await h.innerText()); const bb=await h.boundingBox();
 await p.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(3500); await look('placed'); await t.snap('q3');
 await p.goto('about:blank'); await kit.price('SOL',144.9); await new Promise(r=>setTimeout(r,2000)); await look('closed, 144.9');
