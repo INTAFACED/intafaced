@@ -1,20 +1,9 @@
-await page.setViewportSize({ width: 3440, height: 1440 });
-const o = new URL(page.url()).origin;
-await page.context().clearCookies();
-await page.evaluate(async () => { localStorage.clear(); sessionStorage.clear(); for (const d of await indexedDB.databases()) indexedDB.deleteDatabase(d.name); });
-await page.goto(o + '/trade/futures?around', { waitUntil: 'load' });
-await page.waitForTimeout(9000);
-await t.snap('welcome-around-3440');
-const steps = [];
-await page.getByRole('button', { name: 'Watch the tour' }).filter({ visible: true }).first().click({ timeout: 10000 }).catch((e) => steps.push('watch: ' + e.message.slice(0, 100)));
-for (let i = 0; i < 14; i++) {
-  await page.waitForTimeout(1200);
-  const go = page.getByRole('button', { name: /^(Continue|Next|Start trading|Open the desk|Done|Finish)/ }).filter({ visible: true }).last();
-  if (!(await go.count())) break;
-  steps.push((await go.innerText()).replace(/\s+/g, ' '));
-  const ok = await go.click({ timeout: 6000 }).then(() => true, () => false);
-  if (!ok) { steps.push('stuck'); break; }
-}
-const names = (await page.getByRole('button').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
-await t.snap('tour-end2-3440');
-return JSON.stringify({ steps, url: page.url(), on: await page.evaluate(() => [...document.querySelectorAll('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"]')].map((e) => e.textContent.trim()).filter(Boolean).slice(0, 3)), buttons: names.slice(0, 12), tail: names.slice(-8) });
+await t.snap('tour-last-3440');
+await page.getByRole('button', { name: 'Open my desk' }).filter({ visible: true }).first().click({ timeout: 8000 });
+await page.waitForTimeout(7000);
+const st = () => page.evaluate(() => [...document.querySelectorAll('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"]')].map((e) => e.textContent.trim()).filter(Boolean).slice(0, 2));
+const a = { url: page.url(), on: await st() };
+await page.reload(); await page.waitForTimeout(9000);
+await t.snap('tour-opened-3440');
+const vis = (await page.getByRole('button').filter({ visible: true }).allInnerTexts()).filter((x) => /Watch the tour|Open my desk/.test(x));
+return JSON.stringify({ a, reload: { url: page.url(), on: await st() }, vis });
