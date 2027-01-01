@@ -1,8 +1,10 @@
 {
   "builds": {
-    "now": "49f060f866d7b1fcba9d3daa84a8280547b48d76"
+    "before": "49f060f866d7b1fcba9d3daa84a8280547b48d76",
+    "first": "d3a573cc21ca1b9a97b45e201d5abcc9bd44e1d6",
+    "now": "6ff2bf6f624f2d456662bab24f47927d0ddbb98d"
   },
   "rounds": 4,
-  "machines": [1],
-  "what": ["style"]
+  "machines": [1, 2, 3, 4],
+  "what": ["live"]
 }
