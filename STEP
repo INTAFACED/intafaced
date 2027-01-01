@@ -1,5 +1,6 @@
-const b = globalThis.__friend; await b.bringToFront();
-print(await b.getByRole('dialog').count());
-print((await b.locator('body').innerText()).replace(/[\w.]+@local-test\.invalid/g, '…').slice(-600));
-print(JSON.stringify(await b.getByRole('button').allInnerTexts()).slice(0, 500));
-print(await b.evaluate(() => [...document.querySelectorAll('input,select')].map((e) => (e.name || e.type) + '=' + (e.type === 'password' ? (e.value ? 'set' : '') : e.value))));
+const b = globalThis.__friend; await b.bringToFront(); const d = b.getByRole('dialog').first();
+const sel = d.locator('select[name="country"], select').nth(1); await sel.selectOption('AR').catch((e)=>print(e.message.slice(0,80)));
+const no = d.locator('input[name="us person"]').first(); await no.check({ force: true }).catch((e)=>print(e.message.slice(0,80)));
+await d.getByRole('button', { name: 'Create account' }).click({ force: true }); await b.waitForTimeout(9000);
+print('dialogs', await b.getByRole('dialog').count());
+print((await b.getByRole('dialog').count() ? await b.getByRole('dialog').first().innerText() : await b.locator('body').innerText()).replace(/[\w.]+@local-test\.invalid/g, '…').slice(-400));
