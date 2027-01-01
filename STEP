@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","6","Bitcoin perpetual is open already. I'll go Long, small."]);
+await globalThis.nc.do(print, ["press","Long"]);
