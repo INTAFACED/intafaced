@@ -1,10 +1,4 @@
-await page.keyboard.press('Escape');
-await page.locator('tr',{hasText:'0.01658 BTC'}).first().click(); await t.draws(20);
-await page.getByRole('button',{name:'Edit exits'}).click(); await t.draws(60);
-await t.snap('d6-exits');
-const dlg = page.getByRole('dialog').last();
-const a = await dlg.innerText();
-await kit.price('BTC', 63000); await page.waitForTimeout(8000); await t.draws(60);
-await t.snap('d7-exits-moved');
-const b = await dlg.innerText();
-return [a,b, await t.book()]
+await page.keyboard.press('Escape'); await t.draws(30);
+await page.getByRole('tab',{name:/Open orders/}).or(page.getByRole('button',{name:/Open orders/})).first().click(); await t.draws(40);
+await t.snap('d8-orders');
+return [await page.locator('tr',{hasText:'0.01658'}).allInnerTexts(), JSON.stringify(await page.locator('tr',{hasText:'0.01658'}).first().locator('button').evaluateAll(b=>b.map(x=>x.getAttribute('aria-label')||x.textContent)))]
