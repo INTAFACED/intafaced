@@ -5,9 +5,11 @@
  */
 import type { Dec, Draft, Live, Market, MarketId } from '../../plug.ts';
 import { alsoNow } from '../also.ts';
+import { rateOf } from '../aside.ts';
+import { atStops } from '../at-stops.ts';
 import { doubtsOf, heldWords, holdsNone } from '../also-said.ts';
 import { coverOf } from '../cover.ts';
-import { cmp, fromPixel, sign } from '../dec.ts';
+import { cmp, fromPixel, neg, sign } from '../dec.ts';
 import { percent, price } from '../format.ts';
 import { clockAt, doneLine, limitLine } from './limits.ts';
 import { label } from './markets.ts';
@@ -333,7 +335,12 @@ function before(s: Seen): MorningLine | null {
     also = alsoNow(s.plug.also?.read()),
     waits = list(s.plug.orders).filter((o) => !o.trigger || o.role === 'entry').length,
     bare = open.filter((p) => coverOf(p).is === 'none'),
-    stops = list(s.plug.dangers).filter((d) => d.kind === 'stop' && d.cost && sign(d.cost) > 0),
+    account = val(s.plug.account.read()),
+    dangers = s.plug.dangers?.read(),
+    stops = open.flatMap((p) => {
+      const there = atStops(p, dangers, rateOf(account, p));
+      return there?.fees && there.makes && sign(there.makes) < 0 ? [neg(there.makes)] : [];
+    }),
     name = (id: MarketId): string => names.by.get(id)?.base ?? id;
   return {
     id: 'before',
@@ -346,7 +353,7 @@ function before(s: Seen): MorningLine | null {
     note: [
       ...heldWords(also),
       ...doubtsOf(also),
-      stops.length ? `At their stops they lose ${stops.map((d) => `${cash(d.cost!)} USDC`).join(' and ')}` : '',
+      stops.length ? `At their stops they lose ${stops.map((lost) => `${cash(lost)} USDC`).join(' and ')}` : '',
       bare.length ? `No stop on ${bare.map((p) => name(p.market)).join(', ')}` : '',
       waits ? `${waits} ${waits === 1 ? 'order waits' : 'orders wait'}` : '',
     ]

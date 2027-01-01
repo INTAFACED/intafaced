@@ -8,8 +8,10 @@ import {
   VenueWireError,
   decodeVenueWire,
   encodeVenueWire,
+  isTestVenue,
   type PreparedVenueAction,
   type UserVenue,
+  type UserVenueCircleRoute,
   type UserVenueDepositRoute,
   type VenueSignature,
 } from '@intafaced/venue-contracts';
@@ -21,9 +23,11 @@ import {
   type HyperliquidOptions,
   type VenueWeightMinute,
 } from './core.js';
+import { formatAmount } from '@intafaced/ledger-client/money';
+import { circleRoutes, type ReadPage } from './circle-fee.js';
 import { isJourneyRead, JOURNEY_READ_HEADER, journeyRead } from './journey-read.js';
 import { HL_TESTNET } from './network.js';
-import { HyperliquidUserVenue, type HlStart } from './venue.js';
+import { HyperliquidUserVenue, type HlStart, type VenueLock } from './venue.js';
 
 export const HL_TESTNET_WALLET_CHAIN_ID = HL_TESTNET.walletChainId;
 
@@ -49,8 +53,45 @@ export const HL_TESTNET_DEPOSIT_ROUTE: UserVenueDepositRoute = {
 export interface UserVenueServerInfo {
   readonly chainId: number;
   readonly deposit: UserVenueDepositRoute | null;
+  /** The way in over Circle, with what it costs now. Null: nobody can say that now, so it isn't offered. */
+  readonly circleDeposit?: () => Promise<UserVenueCircleRoute | null>;
   readonly source?: ReplaySource;
   readonly walletReads?: VenueWalletReads;
+  readonly lock?: VenueLock;
+}
+
+/** The founders' release over the wire. `real: false`: this venue holds no real money and has no lock. */
+export type RealMoneyAnswer =
+  | { readonly real: false }
+  | { readonly real: true; readonly refused: string }
+  | {
+      readonly real: true;
+      readonly refused: null;
+      readonly commit: string;
+      readonly allows: readonly string[];
+      readonly accounts: readonly string[];
+      readonly largest: string;
+      readonly largestPerDay: string;
+      readonly endsAt: string;
+    };
+
+async function realMoney(lock: VenueLock | null): Promise<RealMoneyAnswer> {
+  if (lock === null) return { real: false };
+  try {
+    const { commit, allows, accounts, largest, largestPerDay, endsAt } = await lock.release();
+    return {
+      real: true,
+      refused: null,
+      commit,
+      allows,
+      accounts,
+      largest: formatAmount(largest),
+      largestPerDay: formatAmount(largestPerDay),
+      endsAt: endsAt.toISOString(),
+    };
+  } catch (error) {
+    return { real: true, refused: messageOf(error) };
+  }
 }
 
 export interface VenueWalletReads {
@@ -433,17 +474,30 @@ async function answerUserVenueRaw(
 ): Promise<readonly [number, unknown, boolean]> {
   if (method === 'GET' && path === '/health') {
     const source = info.source ? { kind: info.source.kind, recording: info.source.recording, trader: info.source.trader } : null;
-    return [200, { ok: true, label: 'TEST', venue: venue.venue.id, chainId: info.chainId, ...(source ? { source } : {}) }, false];
+    return [
+      200,
+      {
+        ok: true,
+        ...(isTestVenue(venue.venue) ? { label: 'TEST' } : {}),
+        venue: venue.venue.id,
+        chainId: info.chainId,
+        ...(source ? { source } : {}),
+      },
+      false,
+    ];
   }
+  // What the founders signed, as it holds this moment: the first thing the first real trade looks at.
+  if (method === 'GET' && path === '/real-money') return [200, await realMoney(info.lock ?? null), false];
   if (method === 'GET' && path === '/replay/misses') return [200, { misses: info.source?.misses() ?? [] }, false];
   if (method === 'GET' && path === '/venue')
     return [
       200,
       {
-        label: 'TEST',
+        ...(isTestVenue(venue.venue) ? { label: 'TEST' } : {}),
         venue: venue.venue,
         chainId: info.chainId,
         deposit: info.deposit,
+        ...(info.circleDeposit ? { circleDeposit: await info.circleDeposit() } : {}),
         ...(info.walletReads ? { walletReads: info.walletReads } : {}),
       },
       false,
@@ -744,6 +798,12 @@ export interface StartHyperliquidVenueOptions {
   readonly nonceSource?: HyperliquidNonceSource;
   readonly timeoutMs?: number;
   readonly perpDexs?: readonly string[];
+  /**
+   * Offer the way in over Circle too. Always on the real network, which has no other. On the test network it loses what is sent to an account
+   * that the real one doesn't know, so there only a rehearsal asks for it.
+   */
+  readonly circleDeposits?: boolean;
+  readonly fetchCircle?: ReadPage;
   /** Which of Hyperliquid's two networks, once and for good. Left out: the test network. */
   readonly start?: HlStart;
   readonly marketStream?: HyperliquidOptions['marketStream'];
@@ -795,7 +855,16 @@ export async function startHyperliquidVenueServer(
     userVenueHandler(venue, {
       chainId: network.walletChainId,
       deposit: onTestnet ? HL_TESTNET_DEPOSIT_ROUTE : null,
+      ...(opts.circleDeposits || !onTestnet
+        ? {
+            circleDeposit: circleRoutes(network, {
+              fetch: opts.fetchCircle ?? ((url, init) => globalThis.fetch(url, init)),
+              ...(opts.clock ? { clock: opts.clock } : {}),
+            }),
+          }
+        : {}),
       ...(opts.source ? { source: opts.source } : {}),
+      ...(start.lock ? { lock: start.lock } : {}),
       // The app that can sign never holds a line of its own to the real exchange: there it reads through us.
       ...(opts.fetch || !onTestnet ? {} : { walletReads: { baseUrl: network.apiUrl, perpDexs: [...(opts.perpDexs ?? [])] } }),
     }),

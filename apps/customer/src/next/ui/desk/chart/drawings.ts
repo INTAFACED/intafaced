@@ -1,8 +1,9 @@
 /** Drawings: where they stand (a time and a price, so they are the same on every interval), what they look like, how they are grabbed. */
 import { sameValue } from '../../../base/known.ts';
 import type { Known, Time } from '../../../plug.ts';
+import { type Profile, pricesOf } from './profile.ts';
 
-export type Shape = 'line' | 'ray' | 'level' | 'channel' | 'box' | 'fib' | 'measure' | 'text' | 'long' | 'short';
+export type Shape = 'line' | 'ray' | 'level' | 'channel' | 'box' | 'fib' | 'measure' | 'text' | 'long' | 'short' | 'profile';
 export interface Spot {
   t: Time;
   p: number;
@@ -23,6 +24,7 @@ export const SHAPES: readonly { shape: Shape; name: string; spots: number; icon:
   { shape: 'box', name: 'Box', spots: 2, icon: 'M4 6h16v12H4z' },
   { shape: 'fib', name: 'Fibonacci', spots: 2, icon: 'M3 4h18M3 10h18M3 14h18M3 20h18' },
   { shape: 'measure', name: 'Measure', spots: 2, icon: 'M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4' },
+  { shape: 'profile', name: 'Volume profile', spots: 2, icon: 'M4 3v18M4 6h6M4 10h15M4 14h10M4 18h4' },
   { shape: 'text', name: 'Text', spots: 1, icon: 'M5 6V4h14v2M12 4v16M9 20h6' },
   { shape: 'long', name: 'Long position', spots: 1, icon: 'M4 4h16v10H4zM4 14h16v5H4zM12 11V7m-2 2 2-2 2 2' },
   { shape: 'short', name: 'Short position', spots: 1, icon: 'M4 5h16v5H4zM4 10h16v10H4zM12 13v4m-2-2 2 2 2-2' },
@@ -34,13 +36,22 @@ export const LEVELS: readonly number[] = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1,
 export interface Paper {
   x(t: Time): number;
   y(p: number): number;
+  /** Where the candle that opens then begins, and not its middle. */
+  edge(t: Time): number;
+  /** What was traded in the time that is drawn. */
+  profile(d: Drawing): Profile | null;
   left: number;
   right: number;
   top: number;
   bottom: number;
 }
 type P = readonly [number, number];
-export const onPaper = (d: Drawing, s: Paper): P[] => d.at.map((a) => [s.x(a.t), s.y(a.p)]);
+export function onPaper(d: Drawing, s: Paper): P[] {
+  if (d.shape !== 'profile') return d.at.map((a) => [s.x(a.t), s.y(a.p)]);
+  // A time and no price: its ends stand on the price at which most was traded.
+  const its = s.profile(d);
+  return d.at.map((a) => [s.edge(a.t), s.y(its ? pricesOf(its).poc : a.p)]);
+}
 
 /** How far a point is from a piece of a line; `on` goes past its second end. */
 export function fromLine(px: number, py: number, a: P, b: P, on = false): number {
@@ -109,6 +120,14 @@ export function grips(d: Drawing, px: number, py: number, s: Paper, near = 6): G
       const x0 = Math.min(a[0], b[0]) - near,
         on = px >= x0 && px <= Math.max(a[0], b[0]) + near;
       return on && LEVELS.some((l) => Math.abs(py - (b[1] + (a[1] - b[1]) * l)) < near) ? 'body' : null;
+    }
+    case 'profile': {
+      const its = s.profile(d),
+        [y0, y1] = its ? [s.y(its.low + its.size * its.rows.length), s.y(its.low)] : [a[1], a[1]];
+      return fromLine(px, py, a, b) < near ||
+        ((Math.abs(px - a[0]) < near || Math.abs(px - b[0]) < near) && py > y0 - near && py < y1 + near)
+        ? 'body'
+        : null;
     }
     case 'measure':
       return inside(a[0], a[1], b[0], b[1]) ? 'body' : null;

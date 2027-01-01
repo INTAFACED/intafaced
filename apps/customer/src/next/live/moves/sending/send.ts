@@ -7,7 +7,7 @@
 import { BANK_OWN_MOVES_TO_WALLET } from '@intafaced/contracts/bank-own-moves-2-procedures';
 import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_MESSAGE } from '@intafaced/contracts/bank-own-moves-procedures';
 import { coinName } from '@intafaced/contracts/coin-name';
-import type { VenueDeposit, VenueListedWithdrawal } from '@intafaced/contracts/protocol-venue-account';
+import type { VenueCircleRoute, VenueDeposit, VenueListedWithdrawal } from '@intafaced/contracts/protocol-venue-account';
 import { VENUE_ACTION_SETTLE } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { VenuePosition, VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import { withDepositAccount } from '@intafaced/venue-contracts';
@@ -16,6 +16,7 @@ import type { confirmWithStepUp } from '../../../../features/account/plain';
 import { defaultWay, withdrawWays, WAY_CHANGED } from '../../../../features/money/move/move-flow';
 import {
   checkDeposit,
+  circleCallFee,
   estimateCallFee,
   gasToken,
   readWalletFunds,
@@ -26,9 +27,12 @@ import { signingGate, type SigningGate } from '../../../../features/protocol/wal
 import {
   createProtocolApi,
   depositCoin,
+  doorIn,
   toTokenUnits,
   type createVenueAccountApi,
-  type VenueDepositRoute,
+  type DoorIn,
+  type SignRequest,
+  type SignResult,
   type VenueWithdrawalTerms,
 } from '../../../../features/protocol/plain';
 import {
@@ -161,6 +165,8 @@ export interface SendingDeps {
     /** Loaded when somebody pays, or for one that is on its way. Null: it couldn't be, so nobody was asked to sign anything. */
     readonly load: () => Promise<HandsIn | null>;
   };
+  /** Has the wallet sign something for a network. Money over Circle needs that before it can go. */
+  readonly sign?: (request: SignRequest, chainId: number, owner: string) => Promise<SignResult>;
   readonly next: Next;
   readonly became: Became;
   readonly landed: Landed;
@@ -411,7 +417,7 @@ export function payFacts(
     gas: { coin: gas.coin, has: gas.has },
   };
 }
-export function networkOf({ chainId, network }: Pick<VenueDepositRoute, 'chainId' | 'network'>): string {
+export function networkOf({ chainId, network }: Pick<DoorIn, 'chainId' | 'network'>): string {
   return nameOf(chainId, network ?? null) ?? `network ${chainId}`;
 }
 
@@ -559,7 +565,7 @@ export function createSending(deps: SendingDeps) {
   ): Promise<{ facts: InFacts; funds: Awaited<ReturnType<typeof readWalletFunds>>; read: Node } | Refusal> {
     const up = await account().status();
     if (!up.ok) return said(up);
-    const route = up.data.enabled && up.data.available ? (up.data.deposit ?? null) : null;
+    const route = up.data.enabled && up.data.available ? doorIn(up.data) : null;
     if (!route) return NO_DOOR;
     const network = networkOf(route);
     const read = node(owner, route.chainId);
@@ -569,6 +575,7 @@ export function createSending(deps: SendingDeps) {
     const waits = gone(route, book(owner).list(), [], now());
     const gas = { coin: gasToken(route.chainId).symbol, has: dec(funds.gas.amount) ?? ZERO };
     const may = sub(dec(funds.token.amount) ?? ZERO, waits);
+    if (route.circle && !deps.sign) return NO_DOOR;
     return { facts: { coin: depositCoin(route), exchange: exchange(), route, network, may, gas }, funds, read };
   }
 
@@ -696,6 +703,7 @@ export function createSending(deps: SendingDeps) {
       onward: false,
       passed: null,
       signature: null,
+      until: null,
       owner,
       account: accountStanding(owner),
       asset: coin,
@@ -800,7 +808,9 @@ export function createSending(deps: SendingDeps) {
    * What the wallet pays into trading. The chain names only the wallet, so where the exchange reads it, which is practice alone, the payment says itself
    * which account it was confirmed for. Null: nobody knows which one.
    */
-  function callIn(route: VenueDepositRoute, units: bigint, { owner, account: its }: Pick<Entry, 'owner' | 'account'>) {
+  function callIn(route: DoorIn, units: bigint, { owner, account: its }: Pick<Entry, 'owner' | 'account'>) {
+    // sent straight to Circle's contract the money is lost: that way has a call of its own (`overCircle`)
+    if (route.circle) return null;
     const call = callOf(route, units);
     if (!route.namesAccount || !deps.ours(owner)) return call;
     return its === null ? null : { ...call, data: withDepositAccount(call.data, its) };
@@ -817,8 +827,8 @@ export function createSending(deps: SendingDeps) {
     if (units === null) return no('next.stopped', `${coin} can’t be split that finely. Use fewer decimal places.`);
     const plain = blank('deposit', owner, view);
     const call = callIn(route, units, plain);
-    if (!call) return NO_ACCOUNT;
-    const fee = await estimateCallFee(read, route.chainId, { from: owner, ...call });
+    if (!call && !route.circle) return NO_ACCOUNT;
+    const fee = await (call ? estimateCallFee(read, route.chainId, { from: owner, ...call }) : circleCallFee(read, route.chainId));
     const checked = checkDeposit({ amount: view.amount!, route, funds, fee });
     if (!checked.ok) return no(`next.${checked.stop.kind}`, STOPS[checked.stop.kind]);
     if (!fee.known) return NO_GAS_PRICE;
@@ -829,13 +839,15 @@ export function createSending(deps: SendingDeps) {
     };
     if (heldBy(rows, entry)) return HELD;
     const list = seen.ok ? seen.data.value.map((one) => ({ at: Date.parse(one.seenAt), amount: one.amount })) : [];
+    const pays = `The network takes about ${roughly(fee.amount)} ${facts.gas.coin} for that`;
     return {
       shown: withGas(view, facts.gas.coin, fee.amount),
       entry,
-      words: `Move ${many(view.amount!, coin)} from your wallet to trading. It’s there${about(view.takes) || ' once the exchange has seen it'}.`,
+      words: `Move ${many(view.amount!, coin)} from your wallet to trading. ${route.circle ? `${many(view.arrives!, coin)} arrives` : 'It’s there'}${about(view.takes) || ' once the exchange has seen it'}.`,
       steps: [
-        `Your wallet signs and sends it on ${network}. The network takes about ${roughly(fee.amount)} ${facts.gas.coin} for that`,
-        'The network confirms it',
+        ...(route.circle ? [`Your wallet signs that Circle may take ${many(view.amount!, coin)}, once`] : []),
+        `Your wallet signs and sends it on ${network}. ${pays}`,
+        route.circle ? `Circle carries it over and keeps ${many(view.fee!, coin)}` : 'The network confirms it',
         'It arrives in trading',
       ],
       twin: twinOf(entry, rows, list),
@@ -1359,13 +1371,41 @@ export function createSending(deps: SendingDeps) {
     if (elsewhere) return ends(kept, one.id, no('next.changed', `The exchange takes money in at another place now. ${LOOK_AGAIN}`));
     if ((dec(one.amount) ?? ZERO) > facts.may) return ends(kept, one.id, no('next.not_enough', STOPS.not_enough));
     const units = toTokenUnits(one.amount, route.tokenDecimals)!;
-    const call = callIn(route, units, one);
+    if (route.circle && !same(route.circle.fee, one.fee) && (dec(route.circle.fee) ?? ZERO) > (dec(one.fee) ?? ZERO))
+      return ends(kept, one.id, no('next.changed', `Circle keeps ${many(route.circle.fee, one.coin)} now. ${LOOK_AGAIN}`));
+    const over = route.circle ? await overCircle(kept, one, route, units) : null;
+    if (over && isRefusal(over)) return over;
+    const call = over ?? callIn(route, units, one);
     // written down before anybody knew which account it was for, so nobody can say where it belongs
     if (!call) return ends(kept, one.id, no('next.changed', ELSE));
     return goes(kept, one, { chainId: route.chainId, ...call }, read, (fee) => {
       const checked = checkDeposit({ amount: one.amount, route, funds, fee });
       return checked.ok ? null : no(`next.${checked.stop.kind}`, STOPS[checked.stop.kind]);
     });
+  }
+  /** Over Circle the wallet signs first that exactly this amount may be taken, once. Nothing leaves by that alone. */
+  async function overCircle(kept: Book, one: Entry, route: VenueCircleRoute, units: bigint): Promise<Call | Refusal> {
+    const { sign } = deps;
+    const circle = sign && (await import('./circle').catch(() => null));
+    if (!circle) return waits(kept, one.id, no('next.pay_away', 'This page couldn’t load what sends it. Nothing left. Try again.'));
+    const its = { route, units, one, now: now() };
+    try {
+      const signed = await circle.permitted(its, (request, chainId) => sign(request, chainId, one.owner));
+      if ('status' in signed)
+        return signed.status === 'rejected'
+          ? ends(kept, one.id, no('next.wallet_rejected', 'You turned it down in your wallet. Nothing left.'))
+          : waits(kept, one.id, no('next.wallet_failed', `${sentence(signed.message)} Nothing left.`));
+      kept.change(one.id, signed);
+      return circle.callOver({ ...its, now: now() }, signed);
+    } catch (error) {
+      if (memoryFails(error)) throw error;
+      if (circle.isTooLittle(error)) return ends(kept, one.id, no('next.below_minimum', STOPS.below_minimum));
+      return waits(
+        kept,
+        one.id,
+        no('next.wallet_failed', 'Your wallet didn’t sign it in a way that can be used. Nothing left. Try again.'),
+      );
+    }
   }
   /** Spending takes money in where the person saw it. Null: it does. */
   async function otherTill(kept: Book, one: Entry): Promise<Refusal | null> {
@@ -1463,8 +1503,10 @@ export function createSending(deps: SendingDeps) {
     if (isRefusal(told)) return kept.change(one.id, { why: told.words }, 'left');
     const { route, network, gas } = told.facts;
     const units = toTokenUnits(one.amount, route.tokenDecimals);
-    const call = units === null ? null : (callIn(route, units, one) ?? callOf(route, units));
-    const fee = call && (await estimateCallFee(told.read, route.chainId, { from: one.owner, ...call }));
+    const call = units === null || route.circle ? null : (callIn(route, units, one) ?? callOf(route, units));
+    const fee = await (call
+      ? estimateCallFee(told.read, route.chainId, { from: one.owner, ...call })
+      : route.circle && circleCallFee(told.read, route.chainId));
     if (!fee?.known) return kept.change(one.id, { why: NO_GAS_PRICE.words }, 'left');
     kept.change(
       one.id,
@@ -1739,7 +1781,10 @@ export function createSending(deps: SendingDeps) {
     found(
       kept,
       one,
-      seen.flatMap((each) => (same(each.amount, one.amount) ? [{ hash: low(each.txHash), at: Date.parse(each.seenAt) }] : [])),
+      // over Circle the exchange names it by a transaction of its own network, and only the wallet's network knows this one
+      one.until !== null
+        ? []
+        : seen.flatMap((each) => (same(each.amount, one.amount) ? [{ hash: low(each.txHash), at: Date.parse(each.seenAt) }] : [])),
     );
   async function findPaid(kept: Book, one: Entry): Promise<void> {
     const { chainId, token, decimals, address } = one.door!;

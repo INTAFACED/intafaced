@@ -1131,11 +1131,11 @@ describe('"Am I safe?" for somebody who owns the coin that they trade', () => {
   it('takes it along to the stop, and the sentence is then about the trade alone', () => {
     const row = asks('Am I safe?', btc('long', stopped('45000')), live([own('trading')]), safe('401.5'));
     expect(row.title).toBe(
-      'If your stop loss is hit, your trade loses about $402 from here, not counting the BTC you own. A sudden jump can cost more.',
+      'If your stop loss is hit, your trade loses about $401.50 from here, not counting the BTC you own. A sudden jump can cost more.',
     );
     expect(row.picture).toMatchObject({ change: '-801.5', after: '9198.5', says: 'If your stop loss is hit' });
     expect(asks('Bin ich sicher?', btc('short', stopped('55000')), live([own('trading')]), safe('401.5')).title).toMatch(
-      /^Wenn dein Stop-Loss greift, verliert dein Trade von jetzt an etwa 402 USD, deine eigenen BTC nicht mitgezählt\./,
+      /^Wenn dein Stop-Loss greift, verliert dein Trade von jetzt an etwa 401,50 USD, deine eigenen BTC nicht mitgezählt\./,
     );
   });
   it('says what of it isn’t in the figure, and has no figure while nobody knows', () => {
@@ -1651,11 +1651,21 @@ it('says what can still hurt, and not what today already cost', () => {
   });
   expect(sentence(limitReplyDe)).toBe('Nein. BTC stop is a limit order, so a fast move can jump over it.');
   expect(limitReplyDe.todo).toBe('Position prüfen');
-  const stop = (cost: string) => partial<Danger>({ kind: 'stop', cost });
+  const stop = (market: string, cost: string) => partial<Danger>({ kind: 'stop', market, cost });
   const walk = partial<Walk>({ is: 'go', covered: true });
-  const both = [partial<Position>({}), partial<Position>({})];
-  expect(said({ line: offer, positions: both, orders: [], dangers: [stop('96057.28'), stop('71000')], walk })).toBe(
-    'If both stop losses are hit, your account drops by about $167,058 from here. A sudden jump can cost more.',
+  const both = ['BTC-PERP', 'ETH-PERP'].map((market) =>
+    partial<Position>({
+      market,
+      side: 'long',
+      size: '1',
+      mark: '100',
+      profit: '0',
+      guardsRead: 'known',
+      stop: partial<Exit>({ orderId: market, trigger: '90', result: null, open: null }),
+    }),
+  );
+  expect(said({ line: offer, positions: both, orders: [], dangers: [stop('BTC-PERP', '96057.28'), stop('ETH-PERP', '71000')], walk })).toBe(
+    'If both stop losses are hit, your account drops by about $167,057.28 from here. A sudden jump can cost more.',
   );
   const reached = { ...offer, words: 'You’ve lost $62,000 today, past your $61,900 limit.', button: 'OK', press: null };
   expect(said({ line: reached, positions: both, orders: [], walk })).toBe('No. You’ve lost $62,000 today, past your $61,900 limit.');

@@ -123,7 +123,7 @@ export type PayState =
   | 'back'
   | 'runs'
   | 'ended';
-/** `hurry`: the very same payment with a higher network fee, in the place of the one that waits, so only one of the two can arrive. `drop`: puts one away that was never signed (`cut`). `yes`: opens the review of paying it. `again`: `Pay.again`. `finish`: opens the review of the same payment, that was made on another device or kept back in a freeze. `no for good`: they can't ask this person again. */
+/** `hurry`: the very same payment with a higher network fee, in the place of the one that waits, so only one of the two can arrive. `drop`: puts one away that the service has no signature for. If one came in meanwhile, it stays. `yes`: opens the review of paying it. `again`: `Pay.again`. `finish`: opens the review of the same payment, that was made on another device or kept back in a freeze. `no for good`: they can't ask this person again. */
 export type PayAct = 'yes' | 'no' | 'no for good' | 'remind' | 'take back' | 'stop' | 'again' | 'finish' | 'drop' | 'hurry';
 /** One thing between people, from the first second to the last. */
 export interface PayItem {

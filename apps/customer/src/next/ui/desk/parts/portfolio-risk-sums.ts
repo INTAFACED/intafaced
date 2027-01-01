@@ -2,8 +2,8 @@
  * What all open trades put at risk together, for the desk's Exposure box. Nothing is guessed: what one trade costs, whether its stop holds and what a move
  * does come from the engine (`dangers`, `stopRisk`, `whatIf`). Here they are only added up, and what can't be counted is named. An incomplete sum stays unknown.
  */
-import { inDollars } from '../../../base/aside.ts';
-import { noBetter } from '../../../base/cents.ts';
+import { inDollars, rateOf } from '../../../base/aside.ts';
+import { allAtStops, atStops, type AtStops } from '../../../base/at-stops.ts';
 import { coverOf } from '../../../base/cover.ts';
 import { abs, add, cmp, div, mul, neg, sub } from '../../../base/dec.ts';
 import { waitingSize } from '../../../base/distance.ts';
@@ -24,6 +24,7 @@ export type Guarded =
 export interface Row {
   readonly p: Position;
   readonly risk: ReturnType<typeof stopRisk>;
+  readonly stops: AtStops | null;
   readonly guarded: Guarded;
   /** What of its value no stop covers, in its own dollars. Null: `held`, or not known. */
   readonly bare: Dec | null;
@@ -45,8 +46,9 @@ const GUARDED: Record<Row['risk']['is'], Guarded> = {
 };
 const ownDanger = /^(?:no stop|late stop|stop fired)$/;
 
-export function rowOf(p: Position, dangers: Known<readonly Danger[]>): Row {
+export function rowOf(p: Position, dangers: Known<readonly Danger[]>, a: Account | null): Row {
   const risk = stopRisk(p, dangers),
+    stops = atStops(p, dangers, rateOf(a, p)),
     // Until the risk reader has answered, a stop that stands there isn't one that holds.
     guarded = risk.is === 'whole' && dangers.is !== 'known' ? 'unread' : GUARDED[risk.is],
     cover = coverOf(p),
@@ -60,6 +62,7 @@ export function rowOf(p: Position, dangers: Known<readonly Danger[]>): Row {
   return {
     p,
     risk,
+    stops,
     guarded,
     bare:
       risk.is === 'part'
@@ -69,7 +72,7 @@ export function rowOf(p: Position, dangers: Known<readonly Danger[]>): Row {
           : guarded === 'bare'
             ? abs(p.value)
             : null,
-    ahead: risk.is === 'whole' ? (risk.ahead ?? null) : case_?.cost != null ? neg(case_.cost) : null,
+    ahead: risk.is === 'whole' ? (stops?.fees ? stops.own : null) : case_?.cost != null ? neg(case_.cost) : null,
     move: risk.is === 'whole' ? away : (case_?.move ?? null),
     toStop: away && abs(away),
   };
@@ -107,7 +110,7 @@ export interface Sums {
   readonly blind: number;
 }
 export function sumsOf(rows: readonly Row[], a: Account | null): Sums {
-  let [long, short, bare, ahead]: [Dec, Dec, Dec | null, Dec | null] = ['0', '0', '0', '0'];
+  let [long, short, bare]: [Dec, Dec, Dec | null] = ['0', '0', '0'];
   let nearest: Position | null = null;
   const apart: Position[] = [];
   const count = { held: 0, bare: 0, unsure: 0, unread: 0 };
@@ -121,14 +124,11 @@ export function sumsOf(rows: readonly Row[], a: Account | null): Sums {
     if (value === null) {
       apart.push(p);
       if (r.guarded === 'bare') bare = null;
-      if (r.guarded === 'held') ahead = null;
       continue;
     }
     if (p.side === 'long') long = add(long, value);
     else short = add(short, value);
     if (bare !== null && r.bare !== null) bare = add(bare, inDollars(p, r.bare, a)!);
-    // Each in the cents of its own row, or the sum would stand a cent beside them.
-    if (r.guarded === 'held') ahead = ahead === null || r.ahead === null ? null : add(ahead, noBetter(inDollars(p, r.ahead, a)!));
   }
   return {
     long: apart.length ? null : long,
@@ -139,7 +139,7 @@ export function sumsOf(rows: readonly Row[], a: Account | null): Sums {
     bare: { count: count.bare, value: bare },
     unsure: count.unsure,
     unread: count.unread,
-    atStops: { count: count.held, ahead },
+    atStops: { count: count.held, ahead: allAtStops(rows.filter((r) => r.guarded === 'held').map((r) => r.stops)) },
     nearest,
     blind,
   };
