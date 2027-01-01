@@ -7,6 +7,7 @@ import {
   paidCall,
   refundCall,
   refundId,
+  sharedPayCall,
   spendCall,
   takeBackCall,
 } from '@intafaced/personal-pay-vault';
@@ -16,12 +17,13 @@ import type { App } from './app.js';
 import { cardChanges } from './card.js';
 import { heldCardChanges } from './held-cards.js';
 import type { Db } from './db.js';
-import { FROZEN, isOverdue, pauseNow, UNASKED } from './freeze.js';
+import { FROZEN, isOverdue, pauseNow, paysSomebody, STOPPED, UNASKED } from './freeze.js';
 import { PAGE, type Head, type Network, type Terms, type Trace } from './network.js';
 import { FEE, linkTermsOf, termsOf, type LinkRow, type PaymentRow } from './rows.js';
 import {
   fromWallet,
   isFixed,
+  payerOfSpend,
   refundsReadLock,
   spendRefundOf,
   spendTermsOf,
@@ -74,6 +76,8 @@ interface Leaving {
   readonly tx: Hex | null;
   /** We go on with what we had handed in once they are back. Only for what can't be told from here any more in another way. */
   readonly goesOn?: boolean;
+  /** `false`: it pays nobody, so a stop for everybody doesn't hold it. */
+  readonly pays?: boolean;
   readonly say: (problem: string) => PromiseLike<unknown>;
   /** Drops the signature, so that nothing goes without a new yes. Nothing comes back when something else has happened to it meanwhile. */
   readonly keep: () => PromiseLike<readonly unknown[]>;
@@ -409,7 +413,7 @@ export class Watch {
   private async howItGoes(): Promise<'on' | 'waiting'> {
     const { sql, settings } = this.app;
     const tried = (table: 'payments' | 'links' | 'spends' | 'spend_refunds') =>
-      sql`SELECT sent_at, problem FROM ${sql(table)} WHERE outcome IS NULL AND problem IS DISTINCT FROM ${FROZEN} AND sent_at > now() - ${settings.PERSONAL_PAY_RETRY_SECONDS * 3 + 30} * interval '1 second'`;
+      sql`SELECT sent_at, problem FROM ${sql(table)} WHERE outcome IS NULL AND coalesce(problem, '') NOT IN (${FROZEN}, ${STOPPED}) AND sent_at > now() - ${settings.PERSONAL_PAY_RETRY_SECONDS * 3 + 30} * interval '1 second'`;
     const [last] = await sql<{ problem: string | null }[]>`
       SELECT problem FROM (${tried('payments')} UNION ALL ${tried('links')} UNION ALL ${tried('spends')} UNION ALL ${tried('spend_refunds')}) tried ORDER BY sent_at DESC LIMIT 1`;
     return this.stuck || last?.problem === 'network' || last?.problem === UNASKED ? 'waiting' : 'on';
@@ -421,6 +425,7 @@ export class Watch {
       SELECT sent_tx, before_tx FROM payments WHERE outcome IS NULL AND seen IS NULL AND sent_tx IS NOT NULL
       UNION ALL SELECT sent_tx, before_tx FROM card_changes WHERE sent_tx IS NOT NULL
       UNION ALL SELECT sent_tx, before_tx FROM held_cards WHERE NOT settled AND sent_tx IS NOT NULL
+      UNION ALL SELECT sent_tx, before_tx FROM card_leaves WHERE NOT settled AND sent_tx IS NOT NULL
       UNION ALL SELECT sent_tx, before_tx FROM links WHERE outcome IS NULL AND sent_tx IS NOT NULL AND ${needsCall(sql, head)}
       UNION ALL SELECT sent_tx, before_tx FROM spends WHERE outcome IS NULL AND sent_tx IS NOT NULL AND ${needsStep(sql, head)}
       UNION ALL SELECT sent_tx, before_tx FROM spend_refunds WHERE outcome IS NULL AND seen IS NULL AND sent_tx IS NOT NULL LIMIT 500`;
@@ -454,10 +459,13 @@ export class Watch {
       silent = pause === null;
       return pause;
     };
+    // The same for a stop for everybody. What pays nobody never waits for that answer.
+    let halted = false;
+    const isHalted = async (): Promise<boolean> => (halted ||= await app.stop.stopped());
     // Never frozen, or not since this could have gone: it goes, and again whenever the network lost it or didn't take it.
     const isFree = (pause: Pause, { due, tx, goesOn = false }: Leaving): boolean =>
       !isOverdue(pause, due) || (tx !== null && goesOn && !pause.now);
-    const mayLeave = async (owner: string, one: Leaving): Promise<boolean> => {
+    const isAwake = async (owner: string, one: Leaving): Promise<boolean> => {
       const pause = await ask(owner);
       if (pause === null) return (await one.say(UNASKED), false);
       if (isFree(pause, one)) return true;
@@ -466,9 +474,15 @@ export class Watch {
       // saw it can hand it in, also when it failed once. A new yes now could pay twice, so none is asked for: until its time is over it can still arrive.
       return !pause.now && one.goesOn === true ? true : (await one.say(FROZEN), false);
     };
+    const mayLeave = async (owner: string, one: Leaving): Promise<boolean> => {
+      if (!(await isAwake(owner, one))) return false;
+      if (one.pays === false || !(await isHalted())) return true;
+      // It stays signed. It goes once payments go again, or its time runs out.
+      return (await one.say(STOPPED), false);
+    };
     const stillFree = async (owner: string, one: Leaving): Promise<boolean> => {
       const pause = await ask(owner);
-      return pause !== null && isFree(pause, one);
+      return pause !== null && isFree(pause, one) && (one.pays === false || !(await isHalted()));
     };
     /**
      * When a time on the network's clock was by ours. A clock that runs ahead was there earlier than it says, so it counts back from when this block was first
@@ -490,6 +504,7 @@ export class Watch {
         sql`UPDATE payments SET sent_at = now(), problem = ${problem} WHERE id = ${p.id} AND outcome IS NULL AND (stop_asked_at IS NOT NULL) = ${stops !== null}`;
       const leaving: Leaving = {
         due: since(p.valid_after, p.signed_at ?? p.created_at),
+        pays: paysSomebody(p),
         tx: p.sent_tx,
         say,
         keep: () => sql`
@@ -580,8 +595,8 @@ export class Watch {
     // Control calls are owner-signed and versioned. They share this relayer's nonce queue.
     // A missed card read leaves its instruction in the outbox. It must not delay a refund.
     for (const read of [cardChanges, ...(app.moreCards ? [heldCardChanges] : [])]) {
-      const changes = await read(app, head).catch(() => {
-        app.log.warn('Card changes could not be read. Trying again next round.');
+      const changes = await read(app, head).catch((err: unknown) => {
+        app.log.warn({ err: messageOf(err) }, 'Card changes could not be read. Trying again next round.');
         return null;
       });
       if (!changes) continue;
@@ -592,6 +607,7 @@ export class Watch {
       SELECT * FROM spends WHERE outcome IS NULL AND ${needsStep(sql, head)} AND (${due} OR ${isFirst}) ORDER BY ${isFirst} DESC, signed_at LIMIT 50`;
     for (const s of spends.filter(isFixed)) {
       const what = spendStep(network, s, head);
+      const payer = payerOfSpend(s);
       if (what === null) continue;
       // What it was when we looked. The partner's word, or a block, can have changed it since, and then this isn't its next step any more.
       const same = sql`id = ${s.id} AND outcome IS NULL AND seen IS NOT DISTINCT FROM ${s.seen} AND said IS NOT DISTINCT FROM ${s.said}`;
@@ -610,8 +626,11 @@ export class Watch {
         place: () => placeIn(s, what),
         raise: holdsUp(s),
         waits: () => sql`UPDATE spends SET sent_at = now(), problem = NULL WHERE ${same}`,
-        may: async () => !what.leaves || mayLeave(s.owner, leaving),
-        goes: async () => !what.leaves || stillFree(s.owner, leaving),
+        // With a shared card the owner's freeze stops it too.
+        may: async () =>
+          !what.leaves || ((await mayLeave(s.owner, leaving)) && (payer.id === s.owner || (await mayLeave(payer.id, leaving)))),
+        goes: async () =>
+          !what.leaves || ((await stillFree(s.owner, leaving)) && (payer.id === s.owner || (await stillFree(payer.id, leaving)))),
         unwrite: (tx) =>
           sql`UPDATE spends SET sent_tx = ${s.sent_tx}, before_tx = ${s.before_tx}, sent_at = ${s.sent_at}, problem = ${s.problem} WHERE ${same} AND sent_tx = ${tx}`,
         write: async (tx, before) =>
@@ -622,7 +641,7 @@ export class Watch {
         sent: () => sql`UPDATE spends SET problem = NULL WHERE id = ${s.id} AND outcome IS NULL`,
         fail: async (why) => {
           await say(why);
-          if (what.leaves && (await network.balance(s.from_wallet)) < fromWallet(s)) await say('money');
+          if (what.leaves && (await network.balance(payer.wallet)) < fromWallet(s)) await say('money');
         },
       });
     }
@@ -776,10 +795,13 @@ export function spendStep(network: Network, s: Fixed, { time }: Head): LinkCall 
     const both = time >= s.put_in_before ? null : togetherStep(s);
     return both === null ? null : { to: network.together, data: both, leaves: true };
   }
-  if (s.seen === null)
-    return s.signature === null || time >= s.put_in_before
-      ? null
-      : pay(spendCall(spendTermsOf(s), { validBefore: s.put_in_before, signature: s.signature, proof: s.proof }), true);
+  if (s.seen === null) {
+    if (s.signature === null || time >= s.put_in_before) return null;
+    const signed = { validBefore: s.put_in_before, signature: s.signature, proof: s.proof };
+    return s.card_owner === null
+      ? pay(spendCall(spendTermsOf(s), signed), true)
+      : { to: network.moreCards, data: sharedPayCall(spendTermsOf(s), signed), leaves: true };
+  }
   if (s.seen !== 'held') return null;
   if (time >= s.until) return pay(notPaidCall(s.spend_id));
   if (s.said_signature === null) return null;

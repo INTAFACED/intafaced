@@ -1,5 +1,16 @@
-import type { LeavesDoor } from '@intafaced/money-contract';
-import { fromSavingsTypedData, payOnceAddress, payTogetherAddress, sharesTypedData } from '@intafaced/personal-pay-vault';
+import { toInstant, type LeavesDoor } from '@intafaced/money-contract';
+import {
+  SHARED_LEAVE,
+  approveCardTypedData,
+  fromSavingsTypedData,
+  heldCardTypedData,
+  leaveTypedData,
+  moreCardsAddress,
+  payOnceAddress,
+  payTogetherAddress,
+  sharesTypedData,
+  type TypedData,
+} from '@intafaced/personal-pay-vault';
 import { permitTypedData, planTypedData, practiceKey, practicePoolPlace, practiceRunner, savingsPlace } from '@intafaced/savings-pool';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import {
@@ -19,7 +30,7 @@ import {
 import { withdrawalAssetOf, type UserVenue, type VenueIntent } from '@intafaced/venue-contracts';
 import { PRACTICE_VENUE_ID, PracticeStore, PracticeVenue } from '@intafaced/venue-practice';
 import { TestVenueSimulator } from '@intafaced/venue-sim';
-import { encodeFunctionData, erc20Abi, parseAbi, type Address, type Hex } from 'viem';
+import { encodeFunctionData, erc20Abi, getAddress, parseAbi, type Address, type Hex } from 'viem';
 import { privateKeyToAddress } from 'viem/accounts';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -47,7 +58,7 @@ const KEEPER = `0x${'6e'.repeat(20)}` as const;
 /** The list that a freeze goes by, on a network where the limit is 100 a day and 50 for one address. */
 const readContract = vi.fn();
 const never = async () => Promise.reject(new Error('nobody asks this'));
-const { protects } = whileFrozen({ freeze: { frozen: never }, peopleOf: never });
+const { protects } = whileFrozen({ freeze: { frozen: never }, stop: { stopped: never }, peopleOf: never });
 const tightens = ({ data }: { data: string }) => protects({ client: { readContract } as never, keeper: KEEPER }, data as Hex);
 const pays = (act: Act) => whatLeaves({ door: { ask }, dollars, own, keeperOn: () => KEEPER, tightens })(ME, act);
 const typed = (
@@ -869,6 +880,43 @@ it('asks nobody about what another contract pays into this wallet', async () => 
     ask.mockResolvedValueOnce({ no: null, left: null, again: null });
     expect(await pays(act)).toBeNull();
   }
+});
+
+// Catches: whoever holds the phone shares a card with themselves, or says yes to their own payment, and takes more than may leave in a day.
+it('counts a card that somebody shares and a yes to a payment with it, and lets its contract fetch what those allow', async () => {
+  const set = leavesFromSetting({
+    url: 'http://127.0.0.1:4062',
+    secret: 's'.repeat(32),
+    dollars: JSON.stringify({ chainId: 84_532, token: DOLLARS, trading: [], spending: null, savings: null }),
+  });
+  const pay = payOnceAddress(DOLLARS);
+  const at = { chainId: 84_532, guard: moreCardsAddress(pay) };
+  const words = whatLeaves({ ...set, door: { ask } });
+  const signs = ({ primaryType, message, domain }: TypedData) => words(ME, typed(primaryType, message, { ...domain }));
+  const [slot, number] = [`0x${'1a'.repeat(32)}`, `0x${'2b'.repeat(32)}`] as const;
+  const card = { owner: getAddress(MINE), slot, holder: getAddress(SHOP), limit: 20_000_000n, version: 0n, deadline: 1_800_000_000n };
+  const diesAt = toInstant(1_800_000_000n);
+  const counted = (send: object) => ({
+    userId: ME,
+    send: { from: 'signature', coin: dollars, wallet: MINE, validFrom: null, diesAt, ...send },
+  });
+  ask.mockResolvedValue({ no: null, left: '1000', again: null });
+  expect(await signs(heldCardTypedData(at, card))).toBeNull();
+  expect(ask.mock.lastCall?.[0]).toMatchObject(counted({ nonce: slot, to: at.guard.toLowerCase(), amount: '20' }));
+  expect(ask.mock.lastCall?.[0].send).not.toHaveProperty('yes');
+  const yes = { cardId: slot, paymentId: number, to: getAddress(SHOP), amount: 500_000_000n, deadline: 1_800_000_000n };
+  expect(await signs(approveCardTypedData(at, yes))).toBeNull();
+  expect(ask.mock.lastCall?.[0]).toMatchObject(counted({ nonce: number, to: pay.toLowerCase(), amount: '500', yes: true }));
+  // For one purchase nobody else holds it, and the leave in the dollars is for this contract alone.
+  const token = { name: 'Dollars', version: '1', chainId: 84_532, verifyingContract: getAddress(DOLLARS) };
+  const leave = { owner: getAddress(MINE), guard: at.guard, value: SHARED_LEAVE, nonce: 0n, deadline: 3n };
+  for (const act of [heldCardTypedData(at, { ...card, holder: card.owner }), leaveTypedData(token, leave)]) {
+    expect(await signs(act)).toBeNull();
+    expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: null });
+  }
+  expect(await signs(leaveTypedData(token, { ...leave, guard: getAddress(SHOP) }))).toBe('over day');
+  ask.mockResolvedValueOnce({ no: 'over_day', left: '1', again: null });
+  expect(await signs(heldCardTypedData(at, card))).toBe('over day');
 });
 
 it('makes the address of somebody’s Spending as the bank’s own test does', () => {

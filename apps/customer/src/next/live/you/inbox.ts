@@ -40,8 +40,8 @@ const EXIT = { stop_loss: 'stop', take_profit: 'target', liquidation: 'liquidati
 const HIT = { stop: 'Stop loss hit', target: 'Take profit hit', liquidation: 'Liquidated or closed by the exchange' } as const;
 
 function about(kind: string): Message['about'] {
-  if (/^(identity|protocol\.protected_account)\./.test(kind)) return 'security';
-  if (/^(wallet|pay|p2p|bank)\.|deposit|profit_lock/.test(kind)) return 'money';
+  if (/^(identity|protocol\.protected_account|money\.guard)\./.test(kind)) return 'security';
+  if (/^(money|wallet|pay|p2p|bank)\.|deposit|profit_lock/.test(kind)) return 'money';
   if (/alert/.test(kind)) return 'alert';
   if (/^(trade|quant)\./.test(kind)) return 'order';
   return 'news';
@@ -216,6 +216,7 @@ export function messageOf(one: Notification): Message {
     ...(own?.closes ? { closes: own.closes } : {}),
     ...(own?.fills ? { fills: own.fills } : {}),
     ...(one.kind.startsWith('follow.look.') && text(one.params.lookId) ? { look: text(one.params.lookId)! } : {}),
+    ...(one.kind === 'money.card_asks' ? { place: 'card' } : {}),
     ...(run ? { [isCopy ? 'copy' : 'idea']: run } : {}),
     market,
     weight: weight(one),

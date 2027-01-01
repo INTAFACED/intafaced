@@ -65,8 +65,6 @@ export default {
   '{cash} stays in trading behind your open trades. Moving the rest closes this week.':
     '{cash} se quedan en Trading como respaldo de tus operaciones abiertas. Mover el resto cierra esta semana.',
   '{cash} recurring to {name}': '{cash} periódicos para {name}',
-  '{cash} of yours lies on {name}. An order from your wallet can use only what is on {name2}.':
-    '{cash} tuyos están en {name}. Una orden desde tu billetera solo puede usar lo que hay en {name2}.',
   '{cash} is in it, and no friend can bring you back{a}': 'Hay {cash} dentro, y ningún amigo puede traerte de vuelta{a}',
   '{cash} in Spending': '{cash} en Spending',
   '{cash} in Spending, {cash2} in your wallet, {cash3} is on its way': '{cash} en Spending, {cash2} en tu billetera, {cash3} en camino',
@@ -810,8 +808,6 @@ export default {
   'Nobody can pay this code any more.': 'Ya nadie puede pagar este código.',
   'Nobody can send or swap money from your wallet in this app, not even you, until you turn it back on. What you signed before still goes.':
     'Nadie puede enviar ni cambiar dinero de tu billetera en esta app, ni siquiera tú, hasta que lo actives de nuevo. Lo que firmaste antes sigue adelante.',
-  'Nobody has it so far. The first try may still come in until {day}. Trying again sends the very same order, so it can’t trade twice.':
-    'Por ahora nadie la tiene. El primer intento aún puede llegar hasta {day}. Intentarlo de nuevo envía exactamente la misma orden, así que no puede operar dos veces.',
   'Nobody is charged for it any more. Ask the sender for a new one.': 'Ya no se le cobra a nadie. Pide uno nuevo a quien te lo envió.',
   'Nor can they send any from trading or take the key of your wallet. Trading itself goes on: freezing your account stops it too. A wallet you brought yourself can still pay a seller.':
     'Tampoco puede enviar nada desde Trading ni sacar la clave de tu billetera. El trading sigue: congelar tu cuenta también lo detiene. Una billetera que trajiste tú todavía puede pagar a un vendedor.',

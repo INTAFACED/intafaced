@@ -784,6 +784,30 @@ describe('a warning about protected money', () => {
   });
 });
 
+describe('a notice about money', () => {
+  const told = (kind: string) =>
+    messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind,
+        title: '$50.00 waits for your yes',
+        body: 'Somebody wants to pay.',
+        severity: 'action',
+        readAt: null,
+        createdAt: '2027-01-02T10:00:00Z',
+        params: { amount: '50.00' },
+      }),
+    );
+  // Catches: one that stands under "Money" for nobody, and a question about a card that leads nowhere.
+  it('stands under Money, one about its guard under Account, and a question about a card leads to the card', () => {
+    expect(['money.card_asks', 'money.got', 'money.guard.higher_limit'].map((kind) => [told(kind).about, told(kind).place])).toEqual([
+      ['money', 'card'],
+      ['money', undefined],
+      ['security', undefined],
+    ]);
+  });
+});
+
 describe('an answer about a trader', () => {
   const told = (params: Notification['params']) =>
     messageOf(

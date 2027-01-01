@@ -23,6 +23,8 @@ const GOES = [
   'real-trades-address',
   'desk:receipt:*',
   'follow-asks',
+  // The order that their own limit held back: a market, a size and a price.
+  'held-back',
   // That one press may send an order: whoever signs in next is asked anew.
   'desk:one-click*',
   // Which market and side they last looked at their results of.

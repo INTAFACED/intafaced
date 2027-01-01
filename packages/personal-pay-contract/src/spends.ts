@@ -55,6 +55,10 @@ export const spendSchema = z.object({
   transaction: z.object({ hash: z.string(), url: z.string().nullable() }).nullable(),
   /** The transactions in which its dollars left the wallet and came back, so that a list of what moved there can say what it was. Left out: the service doesn't say it yet. */
   moved: z.array(z.object({ hash: z.string(), way: z.enum(['out', 'back']) })).optional(),
+  /** Paid with a card that somebody shared with them, by that one's name: none of it left their own wallet. Left out: it did. */
+  sharedBy: z.string().optional(),
+  /** That person was asked for this one, because the card doesn't pay it by itself. */
+  asked: z.literal(true).optional(),
   createdAt: instantSchema,
 });
 export type Spend = z.infer<typeof spendSchema>;
@@ -88,6 +92,13 @@ export type Offered = z.infer<typeof offeredSchema>;
 
 /** The card was for one purchase and has made it, or its owner ended it. One that isn't theirs is `not_found`. */
 const CARD = { 'personal_pay.card_over': 'CONFLICT', 'personal_pay.not_found': 'NOT_FOUND' } as const;
+/** Of a card that somebody shared with them. */
+const LENT = {
+  /** More than it pays today without its owner's yes. */
+  'personal_pay.card_asks': 'CONFLICT',
+  /** Something at its owner's stands against it. What, is theirs alone. */
+  'personal_pay.card_cant': 'CONFLICT',
+} as const;
 const base = { service: 'svc-personal-pay', transport: 'http' } as const;
 const byId = z.object({ id: z.string() });
 const INVALID = { 'personal_pay.input_invalid': 'BAD_REQUEST' } as const;
@@ -331,19 +342,25 @@ export const SPEND_SIGN = defineProcedure({
     ...SIGNATURE,
     'personal_pay.frozen': 'CONFLICT',
     'personal_pay.freeze_unknown': 'SERVICE_UNAVAILABLE',
+    'personal_pay.stopped': 'SERVICE_UNAVAILABLE',
     'personal_pay.not_enough': 'CONFLICT',
     'personal_pay.over': 'CONFLICT',
     'personal_pay.wallet_off': 'CONFLICT',
     'personal_pay.over_day': 'CONFLICT',
     'personal_pay.parts_changed': 'CONFLICT',
     ...CARD,
+    ...LENT,
   },
-  /** `proof`: what its guard wants to see. `savings`: both of what they signed beside it. */
+  /**
+   * `proof`: what its guard wants to see. `savings`: both of what they signed beside it. `ask`: with somebody else's card, and more than it pays by itself.
+   * Then it waits for the owner and stays `to_sign` until they say yes, and a no or the end of its time makes it `missed`.
+   */
   input: z
     .object({
       signature: signatureSchema,
       proof: proofSchema.optional(),
       savings: z.object({ part: signatureSchema, shares: signatureSchema.optional() }).strict().optional(),
+      ask: z.literal(true).optional(),
     })
     .strict(),
   output: spendSchema,

@@ -291,6 +291,9 @@ function paysIn({ from, input }: { readonly from: string; readonly input: string
 /** 0.001 of the network's coin: enough for several transfers. */
 const FEE_COINS = 10n ** 15n;
 
+/** How many blocks one look for paid wallets covers. All in one answer is more than the client takes once the chain is some weeks old. */
+const FEE_BLOCKS = 1_000n;
+
 export async function startChainDeposits(opts: ChainDepositsOptions): Promise<() => void> {
   const host = new URL(opts.rpcUrl).hostname;
   if (!['127.0.0.1', 'localhost', '[::1]', '::1'].includes(host)) {
@@ -361,48 +364,53 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
   const fees = opts.makesDollars && opts.route.asset === 'USDC' ? opts.feeCoins : undefined;
   let feeFrom = 0n;
   const coverFees = async (head: bigint) => {
-    if (!fees || head < feeFrom) return;
-    const logs = await client.getLogs({ address: token, event: TRANSFER, strict: true, fromBlock: feeFrom, toBlock: head });
-    const { complete, nextFromBlock } = completeLogs(logs, feeFrom, head);
+    if (!fees) return;
     // Every start reads the whole chain before anybody is let in. Asked for each transfer, a few thousand of them to a few wallets took ten seconds.
     const eligible = new Map<string, boolean>();
-    for (const event of complete) {
-      const { from, to, value } = event.args;
-      if (event.blockNumber == null) return;
-      if (
-        event.removed ||
-        value <= 0n ||
-        from === to ||
-        from === NOBODY ||
-        to === NOBODY ||
-        to.toLowerCase() === depositAddress.toLowerCase()
-      )
-        continue;
-      const ref = venueDepositRef(opts.route.chainId, event.transactionHash, event.logIndex);
-      const kept = fees.get(ref);
-      if (kept === 'done') continue;
-      if (!eligible.has(to)) eligible.set(to, await fees.eligible(to));
-      if (!eligible.get(to)) continue;
-      // Wait out any pending payment. Fix the sender nonce before reading the balance, so even a payment
-      // mined between the two reads cannot give us a second nonce to spend against an old balance.
-      const nonce = await client.getTransactionCount({ address: depositAddress });
-      if ((await client.getTransactionCount({ address: depositAddress, blockTag: 'pending' })) !== nonce) return;
-      // A TEST provider wallet can only spend its coins by sending a transaction. If the reply was lost,
-      // either it still holds the coins or its own nonce has moved. A withdrawal can also advance the venue's nonce.
-      const outgoing = await client.getTransactionCount({ address: to });
-      if (
-        (kept === undefined || kept === outgoing) &&
-        (await client.getBalance({ address: to })) < FEE_COINS / 2n &&
-        (await client.readContract({ address: token, abi: [BALANCE_OF_FN], functionName: 'balanceOf', args: [to] })) > 0n
-      ) {
-        fees.set(ref, outgoing);
-        const hash = await wallet.sendTransaction({ chain: null, to, value: FEE_COINS, nonce });
-        opts.log?.({ msg: 'test-venue.network_fee_sent', label: 'TEST', ref, hash });
-        return; // Reconcile this receipt on the next tick, including after a restart.
+    // A piece that is done is never read again, so a payment sends the next look back to the start of its own piece only.
+    while (feeFrom <= head) {
+      const upTo = head - feeFrom < FEE_BLOCKS ? head : feeFrom + FEE_BLOCKS - 1n;
+      const logs = await client.getLogs({ address: token, event: TRANSFER, strict: true, fromBlock: feeFrom, toBlock: upTo });
+      const { complete, nextFromBlock } = completeLogs(logs, feeFrom, upTo);
+      for (const event of complete) {
+        const { from, to, value } = event.args;
+        if (event.blockNumber == null) return;
+        if (
+          event.removed ||
+          value <= 0n ||
+          from === to ||
+          from === NOBODY ||
+          to === NOBODY ||
+          to.toLowerCase() === depositAddress.toLowerCase()
+        )
+          continue;
+        const ref = venueDepositRef(opts.route.chainId, event.transactionHash, event.logIndex);
+        const kept = fees.get(ref);
+        if (kept === 'done') continue;
+        if (!eligible.has(to)) eligible.set(to, await fees.eligible(to));
+        if (!eligible.get(to)) continue;
+        // Wait out any pending payment. Fix the sender nonce before reading the balance, so even a payment
+        // mined between the two reads cannot give us a second nonce to spend against an old balance.
+        const nonce = await client.getTransactionCount({ address: depositAddress });
+        if ((await client.getTransactionCount({ address: depositAddress, blockTag: 'pending' })) !== nonce) return;
+        // A TEST provider wallet can only spend its coins by sending a transaction. If the reply was lost,
+        // either it still holds the coins or its own nonce has moved. A withdrawal can also advance the venue's nonce.
+        const outgoing = await client.getTransactionCount({ address: to });
+        if (
+          (kept === undefined || kept === outgoing) &&
+          (await client.getBalance({ address: to })) < FEE_COINS / 2n &&
+          (await client.readContract({ address: token, abi: [BALANCE_OF_FN], functionName: 'balanceOf', args: [to] })) > 0n
+        ) {
+          fees.set(ref, outgoing);
+          const hash = await wallet.sendTransaction({ chain: null, to, value: FEE_COINS, nonce });
+          opts.log?.({ msg: 'test-venue.network_fee_sent', label: 'TEST', ref, hash });
+          return; // Reconcile this receipt on the next tick, including after a restart.
+        }
+        fees.set(ref, 'done');
       }
-      fees.set(ref, 'done');
+      feeFrom = nextFromBlock;
+      if (nextFromBlock <= upTo) return;
     }
-    feeFrom = nextFromBlock;
   };
   const clock = opts.clock ?? (() => new Date());
   const log = opts.log ?? (() => undefined);

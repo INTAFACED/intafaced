@@ -508,12 +508,15 @@ export function createPay(deps: PayDeps): Pay {
       // A wallet that somebody brought pays an address by itself (`moves/sending`).
       ...(s.addresses && !deps.asksThem() ? { addresses: true as const } : {}),
       ...(!get(deps.runs) || (s.service !== 'off' && !s.seesNetwork) ? { away: true as const } : {}),
+      ...(get(deps.runs) && s.stopped ? { halted: true as const } : {}),
       off: !get(deps.runs)
         ? AWAY
         : s.service === 'off'
           ? 'Payments between people are stopped right now. Asking still works.'
           : s.seesNetwork
-            ? null
+            ? s.stopped
+              ? 'Payments are paused for everybody right now. You can still ask for money, and send to an address.'
+              : null
             : 'The network can’t be seen right now, so nothing can be paid. Asking still works.',
       links: s.links,
     })),

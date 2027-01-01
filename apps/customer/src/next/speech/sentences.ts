@@ -168,6 +168,15 @@ export const SENTENCES = {
     'Single-use card': 'Tarjeta de un solo uso',
     'Limit {limit} · Closes after this payment': 'Límite {limit} · Se cierra con este pago',
     'Your wallet: {balance}': 'Tu billetera: {balance}',
+    '@{owner}’s card': 'Tarjeta de @{owner}',
+    '{left} left today': 'Quedan {left} hoy',
+    'More than the {left} left today. @{owner} is asked first.': 'Más que los {left} que quedan hoy. Antes se le pregunta a @{owner}.',
+    'Hold to ask for {amount}': 'Mantené apretado para pedir {amount}',
+    'Waiting for @{owner}': 'Esperando a @{owner}',
+    'Nothing is paid before they say yes. No answer within 5 minutes is a no.':
+      'No se paga nada antes de que diga que sí. Si no responde en 5 minutos, es un no.',
+    'You can pay another way from {time}.': 'Podés pagar de otra forma desde las {time}.',
+    '@{owner} didn’t say yes. Nothing was paid.': '@{owner} no dijo que sí. No se pagó nada.',
     'This costs more than your limit per purchase.': 'El importe supera tu límite por compra.',
     'This would take you over your daily card limit.': 'Con esta compra superarías el límite diario de tu tarjeta.',
     'Confirmed. Hold again to pay.': 'Confirmado. Volvé a mantener apretado para pagar.',
@@ -1109,6 +1118,10 @@ export const REFUSED = {
     'Esta clave no abre ninguna tienda. Creá una nueva en Cobrar.',
   ],
   'get_paid.shut': ['This link takes no payments right now.', 'Este enlace no recibe pagos ahora.'],
+  'get_paid.stopped': [
+    'Payments are paused for everybody right now. Nothing was sent.',
+    'Los pagos están en pausa para todos ahora. No se envió nada.',
+  ],
   'get_paid.sign_in': ['Sign in first.', 'Primero iniciá sesión.'],
   'get_paid.signature_wrong': ['The signature doesn’t fit. Nothing was sent.', 'La firma no coincide. No se envió nada.'],
   'get_paid.signatures_missing': ['Something isn’t signed yet. Nothing was sent.', 'Falta firmar algo. No se envió nada.'],
@@ -1147,6 +1160,10 @@ export const REFUSED = {
     'No podemos revisar ahora si tu cuenta está congelada. Probá de nuevo en un momento. Por más que aprietes, sale una sola vez.',
   ],
   'personal_pay.frozen': ['Paused: you froze your account. Nothing was sent.', 'En pausa: congelaste tu cuenta. No se envió nada.'],
+  'personal_pay.stopped': [
+    'Payments are paused for everybody right now. Nothing was sent.',
+    'Los pagos están en pausa para todos ahora. No se envió nada.',
+  ],
   'personal_pay.held_back': [
     'Not paid: your account was frozen. Nothing was sent. Open it again to pay it now.',
     'No pagado: tu cuenta estaba congelada. No se envió nada. Abrilo de nuevo para pagarlo ahora.',
@@ -1220,6 +1237,18 @@ export const REFUSED = {
     'La tarjeta cambió o venció la solicitud. Volvé a abrir Tarjeta.',
   ],
   'personal_pay.card_over': ['This card is over. It pays nothing any more.', 'Esta tarjeta ya terminó. No paga nada más.'],
+  'personal_pay.card_asks': [
+    'This is more than the card pays today without asking. Ask its owner.',
+    'Esto es más de lo que la tarjeta paga hoy sin preguntar. Preguntale a su dueño.',
+  ],
+  'personal_pay.card_cant': [
+    'This card can’t pay this right now. Nothing was sent. Ask its owner.',
+    'Esta tarjeta no puede pagar esto ahora. No se envió nada. Preguntale a su dueño.',
+  ],
+  'personal_pay.leave_needed': [
+    'Your wallet has to allow shared cards first. Nothing was made. Try again.',
+    'Primero tu billetera tiene que permitir las tarjetas compartidas. No se creó nada. Probá de nuevo.',
+  ],
   'personal_pay.passes_closed': [
     'Shop passes can’t be bought right now. Nothing was paid. Pay another way.',
     'Ahora no se pueden comprar pases de tiendas. No se pagó nada. Pagá de otra forma.',

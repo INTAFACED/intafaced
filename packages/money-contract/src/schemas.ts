@@ -73,6 +73,11 @@ const terms = {
    * the day's limit counts all of it. Left out: the wallet pays all of it.
    */
   beside: payAmountSchema.optional(),
+  /**
+   * With a card that its owner shared: whoever holds it signed, so the token takes the number of that wallet, and the dollars come out of `wallet` in the same
+   * transaction. Left out: the wallet that pays signed it.
+   */
+  by: walletSchema.optional(),
 };
 export const termsSchema = z.object(terms).strict();
 export type Terms = z.infer<typeof termsSchema>;
@@ -207,6 +212,11 @@ const signatureSchema = z
      * the app promises it: no more than this amount, to this address and no longer. Whatever else is signed under its number counts.
      */
     staysTheirs: z.literal(true).optional(),
+    /**
+     * It is their yes to a payment that somebody else signs with a card of theirs, and `nonce` is that payment's number. The token knows nothing of it, so
+     * whatever goes under the same number of their own wallet doesn't end it.
+     */
+    yes: z.literal(true).optional(),
   })
   .strict()
   .refine(inOrder, 'it ends before it begins');
@@ -280,6 +290,9 @@ export const cameBackSchema = z
   })
   .strict();
 export type CameBack = z.infer<typeof cameBackSchema>;
+/** Somebody wants to pay more with a card of theirs than it pays by itself. `key`: the same question always has the same one. */
+export const cardAsksSchema = z.object({ userId: userSchema, key: keySchema, amount: payAmountSchema }).strict();
+export type CardAsks = z.infer<typeof cardAsksSchema>;
 
 /** A transfer that the network shows: `<chain>:<transaction>:<number of its log>`. In every other list the same one is the same payment. */
 const transferSchema = promiseSchema.shape.fact.unwrap();

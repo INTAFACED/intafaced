@@ -194,7 +194,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           Every trade
         </Title>
         <div className="list">
-          <RunTrades result={result} isOver={run?.state === 'over'} />
+          <RunTrades result={result} run={run} />
           <Unexplained result={result} />
         </div>
       </Pane>

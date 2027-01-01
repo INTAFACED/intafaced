@@ -136,6 +136,8 @@ export class People {
       const say = (status: number, body: unknown) =>
         void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
       const good = (data: unknown) => say(200, { result: { data } });
+      // What svc-ledger says of payments for everybody: they go.
+      if (req.url === '/health') return say(200, { ok: true, postingEnabled: true });
       const [, about, whom] = /^\/internal\/(self-freeze|account-pause)\/([0-9a-f-]{36})$/.exec(req.url ?? '') ?? [];
       if (about !== undefined && whom !== undefined) return this.isFrozen(req, res, { id: whom, about });
       const [, asked] = /^\/internal\/wallet-owners\/(0x[0-9a-f]{40})$/.exec(req.url ?? '') ?? [];

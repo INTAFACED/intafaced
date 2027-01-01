@@ -58,6 +58,9 @@ export async function identity(people: readonly Somebody[] = [], front?: Pretend
         const capabilities = CAN.map((capability) => ({ capability, state: 'active' }));
         return yes({ result: { data: { userId, mapped: true, capabilities } } });
       }
+      // What svc-ledger says of payments for everybody: they go.
+      case '/health':
+        return yes({ postingEnabled: true });
       case 'account':
         return yes({ userId: who, status: 'active', kycTier: 'full', archived: false });
       case 'security-lock': {
