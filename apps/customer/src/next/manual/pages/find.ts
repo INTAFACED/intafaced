@@ -17,7 +17,7 @@ export default {
     'open interest',
     'watchlist',
   ],
-  about: ['Search', 'Scanner and saved scans', 'Watchlist', 'Markets and a coin’s page'],
+  about: ['Search', 'Scanner and saved scans', 'Volume profile', 'Watchlist', 'Markets and a coin’s page'],
   opens:
     'Search takes you to any market, answer or action from a few words. The Scanner on the Desk compares all markets in one list, and keeps the conditions you look for.',
   parts: [
@@ -57,7 +57,20 @@ export default {
       ],
     },
     {
-      title: 'See at which prices it was traded',
+      title: 'Keep what you look for',
+      has: [
+        {
+          steps: [
+            'Press the button with the sliders at the top of the Scanner.',
+            'Set your conditions, for example volume of at least 2×, or an RSI below 30. Only markets that meet all of them stay in the list.',
+            'Give it a name and save it. From then on Search finds it by that name.',
+            'Press the bell beside it to be told of new matches, also with the app closed.',
+          ],
+        },
+      ],
+    },
+    {
+      title: 'Volume at each price',
       has: [
         'On a chart, open **Indicators** and choose **Volume profile**: of what is on the screen, or of each day. For a range of your own, take it from **Draw** and pull from the first candle to the last.',
         {
@@ -68,19 +81,6 @@ export default {
               '5m candles',
               'what it is worked out from. The exchange says how much was traded in each candle, not at which price, so each one’s volume is spread evenly from its low to its high. Finer candles come closer, and the finest that reach back far enough are used.',
             ],
-          ],
-        },
-      ],
-    },
-    {
-      title: 'Keep what you look for',
-      has: [
-        {
-          steps: [
-            'Press the button with the sliders at the top of the Scanner.',
-            'Set your conditions, for example volume of at least 2×, or an RSI below 30. Only markets that meet all of them stay in the list.',
-            'Give it a name and save it. From then on Search finds it by that name.',
-            'Press the bell beside it to be told of new matches, also with the app closed.',
           ],
         },
       ],

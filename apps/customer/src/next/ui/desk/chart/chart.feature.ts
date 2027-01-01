@@ -21,7 +21,7 @@ export default {
     'A finger that drags, pinches or throws never points at a price.',
     'A volume profile says which candles it is made of.',
   ],
-  note: 'When a minute turns, a longer interval may show the next trade while the closed minute keeps its close.',
+  note: 'When a minute turns, a longer interval may already show the next trade.',
   reads: ['price', 'position', 'order', 'protection', 'selection'],
   changes: ['ticket', 'setup'],
   panels: ['chart'],
