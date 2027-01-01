@@ -1,2 +1,5 @@
-await page.getByRole('textbox', { name: /^Amount/ }).fill('0.0003'); await page.waitForTimeout(8000); await t.snap('f8-eth-typed');
-await page.getByRole('button', { name: /^Review/ }).last().click(); await page.waitForTimeout(8000); await t.snap('f9-eth-review');
+await page.getByPlaceholder(/four/).first().fill('dEaD').catch(async () => { await page.getByRole('textbox', { name: /last four|New address/ }).first().fill('dEaD'); });
+await page.getByRole('checkbox', { name: /I am not located/ }).check(); await page.waitForTimeout(2000);
+const key = page.getByRole('button', { name: /^Hold to send/ }).first(); const bx = await key.boundingBox(); await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await page.mouse.down(); await page.waitForTimeout(1500); await page.mouse.up();
+await page.waitForTimeout(25000); await t.snap('f10-sent');
+print((await page.locator('body').innerText()).split('\n').filter(l => /fee|sent|arrived|raise|ETH/i.test(l)).slice(0, 18).join(' | '));
