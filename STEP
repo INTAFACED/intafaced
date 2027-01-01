@@ -1,5 +1,4 @@
-await page.keyboard.press('Escape');
-await page.getByRole('button', { name: 'Your account' }).click();
-await t.draws(60);
-await t.snap('account');
-return (await page.locator('body').innerText()).slice(0,2500) + '\n---\n' + (await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,1500);
+await page.getByRole('button', { name: /^Freeze everything/ }).click();
+await t.draws(40);
+await t.snap('freeze-ask');
+return (await page.locator('body').innerText()).slice(0,600) + '\n---\n' + (await kit.pressable(page)).toString().slice(0,800);
