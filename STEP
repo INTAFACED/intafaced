@@ -1,4 +1,13 @@
-const pick=x=>x.split('\n').filter(l=>/answer|arriv|nothing|sent|waiting|never|again/i.test(l)).slice(0,8).join(' / ');
-await page.waitForTimeout(15000); const a=await page.locator('body').innerText();
-await t.snap('se-lost-later');
-return pick(a);
+await page.getByRole('button',{name:/^done/i}).click({timeout:3000}).catch(()=>{});
+const url=page.url();
+await page.goto('about:blank');
+await kit.price('SOL', 144.9);
+await new Promise(r=>setTimeout(r,20000));
+const book=await kit.venueBook(user);
+const o=JSON.stringify(book.positions.map(p=>[p.symbol,p.side,p.size,p.entryPrice]))+' orders '+JSON.stringify(book.orders.filter(o=>o.status==='open').map(o=>[o.symbol,o.side,o.amount,o.trigger?.price,o.reduceOnly]));
+await page.goto(url);
+await page.waitForTimeout(6000);
+await page.getByRole('tab',{name:/Positions/}).click();
+await page.waitForTimeout(1000);
+await t.snap('se-closed-app');
+return o;
