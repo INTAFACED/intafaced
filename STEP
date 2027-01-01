@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","5","Ugh, a whole form. Name, birth date... I just wanted to get in fast. Fine."]);
+await globalThis.nc.do(print, ["press","Full","legal","name"]);
