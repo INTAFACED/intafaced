@@ -1002,6 +1002,30 @@ test.each([
   });
 });
 
+// Catches: "$0.00 in your wallet" under the form while the wallet they brought holds dollars, and the reason said twice once the form is filled in.
+test.each([
+  ['the phone', (asked: object) => <PhonePay asked={asked} at={0} />],
+  ['the Mac', (asked: object) => <GlassPay asked={asked} address={() => undefined} flows={() => undefined} />],
+] as const)('a wallet they brought is named as the reason, once, on %s', async (_face, form) => {
+  const why = 'Pay only uses your INTAFACED wallet, and MetaMask is open.',
+    times = () => box.textContent!.split(why).length - 1,
+    plug = (most: string | null, problems: ReturnType<Pay['look']> = []) =>
+      plugOf(payOf({ now: live({ most, off: null, links: true, brought: 'MetaMask' }), look: () => problems, find: async () => ana }));
+  for (const most of ['0', null]) {
+    await show(plug(most), <Fragment key={String(most)}>{form({})}</Fragment>);
+    expect(times()).toBe(1);
+    expect(box.textContent).not.toContain('in your wallet');
+    expect(box.textContent).not.toContain('read right now');
+  }
+  await show(
+    plug('0', [{ field: 'account', words: why, weight: 'stops' }]),
+    <Fragment key="filled in">{form({ who: [ana], amount: '20' })}</Fragment>,
+  );
+  await vi.waitFor(() => expect(box.textContent).toContain(why));
+  expect(times()).toBe(1);
+  expect(box.textContent).not.toContain('Bring $');
+});
+
 // Catches: a fee for bringing money over, for a payment to somebody who can't be found by that name.
 test.each([
   ['the phone', (asked: object) => <PhonePay asked={asked} at={0} />],

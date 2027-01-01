@@ -480,6 +480,38 @@ describe('what trading could add', () => {
   });
 });
 
+// Catches: "You can spend $0.00, No spendable balance outside Trading" beside $149.00 in MetaMask, those dollars counted although Pay can't take them, and
+// dollars of the wallet we made counted while another one is open that can't sign for them.
+it('counts nothing of a wallet they brought, and names what lies in it and in ours', () => {
+  const [spending, wallet] = [place('spending', '50'), place('wallet', '149')],
+    INTO = partial<Way>({ from: 'wallet', to: 'spending', asset: 'USDC', most: '149', off: null }),
+    at = (most: string, places: Place[], dollars: string, ways: readonly Way[] = []) => {
+      const now = part({
+        pay: still(known<PayNow>({ most, saved: '0', chainId: 1, off: null, links: false, brought: 'MetaMask' })),
+        signs: still(known(true)),
+        have: still(known(partial<Have>({ places, holdings: dollars === '0' ? [] : [coin('USDC', dollars)], copied: false }))),
+        ways: still(known(ways)),
+      }).now.read();
+      return 'value' in now ? now.value : now;
+    };
+  expect(at('0', [wallet], '149')).toMatchObject({
+    now: '0',
+    parts: [{ pocket: 'wallet', amount: '0' }],
+    brought: { name: 'MetaMask', amount: '149' },
+  });
+  // Where Spending takes money in, the move there is offered, and what lies there is counted.
+  expect(at('0', [spending, wallet], '149', [INTO])).toMatchObject({
+    now: '50',
+    brought: { name: 'MetaMask', amount: '149', move: '149' },
+  });
+  expect(at('70', [wallet], '149')).toMatchObject({ now: '0', brought: { name: 'MetaMask', amount: '149', ours: '70' } });
+  expect(at('0', [place('wallet', '0')], '0')).toMatchObject({ now: '0', brought: { name: 'MetaMask', amount: '0' } });
+  // One that can't be read is no empty one, whatever else is there.
+  const unread = place('wallet', '0', { read: 'unknown' });
+  expect(at('0', [spending, unread], '0')).toMatchObject({ now: '50', brought: { name: 'MetaMask', amount: null } });
+  expect(at('0', [unread], '0')).toEqual({ is: 'unknown', why: 'MetaMask can’t be read right now.' });
+});
+
 // Catches: "You could spend at 14:02 $0.00" without a connection, where $100 could go at 14:02: an old sum made again without the places that went silent, under
 // the time of the last answer (#22413). And the earlier figure of one person shown to the next one on this device.
 it('keeps what an old reading was before its places went silent, for that person alone', () => {

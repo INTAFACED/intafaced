@@ -22,6 +22,11 @@ export interface SpendNow {
   readonly promised?: Dec;
   /** Dollars in the wallet that no payment by name can take, because they are another coin or lie on another network. No part of `now`. Left out: none are. */
   readonly elsewhere?: Dec;
+  /**
+   * The open wallet is one they brought, by its `name`, and Pay uses the one we made. So nothing of either is in `now`. `amount`: the dollars in the open one. Null:
+   * they couldn't be read. `ours`: what the one we made could pay, once it is the open one. `move`: what of `amount` can go into Spending. Left out: none, or nobody can tell.
+   */
+  readonly brought?: { readonly name: string; readonly amount: Dec | null; readonly ours?: Dec; readonly move?: Dec };
   /** What lies in Spending for bills: it is no part of `now`. `name` and `due`: the first of them. Null: nothing does, or nobody can tell. */
   readonly bills: { readonly amount: Dec; readonly many: number; readonly name: string; readonly due: number } | null;
   /** Null: that one couldn't be read. It is no zero, and `now` is without it. */

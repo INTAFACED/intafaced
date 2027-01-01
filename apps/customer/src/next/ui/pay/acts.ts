@@ -1,6 +1,7 @@
 /** What the review of a payment says and does, and what can be done about one that is under way: once, for the phone and for the Mac. */
 import { noBetter, noLess } from '../../base/cents.ts';
 import { useEffect, useRef, useState } from 'react';
+import { otherOpen } from '../../base/brought.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Move } from '../../plug/money.ts';
@@ -29,7 +30,9 @@ const partOf = (items: readonly PayItem[] | null, id: string): PayItem | undefin
   items?.flatMap((x) => [x, ...(x.parts ?? [])]).find((x) => x.id === id);
 /** What is missing in the wallet for it. Null: nothing is, or nobody can say. */
 export function useLack(amount: Dec | null): Dec | null {
-  const most = useKnown(usePlug().pay?.now)?.most ?? null;
+  const now = useKnown(usePlug().pay?.now),
+    // What is brought lands in the wallet that is open, and that one pays for nothing.
+    most = now?.brought ? null : (now?.most ?? null);
   return amount !== null && most !== null && cmp(amount, most) > 0 ? sub(amount, most) : null;
 }
 /** Where the dollars for a payment can come from: Spending first, which takes nothing for it, and else trading. */
@@ -123,13 +126,15 @@ export function useBring(lack: Dec | null, open: (page: Page) => void): Step | u
 }
 /** What there is, to the cent below: interest comes in smaller parts than anybody pays with. */
 const there = (of: Dec): string => sum(noBetter(of));
-/** What there is to pay with, in one line. */
-export const holds = ({ most, saved }: PayNow, { say, money }: Speech = ENGLISH): string | null =>
-  most === null
-    ? null
-    : saved
-      ? say('{amount} to pay with, {saved} of it earning in savings', { amount: money(there(most)), saved: money(there(saved)) })
-      : say('{amount} in your wallet', { amount: money(there(most)) });
+/** What there is to pay with, in one line, or that the wallet they brought pays for nothing here. */
+export const holds = ({ most, saved, brought }: PayNow, { say, money, heard }: Speech = ENGLISH): string | null =>
+  brought
+    ? heard(otherOpen(brought))
+    : most === null
+      ? null
+      : saved
+        ? say('{amount} to pay with, {saved} of it earning in savings', { amount: money(there(most)), saved: money(there(saved)) })
+        : say('{amount} in your wallet', { amount: money(there(most)) });
 /** The rows of a review: the same on the phone and on the Mac. `most`: what the wallet has now. */
 export function factsOf(r: PayReviewed, most: Dec | null = null, speech: Speech = ENGLISH): readonly (readonly [string, string])[] {
   const [first, last] = [r.times?.[0], r.times?.at(-1)],
