@@ -1,5 +1,3 @@
-const w=(n)=>new Promise(r=>setTimeout(r,n));
-print(await t.phone.run('location.href+" | secure "+isSecureContext+" | "+typeof PublicKeyCredential'));
-await t.picture('pk-1');
-await t.tap('Add a passkey'); await w(6000);
-await t.picture('pk-2'); print(await t.phone.native.says()); print((await t.phone.run('document.body.innerText')).slice(0,1500));
+print(await t.js(() => location.href+' | secure '+isSecureContext+' | '+typeof PublicKeyCredential));
+await t.tap('Add a passkey'); await kit.wait(6000);
+print(t.snap('pk-2'), await t.native.says()); print((await t.text()).slice(-1200)); print((await t.heard()).join('\n'));
