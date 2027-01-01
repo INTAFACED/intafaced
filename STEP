@@ -1,3 +1,4 @@
-await t.ask('stop payments'); await page.waitForTimeout(2000);
-await t.snap('l-ask-stop');
-return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700)];
+await t.ask('what can leave'); await page.waitForTimeout(1500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
+await t.snap('l-canleave');
+return [page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,2200), await kit.pressable(page)];
