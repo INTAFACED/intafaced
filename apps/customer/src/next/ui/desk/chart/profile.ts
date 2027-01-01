@@ -105,13 +105,13 @@ export function drawProfile(c: CanvasRenderingContext2D, p: Profile, { y, x, wid
       c.fillStyle = thin(color, share);
       c.fillRect(Math.min(x, x + long), top, Math.abs(long), Math.max(0.5, tall - (tall > 3 ? 1 : 0)));
     };
-  for (let i = 0; i < p.rows.length; i++) row(i, i === p.poc ? 0.5 : i >= p.from && i <= p.to ? 0.24 : 0.1);
+  for (let i = 0; i < p.rows.length; i++) row(i, i === p.poc ? 0.36 : i >= p.from && i <= p.to ? 0.22 : 0.1);
   const at = pricesOf(p);
   for (const price of [at.poc, at.high, at.low]) {
     const busiest = price === at.poc,
       on = Math.round(y(price)) + 0.5;
     c.setLineDash(busiest ? [] : [3, 4]);
-    c.strokeStyle = thin(color, busiest ? 0.85 : 0.5);
+    c.strokeStyle = thin(color, busiest ? 0.75 : 0.45);
     c.lineWidth = 1;
     c.beginPath();
     c.moveTo(line[0], on);

@@ -88,7 +88,7 @@ const SCALES: readonly [Kind, string][] = [
   ['log', 'Logarithmic'],
   ['percent', 'Percent'],
 ];
-export const PROFILES = { screen: 'Visible range volume', days: 'Daily volume profile' } as const;
+export const PROFILES = { screen: 'Visible range', days: 'Daily' } as const;
 export const label = (iv: Interval) => (/[dw]$/.test(iv) ? iv.toUpperCase() : iv);
 export const useSlot = <T,>(slot: Slot<T>) => useSyncExternalStore(slot.watch, slot.read);
 export const Glyph = ({ d, size = 15 }: { d: string; size?: number }) => (
@@ -903,11 +903,11 @@ function Traded({ stage, how, set }: { stage: Stage; how: NonNullable<Setup['pro
         say="Volume profile settings"
         face={
           <span>
-            {PROFILES[how]}{' '}
+            Volume profile · {PROFILES[how]}{' '}
             {at && its ? (
               <>
-                <span style={{ color: plotInk.pale }}>POC {stage.words(at.poc)}</span>{' '}
-                <span>
+                <span style={{ color: plotInk.pale, marginInline: 7 }}>POC {stage.words(at.poc)}</span>{' '}
+                <span style={{ marginInlineEnd: 7 }}>
                   VA {stage.words(at.low)} – {stage.words(at.high)}
                 </span>{' '}
                 <span>{stage.sourceOf(its)}</span>

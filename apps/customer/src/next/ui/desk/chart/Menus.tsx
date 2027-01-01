@@ -38,7 +38,7 @@ export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListPr
   const word = find.trim().toLowerCase();
   const list = STUDIES.filter((s) => (s.name + ' ' + s.short + ' ' + (s.also ?? '')).toLowerCase().includes(word));
   const traded = TRADED.filter(({ name }) =>
-      (name + ' volume profile poc point of control value area vpvr session').toLowerCase().includes(word),
+      (name + ' volume profile poc point of control value area vpvr vpsv session day').toLowerCase().includes(word),
     ),
     profile = (how: (typeof TRADED)[number]['how']) => set({ profile: chosen.profile === how ? undefined : how });
   const others = word
@@ -126,17 +126,18 @@ export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListPr
               })}
               {on === 'price' &&
                 traded.map(({ how, name }) => (
-                  <button
-                    type="button"
-                    key={how}
-                    id={'hit-traded-' + how}
-                    aria-pressed={chosen.profile === how}
-                    className={(chosen.profile === how ? 'on' : '') + lamp('traded-' + how)}
-                    onClick={() => profile(how)}
-                  >
-                    {name}
-                    <small>{chosen.profile === how ? <Icon name="check" size={12} /> : how === 'screen' ? 'VPVR' : 'VPSV'}</small>
-                  </button>
+                  <div className="line" key={how}>
+                    <button
+                      type="button"
+                      id={'hit-traded-' + how}
+                      aria-pressed={chosen.profile === how}
+                      className={(chosen.profile === how ? 'on' : '') + lamp('traded-' + how)}
+                      onClick={() => profile(how)}
+                    >
+                      Volume profile
+                      <small>{name}</small>
+                    </button>
+                  </div>
                 ))}
             </div>
           )
