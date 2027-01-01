@@ -1,1 +1,17 @@
-return { url: page.url(), buttons: (await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,2500) };
+await page.getByRole('checkbox', { name: 'Spread over time' }).check();
+await page.waitForTimeout(500);
+const sizeBox = page.getByRole('textbox', { name: /^Size/ }).first();
+await sizeBox.fill('3000').catch(async () => { await page.getByRole('spinbutton', { name: /^Size/ }).first().fill('3000'); });
+const stop = page.getByRole('checkbox', { name: 'Stop loss' });
+if (await stop.isChecked()) await stop.uncheck();
+await page.getByRole('spinbutton', { name: 'Minutes' }).fill('180');
+await page.waitForTimeout(500);
+await page.getByRole('button', { name: /^Review/ }).click();
+await page.waitForTimeout(1500);
+const d = page.getByRole('dialog').last();
+const words = await d.innerText();
+await t.snap('l-spread-review');
+await d.getByRole('button', { name: /Confirm|Place|Start/ }).first().click();
+await page.waitForTimeout(8000);
+await t.snap('l-spread-placed');
+return { words, body: (await page.locator('body').innerText()).split('\n').filter(l => /spread|filled|left|piece/i.test(l)).slice(0,30) };
