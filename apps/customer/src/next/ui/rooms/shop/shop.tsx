@@ -662,9 +662,8 @@ function stateOf(sale: ShopSale, { say, show, usd }: ShopMoney): string {
   if (refunded !== '0')
     return cash ? say('{amount} given back in cash', { amount: show(refunded) }) : say('{amount} given back', { amount: show(refunded) });
   if (cash) return say('cash');
-  // Somebody has begun to pay: a phone that signs, or an owner who is still asked. Nothing of it is here.
-  if (!arrivedMs && onWay === 'busy') return say('not paid yet, somebody is paying');
-  if (!arrivedMs && onWay) return say('just paid');
+  // `busy` is also a card whose owner is still being asked, or said no.
+  if (!arrivedMs && onWay) return onWay === 'received' ? say('just paid') : say('not confirmed yet');
   return arrivedMs ? say('received') : closed ? (usd ? say('closed, not paid') : 'cancelled') : say('not paid yet');
 }
 const isToday = (one: ShopSale): boolean => dayIn(Number(one.arrivedMs ?? one.madeMs)) === dayIn(Date.now());

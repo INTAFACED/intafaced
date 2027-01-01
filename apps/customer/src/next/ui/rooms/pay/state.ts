@@ -1,5 +1,6 @@
 /** What the one line of the Pay room understands, and what the room knows of a bill. */
 import { useCallback, useRef, useState } from 'react';
+import { broughtSays } from '../../../base/brought.ts';
 import { cmp, isZero, plain } from '../../../base/dec.ts';
 import { readPay, type PayWay } from '../../../base/pay-said.ts';
 import type { CardReport, PocketCard } from '../../../plug/rooms/card.ts';
@@ -314,9 +315,16 @@ export function billSays(now: Pick<BillNow, 'bill' | 'card' | 'lost'>): { readon
 
 const POCKET: Record<Pocket, string> = { wallet: 'your wallet', spending: 'Spending', savings: 'Savings' };
 /** Where it lies. A person is paid from the wallet, a card pays from Spending. What can't be read is named: the figure is without it. */
-export function splitSays({ parts, bills, promised, elsewhere }: Pick<SpendNow, 'parts' | 'bills' | 'promised' | 'elsewhere'>): string {
+export function splitSays({
+  parts,
+  bills,
+  promised,
+  elsewhere,
+  brought,
+}: Pick<SpendNow, 'parts' | 'bills' | 'promised' | 'elsewhere' | 'brought'>): string {
   const there = parts.filter((one) => one.amount !== null && !isZero(one.amount)),
-    unread = parts.filter((one) => one.amount === null).map((one) => POCKET[one.pocket]),
+    unread = parts.filter((one) => one.amount === null).map((one) => (one.pocket === 'wallet' && brought?.name) || POCKET[one.pocket]),
+    other = broughtSays(brought, cash).join(', '),
     earns = there.find((one) => one.pocket === 'savings'),
     lies = earns
       ? there.length === 1
@@ -330,5 +338,7 @@ export function splitSays({ parts, bills, promised, elsewhere }: Pick<SpendNow, 
     signed = promised ? `${cash(promised)} more reserved for links and pending payments.` : '',
     beside = elsewhere ? `${cash(elsewhere)} more in your wallet is in other coins or on other networks and can’t be sent by name.` : '',
     aside = bills ? `${cash(bills.amount)} more is set aside for ${bills.many === 1 ? bills.name : `${bills.many} bills`}.` : '';
-  return [lies || (missing ? '' : 'No balance yet.'), missing, signed, beside, aside].filter(Boolean).join(' ');
+  return [lies || (missing || other ? '' : 'No balance yet.'), other && `${other}.`, missing, signed, beside, aside]
+    .filter(Boolean)
+    .join(' ');
 }

@@ -5308,18 +5308,19 @@ live/spend/index.ts
   =lacks → lacks
   =leftSince → from
   =may → mayLeave
-  =most → most
+  =most → most ×2
   =moves → amount
   =noFee → noFee
+  =ours → most
   =paid → today.left | today
   =pays → value
+  =pockets → value ×2
   =promised → promised
   =read → goes
   =room → day.left
   =there → value
-  =value → value ×2
   =valueOf → value
-  =way → to | off.closed
+  =way → brought.amount | from | to ×2 | off.closed
   =wentAt → max#0:startedAt
   at # → stop ×2
   fromSavings() dec#0 → saved
@@ -5481,7 +5482,11 @@ live/wallet-first.ts
 live/wallet-shut.ts
   =isShut → value
 live/wallet.ts
+  =first → first.wallet
+  =one → wallet ×2
   =said → data.value
+  signByFirst() runSignRequest#1 → wallet
+  useOurs() told#0 → wallet
 live/you/acts.ts
   .standing → value
   =said → value
@@ -14391,6 +14396,12 @@ ui/sheet/rows.ts
   =markOf → mark
   =sumKnown → add#0:a | add#1:b
   projector() at#0 → toFixed·12
+ui/spend/glass.tsx
+  Transfer from Trading → free
+  onClick=<button → free
+ui/spend/phone.tsx
+  Transfer from Trading → free
+  onClick=<button → free
 ui/spend/said.ts
   # bills → many
   # in your wallet is anothe → elsewhere
@@ -14406,7 +14417,7 @@ ui/spend/said.ts
   at # → stop
   on # → due
   partsOf() cash#0 → amount
-  shift .amount → most
+  shift .amount → move | most
   shift .to → to
   · # more available → more
   · Fee # · You receive → fee
@@ -15033,7 +15044,7 @@ live/services.ts → 21 | 8
 live/setup/parts.ts → 1 | 0
 live/shared-link.ts → 0 | 2
 live/shared.ts → 28 | 12
-live/spend/index.ts → 31 | 18
+live/spend/index.ts → 32 | 18
 live/spend/plug.ts → 1 | 0
 live/spend/you-can-spend.feature.ts → 0 | 1
 live/standing.ts → 1 | 0
@@ -15402,7 +15413,7 @@ ui/rooms/pay/abroad.tsx → 2 | 9
 ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 7
 ui/rooms/pay/laptop.tsx → 0 | 1
-ui/rooms/pay/parts.tsx → 32 | 18
+ui/rooms/pay/parts.tsx → 34 | 19
 ui/rooms/pay/pay-from.tsx → 1 | 3
 ui/rooms/pay/phone.tsx → 2 | 3
 ui/rooms/pay/received-invoice.ts → 1 | 2
@@ -15452,7 +15463,7 @@ ui/sheet/figures.ts → 0 | 1
 ui/sheet/histories.ts → 7 | 2
 ui/sheet/moment.ts → 8 | 0
 ui/sheet/rows.ts → 7 | 10
-ui/spend/said.ts → 7 | 10
+ui/spend/said.ts → 8 | 10
 ui/wallet/index.tsx → 2 | 1
 ui/wallet/need.ts → 3 | 0
 ui/wallet/ways.tsx → 0 | 1

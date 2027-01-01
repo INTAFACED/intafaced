@@ -88,8 +88,8 @@ export type CanSpendNow =
   | ({ readonly is: 'now'; readonly of: SpendNow } & Goes);
 const NAMED: Readonly<Record<Pocket, string>> = { spending: 'Spending', savings: 'Your savings', wallet: 'Your wallet' };
 /** Places that nobody could read, in a sentence. */
-function silentSays(of: readonly Pocket[]): string {
-  const [first, ...more] = of.map((one) => NAMED[one]);
+function silentSays(of: readonly Pocket[], brought?: string): string {
+  const [first, ...more] = of.map((one) => (one === 'wallet' && brought) || NAMED[one]);
   return `${[first, ...more.map((one) => one.replace(/^Your/, 'your'))].join(' and ')} can’t be read right now`;
 }
 /** Null: whoever looks has no account of their own here. */
@@ -124,7 +124,7 @@ export function spendNow(
     // Dollars that only a payment by name can take, and nobody can say whether one goes.
     if (paying?.off && of.noFee) return { is: 'unknown', why: paying.off };
   }
-  if (!frozen && isZero(of.now) && silent.length) return { is: 'unknown', why: silentSays(silent) };
+  if (!frozen && isZero(of.now) && silent.length) return { is: 'unknown', why: silentSays(silent, of.brought?.name) };
   const goes = goesNow(of, paying, frozen);
   // Dollars lie there and payments can't be reached for a moment, as while a new version comes in. Nobody stopped them, so that is no zero either.
   if (!frozen && paying?.away && !(of.stopped ?? paying.stopped) && isZero(goes.sum) && !isZero(of.today ?? of.now))

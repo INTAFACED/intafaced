@@ -266,6 +266,7 @@ function noteOf(f: Form, lack: Dec | null, speech: Speech): ReactNode {
   // The form says it already.
   if (f.stopped) return null;
   if (f.now?.off) return <span className="warn">{speech.heard(f.now.off, 'Payments can’t go out right now.')}</span>;
+  if (f.now?.brought) return f.bad?.field === 'account' ? null : holds(f.now, speech);
   if (f.now?.most === null) return speech.say('What you can pay with couldn’t be read right now.');
   // Too little is said at the amount, with the same figure.
   return f.now && lack === null ? holds(f.now, speech) : null;

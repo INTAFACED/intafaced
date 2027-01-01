@@ -1,4 +1,5 @@
 /** "What can I spend", asked in Search: the same sum as "You can spend" on Money, in one sentence and the places it lies in. */
+import { broughtSays } from './brought.ts';
 import { cmp } from './dec.ts';
 import { hadWords } from './locale.ts';
 import { spendNow } from './spend-now.ts';
@@ -53,14 +54,21 @@ export function canSpend(plug: Plug, shown: (amount: Dec) => string, at = Date.n
     kept = now.says(shown);
   if (held === 'frozen') return { title: `You can spend ${shown(sum)}`, words: kept!, sum };
   const there = now.of.parts.filter(({ amount }) => amount !== null && cmp(amount, '0') > 0),
-    unread = now.of.parts.filter(({ amount }) => amount === null);
+    unread = now.of.parts.filter(({ amount }) => amount === null),
+    name = now.of.brought?.name,
+    beside = broughtSays(now.of.brought, shown);
   return {
     title: `You can spend ${shown(sum)}${kept ? ' now' : ''}`,
     words: [
       ...(kept ? [kept] : []),
       ...(there.length ? [`${there.map(({ pocket, amount }) => `${shown(amount!)} ${IN[pocket]}`).join(', ')}.`] : []),
-      ...(unread.length ? [`What lies ${unread.map(({ pocket }) => IN[pocket]).join(' and ')} can’t be read right now.`] : []),
-      ...(!there.length && !unread.length ? ['No spendable balance outside Trading.'] : []),
+      ...(unread.length
+        ? [
+            `What lies ${unread.map(({ pocket }) => (pocket === 'wallet' && name ? `in ${name}` : IN[pocket])).join(' and ')} can’t be read right now.`,
+          ]
+        : []),
+      ...(beside.length ? [`${beside.join(', ')}.`] : []),
+      ...(!there.length && !unread.length && !beside.length ? ['No spendable balance outside Trading.'] : []),
     ].join(' '),
     sum,
   };

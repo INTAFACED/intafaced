@@ -540,8 +540,9 @@ async function told({ stops, note, fail, back }) {
   }
   if (waits.length !== fired.length || !waits.length) return;
   const gone = fired.filter((one) => one.gone);
+  const last = Math.max(...gone.map((one) => one.filledAt + one.told - back));
   const after = gone.length
-    ? `${gone.length} of them went off while we were gone, and the last of those was created ${s(Math.max(...gone.map((one) => one.filledAt + one.told - back)))} after we were back`
+    ? `${gone.length} of them went off while we were gone, and the last of those was created ${last > 0 ? `${s(last)} after the door was open again` : 'before the door was open again'}`
     : 'none of them went off while we were gone';
   note(
     `notifications created for all ${fired.length} stops that went off: half within ${s(middle(waits))} of their last fill, the last after ${s(Math.max(...waits))}; ${after}. Whether a customer's phone got one isn't measured here`,
@@ -622,7 +623,14 @@ async function ourFee({ got, head, note, fail }) {
       `the exchange holds ${dollars(ours)} for us and our ledger says ${dollars(booked())}; fees as trading knows them: ${lines.map((one) => one.join(' ')).join(', ')}`,
     );
     console.log(compose(['logs', '--no-log-prefix', '--tail', '80', 'svc-trade']).stdout);
-  } else note(`our fee of ${dollars(ours)} is in the ledger to the last digit, ${s(Date.now() - asked)} after the day closed`);
+  } else {
+    // What trading found again at the exchange after the loss, by its own word. Without one, this day doesn't show that it can.
+    const log = compose(['logs', '--no-log-prefix', 'svc-trade'], { quiet: true }).stdout;
+    const found = [...log.matchAll(/"forgotten":(\d+)/g)].reduce((all, [, count]) => all + Number(count), 0);
+    note(
+      `our fee of ${dollars(ours)} is in the ledger to the last digit, ${s(Date.now() - asked)} after the day closed; ${found} trades of it were on orders that the restored database had forgotten`,
+    );
+  }
   for (const [asset, off] of sql(
     `SELECT asset_id, sum(CASE direction WHEN 'debit' THEN amount ELSE -amount END) FROM ledger.ledger_entries GROUP BY 1 HAVING sum(CASE direction WHEN 'debit' THEN amount ELSE -amount END) <> 0`,
   ))

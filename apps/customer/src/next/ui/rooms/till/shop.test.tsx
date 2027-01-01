@@ -227,6 +227,19 @@ it('says what the network says of a code', async () => {
     await page.close();
   }
 });
+// Catches: "just paid" on a sale whose card owner is still being asked, and the Book counting it as money that came.
+it('calls nothing paid that nobody has paid yet', async () => {
+  const day2 = async () => ({ ...day, sales: [sale(2, '450', { onWay: 'busy' })] }),
+    till = await draw('', { day: day2 });
+  expect(till.text()).toContain('not confirmed yet');
+  expect(till.text()).not.toContain('just paid');
+  await till.close();
+  const open = { no: null, closedMs: null, sales: '0', gross: '0', fee: '0', back: '0', net: '0' },
+    book = await draw('book', { day: day2, book: async () => ({ open, gaps: [], going: '0', days: [] }) });
+  expect(book.text()).toContain('Nothing has come in since.');
+  expect(book.text()).not.toContain('just paid');
+  await book.close();
+});
 // Catches: a shop's code that names no wallet, so that each buyer is stopped, and a cashier's that names their own.
 it('names the owner’s wallet in a cashier’s codes too, from the link that the owner gave them', async () => {
   const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined),
@@ -292,20 +305,6 @@ it('says what is still going back, and closes no day before it is there', async 
   const done = await draw('book', { book: async () => ({ open: sums, gaps: [], going: '0', days: [] }) });
   expect(done.button('Close the day').disabled).toBe(false);
   await done.close();
-});
-// Catches: a shopkeeper who reads "just paid" and hands a coat over, while the owner of the buyer's card is still asked, or has said no.
-it('says just paid only of what has come in', async () => {
-  const sales = [
-      sale(2, '3300', { what: 'Coat', onWay: 'busy' }),
-      sale(3, '820', { what: 'Scarf', onWay: 'received' }),
-      sale(4, '450', { what: 'Hat' }),
-    ],
-    page = await draw('', { day: async () => ({ ...day, sales }) });
-  expect(page.text()).toContain('Coatnot paid yet, somebody is paying$33.00');
-  expect(page.text()).toContain('Scarfjust paid$8.20');
-  expect(page.text()).toContain('Hatnot paid yet$4.50');
-  expect(page.text()).toContain('0 sales');
-  await page.close();
 });
 // Catches: $8.20 paid a moment ago that stands in no day, and a Book that says nothing of it or even that nothing came.
 it('says in the Book what was just paid and is in no day yet', async () => {

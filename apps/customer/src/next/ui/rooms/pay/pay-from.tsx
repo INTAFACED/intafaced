@@ -1,6 +1,7 @@
 /** What a shop or a bill is paid with: the dollars in somebody's own wallet, or Spending. */
 import type { JSX } from 'react';
 import { WAYS, type WayId } from '@intafaced/money-contract/ways';
+import { otherOpen } from '../../../base/brought.ts';
 import { noBetter, noLess } from '../../../base/cents.ts';
 import { add, cmp, isZero, sign, sub } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
@@ -100,11 +101,14 @@ export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'sh
     tooMuch: (costs) => cmp(costs, WAYS[way].most) > 0,
     at: read.is === 'known' ? read.at : null,
     lacks: (costs, most = WAYS[way].most) =>
-      now && !now.halted && !now.stopped && (most === null || cmp(costs, most) <= 0) && limitNo(now, costs) === null ? short(costs) : null,
+      now && !now.halted && !now.stopped && !now.brought && (most === null || cmp(costs, most) <= 0) && limitNo(now, costs) === null
+        ? short(costs)
+        : null,
     no: (costs) => {
       if (!now) return 'Your wallet is still being read.';
       if (now.halted) return HALTED;
       if (now.stopped) return 'You stopped payments from your wallet, so nothing goes out of it.';
+      if (now.brought) return otherOpen(now.brought);
       if (has === null || has === undefined) return 'Your wallet can’t be read right now.';
       if (cmp(costs, WAYS[way].most) > 0)
         return way === 'bill'
