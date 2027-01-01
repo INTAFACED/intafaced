@@ -1554,7 +1554,7 @@ export interface Plug {
   /** Their own largest slippage. Absent where nothing is kept, or nothing can be sent. */
   slippage?: Live<Slippage> & { set(next: Pick<Slippage, 'open' | 'close'>): void };
   /** What a person set up (layouts, keys, sizes, drawings). It belongs to their account and follows them to the next machine. */
-  kept?<T>(name: string, first: T): Live<T> & { set(next: T): void };
+  kept?<T>(name: string, first: T): Live<T> & { /** May say whether it was kept, so an effect never hands its answer on. */ set(next: T): unknown };
   /**
    * Keeps how the desk (`last`) or Home looks for the first moment of this person's next visit (`live/last-picture.ts`). `draw` gives it, for whoever this is,
    * and is asked while nobody needs the page. What it returns ends that. Absent for an account that is only looked at.
