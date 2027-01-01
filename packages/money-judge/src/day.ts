@@ -293,7 +293,8 @@ async function play(options: DayOptions): Promise<Day> {
         '7 settles',
         book.moved(deal).length > 0 || (ending !== undefined && book.isOver(deal, ending)),
         () =>
-          `${deal.name} was taken and never left${ending ? `, and it isn't so that ${ending.why}` : ''}: ${deal.said ?? 'nothing was said of it'}`,
+          `${deal.name} was taken and never left${ending ? `, and it isn't so that ${ending.why}` : ''}: ${deal.said ?? 'nothing was said of it'}. ` +
+          `Its wallet was short for ${book.wasShort(deal)} seconds on end`,
       );
     }
     await everyPart((part) => part.last());

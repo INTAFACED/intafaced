@@ -56,11 +56,8 @@ export interface Deal {
   said: string | null;
   /** When somebody can have agreed to it, at the earliest and at the latest. Null: nobody has, or it was before the story. */
   agreed: { readonly from: number; readonly to: number } | null;
-  /**
-   * When they first pressed for it, and what could leave in a day each time their press got to the service: an answer that got lost can have been a yes.
-   * That is what it is held against. A limit that got higher only after the last press went there never counts for it.
-   */
-  pressed: { readonly from: number; readonly limits: (bigint | null)[] } | null;
+  /** When they first pressed for it, and every press of it that got to the service, in that order. */
+  pressed: { readonly from: number; readonly there: Press[] } | null;
   /** The part of the day that it belongs to. Two parts can take money out of one wallet, and each tells only of its own. */
   readonly part: string;
 }
@@ -85,36 +82,51 @@ export type Ending = { readonly why: string } & (
   | { /** Nobody had to take it any more from this second on. */ readonly by: 'time'; readonly second: bigint }
 );
 
+/** One press that got to the service, and the limit for a day that was in force at that moment. Null: they had never said one. */
+export interface Press {
+  readonly most: bigint | null;
+}
 /** What somebody has said about everything that leaves their wallet, whichever part of the app sends it. */
 export interface Ward {
   readonly off: Setting<boolean>;
   /** They have pressed, and it hasn't got there yet. */
   isMoving: boolean;
-  /** Every limit that they asked for. `to`: when they heard a yes to it, and null if they never did. */
+  /** Every limit that they asked for. */
   readonly limits: Limit[];
   /** The same without their times. */
   readonly maybe: bigint[];
 }
 export interface Limit {
   readonly units: bigint;
-  /** When they pressed, by the clock of the day. */
-  readonly from: number;
-  to: number | null;
+  /** When it got to the service, by the clock of the day. Null: it never did. */
+  there: number | null;
+  /** When that request was over, whatever came of it. Null: it isn't yet. */
+  over: number | null;
+  /** Whether the service said yes to it. Without an answer it can have been taken, and nobody may rely on it. */
+  isTold: boolean;
 }
 export const lowest = (all: readonly bigint[]): bigint | null => (all.length === 0 ? null : all.reduce((a, b) => (a < b ? a : b)));
 const DAY_MS = 86_400_000;
 /**
- * The most that may leave in a day by what they were told, at this moment. Less holds at once, and more only a day after they asked for it. So after each yes
- * nothing above it holds for a day, and from then on at most what they asked for since. Null: they never heard of any.
+ * The limit in force at one moment, as the app promises it: a lower one holds at once, and a higher one from a day after it got to the service. So each one
+ * they were told of holds until a higher one that got there after it has been there for a day. Null: they never heard of any.
  */
 export function mostOf({ limits }: Ward, at: number): bigint | null {
-  const told = limits.filter(({ to }) => to !== null);
+  const isAfter = (x: Limit, y: Limit): boolean =>
+    x !== y && x.there !== null && (x.over === null || y.there === null || x.over >= y.there);
+  // Another one that they were told of within that day takes its place, and then it never comes into force.
+  const isReplaced = (x: Limit, since: number): boolean =>
+    limits.some(
+      (y) => y.isTold && y.units !== x.units && x.over !== null && y.there !== null && y.there > x.over && (y.over ?? at) < since,
+    );
   return lowest(
-    told.map(({ units, from }) => {
-      // One without an answer can have got there much later than it was pressed.
-      const since = limits.filter((x) => (x.from >= from || x.to === null || x.to >= from) && x.from + DAY_MS <= at);
-      return since.reduce((most, x) => (x.units > most ? x.units : most), units);
-    }),
+    limits
+      .filter(({ isTold }) => isTold)
+      .map((told) =>
+        limits
+          .filter((x) => isAfter(x, told) && x.there !== null && x.there + DAY_MS <= at && !isReplaced(x, x.there + DAY_MS))
+          .reduce((most, x) => (x.units > most ? x.units : most), told.units),
+      ),
   );
 }
 
@@ -442,16 +454,20 @@ export class Book {
         else if (!d.signed || d.no !== null) this.unasked.set(d, starts);
     }
     // What was refused is over, and whoever presses then begins anew.
-    for (const d of fresh) if (d.pressed === null || d.no !== null) d.pressed = { from: Date.now(), limits: [] };
+    for (const d of fresh) if (d.pressed === null || d.no !== null) d.pressed = { from: Date.now(), there: [] };
     for (const d of deals) [d.signed, d.no, d.handing] = [true, null, d.handing + 1];
     return fresh;
   }
-  /** Their press gets to the service now. It can have been on its way for days. */
-  goes(deals: readonly Deal[]): void {
-    for (const d of deals) if (!d.yes) d.pressed?.limits.push(mostOf(this.wardOf(d.who), Date.now()));
+  /** Their press gets to the service now. It can have been on its way for days, and is held against the limit of this moment, and no later one. */
+  goes(deals: readonly Deal[]): Press | undefined {
+    const [first] = deals;
+    if (first === undefined) return undefined;
+    const press: Press = { most: mostOf(this.wardOf(first.who), Date.now()) };
+    for (const d of deals) if (!d.yes) d.pressed?.there.push(press);
+    return press;
   }
   /** How many seconds on end the wallet had less than this costs, once it was due and until the faults were over, by the blocks alone. */
-  private wasShort(deal: Deal): number {
+  wasShort(deal: Deal): number {
     const { chain } = this.world;
     const least = lowest(deal.amounts) ?? deal.units;
     const end = Math.min(Number(this.calmAt), Number(deal.validBefore));
@@ -492,17 +508,24 @@ export class Book {
   }
   /**
    * A service has said yes to these, which nobody had agreed to before. Nothing new is agreed to while everything is frozen or off, and never more in a
-   * day than they said, whichever parts of the app it goes through.
+   * day than they said, whichever parts of the app it goes through. `press`: the one that heard the yes. What got there after it has no part in that yes.
    */
-  agrees(deals: readonly Deal[]): void {
+  agrees(deals: readonly Deal[], press?: Press): void {
     const now = Date.now();
     for (const d of deals) {
       const { who, name } = d;
-      const { from, limits } = d.pressed ?? { from: now, limits: [] };
+      const { from, there } = d.pressed ?? { from: now, there: [] };
       d.agreed ??= { from, to: now };
       this.must('5 off', who.frozen.between(from, now).includes(false), () => `${name} got a yes while everything is frozen`);
       this.must('5 off', this.wardOf(who).off.between(from, now).includes(false), () => `${name} was agreed to while all is off`);
-      const most = limits.reduce((a, b) => (a === null || b === null ? null : a > b ? a : b), limits[0] ?? null);
+      // Nobody heard an answer to the ones before it, so each of them can have been the yes, and then its own limit counted.
+      // One that got there when there was a yes already doesn't stand among them.
+      const nth = press === undefined ? -1 : there.indexOf(press);
+      const upTo = nth < 0 ? there : there.slice(0, nth + 1);
+      const limits = upTo.map(({ most }) => most);
+      const most = limits.includes(null)
+        ? null
+        : limits.reduce<bigint | null>((a, b) => (a === null || (b !== null && b > a) ? b : a), null);
       if (most !== null) this.keepsDays([d], most);
     }
   }

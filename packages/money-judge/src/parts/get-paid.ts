@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { hexOf } from '@intafaced/feature-kit';
 import * as call from '@intafaced/get-paid-contract';
 import { lower, secondOf, type Block } from '@intafaced/pretend-chain';
-import { lowest, SOON, unitsOf, usd, type Book, type Deal, type Ending } from '../book.js';
+import { lowest, SOON, unitsOf, usd, type Book, type Deal, type Ending, type Press } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
 import { betweenServices, pretendKey, type Human } from '../people.js';
@@ -32,6 +32,8 @@ interface Offer {
   changes: number;
   /** Its seller has said that it is over. From then on nobody is charged. */
   isEnded: boolean;
+  /** A press that ends it got to the service: whoever is told after that that it is over already has heard it. */
+  isEndThere: boolean;
   /** When the answer to that came. Null: they never heard one. */
   endedAt: number | null;
 }
@@ -282,7 +284,16 @@ export class GetPaid implements Part {
     this.book.secret(id, `the id of what ${by.key} sells`, (h) => h === by);
     const make = () => this.front.ask(this.me(by), call.OFFERS_CREATE, { body });
     const fixed = { id, by, kind, marker, make, freeDays, every: kind === 'member' ? every : null };
-    const offer: Offer = { ...fixed, prices: [units], changing: new Set(), changes: 0, code: null, isEnded: false, endedAt: null };
+    const offer: Offer = {
+      ...fixed,
+      prices: [units],
+      changing: new Set(),
+      changes: 0,
+      code: null,
+      isEnded: false,
+      isEndThere: false,
+      endedAt: null,
+    };
     this.offers.push(offer);
     this.book.say(`${by.key} asks ${usd(units)} for ${marker}, ${kind} ${JSON.stringify(more)}`);
     await this.linkOf(offer);
@@ -338,12 +349,13 @@ export class GetPaid implements Part {
     await this.says(o, this.town.dice.one(['open', 'closed', 'closed', 'ended'] as const));
   }
   private async says(o: Offer, state: 'open' | 'closed' | 'ended'): Promise<void> {
-    const was = o.isEnded;
+    const [was, wasThere] = [o.isEnded, o.isEndThere];
     if (state === 'ended') o.isEnded = true;
-    const heard = await this.front.ask(this.me(o.by), call.OFFER_CHANGE, { at: { id: o.id }, body: { state } });
+    const goes = (): void => void (state === 'ended' && (o.isEndThere = true));
+    const heard = await this.front.ask(this.me(o.by), call.OFFER_CHANGE, { at: { id: o.id }, body: { state }, goes });
     this.book.say(`${o.marker} is ${state}: ${heard.is === 'no' ? heard.code : heard.is}`);
     if (state !== 'ended') return;
-    if (heard.is === 'yes') o.endedAt = Date.now();
+    if (heard.is === 'yes' || (heard.is === 'no' && heard.code === 'get_paid.over' && wasThere)) o.endedAt ??= Date.now();
     // Refused, and nobody had ended it before: it goes on.
     else if (heard.is === 'no' && !was) o.isEnded = false;
   }
@@ -719,6 +731,7 @@ export class GetPaid implements Part {
       // Whoever signs it once more after the freeze wants it, unless they are told that they have to say so.
       const waited = who.frozen.now ? [] : deals.filter((d) => this.mustWait.delete(d));
       const wereKept = deals.filter((d) => this.kept.has(d));
+      let press: Press | undefined;
       const done = (heard: Heard): void => {
         for (const d of deals) d.handing--;
         if (heard.is === 'no') for (const d of waited) this.mustWait.add(d);
@@ -736,13 +749,13 @@ export class GetPaid implements Part {
         );
         if (heard.is === 'yes') agreed?.();
         if (!isAgreed || fresh.length === 0) return;
-        book.agrees(fresh);
+        book.agrees(fresh, press);
         book.taken(who, asked, { what: names, deals: fresh });
       };
       return this.front.ask(by, record, {
         at: { id },
         body: { signatures, ...(payNow ? { payNow } : {}) },
-        goes: () => book.goes(deals),
+        goes: () => void (press = book.goes(deals)),
         done,
       });
     };

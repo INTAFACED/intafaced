@@ -7,7 +7,7 @@ import { claimTypedData } from '@intafaced/personal-pay-vault';
 import { lower, secondOf, type Block } from '@intafaced/pretend-chain';
 import type { Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { unitsOf, usd, type Book, type Deal, type Ending } from '../book.js';
+import { unitsOf, usd, type Book, type Deal, type Ending, type Press } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
 import { betweenServices, pretendKey, type Human } from '../people.js';
@@ -369,6 +369,7 @@ export class PeoplePay implements Part {
       const fresh = this.book.presses(deals);
       const isNew = 'payNow' in what.body;
       if (isNew) for (const d of deals) [d.held, d.agreed] = [null, null];
+      let press: Press | undefined;
       const done = (heard: Heard) => {
         // It is written down, and whoever keeps the promises hasn't said yes yet: that can still become a no.
         const text = heard.is === 'yes' ? JSON.stringify(heard.json) : '';
@@ -389,7 +390,7 @@ export class PeoplePay implements Part {
         }
         if (heard.is === 'yes' && !waits) {
           this.book.taken(who, asked, { what: deals[0]?.name ?? 'nothing', deals });
-          this.book.agrees(fresh);
+          this.book.agrees(fresh, press);
         }
         // What became of each, as the answer says it.
         const states = heard.is === 'yes' ? [...JSON.stringify(heard.json).matchAll(/"state":"(\w+)"/g)].map(([, state]) => state) : [];
@@ -397,7 +398,7 @@ export class PeoplePay implements Part {
           `${who.key} signed ${deals[0]?.name}: ${heard.is === 'no' ? heard.code : isUnsigned ? 'to sign again' : waits ? 'written down' : heard.is} ${states.join(' ')}`.trimEnd(),
         );
       };
-      return this.front.ask(who, record, { ...what, goes: () => this.book.goes(deals), done });
+      return this.front.ask(who, record, { ...what, goes: () => void (press = this.book.goes(deals)), done });
     };
     const answers = await Promise.all(dice.chance(0.12) ? [once(), once()] : [once()]);
     // Nobody answered: now and then they press again at once.

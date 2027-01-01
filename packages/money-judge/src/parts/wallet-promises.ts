@@ -477,11 +477,12 @@ export class WalletPromises implements Part {
     const ward = this.wardOf(who);
     const units = BigInt(dice.whole(1, 60)) * 1_000_000n;
     ward.maybe.push(units);
-    const asked: Limit = { units, from: Date.now(), to: null };
+    const asked: Limit = { units, there: null, over: null, isTold: false };
     ward.limits.push(asked);
     const heard = await this.front.ask(who, call.MONEY_DAY, {
       body: { day: usd(units) },
-      done: (said) => void (said.is === 'yes' && (asked.to = Date.now())),
+      goes: () => void (asked.there = Date.now()),
+      done: (said) => void ([asked.over, asked.isTold] = [Date.now(), said.is === 'yes']),
     });
     this.book.say(`${who.key} wants no more than ${usd(units)} to leave in a day: ${heard.is}`);
     if (heard.is !== 'yes') return;
