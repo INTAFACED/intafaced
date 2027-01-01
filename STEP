@@ -1,4 +1,4 @@
-const S = kit.wait;
-await page.getByRole('button', { name: /@trader_a91c8f03dfc8/ }).last().click(); await S(1500); print((await X.btn(page)).slice(50)); await t.snap('a9-to');
-await page.getByPlaceholder('0').first().fill('7.25'); await S(300); print(await page.getByPlaceholder('0').first().inputValue());
-const go = page.getByRole('button', { name: /^(Review|Look at it)/ }).last(); print('review ' + await go.isVisible()); await go.click(); await S(2500); print('REVIEW ' + (await X.text(page, 2000)).slice(150)); await t.snap('a10-review');
+const S = kit.wait, s = X.s;
+await X.hold(page, /^Hold to pay/); await S(6000); print('SENT ' + page.url() + ' ' + (await X.text(page, 2500)).slice(60)); await t.snap('a11-sent');
+await page.goto(kit.PUBLIC + '/my/till/dollars'); await S(3000); print('LIST ' + (await X.text(page, 1500)).slice(60)); await t.snap('a12-list');
+await s.page.goto(kit.PUBLIC + '/money'); await S(3000); await s.page.getByRole('tab', { name: 'People', exact: true }).last().click(); await S(2000); print('SUPPLIER ' + (await X.text(s.page, 9000)).match(/.{0,200}7\.25.{0,200}/)); await s.snap('c1-got');
