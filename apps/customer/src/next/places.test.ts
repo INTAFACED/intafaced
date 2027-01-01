@@ -318,6 +318,7 @@ describe('room auth policy', () => {
       ],
       [{ k: 'money' }, { room: 'money' }],
       [{ k: 'worth' }, { room: 'money' }],
+      [{ k: 'months' }, { room: 'money' }],
       [{ k: 'place' }, { room: 'money' }],
       [{ k: 'move', id: 'm1' }, { room: 'money' }],
       [{ k: 'add' }, { room: 'money', part: 'add' }],
