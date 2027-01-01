@@ -1,8 +1,10 @@
 const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
 const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
-await page.unroute('**/api/v1/venue/status*').catch(()=>{});
-await page.unroute(/\/api\/v1\/venue\/.*over-?time/).catch(()=>{});
-const seen = [];
-page.on('response', async r => { if (/\/api\/v1\/together/.test(r.url()) && seen.length < 6) { let b=''; try { b = await r.text() } catch {} seen.push(r.request().method() + ' ' + decodeURIComponent(r.url().split('/api/v1/')[1]).replace(/0x[0-9a-fA-F]{40}/g,'X').slice(0,300) + ' BODY ' + (r.request().postData()||'').slice(0,200) + ' => ' + b.replace(/0x[0-9a-fA-F]{40}/g,'X').slice(0,300)); } });
-await page.reload(); await page.waitForTimeout(12000);
-return seen.join('\n');
+const INIT="(() => {\n  const real = window.fetch.bind(window);\n  const started = Date.now() - 11 * 60000;\n  const twap = () => ({ venueId: 'intafaced-practice', account: '1', asOf: new Date().toISOString(), value: [{ venueOrderId: '7', symbol: 'BTC-PERP', side: 'buy', amount: '0.5', filled: '0.1825', reduceOnly: false, startedAt: new Date(started).toISOString(), endsAt: new Date(started + 30 * 60000).toISOString(), startsAt: null }] });\n  const as = (body, res) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });\n  window.fetch = async (input, init) => {\n    const url = new URL(typeof input === 'string' ? input : input.url || String(input), location.href);\n    if (url.pathname === '/api/v1/venue/orders/over-time') return as(twap());\n    const res = await real(input, init);\n    if (url.pathname === '/api/v1/venue/status') { const j = await res.clone().json(); j.venue.practice = false; return as(j); }\n    if (url.pathname === '/api/v1/together') {\n      const asks = url.searchParams.getAll('ask');\n      if (!asks.some((a) => a.includes('over-time') || a.includes('venue/status'))) return res;\n      const j = await res.clone().json();\n      asks.forEach((a, i) => {\n        if (a.includes('orders/over-time')) j.answers[i] = { status: 200, body: twap() };\n        if (a.includes('venue/status') && j.answers[i]?.body?.venue) j.answers[i] = { status: 200, body: { ...j.answers[i].body, venue: { ...j.answers[i].body.venue, practice: false } } };\n      });\n      return as(j);\n    }\n    return res;\n  };\n})();\n";
+await page.context().unrouteAll({ behavior: 'ignoreErrors' });
+await page.unrouteAll({ behavior: 'ignoreErrors' });
+await page.addInitScript({ content: INIT });
+await page.reload(); await page.waitForTimeout(15000);
+const seen = async () => (await text(20000)).split('\n').filter(l=>/TWAP|Open orders|Spread orders|spread may|filled/i.test(l)).join(' / ');
+await t.snap('l-twap-state');
+return await seen();
