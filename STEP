@@ -1,5 +1,6 @@
-const bp = b.page; await openSpending(b, 'buyer', '100');
-const got = await page.evaluate(async () => { let text = ''; navigator.clipboard.writeText = async (x) => { text = x; }; [...document.querySelectorAll('button')].find((x) => x.textContent === 'Copy code').click(); await new Promise((r) => setTimeout(r, 300)); return text; });
-globalThis.shopCode = got; print('CODE', got);
-await bp.goto(new URL('/my/pay', page.url()).href); await until(bp, /Pay to|Pay a shop/); await kit.wait(1500); print('PAY', (await words(bp)).slice(0, 300));
-const to = bp.getByLabel('Pay to').first(); await to.waitFor({ timeout: 15000 }); await to.fill(got); await kit.wait(1500); print('READ', (await words(bp)).slice(0, 700)); print(await kit.pressable(bp)); await b.snap('1-scanned');
+const bp = b.page; globalThis.hold = async (p, name) => { const h = p.getByRole('button', { name }).last(); await h.scrollIntoViewIfNeeded(); const x = await h.boundingBox(); await p.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await p.mouse.down(); await kit.wait(2400); await p.mouse.up(); };
+await hold(bp, /^Hold to pay/); print('PAID', await until(bp, /What the shop sees|Not paid/), bp.url(), (await words(bp)).slice(0, 600)); await b.snap('2-paid');
+print('GOT', await until(page, /received/), (await words(page)).slice(60, 600)); await t.snap('4-till-received');
+await bp.goto(new URL('/my/pay', page.url()).href); await kit.wait(2000); await bp.getByLabel('Pay to').first().fill(shopCode); await kit.wait(2500); print('AGAIN', (await words(bp)).slice(0, 500), 'HOLDS', await bp.getByRole('button', { name: /^Hold to pay/ }).count());
+const sp = await home('phone'); await sp.page.goto(page.url()); await until(sp.page, /received/); await kit.wait(800); print('WIDE', await sp.page.evaluate(() => [document.documentElement.scrollWidth, innerWidth])); await sp.snap('5-till-phone');
+await bp.goto(new URL('/money', page.url()).href); await kit.wait(2500); print('LEFT', (await words(bp)).match(/Spending.{0,60}/g)?.slice(0, 2).join(' ## '));
