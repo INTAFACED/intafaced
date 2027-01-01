@@ -1,0 +1,24 @@
+print(await t.out(3000));
+await t.long('BTC', 1000);
+await page.goto(new URL('/my/limits', page.url()).href);
+await page.getByRole('button', { name: 'Stop now' }).first().click();
+await page.getByRole('button', { name: 'Let payments go again' }).first().waitFor();
+await page.goto(new URL('/money', page.url()).href);
+await page.locator('.m-keys button').nth(2).waitFor();
+await page.waitForTimeout(3000);
+// The stack has no protected money: a real part is copied in the page under that name, so that four stand there. TEST figures.
+const look = () => page.evaluate(() => {
+  const keys = document.querySelector('.m-keys'), lies = document.querySelector('.m-lies');
+  while (keys.children.length > 4) keys.lastElementChild.remove();
+  while (keys.children.length < 4) keys.append(keys.children[1].cloneNode(true));
+  for (const em of keys.children[3].querySelectorAll('span em')) em.textContent = 'Protected money';
+  lies.style.setProperty('--parts', '4');
+  return { wide: lies.clientWidth, parts: [...keys.children].map((b) => { const s = b.querySelector('span'); return [s.querySelector('.name').textContent, s.clientWidth, s.scrollWidth]; }) };
+});
+await look();
+await page.waitForTimeout(500);
+const seen = await look();
+await t.snap('money-1440');
+print(JSON.stringify(seen), 'spends', await page.locator('.m-total.spends').count(), 'window', JSON.stringify(page.viewportSize()));
+const cut = seen.parts.filter(([, has, needs]) => needs > has);
+if (cut.length) throw new Error('cut: ' + JSON.stringify(cut));
