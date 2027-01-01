@@ -301,7 +301,9 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
           ? 'Take back the permission for stop loss and targets'
           : id === 'app'
             ? 'Take this device’s permission back'
-            : 'Take the other device’s permission back',
+            : id.startsWith('0x')
+              ? 'Take the program’s permission back'
+              : 'Take the other device’s permission back',
         'Hold to take it back',
         () => ({ do: 'stop trading for me', id }),
         {
