@@ -1,1 +1,0 @@
-const bp = b.page; await bp.goto(link); print('ON', await until(bp, /End my shift/)); await page.getByRole('button', { name: /^Made/ }).click(); await until(page, /Remove Made/); await page.getByRole('button', { name: 'Remove Made' }).click(); await kit.wait(1500); await bp.reload(); await kit.wait(4000); print('REMOVED', (await words(bp)).slice(0, 300));
