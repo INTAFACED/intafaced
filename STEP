@@ -14,8 +14,7 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const ph = globalThis.esp, p = ph.page, names = globalThis.esnames;
-globalThis.eshold = async (b) => { const box = await b.boundingBox(); await b.dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, clientX: box.x + 40, clientY: box.y + 20 }); await p.waitForTimeout(1800); await b.dispatchEvent('pointerup', { pointerId: 1, pointerType: 'touch', isPrimary: true }).catch(() => {}); };
-await p.getByRole('button', { name: '3%', exact: true }).last().tap(); await p.waitForTimeout(1000); await left(p, 'phone stop new'); print((await names()).slice(-3));
-await p.locator('button:visible').last().tap(); await p.waitForTimeout(2500); await ph.snap('stop-review'); await left(p, 'phone stop review'); print((await names()).slice(-3));
-const hold = p.getByRole('button', { name: /^Mantén pulsado/ }).last(); if (await hold.count()) { await eshold(hold); await p.waitForTimeout(3500); }
-await ph.snap('stop-moved'); await left(p, 'phone stop moved'); print((await names()).slice(-8));
+await p.goto('https://app.local-test.invalid/coin/BTC'); await ph.settle(); await p.waitForTimeout(1000);
+await p.getByRole('button', { name: 'Cerrar', exact: true }).last().tap(); await p.waitForTimeout(2000); await ph.snap('close'); await left(p, 'phone close'); print((await names()).slice(-5));
+await eshold(p.getByRole('button', { name: /^Mantén pulsado para cerrar/ }).last()); await p.waitForTimeout(4000); await ph.snap('closed'); await left(p, 'phone closed');
+await p.goto('https://app.local-test.invalid/money/activity'); await ph.settle(); await p.waitForTimeout(1200); await ph.snap('activity-after'); await left(p, 'phone activity after');
