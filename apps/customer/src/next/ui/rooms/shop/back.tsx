@@ -1,5 +1,5 @@
 /** Giving rupiah of one sale back, all or a part. The customer gets what they paid with, and the shop reads nothing of that. */
-import { useState, type JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { clockTime } from '../../../../shared/time.ts';
 import { add, sub } from '../../../base/dec.ts';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
@@ -27,6 +27,12 @@ export function WentBack({ sale }: { sale: ShopSale }): JSX.Element | null {
   ) : null;
 }
 
+/**
+ * One number for one refund until its answer is here, so a press after a lost answer asks for the same one, also after the page was left.
+ * What is left of the sale is no part of it: that falls as soon as the first press is written down.
+ */
+const asked = new Map<string, string>();
+
 export function GiveBack({ engine, sale, again }: { engine: ShopPart; sale: ShopSale; again(): Promise<unknown> }): JSX.Element | null {
   const left = leftOf(sale),
     [open, show] = useState(false),
@@ -35,8 +41,12 @@ export function GiveBack({ engine, sale, again }: { engine: ShopPart; sale: Shop
     over = !!minor && BigInt(minor) > BigInt(left),
     ready = !!minor && !over,
     { busy, bad, run, hush } = useOne(),
-    // One number for one refund, so a second press after a lost answer asks for the same one. What is left tells two equal ones apart.
-    [drafts] = useState(() => new Map<string, string>());
+    of = (amount: string): string => `${sale.id} ${amount}`,
+    isHere = sale.refunds.some((one) => one.state !== 'refused' && asked.get(of(one.minor)) === one.id);
+  // The answer that got lost stands in the sale now, so nothing is left to press again.
+  useEffect(() => {
+    if (isHere && !busy) show(false);
+  }, [isHere, busy]);
   if (left === '0') return null;
   if (!open)
     return (
@@ -44,6 +54,8 @@ export function GiveBack({ engine, sale, again }: { engine: ShopPart; sale: Shop
         type="button"
         className="till-back"
         onClick={() => {
+          for (const one of sale.refunds) if (asked.get(of(one.minor)) === one.id) asked.delete(of(one.minor));
+          hush();
           type(left);
           show(true);
         }}
@@ -80,10 +92,10 @@ export function GiveBack({ engine, sale, again }: { engine: ShopPart; sale: Shop
           go={() => {
             if (!minor || over) return;
             void run('back', async () => {
-              const key = JSON.stringify([minor, left]),
-                id = drafts.get(key) ?? crypto.randomUUID();
-              drafts.set(key, id);
+              const id = asked.get(of(minor)) ?? crypto.randomUUID();
+              asked.set(of(minor), id);
               const state = await engine.giveBack({ id, sale: sale.id, minor });
+              asked.delete(of(minor));
               await again();
               if (state === 'refused') throw new Error('This wasn’t given back. Nothing has moved.');
               show(false);

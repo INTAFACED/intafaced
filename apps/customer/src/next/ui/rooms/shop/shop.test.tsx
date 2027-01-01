@@ -270,3 +270,48 @@ it('shows what went back, and offers the rest to the owner alone', async () => {
   expect(cashier.host.textContent).not.toContain('Give money back');
   await cashier.close();
 });
+// Catches: a second refund, or a second code, for a press whose answer got lost while the page had already read what it did.
+it('asks for a refund once, also when the sale was read again before the second press', async () => {
+  const sale = { ...paid, id: '5b3f2222-30b9-4155-8813-ba61ff346495' },
+    refunds: ShopSale['refunds'] = [],
+    giveBack = vi.fn<ShopPart['giveBack']>().mockRejectedValue(new Error('No answer yet. Press again: it goes back only once.')),
+    { host, write, press, close } = await draw(sale.id, { ...till([]), giveBack, day: till([{ ...sale, refunds }]).day }),
+    reread = () => act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+  await press('Give money back');
+  await write('10.000');
+  await hold(host);
+  // The page was left and opened again, with the answer still missing.
+  await press('Keep it');
+  await press('Give money back');
+  await write('10.000');
+  await hold(host);
+  const [first, second] = giveBack.mock.calls.map(([one]) => one);
+  expect(second).toEqual(first);
+  refunds.push({ ...first!, state: 'checking', atMs: null });
+  await reread();
+  expect(host.textContent).toContain('Rp 10,000 on its way back');
+  expect(host.querySelector('.hold')).toBeNull();
+  // The next one of the same size is meant, and is another refund.
+  await press('Give money back');
+  expect(host.textContent).not.toContain('No answer yet. Press again');
+  await write('10.000');
+  await hold(host);
+  expect(giveBack.mock.calls[2]![0].id).not.toBe(first!.id);
+  await close();
+});
+it('opens one code for a part, also when the bill was read again before the second press', async () => {
+  const split = { id, minor: '100000' },
+    sales: ShopSale[] = [],
+    sell = vi.fn<ShopPart['sell']>().mockRejectedValue(new Error('No code yet. Press again: it stays one sale.')),
+    { host, to, write, send, close } = await draw(`split-${id}-100000`, { sell, day: till(sales).day });
+  await write('40.000');
+  await send();
+  const first = sell.mock.calls[0]![0];
+  sales.push({ ...open, id: first.id, minor: '40000', split });
+  await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+  expect(host.textContent).toContain('Rp 40,000');
+  expect(to).toHaveBeenCalledWith(first.id);
+  await send();
+  expect(sell.mock.calls.every(([one]) => one.id === first.id)).toBe(true);
+  await close();
+});

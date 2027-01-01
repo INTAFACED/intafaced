@@ -1,5 +1,5 @@
 /** One bill that several people pay. Each part is a sale with a code of its own, and together they are the bill, to the rupiah. */
-import { useState, type JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { add, sub } from '../../../base/dec.ts';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { ShopPart, ShopSale, Split } from '../../../plug/rooms/shop.ts';
@@ -38,14 +38,18 @@ export function SplitBill({
     minor = wholeRupiah(typed),
     over = !!minor && BigInt(minor) > BigInt(left),
     { busy, bad, run, hush } = useOne(),
-    // One number for one part, so a press after a lost answer asks for the same one. What is left tells two equal parts apart.
-    [drafts] = useState(() => new Map<string, string>()),
+    // One number for one part until its answer is here. What is left is no part of it: that falls as soon as the first press is written down.
+    [asked] = useState(() => new Map<string, string>()),
+    here = parts.find((one) => asked.get(one.minor) === one.id)?.id,
     waits = parts.some((one) => one.arrivedMs === null);
+  // The answer that got lost stands in the bill now: its code is shown, and nothing is left to press again.
+  useEffect(() => {
+    if (here && !busy) to(here);
+  }, [here, busy, to]);
   const ask = (amount: string): void =>
     void run('open', async () => {
-      const key = JSON.stringify([amount, left]),
-        id = drafts.get(key) ?? crypto.randomUUID();
-      drafts.set(key, id);
+      const id = asked.get(amount) ?? crypto.randomUUID();
+      asked.set(amount, id);
       await engine.sell({ id, minor: amount, what: '', split });
       to(id);
     });
