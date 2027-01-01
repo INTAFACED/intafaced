@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:/^Notifications/}).click(); await page.waitForTimeout(2000);
-await t.snap('m-notif-open');
-return { text: (await page.locator('body').innerText()).slice(-1800), press: String(await kit.pressable(page)).slice(-1500), perm: await page.evaluate(()=>Notification.permission) }
+await page.getByRole('button',{name:/^Alerts on this device/}).click(); await page.waitForTimeout(4000);
+await t.snap('m-alerts-on');
+const b = await page.locator('body').innerText(); const i=b.indexOf('What happened\nNotifications');
+return { text: b.slice(i, i+1500), press: String(await kit.pressable(page)).slice(-900), perm: await page.evaluate(()=>[Notification.permission, localStorage.getItem('__sub')]), phone: kit.phone() }
