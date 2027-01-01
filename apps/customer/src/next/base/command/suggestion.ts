@@ -14,16 +14,19 @@ export function questionsOn(p: Plug): boolean {
   }
 }
 
-/** What the morning page keeps of the last time (`morning.ts`): only whether there was one, and when it was set. */
-interface Set {
+/** What the morning page keeps of the last time, and reads back in `morning.ts`. */
+export interface MorningKept {
   readonly parts?: readonly string[];
+  readonly struck?: readonly string[];
+  /** When it was set. */
   readonly on?: Time;
 }
-const mornings = new WeakMap<Plug, Live<Set>>();
-/** One for each plug: whoever asks for it again gets the same one, so a page can listen to it. */
-export function morningKept(p: Plug): Live<Set> | null {
+type Mornings = Live<MorningKept> & { set(next: MorningKept): void };
+const mornings = new WeakMap<Plug, Mornings>();
+/** One for each plug: the page writes the one the search listens to, so the question is gone once the morning is set. */
+export function morningKept(p: Plug): Mornings | null {
   let kept = mornings.get(p) ?? null;
-  if (!kept && p.kept) mornings.set(p, (kept = p.kept<Set>('morning', {})));
+  if (!kept && p.kept) mornings.set(p, (kept = p.kept<MorningKept>('morning', {})));
   return kept;
 }
 /** With fewer closed trades the answer is hardly more than a list of them (`ui/columns/asks-trading.tsx`). */

@@ -16,6 +16,7 @@ import { watchLine } from './newer-lines.ts';
 import { list, marketsOf, val, type Do, type Row, type Seen, type Undo } from './rows.ts';
 import { alertLine, marketBy } from './typed.ts';
 import { cash } from './words.ts';
+import { morningKept } from './suggestion.ts';
 
 const TELL = /^(?:please )?(?:set |add |make )?(?:an? )?(?:alert|alarm|notify|ping|wake|tell|let me know)\b/i,
   BEGINS = String.raw`(?:alert|alarm|notify|ping|wake me|tell me|let me know|no (?:new |more )?trad|don['’]?t|do not|block|lock|risk|stop|max|day limit|daily|watch|open |show |charts?\b|same as)`,
@@ -460,16 +461,14 @@ export async function setMorning(
 export interface Kept {
   readonly parts: readonly string[];
   readonly struck: readonly string[];
-  /** When that was. */
-  readonly on?: number;
 }
 const NEVER: Kept = { parts: [], struck: [] };
 export function lastOf(s: Pick<Seen, 'plug'>): { read(): Kept; keep(next: Kept): void } {
-  const kept = s.plug.kept?.<Kept>('morning', NEVER);
+  const kept = morningKept(s.plug);
   return {
     read: () => {
       const now = kept && val(kept.read());
-      return now && Array.isArray(now.parts) && Array.isArray(now.struck) ? now : NEVER;
+      return now && Array.isArray(now.parts) && Array.isArray(now.struck) ? { parts: now.parts, struck: now.struck } : NEVER;
     },
     // When it was set, so that Search doesn't ask for it again today (`suggestion.ts`).
     keep: (next) => void kept?.set({ parts: next.parts, struck: next.struck, on: Date.now() }),

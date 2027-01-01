@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import type { Live, Plug, Trade } from '../../plug.ts';
 import { still } from '../known.ts';
 import { morningAsked } from './morning-said.ts';
+import { lastOf } from './morning.ts';
 import { veil } from '../veil.ts';
 import { withSuggested } from './suggested.ts';
 import { suggestionFor } from './suggestion.ts';
@@ -71,4 +72,20 @@ it('is the first line of the empty search, once', () => {
   const hides = vi.spyOn(veil, 'on').mockReturnValue(true);
   expect(says(open)).toEqual(['How am I trading?', 'can I walk away?', 'nvidia']);
   hides.mockRestore();
+});
+// Catches: the page that writes its morning where the search doesn't look, so that it asks for a morning that is set until the page is loaded anew (seen on a walk).
+it('stops asking for the morning the moment it is set', () => {
+  // As the browser keeps it: every call makes a reader of its own, and one doesn't hear what another wrote.
+  const kept = (): Live<unknown> & { set(next: unknown): void } => {
+    let now: unknown = {};
+    return { read: () => ({ is: 'known', value: now, at: 0 }), watch: () => () => {}, set: (next) => void (now = next) };
+  };
+  const p = plug({ kept });
+  vi.useFakeTimers({ now: MORNING });
+  expect(suggestionFor(p)).toBe('Set up my morning');
+  lastOf({ plug: p }).keep({ parts: ['risk 1%'], struck: [] });
+  expect(suggestionFor(p)).toBe('Am I safe?');
+  vi.setSystemTime(MORNING + 86_400_000);
+  expect(suggestionFor(p)).toBe('Same morning as last time');
+  vi.useRealTimers();
 });
