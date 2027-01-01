@@ -1,2 +1,5 @@
 const p = await open('phone');
-print(typeof p, Object.keys(p).slice(0,40).join(','));
+await p.go('/money'); await p.page.waitForTimeout(1500);
+await p.page.getByRole('tab', { name: 'Activity' }).first().click().catch(async () => { await p.page.getByRole('button', { name: 'Activity' }).first().click(); });
+await p.page.waitForTimeout(5000);
+await p.snap('activity2');
