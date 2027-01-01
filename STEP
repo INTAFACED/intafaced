@@ -1,6 +1,9 @@
+await page.evaluate(() => { let n=0; const walk=(rules)=>{ for (const r of [...rules]) { if (r.selectorText?.includes('.mo-foot.low .words:not(:empty)') && /--under/.test(r.cssText)) { r.style.removeProperty('--under'); n++; } if (r.cssRules) walk(r.cssRules); } }; for (const s of document.styleSheets) try { walk(s.cssRules); } catch {} window.__n=n; const e=document.createElement('style'); e.textContent='.money:has(.mo-foot.low .words:not(:empty)):has(.mo-line:nth-child(9)){--under:240px}'; document.head.append(e); });
+print('replaced', await page.evaluate(()=>window.__n));
 const g = (more) => page.evaluate(async (more) => { const L=document.querySelector('.mo-lines'); document.querySelectorAll('.mo-extra').forEach((e)=>e.remove());
   for(let i=0;i<more;i++){const c=L.children[1].cloneNode(true); c.classList.add('mo-extra'); L.insertBefore(c,L.lastChild);}
   await new Promise(d=>setTimeout(d,300)); const q=(s)=>document.querySelector(s), b=q('.mo-in'),w=q('.mo-foot .words'),f=q('.mo-foot'),last=L.lastElementChild.getBoundingClientRect(); const P=q('.months').getBoundingClientRect(); const cut=(e)=>e.scrollHeight-e.clientHeight;
   const out={low:f.classList.contains('low'),pane:P.height,note:cut(w),box:cut(b),lines:cut(L),n:L.children.length,lastIn:last.bottom<=L.getBoundingClientRect().bottom+.6,btnIn:f.getBoundingClientRect().bottom<=P.bottom}; document.querySelectorAll('.mo-extra').forEach((e)=>e.remove()); return JSON.stringify(out); }, more);
-for (const [w,h] of [[1440,900],[1440,840],[1280,800],[1280,740],[1366,700],[1440,960],[1710,980],[1100,900]]) { await page.setViewportSize({width:w,height:h}); await new Promise(d=>setTimeout(d,500)); print(w,h, await g(0), await g(6)); if (h<800) await t.snap('at-'+w+'x'+h); }
+for (const [w,h] of [[1440,900],[1440,840],[1280,800],[1280,740],[1366,700],[1440,960],[1710,980],[1100,900]]) { await page.setViewportSize({width:w,height:h}); await new Promise(d=>setTimeout(d,500)); print(w,h, await g(0), await g(3), await g(4), await g(6)); }
 await page.setViewportSize({width:1440,height:900});
+await t.snap('after-2');
