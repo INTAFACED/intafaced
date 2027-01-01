@@ -1,6 +1,4 @@
-await page.goto(new URL(page.url()).origin + '/money'); await page.waitForTimeout(7000);
-await page.getByRole('button', { name: /^Bitcoin 0\.0|^BitcoinBTC 0\.0|Bitcoin.*0\.00/ }).first().click().catch(e=>print('no own row'));
-await page.waitForTimeout(3000);
-await t.snap('coin-page');
-print(String(await kit.pressable(page)).slice(-900));
-const b = await page.locator('body').innerText(); print(b.slice(-900).replace(/\n+/g,' | '));
+await t.go('/home').catch(e=>print(e.message)); await page.waitForTimeout(3000);
+await t.snap('home');
+const b = await page.locator('body').innerText(); const i = b.indexOf('What you own'); print(b.slice(i, i+500).replace(/\n+/g,' | '));
+print(String(await kit.pressable(page)).slice(0,1500));
