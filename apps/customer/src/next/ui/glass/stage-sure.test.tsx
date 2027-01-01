@@ -195,13 +195,13 @@ test('what is held stands last, alone in the foot, before the words come, with t
   }
 });
 
-// Catches: a limit sale of coins somebody owns called "Make your HYPE long smaller", on the laptop and on the phone (#18751).
+// Catches: a limit sale of coins somebody owns called "Reduce your HYPE long", on the laptop and on the phone (#18751).
 test.each([
   ['spot', 'shrinks', 'Sell part of your HYPE'],
   ['spot', 'closes', 'Sell all of your HYPE'],
-  ['perp', 'shrinks', 'Make your HYPE long smaller'],
+  ['perp', 'shrinks', 'Reduce your HYPE long'],
   ['perp', 'closes', 'Close your HYPE long'],
-] as const)('a %s order that %s what is there is titled "%s", on its button too', async (kind, effect, title) => {
+] as const)('a %s limit order that %s a position keeps "%s" in the heading and on the button', async (kind, effect, title) => {
   const market = kind === 'spot' ? 'HYPE-USDC' : 'HYPE-PERP',
     draft: Draft = {
       do: 'open',
@@ -231,7 +231,8 @@ test.each([
       review: async () => partial<Reviewed>({ id: 'r', draft, words: 'TEST', until: Date.now() + 30_000, preview }),
     });
     await act(async () => {});
-    expect(box.querySelector('.r-title b, .s-head b')!.textContent).toBe(title);
+    expect(box.querySelector('.r-title b, .s-head b')!.textContent).toBe(`${title} · Limit order`);
+    expect(box.textContent).toContain('Sell at 70.000 or higher.');
     expect(box.textContent).toContain(`Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}`);
   }
 });
