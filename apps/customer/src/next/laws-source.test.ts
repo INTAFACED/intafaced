@@ -9290,6 +9290,7 @@ ui/glass/asked.tsx
   =easy → plain#0:w
   =endsHere → to
   =far → max·1e-9 | abs#0:amount
+  =gone → daily.away
   =h → abs#0:v
   =here → rest
   =inkOf → amount
@@ -14666,7 +14667,7 @@ ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
 ui/glass/stage-sure.tsx → 0 | 22
 ui/glass/stage-taken.tsx → 1 | 6
-ui/glass/stage-told.ts → 76 | 110
+ui/glass/stage-told.ts → 78 | 114
 ui/glass/stage.tsx → 1 | 4
 ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9
