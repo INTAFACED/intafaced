@@ -1,13 +1,11 @@
+const { a, b } = globalThis.fz; await a.ctx.close().catch(()=>{}); await b.ctx.close().catch(()=>{});
 const out=[];
-for (const size of ['laptop','phone']) {
-  const c = await kit.openTester({ size, shotName: x => 'door-' + size + '-' + x + '.webp' });
-  const reqs=[]; c.page.on('response', r => { if (/\.js(\?|$)/.test(r.url())) reqs.push(r.url().split('/').pop()); });
-  await c.page.goto('/login'); await c.page.waitForTimeout(6000); await c.snap('door');
-  const first = reqs.length;
-  await c.page.getByRole('textbox', { name: /Email, phone or handle/ }).fill('nobody@local-test.invalid');
-  const typed = await c.page.getByRole('textbox', { name: /Email, phone or handle/ }).inputValue();
-  await c.page.getByText('Can’t get in?').click(); await c.page.waitForTimeout(3000); await c.snap('cant');
-  out.push(size+': js at door '+first+', typed ok '+(typed.length>0)+' :: '+(await c.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300));
-  await c.ctx.close();
-}
+await page.bringToFront(); await page.reload(); await page.waitForTimeout(7000);
+await t.go('/money'); await page.getByRole('tab', { name: 'People' }).click(); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: 'To an address' }).click(); await page.waitForTimeout(3000);
+await page.getByRole('textbox', { name: 'To', exact: true }).fill('0x2222222222222222222222222222222222222222');
+await page.getByRole('textbox', { name: 'Amount $' }).fill('130'); await page.waitForTimeout(4000);
+await page.getByRole('textbox', { name: 'Amount $' }).scrollIntoViewIfNeeded(); await t.snap('neg-again');
+const s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+out.push(s.slice(s.indexOf('Your savings have')-100, s.indexOf('Your savings have')+500));
 return out.join('\n');
