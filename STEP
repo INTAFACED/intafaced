@@ -1,0 +1,12 @@
+const phone = await open('phone');
+print(await t.long('ETH', 400, { stop: false }));
+print(await t.long('BTC', 500, { stop: false }));
+for (const one of [t, phone]) {
+  await one.go(one.size === 'phone' ? '/home' : '/trade/futures?symbol=ETH-PERP');
+  print(await one.ask('which trades have no stop loss'));
+  const b = one.page.getByRole('button', { name: /^Set stop loss for BTC/ }).filter({ visible: true }).last();
+  await (one.size === 'phone' ? b.tap() : b.click());
+  await kit.wait(2500);
+  print(`${one.size} after the press: ` + (await one.page.evaluate(() => [...document.querySelectorAll('[role=dialog], dialog')].map((d) => d.innerText.replace(/\s+/g, ' ')).join(' || ').slice(0, 700))));
+  print(await one.snap(`pressed-${one.size}`));
+}
