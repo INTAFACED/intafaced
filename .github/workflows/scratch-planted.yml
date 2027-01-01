@@ -1,0 +1,15 @@
+name: Planted mistakes (scratch, never merged)
+on:
+  push:
+    branches: ['scratch/typed-dollars-planted-mistakes']
+permissions:
+  contents: read
+jobs:
+  planted:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/node-modules
+      - run: python3 ../../scratch/planted.py
+        working-directory: apps/customer
