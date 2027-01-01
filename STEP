@@ -1,4 +1,8 @@
 const txt=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-for(let i=0;i<3;i++){await page.keyboard.press('Escape'); await page.waitForTimeout(500);}
-await t.snap('a9-state');
-print(page.url(), (await txt()).match(/.{0,200}held back.{0,200}/)?.[0] || '(no held back)');
+await page.getByText('Home',{exact:true}).first().click();
+await page.waitForTimeout(4000);
+print('Home after OK:', (await txt()).match(/.{0,80}held back.{0,200}/)?.[0] || '(no held-back sentence)');
+print('record', await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.includes('held-back')||k.includes('line')).map(([k,v])=>k.split(':').pop()+'='+v.slice(0,200)).join('\n')));
+await t.ask('one click trading');
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await t.snap('b1-oneclick');
