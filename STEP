@@ -1,5 +1,8 @@
-await page.waitForTimeout(45000);
-const y = await page.locator('body').innerText(); print('LAPTOP', y.slice(y.indexOf('You can send'), y.indexOf('Recent payments') + 300).slice(0, 700));
-await t.snap('repeat-after-retry');
-const b = globalThis.__friend; await b.bringToFront(); await b.goto('https://app.local-test.invalid/money'); await b.waitForTimeout(10000);
-const x = await b.locator('body').innerText(); print('FRIEND', x.slice(x.indexOf('You can spend'), x.indexOf('You can spend') + 200), '|', x.slice(x.indexOf('Your wallet'), x.indexOf('Your wallet') + 120));
+const h = globalThis.__held; print('held calls', h.times()); await h.letGo(); await page.unrouteAll?.({ behavior: 'ignoreErrors' }).catch(()=>{});
+await page.bringToFront(); await page.waitForTimeout(3000);
+const b = page.getByRole('button', { name: 'Hold to try it again' }); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
+const seen = []; const note = (r) => { if (/sign/.test(r.url())) seen.push(new URL(r.url()).pathname.replace(/[0-9a-f-]{20,}/g, '…') + ' ' + r.status()); }; page.on('response', note);
+await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(25000);
+print('calls', JSON.stringify(seen));
+const y = await page.locator('body').innerText(); print('LAPTOP', y.slice(y.indexOf('You can send'), y.indexOf('Recent payments') + 300).slice(0, 800));
+await t.snap('repeat-after-retry2');
