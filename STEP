@@ -1,7 +1,4 @@
-await dp.getByPlaceholder('Night Shift').fill('Blue Harbour Walk');
-await dp.getByPlaceholder('@nightshift').fill('@bluewalk');
-await dp.getByRole('button', { name: 'Make the link' }).click();
-await dp.waitForTimeout(6000);
-await dp.screenshot({ path: '/tmp/x.png' }).catch(()=>{});
-const body = await dp.locator('body').innerText();
-return [dp.url(), body.slice(0,1200), (body.match(/https?:\/\/\S*join\S*|\/join\/\S+|\S*#invite=\S+/g)||[]).slice(0,3)]
+await dp.screenshot({ path: '/tmp/ck-pics/gh2/desk-after-make.png', fullPage: false });
+const btns = await dp.locator('button:visible, a:visible').evaluateAll(e=>e.map(x=>(x.textContent||x.getAttribute('aria-label')||'').trim().slice(0,60)));
+const alerts = await dp.locator('[role=alert], [role=status], .warn, .error, dialog[open]').allInnerTexts().catch(()=>[]);
+return [btns, alerts.slice(0,6)]
