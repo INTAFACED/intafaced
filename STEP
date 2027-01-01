@@ -1,9 +1,8 @@
-await t.go('/home').catch(()=>{}); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/Stop loss/}).first().click({timeout:3000}).catch(()=>{});
-await page.getByText('SOL stop loss').first().click({timeout:5000}).catch(()=>{}); await page.waitForTimeout(2000);
-await t.snap('trail-home-move');
-const a=await page.locator('body').innerText();
-await page.keyboard.press('Escape');
-await kit.price('SOL',152.5); await page.waitForTimeout(9000);
-const b=await kit.venueBook(user);
-return a.split('\n').filter(l=>/152|150\.9|Follows|follows|loss from|stands|It begins|Move stop|Now /i.test(l)).slice(0,20).join(' / ')+'\nFIRED '+JSON.stringify(b.positions.map(p=>[p.symbol,p.size]))+JSON.stringify(b.orders.filter(o=>o.symbol==='SOL-PERP').slice(-3).map(o=>[o.status,o.amount,o.filled,o.averagePrice,o.trigger?.price]));
+await t.go('/trade/futures').catch(()=>{}); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^BTC 6/}).first().click(); await page.waitForTimeout(800);
+await page.locator('.tabs button:visible',{hasText:/^market$/i}).click(); await page.waitForTimeout(500);
+await t.snap('sp-unchecked');
+await page.getByRole('checkbox',{name:'Spread over time'}).check(); await page.waitForTimeout(2000);
+await t.snap('sp-form');
+const ins=await page.locator('input:visible, select:visible').evaluateAll(e=>e.map((x,i)=>[i,x.tagName,x.type,x.value,(x.closest('label')?.innerText||x.parentElement.innerText).replace(/\n/g,' ').slice(0,40)].join('|')));
+return ins.join('\n')+'\n'+(await page.locator('body').innerText()).split('Spread over time').pop().slice(0,700);
