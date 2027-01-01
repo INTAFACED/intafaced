@@ -1,5 +1,5 @@
-const g = L.page; await kit.price('ETH', 1685);
-await g.getByText('ETH stop loss').first().click(); await g.waitForTimeout(5000); print('LAPTOP', g.url(), (await g.locator('body').innerText()).slice(0, 900)); await L.snap('laptop-page');
-const q = await home('phone'); globalThis.P = q; const h = q.page; h.setDefaultTimeout(20000); await h.waitForTimeout(5000); await kit.price('ETH', 1685); await h.waitForTimeout(1500);
-print('PHONE HOME', (await h.locator('body').innerText()).slice(0, 500));
-await h.getByText(/stop loss/i).first().click(); await h.waitForTimeout(5000); print('PHONE', (await h.locator('body').innerText()).slice(0, 1500)); await q.snap('phone-page');
+const g = L.page, h = P.page; await kit.price('ETH', 1685);
+const facts = async (w, pg) => { const t = await pg.locator('body').innerText(); const i = t.search(/Follows the price/); print(w, t.slice(Math.max(0, i - 120), i + 620)); };
+await h.getByText('1%', { exact: true }).first().click(); await h.waitForTimeout(2000); await facts('PHONE 1%', h);
+await facts('LAPTOP', g);
+if (await g.getByText('Follows the price').count()) { await L.snap('laptop-same'); await g.getByText('1%', { exact: true }).first().click(); await g.waitForTimeout(2000); await facts('LAPTOP 1%', g); }
