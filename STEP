@@ -1,8 +1,5 @@
 const at = new URL(page.url()).origin, M='how much did I make in the last 30 days', W='how much did I make in the last 7 days';
-await page.goto(at + '/'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Desk/}).or(page.getByRole('link',{name:/^Desk/})).first().click(); await page.waitForTimeout(2500);
-const desk = page.url(); print('URL', desk);
-const fresh = async () => { await page.goto(desk); await page.waitForTimeout(2500); };
+const fresh = async () => { await page.goto(at + '/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(2500); };
 await fresh(); print('DESK30', await t.ask(M)); await t.snap('realdesk-30');
 await fresh(); print('DESK7', await t.ask(W));
 await fresh(); print('BESTWEEK', await t.ask('what was my best week'));
