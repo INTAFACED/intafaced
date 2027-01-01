@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","25","What is Night Shift? I was told to buy a little Bitcoin. It says 'Trade futures' at the top, I don't know what futures are. And 'from your own wallet', I don't have a wallet. Someone earns money each time I buy. I guess I need an account first."]);
+await globalThis.nc.do(print, ["press","Create","an","account","to","join"]);
