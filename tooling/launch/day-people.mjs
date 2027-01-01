@@ -291,7 +291,10 @@ async function live({ n, kind, plan, at, cash }) {
   for (let held = open; going;) {
     await pause(15_000);
     if (!going) break;
-    if (held) held = await person.close(held).then(({ outcome }) => (outcome?.accepted ? null : held), or(held));
+    if (held) await person.close(held).catch(or());
+    // Their stop may have been faster. What they hold is what their screen says.
+    const { status, body } = await person.call('GET', `/api/v1/venue/positions?owner=${person.owner}`);
+    if (status === 200 && !(body.value ?? body).some((one) => one.symbol === plan.symbol)) held = null;
     await pause(5_000);
     if (going && !held) held = await person.enter(plan).catch(or(null));
   }
