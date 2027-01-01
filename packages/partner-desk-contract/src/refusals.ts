@@ -36,6 +36,7 @@ export const REFUSALS = {
   'member.already_in_a_desk': 'CONFLICT',
   'member.not_in_a_desk': 'FORBIDDEN',
   'member.place_taken': 'CONFLICT',
+  'member.only_in_the_app': 'FORBIDDEN',
   'split.not_accepted': 'CONFLICT',
   'wallet.not_a_test_network': 'BAD_REQUEST',
   'approval.not_found': 'NOT_FOUND',

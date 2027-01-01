@@ -1412,11 +1412,18 @@ export class GetPaid implements Part {
       const begins = this.daysFrom.get(d) ?? 0n;
       return (begins > d.validAfter ? begins : d.validAfter) + 5n;
     };
+    // A month can be charged for so long after its first day. What was signed while money from an exchange was waited for lasts longer than that.
+    const ends = (d: Deal): bigint => {
+      const buy = this.buys.find((b) => [...b.parts.values()].some((part) => part.deal === d && part.n > 1));
+      const grace = GRACE[buy?.offer.every ?? ''];
+      const last = grace === undefined ? d.validBefore : from(d) - 5n + grace;
+      return last < d.validBefore ? last : d.validBefore;
+    };
     const isLeft = (d: Deal): boolean =>
       d.yes &&
       !d.stopping &&
       from(d) < second &&
-      (d.validBefore <= second || from(d) <= BigInt(world.seconds)) &&
+      (ends(d) <= second || from(d) <= BigInt(world.seconds)) &&
       // One whose block was replaced has to go once more, and needs its turn for that.
       !book.isUsed(d) &&
       this.endedBy(d) === undefined;

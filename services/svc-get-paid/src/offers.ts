@@ -78,7 +78,8 @@ export async function createOffer(app: App, who: Who, input: OfferInput): Promis
     if (madeBefore(known, hash)) return;
     const sale = input.kind === 'sale';
     const [{ n, bills } = { n: 0, bills: 0 }] = await tx<{ n: number; bills: number }[]>`
-      SELECT (count(*) FILTER (WHERE state = 'open' AND (kind = 'sale') = ${sale} AND (kind <> 'sale' OR due_at > now())))::int AS n,
+      SELECT (count(*) FILTER (WHERE state = 'open' AND (kind = 'sale') = ${sale} AND (kind <> 'sale' OR (due_at > now()
+          AND NOT EXISTS (SELECT 1 FROM shop_orders s WHERE s.offer_id = offers.id)))))::int AS n,
         (count(*) FILTER (WHERE kind = 'invoice'))::int AS bills FROM offers WHERE owner = ${who.id}`;
     const dueAt = sale ? new Date(Date.now() + SALE_LASTS_MS) : (input.dueAt ?? null);
     if (n >= (sale ? MOST_SALES : MOST_OFFERS))

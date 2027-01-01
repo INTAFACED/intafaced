@@ -425,7 +425,7 @@ function Change({
         ) : (
           <p className="y-lead">
             No everyday wallet. {account.key === 'wallet' || offer.everyday ? 'Name one here' : 'Open the one you want here to name it'},
-            and never one that was stolen.
+            and never one that was stolen or is still on a phone you lost.
           </p>
         )}
         {account.key === 'wallet' ? (

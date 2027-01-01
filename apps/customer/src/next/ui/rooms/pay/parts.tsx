@@ -28,6 +28,8 @@ export interface Begins {
   bill(id: string): void;
   /** The code at an Indonesian till, as it was scanned. */
   shop(code: string | null): void;
+  /** An invoice from elsewhere, or only the account it is paid to. */
+  invoice(text: string): void;
   /** Money that comes over from Spending or trading first: its review, or the page of what is on its way. */
   bring(page: Page): void;
 }
@@ -176,8 +178,9 @@ export function Line({
       const is = meantBy(next, engine);
       // So does a shop's code: its price and who it pays are read next.
       const shop = is.is === 'shop' && is.code?.scheme === 'QRIS';
-      put(is.is === 'bill' || shop ? '' : next);
+      put(is.is === 'bill' || is.is === 'invoice' || shop ? '' : next);
       if (is.is === 'bill') begins.bill(is.id);
+      if (is.is === 'invoice') begins.invoice(is.text);
       if (shop) begins.shop(next.trim());
     },
     [camera, look] = useState(false),
@@ -198,6 +201,7 @@ export function Line({
       if (one.is === 'people') done(() => begins.people(one.asked));
       else if (one.is === 'address') done(() => begins.address(one.to, one.amount));
       else if (one.is === 'bill') done(() => begins.bill(one.id));
+      else if (one.is === 'bank') done(() => begins.invoice(one.text));
       else if (one.is === 'name' && near[0]) done(() => begins.people({ who: [near[0]!] }));
       else if (one.is === 'name' && whole) done(() => begins.people({ names: [whole] }));
     },
@@ -227,6 +231,13 @@ export function Line({
           aria-label="Pay to"
           placeholder="Name, address or link"
           onChange={(e) => type(e.target.value)}
+          onPaste={(e) => {
+            // One line would run an invoice's facts into each other.
+            const lines = e.clipboardData.getData('text').trim();
+            if (!lines.includes('\n') || (meantBy(lines, engine).is === 'unknown' && !/^(?:BCD|SPC)\b/.test(lines))) return;
+            e.preventDefault();
+            type(lines);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) take(meant);
             if (e.key === 'Escape' && text) {
@@ -318,7 +329,9 @@ export function Line({
           ) : null}
           {meant.is === 'other money' ? <p className="rk-note">Payments are in US dollars. Enter the amount in dollars.</p> : null}
           {meant.is === 'bank' ? (
-            <p className="rk-note">This is a bank account. Enter a name, wallet address or bill link instead.</p>
+            <Go press={() => take(meant)} face={mark('out')} title="Pay this bank account">
+              Add the name, total and due date
+            </Go>
           ) : null}
           {meant.is === 'unknown' ? <p className="rk-note">{meant.why}</p> : null}
         </div>

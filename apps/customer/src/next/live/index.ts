@@ -531,6 +531,7 @@ let previewTick = 0;
 const previewChanges: Live<number> = derive((get) => {
   get(orders.looks);
   get(overTime);
+  if (get(venueStatus).up?.spreads) get(spreads.orders);
   const activeBills = get(reviewBills);
   const safeSet = oneLineOn() ? get(safeMoneyStore) : null;
   const hasSafeTarget =

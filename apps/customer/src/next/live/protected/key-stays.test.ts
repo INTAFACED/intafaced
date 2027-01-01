@@ -15,7 +15,7 @@ import type { KeyShown } from '../../../features/protocol/protected-account/prot
 import { callData, warnTyped, type KeeperCall } from '../../../features/protocol/protected-account/keeper-viem';
 import { createApiClient, type ApiResult } from '../../../shared/api';
 import type { Known } from '../../plug';
-import type { Protected, ProtectedOrder, Request, Settings } from '../../plug/protected';
+import type { Asked, Protected, ProtectedOrder, Request, Settings } from '../../plug/protected';
 import { cell } from '../cell';
 import type { Paid } from '../moves/sending/send';
 import type { Reading } from '../services';
@@ -1697,12 +1697,17 @@ describe('the word of a friend', () => {
   const [hers, thief] = [`0x${'8'.repeat(40)}`, `0x${'e'.repeat(40)}`],
     request: Request = { chainId: CHAIN, account: SAFE, newKey: hers, overrules: true, until: NOW + 500 },
     named = [WALLET, SHOP, thief],
+    /** Friends named another key, and she asks the others to stand with hers. */
+    claimed = (by: Partial<NonNullable<NonNullable<ProtectedAccountView['state']>['next']>> = {}): ProtectedAccountView['state'] => ({
+      ...stateOf(hers, null, named)!,
+      next: { owner: thief, from: NOW + 50, until: NOW + 100, byGuardians: true, overrules: true, ...by },
+    }),
     looksAt = async () => {
       await known(plug.offer);
       return known(plug.asked(request));
     };
   it('is given for what they were shown', async () => {
-    state = stateOf(hers, null, named);
+    state = claimed();
     const seen = await looksAt();
     expect(seen).toMatchObject({ for: 'stand with', owner: hers, claim: '1' });
     expect(await plug.vouch(seen)).toMatchObject({ result: 'done' });
@@ -1711,11 +1716,27 @@ describe('the word of a friend', () => {
     expect(signs.map((one) => one.primaryType)).toEqual(['StandWithOwner', 'Recover']);
     expect(signs[1]?.message.newOwner).toBe(hers);
   });
+  // Catches: a friend who signed for the new key and then reads "stand with the key they have", which nobody asked for (1 Jan 2027).
+  it.each<[string, () => ProtectedAccountView['state'], Asked['over']]>([
+    ['it was handed in', () => ({ ...claimed({ owner: hers })!, owner: thief }), 'settled'],
+    ['that key has the account', () => stateOf(hers, null, named), 'settled'],
+    // Her key could still be stopped by the one the thief has, so more of them are asked.
+    ['a claim is in that the old key can stop', () => ({ ...claimed({ owner: hers, overrules: false })!, owner: thief }), null],
+    ['nothing was handed in yet', () => stateOf(thief, null, named), null],
+    ['somebody else claims it', () => claimed(), null],
+  ])('is asked of them only while it is needed: %s', async (_, now, over) => {
+    state = now();
+    const seen = await looksAt();
+    expect(seen).toMatchObject({ over });
+    if (over === null) return;
+    expect(await plug.vouch(seen)).toMatchObject({ result: 'refused', code: 'protected.answered' });
+    expect(signs).toEqual([]);
+  });
   it.each<[string, () => void]>([
     ['the owner', () => void (state = stateOf(thief, null, named))],
     ['the claim', () => void (claim = '2')],
   ])('is given for nothing once %s has changed', async (_, change) => {
-    state = stateOf(hers, null, named);
+    state = claimed();
     const seen = await looksAt();
     change();
     expect(await plug.vouch(seen)).toMatchObject({ result: 'refused', code: 'protected.asked_anew' });
@@ -1723,7 +1744,7 @@ describe('the word of a friend', () => {
   });
   // Catches: "Your wallet didn’t sign it. Try again." again and again, to a friend whose wallet has to be opened first.
   it('says what the wallet says when it isn’t open', async () => {
-    state = stateOf(hers, null, named);
+    state = claimed();
     const seen = await looksAt();
     shut = 'Open your wallet first.';
     expect(await plug.vouch(seen)).toMatchObject({ result: 'refused', words: shut });
@@ -1731,7 +1752,7 @@ describe('the word of a friend', () => {
   });
   // Catches: a friend's account in the list of whoever signs in on the same browser next.
   it('leaves nothing with whoever signs in meanwhile', async () => {
-    state = stateOf(hers, null, named);
+    state = claimed();
     const seen = await looksAt();
     whileSigning = () => void (user = 'somebody else');
     expect(await plug.vouch(seen)).toMatchObject({ result: 'done' });

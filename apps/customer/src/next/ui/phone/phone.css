@@ -2120,6 +2120,13 @@ body {
     font-weight: 560;
     color: var(--w1);
   }
+  &:not(.read, .a-read) > p:has(> i:empty) {
+    grid-template-columns: minmax(0, 1fr) 0 minmax(0, 1fr);
+    column-gap: 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding-block: 3px;
+  }
   & strong.up {
     color: var(--up);
   }

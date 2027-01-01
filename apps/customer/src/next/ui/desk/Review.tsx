@@ -87,6 +87,7 @@ import { Exposure } from './parts/Exposure';
 import { recordOf } from './parts/shared-link';
 import { OVERDUE_MS } from './overdue';
 import { toldOf, type Told } from './told';
+import { useKept } from '../columns/kept.ts';
 import { useHeard } from '../columns/left.ts';
 import { Field, Leverage } from './look';
 import { missingSays, worthName } from '../../base/aside';
@@ -1130,7 +1131,17 @@ function Receipt({
     return () => clearTimeout(t);
   }, []);
   const covers = !!(status?.full || status?.all);
-  const reads = early && (!status || UNREAD.test(status.status) || (covers && out.result === 'accepted' && !out.protected));
+  /** The account as it stood when the answer came. An entry and its stop can be two orders, and this may have been read between them. */
+  const before = useKept([answer], () => (positions.is === 'known' ? positions.at : 0)),
+    between =
+      early &&
+      since > 0 &&
+      out.result === 'accepted' &&
+      out.protected &&
+      !!status?.none &&
+      positions.is === 'known' &&
+      positions.at <= before;
+  const reads = early && (!status || between || UNREAD.test(status.status) || (covers && out.result === 'accepted' && !out.protected));
   // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
   const step = val(useFeed(p.who))?.next,
     [stepped] = useState(() => out.result === 'refused' && !!again && !!step),
@@ -1271,7 +1282,7 @@ function Receipt({
     sealed.preview.effect !== 'closes';
   // A moved line or a cancelled order is on the chart already: the word stands long enough to read and leaves by itself.
   const plain = !failed && !missing && !out.parts && ['protect', 'change order', 'cancel', 'leverage', 'margin'].includes(d.do);
-  if (missing && asked && pos && status && (status.none || status.status.startsWith('Lost ')))
+  if (missing && !between && asked && pos && status && (status.none || status.status.startsWith('Lost ')))
     return (
       <Bare
         pos={pos}
@@ -1661,7 +1672,9 @@ function Bare({ pos, stop, filled, close }: { pos: Position; stop: string; fille
     { review } = useShell(),
     bare = memory(p).bare,
     again: Draft = { do: 'protect', market: pos.market, stop, target: 'keep' };
-  useEffect(() => bare.set({ market: pos.market, stop }), [bare, pos.market, stop]);
+  useEffect(() => {
+    bare.set({ market: pos.market, stop });
+  }, [bare, pos.market, stop]);
   // A move that goes well past where the stop would have stood: before that, the two say the same.
   const run = pos.mark ? Math.abs(+stop / toPixel(pos.mark) - 1) * 2 : 0,
     by = [10, 20, 30, 50].find((x) => x / 100 >= run) ?? 50;

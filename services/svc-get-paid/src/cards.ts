@@ -8,6 +8,7 @@ import { hashOf, idFrom, newCode, nonceOf } from './ids.js';
 import { sumOf, toAmount, toUnits } from './money.js';
 import { madeBefore, positive } from './offers.js';
 import { oneAtATime } from './purse.js';
+import { stir } from './shop-door.js';
 import { cameUnits, type OfferRow, type PaymentRow } from './rows.js';
 
 /**
@@ -126,5 +127,6 @@ export function back(app: App, asked: { ref: string; id: string; amount: string 
         seen, seen_units, seen_at, outcome)
       VALUES (${id}, 'back', 'card', ${asked.id}, ${pay.member_id}, ${pay.offer_id}, ${pay.owner}, ${pay.id}, ${(last?.n ?? 0) + 1}, ${units.toString()},
         0, ${NEVER}, ${nonceOf(id)}, ${hash}, 'paid', ${units.toString()}, ${now()}, 'paid')`;
+    await stir(tx, pay.offer_id);
   });
 }

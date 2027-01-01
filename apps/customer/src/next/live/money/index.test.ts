@@ -1862,9 +1862,16 @@ describe('whose money it is', () => {
       expect(month()).toMatchObject({ start: '340', in: '1000', out: '0', trading: '20.5', coins: '0', savings: '0.89', end: '1361.39' });
       expect([month().corrected, month().unlisted]).toEqual([undefined, undefined]);
       expect(month().note ?? '').not.toMatch(/savings|correction/);
-      // nobody can say what they had made before: the month says so, and nothing of it is kept
-      day.set(no);
-      expect(month().note).toContain('What your savings made before this month can’t be read right now');
+      // The practice network forgets every midnight when it starts: nothing had gone in before then, so the month is the same (the beta, 1 Jan 2027).
+      const before = month();
+      day.set(ok({ day: '2026-12-17', opens: null, closes: point, earned: null }));
+      expect(month()).toEqual(before);
+      // Nobody knows what they had made by then, for money lay in savings already: the month is told all the same, and says so.
+      const passage = [...w.readings].find(([key]) => key.startsWith('next-passage:'))![1];
+      const early = { ...rows[0], at: Date.parse('2026-12-16T09:00:00Z') };
+      passage.set(ok({ network: 'Test', chainId: 84532, from: Date.parse('2026-12-10'), coins: null, rows: [early, rows[1]], costs: [] }));
+      expect(month()).toMatchObject({ running: true, savings: '0.89', end: '1361.39' });
+      expect(month().note).toContain('What your savings made in one month can’t be read right now');
     } finally {
       vi.useRealTimers();
     }

@@ -220,6 +220,7 @@ export function Setting({
     [people, setPeople] = useState(typed?.guardians ?? start.people),
     [dollarsADay, setDollars] = useState(typed?.aDay ?? start.dollarsADay),
     [heir, setHeir] = useState<readonly Someone[]>(typed?.heir ? [typed.heir] : []),
+    /** After a recovery only on purpose: the phone they lost still holds that wallet. */ [isPaying, letPay] = useState(false),
     many = people.length || start.friends,
     choice: Choice = { dollarsADay, friends: many, ...proposed(many) },
     /** The limit is said in dollars, so it stands on the coin that is one. Without one nothing is guessed. */
@@ -242,7 +243,8 @@ export function Setting({
     );
   if (!key && !heirOf) return <KeyFirst />;
   // One that can't send is never named, or it would stand there and pay nothing.
-  const everyday = heirOf || offer.notYet || start.noEveryday ? null : (offer.everyday ?? '');
+  const named = heirOf || offer.notYet || start.noEveryday ? null : offer.everyday,
+    everyday = take ? (isPaying ? named : null) : offer.notYet ? null : (offer.everyday ?? '');
   const order: ProtectedOrder = {
     ...(take ? { do: 'take' as const, ...take } : { do: 'protect' as const }),
     everyday,
@@ -299,6 +301,21 @@ export function Setting({
           </p>
         ) : null}
       </div>
+      {take && named ? (
+        <div className="k-part">
+          <h3>
+            Everyday wallet <small>optional, off until you name it</small>
+          </h3>
+          <label className="k-check">
+            <input type="checkbox" checked={isPaying} onChange={(e) => letPay(e.target.checked)} />
+            <span>
+              Let {short(named)} withdraw up to {cash(dollarsADay, false, 0)} a day
+            </span>
+          </label>
+          <p className="y-say">{STILL_SIGNS(cash(dollarsADay, false, 0))}</p>
+          <Elsewhere />
+        </div>
+      ) : null}
       {people.length >= 3 ? <Ends of={{ ...choice, everyday: everyday !== null }} waits={offer.waits} /> : null}
       {heirOf ? (
         offer.everydayHere ? null : (
@@ -313,7 +330,7 @@ export function Setting({
         <p className="y-say">
           No everyday wallet was left, so none is named now. You can name one here afterwards, and never one that was stolen.
         </p>
-      ) : offer.everyday ? null : (
+      ) : offer.everyday || take ? null : (
         <p className="y-say">Open the wallet you pay with first. It becomes the everyday one.</p>
       )}
       {dollar ? null : <p className="y-say">This network has no dollar coin we know, so no limit can be set in dollars.</p>}
@@ -328,6 +345,32 @@ export function Setting({
       {/* Whoever made a second key by mistake: the first one has the account. */}
       {take ? null : <There small />}
     </div>
+  );
+}
+/** Signing a phone out ends what it does here. The wallet on it asks nobody of us before it signs, so nothing else is promised. */
+const STILL_SIGNS = (aDay: string): string =>
+  `Whoever holds your lost phone and unlocks it could then take up to ${aDay} a day. Signing it out isn’t enough: the wallet on it still signs.`;
+/** Every other device of theirs, in one press and on this page: nothing that they filled in is lost. */
+function Elsewhere(): JSX.Element | null {
+  const { person } = usePlug(),
+    others = useKnown(person?.devices)?.list.filter((one) => one.signedIn && !one.here) ?? [],
+    [said, say] = useState<string | null>(null);
+  if (said) return <p role="status">{said}</p>;
+  if (!person || !others.length) return null;
+  return (
+    <Press
+      quiet
+      small
+      press={() => {
+        say('Signing out…');
+        void person.do({ do: 'sign out the others' }).then(
+          (out) => say('words' in out ? out.words : 'Not signed out. Open your account to try again.'),
+          () => say('No answer yet. Your account shows who is signed in.'),
+        );
+      }}
+    >
+      {others.length === 1 ? `Sign out ${others[0]!.name}` : `Sign out your ${others.length} other devices`}
+    </Press>
   );
 }
 export const KeyLine = ({ of, both }: { of: MainKey; both?: boolean }): JSX.Element => (
