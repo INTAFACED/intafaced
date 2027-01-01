@@ -1,6 +1,6 @@
 {
-  "builds": { "before": "daa61940639978d87e4a94f860bb83fef7ff0039", "first": "e5d7f87192498b2825a87eb7168e7139de00b05e" },
+  "builds": { "before": "e6283c63ded2ee98cf28acbd7920c9ea6fc753d8", "first": "f51d23bf1ae1c8a91839aee2ccfbcc6fc8daaf0d" },
   "rounds": 4,
   "machines": [1, 2, 3, 4],
-  "what": ["live", "presses", "trace"]
+  "what": ["live", "presses"]
 }
