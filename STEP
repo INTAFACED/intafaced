@@ -1,7 +1,8 @@
-await t.go('/home'); await t.go('/money'); await t.draws(30)
-const b = page.getByRole('button',{name:/^Pay yourself/}).first()
-const state = () => page.evaluate(()=>({open: !!document.querySelector('dialog[open]'), focus: document.activeElement?.tagName+' '+(document.activeElement?.textContent||'').slice(0,30), url: location.pathname}))
-const out=[]
-for (let n=0;n<3;n++){ await b.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); const o = await state(); if(n===0) await t.snap('17-payyourself-open'); await page.keyboard.press('Escape'); await page.waitForTimeout(800); out.push([o, await state()]) }
-await t.snap('18-payyourself-closed')
-return out
+await t.go('/money'); await t.draws(30)
+await page.getByRole('button',{name:'Pay somebody'}).click(); await t.draws(30)
+const a0 = await page.locator('body').innerText()
+const lately = a0.slice(a0.indexOf('Nobody owes')>0?a0.indexOf('Nobody owes'):a0.indexOf('Between you'), a0.indexOf('Pay yourself'))
+await page.getByRole('button',{name:/trader_e1f1358365a8, every week/}).click(); await t.draws(30)
+const a = await page.locator('body').innerText(); const i = a.indexOf('Save it as a file')
+await t.snap('19-stopped-repeat')
+return {lately, s:a.slice(i, i+700)}
