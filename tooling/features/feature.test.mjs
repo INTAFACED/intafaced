@@ -1,7 +1,7 @@
 // What the gate on the feature records has to catch, each planted once in the repository as it stands.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answer, check, find, ofFile, listsOf, guide, load, manualOf, NEXT, screensOf, wordsOf } from './feature.mjs';
+import { answer, check, find, ofFile, listsOf, guide, load, manualOf, nearest, NEXT, none, screensOf, wordsOf } from './feature.mjs';
 
 const world = await load();
 /** The repository with one file changed, or gone. Nothing is written. */
@@ -223,4 +223,60 @@ test('words that only stand inside a record are not taken for its name', () => {
   assert.deepEqual(names('harbour floods', true), []);
   assert.deepEqual(names('harbour floods'), ['Tide table']);
   assert.deepEqual(names('ebb', true), ['Tide table']);
+});
+
+test('a sentence that no record is called by gets a guess with a place to start and its proof, and is never taken for a name', () => {
+  for (const [asked, name] of [
+    ['what amount can still fill while my spread is running', 'Spread orders'],
+    ['send money to a friend by their name', 'Pay a person'],
+    ['where do we keep the drawings somebody made on a chart', 'Chart'],
+  ]) {
+    assert.deepEqual(find(world, asked), [], asked);
+    const said = none(world, asked).split('\n'),
+      at = said.findIndex((line) => line.startsWith(`  ${name} (`)),
+      record = world.features.find((f) => f.name === name);
+    assert.match(said[0], /^No record is called .* That does not mean it isn’t built\.$/);
+    assert.match(said[1], /^The nearest records\. Only a guess/);
+    assert.ok(at > 1, `${asked}: ${said.join('\n')}`);
+    assert.ok(record.code.includes(said[at + 1].replace('    start: ', '')), said[at + 1]);
+    assert.ok(record.proof.includes(said[at + 2].replace('    proof: ', '')), said[at + 2]);
+    assert.ok(said.filter((line) => line.startsWith('    start: ')).length <= 5);
+  }
+  assert.doesNotMatch(none(world, 'volcano eruption forecast'), /nearest|start:|proof:/);
+});
+
+test('a word said again, or one that only asks, makes no record nearer', () => {
+  const tide = { ...trailing, name: 'Tide table', called: [], for: 'Says when the harbour floods.', never: [] },
+    boat = { ...tide, name: 'Boat', for: 'Carries a lantern and an anchor past the harbour.' },
+    near = (asked) => nearest({ features: [tide, boat] }, asked).map(({ f, words }) => [f.name, words]);
+  const once = [
+    ['Boat', ['lantern', 'anchor']],
+    ['Tide table', ['flood']],
+  ];
+  assert.deepEqual(near('lantern anchor floods'), once);
+  assert.deepEqual(near('floods lantern anchor floods flood floods')[0], once[0]);
+  assert.deepEqual(find({ features: [tide, boat] }, 'harbour harbour harbour', true), []);
+  assert.deepEqual(near('what does somebody say when'), [['Tide table', ['say']]]);
+  assert.deepEqual(near('when'), []);
+});
+
+test('a guess names only what stands: no place that is gone, and none made up', () => {
+  const only = (more) =>
+    none(planted({ features: [{ ...trailing, name: 'Tide table', for: 'Says when the harbour floods.', ...more }] }), 'harbour volcano');
+  assert.match(
+    only({ code: ['gone.ts', trailing.code[0]], proof: ['gone.test.ts', trailing.proof[0]] }),
+    new RegExp(`start: ${trailing.code[0]}\n {4}proof: ${trailing.proof[0]}\n`),
+  );
+  assert.match(
+    only({ code: ['gone.ts'], proof: undefined }),
+    /start: no place that exists is recorded\n {4}proof: none that exists is recorded\n/,
+  );
+});
+
+test('a whole name in a question outranks an incidental word, without matching parts of words', () => {
+  const guess = (asked) => nearest(world, asked)[0]?.f.name;
+  assert.equal(guess('what happens to price alerts when I close my laptop'), 'Price alerts');
+  assert.equal(guess('where do I see what is still running on my exchange TWAP'), 'TWAP orders from another app');
+  assert.equal(guess('which bank payment did my partner return'), 'Adding money from a bank');
+  assert.equal(nearest(world, 'riverbank payments').find((x) => x.f.name === 'Adding money from a bank')?.named ?? false, false);
 });

@@ -14,7 +14,7 @@ import { useComing, useLack } from '../../pay/acts.ts';
 import { FROZEN, at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { onTold } from '../../pay/elsewhere.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
-import { canStartInvoice, receiptLine } from './received-invoice.ts';
+import { canStartInvoice, linesOf, receiptLine } from './received-invoice.ts';
 import { Letter, Sum, afterSays, brief, canUse, useAsked, fromMinor } from '../family.tsx';
 import { Plate, Small } from '../card/metal.tsx';
 import type { Page } from '../../columns/trail.ts';
@@ -105,7 +105,7 @@ function Empty({ sent, begins }: { sent: boolean; begins: Begins }): JSX.Element
     none =
       sent || !all
         ? !!now && !now.off && now.most !== null && isZero(now.most)
-        : isZero(all.now) && all.parts.every((one) => one.amount !== null);
+        : isZero((all.earlier?.of ?? all).now) && all.parts.every((one) => one.amount !== null);
   if (!none) return null;
   return source || coming ? (
     <Bring goes={begins.bring} />
@@ -219,7 +219,7 @@ export function Line({
     hear.current = type;
   });
   // What was put into the field for a name of a form, and is none.
-  useEffect(() => onTold((text) => hear.current(text)), []);
+  useEffect(() => onTold((text) => hear.current(linesOf(text))), []);
   return (
     <>
       {figure ? isSent(meant) || stopped ? <CanSend /> : <Can /> : null}
@@ -237,7 +237,7 @@ export function Line({
           onChange={(e) => type(e.target.value)}
           onPaste={(e) => {
             // One line would run an invoice's facts into each other.
-            const lines = e.clipboardData.getData('text').trim();
+            const lines = linesOf(e.clipboardData.getData('text'));
             if (!lines.includes('\n') || (meantBy(lines, engine).is === 'unknown' && !/^(?:BCD|SPC)\b/.test(lines))) return;
             e.preventDefault();
             type(lines);
@@ -443,7 +443,7 @@ export function Ways({
         ))}
       {!invoices.lost && canStartInvoice(home) ? (
         <Go press={() => invoice('new')} face={mark('out')} title="Pay an invoice">
-          Pay now or on the due date.
+          {home?.onlyWallet ? 'Pay it from your wallet.' : 'Pay now or on the due date.'}
         </Go>
       ) : null}
       {(shops !== undefined && !home?.unavailable) || abroad ? (

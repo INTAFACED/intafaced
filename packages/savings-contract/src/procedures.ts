@@ -4,7 +4,9 @@ import {
   amountSchema,
   daySchema,
   fillSchema,
+  fromSavingsSchema,
   idSchema,
+  instantSchema,
   numberSchema,
   overviewSchema,
   planSchema,
@@ -152,6 +154,43 @@ export const SAVINGS_FILL = defineProcedure({
     { verdict: 'refuse', input: { id: ID, need: '42.5', pays: '1' } },
     { verdict: 'refuse', input: { id: ID, need: '-1' } },
     { verdict: 'refuse', input: { id: 'x', need: '1' } },
+  ],
+});
+/**
+ * For a payment that takes what the wallet lacks out of savings itself, in the same transaction that pays. Nothing moves here. `keep`: the person has said
+ * yes to it, so this much is kept for the payment with this number until the dollars take it, or until `diesAt`, when they don't take it any more. One at a
+ * time. The same again is the same one. `over`: nothing of the payment with this number can go any more, so what was kept for it is free before the rest.
+ */
+export const SAVINGS_BESIDE = defineProcedure({
+  ...base,
+  name: 'savings.beside.create',
+  method: 'POST',
+  path: '/v1/beside',
+  refusals: {
+    ...CALL,
+    ...UNSEEN,
+    'savings.amount_zero': 'BAD_REQUEST',
+    'savings.not_enough': 'CONFLICT',
+    'savings.pool_short': 'CONFLICT',
+    /** They are off, or were never on. */
+    'savings.must_sign': 'CONFLICT',
+    /** They are moving, or kept for another payment. */
+    'savings.busy': 'CONFLICT',
+  },
+  input: z
+    .object({
+      amount: amountSchema,
+      keep: z.object({ pays: numberSchema, diesAt: instantSchema }).strict().optional(),
+      over: numberSchema.optional(),
+    })
+    .strict(),
+  output: fromSavingsSchema,
+  samples: [
+    { verdict: 'accept', input: { amount: '25' } },
+    { verdict: 'accept', input: { amount: '25', keep: { pays: `0x${'1f'.repeat(32)}`, diesAt: '2027-01-02T06:30:00.000Z' } } },
+    { verdict: 'accept', input: { amount: '25', over: `0x${'1f'.repeat(32)}` } },
+    { verdict: 'refuse', input: { amount: 25 } },
+    { verdict: 'refuse', input: { amount: '25', keep: { pays: '1', diesAt: '2027-01-02T06:30:00.000Z' } } },
   ],
 });
 /**

@@ -1753,6 +1753,8 @@ export default {
   'No close': 'Sin cierre',
   'Last hour {a}': 'Última hora {a}',
   'Hours unknown': 'Horas desconocidas',
+  'Off hours': 'Fuera de horario',
+  'Off hours · opens {moment}': 'Fuera de horario · abre {moment}',
   'Largest {worth} at {price}': 'Mayor {worth} a {price}',
   'Largest {side} {worth} at {price}': 'Mayor {side} {worth} a {price}',
   'Open interest': 'Interés abierto',

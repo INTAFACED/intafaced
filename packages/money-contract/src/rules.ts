@@ -49,10 +49,16 @@ const released = ({ end, fact, letGo }: Kept): boolean => (end === null ? letGo 
 const stillToGo = (one: Kept, block: bigint): boolean => !released(one) && (one.fact === null ? one.end === null : one.fact.block > block);
 const sum = (all: readonly bigint[]): bigint => all.reduce((a, b) => a + b, 0n);
 const most = ({ signed }: Pick<Kept, 'signed'>): bigint => signed.reduce((a, b) => (a > b ? a : b), 0n);
+const fromSavings = ({ beside }: Terms): bigint => (beside === undefined ? 0n : toUnits(beside));
+/** What of it the wallet itself needs. The rest comes out of savings in the same transaction. */
+const ownPart = (one: Kept): bigint => {
+  const [all, other] = [most(one), fromSavings(one.terms)];
+  return all > other ? all - other : 0n;
+};
 
 /** What can still leave this wallet now and hasn't in what it had at that block. */
 export const promisedNow = (kept: readonly Kept[], { block, now }: Pick<Seen, 'block' | 'now'>): bigint =>
-  sum(kept.filter((one) => stillToGo(one, block) && counts(one.terms, now)).map(most));
+  sum(kept.filter((one) => stillToGo(one, block) && counts(one.terms, now)).map(ownPart));
 
 const second = (at: string | null): bigint | null => (at === null ? null : toSeconds(at));
 const sameButTheAmount = (a: Terms, b: Terms): boolean =>
@@ -69,6 +75,8 @@ const sameButTheAmount = (a: Terms, b: Terms): boolean =>
  */
 export function again(kept: Kept, asked: { userId: string; wallet: string; terms: Terms }): 'same' | 'lower' | TakeNo {
   if (kept.userId !== asked.userId || kept.wallet !== asked.wallet || !sameButTheAmount(kept.terms, asked.terms)) return 'money.key_used';
+  // With another part out of savings the wallet would need something else than what is kept free for it.
+  if (fromSavings(kept.terms) !== fromSavings(asked.terms)) return 'money.key_used';
   const units = toUnits(asked.terms.amount);
   if (kept.signed.includes(units)) return 'same';
   if (units > toUnits(kept.terms.amount)) return 'money.key_used';
@@ -463,7 +471,7 @@ export function decide(asked: Asked): { readonly fresh: readonly Asks[]; readonl
     };
     if (paying.some(isOver)) return { no: 'money.over_day' };
   }
-  const now = sum(fresh.filter((terms) => counts(terms, seen.now)).map((terms) => toUnits(terms.amount)));
+  const now = sum(fresh.filter((terms) => counts(terms, seen.now)).map((terms) => toUnits(terms.amount) - fromSavings(terms)));
   // What only goes on a later day is agreed to whatever the wallet has today.
   if (now > 0n && seen.has - promisedNow(open, seen) < now) return { no: 'money.not_enough' };
   return { fresh, lower };
@@ -538,5 +546,6 @@ export function receiptOf(one: Kept, back: readonly Kept[], time: bigint): Recei
     refunded: toAmount(sum(came.map(({ units }) => units))),
     refundedBy: came.map(({ id, at, units }) => ({ id, at: toInstant(at), amount: toAmount(units) })),
     isRefund: one.terms.refunds !== null,
+    ...(one.terms.beside !== undefined && { beside: one.terms.beside }),
   };
 }

@@ -2013,8 +2013,8 @@ export function MarginForm({
         <div className="sh-body">
           {top('Its margin', sub)}
           <p className="f-say">
-            This trade shares the margin of your whole account, so all your free money holds it already. More money in the account moves its
-            liquidation away.
+            This position uses cross margin. Your whole available balance already backs it. A deposit moves the liquidation price further
+            away.
           </p>
           <div className="sh-end" />
         </div>

@@ -38,9 +38,6 @@ export default {
   'Earlier weeks': 'Semanas anteriores',
   'Later weeks': 'Semanas siguientes',
   'How a day begins': 'Cómo empieza un día',
-  'Every trade will stand on the day it ends': 'Cada operación aparecerá en el día en que termina',
-  'The glass of a day takes the colour of what it made. Its blocks are the trades, each as large as what it brought. Press a day and you see everything that led to it.':
-    'El cristal de un día toma el color de lo que ganó. Sus bloques son las operaciones, cada una tan grande como lo que aportó. Pulsa un día y ves todo lo que llevó a él.',
   'See every market': 'Ver todos los mercados',
   'Buy a coin to own': 'Comprar una moneda para tenerla',
   '{length} more {where}': '{length} más {where}',

@@ -111,6 +111,7 @@ function till(path: string, args: Args = {}, more: Partial<TillPart['sales']> = 
       make: vi.fn(),
       buy: vi.fn(),
       giveBack: vi.fn(),
+      sendBack: vi.fn(),
       ...more,
     },
   };
@@ -265,6 +266,22 @@ it('gives back one part after the other, never more than is left, and each once'
   await hold('para devolver US$\u00a030,50', () => expect(giveBack).toHaveBeenCalledTimes(2));
   expect(giveBack.mock.calls[1]![1]).toBe('30.5');
   expect(giveBack.mock.calls[1]![0].left).toBe('530');
+});
+// Catches: “refunded” while the money still lies in the shop's wallet, and a second refund beside the one that waits.
+it('a refund that the wallet didn’t send yet says so, and is sent by one press', async () => {
+  const sendBack = vi.fn<TillPart['sales']['sendBack']>(async () => ({ refused: 'next.refund_lost', words: 'No word.' }) as never),
+    toSend = { back: 'b', amount: '730', until: new Date(Date.now() + 500_000).toISOString(), over: false },
+    at = (some: Partial<Came>) => ({ sale: { offer: { ...offer, paid: true }, came: [came({ left: '0', ownBack: true, ...some })] } });
+  till(`sale/${code}`, at({ toSend }), { sendBack });
+  expect(box.textContent).toContain('todavía no se envió');
+  expect(button('Devolver')).toBeUndefined();
+  await hold('para enviar US$\u00a0730,00', () => expect(sendBack).toHaveBeenCalledTimes(1));
+  expect(box.textContent).toContain('se devuelve una sola vez');
+  isSpanish('not sent');
+  till(`sale/${code}`, at({ toSend: { ...toSend, over: true } }), { sendBack });
+  expect(box.textContent).toContain('En unos minutos podés empezarla de nuevo');
+  expect(button('Mantené')).toBeUndefined();
+  isSpanish('too late');
 });
 it('says why a refund didn’t go by its code, and lets it be tried again', async () => {
   const giveBack = vi.fn(async () => ({ refused: 'get_paid.more_than_came', words: 'That is more.' }) as never);

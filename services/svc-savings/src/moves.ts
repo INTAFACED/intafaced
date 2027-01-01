@@ -6,7 +6,7 @@ import type { App } from './app.js';
 import { onePersonAtATime, transact, type Db, type MoveRow, type PersonRow, type PlanRow } from './db.js';
 import { pauseOf } from './held.js';
 import type { Head } from './network.js';
-import { canLeave, canPut, goingIn, isSame, mayCome, openMoves, pictureOf, purseOf, type Picture } from './holding.js';
+import { besideOf, canLeave, canPut, goingIn, isSame, mayCome, openMoves, pictureOf, purseOf, type Picture } from './holding.js';
 
 const runOf = (id: string): Hex => keccak256(toHex(`intafaced/savings/run/${id}`));
 const keyOf = (id: string): string => `save:${id}`;
@@ -265,6 +265,8 @@ async function wish(app: App, picture: Picture, last: Last): Promise<Wish> {
   // A pool that has just refused isn't asked again at once.
   const rested = secondsSince(last.out) >= settings.env.SAVINGS_RETRY_SECONDS;
   const isAwake = secondsSince(person.held_at) >= settings.env.SAVINGS_SETTLE_SECONDS;
+  // Bringing everything back would take what a payment is just about to take itself. That is over in minutes, and then it comes.
+  if (plan.off_at !== null && picture.beside !== null) return null;
   if (plan.off_at !== null)
     return pays > 0n && rested && (pays >= settings.least || pays === position.worth)
       ? { move: { way: 'out', because: 'off', units: pays, least: 0n, everything: true } }
@@ -323,8 +325,8 @@ export async function level(app: App, person: PersonRow): Promise<void> {
     await write(app, tx, { picture, move: what.move });
   });
 }
-/** Something of theirs landed in a block after the one this picture is of. */
+/** Something of theirs landed in a block after the one this picture is of, or a payment takes a part itself since. */
 export async function landedAfter(tx: Db, person: PersonRow, picture: Picture): Promise<boolean> {
   const [row] = await tx`SELECT 1 FROM runs WHERE wallet = ${person.wallet} AND block > ${picture.head.newest.number} LIMIT 1`;
-  return row !== undefined;
+  return row !== undefined || ((await besideOf(tx, person.user_id))?.pays ?? null) !== picture.besideLast;
 }
