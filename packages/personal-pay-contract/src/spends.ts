@@ -166,6 +166,21 @@ export const SPEND_SEEN = defineProcedure({
     { verdict: 'refuse', input: {} },
   ],
 });
+/** From here on nobody can sign it any more, and it ends as `missed`. One that is signed already goes on, and the answer says so. */
+export const SPEND_OFF = defineProcedure({
+  ...base,
+  name: 'personal_pay.spends.off',
+  method: 'POST',
+  path: '/s2s/v1/spends/off',
+  access: serviceOnly,
+  refusals: { ...SERVICE, ...NOT_FOUND },
+  input: z.object({ id: idSchema }).strict(),
+  output: offeredSchema,
+  samples: [
+    { verdict: 'accept', input: { id: ID } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
 /** The partner's own signed word (`paidTypedData`, `notPaidTypedData`). The first one counts. After the dollars went back it changes nothing. */
 export const SPEND_SAID = defineProcedure({
   ...base,

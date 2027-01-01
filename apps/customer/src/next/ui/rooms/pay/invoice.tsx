@@ -105,7 +105,7 @@ function Receipt({
         </p>
       )}
       {order.stage === 'waiting' && order.missing && !order.fromWallet ? <Missing cents={order.missing} due={order.dueMs} /> : null}
-      {!order.fromWallet && (order.stage === 'waiting' || order.stage === 'reserved') ? (
+      {order.stage === 'waiting' || order.stage === 'reserved' ? (
         <button
           type="button"
           className="m-copy"
@@ -323,6 +323,15 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
     } catch (error) {
       // Only a clear no leaves this bill open here. After any other answer it may have been paid, so the payment itself is looked up.
       if (!(error instanceof Error && error.name === 'BankRefusal')) save(plan);
+      // This one is called off and the bill is read afresh, so that the next press is a new payment. Where that fails, it is the same one again.
+      else
+        try {
+          await bank.cancel(plan.id);
+          const now = await bank.home();
+          if (now) review(await checkInvoice(bank, inspect(fields, now)));
+        } catch {
+          allowRepeat('');
+        }
       throw error;
     } finally {
       await latest.again();

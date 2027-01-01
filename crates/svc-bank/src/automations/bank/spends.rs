@@ -29,7 +29,7 @@ impl Spends {
             fetch,
         }
     }
-    /// `what`: empty for an offer, otherwise `/seen`, `/said`, `/refund` or `/refund-signed`.
+    /// `what`: empty for an offer, otherwise `/seen`, `/off`, `/said`, `/refund` or `/refund-signed`.
     pub(super) fn ask(&self, what: &str, body: String) -> Said {
         let target = format!("/s2s/v1/spends{what}");
         let Ok(mut headers) = self.signer.sign(&body, "POST", &target, "application/json") else {

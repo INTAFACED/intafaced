@@ -263,7 +263,7 @@ function Bill({ engine, code, to, hold, bring, back }: BillProps): JSX.Element {
 function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engine'> & { bank: Bank; shop: TillShop }): JSX.Element {
   const [typed, type] = useState(''),
     // One number for this scan. A second press, or one after a lost answer, asks for the same payment again.
-    [id] = useState(() => crypto.randomUUID()),
+    [id, renew] = useState(() => crypto.randomUUID()),
     { busy, bad, run, hush } = useOne(),
     [sure, be] = useState(false),
     { leave } = useContext(HouseIs),
@@ -335,6 +335,8 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       } catch (error) {
         // Only a clear no leaves this bill open here. After any other answer it may have been paid, so the payment itself is looked up.
         if (error instanceof Error && error.name === 'BankRefusal') {
+          // Their wallet never signs that one any more. The next hold is another payment, from wherever they choose then.
+          if (isOwn) renew(crypto.randomUUID());
           void asked.again();
           throw error;
         }

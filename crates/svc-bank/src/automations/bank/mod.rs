@@ -149,7 +149,7 @@ impl Bank {
         match ctx.call.path {
             "bankPay.shop" | "bankPay.shopCodes" | "bankPay.shopsOpen" | "bankPay.shopOffers" => Ok(true),
             "bankPay.schedule" => Ok(text(&ctx.input, "from") == "wallet"),
-            "bankPay.orders" | "bankPay.home" | "bankPay.save" | "bankPay.quote"
+            "bankPay.orders" | "bankPay.home" | "bankPay.save" | "bankPay.quote" | "bankPay.cancel"
                 if d.w.spends.is_some() =>
             {
                 Ok(true)
@@ -655,6 +655,7 @@ impl Bank {
                 }
             }
             if tx.query_opt("SELECT 1 FROM bank.bank_plans WHERE id=$1::text::uuid AND user_id=$2 AND payee=$3::text::uuid AND minor=$4 AND debit=$5 AND cadence=$6 AND times=$7::bigint AND first_ms=$8 AND source=$9
+            AND NOT EXISTS (SELECT 1 FROM bank.bank_orders o WHERE o.plan=bank.bank_plans.id AND o.wallet)
             AND COALESCE((SELECT reference FROM bank.received_invoices WHERE plan=bank.bank_plans.id),'')=$10
             AND COALESCE((SELECT previous FROM bank.received_invoices WHERE plan=bank.bank_plans.id),'')=$11 AND COALESCE(bill_label,'')=$12
             AND (SELECT invoice_due_day FROM bank.received_invoices WHERE plan=bank.bank_plans.id) IS NOT DISTINCT FROM NULLIF($13::text,'')::date

@@ -95,20 +95,25 @@ it('pays a bill from the wallet of somebody who has no Spending, for exactly wha
   page.end();
 });
 
-// Catches: a second payment of one bill after the wallet said no to the first, and a bill nobody can pay any more because of it.
-it('asks the wallet for the same payment again when it was declined', async () => {
+// Catches: a bill that stays taken because the wallet said no, and a second payment of it while the first one can still go.
+it.each(['called off', 'not reached'])('pays after the wallet declined once, with the first one %s', async (first) => {
   const no = Object.assign(new Error('Declined in your wallet. Nothing was sent.'), { name: 'BankRefusal' }),
     fromWallet = vi.fn<BankPart['fromWallet']>(async ({ id }) => {
-      if (!page.orders.length) page.orders.push(order(id, 'waiting'));
+      if (!page.orders.some((o) => o.plan === id)) page.orders.push(order(id, 'waiting'));
       throw no;
     }),
-    page = await open('200', { fromWallet });
+    cancel = vi.fn<BankPart['cancel']>(async (id) => {
+      if (first === 'not reached') throw new Error('');
+      return page.orders.splice(0, 1, order(id, 'cancelled'));
+    }),
+    page = await open('200', { fromWallet, cancel });
   await act(async () => page.hold().click());
   expect(page.host.querySelector('[role=alert]')?.textContent).toBe(no.message);
-  expect(page.button('Spending')!.disabled).toBe(true);
   await act(async () => page.hold().click());
-  const [first, second] = fromWallet.mock.calls.map(([plan]) => plan);
-  expect(second).toEqual(first);
+  const [one, two] = fromWallet.mock.calls.map(([plan]) => plan);
+  expect(cancel).toHaveBeenCalledWith(one!.id);
+  if (first === 'called off') expect(two!.id).not.toBe(one!.id);
+  else expect(two).toEqual(one);
   page.end();
 });
 

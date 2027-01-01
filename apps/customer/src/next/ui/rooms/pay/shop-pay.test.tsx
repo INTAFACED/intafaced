@@ -548,10 +548,22 @@ it('says why a wallet can’t pay, and leaves the bill open when it wasn’t sig
   }
   scan('a code not signed');
   const no = Object.assign(new Error('Declined in your wallet. Nothing was sent.'), { name: 'BankRefusal' }),
-    page = await draw({ shop: async () => shop, quote: ownPrice, fromWallet: vi.fn().mockRejectedValue(no) }, undefined, wallet('100'));
+    fromWallet = vi.fn<BankPart['fromWallet']>().mockRejectedValue(no),
+    schedule = vi.fn<BankPart['schedule']>(),
+    price: BankPart['quote'] = async (payee, minor) => {
+      const { preview, ...read } = await ownPrice(payee, minor);
+      return { ...read, preview: { ...preview!, missing: undefined } };
+    },
+    page = await draw({ shop: async () => shop, quote: price, fromWallet, schedule }, undefined, wallet('100'));
   await act(async () => page.holds()!.click());
   expect(page.text()).toContain('Declined in your wallet. Nothing was sent.');
   expect(page.to).not.toHaveBeenCalled();
+  // Then from Spending: another payment, and not the one their wallet refused.
+  await act(async () => document.querySelectorAll<HTMLButtonElement>('[role=radio]')[1]!.click());
+  await act(async () => page.holds()!.click());
+  expect(schedule).toHaveBeenCalledTimes(1);
+  expect(schedule.mock.calls[0]![0].id).not.toBe(fromWallet.mock.calls[0]![0].id);
+  expect(page.to).toHaveBeenCalledWith(`shop/${schedule.mock.calls[0]![0].id}`);
   page.end();
 });
 // Catches: "Paid" before the shop has it for good, and dollars that are said to be back before they are.

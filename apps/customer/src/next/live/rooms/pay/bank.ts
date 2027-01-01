@@ -127,7 +127,11 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
         fits: bill ? isInvoice(plan, { shop, bill }) : isBill(plan, ours),
       };
       const done = await spends.sign(plan.id, read);
-      if ('refused' in done) throw new BankRefusal(done.words);
+      if ('refused' in done) {
+        // Nobody signs this one any more, so the bill is free for another try. Where nobody hears of it, it ends by itself after two minutes.
+        await request(() => api().call(BANK_PAY_CANCEL, { id: plan.id }), true).catch(() => undefined);
+        throw new BankRefusal(done.words);
+      }
       // Asked again it goes on with it at once, and whoever pays reads how far it is meanwhile. If nobody asks, the bank goes on by itself.
       void goes().then(moved, () => undefined);
     },

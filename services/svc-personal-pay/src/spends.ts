@@ -238,6 +238,12 @@ export async function seen(app: App, { id, not }: { id: string; not?: State | un
   }
 }
 
+/** Whoever should have signed it said no, or it took too long. Signing it, which writes the same row, then finds it over. */
+export async function callOff(app: App, id: string): Promise<Offered> {
+  await app.sql`UPDATE spends SET held_at = now() WHERE id = ${id} AND NOT is_signed AND seen IS NULL AND outcome IS NULL AND held_at IS NULL`;
+  return seenBy(app, id);
+}
+
 /**
  * The partner's word is believed by their signature alone, whoever brings it, and the contract believes nobody else either. The first word counts. One that
  * comes after the dollars went back is refused here and there.
@@ -318,7 +324,7 @@ export async function refundSigned(app: App, { refund: id, signature }: { refund
 export async function mySpends(app: App, who: Who): Promise<{ spends: Spend[] }> {
   const { sql } = app;
   const rows = await sql<SpendRow[]>`
-    SELECT * FROM spends WHERE owner = ${who.id} AND (is_signed OR seen IS NOT NULL OR held_at IS NOT NULL OR said_no IS NOT NULL)
+    SELECT * FROM spends WHERE owner = ${who.id} AND (is_signed OR seen IS NOT NULL OR said_no IS NOT NULL OR (held_at IS NOT NULL AND promised_at IS NOT NULL))
     ORDER BY created_at DESC LIMIT 200`;
   const refunds =
     rows.length === 0
