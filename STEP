@@ -1,6 +1,6 @@
-const pg = P.page;
-globalThis.hold = async (x, name) => { const b = x.page.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await x.page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await x.page.mouse.down(); await x.page.waitForTimeout(2200); await x.page.mouse.up(); };
-await hold(P, 'Hold to protect');
-await pg.waitForTimeout(20000);
-await P.snap('protected');
-return (await pg.locator('body').innerText()).slice(-2200).replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
+const ua = await P.page.evaluate(() => navigator.userAgent);
+await P.ctx.grantPermissions(['notifications']);
+await P.page.getByRole('button', { name: 'Try again' }).last().click();
+await P.page.waitForTimeout(12000);
+await P.snap('notify-after');
+return { ua, phone: JSON.stringify(await kit.phone()).slice(0, 800), txt: (await P.page.locator('body').innerText()).split('Protected money\n').slice(-1)[0].slice(0, 900) };
