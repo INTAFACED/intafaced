@@ -1,4 +1,0 @@
-const body=async(p)=>(await p.locator('body').innerText()).replace(/\n+/g,' | ');
-await pp.goto(new URL('/my/pay', page.url()).href); await pp.waitForTimeout(5000); print('PAY',(await body(pp)).slice(0,700)); await pp.screenshot({path: kit.here.out+'/guest-after-refund.png'});
-await pp.goto(new URL('/my/card/wallet', page.url()).href); await pp.waitForTimeout(4000); print('CARD',(await body(pp)).slice(0,300));
-await pp.goto(new URL('/my/activity', page.url()).href); await pp.waitForTimeout(5000); print('ACT',(await body(pp)).slice(0,900));
