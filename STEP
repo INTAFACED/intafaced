@@ -1,4 +1,5 @@
-await page.goto(link); await page.waitForTimeout(6000);
-print((await kit.squash(page.locator('body'))).slice(0, 1500));
-print(await page.locator('input:visible').evaluateAll(a => a.map(e => e.labels?.[0]?.innerText)));
-print((await kit.pressable(page)).slice(-600));
+await page.getByRole('textbox', { name: 'They get $' }).fill('150'); await page.waitForTimeout(3000);
+let s = await kit.squash(page.locator('body')); print(s.slice(s.indexOf('Pay Ask Split'), s.indexOf('How others pay you')));
+print(await page.getByRole('button').evaluateAll(a => a.map(e => e.innerText.replace(/\n/g,' ') + (e.disabled ? ' (off)' : '')).filter(x=>/Review|Pay|Send|Choose/.test(x))));
+const ph = await home('phone');
+print((await kit.squash(ph.page.locator('body'))).slice(0, 500));
