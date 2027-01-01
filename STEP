@@ -1,7 +1,8 @@
-await page.getByRole('dialog').last().getByRole('button').first().click().catch(()=>{});
-await page.keyboard.press('Escape');
-await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/Buy 0\.00819 BTC now/}).click();
+await page.getByRole('button',{name:'Take it back'}).click().catch(()=>{});
+await page.waitForTimeout(6000);
+const a=JSON.stringify(await t.book().catch(e=>String(e.message)));
+await page.getByRole('button',{name:/Buy 0\.00819 BTC now/}).dblclick();
 await page.waitForTimeout(8000);
-await t.snap('54-oneclick-single');
-return JSON.stringify(await t.book().catch(e=>String(e.message)))+'\n'+(await page.getByRole('dialog').last().innerText().catch(()=>'' )).slice(0,300)+'\n'+(await page.locator('body').innerText()).match(/.{0,80}(Placed|Not sent|too long|answer).{0,120}/g)?.join('|');
+await t.snap('55-oneclick-double');
+const b=JSON.stringify(await t.book().catch(e=>String(e.message)));
+return a+'\n'+b+'\ndialog:'+(await page.getByRole('dialog').last().innerText().catch(()=>'' )).slice(0,200);
