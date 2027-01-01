@@ -32,11 +32,9 @@ test(
 
     const sent = async (tx) => {
       const hash = await ask('eth_sendTransaction', [tx]);
-      let receipt = null;
-      for (const until = Date.now() + 20_000; !receipt && Date.now() < until;) {
-        receipt = await ask('eth_getTransactionReceipt', [hash]);
-        if (!receipt) await new Promise((done) => setTimeout(done, 100));
-      }
+      // A block now, instead of waiting for the chain's own next one.
+      await ask('evm_mine');
+      const receipt = await ask('eth_getTransactionReceipt', [hash]);
       if (receipt?.status !== '0x1') throw new Error(`reverted: ${hash}`);
       return receipt;
     };
