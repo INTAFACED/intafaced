@@ -1,8 +1,0 @@
-await page.goto('/trade/futures'); await page.waitForTimeout(2500);
-await t.long('BTC', 3000, {stop:false}).catch(e=>print(String(e).slice(0,200)));
-await t.long('ETH', 3000, {stop:false}).catch(e=>print(String(e).slice(0,200)));
-await kit.price('BTC', 72000); await kit.price('ETH', 2900); await page.waitForTimeout(2500);
-await page.locator('.summit button',{hasText:/^Close all/}).first().click(); await page.waitForTimeout(1500); await t.snap('all1');
-print(await page.evaluate(()=>[...document.querySelectorAll('.summit .window')].map(x=>x.innerText.replace(/\n/g,' ')).join(' || ')));
-await page.locator('.summit button.primary.danger').last().click(); await page.waitForTimeout(8000); await t.snap('all2');
-print(await page.evaluate(()=>[...document.querySelectorAll('.summit .window')].map(x=>x.innerText.replace(/\n/g,' ')).join(' || ')+' LINES '+[...document.querySelectorAll('.payLine,.payWord')].map(x=>x.innerText).join(';')));
