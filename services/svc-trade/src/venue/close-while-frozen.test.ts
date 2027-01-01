@@ -170,7 +170,7 @@ beforeEach(async () => {
     ordersPageMax: 50,
     slippageCapBps: 500,
     closeSlippageBps: 1000,
-    scheduledCancelTimeouts: [60],
+    scheduledCancelTimeouts: [30, 60],
     tradingRestriction: restriction,
     walletConnection: wallets,
   });
@@ -622,6 +622,20 @@ describe('a program with a key, and the stop of an open trade', () => {
     clock += 30_000;
     expect(await (await ready(program, timer))()).toMatchObject({ accepted: true });
     expect((await practice.scheduledCancel(account)).value.cancelsAt?.getTime()).toBe(clock + 60_000);
+    // Its answer gets lost, and the exchange doesn't say either what runs, as one of ours doesn't.
+    const unread = vi.spyOn(practice, 'scheduledCancel').mockRejectedValue(new Error('TEST: nobody can say'));
+    wire = 'answer lost';
+    clock += 20_000;
+    expect(await (await ready(program, timer))()).toMatchObject({ definite: false });
+    wire = 'open';
+    await expect(ready(program, { ...timer, timeoutSec: 30 })).rejects.toMatchObject(LOOSER);
+    clock += 20_000;
+    expect(await (await ready(program, timer))()).toMatchObject({ accepted: true });
+    // None runs any more, so this would be a new one.
+    clock += 61_000;
+    await expect(ready(program, timer)).rejects.toMatchObject(LOOSER);
+    clock -= 61_000;
+    unread.mockRestore();
     expect(await (await ready(program, { ...timer, timeoutSec: 0 }))()).toMatchObject({ accepted: true });
     await expect(ready(program, timer)).rejects.toMatchObject(LOOSER);
     expect(await at()).toEqual(['2800']);

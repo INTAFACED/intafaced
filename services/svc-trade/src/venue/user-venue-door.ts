@@ -3172,6 +3172,20 @@ export class UserVenueDoor {
     }
   }
 
+  /** When the timer that takes every order back goes off. An answer that got lost leaves open which of ours runs, and then it is the latest that may. */
+  private async runningTimer(principal: Principal, venue: UserVenue, account: UserVenueAccount): Promise<Date | null> {
+    const rows = await this.deps.store.signedScheduledCancels(principal.userId, { ...account, subAccount: account.subAccount ?? null });
+    const mayRun: number[] = [];
+    for (const { prepared, lastOutcome } of rows.toReversed()) {
+      if (lastOutcome?.definite === true && !lastOutcome.accepted) continue;
+      if (prepared.intent.kind === 'schedule_cancel' && prepared.intent.time !== null) mayRun.push(Date.parse(prepared.intent.time));
+      if (lastOutcome?.definite === true) break;
+    }
+    const read = await venue.scheduledCancel?.(account, await this.signedScheduledCancels(principal, account)).catch(() => null);
+    const at = read ? (read.value.cancelsAt?.getTime() ?? 0) : Math.max(0, ...mayRun);
+    return at > this.deps.now().getTime() ? new Date(at) : null;
+  }
+
   /** A program's key may put a stop closer and take back what waits, but never leave less stop than there is. Saying that it is meant changes nothing. */
   private async assertKeyKeepsStops(
     principal: Principal,
@@ -3190,8 +3204,7 @@ export class UserVenueDoor {
         return placed?.kind === 'place_order' ? placed.clientOrderKey : null;
       },
       isSpot: async (symbol) => (await this.marketKind(venue, symbol)) === 'spot',
-      timer: async () =>
-        (await venue.scheduledCancel?.(account, await this.signedScheduledCancels(principal, account)))?.value.cancelsAt ?? null,
+      timer: () => this.runningTimer(principal, venue, account),
     });
     onlyThePersonLoosens(principal, looser);
   }
