@@ -1,0 +1,8 @@
+const seen = [];
+page.on('response', async (r) => { const u = r.url(); if (/trpc|\/api\//.test(u) && /bank|spend|partner|space/i.test(u)) seen.push([r.status(), u.slice(0, 400), (await r.text().catch(() => '')).slice(0, 900)]); });
+await t.long('BTC', 1000);
+await t.long('ETH', 800);
+await page.setViewportSize({ width: 1280, height: 720 });
+await page.goto('/money'); await page.waitForTimeout(6000);
+for (const s of seen) print(JSON.stringify(s));
+await t.snap('main-no-spending');
