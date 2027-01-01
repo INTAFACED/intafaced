@@ -263,7 +263,7 @@ export function Others({ room, to }: { room: Room; to(at: string): void }): JSX.
   );
 }
 const ASKS = [
-  'Find one simple idea for SOL, test it with $500 and $50 a trade, and prepare a run for one week that stops after losing $25.',
+  'Find one simple idea for SOL, test it with $500 and $50 a trade, and prepare a run until this connection ends that stops after losing $25.',
   'Would buying BTC when its 10-hour average crosses above the 50-hour one have paid after costs? Test it with $1,000 and $100 a trade.',
   'Prepare $12 to @maya for lunch. I send it myself.',
 ] as const;

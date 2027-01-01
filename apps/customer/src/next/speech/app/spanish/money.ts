@@ -522,8 +522,8 @@ export default {
   'Existing members {a}': 'Miembros existentes {a}',
   'Fee included {a}{b}': 'Comisión incluida {a}{b}',
   'Fell at most': 'Cayó como máximo',
-  'Find one simple idea for {coin}, test it with {cash} and {cash2} a trade, and prepare a run for one week that stops after losing {cash3}.':
-    'Busca una idea simple para {coin}, pruébala con {cash} y {cash2} por operación, y prepara una ejecución de una semana que se detenga tras perder {cash3}.',
+  'Find one simple idea for {coin}, test it with {cash} and {cash2} a trade, and prepare a run until this connection ends that stops after losing {cash3}.':
+    'Busca una idea simple para {coin}, pruébala con {cash} y {cash2} por operación, y prepara una ejecución hasta que termine esta conexión, que se detenga tras perder {cash3}.',
   'Finding your invite': 'Buscando tu invitación',
   'Finish the open review below first.': 'Termina primero la revisión abierta aquí abajo.',
   'First {n} friends sign, {n2} have. Then nothing leaves for {n3} days. Then it is yours.':
