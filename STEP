@@ -1,0 +1,14 @@
+await t.out(800);
+t = await home('phone');
+const pg = t.page;
+const log=[]; const t0=Date.now();
+pg.on('response', async r => { const u=r.url(); if(/people-pay|readAll|read-all|embedded|together|overview/.test(u)) { const at=Date.now()-t0; let b=''; try{b=await r.text()}catch{}; const m=b.match(/"most":("[^"]*"|null)/g), s=b.match(/"(free|saved|promised|spendable|wallet)":("[^"]*"|null)/g); log.push([at,u.replace(/^https?:\/\/[^/]+/,'').slice(0,110),r.status(),m,s&&s.slice(0,8), /overview/.test(u)?b.slice(0,500):''].join(' | ')); }});
+await pg.goto(new URL('/my/pay', pg.url()).href);
+const say = async()=> (await pg.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').match(/You (can|could) spend.{0,130}/)?.[0];
+let w='';
+for(let i=0;i<160;i++){ w=await say(); if(/799/.test(w??''))break; await pg.waitForTimeout(250);}
+const off=Date.now(); print('shown', off-t0, w); await pg.context().setOffline(true);
+let last=w;
+for(let i=0;i<90;i++){ const n=await say(); if(n!==last){print(((Date.now()-off)/1000).toFixed(1), n); last=n;} await pg.waitForTimeout(500);}
+await pg.context().setOffline(false);
+print(log.join('\n').slice(0,9000));
