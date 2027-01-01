@@ -1,6 +1,6 @@
 await kit.price('ETH', 1600)
 for(const screen of [t,await home('phone')]){
- for (const [kind,q] of [['stop','buy stop eth 1900 $500 stop 2%'],['limit','long eth $500 at 1450 stop 2%'],['spread','long eth $500 stop 2% over 30 minutes']]){
+ for (const [kind,q] of [['sell','sell stop eth 1500 $500 stop 2%'],['split','long eth $1500 stop 2% over 30 minutes']]){
   await screen.go('/home')
   const p=screen.page
   try{
