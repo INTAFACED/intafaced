@@ -115,4 +115,9 @@ if (what === 'profile') {
 if (what === 'trace')
   for (const build of names)
     for (const only of ['laptop desk', 'laptop home', 'phone home'])
-      console.log(node('apps/customer/speed/bench/trace.mjs', `dists/${build}-named`, only, `out/${build}`, '3'));
+      for (const [mode, gap] of [
+        ['live', '0'],
+        ['live', '700'],
+        ['settled', '700'],
+      ])
+        console.log(node('apps/customer/speed/bench/trace.mjs', `dists/${build}-named`, only, `out/${build}`, '3', mode, gap));

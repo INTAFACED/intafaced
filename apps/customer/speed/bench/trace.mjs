@@ -4,7 +4,7 @@ import { chromium } from '@playwright/test';
 import { believes, livePrices, openBrowser, readRecording, replay } from '../replay.mjs';
 import { measure, observePress } from '../presses.mjs';
 import { SCREENS, SIZES } from '../screens.mjs';
-const [dist, only, into, runs = '2', mode = 'live'] = process.argv.slice(2);
+const [dist, only, into, runs = '2', mode = 'live', gap = '700'] = process.argv.slice(2);
 const recording = readRecording();
 const size = only.split(' ')[0];
 const screen = SCREENS[size].find((o) => `${size} ${o.name}` === only);
@@ -41,7 +41,7 @@ for (let run = 0; run < Number(runs); run++) {
   await new Promise((d) => setTimeout(d, 4000));
   let first = true;
   for (const step of screen.presses) {
-    await new Promise((d) => setTimeout(d, 700));
+    await new Promise((d) => setTimeout(d, Number(gap)));
     const name = step[0];
     let candle;
     if (charts[name]) {
@@ -49,7 +49,15 @@ for (let run = 0; run < Number(runs); run++) {
       const row = recording.answers[`GET /api/v1/venue/candles?interval=${interval}&limit=240&symbol=${coin}-PERP`].body.value.at(-1);
       candle = { coin, interval, prices: ['openPrice', 'highPrice', 'lowPrice', 'closePrice'].map((k) => row[k]) };
     }
-    await browser.startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'toplevel', 'blink'] });
+    await browser.startTracing(page, {
+      categories: [
+        'devtools.timeline',
+        'disabled-by-default-devtools.timeline',
+        'toplevel',
+        'blink',
+        'disabled-by-default-v8.cpu_profiler',
+      ],
+    });
     const spec = {
       name,
       first,
@@ -78,7 +86,29 @@ for (let run = 0; run < Number(runs); run++) {
         d: Math.round(e.dur / 100) / 10,
         w: e.args?.data?.type ?? e.args?.data?.functionName ?? e.args?.elementCount ?? e.args?.beginData?.dirtyObjects,
       }));
-    fs.appendFileSync(`${into}/trace.jsonl`, JSON.stringify({ screen: only, press: name, run, ...result, events }) + '\n');
+    // Which functions ran when: every sample with its whole stack, leaf first.
+    const profile = all.find((e) => e.name === 'Profile' && e.pid === begin.pid && e.tid === begin.tid),
+      nodes = new Map(),
+      samples = [];
+    let at = profile?.args.data.startTime ?? 0;
+    for (const chunk of all
+      .filter((e) => e.name === 'ProfileChunk' && e.pid === begin.pid && profile && e.id === profile.id)
+      .sort((a, b) => a.ts - b.ts)) {
+      const d = chunk.args.data;
+      for (const n of d.cpuProfile?.nodes ?? []) nodes.set(n.id, n);
+      (d.cpuProfile?.samples ?? []).forEach((id, i) => {
+        at += d.timeDeltas[i];
+        const ms = (at - begin.ts) / 1000;
+        if (ms < -5 || at > until) return;
+        const stack = [];
+        for (let n = nodes.get(id); n; n = nodes.get(n.parent)) stack.push(n.callFrame.functionName || '?');
+        samples.push([Math.round(ms * 10) / 10, stack.slice(0, -1).join('<')]);
+      });
+    }
+    fs.appendFileSync(
+      `${into}/trace.jsonl`,
+      JSON.stringify({ screen: only, press: name, mode, gap, run, ...result, events, samples }) + '\n',
+    );
   }
   await browser.close();
   await server.close?.();
