@@ -1202,6 +1202,11 @@ export default {
     '{said} La corrección lo incluye, junto con todo lo anterior a {everywhere} que se encontró después.',
   '{said} The correction includes them and everything else from before {everywhere} that was found later.':
     '{said} La corrección los incluye, junto con todo lo anterior a {everywhere} que se encontró después.',
+  'Came in is an estimate until today’s prices are final.': 'Lo que entró es una estimación hasta que los precios de hoy sean definitivos.',
+  'Went out is an estimate until today’s prices are final.':
+    'Lo que salió es una estimación hasta que los precios de hoy sean definitivos.',
+  'Came in and Went out are estimates until today’s prices are final.':
+    'Lo que entró y lo que salió son estimaciones hasta que los precios de hoy sean definitivos.',
   'Came in includes funds with an unknown date, at their latest price.':
     'Lo que entró incluye fondos de fecha desconocida, a su último precio.',
   'The correction is for the time before {everywhere} and was found later. Closed months stay as shown.':
