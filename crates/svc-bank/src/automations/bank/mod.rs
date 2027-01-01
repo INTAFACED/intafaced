@@ -225,8 +225,9 @@ impl Bank {
         {
             fields.push(("leavesMs".to_owned(), Json::str(at.0.to_string())));
         }
-        // Only a shop's partner says this: it has too few rupiah for it right now.
-        if charge.get("enough") == Some(&Json::Bool(false))
+        // Only a shop's partner says this: it has too few rupiah for it right now, or it doesn't answer others.
+        if (charge.get("enough") == Some(&Json::Bool(false))
+            || (charge.get("enough").is_some() && rail::stopped(d)?))
             && let Json::Object(fields) = &mut preview
         {
             fields.push(("notNow".to_owned(), Json::Bool(true)));
@@ -266,6 +267,8 @@ impl Bank {
                 bank()?.verify(d, user, ctx)
             }
             "bankPay.shop" => bank()?.scan(d, user, v("code")),
+            "bankPay.shopsOpen" => Ok(Json::obj([("open", Json::Bool(!rail::stopped(d)?))])),
+            "bankPay.shopElsewhere" => orders::elsewhere(bank()?, d, user, v("id")),
             "bankPay.shopCodes" => bank()?.samples(),
             "bankPay.till" => {
                 may_pay(d, user)?;

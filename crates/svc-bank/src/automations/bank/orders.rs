@@ -34,13 +34,18 @@ fn select() -> String {
         (SELECT to_char(i.invoice_due_day,'YYYY-MM-DD') FROM bank.received_invoices i WHERE i.plan=o.plan),
         p.monthly_zone,extract(day from p.monthly_start)::int8,p.monthly_stopped,
         bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
-        CASE WHEN t.shop THEN t.name END,(SELECT s.code FROM bank.shop_payments s WHERE s.plan=p.id)
-     FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
+        CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,
+        CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND f.back_ms IS NOT NULL) ELSE p.debit END
+     FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
 pub(super) const RETRY_MS: i64 = 15_000;
 /// A customer stands at the till. What hasn't left Spending by then never does: they have paid another way or gone.
 const SHOP_MS: i64 = 120_000;
+/// The same customer waits for the answer, so it is asked for sooner.
+const SHOP_RETRY_MS: i64 = 5_000;
+/// From then on they may pay another way, at our risk.
+const DOUBT_MS: i64 = 20_000;
 /// Also protect older requests that supplied a timestamp even for Pay now.
 pub(super) fn immediate(due: i64, at: i64) -> bool {
     due <= at.saturating_add(1_000)
@@ -79,6 +84,8 @@ struct Order {
     turn: Option<i64>,
     shop: Option<String>,
     code: Option<String>,
+    elsewhere: bool,
+    back: i64,
 }
 fn over_the_day(e: &Refusal) -> bool {
     matches!(e, Refusal::Bank(b) if b.row.code == OVER_THE_DAY)
@@ -117,10 +124,21 @@ impl Order {
             turn: r.get(28),
             shop: r.get(29),
             code: r.get(30),
+            elsewhere: r.get(31),
+            back: r.get(32),
         }
     }
     fn too_late(&self, now: i64) -> bool {
-        self.code.is_some() && now >= self.due.saturating_add(SHOP_MS)
+        self.code.is_some() && (self.elsewhere || now >= self.due.saturating_add(SHOP_MS))
+    }
+    fn open(&self) -> bool {
+        !matches!(
+            self.stage.as_str(),
+            "arrived" | "cancelled" | "returned" | "stopped"
+        )
+    }
+    fn in_doubt(&self, now: i64) -> bool {
+        self.code.is_some() && self.open() && now >= self.due.saturating_add(DOUBT_MS)
     }
     fn amount(&self) -> Amount {
         Amount::from_scaled(i128::from(self.debit) * CENT)
@@ -193,6 +211,14 @@ impl Order {
                     fields.push((key.to_owned(), Json::str(value)));
                 }
             }
+            if self.back > 0 {
+                fields.push(("backCents".to_owned(), Json::str(self.back.to_string())));
+            }
+            if self.elsewhere {
+                fields.push(("elsewhere".to_owned(), Json::Bool(true)));
+            } else if self.in_doubt(d.now().0) {
+                fields.push(("inDoubt".to_owned(), Json::Bool(true)));
+            }
         }
         if let Some(reference) = &self.reference
             && let Json::Object(fields) = &mut view
@@ -232,6 +258,7 @@ impl Order {
         let retry = match stage {
             "reserved" => self.due.max(d.now().0.saturating_add(RETRY_MS)),
             "arrived" => d.now().0.saturating_add(3600000),
+            _ if self.code.is_some() => d.now().0.saturating_add(SHOP_RETRY_MS),
             _ => d.now().0.saturating_add(RETRY_MS),
         };
         self.save_at(d, stage, retry)
@@ -541,7 +568,7 @@ impl Order {
             })?;
         }
         if self.stage == "cancelling" {
-            return self.confirm_stop(d, bank, book);
+            return self.confirm_stop(d, bank, &answer);
         }
         let mut request = Json::obj([
             ("op", Json::str("submit")),
@@ -563,6 +590,9 @@ impl Order {
         {
             fields.push(("code".to_owned(), Json::str(code)));
         }
+        if self.code.is_some() {
+            bank.note_head(d, &self.plan, &answer)?;
+        }
         // A restored book can be missing an already accepted transfer. A
         // counter can grow back to the same height, so claim the reference
         // once before submitting, even if the reply never gets here.
@@ -574,13 +604,35 @@ impl Order {
             )
             .map_err(|e| pg(&e))
         })?;
-        if first != 1 {
+        // A shop's partner takes one number once. Where it has lost nothing since and doesn't know this one, the request never arrived:
+        // the same number goes again, and a first one that is still on its way changes nothing.
+        if first != 1 && !self.never_arrived(d, &answer)? {
             return Ok(Json::obj([("state", Json::str("review"))]));
         }
-        bank.ask(request)
+        let said = bank.ask(request);
+        if said.is_err() && self.code.is_some() {
+            super::rail::unsure(d, &self.plan)?;
+        }
+        said
+    }
+    fn never_arrived(&self, d: &Deps<'_>, answer: &Json) -> Result<bool, Refusal> {
+        if self.code.is_none() {
+            return Ok(false);
+        }
+        let head = with(d.store(), |c| {
+            c.query_opt(
+                "SELECT head FROM bank.shop_payments WHERE plan=$1::text::uuid",
+                &[&self.plan],
+            )
+            .map(|row| row.and_then(|r| r.get::<_, Option<i64>>(0)))
+            .map_err(|e| pg(&e))
+        })?;
+        let has = super::rail::whole(answer, "orders")?;
+        Ok(field(answer, "state")? == "missing" && head.is_some_and(|head| has >= head))
     }
 
-    fn confirm_stop(&self, d: &Deps<'_>, bank: &Bank, book: &str) -> Result<Json, Refusal> {
+    fn confirm_stop(&self, d: &Deps<'_>, bank: &Bank, answer: &Json) -> Result<Json, Refusal> {
+        let book = field(answer, "bookId")?;
         // Stopping an unsent payment is repeatable. Only a submission can
         // consume the attempt, and a stopped row cannot start one.
         let unsent = with(d.store(), |c| {
@@ -590,7 +642,7 @@ impl Order {
                 .map(|row| row.is_some_and(|r| r.get(0)))
                 .map_err(|e| pg(&e))
         })?;
-        if !unsent {
+        if !unsent && !self.never_arrived(d, answer)? {
             return Ok(Json::obj([("state", Json::str("review"))]));
         }
         let cancel = Json::obj([
@@ -657,6 +709,18 @@ impl Order {
             } else {
                 held.move_(&back, d.now())?;
             }
+        }
+        if next == "arrived" && self.elsewhere {
+            super::rail::give_back(
+                d,
+                held,
+                &self.plan,
+                &self.leg(
+                    "refund:elsewhere",
+                    payouts_account("USDC"),
+                    AccountRef::main(&self.user, "USDC"),
+                ),
+            )?;
         }
         // Only a confirmed reply can end the ninety days of follow-up.
         // A gap in polling, even a long one, is not an answer from the bank.
@@ -867,6 +931,28 @@ pub(super) fn cancel(
     }
     list(d, user)
 }
+/// Somebody at the till got no answer in time and has paid another way. What never reached the shop is called off; what did comes back to them.
+pub(super) fn elsewhere(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Result<Json, Refusal> {
+    let plan = id.to_ascii_lowercase();
+    with_lock(d.store(), "bank-pay", &plan, || {
+        with(d.store(), |c| {
+            c.execute(
+                "UPDATE bank.shop_payments s SET elsewhere_ms=$3 FROM bank.bank_orders o
+                 WHERE s.plan=$1::text::uuid AND s.user_id=$2 AND o.plan=s.plan AND s.elsewhere_ms IS NULL
+                 AND o.stage NOT IN ('arrived','cancelled','returned','stopped') AND o.due_ms+$4::int8<=$3",
+                &[&plan, &user, &d.now().0, &DOUBT_MS],
+            )
+            .map_err(|e| pg(&e))?;
+            c.execute(
+                "UPDATE bank.bank_orders o SET retry_ms=0 FROM bank.shop_payments s WHERE s.plan=o.plan AND s.plan=$1::text::uuid
+                 AND s.user_id=$2 AND s.elsewhere_ms IS NOT NULL AND s.back_ms IS NULL AND o.stage NOT IN ('arrived','cancelled','returned','stopped')",
+                &[&plan, &user],
+            )
+            .map_err(|e| pg(&e))
+        })
+    })?;
+    process(Some(bank), d, user, &plan, 0)
+}
 // A saved cancellation can predate the receipt for its reserve.
 // Look only for the exact legs of one order in the lasting journal.
 fn recover_cancelled(d: &Deps<'_>) -> Result<(), Refusal> {
@@ -939,7 +1025,7 @@ pub(crate) fn run(bank: Option<&Bank>, d: &Deps<'_>) -> Result<(), Refusal> {
             AND prior.stage='waiting' AND prior.due_ms>$1::bigint-86400000))
         AND ($2 OR (o.stage='cancelling' OR (o.stage IN ('waiting','reserved','submitting') AND o.due_ms<=$1))
             AND EXISTS (SELECT 1 FROM bank.dated_bills b WHERE b.id=o.id AND b.sent_at IS NULL))
-        ORDER BY o.retry_ms,o.id LIMIT 16"),&[&now,&bank.is_some()]).map_err(|e|pg(&e))
+        ORDER BY (EXISTS (SELECT 1 FROM bank.shop_payments s WHERE s.plan=o.plan)) DESC,o.retry_ms,o.id LIMIT 48"),&[&now,&bank.is_some()]).map_err(|e|pg(&e))
     })?;
     for row in rows {
         let plan: &str = row.get(0);

@@ -98,9 +98,10 @@ impl Bank {
                     super::rail::rupiah(whole - before)
                 )));
             }
+            // Dollars that came back already, because they paid another way too, don't come back a second time.
             let debit = tx
                 .query_opt(
-                    "SELECT p.debit FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
+                    "SELECT CASE WHEN EXISTS(SELECT 1 FROM bank.shop_payments s WHERE s.plan=p.id AND s.elsewhere_ms IS NOT NULL) THEN 0 ELSE p.debit END FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
                      WHERE o.id::text=$1 AND p.minor=$2 AND o.stage='arrived'",
                     &[&paid, &whole],
                 )

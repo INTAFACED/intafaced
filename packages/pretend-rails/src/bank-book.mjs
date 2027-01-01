@@ -147,7 +147,9 @@ export function bankBook(db, clock) {
     if (q?.op === 'lookup')
       return atomic(() => {
         const order = lookup(q.ref);
-        return order && { ...order, ...incoming.status() };
+        // How many payments this book has: one that was put back from an older copy has fewer, and then nothing is sent to it again.
+        const orders = String(db.prepare('SELECT count(*) AS n FROM orders').get().n);
+        return order && { ...order, ...incoming.status(), orders };
       });
     // Serialize a cancellation with even a late submission of the same reference.
     if (q?.op === 'cancel' && valid(q.ref))
