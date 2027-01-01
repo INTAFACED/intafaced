@@ -1,6 +1,10 @@
-t=await home('phone'); let p=t.page??page;
-await t.ask('bitcoin'); await p.waitForTimeout(1200); await p.keyboard.press('Enter'); await p.waitForTimeout(3000);
-await p.touchscreen.tap(170,140).catch(()=>p.mouse.click(170,140)); await p.waitForTimeout(1200);
-const se=p.getByRole('button',{name:/Stop entry/}); print('on chart: '+await se.count()); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500));
-if(await se.count()){ print((await se.first().innerText()).replace(/\n/g,' ')); await se.first().click(); await p.waitForTimeout(1500); for (const b of await p.locator('input').all()) print('i '+await b.getAttribute('aria-label')+' = '+await b.inputValue()); }
-await t.snap('r3');
+const ph=await home('phone')
+await ph.go('/home')
+const response=await ph.ask('alert me when bitcoin is near 89000')
+print({response:response.slice(0,180)})
+const p=ph.page
+await p.getByRole('combobox').filter({visible:true}).last().press('Enter')
+await p.waitForTimeout(960)
+const pane=await p.locator('body').innerText()
+print({inputs:await p.locator('.sh-body input').evaluateAll(xs=>xs.map(x=>x.value)),editable:pane.includes('When it reaches'),set:pane.includes('Your alert is set'),text:pane.slice(-380)})
+await ph.snap('alert-price')
