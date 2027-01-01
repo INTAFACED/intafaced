@@ -9,12 +9,15 @@
 //
 // Usage: GH_TOKEN=… GITHUB_REPOSITORY=… node tooling/ci/main-trust.mjs <run id> [--print]
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { packagesReached } from './ci-affected.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { isMainRun, JOURNEYS_ARTIFACT, JOURNEYS_FILE, nameOf, testsOf } from './journey-verdict.mjs';
 import { building } from './phase.mjs';
 import { runJobs } from './run-jobs.mjs';
 import { artifactJson, listArtifacts, newestArtifacts } from './shard-download.mjs';
+import { loadWorkspace } from './workspace-graph.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
 
 const VERDICTS = new Set(['success', 'failure', 'timed_out']);
@@ -67,12 +70,14 @@ const COMPARE_FILES_MAX = 300; // GitHub lists no more files of a comparison
 /**
  * Whether what came in, `files`, can reach the test that fails. Of 98 alarms in two days 43 were a test that failed by chance, and
  * each named the change that happened to come in just before, whose builder then left their work for it. What can't be told counts as
- * reached: a walk, a build, a long list of files. `reached`: the packages a change's tests run in, null for all of them.
+ * reached: a walk, a build, a long list of files, one that went or moved, and a crate, which tests read without an import that
+ * says so. `reached`: the packages a change's tests run in, null for all of them.
  */
 export function canReach(f, files, reached = packagesReached) {
   if (!f.packages?.length || !files || files.length >= COMPARE_FILES_MAX) return true;
+  if (files.some((x) => x.status === 'removed' || x.status === 'renamed' || x.filename.startsWith('crates/'))) return true;
   try {
-    const names = reached(files)?.map((name) => name.replace(/^@intafaced\//, ''));
+    const names = reached(files.map((x) => x.filename))?.map((name) => name.replace(/^@intafaced\//, ''));
     return !names || f.packages.some((name) => names.includes(name));
   } catch (e) {
     console.log(`what came in counts as the cause, because its reach could not be read: ${e.message}`);
@@ -200,10 +205,10 @@ export function repairOf({ red, before, failing, also = [], pulls, again = null,
         : []),
       '',
       unreached.length
-        ? `What came in between the two (pull request ${unreached.join(', ')}) can't reach this test, so it is nobody's change: look for the clock, the order of events, a busy machine, or an older fault that only shows now and then.`
+        ? `What came in between the two (pull request ${unreached.join(', ')}) doesn't reach this test, as far as our list of who reads what can tell. Look first for the clock, the order of events, a busy machine, or an older fault that only shows now and then.`
         : pulls.length
           ? `Between the two came ${named(pulls)}. Find out first which of them it is, or whether the test itself is wrong.`
-          : before
+          : before && !again
             ? 'No pull request came in between the two: it may be a machine or the network.'
             : 'Which change it is, nobody has looked at yet.',
       ...(lost ? ['Its machine stopped before a walk began, which is rarely the change: read its log first.'] : []),
@@ -244,11 +249,19 @@ async function gh(path, body, method = 'POST') {
   return res.json();
 }
 
+let workspace;
+const holdsFile = (name, file) => {
+  workspace ??= loadWorkspace();
+  const pkg = workspace.byName.get(`@intafaced/${name}`) ?? workspace.byName.get(name);
+  return Boolean(pkg) && existsSync(fileURLToPath(new URL(`../../${pkg.dir}/${file}`, import.meta.url)));
+};
+
 /**
  * What a CI run fails: each test file by its name, and a red job that names none by its own. One name for all tests put whatever broke
  * next into the alarm of a test that had failed by chance: on 1 January a real break of svc-trade stood in the one about svc-partner-desk.
+ * `holds`: whether a package has that file, because a job that fails two packages doesn't say whose it is.
  */
-export function redsOf(jobs) {
+export function redsOf(jobs, holds = holdsFile) {
   const rows = [];
   for (const j of jobs.filter((j) => RED.has(j.conclusion))) {
     // Which machine a test lands on changes from run to run, so its number says nothing.
@@ -258,16 +271,15 @@ export function redsOf(jobs) {
     const files = Map.groupBy([...(said ?? '').matchAll(/ FAIL {2}([^\s;]+)([^;]*)/g)], (m) => m[1]);
     const log = j.html_url && { log: j.html_url };
     if (packages.length)
-      for (const [file, tests] of files)
-        rows.push({
-          what: `${packages.join(', ')} › ${file}`,
-          why: tests.map((t) => t[2].replace(/^ > /, '').trim()).join('; '),
-          packages,
-          ...log,
-        });
+      for (const [file, tests] of files) {
+        const owners = packages.length > 1 ? packages.filter((name) => holds(name, file)) : packages;
+        const whose = owners.length ? owners : packages;
+        const why = tests.map((t) => t[2].replace(/^ > /, '').trim()).join('; ');
+        rows.push({ what: `${whose.join(', ')} › ${file}`, why, packages: whose, ...log });
+      }
     if (!packages.length || !files.size)
       rows.push({
-        what: job,
+        what: packages.length ? `${job} of ${packages.join(', ')}` : job,
         why: said ?? j.steps?.find((s) => RED.has(s.conclusion))?.name,
         ...(packages.length && { packages }),
         ...log,
@@ -404,8 +416,7 @@ async function main(id, print) {
     if (fresh.length) {
       const { commits, files } = await since(before, red);
       const pulls = mergedIn(commits);
-      const paths = files?.flatMap((f) => [f.filename, f.previous_filename ?? []].flat());
-      const theirs = fresh.filter((f) => !pulls.length || canReach(f, paths));
+      const theirs = fresh.filter((f) => !pulls.length || canReach(f, files));
       const nobodys = fresh.filter((f) => !theirs.includes(f));
       if (theirs.length) await tell({ red, before, failing: theirs, also, pulls });
       if (nobodys.length) await open({ red, before, failing: nobodys, also: theirs.length ? [] : also, pulls: [], unreached: pulls });
