@@ -13,7 +13,12 @@ import { useToday } from './today.tsx';
 
 type Pane = Parameters<typeof ShopRoom>[0]['pane'];
 /** `simple`: the till as it is for whoever opened no shop. Their codes, a receipt and what they have keep their own pages. */
-export function TillShop({ engine, simple, pane, ...rest }: ScreenProps<TillPart> & { simple: ReactNode; pane: Pane }): JSX.Element {
+export function TillShop({
+  engine,
+  simple,
+  pane,
+  ...rest
+}: ScreenProps<TillPart> & { simple: (opens: boolean) => ReactNode; pane: Pane }): JSX.Element {
   const { shop, owner, sales } = engine,
     { at, to } = rest;
   // Whoever follows a cashier's link reads why they have to sign in.
@@ -33,7 +38,7 @@ export function TillShop({ engine, simple, pane, ...rest }: ScreenProps<TillPart
       />
     </InDollars>
   ) : (
-    <>{simple}</>
+    <>{simple(false)}</>
   );
 }
 /** Money that came to a code without paying for it. It is in no day of the shop, and the owner gives it back. */

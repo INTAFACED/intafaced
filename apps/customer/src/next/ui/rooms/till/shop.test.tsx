@@ -128,9 +128,12 @@ it('leaves the simple till to whoever has no shop, and never gives it to a cashi
     [nobody, 'works', false],
     [gone, 'works', false],
     [gone, 'own', false],
+    [async () => null, '', true],
   ] as const) {
     const page = await draw('', { day: read }, knows);
     expect(page.text().includes('Take a payment' + 'Your buyer scans'), `${knows} ${simple}`).toBe(simple);
+    // They are led to a shop only where one can be opened.
+    expect(!!page.button('Cashiers, cash and closing the day'), `${knows} ${simple}`).toBe(read === nobody && simple);
     if (read === nobody && knows === 'works') expect(page.text()).toContain('Your shift has ended');
     await page.close();
   }

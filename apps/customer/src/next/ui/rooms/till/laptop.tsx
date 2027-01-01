@@ -44,10 +44,10 @@ function Room(props: ScreenProps<TillPart>): JSX.Element {
     <TillShop
       {...props}
       pane={Pane}
-      simple={
+      simple={(opens) => (
         <>
           <Pane className="till-box" label={say(pays ? 'Pay a shop' : 'Take a payment')}>
-            <Counter {...props} typing={typing} />
+            <Counter {...props} typing={typing} opens={opens} />
           </Pane>
           {/* An empty day beside a code that waits says nothing the code doesn't. */}
           {day && !pays && (at === '' || anyIn(day)) ? (
@@ -57,7 +57,7 @@ function Room(props: ScreenProps<TillPart>): JSX.Element {
             </Pane>
           ) : null}
         </>
-      }
+      )}
     />
   );
 }

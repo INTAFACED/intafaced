@@ -45,10 +45,10 @@ function Room(props: ScreenProps<TillPart>): JSX.Element {
     <TillShop
       {...props}
       pane={Pane}
-      simple={
+      simple={(opens) => (
         <>
           <Pane className="till-box" label={say(pays ? 'Pay a shop' : 'Take a payment')}>
-            <Counter {...props} />
+            <Counter {...props} opens={opens} />
           </Pane>
           {day && anyIn(day) && !pays ? (
             <Pane className="till-box">
@@ -56,7 +56,7 @@ function Room(props: ScreenProps<TillPart>): JSX.Element {
             </Pane>
           ) : null}
         </>
-      }
+      )}
     />
   );
 }

@@ -942,6 +942,7 @@ export const SENTENCES = {
     '{time}, {who} counted {amount}': '{time}, {who} contó {amount}',
     'Saving…': 'Guardando…',
     Save: 'Guardar',
+    'Something went back that isn’t whole cents. Receipt …{end}': 'Se devolvió algo que no son centavos enteros. Comprobante …{end}',
   },
 } as const;
 

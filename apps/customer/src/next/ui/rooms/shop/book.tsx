@@ -50,10 +50,12 @@ function Lines({ day }: { day: BookDay }): JSX.Element {
 function Unexplained({ gap }: { gap: Gap }): JSX.Element {
   const { usd, show, say } = useShopMoney();
   if (usd)
-    return (
+    return gap.ours === null ? (
+      <li>{say('Something went back that isn’t whole cents. Receipt …{end}', { end: gap.receipt.slice(-6) })}</li>
+    ) : (
       <li>
         {say('{amount} that we wrote down as paid isn’t in your wallet any more. Receipt …{end}', {
-          amount: show(gap.ours ?? '0'),
+          amount: show(gap.ours),
           end: gap.receipt.slice(-6),
         })}
       </li>

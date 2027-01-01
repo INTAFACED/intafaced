@@ -17,8 +17,11 @@ export interface Typed {
   readonly title: string;
   readonly amount: string | null;
 }
-type CounterProps = ScreenProps<TillPart> & { typing?: ((now: Typed) => void) | undefined };
-export function Counter({ engine, at, to, door, plug, typing }: CounterProps): JSX.Element {
+type CounterProps = ScreenProps<TillPart> & {
+  typing?: ((now: Typed) => void) | undefined;
+  /** They could open a shop with cashiers. */ opens?: boolean;
+};
+export function Counter({ engine, at, to, door, plug, typing, opens = false }: CounterProps): JSX.Element {
   const { owner, sales } = engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read);
   const path = /^(sale|pay)\/([A-Za-z0-9_-]{12,40})$/.exec(at),
@@ -40,7 +43,7 @@ export function Counter({ engine, at, to, door, plug, typing }: CounterProps): J
       ) : at === '' && me && isGiven(me) && !later ? (
         <NameFirst handle={me.handle} later={() => wait(true)} />
       ) : at === '' ? (
-        <Start sales={sales} to={to} typing={typing} plug={plug} opens={!!engine.shop} />
+        <Start sales={sales} to={to} typing={typing} plug={plug} opens={opens} />
       ) : !code ? (
         <p>{say('This isn’t a shop link.')}</p>
       ) : path?.[1] === 'pay' ? (

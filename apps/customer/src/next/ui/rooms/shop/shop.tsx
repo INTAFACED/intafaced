@@ -25,8 +25,8 @@ import '../till/till.css';
 type Box = ComponentType<{ className?: string; label?: string; children: ReactNode }>;
 type Props = ScreenProps<ShopPart> & {
   /** The laptop and the phone each have their own. */ readonly pane: Box;
-  /** What stands on the first page for somebody who has no shop and works in none. Missing: they are asked to open one. */
-  readonly simple?: ReactNode;
+  /** What stands on the first page for somebody who has no shop and works in none. `opens`: here they could open one. Missing: they are asked to. */
+  readonly simple?: (opens: boolean) => ReactNode;
   /** What the owner alone has to see first, over every page of the shop. */ readonly first?: ReactNode;
 };
 /** What this browser knows of them before the shop has answered: a shop of their own, a shift in somebody's, or nothing. */
@@ -89,11 +89,11 @@ function Mine({
         const day = await engine.day();
         if (day?.me) work(true);
         // A shift that ended says so until they choose, and nobody takes the shop's money into a wallet of their own by mistake.
-        if (simple && (day?.me || day?.shop)) before?.set(day.me ? 'works' : 'own');
+        if (usd && (day?.me || day?.shop)) before?.set(day.me ? 'works' : 'own');
         const one = day?.sales.find((each) => each.id === id);
         wait(splits || (!!id && !one?.arrivedMs && !one?.closed));
         return day;
-      }, [engine, id, splits, before, simple]),
+      }, [engine, id, splits, before, usd]),
       waits && (id || splits) ? 2_000 : 10_000,
     ),
     kept = useSomeRead(engine.kept),
@@ -111,7 +111,8 @@ function Mine({
       to('');
     };
   // Most who sell have no shop, and don't wait for an answer about one.
-  if (simple && at === '' && !worked && !day?.shop && known !== 'works' && (day !== undefined || known === '')) return <>{simple}</>;
+  if (simple && !worked && !day?.shop && known !== 'works' && (day === null ? link === null : at === '' && (day || known === '')))
+    return <>{simple(!!day)}</>;
   return (
     <>
       <Pane className="till-box" label={say('Your shop')}>
@@ -119,7 +120,7 @@ function Mine({
           {simple ? <SpeechSwitch /> : null}
           {day?.shop && !day.me ? first : null}
           {day === null ? (
-            <p role="status">Rupiah can’t be taken here yet.</p>
+            <p role="status">{usd ? say('Can’t read your shop right now. Keep this page open.') : 'Rupiah can’t be taken here yet.'}</p>
           ) : day === undefined ? (
             <p role="status">{say(asked.lost === null ? 'Opening your shop…' : 'Can’t read your shop right now. Keep this page open.')}</p>
           ) : link !== null ? (
