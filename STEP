@@ -1,12 +1,5 @@
-await page.getByRole('button',{name:'Cancel all'}).click();
-await t.draws(30);
-const o=[];
-const d = page.getByRole('dialog').last();
-if (await d.isVisible().catch(()=>false)) { o.push(await d.innerText()); await d.getByRole('button',{name:/^(Confirm|Cancel all|Cancel)/}).last().click().catch(()=>{}); }
-await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Done'}).first().click({timeout:3000}).catch(()=>{});
-await t.ask('long btc $500 stop 46000 tp 52000');
-await page.waitForTimeout(2000);
-await t.snap('search-add');
-o.push(await page.getByRole('dialog').last().innerText({timeout:3000}).catch(async()=>(await page.locator('body').innerText()).slice(0,1500)));
-return o.join('\n---\n');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'Reverse',exact:true}).first().click();
+await t.draws(60);
+await t.snap('reverse-review');
+return await page.getByRole('dialog').last().innerText({timeout:5000}).catch(async()=>(await page.locator('body').innerText()).slice(-2500));
