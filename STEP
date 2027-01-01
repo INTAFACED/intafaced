@@ -1,28 +1,5 @@
-globalThis.trade = async (words) => {
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-  await t.ask(words); await t.draws(30);
-  await page.getByRole('button',{name:/^Review/}).click(); await t.draws(60);
-  await page.keyboard.press('Enter'); await t.draws(60);
-  const h = page.getByRole('button',{name:/Hold to|Keep holding/}).first();
-  const bb = await h.boundingBox();
-  await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-  await page.waitForTimeout(4000);
-  return await t.book();
-};
-await page.getByRole('button',{name:'Close'}).first().click({timeout:3000}).catch(()=>{});
-const a = await trade('long $1000 BTC trail 2%');
-await kit.price('BTC', 62000); await page.waitForTimeout(5000);
-await kit.price('BTC', 61500); await page.waitForTimeout(5000);
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await t.ask('trail btc 2%'); await t.draws(60); await page.waitForTimeout(3000);
-await t.snap('b17-btc-search');
-const s = (await kit.squash(page.locator('body'))).slice(0,300);
-await page.keyboard.press('Escape');
 await page.getByRole('button',{name:'Close'}).first().click({timeout:3000}).catch(()=>{});
-await t.go('/'); await t.draws(30);
-await page.getByRole('button',{name:/BTC Long 1×/}).first().click(); await t.draws(60);
-await page.getByRole('button',{name:/^Stop loss/}).first().click(); await t.draws(60); await page.waitForTimeout(3000);
-await t.snap('b18-btc-stop-page');
-await page.getByRole('button',{name:'3%',exact:true}).click(); await t.draws(60);
-await t.snap('b19-btc-changed');
-return [a, await t.book(), s]
+await page.getByRole('button',{name:/Open the desk|^Desk/}).first().click(); await t.draws(90); await page.waitForTimeout(4000);
+await t.snap('d1-desk');
+return [page.url().replace(/0x[0-9a-fA-F]+/g,'0x…'), JSON.stringify(await kit.pressable(page)).slice(0,2500)]
