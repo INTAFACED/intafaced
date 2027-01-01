@@ -1790,7 +1790,9 @@ live/money/lots.ts
 live/money/months-kept.ts
   .months → value
 live/money/months-savings.ts
+  =from → to
   =point → value
+  madeWithout() dec#0 → savings
 live/money/months-spending.ts
   .fees → sub#0:fees | sub#1:fees | fees
   .in → add#0:net | add#1:gone
@@ -2113,14 +2115,13 @@ live/money/stands.ts
   =trading → trading ×2
   createStands() → value
 live/money/statements.ts
-  .from → to
   .holdings → value
   .months → value
-  .moved → value.moved | value
+  .moved → value.moved ×2 | value ×2
+  .opening → value
   .past → value
   .said → value
   .why → value ×3
-  =began → value
   =counted → value
   =lies → value ×2 | worth
   =paper → value ×2
@@ -13392,7 +13393,7 @@ live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 3
 live/money/stands.ts → 12 | 2
-live/money/statements.ts → 15 | 7
+live/money/statements.ts → 16 | 7
 live/money/tax-file.ts → 1 | 5
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 130 | 36
