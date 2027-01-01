@@ -1,0 +1,30 @@
+page.setDefaultTimeout(15000);
+for (let i = 0; i < 8; i++) {
+  await page.goto('https://app.local-test.invalid/coin/ETH');
+  await page.waitForTimeout(3000);
+  const buy = page.getByRole('button', { name: /^Buy/ }).filter({ visible: true }).last();
+  if (await buy.isVisible()) await buy.click();
+  if (await page.getByRole('tab', { name: 'From my wallet' }).waitFor({ timeout: 10000 }).then(() => true, () => false)) break;
+}
+await page.getByRole('tab', { name: 'From my wallet' }).click();
+await page.getByRole('button', { name: /Show that it/ }).filter({ visible: true }).click();
+await page.getByRole('button', { name: /^Put .* in it/ }).click();
+await page.getByText('$10,000.00 in your wallet').first().waitFor();
+await page.getByRole('textbox', { name: /You pay/ }).fill('5.05');
+await page.getByRole('button', { name: /^Review/ }).click();
+await page.getByRole('button', { name: 'Hold to buy' }).last().click({ delay: 1500 });
+await page.waitForTimeout(15000);
+await page.goto('https://app.local-test.invalid/money');
+const month = page.locator('section, .pane').filter({ has: page.getByRole('heading', { name: 'Month by month' }) }).last();
+await month.getByText('Came in', { exact: true }).waitFor({ timeout: 90000 });
+for (let i = 0; i < 2; i++) {
+  if (i) await kit.price('ETH', 3030);
+  if (i) await page.waitForTimeout(40000);
+  print(i, (await month.innerText()).replace(/\s*\n\s*/g, ' | '));
+}
+await t.snap('money');
+t = await home('phone');
+await t.go('/money');
+await t.page.waitForTimeout(3000);
+await t.snap('phone-money');
+print(/Month by month|estimate/i.test(await t.page.locator('body').innerText()));
