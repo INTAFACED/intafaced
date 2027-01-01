@@ -1,11 +1,1 @@
-await page.getByRole('button', { name: 'Open the desk' }).click();
-await page.waitForTimeout(5000);
-print(page.url());
-const tabs = page.locator('.historyNav button', { hasText: 'Results' });
-if (!(await tabs.count())) print(await page.evaluate(() => [...document.querySelectorAll('.summit .head')].map(b=>b.textContent.slice(0,60)).join(' || ')));
-const h = page.getByRole('button', { name: /^History/ }).or(page.getByRole('tab', { name: /^History/ })).first();
-if (!(await tabs.count()) && await h.count()) { await h.click(); await page.waitForTimeout(1500); }
-await tabs.first().click();
-await page.waitForTimeout(3000);
-await t.snap('desk-results');
-print(await page.locator('.results').first().innerText());
+const all = await kit.day('money', { home, elsewhere, user: () => user, print }); for (const one of all) print(one.row, one.seconds, one.pictures.join(' '))
