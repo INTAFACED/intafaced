@@ -37,7 +37,7 @@ async function settings() {
     ...partSettings('all'),
     BETA_PUSH_GATEWAY: 'off',
     // A leader is paid by what their members trade here, so their part is on every order.
-    LOCAL_STACK_PARTNER_DESK_URL: `http://127.0.0.1:${ROOMS.find((room) => room.service === 'svc-partner-desk')?.port}`,
+    LOCAL_STACK_PARTNER_DESK_URL: `http://127.0.0.1:${ROOMS.find((room) => room.service === 'svc-partner-desk').port}`,
     // No message leaves this machine: what a phone would get is written down, and `kit.phone()` reads it.
     NOTIFY_PUSH_TEST_OUTBOX: path.join(process.env.LOCAL_STACK_STATE, 'push-outbox.log'),
     NOTIFY_PUSH_PUBLIC_KEY: createECDH('prime256v1').generateKeys('base64url'),
