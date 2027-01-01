@@ -480,10 +480,13 @@ export function createPay(deps: PayDeps): Pay {
     const user = get(userId);
     return user !== null && deps.saves && get(deps.saves) ? get(savings.reading(user)).data : null;
   };
-  const stateOfSavings = (get: Get): Pick<PayNow, 'savings'> => {
+  const stateOfSavings = (get: Get): Pick<PayNow, 'savings' | 'refills'> => {
     if (get(userId) === null || !deps.saves || !get(deps.saves)) return {};
-    const state = savedNow(get)?.state;
-    return state === undefined ? { savings: 'reading' } : state === 'on' || state === 'starting' ? { savings: 'on' } : {};
+    const one = savedNow(get);
+    if (!one) return { savings: 'reading' };
+    if (one.state !== 'on' && one.state !== 'starting') return {};
+    // Frozen, or while nobody can say whether they are, nothing moves by itself.
+    return { savings: 'on', ...(one.plan && one.held === null ? { refills: { to: one.plan.keep, least: one.offers.leastMove } } : {}) };
   };
   const freeOf = (o: Overview, get: Get, saved: SavingsOverview | null): Dec | null => {
     const said = dec(o.free ?? null);

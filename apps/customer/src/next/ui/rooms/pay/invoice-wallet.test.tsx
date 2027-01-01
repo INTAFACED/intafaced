@@ -126,6 +126,41 @@ it('says what keeps a bill from leaving the wallet', async () => {
   }
 });
 
+// Catches: savings that are empty after a bill which took $10.55 out of them, with no word of it before the yes.
+it('says before the hold what savings move to the wallet right after it, and nothing where they move nothing', async () => {
+  const bill = BILL.replace('160.00', '110.55'),
+    quote: BankPart['quote'] = async (payee, minor) => ({
+      ...{ payee, minor, fee: '0', debit: minor, currency: 'USD' },
+      preview: { atMs: String(Date.now()), perDollar: '100', nowLeft: '1000', dayLeft: '5000', missing: '11055', wallet: PARTNER },
+    }),
+    keeps = { to: '100', least: '10' };
+  for (const [most, saved, refills, moves] of [
+    // All that is left in savings, because it is less than they keep in the wallet.
+    ['152.24', '52.24', keeps, '$41.69'],
+    // The whole of what they keep, and the rest goes on earning.
+    ['600', '500', keeps, '$100.00'],
+    // Less than savings ever move by themselves.
+    ['112', '12', keeps, null],
+    // They keep nothing there.
+    ['152.24', '52.24', { to: '0', least: '10' }, null],
+    // Nobody has said that they do.
+    ['152.24', '52.24', undefined, null],
+  ] as const) {
+    const page = await open(
+        most,
+        { quote },
+        { onlyWallet: true },
+        { saved, beside: true, savings: 'on', ...(refills ? { refills } : {}) },
+        bill,
+      ),
+      text = page.host.textContent;
+    expect(text).toContain('From savings$10.55');
+    if (moves === null) expect(text).not.toContain('Savings then move');
+    else expect(text).toContain(`Savings then move ${moves} to your wallet, because you keep $100.00 there.`);
+    page.end();
+  }
+});
+
 // Catches: an invoice without a due day that can't be paid at all. The square code on a European one never carries a day.
 it('pays an invoice without a due day now, and offers no later day for it', async () => {
   const fromWallet = vi.fn<BankPart['fromWallet']>(async ({ id }) => void page.orders.push(order(id, 'submitting'))),
