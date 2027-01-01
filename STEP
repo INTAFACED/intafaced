@@ -1,9 +1,8 @@
-await page.getByRole('button', { name: /^Solana \+|^Solana −/ }).first().click(); await t.draws(30); await t.snap('coin-sheet');
-const a = (await kit.squash(page.locator('body'))).slice(0, 200);
-await page.keyboard.press('Escape'); await t.draws(30);
-await page.getByRole('combobox', { name: /Search or say/ }).click(); await t.draws(6); await t.snap('search-open');
-await page.keyboard.type('b'); await t.draws(6); await t.snap('search-letter');
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await t.draws(20); await t.snap('home-after-close');
-const review = await t.long('BTC', 1000, { send: false });
-await t.snap('review-long');
-return { a, review };
+let btn = page.getByRole('button', { name: /^Confirm buy BTC/ });
+if (!(await btn.count())) { await page.keyboard.press('Escape'); await t.long('BTC', 1000, { send: false }); }
+const words = await kit.squash(page.getByText(/^Buy 0\./).first());
+await btn.dblclick(); await page.keyboard.press('Enter');
+await t.draws(90); await new Promise(r=>setTimeout(r,4000)); await t.draws(10);
+await t.snap('after-double-confirm');
+await page.getByRole('tab', { name: /^History/ }).or(page.getByRole('button', { name: /^History/ })).first().click(); await t.draws(20); await t.snap('history-after');
+return { words, body: (await page.locator('body').innerText()).split('\n').filter(x=>/0\.0\d{3,}|Filled|Positions|Open orders|Available|Trading/.test(x)).slice(0,30) };
