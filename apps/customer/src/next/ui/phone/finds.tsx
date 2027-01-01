@@ -129,8 +129,7 @@ export function Finds({
         } else if (v.market) to(coinOf(plug, v.market));
         else if (looking && v.room !== 'money' && v.room !== 'activity' && v.room !== 'markets') return;
         else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
-        else if (v.room === 'money') to(v.part === 'safe' ? { k: 'money' } : { k: 'worth' });
-        else if (v.room === 'activity' || v.room === 'markets') to({ k: v.room });
+        else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets') to({ k: v.room });
         else if (v.room === 'desk' && v.part !== RECORDED)
           to({ k: 'told', words: 'The desk needs a big screen. Here you trade from each coin’s own page.', good: false });
         else if (v.room === 'door' || v.room === 'replay' || v.room === 'follow' || v.room === 'more' || v.room === 'desk') {

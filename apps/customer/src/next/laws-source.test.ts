@@ -3180,6 +3180,7 @@ live/pay/index.ts
   =waitingFor → waits
   =who → to
   =withSavingsNow → worth | keep
+  A payment to @# → to
   Another payment to @# came up just now. Nothin → to
   Shared bill .includeMe → total
   Shared bill .shares → from
@@ -3187,9 +3188,11 @@ live/pay/index.ts
   This is your own link. Your wallet isn’t ready yet. Once it  .from → from
   You can pay with # now, your savings includ → most
   Your wallet has #. → most
+  alone() request#2 → add#0:name
   ask() → from
   createPay() → made
   go() → add#0:id
+  intafaced.paying.#.## → to
   lookForCut() valueOf#0 → made
   review() → add#0:id
   settle() → waits
@@ -10373,7 +10376,8 @@ ui/phone/room-money.tsx
   =going → needs
   =held → amount
   =inTransitPos → inTransitToSafe ×2
-  =less → add#0:part | add#0:amount | add#1:worth | add#1:amount
+  =less → add#0:part | add#1:worth | add#0:amount | add#1:amount
+  =onlyByName → kept.left | amount
   =openSafeEdit → target | suggestedFromBills
   =safeEnabled → safeMoney
   =safeLine → safeMoney
@@ -10386,18 +10390,21 @@ ui/phone/room-money.tsx
   =unsaid → amount
   =waits → needs
   =whole → round·0·floor | round#0:amount ×2 | round·0·ceil
-  Can leave now → worth | amount
+  Can be paid by name now Can leave now → worth | amount
   MoneyRoom() cash#0 → amount
   Move → moveOffer.amount
   PhoneBillAmount() cash#0 → amount
   amount=<PhoneBillAmount → amount
   amount=<PhoneSafeFigure → target | shortfall ×2 | outsideSafe | inTransitToSafe
   arrives (# USDC fee). → moveOffer.fee
+  b=# so far# → booked
   b=<Line → value
+  className=<span → booked
   less → less
   onChange=<input → target.value ×4 | target ×4
   onClick=<button → safeMoney ×2
   repeat(#,minmax(0,1fr)) → max·4 | max#1:min·4 | min#1:length
+  …to pay by name → part
 ui/phone/scrub.tsx
   , and # added → added
   .amount → amount
@@ -11846,10 +11853,11 @@ live/orders/plans.ts → 0 | 3
 live/orders/record.ts → 1 | 0
 live/orders/rules.ts → 4 | 11
 live/orders/words.ts → 0 | 4
-live/pay/index.ts → 28 | 13
+live/pay/index.ts → 29 | 13
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 4
+live/pay/pay.feature.ts → 0 | 1
 live/pay/words.ts → 0 | 8
 live/reading/choose.ts → 1 | 0
 live/reading/habits.ts → 4 | 0

@@ -26,6 +26,11 @@ const order = price.extend({
   billLabel: z.string().optional(),
   // The name of a shop that was paid at its till.
   shop: z.string().optional(),
+  // Dollars of it that came back: the shop gave it back, or they had paid another way too.
+  backCents: unit.optional(),
+  // At a till: no answer for so long that they may pay another way. `elsewhere`: they have said that they did.
+  inDoubt: z.literal(true).optional(),
+  elsewhere: z.literal(true).optional(),
   leftMs: z.string().optional(),
   arrivedMs: z.string().optional(),
   reference: z.string().optional(),
@@ -130,6 +135,25 @@ export const BANK_PAY_SHOP_CODES = defineProcedure({
   path: 'bankPay.shopCodes',
   output: z.array(z.object({ name: z.string(), about: z.string(), minor: unit.nullable(), code: shopCode })),
 });
+/** False: the partner doesn't answer, so nobody is asked to scan. */
+export const BANK_PAY_SHOPS_OPEN = defineProcedure({
+  ...read,
+  name: 'bank.bankPay.shopsOpen',
+  path: 'bankPay.shopsOpen',
+  output: z.object({ open: z.boolean() }),
+});
+/** They got no answer and paid another way. What never reached the shop is called off, and what did comes back. */
+export const BANK_PAY_SHOP_ELSEWHERE = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.shopElsewhere',
+  path: 'bankPay.shopElsewhere',
+  input: z.object({ id }),
+  output: order,
+  samples: [
+    { verdict: 'accept', input: { id: testId } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
 /** What a shop gives back of one sale. `checking`: the partner hasn't said yet. Only with `done` whoever paid has their dollars. */
 const tillRefund = z.object({
   id,
@@ -157,6 +181,8 @@ const tillSale = z.object({
   // Whole rupiah that have gone back. A refund still under way isn't in it, but counts for what can go back.
   refunded: z.string().regex(/^\d{1,12}$/),
   refunds: z.array(tillRefund),
+  // The cashier who took it. Null: the owner.
+  by: z.string().nullable(),
 });
 /** Somebody who works at the till. Their number is the end of their link. */
 const tillStaff = z.array(z.object({ id, name: z.string() }));

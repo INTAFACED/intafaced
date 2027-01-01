@@ -254,6 +254,7 @@ const part_bank_ops_procedures: readonly ProcedureRecord[] = [
   m_bank_ops_procedures.BANK_OPS_PARTNER_PAY_IN_RECON,
   m_bank_ops_procedures.BANK_OPS_SHOP_RAIL,
   m_bank_ops_procedures.BANK_OPS_SHOP_ALARMS,
+  m_bank_ops_procedures.BANK_OPS_SHOP_DAYS,
   m_bank_ops_procedures.BANK_OPS_TRANSFER_DETAIL,
 ];
 
@@ -276,6 +277,8 @@ const part_bank_pay_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_procedures.BANK_PAY_SAVE,
   m_bank_pay_procedures.BANK_PAY_SHOP,
   m_bank_pay_procedures.BANK_PAY_SHOP_CODES,
+  m_bank_pay_procedures.BANK_PAY_SHOPS_OPEN,
+  m_bank_pay_procedures.BANK_PAY_SHOP_ELSEWHERE,
   m_bank_pay_procedures.BANK_PAY_TILL,
   m_bank_pay_procedures.BANK_PAY_TILL_REFUND,
   m_bank_pay_procedures.BANK_PAY_TILL_SALES,

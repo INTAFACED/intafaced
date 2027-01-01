@@ -272,6 +272,7 @@ const GROUPS: &[Group] = &[
             "ops.partnerStops",
             "ops.shopRail",
             "ops.shopAlarms",
+            "ops.shopDays",
         ],
         &[
             Some("UNAUTHORIZED Authentication required"),
@@ -311,7 +312,7 @@ const GROUPS: &[Group] = &[
 ];
 
 /// Personal bank calls. Service-only reads have a separate admission rule.
-const PERSONAL_BANK_CALLS: [(&str, bool); 112] = [
+const PERSONAL_BANK_CALLS: [(&str, bool); 114] = [
     ("addMoney.methods", true),
     ("addMoney.request", true),
     ("addMoney.requests", true),
@@ -329,6 +330,8 @@ const PERSONAL_BANK_CALLS: [(&str, bool); 112] = [
     ("bankPay.schedule", true),
     ("bankPay.shop", true),
     ("bankPay.shopCodes", true),
+    ("bankPay.shopElsewhere", true),
+    ("bankPay.shopsOpen", true),
     ("bankPay.till", true),
     ("bankPay.tillEnter", true),
     ("bankPay.tillFire", true),

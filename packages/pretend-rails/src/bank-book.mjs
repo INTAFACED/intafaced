@@ -1,7 +1,7 @@
 import { incomingBook } from './incoming.mjs';
 import { RUPIAH_PER_DOLLAR, isClosed, readShopCode, sampleCodes, shopOf } from './shops.mjs';
 import { refundBook } from './refunds.mjs';
-import { rupiahBook } from './rupiah.mjs';
+import { dateOf, dayOf, rupiahBook } from './rupiah.mjs';
 import { tillBook } from './tills.mjs';
 // Synthetic directory. Only these non-routable fixtures can acquire a beneficiary
 // token. No submitted name, routing code or account number is written to the book.
@@ -44,6 +44,8 @@ export function bankBook(db, clock) {
   const tills = tillBook(db);
   const rupiah = rupiahBook(db, clock);
   const refunds = refundBook(db, clock);
+  /** What it promises about our numbers: under one that it has had, nothing moves a second time, however much later it comes. */
+  const promise = () => ({ numbers: 'ever', day: dateOf(dayOf(clock())) });
   const atTill = (token) => shopOf(token) ?? tills.of(token);
   const targetOf = (token) => directory.find((x) => x.token === token) ?? atTill(token);
   const readCode = (code) => readShopCode(code) ?? tills.read(code);
@@ -102,6 +104,8 @@ export function bankBook(db, clock) {
       return shop ? { match: 'exact', ...shop, taken: Boolean(payerOf.get(q.code)) } : { match: 'unknown' };
     }
     if (q?.op === 'rupiah') return atomic(() => rupiah.status());
+    if (q?.op === 'days') return atomic(() => rupiah.days());
+    if (q?.op === 'daybook') return atomic(() => rupiah.daybook(q));
     // Asked before the customer's dollars move. What is short here is never sent.
     if (q?.op === 'hold') {
       const shop = valid(q.ref) ? readCode(q.code) : null;
@@ -115,7 +119,10 @@ export function bankBook(db, clock) {
         return rupiah.status();
       });
     if (q?.op === 'claim') return atomic(() => tills.claim(q));
-    if (q?.op === 'refund_lookup' && valid(q.ref)) return refunds.told(q.ref);
+    if (q?.op === 'refund_lookup' && valid(q.ref)) {
+      const said = refunds.told(q.ref);
+      return said.state === 'missing' ? { ...said, ...promise() } : said;
+    }
     // The shop that got the rupiah gives them back, all or a part.
     if (q?.op === 'refund') {
       if (!valid(q.ref) || !valid(q.of) || typeof q.owner !== 'string' || typeof q.minor !== 'string' || !/^[1-9]\d{0,11}$/.test(q.minor))
@@ -148,7 +155,9 @@ export function bankBook(db, clock) {
     if (q?.op === 'lookup')
       return atomic(() => {
         const order = lookup(q.ref);
-        return order && { ...order, ...incoming.status() };
+        // How many payments this book has: one that was put back from an older copy has fewer, and then nothing is sent to it again.
+        const orders = String(db.prepare('SELECT count(*) AS n FROM orders').get().n);
+        return order && { ...order, ...incoming.status(), ...promise(), orders };
       });
     // Serialize a cancellation with even a late submission of the same reference.
     if (q?.op === 'cancel' && valid(q.ref))
