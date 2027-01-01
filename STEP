@@ -1,0 +1,3 @@
+await t.snap('home-empty');
+console.log('REVIEW', await t.long('BTC', 1000, { send: false }));
+await t.snap('review-long');
