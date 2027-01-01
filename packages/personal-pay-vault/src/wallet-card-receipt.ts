@@ -36,7 +36,12 @@ export function walletCardRecipient(token: Address, t: { from: Address; nonce: H
   // PayOnce emits Paid immediately after the token transfers the full purchase to the shop.
   const next = paid.logIndex;
   const delivered = parseEventLogs({ abi: transfer, logs, strict: true }).some(
-    (e) => e.logIndex === next - 1 && isAddressEqual(e.address, token) && isAddressEqual(e.args.from, pay) && e.args.value === t.units,
+    (e) =>
+      e.logIndex === next - 1 &&
+      isAddressEqual(e.address, token) &&
+      isAddressEqual(e.args.from, pay) &&
+      isAddressEqual(e.args.to, approved.args.to) &&
+      e.args.value === t.units,
   );
   return delivered ? approved.args.to : null;
 }

@@ -385,6 +385,14 @@ it('returning a verified wallet card purchase does not spend a shop’s daily al
     expect((await shop.signs(back)).no).toBeNull();
     expect(await shop.used()).toBe('0');
     expect(await door.givesBack({ ...says, nonce: payment('1').nonce })).toEqual({ ok: false, code: 'money.refund_too_much' });
+    expect((await door.take({ userId: shop.me, wallet: shop.wallet, takes: [back] })).ok).toBe(true);
+    expect((await buyer.asks.receipts())[0]?.refunded).toBe('0');
+    await goes(shop.wallet, back);
+    const [purchase] = await buyer.asks.receipts();
+    expect(purchase).toMatchObject({ refunded: '4.1', refundedBy: [{ amount: '4.1' }] });
+    const tx = purchase?.refundedBy[0]?.id.split(':')[1] ?? '';
+    expect((await buyer.asks.whatFor(tx)).refundOf).toEqual([purchase]);
+    expect((await rich().asks.whatFor(tx)).refundOf).toEqual([]);
   } finally {
     proof.mockRestore();
   }
