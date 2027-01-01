@@ -492,7 +492,7 @@ it('of an account whose orders were named only in part, no trade is said to have
     return { why: state.found.ordersCut, words: 'value' in dangers ? dangers.value.map(({ words }) => words) : null };
   };
   expect(await told({ ...whole, ordersCut: true })).toEqual({
-    why: expect.stringContaining('at most 100 waiting orders'),
+    why: expect.stringContaining('more waiting orders than Hyperliquid names'),
     words: ['BTC: its stop loss couldn’t be read.'],
   });
   expect(await told(whole)).toEqual({ why: null, words: ['BTC has no stop loss.'] });

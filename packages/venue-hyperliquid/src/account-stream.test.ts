@@ -213,6 +213,19 @@ describe("the trader's own account, as the venue pushes it", () => {
     expect(d.askedSince(from)).toEqual([]);
   });
 
+  // Catches: 2,000 pushed orders served as all 2,100, and a cut list that looks whole once one of its orders has ended (#19580).
+  it.each([100, 2_000])('a push of %i orders may lack some: it says that something moved, and the read asks the venue', async (many) => {
+    const d = await liveDesk(ORDERS);
+    d.rest.frontendOpenOrders = Array.from({ length: 2_100 }, (_, i) => order(i));
+    d.moves.length = 0;
+    const from = d.asked.length;
+    d.socket().push('openOrders', { user: USER, dex: '', orders: Array.from({ length: many }, (_, i) => order(i)) });
+    expect(d.moves).toEqual([{ user: USER, what: 'orders', outdated: ['frontendOpenOrders'] }]);
+    d.socket().push('orderUpdates', [{ order: { oid: 5, coin: 'BTC', sz: '1' }, status: 'canceled', statusTimestamp: 1 }]);
+    expect(await d.reader.read(ORDERS)).toHaveLength(2_100);
+    expect(d.askedSince(from)).toEqual(['frontendOpenOrders']);
+  });
+
   // Catches: the second stop of a crash told as nothing or as an ordinary sale, because the order history kept from the first one
   // still lists it as waiting.
 
