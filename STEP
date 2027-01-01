@@ -2,13 +2,7 @@ const T0=Date.now(); const step=async(n,f)=>{try{print('OK '+((Date.now()-T0)/10
 const B='https://app.local-test.invalid'; const ph=await home('phone'); const lt=await home('laptop'); ph.page.setDefaultTimeout(6000); lt.page.setDefaultTimeout(6000);
 const text=(t)=>t.page.evaluate(()=>document.body.innerText); const open=async(t,r)=>{await t.page.goto(B+r);await kit.settlePage(t.page);};
 const dlg=(t)=>t.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x)=>x.innerText).map((x)=>x.innerText).join(' || '));
-await step('long no stop',()=>lt.long('BTC',500,{stop:false}));
-await step('long stop',()=>ph.long('SOL',500,{stop:140}));
-for(const t of [lt,ph]){await step(t.size+' home',async()=>{await open(t,'/home');await t.page.waitForTimeout(2500);return text(t);});}
-await step('sharp',async()=>{const c=await lt.ctx.newCDPSession(lt.page);const r=await c.send('Page.captureScreenshot',{format:'webp',quality:80,clip:{x:0,y:0,width:1440,height:900,scale:2}});const fs=await import('node:fs');fs.writeFileSync(kit.here.out+'/sharp.webp',Buffer.from(r.data,'base64'));return r.data.length;});
-await ph.snap('ph-home');
-await step('lt ask',async()=>lt.ask('Can I walk away?')); await step('lt away',async()=>{await lt.page.keyboard.press('Enter');await lt.page.waitForTimeout(2500);return lt.page.url()+' '+(await dlg(lt))+' ## '+(await text(lt));}); await lt.snap('away');
-await step('ph press home',async()=>{await open(ph,'/home');await ph.page.waitForTimeout(2500);return kit.pressable(ph.page);});
-await step('ph ask',()=>ph.ask('Can I walk away?')); await ph.snap('ph-ask');
-await step('night',async()=>{await kit.price('SOL',139);await ph.page.waitForTimeout(3000);return kit.bookLine(await kit.venueBook(user))+JSON.stringify(kit.phone());});
-for(const t of [lt,ph]){await step(t.size+' back',async()=>{await open(t,'/home');await t.page.waitForTimeout(2500);return text(t);});await t.snap('back');await step(t.size+' act',async()=>{await open(t,'/money/activity');await t.page.waitForTimeout(1500);return text(t);});await t.snap('act');}
+// another computer: same person, a new browser
+await step('sees',async()=>{const k=Object.keys(globalThis);return String(typeof who)+String(typeof user)+kit.nameHere+'';});
+await step('keep',async()=>{const t3=await kit.openTester({size:'laptop',shotName:(x)=>'other-'+x+'.webp'});globalThis.t3=t3;const w=typeof me!=='undefined'?me:null;return String(kit.comeIn).slice(0,900);});
+await step('home',async()=>String(home).slice(0,600)+String(kit.sameAt).slice(0,900)+' HOME '+String(kit.home).slice(0,900));
