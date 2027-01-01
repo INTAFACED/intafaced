@@ -1,0 +1,24 @@
+// The practice network has gone on for so long that it forgot what stood in its first block, which is of today. As the beta's had on 1 January 2027.
+const { rpcUrl } = JSON.parse((await import('node:fs')).readFileSync(kit.here.state + '/test-chain.json', 'utf8'));
+const rpc = async (method, params) =>
+  (await fetch(rpcUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json();
+const token = '0x000000000000000000000000000000000000d011';
+await t.out(500);
+const first = await rpc('eth_getBlockByNumber', ['0x0', false]);
+print('the first block is of', new Date(Number(first.result.timestamp) * 1000).toISOString());
+let many = 0;
+for (; many < 9000 && !(await rpc('eth_getCode', [token, '0x0'])).error; many += 4000) await rpc('anvil_mine', ['0xfa0', '0x0']);
+print('blocks made:', many);
+print('what stood in it:', JSON.stringify(await rpc('eth_getCode', [token, '0x0'])));
+await kit.wait(15000);
+for (const size of ['laptop', 'phone']) {
+  const one = await open(size);
+  await one.go('/money/activity');
+  const ask = one.page.getByText('Why did my cash change today?').filter({ visible: true }).first();
+  await ask.click();
+  await one.page.getByText(/Free cash now|start of the day are unknown/i).filter({ visible: true }).first().waitFor({ timeout: 45000 }).catch(() => print('no answer in 45 s'));
+  await kit.wait(1500);
+  print(size, '|', (await one.page.locator('body').innerText()).replace(/\s+/g, ' ').match(/Why did my cash change today\?.{0,500}/)?.[0]);
+  await ask.scrollIntoViewIfNeeded();
+  print(await one.snap('cash-day'));
+}
