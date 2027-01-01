@@ -125,10 +125,11 @@ export function restsWords(
     : `Nothing leaves until the new key takes the account over. It can now. If it doesn’t, ${lapses}.`;
 }
 
-/** Something is in it, and somebody else than its owner's key can take it out now, or soon. That is what the one stop ends on the network. */
+/** Something is in it, and somebody else than its owner's key can take it out now, or soon. That is what the one stop ends on the network. Allowances that
+ *  couldn't be read may be there: a stop too many does no harm. */
 export const toStop = (one: Pick<Account, 'inside' | 'everyday' | 'waiting' | 'next' | 'allowances' | 'now'>): boolean =>
   (one.inside === null || cmp(one.inside, '0.01') >= 0) &&
-  (one.everyday !== null || one.waiting.length > 0 || one.next?.by === 'main key' || running(one).length > 0);
+  (one.everyday !== null || one.waiting.length > 0 || one.next?.by === 'main key' || one.allowances === null || running(one).length > 0);
 /** The allowances that can still take something, today or later. */
 export const running = ({ allowances, now }: Pick<Account, 'allowances' | 'now'>): readonly Allowance[] =>
   allowances?.filter((one) => one.until > now && cmp(one.total, '0') > 0) ?? [];
@@ -137,3 +138,6 @@ export function stopsWith(one: Pick<Account, 'key' | 'everydayHere'>, onlySigns:
   if (one.key === 'main') return 'main key';
   return (one.key === 'wallet' || one.everydayHere) && !onlySigns ? 'wallet' : null;
 }
+/** Only the key that owns it ends with its stop what friends began. From the everyday wallet their claim goes on. */
+export const endsClaim = ({ key, next }: Pick<Account, 'key' | 'next'>): boolean =>
+  (key === 'main' || key === 'wallet') && next?.by === 'guardians' && !next.overrules;

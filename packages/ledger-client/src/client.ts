@@ -160,6 +160,8 @@ export function assertIdempotencyKey(idempotencyKey: string | undefined): void {
 }
 
 export const IDEMPOTENCY_CONFLICT_CODE = 'ledger.idempotency_conflict' as const;
+/** Booked once and taken back by an operator's reversal: it is not in the books, and sending it again books nothing. */
+export const POSTING_REVERSED_CODE = 'ledger.posting_reversed' as const;
 
 export type IdempotencyConflictMode = 'refuse' | 'detect';
 

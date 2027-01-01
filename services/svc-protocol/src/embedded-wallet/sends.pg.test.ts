@@ -56,8 +56,10 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
   const both = (name: string, work: (store: SendStore, later: Later) => Promise<void>) => {
     it(`${name} (Postgres)`, () =>
       work(new PostgresSendStore(db.sql), async (ms) => {
+        // Only for these two: another test can be in the middle of a press in the same table.
         const by = db.sql`${ms} * interval '1 millisecond'`;
-        await db.sql`UPDATE protocol.wallet_sends SET opened_at = opened_at - ${by}, handed_in_at = handed_in_at - ${by}, closed_at = closed_at - ${by}, again_at = again_at - ${by}, claimed_at = claimed_at - ${by}`;
+        await db.sql`UPDATE protocol.wallet_sends SET opened_at = opened_at - ${by}, handed_in_at = handed_in_at - ${by}, closed_at = closed_at - ${by}, again_at = again_at - ${by}, claimed_at = claimed_at - ${by}
+          WHERE wallet IN (${ALICE.toLowerCase()}, ${BOB.toLowerCase()})`;
       }));
     it(`${name} (memory)`, () => {
       let more = 0;

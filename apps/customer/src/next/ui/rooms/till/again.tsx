@@ -13,13 +13,13 @@ export interface Sold {
   /** As somebody would type it: whole cents. */
   readonly amount: string;
 }
-/** The newest first, each thing at each price once. What came without a yes was no sale. */
+/** The newest first, each thing at each price once. What came without a yes was no sale, and an order of a web shop is nothing to sell at a till. */
 export function soldBefore(came: readonly Came[]): readonly Sold[] {
   const seen = new Map<string, Sold>();
   for (const one of came) {
     const [whole = '0', cents = ''] = plain(one.amount).split('.'),
       what = one.for.trim();
-    if (one.kind !== 'sale' || one.stray || !what || cents.length > 2) continue;
+    if (one.kind !== 'sale' || one.stray || one.web || !what || cents.length > 2) continue;
     const amount = `${whole}.${cents.padEnd(2, '0')}`,
       key = JSON.stringify([what.toLowerCase(), amount]);
     if (!seen.has(key)) seen.set(key, { what, amount });

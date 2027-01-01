@@ -4,3 +4,4 @@ export * from './link.js';
 export * from './numbers.js';
 export * from './pay-once.js';
 export * from './wallet-card.js';
+export { walletCardRecipient } from './wallet-card-receipt.js';

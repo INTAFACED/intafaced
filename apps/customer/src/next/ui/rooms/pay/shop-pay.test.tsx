@@ -49,7 +49,8 @@ async function draw(bank: Partial<BankPart>, id?: string, more: Partial<Plug> = 
         <ShopPay
           engine={partial<PayPart>({
             bank: partial<BankPart>(bank),
-            scan: (code) => (code.startsWith('QRIS') ? partial<ShopCode>({ scheme: 'QRIS' }) : null),
+            abroad: partial<PayPart['abroad']>({ codes: async () => [] }),
+            scan: (code) => (code.startsWith('QRIS') ? partial<ShopCode>({ scheme: 'QRIS', currency: 'IDR' }) : null),
           })}
           id={id}
           to={to}
