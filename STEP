@@ -1,3 +1,11 @@
+const o={};
 const b=async()=>(await page.innerText('body'));
-let H=await b(); const o={url:page.url().replace(/https?:\/\/[^/]+/,''), lines:(H.match(/[^\n]*protect[^\n]*(\n[^\n]*){0,2}/gi)||[]).slice(0,12), links:await page.locator('a,button').evaluateAll(x=>x.filter(e=>/protect/i.test(e.textContent)).map(e=>[e.textContent.trim().slice(0,80), e.getAttribute('href')]))};
+const cut=(s)=>s.split('Activity\nDesk\n')[1]?.slice(0,600);
+page.__mode='hold'; page.__held.length=0;
+await page.goto(new URL('/money',page.url()).href); await page.waitForTimeout(6000);
+let H=await b(); o.money=(H.match(/[^\n]*protect[^\n]*(\n[^\n]*){0,2}/gi)||[]); await t.snap('protect-money-held');
+await page.keyboard.press('Control+k'); await page.keyboard.type('protected money'); await page.waitForTimeout(2000); o.search=(await b()).split('Your account')[0].slice(0,400);
+await page.keyboard.press('Enter'); await page.waitForTimeout(4000); o.url=page.url().replace(/https?:\/\/[^/]+/,''); o.room=cut(await b()); await t.snap('protect-held');
+page.__mode='fail'; for (const r of page.__held.splice(0)) await r.fulfill({status:503, body:'down'}).catch(()=>{});
+await page.waitForTimeout(12000); o.failed=cut(await b()); await t.snap('protect-failed');
 return JSON.stringify(o,null,1)
