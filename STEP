@@ -1,8 +1,7 @@
-// ask a phrase, return the answer panel
 const ask = async (q) => { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await t.ask(q); await t.draws?.(4);
-  return await page.evaluate(()=>{ const i=[...document.querySelectorAll('input')].find(i=>/Search or say/.test(i.getAttribute('aria-label')||i.placeholder||'')&&i.offsetParent!==null) || document.activeElement;
-    let e=i; const base=()=>e.innerText||''; while(e.parentElement && (e.innerText||'').trim().length<15) e=e.parentElement;
-    return (e.innerText||'').replace(/\n+/g,' | ').slice(0,750); }); };
-const a = await ask('long btc 5000 stop 2%');
-await t.snap('n-card-5000');
-return a;
+  return await page.evaluate(()=>{ const i=[...document.querySelectorAll('input')].find(i=>/Search or say/.test(i.getAttribute('aria-label')||i.placeholder||'')&&i.offsetParent!==null)||document.activeElement;
+    let e=i; const h=x=>{let m=x.getBoundingClientRect().bottom; for(const c of x.querySelectorAll('*')){const r=c.getBoundingClientRect(); if(r.height&&r.bottom>m)m=r.bottom;} return m-x.getBoundingClientRect().top;};
+    while(e.parentElement && e.parentElement!==document.body && h(e)<90) e=e.parentElement;
+    return (e.innerText||'').replace(/\n+/g,' | ').slice(0,600); }); };
+const run = async (list, tag) => { const out=[]; let n=0; for (const q of list) { const a = await ask(q); n++; await t.snap(`n-${tag}-${n}`); out.push(`${n}. ${q} => ${a}`); } return out.join('\n'); };
+return await run(['can i afford long btc 5000 stop 2%','can i afford this?','can i afford my rent','long eth and short btc 1000 each','risk 1% on btc stop 2%','risk $100 on eth with a stop at 1550','buy sol $600 in 3 tranches between 59 and 57','buy sol $600 in 3 steps'],'a');
