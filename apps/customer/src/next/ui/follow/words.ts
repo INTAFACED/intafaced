@@ -19,7 +19,6 @@ import type {
   FollowUnsure,
 } from '../../plug/follow.ts';
 
-const withDollar = (said: string): string => (/^[+−-]/.test(said) ? `${said[0]}$${said.slice(1)}` : `$${said}`);
 /** Whole cents, always cut toward less for whoever follows: nothing is shown better than it was. */
 export const dollars = (of: Dec, plus = false): string => {
   return usd(noBetter(of), { plus, bare: true });
