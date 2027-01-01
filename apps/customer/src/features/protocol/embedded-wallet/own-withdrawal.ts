@@ -2,6 +2,7 @@
 import { isRecord } from '@intafaced/contracts/guards';
 import { CIRCLE_DOMAIN_OF } from '@intafaced/venue-hyperliquid/circle-domains';
 import {
+  chainSaid,
   exactKeys,
   HL_DOMAIN_FIELDS,
   isPlayMoneyDomain,
@@ -44,7 +45,7 @@ function atHyperliquid({ domain, types, primaryType, message }: Record<string, u
   if (!isRecord(domain) || !isRecord(message)) return false;
   if (!exactKeys(domain, namesOf(HL_DOMAIN_FIELDS)) || domain.version !== '1') return false;
   if (!positiveChainId(domain.chainId) || !sameAddress(domain.verifyingContract, ZERO_ADDRESS)) return false;
-  if (message.hyperliquidChain !== (test ? 'Testnet' : 'Mainnet') || !isAmount(message.amount, asked.amount)) return false;
+  if (message.hyperliquidChain !== chainSaid(test) || !isAmount(message.amount, asked.amount)) return false;
   const isIn = (name: string, fields: readonly FieldDef[]): boolean =>
     primaryType === `HyperliquidTransaction:${name}` &&
     typesMatch(types, primaryType, fields, HL_DOMAIN_FIELDS) &&

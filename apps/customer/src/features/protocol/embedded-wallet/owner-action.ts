@@ -48,6 +48,8 @@ const HL_TRADE_FIELDS: readonly FieldDef[] = [
   { name: 'source', type: 'string' },
   { name: 'connectionId', type: 'bytes32' },
 ];
+/** External: how the exchange names which of its two networks an action is for. */
+export const chainSaid = (test: boolean): string => (test ? 'Testnet' : 'Mainnet');
 const HL_USD_SEND_FIELDS: readonly FieldDef[] = [
   { name: 'hyperliquidChain', type: 'string' },
   { name: 'destination', type: 'string' },
@@ -148,7 +150,7 @@ function matchesHyperliquid(
   if (domain.name !== 'HyperliquidSignTransaction' || domain.version !== '1') return false;
   if (!positiveChainId(domain.chainId) || !sameAddress(domain.verifyingContract, ZERO_ADDRESS)) return false;
 
-  const expectedChain = context.test ? 'Testnet' : 'Mainnet';
+  const expectedChain = chainSaid(context.test);
   if (expected.kind === 'approve_agent' || expected.kind === 'revoke_agent') {
     if (primaryType !== 'HyperliquidTransaction:ApproveAgent') return false;
     if (!typesMatch(types, 'HyperliquidTransaction:ApproveAgent', HL_APPROVE_AGENT_FIELDS, HL_DOMAIN_FIELDS)) return false;
