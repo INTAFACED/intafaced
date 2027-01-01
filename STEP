@@ -1,3 +1,8 @@
-const x = await page.locator('body').innerText();
-const i = x.indexOf('Freeze everything', x.indexOf('Partner desk')-200);
-return [x.slice(-2000)];
+const seen = new Set();
+const on = (rq) => { const u = new URL(rq.url()); if (/trpc|api/.test(u.pathname)) u.pathname.split('/').pop().split(',').forEach(p=>seen.add(p)); };
+page.on('request', on);
+await page.keyboard.press('Escape');
+await page.reload(); await page.waitForTimeout(3000);
+await t.go('/money'); await page.waitForTimeout(6000);
+page.off('request', on);
+return [...seen].join(' ');
