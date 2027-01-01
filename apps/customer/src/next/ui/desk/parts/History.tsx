@@ -479,7 +479,7 @@ function ClosedTrades({ of }: { of: Live<readonly Trade[]> }) {
             {risked && (
               <td
                 className={tone(riskedFor(r))}
-                title={r.risk ? `Initial risk at stop loss: ${cash(r.risk)}` : 'No initial stop loss or missing risk data'}
+                title={r.risk ? `Initial risk at stop loss · ${cash(r.risk)}` : 'Initial stop loss missing or risk unknown'}
               >
                 {riskSaid(riskedFor(r))}
               </td>
