@@ -65,16 +65,13 @@ export function Rows({ answer: { rows, hold, line }, orders, chosen, choose, nig
               <span>{old ? 'Last mark' : 'Mark'} / 24h</span>
               <RulerHead />
               <span>
-                <Key kind="stop" /> {rows.some((r) => r.side === 'short') ? 'Auto-close' : 'Auto-sell'}
+                <Key kind="stop" /> {'Stop loss'}
               </span>
               <span>
                 <Key kind="forced" /> Forced close
               </span>
               <span className="wide">{old ? 'Last funding' : <>Funding to {clock}</>}</span>
-              <span
-                className="wide"
-                title={`Nights with an ${rows.some((r) => r.side === 'short') ? 'auto-close' : 'auto-sell'}, target or forced close`}
-              >
+              <span className="wide" title={`Nights with a stop loss, target or forced close`}>
                 Hits
               </span>
               <span />

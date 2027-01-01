@@ -24,11 +24,11 @@ const loss = (dangers: readonly Danger[] | null | undefined, market: MarketId): 
 /** A coin somebody owns has nothing borrowed behind it: all of it can go. */
 export function withoutStop(dangers: readonly Danger[] | null | undefined, { market, value, coin, side }: Open): string {
   const guard = stopNoun(coin ? 'coin' : side);
-  if (coin) return value ? `Without an ${guard} you can lose all of it: ${cash(value)}.` : `Without an ${guard} you can lose all of it.`;
+  if (coin) return value ? `Without a ${guard} you can lose all of it: ${cash(value)}.` : `Without a ${guard} you can lose all of it.`;
   const lost = loss(dangers, market);
   return lost
-    ? `Without an ${guard} you can lose ${lost}.`
-    : `Without an ${guard} only the exchange ends this trade, by force. What that can cost isn’t known right now.`;
+    ? `Without a ${guard} you can lose ${lost}.`
+    : `Without a ${guard} only the exchange ends this trade, by force. What that can cost isn’t known right now.`;
 }
 /** The same after the words "Without one". */
 export const withoutOne = (dangers: readonly Danger[] | null | undefined, { market, value, coin }: Open): string => {
