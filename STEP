@@ -1,0 +1,7 @@
+await t.both('/money');
+const phone = await open('phone');
+await phone.go('/money');
+const card = phone.page.locator('.places').filter({ visible: true }).last();
+await card.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+print(await card.locator('.ln small').evaluateAll((all) => all.map((e) => `${e.textContent} | cut: ${e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight} | ${e.clientHeight}px`).join('\n')));
+await phone.snap('balances');
