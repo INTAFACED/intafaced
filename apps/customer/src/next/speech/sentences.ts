@@ -1186,6 +1186,22 @@ export const REFUSED = {
     'The card changed or the request expired. Open Card again.',
     'La tarjeta cambió o venció la solicitud. Volvé a abrir Tarjeta.',
   ],
+  'personal_pay.passes_closed': [
+    'Shop passes can’t be bought right now. Nothing was paid. Pay another way.',
+    'Ahora no se pueden comprar pases de tiendas. No se pagó nada. Pagá de otra forma.',
+  ],
+  'personal_pay.pass_unsold': [
+    'This shop doesn’t sell that pass any more. Nothing was paid. Choose again.',
+    'Esta tienda ya no vende ese pase. No se pagó nada. Elegí de nuevo.',
+  ],
+  'personal_pay.pass_changed': [
+    'This pass was changed on another device. Look at it again.',
+    'Este pase se cambió en otro dispositivo. Revisalo de nuevo.',
+  ],
+  'personal_pay.pass_not_ready': [
+    'This pass isn’t there. Look at what became of its payment.',
+    'Este pase no está. Mirá qué pasó con su pago.',
+  ],
   'personal_pay.person_twice': ['Somebody is in it twice.', 'Hay una persona repetida.'],
   'personal_pay.service_only': ['This can’t be done from here. Nothing was sent.', 'Esto no se puede hacer desde acá. No se envió nada.'],
   'personal_pay.bill_paid': ['This bill has already been paid. Nothing was sent.', 'Esta cuenta ya está pagada. No se envió nada.'],
