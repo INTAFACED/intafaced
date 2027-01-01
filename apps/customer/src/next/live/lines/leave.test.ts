@@ -545,6 +545,14 @@ describe('leave ("Before you go")', () => {
     expect(lateLine?.words).toBe('BTC stop loss comes after liquidation. A 10% fall would cost you $1,800.');
     expect(lateLine?.button).toBe('Move stop loss');
 
+    // It stands for all of it and may not hold: nobody says that it has none, and nobody is silent either.
+    const may = makePosition({
+      liquidation: '87000',
+      stop: { orderId: 's3', trigger: '88500', result: null, open: null, unsure: 'limit' },
+    });
+    const mayLine = leave(baseFacts({ positions: { is: 'known', at: MORNING, value: [may] } }));
+    expect(mayLine?.words).toBe('BTC stop loss may not hold. A 10% fall would cost you $1,800.');
+
     const fired = makePosition({
       fired: { trigger: '88500', done: '0.05', left: '0.15' },
     });

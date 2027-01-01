@@ -27,6 +27,8 @@ export function asExchange(plan: Plan, step: OrderStep, its: VenuePreview): Plan
     const said = plan.priced(its);
     return 'refused' in said ? said : { ...plan, ...said, coinQuote: its };
   }
+  // An order that waits for a breakout gets in at another price than the one the exchange answers for now.
+  if (step.intent.trigger) return plan;
   const end = its.perpetual?.liquidationPrice;
   const first = plan.steps.every((one) => one === step || one.do === 'keep' || (one.do === 'act' && one.gone.length > 0));
   if (!end || step.intent.reduceOnly || step.onceFlat || !first || (!end.known && !end.none)) return plan;

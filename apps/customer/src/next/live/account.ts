@@ -28,7 +28,7 @@ import { quote } from './market';
 import { tradesInCents } from './money/cents';
 import { HOLE, holed, isDollar } from './money/past';
 import { liesApart } from './orders/aside';
-import { firedOf, orderFill } from './orders/guards';
+import { exitsOnceIn, firedOf, orderFill, waitsToEnter, type OwedExit } from './orders/guards';
 import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
 import { trailOf } from './orders/trail';
 import { endedBy } from './orders/words';
@@ -615,6 +615,9 @@ interface Placed {
   readonly placedAt: string;
 }
 const timesOf = perObject((rows: readonly Placed[]) => new Map(rows.map((one) => [orderId(one.order), Date.parse(one.placedAt)])));
+/** An entry whose price came and that rests at its limit since: nothing of it waits for a breakout any more, and it fills at its limit or better. */
+const openOrderOf = (one: VenueOrder, at: number): Order =>
+  one.trigger && !one.reduceOnly && !waitsToEnter(one) ? { ...orderOf(one, at), kind: 'limit', trigger: null } : orderOf(one, at);
 /** Each open order as it came out last. It is made again only once the exchange says something else about it, or its time is another one. */
 const madeOrders = new WeakMap<VenueOrder, Order>();
 /** What waits, each with the time it was placed. One whose time isn't among the last placed carries the time of this read, and says so. */
@@ -626,16 +629,39 @@ export function ordersOf(rows: readonly VenueOrder[], readAt: number, last: read
     const undated = placedAt === undefined;
     const made = madeOrders.get(one);
     if (made && Object.is(made.at, at) && (made.undated === true) === undated) return made;
-    const now: Order = undated ? { ...orderOf(one, at), undated } : orderOf(one, at);
+    const now: Order = undated ? { ...openOrderOf(one, at), undated } : openOrderOf(one, at);
     madeOrders.set(one, now);
     return now;
   });
 }
 
+/** What our service sets on an entry once it fills. Asked only while one waits for its price. */
+const onceIn = own<readonly OwedExit[]>(
+  (one) => `next-once-in:${one}`,
+  async (from, one, signal) => {
+    const now = await from.entryExits(one, signal);
+    return now.ok ? { ok: true, data: { value: now.data.exits, asOf: new Date().toISOString() } } : now;
+  },
+);
+/** The same order with the stop and the target that our service sets once it fills. */
+const withExits = perObject((one: Order) =>
+  perKey((exits): Order => ({ ...one, ...(JSON.parse(exits) as Pick<Order, 'stop' | 'target'>) })),
+);
+const exitsNamed = (one: Order, owed: readonly OwedExit[]): Order => {
+  const own = exitsOnceIn(owed, one.id);
+  const at = (kind: OwedExit['kind']) => own.find((exit) => exit.kind === kind)?.triggerPrice ?? null;
+  return withExits(one)(JSON.stringify({ stop: at('stop_loss'), target: at('take_profit') }));
+};
 export const orders: Live<readonly Order[]> = live(whose, (get) => {
   const open = openOrders(get);
   const last = orNull(placed(get));
-  return has(open) ? map(open, (rows) => ordersOf(rows, open.at, last)) : open;
+  if (!has(open)) return open;
+  const waits = new Set(open.value.filter((one) => one.trigger && !one.reduceOnly).map(orderId));
+  const owed = waits.size > 0 ? orNull(onceIn(get)) : null;
+  return map(open, (rows) => {
+    const made = ordersOf(rows, open.at, last);
+    return owed ? made.map((one) => (waits.has(one.id) ? exitsNamed(one, owed) : one)) : made;
+  });
 });
 
 const ENDED: Readonly<Record<VenueOrderStatus, Past['ended'] | null>> = {

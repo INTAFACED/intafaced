@@ -3,6 +3,7 @@
  * to do then by the reader of every other line, at the price it waits for. A line with "if" or "when" in it never means "now".
  */
 import { WAIT_FRAME_MS, WAIT_LONGEST_MS, type WaitFrame } from '@intafaced/contracts/alert-wait';
+import { hundredths } from '../../base/cents.ts';
 import { plainly } from '../../base/command/numbers';
 import type { Dec, Draft, Market, MarketId, Preview, Said, Time } from '../../plug';
 import { readCondition, whenOfWatch, type Found } from '../../base/conditions';
@@ -10,7 +11,7 @@ import type { Away, WaitAsk, WaitLook, When } from '../../plug/waits';
 import { ordinary } from '../../base/command/ordinary';
 import { called, names, say } from '../say/reader';
 import { WATCH_FRAME_MS, type Watch } from '@intafaced/contracts/alert-watch';
-import { ONE, abs, div, mul, num, parse, posOf, round, text, toStep, usd, ZERO, type Amount, type Look, type Mine } from '../say/seen';
+import { ONE, abs, div, mul, num, parse, posOf, text, toStep, usd, ZERO, type Amount, type Look, type Mine } from '../say/seen';
 import { coinOf } from '../orders/words';
 import { happensAt } from './happens';
 import { actWords, waitsFor } from './words';
@@ -79,7 +80,7 @@ function distances(d: Draft, mark: Amount, read: (price: Amount) => Said, m: Mar
       far = share(here, mark);
     // "Target 2r" beside a stop at a price, or "stop 50 below", is another share of every price: nobody can say today which one it will be.
     if (then === undefined || abs(far - share(then, there)) > STEPS) return { problem: `Say the ${one} as a price or in percent.` };
-    away = { ...away, [one]: text(round(far, 2)) };
+    away = { ...away, [one]: hundredths(text(far), 'half-up') };
   }
   return { away };
 }
@@ -622,12 +623,12 @@ function effectOf(d: Draft, p: Preview, m: Market): string {
   }
   if (d.do === 'open' && p.size) {
     // Without a stop of its own, what `ifStop` holds is the position it adds to, and this line is about the order.
-    const at = d.stop === 'none' ? null : (p.ownIfStop ?? p.ifStop);
+    const at = d.stop === 'none' ? null : p.effect === 'adds' ? p.ownIfStop : (p.ownIfStop ?? p.ifStop);
     const stop = at
-      ? ` ≈${usd(abs(parse(at)))} ${parse(at) < ZERO ? 'loss' : 'gain'} if filled at the stop.`
+      ? ` ≈${usd(abs(parse(at)))} ${parse(at) < ZERO ? 'loss' : 'gain'} at the stop loss.`
       : d.stop === 'none'
-        ? ' No stop.'
-        : '';
+        ? ' No stop loss.'
+        : ' Loss at stop unknown.';
     return `${num(parse(p.size))} ${m.base}${p.price ? ` at ${num(parse(p.price))}` : ''}.${stop}`;
   }
   return '';

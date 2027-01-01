@@ -158,7 +158,7 @@ export function waitingIn(orders: readonly Order[], markets: ReadonlyMap<MarketI
       left = waitingSize(o);
     if (!entry(o) || m?.kind === 'spot' || cmp(left, '0') <= 0) continue;
     count += 1;
-    const at = o.price ?? o.trigger;
+    const at = o.trigger ?? o.price;
     value = value === null || at === null || m?.quote !== 'USDC' ? null : add(value, mul(left, at, 'half-up'));
   }
   return { count, value };

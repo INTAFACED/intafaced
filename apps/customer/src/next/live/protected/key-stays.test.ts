@@ -382,6 +382,19 @@ beforeEach(() => {
       walletSent.push({ data: request.data, nonce, urgent: how?.urgent === true });
       return walletSays ?? { is: 'sent', hash: `0x${'cd'.repeat(32)}` };
     },
+    next: async (_, __, how) => (how?.urgent ? counts.latest : counts.pending),
+    waits: async () => counts.pending > counts.latest,
+    // Without a hash its number tells: it is free, a block has it, or nobody can say.
+    became: async (_, __, { hash = null, nonce }) =>
+      hash === null && nonce === counts.pending
+        ? { is: 'unseen' }
+        : landed === 'waiting' || (hash === null && nonce! >= counts.latest)
+          ? { is: 'waits', hash, words: null }
+          : landed === 'done'
+            ? { is: 'done', hash, block: 1 }
+            : landed === 'failed'
+              ? { is: 'turned down', hash: hash ?? '' }
+              : { is: 'unseen' },
     reach: async () => node,
     paysAhead: () => paysAhead,
     alone: async (_, work) => (isBusy ? null : { done: await work() }),
@@ -625,12 +638,12 @@ describe('what is signed is what the page said', () => {
       expect([costs, gifts]).toEqual([[], []]);
     });
     // Catches: a stop signed with less than it takes to get into the place of what hangs, or for more than its review said.
-    it('says a little more for a stop, and signs what it takes up to that', async () => {
+    it('says more for a stop, and signs only what it takes, up to that', async () => {
       const { reviewed, out, costs } = await then(times(12n, 10n));
-      expect([reviewed.fee.amount, out.result]).toEqual(['0.00000225', 'done']);
+      expect([reviewed.fee.amount, out.result]).toEqual(['0.0000045', 'done']);
       expect(costs).toEqual([(BigInt(good.costs) * 12n) / 10n]);
     });
-    it.each([times(13n, 10n), { ...times(5_000n, 1n), costs: good.costs }])('sends no stop for more than that', async (later) => {
+    it.each([times(26n, 10n), { ...times(5_000n, 1n), costs: good.costs }])('sends no stop for more than that', async (later) => {
       const { out, costs, gifts } = await then(later);
       expect(out).toMatchObject({ result: 'refused', code: 'protected.dearer' });
       expect([costs, gifts]).toEqual([[], []]);
@@ -833,6 +846,21 @@ describe('one press is one transaction', () => {
     expect(await plug.send(stop)).toMatchObject({ result: 'done' });
     expect(sent).toHaveLength(usual + 1);
   });
+  // Catches: "Press again: it goes with a higher fee", and then a second review while somebody takes the money.
+  it('goes with the higher fee when it is pressed again, by the same review', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 40n}` };
+    await alone();
+    const stop = await looks(STOP);
+    holds = { from: 1, code: 'protocol.protected_account_fee_too_low' };
+    expect(await plug.send(stop)).toMatchObject({ result: 'refused' });
+    [holds, nextCheck] = [null, ahead(2n)];
+    expect(await plug.send(stop)).toMatchObject({ result: 'done' });
+    // Never more than the review said.
+    nextCheck = ahead(3n);
+    const dearer = await looks(STOP);
+    nextCheck = ahead(9n);
+    expect(await plug.send(dearer)).toMatchObject({ result: 'refused', code: 'protected.dearer' });
+  });
   // Catches: a no that is kept for its review for good, so that pressing again never sends.
   it.each([
     ['a stop', STOP],
@@ -946,8 +974,8 @@ describe('one press is one transaction', () => {
       expect(walletSent.map(({ nonce }) => nonce)).toEqual([1, 1, 0]);
       counts = { latest: 1, pending: 1 };
       walletSays = null;
-      // The sign of life never said whether it went, so they look first.
-      expect(await press(slowly)).toMatchObject({ code: 'next.moved_on' });
+      // The sign of life has the number before it by now.
+      landed = 'done';
       expect(await press(slowly)).toMatchObject({ result: 'done' });
       expect(walletSent.at(-1)).toMatchObject({ nonce: 1 });
     });

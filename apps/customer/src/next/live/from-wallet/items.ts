@@ -3,7 +3,8 @@ import type { BegunView, DeskView, OrderView, PlanView, TradesView, WalletView }
 import { endsWithHome, takenBy } from '@intafaced/onchain-desk-contract/signed';
 import { NETWORK } from '@intafaced/onchain-desk-contract';
 import { parseUnits } from 'viem';
-import { add, compare, dec, ratio, roundScaled, str, ZERO } from '../../../data/decimal';
+import { add, compare, dec, ratio, str, ZERO } from '../../../data/decimal';
+import { eachAt } from '../../base/cents.ts';
 import type { Dec } from '../../plug';
 import type { Every, Permit, Put, Sum, WalletAsk, WalletOrder, WalletState, WalletTrade, WalletTrades } from '../../plug/from-wallet';
 import { COUNTING, ofOrderNote, ofPlanNote } from './notes';
@@ -20,11 +21,11 @@ export const coinsOf = (desk: DeskView): string[] =>
   tokenOf(desk, DOLLARS) ? desk.tokens.map((t) => coinOf(t.symbol)).filter((c) => c !== DOLLARS) : [];
 
 const named = (desk: DeskView, address: string, amount: Dec): Sum => ({ asset: coinOf(tokenAt(desk, address)?.symbol ?? '?'), amount });
-/** Dollars for one coin, to the cent. Null: there is nothing to divide. */
+/** Dollars for one coin, in the digits it is written with. Null: there is nothing to divide. */
 export function priceOf(dollars: Dec, coins: Dec): Dec | null {
   const [d, c] = [dec(dollars), dec(coins)];
   const one = d === null || c === null || c === ZERO ? null : ratio(d, c);
-  return one === null ? null : str(roundScaled(one, 2));
+  return one === null ? null : eachAt(str(one));
 }
 /** The network's own page of a transaction. A network nobody here knows has none. */
 const EXPLORERS: Readonly<Record<number, string>> = { 11155111: 'https://sepolia.etherscan.io' };
@@ -179,12 +180,13 @@ const RANK = (x: WalletOrder): number =>
           ? 3
           : 2;
 /** `allows`: its permission was given already. Nothing takes that back by itself. */
+const ALLOWS =
+  ' Your wallet already allows money to be taken for it. Once you put it away, take that back where you see what your wallet allows.';
 export const halfWay = (allows: boolean): string =>
-  `It stopped before the end. Nothing was ordered, and your money is still in your wallet. Go on where it stopped, or put it away.${
-    allows
-      ? ' Your wallet already allows money to be taken for it. Once you put it away, take that back where you see what your wallet allows.'
-      : ''
-  }`;
+  `It stopped before the end. Nothing was ordered, and your money is still in your wallet. Go on where it stopped, or put it away.${allows ? ALLOWS : ''}`;
+/** Of one that a transaction places, and that this page knows only from our service: it may be on its way. */
+const NOT_SEEN =
+  'It isn’t set up so far. The network shows no order of it, and your money is still in your wallet. If something of your wallet is still on its way, wait for that first. Then go on where it stopped, or put it away.';
 /** Whoever has it open there can still say yes, and nobody can call that back from here. */
 const OPEN =
   'This order is still open in a wallet, maybe on your other device. Finish it there, or put it away. Whatever you confirmed there before can still arrive.';
@@ -227,7 +229,16 @@ export function ofBegun(desk: DeskView, w: WalletView, b: BegunView): WalletOrde
       ends: b.endsAt * 1000,
       state: b.placed ? 'getting ready' : b.placed === null ? 'unsure' : 'half way',
       final: false,
-      words: b.placed !== false ? null : b.open ? OPEN : ask.do === 'now' ? TOO_OLD : halfWay(allows),
+      words:
+        b.placed !== false
+          ? null
+          : b.open
+            ? OPEN
+            : ask.do === 'now'
+              ? TOO_OLD
+              : ask.do === 'at price'
+                ? halfWay(allows)
+                : NOT_SEEN + (allows ? ALLOWS : ''),
       got: null,
       may: b.placed !== false ? [] : ask.do === 'now' || b.open ? ['drop'] : ['go on', 'drop'],
       stopping: ask.do === 'repeat' || ask.do === 'stop' ? 'transaction' : 'signature',

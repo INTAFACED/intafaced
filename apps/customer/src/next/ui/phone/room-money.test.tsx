@@ -326,6 +326,9 @@ test('the wallet’s own page offers paying by name first and names the coin onl
   expect(box.textContent).toContain('Sending to an address, or moving it, needs ETH on TEST net.');
   expect(box.textContent).not.toMatch(/Can leave now|Waiting for/);
   expect(box.textContent).toMatch(/Pay somebody by name.*Send to an address/);
+  // Catches: a coin that is asked for although an address is paid without it.
+  show(paying(ways, { most: '300', addresses: true }), <PlaceIs where="wallet" />);
+  expect(box.textContent).toContain('Moving it between your own places needs ETH on TEST net.');
   show(ways, <PlaceIs where="wallet" />);
   expect(box.textContent).toMatch(/Can leave now\$0\.00.*Waiting for the network’s fee.*Send money/);
 });

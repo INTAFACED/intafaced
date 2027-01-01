@@ -4,6 +4,7 @@
  */
 import type { Dec, Holding, Market, MarketId, Order, Owned, Plug, Position, WhatIf } from '../plug.ts';
 import { abs, add, cmp, div, max, min, mul, sub } from './dec.ts';
+import { forAll } from './cover.ts';
 import { waitingSize } from './distance.ts';
 
 /** What waits on a coin: the stop our service watches, or an order that rests at the exchange. */
@@ -149,7 +150,7 @@ function coinThere(one: Coin, move: Dec, to: Dec | null): CoinThere {
 /** What the trading lot loses from now if all its stops fill, in the same order as a price move. */
 export function coinAtStops(x: Owned): { change: Dec; fees: boolean } | null {
   const s = x.stop;
-  if (x.stopsRead !== 'known' || !s || x.value === null || (s.covers !== undefined && cmp(s.covers, '1') < 0)) return null;
+  if (x.stopsRead !== 'known' || !s || x.value === null || !forAll(s)) return null;
   if (s.ahead != null) return { change: s.ahead, fees: true };
   const waits = guarding([x]).map(({ price, size }) => ({ price, size, what: 'stop' as const }));
   const sold = coinThere({ asset: x.asset, amount: x.size, value: x.value, waits }, '-1', null);
