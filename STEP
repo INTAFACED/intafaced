@@ -1,6 +1,9 @@
-await hold(P, 'Hold to set allowance');
-await P.page.waitForTimeout(22000);
-await P.snap('allow-set');
-const b = await P.page.locator('body').innerText();
-const btns = await P.page.getByRole('button').filter({ visible: true }).allInnerTexts();
-return { s: b.split('Protected money\n').slice(-1)[0].slice(0, 1500).replace(/0x[0-9a-fA-F]{4,}…?[0-9a-fA-F]*/g, '0x…'), btns: btns.filter((x) => /Copy|link|End/i.test(x)), push: kit.phone().slice(-2).map((m) => m.title + ' | ' + m.body.slice(50, 220)) };
+await P.ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://app.local-test.invalid' });
+await P.page.getByRole('button', { name: 'Copy link' }).last().click();
+await P.page.waitForTimeout(1000);
+globalThis.alink = await P.page.evaluate(() => navigator.clipboard.readText());
+await E.page.goto(alink);
+await E.page.waitForTimeout(9000);
+await E.snap('allow-their');
+const b = await E.page.locator('body').innerText();
+return { path: new URL(alink).pathname + ' ?keys:' + [...new URL(alink).searchParams.keys()], s: b.slice(-1200).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), push: kit.phone().slice(2).map((m) => m.kind + ' | ' + m.title + ' | ' + m.body.replace(/TEST[^.]*\./, '').slice(0, 200)) };
