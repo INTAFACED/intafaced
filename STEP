@@ -1,1 +1,7 @@
-console.log("hello"); return "ret"
+const out = {};
+out.money = (await page.locator('body').innerText()).slice(0, 3000);
+out.press = await kit.pressable(page);
+await t.go('/pay'); await t.snap('pay-first');
+out.pay = (await page.locator('body').innerText()).slice(0, 3000);
+out.payPress = await kit.pressable(page);
+return JSON.stringify(out, null, 1);
