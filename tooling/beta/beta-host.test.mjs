@@ -308,8 +308,13 @@ test('mailboxRows: the last day, newest first, codes and links read from the out
   const page = mailboxPage(rows);
   assert.match(page, /TEST MAILBOX/);
   assert.match(page, /222222/);
-  assert.match(page, /Sign-up code/);
-  assert.doesNotMatch(page, /signup-code/);
+  const signup = mailboxPage(rows, { viewer: 'a' });
+  assert.match(signup, /Sign-up code/);
+  assert.doesNotMatch(signup, /signup-code/);
+  for (const purpose of ['signup-code', 'login-code', 'new-device-code']) {
+    const local = mailboxPage([{ ...rows[1], purpose }]);
+    assert.ok(local.includes(`<td>${purpose}</td><td>a@local-test.invalid</td><td class="code">222222</td>`));
+  }
   const login = mailboxPage(
     [
       { ...rows[1], purpose: 'login-code' },

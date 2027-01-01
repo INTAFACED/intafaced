@@ -674,6 +674,7 @@ function signUpLead(viewer, link) {
 <script>document.getElementById('copy-address').onclick=function(){navigator.clipboard.writeText(${JSON.stringify(address)}).then(()=>{this.textContent='Copied'})}</script>`;
 }
 
+// A person sees these labels. The local walk helpers read the original purpose in the first cell without a viewer.
 const CODE_TITLES = new Map([
   ['signup-code', 'Sign-up code'],
   ['login-code', 'Sign-in code'],
@@ -691,7 +692,7 @@ export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = nu
     ? rows
         .map(
           (r) =>
-            `<tr><td>${esc(CODE_TITLES.get(r.purpose) ?? r.purpose)}</td><td>${esc(r.email)}</td><td class="code">${r.code ? esc(r.code) : r.link ? `<a href="${esc(new URL(r.link.replace(/^\//, ''), link))}">Open link</a>` : ''}</td><td>${esc(r.expires)}</td></tr>`,
+            `<tr><td>${esc(viewer ? (CODE_TITLES.get(r.purpose) ?? r.purpose) : r.purpose)}</td><td>${esc(r.email)}</td><td class="code">${r.code ? esc(r.code) : r.link ? `<a href="${esc(new URL(r.link.replace(/^\//, ''), link))}">Open link</a>` : ''}</td><td>${esc(r.expires)}</td></tr>`,
         )
         .join('\n')
     : letters.length
