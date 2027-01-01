@@ -1,2 +1,3 @@
-await page.goto(new URL('/home',page.url()).href); await kit.wait(1200); await page.getByText('Follow a trader').first().click(); await kit.wait(4000); print(page.url(),await t.snap('n40-follow')); print((await page.locator('body').innerText()).replace(/0x[0-9a-f]{6,}/gi,'[address]').replace(/\n+/g,' | ').slice(-700));
-await page.keyboard.press('Escape'); await page.goto(new URL('/home',page.url()).href); await kit.wait(1200); await page.getByText('Backtest an idea').first().click(); await kit.wait(3500); print(page.url(),await t.snap('n41-backtest'));
+await page.goto(new URL('/home',page.url()).href); await kit.wait(1500); await page.getByText('Everything you can do').first().click(); await kit.wait(2000); print(page.url(),await t.snap('n42-everything'));
+const k=await kit.venueBook(user); print(kit.bookLine(k));
+await page.goto(new URL('/markets',page.url()).href); await kit.wait(2500); print(await t.snap('n43-markets'));
