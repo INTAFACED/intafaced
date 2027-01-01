@@ -34,7 +34,7 @@ case $MACHINE in
 5) run 102500000 2500 fresh;;
 6) # without the rule the two scenes of two wanted payments have to go red, and with every pair excused the third one
   sed -i 's/if (old \&\& (isMade || !wantsBoth(old, one)))/if (old)/' $T; timeout 300 node node_modules/vitest/vitest.mjs run src/next/live/from-wallet/order-stories.test.ts -t "they " > $O/noexcuse.txt 2>&1; git checkout -q $T
-  sed -i 's/now.words === LATE) doubted.add(press)/now.words === LATE) void press/' $T; timeout 300 node node_modules/vitest/vitest.mjs run src/next/live/from-wallet/order-stories.test.ts -t "they " > $O/anyexcuse.txt 2>&1; git checkout -q $T
+  sed -i 's/now.words === LATE)) doubted.add(press)/now.words === LATE)) void press/' $T; timeout 300 node node_modules/vitest/vitest.mjs run src/next/live/from-wallet/order-stories.test.ts -t "they " > $O/anyexcuse.txt 2>&1; git checkout -q $T
   WALLET=brought run 103600000 2500 fresh;;
 esac
 

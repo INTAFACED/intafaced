@@ -940,7 +940,8 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
         const press = owns.get(entry.id);
         if (!press) continue;
         const { now, words } = rowOf(entry, {}, clock.now()).move;
-        if (now.where === 'wallet' || now.where === 'not known' || now.words === LATE) doubted.add(press);
+        // Until they hear a yes it stands there as money that hasn't left, and that is no doubt.
+        if (yes.has(press) && (now.where === 'wallet' || now.where === 'not known' || now.words === LATE)) doubted.add(press);
         if (entry.is !== 'over' || wasSo.has(entry.id)) continue;
         if (now.where !== 'wallet') continue;
         // Refused because the very same went out before: whoever then reads that the money is in their wallet takes that one for not sent.
