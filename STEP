@@ -1,6 +1,6 @@
-const grab = async () => { const s = await page.locator('body').innerText(); return (s.match(/You can spend[^\n]*\n[^\n]*\n\n[^\n]*|Everything you have\n[^\n]*\n[^\n]*\n[^\n]*|Your wallet\nOnly you have the key\n[^\n]*|Savings\n[^\n]*|You have now\n[^\n]*/gi)||[]).join(' | ').replace(/\n+/g,' '); };
-const out = [await grab()];
-await page.waitForTimeout(20000); out.push(await grab());
-await page.waitForTimeout(40000); out.push(await grab());
-await t.snap('56-money-later');
-return [out, globalThis.log.slice(-6), globalThis.log.filter(x=>x.startsWith('POST')).length];
+globalThis.breakIt = false;
+await cdp.send('Fetch.disable').catch(e=>globalThis.log.push(e.message)); 
+await page.getByRole('button', { name: 'Savings' }).first().click();
+await page.waitForTimeout(8000);
+await t.snap('57-savings-read-again');
+return [(await page.locator('body').innerText()).slice(-900)];
