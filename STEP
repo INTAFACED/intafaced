@@ -1,7 +1,2 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n));
-const c = page.getByRole('button',{name:'Close',exact:true}); if (await c.count()) await c.first().click().catch(()=>{});
-await kit.price('SOL', 150); await s(6000); await t.go('/money'); await t.draws(30);
-print(await t.long('SOL', 5000, { stop:false })); await kit.price('SOL', 200); await s(4000); print(await t.close('SOL'));
-await kit.clock('2027-01-08T10:00:00Z'); await s(45000);
-const base = new URL(page.url()).origin;
-t = await home('phone'); const p = t.page; await p.goto(base+'/money'); await t.draws(90); await s(15000); await t.draws(30); const x = await p.locator('body').innerText(); print(x.match(/[^\n]*(Pay yourself|payday|is ready|wallet\?)[^\n]*\n?[^\n]*/gi)); print((await kit.pressable(p)).slice(0,900));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('phone'); const p = t.page;
+await p.getByRole('button',{name:'Move $329.84 to wallet'}).first().click(); await t.draws(90); await s(5000); await t.draws(30); await t.snap('payday-yes-phone'); const x = await p.locator('body').innerText(); print(x.slice(0,700)); print((await kit.pressable(p)).slice(0,700));
