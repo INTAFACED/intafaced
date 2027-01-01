@@ -1,5 +1,4 @@
 import { isRecord } from '@intafaced/contracts/guards';
-import { isAside, standsAside } from './silent-line';
 
 /**
  * Initial reads share a request without adding a timer. A fast read waits only for siblings in its batch,
@@ -58,10 +57,7 @@ export function inCompany(ms = COMPANY_MS): AbortSignal {
 /** A shared read can join the initiating poll's batch, but none of its readers can cancel the others. */
 export function sharedPollSignal(initiator?: AbortSignal): AbortSignal | undefined {
   const wait = initiator && patience.get(initiator);
-  if (wait === undefined) return undefined;
-  const signal = inCompany(wait);
-  if (isAside(initiator)) standsAside(signal);
-  return signal;
+  return wait === undefined ? undefined : inCompany(wait);
 }
 
 /** How long until the last beat before `waitMs` from now, so that whatever comes back every two seconds comes back together. */
