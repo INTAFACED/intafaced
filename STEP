@@ -1,7 +1,11 @@
-const eth=async()=>{await t.go('/money'); await page.waitForTimeout(3000); await page.getByRole('button',{name:/^Ethereum 0\.001/}).first().click(); await page.waitForTimeout(3000); await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await page.waitForTimeout(3000); await page.getByRole('tab',{name:'From my wallet'}).click(); await page.waitForTimeout(6000);};
-await eth();
-await page.getByRole('tab',{name:'Regularly'}).click(); await page.waitForTimeout(2000);
-await page.getByRole('textbox',{name:/You pay|Each time/}).first().fill('12.34'); await page.waitForTimeout(4000);
-await t.snap('l-weekly');
-const x=await page.locator('body').innerText(); const a=x.indexOf('It lands in'); print(x.slice(a,a+1200));
-print((await page.getByRole('textbox').evaluateAll(n=>n.map(e=>e.getAttribute('aria-label')))).join('|'), '/', (await page.getByRole('tab').allInnerTexts()).join('|'), '/', (await page.getByRole('radio').allInnerTexts()).join('|'));
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(6000);
+await t.snap('l-weekly-review');
+const x=await page.locator('body').innerText(); const a=x.indexOf('each'); 
+const sheet=()=>page.locator('body').innerText().then(x=>{const a=x.lastIndexOf('Buy ETH'); return x.slice(x.indexOf('Buy $'), x.indexOf('Buy $')+1500)});
+print((await page.locator('body').innerText()).split('Review bills and reminders in Pay yourself.')[1].split('Ethereum\n').slice(-1)[0].slice(0,300));
+const body=await page.locator('body').innerText(); print(body.slice(body.lastIndexOf('How it moves')>0?0:0, 0));
+const sent=[]; const on=(r)=>{const m=r.url().match(/embeddedWallet\.(send|open|close|again)|[a-zA-Z]+\.(place|create)\b/g); if(m) sent.push(...m);}; page.on('request',on);
+const b=page.getByRole('button',{name:/^Hold/}); print(await b.innerText()); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up();
+await page.waitForTimeout(25000); await t.snap('l-weekly-after');
+print(sent.join(' '));
+page.off('request',on);
