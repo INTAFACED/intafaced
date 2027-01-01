@@ -701,7 +701,7 @@ export interface Money {
   /** The same ask gives the same live value, so call it as often as you draw. */
   activity(ask?: ActivityAsk): Live<Activity> & { older(): Promise<boolean> };
   /** Free USDC for the given UTC day. Its balance at midnight is read independently. */
-  cashDay?(day: string): Live<import('./cash-day.ts').CashDay>;
+  cashDay?(day: string): Live<import('./cash-day.ts').CashDay | import('./cash-day.ts').CashMoves>;
   statements: Live<readonly Statement[]>; // newest first
   /** A hidden Money room can draw months already loaded by another view without asking for the statement file. */
   preparedStatements?: Live<readonly Statement[]>;
