@@ -1,4 +1,5 @@
-print(await t.back(500, { send: false }).catch((e) => 'ERR ' + e.message.slice(0, 600)));
-await page.waitForTimeout(2000);
-await t.snap('back-review');
-print((await page.locator('body').innerText()).split('\n').filter((l) => /Your bills|anyway|Cancel move|kept this|safe money|Hold to/i.test(l)).join(' | '));
+await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Cancel move' }).click();
+await page.waitForTimeout(4000);
+const text = await page.locator('body').innerText();
+print('after Cancel move: wallet still ' + (/Dollars in your wallet|\$5,000\.35/.test(text) ? '$5,000.35' : 'changed') + ' | question gone: ' + !/anyway\?/.test(text));
