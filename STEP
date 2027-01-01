@@ -1,6 +1,4 @@
 const look = async (w)=> print(w+': '+kit.bookLine(await kit.venueBook(user)));
-const P=page; await P.getByRole('button',{name:/Open the desk|^Desk/}).first().click(); await P.waitForTimeout(7000); await t.snap('d1');
-const tab=P.getByRole('button',{name:/^Stop entry$/i}); print('tab '+await tab.count());
-const c=P.locator('canvas').first(); const bb=await c.boundingBox(); print(JSON.stringify(bb));
-await P.mouse.click(bb.x+bb.width*0.5,bb.y+bb.height*0.12,{button:'right'}); await P.waitForTimeout(900); await t.snap('d2');
-for (const m of await P.getByRole('menuitem').all()) print('m '+(await m.innerText()).replace(/\n/g,' '));
+const P=page; await P.getByRole('menuitem',{name:/Buy stop entry here/}).click(); await P.waitForTimeout(1500); await t.snap('d3');
+for (const b of await P.locator('.ticket button, [class*=ticket] button').all()) { const x=(await b.innerText().catch(()=>'')).trim(); if(x) print('b '+x.replace(/\n/g,' ').slice(0,60)); }
+for (const i of await P.locator('input').all()) print('i '+await i.getAttribute('aria-label')+' '+(await i.evaluate(e=>e.closest('[data-label]')?.dataset.label))+' = '+await i.inputValue().catch(()=>''));
