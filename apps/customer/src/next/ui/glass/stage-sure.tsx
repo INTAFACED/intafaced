@@ -8,7 +8,20 @@ import { whatGoes } from '../../base/reviews.ts';
 import { did } from '../../base/command/did.ts';
 import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
 import { takeReview } from '../../base/warm-review.ts';
-import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, notSet, onLine, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
+import {
+  AHEAD_FOOT,
+  STOP_SAYS,
+  reviewLine,
+  aheadAt,
+  atStop,
+  endsAt,
+  exitsOf,
+  notSet,
+  onLine,
+  sinceAt,
+  stopOf,
+  targetOf,
+} from '../../base/exits.ts';
 import { draftExitSide, stopCap, type ExitSide } from '../../base/stop-words.ts';
 import type { Dec, Draft, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
@@ -347,7 +360,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
         title={title}
         figure={figure}
         no={no}
-        words={r && !old ? plain(r.words) : waits}
+        words={r && !old ? plain(reviewLine(r)) : waits}
         changed={r?.changed}
       >
         {takesAway(v) ? <Say warn>{takesAway(v)}</Say> : null}

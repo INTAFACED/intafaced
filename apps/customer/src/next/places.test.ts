@@ -118,7 +118,7 @@ describe('the addresses of the account', () => {
       expect(at(hrefOf(to))).toEqual(to);
     }
   });
-  // Catches: "Someone else got in?" on the sign-in page, or a mail's link to the security page, that ends at "Sign in first" with no way to do it.
+  // Catches: "Unauthorized access?" on the sign-in page, or a mail's link to the security page, that ends at "Sign in first" with no way to do it.
   it('open the door first for somebody who isn’t signed in, and lead back there', () => {
     const asks = (href: string, signedIn = false) => doorBefore(new URL(href, origin), signedIn);
     for (const href of ['/uc/account', '/uc/safe', '/uc/safe/compromised', '/money', '/money/move?do=deposit', '/money/activity']) {

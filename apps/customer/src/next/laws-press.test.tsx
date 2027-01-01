@@ -2826,7 +2826,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^(Trading( [$+]|$)|In trading\b|Kept back\b)/, is('place', { where: 'trading' })],
   [/^(Your|In your) wallet\b/, is('place', { where: 'wallet' })],
   [/^Spending\b/, is('place', { where: 'spending' })],
-  [/^(Everything that happened to it|The whole trade)\b/, any(is('deal'), (d) => d['room'] === 'deal')],
+  [/^(Trade history|The whole trade)\b/, any(is('deal'), (d) => d['room'] === 'deal')],
   [/^(See every market|Moving most)\b/, is('markets')],
   [/^Share$/, is('share')],
   [/^[A-Z] The [A-Z]+ /, any(is('coin'), is('deal'), is('order'), is('exit'), is('swap', { way: 'buy' }))],

@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { InMemoryUrgentNoticeStore } from './urgent-notice-store.js';
 import {
   ACTIVE_POS_AGAIN_MS,
-  ORDERS_AGAIN_MS,
+  ordersAgainMs,
   REST_AGAIN_MS,
   UrgentNoticeWatch,
   WORST_DAY_ERROR_RETRY_MS,
@@ -196,6 +196,10 @@ function makeHarness(state: {
   };
 }
 
+it('looks for a cancelled stop sooner the fewer accounts are open, and never asks more than the exchange allows', () => {
+  expect([1, 15, 30, 90, 1_000].map((open) => ordersAgainMs(open) / 60_000)).toEqual([5, 5, 10, 30, 30]);
+});
+
 describe('UrgentNoticeWatch', () => {
   it('fires once per unprotected trade using past-year worst day, stays silent on repeat ticks, and rearms only after a valid stop is added', async () => {
     const state = {
@@ -227,15 +231,15 @@ describe('UrgentNoticeWatch', () => {
     expect(h.calls.openOrders).toBe(ordersBefore);
     expect(h.calls.candles).toBe(candlesBefore);
 
-    // User adds a valid full stop and fills/updates; after ORDERS_AGAIN_MS, unprotected rearms without firing.
+    // User adds a valid full stop and fills/updates; after `ordersAgainMs`, unprotected rearms without firing.
     state.orders[WALLET_A] = [makeStop()];
-    h.advance(ORDERS_AGAIN_MS + 1_000);
+    h.advance(ordersAgainMs(1) + 1_000);
     await h.watch.tick();
     expect(h.published).toHaveLength(1);
 
     // Stop is later cancelled externally; after periodic sweep, fires again with crossing = 1.
     state.orders[WALLET_A] = [];
-    h.advance(ORDERS_AGAIN_MS + 1_000);
+    h.advance(ordersAgainMs(1) + 1_000);
     await h.watch.tick();
     expect(h.published).toHaveLength(2);
     expect(h.published[1]?.alertKey).toBe(`urgent:${ALICE}:${VENUE_ID}:${WALLET_A}:-:BTC-PERP:unprotected:1`);

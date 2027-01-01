@@ -572,7 +572,7 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
             <th className="fitExtra">Margin</th>
             <th>Liquidation</th>
             <th className="fitRoom">Distance</th>
-            {p.fits && <th title="Median of recent absolute daily moves, before fees">Usual day</th>}
+            {p.fits && <th title="Median of recent absolute daily moves, before fees">Median daily move</th>}
             <th className="fitExtra">Stop</th>
             <th title="Estimated profit or loss if filled at the stop">At stop</th>
             <th>Order</th>
