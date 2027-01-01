@@ -1,11 +1,5 @@
 const p = mm.t.page, a = mm.t;
-await a.go('/home'); await kit.wait(1500);
-print('home later:', ((await mm.text()).match(/not connected to your account/g) ?? []).length, 'places still say so');
-await a.go('/trade/futures'); await kit.wait(2000);
-const ask = p.getByRole('form', { name: /^Order for / }).getByRole('button', { name: /^(Allow|Agree)/ });
-if (await kit.shows(ask, 4000)) { await ask.click(); print('5 asks:', (await mm.yes())?.match(/Kind: \w+/)?.[0]); await kit.wait(3000); }
-print('6 trade:', await a.long('BTC', 1000)); await a.snap('trade');
-const went = a.out(150).then((x) => 'done ' + x, (e) => 'failed: ' + kit.why(e)); await kit.wait(4500);
-print('7 withdrawal, no:', String(await mm.no()).match(/Payload: .{0,50}/)?.[0]); await kit.wait(1200);
-print('  page:', (await mm.text()).match(/[^.]{0,80}(said no|declined|Nothing (left|was|changed|moved))[^.]{0,80}\./i)?.[0]); await a.snap('withdraw-no');
-print('  ', await Promise.race([went, kit.wait(8000).then(() => 'the ready step still waits for its success')]));
+const form = p.getByRole('form', { name: /^Order for / });
+mm.says = async () => { const x = (await form.innerText()).replace(/\s+/g, ' '); return x.match(/(Two things|Allow this|Agree|Our fee|Review|INTAFACED takes).{0,160}/)?.[0]; };
+print(p.url(), 'form:', await mm.says()); await a.snap('desk-now'); print('MetaMask:', String(await mm.asks()).slice(0, 300));
+const calls = (mm.calls = []); p.on('response', async (r) => { if (/agent|builder-fee|venue\/(prepare|submit|action)/i.test(r.url())) calls.push([r.request().method(), new URL(r.url()).pathname.slice(-60), r.status()].join(' ')); });
