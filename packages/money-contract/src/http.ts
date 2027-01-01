@@ -12,7 +12,6 @@ import {
   MONEY_GIVES_BACK,
   MONEY_LEAVES,
   MONEY_LET_GO,
-  MONEY_NEVER_SENT,
   MONEY_PROMISE_READ,
   MONEY_PURSE,
   MONEY_TAKE,
@@ -82,7 +81,7 @@ export function dayDoor(at: Omit<MoneyAddress, 'service'>): DayDoor {
 /** `LeavesDoor` over the network. */
 export function leavesDoor(at: Omit<MoneyAddress, 'service'>): LeavesDoor {
   const ask = asker({ ...at, service: 'svc-protocol' });
-  return { ask: (what) => ask(MONEY_LEAVES, what), neverSent: async (what) => void (await ask(MONEY_NEVER_SENT, what)) };
+  return { ask: (what) => ask(MONEY_LEAVES, what) };
 }
 
 /** `MoneyDoor` over the network. Only a no that the service said by name is a no: whatever else happens, nobody knows, and the same call asks again. */

@@ -369,11 +369,17 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
           {why}
         </Go>
       ))}
+      {home?.unavailable ? (
+        <p className="rk-note" role="status">
+          The bank is unavailable. You can still check or cancel scheduled payments.
+        </p>
+      ) : null}
       {home?.orders
         .filter(
           (o) =>
             o.reference &&
-            (o.stage === 'waiting' ||
+            (home.unavailable ||
+              o.stage === 'waiting' ||
               o.stage === 'reserved' ||
               o.stage === 'cancelling' ||
               o.stage === 'review' ||

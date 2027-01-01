@@ -240,6 +240,8 @@ const EVERY_ROOM = [
       PERSONAL_PAY_TOKEN: '0x000000000000000000000000000000000000d011',
       PERSONAL_PAY_COIN: 'USDC',
       PERSONAL_PAY_MONEY_URL: here(4062),
+      // Dollars to a plain address, signed once and over after ten minutes, with test money (project-state decision PR #6078).
+      PERSONAL_PAY_ADDRESSES: 'on',
       IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
     },
@@ -309,6 +311,7 @@ const EVERY_ROOM = [
   {
     name: 'get-paid',
     is: 'Get paid',
+    // On the beta with test money, and only beside `money` (project-state decision PR #6078).
     edge: 'GET_PAID_URL',
     port: 4064,
     service: 'svc-get-paid',
@@ -316,7 +319,6 @@ const EVERY_ROOM = [
     connections: 4,
     heapMb: 384,
     reaches: [],
-    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
     settings: {
       GET_PAID_PRACTICE: 'on',
       GET_PAID_COIN: 'USDC',
@@ -507,8 +509,9 @@ export const PARTS = Object.freeze([
     // repairs were checked (project-state decision PRs #5925 and #6078).
     switch: 'LOCAL_STACK_STRATEGY_RUNS',
   },
-  // The test bank prepares Friday paydays and dated bills (project-state decision PR #6078).
+  // The test bank prepares Friday paydays and dated bills. Monthly orders also need the test transfer bank (project-state decision PR #6078).
   { name: 'payday', is: 'Friday payday and dated bills', service: 'svc-bank', switch: 'LOCAL_STACK_WEEKLY_PAYDAY' },
+  { name: 'monthly-bills', is: 'Monthly bills', service: 'svc-bank', switch: 'LOCAL_STACK_MONTHLY_BILLS' },
   {
     name: 'borrowing',
     is: 'Dollars borrowed on the coins you keep',

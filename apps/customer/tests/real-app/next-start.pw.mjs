@@ -129,13 +129,15 @@ test('J-wallet-22 #2 the sign-up passkey opens the recorded wallet and replaying
   await expect(address).toBeVisible(wait);
   await expect(sheet).not.toContainText(/\bTEST\b|seed phrase|recovery phrase|write down these words/i);
   await expect(sheet.getByRole('textbox')).toHaveCount(0);
-  expect((await auth.held()).length).toBe(1);
+  const onDevice = await auth.held();
+  expect(onDevice.length).toBe(1);
   const client = await api(who);
   expect(client.userId).toBe(userId);
   const { wallet } = await recorded(who);
   expect(Object.keys(wallet).sort()).toEqual([
     'address',
     'createdAt',
+    'credentialId',
     'holdsKey',
     'idempotencyKey',
     'provider',
@@ -152,6 +154,8 @@ test('J-wallet-22 #2 the sign-up passkey opens the recorded wallet and replaying
     idempotencyKey: 'wallet:embedded:' + userId,
     createdAt: expect.any(String),
     test: true,
+    // The public id of the passkey on this very device. Another one here would offer them a passkey that doesn't open their wallet.
+    credentialId: Buffer.from(onDevice[0].credentialId, 'base64').toString('base64url'),
     holdsKey: false,
   });
   for (const path of ['/agents', '/open-orders', '/deposits']) expect((await venueRecord(wallet.address, path)).value).toEqual([]);

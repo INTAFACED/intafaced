@@ -89,10 +89,10 @@ it('counts a payday that covers the bill, after its fee, and says that it needs 
   const told = leftOver(money, studio);
   expect(told.name).toBeUndefined();
   expect(figureOf(told)).toBe('$169.75');
-  expect(said(told)).toBe('once you say yes. That covers Studio too');
+  expect(said(told)).toBe('once you confirm. That covers Studio too');
   expect(figureOf(comesIn(friday, money))).toBe('$421.85');
   const line = { is: 'known' as const, at: 0, value: friday };
-  expect(paydayLine(line, Date.parse('2027-01-01T00:00:00Z'), told)).toBe('Covers Studio, once you say yes');
+  expect(paydayLine(line, Date.parse('2027-01-01T00:00:00Z'), told)).toBe('Covers Studio, once you confirm');
 });
 it('says what is missing even with the payday, and leaves out one whose fee or way isn’t known', () => {
   const friday = plan({ rule, moves: [{ ...week, amount: '253.10' }], bills: studio });
@@ -122,7 +122,7 @@ it('promises no payday while the account is frozen', () => {
     comesIn(ready, { halted: true }),
     leftOver(lies('700', { fromPayday: '300', halted: true }), [bill('waiting', '900')]),
   ])
-    expect(said(told)).toContain('once your account is open and you say yes');
+    expect(said(told)).toContain('once your account is unfrozen and you confirm');
 });
 // Catches: "to spend" over money that a freeze holds.
 it('calls nothing spendable while the account is frozen', () => {

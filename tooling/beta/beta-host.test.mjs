@@ -82,22 +82,31 @@ test('the beta keeps its database through a box restart: durable writes and no t
   assert.match(pgServerFlags({}), /fsync=off/);
 });
 
-test('Friday payday and dated bills reach the beta test bank and stay off on an ordinary stack', async (t) => {
+test('Friday payday and monthly bills reach the beta test bank independently and stay off on an ordinary stack', async (t) => {
   const { localTestServiceEnvs } = await import('../scripts/local-test-stack.mjs');
   const beta = stackEnv(betaPaths('/home/x'), {});
   const bank = () => localTestServiceEnvs().find((d) => d.name === 'bank').env;
-  const before = process.env.LOCAL_STACK_WEEKLY_PAYDAY;
-  t.after(() => {
-    if (before === undefined) delete process.env.LOCAL_STACK_WEEKLY_PAYDAY;
-    else process.env.LOCAL_STACK_WEEKLY_PAYDAY = before;
-  });
-  delete process.env.LOCAL_STACK_WEEKLY_PAYDAY;
+  for (const key of ['LOCAL_STACK_WEEKLY_PAYDAY', 'LOCAL_STACK_MONTHLY_BILLS']) {
+    const before = process.env[key];
+    t.after(() => {
+      if (before === undefined) delete process.env[key];
+      else process.env[key] = before;
+    });
+    delete process.env[key];
+  }
+  assert.equal(bank().BANK_MONTHLY_BILLS, undefined);
   assert.equal(bank().BANK_WEEKLY_PAYDAY, undefined);
   process.env.LOCAL_STACK_WEEKLY_PAYDAY = beta.LOCAL_STACK_WEEKLY_PAYDAY;
   const weekly = bank();
   assert.equal(weekly.BANK_TEST_PARTNER, 'test');
   assert.equal(weekly.BANK_WEEKLY_PAYDAY, 'on');
   assert.equal(weekly.BANK_MONTHLY_BILLS, undefined);
+  process.env.LOCAL_STACK_MONTHLY_BILLS = beta.LOCAL_STACK_MONTHLY_BILLS;
+  assert.equal(bank().BANK_MONTHLY_BILLS, 'on');
+  assert.equal(bank().BANK_WEEKLY_PAYDAY, 'on');
+  delete process.env.LOCAL_STACK_WEEKLY_PAYDAY;
+  assert.equal(bank().BANK_WEEKLY_PAYDAY, undefined);
+  assert.equal(bank().BANK_MONTHLY_BILLS, 'on');
 });
 
 test('outsideAddresses: loopback passes, any other host is named by key and host, never by value', () => {
@@ -349,6 +358,7 @@ test('reserved names never reach a service, so they pass; a real host that only 
 
 test("passkeys and wallet messages work on the beta's public name: svc-identity's relying party is its host, svc-protocol accepts its origin, and the TEST funds check still passes", async () => {
   const { localTestServiceEnvs, PLAN_SECRETS, publicOrigin } = await import('../scripts/local-test-stack.mjs');
+  const { encodeHostSpawnEnv } = await import('../scripts/local-test-host.mjs');
   const origin = stackEnv(betaPaths('/home/x'), { LOCAL_STACK_PUBLIC_ORIGIN: 'https://other.example.com' }).LOCAL_STACK_PUBLIC_ORIGIN;
   assert.equal(origin, 'https://beta.intafaced.com', 'the beta wins over a shell');
   const identityEnv = () => localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'identity').env;
@@ -374,6 +384,13 @@ test("passkeys and wallet messages work on the beta's public name: svc-identity'
         [],
       );
       assert.equal(outsideAddresses([[key, 'example.org:80']]).length, 1);
+      // The services' host hands the same setting on under its own name (project-state#6099).
+      const held = (value) => Object.entries(encodeHostSpawnEnv({}, [{ name, env: { [key]: value, HTTPS_PROXY: value } }]));
+      assert.deepEqual(
+        outsideAddresses(held('127.0.0.1')).map((a) => a.key),
+        [`INTAFACED_HOST_ENV__${name.toUpperCase()}__HTTPS_PROXY`],
+      );
+      assert.equal(outsideAddresses(held('example.org:80')).length, 2);
     }
     assert.equal(identity.WEBAUTHN_RP_ID, 'beta.intafaced.com');
     assert.equal(identity.WEBAUTHN_ORIGIN, 'https://beta.intafaced.com');

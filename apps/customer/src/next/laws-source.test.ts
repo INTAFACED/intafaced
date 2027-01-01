@@ -7305,6 +7305,7 @@ ui/desk/wishes.ts
   =TIME → raw
   =title → short
   panel() to#0 → add#0:kind
+  rules() Number#0 → than
 ui/door/about.tsx
   =was → about
   About() useEffect#0 → about
@@ -7842,15 +7843,17 @@ ui/glass/apart.ts
   =freeSpot → from ×2 | to ×2
 ui/glass/asked.tsx
   #:# You own → many·5 | add#0:n ×2 | add#1:amount
+  .enough → neg#0:v | mul·floor | mul#0:than
   .exact → exact
   .far → pct·1 | v
   .foot → before ×2
   .left → min#0:part
   .price → v
   .text → about | v | pct·2
-  .title → made
+  .title → made | than
   =all → amount
   =before → everything
+  =cut → money.cut
   =days → amount ×2
   =easy → plain#0:w
   =endsHere → to
@@ -7864,8 +7867,10 @@ ui/glass/asked.tsx
   =paidFor → rest
   =pays → rest
   =pool → abs#0:v ×2
+  =right → enough
   =safe → safeMoney
   =v → amount
+  =waiting → waits
   =waits → rest
   =when → closed
   =x → rest
@@ -11822,7 +11827,7 @@ ui/glass/activity-list.tsx → 1 | 3
 ui/glass/activity-look.ts → 0 | 1
 ui/glass/activity-story.tsx → 0 | 3
 ui/glass/activity.tsx → 1 | 1
-ui/glass/asked.tsx → 9 | 13
+ui/glass/asked.tsx → 13 | 13
 ui/glass/candles.tsx → 3 | 1
 ui/glass/cost-rows.ts → 3 | 0
 ui/glass/deal-chart.tsx → 1 | 3

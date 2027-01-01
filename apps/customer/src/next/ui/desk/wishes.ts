@@ -11,6 +11,7 @@ import { KINDS, type Kind } from './boxes/kinds';
 import { groups, ids, type Id } from './boxes/layout';
 import type { Store } from './boxes/store';
 import { SORTS, type Sort } from './parts/scanner-rules';
+import { movedBy } from '../../base/command/moved-by';
 import { setWish } from './set-wishes';
 import { conditionWords, settled, type Condition, type Metric, type ScannerChosen } from './parts/scans';
 
@@ -428,6 +429,12 @@ const RULE =
 function rules(text: string): readonly Condition[] | null {
   const out: Condition[] = [];
   for (const part of text.split(/ (?:and|with|&) |, /)) {
+    const moved = movedBy(part, true);
+    if (moved && !out.some((x) => x.of === 'day')) {
+      const [down, than] = [moved.way < 0, Number(moved.than)];
+      out.push({ of: 'day', way: moved.more ? (down ? 'below' : 'above') : down ? 'most' : 'least', than: down ? -than : than });
+      continue;
+    }
     const hit = RULE.exec(part.trim()),
       of = hit && COLUMN[hit[1]!];
     if (!hit || !of || out.some((x) => x.of === of)) return null;
