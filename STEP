@@ -1,6 +1,13 @@
 const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
 const step = async (name, f) => { try { const r = await f(); print(name, r ?? '', at()); return true; } catch (e) { print('NO ' + name, e.message.slice(0, 300), at()); return false; } };
-await step('tip', () => P.press('Close', { seconds: 4 })); await nap(700);
-const code = await kit.mailedCode(guest.email, 'signup-code');
-await step('code', async () => { await seen('6-digit code', 10000); await P.press('6-digit code', { seconds: 3 }); await P.type(code); });
-await step('about', () => seen('Full legal name', 15000).then(() => '')); await S('z1-about');
+const pick = async () => { const y = (await P.screen()).split('\n').find((x) => x.startsWith('9|Argentina|')).split('|').at(-1).split(',').map(Number); await P.wish('touch', { x: y[0], y: y[1], seconds: 0.05 }); await nap(900); };
+await step('name', async () => { await P.press('Full legal name'); await nap(300); await P.type('TEST Walk Person'); });
+await step('born', async () => { await P.press('Birth date · DDMMYYYY'); await nap(300); await P.type('01051990'); });
+await step('done', () => P.press('Done', { seconds: 2 })); await nap(600);
+await step('nationality', async () => { await P.press('Nationality'); await nap(1300); await pick(); });
+await step('country', async () => { await P.press('Country of residence'); await nap(1300); await pick(); });
+await step('no', () => P.press('No'));
+await step('password', async () => { await P.press('Choose a password'); await nap(500); await P.type(guest.password); });
+await step('hide keys', () => P.press('Done', { seconds: 2 })); await nap(700); await S('z2-filled');
+await step('create', () => P.press('Create account')); await nap(4000); await S('z3-after'); await nap(3000); await S('z4-after');
+print((await labels()).slice(0, 700)); print('springboard', (await labels('com.apple.springboard')).slice(0, 400), at());
