@@ -4,6 +4,10 @@ const tail = async (n) => print(n, (await pg.locator('body').innerText()).replac
 const shot = (n) => pg.screenshot({ path: kit.here.out + '/mv-' + n + '.png' });
 const w = pg.getByRole('button', { name: 'Wallet', exact: true }); print('walletbuttons', await w.count(), await pg.getByRole('radio', { name: 'Wallet', exact: true }).count());
 await (await w.count() ? w : pg.getByRole('radio', { name: 'Wallet', exact: true })).last().click(); await kit.wait(1500); await tail('TO WALLET');
-await pg.getByLabel('Amount', { exact: true }).last().fill('20'); await kit.wait(1500); await tail('20'); await shot('1');
+await pg.getByLabel('Amount', { exact: true }).last().fill('21'); await kit.wait(1500); await tail('20'); await shot('1');
 await pg.getByRole('button', { name: 'Review' }).last().click(); await kit.wait(2500); await tail('REVIEW'); await shot('2');
-print((await pg.locator('button:visible').evaluateAll((a) => a.map((e) => (e.ariaLabel || e.innerText).replace(/\s+/g, ' ').slice(0, 50)))).slice(-6).join(' | '));
+const h = pg.getByRole('button', { name: /^Hold to withdraw/ }).last(); const b = await h.boundingBox(); const t0 = Date.now();
+await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await pg.mouse.down(); await kit.wait(2600); await pg.mouse.up();
+await kit.wait(1500); await tail('SENT'); await shot('3');
+for (let i = 0; i < 40; i++) { await kit.wait(3000); const s = (await pg.locator('body').innerText()).replace(/\s+/g, ' '); if (/You can spend \$20\.00/.test(s)) { print('THERE after', Math.round((Date.now() - t0) / 1000), s.slice(0, 200)); break; } }
+await tail('END'); await shot('4');
