@@ -1,4 +1,9 @@
-t = await home('phone'); page = t.page; page.setDefaultTimeout(6000);
-await page.getByRole('button', { name: /^BTC/ }).filter({ hasText: 'Long' }).first().tap(); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: 'Make the chart large' }).last().tap(); await page.waitForTimeout(1800); print(await t.snap('phone-large'));
-print(JSON.stringify(await page.evaluate(() => { let found = null; for (const c of document.querySelectorAll('canvas')) { const k = Object.keys(c).find(k => k.startsWith('__reactFiber')); let f = k && c[k]; const seen = new Set(); const look = (o, d) => { if (!o || typeof o !== 'object' || seen.has(o) || d > 4 || o instanceof Node) return; seen.add(o); if ('ruler' in o && 'manual' in o && 'freely' in o) { found = o; return; } for (const x of Object.values(o)) { if (found) return; look(x, d + 1); } }; for (let i = 0; f && i < 10 && !found; i++, f = f.return) { let h = f.memoizedState; while (h && typeof h === 'object' && !found) { look(h.memoizedState, 0); h = h.next; } } if (found) { const r = c.getBoundingClientRect(); window.__p = found; return { box: [r.x, r.y, r.width, r.height], h: found.h, bottom: found.bottom, labels: found.labels.map((l) => [l.kind, l.value, l.at, l.left, l.right, l.drag]) }; } } return 'none'; })));
+const cdp = await page.context().newCDPSession(page); const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+const words = () => page.evaluate(() => [...document.querySelectorAll('[role=dialog],dialog[open]')].at(-1)?.innerText.replace(/\n+/g, ' ; ').slice(0, 260));
+await page.waitForTimeout(500);
+for (const [name, by, n] of [['30 down', 30, 0], ['30 down, 120 trembles', 30, 120]]) {
+  await touch('touchStart', 356, 678); await page.waitForTimeout(150); for (let i = 1; i <= 6; i++) { await touch('touchMove', 356, 678 + (by * i) / 6); await page.waitForTimeout(20); }
+  for (let i = 0; i < n; i++) await touch('touchMove', 356 + (i % 2), 678 + by + (i % 2) * 0.3); await touch('touchMove', 356, 678 + by); await page.waitForTimeout(400);
+  print(await t.snap('phone-pull-' + n)); await touch('touchEnd'); await page.waitForTimeout(1300); print(name, '=>', await words()); print(await t.snap('phone-review-' + n));
+  await page.getByRole('button', { name: /close|dismiss|back|keep/i }).filter({ visible: true }).last().tap().catch((e) => print(e.message.slice(0, 100))); await page.waitForTimeout(900); print(await t.snap('phone-after-' + n));
+}
