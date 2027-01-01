@@ -1,6 +1,13 @@
 const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-await form.getByRole('button', { name: 'Allow stops' }).click();
 const rev = form.locator('button', { hasText: /Review/ }).last();
-await rev.waitFor({ timeout: 15000 }); await rev.click(); await page.waitForTimeout(3500);
-const win = async () => (await page.evaluate(() => [...document.querySelectorAll('[role=dialog],dialog,[aria-label*=eview]')].map((x) => x.tagName + '.' + x.className + '\n' + x.innerText).join('\n-----\n'))).slice(0,4500);
-print('MARKET\n' + await win()); await t.snap('se-desk');
+const win = async () => (await page.evaluate(() => [...document.querySelectorAll('dialog.review')].map((x) => x.innerText).join('\n-----\n'))).replace(/\n+/g,' | ').slice(0,2500);
+const shut = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(700); };
+await shut();
+await form.locator('button', { hasText: '+ Limit' }).click(); await page.waitForTimeout(700);
+await rev.click(); await page.waitForTimeout(3000); print('STOP LIMIT\n' + await win()); await shut();
+await form.getByRole('button', { name: 'limit', exact: true }).click(); await page.waitForTimeout(700);
+await form.getByRole('textbox', { name: 'Limit price' }).fill('49000');
+await form.getByRole('textbox', { name: /^Stop loss price$/ }).fill('48000'); await page.waitForTimeout(500);
+await rev.click(); await page.waitForTimeout(3000); print('LIMIT\n' + await win()); await shut();
+await form.getByRole('checkbox', { name: /^Stop loss$/ }).setChecked(false); await page.waitForTimeout(500);
+await rev.click(); await page.waitForTimeout(3000); print('LIMIT NO STOP\n' + await win()); await shut();
