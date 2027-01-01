@@ -1,4 +1,2 @@
-await page.getByRole('button',{name:'Scans and conditions'}).click()
-await page.waitForTimeout(1500)
-await t.snap('l4-scan-conditions')
-return await page.locator('[role=dialog],[role=menu],[role=listbox]').allInnerTexts()
+const s = await page.locator('select').evaluateAll(a=>a.map((x,i)=>i+':'+(x.getAttribute('aria-label')||'')+':'+x.value))
+return s
