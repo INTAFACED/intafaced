@@ -14,11 +14,10 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const lp = globalThis.lap, p = lp.page;
-const out = [];
-for (const q of ['close half of everything','close everything except btc','long btc 5000 over 30 minutes','long btc risk 100 stop 2%','long eth max','move my btc bids up 2%','what if btc falls 3%','stop to entry on btc','sell 30% of my eth','btc 5x isolated','long btc 1000 stop 2% trail','cancel all orders']) {
-  await p.goto('https://app.local-test.invalid/home'); await lp.settle(); await p.keyboard.press('Control+k'); await p.waitForTimeout(600); await p.keyboard.type(q, { delay: 6 }); await p.waitForTimeout(2200);
-  const seen = await p.evaluate(() => { const i = document.activeElement; let box = i; while (box && box !== document.body && (box.innerText || '').length < 40) box = box.parentElement; return (box?.innerText || '').slice(0, 700); });
-  out.push('Q ' + q + ' => ' + seen.replace(/\n+/g, ' | '));
+await p.context().addInitScript(() => { const seen = (globalThis.__ink = new Set()); const f = CanvasRenderingContext2D.prototype.fillText; const set = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'fillText'); CanvasRenderingContext2D.prototype.fillText = function (w, ...r) { seen.add(String(w)); return f.call(this, w, ...r); }; });
+const all = {};
+for (const [n, u] of [['coin','/coin/BTC'],['coin eth','/coin/ETH'],['home','/home'],['activity','/activity'],['results','/results'],['desk','/trade/futures?symbol=BTC-PERP'],['deal','/money/activity'],['follow','/follow'],['lab','/lab'],['money','/money']]) {
+  await p.goto('https://app.local-test.invalid' + u); await lp.settle().catch(() => {}); await p.waitForTimeout(3500); await p.mouse.move(600, 400); await p.waitForTimeout(400); await p.mouse.move(500, 300); await p.waitForTimeout(900);
+  all[n + ' ' + (await p.evaluate(() => location.pathname))] = await p.evaluate(() => [...globalThis.__ink].filter((t) => /[A-Za-z]{2}/.test(t)));
 }
-print(out.join('\n'));
-await lp.snap('search-last');
+print('INK ' + JSON.stringify(all));
