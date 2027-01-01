@@ -1,9 +1,0 @@
-await kit.price('BTC', 56000);
-await page.reload(); await page.waitForTimeout(15000);
-const line = async () => (await page.locator('.one-line-pane').allInnerTexts()).join(' | ').replace(/\n/g, ' / ');
-print('0', await line()); await t.snap('two-0');
-const later = page.locator('.one-line-pane').getByRole('button', { name: 'Later' });
-for (const n of [1, 2, 3]) if (await later.count()) { await later.first().click(); await page.waitForTimeout(3000); print(n, await line()); await t.snap('two-' + n); }
-const ph = await home('phone'); await ph.page.waitForTimeout(12000);
-print('phone', (await ph.page.locator('body').innerText()).split('\n').filter((x) => /worst day|Later|no daily/i.test(x)));
-await ph.snap('phone-0');
