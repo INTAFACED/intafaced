@@ -3798,6 +3798,14 @@ describe('dollars in savings', () => {
       }
     },
   );
+  // Catches: $800 too much for minutes, because what went back to the wallet they had before was waited for in the one they have now.
+  it('waits for nothing in the wallet of now when savings go back to the one before it', async () => {
+    const before = (row: ReturnType<typeof says>) => ({ ...row, value: { ...overviews.elsewhere, ...row.value, elsewhere: '0xbefore' } });
+    const { said, all } = await opens(before(says('800')), '1000');
+    expect(all()).toBe('2800');
+    said.set(before(says('0', move('out', 'arrived'))));
+    expect(all()).toBe('2000');
+  });
   // Catches: "Everything you have" $70 too high for 13 seconds after a payment, because the wallet stood at $1,000 before it and after its refill (#21534).
   it('counts what came back for a payment once, although the wallet reads as before', async () => {
     const at = (block: string, row: ReturnType<typeof says>) => ({

@@ -6,6 +6,7 @@ export default {
     'It moves only what the one signed plan allows, until its day.',
     'The same dollar is never in a payment and on its way into savings.',
     'A pool that can’t pay out lowers the figure at once.',
+    'Savings stay with the wallet that signed them. From a later one they are seen and switched off, and pay for nothing.',
   ],
   note: 'It goes in by a promise at svc-money, and comes back after the yes to a payment, before anything is signed.',
   reads: ['balance', 'spendable'],
@@ -16,6 +17,7 @@ export default {
   code: [
     'services/svc-savings/src/moves.ts',
     'services/svc-savings/src/plans.ts',
+    'services/svc-savings/src/people.ts',
     'packages/savings-contract/src',
     'packages/savings-pool',
     'apps/customer/src/next/live/money/savings.ts',
@@ -25,6 +27,7 @@ export default {
     'services/svc-savings/test/living.test.ts',
     'services/svc-savings/test/asked-twice.test.ts',
     'services/svc-savings/test/taken-back.test.ts',
+    'services/svc-savings/test/another-wallet.test.ts',
     'apps/customer/src/next/live/rooms/savings/savings.test.ts',
   ],
 };
