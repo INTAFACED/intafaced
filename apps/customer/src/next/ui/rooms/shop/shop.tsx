@@ -406,7 +406,8 @@ function Sale({
         sale={{ minor, what, ...(split ? { split } : {}) }}
         // Its code is called off first, so nobody pays it a second time.
         before={async () => {
-          if (!closed && (await cancel())) throw new Error('Somebody has just paid this by phone. Hand the cash back.');
+          // The page reads the sale again with it, and says below to hand the cash back.
+          if (!closed && (await cancel())) throw new Error('This was paid by phone just now. Hand the cash back.');
         }}
         done={to}
         back={() => take(false)}
@@ -432,6 +433,7 @@ function Sale({
         <>
           <section className="till-receipt" role="status">
             <h2 className="till-paid long">{rupiah(minor)} received</h2>
+            {inCash ? <p role="alert">This was paid by phone just now. If you have taken cash for it, hand it back.</p> : null}
             {what ? <bdi>{what}</bdi> : null}
             <p>{[clockTime(Number(arrivedMs)), by].filter(Boolean).join(' · ')}</p>
             {receipt ? (

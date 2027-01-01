@@ -112,16 +112,22 @@ it('takes no cash before the drawer is open, and offers none where it can’t be
 // Catches: one bill paid twice, by phone and in cash.
 it('calls the code off before the same sale is taken in cash, and takes none if somebody has just paid', async () => {
   for (const paid of [true, false]) {
+    let sale = code;
     const order: string[] = [],
       { host, press, close } = await draw(code.id, {
-        day: async () => ({ ...day, sales: [code] }),
-        cancel: async () => (order.push('cancel'), { paid }),
+        day: async () => ({ ...day, sales: [sale] }),
+        cancel: async () => {
+          order.push('cancel');
+          sale = paid ? { ...code, arrivedMs: now, receipt: id(8) } : { ...code, closed: true };
+          return { paid };
+        },
         takeCash: async () => void order.push('cash'),
       });
     await press('Paid in cash instead');
     await press('Cash received');
     expect(order).toEqual(paid ? ['cancel'] : ['cancel', 'cash']);
-    expect(host.textContent!.includes('Hand the cash back.')).toBe(paid);
+    expect(host.textContent!.includes('Rp 45,000 received')).toBe(paid);
+    expect(host.textContent!.includes('hand it back')).toBe(paid);
     await close();
   }
 });
@@ -266,15 +272,9 @@ it('gives cash a column of its own in the file', () => {
 // Catches: an amount misread by a zero, one that grows a hundredfold because of a sign somebody typed, and a cursor that jumps to the end.
 it('groups the thousands while somebody types, and leaves the cursor where it was', async () => {
   const keys = (text: string): string => [...text].reduce((was, key) => typedRupiah(was + key, was), '');
-  expect(['45000', '1250000', '45.000', '0', '45000,50', '45000.5', '007'].map(keys)).toEqual([
-    '45,000',
-    '1,250,000',
-    '45,000',
-    '0',
-    '45,000,50',
-    '45,000.5',
-    '007',
-  ]);
+  expect(
+    ['45000', '1250000', '1.250.000', '12.500.000', '45.000,50', '1250.000', '45.000', '0', '45000,50', '45000.5', '007'].map(keys),
+  ).toEqual(['45,000', '1,250,000', '1.250.000', '12.500.000', '45.000,50', '1,250.000', '45.000', '0', '45,000,50', '45,000.5', '007']);
   expect([typedRupiah('45,00', '45,000'), typedRupiah('45,0500', '45,000'), typedRupiah('450,50', '45,000')]).toEqual([
     '4,500',
     '450,500',

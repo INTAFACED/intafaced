@@ -26,8 +26,8 @@ export function RupiahIn({
     if (after === null || !field.current) return;
     let at = shown.length;
     while (at > 0 && digitsIn(shown.slice(at)) < after) at--;
-    // Before the comma, so that Backspace takes out the digit they have just typed.
-    if (shown[at - 1] === ',') at--;
+    // Before the sign, so that Backspace takes out the digit they have just typed.
+    if (at > 0 && /\D/.test(shown[at - 1]!)) at--;
     field.current.setSelectionRange(at, at);
   });
   return (
