@@ -1,8 +1,6 @@
-await page.waitForTimeout(150000);
-await t.snap('running');
-const s=(await page.locator('body').innerText());
-const phone = await open('phone');
-await phone.page.waitForTimeout(5000);
+const phone = await home('phone');
+const p = phone.page;
+await p.waitForTimeout(6000);
 await phone.snap('p-home-running');
-const ps = await phone.page.locator('body').innerText();
-return s.slice(s.indexOf('Desk'), s.indexOf('Desk')+1800) + '\n==PHONE==\n' + ps.slice(0,600) + '\n' + (await kit.pressable(phone.page)).toString().slice(0,700);
+const ps = await p.locator('body').innerText();
+return (ps.match(/[^\n]*(idea|trades by itself|running)[^\n]*/gi)||[]).join(' / ') + '\n' + (await kit.pressable(p)).toString().slice(0,900);
