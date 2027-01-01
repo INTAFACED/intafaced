@@ -1,4 +1,10 @@
 const p = await home('phone');
+await p.page.getByRole('button', { name: /^Pay$/ }).first().click();
+await p.page.waitForTimeout(2000);
+await p.page.getByRole('button', { name: 'By link' }).first().click().catch(()=>{});
+await p.page.getByText('In the link').click();
+await p.page.keyboard.type('2');
+await p.page.waitForTimeout(1500);
 await p.page.getByRole('dialog').getByRole('button', { name: 'Review' }).click();
 await p.page.waitForTimeout(3000);
 await p.snap('pay-link-review');
@@ -7,4 +13,11 @@ const b = await hold.boundingBox();
 await p.page.mouse.move(b.x+b.width/2, b.y+b.height/2); await p.page.mouse.down(); await p.page.waitForTimeout(3000); await p.page.mouse.up();
 await p.page.waitForTimeout(25000);
 await p.snap('pay-link-made');
-return (await p.page.getByRole('dialog').allInnerTexts()).join('|').slice(0,700);
+const made = (await p.page.getByRole('dialog').allInnerTexts()).join('|').slice(0,500);
+await p.page.getByRole('dialog').getByRole('button', { name: 'Take back' }).click();
+await p.page.waitForTimeout(3000);
+const h2 = p.page.getByRole('dialog').getByRole('button', { name: /Hold/i });
+if (await h2.count()) { const c = await h2.last().boundingBox(); await p.page.mouse.move(c.x+c.width/2, c.y+c.height/2); await p.page.mouse.down(); await p.page.waitForTimeout(3000); await p.page.mouse.up(); }
+await p.page.waitForTimeout(25000);
+await p.snap('pay-link-back');
+return {made, back: (await p.page.getByRole('dialog').allInnerTexts()).join('|').slice(0,500)};
