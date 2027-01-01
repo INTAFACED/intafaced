@@ -1,1 +1,5 @@
-await t.snap('after-hold'); const w = await words(page); print(w.slice(w.indexOf('Move People'), w.indexOf('Move People') + 600)); print((w.match(/Spending.{0,80}/g) || []).join(' ## '));
+await page.getByRole('checkbox').first().click({ force: true }); await kit.wait(500); await holdOn(page, /^Hold to move/);
+for (let i = 0; i < 90; i++) { await kit.wait(1000); if (/Spending \$?300\.00|Spending \$300/.test(await words(page))) break; }
+print((await words(page)).match(/Spending.{0,60}/g)?.join(' ## ')); await t.snap('spending');
+await page.goto(new URL('/my/pay', page.url()).href); await kit.wait(2500); print('PAY', (await words(page)).slice(0, 900)); await t.snap('pay');
+await page.getByRole('button', { name: /Pay a shop in Indonesia/ }).first().click(); await kit.wait(2000); print(page.url(), (await words(page)).slice(0, 1400)); await t.snap('shop-scan');
