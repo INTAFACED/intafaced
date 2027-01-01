@@ -244,7 +244,7 @@ export function Ways({ go }: { go: Go }): JSX.Element {
   const p = usePlug().person,
     s = useKnown(p?.security),
     mail = useKnown(p?.me)?.email;
-  if (!s) return <Why what="How you get in" of={[p?.security]} />;
+  if (!s) return <Why what="Sign-in methods" of={[p?.security]} />;
   const has = (kind: WayIn['kind']): boolean => s.ways.some((w) => w.kind === kind),
     keys = has('passkey'),
     second = secondOf(s);
@@ -304,7 +304,7 @@ export function Ways({ go }: { go: Go }): JSX.Element {
       ) : null}
       <Row
         face="clock"
-        name="Signed out by itself"
+        name="Automatic sign-out"
         end={s.idle.seconds ? `after ${spanOf(s.idle.seconds)}` : 'never'}
         press={() => go({ do: 'set idle sign-out' })}
       />
@@ -327,7 +327,7 @@ export function Way({ id, go, back }: { id: string; go: Go; back(): void }): JSX
   const p = usePlug().person,
     s = useKnown(p?.security),
     w = s?.ways.find((x) => x.id === id);
-  if (!s) return <Why what="How you get in" of={[p?.security]} />;
+  if (!s) return <Why what="Sign-in methods" of={[p?.security]} />;
   if (!w)
     return (
       <div className="y-form">

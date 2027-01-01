@@ -2718,7 +2718,7 @@ BTCC · Price → 46,500
 BTCC · Side → −$189.18
 BTCC · Size → 0.085
 Bar: the middle # of past moves → 80%
-Behind trades → $2,173.92
+Margin in use → $2,173.92
 Behind your open positions → $2,173.92
 Best → +$83.94
 Best and worst @ phone coin → +$83.94 | −$66.22
@@ -4910,7 +4910,7 @@ BTC · Size @ desk last → 0.05
 BTC · Size @ desk orders → 0.05
 BTC · Size @ desk whole → 0.0099
 BTC · Value @ desk whole → $497.48
-Behind trades → $1,982.06
+Margin in use → $1,982.06
 Behind your open positions → $1,982.06
 Best and worst @ phone coin → −$51.48 | +$137.80 | −$116
 Best and worst @ phone home → +$137.80 | −$116
@@ -5901,7 +5901,7 @@ BTC · Size @ desk orders → 0.03
 BTC · Size @ desk whole → 0.02
 BTC · Value @ desk last → $1,005.00
 BTC · Value @ desk whole → $1,005.00
-Behind trades → $1,005.00
+Margin in use → $1,005.00
 Behind your open positions → $1,005.00
 Best and worst @ phone coin → −$42.42 | +$17.62
 Bid @ desk a → 3,127.3 | −1% | 3,096.1 | +$37.59 | −2.5% | 3,049.2 | +$101.10

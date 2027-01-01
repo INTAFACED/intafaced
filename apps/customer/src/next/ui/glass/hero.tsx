@@ -185,7 +185,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     ink = useRef<HTMLCanvasElement>(null),
     worth = plug.worth(rangeOf(span), 'everything'),
     out = useLeftOut(),
-    noLine = useNoLine('Your line begins today'),
+    noLine = useNoLine('Your chart starts today'),
     said = known(usePart(plug.change(rangeOf(span), 'everything'), (c) => c.note ?? '')),
     // what couldn't be read stands under the sum already
     note = out

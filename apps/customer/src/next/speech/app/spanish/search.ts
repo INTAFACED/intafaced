@@ -52,13 +52,13 @@ export default {
   'Turn it on again': 'Activarla de nuevo',
   'Set the alert': 'Poner la alerta',
   'Let it wait': 'Dejarla en espera',
-  'Your browser blocks our messages. {allowOf}': 'Tu navegador bloquea nuestros mensajes. {allowOf}',
+  'This browser blocks our notifications. {allowOf}': 'Este navegador bloquea nuestras notificaciones. {allowOf}',
   'Nothing was allowed yet, so nothing reaches you with the app closed.':
     'Aún no se permitió nada, así que no te llega nada con la app cerrada.',
   'No answer.': 'Sin respuesta.',
   'This browser can’t show messages on {hereIs} while the app is closed.':
     'Este navegador no puede mostrar mensajes en {hereIs} mientras la app está cerrada.',
-  'Your browser blocks our messages on {hereIs}. {allowOf}': 'Tu navegador bloquea nuestros mensajes en {hereIs}. {allowOf}',
+  'This browser blocks our notifications on {hereIs}. {allowOf}': 'Este navegador bloquea nuestras notificaciones en {hereIs}. {allowOf}',
   'Orders are switched off for {hereIs}.': 'Las órdenes están desactivadas para {hereIs}.',
   'Alerts are switched off for {hereIs}.': 'Las alertas están desactivadas para {hereIs}.',
   'Tell me here': 'Avisarme aquí',
@@ -105,9 +105,9 @@ export default {
     'Abre Ajustes, luego Notificaciones, luego INTAFACED, y permítelas ahí.',
   'Open Safari’s Settings, then Websites, then Notifications, and allow this page there.':
     'Abre los Ajustes de Safari, luego Sitios web, luego Notificaciones, y permite esta página ahí.',
-  'Press the sign beside the address, then Permissions, and allow Notifications.':
+  'Select the icon beside the address, then Permissions, and allow notifications.':
     'Pulsa el icono junto a la dirección, luego Permisos, y permite las notificaciones.',
-  'Press the sign left of the address and turn Notifications on.':
+  'Select the icon left of the address and allow notifications.':
     'Pulsa el icono a la izquierda de la dirección y activa las notificaciones.',
   'Open Settings, then Notifications, then INTAFACED, and see that they are allowed. A Focus keeps them quiet too.':
     'Abre Ajustes, luego Notificaciones, luego INTAFACED, y comprueba que están permitidas. Un modo de concentración también las silencia.',
@@ -217,7 +217,7 @@ export default {
   'Send {typed} to {short}': 'Enviar {typed} a {short}',
   'Not listed yet': 'Aún no listado',
   'Coins, long and short{a}': 'Monedas, long y short{a}',
-  'Behind trades': 'Detrás de las operaciones',
+  'Margin in use': 'Margen en uso',
   'One coin{a}': 'Una moneda{a}',
   'Sending from {from}': 'Enviando desde {from}',
   'An address': 'Una dirección',

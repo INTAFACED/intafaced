@@ -115,7 +115,7 @@ export const atTheirsWords = (a: FollowAnswer): string => {
 };
 export const DRAWN = 'Randomly selected traders';
 /** Nobody has read them yet, or nobody can say now whether somebody has. */
-const UNREAD = { says: 'Read them now', more: 'in a few minutes', tone: '' } as const;
+const UNREAD = { says: 'Load history', more: 'in a few minutes', tone: '' } as const;
 /** One line about a trader that was drawn, always with both halves. */
 export function drawnWords(a: Omit<FollowDrawnRow, 'id' | 'address' | 'readAt' | 'later' | 'made'> | undefined): {
   readonly says: string;
@@ -470,7 +470,7 @@ export const BY_KNOWN = 'by what is known';
 /** That there are few trades makes a gain luck, and its worst price no better known. */
 const isWorst = ({ unsure }: Pick<FollowAnswer, 'unsure'>): boolean => unsure.every((one) => one === 'few_trades');
 export const slowerWords = (a: Pick<FollowAnswer, 'unsure'>): string =>
-  isWorst(a) ? 'If you were slower, at worst' : `If slower, at worst ${BY_KNOWN}`;
+  isWorst(a) ? 'By delay, at worst' : `By delay, at worst ${BY_KNOWN}`;
 /** What the worst end of one other beginning rests on, where it isn’t sure. */
 export const startRests = (a: Pick<FollowAnswer, 'unsure' | 'money'>, one: FollowAnswer['starts'][number]): string =>
   isWorst(a) && (one.gain || cmp(one.least, a.money) <= 0) ? '' : ` ${BY_KNOWN}`;

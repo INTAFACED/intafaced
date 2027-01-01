@@ -483,7 +483,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       !spread &&
       !draft.trail &&
       !made.cover &&
-      made.effect === 'opens' &&
+      (made.effect === 'opens' || made.effect === 'adds') &&
       exitsShown(made)?.stop === stop &&
       made.ifStop != null &&
       order.atStop?.afterFees &&

@@ -3476,7 +3476,7 @@ live/orders/plan.ts
   =even → exits.stop
   =exit → trigger.price | trigger ×3
   =follows → cover.taken
-  =itemized → effect | stop | ifStop | stopReach.makes
+  =itemized → effect ×2 | stop | ifStop | stopReach.makes
   =leftovers → trigger ×2
   =leverage → leverage
   =leverageBps → leverage
@@ -4471,6 +4471,7 @@ live/risk/bills.ts
   =amt → amount ×2
   normalizeBills() → add#0:id
 live/risk/dangers.ts
+  # # at the exchange.# stays stay No open orders at the excha → stays
   #. #.## Its liquidation price isn’t known right now. .title → short | not.worth
   #: # short# .cost → shortfallAfter
   #: a large loss at its ###: what its # costs# .words → away
@@ -10251,6 +10252,7 @@ ui/glass/money-picture.tsx
   =own → value
   =road → from ×2 | to
   =said → value
+  =spends → stands
   =stays → amount
   =summed → add#0:a | add#1:b
   =today → value
@@ -13523,15 +13525,16 @@ ui/rooms/fees/parts.tsx
   Leader → percentOf#0:cost.leader | percentOf#0:cost
   Leader() → add#0:cost.exchange | add#0:cost | add#1:cost.leader | add#1:cost | add#2:cost.ours | add#2:cost
   Leader’s usual part → percentOf#0:usual
+  Maker .rate → waits
+  Maker → next.waits
   Moving() map#0 → fee
   On → usd·0 | THOUSAND
   Order Exchange INTAFACED You pay On → postOnly
-  Waits .rate → waits
-  Waits → next.waits
   You: → volume
   more=<Line → takes
   of=The trading fees → money.fees
   on # → usd·0 | THOUSAND
+  to # → wallet
 ui/rooms/get-paid/buying.tsx
   # refunded# → amount
   , to → leader
@@ -14071,7 +14074,7 @@ ui/rooms/receipt-file.tsx
   =saved → done
 ui/rooms/referral.tsx
   AskReferral() → value
-  Name INTAFACED as your referral: the exchange takes → pct·0 | takesOff
+  Set INTAFACED as your referrer: the exchange takes → pct·0 | takesOff
   off its fees for you, and pays us → pct·0 | bringsUs
 ui/rooms/savings/parts.tsx
   .most → offers.most
@@ -15345,7 +15348,7 @@ ui/follow/copy.tsx → 17 | 12
 ui/follow/index.tsx → 7 | 5
 ui/follow/parts.tsx → 6 | 16
 ui/follow/phone.tsx → 6 | 5
-ui/follow/words.ts → 0 | 25
+ui/follow/words.ts → 0 | 24
 ui/from-wallet/acts.ts → 0 | 5
 ui/from-wallet/form.ts → 0 | 1
 ui/from-wallet/glass.tsx → 0 | 6
@@ -15518,7 +15521,7 @@ ui/rooms/payday/win-pays.ts → 4 | 0
 ui/rooms/payday/win-row.tsx → 2 | 0
 ui/rooms/pays-to.tsx → 0 | 3
 ui/rooms/receipt-file.tsx → 0 | 2
-ui/rooms/referral.tsx → 5 | 1
+ui/rooms/referral.tsx → 5 | 2
 ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1

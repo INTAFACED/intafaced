@@ -92,7 +92,7 @@ export default {
               'The account can stay open.',
               'We look once more on the day it is to close. If something is open then, or can’t be read, it stays, and we say why.',
             ],
-            ['Want your history first?', '**Save this list as a file** under Activity, and the [tax report](results).'],
+            ['Want your history first?', '**Export this list** under Activity, and the [tax report](results).'],
           ],
         },
       ],

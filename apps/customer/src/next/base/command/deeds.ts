@@ -719,7 +719,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       );
     for (const x of (val(m.statements.read()) ?? []).slice(0, 24))
       row(`statement:${x.id}`, `Statement of ${x.name}`, 'download file tax month report csv', x.running ? 'so far' : '', [
-        act('file', 'Save it as a file', file({ statement: x.id })),
+        act('file', 'Export as a file', file({ statement: x.id })),
         act('open', 'Open it', room(s, 'activity', x.id)),
       ]);
     for (const x of (val(m.years?.read()) ?? []).slice(0, 8))

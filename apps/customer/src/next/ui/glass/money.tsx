@@ -346,7 +346,7 @@ const SHORT: Readonly<Record<string, string>> = {
   'Coins in trading': 'Coins',
   'Coins less your loan': 'Coins less loan',
   'Dollars less your loan': 'Less your loan',
-  'Behind your trades': 'Trades',
+  'Margin in use': 'Trades',
   'Behind your orders': 'Orders',
   'Wallet for orders': 'For orders',
 };

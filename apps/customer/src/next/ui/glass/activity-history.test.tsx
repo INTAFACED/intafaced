@@ -112,7 +112,7 @@ test('the first-trade prompt needs a fresh empty account, the missing results be
     weeks: [zero(monday(earlier)), ...weeks],
     untold: [{ market: 'ETH-PERP', at: earlier }],
   });
-  expect(text('.a-lead')).toContain('No trade ended in these weeks');
+  expect(text('.a-lead')).toContain('No closed trades in these weeks');
   expect(text('.a-week:not([disabled])')).not.toContain('trades missing');
   act(() => box.querySelector<HTMLButtonElement>('[aria-label="Earlier weeks"]')!.click());
   expect(text('.a-week:not([disabled])')).toContain('trades missing');

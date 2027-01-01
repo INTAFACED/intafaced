@@ -788,8 +788,8 @@ export default {
     'El exchange puede cerrar {coin} en cualquier momento, y puedes perder unos {cash} de tus {have}, porque no tiene stop loss.',
   '{coin} price crosses your line on the {step} close': 'El precio de {coin} cruza tu línea al cierre de {step}',
   'Stop loss not checked': 'Stop loss sin comprobar',
-  'No trade ended that day': 'Ninguna operación terminó ese día',
-  'No trade ended in full in these weeks': 'Ninguna operación terminó del todo en estas semanas',
+  'No closed trades that day': 'Sin operaciones cerradas ese día',
+  'No trade closed in full in these weeks': 'Ninguna operación se cerró por completo en estas semanas',
   'A trailing stop does the same': 'Un trailing stop hace lo mismo',
   'The exchange’s margin rules aren’t loaded yet': 'Las reglas de margen del exchange aún no están cargadas',
   'Other trades and bills can’t be checked right now: the exchange’s margin rules aren’t loaded yet.':

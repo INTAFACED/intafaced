@@ -734,7 +734,7 @@ test('the file of a month has a row of its own under the figures', () => {
   expect(box.querySelector('.mo-line')?.textContent).toBe('Opening balance1 Dec, 00:00 UTC$100.00');
   expect([...box.querySelectorAll('.mo-line')].map((one) => one.textContent)).toContain('Correction+$0.17');
   expect(box.querySelector('.mo-line button')).toBeNull();
-  expect(box.querySelector('.mo-foot button')?.textContent).toBe('Save it as a file');
+  expect(box.querySelector('.mo-foot button')?.textContent).toBe('Export as a file');
   act(() => root.unmount());
 });
 
