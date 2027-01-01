@@ -6,6 +6,7 @@ import { madeInCents } from '../../../base/total.ts';
 import { coverAll, coverOf, unsureSays } from '../../../base/cover.ts';
 import { stopNoun } from '../../../base/stop-words.ts';
 import { cmp } from '../../../base/dec';
+import { stopEntry } from '../../../base/distance.ts';
 import { listed } from '../../../base/keys';
 import { usePart } from '../../../base/use-live';
 import { ManualMark } from '../../../base/manual-mark';
@@ -263,7 +264,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
       </td>
       <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
       <td className="capitalize">
-        {r.role === 'entry' && r.kind === 'stop' ? 'Stop entry' : r.kind}
+        {stopEntry(r) ? 'Stop entry' : r.kind}
         {r.waitsFor ? ' · Waiting' : ''}
       </td>
       <td>
@@ -284,7 +285,11 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
       {watching && r.undated ? null : <td title={ref || undefined}>{r.undated ? 'Unknown' : doneAt(r.at)}</td>}
       <td>
         {!watching && (
-          <Tool name="close" label={'Cancel ' + base(r.market) + ' ' + r.kind} click={() => review({ do: 'cancel', orders: [r.id] })} />
+          <Tool
+            name="close"
+            label={'Cancel ' + base(r.market) + ' ' + (stopEntry(r) ? 'stop entry' : r.kind)}
+            click={() => review({ do: 'cancel', orders: [r.id] })}
+          />
         )}
       </td>
     </tr>

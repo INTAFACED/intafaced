@@ -31,7 +31,7 @@ const told = (fills: UserVenueFill[], pieces: ReturnType<typeof piecesOf>) =>
     account,
     seen: new Set(),
     fills,
-    markets: [partial<UserVenueMarket>({ symbol: 'ETH-PERP', kind: 'perpetual' })],
+    markets: [partial<UserVenueMarket>({ symbol: 'ETH-PERP', kind: 'perpetual', tickSize: a('0.1'), priceSignificantFigures: 5 })],
     pieces,
     now: NOW,
   });

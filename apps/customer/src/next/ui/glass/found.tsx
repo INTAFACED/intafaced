@@ -871,7 +871,8 @@ function Answers({
                     {on!.soundAlike.label}
                   </button>
                 ) : null}
-                {move === null || (!home && !on!.sum) ? <small>{on!.note}</small> : null}
+                {/* The figures under a stop entry say all of it. */}
+                {(move === null || (!home && !on!.sum)) && on!.row?.id !== STOP_ENTRY ? <small>{on!.note}</small> : null}
                 {on!.verb === null ? null : (
                   <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
                     {move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}

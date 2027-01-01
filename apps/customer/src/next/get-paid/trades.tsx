@@ -22,7 +22,7 @@ export function Trades({ trading }: { trading: Trading }): JSX.Element {
     <a className="gp-trades" href={whole} target="_blank" rel="noreferrer">
       {says}
       <em>
-        See every trade
+        See all trades
         <svg viewBox="0 0 12 12" aria-hidden>
           <path d="M4.5 2.5 8 6l-3.5 3.5" />
         </svg>

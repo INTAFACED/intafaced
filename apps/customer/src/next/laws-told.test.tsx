@@ -2252,7 +2252,7 @@ const TRUE_NOW = `
 # each @ phone activity → +$83.94 | −$66.22
 # each @ phone home → +$83.94 | −$66.22
 # ended, # won @ phone coin → +$83.94 | −$66.22
-# ended, # won @ phone home → −$66.22
+# ended, # won @ phone home → −$66.22 | +$83.94
 # ended, ~ @ glass coin → +$83.94 | −$66.22
 # ended, ~ @ glass home → −$66.22 | +$83.94
 # fee @ glass activity → $1.54 | $3.73 | $1.97 | $2.29
@@ -2296,7 +2296,7 @@ const TRUE_NOW = `
 # to # → 46,852 51,807 | 2,915.9 3,224.3 | 141.07 155.99 | 19.91 22.01 | 13.63 15.07 | 138.64 153.31 | 5.711 6.315 | 75.90 83.92
 # to your wallet → $60.50
 # usual @ phone coin → 1.1× | 0.7× | 0.9×
-# usual @ phone home → 0.9× | 1.1×
+# usual @ phone home → 0.9× | 1.1× | 0.7×
 # went into your SOL short. → $50.00
 # winning trade, # together → 1 +$263.50
 # · With each order → 2,800.0
@@ -2617,7 +2617,7 @@ Behind trades → $2,173.92
 Behind your open positions → $2,173.92
 Best → +$83.94
 Best and worst @ phone coin → +$83.94 | −$66.22
-Best and worst @ phone home → −$66.22
+Best and worst @ phone home → −$66.22 | +$83.94
 Best day, to its high → +3.0%
 Bid / ask → 50,249 | 50,251 | 3,127.3 | 3,127.5
 Bid @ desk a → 3,127.3 | −1% | 3,096.1 | −$7.85 | +$4.43 | −2.5% | 3,049.2 | +$11.93 | +$4.62 | +$12.11
@@ -3053,7 +3053,7 @@ Entry price # @ glass if → 48,700 | 149.20
 Entry price # @ glass markets → 149.20
 Entry price # @ glass own → 48,700 | 149.20
 Entry price # @ phone coin → 149.20 | 48,700
-Entry price # @ phone home → 48,700 | 149.20 | $151.30
+Entry price # @ phone home → 48,700 | 149.20 | $151.30 | $3,127.4
 Entry price # @ phone own → 48,700 | 149.20
 Entry price @ glass coin → 149.20 | 48,700
 Entry price @ glass deal → 48,700 | 3,127.7 | 149.20 | 46,450
@@ -3179,7 +3179,7 @@ Long @ glass home → 5 | $8,543 | 47,100 | 55,500 | +$263.50 | +15.9% | 1.4
 Long @ glass if → 5× | $8,543 | 47,100 | 55,500 | $4,271 | +$129.32
 Long @ glass own → 5 | $8,543 | 47,100 | 55,500 | +$263.50 | +15.9%
 Long @ phone coin → 1.4 | +$83.94 | 5 | +$263.50 | +15.9% | 47,100 | 55,500
-Long @ phone home → $8,543 | 47,100 | 55,500 | +$263.50 | +15.9% | 5
+Long @ phone home → $8,543 | 47,100 | 55,500 | +$263.50 | +15.9% | 5 | 1.4 | +$83.94
 Long @ phone line → 1.4
 Long @ phone own → $8,543 | 47,100 | 55,500 | +$263.50 | +15.9%
 Long BTC → $1,492.45
@@ -3552,7 +3552,7 @@ Together → −$253.49 | −$372.51
 Total @ desk book → 151.31 | 30.00 | 151.32 | 60.00 | 90.00 | 151.33 | 180.00 | 151.34 | 120.00 | 300.00 | 151.30 | 3,127.5 | 30.0000 | 30.000 | 3,127.6 | 60.0000 | 90.000 | 3,127.7 | 90.0000 | 180.000 | 3,127.8 | 120.0000 | 300.000 | 3,127.4
 Total @ desk whole → 50,251 | 30.00000 | 30.000 | 50,252 | 60.00000 | 90.000 | 50,253 | 90.00000 | 180.000 | 50,254 | 120.00000 | 300.000 | 50,250
 #h volume @ phone coin → $87.4M | $455M | $913M
-#h volume @ phone home → $913M | $87.4M
+#h volume @ phone home → $913M | $87.4M | $455M
 #h volume @ glass alert → $913M
 #h volume @ glass coin → $87M | $455M | $913M
 #h volume @ glass done → $913M | $87M | $455M
@@ -3872,7 +3872,7 @@ in #h @ glass markets → 6.25
 in #h @ glass money → $250.00 | $13,290.67
 in #h @ glass own → +$550.62 | +4.04% | +$498.77 | +3.65% | +$608.70 | +4.49%
 in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2 | 48,620 | 50,990
-in #h @ phone home → +$499 | 48,620 | 50,990 | 149.90 | 158.40
+in #h @ phone home → +$499 | 48,620 | 50,990 | 149.90 | 158.40 | +$609 | 3,021.9 | 3,161.2
 in #h @ phone own → +$551 | +$499 | +$609
 in at # @ asked my → 149.20
 in trading → $817.56
@@ -3927,7 +3927,7 @@ perpetual @ glass swap → 3,127.4 | +2.00%
 perpetual @ glass taken → 3,127.4 | +2.00%
 perpetual @ glass trade → 3,127.4 | +2.00% | 50,250 | +2.53% | 151.30 | −3.07%
 perpetual @ phone coin → $151 | 30 | −3.07% | $3,127.4 | +2.00% | $50,250 | +2.53%
-perpetual @ phone home → $50,250 | +2.53% | $151 | 30 | −3.07%
+perpetual @ phone home → $50,250 | +2.53% | $151 | 30 | −3.07% | $3,127.4 | +2.00%
 put more in, or take some out → $513.72
 rose @ phone home → 3
 rose @ phone markets → 3 | 0
@@ -6813,8 +6813,9 @@ phone coin ETH: Best and worst → +$83.94 | +$17.62
 phone coin ETH: Long → 1.5 | 3.5
 phone coin SOL: Best and worst → −$51.48 | −$42.42
 phone done buy a coin: Bought # SOL → 1.98
-phone home: Best and worst → −$66.22
+phone home: Best and worst → +$83.94 | −$66.22
 phone home: Can leave now → $4,256.40
+phone home: Entry price # → $151.30 | 149.20
 phone home: Long → 1.5 | 3.5
 phone margin SOL SOL-PERP add 50: Free to use → $7,011.11
 phone margin SOL SOL-PERP take 10: Free to use → $7,011.11

@@ -158,6 +158,7 @@ const cases: readonly Case[] = [
         region: 'DE',
         status: 'armed',
         ...nothingYet,
+        termsAt: NOW,
       }),
   ],
   [

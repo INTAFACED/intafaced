@@ -97,7 +97,7 @@ export const ROOMS: readonly RoomOf[] = [
     title: ROOM_NAMES['get-paid'],
     called: ['get paid', 'sell', 'sell something', 'my sales', 'members'],
     also: 'invoice bill link group membership subscription telegram discord earn checkout customers refund',
-    tells: 'One link for what you sell. Members, invoices and what came in.',
+    tells: 'Payment links, memberships and invoices.',
     sign: 'in',
     under: 'pay',
     needs: ['get-paid'],

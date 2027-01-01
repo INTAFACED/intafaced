@@ -149,14 +149,14 @@ for (const size of ['laptop', 'phone'] as const) {
     expect(stands()).toBe('H2 There is no answer.');
 
     await press('New idea');
-    const first = size === 'phone' ? 'H2 Test an idea' : 'TEXTAREA ';
+    const first = size === 'phone' ? 'H2 Backtest an idea' : 'TEXTAREA ';
     expect(stands()).toBe(first);
     await press('at work');
     expect(stands()).toBe('H2 What it made can’t be read right now.');
     await press('Back');
     expect(stands()).toBe(first);
     await press('at work');
-    await press('See its test');
+    await press('View backtest');
     expect(stands()).toBe('H2 There is no answer.');
   });
 }
