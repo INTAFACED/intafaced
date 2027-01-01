@@ -1,7 +1,4 @@
-const url = await page.getByRole('link',{name:'Open payment page'}).getAttribute('href');
-globalThis.payUrl = new URL(url, page.url()).href;
-const b = page.context().browser(); print('browser', !!b);
-const ctx = await b.newContext({viewport:{width:390,height:844}, ignoreHTTPSErrors:true});
-globalThis.guest = await ctx.newPage();
-try { await globalThis.guest.goto(globalThis.payUrl); await t.draws(120); await new Promise(r=>setTimeout(r,4000));
-print((await globalThis.guest.locator('body').innerText()).slice(0,1500)); print(await kit.pressable(globalThis.guest)); } catch(e) { print(e.message.slice(0,300)) }
+const g = globalThis.guest;
+await g.getByRole('button',{name:'Pay from an exchange'}).click(); await new Promise(r=>setTimeout(r,5000)); await t.draws(30);
+print((await g.locator('body').innerText()).slice(0,1700)); print(await kit.pressable(g));
+await g.screenshot({path:'/tmp/w5988-look/gh/phone-guest-exchange.png', fullPage:true});
