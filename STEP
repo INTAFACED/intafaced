@@ -1,7 +1,18 @@
-const v = await page.context().browser().newContext({ viewport: { width: 1710, height: 980 }, ignoreHTTPSErrors: true });
-const q = await v.newPage(); kit.q = q;
-await q.goto(new URL('/', page.url()).href);
-await q.waitForTimeout(9000);
-print(q.url(), (await q.locator('body').innerText()).slice(0, 1200));
-print(await kit.pressable(q));
-print(await q.locator('input').evaluateAll((x) => x.map((i) => i.getAttribute('aria-label') + '|' + i.placeholder)));
+await page.getByRole('button', { name: /^Close$/ }).last().click().catch(() => {});
+await page.getByRole('button', { name: /^Open orders/ }).first().click().catch(async () => page.getByRole('tab', { name: /^Open orders/ }).first().click());
+await page.waitForTimeout(1500);
+print(await page.locator('table.openOrders').first().innerText());
+print(await page.locator('table.openOrders button[aria-label], table.openOrders input').evaluateAll((x) => x.map((i) => i.getAttribute('aria-label'))));
+print(await t.snap('own-list'));
+const q = kit.q;
+await q.goto(new URL('/home', page.url()).href);
+await q.waitForTimeout(6000);
+print(q.url(), (await q.locator('body').innerText()).slice(0, 900));
+const f = q.getByRole('textbox', { name: 'Public Hyperliquid address' });
+print('fields', await f.count());
+if (await f.count()) {
+  await f.fill(user); await f.press('Enter');
+  await q.waitForTimeout(12000);
+  print((await q.locator('body').innerText()).slice(0, 1500));
+  await q.screenshot({ path: 'visitor-home.png' });
+}
