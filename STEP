@@ -1,2 +1,5 @@
-const txt = async (n=900) => (await page.locator('main, body').first().innerText()).replace(/\s+/g,' ').slice(0,n);
-for (const p of ['/my/account','/my/alerts','/my/protected']) { await page.goto(new URL(p, page.url()).href); await page.waitForTimeout(3000); const s=await txt(6000); const i=s.search(/froz|freez/i); print(p, page.url(), i, s.slice(Math.max(0,i-300), i+500)); }
+const seen = [];
+page.on('response', async (r) => { const u = r.url(); if (/\/api\/(identity|money|savings|personal|protocol)/.test(u)) seen.push(r.request().method()+' '+r.status()+' '+u.replace(/^https?:\/\/[^/]+/,'').slice(0,90)+' '+(await r.text().catch(()=>'')).slice(0,260)); });
+await page.goto(new URL('/my/limits', page.url()).href); await page.waitForTimeout(5000);
+print((await page.locator('main').first().innerText().catch(()=>'')).replace(/\s+/g,' ').slice(0,900));
+print(seen.filter(x=>/status|pause|state|freeze|overview|out/.test(x)).join('\n').slice(0,4000));
