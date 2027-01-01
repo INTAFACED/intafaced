@@ -1,7 +1,5 @@
-page.on('response', async (r) => { const u = new URL(r.url()); if (/people-pay|personal-pay|savings|embeddedWallet|money\/v1/.test(u.pathname) && r.status() >= 400) print('HTTP', r.status(), u.pathname.slice(0, 90), (await r.text().catch(() => '')).slice(0, 160)); });
-const said = async (q) => { const e = q.locator('.m-spend, .ph-spend').first(); return (await e.innerText().catch(() => 'no figure')).replace(/\n+/g, ' | '); };
-await t.go('/money'); const t0 = Date.now(); let last = '';
-while (Date.now() - t0 < 35000) { const now = await said(page); if (now !== last) { print(Math.round((Date.now() - t0) / 1000) + ' s:', now); last = now; } await page.waitForTimeout(500); }
-await t.snap('money-1');
-const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(8000); print('PHONE', await said(p.page)); await p.snap('money-1-phone');
-print((await page.locator('main, .glass').first().innerText()).replace(/\n+/g, ' | ').slice(0, 1800));
+// a person who joins right now, in a browser of their own
+const c = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } }); const n = await c.newPage();
+globalThis.fresh = n;
+print('kit:', Object.keys(kit).join(' ')); print('t:', Object.keys(t).join(' '));
+await n.goto(new URL(page.url()).origin + '/').catch((e) => print(String(e).slice(0, 120))); await n.waitForTimeout(3000); print((await n.locator('body').innerText()).slice(0, 500));
