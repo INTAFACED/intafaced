@@ -123,6 +123,9 @@ describe('what can be paid with now', () => {
     const unread = { now: '100', parts: [{ pocket: 'savings', amount: null }, { pocket: 'wallet' }] };
     expect(at([wallet, savings], { is: 'unknown', why: '' })).toMatchObject(unread);
     expect(at([wallet, place('savings', '0', { read: 'unknown' })], pays('100'))).toMatchObject(unread);
+    // None lies there, as they say themselves: that needs no second answer.
+    for (const pay of [{ is: 'unknown', why: '' } as const, says({ most: '100', saved: null })])
+      expect(at([wallet, place('savings', '0')], pay).parts).toContainEqual({ pocket: 'savings', amount: '0' });
     expect(at([wallet, savings], says({ most: '100', saved: null }))).toMatchObject(unread);
     // They stand there as they were last read, and no answer of now says how much can come.
     expect(at([wallet, place('savings', '0', { value: '900', read: 'old' })], pays('100'))).toMatchObject(unread);
@@ -364,12 +367,17 @@ describe('what trading could add', () => {
       left = (more: Partial<Move>) =>
         part({
           moves: still(
-            known([partial<Move>({ from: partial<Move['from']>({ where: 'trading' }), state: 'moving', startedAt: now, ...more })]),
+            known([
+              partial<Move>({ from: partial<Move['from']>({ where: 'trading' }), state: 'moving', startedAt: now, steps: [], ...more }),
+            ]),
           ),
         }).trading.read().is;
     own = { ...long(200, [stop]), at: now - 500 };
     expect(left({})).toBe('loading');
     expect(left({ state: 'asking' })).toBe('loading');
+    // Prepared a while ago, and signed just now.
+    const signed = partial<Move['steps'][number]>({ at: now });
+    expect(left({ startedAt: now - 9_000, steps: [signed, { ...signed, at: null }] })).toBe('loading');
     // It was read since, nothing left, or it came from elsewhere.
     expect(left({ startedAt: now - 3_000 })).toBe('known');
     expect(left({ state: 'stopped' })).toBe('known');

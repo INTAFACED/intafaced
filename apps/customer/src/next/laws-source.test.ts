@@ -5129,6 +5129,7 @@ live/spend/index.ts
   =value → value ×2
   =valueOf → value
   =way → to | off.closed
+  =wentAt → max#0:startedAt
   at # → stop ×2
   fromSavings() dec#0 → saved
   notPromised() dec#0 → saved
