@@ -9867,7 +9867,6 @@ ui/glass/money-lately.tsx
   # went out → neg#0:out
   .at → price
   .left → from
-  =all → to | from
   =avail → max·0
   =brief → plain#0:words
   =cols → min#1:max·1
