@@ -1,6 +1,8 @@
 const p = await home('phone'), pg = p.page;
-await pg.reload(); await pg.waitForTimeout(9000);
-await p.go('/money'); await pg.waitForTimeout(2000);
-await pg.getByRole('button',{name:/ETH long/}).locator('visible=true').first().click(); await pg.waitForTimeout(3000);
-await p.snap('eth-trade');
-return JSON.stringify(await pg.locator('button:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\n/g,' ')))).slice(-900);
+await pg.getByRole('button',{name:'Home',exact:true}).locator('visible=true').last().click(); await pg.waitForTimeout(2000);
+await pg.getByRole('button',{name:/^ETH\s?5× Long/}).locator('visible=true').first().click(); await pg.waitForTimeout(3000);
+await pg.getByRole('button',{name:/Margin/}).locator('visible=true').first().click(); await pg.waitForTimeout(2000);
+await pg.getByRole('button',{name:'Add',exact:true}).or(pg.getByRole('tab',{name:'Add',exact:true})).locator('visible=true').first().click().catch(()=>{});
+await pg.getByRole('textbox').locator('visible=true').first().fill('100'); await pg.waitForTimeout(1500);
+await p.snap('margin-add');
+return JSON.stringify(await pg.locator('button:visible,input:visible,[role=tab]:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.innerText||x.value).replace(/\n/g,' '))));
