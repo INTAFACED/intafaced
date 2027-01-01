@@ -1,3 +1,5 @@
 const lap=await open('laptop'); t=lap; const q=lap.page;
-await lap.snap('g-bill-filled');
-return await q.evaluate(()=>[...document.querySelectorAll('[role=dialog] input, [role=dialog] p, [role=dialog] small, [role=dialog] [role=alert]')].filter(b=>b.offsetParent).map(b=>b.tagName+':'+(b.type||'')+' '+(b.value??b.innerText)+' '+(b.min||'')+' '+(b.max||'')).join(' | '));
+const rb=q.getByRole('button',{name:'Review bill'}); const dis=await rb.isDisabled(); if(dis) return ['still off', await q.locator('input[type=date]:visible').first().inputValue(), await q.locator('input[type=date]:visible').first().getAttribute('min')];
+await rb.click(); await q.waitForTimeout(6000);
+await lap.snap('g-bill-review');
+return [(await q.locator('body').innerText()).match(/Set aside a bill[\s\S]{0,900}/)?.[0], await q.evaluate(()=>[...document.querySelectorAll('[role=dialog] button')].filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).join(' | '))];
