@@ -1,5 +1,6 @@
-await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{});
-await page.getByText('Desk',{exact:true}).last().click();
-await page.waitForTimeout(6000);
-await t.snap('02-desk');
-return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,2500);
+await page.getByText('Details',{exact:true}).first().click();
+await page.waitForTimeout(1500);
+await page.getByRole('textbox',{name:/risk/i}).first().fill('100').catch(e=>console.log(e.message.slice(0,300)));
+await page.waitForTimeout(1500);
+await t.snap('03-details');
+return (await page.locator('body').innerText()).split('Order book')[1]?.slice(-1500) + '\n---\n' + await kit.squash(page.locator('body')).catch(()=>'' ).then(s=>String(s).slice(0,100));
