@@ -10619,6 +10619,7 @@ ui/phone/forms.tsx
   =safeOrBillsUnread → safeMoney ×2
   =safeSetting → value ×2
   =safeSettingFeed → safeMoney ×2
+  =sale → money.sale
   =sizingPx → worst | price ×2
   =standing → size ×2
   =stop → stop
@@ -10634,6 +10635,7 @@ ui/phone/forms.tsx
   =turnCoins → size | value | noBetter#0:value
   =usual → equity
   =value → away | trigger
+  =wallet → money.sale
   =was → was
   =way → from ×2 | to
   =ways → to | most
@@ -12860,8 +12862,8 @@ live/say/seen-now.ts → 12 | 3
 live/say/seen.ts → 1 | 0
 live/say/spoken.ts → 47 | 4
 live/say/whole.ts → 0 | 1
-live/setup/parts.ts → 1 | 0
 live/services.ts → 18 | 6
+live/setup/parts.ts → 1 | 0
 live/shared-link.ts → 0 | 2
 live/shared.ts → 28 | 11
 live/spend/you-can-spend.feature.ts → 0 | 1
