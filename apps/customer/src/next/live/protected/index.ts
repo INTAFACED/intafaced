@@ -710,7 +710,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   async function stateOf(one: Flight): Promise<'done' | 'over' | 'waiting' | 'maybe' | 'unseen' | null> {
     const { chainId, from, to, value, data, nonce, hash, takes } = one;
     if (to !== undefined && value !== undefined) {
-      const there = takes && { there: () => isPaid(takes, one) },
+      const there = takes && { there: () => isPaid(takes, one), written: true as const },
         fate = await deps.became({ chainId, to, value, data }, from, { nonce, hash, ...there });
       if (fate.is === 'waits') return fate.again || fate.hash === null ? 'maybe' : 'waiting';
       return fate.is === 'done' || fate.is === 'unseen' ? fate.is : 'over';

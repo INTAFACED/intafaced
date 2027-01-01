@@ -38,6 +38,11 @@ const BLOCKS = 2_000n;
 const READS = 60;
 /** Blocks younger than this may still be taken back by the network, so they are read anew each time. */
 const YOUNG = 10n;
+/**
+ * What the contract wrote down is kept for good only once it is so old, about half an hour on Base, and until then it is read anew each time. The node that
+ * tells it can be behind the one that tells the newest block, and then it says nothing of it, only less. Kept like that, a payment would be missing for good.
+ */
+const SURE = 1_000n;
 const KEPT_ACCOUNTS = 500;
 const TRANSFER = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)');
 const MOST_CAME = 50;
@@ -267,7 +272,7 @@ export function protectedAccountLook({ open, since }: LookDeps) {
       if (kept.size >= KEPT_ACCOUNTS) for (const oldest of [...kept.keys()].slice(0, 1)) kept.delete(oldest);
       kept.set(key, mine);
     }
-    const settled = head > YOUNG ? head - YOUNG : 0n;
+    const settled = head > SURE ? head - SURE : 0n;
     for (let read = 0; read < READS && mine.to < settled; read++) {
       const [from, to] = [mine.to + 1n, mine.to + BLOCKS < settled ? mine.to + BLOCKS : settled];
       const more = await logs(at, from, to);

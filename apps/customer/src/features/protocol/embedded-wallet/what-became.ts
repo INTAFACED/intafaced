@@ -61,6 +61,8 @@ export interface Asked {
   readonly hash?: string | null;
   /** Whether what it does is there to see. Null: the network didn't say. */
   readonly there?: () => Promise<boolean | null>;
+  /** `there` reads what a contract wrote down about it for good. So "it isn't there" counts where nobody can read the wallet's own numbers any more. */
+  readonly written?: true;
   /** Only by its hash, as in the first moments after it left, when a network may not know it yet. */
   readonly soon?: boolean;
   /** What it does would count twice under another number. So it is over only once the network itself calls the block final that has its number. */
@@ -193,6 +195,18 @@ async function laterOnes(ask: Asks, address: string, first: Found, is: (call: Fo
   return !last || (await isUnder(ask, last.height, last.blockHash)) ? [] : null;
 }
 
+/** About two minutes on Base. A node that tells what a contract wrote down can be so far behind the one that counts, and then it only shows less. */
+const BEHIND = 60n;
+/** Whether the last one of this wallet went out longer ago than that, in a block that nothing takes back. */
+async function restsSince(ask: Asks, address: string, used: bigint): Promise<boolean> {
+  const top = await blockAt(ask, 'latest');
+  const [settled, then] = [
+    await settledOf(ask, address),
+    top && top.height > BEHIND ? await countOf(ask, address, heightOf(top.height - BEHIND)) : null,
+  ];
+  return settled !== null && settled >= used && then !== null && then >= used;
+}
+
 export interface Wallet {
   readonly ask: Asks;
   readonly address: string;
@@ -216,7 +230,7 @@ export async function fateOf(wallet: Wallet, call: Called, asked: Asked): Promis
 async function soFar(
   { ask, address, ours }: Wallet,
   call: Called,
-  { nonce, hash = null, there, soon }: Asked,
+  { nonce, hash = null, there, written, soon }: Asked,
   has: (nonce: number) => void = () => undefined,
 ): Promise<Fate> {
   if (hash !== null) {
@@ -253,23 +267,20 @@ async function soFar(
   const it = await ownerOf(ask, address, nonce);
   const is = (one: Found['call']): boolean => wordsOf({ ...one, chainId: call.chainId }) === wordsOf(call);
   if (it && is(it.call)) return fateByHash(ask, it.hash);
-  if (does === false) {
-    // It isn't there. With nothing on its way, and everything that went out too deep to be taken back, no number is left under which it could still come.
-    const settled = sent > used ? null : await settledOf(ask, address);
-    return settled !== null && settled >= used ? { is: 'replaced' } : waits(hash);
-  }
-  if (it) {
-    if (!(await isUnder(ask, it.height, it.blockHash))) return waits(hash);
-    const later = await laterOnes(ask, address, it, is);
-    // What is still on its way can be this very one, and no network says what that does.
-    if (!later || (later.length === 0 && sent > used)) return waits(hash);
+  if (it && !(await isUnder(ask, it.height, it.blockHash))) return waits(hash);
+  // The wallet's own numbers come first: whoever finds it under a later one knows more than somebody who only doesn't see what it does.
+  const later = it && (await laterOnes(ask, address, it, is));
+  if (later && later.length > 0) {
     const fates = await Promise.all(later.map(async (one) => ({ one, fate: await fateByHash(ask, one.hash) })));
-    const counts = fates.find(({ fate }) => fate.is === 'done') ?? fates.find(({ fate }) => fate.is === 'waits') ?? fates.at(-1);
-    if (!counts) return { is: 'replaced' };
+    const counts = fates.find(({ fate }) => fate.is === 'done') ?? fates.find(({ fate }) => fate.is === 'waits') ?? fates.at(-1)!;
     has(Number(counts.one.nonce));
     return counts.fate;
   }
-  return waits(hash, TAKEN);
+  // What is still on its way can be this very one, and no network says what that does.
+  const rests = sent <= used;
+  // Where nobody can look through them all, what its contract wrote down says it, once the last one went out long enough ago.
+  if (rests && (later || (written && does === false && (await restsSince(ask, address, used))))) return { is: 'replaced' };
+  return it ? waits(hash) : waits(hash, TAKEN);
 }
 
 /** Whether nothing more can come of one number: what has it is in a block with no rival, or the network turned it down for good. Null: nobody could say. */

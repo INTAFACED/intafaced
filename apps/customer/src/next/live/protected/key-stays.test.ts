@@ -398,8 +398,8 @@ beforeEach(() => {
     next: async (_, __, how) => (how?.urgent ? counts.latest : counts.pending),
     waits: async () => counts.pending > counts.latest,
     // Without a hash its number tells: it is free, a block has it, or nobody can say.
-    became: async (_, __, { hash = null, nonce, there }) => {
-      if (there && hash === null && nonce! < counts.latest) {
+    became: async (_, __, { hash = null, nonce, there, written }) => {
+      if (there && written && hash === null && nonce! < counts.latest) {
         const is = await there();
         return is === null ? { is: 'waits', hash, words: null } : is ? { is: 'done', hash, block: null } : { is: 'replaced' };
       }
