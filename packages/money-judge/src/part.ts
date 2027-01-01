@@ -44,6 +44,8 @@ export interface Part {
   reads?(): Promise<void>;
   /** What is still under way. Something planned for a day that hasn't come doesn't count, and says so. */
   unsettled(): Promise<string[]>;
+  /** In the evening of one of many days: most of them finish what they began or were asked for today. */
+  finishes?(): Promise<void>;
   /** Nothing goes wrong any more and everybody has the money: they do what somebody would who wants what they bought. */
   catchesUp?(): Promise<void>;
   /**
