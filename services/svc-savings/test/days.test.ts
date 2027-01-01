@@ -1,5 +1,7 @@
 import * as call from '@intafaced/savings-contract';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import type { PersonRow } from '../src/db.js';
+import { hadAt } from '../src/midnights.js';
 import { Line } from './support/line.js';
 import { units, until, usd, World, type Human } from './support/world.js';
 
@@ -104,6 +106,21 @@ it('reads the wallet of somebody without savings, and begins with nothing where 
   const first = await ofDay(ben, began);
   expect(first.opens).toMatchObject({ block: '0', wallet: '0', ...zero });
   expect((first.opens?.at ?? '') >= began).toBe(true);
+});
+
+// Catches: a day without an opening for everybody, because the network began on it and has forgotten its first block since (beta, 1 Jan 2027).
+it('begins with nothing where the network did, also once that has forgotten its first block, and never says so of a later one', async () => {
+  const began = await w.chain.read.getBlock({ blockNumber: 0n });
+  const next = await w.chain.read.getBlock({ blockNumber: 1n });
+  for (const { hash, number } of [began, next]) for (const one of [hash, `0x${number.toString(16)}`]) line.forgotten.add(one);
+  const ida = await w.person({ dollars: 90 });
+  const paid = await w.chain.read.getBlock();
+  await w.look(ida, 'the payment to be counted', (seen) => BigInt(seen.asOf?.block ?? 0) >= paid.number);
+  expect((await ofDay(ida, dayAt(began.timestamp))).opens).toMatchObject({ block: '0', wallet: '0', ...zero });
+  const { app } = w.running!;
+  const [person] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE wallet = ${ida.wallet.address.toLowerCase()}`;
+  await expect(hadAt(app, person!, { number: next.number, hash: next.hash, time: next.timestamp })).rejects.toThrow();
+  line.forgotten.clear();
 });
 
 // Catches: zero where nobody can say, a day that hasn't begun told as if it had, and one person's days shown to another.
