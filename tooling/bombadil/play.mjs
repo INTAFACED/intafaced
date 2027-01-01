@@ -55,7 +55,7 @@ export async function play({ kit, minutes = 3, room = '/trade/futures', size = [
   const [origin, spec] = [`${kit.PUBLIC}/__world/begin?room=${encodeURIComponent(room)}`, path.join(here, 'rules.ts')];
   const args = shrink
     ? ['browser', 'shrink', ...common, '--trace', trace, '--property', shrink, '--time-limit', `${minutes * 60}s`, origin, spec]
-    : ['browser', 'test', ...common, '--time-limit', `${minutes * 60}s`, ...(plant ? ['--exit-on-violation'] : []), origin, spec];
+    : ['browser', 'test', ...common, '--time-limit', `${minutes * 60}s`, origin, spec];
   const child = spawn(bin, args, { env: { ...process.env, CHROME: chrome, RUST_LOG: process.env.RUST_LOG ?? 'info' }, cwd: here });
   let said = '';
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (said += d));
