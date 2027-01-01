@@ -17,8 +17,11 @@ export const venueNotAsked = (err: VenueRefusalError): boolean => err.refusal.co
 export const refusedWords = (venue: string, what: string, { code, detail }: Pick<VenueRefusal, 'code' | 'detail'>): string =>
   code === 'never_sent' ? `${what} was not sent: ${detail}` : `${venue} refused ${what}: ${detail}`;
 
+/** Nobody is on the other side of the book to hold the price of a market order to. */
+export const noReferencePrice = (err: unknown): err is TradeError => err instanceof TradeError && err.code === 'trade.no_reference_price';
+
 export function finalOrderRefusal(err: unknown): string | null {
   if (err instanceof UserVenueDoorError && FINAL_DOOR_CODES.has(err.code)) return err.message;
-  if (err instanceof TradeError && err.code === 'trade.no_reference_price') return err.message;
+  if (noReferencePrice(err)) return err.message;
   return null;
 }

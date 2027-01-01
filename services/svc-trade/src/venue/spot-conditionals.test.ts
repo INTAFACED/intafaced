@@ -344,6 +344,21 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       expect((await balance(BASE)).free).toBe(a('10'));
     });
 
+    it('sells what a thin book left of it as well', async () => {
+      const row = await stop({ quantity: '5' });
+      after(25);
+      await freezeNow();
+      await outside(buyer, { symbol: SYM, side: 'buy', type: 'limit', amount: a('2'), price: a('94.5'), timeInForce: 'GTC' });
+      await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('0.1'), price: a('94.5'), timeInForce: 'IOC' });
+      await s.tick();
+      expect(row().status).toBe('firing');
+      await outside(buyer, { symbol: SYM, side: 'buy', type: 'limit', amount: a('20'), price: a('94'), timeInForce: 'GTC' });
+      after(26);
+      await s.tick();
+      expect(row()).toMatchObject({ status: 'fired', failure: null });
+      expect((await balance(BASE)).free).toBe(a('5'));
+    });
+
     // Catches: a stop too young to stay that sells all the same, because the word of the freeze hasn't reached us yet.
     it('asks by itself before it sells, also where nobody told it of the freeze', async () => {
       const row = await stop();
@@ -491,6 +506,152 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       expect(await order(spotKeys.fire(row()))).toMatchObject({ side: 'sell', status: 'filled', amount: a(sells), filled: a(sells) });
       for (const key of targets) expect(await order(key)).toMatchObject({ status: 'canceled' });
       expect(await balance(BASE)).toMatchObject({ free: a('0'), locked: a('0') });
+    });
+
+    const later = (ms: number) => (engineAhead = doorAhead = ms);
+    const pass = async () => {
+      for (const worker of [s, engine(), s]) await worker.tick();
+    };
+    const sales = async () =>
+      [...(await door.storedByPrefix(person, 'spot-cond:fire:'))].map(({ businessKey, lastOutcome }) => ({
+        key: businessKey.split(':').slice(4).join(':') || 'first',
+        filled: lastOutcome?.definite && lastOutcome.accepted ? lastOutcome.order!.filled : null,
+      }));
+    const leg = async (rowId: string) => (await s.list(person, owner)).find((one) => one.id === rowId)!.legs.at(-1)!;
+
+    // Catches: a stop that is over once a thin book took a part of it, so that nothing protects the rest; or the rest sold twice.
+    it('sells the rest too when the book took only a part, and never more than it was set for', async () => {
+      const row = await stopFor('9');
+      await buyers('4.1', '94');
+      await printAt('94');
+      await pass();
+      expect(row()).toMatchObject({ status: 'firing', failure: null });
+      expect(await sales()).toEqual([{ key: 'first', filled: a('4') }]);
+      expect(await leg(row().id)).toMatchObject({ filled: '4' });
+      // The book gets a moment to fill up again.
+      await buyers('3', '93');
+      later(14_000);
+      await pass();
+      expect(await sales()).toHaveLength(1);
+      later(15_000);
+      await pass();
+      await buyers('20', '92');
+      later(30_000);
+      await pass();
+      later(60_000);
+      await pass();
+      expect(await sales()).toEqual([
+        { key: 'first', filled: a('4') },
+        { key: 'try:2', filled: a('3') },
+        { key: 'try:3', filled: a('2') },
+      ]);
+      expect(row()).toMatchObject({ status: 'fired', failure: null });
+      expect(await leg(row().id)).toMatchObject({ status: 'filled', filled: '9' });
+      expect(await balance(BASE)).toMatchObject({ free: a('1'), locked: a('0') });
+    });
+
+    it('sells the rest at once when others trade below the worst price that it took', async () => {
+      const row = await stopFor('10');
+      await buyers('4.1', '94');
+      await printAt('94');
+      await pass();
+      await buyers('20', '80');
+      await printAt('80');
+      await s.tick();
+      expect(row()).toMatchObject({ status: 'fired' });
+      expect(await sales()).toEqual([
+        { key: 'first', filled: a('4') },
+        { key: 'try:2', filled: a('6') },
+      ]);
+    });
+
+    it.each(['stop_market', 'oco'] as const)('waits while nobody buys, and sells as soon as somebody does: %s', async (kind) => {
+      await approveAgent();
+      const over = kind === 'oco' ? { takeProfitPrice: '120' } : {};
+      const made = await s.create(person, req({ kind, triggerPrice: '95', quantity: '10', ...over }), REGION);
+      if (made.restsOn !== 'engine') throw new Error('expected the engine');
+      const row = () => store.rows.get(made.conditional.id)!;
+      const target = kind === 'stop_market' ? await sale('10', '120') : spotKeys.leg(row(), 'tp');
+      await printAt('94');
+      await pass();
+      expect(row()).toMatchObject({ status: 'firing', failure: null });
+      expect(await sales()).toEqual([]);
+      // What waits to be sold higher stays until the stop can sell.
+      expect(await order(target)).toMatchObject({ status: 'open', amount: a('10') });
+      await buyers('20', '94');
+      await pass();
+      expect(row()).toMatchObject({ status: 'fired', failure: null });
+      expect(await sales()).toEqual([{ key: 'first', filled: a('10') }]);
+    });
+
+    // Catches: the rest sent again under a new key while nobody knows what became of it.
+    it('asks what became of the rest before it sends it again', async () => {
+      const row = await stopFor('10');
+      await buyers('4.1', '94');
+      await printAt('94');
+      await pass();
+      await buyers('20', '93');
+      later(15_000);
+      const submit = door.submit.bind(door);
+      const lost = vi.spyOn(door, 'submit').mockImplementationOnce(async (...args) => {
+        await submit(...args);
+        throw new Error('TEST: the answer got lost');
+      });
+      await s.tick();
+      expect(lost).toHaveBeenCalledOnce();
+      expect(row().status).toBe('firing');
+      later(120_000);
+      await pass();
+      expect(row().status).toBe('fired');
+      expect((await sales()).map(({ key }) => key)).toEqual(['first', 'try:2']);
+      expect(await balance(BASE)).toMatchObject({ free: a('0'), locked: a('0') });
+    });
+
+    it('ends when the person sells the rest themselves, and leaves what they buy later alone', async () => {
+      const row = await stopFor('10');
+      await buyers('4.1', '94');
+      await printAt('94');
+      await pass();
+      await buyers('6', '93');
+      await sale('6', '93', 'IOC');
+      await buyers('20', '92');
+      later(60_000);
+      await pass();
+      expect(row()).toMatchObject({ status: 'fired', failure: null });
+      sim.deposit(account(), BASE, a('3'), `chain:spot-cond:${id('d')}`);
+      later(120_000);
+      await pass();
+      expect((await balance(BASE)).free).toBe(a('3'));
+      expect(await sales()).toHaveLength(1);
+    });
+
+    it('can be taken back while it still sells', async () => {
+      const row = await stopFor('10');
+      await buyers('4.1', '94');
+      await printAt('94');
+      await pass();
+      expect(await s.cancel(person, row().id)).toMatchObject({ status: 'cancelled' });
+      await buyers('20', '93');
+      later(60_000);
+      await pass();
+      expect((await balance(BASE)).free).toBe(a('6'));
+    });
+
+    it('gives up after nothing was sold many times in a row, and says what it sold before', async () => {
+      const row = await stopFor('10');
+      await buyers('4.1', '94');
+      await printAt('94');
+      await pass();
+      // The worst price is read while somebody stands at 93.9, and only the one at 80 is left when the order arrives.
+      await buyers('0.1', '80');
+      vi.spyOn(door, 'marketWorstPrice').mockResolvedValue(a('93.9'));
+      for (let n = 1; n <= 60 && row().status === 'firing'; n += 1) {
+        later(n * 5 * 60_000);
+        await s.tick();
+      }
+      expect(row()).toMatchObject({ status: 'failed', failure: expect.stringContaining('it sold 4 of 10, and the rest did not sell: ') });
+      expect(await sales()).toHaveLength(41);
+      expect((await balance(BASE)).free).toBe(a('6'));
     });
 
     it('takes down no more of the waiting sales than it needs, and never the target of another stop', async () => {
