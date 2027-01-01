@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Trade","Bitcoin"]);
+await globalThis.nc.do(print, ["say","10","Nice, a ticket with stop loss already there at 3%. But the chart is see-through: I can read the Night Shift page and 'Trade Bitcoin' through the candles, looks messy. I'll pick 1,000 dollars, Long."]);
