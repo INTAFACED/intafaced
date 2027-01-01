@@ -1,8 +1,0 @@
-const until = async (what, s, f) => { const t0 = Date.now(); for (;;) { if (await f().catch(() => false)) { print(what + ' after ' + Math.round((Date.now() - t0) / 1000) + ' s'); return true; } if (Date.now() - t0 > s * 1000) { print('NOT: ' + what); return false; } await page.waitForTimeout(500); } };
-const p = await home('phone'); await p.go('/my/get-paid/web'); await p.page.getByPlaceholder('Shop name').waitFor({ timeout: 20000 });
-await t.go('/my/get-paid/web');
-await page.getByPlaceholder('Shop name').fill('Kopi Corner'); await page.getByPlaceholder('https://shop.example').fill('https://shop.example');
-await page.getByRole('button', { name: 'Connect', exact: true }).click(); await page.getByText('Download the plugin').waitFor({ timeout: 20000 });
-print('three values still shown on the laptop', await page.getByText('Download the plugin').isVisible()); await page.getByRole('button', { name: 'Done' }).click();
-await until('the phone shows the shop', 90, () => p.page.getByText('Kopi Corner').first().isVisible());
-print('phone: form gone', (await p.page.getByPlaceholder('Shop name').count()) === 0, 'another', await p.page.getByText('Connect another shop').isVisible()); await p.snap('phone-form');
