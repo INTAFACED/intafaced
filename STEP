@@ -1,4 +1,20 @@
-await page.goto(`${new URL(page.url()).origin}/coin/BTC`); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(-1500));
+globalThis.trade = async (side, typed) => {
+  const nav = page.getByRole('navigation', { name: 'What you can do' });
+  await nav.getByRole('button', { name: side, exact: true }).click();
+  await page.waitForTimeout(1500);
+  const box = page.getByRole('textbox', { name: side === 'Buy' ? /^You pay/ : /sell/i }).last();
+  if (typed) await box.fill(typed);
+  await page.waitForTimeout(1500);
+  const rev = page.getByRole('button', { name: /^Review\b/, disabled: false }).last();
+  await rev.click();
+  const hold = page.getByRole('button', { name: /^Hold to (buy|sell)/i }).last();
+  await hold.waitFor();
+  const words = (await hold.locator('xpath=ancestor::section[1]').innerText()).replace(/\s+/g, ' ');
+  await hold.click({ delay: 1300 });
+  await page.waitForTimeout(6000);
+  return words;
+};
+print(await globalThis.trade('Buy', '2000'));
+await t.snap('bought');
+print((await page.locator('body').innerText()).slice(-1200));
 print(await page.getByRole('button').allInnerTexts());
-await t.snap('coin');
