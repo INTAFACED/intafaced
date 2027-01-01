@@ -1,18 +1,12 @@
-const { a, h } = mm; const p = a.page; const mmPress = async () => p.getByRole('dialog').getByRole('button', { name: /^MetaMask/ }).click();
-let n = mm.n;
-await n.getByTestId('cancel-btn').click(); await kit.wait(1500);
-print('1 no, card was closed in between:', (await mm.says()).slice(-210));
-// A: press, say no.
-await mmPress(); await kit.wait(2000);
-n = await mm.ask(); print('MM:', await mm.ids(n));
-await n.getByTestId('cancel-btn').click(); await kit.wait(1500);
-print('2 after no:', (await mm.says()).slice(-330)); await a.snap('b8-2-after-no');
-// B: press, close the card, open it, press again while MetaMask still asks, then say yes there.
-await mmPress(); await kit.wait(1500);
-await p.getByRole('dialog').getByRole('button', { name: 'Close' }).click(); await kit.wait(500);
-await mm.card(); await mmPress(); await kit.wait(2500);
-print('3 pressed twice:', (await mm.says()).slice(-330)); await a.snap('b8-3-pressed-twice');
-n = await mm.ask(); print('MM:', await mm.ids(n));
-if (await kit.vis(n.getByTestId('confirm-btn'))) { await n.getByTestId('confirm-btn').click(); await kit.wait(3500); }
-print('4 yes in MetaMask:', (await mm.says()).slice(0, 700)); await a.snap('b8-4-yes-after-twice');
-print('accounts the page may see:', await p.evaluate(() => new Promise((r) => { addEventListener('eip6963:announceProvider', (e) => e.detail.info.rdns === 'io.metamask' && e.detail.provider.request({ method: 'eth_accounts' }).then(async (x) => r([x.length, await e.detail.provider.request({ method: 'eth_chainId' })]))); dispatchEvent(new Event('eip6963:requestProvider')); setTimeout(r, 4000, 'none'); })));
+const { a } = mm; const p = a.page;
+mm.press = async () => p.getByRole('dialog').getByRole('button', { name: /^MetaMask/ }).click();
+await mm.press(); await kit.wait(3500);
+print('now permitted:', (await p.getByRole('dialog').count()) ? (await mm.says()).slice(0, 300) : 'card closed by itself');
+await a.snap('b8-5-metamask-in-use');
+await a.go('/home'); await kit.wait(5000);
+print('HOME:', (await mm.text()).slice(0, 600)); await a.snap('b8-6-home-metamask');
+await a.go('/trade/futures'); await kit.wait(4000);
+const form = p.getByRole('form', { name: /^Order for / });
+const f = (await form.innerText()).replace(/\s+/g, ' ');
+print('FORM:', f.slice(0, 250), '...', f.slice(-400)); await a.snap('b8-7-desk-metamask');
+print('buttons:', await Promise.all((await form.getByRole('button').all()).slice(-8).map((b) => b.innerText())));
