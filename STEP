@@ -1,5 +1,10 @@
-await page.getByRole('button',{name:/^Review/}).click();
-await page.waitForTimeout(4000);
-await t.snap('l-addr-review');
+const hold = async (loc) => { await loc.scrollIntoViewIfNeeded(); const b = await loc.boundingBox(); await page.mouse.move(b.x+b.width/2, b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); };
+await page.getByRole('textbox',{name:/last four/}).fill('1111');
+await page.getByRole('checkbox',{name:/I am not located/}).check();
+await page.waitForTimeout(1000);
+const bs = await page.locator('button:has-text("Hold")').allInnerTexts();
+await hold(page.locator('button:has-text("Hold")').first());
+await page.waitForTimeout(20000);
+await t.snap('l-addr-sent');
 const s = await page.locator('body').ariaSnapshot();
-return s.split('region "Move, send, add"')[1]?.split('region "Lower')[0].slice(0,1200);
+return [bs, s.split('region "Move, send, add"')[1]?.split('region "Lower')[0].slice(0,900)];
