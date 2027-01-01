@@ -8,7 +8,7 @@ import type { Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop
 import { SpeechSwitch } from '../../../speech/switch.tsx';
 import { useKnown, useSomeRead } from '../../columns/kit.tsx';
 import { fromMinor, ReceiptNo, Sum, toMinor, useAsked, useOne } from '../family.tsx';
-import { MoneyIn, Typed, useShopMoney, type ShopMoney } from './money.tsx';
+import { isTooMuch, MoneyIn, TooMuch, Typed, useShopMoney, type ShopMoney } from './money.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Chips, onceEach } from '../till/again.tsx';
 import { HeldOut } from '../till/tap.tsx';
@@ -327,7 +327,7 @@ function Form({ sell, shop, sales, me, to, leave, cash, waiting }: Till): JSX.El
       type(to);
     },
     open = async (): Promise<void> => {
-      if (!minor) return;
+      if (!minor || isTooMuch(minor, m.most)) return;
       const key = JSON.stringify([minor, what]),
         id = drafts.get(key) ?? crypto.randomUUID();
       drafts.set(key, id);
@@ -417,7 +417,8 @@ function Form({ sell, shop, sales, me, to, leave, cash, waiting }: Till): JSX.El
           />
         </label>
         {bad ? <p role="alert">{heard(bad)}</p> : null}
-        <button className="press" disabled={!minor || !!busy}>
+        <TooMuch minor={minor} />
+        <button className="press" disabled={!minor || isTooMuch(minor, m.most) || !!busy}>
           {busy === 'open' ? say('Making code…') : minor ? say('Show code for {amount}', { amount: show(minor) }) : say('Show code')}
         </button>
         {minor ? (

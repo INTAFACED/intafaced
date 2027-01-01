@@ -107,7 +107,7 @@ async function draw(at: string, part: Partial<ShopPart>, knows = '') {
 it('takes cash to the cent, and never adds it to what came', async () => {
   const takeCash = vi.fn<ShopPart['takeCash']>().mockResolvedValue(undefined),
     sales = [sale(2, '1999', paid), inCash(3, '1005', '2000'), sale(4, '700', { closed: true })],
-    { text, write, press, close } = await draw('', { takeCash, day: async () => ({ ...day, sales }) });
+    { text, write, press, button, close } = await draw('', { takeCash, day: async () => ({ ...day, sales }) });
   expect(text()).toContain('$19.99Phone and card · 1 sale');
   expect(text()).toContain('$10.05Cash · 1 sale');
   expect(text()).not.toContain('30.04');
@@ -117,6 +117,16 @@ it('takes cash to the cent, and never adds it to what came', async () => {
   expect(text()).toContain('Change$15.50');
   await press('Cash received');
   expect(takeCash.mock.calls[0]![0]).toMatchObject({ minor: '450', given: '2000' });
+  await press('Back');
+  // Above it the buyer needs part of the owner's address, which a cashier can't tell them.
+  for (const [typed, shut] of [
+    ['1000', false],
+    ['1000.01', true],
+  ] as const) {
+    await write(typed);
+    expect(text().includes('One code takes up to $1,000.00.')).toBe(shut);
+    expect(button(`Show code for ${typed === '1000' ? '$1,000.00' : '$1,000.01'}`).disabled).toBe(shut);
+  }
   await close();
 });
 // Catches: a cashier whose shift ran out, and who then takes the shop's money into a wallet of their own.

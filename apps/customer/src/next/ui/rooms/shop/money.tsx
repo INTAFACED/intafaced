@@ -1,6 +1,7 @@
 /** In which money a shop sells, and in which language it says so. Every screen of a till reads both from here, so the shop in rupiah and the one in dollars are one. */
 import { createContext, useContext, type JSX } from 'react';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
+import { LARGE } from '../../../get-paid/whose.ts';
 import { readDollars, typedAs } from '../../../speech/amount.ts';
 import { Meant } from '../../../speech/meant.tsx';
 import { useSpeech, type Plain, type Speech } from '../../../speech/speech.ts';
@@ -22,6 +23,8 @@ export interface ShopMoney extends Speech {
   counted(typed: string): string | null;
   /** As somebody would type it. */
   typed(minor: string): string;
+  /** The most that one code takes, null where nothing is too much. Above it the buyer has to hear part of the address from the seller, and a cashier doesn't know it. */
+  readonly most: string | null;
   /** What came with a code, beside the cash. */
   readonly came: string;
 }
@@ -42,6 +45,7 @@ export function useShopMoney(): ShopMoney {
     signed: (minor) => (minor.startsWith('-') ? '−' + show(minor.slice(1)) : show(minor)),
     counted: (typed) => ((usd ? /^0([.,]0{1,2})?$/ : /^0$/).test(typed.trim()) ? '0' : read(typed)),
     typed: (minor) => (usd ? typedAs(fromMinor(minor), speech.lang) : minor),
+    most: usd ? toMinor(LARGE) : null,
     came: usd ? speech.say('Phone and card') : 'QRIS',
   };
 }
@@ -73,4 +77,13 @@ export function Typed({ value, set, busy, none = false }: Typed & { none?: boole
   if (!value || (none && counted(value) === '0')) return null;
   if (usd) return <Meant of={readDollars(value, lang)} pick={set} off={busy} />;
   return read(value) ? null : <p role="alert">Use whole rupiah, without cents.</p>;
+}
+/** Whether this is more than one code takes. */
+export const isTooMuch = (minor: string | null, most: string | null): boolean =>
+  minor !== null && most !== null && BigInt(minor) > BigInt(most);
+export function TooMuch({ minor }: { minor: string | null }): JSX.Element | null {
+  const { most, say, show } = useShopMoney();
+  return most && isTooMuch(minor, most) ? (
+    <p role="status">{say('One code takes up to {amount}. Split the bill, or take cash.', { amount: show(most) })}</p>
+  ) : null;
 }

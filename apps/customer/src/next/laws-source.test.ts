@@ -13222,6 +13222,7 @@ ui/rooms/shop/shop.tsx
   Today() many#0 → paid ×2 | inCash
   Today() map#0 → by
   Today() show#0 → sub#1:back ×2 | sub#1:cashBack
+  disabled=<button → most
   onChange=<input → target.value ×3 | target ×3
   pick=<Chips → amount
   sell=<Form → sell
@@ -13232,6 +13233,7 @@ ui/rooms/shop/split.tsx
   .left → sub#0:minor
   .open → sub#0:minor | sub#1:paid
   =parts → closed
+  disabled=<button → most
 ui/rooms/shop/staff.tsx
   onChange=<input → target.value ×2 | target ×2
 ui/rooms/things.ts

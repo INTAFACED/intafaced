@@ -950,6 +950,7 @@ export const SENTENCES = {
     'Saving…': 'Guardando…',
     Save: 'Guardar',
     'Something went back that isn’t whole cents. Receipt …{end}': 'Se devolvió algo que no son centavos enteros. Comprobante …{end}',
+    'One code takes up to {amount}. Split the bill, or take cash.': 'Un código llega hasta {amount}. Dividí la cuenta o cobrá en efectivo.',
   },
 } as const;
 

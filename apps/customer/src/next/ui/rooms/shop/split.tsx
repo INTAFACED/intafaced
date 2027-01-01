@@ -3,7 +3,7 @@ import { useEffect, useState, type JSX } from 'react';
 import { add, sub } from '../../../base/dec.ts';
 import type { ShopPart, ShopSale, Split } from '../../../plug/rooms/shop.ts';
 import { Sum, useOne } from '../family.tsx';
-import { MoneyIn, Typed, useShopMoney } from './money.tsx';
+import { isTooMuch, MoneyIn, TooMuch, Typed, useShopMoney } from './money.tsx';
 import { TakeCash, type CashTill } from './cash.tsx';
 
 /** Its address says the whole, so the bill stands before its first part and after the page was loaded anew. */
@@ -103,7 +103,7 @@ export function SplitBill({
           className="till-form"
           onSubmit={(e) => {
             e.preventDefault();
-            if (minor && !over) ask(minor);
+            if (minor && !over && !isTooMuch(minor, m.most)) ask(minor);
           }}
         >
           <div className="till-again">
@@ -127,7 +127,8 @@ export function SplitBill({
           <Typed value={typed} set={write} busy={!!busy} />
           {over ? <p role="alert">{say('Only {amount} of this bill has no code yet.', { amount: show(left) })}</p> : null}
           {bad ? <p role="alert">{heard(bad)}</p> : null}
-          <button className="press" disabled={!minor || over || !!busy}>
+          {over ? null : <TooMuch minor={minor} />}
+          <button className="press" disabled={!minor || over || isTooMuch(minor, m.most) || !!busy}>
             {busy ? say('Making code…') : minor && !over ? say('Show code for {amount}', { amount: show(minor) }) : say('Show code')}
           </button>
           {cash && minor && !over ? (
