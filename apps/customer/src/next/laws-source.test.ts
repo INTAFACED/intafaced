@@ -852,7 +852,6 @@ live/index.ts
   .platformFeeBps → up ×2
   .price → mark ×2 | value ×4
   .safeMoneyTarget → value.target | value
-  .said → value
   .send → size.amount | size
   .signs → here
   .soFar → value
@@ -885,6 +884,7 @@ live/index.ts
   =room → value
   =roomOf → value
   =runsNow → value
+  =saysFrozen → value
   =turnedDown → value
   =up → up
   =waiting → value
@@ -2933,6 +2933,7 @@ live/orders/names.ts
 live/orders/over-time.ts
   .filled → filled
   .size → amount
+  =forReview → value
   =piecesIn → value ×2
 live/orders/plan.ts
   # at → trigger
@@ -12585,11 +12586,12 @@ live/orders/ladder.ts → 2 | 3
 live/orders/margin.ts → 0 | 7
 live/orders/moved.ts → 2 | 0
 live/orders/over-time.feature.ts → 1 | 3
-live/orders/over-time.ts → 5 | 2
+live/orders/over-time.ts → 7 | 3
 live/orders/plan.ts → 3 | 3
 live/orders/plans.ts → 0 | 4
 live/orders/record.ts → 1 | 0
 live/orders/rules.ts → 4 | 11
+live/orders/still-trades.ts → 0 | 2
 live/orders/words.ts → 0 | 4
 live/pay/index.ts → 29 | 14
 live/pay/items.ts → 3 | 0

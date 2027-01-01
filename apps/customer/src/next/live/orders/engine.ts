@@ -948,16 +948,25 @@ export function createOrders(deps: OrdersDeps) {
     const now = preview(draft);
     const facts = known.get(market);
     if (marketOf(draft) !== market || !facts || facts.owner !== acting().owner) return now;
-    return asRead(draft, judged(withUsual(draft, facts), withRule(withSums(shifted(facts, price)))));
+    return asRead(draft, judged(withUsual(draft, facts), withRule(withSums({ ...shifted(facts, price), overTime: overTime?.shown() }))));
   }
 
   type Ready = { readonly ok: true; readonly made: Omit<Made, 'id' | 'left'>; readonly facts: Facts; readonly from: number | null };
+
+  async function readPieces(): Promise<Pieces> {
+    try {
+      return await overTime?.now();
+    } catch {
+      return null;
+    }
+  }
 
   /** One market's part of a press: judged on what is true now, by our own rules, our service and the exchange. */
   async function prepare(
     asked: Draft,
     market: string,
     reads?: Reads,
+    sharedPieces?: Promise<Pieces>,
   ): Promise<Ready | { readonly ok: false; readonly refusal: Refusal; readonly quote?: string }> {
     const no = (why: Refusal, facts?: Facts) => ({ ok: false as const, refusal: why, quote: facts?.market.quoteAsset });
     let draft = asked;
@@ -986,7 +995,7 @@ export function createOrders(deps: OrdersDeps) {
     } catch {
       return no(UNREADABLE);
     }
-    const pieces = draft.do === 'close' || draft.do === 'protect' ? overTime?.now() : undefined;
+    const pieces = draft.do === 'close' || draft.do === 'protect' ? (sharedPieces ?? readPieces()) : undefined;
     const read = await readFor(draft.do === 'close', market, reads);
     if (!read.ok) return no(read.refusal);
     const { from } = read;
@@ -1324,7 +1333,7 @@ export function createOrders(deps: OrdersDeps) {
     if (why) return offeredWith(why);
     const { owner } = acting();
     const reads = oneMoment(owner!);
-    const pieces = draft.do === 'cancel' ? undefined : overTime?.now();
+    const pieces = draft.do === 'cancel' ? undefined : readPieces();
     const asked = Promise.all([reads.venue.positions(owner!), reads.venue.openOrders(owner!), reads.venue.markets()]);
     void asked.catch(() => {});
     const last = whole?.();
@@ -1346,7 +1355,7 @@ export function createOrders(deps: OrdersDeps) {
     // One that breaks is one that refuses: it never keeps the others open.
     const broke = () => ({ ok: false as const, refusal: refusal('next.failed', 'That went wrong. Nothing was sent.') });
     const each = await Promise.all(
-      ones.map(async (one) => ({ market: one.market, ...(await prepare(one, one.market, reads).catch(broke)) })),
+      ones.map(async (one) => ({ market: one.market, ...(await prepare(one, one.market, reads, pieces).catch(broke)) })),
     );
     const ready = each.filter((one) => one.ok);
     const turned = each.flatMap((one): Turned[] => (one.ok ? [] : [{ market: one.market, why: one.refusal }]));
