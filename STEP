@@ -1,3 +1,0 @@
-await page.goto('/money'); await t.settle(); await t.snap('now'); print(page.url());
-await page.getByRole('button', { name: /^Savings/ }).first().click(); await new Promise((r) => setTimeout(r, 4000)); await t.snap('sav-press');
-print(page.url(), (await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '))).slice(0, 700));
