@@ -89,7 +89,7 @@ import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
 import { createUnsent } from './orders/unsent';
-import { bothFirst, coinOf, feeShare } from './orders/words';
+import { bothFirst, coinOf, feeShare, roomWords } from './orders/words';
 import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
@@ -193,6 +193,7 @@ const orders = createOrders({
   feeFirst: () => lacks('fee'),
   feeAgreed: access.feeAgreed,
   asksThem,
+  makesRoom: () => roomSaid.read(),
   shownAt: (what, wallet) => shown.get(`${wallet} ${what}`) ?? null,
   lists: derive((get) => ({ open: account.openOrders(get), placed: account.placed(get) })),
   soFar: (one) => {
@@ -325,11 +326,20 @@ const {
   feels: (out) => spend.here()?.behind(out) ?? null,
   access,
   asksThem,
+  makesRoom: () => roomSaid.read(),
   offer,
   turnedDown,
   changed: orders.lookAgain,
   waiting: orders.preview,
   holdings: then.holdings,
+});
+/** Which of their devices has to be allowed again once this one is. Their names are only asked for when one has to. */
+const roomSaid = derive((get): string => {
+  const now = get(access.now);
+  if (!('value' in now) || !now.value.makesRoom || !now.value.missing.some(({ what }) => what === 'trading')) return '';
+  const { device, used } = now.value.makesRoom;
+  const list = get(you.devices);
+  return roomWords(('value' in list && list.value.list.find(({ id }) => id === device)?.name) || null, used);
 });
 /** The next thing this person has to allow before an order can leave, asked for one at a time and once. */
 const who: Live<Who> = derive((get): Known<Who> => {
@@ -373,7 +383,7 @@ const who: Live<Who> = derive((get): Known<Who> => {
     ...now,
     value: {
       ...now.value,
-      blocked: ('value' in asked ? turnedDown(what) : null) ?? words,
+      blocked: ('value' in asked ? turnedDown(what) : null) ?? words + (what === 'fee' ? '' : get(roomSaid)),
       next: { ...offer(what), ...(what === 'fee' ? {} : { allows: true as const }) },
     },
   };

@@ -81,6 +81,8 @@ export interface PreparedActionStore {
     releaseClaimUntil?: Date,
   ): Promise<RecordedOutcome>;
   listByPrefix(userId: string, prefix: string): Promise<readonly StoredVenueAction[]>;
+  /** When each of these keys last signed an order of this person, by its address in small letters. One that signed none since then is missing. */
+  lastOrdersSignedBy(userId: string, by: { readonly signers: readonly string[]; readonly since: Date }): Promise<ReadonlyMap<string, Date>>;
   listSignedWithdrawals(userId: string): Promise<readonly StoredVenueAction[]>;
   listSignedTriggerOrders(
     userId: string,
@@ -629,6 +631,18 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
       .slice(0, limit);
   }
 
+  async lastOrdersSignedBy(userId: string, { signers, since }: { readonly signers: readonly string[]; readonly since: Date }) {
+    const last = new Map<string, Date>();
+    for (const [id, row] of this.rows) {
+      const at = this.signedAt.get(id);
+      const signer = row.prepared.signer.address.toLowerCase();
+      if (row.userId !== userId || at === undefined || at < since || !signers.some((one) => sameAddress(one, signer))) continue;
+      if (row.prepared.intent.kind !== 'place_order' && row.prepared.intent.kind !== 'place_orders') continue;
+      if ((last.get(signer) ?? since) <= at) last.set(signer, at);
+    }
+    return last;
+  }
+
   async listByPrefix(userId: string, prefix: string) {
     return [...this.rows.values()].filter((r) => r.userId === userId && r.businessKey.startsWith(prefix));
   }
@@ -838,6 +852,7 @@ const signedAccountRow = z.object({
   signed_by: z.string().nullable(),
 });
 
+const signerOrderedRow = z.object({ signer: z.string(), at: z.date() });
 const orderedAccountRow = z
   .object({ owner: z.string(), sub_account: z.string().nullable(), at: z.date() })
   .transform((r) => ({ owner: r.owner, subAccount: r.sub_account, at: r.at }));
@@ -1209,6 +1224,18 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       ORDER BY created_at, business_key
       LIMIT ${limit}`;
     return rows.map(fromRow);
+  }
+
+  async lastOrdersSignedBy(userId: string, { signers, since }: { readonly signers: readonly string[]; readonly since: Date }) {
+    // The two kinds stand here as in user_venue_actions_signed_orders_at_idx, so that it is used.
+    const rows = signerOrderedRow.array().parse(
+      await this.sql`
+      SELECT lower(prepared #>> '{signer,address}') AS signer, max(signed_at) AS at FROM trade.user_venue_actions
+      WHERE user_id = ${userId} AND signature IS NOT NULL AND signed_at >= ${since} AND kind IN ('place_order', 'place_orders')
+        AND lower(prepared #>> '{signer,address}') = ANY(${signers.map((one) => one.toLowerCase())})
+      GROUP BY 1`,
+    );
+    return new Map(rows.map(({ signer, at }) => [signer, at]));
   }
 
   async listByPrefix(userId: string, prefix: string) {

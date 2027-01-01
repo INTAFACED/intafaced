@@ -90,6 +90,7 @@ export function createMoves({
   feels,
   access,
   asksThem,
+  makesRoom,
   offer,
   turnedDown,
   changed,
@@ -102,6 +103,7 @@ export function createMoves({
   readonly access: ReturnType<typeof createAccess>;
   /** Their wallet is one they brought, and asks them about each thing it signs. */
   readonly asksThem: () => boolean;
+  readonly makesRoom?: () => string;
   readonly offer: (what: Offered) => NonNullable<Problem['next']>;
   /** Why it didn't come when it was last asked for. */
   readonly turnedDown: (what: Offered) => string | null;
@@ -136,6 +138,7 @@ export function createMoves({
     unread: () => permissions()?.unread ?? null,
     mayTrade: access.mayTrade,
     asksThem,
+    ...(makesRoom ? { makesRoom } : {}),
     offer,
     turnedDown,
     standing,
