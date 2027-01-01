@@ -18,6 +18,7 @@ import {
   type UserVenue,
   type UserVenueAccount,
   type UserVenueFill,
+  type UserVenueOrder,
 } from '@intafaced/venue-contracts';
 import { breakevenAnswerSchema, triggerMoveAnswerSchema } from '@intafaced/contracts/trade-venue-door';
 import { startTestVenueServer, testVenueHandler, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
@@ -1660,7 +1661,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       await p.tick();
       await p.tick();
       expect(sent).toHaveLength(2);
-      expect(lanes).toEqual(['order', 'order']);
+      expect(lanes).toEqual(['exit', 'exit']);
       expect(sent[1]!.digest).toBe(sent[0]!.digest);
       expect(await store.get(USER, stop.id)).toMatchObject({ status: 'fired', failure: null });
       expect(await position()).toBeUndefined();
@@ -1882,12 +1883,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       watched.asked.length = 0;
       await fill('0.5');
       await pass();
-      expect(watched.asked.map((a) => `${a.step}: ${a.lane}`)).toEqual([
-        'prepare: order',
-        'submit: order',
-        'prepare: order',
-        'submit: order',
-      ]);
+      expect(watched.asked.map((a) => `${a.step}: ${a.lane}`)).toEqual(['prepare: exit', 'submit: exit', 'prepare: exit', 'submit: exit']);
       const first = [
         ['stop_loss', '2850', '0.5'],
         ['take_profit', '3200', '0.5'],
@@ -2502,8 +2498,11 @@ describe('engine protections against the real practice exchange (project-state#5
       ((prepared: PreparedVenueAction, next: () => ReturnType<PracticeVenue['submit']>) => ReturnType<PracticeVenue['submit']>) | null =
       null;
     let onMarkets: (() => void) | null = null;
+    let nameless: Partial<UserVenue> | null = null;
     const wrappedVenue = new Proxy({} as PracticeVenue, {
       get(_unused, prop, receiver) {
+        const own = nameless?.[prop as keyof UserVenue];
+        if (own !== undefined) return own;
         if (prop === 'submit') {
           return async (prepared: PreparedVenueAction, sig: Parameters<PracticeVenue['submit']>[1]) => {
             const run = () => practice.submit(prepared, sig);
@@ -2646,6 +2645,45 @@ describe('engine protections against the real practice exchange (project-state#5
       setOnMarkets: (fn: typeof onMarkets) => {
         onMarkets = fn;
       },
+      /** As Hyperliquid has it: a stop that follows the price takes no name of ours, and only its number there finds it. */
+      givesNoNames: () => {
+        const hidden = <T extends UserVenueOrder | null>(o: T): T => (o?.trigger?.trail ? { ...o, venueClientOrderId: null } : o);
+        const placed = async () => (await practice.orderHistory(acct)).value;
+        nameless = {
+          venue: { ...practice.venue, trailsStopsUnnamed: true },
+          openOrders: async (account) => {
+            const read = await practice.openOrders(account);
+            return { ...read, value: read.value.map(hidden) };
+          },
+          submit: async (prepared, sig) => {
+            const run = async () => {
+              const said = await practice.submit(prepared, sig);
+              return said.definite && said.accepted ? { ...said, order: hidden(said.order) } : said;
+            };
+            return submitInterceptor ? submitInterceptor(prepared, run) : run();
+          },
+          orderByClientId: async (account, id) => {
+            if (id.startsWith('0x')) {
+              const read = await practice.orderByClientId(account, id);
+              return read.value?.trigger?.trail ? { ...read, value: null } : read;
+            }
+            const row = (await placed()).find(({ order }) => order.venueOrderId === id);
+            return { ...(await practice.openOrders(acct)), value: hidden(row?.order ?? null) };
+          },
+          trailingStopPlaced: async (_account, stop, { since, until }) => {
+            const row = (await placed()).find(
+              ({ order, placedAt }) =>
+                order.trigger?.trail?.by === stop.trail.by &&
+                order.trigger.trail.retracement === stop.trail.retracement &&
+                order.side === stop.side &&
+                order.amount === stop.amount &&
+                placedAt >= since &&
+                placedAt <= until,
+            );
+            return { ...(await practice.openOrders(acct)), value: hidden(row?.order ?? null) };
+          },
+        };
+      },
     };
   }
 
@@ -2714,6 +2752,64 @@ describe('engine protections against the real practice exchange (project-state#5
       } finally {
         env.close();
       }
+    });
+
+    describe('where the exchange gives it no name of ours (project-state#6129)', () => {
+      const settled = (env: Env, { actionKey }: { actionKey: string }) => env.door.settleUnanswered(person, actionKey);
+
+      it('goes without our fee, is found by its number, and is over once it has closed the trade', async () => {
+        const env = await setupPractice();
+        try {
+          env.givesNoNames();
+          const created = await place(env, 'trail-1');
+          expect(created.prepared.intent).toMatchObject({ builderFee: null });
+          expect((await env.sendOwner(created)).outcome).toMatchObject({ accepted: true, order: { venueClientOrderId: null } });
+          env.setMarket('3299', '3300', '3300');
+          const list = () => env.protections.list(person, owner);
+          expect(await list()).toMatchObject([{ kind: 'trailing_stop', restsOn: 'venue', status: 'armed', currentTrigger: '3234' }]);
+          env.setMarket('3230', '3231', '3230');
+          env.advance(60_000);
+          expect((await env.practice.positions(env.acct)).value).toEqual([]);
+          expect((await env.door.orderByKey(person, created.actionKey)).order).toMatchObject({ status: 'filled' });
+        } finally {
+          env.close();
+        }
+      });
+
+      it('is one stop when the answer was lost, and is called lapsed only once it can not arrive any more', async () => {
+        const env = await setupPractice();
+        try {
+          env.givesNoNames();
+          const first = await place(env, 'trail-1');
+          env.setSubmitInterceptor(async (_prepared, next) => {
+            await next();
+            throw new Error('the line broke');
+          });
+          await env.sendOwner(first).catch(() => undefined);
+          let sent = 0;
+          env.setSubmitInterceptor(async (_prepared, next) => {
+            sent += 1;
+            return next();
+          });
+          expect(await settled(env, first)).toEqual({ state: 'accepted', detail: null });
+          expect((await env.sendOwner(first)).outcome).toMatchObject({ definite: true, accepted: true });
+          expect([sent, (await stops(env)).length]).toEqual([0, 1]);
+
+          const next = await place(env, 'trail-2', {
+            trailingPercent: '3',
+            replaces: [(await env.practice.openOrders(env.acct)).value[0]!.venueOrderId!],
+          });
+          env.setSubmitInterceptor(async () => {
+            throw new Error('it never left');
+          });
+          await env.sendOwner(next).catch(() => undefined);
+          expect(await settled(env, next)).toEqual({ state: 'waiting', detail: null });
+          env.advance(3 * 24 * 60 * 60_000);
+          expect(await settled(env, next)).toEqual({ state: 'lapsed', detail: null });
+        } finally {
+          env.close();
+        }
+      });
     });
 
     it('takes the place of a plain stop, which stands until the new one does', async () => {

@@ -6,7 +6,7 @@ import { planMemory } from './send-memory';
 
 const partial = <T>(x: Partial<T>): T => x as T;
 const OWNER = '0x1111111111111111111111111111111111111111';
-const TYPED = { domain: { name: 'TEST' }, types: {}, primaryType: 'Order', message: {} };
+const TYPED = { domain: { name: 'INTAFACED Practice' }, types: {}, primaryType: 'Order', message: {} };
 const HELD_MS = 15_000;
 /** Our service looks this long for an action that it doesn't know. */
 const LOOKS_MS = 1_600;

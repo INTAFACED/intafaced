@@ -18,11 +18,23 @@ import { shareText, useShares } from '../columns/home.tsx';
 import { Beside } from '../columns/beside.tsx';
 import { HouseIs, Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
-import { KEPT_ROW, useKeptCount } from '../columns/doors.tsx';
+import { KEPT_ROW, useKeptCount, useKeptSilent } from '../columns/doors.tsx';
 import { BecauseOf } from '../columns/because.tsx';
-import { EARNS_HERE, NOT_SAID, freePart, heldName, isWayIn, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
+import {
+  EARNS_HERE,
+  NOT_SAID,
+  freePart,
+  heldName,
+  heldShort,
+  isWayIn,
+  usePlaces,
+  leavesOf,
+  useAllLeaves,
+  useByName,
+} from '../columns/leaves.ts';
 import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
+import { SIMULATED, useSimulated } from '../columns/simulated.tsx';
 import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
 import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
@@ -507,12 +519,14 @@ function PhoneTaxes(): JSX.Element | null {
 export function MoneyRoom(): JSX.Element {
   const gap = useGap(usePlug().money?.places);
   const plug = usePlug(),
+    simulated = useSimulated(plug),
     none = useNoMoves(),
     open = useOpens(),
     sell = useSells(),
     shops = useShops(),
     pay = usePay(),
-    unkept = useKeptCount(plug) === 0;
+    unkept = useKeptCount(plug) === 0,
+    silentKept = useKeptSilent(plug);
   useLines(plug);
   useLook();
   const { leave } = useContext(HouseIs),
@@ -667,6 +681,7 @@ export function MoneyRoom(): JSX.Element {
       ) : null}
       <Pane className="places" label="Balances">
         <Title to={{ k: 'worth' }}>Balances</Title>
+        {simulated ? <p className="words">{SIMULATED}</p> : null}
         {places.map((p) => (
           <Line
             key={p.where}
@@ -674,7 +689,17 @@ export function MoneyRoom(): JSX.Element {
             {...(p.where === 'savings' && leave ? { press: () => leave({ room: 'more', part: 'savings' }) } : { to: placePage(p.where) })}
             face={<Sign of={WHERE[p.where][1]} />}
             name={WHERE[p.where][0]}
-            sub={p.where === 'wallet' ? (on ? `On ${on}` : 'Only you') : isWayIn(p) ? EARNS_HERE : p.keptBy}
+            sub={
+              p.where === 'wallet'
+                ? on
+                  ? `On ${on}`
+                  : 'Only you'
+                : isWayIn(p)
+                  ? EARNS_HERE
+                  : p.where === 'protected' && silentKept
+                    ? KEPT_ROW.silent
+                    : heldShort(p)
+            }
             mid={
               <span className="fill">
                 <i

@@ -20,13 +20,13 @@ export interface OwnerActionContext {
   readonly test: boolean;
 }
 
-type FieldDef = { readonly name: string; readonly type: string };
+export type FieldDef = { readonly name: string; readonly type: string };
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/i;
-const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+export const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const MAX_UINT64 = 0xffffffffffffffffn;
 
-const HL_DOMAIN_FIELDS: readonly FieldDef[] = [
+export const HL_DOMAIN_FIELDS: readonly FieldDef[] = [
   { name: 'name', type: 'string' },
   { name: 'version', type: 'string' },
   { name: 'chainId', type: 'uint256' },
@@ -48,6 +48,8 @@ const HL_TRADE_FIELDS: readonly FieldDef[] = [
   { name: 'source', type: 'string' },
   { name: 'connectionId', type: 'bytes32' },
 ];
+/** External: how the exchange names which of its two networks an action is for. */
+export const chainSaid = (test: boolean): string => (test ? 'Testnet' : 'Mainnet');
 const HL_USD_SEND_FIELDS: readonly FieldDef[] = [
   { name: 'hyperliquidChain', type: 'string' },
   { name: 'destination', type: 'string' },
@@ -55,12 +57,12 @@ const HL_USD_SEND_FIELDS: readonly FieldDef[] = [
   { name: 'time', type: 'uint64' },
 ];
 
-const SIM_DOMAIN_FIELDS: readonly FieldDef[] = [
+export const SIM_DOMAIN_FIELDS: readonly FieldDef[] = [
   { name: 'name', type: 'string' },
   { name: 'version', type: 'string' },
   { name: 'chainId', type: 'uint256' },
 ];
-const SIM_ACTION_FIELDS: readonly FieldDef[] = [
+export const SIM_ACTION_FIELDS: readonly FieldDef[] = [
   { name: 'venue', type: 'string' },
   { name: 'owner', type: 'string' },
   { name: 'subAccount', type: 'string' },
@@ -84,7 +86,12 @@ function exactFields(fields: unknown, expected: readonly FieldDef[]): boolean {
   });
 }
 
-function typesMatch(types: unknown, primaryType: string, expectedFields: readonly FieldDef[], domainFields: readonly FieldDef[]): boolean {
+export function typesMatch(
+  types: unknown,
+  primaryType: string,
+  expectedFields: readonly FieldDef[],
+  domainFields: readonly FieldDef[],
+): boolean {
   if (!isRecord(types)) return false;
   for (const key of Object.keys(types)) {
     if (key === primaryType) {
@@ -98,17 +105,17 @@ function typesMatch(types: unknown, primaryType: string, expectedFields: readonl
   return Object.hasOwn(types, primaryType);
 }
 
-function sameAddress(actual: unknown, expected: string): boolean {
+export function sameAddress(actual: unknown, expected: string): boolean {
   return (
     typeof actual === 'string' && ADDRESS_RE.test(actual) && ADDRESS_RE.test(expected) && actual.toLowerCase() === expected.toLowerCase()
   );
 }
 
-function positiveChainId(value: unknown): boolean {
+export function positiveChainId(value: unknown): boolean {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
-function parseUint64(value: unknown): bigint | null {
+export function parseUint64(value: unknown): bigint | null {
   if (typeof value === 'bigint') return value >= 0n && value <= MAX_UINT64 ? value : null;
   if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : null;
   if (typeof value === 'string' && /^(?:0|[1-9]\d*)$/.test(value)) {
@@ -143,7 +150,7 @@ function matchesHyperliquid(
   if (domain.name !== 'HyperliquidSignTransaction' || domain.version !== '1') return false;
   if (!positiveChainId(domain.chainId) || !sameAddress(domain.verifyingContract, ZERO_ADDRESS)) return false;
 
-  const expectedChain = context.test ? 'Testnet' : 'Mainnet';
+  const expectedChain = chainSaid(context.test);
   if (expected.kind === 'approve_agent' || expected.kind === 'revoke_agent') {
     if (primaryType !== 'HyperliquidTransaction:ApproveAgent') return false;
     if (!typesMatch(types, 'HyperliquidTransaction:ApproveAgent', HL_APPROVE_AGENT_FIELDS, HL_DOMAIN_FIELDS)) return false;
@@ -188,6 +195,21 @@ function matchesHyperliquid(
     typeof message.maxFeeRate === 'string' &&
     matchesPercentBps(message.maxFeeRate, expected.maxFeeBps)
   );
+}
+
+/** External: the actions of the exchange that hand somebody's money on, by the name they are signed under. */
+const HANDS_MONEY_ON = ['Withdraw', 'SendToEvmWithData', 'UsdSend', 'SpotSend', 'SendAsset'].map((one) => `HyperliquidTransaction:${one}`);
+/**
+ * Whether signing it could give their money away: to anybody but themselves at the exchange, or in words that aren't the exchange's at all, such as a
+ * permission for a coin. Nobody signs that by itself; whoever asked for a withdrawal holds it against that (`own-withdrawal`).
+ */
+export function givesMoneyAway(typedData: unknown, owner: string): boolean {
+  if (!isRecord(typedData) || !isRecord(typedData.domain) || !isRecord(typedData.message)) return true;
+  const { domain, primaryType, message } = typedData;
+  if (isPlayMoneyDomain(domain.name)) return message.kind === 'withdraw' || message.kind === 'usd_send';
+  if (domain.name === 'Exchange') return false;
+  if (domain.name !== 'HyperliquidSignTransaction' || typeof primaryType !== 'string') return true;
+  return HANDS_MONEY_ON.includes(primaryType) && !(primaryType.endsWith(':SendAsset') && sameAddress(message.destination, owner));
 }
 
 /** Our own stand-ins, whose signatures mean nothing to any real exchange. */

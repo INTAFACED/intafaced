@@ -76,6 +76,8 @@ export interface Place {
   name: string; // "Your wallet"
   /** Who holds it: "Only you", "Hyperliquid", the partner's name. Empty as long as nobody said it: then a screen says nothing. */
   keptBy: string;
+  /** Of the trading account: nothing takes money out of it but the signature of their own wallet. Missing: nobody said it, or nothing can leave there. */
+  yours?: true;
   /** The person's own address there, when there is one. */
   address: string | null;
   /** Of a wallet: the networks whose coins are counted here, by name. What it holds on another one isn't in `value`. */

@@ -12,6 +12,7 @@ import { Copy } from './copy.tsx';
 import { helpedNow } from './helping.tsx';
 import { Order } from './order.tsx';
 import { FindKey, MainKey, TakeBack, TakeOver } from './main-key.tsx';
+import { TellOfIt } from './reach.tsx';
 import { NotMine, Unwarned } from './unwarned.tsx';
 import { CantSend, Friends, NotCovered, NotYet, Square } from './protect.tsx';
 import { at, claimAgainst, Letters, sum } from './rescue.tsx';
@@ -298,6 +299,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
       <Warnings account={account} phone={phone} go={go} />
       <Frozen />
       <Unwarned account={account} />
+      <TellOfIt account={account} />
       {unknownKey(account) && !findsInWarning(account) ? <FindKey account={account} /> : null}
       <TakeOver account={account} phone={phone} />
       <TakeBack account={account} go={go} />
@@ -371,7 +373,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
           <FindKey account={null} small another />
         </>
       )}
-      {phone ? <NotCovered waits={offer?.waits} /> : null}
+      {phone ? <NotCovered waits={offer?.waits} account={account} /> : null}
     </div>
   );
 }

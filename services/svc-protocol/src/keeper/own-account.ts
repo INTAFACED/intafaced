@@ -42,7 +42,7 @@ export const postgresOwnAccounts = (sql: Sql): OwnAccounts => ({
   },
   async forget({ userId, chainId, account }, key) {
     await sql`
-      UPDATE protocol.followed_accounts SET own_key = NULL, own_since = NULL, own_ended = own_ended + 1
+      UPDATE protocol.followed_accounts SET own_was = own_key, own_key = NULL, own_since = NULL, own_ended = own_ended + 1
       WHERE user_id = ${userId}::uuid AND chain_id = ${chainId} AND lower(account) = ${account.toLowerCase()}
         AND own_key = ${key.toLowerCase()}`;
   },

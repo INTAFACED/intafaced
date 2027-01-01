@@ -909,7 +909,6 @@ live/index.ts
   .platformFeeBps → up ×2
   .price → mark ×2 | value ×4
   .safeMoneyTarget → value.target | value
-  .said → value
   .sale → sale
   .send → sale | size.amount | size
   .signs → here
@@ -1622,29 +1621,39 @@ live/money/files.ts
   not known → effect | net
 live/money/have.ts
   # keeps it back# .amount → sub#0:value | sub#1:leaves
-  .amount → add#0:amount | amount | sub#0:ZERO | sub#1:owed | worth ×2
+  , due # → due
+  .amount → add#0:amount | amount | sub#0:ZERO ×2 | sub#1:owed | sub#1:amount | worth ×2
+  .dollars → amount
+  .interest → value.interest | trading.value | trading
   .value → amount
   =apart → asset | amount
   =aside → forCoins
-  =coins → value
+  =beside → sub#0:lent | sub#1:owed
+  =coins → value | coins.value
+  =debt → sub#0:value | sub#1:owed
   =dollars → sub#0:asset | add#0:apart | add#1:lent | add#1:owed
+  =due → due
   =held → amount
   =incomplete → asset
   =keeper → exchange
   =leaves → leaves ×3 | value
   =left → sub#0:left ×2 | sub#1:own | sub#0:dollars | sub#1:amount
+  =lent → asset | amount
   =lying → coins.value
   =mayLeave → sub#0:value | sub#1:held
+  =others → asset
   =owed → owed
   =price → asset | where
+  =refill → between.value
   =shown → amount
   =stays → amount
   =sum → amount | value
   =total → value
+  =unnamed → amount | sub#0:unnamed | sub#1:amount
   =value → value
-  Borrowed on your coins .amount → sub#0:ZERO | sub#1:owed
   haveOf() filter#0 → to
   haveOf() lies#1 → between.value
+  haveOf() setAside#2 → value
   haveOf() → trading | apart
   parts() compare#0 → value
   parts() compare#1 → value
@@ -1677,7 +1686,6 @@ live/money/index.ts
   .dollars → total
   .each → mark
   .everything → everything
-  .exchange → up
   .free → free
   .in → value ×2
   .orders → value
@@ -2034,6 +2042,7 @@ live/money/stands.ts
   .exchange → seen.exchange
   =all → value.trading | value
   =lost → value
+  =passed → value
   =said → value ×2
   =same → trading
   =trading → trading ×2
@@ -2734,6 +2743,7 @@ live/orders/ends.ts
 live/orders/engine.ts
   # of it filled at once. → filled ×2
   .again → before
+  .amount → preview.size
   .at → trigger
   .atOnce → AT_ONCE_MOST
   .by → by
@@ -2790,6 +2800,7 @@ live/orders/engine.ts
   =said → data.value | made
   =short → left ×2
   =size → filled
+  =sized → size | filled
   =spread → sent | by
   =sum → sum
   =takesExit → trigger
@@ -3065,13 +3076,15 @@ live/orders/plan.ts
   , you could lose more, about # → makes
   .again → price | size.amount | size
   .amount → size ×3
+  .by → by
   .closes → covers
   .free → coins.dollars
   .lot → market.lotSize
+  .name → part.size | part
   .onceSet → leverage
   .practiceCloseSpread → whole
   .price → price ×2
-  .size → size
+  .size → size ×2
   .title → size
   =all → before
   =at → ask | bid
@@ -3092,6 +3105,7 @@ live/orders/plan.ts
   =middle → add#0:before
   =most → max·1
   =near → filled.ifStop | filled
+  =parts → size
   =prices → trigger.price | trigger
   =restingIds → trigger | remaining
   =role → trigger
@@ -3109,6 +3123,7 @@ live/orders/plan.ts
   Mark trigger → trigger.price ×2 | order.trigger ×2
   Set take profit on # of your # # # at a mark price of #.# .after → size
   Size → size
+  The # follows the price.# .size → size
   The added # → adds ×2
   What still rested in # is cancelled.# .whole → whole
   Your order to close rests at #. → price
@@ -3126,6 +3141,7 @@ live/orders/plan.ts
   of your # → size ×2
   on # of your → size
   orderYour order to close rests at #.# → size
+  target # → part.target | part
   than # → price
   than #. → price
   to # → trigger.price | trigger
@@ -3374,6 +3390,18 @@ live/orders/still-trades.ts
   =total → min#0:reduces | min#1:size | add#1:other
   =when → price
   is for the # → size
+live/orders/targets.ts
+  .at → trigger.price | trigger
+  .share → remaining
+  =allOf → add#0:sum
+  =inParts → share
+  =left → sub#0:left | sub#1:part
+  =none → share
+  =rest → sub#1:size
+  =shares → share
+  =small → size
+  et here is an order of its own, and the # → size
+  for the target at # → target
 live/orders/turn.ts
   .after → liquidation.after | liquidation | after
   .amount → size
@@ -4997,6 +5025,16 @@ ui/alerts/Condition.tsx
   side=<Study → than
   value=The number → value
   value=What it is held against → than
+ui/alerts/TellHere.tsx
+  .part → part
+  .value → value
+  =all → value
+  =stops → waits
+  =to → to
+  =told → value
+  onChange=The six digits in our message → target.value | target
+ui/alerts/offer.ts
+  =kind → about
 ui/app/coin.tsx
   =high → max·1
   =width → max·1
@@ -5462,6 +5500,11 @@ ui/columns/leaves.ts
   .gaps → value
   .places → value
   =all → money.mayLeave
+  =here → here
+  =isWayIn → value
+  =keeps → value.keeps | value
+  =kept → add#0:amount | add#1:amount
+  =over → sub#0:rest | sub#1:mayLeave
   =rest → sub#0:value | add#1:amount
   =silent → amount
   Can leave now .amount → mayLeave
@@ -5701,6 +5744,8 @@ ui/columns/shut.tsx
   =which → shut.other
   onClick=<button → shut.other
   useShut() → value
+ui/columns/simulated.tsx
+  useSimulated() → value
 ui/columns/spread.tsx
   =current → mul·floor | mul#0:slippage
   Est. slippage → noLess#0:slips | value
@@ -6963,7 +7008,7 @@ ui/desk/index.tsx
   =positions → value
   =prefix → value
   =recompare → before
-  =stop → stop
+  =stop → stops | stop
   =told → whole
   =watch → target ×2
   =windows → closed
@@ -12992,7 +13037,7 @@ live/from-wallet/later.ts → 0 | 1
 live/from-wallet/notes.ts → 0 | 2
 live/from-wallet/steps.ts → 0 | 3
 live/from-wallet/words.ts → 0 | 13
-live/index.ts → 25 | 23
+live/index.ts → 26 | 24
 live/lab/index.ts → 13 | 2
 live/lab/numbers.ts → 5 | 0
 live/lab/said.ts → 0 | 13
@@ -13030,7 +13075,7 @@ live/money/cents.ts → 1 | 0
 live/money/coins.ts → 2 | 0
 live/money/copied.ts → 8 | 4
 live/money/files.ts → 0 | 8
-live/money/have.ts → 20 | 22
+live/money/have.ts → 32 | 38
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 81 | 15
 live/money/lists.ts → 38 | 12
@@ -13050,7 +13095,7 @@ live/money/rooms.ts → 60 | 18
 live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 3
-live/money/stands.ts → 10 | 1
+live/money/stands.ts → 12 | 2
 live/money/then.ts → 129 | 36
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 8
@@ -13176,6 +13221,7 @@ live/you/index.ts → 2 | 0
 live/you/later.ts → 0 | 2
 live/you/letters.ts → 0 | 6
 live/you/lock.ts → 2 | 3
+live/you/notices.feature.ts → 0 | 1
 live/you/orders.ts → 10 | 12
 live/you/parts.ts → 0 | 16
 live/you/reads.ts → 0 | 1
@@ -13187,6 +13233,8 @@ live/you/wallets.feature.ts → 0 | 1
 live/you/wallets.ts → 0 | 11
 ui/account-scope.ts → 5 | 0
 ui/alerts/Condition.tsx → 8 | 2
+ui/alerts/TellHere.tsx → 10 | 6
+ui/alerts/offer.ts → 2 | 1
 ui/app/coin.tsx → 1 | 0
 ui/around/film.ts → 1 | 0
 ui/around/first.ts → 2 | 0
@@ -13217,7 +13265,7 @@ ui/columns/kit.tsx → 13 | 20
 ui/columns/landed.ts → 2 | 0
 ui/columns/last-home.ts → 0 | 1
 ui/columns/last-trades.ts → 1 | 2
-ui/columns/leaves.ts → 1 | 4
+ui/columns/leaves.ts → 1 | 5
 ui/columns/left.ts → 1 | 0
 ui/columns/lists.tsx → 0 | 8
 ui/columns/made.ts → 2 | 0
@@ -13513,6 +13561,7 @@ ui/you/kept/main-key.tsx → 2 | 1
 ui/you/kept/money.tsx → 5 | 8
 ui/you/kept/order.tsx → 2 | 0
 ui/you/kept/protect.tsx → 0 | 2
+ui/you/kept/reach.tsx → 2 | 2
 ui/you/kept/rescue.tsx → 8 | 4
 ui/you/kept/said.ts → 0 | 2
 ui/you/kept/send-in.tsx → 0 | 1
