@@ -1,0 +1,5 @@
+await t.long('BTC', 1000, { stop: '2%' }).then(r=>print(JSON.stringify(r)?.slice(0,300))).catch(async e=>{print(String(e).slice(0,500))});
+const ph = await home('phone'); const p = ph.page ?? ph; 
+await p.goto('/coin/BTC'); await p.locator('.c-chart').first().waitFor(); await p.waitForTimeout(2500);
+await ph.snap?.('p0-day');
+print(await p.evaluate(()=>location.pathname+' '+innerWidth+'x'+innerHeight+' '+(document.querySelector('.sh')?.innerText??'').replace(/\s+/g,' ').slice(0,400)));
