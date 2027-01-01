@@ -1,0 +1,2 @@
+const T = await import(process.cwd() + '/apps/mobile/tap/played/together.mjs');
+await T.prepare(kit.here.out); print('built');
