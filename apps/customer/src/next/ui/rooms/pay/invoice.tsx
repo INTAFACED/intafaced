@@ -1,7 +1,7 @@
 import { bankAmount as local } from '../../../base/bank-amount.ts';
 import { HouseIs, cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useFrozen } from '../../../base/frozen.ts';
-import { cmp } from '../../../base/dec.ts';
+import { cmp, sub } from '../../../base/dec.ts';
 import { clockTime, dayDate, weekdayLong, dayHeading, yearOf } from '../../../../shared/time.ts';
 import { useContext, useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import type { BankHome, BankOrder, BankPlan } from '../../../plug/rooms/bank.ts';
