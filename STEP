@@ -1,0 +1,7 @@
+globalThis.one=async(method,params=[])=>{const r=await fetch('http://127.0.0.1:17531',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});const j=await r.json();return j.result??j.error;};
+print(JSON.stringify(await one('eth_blockNumber')));
+await page.goto(`${kit.PUBLIC}/my/savings`); await page.waitForTimeout(9000);
+globalThis.text=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' · ');
+print((await text()).slice(0,2500));
+print(JSON.stringify(await page.getByRole('button').allInnerTexts()).slice(0,1200));
+await t.snap('savings');
