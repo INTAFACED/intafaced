@@ -316,6 +316,11 @@ export const BANK_PAY_TILL_SALES = defineProcedure({
     // Cash never came from the partner, so it is no part of `sales`. A cashier reads their own.
     cash: z.array(tillCashSale).nullish(),
   }),
+  samples: [
+    { verdict: 'accept', input: { till: 'usd' } },
+    { verdict: 'accept', input: null },
+    { verdict: 'refuse', input: { till: 'eur' } },
+  ],
 });
 const whole = z.string().regex(/^\d{1,15}$/);
 const signed = z.string().regex(/^-?\d{1,15}$/);
@@ -366,6 +371,11 @@ export const BANK_PAY_TILL_DAYS = defineProcedure({
   path: 'bankPay.tillDays',
   input: z.object(which).nullish(),
   output: tillDays,
+  samples: [
+    { verdict: 'accept', input: { till: 'usd' } },
+    { verdict: 'accept', input: null },
+    { verdict: 'refuse', input: { till: 'eur' } },
+  ],
 });
 /** Closes what came since the last close, if every rupiah is explained. The same `id` is the same day. */
 export const BANK_PAY_TILL_CLOSE = defineProcedure({
