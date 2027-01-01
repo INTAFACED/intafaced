@@ -14,7 +14,24 @@ import { its } from '../moves/sending/own';
 import { keepers } from '../orders/aside';
 import { stays } from '../moves/sending/ways';
 import { owner, venueSays, venueStatus } from '../services';
-import { all, derive, has, live, LOADING, map, perObject, reached, type Answer, type Get, type Store } from '../store';
+import {
+  all,
+  countsPersonal,
+  derive,
+  has,
+  lensNow,
+  live,
+  LOADING,
+  map,
+  perLens,
+  perObject,
+  reached,
+  readNow,
+  through,
+  type Answer,
+  type Get,
+  type Store,
+} from '../store';
 import { createBehind, SOON_MS, WAIT_MS } from './behind';
 import { behindOf, written } from './cents';
 import { AS_NOW, boughtOf, cameUnseen, dayOf, soldInADay, unexplained } from './coins';
@@ -24,6 +41,7 @@ import { askPassages, coinsReadAt, departsOn, landedIn, leftWallet, listed, pass
 import type { Moved } from './moved';
 import { type InIdeas, inIdeas, waysOfIdeas } from './ideas';
 import { doorIn } from '../../../features/protocol/plain';
+import { neverThere } from './never-there';
 import { createOnce, type Lying, type Way } from './once';
 import { inOrders, type InOrders } from './orders-wallet';
 import { cameIn, isDollar } from './past';
@@ -93,7 +111,10 @@ function liesIn(now: VenueAccountSummary, rows: readonly VenueBalance[], lends: 
   };
 }
 
+/** No account there, so nothing in it. */
+const NOTHING_THERE: Omit<Trading, 'stays'> = { coins: [], leaves: '0', apart: [], positions: [], orders: [] };
 function trading(get: Get): Answer<Trading> {
+  if (neverThere(get)) return { value: { ...NOTHING_THERE, stays: stays(get(venueStatus).up) }, at: Date.now() };
   const [open, vaults, { up }] = [account.openOrders(get), account.vaults(get), get(venueStatus)];
   const reads = [account.summary(get), account.balances(get), account.heldPositions(get), account.lending(get)] as const;
   return all(reads, (now, balances, held, lending): Trading => {
@@ -194,10 +215,11 @@ function between(get: Get): Answer<readonly Way[]> {
   // only a deposit that is under way needs to know whose money it can be
   const route: ReturnType<typeof depositRoute> = waits ? depositRoute(get) : { value: null, at: Date.now() };
   const none = { value: null, at: Date.now() };
-  const bank = spending(get) !== null;
+  const bank = countsPersonal() && spending(get) !== null;
   const says = get(venueSays);
   const into = bank ? intoSpending(get) : none;
   const filling: ReturnType<typeof credits> = bank ? credits(get) : { value: [], at: none.at };
+  const isWhole = countsPersonal();
   return all([coming, account.withdrawals(get), route, into, filling], (landing, going, by, till, filled): Way[] => {
     const seen = (tx: string | undefined) => filled.find((one) => one.txHash.toLowerCase() === tx?.toLowerCase());
     /** Paid out to Spending a moment ago, and not on its list. */
@@ -412,7 +434,7 @@ function between(get: Get): Answer<readonly Way[]> {
           takes: one.amount,
           ...(one.status === 'pending' ? {} : { there: true as const }),
         })),
-    ];
+    ].filter(({ from, to }) => isWhole || [from, to].every((one) => one === 'wallet' || one === 'trading'));
   });
 }
 /** After this long what lies in the account of somebody who lends or owes was surely read again. */
@@ -495,60 +517,68 @@ function pricesOf(prices: Answer<Readonly<Record<string, Quote>>>): Pick<Seen, '
   };
 }
 
-const once = createOnce();
+const onces = perLens(createOnce);
 /** While nobody can tell whether something has arrived yet, the lists and places that tell are asked again, and not at their next turn. */
 const ASKS_EVERY_MS = 2_500;
-let askedAt = 0;
+const asked = perLens(() => ({ at: 0 }));
 function asksAgain(get: Get) {
-  if (Date.now() - askedAt >= ASKS_EVERY_MS) {
-    askedAt = Date.now();
-    const whose = owner.read().address;
-    queueMicrotask(() => {
-      askPassages();
-      askWallet();
-      askProtected();
-      if (whose !== null) reloadVenueReads(`next-withdrawals:${whose}`, `next-deposits:${whose}`);
-    });
+  const last = asked();
+  if (Date.now() - last.at >= ASKS_EVERY_MS) {
+    last.at = Date.now();
+    const [as, whose] = [lensNow(), readNow(owner).address];
+    queueMicrotask(() =>
+      through(as, () => {
+        askPassages();
+        askWallet();
+        askProtected();
+        if (whose !== null) reloadVenueReads(`next-withdrawals:${whose}`, `next-deposits:${whose}`);
+      }),
+    );
   }
-  get(reached(askedAt + ASKS_EVERY_MS));
+  get(reached(last.at + ASKS_EVERY_MS));
 }
-let whole: { readonly whose: string; readonly seen: Answer<Seen> } | null = null;
+const wholes = perLens((): { one: { readonly whose: string; readonly seen: Answer<Seen> } | null } => ({ one: null }));
 /** While only one of trading's two reads has a move, the sum of the moment before stands: it was right, and in a second or two it is again. */
 function seenNow(get: Get): Answer<Seen> {
   const whose = account.whose(get) ?? '';
-  const [coins, bank] = [wallet(get), spending(get)];
+  const isWhole = countsPersonal();
+  const [coins, bank] = [wallet(get), isWhole ? spending(get) : null];
   const priced = pricesOf(asAnswer(get(quotes)));
-  const behind = inProtected(get, (asset) => priced.price(asset, 'protected') !== null);
-  const ideas = inIdeas(get);
-  const savings = inSavings(get);
-  const orders = inOrders(
-    get,
-    coins.map((one) => one.chainId),
-  );
-  const moving = once(whose, lyingNow(get, coins, bank, { behind, ideas, savings }), between(get));
+  const behind = isWhole ? inProtected(get, (asset) => priced.price(asset, 'protected') !== null) : null;
+  const ideas = isWhole ? inIdeas(get) : null;
+  const savings = isWhole ? inSavings(get) : null;
+  const orders = isWhole
+    ? inOrders(
+        get,
+        coins.map((one) => one.chainId),
+      )
+    : null;
+  const last = wholes();
+  const moving = onces()(whose, lyingNow(get, coins, bank, { behind, ideas, savings }), between(get));
   if (moving.asks) asksAgain(get);
   const seen = seenOf(get, coins, bank, { behind, ideas, savings, orders }, moving);
   if (moving.apart && has(seen)) {
-    if (whole?.whose === whose && has(whole.seen)) return whole.seen;
+    if (last.one?.whose === whose && has(last.one.seen)) return last.one.seen;
     // A page that has just been opened has no sum from before, and none that is wrong for a moment.
     return LOADING;
   }
-  whole = { whose, seen };
+  last.one = { whose, seen };
   return seen;
 }
 /** So long every place has to answer before the total goes on without it. A slow line brings most within three seconds. */
 const LOADS_MS = 10_000;
 const SILENT = { missing: 'unread', why: 'It hasn’t answered yet.' } as const;
-let loads: { readonly whose: string; readonly since: Time } | null = null;
+const loadings = perLens((): { one: { readonly whose: string; readonly since: Time } | null } => ({ one: null }));
 /** Something has loaded for so long that nobody should wait for it any more without a word. */
 function loadsLong(get: Get, of: readonly (Answer<unknown> | null)[]): boolean {
   const whose = account.whose(get) ?? '';
+  const loads = loadings();
   if (!of.some((one) => one && !has(one) && one.missing === 'loading')) {
-    loads = null;
+    loads.one = null;
     return false;
   }
-  if (loads?.whose !== whose) loads = { whose, since: Date.now() };
-  return get(reached(loads.since + LOADS_MS));
+  if (loads.one?.whose !== whose) loads.one = { whose, since: Date.now() };
+  return get(reached(loads.one.since + LOADS_MS));
 }
 function seenOf(
   get: Get,
@@ -611,13 +641,13 @@ function seenOf(
   };
 }
 
-const standing = createStands();
-export const have: Live<Have> = live(account.whose, (get) => standing(account.whose(get), seenNow(get)));
+const standing = perLens(createStands);
+export const have: Live<Have> = live(account.whose, (get) => standing()(account.whose(get), seenNow(get)));
 const part = <T>(pick: (all: Have) => T): Live<T> => live(account.whose, (get) => map(asAnswer(get(have)), pick));
 
 const DAY = 86_400_000;
-const isBehind = createBehind(CENT);
-let waiting: { readonly whose: string; readonly since: Time } | null = null;
+const isBehind = perLens(() => createBehind(CENT));
+const waitings = perLens((): { one: { readonly whose: string; readonly since: Time } | null } => ({ one: null }));
 const coinsMoved = perObject((moved: readonly Moved[]) =>
   cameIn(moved).flatMap(({ at, legs }) => legs.flatMap((leg) => (leg.where === 'trading' && !isDollar(leg.asset) ? [{ ...leg, at }] : []))),
 );
@@ -640,12 +670,13 @@ export const coinsBehind: Store<false | 'waits' | 'late' | 'over'> = derive((get
   );
   const silent = has(lists) ? lists.value.gaps.flatMap((one) => (one.of === 'trading' ? [one.words] : [])) : [];
   const [whose, told] = [whichOne(get), has(now) && has(lists) ? coinsMoved(lists.value.moved) : null];
-  const waits = isBehind([whose, ...silent].join('\n'), lies, told, coinsReadAt(get), cash.at);
-  if (!waits || told === null) waiting = null;
-  else if (waiting?.whose !== whose) waiting = { whose, since: Date.now() };
-  if (!waits || !waiting) return waits ? 'waits' : false;
-  if (get(reached(waiting.since + WAIT_MS))) return 'over';
-  return get(reached(waiting.since + SOON_MS)) ? 'late' : 'waits';
+  const waits = isBehind()([whose, ...silent].join('\n'), lies, told, coinsReadAt(get), cash.at);
+  const waiting = waitings();
+  if (!waits || told === null) waiting.one = null;
+  else if (waiting.one?.whose !== whose) waiting.one = { whose, since: Date.now() };
+  if (!waits || !waiting.one) return waits ? 'waits' : false;
+  if (get(reached(waiting.one.since + WAIT_MS))) return 'over';
+  return get(reached(waiting.one.since + SOON_MS)) ? 'late' : 'waits';
 });
 
 /** The coins, each with what it did in a day and since it was bought, where the lists of what happened tell it. */

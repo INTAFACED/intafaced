@@ -12,11 +12,26 @@ import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
 import { later } from '../later';
-import { all, derive, has, kept, LOADING, map, perKey, perObject, type Answer, type Get, type Store } from '../store';
+import {
+  all,
+  countsPersonal,
+  derive,
+  has,
+  kept,
+  LOADING,
+  map,
+  perKey,
+  perObject,
+  readNow,
+  type Answer,
+  type Get,
+  type Store,
+} from '../store';
 import { mayHaveOthers, paidElsewhere } from './copied';
 import { ordersTraded } from './orders-wallet';
 import { between } from '../pay/whose-payment';
 import {
+  aloneIn,
   betweenIn,
   calledWallet,
   handedTo,
@@ -40,6 +55,7 @@ import { savingsAt } from './savings';
 import type { Arrival } from './once';
 import { createTold } from './told';
 import type { Names } from './names';
+import { neverThere } from './never-there';
 import { asOpen, credits, depositRoute, intoSpending, mine, spendingKept, takenName, theirWallets } from './reads';
 
 const BEGINNING = new Date(0).toISOString();
@@ -223,7 +239,7 @@ export function passages(get: Get): { name: string; chainId: number; now: Answer
   }));
 }
 /** Asks what moved in the wallet now, and not at its next turn. */
-export const askPassages = (): void => reloadVenueReads(...passageKeys((one) => one.read()).map(({ key }) => `next-passage:${key}`));
+export const askPassages = (): void => reloadVenueReads(...passageKeys(readNow).map(({ key }) => `next-passage:${key}`));
 
 /** Up to which block the wallet's list on this network is whole, for that coin. Null: nobody can read it. Undefined: it is still being read. */
 const wholeOf = (now: Answer<Passage>, asset: string): number | null | undefined => {
@@ -440,6 +456,8 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const whole = allFills(get);
   if (address === null) return has(whole) ? LOADING : whole;
   const gaps: Listed['gaps'][number][] = [];
+  const isWhole = countsPersonal();
+  const isNever = neverThere(get) !== null;
   let [waits, at, late] = [false, Infinity, false];
   const take = <T>(
     read: Answer<T>,
@@ -453,6 +471,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
       return one.value;
     }
     if (one.missing === 'loading') waits = true;
+    else if (isNever && one.unconnected) return null;
     else if (!one.unconnected) gaps.push({ of, words, ...more });
     else if (!gaps.some((gap) => gap.unconnected)) gaps.push({ of, words: NOT_CONNECTED, unconnected: true });
     return null;
@@ -530,15 +549,16 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
       ? { orders: { unread: ordered.value.unread, note: ordered.value.note } }
       : { orders: { unread: 'Fills of your wallet orders couldn’t be read', note: '' } };
   const unread = ideasUnlisted(get);
+  const told = named({ moved, called: names(get), paid: get(between) });
   return {
     value: {
-      moved: named({ moved, called: names(get), paid: get(between) }),
+      moved: isWhole ? told : aloneIn(told),
       fills: traded,
       funding,
       passages: passed,
-      gaps,
-      ...ofOrders,
-      ...(unread ? { ideas: unread } : {}),
+      gaps: isWhole ? gaps : gaps.filter((one) => one.of === 'trading' || one.of === 'wallet'),
+      ...(isWhole ? ofOrders : {}),
+      ...(isWhole && unread ? { ideas: unread } : {}),
     },
     at: Number.isFinite(at) ? at : Date.now(),
     ...(late ? { late } : {}),

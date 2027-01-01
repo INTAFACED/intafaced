@@ -5,7 +5,7 @@ import { centsNear } from '../../base/cents.ts';
 import type { Dec, Time } from '../../plug';
 import type { Statement } from '../../plug/money';
 import * as account from '../account';
-import { has, kept, live, LOADING, type Answer } from '../store';
+import { countsPersonal, has, kept, live, LOADING, perLens, type Answer } from '../store';
 import { have } from './index';
 import { listed } from './lists';
 import { keep, keptMonths } from './months-kept';
@@ -36,13 +36,14 @@ interface Standing {
   readonly other: Dec;
   readonly since: Time;
 }
-let standing: Standing | null = null;
+const standings = perLens((): { one: Standing | null } => ({ one: null }));
 function standingNow(whose: string, corrected: Dec, value: readonly Statement[]): readonly Statement[] {
-  const last = standing?.whose === whose ? standing : null;
+  const standing = standings();
+  const last = standing.one?.whose === whose ? standing.one : null;
   const since = last && isNear(last.other, corrected) ? last.since : Date.now();
   const waits = last && corrected !== '0' && !isNear(corrected, last.corrected) && Date.now() - since < STANDS_MS;
-  standing = waits ? { ...last, other: corrected, since } : { whose, corrected, value, other: corrected, since };
-  return standing.value;
+  standing.one = waits ? { ...last, other: corrected, since } : { whose, corrected, value, other: corrected, since };
+  return standing.one.value;
 }
 /**
  * The month that runs ends on what lies there now, also while the lists don't tell yet what moved: a payment leaves the balance some seconds before it
@@ -98,7 +99,7 @@ const whole = kept(withSpendingOf);
 export const statements = live(account.whose, (get): Answer<readonly Statement[]> => {
   const told = answer(get(paper));
   if (!has(told) || told.value.length === 0) return told;
-  const [bank, lists, seen] = [spending(get), get(listed), answer(get(have))];
+  const [bank, lists, seen] = [countsPersonal() ? spending(get) : null, get(listed), answer(get(have))];
   if (!has(lists) || !has(seen) || seen.value.copied || (bank === null && !usesSpending(lists.value.moved))) return told;
   // what lies there now is in no total while it can't be read, and zero isn't what lies there
   if (bank !== null && !has(bank)) return bank.missing === 'loading' ? LOADING : told;

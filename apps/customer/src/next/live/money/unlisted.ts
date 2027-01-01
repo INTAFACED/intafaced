@@ -5,7 +5,7 @@ import { add, compare, dec, ratio, sub, sumOf, times, ZERO, type Scaled } from '
 import type { Time } from '../../plug';
 import * as account from '../account';
 import { owner, venueSays } from '../services';
-import { derive, has, perObject, type Answer, type Get } from '../store';
+import { derive, has, lensNow, perLens, perObject, readNow, through, type Answer, type Get } from '../store';
 import { asksIdeasNow } from './ideas';
 import { have } from './index';
 import { apart, askPassages, departed, listed, passages } from './lists';
@@ -119,14 +119,16 @@ const madeByLists = perObject((moved: readonly Moved[]) =>
 const pointsOf = (one: VenueAccountHistory['pnl']) => (one.known ? one.value : []);
 /** A point of the exchange's record that is younger than this can be from after the money came, and then it explains nothing. */
 const OLD_MS = 60_000;
-const isNewer = createNewer(() => {
-  const { address } = owner.read();
-  // whoever is being told isn't told again in the middle of it
-  queueMicrotask(() => {
-    if (address) askLately(address);
-    asksIdeasNow();
-  });
-});
+const isNewer = perLens(() =>
+  createNewer(() => {
+    const { address } = readNow(owner);
+    // whoever is being told isn't told again in the middle of it
+    queueMicrotask(() => {
+      if (address) askLately(address);
+      asksIdeasNow();
+    });
+  }),
+);
 /**
  * Money came into the trading account or left it, or was made there, that its lists don't tell of yet: until they do, no sum of them counts and no past is
  * worked out from them. "$0 came in" was what they said for up to half a minute after a deposit. What they never explain, because something happened long
@@ -171,7 +173,7 @@ export const unlisted = derive((get): boolean => {
     });
     return [{ at: -Infinity, worth: ZERO, made: last }, ...from].some((start) => driftOf(dollars, start, there, open) !== null);
   };
-  return isNewer(whichOne(get), {
+  return isNewer()(whichOne(get), {
     left: sub(dollars, sumOf([listedSince(there)(String(-Infinity)), madeByLists(there), inOpen])),
     most: byPrice(open),
     isOld,
@@ -187,7 +189,12 @@ const inWallet = perObject((moved: readonly Moved[]): ReadonlyMap<string, Scaled
     for (const { where, asset, amount } of legs) if (where === 'wallet') all.set(asset, add(all.get(asset) ?? ZERO, amount));
   return all;
 });
-const isCame = createCame(() => queueMicrotask(askPassages));
+const isCame = perLens(() =>
+  createCame(() => {
+    const as = lensNow();
+    queueMicrotask(() => through(as, askPassages));
+  }),
+);
 /** Money came into the wallet that its list doesn't tell of yet. */
 export const unlistedInWallet = derive((get): boolean => {
   const [lists, seen] = [get(listed), answer(get(have))];
@@ -206,5 +213,5 @@ export const unlistedInWallet = derive((get): boolean => {
   const [now, cash] = [account.summary(get), account.balances(get)];
   const lay = Math.max(has(now) ? now.at : -Infinity, has(cash) ? cash.at : -Infinity);
   const told = passages(get).flatMap(({ now }) => (has(now) ? [now.at] : []));
-  return isCame(whichOne(get), coins, lay, Math.min(...told));
+  return isCame()(whichOne(get), coins, lay, Math.min(...told));
 });

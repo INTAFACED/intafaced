@@ -62,6 +62,8 @@ export interface Parts {
   readonly withdrawals: Scaled;
   /** To and from sub-accounts and vaults, and to their own main key, which nothing here counts. */
   readonly apart: Scaled;
+  /** What of `apart` went between two of their own wallets: nothing at all, once both are added up. */
+  readonly crossed: Scaled;
   readonly trading: Scaled;
   readonly funding: Scaled;
   readonly fees: Scaled;
@@ -124,7 +126,7 @@ export interface Past {
 const SMALL = dec('1')!;
 /** How far our price of a coin at a past moment can stand from the one the exchange counted it at. */
 const PRICED_APART = dec('0.02')!;
-export const NOTHING: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };
+export const NOTHING: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, crossed: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };
 
 export const isDollar = (asset: string) => PAR_ASSETS.has(asset);
 /** What a coin goes by here. One that calls itself a dollar and isn't one of those the exchange takes has a name of its own: every screen reads "USDC" as dollars. */
@@ -192,7 +194,7 @@ export const withoutUnsaidFee = (one: Moved): Moved => ({ ...one, networkFeeUnkn
 export function partsOf(one: Moved, price: PastIn['price'], only?: PastIn['only']): Parts | null {
   const fee = feeOf(one, price, only);
   if (fee === null) return null;
-  const parts: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: one.closed, funding: one.funding, fees: -fee };
+  const parts: Parts = { ...NOTHING, trading: one.closed, funding: one.funding, fees: -fee };
   if (one.kind === 'spot' || one.kind === 'perp' || one.kind === 'funding' || one.kind === 'swap' || one.kind === 'gas') return parts;
   const worth = worthIn(one, price);
   let put = fee;
@@ -204,7 +206,8 @@ export function partsOf(one: Moved, price: PastIn['price'], only?: PastIn['only'
   }
   // What went to another wallet of theirs is as much theirs as before.
   // $6.56 for the fees of their own main key stood under "Went out", beside payments of $50.14 (the beta, 2 Jan 2027)
-  if (one.kind === 'apart' || one.toOwnKey || one.crosses !== undefined) return { ...parts, apart: put };
+  if (one.crosses !== undefined) return { ...parts, apart: put, crossed: put };
+  if (one.kind === 'apart' || one.toOwnKey) return { ...parts, apart: put };
   return put >= ZERO ? { ...parts, deposits: put } : { ...parts, withdrawals: put };
 }
 
@@ -378,6 +381,7 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid,
         deposits: add(since.deposits, parts.deposits),
         withdrawals: add(since.withdrawals, parts.withdrawals),
         apart: add(since.apart, parts.apart),
+        crossed: add(since.crossed, parts.crossed),
         // closed trades are in the exchange's own record already, with what the open ones made
         trading: ZERO,
         funding: add(since.funding, parts.funding),
