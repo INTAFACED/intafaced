@@ -346,6 +346,7 @@ impl Bank {
         Ok(Json::obj([
             ("checked", Json::Bool(checked)),
             ("me", at.name.as_ref().map_or(Json::Null, Json::str)),
+            ("link", at.staff.as_ref().map_or(Json::Null, Json::str)),
             ("staff", staff),
             ("shop", shop_of(d, user)?.as_ref().map_or(Json::Null, shop)),
             ("sales", Json::Array(sales)),

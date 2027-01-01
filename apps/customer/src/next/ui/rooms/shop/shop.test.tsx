@@ -185,6 +185,18 @@ it('gives a cashier the till after the PIN, and nothing of the owner', async () 
     await again.close();
   }
 });
+// Catches: a cashier whose page loaded again, and who has to type the PIN in the middle of a shift or is offered a shop of their own.
+it('leads a cashier on shift straight back to the till with their own link, and to no other one', async () => {
+  const day = async () => ({ checked: true, shop, me: 'Made', link: id, staff: [], sales: [] }),
+    back = await draw('work-' + id, { ...till([]), day });
+  expect(back.host.textContent).toContain('Made · End my shift');
+  expect(back.host.textContent).toContain('Amount');
+  expect(back.host.textContent).not.toMatch(/PIN|Open your shop/);
+  await back.close();
+  const other = await draw('work-9b3f2222-30b9-4155-8813-ba61ff346495', { ...till([]), day });
+  expect(other.host.textContent).toContain('PIN');
+  await other.close();
+});
 // Catches: parts that add up to another sum than the bill, a part that is asked for twice, and a cancelled one that still counts as taken.
 it('splits a bill into parts that add up to it, to the rupiah', async () => {
   const split = { id, minor: '100000' },

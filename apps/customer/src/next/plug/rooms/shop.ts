@@ -49,6 +49,7 @@ export interface ShopDay {
  shop:Shop|null;
  /** The cashier this account works as now, who reads only what they sold. Null: whoever reads it is the owner. */
  me:string|null;
+ /** The cashier's own link, while their shift runs. */ link?:string|null|undefined;
  staff:Cashier[];
  /** The newest hundred. */
  sales:ShopSale[];

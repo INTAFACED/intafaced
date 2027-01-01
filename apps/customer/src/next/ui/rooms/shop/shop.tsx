@@ -38,10 +38,10 @@ type Inside = Pick<Props, 'engine' | 'at' | 'to'>;
 const EDIT = 'name',
   STAFF = 'cashiers';
 function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX.Element {
-  const link = at.startsWith(WORK) ? at.slice(WORK.length) : null,
+  const opened = at.startsWith(WORK) ? at.slice(WORK.length) : null,
     split = splitIn(at),
     splits = split !== null,
-    id = at === EDIT || at === STAFF || split || link !== null ? '' : at,
+    id = at === EDIT || at === STAFF || split || opened !== null ? '' : at,
     // A shift that ran out leaves somebody at a till that isn't theirs any more, and no form of their own belongs there.
     [worked, work] = useState(false),
     [waits, wait] = useState(true),
@@ -56,6 +56,8 @@ function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX
       waits && (id || splits) ? 2_000 : 10_000,
     ),
     day = asked.is,
+    // Whose shift runs on this phone is back at the till with their link, without the PIN.
+    link = opened !== null && opened === day?.link ? null : opened,
     // A cashier who types the owner's address stays at the till.
     settles = (at === EDIT || at === STAFF) && !day?.me,
     sure = asked.lost === null && !!day?.checked,

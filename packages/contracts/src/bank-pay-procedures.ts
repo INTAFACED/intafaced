@@ -223,6 +223,8 @@ export const BANK_PAY_TILL_SALES = defineProcedure({
   output: z.object({
     checked: z.boolean(),
     me: z.string().nullable(),
+    // The end of that cashier's own address: opened again during the shift, it leads straight back to the till.
+    link: id.nullish(),
     staff: tillStaff,
     shop: tillShop.extend({ number: z.string() }).nullable(),
     sales: z.array(tillSale),
