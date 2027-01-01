@@ -1,7 +1,13 @@
+await t.close('BTC',{half:true})
+await page.goto('https://app.local-test.invalid/my/ai'); await page.waitForTimeout(8000)
+await page.getByRole('button',{name:'Review trading limits'}).click(); await page.waitForTimeout(7000)
+globalThis.h1 = await t.holdBack('positions'); globalThis.h2 = await t.holdBack('balances')
+const r = await ph.long('BTC', 4200, {leverage:1, stop:false}).catch(e=>'ERR '+e.message.slice(0,300))
 await page.bringToFront()
 const b = page.getByRole('button',{name:'Hold to start trading anyway'})
 const was = await b.count() ? await b.isEnabled() : 'gone'
-const before = (await page.locator('body').innerText()).split('End time')[1]?.slice(0,500)
-if (was===true) { await hold(page,'Hold to start trading anyway'); await page.waitForTimeout(12000) }
+if (was===true) { await hold(page,'Hold to start trading anyway'); await page.waitForTimeout(3000) }
+await globalThis.h1.letGo(); await globalThis.h2.letGo()
+await page.waitForTimeout(12000)
 await t.snap('78-after-hold')
-return {was, before, after:(await page.locator('body').innerText()).split('End time')[1]?.slice(0,800)}
+return {was, r:typeof r==='string'?r:'ok', after:(await page.locator('body').innerText()).split('End time')[1]?.slice(0,800), p:(await kit.pressable(page)).slice(-300)}
