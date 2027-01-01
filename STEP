@@ -1,12 +1,6 @@
-const pg = P.page;
-await pg.getByLabel('Recipient: their @name or the address of their wallet').fill(addr.E);
-await pg.getByLabel('Daily limit, in USDC').fill('150');
-await pg.getByLabel('Total limit, in USDC').fill('200');
-await pg.getByText('7 days', { exact: true }).last().click();
-await pg.getByLabel('Recipient: their @name or the address of their wallet').press('Enter');
-await pg.waitForTimeout(3000);
-await pg.getByRole('button', { name: 'Review', exact: true }).last().click();
-await pg.waitForTimeout(4000);
-await P.snap('allow-review');
-const b = await pg.locator('body').innerText();
-return { s: b.split('Allowances\n').slice(-1)[0].slice(0, 1200).replace(/0x[0-9a-fA-F]{4,}/g, '0x…') };
+await hold(P, 'Hold to set allowance');
+await P.page.waitForTimeout(22000);
+await P.snap('allow-set');
+const b = await P.page.locator('body').innerText();
+const btns = await P.page.getByRole('button').filter({ visible: true }).allInnerTexts();
+return { s: b.split('Protected money\n').slice(-1)[0].slice(0, 1500).replace(/0x[0-9a-fA-F]{4,}…?[0-9a-fA-F]*/g, '0x…'), btns: btns.filter((x) => /Copy|link|End/i.test(x)), push: kit.phone().slice(-2).map((m) => m.title + ' | ' + m.body.slice(50, 220)) };
