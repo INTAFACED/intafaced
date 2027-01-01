@@ -1,8 +1,18 @@
-await t.go('/trade').catch(()=>{});
-print(page.url(), page.viewportSize());
-await page.keyboard.press('Control+k');
-await page.waitForTimeout(800);
-await page.keyboard.type('what is a trailing stop');
+await page.getByText('Read more').click();
 await page.waitForTimeout(1500);
-await t.snap('d01-search-trailing');
-print((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('d02-sheet-stop');
+const sheet = page.locator('aside.manual');
+print(await sheet.count(), (await sheet.innerText()).slice(0,300));
+// list, then each page in the sheet: measure overflow of text
+await sheet.getByRole('button', { name: 'Manual', exact: true }).click();
+await page.waitForTimeout(600);
+await t.snap('d03-sheet-list');
+const names = await sheet.locator('nav.mn-list a').allInnerTexts();
+print(names.join(' | '));
+for (let i=0;i<names.length;i++){
+  await sheet.getByRole('button', { name: 'Manual', exact: true }).click();
+  await sheet.locator('nav.mn-list a').nth(i).click();
+  await page.waitForTimeout(500);
+  const r = await page.evaluate(() => { const a = document.querySelector('aside.manual'); const roll=a.querySelector('.mn-roll'); const bad=[...a.querySelectorAll('*')].filter(e=>e.scrollWidth>e.clientWidth+1 && getComputedStyle(e).display!=='inline' && e.clientWidth>0).map(e=>e.tagName+'.'+e.className+' '+e.textContent.slice(0,40)); const raw=(a.innerText.match(/\*\*|\[\[|\]\(|`/g)||[]).length; return {h1:a.querySelector('h1').textContent, over:bad.slice(0,6), raw, w:a.clientWidth, sh:roll.scrollHeight}; });
+  print(JSON.stringify(r));
+}
