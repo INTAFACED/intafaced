@@ -1,4 +1,1 @@
-await t.ask('buy sol $600 in 3 steps from 59 to 57');
-await t.draws(30); await page.waitForTimeout(1500);
-await t.snap('c-ladder-offer');
-return (await page.locator('[role=dialog]').first().innerText().catch(()=>'no dialog')).slice(0,900);
+return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600);
