@@ -1,5 +1,5 @@
-print('keyboard', (await t.native.hand('POST', '/elements', { using: 'class name', value: 'XCUIElementTypeKeyboard' })).length);
-const { mailedCode } = kit;
+await t.tap('Resend code'); await kit.wait(3000);
+print('keyboard after resend', (await t.native.hand('POST', '/elements', { using: 'class name', value: 'XCUIElementTypeKeyboard' })).length);
 await t.type('6-digit code', await kit.mailedCode(t.who.email, 'signup-code'));
 await t.type('Full legal name', 'TEST Walk Person');
 await t.type('Birth date · DDMMYYYY', '01051990');
