@@ -18,8 +18,8 @@ export const useMoneyRoom = (): (() => void) => {
   return () => leave?.({ room: 'money', part: 'add' });
 };
 
-/** What it can pay with, right beside the card. */
-export function Can({ now }: { now: CardsNow }): JSX.Element {
+/** What it can pay with, right beside the card. `wallet`: their dollars lie there, so nothing sends them back to Spending. */
+export function Can({ now, wallet }: { now: CardsNow; wallet?: boolean }): JSX.Element {
   const said = saidOf(now.card!, now.report, now.reportLost),
     held = now.report?.held,
     poor = now.card!.status === 'active' && now.report?.spending === '0',
@@ -29,10 +29,10 @@ export function Can({ now }: { now: CardsNow }): JSX.Element {
       <h2>Available to spend</h2>
       <Sum>{said.figure}</Sum>
       <p className="rk-note">
-        {said.under}
+        {poor && wallet ? 'No money in Spending. Your wallet card pays from your wallet.' : said.under}
         {held && cmp(held, '0') > 0 ? ` ${cash(held)} on hold.` : ''}
       </p>
-      {poor ? (
+      {poor && !wallet ? (
         <button type="button" className="m-copy" onClick={add}>
           Add money
         </button>
