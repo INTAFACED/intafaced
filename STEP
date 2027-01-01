@@ -1,11 +1,11 @@
-const {payOnceAddress,walletCardAddress,DEPLOYER}=await import(process.cwd()+'/packages/personal-pay-vault/dist/index.js')
-const {GATE_URL}=await import(process.cwd()+'/tooling/scripts/local-test-facts.mjs')
-const rpc=async(method,params)=>(await (await fetch(GATE_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json()).result
-const token='0x000000000000000000000000000000000000d011',pay=payOnceAddress(token),card=walletCardAddress(pay)
-const blocks=await Promise.all(['latest','finalized'].map(async key=>(await rpc('eth_getBlockByNumber',[key,false]))?.number))
-await kit.wait(2400)
-await t.snap('made')
-const s=await kit.another('phone','shop')
+const s=kit.here.shop??=await kit.another('phone','shop')
 await s.go('/my/till')
-await kit.wait(1800)
-return [blocks,(await page.locator('body').innerText()).slice(-320),(await s.page.locator('body').innerText()).slice(-560)]
+await kit.wait(1100)
+const no=s.page.getByRole('button',{name:'Not now'})
+if(await no.isVisible()) await no.click()
+await s.page.getByLabel('Amount in dollars').fill('4.50',{timeout:4500})
+await s.page.locator('.till-form input').last().fill('Coffee')
+await s.page.locator('.till-form button[type=submit]').click({timeout:3500})
+await kit.wait(2500)
+await s.snap('coffee')
+return [(await page.locator('body').innerText()).slice(-340),(await s.page.locator('body').innerText()).slice(-360),s.page.url().includes('/sale/')]
