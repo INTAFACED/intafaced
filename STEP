@@ -1,13 +1,39 @@
-print(await t.out(600).catch((e) => String(e)));
-await page.evaluate(() => localStorage.setItem('if.speech', 'es'));
-await page.goto('https://app.local-test.invalid/money');
-await page.waitForTimeout(4000);
-await t.snap('es-money-laptop');
-print((await page.locator('.m-form, .m-ends').allInnerTexts()).join(' | '));
-print(await page.locator('[role=radio],[role=tab]').evaluateAll((a) => a.map((x) => (x.getAttribute('aria-label') || x.textContent)).join(',')));
-const p = await open('phone');
-await p.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
-await p.page.goto('https://app.local-test.invalid/money');
-await p.page.waitForTimeout(4000);
-await p.snap('es-money');
-print(await p.page.locator('button').evaluateAll((a) => a.map((x) => x.getAttribute('aria-label') || x.textContent).join(' | ').slice(0, 1500)));
+// Spanish: reviews both ways on both sizes, without confirming.
+const spanish = async (x) => { await x.page.evaluate(() => localStorage.setItem('if.speech', 'es')); };
+const facts = async (x, sel) => (await x.page.locator(sel).last().innerText()).replace(/\s*\n\s*/g, ' / ');
+await spanish(t);
+for (const [a, b, name] of [['Tu billetera', 'Trading', 'wallet-to-trading'], ['Trading', 'Tu billetera', 'trading-to-wallet']]) {
+  try {
+    await page.goto('https://app.local-test.invalid/money');
+    await page.waitForTimeout(3500);
+    const pane = page.locator('.m-form, .m-ends').first();
+    const tabs = page.getByRole('tab', { name: /^(Mover|Retirar)$/ });
+    if (await tabs.count()) await tabs.first().click();
+    const pick = (i, n) => page.locator('.m-pick').nth(i).getByRole('radio', { name: n, exact: true });
+    await pick(0, a).click({ timeout: 8000 });
+    await pick(1, b).click({ timeout: 8000 });
+    await page.getByRole('textbox', { name: /^(Importe|Monto|Cantidad|Amount)/ }).first().fill('50');
+    await page.getByRole('button', { name: /^Revisar/ }).first().click({ timeout: 8000 });
+    await page.locator('.m-form.review .m-facts').waitFor({ timeout: 9000 });
+    await page.waitForTimeout(800);
+    print(`laptop ${name}: ${await facts(t, '.m-form.review .m-facts')}`);
+    await t.snap(`review-${name}`);
+  } catch (e) { print(`laptop ${name} FAILED ${String(e).slice(0, 300)}`); await t.snap(`failed-${name}`); print((await page.locator('button,[role=tab],[role=radio]').evaluateAll((z) => z.map((q) => q.getAttribute('aria-label') || q.textContent).join('|'))).slice(0, 900)); }
+}
+const p = await open('phone'), P = p.page;
+await spanish(p);
+for (const name of ['trading-to-wallet', 'wallet-to-trading']) {
+  try {
+    await P.goto('https://app.local-test.invalid/money');
+    await P.waitForTimeout(3500);
+    if (name === 'trading-to-wallet') await P.getByRole('button', { name: 'Retirar', exact: true }).first().tap();
+    else { await P.getByRole('button', { name: 'Añadir', exact: true }).first().tap(); await P.waitForTimeout(700); await P.getByRole('dialog').last().getByRole('button', { name: /billetera.*trading/i }).first().tap(); }
+    const s = P.getByRole('dialog').last();
+    await s.getByRole('textbox').first().fill('50');
+    await s.getByRole('button', { name: /^Revisar/ }).last().tap({ timeout: 8000 });
+    await P.locator('.sure .facts').last().waitFor({ timeout: 9000 });
+    await P.waitForTimeout(1500);
+    print(`phone ${name}: ${await facts(p, '.sure .facts')}`);
+    await p.snap(`review-${name}`);
+  } catch (e) { print(`phone ${name} FAILED ${String(e).slice(0, 300)}`); await p.snap(`failed-${name}`); print((await P.getByRole('dialog').last().innerText().catch(() => 'none')).slice(0, 700)); }
+}
