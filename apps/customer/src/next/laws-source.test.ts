@@ -9919,6 +9919,8 @@ ui/glass/hero-ink.ts
   drawRight() → stops
 ui/glass/hero.tsx
    your trading account Value of your copy Everything you have → figure
+  # before fees → pct·1 | toFixed·4 | move
+  # before fees# → dollars·0 | change ×2
   # fills~~~ → price
   .change → change | move
   .move → min#0:REACH | price | move
@@ -9945,7 +9947,7 @@ ui/glass/hero.tsx
   =points → value
   =put → left
   =right → value ×2
-  =s → dollars·0 ×2 | whole | to | share | deposits | withdrawals | result | pct·1 | toFixed·4 | move | change ×3 | at_ | price ×2 | profit | at | sub#1:loss
+  =s → dollars·0 | whole | to | share | deposits | withdrawals | result | at_ | price ×2 | profit | change | at | sub#1:loss
   =stops → stop | target
   =t → max·0
   =then → total

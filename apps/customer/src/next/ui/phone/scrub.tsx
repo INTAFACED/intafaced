@@ -616,6 +616,7 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
           {((change / total) * 100).toFixed(1).replace('-', '−')}%
         </span>
       ) : null}
+      <span>before fees</span>
     </>
   ) : (
     ''
