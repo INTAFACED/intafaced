@@ -1,4 +1,0 @@
-await p.page.getByRole('button', { name: 'Half', exact: true }).first().tap();
-await kit.wait(4000);
-await p.snap('review');
-print((await kit.squash(p.page.getByRole('dialog').last())).slice(0, 500));
