@@ -1,6 +1,18 @@
-t = await home('phone');
 const p = t.page;
-await p.waitForTimeout(2000);
-print(p.viewportSize(), p.url());
-await t.snap('p01-home');
-print(await p.evaluate(()=>[...document.querySelectorAll('button,[role=tab],a')].filter(e=>/search|say|find/i.test((e.getAttribute('aria-label')||'')+e.textContent)).map(e=>(e.getAttribute('aria-label')||e.textContent).slice(0,40))));
+await p.getByRole('combobox').first().click({timeout:5000}).catch(async()=>{ await p.getByText('Am I safe?').click(); });
+await p.waitForTimeout(600);
+await p.keyboard.type('what is a trailing stop'); await p.waitForTimeout(1500);
+await t.snap('p02-search');
+await p.getByText('Read more').click(); await p.waitForTimeout(1500);
+await t.snap('p03-sheet');
+const sheet = p.locator('aside.manual');
+print(await sheet.count(), await sheet.locator('h1').innerText(), await sheet.boundingBox());
+await sheet.getByRole('button',{name:'Manual',exact:true}).click(); await p.waitForTimeout(700);
+await t.snap('p04-list');
+const names = await sheet.locator('nav.mn-list a').allInnerTexts(); print(names.length);
+for (let i=0;i<names.length;i++){
+  await sheet.getByRole('button',{name:'Manual',exact:true}).click();
+  await sheet.locator('nav.mn-list a').nth(i).click(); await p.waitForTimeout(500);
+  print(JSON.stringify(await p.evaluate(()=>{const a=document.querySelector('aside.manual'); const w=document.documentElement.clientWidth; const off=[...a.querySelectorAll('td,th,code,kbd,b,p,li,button,a,h1,h2,dd,dt')].filter(e=>{const r=e.getBoundingClientRect(); return r.width&&(r.right>w+0.5||r.left<-0.5)}).map(e=>e.tagName+' '+e.textContent.slice(0,30)); const small=[...a.querySelectorAll('button,.mn-list a,.mn-next a')].filter(e=>{const r=e.getBoundingClientRect(); return r.height&&r.height<43}).map(e=>e.textContent.slice(0,25)+':'+Math.round(e.getBoundingClientRect().height)); return {h:a.querySelector('h1').textContent, act:a.querySelector('.mn-act')?.textContent||null, off:off.slice(0,4), small:small.slice(0,4)}})));
+  if (i===0||i===3||i===5||i===7||i===10) await t.snap('p05-page'+i);
+}
