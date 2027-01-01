@@ -1,3 +1,11 @@
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(3000);
-await t.snap('68-pay-review');
-return [(await page.locator('body').innerText()).slice(-700), await kit.pressable(page).then(s=>s.slice(-200))];
+const read = () => page.evaluate(() => {
+  const s = document.body.innerText;
+  const g = (re) => (s.match(re)?.[1] ?? '-');
+  return [g(/(?:Everything you have|What you had at [^\n]*)\n(\$[\d,.\s]+?)\n(?!\.)/), g(/Coins less loan\n(\$[\d,.]+)/), g(/You can spend[^\n]*\n\s*(\$[\d,.]+(?:\n\.\d\d)?)/), g(/Your wallet\nOnly you have the key\n(\$[\d,.]+)/), g(/\nSavings\n(\$[\d,.]+|Not read)/)].join(' ; ').replace(/\n/g,'');
+});
+const b = await page.getByRole('button', { name: 'Hold to pay' }).boundingBox();
+const out = [await read()];
+await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(1800); await page.mouse.up();
+for (let i=0;i<60;i++) { await page.waitForTimeout(500); const r = await read(); if (r !== out.at(-1)) out.push(`${(i+1)/2}s ${r}`); if (i===6) await t.snap('69-paying'); }
+await t.snap('70-paid');
+return out;
