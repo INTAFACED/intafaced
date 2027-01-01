@@ -1,6 +1,8 @@
-globalThis.A = '0x' + [...crypto.getRandomValues(new Uint8Array(20))].map((b) => b.toString(16).padStart(2, '0')).join('');
-await page.goto(U + '/money'); await page.waitForTimeout(3500);
-await page.getByRole('tab', { name: 'People' }).click(); await page.waitForTimeout(800);
-print('radios', await page.getByRole('radio').evaluateAll((x) => x.map((e) => e.textContent + ':' + e.getAttribute('aria-checked')))); print('boxes', await page.getByRole('textbox').evaluateAll((x) => x.map((e) => (e.getAttribute('aria-label') || e.placeholder)))); await t.snap('people');
-await page.goto(U + '/pay'); await page.waitForTimeout(4500); print('PAY', (await txt(page)).slice(0, 700)); await t.snap('own-pay');
-await page.goto(U + '/home'); await page.waitForTimeout(4500); print('HOME', page.url(), (await txt(page)).slice(0, 900)); await t.snap('own-home');
+await page.getByRole('button', { name: 'Pay', exact: true }).first().click(); await page.waitForTimeout(3000); print('PAY', (await says(page))?.slice(0, 420)); await t.snap('own-pay');
+await page.goto(U + '/home'); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Withdraw', exact: true }).first().click(); await page.waitForTimeout(2000);
+print('radios', await page.getByRole('radio').evaluateAll((x) => x.map((e) => e.textContent + ':' + e.getAttribute('aria-checked'))));
+await page.getByRole('radio', { name: 'An address' }).first().click({ timeout: 6000 }); await page.waitForTimeout(700);
+await page.locator('input[placeholder="0x…"]').first().fill(A); await page.keyboard.press('Tab');
+await page.getByRole('textbox', { name: /^Amount/ }).first().fill('120.55'); await page.keyboard.press('Tab'); await page.waitForTimeout(2500); await t.snap('address-form');
+print('buttons', await page.getByRole('button').filter({ visible: true }).evaluateAll((x) => x.map((e) => e.textContent.slice(0, 40) + (e.disabled ? '(off)' : '')).slice(-25)));
