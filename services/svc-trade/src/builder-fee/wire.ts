@@ -16,6 +16,7 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { postBuilderFees, type BuilderFeePosterDeps } from './builder-fee-poster.js';
+import { bookFoundFees } from './builder-fee-found.js';
 import { builderFeeRecon, type BuilderFeeReconDeps } from './builder-fee-recon.js';
 import { SqlBuilderFeeStore } from './builder-fee-store.js';
 import { checkBuilderModes, parseAlertContact, type BuilderModeDeps } from './builder-mode.js';
@@ -353,6 +354,17 @@ export function wireBuilderFees(deps: {
           if (v.state === 'unknown') {
             log.warn({ job: 'venue.builder_fee_recon', code: v.code }, 'builder-fee recon: the venue could not be read');
           } else if (v.verdict === 'break') {
+            if (env.TRADE_BUILDER_FEE_POSTER === 'on') {
+              const found = await bookFoundFees(
+                { ledger, store: builderFeeStore, now: () => new Date(), cameBackAt: env.TRADE_CAME_BACK_AT ?? null },
+                v,
+              );
+              if (found.late + found.forgotten > 0)
+                log.warn(
+                  { job: 'venue.builder_fee_recon', venueId: v.venueId, ...found },
+                  'builder-fee recon: fees the venue charged for us and our books lacked are booked',
+                );
+            }
             const breaks = v.lines.filter((l) => l.status !== 'matched' && l.status !== 'not_our_order').length;
             const totals = v.venueTotals.state === 'known' ? v.venueTotals.rows.filter((r) => !r.earnedMatched || !r.owedMatched) : [];
             log.error(
