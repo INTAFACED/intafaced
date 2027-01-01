@@ -1,6 +1,6 @@
 /** Everything somebody can do here, each with what it does for them: the parts that were here before, and every room that came later. */
 import { useContext } from 'react';
-import { NOT_YET } from '../../base/known.ts';
+import { NOT_YET, someRead } from '../../base/known.ts';
 import { FOLLOW_TITLE, followRuns } from '../../base/follow-of.ts';
 import { labPlaces } from '../../base/lab-of.ts';
 import { placesNextDoor } from '../../base/next-door.ts';
@@ -55,8 +55,8 @@ const isStop = ({ id }: Thing): boolean => id === 'alone';
 export function useThings(plug: Plug, open: (page: Page) => void, phone: boolean): readonly Things[] {
   const { leave } = useContext(HouseIs),
     rooms = useLive(plug.nextDoor ?? NOT_YET),
-    more = known(useLive(plug.more?.rooms ?? NOT_YET)) ?? [],
-    goes = known(useLive(plug.more?.goes ?? NOT_YET)) ?? [];
+    more = someRead(useLive(plug.more?.rooms ?? NOT_YET)),
+    goes = someRead(useLive(plug.more?.goes ?? NOT_YET));
   // Read again when it changes, for `labPlaces`.
   useLive(plug.protected?.here ?? NOT_YET);
   useLive(plug.protected?.accounts ?? NOT_YET);

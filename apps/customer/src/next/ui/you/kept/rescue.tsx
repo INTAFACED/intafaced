@@ -2,6 +2,7 @@
  * The two bad days: the main key is lost, or somebody else has it. Both go the same way, a new key and enough friends who say it is you, and differ in
  * how many and how long. So it is one flow, and what it says of the other day stands in `DAYS`.
  */
+import type { SomeRead } from '../../../base/known.ts';
 import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react';
 import { cmp, round } from '../../../base/dec.ts';
 import type { Dec, Refused } from '../../../plug.ts';
@@ -271,7 +272,7 @@ export function Rescue({
 }): JSX.Element {
   const part = usePlug().protected,
     offer = useKnown(part?.offer) ?? null,
-    { account, all, pick } = picked,
+    { account, all, pick, unread } = picked,
     key = useKnown(part?.key) ?? null,
     mine = requestFor(useKnown(part?.mine), account),
     [said, say] = useState<Refused | ProtectedOutcome | null>(null),
@@ -287,11 +288,12 @@ export function Rescue({
     const seen = await part!.review(order);
     return 'refused' in seen ? seen : part!.send(seen);
   };
-  if (!part || !offer) return <p className="y-say">It isn’t offered here.</p>;
+  if (!part || !offer) return <p className="y-say">{unread ?? 'It isn’t offered here.'}</p>;
   if (!account)
     return (
       <Unknown
         first={addressIn(of) ?? ''}
+        unread={unread}
         which={<Which {...picked} />}
         follow={(it) => work(async () => ((out) => (out === true ? pick(it) : out))(await part.follow(it)))}
         said={said}
@@ -312,12 +314,14 @@ export function Rescue({
 }
 function Unknown({
   first,
+  unread,
   which,
   follow,
   said,
   busy,
 }: {
   first: string;
+  unread: string | null;
   /** Those that are known here, also the one that its key has just brought. */ which: JSX.Element;
   follow(address: string): Promise<void>;
   said: Refused | ProtectedOutcome | null;
@@ -331,6 +335,7 @@ function Unknown({
   return (
     <div className="k-set">
       {which}
+      {unread ? <p className="y-say">{unread}</p> : null}
       <p className="y-lead">
         {first
           ? 'This is the account your link names. Go on if it is yours.'
@@ -379,7 +384,7 @@ function Steps({
   phone: boolean;
   offer: Offer;
   account: Account;
-  all: readonly Account[];
+  all: SomeRead<Account>;
   held: MainKey | null;
   mine: Request | null;
   said: Refused | ProtectedOutcome | null;
@@ -399,7 +404,7 @@ function Steps({
     to = mine ? linkTo(mine) : '',
     /** The new key was about to take it. */ taking = useRef(false),
     /** The same key gives these their orders too, so it is lost or stolen for them as well. */
-    also = all.filter((one) => one !== account && same(one.owner, account.owner) && !one.next?.yours),
+    also = [...all.filter((one) => one !== account && same(one.owner, account.owner) && !one.next?.yours)],
     has = account.key === 'main' && !account.next,
     /** Whether the step itself asks for a key that is here already. Else it stands below: the old one stops all of this. */
     finds = it.against && it.needed === 0 ? true : it.step === 'key' ? !held : it.step === 'take' && !fresh;
@@ -566,7 +571,7 @@ function Steps({
 }
 /** Every limit to nothing, in every account this main key holds: whoever has it has it for all of them. It counts at once. One that is refused leaves the others to be shut, and it is what they hear. */
 async function shutAll(
-  accounts: readonly Account[],
+  accounts: SomeRead<Account>,
   press: (order: ProtectedOrder) => Promise<Refused | ProtectedOutcome>,
 ): Promise<Refused | ProtectedOutcome> {
   let wrong: Refused | ProtectedOutcome | null = null;

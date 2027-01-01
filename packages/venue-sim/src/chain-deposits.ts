@@ -364,6 +364,8 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
     if (!fees || head < feeFrom) return;
     const logs = await client.getLogs({ address: token, event: TRANSFER, strict: true, fromBlock: feeFrom, toBlock: head });
     const { complete, nextFromBlock } = completeLogs(logs, feeFrom, head);
+    // Every start reads the whole chain before anybody is let in. Asked for each transfer, a few thousand of them to a few wallets took ten seconds.
+    const eligible = new Map<string, boolean>();
     for (const event of complete) {
       const { from, to, value } = event.args;
       if (event.blockNumber == null) return;
@@ -379,7 +381,8 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
       const ref = venueDepositRef(opts.route.chainId, event.transactionHash, event.logIndex);
       const kept = fees.get(ref);
       if (kept === 'done') continue;
-      if (!(await fees.eligible(to))) continue;
+      if (!eligible.has(to)) eligible.set(to, await fees.eligible(to));
+      if (!eligible.get(to)) continue;
       // Wait out any pending payment. Fix the sender nonce before reading the balance, so even a payment
       // mined between the two reads cannot give us a second nonce to spend against an old balance.
       const nonce = await client.getTransactionCount({ address: depositAddress });

@@ -1,4 +1,5 @@
 /** What a sentence would do, in a few figures: the strip on the Mac and the panel on the phone say the same. */
+import { someRead } from '../../base/known.ts';
 import { Affords } from '../columns/afford.tsx';
 import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
@@ -98,7 +99,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
-    openPos = (known(positions) ?? []).find((p) => p.market === market),
+    openPos = someRead(positions).find((p) => p.market === market),
     leverage = draft.do === 'open' && m?.kind === 'perp' ? (draft.leverage ?? openPos?.leverage) : null,
     mode = draft.do === 'open' ? (draft.marginMode ?? openPos?.marginMode) : null,
     stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot');
@@ -273,7 +274,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     coins = all === null || trades === null ? null : sub(sub(all, trades), byIdeas),
     sum = (v: Dec | null): string => (v === null ? wait : cash(v, true, 0));
   useLive(plug.account);
-  const openPosList = known(useLive(plug.positions)) ?? [];
+  const openPosList = someRead(useLive(plug.positions));
   useLive((plug.seen ?? plug).holdings);
   const stopSides = [
     ...ends.filter((q) => q.ends === 'stop').map((q) => openPosList.find((p) => p.market === q.market)?.side),

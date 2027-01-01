@@ -6,6 +6,7 @@ import { AGAIN, useAgainWith } from '../../../base/again';
 import { cash, makes, tone, usePlug, useShell } from '../core';
 import { replay, type Played } from '../chart';
 import { PayMyself } from './PayMyself';
+import { Note } from './Note';
 import { Picture } from './Picture';
 
 const ENDED: Record<Trade['ended'], string> = {
@@ -93,6 +94,7 @@ export function TradeReceipt({ trade }: { trade: Trade }) {
           <SaidWas trade={trade} />
         </button>
         <Picture trade={trade} />
+        <Note of={trade} />
       </div>
       <PayMyself of={[trade]} as="receipt" />
       {again && (

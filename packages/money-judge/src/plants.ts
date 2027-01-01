@@ -574,6 +574,12 @@ const GET_PAID: readonly Plant[] = [
     by: 'no_code = ${code}',
     beside: true,
   },
+  {
+    name: 'what is on its way reads as if it never goes',
+    file: 'judge.js',
+    from: 'if (p.stopAsked || p.dead || verdict.dies.has(p.id))',
+    by: 'if (p.stopAsked || p.dead || verdict.dies.has(p.id) || verdict.send.has(p.id))',
+  },
 ];
 
 const OF: Readonly<Record<string, readonly Plant[]>> = {

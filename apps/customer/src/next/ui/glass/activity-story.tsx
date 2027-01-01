@@ -27,6 +27,7 @@ import {
   useOpen,
   usePlug,
   useSize,
+  useSomeRead,
 } from '../columns/kit.tsx';
 import { useRecordOf } from '../columns/made.ts';
 import { GuardedNow, OrderRows } from '../columns/record.tsx';
@@ -446,8 +447,8 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
     l = of[0]!,
     made = useRecordOf(l.id),
     m = useMarket(l.market),
-    trades = useKnown(everyTrade(plug)) ?? [],
-    positions = useKnown(plug.positions) ?? [],
+    trades = useSomeRead(everyTrade(plug)),
+    positions = useSomeRead(plug.positions),
     { move } = useMove(l.move);
   const inside = (): JSX.Element => {
     if (of.length > 1)
