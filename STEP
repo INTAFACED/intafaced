@@ -1,7 +1,16 @@
-
-await page.getByRole('button',{name:/Buy ETH for \$7/}).first().click(); await page.waitForTimeout(5000)
-await t.snap('121-laptop-order')
-const before = (await page.locator('body').innerText()).match(/[^\n]*(Put it away|Not finished|wallet is|still open|Hold to)[^\n]*/gi)
-await page.getByRole('button',{name:'Put it away'}).click(); await page.waitForTimeout(6000)
-await t.snap('122-laptop-put-away')
-return {before, after:(await page.locator('body').innerText()).match(/[^\n]*(put away|can still arrive|isn’t here)[^\n]*/gi), p:(await kit.pressable(page)).slice(-300)}
+await page.getByRole('button',{name:'Close',exact:true}).last().click().catch(()=>0)
+const out={}
+for (const [w,h] of [[1440,900],[1280,690]]) {
+  await page.setViewportSize({width:w,height:h})
+  await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(12000)
+  await page.getByText('Month by month').first().scrollIntoViewIfNeeded(); await page.waitForTimeout(1500)
+  await t.snap('130-month-'+w+'x'+h)
+  const a = await page.locator('body').innerText(); const i=a.indexOf('Month by month'); out[w+'x'+h]=a.slice(i,i+350)
+}
+await page.setViewportSize({width:1440,height:900})
+const p = ph.page
+await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(12000)
+await p.getByRole('button',{name:/Month by month/}).first().evaluate(e=>{e.scrollIntoView();e.click()}); await p.waitForTimeout(6000)
+await ph.snap('131-month-phone')
+out.phone=(await p.locator('body').innerText()).slice(0,700)
+return out
