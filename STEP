@@ -1,15 +1,13 @@
-await t.close('ETH');
-await t.long('ETH', 2000, { stop: false });
-await t.go('/money');
-const grab = async () => { const s = await page.locator('body').innerText(); const m = s.match(/(Reading your account…|No\. Your[^\n]*|Yes[.,][^\n]*)/); return m ? m[0] : s.slice(-200); };
+const grab = async () => { const s = await page.locator('body').innerText(); const m = s.match(/(Reading your account…|No\. Your[^\n]*|Yes[.,][^\n]*)/); return m ? m[0] : '-'; };
 const out = [];
 for (let i = 0; i < 8; i++) {
   await page.reload();
+  await page.getByText('Which trade needs attention?').first().waitFor({ timeout: 15000 }).catch(()=>{});
   await t.ask('can I walk away');
   const first = await grab();
+  if (i === 0) await t.snap('walk4-first');
   await page.waitForTimeout(5000);
   out.push([first, await grab()]);
-  if (i === 0) await t.snap('walk3');
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 }
 return out;
