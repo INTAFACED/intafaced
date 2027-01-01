@@ -350,7 +350,8 @@ export const SENTENCES = {
     'Its number, or what it is for': 'El número, o de qué es',
     'Looking…': 'Buscando…',
     'A handle has letters, digits and _ only.': 'Un usuario solo tiene letras, números y _.',
-    'Nobody here is called {name}.': 'Acá nadie se llama {name}.',
+    'Nobody can be found as {name}. They switch it on in their account, or you send them a link.':
+      'No encontramos a nadie como {name}. Lo activa en su cuenta, o le mandás un enlace.',
     'Already in it.': 'Ya está elegido.',
     '{name} can’t be looked up right now.': 'Ahora no podemos buscar a {name}.',
     'Say how much': 'Escribí cuánto',
@@ -681,7 +682,10 @@ export const REFUSED = {
     'No podemos ver la red ahora. Probá de nuevo en un momento. Por más que aprietes, sale una sola vez.',
   ],
   'personal_pay.no_wallet': ['You need a wallet first. Nothing left.', 'Primero necesitás una billetera. No salió nada.'],
-  'personal_pay.nobody': ['Nobody here is called that.', 'Acá nadie se llama así.'],
+  'personal_pay.nobody': [
+    'Nobody can be found by that name. They switch it on in their account, or you send them a link.',
+    'No encontramos a nadie con ese nombre. Lo activa en su cuenta, o le mandás un enlace.',
+  ],
   'personal_pay.not_enough': [
     'There isn’t enough in your wallet for this. Nothing left.',
     'No hay suficiente en tu billetera para esto. No salió nada.',
