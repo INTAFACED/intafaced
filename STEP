@@ -1,5 +1,4 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button', { name: 'Sell', exact: true }).click(); await page.waitForTimeout(4000);
-await t.snap('p-sell');
-print(page.url()); print(String(await kit.pressable(page)).slice(-900));
-const b = await page.locator('body').innerText(); print(b.slice(-700).replace(/\n+/g,' | '));
+await page.getByRole('button', { name: /^Bitcoin 0\.02008593/ }).click(); await page.waitForTimeout(5000);
+await t.snap('p-coin');
+print(page.url()); print(String(await kit.pressable(page)).slice(0,1500));
