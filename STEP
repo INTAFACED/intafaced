@@ -1,4 +1,4 @@
-const txt = async () => (await page.locator('main, body').last().innerText()).replace(/\s+/g,' ');
-await page.getByRole('button', { name: 'Stop following', exact: true }).first().click(); await page.waitForTimeout(1500);
-let x = await txt(); print('after press:', x.slice(Math.max(0, x.search(/Copying|Stop/)), x.search(/Copying|Stop/)+500)); print((await page.getByRole('button').allInnerTexts()).filter(b=>/stop|close|bring|money/i.test(b)).join(' | '));
-await page.waitForTimeout(8000); x = await txt(); const i = x.search(/You followed|Stopped|Copied|Ended|is over|Bring/); print('later:', x.slice(Math.max(0,i-100), i+700)); await t.snap('copy-stopped');
+const b = page.getByRole('button', { name: 'Close positions and stop', exact: true }); if (await b.count()) await b.first().click();
+const seen = async () => { const el = page.locator('.fo-copy').first(); return (await el.count()) ? (await el.innerText()).replace(/\s+/g,' ') : 'no .fo-copy: '+(await page.getByRole('button').allInnerTexts()).filter(b=>/stop|close|bring|money|copy/i.test(b)).join(' | '); };
+let last=''; const end=Date.now()+45000; while (Date.now()<end) { const s=await seen(); if (s!==last) print(new Date().toISOString().slice(11,19), s.slice(0,600)); last=s; if (/Bring/.test(s)) break; await page.waitForTimeout(2000); }
+await t.snap('copy-stopped');
