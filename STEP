@@ -1,1 +1,1 @@
-return { who: typeof who, t: typeof t.who, u: typeof t.user === 'string' ? (t.user.includes('@') ? 'an address' : 'len ' + t.user.length) : typeof t.user, tester: typeof tester, me: typeof me, keys: Object.keys(globalThis).filter((k) => /who|pass|user|tester/i.test(k)) };
+return { who: typeof who, t: typeof t.who, tester: typeof tester, me: typeof me };
