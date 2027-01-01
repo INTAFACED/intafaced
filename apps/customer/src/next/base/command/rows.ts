@@ -204,7 +204,7 @@ export interface Row {
   typed?: true;
   /** The command has a payment route. Even a refusal belongs to it. */
   moneyRoute?: true;
-  /** The text only names several markets, and this row belongs to that: no other answer to the same names takes its place. */
+  /** The text only names several markets, or is the whole name of this row: no other answer to the same words takes its place. */
   named?: true;
   /** Is the figure in the title good or bad for the person? Never the only sign: it carries + or − too. */
   tone?: 'up' | 'down';
@@ -1160,8 +1160,19 @@ export function find(s: Seen, words: string): readonly Group[] {
   // The whole title of a page opens it: "What is your money doing?" is no question about a result. A room of that very name stays first. A line is called what was typed, and names nothing.
   return !page ||
     found.some((g) => g.rows.some((r) => r.thing.is === 'place' && r.id !== `place:${id}` && wholly(r.title) === wholly(words)))
-    ? found
+    ? deedNamed(s, words, found)
     : namedFirst(s, page, TITLES.help, found);
+}
+/** What the app itself calls something that can be done. What a person named (a key, a list) can also be a question. */
+const DEED = /^(?:do|set|rule):/;
+/** The whole name of a row is that row: "Who may act for you" is no question, though it begins like one. */
+function deedNamed(s: Seen, words: string, found: readonly Group[]): readonly Group[] {
+  const [group, ...rest] = found,
+    first = group?.rows[0];
+  if (!group || !first || !DEED.test(first.id) || wholly(first.title) !== wholly(words)) return found;
+  // Home and the phone have no window for one more question, so they don't show such a row, and their answer stays.
+  if (s.host.owns && (first.do ?? first.acts?.[0]?.do)?.to === 'ask') return found;
+  return [{ ...group, rows: [{ ...first, named: true }, ...group.rows.slice(1)] }, ...rest];
 }
 function findAll(s: Seen, words: string): readonly Group[] {
   // Somebody tells us something: no word of it may become an order.
@@ -1687,8 +1698,8 @@ const wholePlace = (s: Seen, said: string): Place | undefined => {
     ? s.places().find((p) => p.matches?.(said) || (p.whole && [p.title, ...p.whole].some((name) => wholly(name) === said)))
     : undefined;
 };
-/** The words were the whole name of the place this row leads to: a screen puts nothing of its own above it. */
-export const leadsThere = (r: Row | undefined): boolean => r?.named === true && r.thing.is === 'place';
+/** The words were the whole name of the place this row leads to, or of what it does: a screen puts nothing of its own above it. */
+export const leadsThere = (r: Row | undefined): boolean => r?.named === true && (r.thing.is === 'place' || DEED.test(r.id));
 const POLITE =
   /^(?:please|can you|could you|i want to|i want|how do i|how can i|where is|where are|where can i|open|go to|goto|take me to|switch to|show me|show|see|find|give me|get me|look at|watch|follow|what are|what is|what's|whats|how much is|how much are|how high are|my|the|a)\s+(?=\S)/i;
 /** The text without the words that only say "do this". Null: there are none. In "what's next" and "what's new" they are the question: what is left of it is nearly "New trade". */

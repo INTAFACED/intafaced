@@ -3,7 +3,7 @@ export default {
   called: ['referral', 'referral link', 'affiliate programme', 'invite a friend', 'rank', 'perks', 'levels', 'commission'],
   for: 'Books who brought whom, and what a rank or a brought trader earns.',
   never: ['Nobody brings themself, and each step earns once.', 'A frozen account earns nothing.'],
-  note: 'The Partner desk pays a group’s leader at the exchange and is another thing.',
+  note: 'Nobody can reach it: no screen makes an invitation link, and nothing promises one. The Partner desk pays a group’s leader at the exchange and is another thing.',
   reads: ['account', 'result'],
   changes: ['account'],
   on: { desktop: 'not on the desktop', phone: 'not on the phone' },

@@ -34,6 +34,7 @@ import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { UserVenueRouter } from './venue-router.js';
+import { OrderSender, SENDER_LINE, SENDER_TIMES } from './who-sends.js';
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 const HERE = dirname(THIS_FILE);
@@ -159,9 +160,22 @@ async function runSvcTradeChild(): Promise<void> {
   if (!pgUrl || !venueUrl) throw new Error('KILL_TEST_PG_URL and KILL_TEST_VENUE_URL are required');
   const now = clockOf(process.env.KILL_TEST_CLOCK_FILE);
   const sql = postgres(pgUrl, { infer: true, max: 4, onnotice: () => undefined });
-  const store = new SqlPreparedActionStore(sql);
+  const sender = new OrderSender(sql, postgres(pgUrl, { infer: true, onnotice: () => undefined, ...SENDER_LINE }));
+  await sender.start();
+  const store = new SqlPreparedActionStore(sql, sender, { ...SENDER_TIMES, landsMs: LANDS_MS });
+  const plant = process.env.KILL_TEST_PLANT;
+  if (plant === 'let go too early') {
+    store.claimSendRow = async (user, key, { until }) => {
+      await sql`UPDATE trade.user_venue_actions SET sending_until = ${until} WHERE user_id = ${user} AND business_key = ${key}`;
+      return store.find(user, key);
+    };
+  }
+  if (plant) {
+    const asked = store.maySend.bind(store);
+    store.maySend = async (...one) => asked(...one).then(() => 'yes');
+  }
   const door = new UserVenueDoor({
-    connect: () => HttpUserVenue.connect({ baseUrl: venueUrl, timeoutMs: 5000, submitTimeoutMs: 5000 }),
+    connect: () => HttpUserVenue.connect({ baseUrl: venueUrl, timeoutMs: 5000, submitTimeoutMs: 20_000 }),
     appEnv: 'test',
     store,
     stepUp: { require: async () => ({ stepUpEventId: 'unused', consumedAt: null, replayed: false }) },
@@ -207,8 +221,13 @@ async function runSvcTradeChild(): Promise<void> {
   process.stdout.write(`${JSON.stringify({ ready: true, port, pid: process.pid })}\n`);
 }
 
+/** Shorter than in real life, so that the test needn't wait for it. */
+const LANDS_MS = 6_000;
+
 interface PgTrap {
-  readonly mode: 'before_send' | 'after_commit';
+  /** `hold`: the statement waits on its way to Postgres until `held` is over. */
+  readonly mode: 'before_send' | 'after_commit' | 'hold';
+  readonly held?: Promise<void>;
   readonly sql: RegExp;
   readonly paramText?: string;
   readonly tagPrefix?: string;
@@ -242,6 +261,9 @@ async function startPgProxy(targetHost: string, targetPort: number): Promise<PgP
     let sawComplete = false;
     let heldFrames: Buffer[] = [];
     let closed = false;
+    let waits: Promise<void> | null = null;
+    /** What comes after a statement that waits, waits behind it. */
+    const send = (frame: Buffer) => void (waits ? waits.then(() => upstream.write(frame)) : upstream.write(frame));
 
     const shutdown = () => {
       if (closed) return;
@@ -283,7 +305,7 @@ async function startPgProxy(targetHost: string, targetPort: number): Promise<PgP
           if (z1 >= 0 && z2 >= 0) {
             statements.set(frame.subarray(5, z1).toString('utf8'), frame.subarray(z1 + 1, z2).toString('utf8'));
           }
-          upstream.write(frame);
+          send(frame);
           continue;
         }
         let sqlText: string | null = null;
@@ -307,6 +329,12 @@ async function startPgProxy(targetHost: string, targetPort: number): Promise<PgP
         ) {
           const hit = armed;
           armed = null;
+          if (hit.mode === 'hold') {
+            hit.onTrigger();
+            waits = hit.held ?? null;
+            send(frame);
+            continue;
+          }
           if (hit.mode === 'before_send') {
             hit.onTrigger();
             shutdown();
@@ -316,7 +344,7 @@ async function startPgProxy(targetHost: string, targetPort: number): Promise<PgP
           sawComplete = false;
           heldFrames = [];
         }
-        upstream.write(frame);
+        send(frame);
       }
     });
 
@@ -396,11 +424,13 @@ interface RecordedSubmit {
   readonly cloids: readonly string[];
   readonly digest: string;
   readonly forwarded: boolean;
+  readonly at: number;
 }
 
 type VenueProxyTrap =
   | { readonly mode: 'kill-svc-before-forward'; readonly onTrigger: () => void }
   | { readonly mode: 'kill-svc-after-venue-200'; readonly onTrigger: () => void }
+  | { readonly mode: 'hold'; readonly onTrigger: () => void; readonly held: Promise<void> }
   | { readonly mode: 'kill-venue-after-venue-200'; readonly onTrigger: () => Promise<void> };
 
 interface VenueProxy {
@@ -427,7 +457,7 @@ function parseSubmitRecord(rawBody: string, forwarded: boolean): RecordedSubmit 
           : p.intent.kind === 'place_orders'
             ? p.intent.orders.map((o) => venueClientOrderId(p.venueId, o.clientOrderKey))
             : [];
-    return { nonce: p.nonce, kind: p.intent.kind, cloids, digest: p.digest, forwarded };
+    return { nonce: p.nonce, kind: p.intent.kind, cloids, digest: p.digest, forwarded, at: Date.now() };
   } catch {
     return null;
   }
@@ -486,7 +516,7 @@ async function startVenueProxy(initialTargetPort: number): Promise<VenueProxy> {
           upRes.on('data', (c: Buffer) => replyChunks.push(c));
           upRes.on('end', () => {
             const replyBuf = Buffer.concat(replyChunks);
-            if (trapForResponse && upRes.statusCode === 200) {
+            if (trapForResponse && trapForResponse.mode !== 'hold' && upRes.statusCode === 200) {
               if (trapForResponse.mode === 'kill-svc-after-venue-200') {
                 trapForResponse.onTrigger();
                 req.socket.destroy();
@@ -509,7 +539,10 @@ async function startVenueProxy(initialTargetPort: number): Promise<VenueProxy> {
           req.socket.destroy();
         }
       });
-      upstream.end(bodyBuf);
+      if (trapForResponse?.mode === 'hold') {
+        trapForResponse.onTrigger();
+        void trapForResponse.held.then(() => upstream.end(bodyBuf));
+      } else upstream.end(bodyBuf);
     });
   });
 
@@ -704,12 +737,13 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
       return child;
     };
 
-    const startSvc = async (): Promise<RunningChild> => {
+    const startSvc = async (plant = ''): Promise<RunningChild> => {
       const child = await spawnRole(childFile, 'svc-trade', {
         KILL_TEST_PG_URL: proxyPgUrl(),
         KILL_TEST_VENUE_URL: `http://127.0.0.1:${venueProxy.port}`,
         KILL_TEST_USER_ID: USER_ID,
         KILL_TEST_CLOCK_FILE: clockFile,
+        KILL_TEST_PLANT: plant,
       });
       svcChild = child;
       return child;
@@ -1219,6 +1253,186 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
       } finally {
         roDb.close();
       }
+    });
+
+    /** Trading and the exchange as they begin, whatever the scene before did to them. */
+    const anew = async (plant = '') => {
+      await stopClean(svcChild);
+      if (!venueChild || venueChild.proc.exitCode !== null || venueChild.proc.signalCode !== null) {
+        venueProxy.setTargetPort((await startVenue()).port);
+      }
+      await startSvc(plant);
+    };
+    /** One order, made ready by the trading that runs now. */
+    const ready = async (tag: string, symbol = 'ETH-PERP') => {
+      const order = prepareOrder(symbol, tag, '2700', '0.05');
+      const made = await postJson('/api/v1/venue/prepare', order.payload);
+      expect(made.status, JSON.stringify(made.json)).toBe(200);
+      const body = {
+        actionKey: String(made.json.actionKey),
+        signature: await signPrepared(decodeVenueWire<PreparedVenueAction>(made.json.prepared)),
+      };
+      const press = async (to: RunningChild) => {
+        const res = await fetch(`http://127.0.0.1:${to.port}/api/v1/venue/submit`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+      };
+      return { ...order, press, sends: () => venueProxy.submitAttempts.filter((one) => one.cloids.includes(order.cloid)) };
+    };
+    type Ready = Awaited<ReturnType<typeof ready>>;
+    const isYes = (said: { json: Record<string, unknown> }) =>
+      (said.json.outcome as { definite?: boolean; accepted?: boolean } | undefined)?.accepted === true;
+    /** As a person's app: asks again until there is a yes. How long that took. */
+    const untilYes = async ({ press }: Ready, to: RunningChild): Promise<number> => {
+      const from = Date.now();
+      let said: unknown;
+      await expect
+        .poll(
+          async () => {
+            const heard = await press(to);
+            said = heard.json;
+            return isYes(heard);
+          },
+          { timeout: 20_000, interval: 100 },
+        )
+        .toBe(true)
+        .catch((cause) => {
+          throw new Error(`still no yes: ${JSON.stringify(said)}`, { cause });
+        });
+      return Date.now() - from;
+    };
+    const atTheExchange = async (cloid: string) => {
+      const res = await fetch(`http://127.0.0.1:${venueChild!.port}/order-history`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(encodeVenueWire({ account: { venueId, owner, subAccount: null } })),
+      });
+      const { value } = decodeVenueWire<{ value: readonly UserVenueOrderRecord[] }>(await res.json());
+      return value.filter((one) => one.order.venueClientOrderId === cloid).length;
+    };
+    const gate = () => {
+      let open = () => {};
+      return { over: new Promise<void>((done) => (open = done)), open: () => open() };
+    };
+    const signal = (child: RunningChild, name: NodeJS.Signals) => void process.kill(child.pid, name);
+
+    it('an order whose process died is free again in seconds: what never went out goes at once, what did is waited for, and each is there once', async () => {
+      await anew();
+      // It died before the order was signed here.
+      const unsigned = await ready('dead-unsigned');
+      const first = svcChild!;
+      pgProxy.arm({ mode: 'before_send', sql: /SET signature =/i, onTrigger: () => signal(first, 'SIGKILL') });
+      await expectDroppedByKill(unsigned.press(first), first);
+      expect(await untilYes(unsigned, await startSvc())).toBeLessThan(SENDER_TIMES.silentMs + 2_500);
+      expect(unsigned.sends()).toHaveLength(1);
+
+      // It died after it was signed and before it went out.
+      const signed = await ready('dead-signed');
+      const second = svcChild!;
+      pgProxy.arm({ mode: 'before_send', sql: /SET goes_out_at =/i, onTrigger: () => signal(second, 'SIGKILL') });
+      await expectDroppedByKill(signed.press(second), second);
+      expect(await untilYes(signed, await startSvc())).toBeLessThan(SENDER_TIMES.silentMs + 2_500);
+      expect(signed.sends()).toHaveLength(1);
+
+      // It died with the order on its way, which may still arrive. Until it can't any more nothing goes out again.
+      const sent = await ready('dead-sent');
+      const third = svcChild!;
+      venueProxy.arm({ mode: 'kill-svc-before-forward', onTrigger: () => signal(third, 'SIGKILL') });
+      await expectDroppedByKill(sent.press(third), third);
+      const fourth = await startSvc();
+      expect(await untilYes(sent, fourth)).toBeLessThan(LANDS_MS + 2_500);
+      const [lost, again] = sent.sends();
+      expect(sent.sends()).toHaveLength(2);
+      expect(again!.nonce).toBe(lost!.nonce);
+      expect(again!.at - lost!.at).toBeGreaterThanOrEqual(LANDS_MS - 250);
+
+      // It died with the answer in its hand: the exchange says what became of it, and nothing goes out.
+      const landed = await ready('dead-landed');
+      venueProxy.arm({ mode: 'kill-svc-after-venue-200', onTrigger: () => signal(fourth, 'SIGKILL') });
+      await expectDroppedByKill(landed.press(fourth), fourth);
+      expect(await untilYes(landed, await startSvc())).toBeLessThan(SENDER_TIMES.silentMs + 2_500);
+      expect(landed.sends()).toHaveLength(1);
+
+      for (const one of [unsigned, signed, sent, landed]) expect(await atTheExchange(one.cloid)).toBe(1);
+    });
+
+    /** The first trading has the order on its way to the exchange, and a second one runs beside it. What the second gets while the first lives. */
+    const beside = async (tag: string, { plant = '', frozen = false } = {}) => {
+      await anew();
+      const order = await ready(tag);
+      const [first, hold, out] = [svcChild!, gate(), gate()];
+      venueProxy.arm({ mode: 'hold', held: hold.over, onTrigger: out.open });
+      const mine = order.press(first);
+      await out.over;
+      const second = await startSvc(plant);
+      if (frozen) signal(first, 'SIGSTOP');
+      const until = Date.now() + SENDER_TIMES.silentMs + 1_500;
+      const heard = new Set<unknown>();
+      // The person presses on, until it went out a second time or the time is over in which a dead one would be let go.
+      const pressed = async () => {
+        const said = await order.press(second);
+        heard.add(said.json.intafacedCode ?? said.json.outcome);
+        return Date.now() >= until || order.sends().length > 1;
+      };
+      await expect.poll(pressed, { timeout: 20_000, interval: 100 }).toBe(true);
+      const sends = order.sends().length;
+      if (frozen) signal(first, 'SIGCONT');
+      hold.open();
+      const said = await mine;
+      await stopClean(first);
+      return { order, heard: [...heard], sends, said };
+    };
+
+    it('an order of a living process is never let go, not even of a frozen one', async () => {
+      for (const frozen of [false, true]) {
+        const { order, heard, sends, said } = await beside(`living-${frozen}`, { frozen });
+        expect(heard).toEqual(['idempotency.in_progress']);
+        expect(sends).toBe(1);
+        expect(isYes(said), JSON.stringify(said.json)).toBe(true);
+        expect(order.sends()).toHaveLength(1);
+        expect(await atTheExchange(order.cloid)).toBe(1);
+      }
+    });
+
+    /** The first trading stops right before its last question, is taken for dead although it isn't, and comes back when the order is settled. */
+    const late = async (tag: string, plant = '') => {
+      await anew(plant);
+      const order = await ready(tag);
+      const [first, hold, asked] = [svcChild!, gate(), gate()];
+      pgProxy.arm({ mode: 'hold', held: hold.over, sql: /SET goes_out_at =/i, onTrigger: asked.open });
+      const mine = order.press(first);
+      await asked.over;
+      signal(first, 'SIGSTOP');
+      // Its lock goes with its connection, which a frozen process can't open again.
+      await db.sql`SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted AND objsubid = 1
+        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
+      const second = await startSvc();
+      await untilYes(order, second);
+      const before = order.sends().length;
+      hold.open();
+      signal(first, 'SIGCONT');
+      const said = await mine;
+      await stopClean(first);
+      return { order, before, said };
+    };
+
+    it('a process that comes back late sends nothing any more, and hears what became of its order', async () => {
+      const { order, before, said } = await late('late');
+      expect(before).toBe(1);
+      expect(order.sends()).toHaveLength(1);
+      expect(isYes(said), JSON.stringify(said.json)).toBe(true);
+      expect(await atTheExchange(order.cloid)).toBe(1);
+    });
+
+    it('planted: a lock let go too early and a late process that sends anyway are both seen', async () => {
+      expect((await beside('planted-early', { plant: 'let go too early' })).sends).toBe(2);
+      const { order } = await late('planted-late', 'sends anyway');
+      expect(order.sends()).toHaveLength(2);
+      // The exchange takes the same signed bytes once. That is the last line, and not the one these tests are about.
+      expect(await atTheExchange(order.cloid)).toBe(1);
     });
   });
 }

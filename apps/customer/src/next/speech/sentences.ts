@@ -1104,6 +1104,10 @@ export const REFUSED = {
     'Es más de lo que puede salir en 24 horas. No se envió nada.',
   ],
   'get_paid.practice_only': ['This is only for trying things out.', 'Esto es solo para probar.'],
+  'get_paid.refund_waits': [
+    'Your refund waits until this payment is confirmed for good. Try again in a moment. It goes out only once.',
+    'Tu reembolso espera a que este pago quede confirmado del todo. Probá de nuevo en un momento. Sale una sola vez.',
+  ],
   'get_paid.service_only': ['Only whoever keeps the cards can ask this.', 'Esto solo lo puede pedir quien maneja las tarjetas.'],
   'get_paid.site_wrong': ['That address isn’t the shop’s.', 'Esa dirección no es la de la tienda.'],
   'get_paid.hook_refused': [

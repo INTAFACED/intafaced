@@ -9,11 +9,13 @@ import {
   http,
   pad,
   parseAbi,
+  parseSignature,
   parseUnits,
   stringToHex,
   toHex,
   withRetry,
 } from 'viem';
+import { generatePrivateKey } from 'viem/accounts';
 import { createBundlerClient, toSimple7702SmartAccount } from 'viem/account-abstraction';
 import { arbitrumSepolia } from 'viem/chains';
 import { HL_TESTNET_WALLET_NODE } from '../../../../tooling/scripts/local-test-venue.mjs';
@@ -59,6 +61,7 @@ const abi = parseAbi([
   'function quoteExactInputSingle((address tokenIn, address tokenOut, uint256 amountIn, uint24 fee, uint160 sqrtPriceLimitX96)) returns (uint256 amountOut, uint160, uint32, uint256)',
   'function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96)) payable returns (uint256)',
   'function unwrapWETH9(uint256 amountMinimum, address recipient) payable',
+  'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)',
   'function multicall(bytes[] data) payable returns (bytes[])',
   'function depositForBurnWithHook(uint256 amount, uint32 destinationDomain, bytes32 mintRecipient, address burnToken, bytes32 destinationCaller, uint256 maxFee, uint32 minFinalityThreshold, bytes hookData)',
 ]);
@@ -299,6 +302,52 @@ export async function testDollarsBackAlone(
   });
   say(`the exchange credited ${amount} of ${formatUnits(sent, 6)} test USDC to ${REFILLS}, its entry ${id}`);
   return sent;
+}
+
+/**
+ * By hand: what the walks paid to "somebody else" comes to `owner`, which pays the fee. `from` signs for exactly this much, to this one address and for
+ * ten minutes, so an answer that gets lost can't be paid twice: the coin takes each signature once. The answer: how much came.
+ */
+export async function fetched(from, owner, { say = console.log, node = HL_TESTNET_WALLET_NODE.url } = {}) {
+  const { client } = await nothingUnsure(owner, node);
+  const read = (functionName, args = []) => client.readContract({ address: USDC, abi, functionName, args });
+  const value = await read('balanceOf', [from.address]);
+  if (value < parseUnits('1', 6)) return 0n;
+  const [name, version] = await Promise.all([read('name'), read('version')]);
+  const message = {
+    from: from.address,
+    to: owner.address,
+    value,
+    validAfter: 0n,
+    validBefore: BigInt(Math.floor(Date.now() / 1000) + 600),
+    nonce: generatePrivateKey(),
+  };
+  const signature = await from.signTypedData({
+    domain: { name, version, chainId: CHAIN.id, verifyingContract: USDC },
+    types: {
+      TransferWithAuthorization: [
+        { name: 'from', type: 'address' },
+        { name: 'to', type: 'address' },
+        { name: 'value', type: 'uint256' },
+        { name: 'validAfter', type: 'uint256' },
+        { name: 'validBefore', type: 'uint256' },
+        { name: 'nonce', type: 'bytes32' },
+      ],
+    },
+    primaryType: 'TransferWithAuthorization',
+    message,
+  });
+  const { r, s, v } = parseSignature(signature);
+  const hash = await createWalletClient({ account: owner, chain: CHAIN, transport: http(node) }).writeContract({
+    address: USDC,
+    abi,
+    functionName: 'transferWithAuthorization',
+    args: [message.from, message.to, value, message.validAfter, message.validBefore, message.nonce, Number(v), r, s],
+  });
+  const { status } = await client.waitForTransactionReceipt({ hash, timeout: 120_000 });
+  if (status !== 'success') throw new Error(`test USDC from somebody else: ${hash} failed`);
+  say(`test USDC from ${from.address}: ${formatUnits(value, 6)} in ${hash}`);
+  return value;
 }
 
 /** TEST: this much test ETH stays for the fees of some hundred deposits and ways back. */

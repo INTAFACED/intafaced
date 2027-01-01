@@ -877,7 +877,6 @@ export default {
   '{n} trade excluded': '{n} operación excluida',
   '{n} trades excluded': '{n} operaciones excluidas',
   'When today’s loss reaches {cash}, new trades wait.': 'Cuando la pérdida de hoy llegue a {cash}, las operaciones nuevas esperan.',
-  'Every agent stops now.': 'Todos los agentes se detienen ahora.',
   'There may be more': 'Puede haber más',
   'Your fills can’t be read right now.': 'Tus ejecuciones no se pueden leer ahora.',
   'You are down {cash}': 'Vas perdiendo {cash}',
