@@ -1,8 +1,5 @@
 const { page } = t;
-await t.go('/pay');
-await page.waitForTimeout(4000);
+await t.go('/more/pay').catch((e) => print(String(e).slice(0, 200)));
+await page.waitForTimeout(5000);
 print(page.url());
-print((await page.locator('body').innerText()).slice(0, 2500));
-const way = page.getByText('Pay an invoice').first();
-if (await way.count()) { await way.click(); await page.waitForTimeout(2500); print(page.url()); print((await page.locator('.py-invoice').innerText())); }
-await t.snap('pay-room');
+print((await page.locator('body').innerText()).slice(0, 3000));
