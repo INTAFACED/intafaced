@@ -1,4 +1,6 @@
-print(t.who.email);
-await t.device.touch(363, 458, 80); await kit.wait(2500); print(t.snap('q8'), (await t.text()).slice(-400));
-await t.js(() => { const g = navigator.credentials.get.bind(navigator.credentials); window.__asked=[]; navigator.credentials.get = (o) => { const b=(x)=>btoa(String.fromCharCode(...new Uint8Array(x.buffer??x))); window.__asked.push(JSON.stringify({rp:o.publicKey.rpId, uv:o.publicKey.userVerification, med:o.mediation, allow:(o.publicKey.allowCredentials??[]).map(c=>({id:b(c.id).slice(0,12),n:(c.id.byteLength),tr:c.transports}))})); return g(o); }; });
-await t.tap('Passkey'); await kit.wait(7000); print(await t.js(()=>window.__asked.join())); print(t.snap('q9'), await t.native.says(300));
+const { execFileSync } = await import('node:child_process');
+const sim = (...a) => execFileSync('xcrun', ['simctl','spawn',process.env.PHONE_ID,'notifyutil',...a],{encoding:'utf8',timeout:120000});
+await t.go('/home'); await t.tap('Sign in'); await kit.wait(3000);
+await t.tap('Email, phone or handle',{box:true}); await kit.wait(3000);
+await t.keys(t.who.email); await kit.wait(3000); print((await t.see('Email, phone or handle',{box:true})).value, t.snap('q10'));
+await t.tap('Passkey'); await kit.wait(7000); print(t.snap('q11'), await t.native.says(500));
