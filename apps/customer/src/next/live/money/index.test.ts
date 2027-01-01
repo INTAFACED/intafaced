@@ -4900,7 +4900,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     list.set(lost);
     expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1000' } });
     expect(value(money.gaps)).toMatchObject([{ id: 'ideas', asset: 'USDC', why: 'There was none when we last looked.' }]);
-    expect(value<{ coming: string[] }>(activity({})).coming).toContain('What your ideas made couldn’t be read');
+    expect(value<{ coming: string[] }>(activity({})).coming).toContain('What your ideas and copies made couldn’t be read');
     list.set(says(run({ made: { today: '0', total: '0', worth: '1000', asOf: iso(0) } })));
     expect(money.ownAccount.read()).toMatchObject({ value: { everything: '2000' } });
     expect(value(money.gaps)).toEqual([]);
@@ -4948,7 +4948,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     const trade = { n: 1, closedAt: iso(day / 4), openedAt: iso(day / 3), net: '-10', fees: '0.5' };
     await ideas(says(run({ made: null, worth: null })), { data: { net: '-12.5', trades: [trade] }, failure: null, at: 1 });
     const { activity } = (await load('./rooms')).moneyWith();
-    expect(value<{ coming: string[] }>(activity({})).coming).toContain('What your ideas made couldn’t be read');
+    expect(value<{ coming: string[] }>(activity({})).coming).toContain('What your ideas and copies made couldn’t be read');
     const { listed } = await load('./lists');
     const rows = value<{ moved: { id: string }[] }>(listed).moved.filter(({ id }) => id.startsWith('idea:'));
     expect(rows.map(({ id }) => id)).toEqual(['idea:r1:1']);

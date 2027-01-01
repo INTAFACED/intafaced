@@ -1,6 +1,7 @@
 /** The address of every room, and the room of every address, also of those that only the app before this one had. */
 import { DESK_PATHS } from '../app/desk-paths';
-import { NEXT_COIN, NEXT_DEAL, NEXT_MY } from '../app/next-paths';
+import { NEXT_COIN, NEXT_DEAL, NEXT_JOIN, NEXT_MY } from '../app/next-paths';
+import { GROUP_CODE } from './base/invited';
 import type { Room, Visit } from './base/house';
 import type { NowhereId } from './base/nowhere';
 
@@ -152,6 +153,7 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
       run = params.get('run');
     return { room: 'lab', ...(market ? { market } : {}), ...(run && GUID.test(run) ? { part: run } : {}) };
   }
+  if (path.startsWith(NEXT_JOIN)) return { room: 'more', part: `group/${path.slice(NEXT_JOIN.length)}` };
   if (path === PATHS.more) return { room: 'more' };
   if (path.startsWith(NEXT_MY)) return { room: 'more', part: path.slice(NEXT_MY.length) };
   if (path === PARTS['account/security']) {
@@ -194,7 +196,7 @@ export function hrefOf(to: Visit): string {
     return `${PATHS.lab}?${new URLSearchParams({ ...(to.market ? { symbol: to.market } : {}), ...(to.part ? { run: to.part } : {}) }).toString()}`;
   if (to.room === 'follow' && to.part?.startsWith(COPY_PART)) return `${PATHS.follow}?copy=${to.part.slice(COPY_PART.length)}`;
   if (to.room === 'follow' && to.part) return `${PATHS.follow}?${new URLSearchParams({ look: to.part }).toString()}`;
-  if (to.room === 'more' && to.part) return NEXT_MY + to.part;
+  if (to.room === 'more' && to.part) return to.part.startsWith('group/') ? NEXT_JOIN + to.part.slice(6) : NEXT_MY + to.part;
   if (to.room === 'door')
     return `${to.part === 'new' ? NEW : PATHS.door}?${new URLSearchParams({ redirect: to.part === 'account' ? PATHS.account : PATHS.home }).toString()}`;
   return PARTS[`${to.room}/${to.part ?? ''}`] ?? PATHS[to.room];
@@ -268,6 +270,15 @@ export function inviteIn({ pathname, search }: Pick<Location, 'pathname' | 'sear
   const said = new URLSearchParams(search),
     token = said.get('invite') ?? (pathname.startsWith(NEW) ? said.get('token') : null);
   return token && GUID.test(token) ? token : null;
+}
+/**
+ * A leader's link in one of the ways it was ever written: `#invite=` as the desk's own page had it, and `?invite=`. Null: this address is none, or it is in
+ * today's way already. Somebody else's invitation to the app is longer and stays with the door.
+ */
+export function joinIn({ pathname, search, hash }: Pick<Location, 'pathname' | 'search' | 'hash'>): string | null {
+  if (pathname.startsWith(NEXT_JOIN)) return null;
+  const code = new URLSearchParams(hash.slice(1)).get('invite') ?? new URLSearchParams(search).get('invite');
+  return code && GROUP_CODE.test(code) ? NEXT_JOIN + code : null;
 }
 /** Where the door leads back to: a page of this app that isn't itself a way in, or null. Anything else in the address is somebody else's idea. */
 export function backFrom({ search, origin }: Pick<Location, 'search' | 'origin'>): string | null {

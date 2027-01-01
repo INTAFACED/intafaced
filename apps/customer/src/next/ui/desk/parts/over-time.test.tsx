@@ -68,16 +68,16 @@ const UNREAD: Known<never> = { is: 'unknown', why: 'TEST' };
 test('the desk, the phone and Home say market, side, size in all, how much is done and when it ends', async () => {
   const plug = account(known([RUNS]));
   const desk = await shown(plug, <Ledger type="Open orders" />);
-  expect(desk).toContain('BTC · Buy TWAP1,200.25 / 12,000.5 filledEnds 06:12 · ~12 min left');
+  expect(desk).toContain('BTC · Buy TWAP10,800.25 left · 1,200.25 of 12,000.5 filledEnds 06:12 · ~12 min left');
   expect(document.querySelector('.tally')?.textContent).toBe('1');
-  expect(await shown(plug, <SpreadRows plug={plug} />)).toContain('1,200.25 / 12,000.5 filled');
-  expect(soon(plug)).toMatchObject([{ name: 'Buy BTC TWAP · 1,200.25 of 12,000.5', until: RUNS.ends }]);
+  expect(await shown(plug, <SpreadRows plug={plug} />)).toContain('10,800.25 left · 1,200.25 of 12,000.5 filled');
+  expect(soon(plug)).toMatchObject([{ name: 'Buy BTC TWAP · 10,800.25 left · 1,200.25 of 12,000.5 filled', until: RUNS.ends }]);
 });
 // Catches: a long one whose pieces the exchange no longer has, drawn as if nothing of it were done.
 test('where nobody knows what is done it says so', async () => {
   const plug = account(known([{ ...RUNS, filled: null }]));
   expect(await shown(plug, <Ledger type="Open orders" />)).toContain('BTC · Buy TWAP12,000.5 · filled unknownEnds');
-  expect(soon(plug)).toMatchObject([{ name: 'Buy BTC TWAP · 12,000.5' }]);
+  expect(soon(plug)).toMatchObject([{ name: 'Buy BTC TWAP · 12,000.5 · filled unknown' }]);
 });
 // Catches: "no open orders" while one may be running that nobody could read.
 test('where it can’t be read every list says so, and none of them says that there is none', async () => {
@@ -109,4 +109,41 @@ test.each(['my orders', 'what do i have open'])('%s changes when only the exchan
   expect(document.body.textContent).toContain('10,800.24 left');
   act(() => overTime.set(UNREAD));
   expect(document.body.textContent).toContain('TWAP orders couldn’t be read');
+});
+
+// Catches: a disconnected schedule presented as live, counted as open, or used to rule an order out.
+test('last read stays visible without a countdown or a current count', async () => {
+  const plug = account({ is: 'old', at: AT, value: [RUNS] });
+  const desk = await shown(plug, <Ledger type="Open orders" />);
+  expect(desk).toContain('Last read · BTC · Buy TWAP10,800.25 left');
+  expect(desk).not.toContain('min left');
+  expect(document.querySelector('.tally')?.textContent).toBe('');
+  expect(soon(plug)[0]?.name).toContain('Last read · Buy BTC TWAP · 10,800.25 left');
+  expect(soon(plug)[0]?.until).toBeUndefined();
+  const empty = account({ is: 'old', at: AT, value: [] });
+  expect(soon(empty)[0]?.name).toBe('TWAP orders are being checked');
+  expect(await shown(empty, <Ledger type="Open orders" />)).toContain('TWAP orders are being checked');
+});
+
+// Catches: the last decimal of a partial fill or the trigger lost between Home, orders and Search.
+test('all three show the same remainder and restrictions', async () => {
+  const one = {
+    ...RUNS,
+    size: '1',
+    filled: '0.999999999999999999',
+    closesOnly: true,
+    ends: null,
+    startsAt: { above: false, price: '45123.25' },
+  };
+  const plug = { ...account(known([one])), holdings: cell(known([])) };
+  const answer = asked(plug, 'my orders', false)!.lines[0]!;
+  const home = soon(plug)[0]!;
+  expect(home.at).toBe('45123.25');
+  const list = await shown(plug, <SpreadRows plug={plug} />);
+  for (const text of [list, answer.words]) expect(text).toContain('Starts below 45,123.25');
+  for (const text of [home.name, list, answer.words + answer.text]) {
+    expect(text).toContain('0.000000000000000001 left · 0.999999999999999999 of 1 filled');
+    expect(text).toContain('Starts below');
+    expect(text).toContain('Reduce only');
+  }
 });

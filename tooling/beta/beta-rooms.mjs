@@ -304,6 +304,63 @@ export function practiceOf(room, { paths, repo = REPO, anvil = ANVIL_IMAGE, env 
   return { child, gone, tells };
 }
 
+/** How often a room looks whether the app's exchange still has the books it began on. */
+const SAME_BOOKS_MS = 30_000;
+/**
+ * The app's own practice exchange, for a room that stands on it, told like a network of its own. The room keeps its figures in a database named after
+ * those books. When they are others one day, `gone` tells, and the room begins again beside the new ones. An exchange that is silent for a moment changes nothing.
+ */
+export function exchangeOfTheApp(room, { everyMs = SAME_BOOKS_MS, ask } = {}) {
+  const url = room.practice.settings.HL_API_URL;
+  const asks =
+    ask ??
+    (async () => {
+      const res = await fetch(`${url}/info`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'practiceBooks' }),
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (!res.ok) throw new Error(`it answered ${res.status}`);
+      return (await res.json()).epoch;
+    });
+  const books = async () => {
+    const epoch = await asks();
+    if (!/^[0-9a-f]{8}$/.test(epoch ?? '')) throw new Error('it does not say which books it has');
+    return epoch;
+  };
+  const child = { exitCode: null, signalCode: null };
+  let over;
+  const gone = new Promise((resolve) => (over = resolve));
+  let again = null;
+  child.kill = (signal) => {
+    clearInterval(again);
+    child.signalCode ??= signal;
+    over();
+  };
+  const tells = books().then(
+    (epoch) => {
+      if (child.signalCode === null) {
+        again = setInterval(
+          () =>
+            void books().then(
+              (now) => now === epoch || child.kill('SIGTERM'),
+              () => undefined,
+            ),
+          everyMs,
+        );
+      }
+      return { epoch: String(parseInt(epoch, 16)).padStart(10, '0') };
+    },
+    (err) => {
+      child.kill('SIGTERM');
+      throw new Error(`the app's exchange isn't there yet: ${err.message}`);
+    },
+  );
+  tells.catch(() => undefined);
+  return { child, gone, tells };
+}
+
 /** Which whole version there is to stand on. Here the one that the beta serves as this begins: on a machine for a walk there is no other. */
 const firstStands = new Map();
 function standsOf(paths, repo) {
@@ -367,7 +424,8 @@ export function keep(
     stands = standsOf(paths, repo),
     turn = inTurn(),
     had = null,
-    practise = (stand) => practiceOf(room, { paths, repo: stand.dir, anvil: stand.anvil }),
+    practise = (stand) =>
+      room.practice.withTheApp ? exchangeOfTheApp(room) : practiceOf(room, { paths, repo: stand.dir, anvil: stand.anvil }),
     migrate = (stand, roomUrl) => {
       const { schema, service, connections } = room;
       const { stackSecrets } = paths;
@@ -458,7 +516,8 @@ export function keep(
       tables = wanted;
     }
     if (stopping) return;
-    if (practises(room, paths) && network === null) throw new Error('the practice network ended (see practice.log)');
+    if (practises(room, paths) && network === null)
+      throw new Error(`the practice network ended${room.practice.withTheApp ? '' : ' (see practice.log)'}`);
     const child = start(on, stand);
     const gone = new Promise((resolve) => {
       child.once('error', (err) => resolve(err.message));

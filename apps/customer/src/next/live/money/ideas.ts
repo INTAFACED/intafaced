@@ -72,7 +72,7 @@ export const asksIdeasNow = (): void => {
 
 /** The accounts this browser last knew of. */
 const memory = createPlaceMemory('ideas-at');
-const AWAY = { missing: 'unread', why: 'What your ideas trade with can’t be read right now.' } as const;
+const AWAY = { missing: 'unread', why: 'What your ideas and copies trade with can’t be read right now.' } as const;
 /** The part isn't there at all, so there is nothing of it to read. */
 export const OFF_HERE: ReadonlySet<string> = new Set(['quant.signal_runs_off', 'quant.live_disabled']);
 const NONE: readonly Run[] = [];
@@ -243,7 +243,7 @@ export const ideasUnlisted = (get: Get): string | null => {
         (one) => one.startedAt !== null && user !== null && !readsOne(get, user, one) && madeNow(get, user, one, now.value) === null,
       )
     : now.missing === 'unread';
-  return isMissing ? 'What your ideas made couldn’t be read' : null;
+  return isMissing ? 'What your ideas and copies made couldn’t be read' : null;
 };
 /** Whether it is still read which accounts their ideas trade in, or what those made. */
 export const readsIdeas = (get: Get): boolean => {

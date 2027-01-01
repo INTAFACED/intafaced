@@ -70,6 +70,10 @@ export default {
       ],
     },
     {
+      title: 'Chart on the phone',
+      has: ['Turn the phone. The pencil draws as on the Desk. Pull a stop, target or order by its price: letting go opens the review.'],
+    },
+    {
       title: 'Volume at each price',
       has: [
         'On a chart, open **Indicators** and choose **Volume profile**: of what is on the screen, or of each day. For a range of your own, take it from **Draw** and pull from the first candle to the last.',

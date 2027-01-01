@@ -10,7 +10,7 @@ import { everyday } from './steps.mjs';
 export const ZONE = 'local-test.invalid';
 export const HOST = `app.${ZONE}`;
 /** The name a page beside the app has here. */
-export const nameHere = (text) => text.replaceAll('.intafaced.com', `.${ZONE}`);
+export const nameHere = (text) => text.replaceAll('beta.intafaced.com', HOST).replaceAll('.intafaced.com', `.${ZONE}`);
 export const PUBLIC = `https://${HOST}`;
 export const LONG = 60_000;
 export const SIZES = {
