@@ -1,1 +1,5 @@
-return ['another','signUp','freshTester','openTester','comeIn','webShop'].map(k=>k+': '+String(kit[k]).split('\n')[0].slice(0,160)).join('\n');
+const s = await kit.another('laptop','second');
+await s.go('/money'); await s.page.waitForTimeout(2000);
+await s.page.getByText('Get paid',{exact:true}).first().click(); await s.page.waitForTimeout(5000);
+await s.snap('second-getpaid');
+return s.page.url()+'\n'+(await s.page.locator('body').innerText()).slice(0,1500)+'\nBUTTONS '+(await s.page.getByRole('button').allInnerTexts()).join(' | ').slice(0,900);
