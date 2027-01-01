@@ -1,0 +1,5 @@
+const { execSync } = await import('node:child_process');
+const sh = (c) => { try { return execSync(c, { encoding: 'utf8' }); } catch (e) { return String(e.stdout || e.message); } };
+print(sh("ss -ltnpH | awk '{print $4, $6}' | cut -c1-110"));
+print(sh("ps -eo pid,ppid,args --sort=pid | grep -E 'node|tsx' | grep -v grep | cut -c1-200 | tail -40"));
+print(await page.evaluate(async () => { const o = {}; for (const u of ['/api/people-pay','/api/savings','/api/onchain','/api/get-paid','/api/money']) { const r = await fetch(u); o[u] = r.status + ' ' + (await r.text()).slice(0, 120); } return o; }));
