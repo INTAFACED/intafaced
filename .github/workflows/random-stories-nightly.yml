@@ -79,8 +79,10 @@ jobs:
       - name: Build what they need
         env:
           PACKAGE: ${{ matrix.of == 'service' && '@intafaced/svc-onchain-desk' || matrix.of == 'ideas' && '@intafaced/svc-trade^...' || matrix.of == 'savings' && '@intafaced/svc-savings^...' || matrix.of == 'money' && '@intafaced/money-judge' || '@intafaced/customer^...' }}
-          BESIDE: ${{ matrix.of == 'protected' && '--filter=@intafaced/svc-protocol^...' || matrix.of == 'savings' && '--filter=@intafaced/svc-money^...' || matrix.of == 'money' && '--filter=@intafaced/svc-{money,get-paid,personal-pay}' || '' }}
-        run: node_modules/.bin/turbo run build "--filter=$PACKAGE" ${BESIDE:+"$BESIDE"}
+          BESIDE: ${{ matrix.of == 'protected' && '--filter=@intafaced/svc-protocol^...' || matrix.of == 'savings' && '--filter=@intafaced/svc-money^...' || matrix.of == 'money' && '--filter=@intafaced/svc-money --filter=@intafaced/svc-get-paid --filter=@intafaced/svc-personal-pay' || '' }}
+        run: |
+          read -ra beside <<< "$BESIDE"
+          node_modules/.bin/turbo run build "--filter=$PACKAGE" "${beside[@]}"
       # As in .github/actions/test-infra. The port answers on this machine alone.
       - name: A chain to throw away
         if: matrix.of == 'protected'
