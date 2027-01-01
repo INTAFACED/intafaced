@@ -74,6 +74,7 @@ import {
   type HlAbstraction,
   actionHash,
   assertSignedFor,
+  CLAIM_REWARDS_ACTION,
   createSubAccountAction,
   l1TypedData,
   subAccountTransferAction,
@@ -1142,6 +1143,8 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
           'nonce',
         );
       }
+      case 'claim_rewards':
+        return l1(CLAIM_REWARDS_ACTION);
       case 'approve_agent': {
         const name = intent.agentName;
         if (name.trim() === '') throw refusal(venueId, 'venue_rejected', 'an agent needs a name, so it can be listed and replaced');

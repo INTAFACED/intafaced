@@ -5956,7 +5956,7 @@ describe('our builder fees as the venue records them: its totals and its claims 
   };
   const LEDGER = [
     { time: NOW - 5_000, hash: '0x' + 'aa'.repeat(32), delta: { type: 'deposit', usdc: '100.0' } },
-    { time: NOW - 2_000, hash: '0x' + 'BB'.repeat(32), delta: { type: 'rewardsClaim', amount: '1.0', token: 'USDC' } },
+    { time: NOW - 2_000, hash: '0x' + 'BB'.repeat(32), delta: { type: 'rewardsClaim', amount: '1.0', token: '' } },
     { time: NOW - 1_000, hash: '0x' + 'BB'.repeat(32), delta: { type: 'rewardsClaim', amount: '0.25', token: 'USDC' } },
   ];
 
@@ -6004,6 +6004,23 @@ describe('our builder fees as the venue records them: its totals and its claims 
     fake.info.referral = () => ({ tokenToState: [[999, { unclaimedRewards: '1', claimedRewards: '0', builderRewards: '1' }]] });
     await expect(venueWith(fake).builderTotals(BUILDER)).rejects.toThrow(/referral token 999 is not in spotMeta/);
   });
+});
+
+// Catches: a claim that names an amount or another address, or that a trading key may sign.
+it('a claim is the owner’s own signature on an action without any amount: the venue pays what it owes', async () => {
+  const fake = fakeVenue();
+  fake.exchange.push(ok({ type: 'default' }));
+  const venue = venueWith(fake);
+  const prepared = await venue.prepare(account, ownerSigner, { kind: 'claim_rewards' });
+  expect((prepared.typedData as L1TypedData).message.connectionId.toLowerCase()).toBe(
+    createL1ActionHash({ action: { type: 'claimRewards' }, nonce: NOW }).toLowerCase(),
+  );
+  expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toMatchObject({ definite: true, accepted: true });
+  expect(fake.exchangeBodies).toMatchObject([{ action: { type: 'claimRewards' }, nonce: NOW, vaultAddress: null }]);
+  await refusedWith(
+    venue.prepare(account, { role: 'agent', address: agentKey.address.toLowerCase() }, { kind: 'claim_rewards' }),
+    'agent_not_permitted',
+  );
 });
 
 describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and subAccounts list (#14496, J-derivatives-05 #6 #7)", () => {
