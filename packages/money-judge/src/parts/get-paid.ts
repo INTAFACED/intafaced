@@ -72,6 +72,8 @@ const DAY = 86_400n;
 const GRACE: Readonly<Record<string, bigint>> = { week: DAY, month: 3n * DAY };
 /** Whoever is let in before the first payment came, and then has too little for so many seconds, is out. */
 const TRUST_S = 180;
+/** Money from an exchange has to be there this long before its signature is over, so that it can still be sent. */
+const LAST_HOUR_S = 3_600;
 
 /** Money that a seller gives back. */
 interface Back {
@@ -140,6 +142,8 @@ export class GetPaid implements Part {
   private readonly handed = new Set<Deal>();
   /** Due while everything of theirs was frozen, and never handed in by then: none of these goes before they have said that they want it now. */
   private readonly mustWait = new Set<Deal>();
+  /** They read last that these don't go any more, though not for good yet, and nobody had handed them in. Their money is free again for something else. */
+  private readonly letGo = new Set<Deal>();
   /** They read that a freeze kept these back, and haven't said yes to them since. */
   private readonly kept = new Set<Deal>();
   /** The first of the days that each is for, as its buyer read it last. Nothing leaves before that, also where it was signed for an earlier moment. */
@@ -150,6 +154,11 @@ export class GetPaid implements Part {
       '5 off',
       !this.mustWait.has(deal) || deal.stopping,
       () => `${deal.name} was due while everything of ${deal.who.key} was frozen, and went without a new yes`,
+    );
+    this.book.must(
+      '5 off',
+      !this.letGo.has(deal),
+      () => `${deal.name} went, and ${deal.who.key} had read that it doesn't go any more: ${deal.said}`,
     );
     this.handed.add(deal);
     this.book.asked(deal);
@@ -619,7 +628,7 @@ export class GetPaid implements Part {
       parts.set(one.id, part);
       // They were told no, and that signature is gone. What they sign now is a new one, for what it costs now.
       if (deal.no !== null) {
-        [deal.no, deal.units, part.pressedAt] = [null, units, null];
+        [deal.no, deal.units, deal.sure, part.pressedAt] = [null, units, null, null];
         this.most.delete(deal);
         deal.amounts.splice(0, Infinity, units);
       } else if (!deal.amounts.includes(units)) deal.amounts.push(units);
@@ -639,7 +648,11 @@ export class GetPaid implements Part {
     const payNow = isKept && dice.chance(0.8);
     const own = some.flatMap(({ id }) => parts.get(id) ?? []);
     const agreed = () => {
-      for (const part of own) if (part.deal.yes) part.sure = units;
+      for (const part of own) {
+        if (!part.deal.yes) continue;
+        part.sure = units;
+        this.agreedTo(part.deal, units);
+      }
     };
     await this.hands(b, deals, {
       record: this.either(b, call.BUY_SIGN, call.OPEN_BUY_SIGN),
@@ -734,6 +747,7 @@ export class GetPaid implements Part {
     const { who } = by;
     const names = deals.map((d) => d.name).join(', ');
     for (const deal of deals) this.never.delete(deal);
+    for (const deal of deals) this.letGo.delete(deal);
     const once = () => {
       const [asked, from] = [world.newest, Date.now()];
       const fresh = book.presses(deals);
@@ -1025,6 +1039,10 @@ export class GetPaid implements Part {
       () => `${deal.name} left ${Math.round((Date.parse(from) / 1000 - second) / 60)} minutes before the days that it is for`,
     );
   }
+  /** A higher one that got a yes before still counts: whoever has those words can send them. One that was signed and never got a yes promises nothing. */
+  private agreedTo(deal: Deal, units: bigint): void {
+    deal.sure = deal.sure !== null && deal.sure > units ? deal.sure : units;
+  }
   /** One payment, or money that goes back, as anybody reads it. */
   private payment(p: Told): void {
     const { book } = this;
@@ -1032,8 +1050,11 @@ export class GetPaid implements Part {
     const said = `${state}${p.why === null ? '' : `, ${p.why}`}${p.final ? ', for good' : ''}`;
     if (said !== deal.said) book.say(`${name} reads ${said}`);
     deal.said = said;
+    if (['stopping', 'stopped', 'missed'].includes(state) && !this.handed.has(deal) && deal.handing === 0) this.letGo.add(deal);
+    else this.letGo.delete(deal);
     if (this.isTaken(p, deal.isBack) && deal.handing === 0 && deal.signed && !deal.yes) {
       deal.yes = true;
+      this.agreedTo(deal, unitsOf(p.amount));
       book.agrees([deal]);
     }
     if (p.why === 'frozen') {
@@ -1177,6 +1198,7 @@ export class GetPaid implements Part {
   }
   /** By this block they had missed an earlier month, so nobody takes this one from them any more. */
   private isOut = (deal: Deal, block: Block): boolean => {
+    if (this.letGo.has(deal)) return true;
     // Nothing is taken for what its seller has ended.
     const its = this.buys.find((b) => [...b.parts.values()].some((m) => m.deal === deal));
     if (its?.offer.isEnded === true && this.book.moved(deal).length === 0) return true;
@@ -1318,10 +1340,18 @@ export class GetPaid implements Part {
       why: 'its month was over before',
     };
     if (buy.byExchange && every !== null && n > 1 && book.isOver(deal, late)) return late;
-    const short: Ending = { by: 'short', seconds: TRUST_S, why: 'their wallet was short when the first payment was due' };
+    // The last of these seconds can fall into the service's next look, and by then somebody can have put money there. Two looks are four seconds.
+    const short: Ending = { by: 'short', seconds: TRUST_S - 4, why: 'their wallet was short when the first payment was due' };
     // Whoever pays from an exchange has nothing in that wallet at first, and is waited for. Not after free days: by then it has to be there.
     const isDue = !buy.byExchange || buy.offer.freeDays > 0;
     if (n === 1 && buy.offer.kind === 'member' && isDue && book.isOver(deal, short)) return short;
+    // What was to come from an exchange is waited for until an hour before the end, and the page that asks for it says so. Money after that is theirs again.
+    const unsent: Ending = {
+      by: 'short',
+      seconds: Number(deal.validBefore - deal.validAfter) - LAST_HOUR_S,
+      why: 'the money from their exchange never came in time',
+    };
+    if (n === 1 && buy.offer.kind === 'member' && buy.byExchange && deal.validAfter > 0n && book.isOver(deal, unsent)) return unsent;
     if (buy.offer.isEnded) return { by: 'stop', to: buy.offer.endedAt, why: 'its seller ended it' };
     // Whoever has missed a month, or got it back, is out, and is never charged for a later one.
     return [...buy.parts.values()]
@@ -1344,7 +1374,8 @@ export class GetPaid implements Part {
       !d.stopping &&
       from(d) < second &&
       (d.validBefore <= second || from(d) <= BigInt(world.seconds)) &&
-      !book.everUsed(d) &&
+      // One whose block was replaced has to go once more, and needs its turn for that.
+      !book.isUsed(d) &&
       this.endedBy(d) === undefined;
     const had = new Set<Deal>();
     for (;;) {

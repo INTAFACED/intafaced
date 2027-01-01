@@ -31,6 +31,8 @@ export interface Deal {
   payees: Human[];
   /** The most that can leave the wallet by it. It is another sum only once they were told no and sign anew. */
   units: bigint;
+  /** The most of it that got a yes, where it was signed for more than one amount. Null: nobody has told these apart, so all of it counts. */
+  sure: bigint | null;
   /** Every amount that was signed under its number: only one of them can ever move. */
   readonly amounts: bigint[];
   readonly note: string;
@@ -202,6 +204,7 @@ export class Book {
     const all: Deal = {
       ...deal,
       amounts: [deal.units],
+      sure: null,
       numbers: [],
       validAfter: 0n,
       validBefore: 0n,
@@ -242,6 +245,8 @@ export class Book {
   everPaid = (deal: Deal): boolean => this.fates(deal).includes('used');
   /** Whether the token ever took its number, for this or for something else. */
   everUsed = (deal: Deal): boolean => this.fates(deal).some((fate) => fate !== null);
+  /** The same, and only on the branch that wins by now. */
+  isUsed = (deal: Deal): boolean => deal.numbers.some((nonce) => this.usdc.fate(deal.who.address, nonce) !== null);
   private fates(deal: Deal) {
     const { chain, left } = this.world;
     return [chain, ...left].flatMap((branch) => deal.numbers.map((nonce) => this.usdc.fate(deal.who.address, nonce, branch.newest)));
@@ -370,7 +375,7 @@ export class Book {
         .filter((d) =>
           d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null && this.usdc.fate(who.address, n) !== 'cancelled'),
         )
-        .reduce((sum, d) => sum + d.units, 0n)
+        .reduce((sum, d) => sum + (d.sure ?? d.units), 0n)
     );
   }
 
@@ -541,7 +546,7 @@ export class Book {
   private canLeave(d: Deal): { readonly at: number; readonly last: number; readonly units: bigint } | null {
     if (!this.canStill(d)) return null;
     // What has moved counts as what moved, and else the most that was signed can still go.
-    const units = this.paidBy(d) ?? (this.everPaid(d) ? lowest(d.amounts) : null) ?? d.units;
+    const units = this.paidBy(d) ?? (this.everPaid(d) ? lowest(d.amounts) : null) ?? d.sure ?? d.units;
     const went = this.moved(d).find(({ final }) => final);
     if (went !== undefined) return { at: secondOf(went.block) * 1000, last: secondOf(went.block) * 1000, units };
     // Nobody has to take these any more.
