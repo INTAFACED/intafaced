@@ -1,3 +1,1 @@
-// member agrees to the new terms, trades; the phone member leaves; the leader looks
-await at2(page, '/my/group'); print('EXCH', await t.close('ETH').catch((e) => kit.why(e))); await at2(page, '/my/group'); await press(page, 'Agree to the new terms'); await kit.wait(4000); print('AGREED', (await sq(page, 500))); await t.snap('agreed');
-const q = V.page; await at2(q, '/my/group'); await q.getByRole('button', { name: 'Leave Walk Traders' }).tap(); await kit.wait(1500); print('LEAVE', await sq(q, 500)); print((await kit.pressable(q)).slice(0, 500)); await V.snap('leave');
+print(1)
