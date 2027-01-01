@@ -1,5 +1,5 @@
-await page.getByRole('tab',{name:'Home'}).click()
+await page.getByText('Follow a trader').last().click()
 await page.waitForTimeout(3000)
-await t.snap('20-home-tab')
+await t.snap('21-follow')
 const s = (await page.locator('body').innerText()).replace(/\n+/g,' | ')
-return s.slice(0,1500)
+return s.slice(0,1800) + '\n' + JSON.stringify(await kit.pressable(page)).slice(200,1600)
