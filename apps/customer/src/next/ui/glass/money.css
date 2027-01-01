@@ -2879,7 +2879,7 @@
     flex: none;
     margin-block: auto;
     columns: 2;
-    column-gap: 26px;
+    column-gap: 18px;
   }
   .money .months .mo-line {
     gap: 8px;
