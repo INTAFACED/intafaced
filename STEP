@@ -1,3 +1,3 @@
-print(Object.keys(mm).join(',') + ' | t: ' + Object.keys(mm.t).join(','));
-const addr = (await mm.t.page.evaluate(() => globalThis.ethereum?.request?.({ method: 'eth_accounts' })))?.[0]; print('addr ' + addr);
-try { await mm.ready(addr); print('t: ' + Object.keys(mm.t).join(',')); } catch (e) { print('ERR ' + String(e.message).slice(0, 400)); }
+globalThis.outP = mm.t.out(150).then((r) => 'OUT ' + JSON.stringify(r ?? null).slice(0, 300), (e) => 'ERR ' + String(e.message).slice(0, 500));
+for (let i = 0; i < 6; i++) { await q.waitForTimeout(3000); const a = await mm.asks(); if (a) { print('ASKS ' + JSON.stringify(a).slice(0, 300)); await mm.yes(); } }
+print(await Promise.race([outP, q.waitForTimeout(40000).then(() => 'still waiting: ')])); print((await txt(q)).slice(-500)); 
