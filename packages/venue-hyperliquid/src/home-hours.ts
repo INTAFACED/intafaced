@@ -122,7 +122,44 @@ const weekdaysBut =
   (date: string): Day =>
     isWeekend(date) || holidays.has(date) ? SHUT : { open };
 
-const KOREAN_HOLIDAYS: ReadonlySet<string> = new Set(['2026-12-25', '2026-12-31']);
+/**
+ * External: the Korea Exchange's year-end notice, as https://www.koreatimes.co.kr/economy/20261230/krx-to-hold-first-trading-session-in-2027-on-jan-4
+ * reports it, read 1 Jan 2027: shut from 31 December, first session on 4 January at 10 AM, an hour late.
+ */
+const KOREAN_HOLIDAYS: ReadonlySet<string> = new Set(['2026-12-25', '2026-12-31', '2027-01-01']);
+const KOREAN_LATE_START = '2027-01-04';
+
+/**
+ * The weekdays of 2027 that public lists expect to be Korean market holidays, substitute days included. They are not read from the
+ * exchange's own calendar (https://global.krx.co.kr), so each stays unknown until it is.
+ */
+const UNCONFIRMED_KOREAN_HOLIDAYS: ReadonlySet<string> = new Set([
+  '2027-02-08',
+  '2027-02-09',
+  '2027-03-01',
+  '2027-05-03',
+  '2027-05-05',
+  '2027-05-13',
+  '2027-07-19',
+  '2027-08-16',
+  '2027-09-14',
+  '2027-09-15',
+  '2027-09-16',
+  '2027-10-04',
+  '2027-10-11',
+  '2027-12-27',
+  '2027-12-31',
+]);
+
+const KOREAN_EVENING: Span = [at(16), at(20)];
+const ordinaryKoreanDay = weekdaysBut(KOREAN_HOLIDAYS, [[at(9, 1), at(15, 20)], KOREAN_EVENING]);
+
+function koreanDay(date: string): Day {
+  if (UNCONFIRMED_KOREAN_HOLIDAYS.has(date)) return UNSURE;
+  // trade.xyz has not said when its outside price starts on the late morning.
+  if (date === KOREAN_LATE_START) return { open: [[at(10, 1), at(15, 20)], KOREAN_EVENING], unsure: [at(9, 1), at(10, 1)] };
+  return ordinaryKoreanDay(date);
+}
 
 /** External: https://www.jpx.co.jp/english/corporate/about-jpx/calendar/, the calendar trade.xyz's Japan page points to, read 22 Dec 2026. */
 const JAPANESE_HOLIDAYS: ReadonlySet<string> = new Set([
@@ -201,11 +238,8 @@ const KOREAN_STOCKS: HomeHours = {
   covers: 'stocks',
   timeZone: 'Asia/Seoul',
   words: 'Monday to Friday 9:01 AM to 3:20 PM and 4:00 to 8:00 PM Seoul time; closed on Korean market holidays',
-  until: '2026-12-31',
-  day: weekdaysBut(KOREAN_HOLIDAYS, [
-    [at(9, 1), at(15, 20)],
-    [at(16), at(20)],
-  ]),
+  until: CALENDARS_UNTIL,
+  day: koreanDay,
 };
 const JAPANESE_STOCKS: HomeHours = {
   homeMarket: 'Japanese stock market',

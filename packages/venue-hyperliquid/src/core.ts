@@ -623,6 +623,11 @@ export abstract class HyperliquidCore {
     current.byType.set(type, row);
   }
 
+  /** What one address may ask of the exchange is counted here: what is left of it for a page right now. Null where nothing is counted. */
+  weightLeft(): number | null {
+    return this.weightBudget?.left() ?? null;
+  }
+
   closeMarketStream(): void {
     this.marketStream?.close();
   }
