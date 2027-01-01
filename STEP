@@ -1,4 +1,7 @@
-await page.getByRole('button', { name: /^One hour with me 120/ }).click(); await page.waitForTimeout(3000);
-await t.snap('a-getpaid-offer');
+await page.getByRole('button', { name: 'Create link' }).click(); await page.waitForTimeout(5000);
+await t.snap('a-getpaid-link');
+await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (x) => { window.__copied = x; }; });
+const copy = page.getByRole('button', { name: /Copy/ }); if (await copy.count()) await copy.first().click(); await page.waitForTimeout(1000);
+globalThis.paylink = await page.evaluate(() => window.__copied);
 const a = await page.locator('body').innerText();
-return { s: a.slice(60,1500), btns: (await page.getByRole('button').allInnerTexts()).slice(0,40) };
+return { path: globalThis.paylink?.replace(/#.*/,'#…'), s: a.slice(60,900), btns: (await page.getByRole('button').allInnerTexts()).slice(0,20) };
