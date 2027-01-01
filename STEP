@@ -1,7 +1,9 @@
 await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button', { name: /SentTo 0x2222…2222 −\$25/ }).first().click().catch(async()=>{ await page.getByRole('button', { name: /2222.*\$25/ }).first().click(); }); await page.waitForTimeout(2000);
-const b = await page.locator('body').innerText(); const i = b.indexOf('0x2222…2222 received'); print(b.slice(i, i+380));
-await page.goto(page.url()); await page.waitForTimeout(6000);
-await page.getByRole('button', { name: /0x2222…2222 −\$25/ }).first().click(); await page.waitForTimeout(2000);
-const c = await page.locator('body').innerText(); const j = c.indexOf('0x2222…2222 received'); print('AFTER RELOAD', c.slice(j, j+380));
-await t.snap('record-2222-reload');
+for (const re of [/SentTo 0x1111…1111 −\$60/, /SentTo 0x2222…2222 −\$25/]) {
+  await page.getByRole('button', { name: re }).first().click(); await page.waitForTimeout(2500);
+  const b = await page.locator('body').innerText(); const i = b.search(/0x(1111|2222)…(1111|2222) received/); print(String(re), '=>', b.slice(i, i+75).replace(/\n/g,' | '));
+  await page.getByRole('button', { name: 'Back', exact:true }).first().click(); await page.waitForTimeout(1500);
+}
+await t.go('/activity'); await page.waitForTimeout(3000);
+const a = await page.locator('body').innerText(); print(a.slice(0,900));
+await t.snap('activity');
