@@ -87,14 +87,15 @@ function Mine({
     // A shift that ran out leaves somebody at a till that isn't theirs any more, and no form of their own belongs there.
     [worked, work] = useState(false),
     [waits, wait] = useState(true),
-    before = useMemo(() => plug.kept?.<Before>('till-shop', ''), [plug]),
+    // Only the till for dollars remembers whose it is. Whoever works at one may have a shop in rupiah of their own.
+    before = useMemo(() => (usd ? plug.kept?.<Before>('till-shop', '') : undefined), [plug, usd]),
     known = useKnown(before) ?? '',
     asked = useAsked(
       useCallback(async () => {
         const day = await engine.day();
         if (day?.me) work(true);
         // A shift that ended says so until they choose, and nobody takes the shop's money into a wallet of their own by mistake.
-        if (usd && (day?.me || day?.shop)) before?.set(day.me ? 'works' : 'own');
+        if (day?.me || day?.shop) before?.set(day.me ? 'works' : 'own');
         const one = day?.sales.find((each) => each.id === id);
         wait(splits || (!!id && !one?.arrivedMs && !one?.closed));
         return day;
