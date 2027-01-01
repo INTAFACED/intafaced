@@ -1,5 +1,10 @@
-const b = globalThis.__friend; await b.bringToFront();
-const code = t.newestCode ? await t.newestCode(globalThis.__email, 'signup-code') : null; print('found', !!code);
-if (code) { await b.getByRole('textbox', { name: '6-digit code' }).fill(String(code)); await b.waitForTimeout(1500); const v = b.getByRole('button', { name: 'Verify email' }); if (await v.count()) await v.click({ force: true }).catch(()=>{}); await b.waitForTimeout(5000); }
-print((await b.getByRole('dialog').first().innerText()).replace(/[\w.]+@local-test\.invalid/g, '…').slice(0, 500));
-print(await b.getByRole('dialog').first().locator('input').evaluateAll((els) => els.map((e) => (e.getAttribute('aria-label') || e.closest('label')?.innerText || e.name || e.type))));
+const b = globalThis.__friend; await b.bringToFront(); const d = b.getByRole('dialog').first();
+await d.locator('input[name="legal name"], input').first().fill('Friend Tester');
+await d.getByRole('textbox', { name: /born|Birth/i }).fill('01011990').catch(async () => { await d.locator('input').nth(1).fill('01011990'); });
+await d.locator('select').first().selectOption({ label: 'Argentina' }).catch((e)=>print(e.message.slice(0,80)));
+const no = d.getByRole('radio', { name: 'No' }); if (await no.count()) await no.first().check({ force: true });
+await d.getByRole('textbox', { name: /username/i }).fill('friend_58').catch(async (e)=>print(e.message.slice(0,80)));
+await d.locator('input[type="password"]').fill('Plum-Harbor-Orbit-58!x').catch((e)=>print(e.message.slice(0,80)));
+print(JSON.stringify(await d.getByRole('button').allInnerTexts()));
+await d.getByRole('button', { name: /Create|Continue|Finish/ }).last().click({ force: true }).catch((e)=>print(e.message.slice(0,100))); await b.waitForTimeout(9000);
+print((await b.locator('body').innerText()).replace(/[\w.]+@local-test\.invalid/g, '…').slice(0, 300));
