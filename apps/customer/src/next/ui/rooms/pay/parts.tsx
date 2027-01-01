@@ -2,7 +2,7 @@
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze, useFrozen } from '../../../base/frozen.ts';
-import { limitSays } from '../../../base/spend-day.ts';
+import { keepsSays } from '../../../base/spend-day.ts';
 import { letThemGo, STOPPED } from '../../../base/stopped.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
@@ -36,15 +36,8 @@ export function Can(): JSX.Element {
     day = useKnown(plug.pay?.now)?.today,
     frozen = useFreeze(plug);
   if (!all) return <CanSend />;
-  const { now, today, stopped } = all,
-    // The wallet's limit knows when more fits. Where Spending has one of its own, nobody here does.
-    more = today !== undefined && day && canUse(day.left) === canUse(today) ? day.more : null,
-    limit =
-      frozen !== false || today === undefined
-        ? null
-        : stopped
-          ? `${canUse(now)} is there in all. ${isZero(today) ? STOPPED : 'You stopped payments from your wallet, so only Spending pays.'}`
-          : limitSays({ all: now, now: today, more }, canUse);
+  const { now, today } = all,
+    limit = frozen === false ? keepsSays(all, day, canUse) : null;
   return (
     <div className="py-can" aria-live="polite">
       <h2>{limit === null ? 'You can spend' : 'You can spend now'}</h2>

@@ -51,7 +51,7 @@ export function Asset({ row: r, nights, pick, repair }: Props) {
           <b>{cash(r.value)}</b>
         </div>
         <div className="kv">
-          <span>Open P&amp;L</span>
+          <span>Unrealized PnL</span>
           <b className={tone(r.gain)}>{cash(r.gain, true)}</b>
         </div>
         <div className="kv">

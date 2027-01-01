@@ -99,7 +99,7 @@ test('a coin owner can read the Trading rows and the rounded order value at 1440
   );
   await openToTrade(page, run.read().listed, privateKey);
   const card = page.locator('section.wallet');
-  for (const name of ['Open P&L', 'For futures', 'Coins', 'Available', 'Margin used'])
+  for (const name of ['Unrealized PnL', 'For futures', 'Coins', 'Available', 'Margin used'])
     await expect(card.getByText(name, { exact: true })).toBeVisible(wait);
   const collisions = await card.evaluate((panel) => {
     const bounds = panel.getBoundingClientRect();

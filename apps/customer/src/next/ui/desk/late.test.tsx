@@ -785,24 +785,24 @@ describe('a press without an answer hears only its own', () => {
       await it.hears(never);
       expect(said()).toContain('TEST ETH never came');
       expect(said()).toContain('BTC: TEST refused');
-      expect(said()).toContain('0 of 2 auto-sells set');
+      expect(said()).toContain('0 of 2 stop losses set');
       expect(said()).not.toContain('no answer yet');
       expect(leftFor(plug).isHeard(never)).toBe(true);
     });
     test('calls it set only once the account shows exactly that stop after the answer', async () => {
       const it = await guarding();
       await it.holds('1000');
-      expect(said(), 'nobody has said yet whose stop that is').toContain('0 of 2 auto-sells set');
+      expect(said(), 'nobody has said yet whose stop that is').toContain('0 of 2 stop losses set');
       await it.hears(one('ETH-PERP', it.at + 50, 'p1.ETH-PERP', 'TEST ETH arrived'));
       expect(said()).toContain('TEST ETH arrived');
-      expect(said(), 'the account was read before the answer').toContain('0 of 2 auto-sells set');
+      expect(said(), 'the account was read before the answer').toContain('0 of 2 stop losses set');
       await pass(1_000);
       await it.holds('900');
-      expect(said(), 'that is another stop').toContain('0 of 2 auto-sells set');
+      expect(said(), 'that is another stop').toContain('0 of 2 stop losses set');
       await it.holds('1000', '900');
       expect(said(), 'the old one still rests beside it, and the answer says so').toContain('TEST ETH arrived');
       await it.holds('1000');
-      expect(said()).toContain('1 of 2 auto-sells set');
+      expect(said()).toContain('1 of 2 stop losses set');
       expect(said()).not.toContain('TEST ETH arrived');
       expect(said()).toContain('BTC: TEST refused');
     });
@@ -894,7 +894,7 @@ describe('a close of everything whose answer to one market was lost', () => {
   });
 });
 
-// Catches: "Auto-sell · Unconfirmed" for good when the stop sold the part that filled while the rest of the entry still waited.
+// Catches: "Stop loss · Unconfirmed" for good when the stop sold the part that filled while the rest of the entry still waited.
 test('a partly filled entry whose stop went off says that the part closed and the rest still waits', async () => {
   const orders = cell<readonly Order[]>({ is: 'loading' });
   await show({ ...buy, kind: 'limit', price: '50000', stop: '49000' } as Draft, {
@@ -926,9 +926,9 @@ test('a partly filled entry whose stop went off says that the part closed and th
   await pass(6_000);
   expect(said(), 'one look may have left before the fill').toContain('Unconfirmed');
   await account(rest, exit);
-  expect(said()).toContain('Partly filled');
+  expect(said()).toContain('Partially filled');
   expect(said()).toContain('What filled is no longer open. The rest still waits.');
-  expect(said()).toContain('Auto-sellAwaiting fill');
+  expect(said()).toContain('Stop lossAwaiting fill');
   expect(said()).not.toContain('Unconfirmed');
   // Without its stop behind it nothing is promised.
   await account(rest);
@@ -1001,7 +1001,7 @@ test.each(['0', '0.0002'])('an open limit receipt follows its own later fill fro
   await pass(1000);
   await press();
   await pass(6000);
-  const first = filled === '0' ? 'No fill confirmed' : 'Partly filled';
+  const first = filled === '0' ? 'Can’t confirm the fill yet. Check open orders.' : 'Partially filled';
   expect(said()).toContain(first);
   const done = partial<OrderRecord>({
     id: 'a',
@@ -1025,10 +1025,10 @@ test.each(['0', '0.0002'])('an open limit receipt follows its own later fill fro
   });
   expect(said()).toContain(first);
   await act(async () => records.set({ is: 'known', at: Date.now(), value: [done] }));
-  expect(said()).toContain('Trade filled');
+  expect(said()).toContain('Order filled');
   expect(said()).toContain('0.001 BTC at 49,990');
   expect(said()).toContain('49,000 · Active');
-  expect(said()).not.toContain('Set auto-sell');
+  expect(said()).not.toContain('Set stop loss');
   expect(said()).not.toContain('Remainder unconfirmed');
   await act(async () => read('known', { guards: [], guardsRead: 'old' }));
   expect(said()).not.toContain('Active');
@@ -1049,8 +1049,12 @@ test.each(['long', 'short'] as const)('a resting %s follows only its fill and sh
   await show({ ...buy, side, kind: 'limit', price: '50000', lasts: 'maker only', stop: trigger } as Draft, account);
   await pass(1000);
   await press();
-  await pass(6000);
-  expect(said()).toContain('No fill confirmed');
+  await pass(500);
+  expect(said()).toContain('Checking fill…');
+  expect(said()).toContain('Checking…');
+  expect(said()).not.toMatch(/Active|Unconfirmed|Order placed|Order filled/);
+  await pass(5500);
+  expect(said()).toContain('Can’t confirm the fill yet. Check open orders.');
   const entry = partial<Order>({
     id: 'a',
     market: 'BTC-PERP',
@@ -1062,7 +1066,7 @@ test.each(['long', 'short'] as const)('a resting %s follows only its fill and sh
     price: '50000',
   });
   await act(async () => orders.set({ is: 'known', at: Date.now(), value: [entry] }));
-  expect(said()).toContain('Limit order placed');
+  expect(said()).toContain('Order placed · Waiting to fill');
   expect(said()).toContain('Unconfirmed');
   await act(async () =>
     orders.set({ is: 'known', at: Date.now(), value: [entry, { ...entry, id: 's', waitsFor: 'a', role: 'stop', kind: 'stop', trigger }] }),
@@ -1088,8 +1092,8 @@ test.each(['long', 'short'] as const)('a resting %s follows only its fill and sh
     });
     read('known', { side, guardsRead: 'unknown' });
   });
-  expect(said()).toContain('Trade filled');
-  expect(said()).not.toMatch(/Active|Set auto-|has no auto-/);
+  expect(said()).toContain('Order filled');
+  expect(said()).not.toMatch(/Active|Set stop loss|has no stop loss/);
   await act(async () => read('known', { side, guardsRead: 'known', guards: [{ ...armed, trigger, covers: '0.0006' }] }));
   expect(said()).toContain('0.0004 BTC uncovered');
   expect(said()).not.toContain('Active');
@@ -1097,7 +1101,7 @@ test.each(['long', 'short'] as const)('a resting %s follows only its fill and sh
 
 // Catches: an amber "Stop · Unconfirmed" or "Check exits" for a moment on every order that went well, because the answer is there before the account was read again.
 test.each([
-  ['an order', { ...buy, stop: '49000' } as Draft, 'Trade filled'],
+  ['an order', { ...buy, stop: '49000' } as Draft, 'Order filled'],
   ['a changed stop', stop, 'Exit change accepted'],
 ])('until the account was read again the receipt of %s is calm, and says nothing about the stop', async (_, draft, title) => {
   reads = { after: 1500, shows: { guards: [armed], guardsRead: 'known' } };
@@ -1106,14 +1110,14 @@ test.each([
   await press();
   await pass(1000);
   expect(said()).toContain(title);
-  expect(said()).toContain('Auto-sellChecking');
+  expect(said()).toContain('Stop lossChecking');
   expect(document.querySelector('.receipt .warn')).toBeNull();
   expect(said()).not.toContain('Active');
   await pass(1000);
   expect(said()).toContain(title);
   expect(said()).toContain('49,000 · Active');
 });
-// Catches: "Auto-sell 19.800 · Active" on the receipt for up to 1.7 seconds with the price at 18.70, while the stop was selling.
+// Catches: "Stop loss 19.800 · Active" on the receipt for up to 1.7 seconds with the price at 18.70, while the stop was selling.
 test('the receipt calls no stop active that the price has reached', async () => {
   reads = { after: 100, shows: { guards: [armed], guardsRead: 'known', mark: '49001' } };
   await show({ ...buy, stop: '49000' } as Draft);
@@ -1122,10 +1126,10 @@ test('the receipt calls no stop active that the price has reached', async () => 
   await pass(1000);
   expect(said()).toContain('49,000 · Active');
   await act(async () => read('known', { guards: [armed], guardsRead: 'known', mark: '49000' }));
-  expect(said()).toContain('Auto-sellChecking');
+  expect(said()).toContain('Stop lossChecking');
   expect(said()).not.toContain('Active');
 });
-// Catches: "Set auto-sell" for good under an add whose stops cover everything, because the one look right after it failed (#20594).
+// Catches: "Set stop loss" for good under an add whose stops cover everything, because the one look right after it failed (#20594).
 describe('a receipt whose first look for the stop failed', () => {
   const more = { ...armed, orderId: 's2', covers: '0.001' };
   const both = { size: '0.002', guards: [armed, more], guardsRead: 'known' } as const;
@@ -1167,12 +1171,12 @@ describe('a receipt whose first look for the stop failed', () => {
     await act(async () => read('known', { size: '0.002', openedAt, guards: [], guardsRead: 'unknown' }));
     await pass(6000);
     expect(said()).toContain('Unknown');
-    expect(said()).not.toContain('Set auto-sell');
+    expect(said()).not.toContain('Set stop loss');
     await fills();
     await act(async () => read('known', { ...both, openedAt }));
     expect(said()).toContain('49,000 · Active');
     expect(said()).toContain('Open position0.002 BTC long');
-    expect(said()).not.toMatch(/Set auto-sell|Unconfirmed/);
+    expect(said()).not.toMatch(/Set stop loss|Unconfirmed/);
     // The list of fills goes away: what it proved stays.
     await act(async () => records.set({ is: 'unknown', why: 'Offline' }));
     expect(said()).toContain('49,000 · Active');
@@ -1183,27 +1187,27 @@ describe('a receipt whose first look for the stop failed', () => {
     await fills();
     await act(async () => read('known', { ...both, guards: [armed] }));
     expect(said()).toContain('0.001 BTC uncovered');
-    expect(said()).toContain('Set auto-sell');
+    expect(said()).toContain('Set stop loss');
     expect(said()).not.toContain('Active');
   });
   test('calls nothing active by a read from before the fill, and offers nothing while the stops cover it', async () => {
     const { fills } = await added();
     await pass(6000);
     await act(async () => read('known', { guards: [armed], guardsRead: 'known' }));
-    expect(said()).toContain('Auto-sellUnconfirmed');
-    expect(said()).not.toMatch(/Active|Set auto-sell/);
+    expect(said()).toContain('Stop lossUnconfirmed');
+    expect(said()).not.toMatch(/Active|Set stop loss/);
     await fills(Date.now() + 1);
-    expect(said()).not.toMatch(/Active|Set auto-sell/);
+    expect(said()).not.toMatch(/Active|Set stop loss/);
   });
   test('a changed stop is active once it is read at its new price, also under the name of the old one, and not before', async () => {
     await added(stop);
     await pass(6000);
     await act(async () => read('known', { guards: [{ ...armed, trigger: '48000' }], guardsRead: 'known' }));
-    expect(said()).toContain('Auto-sellUnconfirmed');
-    expect(said()).not.toMatch(/Active|Set auto-sell/);
+    expect(said()).toContain('Stop lossUnconfirmed');
+    expect(said()).not.toMatch(/Active|Set stop loss/);
     await act(async () => read('known', { guards: [armed], guardsRead: 'known' }));
     expect(said()).toContain('49,000 · Active');
-    expect(said()).not.toMatch(/Set auto-sell|Unconfirmed/);
+    expect(said()).not.toMatch(/Set stop loss|Unconfirmed/);
   });
 });
 // Catches a receipt falling back to the first answer when order history lags or goes offline.
@@ -1241,9 +1245,9 @@ test('a later entry fill keeps its size and average price through a smaller read
     records.set({ is: 'unknown', why: 'Offline' });
     read('old', { guards: [armed], guardsRead: 'known' });
   });
-  expect(said()).toContain('Trade filled');
+  expect(said()).toContain('Order filled');
   expect(said()).toContain('0.001 BTC at 49,990');
-  expect(said()).toContain('Auto-sellUnconfirmed');
+  expect(said()).toContain('Stop lossUnconfirmed');
   expect(said()).not.toMatch(/Active|Remainder|Open position|Closed since/);
   await act(async () => read('known', { guards: [armed], guardsRead: 'known' }));
   expect(said()).toContain('49,000 · Active');
@@ -1257,9 +1261,9 @@ test('a flat position while a limit can still fill neither finishes the entry no
       for (const tell of readers) tell();
     });
   await flat();
-  expect(said()).toContain('Partly filled');
+  expect(said()).toContain('Partially filled');
   expect(said()).toContain('Remainder unconfirmed');
-  expect(said()).not.toMatch(/Trade filled|Closed since|Active/);
+  expect(said()).not.toMatch(/Order filled|Closed since|Active/);
   await pass(100);
   await report('0.001', '49990');
   expect(said()).not.toContain('Closed since');
@@ -1267,26 +1271,26 @@ test('a flat position while a limit can still fill neither finishes the entry no
   expect(said()).toContain('Open position0.0008 BTC long');
   expect(said()).toContain('49,000 · Active');
   await flat();
-  expect(said()).toContain('Trade filled');
+  expect(said()).toContain('Order filled');
   expect(said()).toContain('PositionClosed since this order');
 });
 test('entry progress and position evidence stay with the account that sent the order', async () => {
   const { noticeScope, report } = await splitEntry();
   await report('0.001', '49990');
   await act(async () => read('known', { guards: [armed], guardsRead: 'known' }));
-  expect(said()).toContain('Trade filled');
+  expect(said()).toContain('Order filled');
   await act(async () => noticeScope.set({ is: 'loading' }));
   expect(said()).toContain('0.001 BTC at 49,990');
-  expect(said()).toContain('Auto-sellUnconfirmed');
+  expect(said()).toContain('Stop lossUnconfirmed');
   expect(said()).not.toMatch(/Open position|Active|Closed since/);
   await act(async () => noticeScope.set({ is: 'known', value: 'second', at: Date.now() }));
   expect(said()).toContain('Switch back');
-  expect(said()).not.toMatch(/49,990|Trade filled|Open position|Active|Closed since/);
+  expect(said()).not.toMatch(/49,990|Order filled|Open position|Active|Closed since/);
   await act(async () => {
     read('old');
     noticeScope.set({ is: 'known', value: 'first', at: Date.now() });
   });
-  expect(said()).toContain('Trade filled');
+  expect(said()).toContain('Order filled');
 });
 
 // Catches an open receipt carrying an execution over when a different saved order takes its place.
@@ -1330,9 +1334,9 @@ test.each([
       ],
     }),
   );
-  expect(said()).toContain('Trade filled');
+  expect(said()).toContain('Order filled');
   await recall(market, id);
-  expect(said()).toContain('Partly filled');
+  expect(said()).toContain('Partially filled');
   expect(said()).not.toContain('49,990');
 });
 
@@ -1351,7 +1355,7 @@ test('an entry receipt follows its own attached exit even when the position was 
     kept = { is: 'known', value: [], at: Date.now() };
     for (const tell of readers) tell();
   });
-  expect(said()).toContain('Partly filled');
+  expect(said()).toContain('Partially filled');
   const part = (id: string, side: 'buy' | 'sell', amount: string, positionBefore: string) => ({
     ...fill('BTC-PERP', side, amount, side === 'buy' ? '49990' : '49000', 0, null, '0'),
     fillId: id,
@@ -1375,7 +1379,7 @@ test('an entry receipt follows its own attached exit even when the position was 
   await report(first, part('partial', 'sell', '0.0002', '0.0002'));
   expect(said()).toContain('Unconfirmed');
   await report(first, rest);
-  expect(said()).toContain('Trade filled');
+  expect(said()).toContain('Order filled');
   expect(said()).toContain('Unconfirmed');
   await report(first, rest, reduction, { ...last, venueClientOrderId: 'other' });
   expect(said()).toContain('Unconfirmed');
@@ -1386,12 +1390,12 @@ test('an entry receipt follows its own attached exit even when the position was 
     records.set({ is: 'loading' });
     read('known', { openedAt: Date.now(), guards: [armed], guardsRead: 'known' });
   });
-  expect(said()).toContain('Trade filled');
+  expect(said()).toContain('Order filled');
   expect(said()).toContain('PositionClosed since this order');
-  expect(said()).not.toMatch(/Open position|Active|Set auto-sell/);
+  expect(said()).not.toMatch(/Open position|Active|Set stop loss/);
 });
 
-// Catches: "Auto-sell · Unconfirmed" for good on the receipt of an order whose stop sold it a second later, while the desk says it was stopped.
+// Catches: "Stop loss · Unconfirmed" for good on the receipt of an order whose stop sold it a second later, while the desk says it was stopped.
 test('the receipt says that the position closed since, once it was open and is gone', async () => {
   reads = { after: 100, shows: { guards: [armed], guardsRead: 'known' } };
   await show({ ...buy, stop: '49000' } as Draft);
@@ -1404,7 +1408,7 @@ test('the receipt says that the position closed since, once it was open and is g
     for (const tell of readers) tell();
   });
   await pass(6000);
-  expect(said()).toContain('Trade filled');
+  expect(said()).toContain('Order filled');
   expect(said()).toContain('PositionClosed since');
   // the line drops: what was read stays said
   await act(async () => {
@@ -1428,10 +1432,10 @@ test('the live price reaches a short stop before the position refreshes', async 
   expect(said()).toContain('51,000 · Active');
   price = { is: 'known', value: { mark: '51001' } as never, at: Date.now() };
   await act(async () => read('known', reads!.shows));
-  expect(said()).toContain('Auto-closeChecking');
+  expect(said()).toContain('Stop lossChecking');
   expect(said()).not.toContain('Active');
 });
-// Catches: reversing a long into a short (or protecting a short) showing "Auto-sell" on the receipt before or after the fresh position read.
+// Catches: reversing a long into a short (or protecting a short) showing "Stop loss" on the receipt before or after the fresh position read.
 test.each([
   ['reversing a long into a short', 'long' as const, { do: 'flip', market: 'BTC-PERP' } as Draft, 'Short 0.001 BTC open'],
   [
@@ -1440,21 +1444,21 @@ test.each([
     { do: 'protect', market: 'BTC-PERP', stop: '51000', target: 'keep' } as Draft,
     'Exit change accepted',
   ],
-])('the receipt of %s labels the exit Auto-close both before and after the fresh read', async (_, initialSide, draft, afterTitle) => {
+])('the receipt of %s labels the exit Stop loss both before and after the fresh read', async (_, initialSide, draft, afterTitle) => {
   read('old', { side: initialSide });
   reads = { after: 1500, shows: { side: 'short', guards: [{ ...armed, trigger: '51000' }], guardsRead: 'known' } };
   await show(draft);
   await pass(1000);
   await press();
   await pass(1000);
-  expect(said()).toContain('Auto-closeChecking');
+  expect(said()).toContain('Stop lossChecking');
   expect(said()).not.toContain('Auto-sell');
   await pass(1000);
   expect(said()).toContain(afterTitle);
-  expect(said()).toContain('Auto-close51,000 · Active');
+  expect(said()).toContain('Stop loss51,000 · Active');
   expect(said()).not.toContain('Auto-sell');
 });
-// Catches: "Auto-close · Unconfirmed" for good, for a short that never opened, after a reversal of which only the close went through (#20614).
+// Catches: "Stop loss · Unconfirmed" for good, for a short that never opened, after a reversal of which only the close went through (#20614).
 describe('the receipt of a reversal', () => {
   const HALF = "TEST account unread. The new short wasn't opened.";
   const reversed = async (whole = false) => {
@@ -1490,12 +1494,12 @@ describe('the receipt of a reversal', () => {
   test('that stopped half way shows no stop once the account says that nothing is open', async () => {
     await reversed();
     await pass(6000);
-    expect(said(), 'nothing is read yet').toContain('Auto-closeUnconfirmed');
+    expect(said(), 'nothing is read yet').toContain('Stop lossUnconfirmed');
     await nothing();
     await pass(2000);
     await nothing();
     expect(said()).toContain('PositionNone open');
-    expect(said()).not.toMatch(/Unconfirmed|Auto-(close|sell)/);
+    expect(said()).not.toMatch(/Unconfirmed|Stop loss/);
     expect(said()).toContain(HALF);
     expect(said()).toContain('Check each result');
     // The line drops: what is open now isn't known any more.
@@ -1508,14 +1512,14 @@ describe('the receipt of a reversal', () => {
     await nothing('old');
     await pass(2000);
     await nothing('old');
-    expect(said()).toContain('Auto-closeUnconfirmed');
+    expect(said()).toContain('Stop lossUnconfirmed');
     expect(said()).not.toContain('None open');
   });
   test('takes one look without a position for the moment between its two orders', async () => {
     await reversed(true);
     await pass(6000);
     await nothing();
-    expect(said()).toContain('Auto-closeUnconfirmed');
+    expect(said()).toContain('Stop lossUnconfirmed');
     await pass(2000);
     await act(async () => read('known', short));
     expect(said()).toContain('Short 0.001 BTC open');
@@ -1579,7 +1583,7 @@ test('a stop that was read and is gone is said at once', async () => {
   await pass(1000);
   await press();
   await pass(500);
-  expect(document.querySelector('.receipt')?.textContent).toMatch(/no auto-sell/i);
+  expect(document.querySelector('.receipt')?.textContent).toMatch(/no stop loss/i);
 });
 
 // Catches: editing just the size on the desk also putting back a price changed while the drawer was open.
@@ -1674,7 +1678,7 @@ test('a target-only review leaves out the retained stop’s result', async () =>
   };
   await show({ do: 'protect', market: 'BTC-PERP', stop: 'keep', target: '55000' }, account);
   await pass(1000);
-  expect(said()).toContain('Target 55,000 · from now');
+  expect(said()).toContain('Take profit 55,000 · from now');
   expect(said()).toContain('+$18.63');
   expect(said()).not.toContain('−$12.70');
 });

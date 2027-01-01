@@ -441,6 +441,9 @@ export interface Telling {
     to: string | null;
     words: string;
     here?: boolean;
+    /** So many other devices of theirs hear us too. */
+    others?: number;
+    devices?: readonly string[];
     step?: string;
     note?: string;
   }[];
@@ -532,6 +535,7 @@ export type PersonOrder =
   | { do: 'end all keys' }
   | { do: 'stop trading for me'; id: Trader['id'] }
   // being told, and settings
+  /** Push: `this-device` and null are this one, `others-off` ends every other one, and six digits confirm this one. */
   | { do: 'tell me by'; way: Exclude<Way, 'app'>; to: string | null }
   | { do: 'tell me about'; id: string; way: Way; on: boolean }
   | {

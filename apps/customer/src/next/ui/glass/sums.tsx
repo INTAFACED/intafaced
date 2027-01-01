@@ -161,7 +161,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         ))}
         {target.at && !v.targets ? (
           <Pair
-            name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target ${priced(m, target.at)}`}
+            name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Take profit ${priced(m, target.at)}`}
             t={tone(target.makes ?? v.bare?.target)}
           >
             <Makes of={target.makes} bare={v.bare?.target} />
@@ -275,16 +275,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     ...ownAt(own, 'stop').map(() => 'coin' as const),
     ...(x?.stopped ?? []).map(({ side }) => side),
   ].filter((s): s is 'long' | 'short' | 'coin' => Boolean(s));
-  const stopEndName =
-    stopSides.length > 0 && stopSides.every((s) => s === 'long' || s === 'coin')
-      ? stopSides.length === 1
-        ? 'Ends at its auto-sell'
-        : 'End at their auto-sells'
-      : stopSides.length > 0 && stopSides.every((s) => s === 'short')
-        ? stopSides.length === 1
-          ? 'Ends at its auto-close'
-          : 'End at their auto-closes'
-        : 'End at their auto-sell or auto-close';
+  const stopEndName = stopSides.length === 1 ? 'Ends at its stop loss' : 'End at their stop losses';
   return (
     <dl className="a-sum">
       <Pair name="Everything, before fees" t={tone(all)}>

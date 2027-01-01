@@ -1,4 +1,4 @@
-import { netIfClosedAt } from '@intafaced/venue-contracts';
+import { forcedFirst, netIfClosedAt, standsAsExit, stopWorth as worthOfStop, type StopWorth } from '@intafaced/venue-contracts';
 import { add, compare, dec, str, ZERO, type Scaled } from '../../../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
 
@@ -41,27 +41,20 @@ export function closableSize(order: Pick<VenueOrder, 'remaining'> | null, positi
   return str(rests < whole ? rests : whole);
 }
 
-export const guardsNow = (order: Pick<VenueOrder, 'trigger' | 'waitsForEntry'>): boolean =>
-  order.trigger?.state === 'waiting' && order.waitsForEntry !== true;
-
-/**
- * What a stop is worth when the price falls fast. Only `counts` protects: it closes at the market, lives at the exchange, and its price
- * comes before the liquidation. `unsure`: the exchange doesn't say where the liquidation is, so nobody can tell which comes first.
- */
-export type StopWorth = 'counts' | 'late' | 'limit' | 'server' | 'unsure';
+/** Where the exchange closes a position by force, as `venue-contracts/cover.ts` reads it. `none`: no price does. Null: it doesn't say. */
+export const endOf = ({ liquidationPrice: end }: Pick<VenuePosition, 'liquidationPrice'>): Scaled | 'none' | null =>
+  end.known ? dec(end.value) : end.none ? 'none' : null;
 
 /**
  * Whether the exchange closes a position by force before the price gets to its stop, for a long and a short. At one and the same price
  * force comes first. Null: nobody knows, because the exchange doesn't say where the liquidation is or the stop has no price.
  */
 export function liquidatedFirst(
-  { side, liquidationPrice: end }: Pick<VenuePosition, 'side' | 'liquidationPrice'>,
+  position: Pick<VenuePosition, 'side' | 'liquidationPrice'>,
   price: string | null | undefined,
 ): boolean | null {
-  if (!end.known) return end.none ? false : null;
-  const [stop, out] = [dec(price), dec(end.value)];
-  if (stop === null || out === null) return null;
-  return side === 'long' ? stop <= out : stop >= out;
+  const stop = dec(price);
+  return stop === null ? null : forcedFirst({ side: position.side, end: endOf(position) }, stop);
 }
 
 /** A stop that protects nothing, because the exchange closes the position first. An unread liquidation price says nothing either way. */
@@ -73,24 +66,17 @@ export function stopWorth(
   position: Pick<VenuePosition, 'side' | 'liquidationPrice'>,
   order: Pick<VenueOrder, 'type' | 'trigger'>,
 ): Exclude<StopWorth, 'server'> {
-  if (/limit/i.test(order.type)) return 'limit';
-  const late = liquidatedFirst(position, order.trigger?.price);
-  return late === null ? 'unsure' : late ? 'late' : 'counts';
+  const trigger = dec(order.trigger?.price);
+  const limit = /limit/i.test(order.type);
+  if (trigger === null) return limit ? 'limit' : 'unsure';
+  return worthOfStop({ side: position.side, end: endOf(position) }, { trigger, limit }) as Exclude<StopWorth, 'server'>;
 }
 
 export const restingExits = (
   position: Pick<VenuePosition, 'symbol' | 'side'>,
   orders: readonly VenueOrder[],
   role: 'stop_loss' | 'take_profit',
-) =>
-  orders.filter(
-    (o) =>
-      o.symbol === position.symbol &&
-      o.side === (position.side === 'long' ? 'sell' : 'buy') &&
-      o.reduceOnly &&
-      guardsNow(o) &&
-      o.trigger?.role === role,
-  );
+) => orders.filter((o) => standsAsExit(position, o, role));
 
 export function exitOf(
   position: Pick<VenuePosition, 'symbol' | 'side'>,

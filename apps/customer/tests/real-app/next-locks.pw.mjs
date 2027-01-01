@@ -42,11 +42,11 @@ test('J-identity-01 #5 the email code opens the right next step and cannot be sp
     await page.goto('/register?redirect=/home');
     await expectFront(page, 'next');
     await field(page, 'Email').fill(who.email);
-    await button(page, 'Send me a code').click();
-    await expect(page.getByText(/We sent 6 digits/)).toContainText(who.email, wait);
+    await button(page, 'Send code').click();
+    await expect(page.getByText(/We sent a code/)).toContainText(who.email, wait);
     await resend(page);
   };
-  const digits = field(page, 'The 6 digits');
+  const digits = field(page, '6-digit code');
   const locked = person();
   await ask(locked);
   const good = await nextMailedCode(locked.email);

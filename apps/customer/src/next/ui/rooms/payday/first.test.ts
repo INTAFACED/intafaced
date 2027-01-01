@@ -70,7 +70,17 @@ const spendable = known({
   parts: [{ pocket: 'spending' as const, amount: '647.90' }],
 });
 const trading = (some: Partial<FromTrading> = {}) =>
-  known<FromTrading>({ most: '10000', arrives: '9999', fee: '1', to: 'spending', held: 'free', words: null, next: null, ...some });
+  known<FromTrading>({
+    most: '10000',
+    arrives: '9999',
+    fee: '1',
+    to: 'spending',
+    held: 'free',
+    reaches: false,
+    words: null,
+    next: null,
+    ...some,
+  });
 const studio = [bill('reserved', '838.50'), bill('waiting', '900', 'Studio')];
 it('counts a payday that covers the bill, after its fee, and says that it needs a yes', () => {
   const friday = plan({ rule, moves: [{ ...week, amount: '422.855871' }], bills: studio });

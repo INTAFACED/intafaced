@@ -846,6 +846,9 @@ export interface Short {
 }
 /** What the draft would do, from what is known this moment. Cheap: ask on every key press and every move of the pointer. */
 export interface Preview {
+  /** For a review that already itemizes the stop outcomes. Keep any extra terms on the sealed order. */
+  orderSummary?: { terms: string; title: string; rows: readonly (readonly [string, string])[]; notes: readonly string[] };
+  riskSummary?: { full: string; brief: string; market?: { terms: string; title: string; leverage: string } };
   problems: readonly Problem[];
   /** What it does to the position that is there now. */
   effect?: 'opens' | 'adds' | 'shrinks' | 'closes' | 'turns';
@@ -1538,7 +1541,7 @@ export interface Plug {
   replayUntil?: Time;
   /** One short sentence with one button at the seven moments that matter, behind the `one-line` switch: `plug/lines.ts`. */
   lines?: import('./plug/lines.ts').Lines;
-  /** What the newest auto-sell of the last twelve hours sold, beside the price now. Read only while somebody asks, and it stays after "OK" on Home. */
+  /** What the newest stop loss of the last twelve hours sold, beside the price now. Read only while somebody asks, and it stays after "OK" on Home. */
   stopSold?: Live<import('./plug/lines.ts').StopSoldNow>;
   /** Safe-money protection unified with upcoming bills, behind the `one-line` switch: `plug/safe-money.ts`. */
   safeMoney?: import('./plug/safe-money.ts').SafeMoneyPart;

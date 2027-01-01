@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
+import { orderSummary } from '../../base/exits';
 import { answersTo } from '../../base/answer-to';
 import type { Orders } from './engine';
 import { exchange } from './exchange.testkit';
@@ -231,4 +232,49 @@ describe('a press without an answer', () => {
     expect(answer.parts?.find((one) => one.market === ETH)).toMatchObject({ state: 'unanswered', press: `${made.id}.${ETH}` });
     expect(answer.parts?.find((one) => one.market === BTC)).not.toHaveProperty('press');
   });
+});
+
+it('itemizes routine orders only while the exact reviewed terms match', async () => {
+  const tab = exchange().tab();
+  const summary = async (draft: Draft) => {
+    const made = await running(tab.review(draft));
+    if ('refused' in made) throw new Error(made.words);
+    expect(orderSummary({ ...made, words: made.words + ' Extra warning.' })).toBeNull();
+    const result = orderSummary(made);
+    if (!result) throw new Error(made.words);
+    return result;
+  };
+  const ladder = await summary({
+    do: 'ladder',
+    market: BTC,
+    side: 'long',
+    size: { in: 'base', amount: '0.03' },
+    from: '49000',
+    to: '49500',
+    count: 3,
+    stop: 'none',
+    target: 'none',
+  });
+  expect(ladder.title).toBe('Buy 0.03 BTC · 3 limit orders');
+  expect(ladder.notes.join(' ')).toContain('No stop loss');
+  await press(tab, {
+    do: 'open',
+    market: BTC,
+    side: 'long',
+    size: { in: 'base', amount: '0.4' },
+    kind: 'market',
+    stop: '48000',
+    target: 'none',
+  });
+  const close = await summary({ do: 'close', market: BTC, share: '1', kind: 'market' });
+  expect(close.title).toBe('Close 0.4 BTC long · Market');
+  expect(close.notes.join(' ')).toContain('stop loss');
+  const move = await summary({ do: 'protect', market: BTC, stop: '49000', target: 'keep' });
+  expect(move.rows).toContainEqual(['Mark trigger', '48,000 → 49,000']);
+  const flip = await summary({ do: 'flip', market: BTC });
+  expect(flip.title).toBe('Reverse 0.4 BTC · long → short');
+  expect(flip.rows.map(([name]) => name)).toEqual(
+    expect.arrayContaining(['Est. exit', 'Worst exit', 'Est. entry', 'Worst entry', 'Stop loss 52,000 · Est. loss']),
+  );
+  expect(flip.notes.join(' ')).toContain('may fail to open');
 });

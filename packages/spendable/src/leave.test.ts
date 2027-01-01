@@ -79,7 +79,7 @@ test('without its stop a trade holds back what it is worth, a waiting order what
   const sight = lookAt(small, [waits({})]);
   const { amount, kept } = leaves(sight, ALL);
   expect(kept.map(({ words }) => words)).toEqual([
-    'Your BTC trade has no auto-sell, so up to $600.60 stays behind it.',
+    'Your BTC trade has no stop loss, so up to $600.60 stays behind it.',
     'Your waiting ETH order can open a trade, so up to $303.30 stays behind it.',
   ]);
   expect(usd(amount)).toBeLessThan(10_000 - 596.13 - 303.3);
@@ -109,7 +109,7 @@ test('a sold coin holds back what twice its price would cost, and nothing is sai
   const short: Made = { ...small, trades: [{ ...small.trades[0]!, way: -1, entry: 50_864 }] };
   const [one] = leaves(lookAt(short, []), ALL).kept;
   expect(usd(one!.amount)).toBeGreaterThan(596 * 1.2);
-  expect(one!.words).toMatch(/^Your BTC trade has no auto-close, so up to \$[\d.]+ stays behind it in case the price doubles\.$/);
+  expect(one!.words).toMatch(/^Your BTC trade has no stop loss, so up to \$[\d.]+ stays behind it in case the price doubles\.$/);
   const sells = waits({ side: 'sell', price: parseAmount('2000') });
   expect(leaves(lookAt(small, [...sightOf(small).account.orders, sells]), ALL).kept).toMatchObject([{ what: 'order', market: 'ETH' }]);
   expect(leaves(lookAt(small, [...sightOf(small).account.orders, sells], {}), ALL)).toMatchObject({

@@ -58,7 +58,7 @@ export function LastPositions({ rows }: { rows: readonly Position[] }) {
           <th className="entryPrice">Entry</th>
           <th>Mark</th>
           <th>
-            Open P&amp;L<span className="roe"> / ROE</span>
+            Unrealized PnL<span className="roe"> / ROE</span>
           </th>
         </tr>
       </thead>

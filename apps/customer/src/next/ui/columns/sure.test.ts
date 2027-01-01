@@ -21,7 +21,7 @@ it('never says of a stop or a target that was taken away that it stands', () => 
   expect(says('50', 'none')).toEqual(['Change the stop and the target', 'Your stop and the target are changed']);
 });
 
-// Catches: "Its auto-sell goes with it." and right below it "This takes your stop away." on the review of a close.
+// Catches: "Its stop loss goes with it." and right below it "This takes your stop away." on the review of a close.
 it('says once that a stop goes: a close does so in its sentence', () => {
   expect(takesAway({ removes: ['stop'], effect: 'closes' })).toBeNull();
   expect(takesAway({ removes: ['stop'] })).toBe('This takes your stop away.');
@@ -136,7 +136,7 @@ it('Home omits just the repair its main sentence already names', () => {
   const stop = { orderId: '1', trigger: '50', result: null, open: null, covers: '0.05', bare: '1.9' },
     part = { market: 'BTC-PERP', side: 'long', size: '2', stop, guards: [], guardsRead: 'known' } as Partial<Position> as Position;
   expect(needs({ ...plug, positions: is([part]) }).flatMap((x) => (x.market && /stop/.test(x.id) ? [[x.act, x.page.k]] : []))).toEqual([
-    ['Set auto-sell', 'exit'],
+    ['Set stop loss', 'exit'],
     ['Cover it', 'sure'],
   ]);
   // A remembered row still has an amount and a price, but cannot certify today's stop.
@@ -177,7 +177,7 @@ it('accepts decimal commas and US thousands in typed form numbers', () => {
 it('names a stop that isn’t at the exchange yet, and one that stands by its name alone', () => {
   expect(onLine('stop', { moves: false }, '−$709.95', true)).toBe('Stop, not set yet: −$709.95 from now');
   expect(onLine('stop', { moves: true }, null, false)).toBe('New stop, not set yet');
-  expect(onLine('target', null, '+$1,984.01', true)).toBe('Target +$1,984.01 from now');
+  expect(onLine('target', null, '+$1,984.01', true)).toBe('Take profit +$1,984.01 from now');
   const protect = (stop: string, target: string): Draft => ({ do: 'protect', market: 'BTC-PERP', stop, target });
   expect(notYet(protect('50661', 'keep'))).toBe('This stop isn’t set yet.');
   expect(notYet(protect('50661', '47550'))).toBe('This stop and target aren’t set yet.');

@@ -188,8 +188,8 @@ const WALLET_PROMISES: readonly Plant[] = [
     name: 'each payment has a day of its own',
     in: 'money-contract',
     file: 'rules.js',
-    from: 'const all = [...counted, ...more];',
-    by: 'const all = [...more];',
+    from: 'const all = [...counted, ...[',
+    by: 'const all = [...[',
   },
   {
     name: 'a higher limit holds at once',

@@ -2272,7 +2272,7 @@ export function createOrders(deps: OrdersDeps) {
       return {
         ...answered,
         protected: false,
-        parts: [part(words, 'done'), ...lines, part(`${away.words} It stays without an ${guard}.`, 'refused')],
+        parts: [part(words, 'done'), ...lines, part(`${away.words} It stays without a ${guard}.`, 'refused')],
       };
     if (waits) {
       // It rests without the stop that was asked for, and could fill at any moment: it is taken back.

@@ -31,7 +31,7 @@ export async function enrolOnAccount(page, totp, phone = false) {
     step = Math.floor(Date.now() / 30_000);
     code = totp(secret);
   } while (Math.floor(Date.now() / 30_000) !== step);
-  await page.getByLabel('The 6 digits it shows now', { exact: true }).fill(code);
+  await page.getByLabel('Current authenticator code', { exact: true }).fill(code);
   await page.getByRole('button', { name: 'Turn it on', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Your authenticator is on.' })).toBeVisible(wait);
   await expect(qr).toHaveCount(0);

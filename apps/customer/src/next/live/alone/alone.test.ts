@@ -73,6 +73,7 @@ const MOVE = {
   amount: '500',
   moveKey: 'k',
 };
+const LATER = '2099-01-01T00:00:00.000Z';
 const inDays = (days: number): string => new Date(Date.now() + days * 86_400_000).toISOString();
 const STEPS = [
   toSign('open_account', '', { kind: 'create_sub_account', name: 'run 7b1e4c2a', subAccountKey: 'k' }),
@@ -345,7 +346,7 @@ it('makes one of it, however often an answer gets lost', async () => {
 
 // Catches: the same idea begun a second time in another tab, because that one went on showing it as not begun.
 it('refuses a Lab resume without the job terms before the first wallet signature, keeping the original for Your AI', async () => {
-  const original = { ...ASK, assistant: { until: '2027-01-01T00:00:00.000Z', ordersPerMinute: 2 }, limits: { ...ASK.limits, open: '300' } };
+  const original = { ...ASK, assistant: { until: LATER, ordersPerMinute: 2 }, limits: { ...ASK.limits, open: '300' } };
   const browser = { asks: [original] };
   const tab = tradesOf(STEPS, browser);
   expect(await tab.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no', begun: true, words: expect.stringContaining('Your AI') });
@@ -359,7 +360,6 @@ it('refuses a Lab resume without the job terms before the first wallet signature
   });
 });
 
-const LATER = '2099-01-01T00:00:00.000Z';
 it('lets the owner take back an assistant draft with no account and start again when assistants are off', async () => {
   const original = { ...ASK, assistant: { until: LATER, ordersPerMinute: 2 } };
   const browser = { asks: [original] };
@@ -384,7 +384,7 @@ it('lets the owner take back an assistant draft with no account and start again 
 });
 
 it('keeps a waiting job until the owner has disconnected it', async () => {
-  const original = { ...ASK, assistant: { until: '2027-01-01T00:00:00.000Z', ordersPerMinute: 2 } };
+  const original = { ...ASK, assistant: { until: LATER, ordersPerMinute: 2 } };
   const browser = { asks: [original] };
   const tab = tradesOf(STEPS, browser);
   const next = { ...ASK, id: '8b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d' };
@@ -509,7 +509,7 @@ it('asks about no job while no start of an assistant waits in this browser', asy
 });
 
 it('releases a disconnected draft when Lab opens again, before another press', async () => {
-  const original = { ...ASK, assistant: { until: '2027-01-01T00:00:00.000Z', ordersPerMinute: 1 } };
+  const original = { ...ASK, assistant: { until: LATER, ordersPerMinute: 1 } };
   const browser = { asks: [original] };
   const tab = tradesOf(STEPS, browser);
   tab.world.answers = (path) =>

@@ -206,7 +206,7 @@ describe('the door', () => {
     expect(third.at().at).toBe('name');
   });
 
-  // Catches: "If sell everything has an account, 6 digits are on their way to it", said on the page for a new account.
+  // Catches: "If sell everything has an account, we sent a code to it", said on the page for a new account.
   it('sends no code to what can’t be an address, and takes a name only from whoever has an account', async () => {
     const one = door({ loginCodeRequest: CODE_SENT });
     await one.enter({ do: 'open', fresh: true });

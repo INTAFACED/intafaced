@@ -15,6 +15,7 @@ import type { SavingsNow } from '../../plug/rooms/savings.ts';
 import type { LeftStanding } from '../../plug/person.ts';
 import type { Account } from '../../plug/protected.ts';
 import type { Room } from '../../base/house.ts';
+import type { Page } from '../columns/trail.ts';
 import { kindsOf, namedOf } from '../lab/alone/words.ts';
 import { alarmed, isEmpty } from './kept/which.tsx';
 import { EVERY, fullDay, short, sum, withOf } from '../pay/words.ts';
@@ -41,6 +42,7 @@ export interface LeftLine {
   /** Only once the account is open. */ readonly missed?: Missed;
   /** The protected account whose everyday wallet is switched off right here: this device has the key for it. */ readonly off?: string;
   /** Where somebody sees it or acts on it. */ readonly at: { readonly room: Room; readonly part?: string };
+  /** Exactly this one, over the account: it says what can still be done. Without it the room of `at` opens. */ readonly page?: Page;
 }
 export interface Left {
   /** What nobody can start any more, as far as it is offered here at all. */ readonly stopped: readonly string[];
@@ -351,11 +353,15 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
   // One whose stop ended with the freeze stands above already.
   const ended = new Set(at?.stops.filter((x) => x.holds !== 'coin').map((x) => coinOf(x.coin))),
     held = (of(from.trades) ?? []).filter((p) => !ended.has(coinOf(p.market))),
-    trades = held.map((p) => ({ id: `${p.market} ${p.side}`, ...tradeOf(p) })),
+    trades = held.map((p) => ({
+      id: `${p.market} ${p.side}`,
+      ...tradeOf(p),
+      there: { at: HOME, page: { k: 'deal', market: p.market, id: null } } as const,
+    })),
     calm = trades.filter((x) => !x.bare);
-  for (const { id, name, more, bare } of trades)
-    if (bare && frozen) decide.push({ id: `trade ${id}`, face: 'alarm', name, more, at: HOME });
-    else if (bare || calm.length <= EACH) runs.push({ id: `trade ${id}`, face: bare ? 'alarm' : 'lock', name, more, at: HOME });
+  for (const { id, name, more, bare, there } of trades)
+    if (bare && frozen) decide.push({ id: `trade ${id}`, face: 'alarm', name, more, ...there });
+    else if (bare || calm.length <= EACH) runs.push({ id: `trade ${id}`, face: bare ? 'alarm' : 'lock', name, more, ...there });
   if (calm.length > EACH)
     runs.push({
       id: 'trades',
@@ -393,13 +399,14 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
       face: 'alarm',
       name: `Your order to ${what} ${back || out ? 'can' : 'may'} still trade`,
       more: back
-        ? `It was ${o.turnedDown || o.state === 'refused' ? 'turned down' : 'called back'}, but whoever has it can still trade it ${until}`
+        ? `It was ${o.turnedDown || o.state === 'refused' ? 'turned down' : 'called back'}, but whoever has it can still trade it ${until} Only your wallet can make certain that it can’t. If we made it for you, it does that once your account is open again.`
         : out
           ? `It left before the freeze. Whoever has it can trade it ${until}`
           : o.unsent
             ? `We hand it to nobody while your account is frozen. If it got out before that, it can trade ${until}`
             : `Nobody can say right now whether it has left. If it has, it can trade ${until}`,
       at: ACTIVITY,
+      page: { k: 'fromwallet', id: o.id },
       ...(o.may.includes('stop') && { stop: { of: 'wallet', order: o.id } }),
     });
   }
@@ -501,7 +508,7 @@ export function loanOf(places: Known<readonly Pick<Place, 'read' | 'stuck' | 'wh
   return owed === undefined ? undefined : { is: 'known', value: owed.replace(/^-/, ''), at: 0 };
 }
 /** As `live/alone/shape.ts` calls them. */
-const PROTECTS = 'Auto-sells that protect a coin in your wallet';
+const PROTECTS = 'Stop losses that protect a coin in your wallet';
 /** "your bills and your moves" */
 export const listed = (all: readonly string[]): string =>
   all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;

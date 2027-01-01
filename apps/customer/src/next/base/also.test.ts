@@ -24,7 +24,7 @@ const run = (some: Partial<AloneRun> = {}): AloneRun =>
   }) as AloneRun;
 const most = (some: Partial<AloneRun>) => ideasMost(alsoOf({ runs: read([run(some)]) }));
 const read0 = <T>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
-const GO: Walk = { is: 'go', words: 'You can go', line: 'Your auto-sell is hit first.', fix: null };
+const GO: Walk = { is: 'go', words: 'You can go', line: 'Your stop loss is hit first.', fix: null };
 
 // Catches: "your trades can lose about $31" while an idea beside them may lose $10 more today (30 Dec 2026).
 it('says what an idea can still lose before it stops itself, and never less than it can', () => {
@@ -106,7 +106,7 @@ it('gives no all-clear past an idea that is bare, unread or still on its way', (
   expect(walkBeside(GO, alsoOf({ runs: { is: 'unknown', why: '' } }))).toMatchObject({ is: 'cant tell' });
   expect(walkBeside(GO, alsoOf({ runs: { is: 'loading' } }))).toBeUndefined();
   expect(walkBeside(GO, alsoOf({ runs: read([run()]) }))).toBe(GO);
-  const first: Walk = { ...GO, is: 'not yet', line: 'BTC has no auto-sell.' };
+  const first: Walk = { ...GO, is: 'not yet', line: 'BTC has no stop loss.' };
   expect(walkBeside(first, bare)).toBe(first);
 });
 // Catches: "You can go" and "Yes" past an idea whose trade didn't answer just now. Its account is counted here and nowhere else.
@@ -162,10 +162,10 @@ it('says that nothing waits at the exchange only where that is known of the idea
   expect(says()).toBe(NOTHING);
   expect(says(read([run({ holds: [] })]))).toBe(NOTHING);
   expect(says(read([run({ holds: [HELD] })]))).toBe(
-    'Your account has nothing waiting at the exchange. The auto-sell of your idea stays there.',
+    'Your account has nothing waiting at the exchange. The stop loss of your idea stays there.',
   );
   expect(says(read([run({ holds: [HELD, { ...HELD, side: 'short', coin: 'BTC' }] })]))).toContain(
-    'The 2 auto-exits of your idea stay there.',
+    'The 2 stop losses of your idea stay there.',
   );
   // Nothing protects it, not known, still being read, of before: none of them is "nothing".
   for (const runs of [
@@ -176,7 +176,7 @@ it('says that nothing waits at the exchange only where that is known of the idea
     { is: 'old', value: [], at: 1 } as const,
   ])
     expect(says(runs)).toBe('Your account has nothing waiting at the exchange.');
-  expect(says(read([run({ holds: [HELD] })]), 'Your auto-sell stays at the exchange.')).toBe('Your auto-sell stays at the exchange.');
+  expect(says(read([run({ holds: [HELD] })]), 'Your stop loss stays at the exchange.')).toBe('Your stop loss stays at the exchange.');
 });
 // Catches: "if every price moves" that counts what an idea is worth and leaves out what it would lose.
 it('counts what an idea holds where a price moves, and no more than its stop', () => {

@@ -89,7 +89,7 @@ export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Ge
         };
       return {
         refused: one?.uses ? inUse(one.uses) : null,
-        takes: ['An order that fills in parts then gets its auto-sell only from you.', 'What waits on the exchange already stays.'],
+        takes: ['An order that fills in parts then gets its stop loss only from you.', 'What waits on the exchange already stays.'],
       };
     },
     order(order) {
@@ -97,7 +97,7 @@ export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Ge
       const { id } = order,
         [work, words] =
           id === 'stops'
-            ? [trading.end('stops'), 'The permission for auto-sell and targets has ended.']
+            ? [trading.end('stops'), 'The permission for stop loss and targets has ended.']
             : id === 'app'
               ? [trading.end('trading'), 'This device can’t send orders any more.']
               : [trading.end('trading', id), 'That device can’t send orders any more.'];

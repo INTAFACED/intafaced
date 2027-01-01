@@ -1,6 +1,18 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
 import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
-import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, reviewStop, targetOf } from '../../base/exits.ts';
+import {
+  STOP_SAYS,
+  STOP_WARNING,
+  marketReview,
+  reviewLine,
+  orderSummary,
+  aheadAt,
+  endsAt,
+  exitsOf,
+  sinceAt,
+  reviewStop,
+  targetOf,
+} from '../../base/exits.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays, worthName } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
@@ -144,7 +156,10 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
     sums = shownOpenSums(v),
     was = shownShort(v?.before ?? NO_SHORT),
     own = v ? marginRows(m, v) : null,
-    stop = reviewStop(draft, v),
+    summary = r && !old ? marketReview(r) : null,
+    details = r && !old ? orderSummary(r) : null,
+    reversal = !!details && draft.do === 'flip',
+    stop = reviewStop(draft, v, !!summary),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
@@ -161,10 +176,14 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         <span>
           <b>{title}</b>
-          <small>{state === 'read' ? `${none ? 'Not set yet. ' : ''}Look once, then hold to send` : SAYS[state]}</small>
+          <small>{state === 'read' ? `${none ? 'Not set yet. ' : ''}Review order` : SAYS[state]}</small>
         </span>
       </div>
-      {no ? <p className="lead warn">{plain(no)}</p> : <p className="lead">{r && !old ? plain(r.words) : waits}</p>}
+      {no ? (
+        <p className="lead warn">{plain(no)}</p>
+      ) : (
+        <p className="lead">{details?.title ?? summary?.title ?? (r && !old ? plain(reviewLine(r)) : waits)}</p>
+      )}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
           {x}
@@ -189,36 +208,60 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
       <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} className="f-say" />
       {v ? (
         <div className="facts">
-          {v.size && draft.do !== 'cancel' && (draft.do !== 'protect' || m?.kind === 'spot')
+          {details &&
+            draft.do === 'ladder' &&
+            v.rungs?.map((rung, i) => (
+              <Fragment key={rung.price}>{fact(`Limit ${i + 1} · ${priced(m, rung.price)}`, `${many(rung.size, 8)} ${b}`)}</Fragment>
+            ))}
+          {details?.rows.map(([name, value]) => (
+            <Fragment key={name}>{fact(name, plain(value))}</Fragment>
+          ))}
+          {!summary && !details && v.size && draft.do !== 'cancel' && (draft.do !== 'protect' || m?.kind === 'spot')
             ? fact(draft.do === 'protect' ? 'It sells' : 'Size', `${many(v.size, 8)} ${b}`)
             : null}
-          {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Worth', buys ? costs(v.value) : cash(v.value)) : null}
-          {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? fact(priceIs(draft, v), priced(m, v.price)) : null}
-          {v.worst && draft.do !== 'protect' ? fact('Never worse than', priced(m, v.worst)) : null}
-          {v.earns ? fact('It brings', <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span>) : null}
-          {v.fee ? fact('Fee', costs(v.fee)) : null}
-          {v.arrives ? fact('You get', arrives(v.arrives)) : null}
-          {stop.at
+          {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Order value', buys ? costs(v.value) : cash(v.value)) : null}
+          {!reversal && v.price && draft.do !== 'protect' && draft.do !== 'change order'
+            ? fact(priceIs(draft, v), priced(m, v.price))
+            : null}
+          {!reversal && !(summary && stop.other) && v.worst && draft.do !== 'protect' ? fact('Worst price', priced(m, v.worst)) : null}
+          {v.earns
             ? fact(
-                far ? STOP_SAYS.ahead('stop', priced(m, stop.at), stopSide) : STOP_SAYS.at(priced(m, stop.at), stopSide),
-                <span className={tone(stop.makes)}>{makes(stop.makes)}</span>,
+                details ? (v.earns.whole ? 'Est. net PnL' : 'Est. PnL after close fee') : 'It brings',
+                <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span>,
               )
-            : exitsOf(v) && draft.do !== 'cancel' && m?.kind !== 'spot'
-              ? fact(stopSide ? stopCap(stopSide) : 'Auto-exit', <span className="warn">none, all of it can go</span>)
-              : null}
+            : null}
+          {summary ? fact('Leverage', summary.leverage) : null}
+          {v.fee ? fact(summary || details ? 'Est. fee' : 'Fee', costs(v.fee)) : null}
+          {v.arrives ? fact('You get', arrives(v.arrives)) : null}
+          {reversal
+            ? null
+            : stop.at
+              ? fact(
+                  summary
+                    ? `Stop loss ${priced(m, stop.at)} · Est. loss`
+                    : far
+                      ? STOP_SAYS.ahead('stop', priced(m, stop.at), stopSide)
+                      : STOP_SAYS.at(priced(m, stop.at), stopSide),
+                  <span className={tone(stop.makes)}>{makes(stop.makes)}</span>,
+                )
+              : exitsOf(v) && draft.do !== 'cancel' && m?.kind !== 'spot'
+                ? fact(stopSide ? stopCap(stopSide) : 'Stop loss', <span className="warn">none, all of it can go</span>)
+                : null}
           {past.stop ? fact(STOP_SAYS.since, <span className={tone(past.stop)}>{makes(past.stop)}</span>) : null}
           {stop.other
             ? fact(stop.other.label(priced(m, stop.other.price)), <span className={tone(stop.other.makes)}>{makes(stop.other.makes)}</span>)
             : null}
-          {stop.reach
+          {!reversal && stop.reach
             ? fact(
-                STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price), stopSide),
+                summary
+                  ? `If SL fills at ${priced(m, stop.reach.price)}`
+                  : STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price), stopSide),
                 <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>,
               )
             : null}
           {stop.whole
             ? fact(
-                `The whole trade at its ${stopSide ? `${stopNoun(stopSide)}s` : 'auto-exits'}`,
+                `The whole trade at its ${stopSide ? `${stopNoun(stopSide)}es` : 'stop losses'}`,
                 <span className={tone(stop.whole)}>{makes(stop.whole)}</span>,
               )
             : null}
@@ -232,13 +275,13 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           ))}
           {v.targets && target.makes !== null
             ? fact(
-                near ? 'At all targets, estimated from now' : 'At all targets',
+                near ? 'At all take profits, estimated from now' : 'At all take profits',
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>,
               )
             : null}
           {target.at && !v.targets
             ? fact(
-                near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`,
+                near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Take profit at ${priced(m, target.at)}`,
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>,
               )
             : null}
@@ -266,7 +309,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
             </>
           ) : (
             <>
-              {ends ? fact('Liquidation', ends) : null}
+              {ends ? fact('Liq. price', ends) : null}
               <div className="fct head">
                 <span>Your money</span>
                 <small>now</small>
@@ -274,9 +317,9 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
               </div>
               {(
                 [
-                  [worthName(v, 'Trading account'), was.equity, sums.equityAfter],
-                  ['Free to use', was.free, sums.freeAfter],
-                  ['Set aside', was.marginUsed, sums.marginUsedAfter],
+                  [worthName(v, 'Equity'), was.equity, sums.equityAfter],
+                  ['Available', was.free, sums.freeAfter],
+                  ['Reserved', was.marginUsed, sums.marginUsedAfter],
                 ] as const
               ).map(([w, a1, z]) =>
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
@@ -287,6 +330,12 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           )}
         </div>
       ) : null}
+      {details?.notes.map((line) => (
+        <p className="note" key={line}>
+          {plain(line)}
+        </p>
+      ))}
+      {summary && <p className="note">{STOP_WARNING}</p>}
       <div className="hold-box nodrag">
         {no && step ? (
           <StepBar step={step} />
@@ -429,6 +478,7 @@ function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element
           {plain(p.words)}
         </p>
       ))}
+      {v?.keeps ? <p className="note">{v.keeps}</p> : null}
       {v ? (
         <div className="facts">
           {fact('Leaves', typed(v.amount))}
@@ -614,7 +664,7 @@ function Sale({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
       {s?.amount ? (
         <div className="facts">
           {fact('Leaves your wallet', `${many(s.amount, 8)} ${ask.asset}`)}
-          {fact('Price you get', priced(m, s.price))}
+          {fact('Est. fill', priced(m, s.price))}
           {fact('Worth', cash(s.value))}
           {fact('Fee', costs(s.fee))}
           {fact('You get', <b>{gets(s.gets)}</b>)}

@@ -192,8 +192,8 @@ export function There({ a, market, spot }: Where & { spot: Spot }): JSX.Element 
   return (
     <p className="t-ask">
       {market && quote.is === 'known' && trades.is === 'known' && !trades.value
-        ? 'Touch the price where you’d be wrong. It sizes the trade.'
-        : 'Touch a price to see what you’d have there.'}
+        ? 'Tap a stop price to calculate size.'
+        : 'Tap a price to see estimated PnL.'}
     </p>
   );
 }

@@ -114,7 +114,12 @@ async function iPay(app: App, who: Who, id: string): Promise<PaymentView> {
   if (row.from_user !== who.id || (row.repeat_id !== null && row.held_at === null)) throw notFound();
   return row;
 }
-const seen = (app: App, who: Who, row: PaymentView): Promise<Payment> => readBy(app, who.id, (reader) => paymentOf(app, row, reader));
+const seen = (app: App, who: Who, row: PaymentView): Promise<Payment> =>
+  readBy(app, who.id, {
+    row,
+    again: () => mine(app, who, paymentId(row, who.id)),
+    see: (one, reader) => paymentOf(app, one, reader),
+  });
 export const answer = async (app: App, who: Who, id: string): Promise<Payment> => seen(app, who, await mine(app, who, id));
 
 /** Where money would be lost for good it isn't sent: the coin's own contract, ours that keeps links, and the address of nobody. Capital letters check the rest. */

@@ -35,6 +35,7 @@ import {
   type VenueOrder,
   type VenuePosition,
 } from '../../../features/trade/plain';
+import { restingExits } from '../../../features/trade/screen/futures/exit-figures';
 import type { Draft, Preview, Problem, Short, Trail } from '../../plug';
 import type { Offered } from '../access';
 import { bareMargin, behindTrade, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
@@ -1051,7 +1052,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
     stops(
       'size',
       'next.whole_close_taken',
-      `Your stop and your target each close all of your ${coin} already, so a limit for all of it can't go next to them. ${rests ? 'Move the target instead, or close a part.' : 'Close at the market instead, or close a part.'}`,
+      `Your stop and your target each close all of your ${coin} already, so a limit for all of it can't go next to them. ${rests ? 'Move take profit instead, or close a part.' : 'Close at the market instead, or close a part.'}`,
     );
   const small = underSmallestOrder(market, { size, markPrice: limit ? price : position.markPrice });
   if (small && !(whole && !limit))
@@ -1315,17 +1316,7 @@ export interface ProtectOrder {
 
 /** The stops or the targets that guard a position now. One that waits for its entry guards nothing yet. */
 export function exitsOn(position: VenuePosition, orders: readonly VenueOrder[], role: ExitLeg[0]): VenueOrder[] {
-  const side = closingSide(position.side);
-  const is = role === 'stop_loss' ? /stop/ : /take_profit|target/;
-  return orders.filter(
-    (o) =>
-      o.symbol === position.symbol &&
-      o.side === side &&
-      o.reduceOnly &&
-      !o.waitsForEntry &&
-      o.trigger?.state === 'waiting' &&
-      is.test(o.trigger.role),
-  );
+  return restingExits(position, orders, role);
 }
 
 /** What our service calls it when a rule of the person's own turns an order down. */
@@ -1458,7 +1449,7 @@ export const coverWords = (
   side?: 'long' | 'short',
 ): string => {
   const noun = side ? stopNoun(side) : 'stop';
-  const stops = `${rests ? `Once ${fills}, the` : 'The'} ${noun}s cover`;
+  const stops = `${rests ? `Once ${fills}, the` : 'The'} ${noun}${side ? 'es' : 's'} cover`;
   return closes < of
     ? `${stops} ${shown(str(closes))} of ${shown(str(of))} ${coin}. The rest has no ${noun}.`
     : `${stops} all ${shown(str(of))} ${coin}.`;

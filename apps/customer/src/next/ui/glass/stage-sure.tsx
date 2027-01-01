@@ -8,7 +8,20 @@ import { whatGoes } from '../../base/reviews.ts';
 import { did } from '../../base/command/did.ts';
 import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
 import { takeReview } from '../../base/warm-review.ts';
-import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, notSet, onLine, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
+import {
+  AHEAD_FOOT,
+  STOP_SAYS,
+  reviewLine,
+  aheadAt,
+  atStop,
+  endsAt,
+  exitsOf,
+  notSet,
+  onLine,
+  sinceAt,
+  stopOf,
+  targetOf,
+} from '../../base/exits.ts';
 import { draftExitSide, stopCap, type ExitSide } from '../../base/stop-words.ts';
 import type { Dec, Draft, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
@@ -165,7 +178,7 @@ export function Ends({
       </div>
       {target.held ? null : (
         <div className={`end${t ? '' : ' none'}`}>
-          <span>{t && sets && sets.target !== 'keep' ? notSet('target') : 'Target'}</span>
+          <span>{t && sets && sets.target !== 'keep' ? notSet('target') : 'Take profit'}</span>
           <strong className={t ? tone(target.makes) : ''}>
             {t ? (v.targets && target.makes === null ? partsMake(v.targets) : makes(target.makes)) : 'None'}
           </strong>
@@ -347,7 +360,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
         title={title}
         figure={figure}
         no={no}
-        words={r && !old ? plain(r.words) : waits}
+        words={r && !old ? plain(reviewLine(r)) : waits}
         changed={r?.changed}
       >
         {takesAway(v) ? <Say warn>{takesAway(v)}</Say> : null}
@@ -386,7 +399,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
           {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? (
             <Tell name={priceIs(draft, v)}>{priced(m, v.price)}</Tell>
           ) : null}
-          {v.worst && draft.do !== 'protect' ? <Tell name="Never worse than">{priced(m, v.worst)}</Tell> : null}
+          {v.worst && draft.do !== 'protect' ? <Tell name="Worst price">{priced(m, v.worst)}</Tell> : null}
           {v.fee ? <Tell name="Fee">{costs(v.fee)}</Tell> : null}
           {guards && v.size && v.exits?.stop ? (
             <Tell name="It sells">
@@ -422,9 +435,9 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
               </div>
               {(
                 [
-                  [worthName(v, 'All of it'), was.equity, sums.equityAfter],
-                  ['Free to use', was.free, sums.freeAfter],
-                  ['Set aside', was.marginUsed, sums.marginUsedAfter],
+                  [worthName(v, 'Equity'), was.equity, sums.equityAfter],
+                  ['Available', was.free, sums.freeAfter],
+                  ['Reserved', was.marginUsed, sums.marginUsedAfter],
                 ] as const
               ).map(([w, a, z]) =>
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
@@ -521,7 +534,7 @@ function Sale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
           <Tell name="Leaves your wallet">
             {many(s.amount, 8)} {ask.asset}
           </Tell>
-          <Tell name="Price you get">{priced(m, s.price)}</Tell>
+          <Tell name="Est. fill">{priced(m, s.price)}</Tell>
           <Tell name="Worth">{cash(s.value)}</Tell>
           <Tell name="Fee">{costs(s.fee)}</Tell>
           <div className="tell head">
@@ -850,9 +863,9 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
         {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="This trade, from its first order on" /> : null}
         {coin ? <Line to={coin} face={<Face of={b} share={m?.group === 'stock'} />} name={`Look at ${m?.name ?? b}`} /> : null}
         {coin && buys ? (
-          <Line to={{ k: 'alert', id: (coin as { id: string }).id, market: market! }} face={<Sign of="bell" />} name="Tell me at a price" />
+          <Line to={{ k: 'alert', id: (coin as { id: string }).id, market: market! }} face={<Sign of="bell" />} name="Set price alert" />
         ) : null}
-        <Line to={{ k: 'next' }} face={<Sign of="clock" />} name="What comes next" />
+        <Line to={{ k: 'next' }} face={<Sign of="clock" />} name="Upcoming" />
       </div>
       <Others but={draft.do === 'protect' ? market : null} ended={became === 'closed' ? market : null} />
     </div>

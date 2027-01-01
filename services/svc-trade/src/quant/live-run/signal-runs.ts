@@ -332,7 +332,8 @@ export class SignalRuns {
   async madeInAll(r: LiveRunRecord, later: readonly LiveRunRecord[]): Promise<Amount | null> {
     const began = r.startedAt === null ? null : ((await this.store.terms(r))?.baseline ?? null);
     if (began === null) return null;
-    for (const one of later.toSorted((x, y) => +x.createdAt - +y.createdAt)) {
+    // One that was stopped right before it began has noted what stood there, and never traded.
+    for (const one of later.filter(({ startedAt }) => startedAt !== null).toSorted((x, y) => +x.createdAt - +y.createdAt)) {
       const next = (await this.store.terms(one))?.baseline ?? null;
       if (next !== null) return sub(next, began);
     }

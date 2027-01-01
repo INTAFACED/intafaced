@@ -71,8 +71,8 @@ export class World {
   readonly thawed = new Map<string, Date>();
   /** It doesn't say whether an account is frozen. */
   freezeSilent = false;
-  /** Runs once it has made up its mind and before anybody hears it. */
-  freezeAsked: ((id: string) => void) | null = null;
+  /** Runs once it has made up its mind and before anybody hears it. Nobody hears it before that is done. */
+  freezeAsked: ((id: string) => unknown) | null = null;
   /** Null: people-pay is alone, and asks nobody. */
   money: Money | null = null;
   private count = 0;
@@ -166,10 +166,12 @@ export class World {
         if (service !== 'svc-personal-pay' && service !== 'svc-money') return void say(401, {});
         if (this.freezeSilent) return void res.destroy();
         const frozen = this.frozen.has(about);
-        if (service === 'svc-personal-pay') this.freezeAsked?.(about);
         const since = frozen ? '2026-12-31T00:00:00.000Z' : null;
-        if (asks === 'self-freeze') return void say(200, { userId: about, frozen, since });
-        return void say(200, { userId: about, now: frozen, changedAt: since ?? this.thawed.get(about)?.toISOString() ?? null });
+        const answer = () =>
+          asks === 'self-freeze'
+            ? say(200, { userId: about, frozen, since })
+            : say(200, { userId: about, now: frozen, changedAt: since ?? this.thawed.get(about)?.toISOString() ?? null });
+        return void Promise.resolve(service === 'svc-personal-pay' && this.freezeAsked?.(about)).then(answer, answer);
       }
       const me = read({ headers: req.headers }).principal?.userId;
       const card = [...this.names.values()].find((c) => c.human.id === me);

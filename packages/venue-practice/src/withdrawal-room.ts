@@ -113,23 +113,18 @@ function whyLess(
   };
   if (held === 'free') return by;
   // With less behind them the exchange would close one before its stop does.
-  const early = (of: readonly UserVenuePosition[], it: 'it' | 'them'): string => {
-    const stops = [...new Set(of.map(({ side }) => (side === 'long' ? 'auto-sell' : 'auto-close')))].sort().join(' or ');
-    return `or the exchange could close ${it === 'it' ? 'it' : 'one'} before its ${stops} does.`;
+  const early = (it: 'it' | 'them'): string => {
+    return `or the exchange could close ${it === 'it' ? 'it' : 'one'} before its stop loss does.`;
   };
   if (held === 'trades')
-    return about(
-      shared,
-      rest,
-      (its, it) => `Your ${its} ${it === 'it' ? 'needs' : 'need'} ${usd(rest)} more behind ${it}, ${early(shared, it)}`,
-    );
+    return about(shared, rest, (its, it) => `Your ${its} ${it === 'it' ? 'needs' : 'need'} ${usd(rest)} more behind ${it}, ${early(it)}`);
   const others = shared.filter(({ symbol }) => !kept.some((one) => one.what === 'trade' && one.market === symbol));
   const named = kept.reduce((all, one) => add(all, one.amount), ZERO);
   if (kept.length === 0 || rest <= named) return by;
   // How much of it each of them needs can't be told apart.
   return [
     ...by,
-    ...about(others, null, (its, it) => `Your ${its} ${it === 'it' ? 'needs' : 'need'} some of it behind ${it} too, ${early(others, it)}`),
+    ...about(others, null, (its, it) => `Your ${its} ${it === 'it' ? 'needs' : 'need'} some of it behind ${it} too, ${early(it)}`),
   ];
 }
 /** For whoever says it in one line. Null: nothing is known to say. */

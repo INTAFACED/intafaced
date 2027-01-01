@@ -123,7 +123,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           {act('Close', () => go({ k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } }))}
           {all ? act('Cover all of it', () => go({ k: 'sure', draft: all }), true) : null}
           {act(stopAction(Boolean(p.stop), p.side), () => go({ k: 'exit', id: name, market, what: 'stop' }), isWithout(p))}
-          {act('Target', () => go({ k: 'exit', id: name, market, what: 'target' }))}
+          {act('Take profit', () => go({ k: 'exit', id: name, market, what: 'target' }))}
         </nav>
       ) : null}
       <div className="own">
@@ -132,7 +132,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           <Group name="Now" more={`${many(p.size, 8)} ${b}, ${cash(p.value)}`}>
             <GuardedNow market={market} as={Tell} />
             {t.bare && p.stop ? (
-              <Tell name={`Without an ${stopNoun(p.side)}`}>
+              <Tell name={`Without a ${stopNoun(p.side)}`}>
                 <span className="warn">
                   {many(t.bare, 8)} {b}
                 </span>

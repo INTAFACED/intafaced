@@ -12,7 +12,20 @@ import { useLive } from '../../base/use-live.ts';
 import type { Known, Live, MarketId, Plug } from '../../plug.ts';
 import { PUSH_NEEDS_CODE } from '../../plug/person.ts';
 import type { Answer, Telling } from '../../plug/person.ts';
-import { allowOf, askOf, asksAgain, canOf, deviceOf, kindOf, onHomeScreen, placeStands, unseenOf, type Can, type Place } from './offer.ts';
+import {
+  allowOf,
+  askOf,
+  asksAgain,
+  canOf,
+  deviceOf,
+  hearsElsewhere,
+  kindOf,
+  onHomeScreen,
+  placeStands,
+  unseenOf,
+  type Can,
+  type Place,
+} from './offer.ts';
 import './tell-here.css';
 
 const UNREAD: Live<Telling> = still<Telling>({ is: 'loading' });
@@ -20,8 +33,9 @@ const told = <T,>(one: Known<T> | undefined): T | null => (one && 'value' in one
 const asksOf = (plug: Plug) => plug.kept?.('tell-asks', 0);
 const placeOf = (plug: Plug) => plug.kept?.<Place | null>('tell-place', null);
 
+const useTelling = (plug: Plug): Telling | null => told(useLive(plug.person?.telling ?? UNREAD));
 function useCan(plug: Plug, moment: Moment): Can {
-  const telling = told(useLive(plug.person?.telling ?? UNREAD));
+  const telling = useTelling(plug);
   return plug.mode !== 'watching' && plug.person?.can('tell me by') ? canOf(telling, moment) : 'cant';
 }
 
@@ -66,6 +80,7 @@ function Offer({
 }): JSX.Element | null {
   const device = useMemo(() => deviceOf(), []),
     can = useCan(plug, moment),
+    too = hearsElsewhere(useTelling(plug)),
     [phase, go] = useState<Phase>({ is: 'ask' }),
     [code, type] = useState(''),
     here = useRef(true),
@@ -130,7 +145,7 @@ function Offer({
 
   if (phase.is === 'ask') {
     // What reaches them already, or never will, asks nothing.
-    if (can === 'here' || can === 'elsewhere' || can === 'cant' || can === 'unread') return null;
+    if (can === 'here' || can === 'cant' || can === 'unread') return null;
     if (can === 'never') return inside ? <Said words={`This browser can’t show messages on ${hereIs} while the app is closed.`} /> : null;
     if (can === 'blocked')
       return (
@@ -147,7 +162,7 @@ function Offer({
         </Said>
       );
     return first ? (
-      <Said ask words={askOf(moment, device, inside)}>
+      <Said ask words={askOf(moment, device, inside, too)}>
         <Go press={press}>Yes, tell me</Go>
         <Quiet press={over}>Not now</Quiet>
       </Said>

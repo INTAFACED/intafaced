@@ -12,7 +12,7 @@ import { cell } from '../../live/cell.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { putOff } from '../columns/one-line.ts';
 import { Telling } from '../you/telling.tsx';
-import { allowOf, asksAgain, deviceOf, placeStands } from './offer.ts';
+import { allowOf, askOf, asksAgain, deviceOf, placeStands } from './offer.ts';
 import TellHost, { TellInside } from './TellHere.tsx';
 
 const partial = <T,>(one: Partial<T>): T => one as T;
@@ -63,6 +63,7 @@ interface Way {
   here?: boolean;
   step?: string;
   note?: string;
+  others?: number;
   on?: boolean;
 }
 const tellingOf = ({ state = 'not set up', here = state === 'on', on = state === 'on', ...extra }: Way): TellingData => ({
@@ -285,13 +286,25 @@ describe('being asked for a way to be told with the app closed', () => {
 
   it('asks where nothing can be sent, or it reaches them already, nothing at all', async () => {
     device(UA.windows);
-    for (const way of [{ state: 'off' }, { state: 'on' }, { state: 'on', here: false }] as const) {
+    for (const way of [{ state: 'off' }, { state: 'on' }, { state: 'on', others: 1 }] as const) {
       const one = makePlug(way);
       await stands(one);
       await act(async () => one.trade(true));
       expect(bar(), JSON.stringify(way)).toBeNull();
       expect(one.asks()).toBe(0);
     }
+  });
+
+  // Catches: the laptop that stays silent because the phone said yes first, and an alert that "rings only while the app is open" while the phone hears it.
+  it('asks each device for itself, and says "too" where another one hears already', async () => {
+    device(UA.windows);
+    const one = makePlug({ state: 'on', here: false, others: 1 });
+    await stands(one);
+    await act(async () => one.trade(true));
+    expect(bar()).toContain('Shall we tell you on this PC too when your stop closes the trade');
+    expect(askOf('alert', { system: 'windows', name: 'PC', browser: 'Chrome' }, false, true)).toBe(
+      'Shall we tell you on this PC too when this alert rings, also with the app closed?',
+    );
   });
 
   it('asks once right after Later on an unprotected trade, and after no other Later', async () => {
@@ -393,14 +406,17 @@ describe('being asked for a way to be told with the app closed', () => {
     expect(placeStands(null, now)).toBe(false);
   });
 
-  it('hides nothing of what stands in What we tell you: another device keeps its alerts, and an iPhone reads its step there', async () => {
+  it('hides nothing of what stands in What we tell you: each device is switched for itself, and an iPhone reads its step there', async () => {
     device(UA.windows);
-    const one = makePlug({ state: 'on', here: false });
+    const one = makePlug({ state: 'on', here: false, others: 1 });
     await stands(one);
-    expect(host.textContent).toContain('Alerts currently go to another device.');
+    expect(host.textContent).toContain('Turn it on here, and both do.');
     const row = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Alerts on this device'));
     await act(async () => row!.click());
     expect(one.orders).toEqual([{ do: 'tell me by', way: 'push', to: 'this-device' }]);
+    // Of a phone that is lost, it can be ended from here.
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Your other device'))!.click());
+    expect(one.orders[1]).toEqual({ do: 'tell me by', way: 'push', to: 'others-off' });
 
     await stands(makePlug({ state: 'off' }));
     expect(host.textContent).not.toContain('Alerts on this device');

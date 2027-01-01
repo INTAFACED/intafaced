@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** Home where nothing needs them: one quiet line under the trades, and what an auto-sell did is said by its name (#19867). TEST figures. */
+/** Home where nothing needs them: one quiet line under the trades, and what a stop loss did is said by its name (#19867). TEST figures. */
 import '../desk/no-owner-stacks.testkit.ts';
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -74,7 +74,7 @@ function plugOf(over: Partial<Plug>): Plug {
     dangers: none,
     markets: none,
     watchlist: none as never,
-    leaving: live(partial<Leaving>({ words: '1 auto-sell stays at the exchange.', bare: [] })),
+    leaving: live(partial<Leaving>({ words: '1 stop loss stays at the exchange.', bare: [] })),
     told: none,
     holds: none,
     became: none,
@@ -149,14 +149,14 @@ describe.each([true, false])('the phone’s Home, the one sentence switched on: 
       await answer(null);
       expect(parts(box)).toEqual(['trades', 'line']);
       expect(box.querySelector('.quiet-line')).toBe(line);
-      expect(line.textContent).toBe('Nothing needs you now');
+      expect(line.textContent).toBe('No pending tasks');
     });
   });
 
-  // Catches: a card under the trades for the two seconds until the trade's own row says that it has no auto-sell, seen in a walk.
-  it('gives no all-clear beside a trade without an auto-sell, and moves nothing while that is read', async () => {
+  // Catches: a card under the trades for the two seconds until the trade's own row says that it has no stop loss, seen in a walk.
+  it('gives no all-clear beside a trade without a stop loss, and moves nothing while that is read', async () => {
     const { plug, answer } = visit(false),
-      stop: Walk = { is: 'not yet', words: 'Not yet', line: 'Your ETH trade has no auto-sell.', fix: null },
+      stop: Walk = { is: 'not yet', words: 'Not yet', line: 'Your ETH trade has no stop loss.', fix: null },
       bare = { ...plug, positions: live([{ ...HELD, stop: null }]), walkAway: live(partial<Leaving>({ words: '', bare: [], walk: stop })) };
     await on(bare, phone, async (box) => {
       const line = box.querySelector('.quiet-line')!;
@@ -171,7 +171,7 @@ describe.each([true, false])('the phone’s Home, the one sentence switched on: 
   it('keeps the card over the trades where a sentence comes', async () => {
     const { plug, answer } = visit(true);
     await on(plug, phone, async (box) => {
-      expect(parts(box)).toEqual(['card: What needs you', 'trades']);
+      expect(parts(box)).toEqual(['card: Account status', 'trades']);
       await answer(partial<Sentence>({ id: 'day:reached', moment: 'day', words: 'Your limit is reached.', press: null }));
       expect(parts(box)).toEqual(['card: Needs you', 'trades']);
     });
@@ -180,7 +180,7 @@ describe.each([true, false])('the phone’s Home, the one sentence switched on: 
     const { plug, answer } = visit(true);
     await on(plug, phone, async (box, cover) => {
       await answer(null);
-      expect(parts(box)).toEqual(['card: Nothing needs you now', 'trades']);
+      expect(parts(box)).toEqual(['card: No pending tasks', 'trades']);
       await cover();
       expect(parts(box)).toEqual(['trades', 'line']);
     });
@@ -216,10 +216,10 @@ describe.each<[string, () => JSX.Element]>([
     return said;
   };
 
-  // Catches: "ETH sold" of a trade that its own auto-sell closed while nobody was there (#19867).
-  it('names the auto-sell or the auto-close that ended a trade', async () => {
-    expect(await row({ ended: 'stop' })).toContain('ETH hit its auto-sell');
-    expect(await row({ ended: 'stop', side: 'short' }, { ...sold, words: 'ETH-PERP bought' })).toContain('ETH hit its auto-close');
+  // Catches: "ETH sold" of a trade that its own stop loss closed while nobody was there (#19867).
+  it('names the stop loss or the stop loss that ended a trade', async () => {
+    expect(await row({ ended: 'stop' })).toContain('ETH hit its stop loss');
+    expect(await row({ ended: 'stop', side: 'short' }, { ...sold, words: 'ETH-PERP bought' })).toContain('ETH hit its stop loss');
   });
   it('keeps "ETH sold" where something else closed it, nobody knows what, or it is another order of that trade', async () => {
     for (const trade of [
@@ -252,8 +252,8 @@ describe('the right side of the computer’s Home on the next visit, before the 
     await on(plug, home, async (box) => {
       const movers = card(box, 'Moving most');
       expect(movers).not.toBeNull();
-      expect(card(box, 'Comes next')!.className).toContain('short');
-      expect(card(box, 'Open trades')).toBeNull();
+      expect(card(box, 'Upcoming')!.className).toContain('short');
+      expect(card(box, 'Open positions')).toBeNull();
       await act(async () => positions.set({ is: 'unknown', why: 'It could not be read.' }));
       expect(card(box, 'Moving most')).toBe(movers);
       await act(async () => {
@@ -263,12 +263,12 @@ describe('the right side of the computer’s Home on the next visit, before the 
       expect(card(box, 'Moving most')).toBe(movers);
     });
   });
-  it('has the orders of last time in "Comes next" and says that the newest are being read', async () => {
+  it('has the orders of last time in "Upcoming" and says that the newest are being read', async () => {
     const waits = partial<Order>({ id: 'o', market: 'ETH-PERP', side: 'buy', price: '2500', size: '1', filled: '0' });
     const { plug } = visit({ positions: old([]), orders: old([waits]) });
     await on(plug, home, async (box) => {
-      expect(card(box, 'Comes next')!.querySelectorAll('.soon')).toHaveLength(1);
-      expect(card(box, 'Comes next')!.textContent).toMatch(/As of|Reading the newest/);
+      expect(card(box, 'Upcoming')!.querySelectorAll('.soon')).toHaveLength(1);
+      expect(card(box, 'Upcoming')!.textContent).toMatch(/As of|Reading the newest/);
     });
   });
   it('waits with it where nothing is known of a last visit', async () => {

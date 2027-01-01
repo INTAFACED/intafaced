@@ -47,7 +47,7 @@ export function personLater(
     const user = userId.read();
     if (acts.here()) return work(acts, (now) => now.do(what));
     if (what.do === 'set') return Promise.resolve(settings.set(what.settings));
-    if (what.do === 'sign out' && user !== null) return leave(api(), user).catch(() => UNANSWERED);
+    if (what.do === 'sign out' && user !== null) return leave(api()).catch(() => UNANSWERED);
     return work(acts, (now) => now.do(what));
   };
   return {

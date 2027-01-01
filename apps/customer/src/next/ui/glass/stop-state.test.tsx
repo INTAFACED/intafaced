@@ -114,7 +114,7 @@ it('keeps both stop buttons and the receipt in step as the exchange answers', ()
     expect(open).toHaveBeenCalledWith('home', 0, '', { k: 'exit', id: 'SOL', market, what: 'stop' });
     const none = show({});
     expect(none.words[0]).toContain('all of it can go');
-    expect(none.receipt).toContain('None · No auto-sell');
+    expect(none.receipt).toContain('None · No stop loss');
   } finally {
     act(() => root.unmount());
   }
@@ -144,7 +144,7 @@ it('says that exits are being checked only while something asks for them', () =>
   try {
     expect(said('watching', 'unknown')).toEqual(['Exits not read']);
     // late prices make nothing of what was read once unknown
-    expect(said('watching', 'known', 'old')).toEqual(['No auto-sell', 'No target']);
+    expect(said('watching', 'known', 'old')).toEqual(['No stop loss', 'No take profit']);
     expect(said('test', 'unknown')).toEqual(['Checking exits']);
     expect(said('test', 'known', 'old')).toEqual(['Checking exits']);
   } finally {

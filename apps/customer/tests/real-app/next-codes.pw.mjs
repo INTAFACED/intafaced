@@ -10,7 +10,7 @@ import { totp } from './person-door.mjs';
 const wait = { timeout: 30_000 };
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const field = (page, name) => page.getByLabel(name, { exact: true });
-const digits = (page) => field(page, 'The 6 digits');
+const digits = (page) => field(page, '6-digit code');
 const locked = /Too many tries. Try again in (a minute|\d+ minutes)/;
 const notice = (page) => page.getByRole('alert');
 const wrong = (actual) => (actual === '000000' ? '111111' : '000000');
@@ -55,7 +55,7 @@ test('J-identity-02 #3 a code survives leaving for mail, works once and locks af
   const ask = async (name) => {
     await field(page, 'Email, phone or handle').fill(name);
     const reply = page.waitForResponse((r) => r.url().includes('auth.loginCodeRequest'));
-    await button(page, 'Send me a code').click();
+    await button(page, 'Send code').click();
     await expect(digits(page)).toBeVisible(wait);
     return (await (await reply).json()).result.data.flowId;
   };
@@ -63,7 +63,7 @@ test('J-identity-02 #3 a code survives leaving for mail, works once and locks af
   await expectFront(page, 'next');
   const words = async (name) => {
     await ask(name);
-    const line = page.getByText(/has an account, 6 digits are on their way/);
+    const line = page.getByText(/has an account, we sent a code/);
     await expect(line).toContainText(name);
     return (await line.innerText()).replace(name, 'someone').replace(/\d{1,2}:\d\d/g, 'time');
   };
@@ -81,7 +81,7 @@ test('J-identity-02 #3 a code survives leaving for mail, works once and locks af
   const code = await nextMailedCode(who.email, 0, 20_000, 'login-code');
   await page.reload();
   await expectFront(page, 'next');
-  await expect(page.getByText(/We sent 6 digits to/)).toContainText(who.email, wait);
+  await expect(page.getByText(/We sent a code to/)).toContainText(who.email, wait);
   await digits(page).fill(code);
   await expectSignedIn(page, who);
   const reused = await fetch(EDGE + '/api/identity/trpc/auth.loginWithCode', {
@@ -100,7 +100,7 @@ test('J-identity-02 #5 a new device has to earn trust and losing its cookie lose
   const other = await elsewhere(browser);
   const ask = async (who) => {
     await login(page, who);
-    await expect(page.getByRole('heading', { name: 'New on this browser' })).toBeVisible(wait);
+    await expect(page.getByRole('heading', { name: 'Verify this browser' })).toBeVisible(wait);
     expect(await session(page)).toBe(false);
   };
   await page.context().clearCookies();
@@ -127,7 +127,7 @@ test('J-identity-02 #5 a new device has to earn trust and losing its cookie lose
 test('J-identity-02 #6 signing in with an authenticator spends that code', async ({ page }) => {
   const who = await create(page);
   const auth = await enrolOnAccount(page, totp);
-  const prompt = field(page, 'The 6 digits of your authenticator');
+  const prompt = field(page, 'Authenticator code');
   const again = async () => {
     await page.goto('about:blank');
     await signOutBrowser(page.context());

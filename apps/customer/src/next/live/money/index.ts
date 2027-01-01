@@ -1,5 +1,6 @@
 /** Everything a person has, for the screens: `account.everything`, `holdings`, and of `money` its places, what may leave and the gaps. */
 import { coinName } from '@intafaced/contracts/coin-name';
+import { CENT } from '../../base/cents.ts';
 import { add, dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import type { VenueAccountSummary, VenuePosition } from '../../../features/trade/venue-api';
@@ -434,7 +435,6 @@ export const have: Live<Have> = live(account.whose, (get) => standing(account.wh
 const part = <T>(pick: (all: Have) => T): Live<T> => live(account.whose, (get) => map(asAnswer(get(have)), pick));
 
 const DAY = 86_400_000;
-const CENT = dec('0.01')!;
 const isBehind = createBehind(CENT);
 let waiting: { readonly whose: string; readonly since: Time } | null = null;
 const coinsMoved = perObject((moved: readonly Moved[]) =>

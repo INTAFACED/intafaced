@@ -320,6 +320,7 @@ const {
       await record(who, key, owner, amount, nonce);
     },
   },
+  feels: (out) => spend.here()?.behind(out) ?? null,
   access,
   asksThem,
   offer,

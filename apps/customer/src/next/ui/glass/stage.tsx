@@ -394,9 +394,9 @@ export function CoinIs({
     ['Week', pct(f?.week, 1), tone(f?.week)],
     ['Month', pct(f?.month, 1), tone(f?.month)],
     ['3 months', pct(f?.quarter, 1), tone(f?.quarter)],
-    ['Traded in 24h', f?.volume ? `$${brief(f.volume)}` : '–'],
-    ['Usual day', f?.usual ? `±${pct(f.usual, 1, false)}` : '–'],
-    ['From its top', f?.top ? pct(`-${f.top.below.replace('-', '')}`, 0) : '–'],
+    ['24h volume', f?.volume ? `$${brief(f.volume)}` : '–'],
+    ['Median daily move', f?.usual ? `±${pct(f.usual, 1, false)}` : '–'],
+    ['From high', f?.top ? pct(`-${f.top.below.replace('-', '')}`, 0) : '–'],
   ];
   return (
     <div className="main coin-main">
@@ -434,7 +434,7 @@ export function CoinIs({
       </div>
       <dl className="c-facts">
         {cells.map(([w, v, t]) => (
-          <div key={w} data-open={w === 'Traded in 24h' || undefined}>
+          <div key={w} data-open={w === '24h volume' || undefined}>
             <dt>{w}</dt>
             <dd className={t}>{v}</dd>
           </div>

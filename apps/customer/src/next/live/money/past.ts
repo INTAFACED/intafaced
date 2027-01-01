@@ -4,7 +4,8 @@
  * It counts only as far back as every one of those is known, and only if the moves explain what the trading account holds.
  */
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
-import { add, compare, dec, roundScaled, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { add, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { centsNear, centsTo } from '../../base/cents.ts';
 import type { Change, CoinChange, Dec, Point, Time } from '../../plug';
 import { perKey, perObject } from '../store';
 import type { Leg, Moved } from './moved';
@@ -526,14 +527,9 @@ export function unread(past: Past, range: keyof typeof LONG): string | null {
   return first.t < from - HOLE[range] ? 'Some prices of that time are missing.' : null;
 }
 
-const CENT = dec('0.01')!;
-/** To the cent below, also under zero. */
-const downToCent = (value: Scaled): Scaled => value - (((value % CENT) + CENT) % CENT);
-/** The one way a sum is written with two digits here: half a cent goes up, away from nothing. */
-export const inCents = (value: Scaled): Scaled => roundScaled(value, 2);
 /**
  * What each coin did between two moments, the fees of its own trades inside, in whole cents: with the rest in cents they come to the sum in cents.
- * Each stays within a cent of what it is: those that lie nearest to the next cent go up. One that is sold out made what Activity and the search say it
+ * One that is sold out made what Activity and the search say it
  * made, so it is rounded like everywhere, and the line of the trades beside it takes what is left.
  */
 function coinsOf(a: Moment, b: Moment, sum: Scaled, coins: Scaled): readonly CoinChange[] | null {
@@ -545,17 +541,16 @@ function coinsOf(a: Moment, b: Moment, sum: Scaled, coins: Scaled): readonly Coi
     const part = (of: 'put' | 'into' | 'fees') => sub(from?.[of] ?? ZERO, to?.[of] ?? ZERO);
     const made = sub(sub(sub(to?.worth ?? ZERO, from?.worth ?? ZERO), part('put')), part('fees'));
     const gone = (to?.worth ?? ZERO) === ZERO;
-    return { where, asset, made, had: add(from?.worth ?? ZERO, part('into')), fees: part('fees'), gone, cents: downToCent(made) };
+    return { where, asset, made, had: add(from?.worth ?? ZERO, part('into')), fees: part('fees'), gone, cents: centsNear(made) };
   });
   const others = add(sub(sum, coins), sumOf(rows.map((one) => one.fees)));
   const fixed = (one: (typeof rows)[number]) => one.gone && others !== ZERO;
-  for (const one of rows) if (fixed(one)) one.cents = inCents(one.made);
-  let left = inCents(sum) - inCents(others) - sumOf(rows.map((one) => one.cents));
-  for (const one of rows.filter((x) => !fixed(x)).sort((x, y) => compare(y.made - y.cents, x.made - x.cents))) {
-    if (left < CENT || one.made === one.cents) break;
-    one.cents += CENT;
-    left -= CENT;
-  }
+  const open = rows.filter((one) => !fixed(one));
+  const whole = centsNear(sum) - centsNear(others) - sumOf(rows.filter(fixed).map((one) => one.cents));
+  centsTo(
+    open.map((one) => str(one.made)),
+    str(whole),
+  ).forEach((cents, i) => void (open[i]!.cents = dec(cents)!));
   return rows.map(({ where, asset, had, made, cents }) => ({
     where,
     asset,

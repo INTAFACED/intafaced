@@ -83,36 +83,36 @@ describe('questions about the own account', () => {
     ])
       expect(told(asked), asked).toBeNull();
     expect('value' in asks.read() && asks.read()).toMatchObject({
-      value: expect.not.arrayContaining(['Which have no auto-sell?', 'Which have no auto-close?']),
+      value: expect.not.arrayContaining(['Which have no stop loss?']),
     });
   });
 
-  // Catches: a stop that couldn't be read told as "No auto-sell", so that somebody sets a second one.
+  // Catches: a stop that couldn't be read told as "No stop loss", so that somebody sets a second one.
   it('says "no stop" only where that was read', () => {
     const { reads, told } = world();
     reads.positions.set(known([long('BTC-PERP'), long('ETH-PERP', { guardsRead: 'unknown' })]));
     expect(told('which have no stop?')).toMatchObject({
-      title: 'No auto-sell on BTC',
+      title: 'No stop loss on BTC',
       lines: [
-        { words: 'BTC long', text: 'No auto-sell' },
+        { words: 'BTC long', text: 'No stop loss' },
         { words: 'ETH long', text: 'Not known' },
       ],
     });
     reads.positions.set(known([long('ETH-PERP', { guardsRead: 'unknown' })]));
-    expect(told('which have no stop?')?.title).toBe('Not every auto-sell could be read');
+    expect(told('which have no stop?')?.title).toBe('Not every stop loss could be read');
   });
 
-  // Catches: "No auto-sell on BTC" while the exchange still sells the rest of the stop that fired.
+  // Catches: "No stop loss on BTC" while the exchange still sells the rest of the stop that fired.
   it('says of a stop that fired and isn’t done how much is still being sold', () => {
     const { reads, told } = world();
     reads.positions.set(known([long('BTC-PERP', { fired: { trigger: '98000', done: '0.0094', left: '0.0094' } })]));
     expect(told('which have no stop?')).toMatchObject({
-      title: 'The auto-sell on BTC fired and isn’t done',
-      lines: [{ words: 'BTC long, its auto-sell fired', text: '0.0094 BTC still being sold', bad: true }],
+      title: 'The stop loss on BTC fired and isn’t done',
+      lines: [{ words: 'BTC long, its stop loss fired', text: '0.0094 BTC still being sold', bad: true }],
     });
   });
 
-  // Catches: "Every position has an auto-sell" told to somebody whose stop closes a tenth of it, or nothing because the liquidation comes first.
+  // Catches: "Every position has a stop loss" told to somebody whose stop closes a tenth of it, or nothing because the liquidation comes first.
   it('never calls a position protected when its stop closes only a part of it', () => {
     const { reads, told, asks } = world();
     const stop = (covers?: string) => ({ orderId: '1', trigger: '90', result: '-5', open: '-5', ...(covers ? { covers } : {}) });
@@ -122,17 +122,17 @@ describe('questions about the own account', () => {
     expect(told('are my positions protected?')).toMatchObject({
       title: 'Not fully protected: BTC, ETH',
       lines: [
-        { words: 'BTC long, auto-sell at $90', text: '0.89001 of 1 BTC has no auto-sell', bad: true },
+        { words: 'BTC long, stop loss at $90', text: '0.89001 of 1 BTC has no stop loss', bad: true },
         { text: 'Liquidation comes first', bad: true },
         { amount: '-5' },
       ],
     });
     expect(asks.read()).toMatchObject({ value: expect.arrayContaining(['Are my positions protected?']) });
     reads.positions.set(known([long('SOL-PERP', { stop: stop() })]));
-    expect(told('are my positions protected?')?.title).toBe('Every position has an auto-sell');
+    expect(told('are my positions protected?')?.title).toBe('Every position has a stop loss');
   });
 
-  // Catches: "Every position has an auto-sell" and "BTC is nearest, 12.0% away" told as of now from what was read before the connection went
+  // Catches: "Every position has a stop loss" and "BTC is nearest, 12.0% away" told as of now from what was read before the connection went
   //; an old answer has the same type as a fresh one.
   it('says neither that a trade is protected nor how far its liquidation is from an answer of before', () => {
     const { reads, told } = world();
@@ -161,7 +161,7 @@ describe('questions about the own account', () => {
     for (const one of asked) expect(told(one)?.title, one).toBe(unsure.title);
     reads.positions.set(known(open));
     reads.orders.set(known([]));
-    expect(told(asked[0]!)?.title).toBe('Every position has an auto-sell');
+    expect(told(asked[0]!)?.title).toBe('Every position has a stop loss');
   });
 
   // Catches: "$600.50 can leave your trading account" told as of now from what was read before the connection went.

@@ -780,7 +780,7 @@ test('an order that waited tells what filled of it since, and how much of the tr
   act(() =>
     positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: null, target: null, guardsRead: 'known' })]),
   );
-  expect(box.textContent).toContain('SL coversNone · No auto-sell');
+  expect(box.textContent).toContain('SL coversNone · No stop loss');
   act(() =>
     positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: null, target: null, guardsRead: 'unknown' })]),
   );
@@ -1501,11 +1501,11 @@ test('what can be lost follows the live risk and position independently', () => 
   expect(box.textContent).not.toContain('$12.20');
 });
 
-// Catches: Home review card showing "Stop" and "If the auto-exit only fills at …" instead of side-aware auto-sell/auto-close (#19242).
+// Catches: Home review card showing "Stop" and "If the stop loss only fills at …" instead of side-aware stop loss (#19242).
 test.each([
-  ['long', 'Auto-sell', 'If the auto-sell only fills at 2,900'],
-  ['short', 'Auto-close', 'If the auto-close only fills at 52,000'],
-] as const)('Home review Ends card names %s exits as %s, never Stop or auto-exit', (side, heading, reachText) => {
+  ['long', 'Stop loss', 'If the stop loss only fills at 2,900'],
+  ['short', 'Stop loss', 'If the stop loss only fills at 52,000'],
+] as const)('Home review Ends card names %s exits as %s, never Stop or stop loss', (side, heading, reachText) => {
   const stopPrice = side === 'long' ? '2940' : '51000';
   const reachPrice = side === 'long' ? '2900' : '52000';
   const v = partial<Preview>({
