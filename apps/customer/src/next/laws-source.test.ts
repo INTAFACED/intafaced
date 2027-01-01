@@ -5321,10 +5321,11 @@ live/services.ts
   .value → data.value | value
   .watch → add#0:own | add#0:teardown ×2 | add#0:ownCb
   .why → value
+  =address → data.wallet
   =lastAddress → value
   =made → data.value
   =one → data.value
-  =own → value
+  =own → value.wallet | value
   =restsUntil → min#0:REST_MS
   =tellingHeard → max·0
   read() → add#0:key

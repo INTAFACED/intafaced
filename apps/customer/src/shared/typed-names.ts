@@ -12,7 +12,8 @@ const BRINGS: readonly (readonly [of: RegExp, keys: ReadonlySet<string>])[] = [
   [/^\/api\/(?:people-pay|get-paid|money)\//, new Set(['name', 'shop', 'payee', 'title', 'note', 'who', 'sharedBy', 'sharedWith'])],
   [/^\/api\/v1\/groups\//, new Set(['name', 'ledBy'])],
   [/^\/api\/trade\/trpc\/notes\./, new Set(['setup', 'words'])],
-  // The names of the addresses they pay, and of their bills.
+  [/^\/api\/identity\/trpc\/developerKeys\./, new Set(['name'])],
+  // The names of the addresses they pay.
   [/^\/api\/identity\/trpc\/preferences\./, new Set(['tag', 'note'])],
 ];
 /** What a wallet is asked to sign names its own fields, and a network has the name it has for everybody. */

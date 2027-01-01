@@ -178,6 +178,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
   /** What is filled in: a figure and a name stay, a word that is on the list is said, and with any other word the sentence isn't ours. */
   const gap = (text: string, as: string): string | null => {
     const name = as.replace(/\d+$/, '');
+    // "At Late Opening" isn't "At {price}".
+    if ((name === 'price' || name === 'shown') && (typed.has(text) || text.search(IS_TYPED) >= 0)) return null;
     if (typed.has(text)) return text;
     // An address and somebody's @name hold no word of a sentence.
     if (/^(?:@\w+|0x\w+…?\w*)$/.test(text)) return text;
@@ -261,7 +263,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     }
     return null;
   };
-  /** A shop called Late Opening is no "Late {price}": its name is taken out of the sentence first, and put back as it was typed. */
+  /** "Opening" is a word of ours and Late Opening is a shop: its name is taken out of the sentence first, and put back as it was typed. */
   const lookAround = (text: string): string | null => {
     const here = inside.filter((name) => text.includes(name));
     if (!here.length) return look(text);

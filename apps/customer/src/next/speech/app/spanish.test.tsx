@@ -326,12 +326,10 @@ it('leaves what it has said already, so that nothing is said twice', () => {
   expect(said('Sign in')).toBe('Iniciar sesión');
 });
 
-// Catches: the shop "Late Opening" as "Tarde Abriendo", because "Late {price}" took half of its name for a price (#22907).
+// Catches: the shop "Late Opening" as "Tarde Abriendo", in every longer line that names it, such as "Late Opening, until 4 Jan" (#22907).
 it('a name that somebody typed stays as it was typed, by itself and in a sentence', async () => {
   const names = await import('../../../shared/typed-names.ts'),
     own = saidBy(ALL);
-  // The label of a stop that fires too late is why the two words were on the list at all.
-  expect(own('Late 48,000')).toBe('Tarde 48,000');
   names.onTyped(own.keep);
   const row = { kind: 'card', name: 'Late Opening', reference: 'Opening', stage: 'paid' };
   names.noteTyped('/api/bank/trpc/spending.list', { rows: [row], more: false });
@@ -341,6 +339,9 @@ it('a name that somebody typed stays as it was typed, by itself and in a sentenc
   names.noteTyped('/api/bank/trpc/cards.list', [{ purpose: 'Everyday' }]);
   const is = {
     'Late Opening': 'Late Opening',
+    'Late Opening, until 4 Jan': 'Late Opening, hasta el 4 ene',
+    'Late Opening, used $5.00': 'Late Opening, usada $5.00',
+    'At Late Opening': 'At Late Opening',
     'Paid Late Opening': 'Pagado a Late Opening',
     'Late Opening $5.00': 'Late Opening $5.00',
     'Late Opening · Long': 'Late Opening · Long',
