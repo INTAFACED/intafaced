@@ -1,6 +1,6 @@
 const pane = page.getByRole('region',{name:'Move, send, add',exact:true});
-await page.bringToFront();
-print('BEFORE PRESS', (await pane.innerText()).replace(/\n+/g,' | ').slice(-300));
-await pane.getByRole('textbox',{name:/^Type the last four/}).fill('1111'); await t.draws(30); await new Promise(r=>setTimeout(r,1000));
-await hold(/^Hold to send/);
-await t.snap('stopped-press'); print('AFTER', (await pane.innerText()).replace(/\n+/g,' | ').slice(0,900)); print((await kit.pressable(page)).slice(-160));
+await page.getByRole('button',{name:'Call it back',exact:true}).click().catch(e=>print(e.message.slice(0,100))); await t.draws(60); await new Promise(r=>setTimeout(r,4000)); await t.draws(30);
+print('CALLED BACK', (await page.locator('body').innerText()).includes('waits for your signature'));
+print('W5', await review('Your wallet','5'));
+await t.snap('stopped-wallet-review');
+t = await home('phone'); const p = t.page; await t.go('/money'); await t.draws(60); await new Promise(r=>setTimeout(r,4000)); await t.draws(30); await t.snap('money-stopped-phone'); print(await kit.pressable(p));
