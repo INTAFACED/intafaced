@@ -1,0 +1,14 @@
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+const ph = await home('phone');
+for (const [name, p, s] of [['PHONE', ph.page, ph], ['LAPTOP', page, t]]) {
+  const f = name === 'LAPTOP' ? p.getByRole('combobox').first() : p.getByRole('combobox').first();
+  for (const words of ['pay myself', 'pay myself 200', 'pay maya 40']) {
+    await f.click(); await f.fill(''); await p.keyboard.type(words, { delay: 50 }); await nap(2500);
+    print(name, words, '=>', (await p.getByRole('option').allInnerTexts()).join(' | ').replace(/\n+/g, ' · ').slice(0, 300));
+    if (words === 'pay myself') await s.snap('pay-myself');
+  }
+  await f.fill(''); await p.keyboard.type('pay myself', { delay: 50 }); await nap(2000);
+  await p.keyboard.press('Enter'); await nap(5000);
+  print(name, 'ENTER', p.url(), (await p.getByText('Pay yourself').allInnerTexts()).join('|'));
+  await s.snap('after-enter');
+}
