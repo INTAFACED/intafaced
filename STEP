@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:'Bring its $200.00 back'}).click(); await page.waitForTimeout(12000); await t.snap('lab-back')
-const a = (await page.locator('body').innerText()).slice(0,900)
-return a + '\n' + await kit.pressable(page)
+await t.snap('lab-back-full')
+const p = await home('phone'); await open('phone'); const pg = p.page ?? page
+await pg.getByRole('button',{name:/Backtest an idea/}).first().click(); await pg.waitForTimeout(8000); await p.snap('lab-list')
+return (await pg.locator('body').innerText()).slice(-900) + '\n' + await kit.pressable(pg)
