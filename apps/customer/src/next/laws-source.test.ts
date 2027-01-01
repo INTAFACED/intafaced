@@ -4809,7 +4809,7 @@ ui/columns/below.tsx
   =unread → stop ×3 | stop.trigger
   =x → brings
   a=<Row → at
-  b=<Row → brings | cost | what | amount
+  b=<Row → brings | noBetter#0:cost | what | amount
   b=If every # fires# If every target is reached → v
   className=<span → amount
   warn=<Row → needs
@@ -5094,7 +5094,7 @@ ui/columns/kit.tsx
   =Price → p
   =amount → amount | value
   =c → round#0:mark
-  =costOf → cost | says
+  =costOf → noLess#0:cost | says
   =far → mark ×2
   =inCoin → many·5 | coin
   =keep → max·1
