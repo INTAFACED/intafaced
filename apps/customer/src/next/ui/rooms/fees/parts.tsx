@@ -10,7 +10,8 @@ import type { Fees, Rate } from '../../../plug/money.ts';
 import type { FeesPart } from '../../../plug/rooms/fees.ts';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { Why } from '../../columns/state.tsx';
-import { movesOf, whoseRates } from '../../glass/cost-rows.ts';
+import { sumIn } from '../../columns/outcome.ts';
+import { END, movesOf, whoseRates } from '../../glass/cost-rows.ts';
 import { percentOf } from '../family.tsx';
 import './fees.css';
 
@@ -189,6 +190,7 @@ export function Leader({ engine, head }: FeesNow): JSX.Element | null {
 export function Moving({ head }: FeesNow): JSX.Element {
   const { money } = usePlug(),
     ways = useKnown(money?.ways),
+    leaving = useKnown(money?.fees)?.leaving,
     moves = movesOf(ways ?? []);
   return (
     <>
@@ -200,6 +202,11 @@ export function Moving({ head }: FeesNow): JSX.Element {
               {one.fee}
             </Line>
           ))}
+        </dl>
+      ) : leaving && !ways ? (
+        <dl className="fe-list">
+          <Line name={`${END.trading} to ${END.wallet!.toLowerCase()}`}>{sumIn('USDC', leaving)}</Line>
+          <Line name="Every other way">Shown in your account</Line>
         </dl>
       ) : (
         <Why what="What moving costs" of={[money?.ways]} none="Nothing can be moved right now." className="rk-note" />
