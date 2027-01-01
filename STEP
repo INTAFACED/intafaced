@@ -1,5 +1,0 @@
-const say = (x, n = 500) => (x || 'NONE').replace(/\n+/g, ' | ').slice(0, n);
-t = await home('laptop');
-print('OUT', JSON.stringify(await t.out(500)).slice(0, 600));
-await page.goto('/money'); await page.waitForTimeout(4000); print(say(await page.evaluate(() => document.body.innerText), 420)); await t.snap('after-out');
-await page.waitForTimeout(12000); print('LATER', say(await page.evaluate(() => document.body.innerText), 420));
