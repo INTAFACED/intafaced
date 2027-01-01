@@ -1,5 +1,4 @@
-await t.close('BTC').catch(e=>e.message.slice(0,200));
-const done = page.getByRole('button',{name:/^Done/}); if (await done.count()) await done.first().click();
-await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(5000);
-await t.snap('m-desk');
-return { press: String(await kit.pressable(page)).slice(0,1800) }
+await page.getByRole('button',{name:'Add a box'}).click(); await page.waitForTimeout(1500);
+await t.snap('m-add-box');
+const s = String(await kit.pressable(page)); const i = s.indexOf('Scan');
+return { around: s.slice(Math.max(0,i-400), i+400), i }
