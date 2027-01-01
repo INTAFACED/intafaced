@@ -1,4 +1,4 @@
-import { SpreadRows, useSpreads } from '../../columns/spread';
+import { SpreadRows, useOverTime, useSpreads } from '../../columns/spread';
 import { workingSpread } from '../../../base/spread';
 import { trailShown } from '../../../base/trail.ts';
 import { guestTitle } from './guest-title';
@@ -207,7 +207,7 @@ const PositionRow = memo(function PositionRow({
       {spread && (
         <tr>
           <td colSpan={10}>
-            <SpreadRows plug={p} market={r.market} />
+            <SpreadRows plug={p} markets={[r.market]} />
           </td>
         </tr>
       )}
@@ -355,7 +355,8 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
   }, [visibleList, order]);
   const os = val(orders);
   const spreads = useSpreads(p);
-  const working = !!val(spreads)?.some(workingSpread);
+  const timed = useOverTime(p);
+  const working = [...(val(spreads)?.filter(workingSpread) ?? []).map((s) => s.symbol), ...(val(timed) ?? []).map((t) => t.market)];
   // What stands in an empty table comes in files of its own, and a hidden desk runs no effects: asked for only once somebody saw the desk, it stood last.
   if (isPositions && !ps?.length) FirstSteps.near();
   const comingMarkets = useMemo(() => (isPositions && os?.length ? marketsComing(os) : null), [isPositions, os]);
@@ -408,8 +409,8 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                   ? visible.is === 'known'
                     ? ps?.length
                     : null
-                  : orders.is === 'known' && os
-                    ? os.length + waits.length
+                  : orders.is === 'known' && os && timed.is === 'known'
+                    ? os.length + waits.length + working.length
                     : null}
               </small>
             </>
@@ -482,7 +483,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
               extend((n) => Math.min(Math.max(n, ps?.length ?? 0, os?.length ?? 0), n + 32));
           }}
         >
-          {(!isPositions || (working && !ps?.length)) && <SpreadRows plug={p} />}
+          {(!isPositions || (working.length > 0 && !ps?.length)) && <SpreadRows plug={p} />}
           {!online && !(type === 'Positions' ? ps : os) ? (
             <SavedHours orders={type === 'Open orders'} />
           ) : guest && isPositions && !ps ? (
@@ -541,7 +542,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                     <tbody>
                       {ps.slice(0, rows).map((r) => (
                         <PositionRow
-                          spread={!!val(spreads)?.some((s) => s.symbol === r.market && workingSpread(s))}
+                          spread={working.includes(r.market)}
                           stopKeys={stopKeys}
                           key={r.market}
                           coming={visible.is !== 'known' || !os || (comingMarkets?.has(r.market) ?? false)}
@@ -557,7 +558,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
             )
           ) : type === 'Open orders' ? (
             os && !(os.length + waits.length) ? (
-              working ? null : (
+              working.length || timed.is === 'unknown' ? null : (
                 <FirstSteps orders age={<State of={orders} />} />
               )
             ) : restedThen ? (

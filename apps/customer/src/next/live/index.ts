@@ -1,3 +1,4 @@
+import { overTime } from './orders/over-time';
 import { spreads } from './orders/spreads';
 /**
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
@@ -1296,6 +1297,7 @@ const rooms = later(async () => {
 
 const plug: Plug = {
   spreads,
+  overTime,
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
     return practice() ? 'practice' : 'test';

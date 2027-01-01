@@ -1,8 +1,8 @@
 import type { ComponentProps } from 'react';
-import type { Plug, Preview, Side } from '../../plug';
+import type { Known, OverTime, Plug, Preview, Side } from '../../plug';
 import { mul } from '../../base/dec';
-import { NOT_YET } from '../../base/known';
-import { useLive } from '../../base/use-live';
+import { NOT_YET, still } from '../../base/known';
+import { useLive, usePart } from '../../base/use-live';
 import { FIRST_SPREAD } from '../../base/spread';
 import { later } from './later';
 // With the checkbox, not with the settings behind it: before the tick its words stood against the box.
@@ -35,9 +35,36 @@ export function useSpreads(plug: Plug) {
   const available = plug.mode === 'practice' && plug.replayAt === undefined && !plug.borrowed ? plug.spreads : undefined;
   return useLive(available?.orders ?? NOT_YET);
 }
-export function SpreadRows({ plug, market, history = false }: { plug: Plug; market?: string; history?: boolean }) {
-  const now = useSpreads(plug);
-  if (!('value' in now)) return now.is === 'unknown' && history ? <p>Spread orders unavailable.</p> : null;
-  if (!now.value.length) return null;
-  return <Rows rows={now.value} plug={plug} market={market} at={now.at} old={now.is === 'old'} history={history} />;
+const NOTHING_RUNS = still<readonly OverTime[]>({ is: 'known', value: [], at: 0 });
+/**
+ * What the exchange itself works off over time, where this screen shows the person's own account as it is now. Unknown is only said where the other
+ * orders were read: without those, the list around it says already that it can't be read.
+ */
+export function useOverTime(plug: Plug): Known<readonly OverTime[]> {
+  const here = plug.replayAt === undefined && !plug.borrowed ? plug.overTime : undefined;
+  const now = useLive(here ?? NOTHING_RUNS);
+  const others = usePart(plug.orders, () => true);
+  return now.is === 'unknown' && !('value' in others) ? { is: 'loading' } : now;
+}
+const Timed = later<ComponentProps<typeof import('../../base/OverTime').OverTimeRows>>(() =>
+  import('../../base/OverTime').then((m) => m.OverTimeRows),
+);
+/** Every order that is worked off over time, ours and the exchange's. `markets`: only of these, and then a list that wasn't read isn't spoken of. */
+export function SpreadRows({ plug, markets, history = false }: { plug: Plug; markets?: readonly string[]; history?: boolean }) {
+  const now = useSpreads(plug),
+    timed = useOverTime(plug);
+  return (
+    <>
+      {'value' in now ? (
+        now.value.length ? (
+          <Rows rows={now.value} plug={plug} markets={markets} at={now.at} old={now.is === 'old'} history={history} />
+        ) : null
+      ) : now.is === 'unknown' && history ? (
+        <p>Spread orders unavailable.</p>
+      ) : null}
+      {!history && ('value' in timed ? timed.value.length > 0 : timed.is === 'unknown' && !markets) ? (
+        <Timed now={timed} markets={markets} />
+      ) : null}
+    </>
+  );
 }
