@@ -14,6 +14,7 @@ import { price } from '../../base/format';
 import { marginAtStops, stopNoun, stopNouns } from '../../base/stop-words';
 import { byNameIn } from '../../base/by-name';
 import { knowingOurs } from '../../base/cover';
+import { written as asWritten } from '../money/cents';
 import type { Have, Network } from '../money/have';
 import type { Around } from '../risk/dangers';
 import { reading } from '../risk/own';
@@ -139,7 +140,24 @@ export function billsOf(plan: Known<PaydayPlan>, places: Have['places'] = []): S
   return amount > ZERO ? { amount: str(amount), many: there.length, name: there[0]!.name, due: Date.parse(there[0]!.dueAt) } : null;
 }
 
-type Seen = Pick<Have, 'places' | 'holdings' | 'refill'> & { readonly networks?: readonly Network[] | undefined };
+type Seen = Pick<Have, 'places' | 'holdings' | 'refill'> & {
+  readonly networks?: readonly Network[] | undefined;
+  /** `holdings` with the cents that Home writes for them. */
+  readonly onHome?: Have['holdings'];
+};
+/** What is counted, as Home writes it. Only a place of which all dollars count has its figure there, and the sum is never less than what can be paid with. */
+function thereOf(onHome: Have['holdings'], parts: readonly { pocket: Pocket; amount: Scaled | null }[], now: Scaled): SpendNow['there'] {
+  const sumOf = (all: readonly (Dec | null | undefined)[]): Scaled => all.reduce((sum, one) => sum + (dec(one) ?? ZERO), ZERO);
+  const each = parts.map(({ pocket, amount }) => {
+    if (amount === null) return { pocket, amount };
+    const rows = onHome.filter((one) => one.where === pocket && !one.onItsWay && !one.aside && isDollar(one.asset));
+    const same = rows.every(({ cents }) => cents !== undefined) && sumOf(rows.map(({ value }) => value)) === amount;
+    return { pocket, amount: same ? str(sumOf(rows.map(({ cents }) => cents))) : written(amount) };
+  });
+  const all = sumOf(each.map(({ amount }) => amount));
+  const differs = each.some(({ amount }, i) => amount !== null && amount !== written(parts[i]!.amount!));
+  return differs && all >= centsDown(now) ? { all: str(all), parts: each } : undefined;
+}
 /**
  * Whether dollars lie in the wallet, as the networks themselves say it. `none` only where each of them answered for its dollars: then the wallet pays
  * nobody, whatever its service can't say. Somebody new has a wallet before that service knows of it. `unread`: none is seen, and one of them didn't answer.
@@ -205,10 +223,12 @@ export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills
   const today = now !== null && stays >= CENT ? written(now - stays) : null;
   // Somebody without Spending has none that could be unread.
   const theirs = parts.filter(({ pocket }) => spending || pocket !== 'spending');
+  const there = now === null || !seen.onHome ? undefined : thereOf(seen.onHome, theirs, now);
   return now === null
     ? null
     : {
         now: written(now),
+        ...(there ? { there } : {}),
         ...(today === null ? {} : { today }),
         ...(halted >= CENT ? { stopped: true as const } : {}),
         atShop: spending && card !== null ? written(room === null ? card : least(card, room)) : null,
@@ -363,7 +383,12 @@ export function createSpend({
     const [paying, signing] = [get(pay), signs !== undefined && valueOf(get(signs)) === true];
     // The wallet alone would be said for a moment with what is promised in it.
     if (signing && paying.is === 'loading') return { is: 'loading' };
-    const pockets = pocketsOf({ ...all.value, networks: networks?.(get) }, paying, billsOf(get(plan), all.value.places), signing);
+    const pockets = pocketsOf(
+      { ...all.value, networks: networks?.(get), onHome: asWritten(all.value).holdings },
+      paying,
+      billsOf(get(plan), all.value.places),
+      signing,
+    );
     const value = pockets?.brought ? withMove(pockets, valueOf(get(ways)), home ? get(home) : null) : pockets;
     const pays = paying.is === 'known' ? paying.value.off === null : paying.is !== 'old' && !signing;
     if (value && all.is === 'known' && pays && value.parts.every(({ amount }) => amount !== null)) last = { whose, at: all.at, of: value };

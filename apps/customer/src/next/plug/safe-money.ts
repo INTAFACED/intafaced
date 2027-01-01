@@ -43,6 +43,8 @@ export interface SafeMoneyStatus {
   readonly extraCushion: Dec;
   /** Settled, usable par-dollar cash genuinely outside trading (`wallet` + `spending`). `null` when unreadable. */
   readonly outsideSafe: Dec | null;
+  /** The same in the cents that Home writes for those places. Only to be read: what is missing is worked out from the exact one. */
+  readonly outsideCents?: Dec;
   /** Settled cash currently in transit from trading to wallet/spending (NOT counted in `outsideSafe`). */
   readonly inTransitToSafe: Dec;
   /** Exact shortfall `max(0, target - outsideSafe)` when both are known, else `null`. */
