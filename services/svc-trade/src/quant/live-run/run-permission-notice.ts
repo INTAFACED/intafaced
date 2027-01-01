@@ -2,6 +2,7 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { EventBus, PayloadOf } from '@intafaced/events';
 import { SERVER_AGENT_RENEW_BEFORE_MS } from '../../venue/server-agent-keys.js';
+import { EVERY_MARKET } from './run-limits.js';
 
 type Notice = PayloadOf<'strategyPermissionEnds'>;
 const DAY_MS = 24 * 60 * 60_000;
@@ -30,7 +31,7 @@ export async function tellPermissionEnds(sql: Sql, tell: (notice: Notice) => Pro
   const at = now().getTime();
   const ending = EndingRow.array().parse(
     await sql`
-      SELECT s.user_id, s.run_id::text, s.symbol, r.strategy_name AS name, r.permission_no AS no, r.permission_until AS until, s.permission_told AS told
+      SELECT s.user_id, s.run_id::text, coalesce(s.symbol, ${EVERY_MARKET}) AS symbol, r.strategy_name AS name, r.permission_no AS no, r.permission_until AS until, s.permission_told AS told
       FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
       WHERE r.state IN ('running', 'unknown') AND r.permission = 'active' AND r.permission_until <= ${new Date(at + SERVER_AGENT_RENEW_BEFORE_MS)}
       ORDER BY r.permission_until LIMIT 1000`,

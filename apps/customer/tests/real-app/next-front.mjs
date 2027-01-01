@@ -332,9 +332,9 @@ async function fillTargets(place, targets) {
 }
 /**
  * Fills the ticket for a trade of so many coins, with its stop. Nothing is reviewed yet. `trail`: the stop follows the price at so many percent.
- * `targets`: several, each for a part of the trade.
+ * `targets`: several, each for a part of the trade. `minutes`: it is bought or sold in equal pieces over that time.
  */
-export async function fillTicket(page, { market, side, size, price = null, stop, trail, target, targets }) {
+export async function fillTicket(page, { market, side, size, price = null, stop, trail, target, targets, minutes }) {
   await atTheDesk(page);
   await windowsAway(page);
   // The group's own button stands before it, and on a narrower screen its words are hidden.
@@ -361,6 +361,15 @@ export async function fillTicket(page, { market, side, size, price = null, stop,
     await order.getByRole('textbox', { name: 'Take profit price', exact: true }).fill(first);
   }
   if (targets) await fillTargets(order, targets);
+  if (!minutes) return;
+  await order.getByRole('checkbox', { name: 'Spread over time', exact: true }).check();
+  await order.getByRole('spinbutton', { name: 'Minutes', exact: true }).fill(String(minutes));
+  await order.getByRole('checkbox', { name: 'Vary sizes', exact: true }).uncheck();
+}
+/** What the list of open orders says about a large order that is worked off over time. */
+export async function spreadShown(page, market) {
+  await listOf(page, 'Open orders');
+  return page.locator('.spreadLine', { hasText: `${market.split('-')[0]} ·` }).first();
 }
 const marginFace = (page) => page.getByRole('button', { name: 'Margin mode and leverage', exact: true });
 /** The panel under "Cross · 1×" in the head of the ticket, where the margin and the leverage of the next order are chosen. */
@@ -468,11 +477,11 @@ export async function anotherPrice(page, from, to) {
 export const cancel = (page, price) => act(page, order(page, price).getByRole('button', { name: /^Cancel / }), { list: 'Open orders' });
 
 const reviewOf = (page) => page.locator('dialog.review');
-/** The one button that sends. For a stop or a target it says what it does: "Set BTC stop to 45,200", "Remove BTC target". */
+/** The one button that sends. For a stop or a target it says what it does: "Set BTC stop to 45,200", "Let BTC stop follow by 5%", "Remove BTC target". */
 const yes = (page) =>
   reviewOf(page)
     .locator('.confirmFoot')
-    .getByRole('button', { name: /^(Confirm|Set|Remove) / });
+    .getByRole('button', { name: /^(Confirm|Set|Let|Remove) / });
 /**
  * Gives the permission for stops where the ticket asks for it instead of Review. A walk that watches what a review sends calls it first, because the wallet's
  * yes is sent too: that one signature, and no order with it.
@@ -521,6 +530,11 @@ export async function review({ page, button, list, refusal, stops, inWindow }) {
   // What will be sent: its one sentence and its figures, without what else the window says about the account.
   const said = sends ? reviewOf(page).locator('.statement, .facts') : reviewOf(page);
   return { sends, words: (await said.allInnerTexts()).join('\n') };
+}
+/** A stop further away than the one that stands risks more: the review sends it only after a yes to that. */
+export async function acceptWider(page) {
+  await expect(yes(page), 'a wider stop waits for its own yes').toBeDisabled();
+  await reviewOf(page).getByRole('checkbox', { name: 'Accept wider stop' }).check();
 }
 /** Sends what was reviewed, with an impatient second press. */
 export const send = ({ page }) => yes(page).dblclick();

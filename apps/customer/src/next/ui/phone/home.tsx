@@ -123,7 +123,7 @@ export const PLACE = {
   spending: 'In Spending',
   savings: 'Savings',
   protected: 'Protected money',
-  ideas: 'Your ideas',
+  ideas: 'Ideas and copies',
   orders: 'Dollars for orders from your wallet',
 } as const;
 export const isShare = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.group === 'stock';
@@ -543,7 +543,19 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       ) : null}
       {trades.length || fresh || (expected && !visits) ? (
         <Pane className="trades" label="Open positions" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
-          <Title more={last ? <span className="dim">{last.from}</span> : <Sum />}>Open positions</Title>
+          <Title
+            more={
+              last ? (
+                <span className="dim">{last.from}</span>
+              ) : (
+                <>
+                  <span className="dim">before fees</span> <Sum />
+                </>
+              )
+            }
+          >
+            Open positions
+          </Title>
           {fresh?.fresh ? <Fresh t={fresh} fresh={fresh.fresh} /> : null}
           {trades.length ? (
             !visits && !first.previewing && !oneLineMode ? (
@@ -737,7 +749,7 @@ const NeedLine = ({ n }: { n: Need }): JSX.Element => {
   return (
     <Line
       className="need"
-      to={pressOf(plug, n)}
+      {...(n.press ? { press: n.press } : { to: pressOf(plug, n) })}
       face={n.market ? <Face of={baseOf(plug, n.market)} share={isShare(plug, n.market)} /> : <Sign of="between" />}
       name={n.words}
       sub={<Cost need={n} />}

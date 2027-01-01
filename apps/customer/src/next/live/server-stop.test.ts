@@ -5,6 +5,7 @@ import { coverOf, heldByUs, several, unsureSays } from '../base/cover';
 import { exitChange, heldIn } from '../base/held';
 import { positionOf } from './account';
 import { standsAt } from './figures';
+import { answerQuestion } from '../base/command/questions.ts';
 import { dangersOf, leavingOf } from './risk/dangers';
 import { coverage, movable } from '../ui/desk/protection';
 import { marksOf } from '../ui/desk/chart/marks';
@@ -156,6 +157,49 @@ describe('a stop that our server holds', () => {
     expect(titles([])).toEqual(['BTC has no stop loss']);
     // From an address alone our server's list never comes, so nothing is promised with "yet".
     expect(titles(null, { addressOnly: true })).toEqual(['BTC has no stop loss']);
+  });
+
+  // Catches: "Your BTC trade has no stop loss on drops. Want one?" in Search, seen on the beta beside a row that said "Server 47,000".
+  it('is named by Search, with what a fall would cost, and never said to be missing', () => {
+    const asked = (de: boolean, guards = [ours()], from = 'walk') =>
+      answerQuestion(
+        { intent: 'safety', de, when: 'today', direct: true } as never,
+        {
+          now: 0,
+          positions: [told([], guards)],
+          equity: '100000',
+          backingEquity: { 'BTC-PERP': '100000' },
+          dangers: [
+            {
+              kind: 'no stop',
+              market: 'BTC-PERP',
+              words: 'BTC has no stop loss.',
+              title: 'BTC has no stop loss',
+              cost: null,
+              when: '',
+              fix: null,
+            },
+          ],
+          ...(from === 'walk'
+            ? {
+                walk: {
+                  is: 'not yet',
+                  words: 'Not yet',
+                  line: 'BTC has no stop loss you can count on.',
+                  fix: { do: 'protect', market: 'BTC-PERP', stop: '90', target: 'keep' },
+                },
+              }
+            : {}),
+        } as never,
+      );
+    for (const from of ['walk', 'dangers']) {
+      const en = asked(false, [ours()], from);
+      expect([en.is, en.market]).toEqual(['no', 'BTC-PERP']);
+      expect(en.why).toMatch(/^BTC stop loss waits on our server and not at the exchange\. A 10% fall would cost you \$\d/);
+    }
+    expect(asked(true).why).toBe('Auf den Stop-Loss für BTC ist kein Verlass: Er wartet auf unserem Server und nicht an der Börse');
+    expect(asked(false, []).why).toMatch(/^Your BTC trade has no stop loss/);
+    expect(asked(true, []).why).toMatch(/hat keinen Stop-Loss/);
   });
 
   it('is never offered to be moved here, and its own price can be set at the exchange', () => {

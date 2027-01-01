@@ -31,6 +31,7 @@ export const STAYS: readonly string[] = [
   'phone:order-unit',
   'phone:pro',
   'order-margins',
+  'tax-as', // Which coins count as sold first and the currency beside the dollar. No amount.
   'had-trades',
   'height-*',
   'first-look-tools',
@@ -60,8 +61,20 @@ export const STAYS: readonly string[] = [
 ];
 const stays = (name: string): boolean => STAYS.some((one) => (one.endsWith('*') ? name.startsWith(one.slice(0, -1)) : name === one));
 
-/** These stand where a person's name would, and belong to nobody: public lists, this screen's size, how far the opening came. */
-const NOBODYS: ReadonlySet<string> = new Set(['visitor', 'around', 'film', 'size', 'candles', 'list', 'links-at', 'recorded', 'migrated']);
+/** These stand where a person's name would, and belong to nobody: public lists, this screen's size, how far the opening came, a leader's link that was
+ * opened before anybody signed in. */
+const NOBODYS: ReadonlySet<string> = new Set([
+  'visitor',
+  'around',
+  'film',
+  'size',
+  'candles',
+  'list',
+  'links-at',
+  'recorded',
+  'migrated',
+  'invited',
+]);
 /**
  * A trading account's own begin with its person: `<person>:<wallet>:<exchange>:<account>`. A name without a second part (`home-files`, the version whose
  * files are here) is nobody's either.

@@ -228,7 +228,8 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     await asksSize();
     await type('16');
     expect(submit().disabled).toBe(false);
-    expect(box.querySelector('.profile')?.textContent).toContain('−$61.24');
+    // The same loss in every unit: what it makes from the price that is shown, and not from the worst one it may get.
+    expect(box.querySelector('.profile')?.textContent).toContain('−$50.00');
   } finally {
     await act(async () => root.unmount());
     box.remove();

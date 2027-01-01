@@ -1,6 +1,6 @@
 /** The person's own part of the contract: how safe their account is, who is signed in, and what happened. What they can change comes later (`acts.ts`). */
 import { IDENTITY_ASSISTANT_DECIDE, type AssistantDecision, type AssistantReply } from '@intafaced/contracts/identity-assistant-procedures';
-import type { Live } from '../../plug';
+import type { Known, Live } from '../../plug';
 import type { ApiClient } from '../../../shared/api';
 import { all, derive, has, live, map, type Answer, type Get, type Store } from '../store';
 import { allowed, devices, endedAt, happened, hiddenMail, reach, security, standing } from './facts';
@@ -17,6 +17,8 @@ export function createPerson(deps: {
   said: Store<Answer<MadeBefore>>;
   readAgain(): void;
   settle(): Promise<void>;
+  /** Whether the card with their wallets stands over the page. */
+  picking: Store<Known<boolean>>;
   trading: Trading;
 }) {
   const { api, userId, own } = deps;
@@ -57,7 +59,7 @@ export function createPerson(deps: {
       return response?.ok ? response.data : refused;
     },
   });
-  const wallets = createWallets({ ...deps, mine });
+  const wallets = createWallets({ ...deps, mine, kept: reads.walletKept, back: reads.walletBack, picking: deps.picking });
   const traders = createTraders({ trading: deps.trading, mine });
   return {
     me: mine((get) => {

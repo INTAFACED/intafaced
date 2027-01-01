@@ -33,7 +33,12 @@ const order = (over: Partial<Opening> = {}): Opening => ({
   alone: null,
   ...over,
 });
-const held = (notional: string, loss: string): Exposure => ({ symbol: 'BTC-PERP', notional: a(notional), lossAtStop: a(loss) });
+const held = (notional: string, loss: string): Exposure => ({
+  symbol: 'BTC-PERP',
+  notional: a(notional),
+  lossAtStop: a(loss),
+  marketLeverage: a('40'),
+});
 
 type Over = { limits?: Partial<RunLimits>; run?: Partial<RunFigures>; person?: Partial<PersonFigures>; reserved?: Partial<Reserved> };
 const figuresOf = (over: Over) => ({
@@ -75,6 +80,52 @@ describe('what a run may open', () => {
     expect([alone('90', '94'), alone('96', '94.01'), alone('110', '106'), alone('104', '105.99')]).toEqual(Array(4).fill('margin'));
     expect([alone('96', '94'), alone('104', '106'), alone('96', '0')]).toEqual([null, null, null]);
     expect([alone('96', null), alone('96', '104')]).toEqual(['margin', 'margin']);
+  });
+
+  // Catches: money that stands behind one trade alone, or what that one made, counted behind the others; and a market judged by the leverage of another.
+  it('leaves enough behind everything that shares the account, whatever opens beside it', () => {
+    const shared = (over: Partial<Exposure> = {}): Exposure => ({
+      symbol: 'ETH-PERP',
+      notional: a('900'),
+      lossAtStop: a('90'),
+      marketLeverage: a('10'),
+      ...over,
+    });
+    const limits = { maxOpen: a('9000'), maxLeverage: a('9'), dailyLoss: a('900'), totalLoss: a('900') };
+    const apart = (setAside: string) => order({ setAside: a(setAside), alone: { reference: a('100'), stop: a('96'), forcedAt: a('60') } });
+    const beside = (one: Opening, ...open: Exposure[]) => asked({ limits, run: { open } }, one);
+    // $1,000, less $90 at the stop and the $90 that stay behind $900 at 10x.
+    expect([beside(apart('820'), shared()), beside(apart('820.01'), shared())]).toEqual([null, 'margin']);
+    // Alone there is nothing that it could take money from.
+    expect(beside(apart('999'))).toBeNull();
+    // $90 + $20 at the stops, $90 + $12.50 that stay.
+    const own = (setAside: string) => shared({ symbol: 'SOL-PERP', setAside: a(setAside), lossAtStop: a('5') });
+    expect([beside(order(), shared(), own('787.5')), beside(order(), shared(), own('787.51'))]).toEqual([null, 'margin']);
+    // A market whose largest leverage nobody knows keeps all of its worth.
+    expect([beside(order(), shared({ marketLeverage: undefined })), beside(order(), shared())]).toEqual(['margin', null]);
+  });
+
+  // Catches: a second part, bought lower, whose stop lies beyond the price at which the exchange closes the whole trade by force.
+  it('counts every part of a trade down to the farthest stop in its market', () => {
+    const limits = { maxOpen: a('9000'), maxLeverage: a('20'), dailyLoss: a('900'), totalLoss: a('900') };
+    const part = (isLong: boolean, at: string, size = '10', symbol = 'BTC-PERP') => ({
+      symbol,
+      stop: { isLong, size: a(size), at: a(at) },
+    });
+    const first = (isLong: boolean, symbol?: string) => ({ ...held('900', '50'), ...part(isLong, isLong ? '85' : '115', '10', symbol) });
+    const asks = (isLong: boolean, at: string, equity: string, symbol?: string) =>
+      asked(
+        { limits, run: { equity: a(equity), open: [first(isLong, symbol)] } },
+        order({ notional: a('90'), lossAtStop: a('10'), ...part(isLong, at, '1') }),
+      );
+    // $50 and $10 at their own stops and $24.75 that stay. The first one goes $5 further with each of its 10, down to the stop of the second.
+    expect([asks(true, '80', '134.75'), asks(true, '80', '134.74')]).toEqual([null, 'margin']);
+    expect([asks(false, '120', '134.75'), asks(false, '120', '134.74')]).toEqual([null, 'margin']);
+    // The new one goes further where the first one's stop is the farther one.
+    expect([asks(true, '86', '85.75'), asks(true, '86', '85.74')]).toEqual([null, 'margin']);
+    // Another market has nothing to do with it.
+    expect(asks(true, '80', '200', 'ETH-PERP')).toBeNull();
+    expect([asks(true, '80', '110', 'ETH-PERP'), asks(true, '80', '110')]).toEqual([null, 'margin']);
   });
 
   // Catches: a gain of the day that buys room for a loss larger than the person allowed.

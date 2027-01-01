@@ -39,6 +39,5 @@ export default {
     'apps/customer/src/next/live/wallet.test.ts',
     'apps/customer/src/features/protocol/wallet/connection.test.ts',
     'apps/customer/src/next/ui/glass/another-account.test.tsx',
-    'apps/customer/tests/real-app/next-backup.pw.mjs',
   ],
 } satisfies Feature;

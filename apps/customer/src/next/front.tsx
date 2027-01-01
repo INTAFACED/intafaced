@@ -64,7 +64,7 @@ import { opensAhead } from '../data/page-away.ts';
 import { lastOfTheFilm } from './enter/last-of-the-film';
 import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
-import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
+import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, joinIn, otherDoor, signInAt, visitAt, whereIs } from './places';
 import type { Live, Plug } from './plug';
 import type { PayCame } from './plug/pay';
 import type { AtDoor, DoorPart, In } from './ui/door';
@@ -771,6 +771,8 @@ export function begin(): void {
   }
   // On a phone it ends at Markets.
   if (phoneAround.begin(signedIn)) history.replaceState(null, '', hrefOf({ room: 'markets' }));
+  const join = joinIn(location);
+  if (join) history.replaceState(null, '', join);
   const door = doorBefore(location, signedIn);
   if (door) history.replaceState(null, '', door);
   const at = visitAt(location),

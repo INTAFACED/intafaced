@@ -59,6 +59,7 @@ export function LastPositions({ rows }: { rows: readonly Position[] }) {
           <th>Mark</th>
           <th>
             Unrealized PnL<span className="roe"> / ROE</span>
+            <small> before fees</small>
           </th>
         </tr>
       </thead>

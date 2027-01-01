@@ -4860,7 +4860,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     const money = await load('./index');
     expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1490.5' } });
     expect(value<unknown[]>(money.places)).toContainEqual(
-      expect.objectContaining({ where: 'ideas', name: 'Your ideas', value: '490.5', mayLeave: '0', read: 'known' }),
+      expect.objectContaining({ where: 'ideas', name: 'Ideas and copies', value: '490.5', mayLeave: '0', read: 'known' }),
     );
     expect(money.mayLeave.read()).toMatchObject({ value: '1000' });
   });
@@ -4871,19 +4871,19 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     const list = await ideas(says(run({ made: null, worth: null })));
     const money = await load('./index');
     const words = () => value<{ words: string }[]>(money.gaps).map((one) => one.words);
-    expect(words()).toEqual(['What your ideas trade with couldn’t be read']);
+    expect(words()).toEqual(['What your ideas and copies trade with couldn’t be read']);
     list.set(says());
     expect(words()).toEqual([]);
     list.set({ data: null, failure: null, at: 0 });
     expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1000' } });
     list.set(lost);
-    expect(words()).toEqual(['What your ideas trade with couldn’t be read']);
+    expect(words()).toEqual(['What your ideas and copies trade with couldn’t be read']);
     // "None" of a moment ago stands while the reads fail, and that of three minutes ago doesn't.
     const none = (ago: number) => ({ ...says(), at: Date.now() - ago, failure: lost.failure });
     list.set(none(30_000));
     expect(words()).toEqual([]);
     list.set(none(180_000));
-    expect(words()).toEqual(['What your ideas trade with couldn’t be read']);
+    expect(words()).toEqual(['What your ideas and copies trade with couldn’t be read']);
   });
   // Catches: $1,000 that went into an idea from the phone in no total on the laptop, which remembers that there was none, and no word about it.
   it('is no "none" on a device that remembers none, while the list is read or can’t be', async () => {
@@ -4900,7 +4900,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     list.set(lost);
     expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1000' } });
     expect(value(money.gaps)).toMatchObject([{ id: 'ideas', asset: 'USDC', why: 'There was none when we last looked.' }]);
-    expect(value<{ coming: string[] }>(activity({})).coming).toContain('What your ideas made couldn’t be read');
+    expect(value<{ coming: string[] }>(activity({})).coming).toContain('What your ideas and copies made couldn’t be read');
     list.set(says(run({ made: { today: '0', total: '0', worth: '1000', asOf: iso(0) } })));
     expect(money.ownAccount.read()).toMatchObject({ value: { everything: '2000' } });
     expect(value(money.gaps)).toEqual([]);
@@ -4930,7 +4930,9 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     });
     const { listed } = await load('./lists');
     const rows = value<{ moved: { id: string; kind: string; words: string; more: string; to: string }[] }>(listed).moved;
-    expect(rows).toContainEqual(expect.objectContaining({ id: 'a', kind: 'own', to: 'ideas', words: 'USDC moved to your ideas' }));
+    expect(rows).toContainEqual(
+      expect.objectContaining({ id: 'a', kind: 'own', to: 'ideas', words: 'USDC moved to your ideas and copies' }),
+    );
     expect(rows).toContainEqual(expect.objectContaining({ id: 'idea:r1:1', words: 'BTC-PERP closed', more: 'By your idea “Buy the dip”' }));
     const { change } = await load('./then');
     const now = value<Record<string, string>>(change('1W', 'everything'));
@@ -4946,7 +4948,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     const trade = { n: 1, closedAt: iso(day / 4), openedAt: iso(day / 3), net: '-10', fees: '0.5' };
     await ideas(says(run({ made: null, worth: null })), { data: { net: '-12.5', trades: [trade] }, failure: null, at: 1 });
     const { activity } = (await load('./rooms')).moneyWith();
-    expect(value<{ coming: string[] }>(activity({})).coming).toContain('What your ideas made couldn’t be read');
+    expect(value<{ coming: string[] }>(activity({})).coming).toContain('What your ideas and copies made couldn’t be read');
     const { listed } = await load('./lists');
     const rows = value<{ moved: { id: string }[] }>(listed).moved.filter(({ id }) => id.startsWith('idea:'));
     expect(rows.map(({ id }) => id)).toEqual(['idea:r1:1']);
@@ -4956,7 +4958,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
   it('counts money once while it goes to an idea', async () => {
     account('0xann', 'ann', '1000');
     const list = await ideas(says());
-    const { countsIdeas } = await load('./ideas');
+    const { countsIdeas } = await load('./ideas-moves');
     const money = await load('./index');
     const all = () => value<{ everything: string }>(money.ownAccount).everything;
     expect(all()).toBe('1000');
@@ -4980,7 +4982,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     account('0xann', 'ann', '1000');
     const lies = (worth: string) => says(run({ made: { today: '0', total: '0', worth, asOf: iso(0) } }));
     const list = await ideas(lies('498.4'));
-    const { countsIdeas } = await load('./ideas');
+    const { countsIdeas } = await load('./ideas-moves');
     const money = await load('./index');
     const all = () => value<{ everything: string }>(money.ownAccount).everything;
     expect(all()).toBe('1498.4');
@@ -5003,7 +5005,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
   // Catches: "Close it with your wallet" that has the wallet close nothing, because the count of the money dropped that word on its way.
   it('passes on that their wallet closes the trade first', async () => {
     account('0xann', 'ann', '1000');
-    const { countsIdeas } = await load('./ideas');
+    const { countsIdeas } = await load('./ideas-moves');
     for (const list of [[], [run({ made: { today: '0', total: '0', worth: '500', asOf: iso(0) } })]]) {
       await ideas(says(...list));
       const asked: unknown[][] = [];

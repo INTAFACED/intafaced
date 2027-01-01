@@ -2,6 +2,7 @@ import {
   PROTOCOL_EMBEDDED_WALLET_REFUSALS,
   protocolEmbeddedWalletReadInputSchema,
   type EmbeddedWalletPasskey,
+  type ProtocolEmbeddedWalletBackedUp,
   type ProtocolEmbeddedWalletStatus,
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import {
@@ -99,6 +100,7 @@ export const lateDoor = (opened: () => Promise<WalletDoor>): WalletDoor => ({
   close: async (...asked) => (await opened()).close(...asked),
   handIn: async (...asked) => (await opened()).handIn(...asked),
   again: async (...asked) => (await opened()).again(...asked),
+  kept: async () => (await (await opened()).kept?.()) ?? null,
 });
 
 export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
@@ -138,9 +140,10 @@ export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
       forgetEmbeddedWalletStatus(api);
       return result;
     },
-    backedUp: async () => {
+    /** `what`: what opens it beside that one passkey from now on. */
+    backedUp: async (what: ProtocolEmbeddedWalletBackedUp) => {
       forgetEmbeddedWalletStatus(api);
-      const result = await api.call(PROTOCOL_EMBEDDED_WALLET_BACKED_UP, undefined, { keepSessionFor });
+      const result = await api.call(PROTOCOL_EMBEDDED_WALLET_BACKED_UP, what, { keepSessionFor });
       forgetEmbeddedWalletStatus(api);
       return result;
     },

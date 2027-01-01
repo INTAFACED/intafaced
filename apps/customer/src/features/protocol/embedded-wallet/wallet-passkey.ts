@@ -12,7 +12,8 @@ const isTransport = (t: string): t is Transport => TRANSPORTS.includes(t);
 const passkeysWork = () =>
   typeof window !== 'undefined' && window.isSecureContext && !!window.PublicKeyCredential && !!navigator.credentials;
 
-export async function createWalletPasskey(): Promise<ClientResult<EmbeddedWalletPasskey>> {
+/** `but`: the ones that open it already. A device that holds one of them is no second way in. */
+export async function createWalletPasskey(but: readonly string[] = []): Promise<ClientResult<EmbeddedWalletPasskey>> {
   if (!passkeysWork()) return { ok: false, failure: 'unsupported' };
   try {
     const challenge = random(32);
@@ -23,6 +24,7 @@ export async function createWalletPasskey(): Promise<ClientResult<EmbeddedWallet
         challenge,
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
         authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+        excludeCredentials: but.map((id) => ({ type: 'public-key' as const, id: bytes(id) })),
         attestation: 'none',
         timeout: WEBAUTHN_TIMEOUT_MS,
       },
@@ -46,8 +48,10 @@ export async function createWalletPasskey(): Promise<ClientResult<EmbeddedWallet
         },
       },
     };
-  } catch {
-    return { ok: false, failure: 'passkey' };
+  } catch (err) {
+    // External (WebAuthn): that device holds one of `but`, and its owner has shown that it is them.
+    const isHere = but.length > 0 && err instanceof DOMException && err.name === 'InvalidStateError';
+    return { ok: false, failure: isHere ? 'passkey_here' : 'passkey' };
   }
 }
 
