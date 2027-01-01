@@ -1,4 +1,9 @@
 R.print = print;
 t = await home('phone'); page = t.page ?? page;
-await t.go('/money'); await t.settle(); await t.snap('phone-money');
+await t.go('/money'); await t.settle();
+await page.getByRole('button', { name: 'To an address' }).first().click(); await page.waitForTimeout(1500); await t.snap('send');
+print(await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160)));
+const to = page.locator('input[placeholder="0x…"]').first();
+if (await to.count()) { await to.fill('0x52908400098527886E0F7030069857D2E4169EE7'); await page.waitForTimeout(900); await t.snap('send-address'); }
 print(await kit.pressable(page));
+print(await t.long('BTC', 50, { send: false }).catch((e) => String(e.message).slice(0, 300))); await t.snap('order');
