@@ -125,7 +125,7 @@ import {
   MOVE_UNFINISHED,
   STOPPED,
   TRADING_FIRST,
-  NOTHING_NEW,
+  frozenFirst,
   clock,
   coinOf,
   notSent,
@@ -1293,7 +1293,7 @@ export function createOrders(deps: OrdersDeps) {
     // On a new phone or browser nothing can be sent until its wallet allowed it once: said here with the step that gives it, and never only
     // after somebody pressed to send. A preview stays free of it, because the figures of a trade that is only tried out are right without it.
     if (await mayNotTrade(asked)) {
-      if (await frozenNow?.()) return NOTHING_NEW;
+      if (await frozenNow?.()) return frozenFirst(draft, status());
       const first = lacksFee?.() && surelyWaitsForFee(draft) ? bothFirst(status(), asksThem?.() ?? false) : TRADING_FIRST;
       return offeredWith(first);
     }

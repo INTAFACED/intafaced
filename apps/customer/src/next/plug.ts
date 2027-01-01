@@ -364,7 +364,10 @@ export interface Past {
   /** Original reason for the record, and its wording for the desk where known. */
   words: string;
   why?: string;
+  /** When it was placed. */
   at: Time;
+  /** When it filled, was refused or ran out. Left out where the exchange doesn't say. */
+  endedAt?: Time;
 }
 export interface Fill {
   id: string;
@@ -508,6 +511,8 @@ export interface Holding {
    * with it added they are what lies there (`liesThere` in `base/total.ts`). `cents`: as the place writes the loan. Absent: nothing is borrowed.
    */
   borrowed?: { amount: Dec; cents: Dec };
+  /** A coin in trading only: what of it can be sold now, without what a loan or a waiting order holds. In no sum. Absent: nobody said it. */
+  free?: Dec;
   change24h: Dec | null;
   /** `ideas`: with the ideas that trade by themselves. `orders`: in their wallet, on the network of its own where orders from it trade. */
   where: 'wallet' | 'trading' | 'spending' | 'savings' | 'protected' | 'ideas' | 'orders';

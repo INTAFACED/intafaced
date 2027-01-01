@@ -731,8 +731,11 @@ describe('an order that opens once its price is reached', () => {
     w.live('BTC', { bid: '101010', ask: '101020', mark: '101000' });
     expect((await fillsOf(w, ann)).map((x) => [x.side, f(x.amount), f(x.price), x.role])).toEqual([['buy', '0.1', '101020', 'taker']]);
     expect(await openOf(w, ann)).toMatchObject([{ type: 'limit', price: a('100500'), trigger: { state: 'triggered' } }]);
-    const past = (await w.venue.orderHistory(ann.account)).value.map((r) => r.order);
-    const over = past.find((o) => o.amount === a('3'));
+    const past = (await w.venue.orderHistory(ann.account)).value;
+    const ended = past.find((r) => r.order.amount === a('3'))!;
+    const over = ended.order;
+    expect(ended.endedAt).toBeInstanceOf(Date);
+    expect(past.filter((r) => r.endedAt === undefined).map((r) => r.order.status)).toEqual(['open']);
     expect(over).toMatchObject({ status: 'rejected', cancelReason: 'margin', filled: 0n, trigger: { state: 'failed' } });
 
     // Once is once: the price goes through it again, and only the limit that rests now fills.

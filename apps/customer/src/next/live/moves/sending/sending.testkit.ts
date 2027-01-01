@@ -98,6 +98,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     gasPrice: (10n ** 9n) as bigint | null,
     /** What the form is told that the network takes of its own coin. Undefined: still being read. `unasked`: this page can’t ask. */
     ownFee: 'unasked' as string | null | undefined,
+    /** For whom the form asked it. */
+    ownFeeTo: null as string | null,
     networkFee: '1' as string | null,
     beside: null as string | null,
     fast: null as Fast[] | null,
@@ -661,7 +663,9 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
         purses,
         others: () => state.namesakes,
         get ownFee() {
-          return state.ownFee === 'unasked' ? undefined : () => state.ownFee;
+          return state.ownFee === 'unasked'
+            ? undefined
+            : (_owner: string, _chainId: number, to: string) => ((state.ownFeeTo = to), state.ownFee);
         },
         verified: () => state.verified,
         frozen: () => state.frozen,

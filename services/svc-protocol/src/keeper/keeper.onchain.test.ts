@@ -467,6 +467,12 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(story.state).toMatchObject({ disputedUntil: null, stand: 1, claim: '4' });
     expect(story.tokens.find((one) => one.token === coin)).toMatchObject({ perDay: '0', perPayee: '0', left: '0' });
     expect(story.waiting).toEqual([]);
+    // The app compares these with the wallet's: of one block that isn't the payment's own, money would count twice or not at all.
+    const { block } = await clients.publicClient
+      .getTransactionReceipt({ hash: story.changes[0]!.tx as Hex })
+      .then((one) => ({ block: one.blockNumber }));
+    expect(story.changes[0]!.block).toBe(Number(block));
+    expect(story.block).toBeGreaterThanOrEqual(Number(block));
     expect(story.changes.map((one) => one.what)).toEqual([
       'paid',
       'asked',

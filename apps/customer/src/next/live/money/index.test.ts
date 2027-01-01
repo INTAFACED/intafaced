@@ -3807,6 +3807,34 @@ describe('whose money it is', () => {
     [...w.readings].find(([name]) => name === 'next-arrivals:0xann')![1].set(no);
     expect(it()).toMatchObject({ state: 'moving', late: false, unread: true });
   });
+  // Catches: "The exchange's history doesn't match your balance" for good, and no month any more, because $10 had left the account that stood there the
+  // day before another one was copied (the beta, 1 Jan 2027). Our service still lists that withdrawal, and the exchange lists it for the old account only.
+  it('takes nothing off the account that stands here for what left the one before it', async () => {
+    const at = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    const row = { nonce: '7', asset: 'USDC', amount: '10', destination: '0xann', status: 'done', askedAt: at };
+    const costs = { fee: { known: true, value: '0' }, networkFee: { known: true, value: '1' } };
+    const own = { departureId: 'withdrawal:7', kind: 'withdrawal', asset: 'USDC', amount: '9', accountFee: '1', destination: '0xann' };
+    /** `here`: what the exchange lists as gone from the account that stands here. */
+    const weekWith = async (here: readonly unknown[]) => {
+      reload();
+      w.readings.clear();
+      account('0xann', 'ann', '1020.5');
+      history('0xann');
+      beside('0xann');
+      w.answers.set('next-withdrawals:0xann', ok([{ ...row, ...costs }]));
+      w.answers.set('next-departures:0xann', { ...ok(here), at: Date.now() });
+      const value = { account: '2', copy: true, paidElsewhere: ['84532:0xAB:0'] };
+      (await load('./copied')).asksWhich(w.store({ is: 'known', value, at: 1 }) as never);
+      return (await load('./then')).change('1W', 'trading').read();
+    };
+    expect(await weekWith([])).toMatchObject({ value: { deposits: '1000', withdrawals: '0', trading: '20.5', to: '1020.5' } });
+    const said = (await load('./rooms')).moneyWith().activity({ what: 'money' }).read();
+    expect('value' in said && said.value.lines.find((one) => one.id === 'withdrawal:7')).toMatchObject({
+      more: 'From the account you had then',
+    });
+    // one that did leave the account of now still counts, so here something really is missing
+    expect(await weekWith([{ ...own, leftAt: at, nonce: '7' }])).not.toHaveProperty('value');
+  });
   // Catches: the same "late" for a move this browser wrote down itself: a deposit that a copy received, told on the account that "Clear" brought back,
   // and a deposit or a withdrawal from before a move named its account, told on a copy.
   it('tells of what this browser sent only what the account that stands here sent or received', async () => {
@@ -4110,6 +4138,22 @@ describe('what is lent out and borrowed at the exchange', () => {
       },
     };
   }
+
+  // Catches: "All of it" of a coin taking what a loan or a waiting order holds (#22738), and that free part changing what somebody has.
+  it.each([
+    ['never lent or owed', null],
+    ['borrowed on it', [line('USDC', '1000', '0', '500'), line('BTC', '1.5', '0', '0')]],
+  ])('says what of a coin is free to sell, of somebody who %s', async (_, lending) => {
+    w.tickers = { 'BTC-USDC': { mark: '100', last: '100', changePct: '0' } };
+    const { money, total } = await lender('1000', lending ?? [], [{ asset: 'BTC', free: '0.4', locked: '1.1', total: '1.5' }]);
+    if (lending === null) w.readings.get(LENDING)!.set(read(null));
+    const own = money.holdings.read();
+    const rows = 'value' in own ? own.value : [];
+    expect(rows.find((one) => one.asset === 'BTC')).toMatchObject({ amount: '1.5', free: '0.4', value: '150' });
+    // what of the dollars is free is the account's own to say
+    expect(rows.find((one) => one.asset === 'USDC')).not.toHaveProperty('free');
+    expect(total()).toBe(lending ? '650' : '1150');
+  });
 
   // Catches: $1,000 told as $1,500 after borrowing 500 and as $600 after lending 400 out (#19586). Worked out by hand: what lies there, more what is lent,
   // less what is owed. The two long ones are public accounts of 27 December 2026.
@@ -4774,6 +4818,57 @@ describe('protected money', () => {
     wallet.set(lies('230'));
     await Promise.resolve();
     expect([total(), again.mock.calls.length]).toEqual(['1300', 1]);
+  });
+
+  // Catches: "Everything you have" $50 too high, and the month's opening with it, on the laptop right after $50 went in or came back on the phone: the
+  // page's first look had the money in its new place, and the list that tells of it came after that (the beta, 2 Jan 2027).
+  it.each([
+    ['in', 'the wallet’s own list', { wallet: '250', there: '50' }],
+    ['back', 'the account itself', { wallet: '300', there: '0' }],
+  ] as const)('counts what went %s on another device once, told by %s', async (way, _, lay) => {
+    account('0xann', 'ann', '1000');
+    const at = Date.now() - 20_000;
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
+    const wallet = (block: string, amount: string) => ok({ block, rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [] });
+    const passage = { network: 'Test', chainId: 84532, from: 1, whole: 20, coins: null, costs: [] };
+    const paid = { what: 'pay', asset: 'USDC', amount: '50', to: { address: '0xANN', name: null }, at, tx: '0xOUT', block: 12 };
+    const reads = (block: number, holds: string) =>
+      says(kept({ chainId: 84532, block, happened: way === 'back' && block >= 12 ? [paid] : [] }, holds));
+    w.answers.set('wallet', wallet('20', lay.wallet));
+    w.answers.set('passage', ok({ ...passage, rows: [] }));
+    // What came back is in the wallet already, and the account was read before it: this page can't know that yet, and says the sum with its next answer.
+    const { accounts } = await joins(reads(way === 'in' ? 20 : 11, '50'));
+    const money = await load('./index');
+    onTestFinished(money.ownAccount.watch(() => undefined));
+    const total = () => value<{ everything: string }>(money.ownAccount).everything;
+    const flies = () => value<{ onItsWay?: true }[]>(money.holdings).some((one) => one.onItsWay);
+    if (way === 'in') {
+      expect([total(), flies()]).toEqual(['1300', false]);
+      const list = [...w.readings].find(([key]) => key.startsWith('next-passage:'))![1];
+      list.set(ok({ ...passage, rows: [moved({ amount: '50', at, block: 12, token: '0xdollar' })] }));
+    } else accounts.set(reads(20, '0'));
+    expect([total(), flies()]).toEqual(['1300', false]);
+  });
+
+  // Catches: $11,058.56 for $11,008.56 for some seconds, on a laptop that hears of the account only when its first $50 lie there (the beta, 2 Jan 2027).
+  it('doesn’t count the first money of an account it had never heard of until the wallet was read again', async () => {
+    account('0xann', 'ann', '1000');
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
+    const lies = (block: string, amount: string) => ok({ block, rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [] });
+    w.answers.set('wallet', lies('11', '300'));
+    w.answers.set('passage', ok({ network: 'Test', chainId: 84532, from: 1, whole: 11, coins: null, costs: [], rows: [] }));
+    const { accounts } = await joins({ value: null, at: Date.now() });
+    const money = await load('./index');
+    onTestFinished(money.ownAccount.watch(() => undefined));
+    const total = () => value<{ everything: string }>(money.ownAccount).everything;
+    expect(total()).toBe('1300');
+    accounts.set(says(kept({ chainId: 84532, block: 20 }, '50')));
+    expect(total()).toBe('1300');
+    const wallet = [...w.readings].find(([key]) => key.startsWith('next-wallet:'))![1];
+    wallet.set(lies('21', '250'));
+    expect(total()).toBe('1300');
   });
 
   // Catches: "All your money" $3,000 lower after somebody moved $3,000 to where nobody can take it (main, 30 Dec 2026).

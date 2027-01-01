@@ -723,7 +723,8 @@ jobs:
           piece=()
           if [ -s "$RUNNER_TEMP/piece.txt" ]; then piece=(-- "--shard=$(cat "$RUNNER_TEMP/piece.txt")"); fi
           if [ -s "$RUNNER_TEMP/only.txt" ]; then read -ra paths < "$RUNNER_TEMP/only.txt"; piece+=("${paths[@]}"); fi
-          pnpm test --continue --concurrency=3 --summarize "${extra[@]}" "${filters[@]}" "${piece[@]}" 2>&1 | tee "$RUNNER_TEMP/test-output.log"
+          # Not through `pnpm test`, for the same reason as the builds in "Typecheck & build" (#21199, #22623).
+          node_modules/.bin/turbo run test --continue --concurrency=3 --summarize "${extra[@]}" "${filters[@]}" "${piece[@]}" 2>&1 | tee "$RUNNER_TEMP/test-output.log"
       - name: Record this job's test results
         id: record
         if: >-

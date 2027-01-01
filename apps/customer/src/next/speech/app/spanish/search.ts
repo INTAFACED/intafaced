@@ -70,6 +70,7 @@ export default {
   'Press {a}{b}': 'Pulsa {a}{b}',
   'On newer ones it is behind the three dots': 'En los más nuevos está detrás de los tres puntos',
   'Add to Home Screen': 'Añadir a pantalla de inicio',
+  'On newer ones it is under View More': 'En los más nuevos está en Ver más',
   'Then open INTAFACED from there and sign in': 'Después abre INTAFACED desde ahí e inicia sesión',
   'We keep your place and ask you again there.': 'Guardamos tu lugar y te preguntamos otra vez ahí.',
   'Your browser asks you now: press Allow. No question to see? Press the bell in the address line.':

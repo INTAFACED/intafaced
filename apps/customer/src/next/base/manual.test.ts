@@ -1,3 +1,4 @@
+import { questionOf } from './command/question-words.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createRoomCommand } from '../ui/room-command.ts';
 import type { Account, Live, Plug } from '../plug.ts';
@@ -146,4 +147,11 @@ it.each([false, true])('puts the page whose own words these are above the other 
       if (pages.length > 0 && pages[0]!.id !== `place:manual-${id}`) wrong.push(`${word}: ${pages[0]!.id}, not ${id}`);
     }
   expect(wrong).toEqual([]);
+});
+
+// Catches: "safe money", the money somebody keeps apart, answered with "Yes" as if they had asked whether they are safe.
+it('finds the page about safe money by that name, and still answers whether it is all right', () => {
+  expect(questionOf('safe money')).toBeNull();
+  expect(questionOf('is my money safe')?.intent).toBe('safety');
+  expect(questionOf('is my safe money ok')?.intent).toBe('safety');
 });

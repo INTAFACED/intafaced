@@ -3,7 +3,7 @@ import { freePort } from '@intafaced/feature-test-kit';
 import { SAVINGS_ABI } from '@intafaced/savings-pool';
 import { decodeFunctionData, getAbiItem, keccak256, parseTransaction, toFunctionSelector, toHex, type Address, type Hex } from 'viem';
 
-type Method = 'eth_call' | 'eth_getBlockByNumber' | 'eth_estimateGas' | 'eth_sendRawTransaction';
+type Method = 'eth_call' | 'eth_getCode' | 'eth_getBlockByNumber' | 'eth_estimateGas' | 'eth_sendRawTransaction';
 interface Stop {
   /** Once a call like this has come in, and hasn't got further. */
   readonly here: Promise<void>;

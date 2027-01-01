@@ -142,7 +142,7 @@ test('J-identity-02 #6 signing in with an authenticator spends that code', async
   await expectSignedIn(page, who);
   await again();
   await prompt.fill(first.code);
-  await expect(notice(page)).toContainText('used already', wait);
+  await expect(notice(page)).toContainText('already used', wait);
   expect(await session(page)).toBe(false);
   await prompt.fill((await nextCode(totp, auth.secret, first.step)).code);
   await expectSignedIn(page, who);
@@ -189,7 +189,7 @@ test('J-identity-04 #5 my own lock on sign-in changes opens only after its wait,
     const row = await kept();
     expect(row.unlocks_at - row.unlock_requested_at).toBe(86_400_000);
     expect(new Date((await answer.json()).result.data.unlocksAt).getTime()).toBe(row.unlocks_at.getTime());
-    await expect(page.getByRole('status').filter({ hasText: 'The wait has begun. The lock ends' })).toBeVisible(wait);
+    await expect(page.getByRole('status').filter({ hasText: 'The waiting period has started. The lock ends' })).toBeVisible(wait);
     for (const [width, height] of [
       [390, 844],
       [1440, 900],
@@ -210,7 +210,7 @@ test('J-identity-04 #5 my own lock on sign-in changes opens only after its wait,
       await expect(line.getByText('Unlock', { exact: true })).toHaveCount(0);
     }
     await line.first().click();
-    await expect(page.getByRole('radiogroup', { name: 'What it is about' })).toBeVisible(wait);
+    await expect(page.getByRole('radiogroup', { name: 'Topic' })).toBeVisible(wait);
     expect(await kept()).toMatchObject({ set_by: 'support', unlocks_at: null });
   } finally {
     await sql.end();

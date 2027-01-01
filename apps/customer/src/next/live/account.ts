@@ -724,6 +724,7 @@ export function orderOf(one: VenueOrder, at: number): Order {
 interface Placed {
   readonly order: VenueOrder;
   readonly placedAt: string;
+  readonly endedAt?: string | undefined;
 }
 const timesOf = perObject((rows: readonly Placed[]) => new Map(rows.map((one) => [orderId(one.order), Date.parse(one.placedAt)])));
 /** An entry whose price came and that rests at its limit since: nothing of it waits for a breakout any more, and it fills at its limit or better. */
@@ -790,17 +791,16 @@ const ENDED: Readonly<Record<VenueOrderStatus, Past['ended'] | null>> = {
   rejected: 'refused',
   expired: 'expired',
 };
-export function endedOrder(order: VenueOrder, at: number): Past[] {
+export function endedOrder({ order, placedAt, endedAt }: Placed): Past[] {
+  const at = Date.parse(placedAt);
   const ended = isVenueOrderStatus(order.status) ? ENDED[order.status] : null;
   if (!ended) return [];
   const words = order.cancelReason ?? '';
   const why = endedBy(words);
-  return [{ order: orderOf(order, at), ended, words, at, ...(why ? { why } : {}) }];
+  return [{ order: orderOf(order, at), ended, words, at, ...(endedAt ? { endedAt: Date.parse(endedAt) } : {}), ...(why ? { why } : {}) }];
 }
-/** The last hundred orders that are over. The venue says when each was placed and not when it ended: `at` is the former. */
-export const past: Live<readonly Past[]> = live(whose, (get) =>
-  map(placed(get), (rows) => rows.flatMap(({ order, placedAt }) => endedOrder(order, Date.parse(placedAt)))),
-);
+/** Of the last hundred orders placed, those that are over: `at` is when each was placed, `endedAt` when it ended, where the venue says so. */
+export const past: Live<readonly Past[]> = live(whose, (get) => map(placed(get), (rows) => rows.flatMap(endedOrder)));
 
 // ---------------------------------------------------------------- what happened
 

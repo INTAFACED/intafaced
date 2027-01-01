@@ -492,6 +492,9 @@ describe('cancel all', () => {
     expect(await press(tab, { do: 'cancel', orders: 'all', market: BTC })).toMatchObject({ result: 'accepted' });
     expect(x.state.submits).toBe(3);
     expect(x.resting()).toEqual([]);
+    expect(await refusedIn(tab, { do: 'cancel', orders: 'all', market: BTC })).toMatchObject({
+      words: 'You have no BTC order that waits.',
+    });
   });
 });
 
@@ -1123,7 +1126,7 @@ describe('a second review of the same draft', () => {
     [
       'no stop',
       (x) => press(x.device(), { do: 'protect', market: BTC, stop: 'none', target: 'keep' }),
-      'Your BTC position has no stop any more.',
+      'Your BTC position no longer has a stop.',
     ],
     // 49,999 with 44,999 as the worst: half of that room is used up below 47,499
     ['a worse price', (x) => x.priceTo(BTC, '47499'), 'The price went from 49,999 to 47,498.'],

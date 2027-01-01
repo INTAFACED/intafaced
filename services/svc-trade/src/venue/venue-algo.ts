@@ -646,6 +646,14 @@ export class VenueAlgoOrders {
     return sent !== null && sent.state !== 'not_sent';
   }
 
+  /**
+   * Nothing of this piece left. It is due again after the usual gap, under the same key, and everything is asked again first: in the meantime the stop
+   * may have got them out, or they closed the trade themselves, and a piece that still goes would buy back in.
+   */
+  private async backInLine(row: VenueAlgoOrder): Promise<void> {
+    await this.deps.store.update(row, { status: 'active' }, this.deps.now());
+  }
+
   // The time a market stood paused doesn't count: the schedule goes on where it stopped, never with the missed slices at once.
   private async sliceDue(row: VenueAlgoOrder, now: Date): Promise<boolean> {
     if (row.paused || row.nextSlice >= row.plan.length) return false;
@@ -667,6 +675,14 @@ export class VenueAlgoOrders {
     for (let row of await this.deps.store.live()) {
       try {
         if (row.status === 'sending' || row.status === 'cancelling') {
+          // Claimed before a restart and never signed: what was asked before the claim may be long over.
+          if (row.status === 'sending' && row.nextSlice > 0 && bringsItsStop(row)) {
+            const sent = await this.deps.agent.orderOf(row, venueAlgoKey(row, row.nextSlice));
+            if (sent === null || sent.state === 'not_sent') {
+              await this.backInLine(row);
+              continue;
+            }
+          }
           if ((await this.claimedSliceMayGoOn(row)) && (await this.sendSlice(row))) sent += 1;
           continue;
         }
@@ -833,7 +849,12 @@ export class VenueAlgoOrders {
     };
   }
 
-  private async sendSlice(claimed: VenueAlgoOrder): Promise<boolean> {
+  /** It is an order of theirs like any other: it takes the room kept for orders, not what our own work leaves over. */
+  private sendSlice(claimed: VenueAlgoOrder): Promise<boolean> {
+    return inOrderLane(() => this.sendsSlice(claimed));
+  }
+
+  private async sendsSlice(claimed: VenueAlgoOrder): Promise<boolean> {
     const index = claimed.nextSlice;
     const practice = claimed.venueId === PRACTICE_VENUE_ID;
     const intent: PlaceUserOrderIntent = {
@@ -885,7 +906,11 @@ export class VenueAlgoOrders {
       await this.deps.store.update(claimed, { status: 'cancelled', nextSlice: index + 1 }, at);
       return true;
     }
-    if (result.kind === 'refused' || result.kind === 'not_sent') {
+    if (result.kind === 'not_sent') {
+      await this.backInLine(claimed);
+      return false;
+    }
+    if (result.kind === 'refused') {
       const saved = await this.deps.store.update(claimed, { status: 'failed', nextSlice: index + 1, failure: result.detail }, at);
       if (!saved) await this.finishIfCancelling(claimed, index + 1, at);
       return true;
