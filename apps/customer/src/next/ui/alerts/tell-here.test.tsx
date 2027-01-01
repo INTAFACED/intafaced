@@ -227,7 +227,7 @@ describe('being asked for a way to be told with the app closed', () => {
     device(UA.iphone, { now: 'granted', home: true });
     await stands(makePlug({ state: 'on' }));
     const said = host.textContent ?? '';
-    expect(said).toContain('one without a stop that a bad day could liquidate. You get no warning about any other trade without a stop.');
+    expect(said).toContain('one with no stop loss that a bad day could liquidate. Other trades with no stop loss trigger no warning.');
     expect(said).not.toMatch(/without protection|always reaches/);
   });
 
@@ -475,7 +475,7 @@ describe('being asked for a way to be told with the app closed', () => {
     device(UA.windows);
     const one = makePlug({ state: 'on', here: false, others: 1 });
     await stands(one);
-    expect(host.textContent).toContain('Turn it on here, and both do.');
+    expect(host.textContent).toContain('Turn them on here too.');
     const row = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Alerts on this device'));
     await act(async () => row!.click());
     expect(one.orders).toEqual([{ do: 'tell me by', way: 'push', to: 'this-device' }]);
