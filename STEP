@@ -1,8 +1,7 @@
-t = await open('phone'); const p = t.page;
-await p.getByRole('button',{name:/^Call it back/}).first().click().catch(e=>print('callback', e.message.slice(0,80))); await t.draws(60); await new Promise(r=>setTimeout(r,3000));
-print('waiting gone', !(await p.locator('body').innerText()).includes('Waits for you'));
-// a second made-up person, in a browser of their own
-const base = new URL(page.url()).origin;
-const ctx = await page.context().browser().newContext({viewport:{width:1440,height:900}, ignoreHTTPSErrors:true});
-const q = globalThis.friend = await ctx.newPage(); await q.goto(base+'/register'); await new Promise(r=>setTimeout(r,8000));
-print((await q.locator('body').innerText()).slice(0,300)); print((await kit.pressable(q)).slice(0,500));
+const q = globalThis.friend; const crypto = await import('node:crypto');
+const who = { email: `friend-${crypto.randomBytes(4).toString('hex')}@local-test.invalid`, password: 'Aa1!' + crypto.randomBytes(12).toString('base64url') };
+const s=(n)=>new Promise(r=>setTimeout(r,n));
+await q.getByLabel('Email',{exact:true}).fill(who.email); await q.getByRole('button',{name:'Send code'}).click({force:true}); await s(5000);
+const code = await t.mailedCode(who.email,'signup-code');
+await q.getByLabel('6-digit code',{exact:true}).fill(code); await s(3000);
+print((await kit.pressable(q)).slice(0,600));
