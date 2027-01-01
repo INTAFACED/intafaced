@@ -1,1 +1,1 @@
-t = await open('phone'); page = t.page; await t.go('/activity'); await page.waitForTimeout(3000); await t.snap('p5-activity');
+await page.keyboard.press('Escape'); await page.getByRole('tab', { name: 'Activity', exact: true }).click(); await page.waitForTimeout(4000); await t.snap('a8-activity');
