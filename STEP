@@ -1,4 +1,5 @@
-const txt = await page.locator('body').innerText(); const i = txt.indexOf('Notifications', 300);
-const p = await kit.pressable(page);
-const s = txt.search(/Alerts|Tell me|this device|Verification|code/); 
-return [txt.slice(1500,3800), p.slice(900,3000)];
+const ph = await kit.phone(); const m = [...ph].reverse().find(x=>x.kind==='notify.channel.verify'); const code = m.body.match(/\d{6}/)[0];
+await page.getByRole('textbox', { name: '6-digit verification code' }).fill(code);
+await page.getByRole('button', { name: 'Confirm this device' }).click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^Alerts on this device/ }).scrollIntoViewIfNeeded().catch(()=>{}); await t.snap('18-device-on');
+const txt = await page.locator('body').innerText(); return txt.slice(txt.indexOf('On this device')-300, txt.indexOf('On this device')+900);
