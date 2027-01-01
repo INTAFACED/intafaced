@@ -241,7 +241,14 @@ export async function iphone({ say }) {
         const x = box.x + box.width / 2;
         // A finger beside the list would close it, and one on Safari's bar opens the tabs.
         const foot = Math.min(box.y + box.height - 30, height - 130);
-        await touch([move(x, foot), { type: 'pointerDown' }, move(x, box.y + 40, 250), { type: 'pointerUp' }]);
+        // Held a moment before it is let go: a flick rolls past the one that is wanted.
+        await touch([
+          move(x, foot),
+          { type: 'pointerDown' },
+          move(x, box.y + 40, 350),
+          { type: 'pause', duration: 250 },
+          { type: 'pointerUp' },
+        ]);
         await wait(500);
       }
       return fail(`the list has no "${label}"`);
