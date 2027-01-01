@@ -1,13 +1,2 @@
-const { friend, shop, hold, sale, owner } = globalThis.all;
-const more = page.getByRole('region', { name: 'More cards', exact: true });
-const wallet = async (s) => { await s.page.goto('/my/wallet'); await kit.wait(3500); return (await kit.squash(s.page.locator('main'))).match(/\$[\d,]+\.\d\d/g)?.slice(0, 4).join(' '); };
-await hold(shop, /Hold to refund \$50.00/); await kit.wait(6000);
-print('shop', (await kit.squash(shop.page.locator('main'))).slice(0, 300));
-for (let i = 0; i < 20; i++) { await kit.wait(3000); if (/Refunded/.test(await kit.squash(shop.page.locator('main')))) break; }
-print('shop', (await kit.squash(shop.page.locator('main'))).slice(0, 300));
-print('owner wallet', await wallet(t)); print('friend wallet', await wallet(friend)); print('shop wallet', await wallet(shop));
-await page.goto('/my/card'); await kit.wait(4000); await more.getByRole('button', { name: /Kitchen/ }).click(); await kit.wait(1500);
-print('owner card', await kit.squash(more));
-await friend.page.goto('/my/card'); await kit.wait(4000);
-const fm = friend.page.getByRole('region', { name: 'More cards', exact: true }); await fm.getByRole('button', { name: /Kitchen/ }).click(); await kit.wait(1500);
-print('friend card', await kit.squash(fm));
+const { friend, shop } = globalThis.all;
+for (const [n, s] of [['owner', t], ['friend', friend], ['shop', shop]]) { await s.page.goto('/my/money'); await kit.wait(4500); print(n, (await kit.squash(s.page.locator('main'))).slice(0, 500)); }
