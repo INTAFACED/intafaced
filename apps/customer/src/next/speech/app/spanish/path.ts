@@ -1855,7 +1855,6 @@ export default {
   'Change in 24 hours': 'Cambio en 24 horas',
   'Last 7 days': 'Últimos 7 días',
   'Waiting for Hyperliquid…': 'Esperando a Hyperliquid…',
-  'yours is on its way': 'la tuya está en camino',
   'Excluded trades': 'Operaciones excluidas',
   'ending not known': 'sin dato de cómo terminó',
   'Dinner on Friday': 'Cena del viernes',
