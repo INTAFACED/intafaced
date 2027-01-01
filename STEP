@@ -1,12 +1,7 @@
 const r = [];
-await t.go('/home').catch(()=>{});
-await t.ask('stop me for the day after losing $200');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Your account' }).first().click();
 await page.waitForTimeout(3000);
-r.push((await kit.pressable(page)).slice(0,900));
-await t.snap('limit-ask');
-await page.keyboard.press('Enter');
-await page.waitForTimeout(3000);
-r.push((await page.locator('body').innerText()).match(/[\s\S]{0,200}ideas?[\s\S]{0,700}/i)?.[0]);
-r.push((await kit.pressable(page)).slice(-700));
-await t.snap('limit-review');
+r.push((await page.locator('body').innerText()).slice(-2500));
+r.push((await kit.pressable(page)).slice(0,1500));
 return r;
