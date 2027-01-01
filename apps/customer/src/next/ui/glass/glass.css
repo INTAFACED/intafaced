@@ -1167,12 +1167,13 @@ body {
   padding-block: 3px;
   & .name {
     display: flex;
+    overflow: visible;
     flex-wrap: wrap;
     align-items: baseline;
     column-gap: 7px;
     line-height: 15px;
   }
-  & .name > span {
+  & .name > :is(span, small) {
     max-width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;
