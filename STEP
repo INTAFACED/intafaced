@@ -1,1 +1,0 @@
-const shop = await kit.webShop(); print(shop.url); await shop.walk({ t, page, home, print });
