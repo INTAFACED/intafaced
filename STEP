@@ -1,4 +1,4 @@
-await t.go('/money'); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:/^BitcoinBTC .*Buy/}).click(); await page.waitForTimeout(5000);
-await t.snap('buy-coin');
-const x=await page.locator('body').innerText(); print(x.slice(-1200)); print(JSON.stringify(await kit.pressable(page)).slice(0,1500));
+await page.getByRole('textbox',{name:'You pay $'}).fill('2000'); await page.waitForTimeout(1500);
+print(JSON.stringify(await kit.pressable(page)).slice(-300));
+await page.getByRole('button',{name:/^(Buy|Review)/}).last().click(); await page.waitForTimeout(3000);
+print((await page.getByRole('dialog').last().innerText()).slice(-700)); print(JSON.stringify(await kit.pressable(page)));
