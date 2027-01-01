@@ -181,14 +181,13 @@ export class Watch {
     if (came || has >= BigInt(p.units)) await fund(this.app, p.member_id, { has, head, came });
     if (!came && p.dead_at === null) await letGo(this.app, p.member_id);
   }
-  /** Back to the oldest block that one of these waits for. */
+  /** Back to the oldest block that one of these waits for. Each final block is held to the one before it, whether or not anybody waits. Otherwise the round ends here. */
   private async prove(open: readonly PaymentRow[], { final }: Head): Promise<void> {
     const waits = open.flatMap((p) => (p.seen_block !== null && p.seen_block <= final.number ? [p.seen_block] : []));
-    if (waits.length === 0) return;
-    const down = waits.reduce((a, b) => (b < a ? b : a));
-    await this.line.follow(final, down).catch((err: unknown) => {
-      this.app.log.warn({ err: messageOf(err) }, 'what is final could not be read');
-    });
+    await this.line.follow(
+      final,
+      waits.reduce((a, b) => (b < a ? b : a), final.number),
+    );
   }
   /** Seen the same way in an earlier round too, in a block that nothing can take back. */
   private forGood(was: { readonly seen_block_hash: Hex | null }, { block, blockHash }: Trace): boolean {
