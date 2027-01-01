@@ -1,3 +1,3 @@
-const toAddr = page.getByRole('button', { name: 'To an address' }).first(); if (!(await toAddr.count())) { await page.getByRole('button', { name: 'Pay somebody' }).first().click(); await page.waitForTimeout(1500); }
-await page.getByRole('button', { name: 'To an address' }).first().click(); await page.waitForTimeout(1500); await t.snap('f5-address');
-print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /textbox|button "Review|radio/i.test(l)).slice(-12).join('\n'));
+await page.getByRole('textbox', { name: 'Amount $' }).fill('5'); await page.waitForTimeout(6000); await t.snap('f6-typed');
+const key = page.getByRole('button', { name: /^Review/ }).last(); print('key: ' + await key.innerText()); await key.click(); await page.waitForTimeout(6000); await t.snap('f7-review');
+print((await page.locator('body').innerText()).split('\n').filter(Boolean).join(' | ').match(/Review[^]{0,900}/)?.[0]);
