@@ -1470,6 +1470,7 @@ live/money/between.ts
   .sum → sum | size
   =delta → sub#0:all | sub#1:drift
   =fits → most
+  =isBeside → min#0:record | min#1:at | max#0:record | max#1:at
   =later → amount
   =left → sum | size
   =looked → price
@@ -1960,14 +1961,16 @@ live/money/then.ts
   .size → size
   .together → value
   .v → worth
-  .value → value ×14 | value.fees | max#0:first | max#1:value | max#2:from
+  .value → value ×12 | value.fees | max#0:first | max#1:value | max#2:from
   .whole → value
   .worth → value ×2 | sub#1:aside
   =aside → value
   =assetsIn → fee
   =began → accountValue.value | value
+  =begin → value ×2
   =behind → value ×3
   =by → value ×2 | value.by
+  =change → value
   =counts → value
   =dark → value
   =dayAgo → mark | change24h | add#0:ONE | add#1:change
@@ -1999,13 +2002,13 @@ live/money/then.ts
   =isUnknown → value ×2
   =joined → value.whole | value
   =known → value ×5
+  =last → value
   =lastDay → value
   =left → value
   =lie → value
   =lies → value ×3
   =missed → value
-  =moved → value
-  =near → value ×2
+  =moved → value ×2 | in.moved
   =older → moved
   =open → add#1:traded | value
   =openIn → size | markPrice
@@ -12503,7 +12506,7 @@ live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 1
 live/money/stands.ts → 10 | 1
-live/money/then.ts → 127 | 36
+live/money/then.ts → 129 | 36
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 8
 live/moves/coin-ask.ts → 3 | 4
