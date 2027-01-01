@@ -14914,14 +14914,14 @@ ui/you/closing.tsx → 0 | 2
 ui/you/form.tsx → 1 | 4
 ui/you/in-turn.ts → 1 | 1
 ui/you/kept/allow.tsx → 0 | 2
-ui/you/kept/friend.tsx → 0 | 3
+ui/you/kept/friend.tsx → 0 | 2
 ui/you/kept/hand-over.tsx → 2 | 0
 ui/you/kept/helping.tsx → 0 | 2
 ui/you/kept/index.tsx → 3 | 1
 ui/you/kept/main-key.tsx → 2 | 1
 ui/you/kept/money.tsx → 5 | 8
 ui/you/kept/order.tsx → 2 | 0
-ui/you/kept/protect.tsx → 0 | 3
+ui/you/kept/protect.tsx → 0 | 2
 ui/you/kept/reach.tsx → 2 | 2
 ui/you/kept/rescue.tsx → 8 | 5
 ui/you/kept/said.ts → 0 | 3
