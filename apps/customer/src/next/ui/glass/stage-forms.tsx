@@ -1333,6 +1333,7 @@ function One({
       ) : (
         <Big
           key={trail ? 'follows' : `price${field}`}
+          blank={apart}
           label={trail ? trailLabel(p.side) : endLabel(what, up, !p.coin)}
           {...(trail?.by === 'percent' ? { unit: '%' } : { dollars: true })}
           value={value}

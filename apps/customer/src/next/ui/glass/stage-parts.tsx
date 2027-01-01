@@ -132,6 +132,7 @@ export function useTyped(
   };
 }
 interface BigProps {
+  /** Empty says that something stands already, and a grey nought would read as its price. */ blank?: boolean;
   label: ReactNode;
   value: string;
   set(v: string): void;
@@ -155,7 +156,7 @@ export function entered(e: React.KeyboardEvent<HTMLInputElement>, go: () => void
   else go();
 }
 /** The one thing that is typed. Every key is answered under it at once. */
-export function Big({ label, value, set, go, wrong, dollars, unit, said, units, under }: BigProps): JSX.Element {
+export function Big({ label, value, set, go, wrong, dollars, unit, said, units, under, blank }: BigProps): JSX.Element {
   const typed = useTyped(value, set, said);
   useOn([], () => {
     typed.ref.current?.focus({ preventScroll: true });
@@ -172,7 +173,7 @@ export function Big({ label, value, set, go, wrong, dollars, unit, said, units, 
             inputMode="decimal"
             autoComplete="off"
             spellCheck={false}
-            placeholder="0"
+            placeholder={blank ? '' : '0'}
             aria-invalid={wrong}
             onKeyDown={(e) => entered(e, go)}
           />
