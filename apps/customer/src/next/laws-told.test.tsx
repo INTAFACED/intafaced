@@ -7008,7 +7008,7 @@ asked how much sol do i have → 0 0 2 2 2 0 0 2 0 0 2 0 0 0 0 0 0 0 0
 asked how much eth do i own → 0 0 2 2 0 0 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked how much money is in trading → 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0
 asked what is in my wallet → 0 0 0 2 1 0 0 2 0 0 0 0 0 0 0 2 0 0 0
-asked how much can i spend → 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0
+asked how much can i spend → 1 1 1 1 0 0 1 0 0 1 0 0 1 0 1 0 0 1 0
 asked what did i make today → 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0
 asked what did i pay in fees this month → 1 1 1 0 0 0 0 0 0 1 0 0 1 0 1 0 0 2 0
 asked what did i pay in fees → 1 1 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0
@@ -7327,9 +7327,9 @@ const partly: { readonly missing: string; readonly seen: Seen; readonly whole: (
 let now: Seen, fallen: Seen, risen: Seen, before: Seen, opened: Seen, later: Seen, calmly: Seen, empty: Seen;
 const behind: Map<string, ReturnType<typeof readFrom>> = new Map(),
   laterBehind: typeof behind = new Map();
-/** What sends, signs, copies or leaves. */
+/** What sends, signs, copies or leaves, and the "?" beside a word: it opens the manual, which tells no figure of the account. */
 const NEVER =
-  /^ *(TEST|Review|Set it|Add bill|\+ Add|Save|Trade picture|Hide my|Send\b|Sign\b|Copy|Confirm|Delete|Remove|Close(?!d)|Half|Cancel|Withdraw|Try again|Back\b|Take the line away)/i;
+  /^ *(What is .*\?$|TEST|Review|Set it|Add bill|\+ Add|Save|Trade picture|Hide my|Send\b|Sign\b|Copy|Confirm|Delete|Remove|Close(?!d)|Half|Cancel|Withdraw|Try again|Back\b|Take the line away)/i;
 const SPAN = /^ *(~|\d+ min|# ?[dhmw]|(Day|Week|Month|Year)( ?#[A-Z])?|# months?)$/i;
 /** One of the days of a calendar. */
 const DAYS = /^ *(\w+day|Yesterday|Today)\b.*(,|\d|#)/;

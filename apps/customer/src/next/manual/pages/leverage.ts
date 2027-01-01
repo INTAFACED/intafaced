@@ -1,5 +1,6 @@
 import { liquidationPriceOf } from '@intafaced/venue-contracts';
 import { add, div, neg, round, sub } from '../../base/dec.ts';
+import { usd } from '../../base/cents.ts';
 import { money } from '../../base/format.ts';
 import { dec, str } from '../../../data/decimal.ts';
 import type { Page } from '../kinds.ts';
@@ -21,8 +22,8 @@ const row = (leverage: string): readonly string[] => {
   const at = liquidatedAt(leverage);
   return [
     `${leverage}×`,
-    `$${money(div(VALUE, leverage, 'floor'), { places: 0 })}`,
-    at ? `$${money(at)}` : 'None',
+    usd(div(VALUE, leverage, 'floor'), { places: 0 }),
+    at ? usd(at) : 'None',
     at ? `${money(round(sub(PRICE, at), 1, 'half-up'), { places: 1 })}% lower` : '–',
   ];
 };

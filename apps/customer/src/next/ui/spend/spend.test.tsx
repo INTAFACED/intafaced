@@ -147,7 +147,7 @@ it('says where the money is when nothing of it can be spent, and says so while t
   expect(text).toContain('You can spend$0.00');
   expect(text).toContain('No spendable balance outside Trading');
   expect(text).toContain('Checking available funds in Trading…');
-  expect(host.querySelector('button')).toBeNull();
+  expect(host.querySelector('button:not(.manualMark)')).toBeNull();
   // Whoever has dollars there reads what they wait for, and not that there is nothing.
   const waits = draw(
     known({ now: '0', atShop: null, stillComing: '0', noFee: '250.75', bills: null, parts: [{ pocket: 'wallet', amount: '0' }] }),

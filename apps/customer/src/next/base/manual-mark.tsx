@@ -20,6 +20,11 @@ export function ManualMark({ page, what }: { page: string; what: string }): JSX.
       aria-expanded={open}
       // The field they were typing in keeps the keyboard until the page is there, and gets it back after it.
       onPointerDown={(e) => e.preventDefault()}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open) return;
+        e.stopPropagation();
+        manual.close();
+      }}
       onClick={(e) => {
         e.stopPropagation();
         if (open) manual.close();

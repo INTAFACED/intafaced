@@ -1,5 +1,5 @@
 import { spendable } from '@intafaced/spendable';
-import { money } from '../../base/format.ts';
+import { usd } from '../../base/cents.ts';
 import { dec, str } from '../../../data/decimal.ts';
 import type { Page } from '../kinds.ts';
 
@@ -9,7 +9,7 @@ const HAS = { trading: 6000, wallet: 300, spending: 200, bill: 50 } as const,
     spending: { balance: dec(String(HAS.spending))!, held: 0n, bills: dec(String(HAS.bill))! },
     wallet: { balance: dec(String(HAS.wallet))!, promised: 0n },
   });
-const dollars = (n: number | string): string => `$${money(String(n), { places: 0 })}`;
+const dollars = (n: number | string): string => usd(String(n), { places: 0 });
 const spends = (pocket: string): string => dollars(str(CAN.parts.find((one) => one.pocket === pocket)?.amount ?? 0n)),
   now = dollars(str(CAN.now!)),
   card = dollars(str(CAN.card!)),

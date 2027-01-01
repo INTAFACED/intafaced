@@ -1,5 +1,5 @@
 import { cmp } from '../../base/dec.ts';
-import { money } from '../../base/format.ts';
+import { usd } from '../../base/cents.ts';
 import { noStopStatus, stopAction, stopCap } from '../../base/stop-words.ts';
 import { TRAIL_WAYS, trailStart } from '../../base/trail.ts';
 import { defaults } from '../../ui/desk/shortcuts.ts';
@@ -13,14 +13,13 @@ const AWAY = '2',
     ['108.5', 'Slips'],
     ['107.8', 'Falls'],
   ] as const;
-const cents = (x: string): string => `$${money(x)}`;
 function walked(): (readonly string[])[] {
   let best = '0';
   return WALK.map(([price, what]) => {
     if (cmp(price, best) > 0) best = price;
     const stop = trailStart({ by: 'percent', away: AWAY }, 'long', best, () => '0.01')!,
       goes = cmp(price, stop) <= 0;
-    return [`${what}: ${cents(price)}`, cents(best), goes ? `${cents(stop)}, it sells` : cents(stop)];
+    return [`${what}: ${usd(price)}`, usd(best), goes ? `${usd(stop)}, it sells` : usd(stop)];
   });
 }
 
