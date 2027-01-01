@@ -1,1 +1,1 @@
-console.log('URL', page.url());
+return [page.url(), await page.locator('body').innerText()].join('\n').slice(0, 2500);
