@@ -60,12 +60,22 @@ it('gives an invoice that came as one line its lines back, and leaves everything
     name: 'Test House',
     account: 'DE09 0000 0000 0000 0000 01',
     bank: '',
-    amount: 'EUR 5.00',
+    amount: '',
     due: '2027-01-20',
     reference: 'INV-78',
   });
-  // A figure nobody knows stays beside the total, so the total is asked for and never guessed.
-  expect(priceOf(readInvoice(linesOf('Pay to: Test House IBAN: DE09 Subtotal: EUR 4 Total: EUR 5.00 VAT: EUR 1.00')).amount)).toBeNull();
+  // Catches: EUR 19.00 offered for an invoice of EUR 119.00. Which figure is the total can't be known without the lines, so it is asked for.
+  for (const sums of [
+    'Total incl. VAT: EUR 119.00 VAT amount: EUR 19.00',
+    'Net amount: EUR 100.00 Total: EUR 119.00',
+    'VAT 19% amount: EUR 19.00',
+    'Sub total: EUR 100.00',
+    'Amount = EUR 19.00',
+  ])
+    expect(readInvoice(linesOf(`Pay to: Test House IBAN: DE09 Reference: INV-78 ${sums}`))).toMatchObject({
+      name: 'Test House',
+      amount: '',
+    });
   for (const text of ['maya 25 dinner', 'https://here.test/pay/abcdef1234567890', 'ana 20 from: me', original])
     expect(linesOf(text)).toBe(text);
 });
