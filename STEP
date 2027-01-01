@@ -1,7 +1,7 @@
 const s = globalThis.shop; const p = s.page;
 // A second sale: the card that is over isn't offered.
 await p.goto('/my/till'); await kit.wait(2500);
-await p.getByLabel('Amount in dollars', { exact: true }).pressSequentially('3.00');
+const am = p.getByLabel('Amount in dollars', { exact: true }); await am.click(); await am.fill(''); await am.pressSequentially('3.00', { delay: 60 }); await kit.wait(600);
 await p.getByLabel('What for?', { exact: true }).fill('Tea');
 await p.getByRole('button', { name: /^Show code/ }).click({ timeout: 8000 });
 await kit.wait(3500);
