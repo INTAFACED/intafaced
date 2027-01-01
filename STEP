@@ -1,4 +1,7 @@
-const o = await kit.another(); print(JSON.stringify(Object.keys(o.who)), Object.keys(t).join(','));
-await t.page.getByRole('button',{name:'Every week',exact:true}).first().click().catch(e=>print(String(e).slice(0,150))); await t.page.waitForTimeout(1500);
-print(o.who.handle, await t.page.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(i=>[i.getAttribute('aria-label'),i.placeholder].join('/')).join(' | ')), (await t.page.getByRole('button').allInnerTexts()).slice(-14).join(' | '));
+await t.go('/money'); await t.page.waitForTimeout(1000);
+const back=t.page.getByRole('button',{name:'Back',exact:true}); if(await back.isVisible().catch(()=>false)) await back.click();
+await t.page.waitForTimeout(1200);
+await t.page.getByRole('button',{name:'Every week',exact:true}).first().click(); await t.page.waitForTimeout(1000);
+await t.page.getByRole('button',{name:'Choose a person',exact:true}).first().click({timeout:3000}).catch(()=>{}); await t.page.waitForTimeout(800);
+print(await t.page.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(i=>[i.getAttribute('aria-label'),i.placeholder,i.value].join('/')).join(' | ')), (await t.page.getByRole('button').allInnerTexts()).slice(-22).join(' | '));
 await t.snap('week');
