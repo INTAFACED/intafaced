@@ -1,10 +1,7 @@
 const words = () => page.evaluate(() => [...document.querySelectorAll('dialog[open],[role=dialog]')].map(d => d.innerText.replace(/\n+/g, ' ; ').slice(0, 130)).filter(Boolean).join('##'));
 const shut = async () => { for (let i = 0; i < 3; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(150); } };
-const drag = async (name, by) => { const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox(); const x = c.x + c.width - 50; for (const y0 of [222, 215, 230]) { await page.mouse.move(x, y0, { steps: 2 }); await page.mouse.down(); await page.mouse.move(x, y0 + by, { steps: 6 }); await page.waitForTimeout(200); await t.snap('drag-' + name); await page.mouse.up(); await page.waitForTimeout(900); const w = await words(); await shut(); if (/stop/i.test(w)) return print(name, 'from', y0, 'by', by, '=>', w); } print(name, 'nothing was gripped'); };
-await shut();
-print(await page.evaluate(() => [...document.querySelectorAll('button')].map(b => b.getAttribute('aria-label')).filter(a => /remove|against/i.test(a || '')).join(' | ')));
-await drag('small-chart', 5);
-// Without the indicators, and as large as it was at first.
-await page.getByRole('button', { name: 'Chart focus', exact: true }).click(); await page.waitForTimeout(2500);
-print(await t.snap('focus')); 
-const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox(); print(JSON.stringify(c));
+const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox(); const x = c.x + c.width - 50;
+// The label of the stop is found by pulling a little at each height and reading what the chart says.
+const at = async (y, by, shot) => { await page.mouse.move(x, y, { steps: 2 }); await page.mouse.down(); await page.mouse.move(x, y + by, { steps: 8 }); await page.waitForTimeout(shot ? 700 : 120); if (shot) await t.snap(shot); await page.mouse.up(); await page.waitForTimeout(shot ? 1000 : 500); const w = await words(); await shut(); return w; };
+let y0 = null; for (let y = c.y + c.height - 60; y > c.y + 200 && !y0; y -= 14) { const w = await at(y, -6); if (/stop to/i.test(w)) { y0 = y; print('label near', y, w); } }
+if (y0) { print('up 20', await at(y0, -20, 'focus-up')); print('down 20', await at(y0, 20, 'focus-down')); print('down 60', await at(y0, 60, 'focus-down60')); }
