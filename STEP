@@ -1,5 +1,8 @@
-const { execFileSync } = await import('node:child_process');
-print(execFileSync('bash',['-c','tail -3 /tmp/rust-build.log']).toString());
+const o = globalThis.__second;
+print('kept: ' + !!o);
 await page.bringToFront();
-await t.snap('home2');
-print((await page.locator('main.desk').innerText()).slice(0,1500));
+await t.go('/money');
+await page.waitForTimeout(1500);
+await t.snap('money');
+print((await page.evaluate(() => document.body.innerText)).slice(0,1600));
+if (o) { await o.page.bringToFront(); await o.go('/money'); await o.page.waitForTimeout(1500); const b=o.page.getByRole('button',{name:'Let others find me',exact:true}); if (await b.count()) await b.first().click(); await o.page.waitForTimeout(2500); print('NAME '+/You are @(\w+)/.exec(await o.page.evaluate(() => document.body.innerText))?.[1]); await o.snap('o-money'); }
