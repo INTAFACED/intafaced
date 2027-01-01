@@ -1,5 +1,5 @@
-const a = await t.out(2500);
-await page.waitForTimeout(8000);
-await t.go('/money');
-await t.snap('06-wallet');
-return [a, (await kit.pressable(page))];
+await page.waitForTimeout(60000);
+await t.ask('borrow');
+await page.waitForTimeout(1500);
+await t.snap('07-ask-borrow');
+return (await kit.pressable(page)).slice(0,900);
