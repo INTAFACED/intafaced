@@ -119,7 +119,7 @@ export function promised(bills: readonly DueBill[] | undefined): Told {
  * Where that isn't enough, this week's payday counts too, as much of it as arrives. The words say that it still needs a yes.
  */
 export function leftOver({ inHand, fromPayday, enRoute, halted, beside }: Money, bills: readonly DueBill[] | undefined): Told {
-  if (beside) return { sum: null, words: 'Not counted', under: ['Spending isn’t part of your copied account. Money shows what is in it'] };
+  if (beside) return { sum: null, words: 'Not counted', under: ['Spending isn’t part of your copied account'] };
   if (inHand === null) return { sum: null, words: 'Can’t be read', under: ['Free Spending isn’t there right now'] };
   if (inHand === undefined && !bills?.some((b) => b.stage === 'waiting'))
     return { sum: null, words: 'Nothing yet', under: ['Your Spending is still empty'] };
