@@ -1,7 +1,8 @@
-await t.go('/markets'); await page.waitForTimeout(6000);
-await t.ask('sell 0.35 ETH-USDC'); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-const b = page.getByRole('button', { name: /Confirm close|Hold to sell/ }).last();
-if (await b.count()) { const r = await b.boundingBox(); print(JSON.stringify(r)); await page.mouse.move(r.x + r.width/2, r.y + r.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(5000); }
-await t.snap('sold');
-const { execSync } = await import('node:child_process');
-try { print(execSync('which soffice libreoffice || (sudo -n apt-get install -y --no-install-recommends libreoffice-calc-nogui >/tmp/apt.log 2>&1; tail -2 /tmp/apt.log; which soffice)', { timeout: 240000 }).toString()); } catch (e) { print('no: ' + String(e).slice(0, 300)); }
+const fs = await import('node:fs');
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Tax reports' }).first().click(); await page.waitForTimeout(2000);
+print(await page.getByLabel('Currency').inputValue(), await page.getByLabel('Cost of coins').inputValue());
+const calls = []; page.on('response', async (r) => { if (/dayRates/.test(r.url())) calls.push(r.status() + ' ' + (await r.text()).slice(0, 300)); });
+const wait = page.waitForEvent('download', { timeout: 20000 }); await page.getByRole('button', { name: /Download tax report/ }).first().click(); const d = await wait;
+const text = fs.readFileSync(await d.path(), 'utf8'); fs.writeFileSync('/tmp/tax.csv', text); print(text); print(calls.join('\n'));
+await t.snap('taxes-eur2');
