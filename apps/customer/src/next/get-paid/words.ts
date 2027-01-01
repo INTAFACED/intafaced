@@ -73,7 +73,7 @@ export function paymentSays({ state, why }: Pick<Payment, 'state' | 'why'>, { sa
     held: 'On hold',
     planned: 'Scheduled',
     sending: 'Sending',
-    arrived: 'Paid',
+    arrived: 'Received',
     paid: 'Paid',
     stopping: 'Canceling',
     stopped: 'Canceled, not charged',
