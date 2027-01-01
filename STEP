@@ -1,7 +1,7 @@
-t = await (async()=>t)();
-await page.keyboard.press('Escape');
-t = await home('laptop').catch(e => t);
-await t.go('/money');
-await page.getByRole('tab', { name: 'People' }).click();
-const inputs = await page.locator('input:visible').evaluateAll(a => a.map(e => [e.getAttribute('aria-label'), e.placeholder, e.inputMode, e.name]));
-return { inputs, url: page.url() };
+await page.getByPlaceholder('0', { exact: true }).fill('12.34');
+await page.getByPlaceholder('Their @handle').fill('@trader_28e5f965ad7c');
+await page.getByPlaceholder('Say what it is for').fill('lunch');
+await page.waitForTimeout(3000);
+await t.snap('pay-filled');
+const s = await page.locator('body').innerText();
+return (s.split('To an address').pop()).slice(0,600);
