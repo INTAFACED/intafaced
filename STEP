@@ -1,9 +1,13 @@
 const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
 const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(6000);
-await t.go('/money'); await page.waitForTimeout(3000);
-const look = async () => { const s = await text(30000); return [...s.matchAll(/From Trading \$[\d,.]+|up to \$[\d,.]+ stays behind it|Can move now\s*\$[\d,.]+|Free\s*\n\$[\d,.]+/g)].map(m=>m[0].replace(/\s+/g,' ')).join(' | '); };
-const out = [await look()];
-for (let i=0;i<5;i++){ await page.waitForTimeout(3000); out.push(await look()); }
-await t.snap('l-money-two-figures');
-return out.join('\n');
+const a = await t.long('BTC', 500, { stop: 48000, send: false });
+await t.snap('l-review-500');
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+await t.ask('long BTC risk $100 stop 48000'); await page.waitForTimeout(1200); await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
+await t.snap('l-risk-100');
+const s = await text(40000); const i = s.search(/Review ·/);
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+const h = await t.close('BTC', { half: true }).catch(e=>'ERR '+e.message.slice(0,300));
+const c = await t.close('BTC').catch(e=>'ERR '+e.message.slice(0,300));
+await t.snap('l-closed');
+return String(a).slice(0,500) + '\n---\n' + s.slice(i, i+500) + '\n---\n' + String(h).slice(0,200) + '\n' + String(c).slice(0,200);
