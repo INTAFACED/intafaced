@@ -1,3 +1,4 @@
-await t.shot?.('alive');
-print(page.url());
-print((await page.locator('button').allInnerTexts()).filter(x=>x.length<60).slice(0,90).join(' | '));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const done = page.getByRole('button',{name:/^Done/}); if (await done.count()) await done.first().click();
+const no = page.getByRole('button',{name:'Close',exact:true}); 
+print(await page.locator('[class*=ticket]').first().innerText().catch(e=>String(e)));
