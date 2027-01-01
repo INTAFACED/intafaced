@@ -1,13 +1,11 @@
 const q=ph.page; const out=[];
-await q.getByRole('switch',{name:/Pro/}).click(); await ph.draws(20);
-out.push('off: '+await q.getByRole('button',{name:/Counted in/}).getAttribute('aria-label')+' value '+await q.getByRole('textbox',{name:/^(Size|Worth)$/}).inputValue());
-await q.getByRole('switch',{name:/Pro/}).click(); await ph.draws(20);
-out.push('on again size: '+await q.getByRole('textbox',{name:'Size'}).inputValue()+' unit '+await q.getByRole('button',{name:'Size in'}).innerText());
-// type in Pro, close, reopen
+out.push('pro='+await q.getByRole('switch',{name:/Pro/}).getAttribute('aria-checked')+' size now: '+await q.getByRole('textbox',{name:'Size'}).inputValue());
 await q.getByRole('textbox',{name:'Size'}).fill('750'); await ph.draws(8);
 await q.getByRole('button',{name:'Close this page'}).last().click(); await ph.draws(10);
 await q.getByRole('button',{name:/^Long/}).first().click(); await ph.draws(15);
 out.push('pro reopened size: '+await q.getByRole('textbox',{name:'Size'}).inputValue()+' pro='+await q.getByRole('switch',{name:/Pro/}).getAttribute('aria-checked'));
 await q.getByRole('switch',{name:/Pro/}).click(); await ph.draws(20);
 out.push('off after pro: '+await q.getByRole('button',{name:/Counted in/}).getAttribute('aria-label')+' value '+await q.getByRole('textbox',{name:/^(Size|Worth)$/}).inputValue());
+await q.getByRole('switch',{name:/Pro/}).click(); await ph.draws(20);
+out.push('pro again size: '+await q.getByRole('textbox',{name:'Size'}).inputValue());
 return out.join('\n');
