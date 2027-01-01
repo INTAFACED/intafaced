@@ -297,7 +297,8 @@ async function stand() {
         return true;
       } catch (e) {
         print(`ERROR ${String(e?.stack ?? e).slice(0, 1500)}`);
-        return false;
+        // With a phone in hand the next step can look at what stopped it.
+        return Boolean(phone);
       }
     }
     for (const last of [false, true]) {
@@ -342,9 +343,13 @@ async function stand() {
     } catch (e) {
       print(`ERROR ${String(e?.message ?? e).slice(0, 1200)}`);
       if (phone)
-        print(
-          `the phone then: ${phone.snap(`error-${Date.now()}`)}; to press there: ${await kit.within(8000, phone.names(), 'no answer').catch(kit.why)}`,
-        );
+        try {
+          print(
+            `the phone then: ${phone.snap(`error-${Date.now()}`)}; to press there: ${await kit.within(8000, phone.names(), 'no answer')}`,
+          );
+        } catch (e2) {
+          print(`and no picture of the phone: ${kit.why(e2)}`);
+        }
       else await screens(print);
       return false;
     } finally {

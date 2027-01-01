@@ -159,7 +159,7 @@ jobs:
           cat > "$RUNNER_TEMP/phone.sh" <<SH
           yes | "$tools/sdkmanager" --install emulator "$IMAGE" > /dev/null
           echo no | "$tools/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_7
-          exec "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096 -cores 2
+          exec "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -no-metrics -memory 3072 -cores 2
           SH
           nohup bash "$RUNNER_TEMP/phone.sh" > "$RUNNER_TEMP/boot.log" 2>&1 &
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

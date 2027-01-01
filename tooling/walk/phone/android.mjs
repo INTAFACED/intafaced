@@ -12,7 +12,18 @@ const fail = (why) => {
 };
 const adb = (...args) =>
   execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 1 << 27, timeout: 90_000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-const shell = (...args) => adb('shell', ...args);
+/** The emulator can end itself. Then nothing else here means anything, and its own last words say why. */
+const shell = (...args) => {
+  try {
+    return adb('shell', ...args);
+  } catch (e) {
+    if (!/no devices|offline|closed/.test(e.message)) throw e;
+    const killed = execFileSync('sh', ['-c', 'sudo dmesg | grep -iE "oom|killed process|segfault|trap" | tail -5; free -m | head -2'], {
+      encoding: 'utf8',
+    });
+    return fail(`the phone is gone: ${readFileSync(path.join(process.env.RUNNER_TEMP, 'boot.log'), 'utf8').slice(-900)} ${killed}`);
+  }
+};
 const quoted = (x) => `'${String(x).replaceAll("'", `'\\''`)}'`;
 
 /** The page in front, asked through Chrome's own port. */
@@ -166,7 +177,7 @@ export async function android({ say, zone, door, spki }) {
     hideKeys: () => shell('input', 'keyevent', 'KEYCODE_BACK'),
     picture(file) {
       const at = `${file}.png`;
-      writeFileSync(at, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27 }));
+      writeFileSync(at, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 30_000 }));
       return at;
     },
     away: () => shell('input', 'keyevent', 'KEYCODE_HOME'),

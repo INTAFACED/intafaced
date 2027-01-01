@@ -15,7 +15,7 @@ const fail = (why) => {
 };
 const id = process.env.PHONE_ID;
 const sim = (...args) =>
-  execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] });
+  execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 90_000, stdio: ['ignore', 'pipe', 'pipe'] });
 
 /** One open line to Safari, and the page that lies in front. */
 async function inspector(say) {
@@ -155,7 +155,16 @@ export async function iphone({ say }) {
   session = (await ask('POST', '/session', { capabilities: { alwaysMatch: {} } })).sessionId;
   await hand('POST', '/appium/settings', { settings: { waitForIdleTimeout: 0, animationCoolOffTimeout: 0, snapshotMaxDepth: 60 } });
   say('the hand is there');
-  const open = (url) => sim('openurl', id, url);
+  // A phone that was started for the first time still sorts itself out for some minutes and lets a link wait too long.
+  const open = (url) => {
+    for (let go = 1; ; go++)
+      try {
+        return sim('openurl', id, url);
+      } catch (e) {
+        if (go === 5) throw e;
+        say(`the link waits: ${e.message.split('\n')[2] ?? e.message}`);
+      }
+  };
   const touch = (moves) =>
     hand('POST', '/actions', { actions: [{ type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions: moves }] });
   const move = (x, y, duration = 0) => ({ type: 'pointerMove', duration, x: Math.round(x), y: Math.round(y), origin: 'viewport' });
