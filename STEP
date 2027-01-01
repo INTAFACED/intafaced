@@ -1,5 +1,5 @@
-const a = await t.long('ETH', 300); await page.waitForTimeout(5000); await t.draws(30);
-await t.snap('l-slow-third');
-await page.getByText('History', { exact: true }).first().click(); await page.waitForTimeout(3000); await t.draws(30);
-await t.snap('l-slow-history');
-return String(JSON.stringify(a)).slice(0,200);
+await page.getByRole('tab', { name: 'Closed trades' }).click().catch(()=>page.getByText('Closed trades').click()); await page.waitForTimeout(2000); await t.draws(30);
+await t.snap('l-slow-closed');
+await page.getByText('Results', { exact: true }).click(); await page.waitForTimeout(2000); await t.draws(30);
+await t.snap('l-slow-results');
+return 1;
