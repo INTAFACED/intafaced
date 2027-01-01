@@ -146,6 +146,8 @@ export async function phoneOf(kind, { say }) {
       known = null;
     },
     letters: (size) => device.letters(size),
+    /** The way of somebody new through a leader's link, in parts (journey.mjs). */
+    journey: async (print) => (await import('./journey.mjs')).journey(t, print),
     who: freshTester(),
     mailedCode,
   };

@@ -151,6 +151,16 @@ export async function android({ say, zone, door, spki }) {
         if (performance.now() > end) fail(`the phone itself shows no "${label}"`);
       }
     },
+    /** Chooses from the list a field opened, which Android draws itself. */
+    async pick(label) {
+      for (let i = 0; i < 30; i++) {
+        const one = native.find(label).at(-1);
+        if (one) return shell('input', 'tap', one.x, one.y);
+        shell('input', 'swipe', width / 2, height * 0.75, width / 2, height * 0.3, 250);
+        await wait(600);
+      }
+      return fail(`the list has no "${label}"`);
+    },
     says: async (max = 2500) =>
       all()
         .filter((n) => n.text)
