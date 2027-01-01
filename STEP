@@ -1,5 +1,11 @@
 const p = await home('phone'), pg = p.page;
-await p.go('/money'); await pg.waitForTimeout(3000);
-await p.snap('money-now');
-const txt = await pg.locator('body').innerText();
-return txt.slice(0,1500);
+await pg.getByText('What do you sell, and for how much?').first().click(); await pg.waitForTimeout(2500);
+const box = pg.getByRole('textbox',{name:'Product and price'});
+const out = [];
+for (const [i,line] of ['Trading group fifty a month','2 a week coaching 50','Trading group monthly'].entries()) {
+  await box.fill(line); await pg.waitForTimeout(1500);
+  await p.snap('preview-'+i);
+  const txt = await pg.locator('body').innerText();
+  out.push(line + ' => ' + txt.replace(/\n+/g,' | ').slice(-500));
+}
+return out.join('\n\n');
