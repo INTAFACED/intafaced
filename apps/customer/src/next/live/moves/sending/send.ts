@@ -220,7 +220,7 @@ export interface SendingDeps {
     /** Whether our service would hand in this coin of that wallet. Left out: it hands in nothing. */
     readonly byUs?: (owner: string, coin: Coin) => boolean;
     /** What the network takes now for its own coin out of that wallet. Undefined: still being read. Null: it doesn't say. */
-    readonly ownFee?: (owner: string, chainId: number) => Dec | null | undefined;
+    readonly ownFee?: (owner: string, chainId: number, to: string) => Dec | null | undefined;
     readonly places: () => readonly Place[] | null;
     /** What a coin is worth now. Null: nobody says. */
     readonly price: (coin: string) => Dec | null;
@@ -510,7 +510,7 @@ export function createSending(deps: SendingDeps) {
   /** What is wrong with the address stands beside what is wrong with the amount: neither hides the other. */
   function previewTo(draft: ToSomebody): MoneyPreview {
     const to = readTo(draft.to, acting().owner);
-    const view = draft.from === 'trading' ? outTo(draft) : payTo(draft);
+    const view = draft.from === 'trading' ? outTo(draft) : payTo(draft, 'address' in to ? to.address : acting().owner);
     return 'words' in to ? { ...view, problems: [{ field: 'to', words: to.words, weight: 'stops' }, ...view.problems] } : view;
   }
   function outTo(draft: ToSomebody): MoneyPreview {
@@ -521,7 +521,7 @@ export function createSending(deps: SendingDeps) {
       ? stopped('account', out.why)
       : previewOf(draft, wayOut(out, true), { places: glance.places(), held: out.held, feels: glance.feels });
   }
-  function payTo(draft: ToSomebody): MoneyPreview {
+  function payTo(draft: ToSomebody, to: string | null): MoneyPreview {
     const purses = glance.purses();
     if ('why' in purses) return stopped('account', purses.why);
     const purse = purseFor(purses, draft.asset, draft.amount, draft.network);
@@ -531,7 +531,7 @@ export function createSending(deps: SendingDeps) {
     const { owner } = acting();
     const byUs = owner !== null && glance.byUs?.(owner, purse) === true;
     // Of the network's own coin the fee comes off the amount, so it is said here already. The review asks again, for this very payment.
-    const takes = owner !== null && !byUs && purse.token === null ? glance.ownFee?.(owner, purse.chainId) : null;
+    const takes = owner !== null && !byUs && purse.token === null ? glance.ownFee?.(owner, purse.chainId, to ?? owner) : null;
     if (glance.ownFee && owner !== null && !byUs && purse.token === null && takes == null)
       return stopped('account', takes === null ? NO_GAS_PRICE.words : READING);
     const gas = owner !== null && takes ? gasOf(owner, purse.chainId, purse.coin, takes) : null;
