@@ -23,7 +23,8 @@ import {
   stampRateLimitRefuseHeaders,
   type RateLimitConfig,
 } from './hardening.js';
-import { KillSwitchState, resolvedPathname } from './kill-switch.js';
+import { EXITS_ONLY_HEADER, KillSwitchState, resolvedPathname } from './kill-switch.js';
+import { TradeStopTeller } from './trade-stop.js';
 import { markAuthOutcome, registerMetrics } from './metrics.js';
 import { decideGateway, parseSandboxHosts, sandboxOf } from './gateway-plane.js';
 import { KeyBuckets, parseRouteCosts } from './rate-bucket.js';
@@ -174,6 +175,17 @@ app.get('/ready', async () => ({
 }));
 
 registerKillSwitchGuard(app, killSwitches);
+const tradeUrl = process.env.TRADE_URL?.trim();
+if (tradeUrl && edgeS2s) {
+  const teller = new TradeStopTeller({
+    tradeUrl,
+    s2s: edgeS2s,
+    state: killSwitches,
+    warn: (err) => app.log.warn({ err }, 'edge.trade_stop_untold'),
+  });
+  teller.start();
+  app.addHook('onClose', async () => teller.end());
+}
 registerGeoBlockGuard(app);
 registerNetworkAccessGuard(app);
 registerAdminRoutes(app, admin);
@@ -397,7 +409,11 @@ await app.register(async (api) => {
 
     const body = upstreamBody(req.method, req.body);
     const upstreamUrl = `${resolved.base}${target.path}${url.search}`;
-    const upstreamHeaders = { ...prepareUpstreamRequestHeaders(url.pathname, exchanged.headers), [REQUEST_ID_HEADER]: String(req.id) };
+    const upstreamHeaders = {
+      ...prepareUpstreamRequestHeaders(url.pathname, exchanged.headers),
+      [REQUEST_ID_HEADER]: String(req.id),
+      ...(killSwitches.decide(pathname, req.method).reason === 'exits-only' ? { [EXITS_ONLY_HEADER]: '1' } : {}),
+    };
 
     return withEdgeSpan(
       'edge.proxy',
