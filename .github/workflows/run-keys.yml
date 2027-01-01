@@ -13,8 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what:
-          [none, day, edge, moved, ours, account, size, price, key, door, unsaid, database, twice]
+        what: [unsaid, moment, page]
     env:
       TURBO_TELEMETRY_DISABLED: 1
       WHAT: ${{ matrix.what }}

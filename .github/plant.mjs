@@ -19,6 +19,7 @@ const PLANTS = {
       'const since = await this.deps.freeze.since(row.userId);',
       'const since = await this.deps.freeze.since(row.userId).catch(() => null);',
     ],
+    [COND, 'this.deps.freeze?.since(stop.userId)]);', 'this.deps.freeze?.since(stop.userId).catch(() => this.deps.now())]);'],
   ],
   moment: [
     [
