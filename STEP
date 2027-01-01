@@ -1,9 +1,6 @@
+t = await open('phone'); page = t.page;
+await page.goto(page.url()); await page.waitForTimeout(6000);
 await t.go('/money'); await page.waitForTimeout(3000);
-for (const re of [/SentTo 0x1111…1111 −\$60/, /SentTo 0x2222…2222 −\$25/]) {
-  await page.getByRole('button', { name: re }).first().click(); await page.waitForTimeout(2500);
-  const b = await page.locator('body').innerText(); const i = b.search(/0x(1111|2222)…(1111|2222) received/); print(String(re), '=>', b.slice(i, i+75).replace(/\n/g,' | '));
-  await page.getByRole('button', { name: 'Back', exact:true }).first().click(); await page.waitForTimeout(1500);
-}
-await t.go('/activity'); await page.waitForTimeout(3000);
-const a = await page.locator('body').innerText(); print(a.slice(0,900));
-await t.snap('activity');
+await page.getByRole('button', { name: /0x2222…2222 received/ }).first().click(); await page.waitForTimeout(2500);
+await t.snap('p-record-2222');
+const b = await page.locator('body').innerText(); const i = b.lastIndexOf('0x2222…2222 received\n\n'); print(b.slice(i, i+300));
