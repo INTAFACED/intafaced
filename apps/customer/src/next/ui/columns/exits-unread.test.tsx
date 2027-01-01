@@ -6,6 +6,7 @@ import { expect, it } from 'vitest';
 import { still } from '../../base/known.ts';
 import type { Exit, Market, Plug, Position, Quote } from '../../plug.ts';
 import { Stops } from './below.tsx';
+import { broughtWords, type Soon } from './home.tsx';
 import { HouseIs, type House } from './kit.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -67,4 +68,14 @@ it('shows the stop that a review sets, whatever was read before', () => {
   expect(text).toContain('5,500');
   expect(text).not.toContain('stop loss not read');
   expect(text).toContain('target not read');
+});
+
+// Catches: a stop loss of -$60.33 in this list and on its page beside -$60.34 in its review, and a sum a cent beside its rows (#21962).
+it('says an exit in the cents of its review, and the sum of them is the rows as they are written', () => {
+  const text = told({ stop: exit('80000', '-60.331'), target: exit('99000', '500.009'), guardsRead: 'known' });
+  expect(text.match(/−\$60\.34/g)).toHaveLength(2);
+  expect(text.match(/\+\$500\.00/g)).toHaveLength(2);
+  const line = (k: 'exit' | 'next') =>
+    broughtWords(partial<Soon>({ page: k === 'exit' ? partial<Soon['page']>({ k }) : { k } }), '-60.331');
+  expect([line('exit'), line('next')]).toEqual(['−$60.34', '−$60.33']);
 });

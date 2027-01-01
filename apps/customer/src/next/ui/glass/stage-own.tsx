@@ -10,6 +10,7 @@ import { add, cmp, mul, neg, sub, toStep, toPixel } from '../../base/dec.ts';
 import { boughtGain, boughtInADay, dayGainOf, gainOf } from '../../base/made.ts';
 import { stopEntry } from '../../base/distance.ts';
 import { atExit } from '../../base/exits.ts';
+import { makes } from '../columns/cents.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { NOT_YET } from '../../base/known.ts';
@@ -344,7 +345,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
           )
         ) : e ? (
           <>
-            {cash(brings, true)} <i>{e.ahead ? 'from now' : 'from entry'}</i>
+            {makes(brings)} <i>{e.ahead ? 'from now' : 'from entry'}</i>
           </>
         ) : last ? (
           `${priced(m, last.trigger)}, not checked`

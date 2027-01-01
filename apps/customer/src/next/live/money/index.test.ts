@@ -1,10 +1,11 @@
 import { overviews } from '@intafaced/savings-contract/examples';
 import { planTypedData, savingsPlace } from '@intafaced/savings-pool';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { nearest } from '../../base/cents';
 import { percent } from '../../base/format';
 import { buysWith } from '../../base/free-in';
 import { boughtGain, dayGainOf, gainOf, madeBy } from '../../base/made';
-import { dec } from '../../../data/decimal';
+import { dec, str, sumOf } from '../../../data/decimal';
 import { sidesOf } from '../moves/coin-figures';
 import { sweep } from '../left-behind';
 import { UNCONNECTED } from '../../../shared/account-stands';
@@ -57,9 +58,16 @@ const w = (() => {
 })();
 const services = () => {
   const nothing = { data: null, failure: null, at: 0 };
+  /** Nearly nobody lends or borrows there, and that stands for as long as a test runs. */
+  const neverLent = { data: { value: null }, failure: null, at: Number.MAX_SAFE_INTEGER };
   const read = (key: string) => {
     if (!w.readings.has(key))
-      w.readings.set(key, w.store(w.answers.get(/^next-(passage|wallet|months):/.exec(key)?.[1] ?? key) ?? nothing));
+      w.readings.set(
+        key,
+        w.store(
+          w.answers.get(/^next-(passage|wallet|months):/.exec(key)?.[1] ?? key) ?? (key.startsWith('next-lending:') ? neverLent : nothing),
+        ),
+      );
     return w.readings.get(key);
   };
   return {
@@ -80,7 +88,7 @@ const services = () => {
     read,
     answered: (one: { data: { value: unknown } | null; failure: { message: string; code?: string } | null; at: number }) =>
       one.data
-        ? { value: one.data.value, at: one.at }
+        ? { value: one.data.value, at: one.at, ...(one.failure ? { late: true } : {}) }
         : one.failure
           ? { missing: 'unread', why: one.failure.message, ...(one.failure.code === UNCONNECTED ? { unconnected: true } : {}) }
           : { missing: 'loading' },
@@ -106,6 +114,7 @@ beforeAll(async () => {
 
 const ok = (value: unknown) => ({ data: { value }, failure: null, at: 1_000 });
 const no = { data: null, failure: { message: 'No answer.' }, at: 0 };
+const sum = (amounts: readonly (string | null)[]) => str(sumOf(amounts.map((one) => dec(one) ?? 0n)));
 function account(owner: string, user: string, equity: string) {
   const all: Record<string, unknown> = {
     [`perps-account-summary:${owner}`]: ok({ asset: 'USDC', equity, free: equity, usedMargin: '0', withdrawable: equity }),
@@ -1892,6 +1901,30 @@ describe('whose money it is', () => {
       });
       const line = then.worth('1W', of).read();
       expect('value' in line && line.value.at(-1)).toMatchObject({ v: 1020.5 });
+      expect('value' in line && Math.max(...line.value.map(({ v }) => v))).toBe(1020.5);
+    }
+  });
+  // Catches: a week that lost $400 to somebody who lent them out, or won the $500 they borrowed, where the exchange says both apart from the balance.
+  it.each([
+    ['borrowed', 'loan', 'in', '500', '1520.5', { lentOut: '0', owed: '500' }],
+    ['lent out', 'lending', 'out', '400', '620.5', { lentOut: '400', owed: '0' }],
+  ])('leaves dollars that were %s out of what changed what they have', async (_, kind, direction, amount, lies, beside) => {
+    account('0xann', 'ann', lies);
+    history('0xann');
+    const lending = [{ asset: 'USDC', total: lies, interest: '0', ...beside }];
+    w.answers.set('next-lending:0xann', { ...ok(lending), at: Date.now() });
+    const move = { moveId: 'm', with: kind, direction, asset: 'USDC', amount, interest: '0', place: '' };
+    w.answers.set('next-own-moves:0xann', {
+      ...ok([{ ...move, movedAt: new Date(Date.now() - 86_400_000).toISOString() }]),
+      at: Date.now(),
+    });
+    const then = await load('./then');
+    for (const of of ['everything', 'trading'] as const) {
+      expect(then.change('1W', of).read()).toMatchObject({
+        is: 'known',
+        value: { from: '0', to: '1020.5', deposits: '1000', withdrawals: '0', trading: '20.5', coins: '0', fees: '0' },
+      });
+      const line = then.worth('1W', of).read();
       expect('value' in line && Math.max(...line.value.map(({ v }) => v))).toBe(1020.5);
     }
   });
@@ -3740,6 +3773,220 @@ describe('whose money it is', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('what is lent out and borrowed at the exchange', () => {
+  interface Line {
+    asset: string;
+    total: string;
+    lentOut: string;
+    owed: string;
+    interest: string;
+  }
+  const line = (asset: string, total: string, lentOut: string, owed: string, interest = '0'): Line => ({
+    asset,
+    total,
+    lentOut,
+    owed,
+    interest,
+  });
+  /** Read at this moment: what the exchange says of loans stands for half a minute. */
+  const read = (value: unknown) => ({ ...ok(value), at: Date.now() });
+  const lies = (asset: string, total: string) => ({ asset, free: total, locked: '0', total });
+  const summary = (equity: string, asset = 'USDC') => ({ asset, equity, free: equity, usedMargin: '0', withdrawable: equity });
+  const LENDING = 'next-lending:0xann';
+  /** An account with `dollars` in its balance, of which the exchange says `lending`. Null: it hasn't answered yet. */
+  async function lender(dollars: string, lending: readonly Line[] | null, coins: readonly ReturnType<typeof lies>[] = []) {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    onTestFinished(() => void vi.useRealTimers());
+    account('0xann', 'ann', dollars);
+    w.answers.set('b:0xann', read([lies('USDC', dollars), ...coins]));
+    w.answers.set(LENDING, lending ? read(lending) : { data: null, failure: null, at: 0 });
+    const [money, { totalOf }] = [await load('./index'), await load('../../base/total')];
+    onTestFinished(money.ownAccount.watch(() => undefined));
+    const set = (key: string, answer: unknown) => w.readings.get(key)!.set(answer);
+    return {
+      money,
+      lending: (answer: unknown) => set(LENDING, answer),
+      cash: (total: string) => set('b:0xann', read([lies('USDC', total)])),
+      sum: (equity: string) => set('perps-account-summary:0xann', read(summary(equity))),
+      /** The one figure for all that they have. Null: the app says that it doesn't know. */
+      total: () => {
+        const own = money.ownAccount.read();
+        return 'value' in own ? totalOf(own.value) : own.is;
+      },
+    };
+  }
+
+  // Catches: $1,000 told as $1,500 after borrowing 500 and as $600 after lending 400 out (#19586). Worked out by hand: what lies there, more what is lent,
+  // less what is owed. The two long ones are public accounts of 27 December 2026.
+  it.each<[string, string, Line[], string]>([
+    ['borrowed 500', '1500', [line('USDC', '1500', '0', '500')], '1000'],
+    ['lent 400 out', '600', [line('USDC', '600', '400', '0')], '1000'],
+    ['borrowed 500 and lent 400 of it out', '1100', [line('USDC', '1100', '400', '500')], '1000'],
+    ['owes a cent', '1000.01', [line('USDC', '1000.01', '0', '0.01')], '1000'],
+    // 400 of another dollar at 0.995 are $398, and at 1.005 $402. 500 owed at 1.005 are $502.50.
+    ['lent out 400 of a dollar at 0.995', '602', [line('USDC', '602', '0', '0'), line('USDH', '0', '400', '0')], '1000'],
+    ['lent out 400 of a dollar at 1.005', '598', [line('USDC', '598', '0', '0'), line('USDX', '0', '400', '0')], '1000'],
+    ['owes 500 of a dollar at 1.005', '1502.5', [line('USDC', '1502.5', '0', '0'), line('USDX', '0', '0', '500')], '1000'],
+    ['owes 10 coins and sold them', '1400', [line('USDC', '1400', '0', '0'), line('HYPE', '0', '0', '10')], '1000'],
+    ['lent 50,000 dollars out', '139740.490116', [line('USDC', '139740.490116', '50083.42301882', '0')], '189823.91313482'],
+    [
+      'borrowed dollars on coins that are lent out',
+      '2714.514867',
+      [line('USDC', '2714.514867', '0', '11968.91698505'), line('HYPE', '3.5', '678.55121399', '0')],
+      '18027.64644155',
+    ],
+  ])('counts what is theirs of somebody who %s', async (_, dollars, lending, all) => {
+    const price = (mark: string) => ({ mark, last: mark, changePct: '0' });
+    w.tickers = { 'HYPE-USDC': price('40'), 'USDH-USDC': price('0.995'), 'USDX-USDC': price('1.005') };
+    const { money, total } = await lender(
+      dollars,
+      lending,
+      lending.filter((one) => one.asset !== 'USDC' && one.total !== '0').map((one) => lies(one.asset, one.total)),
+    );
+    expect(total()).toBe(all);
+    expect(money.ownAccount.read()).toMatchObject({ is: 'known', value: { everything: all, inTrading: all } });
+    // and the coins below it make the same sum
+    const own = money.holdings.read();
+    expect(sum('value' in own ? own.value.map((one) => one.value) : [])).toBe(all);
+    // exact, and its parts come to it: in whole cents the debt is rounded up and what can leave down, so a cent can be in the sum alone
+    const exactly = money.have.read();
+    const [there] = 'value' in exactly ? exactly.value.places : [];
+    expect(there).toMatchObject({ where: 'trading', value: all });
+    expect(sum([there!.mayLeave, ...there!.stuck.map((one) => one.amount)])).toBe(all);
+    // and as they are written: each to its own cent, also a coin that is owed, which is below zero
+    const [says, rows] = [money.places.read(), money.holdings.read()];
+    const [told] = 'value' in says ? says.value : [];
+    const isNear = (cents: string | null | undefined, exact: string | null) =>
+      cents != null && exact !== null && Math.abs(Number(cents) - Number(exact)) < 0.0101;
+    expect([told!.value, isNear(told!.mayLeave, there!.mayLeave)]).toEqual([nearest(all), true]);
+    const lie = 'value' in rows ? rows.value.filter((one) => one.where === 'trading') : [];
+    expect(lie.filter((one) => !isNear(one.cents, one.value))).toEqual([]);
+    expect(sum(lie.map((one) => one.cents ?? null))).toBe(nearest(all));
+  });
+
+  it('says beside the dollars that can leave what is lent out and what is borrowed', async () => {
+    const { money } = await lender('1100', [line('USDC', '1100', '400', '500')]);
+    expect(money.places.read()).toMatchObject({
+      value: expect.arrayContaining([
+        expect.objectContaining({
+          where: 'trading',
+          value: '1000',
+          mayLeave: '1100',
+          stuck: [
+            expect.objectContaining({ why: 'loan', amount: '-500' }),
+            expect.objectContaining({ why: 'lent', words: 'Lent out at the exchange', amount: '400' }),
+          ],
+        }),
+      ]),
+    });
+  });
+
+  // Catches: the dollars behind futures, which nobody lends or borrows there, lost from the sum of an account with two sides, or counted twice.
+  it('keeps the dollars behind futures beside those that are lent out, where the exchange keeps the two apart', async () => {
+    account('0xann', 'ann', '0');
+    w.answers.set('perps-account-summary:0xann', ok(summary('11.13', 'USDC-PERP')));
+    w.answers.set('b:0xann', ok([lies('USDC-PERP', '11.13'), lies('USDC', '1100')]));
+    w.answers.set(LENDING, read([line('USDC', '1100', '400', '500')]));
+    const money = await load('./index');
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1011.13', inTrading: '1011.13' } });
+  });
+
+  // Catches: $1,500 for $1,000 while nobody knows yet, or can't know, that 500 of it are borrowed.
+  it('says no total before the exchange said what is borrowed, and none where it doesn’t say', async () => {
+    const { money, lending, total } = await lender('1500', null);
+    expect([total(), money.have.read().is]).toEqual([null, 'loading']);
+    lending(no);
+    expect(total()).toBeNull();
+    expect(money.have.read()).toMatchObject({
+      value: { everything: null, gaps: expect.arrayContaining([expect.objectContaining({ id: 'trading' })]) },
+    });
+    lending(read([line('USDC', '1500', '0', '500')]));
+    expect(total()).toBe('1000');
+  });
+
+  // Catches: $1,500 for $1,000 for as long as the balances take, where the account's own worth came first.
+  it('takes the account’s own worth for no total while the loans or the balances aren’t read', async () => {
+    // the page has only just opened: once the balances were read, the last of them stand
+    account('0xann', 'ann', '1500');
+    w.answers.set('b:0xann', { data: null, failure: null, at: 0 });
+    w.answers.set(LENDING, read([line('USDC', '1500', '0', '500')]));
+    const [money, { totalOf }] = [await load('./index'), await load('../../base/total')];
+    onTestFinished(money.ownAccount.watch(() => undefined));
+    const total = () => {
+      const own = money.ownAccount.read();
+      return 'value' in own ? totalOf(own.value) : own.is;
+    };
+    expect(total()).toBeNull();
+    // who never lent or borrowed has it at once
+    w.readings.get(LENDING)!.set(read(null));
+    expect(total()).toBe('1500');
+  });
+
+  // Catches: a debt without a price left out of the sum without a word: $1,400 for somebody who owes coins worth 400 of it.
+  it('says no total where a debt has no price', async () => {
+    const { money, total } = await lender('1400', [line('USDC', '1400', '0', '0'), line('HYPE', '0', '0', '10')]);
+    expect(total()).toBeNull();
+    expect(money.have.read()).toMatchObject({ value: { everything: null } });
+  });
+
+  // Catches: $1,000 of their own read as $1,500 or $500 for some seconds after each loan, because the balance and the loans are of two moments (#19648).
+  it('stays the same whichever of the balance, the summary and the loans is read first', async () => {
+    const { cash, sum: summed, lending, total } = await lender('1500', [line('USDC', '1500', '0', '500')]);
+    expect(total()).toBe('1000');
+    // 200 more are borrowed
+    summed('1700');
+    expect(total()).toBe('1000');
+    cash('1700');
+    expect(total()).toBe('1000');
+    lending(read([line('USDC', '1700', '0', '700')]));
+    expect(total()).toBe('1000');
+    // and all of it is paid back, which the loans tell first
+    lending(read([line('USDC', '1000', '0', '0')]));
+    expect(total()).toBe('1000');
+    cash('1000');
+    summed('1000');
+    expect(total()).toBe('1000');
+  });
+
+  // Catches: a total that goes on standing for somebody who owes money after the exchange stopped saying how much.
+  it('takes the total back half a minute after the loans were last read, and has it again with the next answer', async () => {
+    const { money, lending, total } = await lender('1500', [line('USDC', '1500', '0', '500')]);
+    expect(total()).toBe('1000');
+    vi.advanceTimersByTime(29_000);
+    expect(total()).toBe('1000');
+    vi.advanceTimersByTime(1_000);
+    expect(total()).toBeNull();
+    expect(money.have.read()).toMatchObject({
+      value: {
+        gaps: expect.arrayContaining([
+          expect.objectContaining({ id: 'trading', why: 'What you lent and borrowed there isn’t known right now' }),
+        ]),
+      },
+    });
+    // one from before is no answer to what is owed now
+    lending({ ...ok([line('USDC', '1500', '0', '500')]), at: Date.now() - 31_000 });
+    expect(total()).toBeNull();
+    lending(read([line('USDC', '1500', '0', '500.02')]));
+    expect(total()).toBe('999.98');
+  });
+
+  // Catches: the total gone for everybody, also who never borrowed, a minute after the exchange went silent, where the last one stands with its time.
+  it('keeps the last total as an earlier one while the whole exchange is silent', async () => {
+    const { money, lending } = await lender('1500', [line('USDC', '1500', '0', '500')]);
+    expect(money.have.read()).toMatchObject({ is: 'known', value: { everything: '1000' } });
+    const was = Date.now();
+    vi.advanceTimersByTime(40_000);
+    const silent = (value: unknown) => ({ ...ok(value), failure: { message: 'No answer.' }, at: was });
+    w.readings.get('b:0xann')!.set(silent([lies('USDC', '1500')]));
+    w.readings.get('perps-account-summary:0xann')!.set(silent(summary('1500')));
+    lending(silent([line('USDC', '1500', '0', '500')]));
+    expect(money.have.read()).toMatchObject({ is: 'old', value: { everything: '1000' } });
+    // it speaks again, and only what is borrowed isn't said
+    w.readings.get('b:0xann')!.set(read([lies('USDC', '1700')]));
+    expect(money.ownAccount.read()).toMatchObject({ value: { inTrading: null } });
   });
 });
 

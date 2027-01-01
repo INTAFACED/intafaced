@@ -344,7 +344,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             }
             b={
               stop && cover?.is !== 'late' ? (
-                <span className={tone(atExit(stop))}>{cash(atExit(stop), true)}</span>
+                <span className={tone(atExit(stop))}>{makes(atExit(stop))}</span>
               ) : cover?.is === 'none' ? (
                 'Set one'
               ) : (

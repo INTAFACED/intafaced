@@ -6,6 +6,7 @@ import type { VenueOrder, VenuePosition, VenueUp } from '../../../features/trade
 import type { Draft, Outcome, Preview, Problem } from '../../plug';
 import { atRate } from '../../base/aside';
 import { percentOf } from '../../base/cents.ts';
+import { partsInCents } from '../../base/exits';
 import { add, dec, SCALE, str, times, ZERO, type Scaled } from './amounts';
 import { kept, once, partOf } from './aside';
 import { ofCoin } from './coin-kind';
@@ -232,10 +233,12 @@ export function together(
   const whole = plans.every((one) => one.preview.earns?.whole === true);
   const guards = !guarding
     ? undefined
-    : plans.flatMap(({ market, preview: { exits, stood, aheadIfStop } }) => {
-        const side = held.find((one) => one.symbol === market)?.side;
-        return side && exits?.stop ? [{ market, side, stop: exits.stop, was: stood?.stop ?? null, makes: aheadIfStop ?? null }] : [];
-      });
+    : partsInCents(
+        plans.flatMap(({ market, preview: { exits, stood, aheadIfStop } }) => {
+          const side = held.find((one) => one.symbol === market)?.side;
+          return side && exits?.stop ? [{ market, side, stop: exits.stop, was: stood?.stop ?? null, makes: aheadIfStop ?? null }] : [];
+        }),
+      );
   const atStops = guards && total(guards.map((one) => one.makes));
   const exitsText = { a: 'a stop loss', each: 'stop loss', plural: 'stop losses', withTargets: 'stop losses and targets' };
   const words = guards

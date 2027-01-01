@@ -35,7 +35,9 @@ const PUSHED: Readonly<Record<string, string>> = {
   orders: 'Orders that fill',
   price_alerts: 'Your alerts, and orders that wait for you',
 };
-const ALWAYS = 'A trade without protection or near a forced close always reaches you here, also with the app closed.';
+/** When a trade speaks here, and when it doesn't. The service decides it: `evaluateForcedClose` and `evaluateUnprotected` in svc-trade's `urgent-notice-math.ts`. */
+const DANGERS =
+  'Also with the app closed, you hear of a trade near liquidation, one whose stop covers only a part or comes after liquidation, and one without a stop that a bad day could liquidate. You get no warning about any other trade without a stop.';
 const listed = (all: readonly string[]): string => (all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
 const placesOf = (here: boolean, others: number): string =>
   here
@@ -191,8 +193,8 @@ export function Telling(): JSX.Element {
                   : (pushNote ??
                     (pushHere
                       ? pushNoteDevice
-                        ? `${ALWAYS} ${pushNoteDevice}`
-                        : ALWAYS
+                        ? `${DANGERS} ${pushNoteDevice}`
+                        : DANGERS
                       : pushStep
                         ? pushStep
                         : others

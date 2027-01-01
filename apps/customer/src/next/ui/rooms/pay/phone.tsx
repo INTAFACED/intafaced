@@ -67,6 +67,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
           engine={engine}
           id={id}
           to={to}
+          bring={(page) => open(page, -1)}
           hold={({ off, go, words }) => (
             <Hold off={off} go={go} thumb>
               {words}

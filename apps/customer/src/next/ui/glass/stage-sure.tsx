@@ -641,7 +641,7 @@ function Others({ but, ended }: { but: string | null; ended: string | null }): J
           face={n.market ? <Face of={baseOf(plug, n.market)} share={n.market.includes(':')} /> : <Sign of="between" />}
           name={n.words}
           more={n.when}
-          b={n.cost ? cash(n.cost) : ''}
+          b={n.cost ? costs(n.cost) : ''}
         />
       ))}
     </Group>
