@@ -1,6 +1,9 @@
-const p = await home('phone');
-await p.go('/trade').catch(e=>print('go', e.message.slice(0,300)));
-await p.page.waitForTimeout(1500);
-print(p.page.url());
-print(await p.snap('phone-trade'));
-print(await kit.pressable(p.page));
+const p = await open('phone');
+await p.page.getByRole('button', { name: /^Bitcoin BTC/ }).first().click();
+await p.page.waitForTimeout(2000);
+await p.page.getByRole('button', { name: /^(Long|Buy)/ }).last().click();
+await p.page.waitForTimeout(2500);
+print(await p.snap('form'));
+const body = p.page.locator('.sh-body').last();
+print(await body.getAttribute('data-loss'), await body.innerText());
+print('PAGE', (await p.page.locator('body').innerText()).slice(-900));
