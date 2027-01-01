@@ -1,0 +1,42 @@
+const U = (n) => '7b3f2222-30b9-4155-8813-' + String(n).padStart(12, '0');
+const ago = (min) => String(Date.now() - min * 60000);
+const qr = (n, minor, what, by, min, more = {}) => ({ id: U(n), minor, what, code: 'ABC1231231' + n, madeMs: ago(min + 1), arrivedMs: ago(min), receipt: U(900 + n), by, split: null, closed: false, refunded: '0', refunds: [], ...more });
+const cash = (n, minor, given, what, by, min, more = {}) => ({ id: U(n), minor, given, what, atMs: ago(min), by, split: null, refunded: '0', refunds: [], ...more });
+globalThis.D = {
+  none: true, drawer: { openedMs: ago(300), openedBy: 'Maya', last: U(1), countedMs: ago(60) }, me: null, link: null, closed: false,
+  sales: [qr(11, '1950', 'Brunch for two', 'Leo', 22), qr(12, '450', 'Flat white', 'Maya', 95, { refunded: '125', refunds: [{ id: U(51), sale: U(12), minor: '125', state: 'done', atMs: ago(30) }] }), qr(13, '700', 'Cake', 'Maya', 130, { arrivedMs: null, receipt: null, closed: true }), qr(14, '900', 'Two teas', 'Leo', 1, { arrivedMs: null, receipt: null })],
+  cash: [cash(21, '325', '500', 'Croissant', 'Maya', 12), cash(22, '725', '1000', 'Cake', 'Maya', 48), cash(23, '450', '2000', 'Flat white', 'Leo', 75)],
+};
+const dd = () => ({ openedMs: ago(300), openedBy: 'Maya', float: '10000', sales: '3', gross: '1500', back: '0', off: D.closed ? '-55' : '-50', has: D.closed ? '11445' : '11450', counts: [{ atMs: ago(60), by: 'Leo', counted: '10400', off: '-50', hands: [{ by: 'Leo', minor: '450' }] }, ...(D.closed ? [{ atMs: ago(0), by: null, counted: '11445', off: '-5', hands: [{ by: 'Maya', minor: '1050' }] }] : [])], since: [{ by: 'Maya', minor: '1050' }], last: U(1) });
+const day = (c, more) => ({ no: null, closedMs: null, sales: '2', gross: '2400', fee: '0', back: '125', guests: '0', net: '2275', cash: c, ...more });
+globalThis.wire = async (q) => {
+  const ok = (data) => ({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: { data } }) });
+  await q.route(/bankPay\.till[A-Z]\w*/, async (route) => {
+    const u = route.request().url(), is = /bankPay\.(till\w+)/.exec(u)[1];
+    if (is === 'tillShop') { D.none = false; return route.fulfill(ok({ name: 'Corner Café', city: '', number: '' })); }
+    if (is === 'tillSales') return route.fulfill(ok({ checked: true, nowMs: String(Date.now()), shop: D.none ? null : { name: 'Corner Café', city: '', number: '' }, me: D.me, link: D.link, staff: D.none ? [] : [{ id: U(2), name: 'Maya' }, { id: U(3), name: 'Leo' }], held: null, sales: D.none ? [] : D.sales, drawer: D.none ? null : D.drawer, cash: D.none ? [] : D.cash }));
+    if (is === 'tillDays') return route.fulfill(ok({ open: D.closed ? day(null, { sales: '0', gross: '0', back: '0', net: '0' }) : day(dd()), gaps: [], days: D.closed ? [day(dd(), { no: '1', closedMs: String(Date.now()) })] : [], held: null }));
+    if (is === 'tillCash') return route.abort();
+    return route.fulfill(ok({ ok: true }));
+  });
+};
+globalThis.P = await home('phone'); await wire(P.page); await wire(page);
+for (const [name, q, snap] of [['phone', P.page, (n) => P.snap(n)], ['laptop', page, (n) => t.snap(n)]]) {
+  D.none = true; D.closed = false; D.me = null;
+  const txt = async () => (await q.locator('.till').first().innerText()).replace(/\n+/g, ' | ').slice(0, 800);
+  const B = (n) => q.getByRole('button', { name: n });
+  await q.goto('https://app.local-test.invalid/my/till'); await q.waitForTimeout(3500);
+  if (await B('Not now').count()) await B('Not now').click();
+  await B('Cashiers, cash and closing the day').click({ timeout: 15000 }); await q.getByLabel('Shop name').fill('Corner Café'); await q.waitForTimeout(400);
+  print(name + ' NAME ' + await txt()); await snap(name + '-u0-name');
+  await B('Open the shop').click(); await q.getByLabel('Amount, in dollars').waitFor({ timeout: 15000 });
+  await q.getByLabel('Amount, in dollars').fill('4.50'); await q.getByLabel('What for?').fill('Flat white'); await q.waitForTimeout(600);
+  print(name + ' TILL ' + await txt()); await snap(name + '-u1-till');
+  await B('Paid in cash').click(); await B('$20.00').click(); await q.waitForTimeout(400); print(name + ' CASH ' + await txt()); await snap(name + '-u2-cash');
+  await B('Cash received').click(); await q.getByText('Change from').waitFor({ timeout: 8000 }); print(name + ' GAVE ' + await txt());
+  await q.goto('https://app.local-test.invalid/my/till/' + U(14)); await q.waitForTimeout(2500); print(name + ' CODE ' + await txt()); await snap(name + '-u3-code');
+  await q.goto('https://app.local-test.invalid/my/till/book'); await q.getByLabel('Counted in the drawer, in dollars').fill('114.45'); await q.waitForTimeout(500);
+  print(name + ' BOOK ' + await txt()); await snap(name + '-u4-book');
+  D.closed = true; await q.reload(); await q.getByText('Day 1, closed').waitFor({ timeout: 20000 }); print(name + ' CLOSED ' + await txt()); await snap(name + '-u5-closed');
+  await q.goto('https://app.local-test.invalid/my/till/cashiers'); await q.waitForTimeout(2000); print(name + ' STAFF ' + await txt());
+}
