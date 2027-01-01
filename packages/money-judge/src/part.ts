@@ -1,9 +1,10 @@
 import type { Change } from './changed.js';
-import type { Dice, Usdc, World } from '@intafaced/pretend-chain';
+import type { Dice, Provider, Usdc, World } from '@intafaced/pretend-chain';
 import type { Book, Deal, Ending } from './book.js';
 import type { Front } from './front.js';
 import type { People } from './people.js';
 import type { Station } from './power.js';
+import type { ServiceLine } from './service-line.js';
 
 /** What every part of a day shares: the network and its dollars, the people, the judge's book and the dice. */
 export interface Town {
@@ -15,6 +16,12 @@ export interface Town {
   readonly people: People;
   /** Where the services of this day answer, by their folder. One part of the app that asks another finds it here. */
   readonly services: ReadonlyMap<string, string>;
+  /** The line to a service that others of this day ask, by its folder. */
+  readonly lines: ReadonlyMap<string, ServiceLine>;
+  /** What each of these services hears of the network, by its folder. */
+  nodesOf(service: string): readonly Provider[];
+  /** Every service has looked whole rounds at a network that stands still. What is read in there has to lie in the branch that counts now. */
+  still<T>(work: () => Promise<T>): Promise<T>;
   /** A folder for this day only, for files that a service reads at its start. */
   readonly folder: string;
   /** How often this service has started, and whether it runs now. Where there are two of it: whether one of them does. */
@@ -56,6 +63,10 @@ export interface Part {
   handsIn?(deal: Deal): void;
   /** All is over, and what it says now has to be all of what happened. */
   last(): Promise<void>;
+  /**
+   * After that, without any dice: what needs several things at one moment, and so hardly ever happens on a day. By people of their own, one after the other.
+   */
+  readonly scenes?: Readonly<Record<string, () => Promise<void>>>;
 }
 export interface PartKind {
   /** What it is called in a round, and what its payments carry. */

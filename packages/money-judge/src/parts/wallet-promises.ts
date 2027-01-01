@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { ServiceName } from '@intafaced/contracts/service-keys';
-import { hexOf, sure } from '@intafaced/feature-kit';
+import { fieldOf, hexOf, sure } from '@intafaced/feature-kit';
 import * as call from '@intafaced/money-contract';
 import { lower, secondOf, USDC_ABI, type Block } from '@intafaced/pretend-chain';
-import { encodeFunctionData, type Address, type Hex } from 'viem';
+import { encodeFunctionData, numberToHex, toFunctionSelector, type Address, type Hex } from 'viem';
 import { lowest, mostOf, SOON, unitsOf, usd, type Book, type Deal, type Limit, type Ward } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
@@ -21,6 +21,9 @@ const PART = 'wallet-promises';
 const PLAYED = ['people-pay', 'get-paid'] as const satisfies readonly call.Room[];
 type Service = ServiceName;
 const ANYBODY: Address = '0x00000000000000000000000000000000000a11ce';
+/** The token is asked what somebody has. */
+const HAS = toFunctionSelector('balanceOf(address)');
+const SOMEBODY_ELSE: Address = '0x00000000000000000000000000000000000b0b00';
 /** As Circle's token has them (EIP-3009). */
 const TYPES = {
   TransferWithAuthorization: [
@@ -345,7 +348,7 @@ export class WalletPromises implements Part {
     );
   }
   /** Asked before anything is signed, and asked again with the same keys by whoever never heard. */
-  private async asks(all: readonly Order[], units?: bigint): Promise<Heard> {
+  private async asks(all: readonly Order[], units?: bigint, times = this.town.dice.chance(0.15) ? 2 : 1): Promise<Heard> {
     const { dice, world } = this.town;
     const { book } = this;
     const one = sure(all[0]);
@@ -376,8 +379,8 @@ export class WalletPromises implements Part {
         done: (heard) => this.answered(all, heard, { ...at, units }),
       });
     };
-    const heard = await Promise.all(dice.chance(0.15) ? [once(), once()] : [once()]);
-    if (heard.every((h) => h.is === 'nothing') && dice.chance(0.5)) heard.push(await once());
+    const heard = await Promise.all(Array.from({ length: times }, once));
+    if (!heard.some((h) => h.is !== 'nothing') && dice.chance(0.5)) heard.push(await once());
     const said = heard.find((h) => h.is !== 'nothing') ?? sure(heard[0]);
     book.say(`${names}${units === undefined ? '' : ` for ${usd(units)}`}: ${said.is === 'no' ? said.code : said.is}`);
     return said;
@@ -639,7 +642,7 @@ export class WalletPromises implements Part {
     }
   }
 
-  private async moves(o: Order, { to, units }: { to: Address; units: bigint }): Promise<Hex> {
+  private async moves(o: Order, { to, units, by = ANYBODY }: { to: Address; units: bigint; by?: Address }): Promise<Hex> {
     const { deal } = o;
     const [from, nonce] = [deal.who.address, sure(deal.numbers[0])];
     const { validAfter, validBefore } = deal;
@@ -651,7 +654,7 @@ export class WalletPromises implements Part {
     });
     const args = [from, to, units, validAfter, validBefore, nonce, signature] as const;
     const data = encodeFunctionData({ abi: USDC_ABI, functionName: 'transferWithAuthorization', args });
-    return this.town.world.send({ from: ANYBODY, to: this.town.usdc.address, data });
+    return this.town.world.send({ from: by, to: this.town.usdc.address, data });
   }
   /** Signed and sent, or sent once more. Each amount that was agreed to can come from somewhere. */
   private async send(o: Order): Promise<void> {
@@ -669,7 +672,7 @@ export class WalletPromises implements Part {
     [o.dropped, o.deal.stopping] = [true, true];
     this.book.say(`${o.deal.who.key} never sends ${o.deal.note}`);
   }
-  private async cancel(o: Order): Promise<void> {
+  private async cancel(o: Order, by = ANYBODY): Promise<void> {
     [o.dropped, o.deal.stopping] = [true, true];
     const { who, numbers } = o.deal;
     const nonce = sure(numbers[0]);
@@ -680,7 +683,7 @@ export class WalletPromises implements Part {
       message: { authorizer: who.address, nonce },
     });
     const data = encodeFunctionData({ abi: USDC_ABI, functionName: 'cancelAuthorization', args: [who.address, nonce, signature] });
-    this.town.world.send({ from: ANYBODY, to: this.town.usdc.address, data });
+    this.town.world.send({ from: by, to: this.town.usdc.address, data });
     this.book.say(`${who.key} stops ${o.deal.note} at the token`);
   }
   /** The payer signs the same number for somebody else, in another app. */
@@ -1040,5 +1043,90 @@ export class WalletPromises implements Part {
         book.must('3 free', purse.free === has, () => `${who.key} has ${has}, nothing is promised any more, and ${purse.free} is free`);
       else book.must('7 settles', purse !== null, () => `${who.key}'s wallet can't be seen in the end`);
     }
+  }
+
+  // ------------------------------------------------------------------ what needs several things at one moment
+
+  get scenes(): Readonly<Record<string, () => Promise<void>>> {
+    if (this.rooms.length === 0) return {};
+    return {
+      'its block is replaced, and its number is taken by something else there': () => this.isReplaced(),
+      'a node answers out of two blocks at once': () => this.twoBlocks(),
+    };
+  }
+  /** Somebody new with so many dollars pays this, and has a yes to it. */
+  private async promised(who: Human, units: bigint): Promise<Order> {
+    const { dice, people } = this.town;
+    const to = sure(people.all.find((h) => h !== who));
+    const one = this.order(dice.one(this.rooms), who, { to, units, dies: this.now + 7_200n });
+    this.takes.push([one]);
+    const heard = await this.asks([one], undefined, 1);
+    this.book.must('7 settles', heard.is === 'yes', () => `${one.deal.name} of ${usd(units)} got no yes: ${JSON.stringify(heard)}`);
+    return one;
+  }
+  private async somebodyNew(name: string, units: bigint): Promise<Human> {
+    const who = this.town.people.add(name);
+    this.book.gives(who, units);
+    await this.town.world.blocks(1);
+    return who;
+  }
+  /** It was said to have arrived, and then its block is replaced by one in which its number goes another way. Whoever looks sees no moment without it. */
+  private async isReplaced(): Promise<void> {
+    const { dice, world } = this.town;
+    const { book } = this;
+    const one = await this.promised(await this.somebodyNew('gus', 9_000_000n), 4_000_000n);
+    await this.moves(one, { to: one.to.address, units: one.deal.units });
+    await world.blocks(1);
+    const { number } = world.newest;
+    await this.town.still(async () => {
+      const said = await this.read(one);
+      book.must('7 settles', said?.state === 'arrived', () => `${one.deal.name} is in the newest block, and is ${said?.state}`);
+    });
+    // Both wait for the block that takes the other's place.
+    if (dice.chance(0.5)) await this.cancel(one, SOMEBODY_ELSE);
+    else await this.moves(one, { to: one.to.address, units: one.deal.units, by: SOMEBODY_ELSE });
+    await world.replace({ blocks: world.newest.number - number + 1, keep: 'none' });
+    book.replaced = world.seconds;
+    await this.town.still(() => this.read(one));
+  }
+  /**
+   * A practice network that makes a block answers what somebody has by the new one, and everything else by the one before. So a payment has left, and seems
+   * to be still to come. Whoever has just enough beside it isn't refused for good by that.
+   */
+  private async twoBlocks(): Promise<void> {
+    const { world } = this.town;
+    const who = await this.somebodyNew('hal', 10_000_000n);
+    const first = await this.promised(who, 6_000_000n);
+    const before = world.newest;
+    await this.town.rounds();
+    let isOver = false;
+    const nodes = this.town.nodesOf('svc-money');
+    for (const provider of nodes) {
+      const node = sure(provider.nodes.find((n) => n.options.kind === 'fine'));
+      const old = numberToHex(before.number);
+      let hasAsked = false;
+      provider.instead = ({ method, params }) => {
+        const [what, at] = params;
+        if (isOver || world.newest === before) return undefined;
+        if (method === 'eth_getBlockByNumber' && what === 'latest') return node.answer(method, [old, at]);
+        if (method === 'eth_blockNumber') {
+          // After the balance they look once more whether there is a newer block, and that one comes only now.
+          isOver = hasAsked;
+          return Promise.resolve(old);
+        }
+        const data = String(fieldOf(what, 'data')).toLowerCase();
+        if (method !== 'eth_call' || !data.startsWith(HAS) || !data.endsWith(who.address.slice(2))) return undefined;
+        hasAsked = true;
+        return node.answer(method, [what, { blockHash: world.newest.hash, requireCanonical: true }]);
+      };
+    }
+    try {
+      await this.moves(first, { to: first.to.address, units: first.deal.units });
+      await world.blocks(1);
+      await this.promised(who, 4_000_000n);
+    } finally {
+      for (const provider of nodes) provider.instead = null;
+    }
+    this.book.must('7 settles', isOver, () => 'nobody was answered out of two blocks');
   }
 }
