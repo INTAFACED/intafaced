@@ -316,7 +316,7 @@ export function Why(): JSX.Element {
 export function Outside({ door, phone = false, children }: { door(): void; phone?: boolean; children?: ReactNode }): JSX.Element {
   return (
     <>
-      <h2 className="ai-says">Let your AI find the idea. You decide if it trades.</h2>
+      <h2 className="ai-says">Review AI strategies before trading.</h2>
       {phone ? null : <Why />}
       {children}
       <button type="button" className="press" onClick={door}>

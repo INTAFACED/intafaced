@@ -311,7 +311,7 @@ describe('worst-day unprotected risk math', () => {
     const askWithLine = answerQuestion({ intent: 'safety', de: false, when: 'week', direct: true }, { now: NOW, line: homeDesk });
     expect(`${askWithLine.why}.`).toBe(homeDesk!.words);
     const askWithLineDe = answerQuestion({ intent: 'safety', de: true, when: 'week', direct: true }, { now: NOW, line: homeDesk });
-    expect(askWithLineDe.why).toBe('Dein BTC-Kauf hat keinen Auto-Verkauf bei Kursfall. Möchtest du einen?');
+    expect(askWithLineDe.why).toBe('Dein BTC-Kauf hat keinen Stop-Loss bei Kursfall. Möchtest du einen?');
 
     // When a bare trade's worst day would NOT liquidate it (26% room vs 14% worst day), Home/Desk stay quiet
     // (`no_stop_prod_wd_liq`), while "Am I safe?" STILL says it has no stop loss and what its worst day would cost!

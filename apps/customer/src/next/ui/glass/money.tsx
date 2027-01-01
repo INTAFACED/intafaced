@@ -497,8 +497,14 @@ function Total(): JSX.Element {
               <button key={x.id} type="button" title={x.words ?? x.name} onClick={() => open('', x.to)}>
                 <span>
                   <i className={x.is} style={{ '--i': i } as CSSProperties} />
-                  <em className="whole">{x.name}</em>
-                  <em className="brief">{SHORT[x.name] ?? x.name}</em>
+                  {/* Listened to, a part has its whole name also where the eye gets the short one. */}
+                  <em className="name">{x.name}</em>
+                  <em className="whole" aria-hidden>
+                    {x.name}
+                  </em>
+                  <em className="brief" aria-hidden>
+                    {SHORT[x.name] ?? x.name}
+                  </em>
                 </span>
                 <b>{cash(x.amount)}</b>
                 <small>

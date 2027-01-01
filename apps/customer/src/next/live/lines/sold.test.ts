@@ -299,19 +299,22 @@ describe('“What did my stop save me?”', () => {
     expect(search(question, lower, '48840', { spoken: ['what did my stop safe me'] }).says).toBe(home);
   });
 
-  it.each(['was hat mir mein Stop gespart', 'hat mein Stop geholfen', 'Was hat mir mein Auto-Verkauf gespart?'])(
-    'answers “%s” in German',
-    (question) => {
-      expect(search(question, lower, '48840').says).toBe(
-        'Dein Auto-Verkauf hat bei 49.000 USD verkauft. Der Kurs ist jetzt für deine 1,5 BTC um 240,00 USD niedriger.',
-      );
-      expect(search(question, lower, '49000').says).toBe(
-        'Dein Auto-Verkauf hat 1,5 BTC bei 49.000 USD verkauft. Der Kurs ist jetzt nicht niedriger.',
-      );
-      expect(search(question, [], '49000').says).toBe('In den letzten 12 Stunden hat kein Auto-Verkauf verkauft.');
-      expect(search(question, 'unread', '49000').says).toBe('Das kann ich gerade nicht sagen.');
-    },
-  );
+  it.each([
+    'was hat mir mein Stop gespart',
+    'hat mein Stop geholfen',
+    'Was hat mir mein Auto-Verkauf gespart?',
+    'Was hat mir mein Auto-Ausstieg gespart?',
+    'Was hat mir mein Stop-Loss gespart?',
+  ])('answers “%s” in German', (question) => {
+    expect(search(question, lower, '48840').says).toBe(
+      'Dein Stop-Loss hat bei 49.000 USD verkauft. Der Kurs ist jetzt für deine 1,5 BTC um 240,00 USD niedriger.',
+    );
+    expect(search(question, lower, '49000').says).toBe(
+      'Dein Stop-Loss hat 1,5 BTC bei 49.000 USD verkauft. Der Kurs ist jetzt nicht niedriger.',
+    );
+    expect(search(question, [], '49000').says).toBe('In den letzten 12 Stunden hat kein Stop-Loss verkauft.');
+    expect(search(question, 'unread', '49000').says).toBe('Das kann ich gerade nicht sagen.');
+  });
 
   // Catches: the answer about a short in a long's words, or without its amount, in either language.
   it('answers for a short in its own words', () => {
@@ -325,8 +328,8 @@ describe('“What did my stop save me?”', () => {
       [en, '49000', 'Your stop loss bought back 1.5 BTC at $49,000. The price isn’t higher now.'],
       [en, '48000', 'Your stop loss bought back 1.5 BTC at $49,000. The price isn’t higher now.'],
       [en, '49000.001', 'Your stop loss bought back 1.5 BTC at $49,000. The price is now less than a cent higher for that size.'],
-      [de, '49160', 'Dein Auto-Ausstieg hat bei 49.000 USD zurückgekauft. Der Kurs ist jetzt für deine 1,5 BTC um 240,00 USD höher.'],
-      [de, '49000', 'Dein Auto-Ausstieg hat 1,5 BTC bei 49.000 USD zurückgekauft. Der Kurs ist jetzt nicht höher.'],
+      [de, '49160', 'Dein Stop-Loss hat bei 49.000 USD zurückgekauft. Der Kurs ist jetzt für deine 1,5 BTC um 240,00 USD höher.'],
+      [de, '49000', 'Dein Stop-Loss hat 1,5 BTC bei 49.000 USD zurückgekauft. Der Kurs ist jetzt nicht höher.'],
     ] as const)
       expect(search(question, one, mark).says).toBe(words);
     expect(search(en, one, null).says).toBe(cant);
@@ -348,13 +351,13 @@ describe('“What did my stop save me?”', () => {
     [en, lower, '52000', 'Your stop loss sold 1.5 BTC at $49,000. The price isn’t lower now.'],
     [en, parts, '50000', 'Your stop loss sold 1.5 BTC at $48,990 on average. The price isn’t lower now.'],
     [en, lower, '48999.999', 'Your stop loss sold 1.5 BTC at $49,000. The price is now less than a cent lower for that size.'],
-    [de, lower, '49000', 'Dein Auto-Verkauf hat 1,5 BTC bei 49.000 USD verkauft. Der Kurs ist jetzt nicht niedriger.'],
-    [de, parts, '50000', 'Dein Auto-Verkauf hat 1,5 BTC im Schnitt bei 48.990 USD verkauft. Der Kurs ist jetzt nicht niedriger.'],
+    [de, lower, '49000', 'Dein Stop-Loss hat 1,5 BTC bei 49.000 USD verkauft. Der Kurs ist jetzt nicht niedriger.'],
+    [de, parts, '50000', 'Dein Stop-Loss hat 1,5 BTC im Schnitt bei 48.990 USD verkauft. Der Kurs ist jetzt nicht niedriger.'],
     [
       de,
       lower,
       '48999.999',
-      'Dein Auto-Verkauf hat 1,5 BTC bei 49.000 USD verkauft. Der Kurs ist jetzt für diese Menge um weniger als einen Cent niedriger.',
+      'Dein Stop-Loss hat 1,5 BTC bei 49.000 USD verkauft. Der Kurs ist jetzt für diese Menge um weniger als einen Cent niedriger.',
     ],
   ])('says what it sold and at what price: “%s”, %#', (question, fills, mark, words) => {
     expect(search(question, fills, mark).says).toBe(words);

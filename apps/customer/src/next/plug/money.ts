@@ -146,6 +146,8 @@ export interface Way {
   fee: Dec | null;
   /** "1 USDC to Hyperliquid", "The network's fee is paid in ETH". */
   feeWords: string;
+  /** Out of the wallet, and we pay its network: it costs them nothing. */
+  weSend?: true;
   /** How long it normally takes, in seconds. */
   takes: number | null;
   /** What the person has to do on the way. */
@@ -283,6 +285,8 @@ export interface Move {
   arrives: Dec | null;
   /** What it cost in another coin than its own, beside `fee`. */
   also?: { asset: string; amount: Dec };
+  /** Out of the wallet, and we pay its network. */
+  weSend?: true;
   from: End;
   to: End;
   startedAt: Time;

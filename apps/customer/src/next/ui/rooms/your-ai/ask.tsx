@@ -30,7 +30,7 @@ export function Allows({ idea, limits }: { idea: TestIdea; limits: Limits }): JS
         </div>
       ))}
       <div>
-        <dt>Ends by itself</dt>
+        <dt>End time</dt>
         <dd>{whenOf(limits.until)}</dd>
       </div>
     </dl>
@@ -108,12 +108,12 @@ export function AsksToRun({
       <>
         <Allows idea={idea} limits={limits} />
         <p className="rk-note">
-          {test.is === 'unknown' ? 'Its test can’t be read right now, so it can’t begin.' : 'It can begin once its first test is done.'}
+          {test.is === 'unknown' ? 'Backtest unavailable. Trading is blocked.' : 'Trading requires a completed backtest.'}
         </p>
       </>
     );
   if (t.id !== testId || t.coin !== idea.market || t.step !== idea.interval || !t.asRun || t.asRun.open.length > 0 || t.madeUp)
-    return <p className="rk-warn">Its test and what it asks for aren’t the same idea, so it can’t begin.</p>;
+    return <p className="rk-warn">Couldn’t verify the requested strategy against its backtest. Trading is blocked.</p>;
   const forget = (): void => {
     show(null);
     warn(null);
@@ -230,7 +230,7 @@ export function AsksToRun({
         </p>
       ) : !shown || changed ? (
         <button type="button" className="press" disabled={!!one.busy} onClick={read}>
-          {one.busy ? 'Reading its figures' : changed ? 'Its figures changed. Read them again' : 'Check it before it trades'}
+          {one.busy ? 'Checking figures' : changed ? 'Figures changed. Review again' : 'Review trading limits'}
         </button>
       ) : (
         <>
