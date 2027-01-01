@@ -1,9 +1,7 @@
-const u = typeof t.user === 'function' ? await t.user() : t.user;
-const pw = u?.password ?? u?.pass;
-if (!pw) return 'no password handle; keys: ' + Object.keys(u||{}).join(',');
-await page.getByRole('textbox', { name: /Your password/ }).fill(pw);
-const b = page.getByRole('button', { name: 'Hold to freeze' }); await b.scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
-const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(5000); await t.snap('frozen-laptop');
-const p = await open('phone'); await p.page.waitForTimeout(12000); await p.snap('ph-signed-out');
-return 'LAPTOP ' + (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600) + '\nPHONE ' + (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600);
+const who = kit.freshTester();
+const a = await kit.openTester({ size: 'laptop', shotName: x => 'fz-laptop-' + x + '.webp' });
+await kit.signUp(a, who);
+await kit.getFunded(a);
+globalThis.fz = { who, a };
+await a.go('/money'); await a.page.waitForTimeout(5000);
+return (await a.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,400);
