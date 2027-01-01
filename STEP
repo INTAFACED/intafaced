@@ -1,8 +1,11 @@
-await t.snap('l14-fixed-form');
-const f = page.getByRole('textbox', { name: 'Stop loss', exact: true }).last();
-await f.fill('46900');
-await page.waitForTimeout(600);
-await page.getByRole('button', { name: 'Review exits' }).click();
-await page.waitForTimeout(1500);
-await t.snap('l15-fixed-review');
-return await page.locator('dialog, [role=dialog]').last().innerText()
+await page.getByRole('button', { name: 'Set BTC stop to 46,900' }).click();
+await page.waitForTimeout(7000);
+await t.snap('l16-fixed-set');
+await page.getByRole('button', { name: 'Done' }).first().click().catch(()=>{}); await page.waitForTimeout(800);
+const after = await page.locator('body').innerText();
+const o1 = after.slice(after.indexOf('Open orders'), after.indexOf('Open orders')+400);
+const half = await t.close('BTC', { half: true });
+await page.waitForTimeout(3000);
+await t.snap('l17-half');
+const a2 = await page.locator('body').innerText();
+return [o1, half, a2.slice(a2.indexOf('Open orders'), a2.indexOf('Open orders')+500)]
