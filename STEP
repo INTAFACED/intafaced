@@ -1,8 +1,6 @@
-await t.page.keyboard.press('Escape');
-const b = await t.page.locator('canvas').first().boundingBox();
-const point = async (fy, name) => { await t.page.mouse.move(b.x + b.width * 0.35, b.y + b.height * 0.5); await t.page.mouse.move(b.x + b.width * 0.55, b.y + b.height * fy, { steps: 12 }); await t.page.waitForTimeout(1500); await t.snap(name); print(name, (await t.page.locator('.atPointer').first().innerText().catch(() => 'none')).replace(/\n/g, ' | ')); };
-await point(0.25, 'point-above'); await point(0.72, 'point-below');
-await t.page.getByRole('button', { name: /^How many charts/ }).click(); await t.page.waitForTimeout(400);
-print('counts', (await t.page.locator(':popover-open').last().innerText().catch(() => 'none')).replace(/\n/g, ' ')); await t.snap('charts-menu');
-await t.page.locator(':popover-open').last().getByText('5', { exact: true }).first().click().catch((e) => print(String(e).slice(0, 200))); await t.page.waitForTimeout(1500); await t.snap('five-charts');
-print('charts now', (await t.page.getByRole('button', { name: /^How many charts/ }).getAttribute('aria-label')));
+const b = await t.page.locator('canvas').first().boundingBox(); print(JSON.stringify(b));
+const x = b.x + b.width * 0.5, y = b.y + b.height * 0.3;
+print('under', await t.page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e.tagName + '.' + e.className + ' < ' + e.parentElement.className; }, [x, y]));
+await t.page.mouse.move(x - 60, y); await t.page.waitForTimeout(200); await t.page.mouse.move(x, y, { steps: 5 }); await t.page.waitForTimeout(600);
+print((await t.page.locator('.atPointer').allInnerTexts()).join(' || ').replace(/\n/g, ' | '));
+await t.page.mouse.move(x + 2, y + 1); await t.page.waitForTimeout(600); print((await t.page.locator('.atPointer').allInnerTexts()).join(' || ').replace(/\n/g, ' | ')); await t.snap('cross');
