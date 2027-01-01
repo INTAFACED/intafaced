@@ -1,10 +1,10 @@
 const p = await open('phone');
-await p.page.getByRole('button', { name: 'Close this page' }).last().click().catch(()=>{});
-await p.page.waitForTimeout(1200);
-const r = await p.close('BTC').catch(e=>'ERR '+e.message.slice(0,300));
-await p.page.waitForTimeout(3000);
-for (let i=0;i<3;i++) { const x = p.page.getByRole('button', { name: 'Close this page' }); if (await x.count()) await x.last().click().catch(()=>{}); await p.page.waitForTimeout(800); }
-await p.page.getByRole('tab', { name: 'Money' }).click().catch(async()=>p.go('/money'));
-await p.page.waitForTimeout(3500);
 await p.snap('p22-money');
-return [r, (await p.page.locator('body').innerText()).slice(0,1800)]
+await p.page.getByRole('button', { name: 'Yes, use it' }).click();
+await p.page.waitForTimeout(5000);
+await p.snap('p23-referred');
+const gone = !(await p.page.locator('body').innerText()).includes('as your referrer');
+await p.page.getByRole('button', { name: 'Buy', exact: true }).first().click();
+await p.page.waitForTimeout(2500);
+await p.snap('p24-buy');
+return [gone, await kit.pressable(p.page).then(x=>String(x).slice(-700))]
