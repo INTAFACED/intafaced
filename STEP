@@ -14,4 +14,4 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const lp = globalThis.lap, p = lp.page;
-await p.getByRole('button', { name: /^Long/ }).first().click(); await p.waitForTimeout(1200); await lp.snap('ticket'); await left(p, 'laptop ticket'); print((await esnames(p)).slice(-30)); print(await p.evaluate(() => document.activeElement?.getAttribute('aria-label')));
+await p.getByRole('button', { name: /^Long/ }).last().click(); await p.waitForTimeout(1200); await lp.snap('ticket'); await left(p, 'laptop ticket'); print((await esnames(p)).slice(-30)); print(await p.evaluate(() => document.activeElement?.getAttribute('aria-label')));
