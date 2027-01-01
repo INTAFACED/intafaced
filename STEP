@@ -1,1 +1,2 @@
-const j = await t.journey(print); await j.whole();
+print((await t.heard()).slice(-14).join(' / ')); print(t.snap('now'), (await t.text()).slice(-500));
+await t.tap('Create account'); await kit.wait(4000); print((await t.heard()).join(' / ')); print(t.snap('now2'), await t.names());
