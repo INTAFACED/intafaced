@@ -1,2 +1,1 @@
-const p=await home('phone'); await kit.wait(2500); print(await p.snap('n9-phone-home')); print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-await p.page.evaluate(()=>scrollTo(0,0)); 
+const p=await open('phone'); await p.page.getByRole('button',{name:/^Your account/}).click(); await kit.wait(1500); print(await p.snap('n10-phone-account')); print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1200));
