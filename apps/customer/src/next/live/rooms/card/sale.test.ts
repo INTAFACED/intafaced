@@ -50,6 +50,28 @@ it('rechecks the same sale after a lost payment answer without repeating pay', a
     vi.useRealTimers();
   }
 });
+// Catches: "Checking the refund…" or "Don’t pay again" for good, about something that never got there.
+it('says that nobody answered when no answer came at all, and never repeats a press by itself', async () => {
+  vi.useFakeTimers();
+  try {
+    for (const [action, reads] of [
+      ['pay', 8],
+      ['back', 0],
+    ] as const) {
+      const { engine, call } = till();
+      call.mockResolvedValue({ ok: false, reason: 'unreachable' });
+      const answer = engine.send('one', 'shop', '4.50', action);
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(await answer).toBe('unanswered');
+      expect(call.mock.calls.slice(1).map((c) => c[1].action)).toEqual([action, ...Array<string>(reads).fill('read')]);
+    }
+    const { engine, call } = till();
+    call.mockResolvedValueOnce({ ok: true, data: { state: 'checking' } });
+    expect(await engine.send('one', 'shop', '4.50', 'back')).toBe('taken');
+  } finally {
+    vi.useRealTimers();
+  }
+});
 it('an answer belongs only to the signed-in seller who asked for the return', async () => {
   const { engine, call, leave, again } = till();
   call.mockImplementationOnce(async () => {
