@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","10","Still can't switch coin from the ticket. Annoying. I'll close it and look for a market list or search to find ETH."]);
+await globalThis.nc.do(print, ["press","721","86"]);
