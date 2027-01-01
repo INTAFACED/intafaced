@@ -2757,7 +2757,7 @@ live/orders/aside.ts
   needed() → add#0:margin | add#1:waits | add#1:beside
   setAside() dec#0 → summary.equity | summary.free
 live/orders/at-once.ts
-  =mostOf → min#0:most | min#1:AT_ONCE_MOST
+  =mostOf → noBetter#0:div·floor | div#0:most | div#1:rate | min#1:AT_ONCE_MOST
 live/orders/change.ts
   # of it has filled already → filled ×2
   .after → after
@@ -3029,21 +3029,23 @@ live/orders/in-dollars.ts
   .after → after
   .aheadIfStop → aheadIfStop
   .aheadIfTarget → aheadIfTarget
-  .amount → div·floor | div#0:amount | div#1:rate | amount
+  .amount → round·floor | round#0:div·floor | div#0:amount ×2 | div#1:rate ×2 | round#1:MARGIN_PLACES | div·floor | amount
   .before → before ×2
   .by → by
   .carriedByRest → carriedByRest
   .equity → equity
   .fee → fee
   .fees → fees
-  .free → free
+  .free → free ×3
   .fromEntry → fromEntry
   .ifStop → ifStop ×2
   .ifStopNow → ifStopNow
   .ifTarget → ifTarget ×2
+  .keeps → keeps
   .makes → makes ×3
-  .margin → margin ×2
+  .margin → margin ×4
   .marginUsed → marginUsed
+  .most → most
   .ownIfStop → ownIfStop
   .ownIfTarget → ownIfTarget
   .platform → platform
@@ -3060,6 +3062,7 @@ live/orders/in-dollars.ts
   .was → was
   =coin → value
   =dearer → mul·floor | mul#0:was | mul#1:DRIFT
+  =marginInDollars → round·floor | round#0:mul·floor | mul#0:coin | mul#1:rate | round#1:MARGIN_PLACES
 live/orders/keep.ts
   # covers the # # you keep.# .entryAt → price
   , # filled: → filled
@@ -3139,14 +3142,16 @@ live/orders/margin.ts
   =account → before
   =adds → change
   =after → change
+  =amount → mul·ceil | mul#1:rate ×2 | mul·floor
   =asked → amount
   =before → liquidationPrice
   =end → liquidationPrice ×2
   =most → free | removable
   =said → free
   =used → marginUsed
-  At most # → removable
-  You have # → free
+  =worth → mul#0:value | mul#1:rate
+  At most # can come out: the exchan → removable
+  You have # free. → free
   endWith() endAt#1 → add#0:cash | add#1:by | sub#0:cash | sub#1:by
 live/orders/move-orders.ts
   # stays: → price
