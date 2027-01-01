@@ -6,7 +6,7 @@ const btn = (n) => q.getByRole('button', { name: n }).last();
 const txt = async () => (await q.getByRole('dialog').last().innerText()).replace(/\n/g,' | ').slice(0,700);
 const form = async () => {
   await q.goto('/home').catch(()=>{}); await q.waitForTimeout(3000);
-  await btn(/ETH.*Long 5/).click(); await q.waitForTimeout(2500);
+  await btn(/^ETH5× Long/).click(); await q.waitForTimeout(2500);
   const more = q.getByRole('button', { name: /^More/ }).last();
   if (await more.isVisible().catch(()=>false)) { await more.click(); await q.waitForTimeout(1000); }
   await btn(/Margin|Its own margin/).click(); await q.waitForTimeout(1500);
