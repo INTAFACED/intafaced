@@ -1,15 +1,2 @@
-await page.addInitScript(() => {
-  const f = window.fetch;
-  window.fetch = async (...a) => {
-    const r = await f(...a); const u = String(a[0]?.url ?? a[0]);
-    if (/history/i.test(u)) { const x = await r.clone().text().catch(() => ''); const ats = [...x.matchAll(/"at":"([^"]+)"/g)].map((m) => m[1]).sort(); (window.__h ??= []).push([u.slice(-90), x.slice(0, 260)]); if (ats[0]) localStorage.setItem('walk-at', ats[0]); }
-    if (!/keptMonths\.list/.test(u)) return r;
-    const j = await r.clone().json(); const at = localStorage.getItem('walk-at'); const d = j.result.data;
-    if (!at || d.months.length) return r;
-    d.opening = { at, value: '9995', made: '0', prices: [] };
-    return new Response(JSON.stringify(j), { status: r.status, headers: r.headers });
-  };
-});
-for (let i = 0; i < 2; i++) { await page.goto('/money'); await t.settle(); await new Promise((d) => setTimeout(d, 8000)); }
-print(await page.evaluate(() => JSON.stringify((window.__h ?? []).slice(0, 3)) + ' ' + localStorage.getItem('walk-at')));
-print(await page.evaluate(() => document.querySelector('.mo-in')?.innerText));
+await t.snap('before-correction');
+print(JSON.stringify(await page.evaluate(()=>{const w=document.querySelector('.mo-foot .words');return [w.clientWidth,w.clientHeight,w.scrollHeight]})));
