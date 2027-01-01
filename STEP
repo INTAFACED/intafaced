@@ -1,7 +1,0 @@
-const x = F.H;
-await x.page.goto(APP + '/money'); await x.page.waitForTimeout(8000);
-await x.snap('money-heir-laptop');
-await P.page.goto(APP + '/money'); await P.page.waitForTimeout(8000);
-await P.snap('money-former-owner');
-const row = async (y) => ((await y.page.locator('body').innerText()).match(/Protected money[^\n]*\n?[^\n]*\n?[^\n]*/g) || []).map((s) => red(s));
-return { heir: await row(x), former: await row(P), warnH: ((await x.page.locator('body').innerText()).match(/Warnings[^\n]*/g)) };
