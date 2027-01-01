@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Pay","somebody"]);
+await globalThis.nc.do(print, ["say","12","OK, the Ethereum came in from some 0x0000 address, probably for network fees. And here: 'To an address' in the corner. That's what I was looking for. Small and grey, easy to miss."]);
