@@ -1,3 +1,5 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); const q = globalThis.friend; await q.bringToFront();
-await q.locator('button:visible',{hasText:'10:11'}).first().click({force:true}); await s(6000); const a = await q.locator('body').innerText(); print('SALE', a.slice(0,700)); print((await kit.pressable(q)).slice(-300));
-const png = await q.screenshot({path:'/tmp/w5988-look/gh/phone-till-sale.png', timeout:60000, animations:'disabled'}).then(()=> 'shot').catch(e=>e.message.slice(0,60)); print(png);
+const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page; const base = new URL(pg.url()).origin; await pg.bringToFront();
+await pg.goto(base+'/my/pay'); await t.draws(90); await s(10000); await t.draws(30);
+const box = pg.getByRole('textbox',{name:/Pay to|Name, shop/}).first(); 
+await box.fill('Pay to: Test Cottage\nAccount: DE89370400440532013000\nBank code: 37040044\nTotal: EUR 5.00\nDue date: 2027-02-20\nReference: INV-1'); await t.draws(60); await s(6000); await t.draws(30);
+print(pg.url()); print((await pg.locator('main').last().innerText()).slice(0,1400)); print((await kit.pressable(pg)).slice(-700));
