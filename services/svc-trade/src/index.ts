@@ -346,6 +346,7 @@ const venueProtections: VenueProtections | null =
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         liveTier: (userId) => protectionTier.tierOf(userId),
         freeze: protectionFreeze,
+        notices: busUncoveredNotices(bus),
         now: () => new Date(),
       })
     : null;
