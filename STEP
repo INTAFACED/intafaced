@@ -1,9 +1,10 @@
 const p = t.page;
-await p.keyboard.press('Escape'); await p.waitForTimeout(3000);
-const btn = p.getByRole('button',{name:'Buy 0.01016 BTC now'});
-if (!(await btn.count())) return 'no key: ' + (await p.locator('body').innerText()).match(/1-click[\s\S]{0,200}/)?.[0].replace(/\n+/g,' | ');
-await btn.click(); await p.waitForTimeout(12000);
-await t.snap('k-oc-single');
+const inputs = p.locator('input:visible[type=text], input:visible:not([type])');
+await inputs.nth(0).fill('58500'); await p.waitForTimeout(2500);
+const key = p.getByRole('button',{name:/^Buy [\d.]+ BTC now$/});
+const label = await key.innerText();
+await key.dblclick(); await p.waitForTimeout(12000);
+await t.snap('k-oc-double');
+const d = await p.getByRole('dialog').last().innerText({timeout:2000}).catch(()=> 'no dialog');
 const b = await p.locator('body').innerText();
-const i = b.indexOf('1-click');
-return b.slice(b.indexOf('Positions'), b.indexOf('Positions')+120).replace(/\n+/g,' | ') + ' || ' + b.slice(b.lastIndexOf('1-click'), b.lastIndexOf('1-click')+250).replace(/\n+/g,' | ');
+return label + ' | ' + b.slice(b.indexOf('Positions'), b.indexOf('Positions')+60).replace(/\n+/g,' | ') + ' | ' + d.slice(0,100).replace(/\n+/g,' | ');
