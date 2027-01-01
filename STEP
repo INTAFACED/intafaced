@@ -1,11 +1,4 @@
 const body = async (x) => (await x.page.locator('body').innerText()).replace(/\s+/g,' ');
 const rent = (s) => s.match(/.{0,260}Rent.{0,260}/g);
-let ph = await home('phone'); await ph.page.waitForTimeout(5000);
-const c = ph.page.getByRole('combobox',{name:/Search or say/}).last(); await c.click(); await c.fill('long SOL $9000 stop 145'); await ph.page.waitForTimeout(3000); await c.press('Enter'); await ph.page.waitForTimeout(4000);
-await ph.page.getByRole('button',{name:/Cut to/}).last().click(); await ph.page.waitForTimeout(4000); await ph.snap('b5-phone-cut'); print('PHONE CUT', (await body(ph)).match(/Long SOL Review order.{0,700}/)?.[0]);
-await t.go('/trade/futures'); await t.page.waitForTimeout(6000);
-await t.page.getByRole('button',{name:'Search',exact:true}).first().click(); await t.page.waitForTimeout(1500);
-await t.page.keyboard.type('long SOL $9000 stop 145'); await t.page.waitForTimeout(3500); await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(4000);
-await t.page.getByRole('button',{name:/Cut to/}).last().click(); await t.page.waitForTimeout(3500); await t.snap('b6-desk-cut'); print('DESK CUT', (await body(t)).match(/.{500}Confirm buy.{0,60}/)?.[0]);
-await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(7000); await t.snap('b7-desk-placed'); print('BOOK', JSON.stringify(await t.book('SOL')).slice(0,500));
-t = await home(); await t.page.waitForTimeout(6000); await t.snap('b8-home-after'); const b = await body(t); print('HOME AFTER', b.slice(0,900), rent(b));
+await t.go('/money'); await t.page.waitForTimeout(6000); const b = await body(t); print('MONEY', /safe money|bill/i.test(b), b.match(/.{0,120}(safe money|bill).{0,160}/gi));
+await t.page.getByRole('button',{name:/payday|pay yourself|Nothing set/i}).first().click(); await t.page.waitForTimeout(4000); await t.snap('b9-payday'); print('PAYDAY', rent(await body(t)), (await t.page.getByRole('button').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,900));
