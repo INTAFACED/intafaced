@@ -654,6 +654,11 @@ impl BankDoor {
                     (self.now)(),
                 )
             },
+            |owner, request| {
+                self.automations_deps((self.now)(), |d| {
+                    crate::automations::own_moves::home(d, owner, request)
+                })
+            },
             (self.now)(),
         ) {
             return res;

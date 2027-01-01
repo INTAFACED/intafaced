@@ -683,7 +683,11 @@ export function usePlan(m: Market, seat: Seat = '') {
           ...(protected0 === false ? { cover: 'no' } : {}),
         }
       : opens(size);
-  const draft: Draft | null = invalid ? null : part && 'share' in part ? { ...order, do: 'close', share: part.share } : asks(requested);
+  const draft: Draft | null = invalid
+    ? null
+    : part && 'share' in part
+      ? { ...order, do: 'close', share: part.share, ...(kind === 'limit' && lasts === 'maker only' ? { lasts } : {}) }
+      : asks(requested);
   const hold = val(holds)?.find((h) => h.market === m.id);
   // What a hand put here is there again when the desk comes back to this market. What the ticket only proposes isn't: that is worked out anew.
   const theirTarget = !!pos && coverage(pos, 'target').full,

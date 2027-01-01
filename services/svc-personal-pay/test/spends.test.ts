@@ -3,7 +3,16 @@ import { hexOf } from '@intafaced/feature-kit';
 import { MONEY_DAY, MONEY_RECEIPTS } from '@intafaced/money-contract';
 import * as call from '@intafaced/personal-pay-contract';
 import { spendDoor, type SpendDoor } from '@intafaced/personal-pay-contract/spend-door';
-import { notPaidTypedData, paidCall, paidTypedData, PRACTICE_HOUSE, PAY_ONCE_ABI, type TypedData } from '@intafaced/personal-pay-vault';
+import {
+  notPaidTypedData,
+  paidCall,
+  paidTypedData,
+  PRACTICE_HOUSE,
+  PAY_ONCE_ABI,
+  refundCall,
+  refundTypedData,
+  type TypedData,
+} from '@intafaced/personal-pay-vault';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Network, TOKEN_ABI } from '../src/network.js';
@@ -127,6 +136,63 @@ it('a shop is paid: held first, then the partner’s word, then each has what is
   expect(await w.ok(ben, call.SPENDS_LIST)).toEqual({ spends: [] });
   expect(await at(PRACTICE_HOUSE)).toBe(0n);
 });
+
+// Catches: "refunded" said of dollars that never came back, and a real refund that can't come any more after it.
+it('only our contract’s own word makes a refund arrive, and one that was handed straight to it counts like any other', async () => {
+  const lea = await w.person('lea', { dollars: 50 });
+  const one = await held(lea, { amount: '10', ours: '0' });
+  await bank.said({ id: one.id, said: 'made', signature: await word(one.payment, 'made') });
+  await is(one.id, 'paid');
+  const now = async () => (await bank.seen({ id: one.id })).spend;
+  const ask = (amount: string) => bank.refund({ id: one.id, refund: randomUUID(), amount });
+  const settled = (refund: string, state: string) =>
+    until(`the refund to be ${state}`, now, { good: (s) => s.refunds.some((r) => r.id === refund && r.state === state && r.final) });
+
+  // The partner uses its number up at the token, for a cent to somebody else.
+  const first = await ask('4');
+  const words = first.toSign?.typedData.message ?? {};
+  const terms = {
+    from: hexOf(partner.address.toLowerCase()),
+    to: hexOf(privateKeyToAccount(generatePrivateKey()).address.toLowerCase()),
+    units: usd(0.01),
+    validAfter: 0n,
+    validBefore: BigInt(String(words.validBefore)),
+    nonce: hexOf(String(words.nonce)),
+  };
+  await w.chain.stranger(USD, w.app.network.payCall(terms, await signWith(partner, w.app.network.payData(terms))));
+  await w.rounds(3);
+  expect([(await now()).refunded, await w.balance(lea)]).toEqual(['0', usd(40)]);
+  await w.chain.finish();
+  await settled(first.refund.id, 'missed');
+
+  // Another one waits for its signature, and the partner hands the next straight to our contract.
+  const waits = await ask('3');
+  const direct = { id: one.payment, partner: terms.from, amount: usd(10), ours: 0n, before: 0n, back: usd(1) };
+  const end = (await w.chain.read.getBlock()).timestamp + 3_000n;
+  const signed = await signWith(partner, refundTypedData(w.app.network.domain, w.app.network.pay, direct, end));
+  await w.chain.stranger(w.app.network.pay, refundCall(one.payment, usd(1), end, signed));
+  expect(await w.balance(lea)).toBe(usd(41));
+  await w.chain.finish();
+  await settled(waits.refund.id, 'missed');
+  await until('the receipt to say it', now, { good: (s) => s.refunded === '1' });
+
+  // The app's own one comes after it.
+  const last = await ask('2');
+  await bank.refundSigned({ refund: last.refund.id, signature: await signWith(partner, last.toSign?.typedData ?? never()) });
+  await w.rounds(3);
+  await w.chain.finish();
+  await settled(last.refund.id, 'arrived');
+  expect([(await now()).refunded, await w.balance(lea)]).toEqual(['3', usd(43)]);
+
+  // What the network showed too late the first time is looked for again.
+  await w.app.sql`DELETE FROM spend_refunds WHERE units = ${usd(1).toString()} AND signature IS NULL AND outcome = 'arrived'`;
+  await expect(ask('5')).rejects.toThrow('not_refundable');
+  await until('it to be found', now, { good: (s) => s.refunded === '3' });
+  expect((await ask('5')).toSign).not.toBeNull();
+});
+const never = (): never => {
+  throw new Error('nothing to sign');
+};
 
 it('the same offer again is the same one, and another one under its id is refused', async () => {
   const cid = await w.person('cid', { dollars: 50 });
