@@ -1,0 +1,9 @@
+print(await t.out(500));
+await page.goto(kit.PUBLIC + '/my/passes'); await kit.settlePage(page);
+print(await kit.squash(page.locator('main.rm')));
+await t.snap('room');
+await page.getByRole('button', { name: /^Grocer One/ }).first().click();
+await page.getByLabel('Price at the till, in dollars').fill('23.47');
+await kit.wait(1500);
+print(await kit.squash(page.locator('main.rm .pane').first()));
+await t.snap('choose');
