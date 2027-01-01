@@ -1,6 +1,6 @@
 import { coinFactsReader } from './market-facts/coin-facts.js';
 import Fastify, { LogController } from 'fastify';
-import { databaseRetrySeconds } from '@intafaced/db';
+import { databaseRetrySeconds, sslFor } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createIdentityApprovalClient } from '@intafaced/contracts/action-approval-client';
@@ -157,7 +157,7 @@ const sql = postgres(env.DATABASE_URL, {
   infer: true,
   max: env.DATABASE_POOL_MAX,
   backoff: databaseRetrySeconds,
-  ssl: env.DATABASE_SSL ? 'require' : false,
+  ...sslFor(env.DATABASE_URL, env.DATABASE_SSL),
   connection: { search_path: 'trade,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,
 });

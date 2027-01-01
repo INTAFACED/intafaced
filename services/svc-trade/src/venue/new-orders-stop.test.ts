@@ -41,7 +41,10 @@ it('stops a new order, also one that was ready before, and lets a close, a cance
   const taken = await sent(door, { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'stop:rests' });
   expect(taken.outcome).toMatchObject({ accepted: true });
   await sent(door, ethPerp('stop:close', { ...market, side: 'sell', price: a('2900'), reduceOnly: true }));
-  expect([await held(), (await kit.sim.openOrders(kit.account)).value]).toEqual([[], []]);
+  const resting = async () => (await kit.sim.openOrders(kit.account)).value.length;
+  // As the real exchange, the simulator lists an order that was taken back for a few looks more.
+  for (let look = 0; look < 5 && (await resting()) > 0; look += 1);
+  expect([await held(), await resting()]).toEqual([[], 0]);
   stands = false;
   await sent(door, ethPerp('stop:again', { price: a('2900') }));
 });
