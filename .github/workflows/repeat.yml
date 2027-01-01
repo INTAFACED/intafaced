@@ -13,24 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg:
-          [
-            types,
-            paid-old,
-            paid-new-1,
-            paid-new-2,
-            paid-new-3,
-            savings-old-plant,
-            savings-new-plant,
-            savings-new-1,
-            savings-new-2,
-            savings-new-3,
-            edge-old-plant,
-            edge-1,
-            edge-2,
-            desk-plant,
-            desk,
-          ]
+        leg: [paid-old, savings-old-plant, edge-old-plant, edge-old-plant-2, desk-plant]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,7 +37,7 @@ jobs:
         env:
           LEG: ${{ matrix.leg }}
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           root=$PWD
           bad=0
           # So many at once make the machine as busy as a full one.
@@ -66,7 +49,7 @@ jobs:
               wait "${pids[@]}"
               for b in $(seq "$beside"); do
                 code=$(cat "/tmp/code-$r-$b"); echo "ROUND $r.$b exit $code"
-                if [ "$code" != 0 ]; then bad=$((bad + 1)); grep -E "FAIL|Error|did not happen|×|expected|received" "/tmp/run-$r-$b.txt" | head -20; fi
+                if [ "$code" != 0 ]; then bad=$((bad + 1)); grep -E "FAIL|Error|did not happen|×|expected|received" "/tmp/run-$r-$b.txt" | head -20; tail -4 "/tmp/run-$r-$b.txt"; fi
               done
             done
           }
@@ -78,7 +61,7 @@ jobs:
               python3 "$root/.repeat/plant.py"; times 2 1 test/two-payments.test.ts -t 'is taken back';;
             savings-new-plant) cd services/svc-savings; python3 "$root/.repeat/plant.py"; times 6 2 test/two-payments.test.ts -t 'is taken back';;
             savings-new*) cd services/svc-savings; times 4 3 test/two-payments.test.ts;;
-            edge-old-plant) cp .repeat/index-wiring.boot.e2e.test.ts services/svc-edge/src/; cd services/svc-edge
+            edge-old-plant*) cp .repeat/index-wiring.boot.e2e.test.ts services/svc-edge/src/; cd services/svc-edge
               # The system hands out few numbers, as on a machine where many are taken.
               sudo sysctl -w net.ipv4.ip_local_port_range="40000 40040"; times 8 1 src/index-wiring.boot.e2e.test.ts src/rooms-door.test.ts src/test-doors.boot.e2e.test.ts;;
             edge-1) sudo sysctl -w net.ipv4.ip_local_port_range="40000 40100"; cd services/svc-edge; times 8 1 src/index-wiring.boot.e2e.test.ts src/rooms-door.test.ts src/test-doors.boot.e2e.test.ts src/local-test-fixture-boot.e2e.test.ts;;
