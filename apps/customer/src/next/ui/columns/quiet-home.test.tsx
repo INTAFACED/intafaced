@@ -274,7 +274,7 @@ describe.each<[string, () => JSX.Element]>([
     expect(await row({ ended: 'stop' })).toContain('ETH hit its stop loss');
     expect(await row({ ended: 'stop', side: 'short' }, { ...sold, words: 'ETH-PERP bought' })).toContain('ETH hit its stop loss');
   });
-  // Catches: "BTC sold" on Home after the exchange had closed the trade by force (a walk of 2 January, project-state#6129).
+  // Catches: "BTC sold" on Home after the exchange had closed the trade by force.
   it('names a liquidation', async () => {
     expect(await row({ ended: 'liquidation' })).toContain('ETH liquidated');
   });
