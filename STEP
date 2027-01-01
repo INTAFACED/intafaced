@@ -1,1 +1,1 @@
-return page.url();
+await t.snap('l-first'); page.url()
