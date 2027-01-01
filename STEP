@@ -1,7 +1,6 @@
-await page.keyboard.press('Escape');
-const sel = page.locator('select').filter({has: page.locator('option', {hasText:'Loss'})}).last();
-if (await sel.count()) await sel.selectOption({label:'USDC'}); else await page.getByText('USDC',{exact:true}).last().click();
-await page.getByText('Cross · 1×').first().click();
-await page.waitForTimeout(800);
-await t.snap('e-lev');
-return String(await kit.pressable(page)).split('button "Buy / Long"')[0].slice(-900) + ' ||| ' + (await page.locator('[role=dialog]').allInnerTexts()).join('|').slice(0,600);
+await page.getByRole('button',{name:'5×', exact:true}).click();
+await page.getByRole('button',{name:'Apply now'}).click().catch(()=>{});
+await page.waitForTimeout(600);
+const form = page.getByRole('textbox', {name:/Size|Amount|Risk/i}).first();
+const out = {boxes: String(await kit.pressable(page)).match(/textbox "[^"]*"/g)};
+return out;
