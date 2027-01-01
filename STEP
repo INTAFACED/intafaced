@@ -1,8 +1,6 @@
 const look = async (w)=> print(w+': '+kit.bookLine(await kit.venueBook(user)));
-const P=page; await P.getByRole('button',{name:/Buy 0\.01636 BTC/}).first().click(); await P.waitForTimeout(1500); await t.snap('s5');
-await P.getByLabel(/At or below/).first().fill('61300'); await P.waitForTimeout(500);
-await P.getByRole('button',{name:'Review the new price'}).click(); await P.waitForTimeout(3000); await t.snap('s6');
-const h=P.getByRole('button',{name:/^Hold/}).last(); print(await h.innerText()); const bb=await h.boundingBox();
-await P.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await P.mouse.down(); await P.waitForTimeout(2500); await P.mouse.up(); await P.waitForTimeout(5000); await t.snap('s7');
-const b=await kit.venueBook(user); print(JSON.stringify(b.orders.map(o=>[o.side,o.type,o.price,o.trigger?.price,o.trigger?.state,o.reduceOnly,o.waitsForEntry])));
-await kit.price('BTC',61290); await P.waitForTimeout(3000); await look('61290');
+const P=page; await P.getByRole('button',{name:/Open the desk|^Desk/}).first().click(); await P.waitForTimeout(7000); await t.snap('d1');
+const tab=P.getByRole('button',{name:/^Stop entry$/i}); print('tab '+await tab.count());
+const c=P.locator('canvas').first(); const bb=await c.boundingBox(); print(JSON.stringify(bb));
+await P.mouse.click(bb.x+bb.width*0.5,bb.y+bb.height*0.12,{button:'right'}); await P.waitForTimeout(900); await t.snap('d2');
+for (const m of await P.getByRole('menuitem').all()) print('m '+(await m.innerText()).replace(/\n/g,' '));
