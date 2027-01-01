@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","5","Good, I'm still signed in. Yesterday it said Trade Bitcoin, so I'll do Bitcoin, long, with that stop loss. Risk 100 sounds fine."]);
+await globalThis.nc.do(print, ["press","BTC"]);
