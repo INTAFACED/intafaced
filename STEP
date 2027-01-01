@@ -1,4 +1,5 @@
 const q = globalThis.__q; await q.bringToFront();
-const box = q.locator('input[placeholder^="A friend"], input[aria-label^="A friend"]').first();
-for (const a of ['1','2','3','4']) { await q.locator('input:visible').nth(1).fill('0x'+a.repeat(40)); await q.waitForTimeout(500); await q.getByRole('button',{name:'Add',exact:true}).first().dispatchEvent('click'); await q.waitForTimeout(2000); }
-const txt=(await q.evaluate(()=>document.body.innerText)).replace(/0x[0-9a-fA-F]{40}/g,'[a]'); const i=txt.lastIndexOf('Daily limit'); print(txt.slice(i, i+700));
+await q.getByRole('button',{name:'$500',exact:true}).first().dispatchEvent('click'); await q.waitForTimeout(500);
+await q.getByRole('button',{name:'Review',exact:true}).first().dispatchEvent('click'); await q.waitForTimeout(8000);
+const txt=(await q.evaluate(()=>document.body.innerText)).replace(/0x[0-9a-fA-F]{40}/g,'[a]'); const i=txt.lastIndexOf('Protect your money'); print(txt.slice(txt.indexOf('Daily limit',i-3000)>0?i-1500:i, i+1500).slice(-1800));
+print(await q.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.trim().replace(/\n/g,' ')+(b.disabled?'(off)':'')).filter(x=>/hold|protect|back|sign|confirm/i.test(x)).join(' | ')));
