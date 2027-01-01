@@ -2250,7 +2250,7 @@ const TRUE_NOW = `
 # each @ phone activity → +$83.94 | −$66.22
 # each @ phone home → +$83.94 | −$66.22
 # ended, # won @ phone coin → +$83.94 | −$66.22
-# ended, # won @ phone home → −$66.22
+# ended, # won @ phone home → −$66.22 | +$83.94
 # ended, ~ @ glass coin → +$83.94 | −$66.22
 # ended, ~ @ glass home → −$66.22 | +$83.94
 # fee @ glass activity → $1.54 | $3.73 | $1.97 | $2.29
@@ -2294,7 +2294,7 @@ const TRUE_NOW = `
 # to # → 46,852 51,807 | 2,915.9 3,224.3 | 141.07 155.99 | 19.91 22.01 | 13.63 15.07 | 138.64 153.31 | 5.711 6.315 | 75.90 83.92
 # to your wallet → $60.50
 # usual @ phone coin → 1.1× | 0.7× | 0.9×
-# usual @ phone home → 0.9× | 1.1×
+# usual @ phone home → 0.9× | 1.1× | 0.7×
 # went into your SOL short. → $50.00
 # winning trade, # together → 1 +$263.50
 # · With each order → 2,800.0
@@ -2616,7 +2616,7 @@ Behind trades → $2,173.92
 Behind your open positions → $2,173.92
 Best → +$83.94
 Best and worst @ phone coin → +$83.94 | −$66.22
-Best and worst @ phone home → −$66.22
+Best and worst @ phone home → −$66.22 | +$83.94
 Best day, to its high → +3.0%
 Bid / ask → 50,249 | 50,251 | 3,127.3 | 3,127.5
 Bid @ desk a → 3,127.3 | −1% | 3,096.1 | −$7.85 | +$4.43 | −2.5% | 3,049.2 | +$11.93 | +$4.62 | +$12.11
@@ -3052,7 +3052,7 @@ In at # @ glass if → 48,700 | 149.20
 In at # @ glass markets → 149.20
 In at # @ glass own → 48,700 | 149.20
 In at # @ phone coin → 149.20 | 48,700
-In at # @ phone home → 48,700 | 149.20 | $151.30
+In at # @ phone home → 48,700 | 149.20 | $151.30 | $3,127.4
 In at # @ phone own → 48,700 | 149.20
 In at @ glass coin → 149.20 | 48,700
 In at @ glass deal → 48,700 | 3,127.7 | 149.20 | 46,450
@@ -3178,7 +3178,7 @@ Long @ glass home → 5 | $8,543 | 47,100 | 55,500 | +$263.50 | +15.9% | 1.4
 Long @ glass if → 5× | $8,543 | 47,100 | 55,500 | $4,271 | +$129.32
 Long @ glass own → 5 | $8,543 | 47,100 | 55,500 | +$263.50 | +15.9%
 Long @ phone coin → 1.4 | +$83.94 | 5 | +$263.50 | +15.9% | 47,100 | 55,500
-Long @ phone home → $8,543 | 47,100 | 55,500 | +$263.50 | +15.9% | 5
+Long @ phone home → $8,543 | 47,100 | 55,500 | +$263.50 | +15.9% | 5 | 1.4 | +$83.94
 Long @ phone line → 1.4
 Long @ phone own → $8,543 | 47,100 | 55,500 | +$263.50 | +15.9%
 Long BTC → $1,492.45
@@ -3550,7 +3550,7 @@ Together → −$253.49 | −$372.51
 Total @ desk book → 151.31 | 30.00 | 151.32 | 60.00 | 90.00 | 151.33 | 180.00 | 151.34 | 120.00 | 300.00 | 151.30 | 3,127.5 | 30.0000 | 30.000 | 3,127.6 | 60.0000 | 90.000 | 3,127.7 | 90.0000 | 180.000 | 3,127.8 | 120.0000 | 300.000 | 3,127.4
 Total @ desk whole → 50,251 | 30.00000 | 30.000 | 50,252 | 60.00000 | 90.000 | 50,253 | 90.00000 | 180.000 | 50,254 | 120.00000 | 300.000 | 50,250
 #h volume @ phone coin → $87.4M | $455M | $913M
-#h volume @ phone home → $913M | $87.4M
+#h volume @ phone home → $913M | $87.4M | $455M
 #h volume @ glass alert → $913M
 #h volume @ glass coin → $87M | $455M | $913M
 #h volume @ glass done → $913M | $87M | $455M
@@ -3870,7 +3870,7 @@ in #h @ glass markets → 6.25
 in #h @ glass money → $250.00 | $13,290.67
 in #h @ glass own → +$550.62 | +4.04% | +$498.77 | +3.65% | +$608.70 | +4.49%
 in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2 | 48,620 | 50,990
-in #h @ phone home → +$499 | 48,620 | 50,990 | 149.90 | 158.40
+in #h @ phone home → +$499 | 48,620 | 50,990 | 149.90 | 158.40 | +$609 | 3,021.9 | 3,161.2
 in #h @ phone own → +$551 | +$499 | +$609
 in at # @ asked my → 149.20
 in trading → $817.56
@@ -3925,7 +3925,7 @@ perpetual @ glass swap → 3,127.4 | +2.00%
 perpetual @ glass taken → 3,127.4 | +2.00%
 perpetual @ glass trade → 3,127.4 | +2.00% | 50,250 | +2.53% | 151.30 | −3.07%
 perpetual @ phone coin → $151 | 30 | −3.07% | $3,127.4 | +2.00% | $50,250 | +2.53%
-perpetual @ phone home → $50,250 | +2.53% | $151 | 30 | −3.07%
+perpetual @ phone home → $50,250 | +2.53% | $151 | 30 | −3.07% | $3,127.4 | +2.00%
 put more in, or take some out → $513.72
 rose @ phone home → 3
 rose @ phone markets → 3 | 0
@@ -6828,6 +6828,7 @@ phone sure open without a stop: Equity → $12,345.67
 phone sure protect: Available → $7,011.11
 phone sure protect: Equity → $12,345.67
 phone worth: at the end → $0.00
+phone home: In at # → $151.30 | 149.20
 `;
 const UNREAD_SIGNS = `
 glass stories of trades → 0 0 0 1 3 3 3 1 0 0 0 0 0 3 0 1 0 0 0
@@ -7166,6 +7167,7 @@ glass exit SOL SOL-USDC target 170 › typed 60 → 0 0 0 0 0 1 0
 glass home → 4 32 28 23 11 0 0
 glass home › AAave## → 0 0 0 0 0 3 0
 glass home › Activity → 0 0 0 0 0 0 28
+glass home › Alert · ETH## → 0 0 0 0 0 3 0
 glass home › BBTC bought# Dec → 0 0 0 0 0 3 0
 glass home › Comes next → 0 0 0 0 0 3 0
 glass home › Home → 0 0 0 0 0 4 0
@@ -7174,7 +7176,6 @@ glass home › LChainlink## → 0 0 0 0 0 3 0
 glass home › Money → 0 0 0 0 0 0 28
 glass home › Moving most → 0 0 0 0 0 3 0
 glass home › Open the desk Desk → 0 0 0 0 0 0 28
-glass home › Alert · ETH## → 0 0 0 0 0 3 0
 glass home › typed 1.2 → 0 0 0 0 0 32 0
 glass home › typed 60 → 0 0 0 0 0 32 0
 glass if protect → 0 0 1 0 0 0 0
@@ -7197,8 +7198,8 @@ glass markets › Sort by traded → 0 0 0 0 0 4 0
 glass markets › Yours → 0 0 0 0 0 4 0
 glass markets › × usual → 0 0 0 0 0 4 0
 glass money → 4 4 3 3 8 0 0
-glass money › Coins in tradingCoins##, heldheld → 0 0 0 0 0 0 3
 glass money › Behind your tradesTrades##, heldheld → 0 0 0 0 0 0 3
+glass money › Coins in tradingCoins##, heldheld → 0 0 0 0 0 0 3
 glass money › field 1 → 0 0 0 0 0 4 0
 glass money › typed 1.2 → 0 0 0 0 0 4 0
 glass money › typed 60 → 0 0 0 0 0 4 0
@@ -7287,28 +7288,46 @@ phone close SOL › All, close All → 0 0 0 0 0 1 0
 phone close SOL › typed 1.2 → 0 0 0 0 0 1 0
 phone close SOL › typed 60 → 0 0 0 0 0 1 0
 phone coin BTC → 0 1 0 0 0 0 0
+phone coin BTC › #D → 0 0 0 0 0 1 0
+phone coin BTC › Candles → 0 0 0 0 0 1 0
+phone coin BTC › Indicators → 0 0 0 0 0 1 0
+phone coin BTC › Make the chart large → 0 0 0 0 0 1 0
+phone coin BTC › Range → 0 0 0 0 0 1 0
 phone coin BTC › Take away → 0 0 0 0 0 1 0
 phone coin ETH → 1 1 1 1 1 0 0
+phone coin ETH › #h → 0 0 0 0 0 1 0
+phone coin ETH › Candles → 0 0 0 0 0 1 0
+phone coin ETH › Indicators → 0 0 0 0 0 1 1
 phone coin ETH › LLitecoin## → 0 0 0 0 0 1 0
 phone coin ETH › Let it pass → 0 0 0 0 0 0 1
+phone coin ETH › Make the chart large → 0 0 0 0 0 1 1
+phone coin ETH › Range → 0 0 0 0 0 1 0
 phone coin SOL → 1 1 2 1 1 0 0
+phone coin SOL › #m → 0 0 0 0 0 1 0
+phone coin SOL › Candles → 0 0 0 0 0 1 0
+phone coin SOL › Indicators → 0 0 0 0 0 1 2
+phone coin SOL › Make the chart large → 0 0 0 0 0 1 2
+phone coin SOL › Range → 0 0 0 0 0 1 0
 phone home → 2 2 2 0 0 0 0
-phone home › Stop loss → 0 0 0 0 0 3 0
 phone home › BBTC bought# Dec → 0 0 0 0 0 4 0
 phone home › BBTC#Long ##### → 0 0 0 0 0 3 0
 phone home › Buy → 0 0 0 0 0 2 0
 phone home › Day → 0 0 0 0 0 2 2
 phone home › EETH#Long #No stop lossNo target## → 0 0 0 0 0 0 3
-phone home › Got it → 0 0 0 0 0 0 3
 phone home › EETH: your order is readyClose # of ETHReview → 0 0 0 0 0 0 3
+phone home › EEthereum## → 0 0 0 0 0 6 0
+phone home › Got it → 0 0 0 0 0 0 3
 phone home › In the last ~# → 0 0 0 0 0 4 0
 phone home › Later → 0 0 0 0 0 0 3
 phone home › SSOL sold#:# → 0 0 0 0 0 4 0
 phone home › SSOL#Short #No stop lossNo target## → 0 0 0 0 0 4 0
+phone home › SSolana## → 0 0 0 0 0 5 0
+phone home › Stop loss → 0 0 0 0 0 3 0
 phone home › What needs you → 0 0 0 0 0 4 0
+phone home › Year → 0 0 0 0 0 2 0
 phone home › Your trades and other fees# → 0 0 0 0 0 4 0
 phone home › typed 1.2 → 0 0 0 0 0 2 0
-phone home › typed 60 → 0 0 0 0 0 4 0
+phone home › typed 60 → 0 0 0 0 0 6 0
 phone markets › All → 0 0 0 0 0 1 0
 phone markets › Month → 0 0 0 0 0 1 0
 phone markets › Week → 0 0 0 0 0 1 0

@@ -88,6 +88,8 @@ export class PhoneStage extends Stage {
   protected override measure(): void {
     // The page it lies on comes up, steps back and grows. Its own pixels say its size, whatever it looks like on the way.
     super.measure(true);
+    // A sheet that got another size is empty.
+    this.stood = '';
   }
   protected override get pulls(): boolean {
     return this.scales;

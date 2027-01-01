@@ -182,7 +182,7 @@ export function Study({ id, m, name, step, studies, volume, own, spot, at, heigh
       <canvas />
       <canvas />
       <canvas role="img" aria-label={`${name}, candles of ${step}`} />
-      {stage ? <Around stage={stage} /> : null}
+      {stage ? <Around stage={stage} held={held} /> : null}
       {held && at
         ? createPortal(
             <div className="loupe" ref={loupe} aria-hidden>
@@ -210,14 +210,14 @@ function useUsed(raw: Choice['studies']): readonly Used[] {
   return kept.current!.is;
 }
 /** What stands over it: why there is nothing yet, and the way back to now. */
-function Around({ stage }: { stage: PhoneStage }): JSX.Element {
+function Around({ stage, held }: { stage: PhoneStage; held: boolean }): JSX.Element {
   const state = useSyncExternalStore(stage.state.watch, stage.state.read),
     away = useSyncExternalStore(stage.away.watch, stage.away.read),
     none = !stage.candles.length;
   return (
     <>
       {none ? <p className="st-none">{state.is === 'unknown' ? 'Its past can’t be read right now' : 'Reading prices…'}</p> : null}
-      {away && !none ? (
+      {away && !none && !held ? (
         <button type="button" className="st-now" aria-label="Back to now" onClick={stage.home}>
           <svg viewBox="0 0 16 16" aria-hidden>
             <path d="M3.500 4l4 4-4 4M8 4l4 4-4 4" />
