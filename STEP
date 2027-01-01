@@ -1,0 +1,8 @@
+const T0=Date.now(); const step=async(n,f)=>{try{print('OK '+((Date.now()-T0)/1000|0)+'s '+n, String((await f())??'').replace(/\s*\n\s*/g,' | ').slice(0,1600));}catch(e){print('BAD '+n,String(e?.message??e).slice(0,400));}};
+const B='https://app.local-test.invalid'; const ph=await home('phone'); const lt=await home('laptop'); ph.page.setDefaultTimeout(6000); lt.page.setDefaultTimeout(6000);
+const text=(t)=>t.page.evaluate(()=>document.body.innerText); const open=async(t,r)=>{await t.page.goto(B+r);await kit.settlePage(t.page);};
+const dlg=(t)=>t.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x)=>x.innerText).map((x)=>x.innerText).join(' || '));
+for (const q of ['coins up more than 5%','markets up more than 5%','down more than 3% today','coins up more than 40%']) await step('phone '+q,async()=>{await open(ph,'/home');return (await ph.ask(q)).slice(0,300);});
+await ph.ask('coins up more than 5%'); await ph.snap('more');
+for (const q of ['coins up more than 5%','down at least 4%']) await step('desk '+q,async()=>{await open(lt,'/trade/futures');const s=(await lt.ask(q)).slice(0,200);await lt.page.keyboard.press('Enter');await lt.page.waitForTimeout(2500);return s+' ## '+(await lt.page.locator('[data-box^="scanner"]').first().innerText()).replace(/\n/g,' ').slice(0,500);});
+await lt.snap('scan');
