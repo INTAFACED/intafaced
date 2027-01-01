@@ -1,3 +1,4 @@
-await t.draws(30); await t.snap('e8-sold');
-const s=await page.locator('body').innerText();
-const i=s.search(/Sold |You got|Fill price/); return s.slice(Math.max(0,i-100), i+400);
+globalThis.ph = await home('phone');
+await ph.go('/money'); await ph.draws(15);
+const pg = ph.page || (await (async()=>null)());
+return Object.keys(ph).join(',')+' | '+(typeof ph.page)+' | '+Object.keys(globalThis).filter(k=>/page|phone|p$/i.test(k)).join(',');
