@@ -1,4 +1,8 @@
-await page.getByText('Everything you can do').first().click();
-await page.waitForTimeout(3000);
-await t.snap('02-everything');
-return (await page.locator('body').innerText()).slice(0,3000);
+await page.getByText('Follow a trader').first().click();
+await page.waitForTimeout(4000);
+await t.snap('03-follow');
+const a = (await page.locator('body').innerText()).slice(0,2500);
+const ph = await home('phone');
+await page.waitForTimeout(1000);
+await ph.snap('04-phone-home');
+return a;
