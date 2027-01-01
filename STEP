@@ -1,1 +1,7 @@
-print('here ' + page.url() + ' ' + (await page.title()));
+page.setDefaultTimeout(8000);
+const txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
+await page.bringToFront(); await page.waitForTimeout(500);
+print('BTN ' + (await page.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0, 700));
+print('LINKS ' + (await page.getByRole('link').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0, 500));
+print((await txt(page)).slice(0, 600));
+const ph = globalThis.__ph; if (ph) { await ph.bringToFront(); await ph.goto(kit.PUBLIC + '/money'); await ph.waitForTimeout(4000); print('PHONE ' + (await ph.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0, 700)); }
