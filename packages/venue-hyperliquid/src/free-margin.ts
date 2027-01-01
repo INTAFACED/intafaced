@@ -145,24 +145,32 @@ export async function freeOfUnified({ state, others, one, rests }: Unified): Pro
  * names. Held to 15 accounts at one moment, 27 December 2026: the plain figure was up to $1,212 off.
  * Orders beside the position hold the margin of all they were sent with, also of what has filled (345.95 for 8,805 with 783 left, the same day).
  * Whether those against it do too, no account told: where that changes the figure, it isn't known.
- * `orders`: what rests in that list. Null: it couldn't be read, and then no open position's market is known.
+ * An order that only closes holds nothing for a trade on its own side. Yet a new one on that side may use what is free and the position twice, less
+ * such orders at their own limit: far from the mark that is less than is free (two accounts, asked at one moment on 1 January 2027: 46.78 and 62,976.34
+ * where 63.50 and 86,306.77 were free). Beside other orders against the position no account told.
+ * `orders`: what rests in that list. Null: it couldn't be read, and then no open position's market is known. `side`: only for a new order on it.
  */
-export function heldApart(list: string, state: State, orders: readonly State[] | null): (readonly [coin: string, more: Amount | null])[] {
+export function heldApart(
+  list: string,
+  state: State,
+  orders: readonly State[] | null,
+): (readonly [coin: string, more: Amount | null, side?: 'buy' | 'sell'])[] {
   if (!Array.isArray(state.assetPositions)) return [];
   // External: a coin's market reads "@107", or "PURR/USDC". An order that waits for its trigger holds nothing.
-  const resting = orders?.filter((one) => one.reduceOnly !== true && one.isTrigger !== true && !/^@|\//.test(String(one.coin)));
+  const waiting = orders?.filter((one) => one.isTrigger !== true && !/^@|\//.test(String(one.coin)));
+  const resting = waiting?.filter((one) => one.reduceOnly !== true);
   const kept = keptIn(list, state);
   // Where one market alone has orders, what the list holds for orders is held there.
   const alone = kept.exact && new Set(resting?.map((one) => one.coin)).size === 1 ? kept.least : null;
-  return state.assetPositions.flatMap((ap): (readonly [string, Amount | null])[] => {
+  return state.assetPositions.flatMap((ap): (readonly [string, Amount | null, ('buy' | 'sell')?])[] => {
     const p = obj(obj(ap, 'assetPosition').position, 'position');
     const size = amt(p.szi, 'szi');
     if (size === ZERO || typeof p.coin !== 'string') return [];
-    if (!resting) return [[p.coin, null]];
+    if (!resting || !waiting) return [[p.coin, null]];
     const long = compare(size, ZERO) > 0;
     const own = resting.filter((one) => one.coin === p.coin);
-    const against = own.filter((one) => (one.side === 'A') === long);
-    if (against.length === 0) return [];
+    const goesAgainst = (one: State) => (one.side === 'A') === long;
+    const against = own.filter(goesAgainst);
     const left = (one: State): Amount => amt(one.sz, 'order size');
     const sent = (one: State): Amount => (one.origSz === undefined ? left(one) : amt(one.origSz, 'order size as sent'));
     type Size = typeof left;
@@ -170,6 +178,12 @@ export function heldApart(list: string, state: State, orders: readonly State[] |
       rows.reduce((sum, one) => add(sum, mul(sizeOf(one), amt(one.limitPx, 'order limit'), 'ceil')), ZERO);
     const times = parseAmount(String(int(obj(p.leverage, 'position leverage').value, 'leverage value')));
     const taken = add(div(abs(amt(p.positionValue, 'positionValue')), times, 'floor'), amt(p.marginUsed, 'marginUsed'));
+    const exits = waiting.filter((one) => one.coin === p.coin && one.reduceOnly === true && goesAgainst(one));
+    const byExits = (sizeOf: Size): Amount => max(sub(div(worth(exits, sizeOf), times, 'ceil'), taken), ZERO);
+    const [far, asSent] = [byExits(left), byExits(sent)];
+    const known = far === asSent && against.length === 0;
+    const onItsSide = asSent === ZERO ? [] : ([[p.coin, known ? far : null, long ? 'sell' : 'buy']] as const);
+    if (against.length === 0) return [...onItsSide];
     const beside = div(
       worth(
         own.filter((one) => !against.includes(one)),
@@ -188,7 +202,7 @@ export function heldApart(list: string, state: State, orders: readonly State[] |
     };
     const more = moreBy(left);
     if (more !== moreBy(sent)) return [[p.coin, null]];
-    return more === ZERO ? [] : [[p.coin, more]];
+    return [...(more === ZERO ? [] : [[p.coin, more] as const]), ...onItsSide];
   });
 }
 
