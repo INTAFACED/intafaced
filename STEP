@@ -1,6 +1,3 @@
-await page.keyboard.press('Escape'); await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(7000)
-await page.getByRole('button',{name:/^Ethereum 0\.001/}).first().click(); await page.waitForTimeout(5000)
-const buy = page.getByRole('button',{name:/^Buy( ETH| Ethereum)?$/})
-if (await buy.count()) { await buy.first().click(); await page.waitForTimeout(4000) }
-await t.snap('111-eth-buy')
-return {url:page.url(), p:(await kit.pressable(page)).slice(-900), s:(await page.locator('body').innerText()).match(/[^\n]*(From my wallet|From your wallet|Regularly)[^\n]*/g)}
+await page.getByRole('tab',{name:'From my wallet'}).click(); await page.waitForTimeout(3000)
+await t.snap('112-from-wallet')
+return {p:(await kit.pressable(page)).slice(-600), s:(await page.locator('dialog[open]').allInnerTexts()).join('|').slice(0,900)}
