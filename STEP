@@ -1,6 +1,5 @@
 let ph = await home('phone'); await ph.page.waitForTimeout(5000);
-const seen=[]; ph.page.on('request', r=>{ if(/preferences/i.test(r.url())||/preferences/.test(r.postData()||'')) seen.push(r.method()+' '+r.url()+' '+(r.postData()||'').slice(0,300)+' H '+Object.keys(r.headers()).join(',')); });
-const s = ph.page.getByRole('button',{name:/Search|Ask/}); print('search', await s.count(), (await s.evaluateAll(x=>x.map(e=>e.outerHTML.slice(0,160)))).join('\n'));
-await s.last().click(); await ph.page.waitForTimeout(3000); await ph.snap('r2-search');
-print((await ph.page.locator('[role=dialog]:visible').allInnerTexts()).join(' // ').replace(/\s+/g,' ').slice(0,600));
-await ph.page.reload(); await ph.page.waitForTimeout(8000); print(seen.slice(0,6).join('\n'));
+const c = ph.page.getByRole('combobox',{name:/Search or say/}); await c.last().click(); await ph.page.waitForTimeout(3000); await ph.snap('r2-search');
+print((await ph.page.locator('[role=listbox]:visible,[role=dialog]:visible').allInnerTexts()).join(' // ').replace(/\s+/g,' ').slice(0,600));
+await t.go('/money'); await t.page.waitForTimeout(5000);
+print(JSON.stringify(await t.page.evaluate(()=>Object.keys(localStorage).filter(k=>/money|bill|user|migrat/i.test(k)).map(k=>[k, localStorage[k].slice(0,120)]))));
