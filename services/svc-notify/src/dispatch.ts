@@ -545,7 +545,7 @@ export function tagOf({ kind, params }: Notification): { tag?: string } {
   // And so has each time we couldn't look: the next one rings again.
   if (kind === 'trade.urgent.unwatched') return { tag: `unwatched:${Math.floor(Date.parse(String(params['since'])) / 60_000) || 0}` };
   // An order that stays is no missing stop, and never takes the place of one.
-  if (kind === 'trade.urgent.order_stays')
+  if (kind === 'trade.urgent.order_stays' && worse)
     return { tag: `stays:${createHash('sha256').update(String(params['noticeKey'])).digest('hex').slice(0, 16)}` };
   if (kind.startsWith('trade.urgent.')) return { tag: kind === 'trade.urgent.forced_close' ? `forced${worse}` : 'unprotected' };
   const order = kind === 'trade.fill' ? params['order'] : null;

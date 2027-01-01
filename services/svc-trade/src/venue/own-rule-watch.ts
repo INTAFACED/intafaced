@@ -310,7 +310,7 @@ export class OwnRuleWatch {
     const near = isNear(loss, limit) || (!idle && rests !== null && standsAt(rests.orders, marks));
     const rank =
       reached || passed
-        ? 1
+        ? 3
         : !idle && (near ? age >= NEAR_EVERY_MS : (day.countedAt !== null || rests === null) && age >= LOOK_EVERY_MS)
           ? 2
           : rests === null || toCount(day, at)
@@ -711,7 +711,7 @@ export class OwnRuleWatch {
     const today = startOfUtcDay(now);
     this.askedToGo(key, orders, now.getTime());
     const standing = this.standing.get(whoOf(key));
-    if (!standing || standing.toldOn === today.getTime()) return;
+    if (!standing || standing.toldOn !== today.getTime()) return;
     const names = orders.map((one) => one.clientOrderKey).sort();
     const print = createHash('sha256')
       .update(JSON.stringify([key.venueId, key.owner, ...names]))
@@ -746,7 +746,7 @@ export class OwnRuleWatch {
     const tries = await door.storedByPrefix(actor, prefix);
     const lost = tries.find((one) => one.signature && !one.lastOutcome?.definite);
     // The same signed cancel goes out again: a second one could only say what the first already did.
-    if (lost?.signature) return this.send(actor, lost.businessKey, lost.signature);
+    if (lost?.signature && tries.length > MOST_TRIES) return this.send(actor, lost.businessKey, lost.signature);
     if (tries.length >= MOST_TRIES) return 'gave up';
     const { actionKey, prepared } = await door.prepare(
       actor,
