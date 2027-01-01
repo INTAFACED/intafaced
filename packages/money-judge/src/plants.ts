@@ -490,8 +490,8 @@ const GET_PAID: readonly Plant[] = [
   {
     name: 'what goes back is still called theirs',
     file: 'views.js',
-    from: 'left: toAmount(cameUnits(p) - back - coming)',
-    by: 'left: toAmount(cameUnits(p) - coming)',
+    from: 'left: toAmount(cameUnits(p) - back - coming - kept)',
+    by: 'left: toAmount(cameUnits(p) - coming - kept)',
   },
   {
     name: 'the sum on top forgets what went back',
