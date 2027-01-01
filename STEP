@@ -1,0 +1,29 @@
+const load = (name) => process.getBuiltinModule(name);
+const [fs, path, crypto, cp, mod] = ['node:fs', 'node:path', 'node:crypto', 'node:child_process', 'node:module'].map(load);
+const dir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'mm-'));
+const V = '13.61.1';
+const r = await fetch(`https://github.com/MetaMask/metamask-extension/releases/download/v${V}/metamask-chrome-${V}.zip`);
+const zip = Buffer.from(await r.arrayBuffer());
+const sum = crypto.createHash('sha256').update(zip).digest('hex');
+if (sum !== '8ca334c5d086f2b269c7f7f820b90ce631282d1074780127b0a06c673f3b3d1c') throw new Error('another file than MetaMask published: ' + sum);
+fs.writeFileSync(path.join(dir, 'm.zip'), zip);
+cp.execFileSync('unzip', ['-q', path.join(dir, 'm.zip'), '-d', path.join(dir, 'ext')]);
+const { chromium } = mod.createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
+const ext = path.join(dir, 'ext');
+const ctx = await chromium.launchPersistentContext(path.join(dir, 'home'), {
+  channel: 'chromium', headless: true, viewport: { width: 1440, height: 900 }, baseURL: kit.PUBLIC,
+  args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, `--host-resolver-rules=MAP *.${kit.ZONE}:443 ${kit.here.door}, MAP *.local-test.invalid 127.0.0.1:1`, `--ignore-certificate-errors-spki-list=${kit.here.spki}`],
+});
+const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker', { timeout: 30000 }));
+const id = new URL(sw.url()).host;
+print('checksum ok; loaded', JSON.parse(fs.readFileSync(path.join(ext, 'manifest.json'))).version, 'pages', ctx.pages().map((p) => p.url().slice(0, 90)));
+const mm = (globalThis.mm = { ctx, id, pass: crypto.randomBytes(15).toString('base64url') + '-9aA', home: `chrome-extension://${id}/home.html` });
+mm.see = async (p) => p.evaluate(() => ({ at: location.hash, says: document.body.innerText.replace(/\s+/g, ' ').slice(0, 500), ids: [...document.querySelectorAll('[data-testid]')].filter((e) => e.checkVisibility() && /BUTTON|INPUT/.test(e.tagName)).map((e) => e.dataset.testid).slice(0, 40), press: [...document.querySelectorAll('button,a,input')].filter((e) => e.checkVisibility()).map((e) => (e.innerText || e.ariaLabel || e.type || '').trim().slice(0, 40)).slice(0, 40) }));
+await kit.wait(4000);
+const w = ctx.pages().find((p) => p.url().startsWith('chrome-extension')) ?? (await ctx.newPage());
+if (!w.url().startsWith('chrome-extension')) await w.goto(mm.home);
+mm.w = w;
+w.setDefaultTimeout(15000);
+await kit.wait(3000);
+print(await mm.see(w));
+await w.screenshot({ path: path.join(kit.here.out, 'mm-welcome.png') });
