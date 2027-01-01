@@ -1,1 +1,5 @@
-return (await page.locator('body').innerText()).slice(0,2500);
+const x = page.getByRole('button',{name:'Close'}); if (await x.count()) await x.first().click();
+await t.out(2000); await page.waitForTimeout(3000);
+await t.go('/money'); await page.waitForTimeout(4000);
+await t.snap('l-money-2000out');
+return (await page.locator('body').innerText()).slice(0,4000);
