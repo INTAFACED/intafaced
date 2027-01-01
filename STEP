@@ -1,3 +1,1 @@
-await t.snap('a-home-new');
-console.log(page.url(), JSON.stringify(page.viewportSize()));
-console.log((await page.locator('body').innerText()).slice(0,900));
+return { url: page.url(), size: page.viewportSize(), text: (await page.locator('body').innerText()).slice(0,900) };
