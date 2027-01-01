@@ -1,5 +1,8 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await page.getByRole('button',{name:'Reverse',exact:true}).first().click();
-await t.draws(60);
-await t.snap('reverse-review');
-return await page.getByRole('dialog').last().innerText({timeout:5000}).catch(async()=>(await page.locator('body').innerText()).slice(-2500));
+await page.keyboard.press('Escape'); await page.getByRole('button',{name:'Close',exact:true}).first().click({timeout:3000}).catch(()=>{});
+const o=[];
+o.push(JSON.stringify(await t.long('ETH', 8000, { leverage: 20, stop: false, send:false })));
+await t.snap('eth-nostop-review');
+await page.keyboard.press('Escape'); await t.draws(20);
+o.push(JSON.stringify(await t.long('ETH', 8000, { leverage: 20, stop: 1300, send:false })));
+await t.snap('eth-liq-stop-review');
+return o.join('\n---\n');
