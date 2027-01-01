@@ -1,10 +1,9 @@
 const r=[];
-await page.getByRole('menuitem',{name:'Level'}).click().catch(async e=>{ await page.getByText('Level',{exact:true}).click(); });
-await page.mouse.click(420, 383);
-await page.waitForTimeout(2000);
-await t.snap('lap-level-drawn');
-await page.mouse.click(420, 383, { button: 'right' });
-await page.waitForTimeout(1500);
-await t.snap('lap-level-menu');
-r.push(await page.evaluate(() => [...document.querySelectorAll('[role=menu] *, [role=dialog] button, [role=menuitem], [role=toolbar] button')].map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim()).filter(x=>x&&x.length<60).slice(0,40).join(' | ')));
-return r.join('\n')||'none';
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await t.ask('my alerts').catch(e=>r.push('ERR '+e.message.slice(0,200)));
+await page.waitForTimeout(3000);
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await t.snap('lap-alerts-box');
+r.push(await page.evaluate(() => { const ds=[...document.querySelectorAll('[role=dialog],[role=region]')].map(d=>d.innerText).filter(x=>/alert/i.test(x)); return ds.join(' // ').slice(0,2500) }));
+r.push(JSON.stringify(kit.phone().slice(3).map(p=>[p.kind,p.title,p.body,p.quiet?.body,p.href])));
+return r.join('\n');
