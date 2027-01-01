@@ -1,5 +1,1 @@
-await t.tap('Half'); await kit.wait(1800);
-print(t.snap('18-half'), await t.names()); print((await t.text()).slice(-500));
-const j = await t.journey(print);
-print(await j.holds('19-half-held'));
-print((await t.text()).slice(-500), await t.names());
+print(t.snap('18-where'), JSON.stringify(await t.see('Half')));
