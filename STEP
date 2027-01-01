@@ -1,7 +1,6 @@
-const p=t.page; let pw=null; p.on('request',(r)=>{ const m=(r.postData()??'').match(/"password":"([^"]+)"/); if(m) pw=m[1]; });
-await p.goto('/home'); await p.waitForTimeout(3500); const sees=(await p.getByRole('button').allInnerTexts()).filter(x=>/sign in/i.test(x)); print(JSON.stringify(sees));
-await home('laptop'); print('heard', !!pw, p.url());
-if(pw){ await p.goto('/uc/account'); await p.waitForTimeout(3000); await p.getByRole('button',{name:/^Freeze everything/}).first().click(); await p.waitForTimeout(1500);
-await p.locator('input[type=password]').last().fill(pw); await p.waitForTimeout(500);
-await p.getByRole('button',{name:/^Hold to freeze/}).last().click({delay:2200}); await p.waitForTimeout(5000); print(p.url(), (await p.locator('body').innerText()).slice(0,200));
-await p.goto('/home'); await p.waitForTimeout(3500); const h=await home('laptop'); await h.page.goto('/uc/account'); await h.page.waitForTimeout(3500); print(h.page.url(), (await h.page.locator('body').innerText()).match(/.{0,100}[Ff]rozen.{0,200}/s)?.[0]); await h.snap('after-freeze'); }
+const p=t.page; const go=p.getByRole('button',{name:'Go on',exact:true}); if(await go.isVisible().catch(()=>false)) await go.click(); await p.waitForTimeout(1500);
+await p.goto('/my/limits'); await p.waitForTimeout(6000); print('FROZEN', (await p.locator('main').last().innerText()).slice(0,2300)); await t.snap('limits-frozen');
+await p.goto('/money'); await p.waitForTimeout(4000); await p.getByText('People',{exact:true}).first().click(); await p.waitForTimeout(2500);
+print('LINE', (await p.locator('body').innerText()).match(/Between you and others[\s\S]{0,300}/)?.[0]); await t.snap('people-frozen');
+await p.getByRole('button',{name:/^Your link/}).last().click(); await p.waitForTimeout(2500); print('LINK', (await p.locator('body').innerText()).match(/Your link\n[\s\S]{0,350}/g)?.at(-1)); await t.snap('link-frozen');
+await p.setViewportSize({width:390,height:844}); await p.goto('/my/limits'); await p.waitForTimeout(6000); print('NARROW', (await p.locator('body').innerText()).match(/In one day[\s\S]{0,120}/)?.[0]); await t.snap('limits-frozen-390');
