@@ -7,6 +7,13 @@
   grid-template: minmax(0, 1fr) 262px / minmax(0, 1.32fr) minmax(0, 1fr) 404px;
   grid-template-areas: 'flow flow hand' 'lately months hand';
 }
+/* How tall the lower row is in a low window. A long month that has something to explain gets room for its note, so that its last lines stay in sight. */
+.money {
+  --under: 212px;
+  &:has(.mo-foot.low .words:not(:empty)):has(.mo-line:nth-child(9)) {
+    --under: 240px;
+  }
+}
 .money .flow {
   grid-area: flow;
 }
@@ -2308,14 +2315,21 @@
     min-width: 0;
     padding: 0;
   }
-  /* Two lines beside the buttons. A longer note is read under the pointer, and in the file. */
+  /* Over the buttons, with the whole width: beside them a note of a few words was cut off. What is longer than five lines scrolls. */
+  &.low {
+    flex-wrap: wrap;
+    justify-content: end;
+    row-gap: 4px;
+  }
   &.low .words {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    flex: 1 0 100%;
+    max-height: 65px;
+    overflow-y: auto;
+    scrollbar-width: thin;
     line-height: 13px;
-    overflow: hidden;
+    &:empty {
+      display: none;
+    }
   }
   & button {
     flex: none;
@@ -2606,7 +2620,7 @@
 }
 @media (max-height: 900px) {
   .money {
-    grid-template-rows: minmax(0, 1fr) 212px;
+    grid-template-rows: minmax(0, 1fr) var(--under);
   }
   .money .v-in .list :is(.v-coin, .v-row) {
     min-height: 21px;
@@ -2740,7 +2754,7 @@
 /* One line of people, whole, and not a second one cut in half. The heading leads to all of them. */
 @media (max-height: 840px) {
   .money {
-    grid-template-rows: minmax(474px, 1fr) minmax(0, 212px);
+    grid-template-rows: minmax(474px, 1fr) minmax(0, var(--under));
   }
   .money .p-one:nth-child(n + 2):not(:last-child) {
     display: none;
