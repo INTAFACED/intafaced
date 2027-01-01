@@ -1,4 +1,6 @@
 const o = globalThis.buyer, p = o.page;
-const el = p.getByRole('button', { name: /^Hold to withdraw/ }); const b = await el.boundingBox(); print(JSON.stringify(b));
-await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await kit.wait(3000); await p.mouse.up(); await kit.wait(15000); await o.snap('pay-5');
-print(await kit.pressable(p)); print((await p.locator('body').innerText()).slice(-700));
+await p.getByRole('button', { name: 'Close this page' }).click(); await kit.wait(4000);
+const el = p.getByRole('button', { name: 'Hold to join' }); await el.scrollIntoViewIfNeeded(); await kit.wait(500); const b = await el.boundingBox();
+await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await kit.wait(2500); await p.mouse.up();
+await kit.wait(12000); await o.snap('pay-6');
+print(p.url()); print(await kit.pressable(p)); print((await p.locator('body').innerText()).slice(0, 1200));
