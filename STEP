@@ -1,22 +1,7 @@
-globalThis.hold = async (p, name) => {
-  const b = p.getByRole('button', { name }).first();
-  await b.evaluate(e => e.scrollIntoView({ block: 'center' }));
-  await p.waitForTimeout(600);
-  const r = await b.boundingBox();
-  await p.mouse.move(r.x + r.width/2, r.y + r.height/2);
-  await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up();
-};
-await page.getByRole('button', { name: /^Pay \$7\.10/ }).first().evaluate(e => e.click());
-await page.waitForTimeout(6000);
-await t.snap('ask-review');
-const names = (await page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(x=>/pay|hold|back/i.test(x));
-if (names.some(x=>/hold to/i.test(x))) await hold(page, /Hold to/);
-await page.waitForTimeout(25000);
-await t.snap('ask-paid');
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000);
+await page.getByRole('button', { name: /Split a bill/ }).first().evaluate(e => e.click());
+await page.waitForTimeout(3000);
+const labels = await page.locator('input:visible').evaluateAll(a=>a.map((i,n)=>n+':'+(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder||i.type)));
 const txt = await page.locator('body').innerText();
-const b = globalThis.B;
-await b.page.goto('https://app.local-test.invalid/money'); await b.page.waitForTimeout(9000);
-await b.page.getByRole('button', { name: /Pay somebody/ }).first().evaluate(e => e.click());
-await b.page.waitForTimeout(5000);
-const bt = await b.page.locator('body').innerText();
-return { names, a: txt.slice(0,250) + ' || ' + txt.slice(txt.indexOf('asks you')-200, txt.indexOf('asks you')+400) + ' || ' + txt.slice(-500), b: bt.slice(0,200) + ' || ' + bt.slice(bt.indexOf('Between you and others'), bt.indexOf('Between you and others')+400) };
+const i = txt.indexOf('Add money');
+return { labels, panel: txt.slice(i, i+500) };
