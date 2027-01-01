@@ -1,26 +1,12 @@
-const b = (w, name) => w.getByRole('button', { name, exact: true });
-const step = async (name, f) => { try { print(name, await f()); } catch (e) { print(name, 'FAILED', String(e).slice(0, 300)); } };
 page.setDefaultTimeout(8000);
-await step('interval', async () => {
-  const g = page.getByRole('group', { name: 'Candle interval' }).first();
-  const before = await g.innerText();
-  await b(g, 'All intervals').click();
-  await b(page, '1W').click();
-  return [before, await g.innerText()];
-});
-await step('trades', async () => {
-  await page.locator('[data-rest]:visible').first().locator('button').first().click();
+const rest = page.locator('[data-rest]:visible');
+print('rest', await rest.evaluateAll((l) => l.map((e) => e.outerHTML.slice(0, 250))));
+try {
+  const r = page.getByRole('button', { name: /^\d+ more$|^\+1$/ }).first();
+  await ((await r.count()) ? r : rest.first()).click();
   await page.getByRole('button', { name: /^Trades/ }).last().click();
-  await b(page, 'Large').first().waitFor();
-  return 'Large filter there';
-});
-await t.snap('trades-1440');
-await step('replay', async () => {
-  await page.getByRole('tab', { name: 'History', exact: true }).first().click();
-  await b(page, 'Closed trades').click();
-  await b(page, 'Play back ETH long').first().click();
-  const r = page.getByRole('group', { name: 'Trade played back' });
-  await r.waitFor();
-  return (await r.innerText()).slice(0, 120);
-});
-await t.snap('replay-1440');
+  const large = page.getByRole('button', { name: 'Large', exact: true }).first();
+  await large.click();
+  print('Large pressed', await large.getAttribute('aria-pressed'));
+} catch (e) { print('FAILED', String(e).slice(0, 400)); }
+await t.snap('tape-1440');
