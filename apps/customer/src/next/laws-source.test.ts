@@ -3074,28 +3074,51 @@ live/orders/unsent.ts
   =value → value
 live/pay/index.ts
   , who was called @#. → was
-  .amount → amount ×16
+  .after → sub#0:before | sub#1:need
+  .amount → amount ×17
+  .earning → earning
+  .from → from
   .handle → to
+  .left → left ×2
   .made → made ×3
-  .to → to ×2
-  .watch → add#0:tell
-  .who → to ×2
+  .out → out
   .payment → to
+  .to → to ×2
+  .watch → add#0:tell ×2
+  .who → to ×2
+  .words → today
+  .worth → sub#0:worth | sub#0:all | sub#1:more | sub#0:leaving | sub#1:spare
   =after → sub#1:amount
   =all → waits ×2 | made
+  =both → cut
+  =came → sub#0:data.free | sub#1:data.free
+  =comesFirst → sub#0:n
   =drop → waits
-  =elsewhere → made | waits
+  =each → each
+  =equal → amount
   =free → value
-  =here → made | waits
-  =id → amount ×2 | to | total | from
+  =here → waits
+  =id → total | from | amount
+  =idFor → amount | to
+  =isNowhere → made
+  =isOver → from
+  =joins → value
   =keep → waits ×2
   =keepMade → made
   =left → sub#0:sum | sub#1:amount
-  =justNow → amount
-  =repeating → value
-  =same → made ×2
-  =shares → from | amount
   =linksNow → value
+  =lookInBrowser → waits | made
+  =made → made
+  =most → amount
+  =over → sub#0:a | sub#1:b
+  =own → need
+  =pressed → made
+  =repeating → value
+  =said → free
+  =same → made ×2
+  =sent → waits
+  =shares → from | amount
+  =short → amount
   =to → to
   =total → amount
   =totalOf → amount ×2
@@ -3103,13 +3126,19 @@ live/pay/index.ts
   =waiting → waits
   =waitingFor → waits
   =who → to
+  =withSavingsNow → worth | keep
+  Another payment to @# came up just now. Nothin → to
   Shared bill .includeMe → total
   Shared bill .shares → from
   Shared bill .total → total ×2
-  Another payment to @# came up just now. Nothin → to
-  This is your own link. .from → from
+  This is your own link. Your wallet isn’t ready yet. Once it  .from → from
+  You can pay with # now, your savings includ → most
   Your wallet has #. → most
   ask() → from
+  createPay() → made
+  go() → add#0:id
+  lookForCut() valueOf#0 → made
+  review() → add#0:id
   settle() → waits
 live/pay/items.ts
   .amount → amount ×4 | total
@@ -4033,7 +4062,6 @@ live/rooms/savings/reading.ts
   =heardAt → max#1:at
   =leaving → amount
   =left → sub#1:units
-  =needOf → need
   =units → amount
   bring() → add#0:user | add#1:data.move
   cameSince() dec#0 → free
@@ -11753,7 +11781,7 @@ live/orders/plans.ts → 0 | 3
 live/orders/record.ts → 1 | 0
 live/orders/rules.ts → 4 | 9
 live/orders/words.ts → 0 | 4
-live/pay/index.ts → 11 | 8
+live/pay/index.ts → 28 | 13
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 4
