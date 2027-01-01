@@ -1,8 +1,5 @@
-await page.goto('https://app.local-test.invalid/money/activity'); await page.waitForTimeout(3500); if (await page.locator('.veil').count()) await page.keyboard.press('Escape');
-await t.snap('act1');
-const a = (await page.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').replace(/\n+/g,' | ').slice(0,2000);
-await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(3500);
-const all = await page.locator('body').innerText();
-const i = all.indexOf('What happened');
-await t.snap('acc1');
-return { a, acc: all.slice(i).replace(/\n+/g,' | ').slice(0,2500) };
+const got = kit.phone();
+await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(2500);
+await page.getByRole('button', { name: /^Notifications/ }).first().click(); await page.waitForTimeout(2500);
+await t.snap('notif');
+return { got: JSON.stringify(got).slice(0,2000), text: (await page.locator('body').innerText()).slice(-1500).replace(/\n+/g,' | '), press: (await kit.pressable(page)).slice(0,800) };
