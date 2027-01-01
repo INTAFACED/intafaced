@@ -2010,6 +2010,11 @@ function exact({
     const orders = record.ws.openOrders?.orders ?? [],
       live = record.activeAssetData ?? {},
       open = new Set(o.positions.map((p) => p.coin));
+    // Where orders wait, a new one in the main list may use a hundredth of what those there hold: asked live too, in the largest market.
+    if (opensIn(orders).length > 0 && !live.BTC && apart?.symbol !== 'BTC-PERP') {
+      inc(counts, 'freeOwnOrders');
+      fs.appendFileSync(path.join(SCRATCH, snap + '-free.jsonl'), JSON.stringify({ file: record.__file, coin: 'BTC' }) + '\n');
+    }
     const blind = opensIn(orders).filter((coin) => !open.has(coin) && !live[coin]);
     if (!blind.length) {
       const one = asideBeside({
