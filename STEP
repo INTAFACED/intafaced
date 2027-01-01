@@ -1,22 +1,8 @@
 await page.keyboard.press('Escape');
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(2500); const toBox = page.getByRole('textbox',{name:/^To$|^Pay to/}).locator('visible=true').first(); if (!(await toBox.count())) return (await page.locator('input:visible,button:visible').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.innerText||x.placeholder))).join(';'); await toBox.fill('0x5555555555555555555555555555555555555555');
-await page.getByRole('textbox',{name:/They get \$|Amount/}).locator('visible=true').first().fill('10'); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/^Review/}).locator('visible=true').first().click(); await page.waitForTimeout(5000);
-for (const box of await page.getByRole('textbox').locator('visible=true').all()) { const n = await box.evaluate(e => (e.closest('label')?.innerText || e.getAttribute('aria-label') || '')); if (/last four/i.test(n)) await box.fill('5555'); }
-for (const c of await page.getByRole('checkbox').locator('visible=true').all()) await c.check().catch(()=>{});
-for (const b of await page.getByRole('textbox',{name:/contract|located/}).all()) {}
-const posts=[];
-await page.route('**/payments/*/sign', r => { posts.push('ABORTED after the service got it'); return r.fetch().then(()=>r.abort()); });
-const btn = page.getByRole('button',{name:/^Hold to send/}).locator('visible=true').first();
-const off = await btn.isDisabled();
-await btn.scrollIntoViewIfNeeded(); await t.snap('l-pay-review');
-const b = await btn.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(6000);
-await t.snap('l-pay-lost');
-const early = (await page.locator('body').innerText()).slice(-1100);
-await page.waitForTimeout(40000);
-await page.unroute('**/payments/*/sign');
-await t.snap('l-pay-later');
-const late = await page.locator('body').innerText();
-return 'off '+off+' '+JSON.stringify(posts)+'\nEARLY '+early+'\nLATE '+late.slice(-900)+'\nrows '+JSON.stringify(late.match(/[^\n]*5555[^\n]*/g));
+await t.go('/money'); await page.waitForTimeout(1500);
+const log=[]; page.on('request', r=>{const u=new URL(r.url()); if(u.pathname.includes('/api/')) log.push(u.pathname.replace('/api/','')+(u.pathname.endsWith('together')?'?'+u.searchParams.getAll('ask').map(a=>a.split('?')[0].replace('/api/','')).join(','):''))});
+await t.ask('daily loss limit $200'); await page.waitForTimeout(2000);
+await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
+await t.snap('l-limit');
+const txt = await page.locator('body').innerText();
+return (txt.match(/[^\n]*(cancel|Orders)[^\n]*/gi)||[]).slice(0,6).join('\n') + '\n' + txt.slice(-600) + '\n' + [...new Set(log)].join(' ').slice(0,1500);
