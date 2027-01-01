@@ -190,17 +190,23 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
   expect(await orders()).toEqual(fresh);
 
   // Catches: a take profit for only a part pushing Close off the table at 1440 × 900 (#22456).
-  await fillTicket(page, { market, side: 'short', size: '0.1234', stop: '3100', target: '2900' });
+  const btc = { market: 'BTC-PERP', side: 'long', stop: '57000' };
+  await fillTicket(page, { ...btc, size: '0.01012' });
+  await ticketLeverage(page, '5');
   // The way in by address above was a new page, which has to be allowed to trade once more.
   await readyToTrade(page);
-  await confirm(theTrade(page), ['0.1234', '3100', '2900']);
+  await confirm(theTrade(page), ['0.01012', '57000']);
   await windowsAway(page);
-  await expect(mine.getByRole('button', { name: 'Edit ETH exits', exact: true })).toContainText('Partial · 0.1234', wait);
-  for (const name of ['Close half of ETH', 'Close'])
+  await fillTicket(page, { ...btc, size: '0.00512', target: '66000' });
+  await confirm(theTrade(page), ['0.00512', '57000', '66000']);
+  await windowsAway(page);
+  const partly = page.locator('table.openPositions tr[data-market="BTC-PERP"]:visible');
+  await expect(partly.getByRole('button', { name: 'Edit BTC exits', exact: true })).toContainText('Partial · 0.00512', wait);
+  for (const name of ['Close half of BTC', 'Close'])
     await expect
       .poll(
         () =>
-          mine.getByRole('button', { name, exact: true }).evaluate((button) => {
+          partly.getByRole('button', { name, exact: true }).evaluate((button) => {
             const end = (el) => el.getBoundingClientRect().right;
             return end(button) <= end(button.closest('.scroll'));
           }),

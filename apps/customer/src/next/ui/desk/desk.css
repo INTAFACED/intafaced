@@ -2594,13 +2594,6 @@
 }
 /* Keep Close visible when the left rail and the entire ledger share a half-screen. */
 .summit {
-  /* Beside an exit for a part of the trade: the whole size has its own column, and "before fees" stands over the table. */
-  @container (max-width:1400px) {
-    & .ledger .ofAll,
-    & .openPositions th > small {
-      display: none;
-    }
-  }
   @container (max-width:1100px) {
     & .ledger :is(th, td):not(:first-child) {
       padding-inline: 5px;
