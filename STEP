@@ -1,1 +1,1 @@
-const { spawn } = await import("node:child_process"); spawn("bash",["-c","(node tooling/scripts/local-test-stack.mjs start --no-admin) > /tmp/rebuild.log 2>&1; echo BUILT $? >> /tmp/rebuild.log"],{detached:true,stdio:"ignore"}).unref(); print("building");
+const { execSync } = await import("node:child_process"); print(execSync("tail -4 /tmp/rebuild.log").toString());
