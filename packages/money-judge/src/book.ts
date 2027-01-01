@@ -56,8 +56,8 @@ export interface Deal {
   said: string | null;
   /** When somebody can have agreed to it, at the earliest and at the latest. Null: nobody has, or it was before the story. */
   agreed: { readonly from: number; readonly to: number } | null;
-  /** When they first pressed for it, and every press of it that got to the service, in that order. */
-  pressed: { readonly from: number; readonly there: Press[] } | null;
+  /** When they first pressed for it, and the last press of it that got to the service before there was a yes. */
+  pressed: { readonly from: number; last: Press | null } | null;
   /** The part of the day that it belongs to. Two parts can take money out of one wallet, and each tells only of its own. */
   readonly part: string;
 }
@@ -454,7 +454,7 @@ export class Book {
         else if (!d.signed || d.no !== null) this.unasked.set(d, starts);
     }
     // What was refused is over, and whoever presses then begins anew.
-    for (const d of fresh) if (d.pressed === null || d.no !== null) d.pressed = { from: Date.now(), there: [] };
+    for (const d of fresh) if (d.pressed === null || d.no !== null) d.pressed = { from: Date.now(), last: null };
     for (const d of deals) [d.signed, d.no, d.handing] = [true, null, d.handing + 1];
     return fresh;
   }
@@ -463,7 +463,7 @@ export class Book {
     const [first] = deals;
     if (first === undefined) return undefined;
     const press: Press = { most: mostOf(this.wardOf(first.who), Date.now()) };
-    for (const d of deals) if (!d.yes) d.pressed?.there.push(press);
+    for (const d of deals) if (!d.yes && d.pressed !== null) d.pressed.last = press;
     return press;
   }
   /** How many seconds on end the wallet had less than this costs, once it was due and until the faults were over, by the blocks alone. */
@@ -508,25 +508,21 @@ export class Book {
   }
   /**
    * A service has said yes to these, which nobody had agreed to before. Nothing new is agreed to while everything is frozen or off, and never more in a
-   * day than they said, whichever parts of the app it goes through. `press`: the one that heard the yes. What got there after it has no part in that yes.
+   * day than they said, whichever parts of the app it goes through. `press`: the one that heard the yes, and its own
+   * limit is what counts. Whoever only reads that it is agreed to had it from their last press.
    */
   agrees(deals: readonly Deal[], press?: Press): void {
     const now = Date.now();
     for (const d of deals) {
       const { who, name } = d;
-      const { from, there } = d.pressed ?? { from: now, there: [] };
+      const from = d.pressed?.from ?? now;
+      // Another yes to the same isn't a new one, and by then another limit can be in force.
+      const isFirst = d.agreed === null;
       d.agreed ??= { from, to: now };
       this.must('5 off', who.frozen.between(from, now).includes(false), () => `${name} got a yes while everything is frozen`);
       this.must('5 off', this.wardOf(who).off.between(from, now).includes(false), () => `${name} was agreed to while all is off`);
-      // Nobody heard an answer to the ones before it, so each of them can have been the yes, and then its own limit counted.
-      // One that got there when there was a yes already doesn't stand among them.
-      const nth = press === undefined ? -1 : there.indexOf(press);
-      const upTo = nth < 0 ? there : there.slice(0, nth + 1);
-      const limits = upTo.map(({ most }) => most);
-      const most = limits.includes(null)
-        ? null
-        : limits.reduce<bigint | null>((a, b) => (a === null || (b !== null && b > a) ? b : a), null);
-      if (most !== null) this.keepsDays([d], most);
+      const most = (press ?? d.pressed?.last)?.most ?? null;
+      if (isFirst && most !== null) this.keepsDays([d], most);
     }
   }
   /**
