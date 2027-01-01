@@ -15,4 +15,6 @@ const go2 = async (act, name) => { const r = await F.review(act); if (name) awai
 const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); return b.positions.map((p) => `${p.side} ${p.size} ${p.symbol} @${p.entryPrice} ${p.marginMode} ${p.leverageBps / 10000}x upnl ${p.unrealisedPnl}`).join('; ') + ' || ' + b.orders.map((o) => `${o.side} ${o.remaining}/${o.amount} ${o.symbol} ${o.type} ${o.trigger?.role ?? ''}${o.trigger?.price ?? ''} px ${o.price}${o.reduceOnly ? ' RO' : ''}${o.waitsForEntry ? ' waits' : ''}`).join('; ') + ' || free ' + Number(await kit.venueMoney(w.user ?? user)) / 1e18; };
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
-await P.goto(kit.PUBLIC + '/money/activity'); await t.settle(); await P.waitForTimeout(6000); await t.snap('acct'); print((await sq(P.locator('body'))).slice(0, 3000)); print(new Date().toISOString(), await exs());
+const day0 = Date.now(); const T = (h) => new Date(day0 + h * 3600e3).toISOString();
+await esc(4); await size();
+for (let d = 0; d < 2; d++) { await err('day ' + d, async () => { for (let i = 0; i < 12; i++) { const c = i % 2 ? 'SOL' : 'ETH', p = i % 2 ? 150 : 3000; await kit.price(c, p); await t.long(c, 500 + i * 20, { stop: p * 0.95 }); await kit.price(c, i % 2 ? p * 0.985 : p * 1.01); await t.close(c); } return exs(); }); await kit.clock(T((d + 1) * 24)); await P.waitForTimeout(3000); }
