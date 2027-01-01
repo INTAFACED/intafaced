@@ -1,0 +1,43 @@
+// TEST: the midnight reading is taken out of the service's reply, as when the practice network has forgotten it.
+const forget = () => {
+  const real = window.fetch.bind(window);
+  window.fetch = async (...a) => {
+    const r = await real(...a);
+    const url = String(a[0]?.url ?? a[0]);
+    if (!/\/v1\/days\//.test(url) || !r.ok) return r;
+    const said = await r.json();
+    return new Response(JSON.stringify({ ...said, opens: null, earned: null }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const look = async (w, name) => {
+  await w.page.goto('/money/activity');
+  await w.settle();
+  await w.page.locator('.cash-day > summary').filter({ visible: true }).first().click();
+  const box = w.page.locator('.cash-day').filter({ visible: true }).first();
+  let said = '';
+  for (let i = 0; i < 60; i++) {
+    said = (await box.innerText()).replace(/\s+/g, ' ');
+    if (/savings through/.test(said)) break;
+    await sleep(500);
+  }
+  print(w.size, name, said);
+  print(await w.snap(name));
+};
+print(await t.out(500));
+await t.page.goto('/my/savings');
+await t.settle();
+await t.page.getByRole('textbox', { name: 'Keep in wallet' }).fill('200');
+await t.page.getByRole('button', { name: 'Turn on savings', exact: true }).click();
+for (let i = 0; i < 60; i++) {
+  const room = await t.page.locator('.sv-moves').innerText().catch(() => '');
+  if (/\$2\d\d/.test(room) && !/sending|on its way/i.test(room)) { print(room.replace(/\s+/g, ' ')); break; }
+  await sleep(500);
+}
+print(await t.snap('savings'));
+const phone = await open('phone');
+for (const w of [t, phone]) await look(w, 'cash-known');
+for (const w of [t, phone]) {
+  await w.page.addInitScript(forget);
+  await look(w, 'cash-midnight-unknown');
+}
