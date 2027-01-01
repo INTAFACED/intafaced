@@ -1,5 +1,22 @@
-await t.go('/home');
-const skip = page.getByRole('button', { name: 'Skip', exact: true }); if (await kit.vis(skip)) await skip.click();
-await page.keyboard.press('Control+k'); await kit.wait(500); await page.keyboard.type('your ai'); await kit.wait(1200);
-print(await kit.pressable(page)); await page.keyboard.press('Enter'); await kit.wait(2500);
-print(page.url()); print(await kit.pressable(page)); await t.snap('room');
+const { spawn } = await import('node:child_process'); const fs = await import('node:fs'); const { createInterface } = await import('node:readline');
+const d = '/tmp/ai'; fs.mkdirSync(d, { recursive: true });
+fs.writeFileSync(d + '/ca.pem', kit.here.cert);
+const [h, p] = kit.here.door.split(':');
+// Only the browser knows the app's name here, so the assistant's calls go to the door itself.
+fs.writeFileSync(d + '/pre.mjs', `import https from 'node:https'; import fs from 'node:fs';
+const ca = fs.readFileSync('${d}/ca.pem');
+globalThis.fetch = (u, o = {}) => new Promise((ok, no) => { u = new URL(u);
+ const r = https.request({ host: '${h}', port: ${p}, servername: u.hostname, ca, path: u.pathname + u.search, method: o.method, headers: { ...o.headers, host: u.host, 'content-length': Buffer.byteLength(o.body ?? '') } }, async (f) => { const b = Buffer.concat(await f.toArray()); ok(new Response(b, { status: f.statusCode })); });
+ r.on('error', no); r.end(o.body); });`);
+const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Connect your assistant', exact: true }).click()]);
+await dl.saveAs(d + '/c.mjs');
+const c = spawn('node', ['--import', d + '/pre.mjs', d + '/c.mjs']); globalThis.ai = { n: 0, wait: new Map(), c };
+let err = ''; c.stderr.on('data', (x) => (err += x));
+createInterface({ input: c.stdout }).on('line', (l) => { const m = JSON.parse(l); ai.wait.get(m.id)?.(m); });
+ai.call = (method, params) => kit.within(20000, new Promise((ok) => { const id = ++ai.n; ai.wait.set(id, ok); c.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); }), 'the assistant got no answer');
+ai.tool = async (name, args = {}) => (await ai.call('tools/call', { name, arguments: args })).result.content[0].text;
+await ai.call('initialize', {});
+await page.getByRole('button', { name: /^They match/ }).click({ timeout: 30000 });
+await kit.wait(3000); print(err.replace(/words: .*/, 'words: shown'));
+const r = await ai.tool('test', { market: 'BTC', interval: '1m', days: 2, rule: 'sma_above_hold', fast: 2, slow: 3, money: '1000', order: '100', stopPercent: '20' });
+print(r.slice(0, 500)); await kit.wait(4000); print(await kit.pressable(page)); await t.snap('asked');
