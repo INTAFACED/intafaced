@@ -1,6 +1,0 @@
-const seen = await page.evaluate(()=>new Promise(done=>{
-  const out=[]; const t0=performance.now(); let last=''
-  const read=()=>{const el=[...document.querySelectorAll('[role=option]')].map(x=>x.innerText.replace(/\n/g,' | ')).join(' || '); const foot=document.body.innerText.match(/This just changed[^\n]*|Alert me[^\n]*/g); const s=el+' ## '+(foot||[]).join(';'); if(s!==last){out.push([Math.round(performance.now()-t0),s]); last=s}}
-  read(); const mo=new MutationObserver(read); mo.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true}); setTimeout(()=>{mo.disconnect();done(out)},12000)
-}))
-return seen.slice(0,30)
