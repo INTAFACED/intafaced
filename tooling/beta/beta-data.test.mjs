@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -15,13 +16,6 @@ const folder = (t) => {
   const dir = fs.mkdtempSync(path.join(process.platform === 'darwin' ? '/tmp' : os.tmpdir(), 'beta-data-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return fs.realpathSync(dir);
-};
-const until = async (what, holds) => {
-  for (let n = 0; n < 400; n++) {
-    if (holds()) return;
-    await new Promise((done) => setTimeout(done, 25));
-  }
-  throw new Error(`never came: ${what}`);
 };
 const freePort = () =>
   new Promise((done) => {
@@ -73,19 +67,19 @@ test('when the session ends the ledger finishes first and Postgres is shut down,
   fs.writeFileSync(
     program,
     `import fs from 'node:fs';
-const [, , up, note, postmaster] = process.argv;
+const [, , note, postmaster] = process.argv;
 process.on('SIGTERM', () => setTimeout(() => {
   fs.writeFileSync(note, String(fs.existsSync(postmaster)));
   process.exit(0);
 }, 300));
-fs.writeFileSync(up, '');
+console.log('up');
 setInterval(() => undefined, 1000);
 `,
   );
-  const argv = [process.execPath, program, path.join(home, 'ledger-up'), note, postmaster];
-  const ledger = spawn(argv[0], argv.slice(1), { stdio: 'ignore' });
+  const argv = [process.execPath, program, note, postmaster];
+  const ledger = spawn(argv[0], argv.slice(1), { stdio: ['ignore', 'pipe', 'ignore'] });
   t.after(() => ledger.kill('SIGKILL'));
-  await until('the ledger', () => fs.existsSync(path.join(home, 'ledger-up')));
+  await once(ledger.stdout, 'data');
   writeStackRecords(paths.state, { ledger: { ...readProcessIdentity(ledger.pid), pid: ledger.pid, argv } });
 
   // Exactly what systemd will run, from the file it reads.
