@@ -1,14 +1,10 @@
-await t.out(300).catch((e) => print('out', String(e).slice(0, 200)));
-const s = await kit.openTester({ shotName: (x) => `shop-${x}.webp` });
-await kit.signUp(s, kit.freshTester());
-globalThis.shop = s; const p = s.page;
+const s = globalThis.shop; const p = s.page;
 await p.goto('/my/till'); await s.settle(); await kit.wait(2500);
 const sale = async (sum, what) => {
   const am = p.getByLabel('Amount in dollars', { exact: true }); await am.click(); await am.fill(''); await am.pressSequentially(sum, { delay: 60 });
   await p.getByLabel('What for?', { exact: true }).fill(what); await kit.wait(600);
   await p.getByRole('button', { name: /^Show code/ }).click({ timeout: 8000 }); await kit.wait(3500);
 };
-await sale('9.40', 'Coffee beans');
 const nameIt = p.getByRole('button', { name: 'Choose a name', exact: true });
 if (await kit.vis(nameIt)) {
   await nameIt.click(); await kit.wait(1500);
@@ -16,8 +12,9 @@ if (await kit.vis(nameIt)) {
   await p.getByRole('button', { name: 'Take it', exact: true }).click(); await kit.wait(3000);
   const back = p.getByRole('button', { name: 'Back to the till', exact: true });
   if (await kit.vis(back)) await back.click(); else await p.goto('/my/till');
-  await kit.wait(2500); await sale('9.40', 'Coffee beans');
+  await kit.wait(2500);
 }
+await sale('9.40', 'Coffee beans');
 const code = p.url().split('/').pop(); print(p.url());
 await page.goto('/my/card'); await kit.wait(3000);
 const more = page.getByRole('region', { name: 'More cards', exact: true });
@@ -32,5 +29,11 @@ const see = async (who, name) => {
   print(await kit.squash(who.page.locator('main'))); print(await who.snap(name));
 };
 await see(t, 'till-laptop');
+await page.getByRole('button', { name: 'Español', exact: true }).click(); await kit.wait(1200);
+print(await kit.squash(page.locator('main'))); print(await t.snap('till-laptop-es'));
+await page.getByRole('button', { name: 'English', exact: true }).click(); await kit.wait(800);
 const phone = await home('phone');
 await see(phone, 'till-phone');
+
+await phone.page.getByRole('button', { name: 'Español', exact: true }).click(); await kit.wait(1200);
+print(await kit.squash(phone.page.locator('main'))); print(await phone.snap('till-phone-es'));
