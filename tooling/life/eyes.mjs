@@ -9,11 +9,13 @@ const amount = (words, after) => {
 };
 const near = (a, b, room = 10_000n) => a !== null && b !== null && (a > b ? a - b : b - a) <= room;
 
+/** Under the name of the trading account: where it lies, and who may take money out of it. */
+const HELD = '(?:In your account at [^.$]+\\. )?Only you can take it out';
 /** What the head of Money says is held: for each bill, for the card, and what can't leave for another reason. The places under it say it once more. */
 export const keptBack = (body) => {
   const from = Math.max(0, body.indexOf('Everything you have')),
-    to = body.indexOf('Trading Kept by', from);
-  const head = body.slice(from, to < 0 ? from + 900 : to);
+    to = body.slice(from).search(new RegExp(`Trading ${HELD}`));
+  const head = body.slice(from, from + (to < 0 ? 900 : to));
   return [
     ...head.matchAll(
       /(?:Set aside for [^$]+|Held for card purchases|Dollars in trading(?=\s*\$[\d,.]+\s*<?[\d.]+%, held)|Kept back)\s*(\$[\d,.]+)/g,
@@ -35,7 +37,7 @@ export async function moneySays(p) {
     // Its own words, for whoever has to find out why no amount stands there.
     row: at < 0 ? 'no wallet on the page' : body.slice(at, at + 160),
     all: amount(body, 'Everything you have'),
-    trading: amount(body, 'Trading Kept by INTAFACED(?:, [−+]\\$[\\d,.]+ in 24h)?'),
+    trading: amount(body, `Trading ${HELD}(?:, [−+]\\$[\\d,.]+ in 24h)?`),
     wallet: dollars,
     coins: wallet === null ? null : wallet - dollars,
     spending: amount(body, 'Spending(?: Money you pay with(?: Can leave now)?)?'),
