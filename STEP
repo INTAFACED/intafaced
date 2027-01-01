@@ -1,1 +1,4 @@
-console.log('hello', page.url()); return page.url();
+const o=[]; o.push(page.url(), JSON.stringify(page.viewportSize()));
+o.push('tabs: '+(await page.getByRole('tab').allInnerTexts()).join(' | '));
+o.push('buttons: '+(await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,2500));
+await t.snap('a'); return o.join('\n');
