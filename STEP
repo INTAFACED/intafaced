@@ -1,0 +1,14 @@
+t = await home('phone'); const pg = t.page; const btn = (n) => pg.getByRole('button',{name:n,exact:true}).filter({visible:true}).last();
+const allow = async () => { for (let i=0;i<3;i++){ const a = pg.getByRole('button',{name:/^Allow/}).last(); if (await kit.vis(a)) { await a.tap(); await kit.wait(5000);} } };
+const hold = async () => { const h = pg.getByRole('button',{name:/^Hold to/}).last(); await h.waitFor(); await kit.wait(800); await h.click({delay:1400}); await kit.wait(4000); };
+await pg.goto('/coin/BTC'); await t.settle(); await btn('Long').tap(); await kit.wait(1500); const sw = pg.getByRole('switch',{name:/^Pro/}); if (await sw.getAttribute('aria-checked') !== 'true') await sw.tap(); await kit.wait(2500); await allow();
+await pg.getByRole('combobox',{name:'Size in'}).selectOption('base'); await btn('Limit').tap();
+await pg.locator('.p-rows .bid').nth(3).tap(); await pg.getByRole('textbox',{name:'Size',exact:true}).fill('0.1');
+// the keyboard takes the lower part of the page
+await pg.setViewportSize({width:390,height:508}); await kit.wait(700); await t.snap('k-1-size');
+await pg.getByRole('textbox',{name:'Stop loss, a price',exact:true}).tap(); await kit.wait(700); await t.snap('k-2-stop');
+await pg.getByRole('textbox',{name:/^Take profit, a price/}).tap(); await kit.wait(700); await t.snap('k-3-target');
+await pg.setViewportSize({width:390,height:844}); await kit.wait(500);
+// trailing on entry, sent
+await pg.getByRole('textbox',{name:'Size',exact:true}).fill('0.05'); await pg.keyboard.press('Enter'); await btn('Market').tap(); await kit.wait(600);
+print(await kit.squash(pg.getByRole('dialog').last()));
