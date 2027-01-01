@@ -10156,6 +10156,7 @@ ui/glass/money.tsx
   Paid by name .amount → part
   Total() cash#0 → everything
   You can pay it to somebody by name. # → needs
+  You can pay it to somebody by name. ## .name → wallet
   can leave now, # more by name → amount
   onClick=<button → to ×2
   useSlices() filter#0 → value
