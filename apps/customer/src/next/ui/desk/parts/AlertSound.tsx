@@ -88,17 +88,31 @@ export async function ringAlerts(names: readonly string[], volume: number): Prom
   await play(a, Math.min(mine, MOST), volume);
   return 'heard';
 }
+/**
+ * Making the sound holds the page for 30 to 40 ms, so it comes after the picture that the press itself waits for. Browsers count a plain timer under a
+ * second as part of the press. Where one doesn't, the next press opens the sound that is made by then, inside the press and at no cost.
+ */
+const AFTER_PRESS_MS = 250;
 /** Opens the sound with the first press on the page, and lets it rest at once. */
 export function useAlertSoundOpens(on: boolean): void {
   useEffect(() => {
     if (!on) return;
     const end = new AbortController();
-    const press = () =>
+    let coming = false;
+    const open = () => {
+      coming = false;
       void opened().then((a) => {
         if (!a) return;
         end.abort();
         rest(a);
       });
+    };
+    const press = () => {
+      if (audio) return open();
+      if (coming) return;
+      coming = true;
+      setTimeout(open, AFTER_PRESS_MS);
+    };
     for (const kind of ['pointerup', 'keydown'] as const)
       window.addEventListener(kind, press, { capture: true, passive: true, signal: end.signal });
     return () => end.abort();
