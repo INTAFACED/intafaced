@@ -1,0 +1,6 @@
+const l = await kit.openTester({ shotName: (x) => `leader-${x}.webp` });
+globalThis.leader = l;
+await l.page.goto('https://desks.local-test.invalid/');
+await l.settle();
+await l.snap('1');
+print(await kit.pressable(l.page));
