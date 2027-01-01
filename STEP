@@ -1,0 +1,5 @@
+const s=(n)=>new Promise(r=>setTimeout(r,n));
+await t.go('/money'); await t.draws(60); await s(8000); await t.draws(30); const x = await page.locator('body').innerText(); print('laptop savings', x.match(/[^\n]*[Ss]avings[^\n]*\n?[^\n]*/g));
+print(await t.long('SOL', 2000, { stop:false })); await kit.price('SOL', 75); await s(3000); print(await t.close('SOL'));
+await t.go('/money'); await t.draws(60); await s(6000); await t.draws(30); print((await page.locator('body').innerText()).match(/Pay yourself[^\n]*\n?[^\n]*/g));
+await page.goto(new URL(page.url()).origin+'/my'); await t.draws(60); await s(5000); print((await kit.pressable(page)).slice(-1200));
