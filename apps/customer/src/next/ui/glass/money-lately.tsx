@@ -259,9 +259,7 @@ function Month({ s, low, taxes }: { s: Statement; low?: boolean; taxes?: boolean
         </div>
       </div>
       <div className={`mo-foot${low ? ' low' : ''}`}>
-        <p className="words" title={s.note ?? undefined}>
-          {s.note}
-        </p>
+        <p className="words">{s.note}</p>
         {taxes ? <ToTaxes /> : null}
         <button type="button" onClick={() => void keep(plug.money!.file({ statement: s.id }), tell)}>
           {said || 'Save it as a file'}
