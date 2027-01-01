@@ -421,7 +421,7 @@ const ASKING = new Set(
 /** What a question is about: each word once, however often it was said. */
 const subject = (asked) => [...new Set(meant(asked))].filter((w) => !ASKING.has(w));
 
-/** A whole name inside a sentence beats a stray rare word. One-word names still need the other clues. */
+/** A whole name can describe a condition on another feature. Weigh it alongside the subject of the question. */
 export function nearest({ features }, asked) {
   const words = subject(asked),
     sentence = ` ${stems(asked).join(' ')} `,
@@ -435,25 +435,30 @@ export function nearest({ features }, asked) {
   for (const w of held.flat()) times.set(w, (times.get(w) ?? 0) + 1);
   return features
     .map((f, i) => {
-      const names = new Set([f.name, ...(f.called ?? [])].flatMap(stems));
-      const sum = held[i].reduce((score, w) => score + (names.has(w) ? 2 : 1) / times.get(w), 0);
-      return { f, named: named(f), words: held[i], sum };
+      // An isolated word from an alias still counts, but only the title or a whole phrase earns extra weight.
+      const title = new Set(stems(f.name));
+      const whole = named(f);
+      const sum = held[i].reduce((score, w) => score + (title.has(w) ? 2 : 1) / times.get(w), 0);
+      const subjectMatch = whole || held[i].some((w) => title.has(w));
+      return { f, named: whole, words: held[i], sum: subjectMatch ? 2 * sum : sum };
     })
     .filter(({ named, sum }) => named || sum >= 0.1)
-    .sort((x, y) => Number(y.named) - Number(x.named) || y.sum - x.sum)
+    .sort((x, y) => Number(y.words.length > 1) - Number(x.words.length > 1) || y.sum - x.sum || Number(y.named) - Number(x.named))
     .slice(0, 5);
 }
 
 /** Prefer a path or test title that uses the question's words. Fall back to the first surviving reference. */
 function placeFor(world, refs, words) {
-  const fits = (ref) => {
-    const has = new Set(stems(ref.replace(/([a-z])(?=[A-Z])/g, '$1 ')));
-    const path = ref.split('#')[0];
-    if (TESTS.test(path) && world.isFile?.(path)) {
-      const titles = all(world.read(path), /^\s*(?:it|test|describe)\(['"](.+)['"],/gm);
-      for (const word of titles.flatMap(stems)) has.add(word);
-    }
+  const matches = (text) => {
+    const has = new Set(stems(text.replace(/([a-z])(?=[A-Z])/g, '$1 ')));
     return words.filter((w) => has.has(w) || has.has(w + 'd') || has.has(w + 'ed')).length;
+  };
+  const fits = (ref) => {
+    const path = ref.split('#')[0];
+    if (!TESTS.test(path) || !world.isFile?.(path)) return matches(ref);
+    // Words from unrelated tests in a large file don't describe one case.
+    const titles = all(world.read(path), /^\s*(?:it|test|describe)\(['"](.+?)['"],/gm);
+    return Math.max(matches(ref), ...titles.map(matches));
   };
   return (refs ?? [])
     .filter((ref) => !wrongRef(world, ref))

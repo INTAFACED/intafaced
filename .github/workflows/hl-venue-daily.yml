@@ -257,6 +257,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/node-modules
+      - name: Hide the keys that follow from the daily one
+        env:
+          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+        run: node apps/customer/tests/real-app/hl-daily-wallets.mjs hide
       - name: What earlier runs paid out goes back once (TEST funds only)
         env:
           HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}

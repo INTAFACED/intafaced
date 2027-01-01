@@ -1611,7 +1611,7 @@ export interface Plug {
   runs?: import('./plug/runs.ts').RunsPart;
   /** Our rooms beside the app that run right now: `plug/next-door.ts`. */
   nextDoor?: Live<readonly import('./plug/next-door.ts').NextDoor[]>;
-  /** The journal, a person's own rules, agents, help and status: `plug/rest.ts`. Help is there; each other part is absent where it can't be done. */
+  /** The journal, a person's own rules, help and status: `plug/rest.ts`. Help is there; each other part is absent where it can't be done. */
   rest?: Pick<Rest, 'find' | 'told' | 'asks'> & Partial<Rest>;
 
   /** "A trade may cost me 100. Three of those, and my day is over." Kept by the engine, whatever a screen does: `plug/promise.ts`. */

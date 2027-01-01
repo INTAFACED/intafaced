@@ -32,6 +32,12 @@ const spread = start.extend({
   sent: z.number().int(),
   endedAt: z.string().datetime().optional(),
   stopEnded: z.boolean().optional(),
+  /** The order the next piece depends on, not proof it still stands. Null means none, absent means unknown. */
+  monitoredStopId: z
+    .string()
+    .regex(/^0x[0-9a-f]{32}$/)
+    .nullable()
+    .optional(),
   filled: decimal,
   average: decimal.nullable(),
   fillIds: z.array(z.string()),

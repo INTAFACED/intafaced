@@ -8,6 +8,7 @@ import { enrolOnAccount } from './next-authenticator.mjs';
 import { reviewCoin } from './next-coins.mjs';
 import { expectFront, openToTrade } from './next-front.mjs';
 import { nextOnHyperliquid } from './next-hl.mjs';
+import { hlLiveKey, SOMEBODY } from './hl-file-run.mjs';
 import { moneyOut } from './next-hl-money.mjs';
 import { totp } from './person-door.mjs';
 import { testWalletKey } from './test-wallet.mjs';
@@ -111,8 +112,10 @@ test('on Hyperliquid’s test network a coin is bought and sold again, and its b
 
 /** Dollars from trading to an address that isn't theirs. */
 async function toSomebody(page, owner) {
-  // TEST: an address nobody has used. Its key is dropped here, so these test dollars stay where they are.
-  const friend = privateKeyToAccount(testWalletKey()).address.toLowerCase();
+  // TEST: live one address of the daily run's own, so that these test dollars can come back. Else one that nobody has used.
+  const key = exchange.live ? hlLiveKey({ ...process.env, HL_DAILY_WALLET: SOMEBODY }) : testWalletKey();
+  const friend = privateKeyToAccount(key).address.toLowerCase();
+  const had = exchange.live ? await chain.inWallet(friend) : '0';
   const own = await chain.inWallet(owner);
   await page.goto('/money');
   await expectFront(page, 'next');
@@ -162,7 +165,7 @@ async function toSomebody(page, owner) {
   await arrives(page, {
     heading: `${friend.slice(0, 6)}…${friend.slice(-4)} received`,
     holds: () => (exchange.live ? chain.inWallet(friend) : chain.inWallet(owner, nonce)),
-    before: '0',
+    before: had,
     signed,
     says: 'Paid',
   });

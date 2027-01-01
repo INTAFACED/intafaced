@@ -199,6 +199,8 @@ export interface SendingDeps {
     of: 'trading' | 'to spending' | { readonly chainId: number; readonly token: string | null },
     much: Dec,
   ) => Promise<string | null>;
+  /** Whether what goes to this address stays their own, so that no limit counts it: their protected account, a day after they were told. False also when nobody can say. */
+  readonly staysTheirs: (chainId: number, address: string) => Promise<boolean>;
   /** What left this wallet on a network. Null: nobody here lists that network. */
   readonly passed: (owner: string, chainId: number) => Promise<readonly Passed[] | null>;
   /** What Spending says this second, less what these moves have taken out of it without an answer. */
@@ -900,6 +902,11 @@ export function createSending(deps: SendingDeps) {
     `Network fee about ${roughly(fee)} ${coin}${most === undefined ? '' : `, at most ${shown(most)}`}`;
   /** What the network may take of its own coin is kept back twice over: it gets dearer between reading and sending, and some take more than they estimate. */
   const keptBack = ({ fee, most }: Gas): Scaled => dec(most ?? roughUp(2n * (dec(fee) ?? ZERO)))!;
+  /** Their own protected account is paid like anybody, and counts for no limit. Only what stops all payments stops that too. */
+  async function limitTo(to: string, coin: { readonly chainId: number; readonly token: string | null }, much: Dec): Promise<string | null> {
+    const said = await deps.limit(coin, much);
+    return said !== null && (await deps.staysTheirs(coin.chainId, to)) ? deps.limit('to spending', much) : said;
+  }
   async function reviewTo(draft: ToSomebody, owner: string, rows: readonly Entry[], to: string): Promise<Looked | Refusal> {
     const purses = await deps.purses(owner);
     if (isRefusal(purses)) return purses;
@@ -922,7 +929,7 @@ export function createSending(deps: SendingDeps) {
     if (stops) return stops;
     if (fee && token !== null && (dec(fee.amount) ?? ZERO) > facts.gas.has) return no('next.gas_short', STOPS.gas_short);
     const [limit, gate, passed, must] = await Promise.all([
-      deps.limit({ chainId, token }, view.arrives!),
+      limitTo(to, { chainId, token }, view.arrives!),
       signingGate(createProtocolApi(api()), owner),
       deps.passed(owner, chainId),
       mustFor(to, coin, network, chainId, rows),

@@ -195,7 +195,7 @@ function estimatedIn(get: Get, all: readonly Moved[], moved: readonly Moved[], o
   const by = closesBy(get, everUnpriced({ moved: all }), STEPS.ALL);
   if (by === 'loading') return [];
   return moved.flatMap((one) => {
-    if ((one.kind !== 'in' && one.kind !== 'out') || one.toOwnKey) return [];
+    if ((one.kind !== 'in' && one.kind !== 'out') || one.toOwnKey || one.crosses !== undefined) return [];
     const open = one.legs.some(
       ({ asset, where, gas }) =>
         !gas &&

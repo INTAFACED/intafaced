@@ -94,16 +94,22 @@ pub(super) fn settled_late(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
         .map_err(|e| pg(&e))
     })
 }
+const GAVE_ALL: &str = "SELECT COALESCE(sum(r.minor),0)>=p.minor FROM bank.bank_plans p JOIN bank.bank_orders o ON o.plan=p.id
+    LEFT JOIN bank.shop_refunds r ON r.paid=o.id AND r.gave_ms IS NOT NULL WHERE p.id=$1::text::uuid GROUP BY p.minor";
 /// The shop was paid, and so was it another way: the customer has their dollars back, and somebody here asks the shop for its rupiah.
+/// It is over when the shop has given all of them back. Each look at the payment asks again, so it isn't raised anew after that.
 pub(super) fn paid_twice(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
-    alarm(
-        d,
-        "paid_twice",
-        plan,
-        Some(&format!(
+    let gave_all = with(d.store(), |c| {
+        c.query_opt(GAVE_ALL, &[&plan])
+            .map(|r| r.is_some_and(|r| r.get(0)))
+            .map_err(|e| pg(&e))
+    })?;
+    let says = (!gave_all).then(|| {
+        format!(
             "Payment {plan} reached its shop after the customer had paid another way. They have their dollars back; ask the shop for the rupiah."
-        )),
-    )?;
+        )
+    });
+    alarm(d, "paid_twice", plan, says.as_deref())?;
     with(d.store(), |c| {
         c.execute(
             "UPDATE bank.shop_payments SET back_ms=$2 WHERE plan=$1::text::uuid AND back_ms IS NULL",
@@ -112,6 +118,25 @@ pub(super) fn paid_twice(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
         .map(|_| ())
         .map_err(|e| pg(&e))
     })
+}
+
+/// A shop gave rupiah back. If that was all of a payment that had been made twice, nobody has to ask it any more.
+pub(super) fn gave_back(d: &Deps<'_>, paid: &str) -> Result<(), Refusal> {
+    let done = with(d.store(), |c| {
+        c.query_opt(
+            "SELECT s.plan::text FROM bank.shop_payments s JOIN bank.bank_orders o ON o.plan=s.plan WHERE o.id=$1::text::uuid",
+            &[&paid],
+        )
+        .and_then(|r| {
+            let Some(plan) = r.map(|r| r.get::<_, String>(0)) else {
+                return Ok(None);
+            };
+            let all = c.query_opt(GAVE_ALL, &[&plan])?;
+            Ok(all.is_some_and(|r| r.get(0)).then_some(plan))
+        })
+        .map_err(|e| pg(&e))
+    })?;
+    done.map_or(Ok(()), |plan| alarm(d, "paid_twice", &plan, None))
 }
 
 impl Bank {
