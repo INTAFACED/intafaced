@@ -1,6 +1,7 @@
 t = await open('phone'); const ph=t.page;
 const top=async()=>(await ph.locator('[role=dialog], dialog[open]').last().innerText().catch(()=>'(none)')).replace(/\n+/g,' | ').slice(0,450);
-const x=ph.getByRole('button',{name:'Close this page'}); if(await x.count()) await x.first().click().catch(()=>{});
-await ph.waitForTimeout(600);
-await ph.getByRole('button',{name:'Money',exact:true}).click(); await ph.waitForTimeout(1500); await t.snap('money');
-print('btns '+(await ph.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' / ').slice(0,700));
+const act=()=>ph.evaluate(()=>{const a=document.activeElement; return a.tagName+' '+(a.getAttribute('aria-label')||a.closest('label')?.innerText||'')});
+await ph.getByRole('button',{name:'To an address'}).click(); await ph.waitForTimeout(1500); print('send: '+await top()+' || focus '+await act()); await t.snap('send');
+await ph.context().grantPermissions(['clipboard-read','clipboard-write']);
+await ph.evaluate(()=>{navigator.clipboard.writeText('0x1111111111111111111111111111111111111111'); document.activeElement?.blur();});
+await ph.keyboard.press('Control+V'); await ph.waitForTimeout(1200); print('pasted: '+await top()+' || focus '+await act()); await t.snap('send-pasted');
