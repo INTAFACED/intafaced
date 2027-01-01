@@ -1749,6 +1749,7 @@ live/money/index.ts
   seenOf() or#0 → behind
 live/money/lists.ts
   .amount → fee | decimals ×2 | amount ×2 | token.decimals
+  .by → from
   .credits → value
   .fresh → value ×2
   .note → value
