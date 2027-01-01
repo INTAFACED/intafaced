@@ -1,14 +1,10 @@
-const hold = async () => { const b = page.getByRole('button', { name: /^Hold to pay \$/ }).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await page.mouse.down(); await page.waitForTimeout(2600); await page.mouse.up(); };
-const read = async () => (await page.locator('.py-main').first().innerText()).replace(/\n+/g, ' | ').slice(0, 500);
-await hold(); await page.waitForTimeout(700); print('soon', await read()); await t.snap('thai-soon');
-await page.waitForTimeout(12000); print('later', await read(), page.url()); await t.snap('thai-paid');
-const tries = ['Kedai Satu', 'Padaria Um', 'Dosa Ek', 'Kopitiam One'];
-for (const name of tries) {
-  await page.goto(new URL('/my/pay/shop', page.url()).href);
-  await page.getByRole('button', { name: new RegExp(name + ' ·') }).first().click(); 
-  if (name === 'Kedai Satu') await page.getByLabel('Tip in MYR').fill('3');
-  await page.getByRole('button', { name: /^Hold to pay \$/ }).waitFor(); await page.waitForTimeout(500);
-  print(name, await read()); await hold(); await page.locator('.py-state', { hasText: /^(Paid|Money back)/ }).waitFor({ timeout: 40000 }).catch(() => print('NOT SETTLED'));
-  print('  ->', await read());
-}
-await t.snap('singapore-paid');
+t = await home('phone'); page = t.page ?? page; const p = t.page ?? page;
+const read = async () => (await p.locator('.py-main').first().innerText()).replace(/\n+/g, ' | ').slice(0, 480);
+const hold = async () => { const b = p.getByRole('button', { name: /^Hold to pay \$/ }).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(2600); await p.mouse.up(); };
+const opens = async (name) => { await p.goto(new URL('/my/pay/shop', p.url()).href); await p.getByRole('button', { name: /^Show all/ }).click(); await p.getByRole('button', { name: new RegExp(name) }).first().click(); };
+await opens('Chai Do'); await p.getByLabel('Amount in INR').fill('10'); await p.getByRole('button', { name: /^Hold to pay \$/ }).waitFor(); await p.waitForTimeout(400);
+print('sticker', await read()); await t.snap('india-sticker'); await hold(); await p.locator('.py-state', { hasText: /^Paid/ }).waitFor({ timeout: 40000 }).catch(() => print('NOT SETTLED')); print('  ->', await read());
+await opens('Stall Three'); await p.getByRole('button', { name: /^Hold to pay \$/ }).waitFor(); await hold(); await p.locator('.py-state', { hasText: /^Money back/ }).waitFor({ timeout: 60000 }).catch(() => print('NOT SETTLED')); print('fails ->', await read()); await t.snap('money-back');
+await opens('Ran Song'); await p.getByRole('button', { name: /^Hold to pay \$/ }).waitFor(); await hold(); await p.locator('.py-state', { hasText: /^Paid/ }).waitFor({ timeout: 60000 }).catch(() => print('NOT SETTLED')); print('silent ->', await read());
+await opens('Chai Do'); await p.getByLabel('Amount in INR').fill('40000'); await p.waitForTimeout(3000); print('short', await read()); await t.snap('short');
+await p.getByLabel('Amount in INR').fill('95000'); await p.waitForTimeout(2500); print('over', await read());
