@@ -22,6 +22,9 @@ export default {
   '{cash} of it can go from {clock}.': 'De ahí pueden salir {cash} desde las {clock}.',
   '{cash} of it can go from tomorrow {clock}.': 'De ahí pueden salir {cash} desde mañana a las {clock}.',
   '{cash} of it can go from {day}, {clock}.': 'De ahí pueden salir {cash} desde el {day}, {clock}.',
+  'By {clock} it is {cash}.': 'Para las {clock} son {cash}.',
+  'By tomorrow {clock} it is {cash}.': 'Para mañana a las {clock} son {cash}.',
+  'By {day}, {clock} it is {cash}.': 'Para el {day}, {clock} son {cash}.',
   'Your limit is {cash} in {n} hours, so {cash2} has to wait.': 'Tu límite es de {cash} en {n} horas, así que {cash2} tienen que esperar.',
   'A signed payment counts until its signature runs out, and {n} hours more.':
     'Un pago firmado cuenta hasta que vence su firma, y {n} horas más.',
