@@ -1,3 +1,2 @@
-// Pro: limit, ladder, one-click; then pages of the phone
-const ph = PH, p = ph.page; const box = (n) => p.getByRole('textbox', { name: n, exact: true }).filter({ visible: true }).last(); await at2(p, '/coin/ETH', 2500); await act(ph, 'Short', true); await kit.wait(1000); await act(ph, 'Ladder', true); await kit.wait(1200); print('LADDER', (await sq(p, 1100))); print(await kit.pressable(p)); await ph.snap('pro-ladder');
-for (const r of ['/markets', '/money', '/home']) { await at2(p, r, 2500); print(r, (await sq(p, 700))); await ph.snap('page' + r.slice(1)); }
+const ph = PH, p = ph.page; await at2(p, '/money', 2500); await act(ph, 'Yes, use it', true); await kit.wait(4000); print('REF', (await sq(p, 700))); await p.reload(); await kit.settlePage(p); await kit.wait(2500); print('AGAIN', /INTAFACED as your referral/.test(await sq(p, 2500))); print(await kit.pressable(p));
+const tabs = ['Markets', 'Activity']; for (const n of tabs) { await p.getByRole('tab', { name: n }).tap().catch((e) => print(kit.why(e))); await kit.wait(2500); print(n, p.url().replace(kit.PUBLIC, ''), (await sq(p, 1300))); await ph.snap('tab-' + n); }
