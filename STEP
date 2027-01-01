@@ -1,10 +1,3 @@
-globalThis.k = (p) => p.locator('.k-set').last();
-globalThis.say = async (p, n=900) => (await k(p).innerText()).replace(/\n+/g,' / ').replace(/0x\w{6,}/g,'0x…').slice(0,n);
-globalThis.hold = async (p, name) => { const b = p.getByRole('button',{name}).last(); await b.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); };
-globalThis.tap = (l) => l.evaluate((e) => e.click()); globalThis.box = (q) => k(q).locator('.k-in');
-globalThis.keyed = async (ctx) => { const p = await ctx.newPage(); p.setDefaultTimeout(15000); const cdp = await ctx.newCDPSession(p); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true } }); return p; };
-globalThis.O = await kit.another('phone', 'ada'); globalThis.A = await kit.another('phone', 'eva'); globalThis.B = await kit.another('phone', 'ben');
-globalThis.T = await home('phone'); globalThis.U = new URL(T.page.url()).origin; globalThis.op = await keyed(O.ctx);
-const p = op; await p.goto(U + '/uc/account?kept=protect'); await p.waitForTimeout(6000); await k(p).getByRole('button',{name:'Create main key'}).click(); await p.waitForTimeout(6000);
-for (const a of ['3a','4b','5c','6d']) { await k(p).locator('input[aria-label^="A friend"]').fill('0x'+a.repeat(20)); await k(p).getByRole('button',{name:'Add'}).first().click(); await p.waitForTimeout(1200); }
-await k(p).getByRole('button',{name:'$200'}).click(); await k(p).getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(7000); await hold(p, /Hold to protect/); await p.waitForTimeout(16000); print('MADE', (await say(p, 300)));
+const p = op; await p.goto(U + '/uc/account?kept=protect'); await p.waitForTimeout(8000); await tap(p.locator('.k-list .y-row',{hasText:'Deposit'}).first()); await p.waitForTimeout(3000);
+for (let i = 0; i < 12 && !(await k(p).getByLabel('Amount to deposit').count()); i++) { const a = box(p).getByRole('button',{name:'Add dollars'}); if (i % 5 === 0 && await a.count()) await tap(a); await p.waitForTimeout(3000); }
+await k(p).getByLabel('Amount to deposit').fill('250'); await tap(box(p).getByRole('button',{name:'Review'})); await p.waitForTimeout(7000); for (const c of await box(p).locator('input[type=checkbox]').all()) await c.check(); await hold(p, /Hold to deposit/); await p.waitForTimeout(12000); print('IN', (await say(p, 1500)));
