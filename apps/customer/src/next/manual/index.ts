@@ -20,6 +20,7 @@ import pay from './pages/pay.ts';
 import protectedMoney from './pages/protected.ts';
 import results from './pages/results.ts';
 import shareAndReplay from './pages/share-and-replay.ts';
+import shopPass from './pages/shop-pass.ts';
 import stop from './pages/stop.ts';
 import testAnIdea from './pages/test-an-idea.ts';
 import waitingOrder from './pages/waiting-order.ts';
@@ -51,6 +52,7 @@ export const PAGES: readonly Page[] = [
   wallets,
   borrow,
   pay,
+  shopPass,
 ];
 export const pageOf = (id: string): Page | undefined => PAGES.find((one) => one.id === id);
 export const HEADS: readonly Head[] = PAGES.map(({ id, title, opens, asked }) => ({ id, title, opens, asked }));

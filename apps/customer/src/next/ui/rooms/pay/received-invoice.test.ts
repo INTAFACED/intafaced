@@ -82,6 +82,9 @@ it('gives an invoice that came as one line its lines back, and leaves everything
 it('hands a seller link back to checkout without relying on pasted terms', () => {
   const link = '/pay/abcdef1234567890';
   expect(checkoutIn(original + '\nhttps://here.test' + link, 'https://here.test')).toBe(link);
+  // Without the seller's address behind it, its buyer would be stopped.
+  const whole = link + '#to=0x' + 'a1'.repeat(20);
+  for (const end of ['', '.', '\nThank you']) expect(checkoutIn('Pay: https://here.test' + whole + end, 'https://here.test')).toBe(whole);
   expect(checkoutIn('https://away.test' + link, 'https://here.test')).toBeNull();
 });
 it('checks the full beneficiary id even with the same last four digits, keeps exactly one reference and stops before payment', async () => {

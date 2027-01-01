@@ -2,7 +2,7 @@ import type { GetPaidPart, Page } from './get-paid';
 import type { ShopPart } from './shop';
 
 /** The till has no separate record of a payment. Both phones watch the same sale. */
-export interface TillChoice {id:string;tail:string;wallet?:boolean;version?:string;frozen?:boolean;limit?:'This costs more than your limit per purchase.'|'This would take you over your daily card limit.'|null;confirm?:boolean;/** What its owner calls it. */name?:string;/** For one purchase. */once?:boolean}
+export interface TillChoice {id:string;tail:string;wallet?:boolean;version?:string;frozen?:boolean;limit?:'This costs more than your limit per purchase.'|'This would take you over your daily card limit.'|null;confirm?:boolean;/** What its owner calls it. */name?:string;/** For one purchase. */once?:boolean;/** The most that one purchase may cost, in dollars. */upTo?:string}
 export interface TillCards {
  walletOffer?(amount:string):Promise<readonly TillChoice[]>;
  payWalletCard?(page:Page,choice:TillChoice,confirmed:boolean):Promise<'taken'|'declined'|'unanswered'>;

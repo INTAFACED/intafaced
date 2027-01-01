@@ -10,6 +10,7 @@ import { nameIn } from '../../pay/my-code.tsx';
 import { fullDay } from '../../pay/words.ts';
 import { cash } from '../../columns/kit.tsx';
 import { brief, canUse, fromMinor, useAsked } from '../family.tsx';
+import { passIn, type PassShop } from './passes-in.ts';
 import { invoiceIn } from './received-invoice.ts';
 
 export type Meant =
@@ -24,6 +25,8 @@ export type Meant =
   | { readonly is: 'shop'; readonly code: ShopCode | null }
   /** What somebody sells here, by its link: opened, it says what it is and what it costs. */
   | { readonly is: 'sale'; readonly code: string }
+  /** A shop that takes nothing of ours and has passes, by its name, and the price at its till where the line said it. */
+  | { readonly is: 'pass'; readonly shop: PassShop; readonly amount?: string }
   /** An account at a bank, read whole. */
   | { readonly is: 'bank'; readonly text: string }
   /** An invoice from elsewhere, with its lines. */
@@ -63,7 +66,7 @@ const UNITS = new Set(
   };
 
 const NOT_READ = 'Not recognized. Enter a name, wallet address or payment link.';
-export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant {
+export function meantBy(text: string, engine: Pick<PayPart, 'identify'>, shops: readonly PassShop[] = []): Meant {
   const line = text.trim();
   if (!line) return { is: 'nothing' };
   const origin = typeof location === 'undefined' ? '' : location.origin,
@@ -73,6 +76,8 @@ export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant 
   // Somebody's own code or link: it says who they are, and pays nothing.
   const own = nameIn(line, origin);
   if (own) return { is: 'name', name: own };
+  const pass = passIn(line, shops);
+  if (pass) return { is: 'pass', ...pass };
   const sends = (SENDS[0]!.exec(line) ?? SENDS[1]!.exec(line))?.groups;
   if (sends) {
     const to = engine.identify(sends['to']!),

@@ -106,12 +106,13 @@ export const shutOut = (plug: Plug): string | undefined =>
 /**
  * What comes first where money can't go to somebody because the wallet holds too little of it. `move`: out of trading, to the last digit, with
  * what that costs on top. It is offered only where it is all that is missing, and never while money is on its way there already: then `words`
- * say what is. Null: something else holds it up, or nobody knows what lies in the wallet.
+ * say what is. Savings come before trading, where they have all of it: that costs nothing and takes seconds. Null: something else holds it up, or nobody
+ * knows what lies in the wallet.
  */
 export function firstFor(
   plug: Plug,
   d: MoneyDraft | null,
-): { move: Extract<Page, { k: 'shift' }>; amount: Dec } | { move: null; words: string } | null {
+): { move: Extract<Page, { k: 'shift' }>; amount: Dec } | { move: null; words: string; need?: Dec } | null {
   const money = plug.money;
   if (!money || d?.do !== 'send' || d.amount === 'all' || isUnread(plug, 'wallet', d.asset)) return null;
   const stops = money.preview(d).problems.filter((p) => p.weight === 'stops');
@@ -120,9 +121,25 @@ export function firstFor(
     out = ways.find((w) => w.from === 'trading' && w.to === 'wallet' && w.asset === d.asset),
     lies = ways.find((w) => w.from === 'wallet' && w.to === 'somebody' && w.asset === d.asset && w.network === out?.network),
     lacks = sub(d.amount, lies?.most ?? '0');
-  if (!out || out.dry === undefined || cmp(lacks, '0') <= 0) return null;
+  if (!out || cmp(lacks, '0') <= 0) return null;
   if (known(money.moves.read())?.some((m) => !m.endedAt && m.to.where === 'wallet' && m.asset === d.asset))
     return { move: null, words: 'A transfer to your wallet is pending. You can send it once it arrives.' };
+  // Savings come back on a network of their own, which needn't be the one the exchange pays out on. Only what the wallet lacks there can come from them.
+  const saved = known(plug.spend?.now.read())?.parts.find((p) => p.pocket === 'savings')?.amount,
+    home = plug.spend?.savesOn?.() ?? null,
+    there = ways.find((w) => w.from === 'wallet' && w.to === 'somebody' && w.asset === d.asset && w.chainId === home),
+    short = sub(d.amount, there?.most ?? '0');
+  if (
+    plug.more &&
+    d.asset === 'USDC' &&
+    home !== null &&
+    (!d.network || d.network === there?.network) &&
+    saved &&
+    cmp(short, '0') > 0 &&
+    cmp(short, saved) <= 0
+  )
+    return { move: null, words: 'Your savings have the rest.', need: d.amount };
+  if (out.dry === undefined) return null;
   if (out.dry)
     return {
       move: null,

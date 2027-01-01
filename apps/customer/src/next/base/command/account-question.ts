@@ -6,7 +6,7 @@ import { daysTo } from '../afford.ts';
 import { coverOf } from '../cover.ts';
 import { dayDate, shownZone } from '../shared.ts';
 import { urgencyOf } from '../one-line.ts';
-import { safeUnread } from '../safe-short.ts';
+import { forBills, safeUnread } from '../safe-short.ts';
 import { scheduleLists, scheduledOrders } from '../spread-orders.ts';
 import { stillLoading } from '../still-loading.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
@@ -241,6 +241,9 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       from = p.safeMoney?.status;
       reads ||= current(p.safeMoney?.status)?.coming === true;
       facts.cover = billCover(p, now);
+      // Its offer counts what they want kept out of trading. Where that is more than the bills, it is no answer about them.
+      const safe = current(p.safeMoney?.status);
+      if (safe && forBills(safe)) facts.safe = safe;
     }
     if (q.intent === 'balance' && !q.trading) {
       facts.whole = wholeOf(p, now);
@@ -309,6 +312,8 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       };
       unsure = safe?.read().is === 'unknown' || (own !== null && safeUnread(own));
     }
+    // Which trade is offered its stop, and at what price, comes with the dangers.
+    if (q.intent === 'stops') never = first(p.dangers);
     if (q.intent === 'fees' || q.intent === 'funding' || q.intent === 'result') {
       const activity = p.money?.activity?.(span(q, now));
       from = activity;
@@ -354,7 +359,7 @@ function read(s: Seen, names: Shelf, q: Question): Row {
     answer.is === 'no' && answer.market && line?.market !== answer.market && !answer.large
       ? stopOf(
           answer.market,
-          answer.why,
+          answer.why || answer.words,
           facts,
           current(p.markets),
           current(p.lines?.stops),
@@ -397,7 +402,9 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       : null;
   const posSide = facts.positions?.find((pos) => pos.market === answer.market)?.side;
   const isTighten = Boolean(facts.walk?.is === 'not yet' && (facts.walk.fixLoss || facts.walk.tighten?.length));
-  const todo = own ? (isTighten ? own.button! : askNoStopButton(posSide, q.de, own.button?.startsWith('Move'))) : answer.todo!;
+  const plainStop = askNoStopButton(posSide, q.de, own?.button?.startsWith('Move'));
+  // Beside several names the answer's own button says whose stop it sets.
+  const todo = !own || (!isTighten && answer.todo?.startsWith(plainStop)) ? answer.todo! : isTighten ? own.button! : plainStop;
   const acts: Act[] = stop ? [{ id: 'stop', title: todo, do: { to: 'go', run: () => s.host.prepareStop?.(stop) } }] : [];
   // When no set of stops can save the pot, offer shrinking the trade that weighs most through the one standard review.
   // Match the exact draft that `answer.todo` was built from so the review never opens a different share than the button named.

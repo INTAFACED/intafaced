@@ -12,6 +12,7 @@ import type { Me } from '../../../plug/person.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
 import { dayOf } from './today.tsx';
+import { rememberLink } from '../../../get-paid/whose.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import { CHOOSE_SHOP } from '../../pay/my-name.tsx';
 import { Counter, price } from './counter.tsx';
@@ -231,6 +232,31 @@ it('never puts the question for a name over a form that somebody has begun, and 
   }
   act(() => root.unmount());
 });
+// Catches: a question that is back each time the page is loaded, and one that stands there before anybody knows what they said to it.
+it('keeps "Not now" for the next visit', () => {
+  const host = document.createElement('div'),
+    set = vi.fn(),
+    sales = partial<TillPart['sales']>({ morning: live(partial<Morning>({ buys: [] })), doing: live(null) }),
+    person = partial<NonNullable<Plug['person']>>({
+      me: live(partial<Me>({ handle: 'trader_29691ef02340', findable: true, handleChanges: null })),
+    }),
+    // Each visit is somebody else, so that only what is kept can answer.
+    visit = (user: string, said: Known<boolean>) => {
+      const root = createRoot(host),
+        kept = { ...still(said), set },
+        plug = partial<Plug>({ person, kept: <T,>() => kept as Live<T> & { set(next: T): unknown } }),
+        engine: TillPart = { owner: { read: () => user, watch: () => () => {} }, sales };
+      act(() => root.render(<Counter plug={plug} at="" engine={engine} to={vi.fn()} door={vi.fn()} />));
+      const asks = host.textContent!.includes('What is your shop called?');
+      if (asks) act(() => [...host.querySelectorAll('button')].find((one) => one.textContent === 'Not now')!.click());
+      act(() => root.unmount());
+      return asks;
+    };
+  expect(visit('ada', { is: 'known', value: false, at: 1 })).toBe(true);
+  expect(set).toHaveBeenCalledWith(true);
+  expect(visit('ben', { is: 'known', value: true, at: 1 })).toBe(false);
+  expect(visit('cleo', { is: 'loading' })).toBe(false);
+});
 it('shows the buyer who, what and how much, with no payment on open or rounding a smaller unit', () => {
   const { open, close, buy } = draw(),
     review = open('pay');
@@ -345,7 +371,8 @@ it('fills the wallet from Trading for a sale, and offers no card that draws on a
     told = new Set<() => void>();
   let moves: Known<readonly Move[]> = { is: 'known', value: [], at: 1 };
   const plug = partial<Plug>({
-      pay: partial<NonNullable<Plug['pay']>>({ now: live(partial<PayNow>({ most: '1', saved: '0' })) }),
+      // Savings could pay a shop abroad beside the wallet. A till takes nothing out of them, so they must not hide the way on.
+      pay: partial<NonNullable<Plug['pay']>>({ now: live(partial<PayNow>({ most: '101', saved: '100', beside: true })) }),
       spend: {
         now: live(partial<SpendNow>({ parts: [{ pocket: 'wallet', amount: '1' }] })),
         trading: live(null),
@@ -520,6 +547,16 @@ it('keeps what somebody is about to pay on the page while the sale is read again
   expect(host.textContent).not.toContain('Somebody is paying');
   expect(host.textContent).toContain('Can’t check this sale right now');
   act(() => root.unmount());
+});
+// Catches: a whole link that was scanned in Pay and loses the seller's address on its way to the page that takes the money.
+it('hands a link that is no sale at a till on as it was scanned', () => {
+  const end = '#to=0x' + 'a1'.repeat(20),
+    { host, open, close } = draw();
+  rememberLink(code, end);
+  open('pay', { page: { ...page, kind: 'once' } });
+  expect(host.querySelector('a')?.getAttribute('href')).toBe('https://shop.test/pay/' + code + end);
+  rememberLink(code, '');
+  close();
 });
 it('never tells a seller that a sale waits or has expired once it can’t be read any more, and offers no second payment for it', () => {
   const show = (one: Partial<Offer>, is: 'known' | 'old'): string => {

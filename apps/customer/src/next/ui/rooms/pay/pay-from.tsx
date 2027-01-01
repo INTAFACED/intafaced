@@ -1,6 +1,6 @@
 /** What a shop or a bill is paid with: the dollars in somebody's own wallet, or Spending. */
 import type { JSX } from 'react';
-import { WAYS } from '@intafaced/money-contract/ways';
+import { WAYS, type WayId } from '@intafaced/money-contract/ways';
 import { noBetter } from '../../../base/cents.ts';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
@@ -37,13 +37,15 @@ export interface OwnWallet {
   /** When it was last read. */
   readonly at: number | null;
 }
-export function useOwnWallet(way: 'shop' | 'bill' = 'shop'): OwnWallet {
+/** `way`: what it is paid for, because each has a most of its own. `alone`: where no part can come out of savings, as at a till. A pass has none either. */
+export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'shop', alone: boolean = way === 'pass'): OwnWallet {
   const read = useLive(usePlug().pay?.now ?? NOT_YET),
-    now = known(read);
+    now = known(read),
+    parts = (costs: Dec): Parts | null => (alone ? null : partsOf(now ?? undefined, costs));
   const has = now ? freeOf(now) : undefined;
   return {
     has,
-    parts: (costs) => partsOf(now ?? undefined, costs),
+    parts,
     at: read.is === 'known' ? read.at : null,
     lacks: (costs, most = WAYS[way].most) =>
       now &&
@@ -51,7 +53,7 @@ export function useOwnWallet(way: 'shop' | 'bill' = 'shop'): OwnWallet {
       has &&
       (most === null || cmp(costs, most) <= 0) &&
       cmp(costs, has) > 0 &&
-      !partsOf(now, costs) &&
+      !parts(costs) &&
       !(now.today && cmp(costs, now.today.left) > 0)
         ? sub(costs, has)
         : null,
@@ -62,8 +64,10 @@ export function useOwnWallet(way: 'shop' | 'bill' = 'shop'): OwnWallet {
       if (cmp(costs, WAYS[way].most) > 0)
         return way === 'bill'
           ? `One bill from your wallet can be ${cash(WAYS.bill.most)} at most.`
-          : `One payment from your wallet to a shop can be ${cash(WAYS.shop.most)} at most.`;
-      if (cmp(costs, has) > 0 && !partsOf(now, costs))
+          : way === 'pass'
+            ? `One pass can be ${cash(WAYS.pass.most)} at most.`
+            : `One payment from your wallet to a shop can be ${cash(WAYS.shop.most)} at most.`;
+      if (cmp(costs, has) > 0 && !parts(costs))
         return `Your wallet is ${cash(sub(costs, has))} short.${now.saved && !isZero(now.saved) ? ` ${canUse(now.saved)} more is in Savings.` : ''}`;
       const left = now.today?.left;
       if (left === undefined || cmp(costs, left) <= 0) return null;
