@@ -1,3 +1,11 @@
-t = await open('phone'); const p = t.page; await t.draws(30);
-await t.snap('p3-home');
-return [await p.viewportSize(), JSON.stringify(await kit.pressable(p)).slice(0,1500)]
+t = await open('phone'); const p = t.page;
+globalThis.stopPage = async (coin, name) => {
+  await p.keyboard.press('Escape');
+  await p.getByRole('tab',{name:'Home'}).or(p.getByRole('button',{name:'Home',exact:true})).first().click({timeout:4000}).catch(()=>{});
+  await t.draws(30);
+  await p.getByRole('button',{name:new RegExp(coin+'1× Long')}).first().click(); await t.draws(60);
+  await p.getByRole('button',{name:'Stop loss',exact:true}).or(p.getByRole('button',{name:/^Stop loss (first at|\d)/})).first().click(); await t.draws(60); await p.waitForTimeout(3000);
+  await t.snap(name);
+  return (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
+};
+return [await stopPage('ETH','p4-eth-stop')]
