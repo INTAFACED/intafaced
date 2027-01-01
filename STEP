@@ -1,8 +1,0 @@
-globalThis.P = print;
-{
-const MAIN = await ownerOf(), set = (a, x) => ask('anvil_setBalance',[a,'0x'+BigInt(Math.round(x*1e18)).toString(16)]);
-await calm(); await raise(O.page,'5000'); await set(MAIN, 0.0001); await hangs(O,'30'); await busy(30); await set(O.address, 0.006); await O.page.waitForTimeout(4000); await stopWatch(O,'a2-busy-and-wallet-nearly-empty');
-P('A2', 'main has', await eth(MAIN), 'wallet has', await eth(O.address), await txs(O.address)); await calm(); await set(O.address, 1);
-await mine(O.page); await O.snap('a3-after'); P('AFTER', await say(O.page,300));
-
-}
