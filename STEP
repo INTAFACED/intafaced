@@ -1,18 +1,2 @@
-const { execFileSync } = await import('node:child_process')
-const pid = (port) => execFileSync('bash', ['-c', `ss -ltnp "sport = :${port}" | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2`]).toString().trim()
-await t.ask('is it down'); await t.snap('ask')
-const next = page.context().waitForEvent('page', { timeout: 8000 }).catch(() => null)
-await page.keyboard.press('Enter')
-const st = await next
-print('Search opened', st && new URL(st.url()).pathname, 'and the app stays at', new URL(page.url()).pathname)
-const base = new URL(page.url()).origin
-await page.goto(base + '/security'); await page.locator('.op-facts').first().waitFor(); await t.snap('security')
-await page.goto(base + '/status'); await page.locator('.op-parts').waitFor(); await t.snap('status')
-const until = async (re) => { const from = Date.now(); while (Date.now() - from < 90000) { const w = await page.locator('main').innerText(); if (re.test(w)) return Math.round((Date.now()-from)/1000) + ' s\n' + w.split('How this')[0]; await new Promise(r => setTimeout(r, 1000)) } return 'NEVER ' + await page.locator('main').innerText() }
-const net = pid(17531), edge = pid(17500)
-process.kill(+net, 'SIGSTOP'); print('NETWORK STOPPED', await until(/have a problem/)); await t.snap('status-network'); process.kill(+net, 'SIGCONT'); print('BACK', (await until(/Everything works/)).slice(0, 25))
-process.kill(+edge, 'SIGSTOP'); print('OUR DOOR STOPPED', await until(/doesn’t answer/)); await t.snap('status-none'); process.kill(+edge, 'SIGCONT'); print('BACK', (await until(/Everything works/)).slice(0, 25))
-const a = await (await page.context().browser().newContext({ locale: 'es-ES', ignoreHTTPSErrors: true })).newPage()
-await a.goto(base + '/status').catch(e => print(String(e).slice(0, 200))); await a.locator('.op-parts').waitFor({ timeout: 15000 }).catch(() => undefined)
-print('SPANISH, NOBODY SIGNED IN', (await a.locator('main').innerText()).slice(0, 400))
-await a.goto(base + '/security'); await a.locator('.op-facts').first().waitFor(); print((await a.locator('main').innerText()))
+await t.snap('again')
+print(await (async()=>{ await page.goto(new URL(page.url()).origin + '/home'); await t.ask('is it down'); return 'ok' })())
