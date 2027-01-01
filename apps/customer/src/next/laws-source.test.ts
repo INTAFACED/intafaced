@@ -6129,7 +6129,7 @@ ui/columns/times.tsx
   () once#1 → max·0
   () set#1 → many
   () toPixel#0 → mul·half-up | mul#0:div·half-up | div#0:value | div#1:amount | add#1:toFixed·12 | add#1:move | size
-  () → add#0:worth | add#0:f | engine.added | engine.ahead | ahead.change | ahead ×2 | min·1 | worth | value | move
+  () → add#0:worth | ready | add#0:f | engine.added | engine.ahead | ahead.change | ahead ×2 | min·1 | worth | value | move
   .added → add#0:deposits ×2 | add#1:withdrawals ×2
   .many → size
   .paid → abs#0:amount
@@ -9893,6 +9893,7 @@ ui/glass/stage-forms.tsx
   of # filled → size
   of=How far away → x
   of=How much → mul·floor ×2 | mul#0:here | mul#1:k ×2 | mul#0:have
+  off=<Press → ready
   on=How far away its liquidation then is → picked
   onClick=<button → safeQuote ×2 | safeBase ×2
   picks=Stop → x
@@ -10000,6 +10001,7 @@ ui/glass/stage-own.tsx
   =now → week | month
   =part → size
   =reach → abs#0:lo | abs#0:hi
+  =sellable → money.sale
   =share → bought.gain
   =sold → sold
   =sum → add#0:x | add#1:y

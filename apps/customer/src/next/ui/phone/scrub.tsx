@@ -682,7 +682,7 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
   if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !opens.length && !unsaid.length && !bare.length)
     return `No ${guard} or take profit hit`;
   return [
-    gone.length ? `${list(gone)} liquidated` : '',
+    gone.length ? `${list(gone)} would be liquidated` : '',
     i.unsure ? 'liquidation can’t be ruled out' : '',
     stops.length ? `${stops.length} ${guard}${stops.length === 1 ? '' : 'es'} hit` : '',
     targets.length ? `${count(targets.length, 'take profit')} hit` : '',
