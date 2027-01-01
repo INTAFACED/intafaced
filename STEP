@@ -1,1 +1,8 @@
-const m=mm.t; await m.snap('k6'); return m.page.url()+' '+JSON.stringify(await kit.pressable(m.page)).slice(0,700)+' user='+Object.keys(ph.user||{}).join(',');
+const m=mm.t; const out=[typeof ph.user, String(ph.user).includes('@')?'email':'other', m.mailedCode.length];
+await m.page.getByRole('textbox',{name:'Email, phone or handle'}).fill(String(ph.user)); await m.page.getByRole('button',{name:'Send code'}).click(); await new Promise(r=>setTimeout(r,4000));
+const code=await m.mailedCode(String(ph.user)).catch(e=>'ERR '+String(e.message).slice(0,100));
+out.push(/^ERR/.test(code)?code:'got code');
+if(!/^ERR/.test(code)){ await m.page.locator('input:visible').last().fill(String(code)); await new Promise(r=>setTimeout(r,6000)); }
+out.push(m.page.url().split('.invalid')[1]); out.push(JSON.stringify(await kit.pressable(m.page)).slice(0,600));
+await m.snap('k7-signedin');
+return out.join('\n');
