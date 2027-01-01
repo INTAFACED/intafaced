@@ -1,7 +1,8 @@
-print(await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.innerText.trim().slice(0,20) + ' ' + a.getAttribute('href')).filter((x) => x.trim()).slice(0, 25).join(' | ')));
-await t.go('/trade/BTC').catch((e) => print(String(e).slice(0,200)));
-await page.waitForTimeout(4000); print(page.url());
-await t.snap('where');
-await page.keyboard.press('ControlOrMeta+k'); await page.waitForTimeout(600); await page.keyboard.type('what can i spend'); await page.waitForTimeout(2000);
-print(await page.evaluate(() => { let e = document.activeElement; const names = []; while (e && e !== document.body) { names.push(e.tagName + '.' + e.className + '#' + (e.getAttribute('role') || '')); e = e.parentElement; } return names.join(' < '); }));
-await t.snap('ask-spend');
+const say = (x) => (x || 'NONE').replace(/\n+/g, ' | ').slice(0, 480);
+print('HOME spend', say(await page.evaluate(() => document.querySelector('.palette')?.innerText)));
+await page.goto('/trade/futures'); await page.waitForTimeout(7000);
+const ask = async (w) => { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.keyboard.press('ControlOrMeta+k'); await page.waitForTimeout(500); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(w); await page.waitForTimeout(2200); return page.evaluate(() => { let e = document.activeElement; for (let i = 0; i < 4 && e.parentElement; i++) if ((e = e.parentElement).innerText?.length > 60) break; return e.innerText; }); };
+for (const w of ['what can i spend', 'what can hurt me', 'stop btc 2%', 'stop btc 48500', 'trail btc 2%', 'long btc 1000 with a 2% trailing stop', 'stop to entry', 'change btc leverage to 3x', 'stop ']) { try { print('ASK', w, '=>', say(await ask(w))); } catch (e) { print('FAIL', w, String(e).slice(0, 300)); } if (w === 'what can i spend') await t.snap('desk-spend'); }
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+print('FORMS', say(await page.evaluate(() => [...document.querySelectorAll('form')].map((f) => f.innerText).join('\n---\n'))));
+await t.snap('desk-with-trade');
