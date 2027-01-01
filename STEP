@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["choose","859","328","France"]);
+await globalThis.nc.do(print, ["choose","767","376","France"]);
