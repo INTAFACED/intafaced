@@ -1,1 +1,9 @@
-return (await P.page.locator('body').innerText()).split('Protected money\n').slice(-1)[0].replace(/0x[0-9a-fA-F]{4,}/g, '0x…').slice(-1400);
+const pick = async () => (await P.page.locator('body').innerText()).split('Protected money\n').slice(-1)[0].replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
+await hold(P, 'Hold to stop everything');
+await P.page.waitForTimeout(22000);
+await P.snap('stopped');
+const after = (await pick()).slice(0, 900);
+await E.page.goto(alink); await E.page.waitForTimeout(9000);
+await E.snap('holder-after-stop');
+const e = (await E.page.locator('body').innerText()).split('People you help').slice(-1)[0].replace(/0x[0-9a-fA-F]{4,}/g, '0x…').slice(0, 700);
+return { after, holder: e, push: kit.phone().slice(-2).map((m) => m.title + ' | ' + m.body.replace(/TEST — written[^.]*\./, '')) };
