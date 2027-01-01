@@ -1,0 +1,34 @@
+await t.out(300.123456);
+const room = async () => { await page.goto('/my/savings'); await t.settle(); };
+const until = async (what, seconds, test) => {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await new Promise((r) => setTimeout(r, 1500))) if (await test()) return;
+  await t.snap('stuck'); throw new Error(`${what}: ${(await page.locator('body').innerText()).slice(0, 900)}`);
+};
+const body = () => page.locator('body').innerText();
+await room();
+const on = page.getByRole('button', { name: 'Turn on savings', exact: true });
+await until('no button to turn on', 60, async () => (await on.isVisible()) && (await on.isEnabled()));
+await page.getByRole('textbox', { name: /Keep in wallet/ }).fill('100');
+await on.click();
+await until('nothing went in', 120, async () => /Arrived\./.test(await body()));
+await new Promise((r) => setTimeout(r, 6000));
+const month = page.getByRole('button', { name: /One month later/ });
+await until('no month', 30, () => month.isVisible());
+await month.click();
+await new Promise((r) => setTimeout(r, 5000));
+await page.getByRole('button', { name: 'Turn off and withdraw all' }).click();
+await until('nothing came back', 120, async () => /Withdrawal, savings turned off/.test(await body()));
+await new Promise((r) => setTimeout(r, 6000));
+await t.snap('savings');
+const listed = async (one, where) => {
+  for (let i = 0; i < 20 && !/from savings|moved to your wallet|to savings/i.test(await one.page.locator('body').innerText()); i++) await new Promise((r) => setTimeout(r, 1500));
+  const all = (await one.page.locator('body').innerText()).split('\n').filter((l) => /savings|your wallet|\$[\d,]+\.\d{3,}/i.test(l) || /^[+−]?\$[\d,]+\.\d+$/.test(l));
+  print(where, JSON.stringify(all));
+};
+for (const size of ['laptop', 'phone']) {
+  const other = await open(size);
+  for (const [name, to] of [['money', '/money'], ['activity', '/money/activity']]) {
+    await other.go(to); await listed(other, `${size} ${name}`); if (name === 'money' && size === 'phone') await other.page.getByText(/arrived in your savings/).first().scrollIntoViewIfNeeded();
+    await other.snap(`${size}-${name}`);
+  }
+}
