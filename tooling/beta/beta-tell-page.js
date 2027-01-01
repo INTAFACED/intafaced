@@ -11,7 +11,7 @@
 
   const AT = '/__beta/tell';
   const MB = 1024 * 1024;
-  const MOST = { voice: 10 * 60, film: 2 * 3600, photo: 20 * MB, photos: 10, video: 1024 * MB, rooms: 500, typed: 20_000 };
+  const MOST = { voice: 10 * 60, film: 2 * 3600, photo: 20 * MB, photos: 10, video: 1024 * MB, rooms: 500, points: 4000, typed: 20_000 };
   /** A video goes in pieces: what is recorded as it comes, a file in slices. */
   const PIECE = { ms: 4_000, bytes: 8 * MB };
   const TYPES = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
@@ -152,6 +152,25 @@
     return files.get(url);
   };
   const SECRET = 'code,.y-setup svg,.y-codes,input[type=password],input[autocomplete="one-time-code"]';
+  const PRESSED = 'button,a,label,summary,input,select,textarea,[role=button],[role=tab],[role=option],[role=menuitem],[role=switch]';
+  const short = (text) => text.replace(/\s+/g, ' ').trim();
+  /** What stands where the mouse is, in the words somebody reads there. Never what they typed, and nothing that lets anybody in. */
+  const wordsOn = (from) => {
+    if (!from?.closest || from === host || from.closest(SECRET)) return '';
+    const named = (el) => {
+      if (el.querySelector(SECRET)) return '';
+      if (el.matches('input,select,textarea'))
+        return short(el.getAttribute('aria-label') || el.labels?.[0]?.textContent || el.placeholder || el.name || '');
+      const said =
+        el.getAttribute('aria-label') || (el.textContent.length < 400 ? el.innerText || '' : '') || el.getAttribute('title') || '';
+      return short(said).length <= 80 ? short(said) : '';
+    };
+    let el = from.closest(PRESSED) ?? from,
+      words = '';
+    for (let up = 0; el && el !== document.body && up < 4 && !(words = named(el)); up++) el = el.parentElement;
+    const place = (el ?? from).parentElement?.closest('[aria-label],[role=dialog]')?.getAttribute('aria-label') ?? '';
+    return [words, place !== words && place.length <= 40 ? short(place) : ''].filter(Boolean).join(' · ');
+  };
   const SECRET_NAME = /pass(?:word|code|phrase)|pwd|code|otp|pin|secret|seed|mnemonic|phrase|proof|also/i;
 
   /** A rule written for `canvas` doesn't reach the picture that takes its place. */
@@ -886,6 +905,7 @@ canvas{flex:1;min-width:0;height:26px}
         size: 0,
         pieces: 0,
         rooms: [],
+        points: [],
       },
       sends = sender(item, part),
       sofar = () => (performance.now() - began) / 1000,
@@ -895,6 +915,22 @@ canvas{flex:1;min-width:0;height:26px}
       began = performance.now(),
       writes = Promise.resolve(),
       ticks;
+    // "This one here" is clear only from the mouse. What it is on, and what they press, is kept by the words that stand there.
+    let mouse = null,
+      onIt = '';
+    const point = (words, press) => {
+      const at = Math.round(sofar() * 10) / 10;
+      if ((words || !press) && part.points.length < MOST.points) part.points.push({ at, words, ...(press ? { press } : {}) });
+    };
+    const moves = (e) => (mouse = [e.clientX, e.clientY]);
+    const presses = (e) => e.isTrusted !== false && !e.composedPath().includes(host) && point(wordsOn(e.target), true);
+    const look = () => {
+      const words = mouse ? wordsOn(document.elementFromPoint(...mouse)) : '';
+      if (words !== onIt) point(words);
+      onIt = words;
+    };
+    addEventListener('pointermove', moves, { capture: true, passive: true });
+    addEventListener('click', presses, true);
     /** Which room is on the screen from which second on. */
     const room = () => {
       const where = location.pathname + location.search;
@@ -928,6 +964,8 @@ canvas{flex:1;min-width:0;height:26px}
       if (film !== mine) return;
       film = null;
       clearInterval(ticks);
+      removeEventListener('pointermove', moves, { capture: true });
+      removeEventListener('click', presses, true);
       pill.hidden = true;
       if (recorder.state !== 'inactive') {
         if (why !== 'slept') part.ended = Date.now();
@@ -969,6 +1007,7 @@ canvas{flex:1;min-width:0;height:26px}
       deaf.hidden = !quiet_;
       level();
       room();
+      look();
       if (slept()) void stop('slept');
       else if (recorder.state === 'inactive') void stop('cut');
       else if (s >= MOST.film) void stop('full');
@@ -1422,7 +1461,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
       page,
       errors: went,
       answers,
-      parts: parts.map(({ name, type, size, at: from, ended, seconds: long, pieces, gone, rooms }) => ({
+      parts: parts.map(({ name, type, size, at: from, ended, seconds: long, pieces, gone, rooms, points }) => ({
         name,
         type,
         size,
@@ -1432,6 +1471,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
         pieces,
         gone,
         rooms,
+        points,
       })),
     });
   };

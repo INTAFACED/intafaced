@@ -236,7 +236,7 @@ test('nobody speaks for somebody else, and too much is refused', async (t) => {
   assert.equal((await b.part('voice-1', voice, { id: '../x' })).status, 400);
   assert.equal((await b.part('voice-1', voice, { type: 'text/html' })).status, 400);
   assert.equal((await b.part('photo-1', voice)).status, 400, 'a voice is no picture');
-  assert.equal((await b.send('x'.repeat(600_000))).status, 413);
+  assert.equal((await b.send('x'.repeat(1_100_000))).status, 413);
   assert.equal((await b.send('{"id":1}')).status, 400);
   assert.deepEqual(inboxIn(b.dir), []);
   // Bob's message with the same number is another one.
@@ -740,6 +740,27 @@ test('a long recording is written down in portions, on its exact minutes, and op
   assert.match(near, /\[16:19\] Calm words[\s\S]*The stop loss is missing here\.[\s\S]*\/1-video-1\/at-1004\.5\.webp/);
   assert.doesNotMatch(near, /Calm words 914|Calm words 1100/);
   assert.equal(owes(b.dir), false);
+});
+
+test('beside a sentence stands what the mouse was on, and a press by the words on the button', async (t) => {
+  roomy(t);
+  const b = await beta(t);
+  await inPieces(b, 0, 1, 2);
+  const points = [
+    { at: 0.5, words: 'Markets' },
+    { at: 2.5, words: 'Review · long' },
+    { at: 4, words: 'Review · long', press: true },
+    { at: 7, words: 'write to ann@example.com' },
+    { at: 15, words: '' },
+  ];
+  assert.equal((await b.send(said({ parts: [clip({ points })] }))).status, 200);
+  await work({ root: b.dir, tell: () => true, hears, films });
+  const text = readIn(b.dir, inboxIn(b.dir)[0]);
+  assert.match(
+    text,
+    /\[0:02\] Look at this\. {2}\(mouse on: Review · long; Markets\) {2}← 0-02\.webp\n {4}\[0:04\] \(pressed Review · long\)/,
+  );
+  assert.match(text, /It is gone\. {2}\(mouse on: write to \(address\); Review · long\)/);
 });
 
 test('a wallet’s words said one by one in a long talk are taken out, and the other minutes stay', () => {

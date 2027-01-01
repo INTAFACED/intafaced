@@ -445,6 +445,40 @@ test('a recording goes on for two hours, over a lost line, and knows which room 
   ]);
 });
 
+// Catches: "this one here" with nobody able to say what the mouse was on, and what they typed or a code they see being kept with it.
+test('a recording knows what the mouse was on and what they pressed, and nothing of what they typed', async (t) => {
+  const p = await page(t),
+    { document: doc } = p.window;
+  doc.body.insertAdjacentHTML(
+    'beforeend',
+    '<form aria-label="Order"><button id="cta"><span><svg><path id="in"></path></svg>Review · long</span></button><input id="size" placeholder="Size" value="1234"></form><div id="key"><code>abandon ability</code></div><p id="last">Last words</p>',
+  );
+  const over = async (id, seconds) => {
+    doc.elementFromPoint = () => doc.getElementById(id);
+    p.window.dispatchEvent(new p.window.MouseEvent('pointermove', { clientX: 5, clientY: 5 }));
+    await p.goBy(seconds);
+  };
+  await p.open();
+  await p.press('[data-do=film]');
+  await over('in', 10);
+  doc.getElementById('in').dispatchEvent(new p.window.MouseEvent('click', { bubbles: true, composed: true }));
+  await over('size', 10);
+  await over('key', 10);
+  await over('last', 10);
+  await p.press('[data-do=cut]');
+  await p.goBy(4);
+  await over('cta', 4);
+  await p.key('Enter');
+  await p.goBy(12);
+  const [{ points }] = filmed(p);
+  assert.deepEqual(
+    points.map(({ words, press }) => (press ? `pressed ${words}` : words)),
+    ['Review · long · Order', 'pressed Review · long · Order', 'Size · Order', '', 'Last words'],
+  );
+  assert.ok(points[2].at >= 10 && points[2].at < 12);
+  assert.doesNotMatch(JSON.stringify(points), /1234|abandon/);
+});
+
 // Catches: every minute after a nap of the laptop being a wrong one.
 test('a computer that slept ends the recording, and the next one goes into the same bubble', async (t) => {
   const p = await page(t);

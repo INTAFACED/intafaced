@@ -53,9 +53,10 @@ const MOST = Object.freeze({
   piece: 16 * MB,
   pieces: 6000,
   rooms: 500,
+  points: 4000,
   parts: 24,
   typed: 20_000,
-  body: 512 * 1024,
+  body: 1024 * 1024,
   coming: 6 * 1024 * MB,
   aDay: 600,
   inbox: 40 * 1024 * MB,
@@ -237,6 +238,18 @@ export function messageOf(b, { now = Date.now() } = {}) {
       ...(pieces && p.at && number(p.ended, 1e14) ? { ended: p.ended } : {}),
       ...(kind === 'video' && Array.isArray(p.rooms) && p.rooms.length
         ? { rooms: p.rooms.slice(0, MOST.rooms).map((one) => ({ at: number(one?.at, LONGEST), where: placeOf(one?.where) })) }
+        : {}),
+      ...(kind === 'video' && Array.isArray(p.points) && p.points.length
+        ? {
+            points: p.points
+              .slice(0, MOST.points)
+              .map((one) => ({
+                at: number(one?.at, LONGEST),
+                words: line(one?.words, 130),
+                ...(one?.press === true ? { press: true } : {}),
+              }))
+              .filter((one) => one.words || !one.press),
+          }
         : {}),
     });
   }
@@ -679,16 +692,38 @@ const beganAt = (p, seconds) => {
 const timed = (voice, heard) => {
   const late = (voice.at - (heard?.at ?? voice.at)) / 1000;
   return late
-    ? { ...voice, at: heard.at, rooms: voice.rooms?.map((one, i) => ({ ...one, at: i ? Math.max(0, Math.round(one.at + late)) : 0 })) }
+    ? {
+        ...voice,
+        at: heard.at,
+        rooms: voice.rooms?.map((one, i) => ({ ...one, at: i ? Math.max(0, Math.round(one.at + late)) : 0 })),
+        points: voice.points?.map((one) => ({ ...one, at: Math.max(0, one.at + late) })),
+      }
     : voice;
 };
+/** What the mouse was on while they said each sentence, the longest first: then "this here" is clear. */
+function pointing(rows, points = []) {
+  const on = points.filter((one) => !one.press);
+  return rows.map((row, i) => {
+    const end = Math.min(rows[i + 1]?.at ?? Infinity, row.at + 10),
+      long = new Map();
+    for (const [n, one] of on.entries()) {
+      const stays = Math.min(on[n + 1]?.at ?? Infinity, end) - Math.max(one.at, row.at - 0.5);
+      if (one.words && stays > 0) long.set(one.words, (long.get(one.words) ?? 0) + stays);
+    }
+    const most = [...long].sort((a, b) => b[1] - a[1]).slice(0, 3);
+    return most.length ? { ...row, on: most.map(([words]) => words) } : row;
+  });
+}
 
 /** A voice sentence by sentence, and between them what they pressed meanwhile. */
 const spoken = (heard, voice, did = [], stills = []) =>
   [
-    ...(heard.said ?? []).map((s) => ({ ...s, still: stills.find((one) => one.for === s.at)?.file })),
+    ...pointing(heard.said ?? [], voice.points).map((s) => ({ ...s, still: stills.find((one) => one.for === s.at)?.file })),
     ...stills.filter((one) => one.for === undefined).map(({ at, file }) => ({ at, still: file })),
+    // The recorder knows few buttons by their words. While the screen was recorded, the page noted them itself.
+    ...(voice.points ?? []).filter((one) => one.press).map(({ at, words }) => ({ at, did: `pressed ${words}` })),
     ...did
+      .filter(({ said: what }) => !voice.points || !/^(?:pressed|held) /.test(what))
       .map(({ ts, said: what }) => ({ at: (ts - voice.at) / 1000, did: what }))
       .filter(({ at }) => voice.at && at > 0.5 && at < (heard.seconds ?? voice.seconds)),
   ].sort((a, b) => a.at - b.at);
@@ -701,7 +736,8 @@ const TELLS =
   /\b(?:wrong|weird|strange|odd|bugs?|buggy|broken?|breaks?|faults?|errors?|issues?|problems?|glitch\w*|laggy?|lags|slow|stuck|freez\w+|froze\w*|crash\w*|flicker\w*|jump(?:s|ed|ing)|miss(?:ing|es)|disappear\w*|vanish\w*|gone|confus\w+|unclear|annoy\w*|ugly|cheap|hate|terrible|too (?:small|big|much|many|long|slow|far|dark|bright|hard)|hard to|can(?:no|['’])t|cannot|could ?n['’]t|does ?n['’]t|did ?n['’]t|is ?n['’]t|was ?n['’]t|wo ?n['’]t|not (?:work\w*|there|right|clear|see|sure|what)|nothing happens|no idea|should(?:n['’]t)?|would (?:be|love|like|prefer)|(?:i|we) (?:want|wish|need|expect(?:ed)?)|why|where (?:is|are|do|can|did)|how (?:do|can|am)|what (?:is|does|happened)|instead|better if|please|feature|falsch\w*|komisch\w*|seltsam\w*|fehl(?:er|t|en)\w*|kaputt\w*|langsam\w*|h(?:ä|ae)ngt|ruckel\w*|verschw\w+|weg|nervt|h(?:ä|ae)sslich\w*|unklar\w*|verwirr\w+|geht nicht|funktionier\w*|klappt nicht|kann (?:ich )?nicht|sollte\w*|m(?:ü|ue)sste\w*|w(?:ü|ue)rde\w*|w(?:ä|ae)re|warum|wieso|wo ist|zu (?:klein|gro(?:ß|ss)|viel|lang\w*|dunkel|hell)|statt|besser|bitte|w(?:ü|ue)nsch\w*)\b/giu;
 const INDEX_MOST = 80;
 /** The places of one recording worth a look, room by room: [{at, where, count, rows: [{at, words, still}]}]. */
-export function indexOf({ rooms = [], said: rows = [], stills = [], most = INDEX_MOST }) {
+export function indexOf({ rooms = [], points, said: all = [], stills = [], most = INDEX_MOST }) {
+  const rows = pointing(all, points);
   const stays = rooms.filter((one, i) => i === 0 || one.where !== rooms[i - 1].where).map((one) => ({ ...one, count: 0, rows: [] }));
   if (!stays.length || stays[0].at > 0.5) stays.unshift({ at: 0, where: null, count: 0, rows: [] });
   const told = rows.map((row, i) => ({
@@ -715,17 +751,18 @@ export function indexOf({ rooms = [], said: rows = [], stills = [], most = INDEX
       .slice(0, most)
       .map((row) => row.i),
   );
-  for (const { i, at, words } of told.sort((a, b) => a.i - b.i)) {
+  for (const { i, at, words, on } of told.sort((a, b) => a.i - b.i)) {
     const stay = stays.findLast((one) => one.at <= at) ?? stays[0];
     stay.count += 1;
     if (!chosen.has(i)) continue;
     // "That's wrong." alone says nothing: what they said right before goes with it.
     const before = words.length < 45 && i && !chosen.has(i - 1) && at - rows[i - 1].at < 15 ? `${rows[i - 1].words} ` : '';
-    stay.rows.push({ at, words: `${before}${words}`, still: stills.find((one) => one.for === at)?.file });
+    stay.rows.push({ at, on, words: `${before}${words}`, still: stills.find((one) => one.for === at)?.file });
   }
   return stays;
 }
-const told = (s) => `[${clock(s.at)}] ${s.did ? `(${s.did})` : (s.words ?? '(the screen changes)')}${s.still ? `  ← ${s.still}` : ''}`;
+const told = (s) =>
+  `[${clock(s.at)}] ${s.did ? `(${s.did})` : (s.words ?? '(the screen changes)')}${s.on ? `  (mouse on: ${s.on.join('; ')})` : ''}${s.still ? `  ← ${s.still}` : ''}`;
 /** How far the writing down is, and what of it failed. */
 const progress = (heard) => [
   ...(heard?.upto === undefined ? [] : [`Written down until ${clock(heard.upto)} of ${clock(heard.seconds)}. The rest follows.`]),
@@ -784,7 +821,7 @@ function textOf(dir, { root, folder = dir }) {
         `  Pictures: ${path.join(folder, voice.name)}/`,
         `  Two minutes around a moment: node ${TOOL}/beta-tell.mjs show ${m.code} <its time>${which}`,
       );
-      const stays = indexOf({ rooms: timed(voice, heard).rooms, said: heard.said, stills: work.stills?.[voice.name]?.at });
+      const stays = indexOf({ ...timed(voice, heard), said: heard.said, stills: work.stills?.[voice.name]?.at });
       for (const stay of stays.filter((one) => one.where || one.count)) {
         out.push(`  ${clock(stay.at)}  ${stay.where ?? 'where they stood is not known'}${stay.count ? '' : ', nothing said'}`);
         for (const one of stay.rows) out.push(`      ${told(one)}`);
