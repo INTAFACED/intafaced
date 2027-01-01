@@ -1,9 +1,9 @@
-globalThis.D = await kit.another('phone', 'dan');
-await D.page.goto('https://app.local-test.invalid/money'); await D.page.waitForTimeout(3000);
-try { await D.madeWallet(); } catch {}
-globalThis.addr = {};
-for (const [k, x] of Object.entries({ A, B, C, D })) addr[k] = (await x.wallet()).address;
-const inputs = P.page.locator('input:visible, textarea:visible');
-const n = await inputs.count(); const list = [];
-for (let i = 0; i < n; i++) list.push(await inputs.nth(i).evaluate((e) => [e.getAttribute('aria-label'), e.placeholder, e.labels?.[0]?.innerText, e.type].join('|')));
-return { have: Object.fromEntries(Object.entries(addr).map(([k, v]) => [k, typeof v === 'string' && v.length])), list };
+const pg = P.page;
+await pg.getByText('$200', { exact: true }).last().click();
+const f = pg.getByLabel('A friend: their @name or the address of their wallet');
+for (const k of ['A', 'B', 'C']) { await f.fill(addr[k]); await pg.getByRole('button', { name: 'Add', exact: true }).last().waitFor(); await pg.getByRole('button', { name: /^Add/ }).nth(0).page(); await f.press('Enter'); await pg.waitForTimeout(2500); }
+await P.snap('friends3');
+const h = pg.getByLabel('Your heir: their @name or the address of their wallet');
+await h.fill(addr.D); await h.press('Enter'); await pg.waitForTimeout(2500);
+await P.snap('heir-added');
+return (await pg.locator('body').innerText()).split('Your main key is on this phone').slice(-1)[0].slice(0, 2500).replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
