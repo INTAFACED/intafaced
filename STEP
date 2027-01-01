@@ -1,3 +1,2 @@
-await t.go('/trade').catch(e=>console.log(e.message));
-await t.snap('l-01-desk');
-await kit.pressable(page);
+console.log(page.url());
+console.log(await kit.pressable(page));
