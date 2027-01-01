@@ -1,5 +1,6 @@
-const p = t.page;
+t = await open('phone'); const p = t.page;
+if (!p.url().includes('/coin/BTC')) { await p.getByRole('button', { name: /BTC.*Long/ }).first().click(); await t.draws(20); }
 await p.getByRole('button', { name: 'Set take profit' }).click(); await t.draws(20);
 await p.getByRole('textbox').first().fill('54000'); await p.keyboard.press('Tab'); await t.draws(10);
 await t.snap('p-tp1');
-return (await kit.pressable(p)).slice(-900);
+return [p.viewportSize(), (await kit.pressable(p)).slice(-900)];
