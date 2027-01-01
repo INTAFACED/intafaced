@@ -128,11 +128,11 @@ it('never closes an open trade in pieces, and is only where such orders are', ()
   const { said } = read('buy $5000 btc no stop over 30 minutes', seen([{ market: 'BTC-PERP', side: 'short' }]));
   expect([said?.draft, said?.problems[0]?.words]).toEqual([null, 'You hold a short there, and this would close it. A close goes at once.']);
   const elsewhere: Partial<Plug>[] = [
-    { mode: 'test' },
     { spreads: undefined },
     { replayAt: 5 },
     { borrowed: partial<NonNullable<Plug['borrowed']>>({}) },
   ];
+  expect(spreads(seen([], { mode: 'test' }))).toBe(true);
   for (const more of elsewhere) {
     expect(spreads(seen([], more))).toBe(false);
     expect(read('buy $5000 btc over 30 minutes', seen([], more)).said).toBeNull();
