@@ -1,13 +1,10 @@
 await page.keyboard.press('Escape');
-const row = page.locator('tr',{hasText:'0.01658 BTC'}).first();
-await row.click(); await t.draws(20);
-await page.keyboard.press('m'); await t.draws(60);
-await t.snap('d4-keys-unmoved');
-const a = await page.locator('.stopResult').allInnerTexts();
-await page.keyboard.press('Escape'); await t.draws(20);
-const eth = page.locator('tr',{hasText:'0.9884 ETH'}).first();
-await eth.click(); await t.draws(20); await page.keyboard.press('m'); await t.draws(60);
-await t.snap('d5-keys-two');
-const b = await page.locator('.stopResult').allInnerTexts();
-await page.keyboard.press('Escape');
-return [a,b]
+await page.locator('tr',{hasText:'0.01658 BTC'}).first().click(); await t.draws(20);
+await page.getByRole('button',{name:'Edit exits'}).click(); await t.draws(60);
+await t.snap('d6-exits');
+const dlg = page.getByRole('dialog').last();
+const a = await dlg.innerText();
+await kit.price('BTC', 63000); await page.waitForTimeout(8000); await t.draws(60);
+await t.snap('d7-exits-moved');
+const b = await dlg.innerText();
+return [a,b, await t.book()]
