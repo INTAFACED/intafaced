@@ -1,7 +1,5 @@
-const link = await page.evaluate(()=>navigator.clipboard.readText());
-const ctx = await page.context().browser().newContext({ ignoreHTTPSErrors:true, viewport:{width:1440,height:900} });
-const b3 = await ctx.newPage(); await b3.goto(link); await b3.waitForTimeout(6000);
-await b3.getByRole('button',{name:/Use a new wallet with/}).click(); await b3.waitForTimeout(12000);
-await b3.screenshot({path:'/tmp/w15/pics/guest-review.png'});
-globalThis.__b3=b3;
+const b3 = globalThis.__b3;
+await b3.bringToFront();
+await b3.getByRole('button',{name:/Use a new wallet with/}).dispatchEvent('click'); await b3.waitForTimeout(20000);
+await b3.screenshot({path:'/tmp/w15/pics/guest-review.png', animations:'disabled'});
 return (await b3.locator('body').innerText()).slice(0,1200)+'\nBUTTONS '+(await b3.getByRole('button').allInnerTexts()).join(' | ').slice(0,500);
