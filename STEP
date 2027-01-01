@@ -1,4 +1,5 @@
-const g = globalThis.mem; const s = (n=8000)=>new Promise(r=>setTimeout(r,n));
-const pop = g.context().waitForEvent('page',{timeout:10000}).catch(()=>null);
-await g.getByRole('button',{name:'Open Discord'}).dispatchEvent('click'); const p = await pop; await s();
-const d = p || g; globalThis.dcm = d; print('popup', !!p, d.url().slice(0,90)); print((await d.locator('body').innerText()).slice(0,900)); print(await kit.pressable(d));
+const say = async (n=1800) => print((await page.locator('main').last().innerText()).slice(0,n), await kit.pressable(page));
+await new Promise(r=>setTimeout(r,5000)); await t.draws(60);
+print('LINK PAGE'); await t.snap('gp-member-joined'); await say(900);
+await page.getByRole('button',{name:'← Get paid'}).click(); await t.draws(90); await new Promise(r=>setTimeout(r,4000)); await t.draws(60);
+print('ROOM'); await t.snap('gp-room-full'); await say(1500);
