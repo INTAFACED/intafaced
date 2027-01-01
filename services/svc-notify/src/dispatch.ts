@@ -305,7 +305,7 @@ export class NotificationDispatcher {
 
     let receipt: { reference: string | null };
     try {
-      receipt = await this.channels.get(channel).deliver(outbound(notification, channel, address, locale));
+      receipt = await this.channels.get(channel).deliver(outbound(notification, { channel, address, locale }));
     } catch (err) {
       if (err instanceof ChannelRefusal) {
         await this.deliveries.settle({
@@ -333,7 +333,7 @@ export class NotificationDispatcher {
         detail,
         attempted: true,
       });
-      await this.dropGone(notification.userId, channel, address, err);
+      await this.dropGone(notification.userId, { channel, address }, err);
       if (status === 'abandoned') await this.noteHealth(notification, channel, address, false, refusalCode);
       return { channel, status, code: refusalCode, detail, retryable: status === 'failed' };
     }
@@ -347,16 +347,16 @@ export class NotificationDispatcher {
   /** One more device of theirs. The gateway sends nothing twice under one key, so another round reaches only whoever heard nothing. True: ask it again. */
   private async tellToo(notification: Notification, { channel, address, locale }: ChannelTarget): Promise<boolean> {
     try {
-      await this.channels.get(channel).deliver(outbound(notification, channel, address, locale));
+      await this.channels.get(channel).deliver(outbound(notification, { channel, address, locale }));
       return false;
     } catch (err) {
-      await this.dropGone(notification.userId, channel, address, err);
+      await this.dropGone(notification.userId, { channel, address }, err);
       return err instanceof ChannelDeliveryError && err.retryable;
     }
   }
 
   /** A browser that gave its address up (404, 410 Gone). Only this address goes, and only while the person still holds it. */
-  private async dropGone(userId: string, channel: ChannelId, address: string, err: unknown): Promise<void> {
+  private async dropGone(userId: string, { channel, address }: Pick<ChannelTarget, 'channel' | 'address'>, err: unknown): Promise<void> {
     if (channel !== 'push' || !(err instanceof ChannelDeliveryError) || (err.status !== 404 && err.status !== 410)) return;
     await this.targets.removeIfAddress(userId, 'push', address).catch(() => undefined);
   }
@@ -457,7 +457,10 @@ export class NotificationDispatcher {
 }
 
 /** One message as it goes out. Each device has a key of its own, so what one of them heard keeps no other from hearing it. */
-function outbound(notification: Notification, channel: ChannelId, address: string, locale: string): OutboundMessage {
+function outbound(
+  notification: Notification,
+  { channel, address, locale }: Pick<ChannelTarget, 'channel' | 'address' | 'locale'>,
+): OutboundMessage {
   const { title, body } = renderNotification(notification, locale, channel);
   const push = channel === 'push';
   const quiet = push ? renderQuiet(notification, locale) : null;

@@ -319,7 +319,7 @@ describe('device push setup and cross-user isolation', () => {
     expect(unsub).toHaveBeenCalledTimes(3);
     expect(readPushOwner()).toBe('user-b');
     removed.length = 0;
-    await disableOtherDevices(api, { channels: { push: { address: phone.to, devices: [PHONE, ENDPOINT] } } } as unknown as Told, host);
+    await disableOtherDevices(api, { channels: { push: { address: phone.to, devices: [PHONE, ENDPOINT] } } } as never, host);
     expect(removed).toEqual([{ channel: 'push', device: PHONE }]);
 
     // Explicit disable cleans both server and device.
