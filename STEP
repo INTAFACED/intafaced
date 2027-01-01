@@ -13,6 +13,7 @@ const left = async (p, name) => {
   const big = all.filter((a) => !all.some((b) => b !== a && b.includes(a)));
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
-const lp = globalThis.lap, p = lp.page;
-await p.goto('https://app.local-test.invalid/money'); await lp.settle(); await p.waitForTimeout(1500); print(await esnames(p));
-const ph = globalThis.esp, q = ph.page; await q.goto('https://app.local-test.invalid/money'); await ph.settle(); await q.waitForTimeout(1500); print(await esnames(q));
+const ph = globalThis.esp, q = ph.page;
+for (const [n, b] of [['pay', /^Pay$/], ['pedir', /^Pedir$/], ['dividir', /^Dividir$/], ['otros', /^Que otros/], ['ahorros', /^Ahorros/], ['protegido', /^Dinero protegido/], ['cobrar', /^Cobrar/], ['spending', /^Spending/], ['retirar', /^Retirar$/], ['direccion', /^A una dirección/]]) {
+  await q.goto('https://app.local-test.invalid/money'); await ph.settle(); await q.waitForTimeout(900);
+  await q.getByRole('button', { name: b }).first().tap({ timeout: 4000 }).catch(() => print('no button ' + n)); await q.waitForTimeout(2200); await ph.snap('r-' + n); await left(q, 'phone ' + n); }
