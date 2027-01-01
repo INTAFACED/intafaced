@@ -1,19 +1,10 @@
-globalThis.hold = async (p, name) => {
-  const b = p.getByRole('button', { name }).first();
-  await b.evaluate(e => e.scrollIntoView({ block: 'center' }));
-  await p.waitForTimeout(600);
-  const r = await b.boundingBox();
-  await p.mouse.move(r.x + r.width/2, r.y + r.height/2);
-  await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up();
-};
 const b = globalThis.B; const p = b.page;
-await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(7000);
-await p.getByRole('button', { name: 'Your account' }).first().evaluate(b => b.click()); await p.waitForTimeout(3000);
-await p.getByRole('button', { name: /^Freeze everything/ }).first().evaluate(b => b.click()); await p.waitForTimeout(3000);
-await p.locator('input[type=password]:visible').first().fill(b.who.password);
-await b.snap('b-freeze-ask');
-await hold(p, 'Hold to freeze');
-await p.waitForTimeout(12000);
-await b.snap('b-frozen');
-const txt = await p.locator('body').innerText();
-return { url: p.url(), tail: txt.slice(-700).replaceAll(b.who.email, '[mail]'), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(x=>/unfreeze|sign in|freeze/i.test(x)) };
+await p.getByRole('button', { name: 'Sign in again' }).first().evaluate(e => e.click()); await p.waitForTimeout(5000);
+const inputs = await p.locator('input:visible').evaluateAll(a=>a.map(i=>(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder||'')+':'+i.type));
+const email = p.locator('input[type=email]:visible').first();
+if (await email.count()) await email.fill(b.who.email);
+const pw = p.locator('input[type=password]:visible').first();
+if (await pw.count()) { await pw.fill(b.who.password); await pw.press('Enter'); }
+await p.waitForTimeout(10000);
+const txt = (await p.locator('body').innerText()).replaceAll(b.who.email, '[mail]').replaceAll(b.who.password, '[pw]');
+return { inputs, url: p.url(), head: txt.slice(0,700), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(0,20) };
