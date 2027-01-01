@@ -1,7 +1,0 @@
-const seen = [];
-page.on('response', async (r) => { const u = r.url(); if (/spends|money\/v1|people-pay|savings/.test(u)) seen.push(r.request().method()+' '+r.status()+' '+u.replace(/^https?:\/\/[^/]+/,'')+' '+(r.status()>=400 || /open|sign|words/.test(u) ? (await r.text().catch(()=>'')).slice(0,500) : '')); });
-const hold = page.getByRole('button', { name: /Hold to pay/ });
-const b = await hold.boundingBox();
-await page.mouse.move(b.x+b.width/2, b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(5000);
-print(seen.join('\n').slice(0,6000));
