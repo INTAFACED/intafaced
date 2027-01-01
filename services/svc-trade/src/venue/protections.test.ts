@@ -198,10 +198,10 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       store: exitStore,
       keys: new ServerAgentKeys({ store: keys, keySeed, now }),
       notices: {
-        failed: async (e, goesOn) => {
+        failed: async (e, moment) => {
           if (busDown) throw new Error('TEST: the bus is down');
           told.push(
-            `${goesOn ? 'still trying: ' : ''}${e.kind} ${formatAmount(e.triggerPrice)}: ${formatAmount(e.unprotected)} of ${e.symbol}`,
+            `${moment === 'open' ? 'still trying: ' : ''}${e.kind} ${formatAmount(e.triggerPrice)}: ${formatAmount(e.unprotected)} of ${e.symbol}`,
           );
         },
       },
@@ -222,9 +222,9 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       now,
       handOverMs,
       notices: {
-        uncovered: async ({ key, symbol, triggerPrice, amount }) => {
+        uncovered: async ({ goesOn, symbol, triggerPrice, amount }) => {
           if (busDown) throw new Error('TEST: the bus is down');
-          const said = `${key.split(':').at(-1)}: ${formatAmount(amount)} of ${symbol} without its stop at ${formatAmount(triggerPrice)}`;
+          const said = `${goesOn ? 'open' : 'ended'}: ${formatAmount(amount)} of ${symbol} without its stop at ${formatAmount(triggerPrice)}`;
           if (!told.includes(said)) told.push(said);
         },
       },
@@ -1797,6 +1797,17 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         expect(await row(next)).toMatchObject({ status: 'cancelled', cancelReason: 'position_closed' });
       });
 
+      it('tells whoever heard that we go on that it ended, when a freeze takes the permission away', async () => {
+        handOverMs = 50;
+        build('intafaced unit TEST protection seed #12956');
+        await crossedStop();
+        for (let i = 0; i < 6; i += 1) await look();
+        expect(told).toEqual(['open: 1 of ETH-PERP without its stop at 2900']);
+        freeze.frozenUsers.add(USER);
+        await p.applySelfFreeze(USER);
+        expect(told).toEqual(['open: 1 of ETH-PERP without its stop at 2900', 'ended: 1 of ETH-PERP without its stop at 2900']);
+      });
+
       it('can’t be called back in a frozen account, nor while an order of it may still close the trade', async () => {
         const stop = await crossedStop();
         freeze.frozenUsers.add(USER);
@@ -2373,7 +2384,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         no = null;
         for (let i = 0; i < 4; i += 1) await look(15_000);
         expect(asked).toHaveLength(sent);
-        expect(told).toEqual(['still trying: stop_loss 2850: 0.5 of ETH-PERP']);
+        expect(told).toEqual(['stop_loss 2850: 0.5 of ETH-PERP']);
       });
 
       it('an answer that got lost is asked for under the same name, and no other goes out before it is known', async () => {

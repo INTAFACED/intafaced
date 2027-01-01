@@ -1094,6 +1094,8 @@ export const venueExitFailed = defineEvent(
     kind: z.enum(['take_profit', 'stop_loss']),
     triggerPrice: amountSchema,
     unprotected: amountSchema,
+    /** Our engine goes on by itself: the stop went off and not all is closed, or the exchange hasn't taken it yet. Absent: it gave up. */
+    stillTrying: z.enum(['to_close', 'to_set']).optional(),
   }),
   'A stop or target typed with a resting entry could not be set, or could not close what filled past its price, or a stop on a coin has not sold all it was set for: some seconds after it fired, and again when it gives up. svc-trade writes the failure first and publishes after, republishing until it is sent; consumers dedupe on (exitKey), so the person is told once per exit.',
 );
