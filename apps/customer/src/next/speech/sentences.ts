@@ -687,7 +687,7 @@ export const SENTENCES = {
     'Reading the rules…': 'Leyendo las condiciones…',
     'This takes longer than usual. Nothing is sent yet.': 'Está tardando más que de costumbre. Todavía no se envió nada.',
     'Try again': 'Probar de nuevo',
-    'An amount changed since you looked. Look again.': 'Cambió un importe desde que miraste. Revisalo de nuevo.',
+    'An amount changed since your review. Review it again.': 'Cambió un importe desde que lo revisaste. Revisalo de nuevo.',
     'You brought over the same amount a short while ago. Bring it once more?': 'Hace poco trajiste el mismo importe. ¿Lo traés otra vez?',
     'This can’t be brought over right now. Nothing left. Try again in a moment.':
       'Ahora no se puede traer. No salió nada. Probá de nuevo en un momento.',

@@ -12,8 +12,6 @@ export default {
   'This can’t be done here.': 'Esto no se puede hacer aquí.',
   'No answer came. Look at what stands here before you press it once more.':
     'No llegó respuesta. Mira lo que hay aquí antes de pulsar otra vez.',
-  'You have {a} here{ideasOf}. It came from us, to trade with at real prices. It isn’t real money.':
-    'Tienes {a} aquí{ideasOf}. Te los dimos nosotros para operar con precios reales. No es dinero real.',
   'Another amount': 'Otra cantidad',
   'Whole dollars, from {whole} to {whole2}.': 'Dólares enteros, de {whole} a {whole2}.',
   'Adding…': 'Añadiendo…',

@@ -299,7 +299,7 @@ const eachOf = (moves: ReadonlyMap<string, Omit<Coin, 'worth'>> | null, worths: 
   return { each };
 };
 
-const FEE_UNSAID = 'The network fee isn’t known.';
+const FEE_UNSAID = 'The network fee is unknown.';
 /** From now back through every move. */
 function wayBack({ moved, known, price, only, times: moments, coins, told, paid, unpriced = [], keptAt }: WayIn): Way {
   const amounts = new Map<string, Map<Leg['where'], Scaled>>();
@@ -337,7 +337,7 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid,
         parts = partsOf(withoutUnsaidFee(one), paid, only);
         feesUnsaid.push(one.at);
       }
-      if (parts === null) return { steps, stopped: `What ${one.asset} was worth when it moved isn’t known.`, feesUnsaid };
+      if (parts === null) return { steps, stopped: `The price of ${one.asset} when it moved is unknown.`, feesUnsaid };
       for (const leg of one.legs) if (!only || only.includes(leg.where)) put(leg, -1n);
       if (moves && one.kind !== 'perp' && one.kind !== 'funding') {
         const own = putInto(one, parts, paid, only);
@@ -378,14 +378,14 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid,
     for (const [asset, places] of amounts) {
       // Some of what came in since then lies here without a price: whoever takes it for nothing tells its whole worth as a loss.
       if (blind.size > 0 && [...places].some(([where, amount]) => amount < ZERO && blind.has(nameOf({ where, asset }))))
-        return { steps, stopped: `The price of ${asset} isn’t known right now.`, unpriced: true, feesUnsaid };
+        return { steps, stopped: `The price of ${asset} is unknown right now.`, unpriced: true, feesUnsaid };
       const lay = [...places].map(([where, amount]) => ({ where, asset, amount, value: worthAt({ asset, amount }, at, price) }));
-      if (lay.some((one) => one.value === null)) return { steps, stopped: `What ${asset} was worth before then isn’t known.`, feesUnsaid };
+      if (lay.some((one) => one.value === null)) return { steps, stopped: `The price of ${asset} before then is unknown.`, feesUnsaid };
       const value = sumOf(lay.map((one) => one.value!));
       // not every list tells a network's own fee, so a coin that paid some can come out a little under nothing
       if (value < ZERO) {
         if (value > -SMALL) continue;
-        return { steps, stopped: `Some ${asset} came in a way no list shows.`, feesUnsaid };
+        return { steps, stopped: `Some incoming ${asset} isn’t in your history.`, feesUnsaid };
       }
       worths.push(...lay.map((one) => ({ ...one, value: one.value! })));
       rest = add(rest, value);
@@ -428,13 +428,13 @@ function heldBy(inWallet: Scaled, way: Way): Way {
     : {
         ...way,
         steps: way.steps.slice(0, unsaid),
-        stopped: 'Some dollars left your wallet in a way no list shows, so you may have had more then.',
+        stopped: 'Some outgoing dollars aren’t in your history, so your balance then may have been higher.',
       };
 }
 
 /** The first moments have to be ones the exchange recorded: only there is it known what the open trades had made. */
 export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: string } {
-  if (all.drift === null) return { why: 'The exchange’s list of moves doesn’t explain your balance, so what changed it isn’t known.' };
+  if (all.drift === null) return { why: 'The exchange’s history doesn’t match your balance. The cause of the difference is unknown.' };
   const { drift, end } = all;
   const made = recordedOf(all).reverse();
   const coins = all.has.filter((one) => !isDollar(one.asset));
