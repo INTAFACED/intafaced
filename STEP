@@ -1,4 +1,7 @@
-const b = page.getByRole('button',{name:'Hold to close BTC'});
-await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(8000);
-await t.snap('v-btc-receipt');
-return { note: await page.getByText('Write why you took it').count(), end: (await page.locator('body').innerText()).slice(-500) };
+const ask = async (pg) => { const box = pg.getByRole('combobox',{name:'Search or say what to do'}).first(); return (await box.getAttribute('placeholder')); };
+const c = await t.long('XRP', 300, { stop: false }).then(()=>t.close('XRP')).catch(e=>e.message.slice(0,200));
+await page.getByText('Home', {exact:true}).first().click(); await page.waitForTimeout(4000);
+await page.getByRole('combobox',{name:'Search or say what to do'}).first().click(); await page.waitForTimeout(1500);
+await t.snap('w-search-home');
+const lap = { ph: await ask(page), first: (await page.getByRole('option').allInnerTexts()).slice(0,3) };
+return { c, lap };
