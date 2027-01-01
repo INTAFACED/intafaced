@@ -1,11 +1,8 @@
-const f = async (n, v) => page.getByRole('textbox', { name: n }).fill(v);
-await f('Stop after losing in a day', '13'); await f('Stop after losing in all', '13');
-await page.waitForTimeout(2000);
-await t.snap('limits');
+await page.waitForTimeout(150000);
+await t.snap('running');
 const s=(await page.locator('body').innerText());
-const before = s.slice(s.indexOf('How much may it use?'), s.indexOf('Where the money went'));
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
-await page.waitForTimeout(12000);
-await t.snap('started');
-const s2=(await page.locator('body').innerText());
-return before + '\n=====\n' + s2.slice(s2.indexOf('Desk'), s2.indexOf('Desk')+1500) + '\n' + (await kit.pressable(page)).toString().slice(-600);
+const phone = await open('phone');
+await phone.page.waitForTimeout(5000);
+await phone.snap('p-home-running');
+const ps = await phone.page.locator('body').innerText();
+return s.slice(s.indexOf('Desk'), s.indexOf('Desk')+1800) + '\n==PHONE==\n' + ps.slice(0,600) + '\n' + (await kit.pressable(phone.page)).toString().slice(0,700);
