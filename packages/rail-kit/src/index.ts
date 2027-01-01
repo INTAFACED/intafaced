@@ -36,7 +36,7 @@ export interface Rail {
 }
 
 export { compareWays, type Bill, type Quote } from './quote.js';
-export { looksLikeCode, readCode, readShop, type ScannedShop, type Unread } from './scan.js';
+export { checksum, looksLikeCode, readCode, readShop, type ScannedShop, type Unread } from './scan.js';
 export { testCounter, type Route } from './counter.js';
 export { tryTaps, tryPhone } from './taps.js';
 export { bankAccount } from './account.js';
