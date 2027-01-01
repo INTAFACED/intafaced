@@ -1,5 +1,5 @@
-await t.long('BTC', 1000, { stop: '2%' });
-await t.long('ETH', 500, { stop: false });
+const a = await t.long('BTC', 1000, { stop: 46700 });
+const b = await t.long('ETH', 500, { stop: false });
 await t.ask('remind me to pay rent 9500 in 7 days');
 await t.snap('n-remind');
-return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1500);
+return JSON.stringify([a,b]).slice(0,600)+'\n'+(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1500);
