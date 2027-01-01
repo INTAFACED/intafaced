@@ -2,7 +2,7 @@
  * What people ask about their own money and about one coin, each answered with the figure that stands on its own page. A question that nobody can answer
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
-import { drawn, nearest } from '../../base/cents.ts';
+import { drawn, nearest, noBetter } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
 import { alertStateLabel, isOpen } from '../../base/alerts.ts';
 import { wholeOf } from '../../base/aside.ts';
@@ -1156,7 +1156,7 @@ function whatNext(plug: Plug, t: string): Asked | null {
     part = state === waits.none ? guardsUnread(plug) : state;
   return say(
     all.length === 1 ? 'One thing comes by itself' : `${all.length} things come by themselves`,
-    all.slice(0, 5).map((x) => says(x.name, [when(x), broughtWords(x.brings, x.asset) || far(x)].filter(Boolean).join(', '))),
+    all.slice(0, 5).map((x) => says(x.name, [when(x), broughtWords(x, x.brings) || far(x)].filter(Boolean).join(', '))),
     page,
     [all.length > 5 ? 'These are the next 5.' : '', part ? `${part} There may be more.` : MINE].filter(Boolean).join(' '),
   );
@@ -1320,7 +1320,7 @@ export const asksRisk = (text: string): boolean =>
     text,
   );
 /** What some lines come to, each in the cents it is written in. */
-const loseInAll = (all: readonly { change: Dec }[]): Dec => tot(all.map((x) => nearest(x.change)));
+const loseInAll = (all: readonly { change: Dec }[]): Dec => tot(all.map((x) => noBetter(x.change)));
 /** "How much can I lose": from now on, to every stop. Each part counts in whole cents, or the sum over the lines would be a cent beside them. */
 function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (!asksRisk(t)) return null;
@@ -1466,7 +1466,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ...upTo(
         room[1]!,
         lose,
-        ({ p, change }) => gain(`${baseOf(plug, p.market)} ${p.side}, to its ${stopNoun(p.side)}`, change),
+        ({ p, change }) => gain(`${baseOf(plug, p.market)} ${p.side}, to its ${stopNoun(p.side)}`, noBetter(change)),
         (more, rest) => gain(`${more} trades, to their stop losses`, loseInAll(rest)),
       ),
       ...upTo(
@@ -1486,7 +1486,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ...upTo(
         room[2]!,
         guarded,
-        (x) => gain(`${x.asset} you own, to its stop loss`, x.change),
+        (x) => gain(`${x.asset} you own, to its stop loss`, noBetter(x.change)),
         (more, rest) => gain(`${more} coins, to their stop losses`, loseInAll(rest)),
       ),
       ...upTo(

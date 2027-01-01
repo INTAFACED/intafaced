@@ -10,7 +10,7 @@ export default {
     'Moving one never touches the others.',
     'After a market close of a part, each closes the same share of the rest.',
   ],
-  note: 'Shares are in whole steps. The last takes what rounding leaves.',
+  note: 'Shares are in whole steps. The last takes what rounding leaves. What each makes adds up to the total shown.',
   reads: ['position', 'price', 'permission'],
   changes: ['protection', 'order'],
   on: { desktop: 'apps/customer/src/next/ui/desk/parts/TargetRows.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#ExitForm' },
