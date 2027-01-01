@@ -1,30 +1,16 @@
-const said = async (p, name) => {
-  await p.locator('.summit .box').first().waitFor({ timeout: 60000 });
-  await p.waitForTimeout(8000);
-  print(name, JSON.stringify(await p.evaluate(() => ({ wide: innerWidth, panels: [...document.querySelectorAll('.summit .box:not([hidden])')].filter((b) => b.offsetWidth).length, visitor: !!document.querySelector('.topbar')?.textContent.includes('Sign in'),
-    on: [...document.querySelectorAll('.topbar [aria-pressed=true], .topbar [aria-current], .topbar .active, .topbar [aria-selected=true]')].map((x) => x.textContent.trim()).join('|') }))));
-};
-const who = kit.freshTester();
-const a = await kit.openTester({ size: 'l1710' });
+const said = async (p, name) => { await p.locator('.summit .box').first().waitFor({ timeout: 60000 }); await p.waitForTimeout(6000);
+  print(name, JSON.stringify(await p.evaluate(() => ({ wide: innerWidth, panels: [...document.querySelectorAll('.summit .box:not([hidden])')].filter((b) => b.offsetWidth).length, on: [...document.querySelectorAll('.topbar .active, .topbar [aria-pressed=true]')].map((x) => x.textContent.trim()).join('|') })))); };
+const o = await kit.openTester({ size: 'w5120' });
 try {
-  // New on a laptop: skips the tour, makes an account, uses the desk.
-  await a.page.goto(kit.PUBLIC + '/trade/futures');
-  await a.page.getByRole('button', { name: 'Skip', exact: true }).first().click({ timeout: 60000 });
-  await a.page.waitForTimeout(3000);
-  await kit.signUp(a, who);
-  await a.page.goto(kit.PUBLIC + '/trade/futures');
-  await said(a.page, 'laptop, signed up');
-  await a.page.locator('[data-tab=orders1]').first().click();
-  await a.page.waitForTimeout(6000);
-  const bare = { ...a, keep: async () => { const k = await a.keep(); return { ...k, state: { cookies: [], origins: [] } }; } };
-  for (const size of ['w5120', 'w3440']) {
-    const b = await kit.sameAt(size, bare, who);
-    await b.page.goto(kit.PUBLIC + '/trade/futures');
-    await said(b.page, size + ', new device, signed in');
-    await b.snap('newdevice');
-    await b.ctx.close().catch(() => {});
+  await o.page.goto(kit.PUBLIC + '/trade/futures');
+  await o.page.getByRole('button', { name: 'Skip', exact: true }).first().click({ timeout: 60000 });
+  await o.page.waitForTimeout(4000);
+  await said(o.page, 'after Skip');
+  for (const [key, name] of [['Alt+9', 'Morning'], ['Alt+3', 'Chart focus']]) {
+    await o.page.keyboard.press(key);
+    await said(o.page, name + ' by its key');
+    await o.page.reload();
+    await said(o.page, name + ', reloaded');
   }
-  await a.page.reload();
-  await said(a.page, 'laptop again');
-} catch (e) { print('FAILED', String(e).slice(0, 500), await a.snap('signup-failed').catch(String)); }
-await a.ctx.close().catch(() => {});
+} catch (e) { print('FAILED', String(e).slice(0, 400)); }
+await o.ctx.close().catch(() => {});
