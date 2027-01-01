@@ -140,9 +140,12 @@ export interface Deed {
 }
 const one = (title: string, go: string, order: Deed['order'], more: Partial<Deed> = {}): Deed => ({ title, go, order, ...more });
 
+/** Somebody who opened a till and has no name yet. */
+export const fromTill = (act: Act): boolean => act.do === 'change handle' && act.id === 'shop';
 /** How often the name can still change once this one is taken. Nothing while nobody knows. */
 const changesAfter = (left: number | null): string =>
-  left === null || left < 1
+  // Many is nothing to weigh.
+  left === null || left < 1 || left > 6
     ? ''
     : left === 1
       ? ' You can’t change it later.'
@@ -290,9 +293,9 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, me: Pick
       const order: Deed['order'] = (v) => ({ do: 'change handle', handle: v['handle'] ?? '' });
       // Whoever never chose one has nothing to take another one for, and nothing of ours to delete first.
       if (id === 'shop' || id === 'first')
-        return one(id === 'shop' ? 'What is your shop called?' : 'Choose a name', 'Take it', order, {
+        return one(fromTill(act) ? 'What is your shop called?' : 'Choose a name', 'Take it', order, {
           lead: `3 to 32 letters, numbers or underscores, without spaces.${changesAfter(me?.handleChanges ?? null)}`,
-          fields: [{ id: 'handle', label: id === 'shop' ? 'Customers see' : 'Others see' }],
+          fields: [{ id: 'handle', label: fromTill(act) ? 'Customers see' : 'Others see' }],
         });
       return one('Take another name', 'Take it', order, { fields: [{ id: 'handle', label: 'Others see', first: me?.handle ?? '' }] });
     }

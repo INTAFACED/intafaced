@@ -12061,6 +12061,8 @@ ui/you/qr.ts
   =d → abs#0:x | abs#0:y
   squareCode() put#1 → min·4
   squareCode() set#2 → abs#0:x | abs#0:y
+ui/you/room.tsx
+  =kept → protected.here
 ui/you/telling.tsx
   =kinds → about
   =pushHere → here
@@ -12595,6 +12597,7 @@ ui/you/letters.tsx → 4 | 2
 ui/you/new-mark.tsx → 1 | 0
 ui/you/news.tsx → 9 | 3
 ui/you/parts.tsx → 11 | 9
+ui/you/room.tsx → 1 | 0
 ui/you/telling.tsx → 0 | 3
 ui/you/words.ts → 6 | 1
 `;
