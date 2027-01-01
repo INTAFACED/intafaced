@@ -18,8 +18,8 @@ export const useMoneyRoom = (): (() => void) => {
   return () => leave?.({ room: 'money', part: 'add' });
 };
 
-/** What it can pay with, right beside the card. */
-export function Can({ now }: { now: CardsNow }): JSX.Element {
+/** What it can pay with, right beside the card. `wallet`: their dollars lie there, so nothing sends them back to Spending. */
+export function Can({ now, wallet }: { now: CardsNow; wallet?: boolean }): JSX.Element {
   const said = saidOf(now.card!, now.report, now.reportLost),
     held = now.report?.held,
     poor = now.card!.status === 'active' && now.report?.spending === '0',
@@ -29,10 +29,10 @@ export function Can({ now }: { now: CardsNow }): JSX.Element {
       <h2>Available to spend</h2>
       <Sum>{said.figure}</Sum>
       <p className="rk-note">
-        {said.under}
+        {poor && wallet ? 'No money in Spending. Your wallet card pays from your wallet.' : said.under}
         {held && cmp(held, '0') > 0 ? ` ${cash(held)} on hold.` : ''}
       </p>
-      {poor ? (
+      {poor && !wallet ? (
         <button type="button" className="m-copy" onClick={add}>
           Add money
         </button>
@@ -83,6 +83,10 @@ export function Bad({ now }: { now: CardsNow }): JSX.Element | null {
   ) : null;
 }
 
+/** Beside the wallet card: what else they have, each with its number. Where all are closed, the one whose purchases can still be read. */
+export function Others({ now, engine, to }: { now: CardsNow; engine: CardPart; to(at: string): void }): JSX.Element {
+  return <Pile now={now.open.length ? now : { ...now, open: now.card ? [now.card] : [] }} engine={engine} to={to} making />;
+}
 /** All their cards, a line each: what it is for and what it may do. The open one is lit. */
 export function Pile({ now, engine, to, making }: { now: CardsNow; engine: CardPart; to(at: string): void; making: boolean }): JSX.Element {
   return (
@@ -97,7 +101,9 @@ export function Pile({ now, engine, to, making }: { now: CardsNow; engine: CardP
                 ? 'Frozen'
                 : one.status === 'inactive'
                   ? 'Inactive'
-                  : `${whereWords(one, engine.categories)} · ${brief(one.perAuthorizationLimit)} per purchase`}
+                  : one.status === 'closed'
+                    ? 'Closed'
+                    : `${whereWords(one, engine.categories)} · ${brief(one.perAuthorizationLimit)} per purchase`}
             </small>
           </span>
           <i>{one.panTail}</i>

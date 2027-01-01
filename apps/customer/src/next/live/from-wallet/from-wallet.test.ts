@@ -2355,7 +2355,7 @@ describe('a transaction that never arrives', () => {
   });
   // Catches: "Nothing was sent" after a permission went out and its fee was paid.
   it('says that this page sent nothing more once something was', async () => {
-    const no = { is: 'no', refused: 'next.wallet_rejected', words: 'You turned it down in your wallet. Nothing left.' } as const;
+    const no = { is: 'no', refused: 'next.wallet_rejected', words: 'Rejected in your wallet. Nothing was sent.' } as const;
     for (const before of [0, 1]) {
       localStorage.clear();
       const s = stand(),
@@ -2363,7 +2363,7 @@ describe('a transaction that never arrives', () => {
         real = s.pay.getMockImplementation()!;
       s.pay.mockImplementation(async (...tx) => (s.pay.mock.calls.length > before ? no : real(...tx)));
       expect(await s.it.send(r, [])).toMatchObject({
-        words: `You turned it down in your wallet. ${before ? 'This page sent nothing more' : 'Nothing was sent'}.`,
+        words: `Rejected in your wallet. ${before ? 'This page sent nothing more' : 'Nothing was sent'}.`,
       });
     }
   });
@@ -2598,7 +2598,7 @@ describe('a transaction that goes in while it is looked for', () => {
       pays = after.pay.getMockImplementation()!;
     after.pay.mockImplementation(async (sent, owner, count) =>
       count < s.chain.nonce
-        ? { is: 'no', refused: 'next.wallet_failed', words: 'Your wallet didn’t send it. Nothing left.' }
+        ? { is: 'no', refused: 'next.wallet_failed', words: 'Your wallet didn’t send it. Nothing was sent.' }
         : pays(sent, owner, count),
     );
     const said = await after.it.act(r.id, 'go on');
@@ -2657,7 +2657,7 @@ describe('a transaction that goes in while it is looked for', () => {
     );
     after.pay.mockImplementation(async () => {
       comes();
-      return { is: 'no', refused: 'next.wallet_rejected', words: 'You turned it down in your wallet. Nothing left.' };
+      return { is: 'no', refused: 'next.wallet_rejected', words: 'Rejected in your wallet. Nothing was sent.' };
     });
     const said = await after.it.act(r.id, 'go on');
     expect(said).toMatchObject({ ok: true, words: expect.stringContaining('No response yet') });

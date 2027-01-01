@@ -517,6 +517,37 @@ it('is a person’s own from then on: a trade is closed and a stop moved, and it
   expect((await coinsOf(w, who))['USDC']).toBe(f(a('5000') + brought - a('9600')));
 });
 
+// Catches: an exit for the whole position shown with a size of 0 while its entry waits, and closing nothing when its price came (2 January 2027).
+it.each([
+  ['nothing is open yet', [], '0.02'],
+  ['something is open on that side', [long('BTC', '0.1', { from: '96000', now: '100000' })], '0.12'],
+] as const)('an exit for the whole position behind an entry closes what is open once that has filled: %s', async (_, open, size) => {
+  const entry = waits({ price: a('98000'), size: a('0.02') });
+  const exit = waits({
+    kind: 'target',
+    side: 'sell',
+    limit: false,
+    trigger: a('110000'),
+    price: a('101200'),
+    size: ZERO,
+    wholePosition: true,
+    closesOnly: true,
+    behind: entry.id,
+  });
+  const w = start(reads(there({ dollars: '5000', open: [...open], orders: [exit, entry] })));
+  const who = person(`whole ${size}`);
+  await pasted(w, who);
+  expect((await openOf(w, who)).map((o) => [o.side, f(o.amount), o.waitsForEntry === true])).toEqual([
+    ['buy', '0.02', false],
+    ['sell', size, true],
+  ]);
+  w.live('BTC', { bid: '97900', ask: '97910', mark: '97900' });
+  expect((await openOf(w, who)).map((o) => [o.side, f(o.amount), o.waitsForEntry === true])).toEqual([['sell', size, false]]);
+  expect((await positionOf(w, who))?.size).toBe(a(size));
+  w.live('BTC', { bid: '110100', ask: '110110', mark: '110100' });
+  expect(await positionOf(w, who)).toBeNull();
+});
+
 // Catches: a copy made of the first hundred orders that says nothing of the others, so that the app calls a trade unprotected (#19580).
 it('hands on that the exchange named only a part of the orders, before the copy and after it, and counts none it does not know', async () => {
   const orders = Array.from({ length: 100 }, (_, i) => waits({ price: a(String(80_000 + i)), size: a('0.001') }));

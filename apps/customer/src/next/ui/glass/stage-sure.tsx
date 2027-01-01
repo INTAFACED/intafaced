@@ -533,7 +533,7 @@ function Sale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
       },
       () => {
         turn('sent');
-        fail('No answer yet. It may be sold, so it isn’t sent again. Look under Activity.');
+        fail('No response yet. It may be sold, so it isn’t sent again. Check Activity.');
       },
     );
   };

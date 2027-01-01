@@ -314,7 +314,7 @@ it('has the wallet before sign one thing while the open one stays open', async (
   expect([first.asked, open.asked]).toEqual([[], []]);
 });
 
-// Catches: "You turned it down in your wallet" as the last word to somebody whose passkey is on another device.
+// Catches: "Rejected in your wallet" as the last word to somebody whose passkey is on another device.
 it.each([
   ['a second one is offered', 'offered' as const, true],
   ['none is', undefined, false],

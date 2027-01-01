@@ -454,7 +454,7 @@ export async function setMorning(
     try {
       ran = await l.run!();
     } catch {
-      ran = { words: 'No answer. Look whether it is there before you set it again.', good: false };
+      ran = { words: 'No response. Check whether it is there before you set it again.', good: false };
     }
     good &&= ran.good;
     tell(l.id, ran);

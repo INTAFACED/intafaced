@@ -12,6 +12,7 @@ import {
   WALLET_SEND_OVER_DAY,
   WALLET_SEND_REAL_NETWORK,
   WALLET_SEND_REFUSED,
+  WALLET_SEND_STOPPED,
   WALLET_SEND_TOO_MANY,
   WALLET_SEND_TWICE,
 } from '@intafaced/contracts/protocol-embedded-wallet-send';
@@ -72,6 +73,8 @@ export async function leaves(staysHere: MayLeave, userId: string, act: Act): Pro
   if (why === 'unanswered' || why === 'unread')
     throw new EmbeddedWalletRefusedError(WALLET_SEND_FREEZE_UNREAD, 'Nobody could say whether the account is frozen. Nothing was sent.');
   if (why === 'frozen') throw new EmbeddedWalletRefusedError(WALLET_SEND_FROZEN, 'This person’s account is frozen. Nothing was sent.');
+  if (why === 'stopped')
+    throw new EmbeddedWalletRefusedError(WALLET_SEND_STOPPED, 'Payments are stopped for everybody right now. Nothing was sent.');
   if (why === 'off') throw new EmbeddedWalletRefusedError(WALLET_SEND_OFF, 'This person stopped payments. Nothing was sent.');
   if (why === 'over day')
     throw new EmbeddedWalletRefusedError(

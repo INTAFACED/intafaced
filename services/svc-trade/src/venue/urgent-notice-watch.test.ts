@@ -115,6 +115,7 @@ function makeHarness(state: {
   failSummary?: boolean;
   failPositions?: boolean;
   failLoanNotice?: boolean;
+  failLoans?: boolean;
   /** What is owed on coins. Left out: this exchange lends nothing. */
   loans?: Record<string, UserVenueLoan>;
 }) {
@@ -140,11 +141,10 @@ function makeHarness(state: {
     }),
     ...(state.loans
       ? {
-          loan: async (a: UserVenueAccount) => ({
-            venueId: VENUE_ID,
-            asOf: new Date(nowMs),
-            value: state.loans?.[a.owner.toLowerCase()] ?? makeLoan(null, '0'),
-          }),
+          loan: async (a: UserVenueAccount) => {
+            if (state.failLoans) throw new Error('TEST the loan did not answer');
+            return { venueId: VENUE_ID, asOf: new Date(nowMs), value: state.loans?.[a.owner.toLowerCase()] ?? makeLoan(null, '0') };
+          },
         }
       : {}),
     markets: async () => ({
@@ -439,6 +439,33 @@ describe('a loan on coins', () => {
     expect(h.loans.map((one) => [one.userId, one.distancePct])).toEqual([[ALICE, '1.1']]);
     expect(h.published.map((one) => [one.userId, one.symbol, one.distancePct])).toEqual([[ALICE, 'BTC-PERP', '8']]);
     state.positions[WALLET_A] = [];
+    h.advance(ACTIVE_POS_AGAIN_MS + 1_000);
+    await h.watch.tick();
+    expect([h.loans.length, h.published.length]).toEqual([1, 1]);
+  });
+
+  // Catches: a trade that closes by force unannounced, because only the loan beside it couldn't be read.
+  it('still warns of a trade while the loan can’t be read, says so once, and doesn’t repeat the loan’s step after it', async () => {
+    const near = makePosition({ liquidationPrice: { known: true, value: parseAmount('46000') } });
+    const safe = makePosition({ liquidationPrice: { known: true, value: parseAmount('20000') } });
+    const state = {
+      positions: { [WALLET_A]: [safe] },
+      orders: { [WALLET_A]: [makeStop({ price: parseAmount('49900') })] },
+      loans: { [WALLET_A]: makeLoan('0.08') },
+      failLoans: false,
+    };
+    const h = makeHarness(state);
+    await h.watch.tick();
+    expect([h.loans.length, h.published.length]).toEqual([1, 0]);
+    state.failLoans = true;
+    state.positions[WALLET_A] = [near];
+    for (let i = 0; i < 40; i++) {
+      h.advance(60_000);
+      await h.watch.tick();
+    }
+    expect(h.published.map((one) => [one.userId, one.symbol])).toEqual([[ALICE, 'BTC-PERP']]);
+    expect(h.unwatched.map((one) => [one.userId, one.minutes, one.loan])).toEqual([[ALICE, 15, true]]);
+    state.failLoans = false;
     h.advance(ACTIVE_POS_AGAIN_MS + 1_000);
     await h.watch.tick();
     expect([h.loans.length, h.published.length]).toEqual([1, 1]);

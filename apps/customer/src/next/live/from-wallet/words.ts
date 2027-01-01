@@ -50,7 +50,7 @@ export function refusalOf(no: No): Refusal {
   const own = /^onchain_desk\.(.+)$/.exec(code)?.[1];
   return {
     refused: code,
-    words: (own && WORDS[own]) || said(no.message, 'This can’t be reached right now. Try again in a moment.'),
+    words: (own && WORDS[own]) || said(no.message, 'Not available right now. Try again in a moment.'),
   };
 }
 export const AWAY = 'Trading from your own wallet can’t be reached right now. Open orders continue without us.';

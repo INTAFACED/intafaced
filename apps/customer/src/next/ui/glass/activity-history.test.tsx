@@ -43,7 +43,7 @@ test('the first-trade prompt needs a fresh empty account, the missing results be
   draw(empty, 'old');
   expect(box.querySelector('.a-begin')).toBeNull();
   expect(text('.a-lead')).toContain('Checking your trades');
-  expect(text('.a-week:not([disabled])')).not.toContain('no trade ended');
+  expect(text('.a-week:not([disabled])')).not.toContain('no closed trades');
   draw(empty);
   expect(box.querySelector('.a-begin')).not.toBeNull();
   const flat = {
@@ -167,7 +167,7 @@ test('what a copy closed is said to be the copy’s, and the count beside own tr
   } as const;
   draw({ ...copied, closed: '-19.39', booked: '-23.1', cents: '-23.1', soFar: '-23.1', won: 1 }, [own]);
   expect(text('.a-week:not([disabled])')).toContain('1 of 1 own won');
-  expect(text('.a-facts')).toContain('Own trades won after fees');
+  expect(text('.a-facts')).toContain('Own win rate, after fees');
   expect(text('.a-from')).toContain('ideas, copies, open trades, fees');
   act(() => root.unmount());
 });

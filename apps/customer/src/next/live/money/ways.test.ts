@@ -221,7 +221,7 @@ it('says of dollars that our service sends what the review says, and only of tho
       }).filter((one) => one.to === 'somebody' && one.from === 'wallet');
   expect(out(1).map((one) => !!one.weSend)).toEqual([true, false, false, false]);
   // It needs no coin of the network's own either.
-  expect(out(1)[0]).toMatchObject({ fee: '0', takes: 10, off: null, feeWords: 'We pay the network’s fee' });
+  expect(out(1)[0]).toMatchObject({ fee: '0', takes: 10, off: null, feeWords: 'We pay the network fee' });
   expect(out(1)[1]!.off?.words).toContain('You need ETH');
   expect(out(null).every((one) => !one.weSend && one.takes === null && one.off !== null)).toBe(true);
 });
@@ -245,7 +245,7 @@ it('asks for none of the network’s coin where our service brings a wallet’s 
       into: { chainId: 1, asset: 'USDC', token: '0xours', fee: '0', takes: 60, mined: 5 },
     }).filter((one) => one.from === 'wallet' && one.to !== 'somebody');
   expect(out(true)).toMatchObject([
-    { to: 'trading', most: '150', off: null, weSend: true, feeWords: 'We pay the network’s fee' },
+    { to: 'trading', most: '150', off: null, weSend: true, feeWords: 'We pay the network fee' },
     { to: 'spending', most: '150', off: null, weSend: true },
   ]);
   for (const one of out(false)) expect([one.off?.words, one.weSend]).toEqual([expect.stringContaining('You need ETH'), undefined]);

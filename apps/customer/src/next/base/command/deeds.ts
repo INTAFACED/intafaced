@@ -244,7 +244,7 @@ function confirmMoney(s: Seen, r: MoneyReviewed): Do {
           const o = await m
             .send(r, { ...(four ? { lastFour: v['four']!.trim() } : {}), accept: yes.flatMap((x) => (x.must === 'accept' ? [x.id] : [])) })
             .catch(() => null);
-          if (!o) return { ...told('No answer yet. It may have gone out, so don’t send it again.', false), over: true };
+          if (!o) return { ...told('No response yet. It may have gone out, so don’t send it again.', false), over: true };
           if (o.result !== 'accepted') return { ...told(o.words, false), ...(o.result === 'unanswered' ? { over: true } : {}) };
           const move = val(m.moves.read())?.find((x) => x.id === o.move);
           return move?.needs ? reply(s, move) : told(move?.now.words ?? 'It is on its way.');
@@ -691,7 +691,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
                   'Don’t sign it',
                   work(async () => {
                     const a = await m.reply(x.id, { signature: 'no' });
-                    return 'refused' in a ? told(a.words, false) : told('Not signed. Nothing left.');
+                    return 'refused' in a ? told(a.words, false) : told('Not signed. Nothing was sent.');
                   }),
                   { danger: true },
                 ),
@@ -704,7 +704,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
                   'Call it back',
                   sure(
                     'Call it back',
-                    'Nothing has left yet, so nothing is lost.',
+                    'Nothing sent yet, so nothing is lost.',
                     work(async () => {
                       const a = await m.reply(x.id, 'stop');
                       return 'refused' in a ? told(a.words, false) : told('Called back. The money stayed where it was.');

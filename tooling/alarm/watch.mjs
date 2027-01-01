@@ -97,7 +97,10 @@ async function ring(where, one) {
   const site = where === 'home' ? SITE : WATCH_OTHER_SITE;
   const words =
     one.kind === 'over'
-      ? { title: `Over: ${one.title}`, body: `${site}, ${clock(one.since)} to ${clock(one.until)} UTC.` }
+      ? {
+          title: `Over: ${one.title}`,
+          body: `${site}, ${clock(one.since)} to ${clock(one.until)} UTC.${one.back.length > 0 ? ` Back: ${one.back.join(', ')}.` : ''}`,
+        }
       : { title: `${one.again ? 'STILL: ' : ''}${one.title}`, body: `${one.cause}\nFirst: ${one.step}` };
   const sent = await Promise.all(
     to.map(async ({ person, address }) => {
@@ -179,12 +182,15 @@ const deaf = () =>
       ]
     : [];
 
+/** Services that have answered since this watch began. */
+const answered = new Set();
+
 async function home() {
   if (WATCH_RINGS !== 'on') return void (await unless('the phones', readPhones));
   const now = Date.now();
   // A database that is gone is one alarm, and the questions of it say nothing then.
   const [down, ...more] = await Promise.all([
-    unless('the services', () => appDown(targets())),
+    unless('the services', () => appDown(targets(), answered)),
     unless('the exchange', () => exchangeAway(env.TRADE_URL, WATCH_SYMBOL)),
     unless('the ledger', () => moneyOff(env.LEDGER_URL, now)),
     unless('the orders', () => (sql ? orders(sql, now) : [])),

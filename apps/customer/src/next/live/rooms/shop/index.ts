@@ -121,7 +121,7 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
         throw new Error(said.why);
       }
       if (said === 'unknown' && !safe)
-        throw new Error('No answer yet, and this browser can’t keep the sale. Press again: it stays one sale.');
+        throw new Error('No response yet, and this browser can’t keep the sale. Press again: it stays one sale.');
     },
     async settle(id, how) {
       change(id, (one) => (how === 'again' ? { ...one, why: undefined } : null));
@@ -139,7 +139,7 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       if (back.ok) return back.data.state;
       if (back.code === 'bank.shop_refund_refused') throw new Error(back.message || 'This can’t be given back. Nothing has moved.');
       throw new Error(
-        isFrozen(back.code) ? 'Your account is frozen, so nothing goes back.' : 'No answer yet. Press again: it goes back only once.',
+        isFrozen(back.code) ? 'Your account is frozen, so nothing goes back.' : 'No response yet. Press again: it goes back only once.',
       );
     },
     async guests() {
@@ -165,6 +165,7 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       if (done.ok) return done.data;
       if (done.code === 'bank.till_cash_moved') throw new Error('Cash went in or out while you counted. Count again.');
       if (done.code === 'bank.till_drawer') throw new Error('Count the cash in the drawer first.');
+      if (done.code === 'bank.till_refund_open') throw new Error('A refund isn’t finished yet, so this day stays open.');
       throw new Error(done.code === 'bank.till_day_open' && done.message ? done.message : 'Not closed yet. Press again: it stays one day.');
     },
     async file(of, shop) {

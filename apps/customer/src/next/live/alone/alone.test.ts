@@ -238,7 +238,7 @@ it('says that everything is off only when the wallet has ended its own buys too'
   expect(now(one)?.off).toBe(false);
   // Its service falls silent: the front door names it no more, and the wallet goes on buying.
   one.rooms.set(false);
-  expect(now(one)).toMatchObject({ off: false, unread: ['What your own wallet does by itself'] });
+  expect(now(one)).toMatchObject({ off: false, unread: ['Orders in your own wallet'] });
   one.rooms.set(true);
   expect(await one.alone.endWallet(false)).toEqual({ ok: true });
   await vi.waitFor(() => expect(now(one)?.off).toBe(true));
@@ -308,7 +308,7 @@ it('names a payment that repeats and what is still being closed, and says off to
     ],
     [
       { ...OFF, isOff: false, tradesNothing: false, unread: ['wallet_orders'] },
-      { off: false, tradesNothing: false, unread: ['What your own wallet does by itself'] },
+      { off: false, tradesNothing: false, unread: ['Orders in your own wallet'] },
     ],
   ] as const) {
     const one = tradesOf();
@@ -428,7 +428,7 @@ it.each([
     expect(tab.alone.begun(ASK.test)).toBeNull();
     // Of an older one nobody knows here whether it goes on, so it isn't ended for them: "Take it back" stands beside it.
     if (waits && !job) {
-      expect(answer).toMatchObject({ is: 'no', begun: false, words: expect.stringContaining('waits for your wallet') });
+      expect(answer).toMatchObject({ is: 'no', begun: false, words: expect.stringContaining('waiting for your wallet') });
       expect(stops()).toEqual([]);
     } else {
       expect(answer).toEqual({ is: 'trades', id: next.id });
@@ -556,7 +556,7 @@ it('starts one when two tabs press at once, and another one only for somebody wh
   here.say.sign = (nth) => (nth === 4 ? { status: 'rejected' } : null);
   const [first, other] = await Promise.all([here.alone.start(ASK, () => undefined), there.alone.start(second, () => undefined)]);
   expect(first).toMatchObject({ is: 'no', begun: true });
-  expect(other).toMatchObject({ is: 'no', begun: true, words: expect.stringContaining('another tab') });
+  expect(other).toMatchObject({ is: 'no', begun: true, words: expect.stringContaining('Another tab is starting it') });
   expect([startsOf(there), there.signs]).toEqual([[], []]);
   expect(browser.asks.map(({ id }) => id)).toEqual([RUN]);
   // Pressed once more after the first tab let go of it for a moment: it still has the only number.
@@ -596,7 +596,7 @@ it('shows the one that stands when another device was quicker, and keeps the wis
   expect(await slower.alone.start(ASK, () => undefined)).toMatchObject({
     is: 'no',
     begun: false,
-    words: expect.stringContaining('trades by itself already'),
+    words: expect.stringContaining('already started this idea in another tab'),
   });
   expect(startsOf(slower).map(({ beside }) => beside)).toEqual([[], []]);
   expect(browser.asks).toEqual([]);
@@ -716,13 +716,13 @@ it('goes on with the same start after a refusal that lifts, and lets go of it on
   expect(await start()).toEqual({
     is: 'no',
     words:
-      'Your account is frozen, so nothing trades for you. Open it again in your account. Once that is settled, go on from here, or take it back.',
+      'Your account is frozen, so automated trading is off. Unfreeze it in your account. Once that is resolved, continue from here or take it back.',
     begun: true,
   });
   [code, message] = ['quant.strategy_refused', 'no market of that name'];
   expect(await start()).toEqual({
     is: 'no',
-    words: 'That was turned down. The reason given: No market of that name. Once that is settled, go on from here, or take it back.',
+    words: 'Rejected. The reason given: No market of that name. Once that is resolved, continue from here or take it back.',
     begun: true,
   });
   expect(one.alone.begun('test-1')).toEqual(ASK);

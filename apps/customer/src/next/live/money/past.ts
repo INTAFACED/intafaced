@@ -453,6 +453,24 @@ function heldBy(inWallet: Scaled, way: Way): Way {
       };
 }
 
+/** The coins in the trading account at the price the exchange counted them at: `less` of all that they were worth by ours, each by its part. */
+function atTheirs({ each }: Pick<Moment, 'each'>, less: Scaled, all: Scaled): Pick<Moment, 'each'> {
+  if (!each) return {};
+  const there = Object.keys(each).filter((name) => each[name]!.where === 'trading' && each[name]!.worth !== ZERO);
+  let left = less;
+  const part = (name: string, i: number): Scaled => {
+    const own = i === there.length - 1 ? left : (less * each[name]!.worth) / all;
+    left = sub(left, own);
+    return own;
+  };
+  return {
+    each: {
+      ...each,
+      ...Object.fromEntries(there.map((name, i) => [name, { ...each[name]!, worth: sub(each[name]!.worth, part(name, i)) }])),
+    },
+  };
+}
+
 /** The first moments have to be ones the exchange recorded: only there is it known what the open trades had made. */
 export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: string } {
   if (all.drift === null) return { why: 'The exchange’s history doesn’t match your balance. The cause of the difference is unknown.' };
@@ -488,11 +506,13 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
   const moments = steps.map(({ of, rest, trading, coins: inCoins, unsure, since, futures, each }): Moment => {
     const { at, until } = made[of]!;
     const wrote = said?.at.get(at);
+    let priced = ZERO;
     if (said && wrote !== undefined && at < alone) {
       const more = sub(sub(sumOf([inTrading, trading, inCoins]), add(until, drift)), wrote);
       const size = (one: Scaled) => (one < ZERO ? -one : one);
-      // Less than the price of a coin can explain says nothing of what the record leaves out.
-      if (size(more) <= said.within && size(sub(more, off)) >= unsure) off = more;
+      // What the price of a coin can explain is its price: the day is worth what was written, and nobody made or lost it by trading.
+      if (inCoins > ZERO && size(sub(more, off)) < unsure) priced = sub(more, off);
+      else if (size(more) <= said.within && size(sub(more, off)) >= unsure) off = more;
     }
     // A moment between two of the record was counted from now, trade by trade, and lacks no cent.
     const result = add(add(until, drift), said?.of.has(at) ? off : ZERO);
@@ -500,8 +520,8 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
       ...since,
       trading: add(sub(result, since.funding), futures),
       t: at,
-      worth: add(sub(rest, result), dollars),
-      ...each,
+      worth: sub(add(sub(rest, result), dollars), priced),
+      ...(priced === ZERO ? each : atTheirs(each, priced, inCoins)),
       ...(end === undefined ? {} : { made: sub(end, until) }),
     };
   });

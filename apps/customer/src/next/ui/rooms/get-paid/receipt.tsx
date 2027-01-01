@@ -100,7 +100,9 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
         ) : null}
         {gone ? null : came.wallet === null ? (
           <Box title="Refund">
-            <p className="rk-note">Paid by card, so the refund goes to the card. Refund it in Take a payment.</p>
+            <div className="gr-in">
+              <p className="rk-note">Paid by card, so the refund goes to the card. Refund it in Take a payment.</p>
+            </div>
           </Box>
         ) : (
           <GiveBack came={came} />
@@ -142,7 +144,9 @@ function GiveBack({ came }: { came: Came }): JSX.Element {
   if (came.ownBack && !came.final)
     return (
       <Box title="Refund">
-        <p className="rk-note">You can refund this in a few minutes, once the payment is confirmed for good.</p>
+        <div className="gr-in">
+          <p className="rk-note">You can refund this in a few minutes, once the payment is confirmed for good.</p>
+        </div>
       </Box>
     );
   if (!on)

@@ -96,7 +96,7 @@ export const coinRead =
   (holdings: Live<readonly Holding[]>, may: (get: Get, what: 'stops' | 'fee') => boolean | null, most: () => string | null = () => null) =>
   (get: Get, symbol: string): { row: VenueMarket; up: VenueUp | null; read: Omit<Read, 'bid'> } | { why: string } => {
     const row = get(listing).data?.value.find((one) => one.symbol === symbol);
-    if (!row) return { why: 'What can be traded here is still being read.' };
+    if (!row) return { why: 'Markets are still loading.' };
     const [balances, how] = [account.balances(get), account.mode(get)];
     const why = (one: Answer<unknown>) => ({ why: 'why' in one ? one.why : 'Your balance is still being read.' });
     if (!has(balances)) return why(balances);
@@ -230,7 +230,7 @@ const failedOf = ({ asset, market, failed }: Owned): Danger[] =>
           market,
           title: `${asset} you own: its stop loss didn’t sell`,
           words:
-            `Your stop loss on ${asset} at ${shown(failed.stop)} was reached and didn’t sell, so you still have it. ${failed.words}`.trim(),
+            `Your stop loss on ${asset} at ${shown(failed.stop)} triggered and didn’t sell, so you still hold it. ${failed.words}`.trim(),
           cost: null,
           fix: { do: 'close', market, share: '1', kind: 'market' },
         },

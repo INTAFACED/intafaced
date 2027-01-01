@@ -142,6 +142,8 @@ const schema = serviceEnvSchema
       /** The calendar month's (UTC) ceiling on signatures prepared for wallets at the owner's paid provider (src/embedded-wallet/paid-signatures.ts). The owner's setting, NO DEFAULT: blank refuses every one (`wallet.paid_signature_ceiling_unset`); a wallet at the TEST provider is never counted. */
       PROTOCOL_PAID_SIGNATURES_PER_MONTH: blankIsUnset(z.string().max(16).optional()),
       IDENTITY_URL: blankIsUnset(z.string().url().optional()),
+      /** svc-ledger, asked right before a protected account pays somebody: payments can be stopped for everybody (src/keeper/while-frozen.ts). NO DEFAULT protocol.stop_unset */
+      LEDGER_URL: blankIsUnset(z.string().url().optional()),
       /** svc-trade, asked whether a permission is the one that closes trades in a freeze (src/embedded-wallet/closing-approval.ts). Blank: a freeze lets none through. */
       TRADE_URL: blankIsUnset(z.string().url().optional()),
       PROTOCOL_WALLET_OWNER_READ_SECRET: blankIsUnset(z.string().min(32).optional()),

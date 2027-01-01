@@ -27,19 +27,26 @@ const reachable = (address) =>
       .once('error', () => end(false));
   });
 
-/** Every service with a health check, asked what docker asks it (.env.d/probe-targets.json). */
-export async function appDown(targets) {
+/**
+ * Every service with a health check, asked what docker asks it (.env.d/probe-targets.json). `heard`: those that have answered since this watch
+ * began. On a machine that comes back the others still start, and "is down" would send somebody after a service that nothing is wrong with.
+ */
+export async function appDown(targets, heard) {
   const asked = targets.map(async ({ targets: [address], labels: { service } }) => {
     const well = address.startsWith('http') ? (await answers(address)).ok : await reachable(address);
+    if (well) heard.add(service);
     return well ? null : service;
   });
   const down = (await Promise.all(asked)).filter(Boolean);
   if (down.length === 0) return [];
+  const many = down.length > 1;
+  const yet = !down.some((service) => heard.has(service));
+  const what = yet ? `${many ? 'do' : 'does'} not answer yet` : `${many ? 'are' : 'is'} down`;
   return [
     {
       id: 'app-down',
-      title: down.length > 3 ? 'The app is down' : `${down.join(', ')} ${down.length > 1 ? 'are' : 'is'} down`,
-      cause: `No answer from ${down.join(', ')}. Stops that lie at the exchange go on working without us.`,
+      title: down.length > 3 ? `The app ${yet ? 'does not answer yet' : 'is down'}` : `${down.join(', ')} ${what}`,
+      cause: `No answer from ${down.join(', ')}${yet ? ' since this watch began: the machine may still be starting' : ''}. Stops that lie at the exchange go on working without us.`,
       step: `On the machine: ${LOOK}. Docker restarts what crashed; what comes back and falls again says why in docker compose logs.`,
       after: 20_000,
       parts: down,

@@ -193,7 +193,7 @@ export function createGetPaid(
         typedData.domain.chainId,
       );
       if (is.status === 'signed') done.push({ id, signature: is.signature });
-      else if (is.status === 'rejected') return no('next.wallet_rejected', 'Declined in your wallet. Nothing was sent.');
+      else if (is.status === 'rejected') return no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.');
       else return no('next.wallet_failed', is.status === 'failed' ? is.message : 'Your wallet didn’t sign. Nothing was sent.');
     }
     return userId.read() === user ? done : OTHER;

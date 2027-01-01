@@ -1,4 +1,5 @@
 /** "You can spend" in words, the same on the laptop and the phone. It adds nothing up: `plug/spend.ts` says each amount. */
+import { broughtSays } from '../../base/brought.ts';
 import { cmp } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { everywhere } from '../../base/locale.ts';
@@ -26,6 +27,8 @@ export interface Said {
   /** Where it lies, or why it can't be said. */
   readonly parts: readonly string[];
   readonly trading: FromSaid | null;
+  /** Opens the move of what lies in the wallet they brought into Spending, where there is one. */
+  readonly move: Page | null;
 }
 export interface FromSaid {
   readonly words: string;
@@ -35,13 +38,16 @@ export interface FromSaid {
   readonly free: { readonly words: string; readonly page: Page } | null;
 }
 /** `isKept`: a sentence of the limit stands before it, and then the one place is told in a sentence too, as Pay does. */
-function partsOf({ parts, stillComing, bills, noFee, promised, elsewhere }: SpendNow, isKept: boolean): readonly string[] {
+function partsOf({ parts, stillComing, bills, noFee, promised, elsewhere, brought }: SpendNow, isKept: boolean): readonly string[] {
   const there = parts.filter(({ amount }) => amount !== null && cmp(amount, '0') > 0),
-    unread = parts.flatMap(({ pocket, amount }) => (amount === null ? [`${IN[pocket][1]} can’t be read right now`] : []));
+    unread = parts.flatMap(({ pocket, amount }) =>
+      amount === null ? [`${(pocket === 'wallet' && brought?.name) || IN[pocket][1]} can’t be read right now`] : [],
+    );
   const only = there.length === 1 && !unread.length ? there[0]! : null;
   const aside = bills
     ? [`${cash(bills.amount)} is set aside for ${bills.many === 1 ? `${bills.name} on ${dayOf(bills.due)}` : `${bills.many} bills`}`]
     : [];
+  aside.push(...broughtSays(brought, cash));
   if (promised) aside.push(`${cash(promised)} is promised already`);
   if (elsewhere) aside.push(`${cash(elsewhere)} in your wallet is another coin or on another network, so it can’t pay by name`);
   if (noFee) aside.push(`${cash(noFee)} in your wallet waits for the network’s fee`);
@@ -50,15 +56,19 @@ function partsOf({ parts, stillComing, bills, noFee, promised, elsewhere }: Spen
   return [...there.map(({ pocket, amount }) => `${cash(amount)} ${IN[pocket][0]}`), ...unread, ...aside, ...soon];
 }
 const LABEL = 'You can spend';
+/** The move of it, with its one signature. */
+export const moveOf = (brought: SpendNow['brought']): Page | null =>
+  brought?.move ? { k: 'shift', from: 'wallet', to: 'spending', amount: brought.move } : null;
 function nowSaid(now: CanSpendNow): Omit<Said, 'trading'> {
-  if (now.is === 'reading') return { label: LABEL, figure: '…', limit: null, parts: [] };
-  if (now.is === 'unknown') return { label: LABEL, figure: '–', limit: null, parts: [now.why] };
+  if (now.is === 'reading') return { label: LABEL, figure: '…', limit: null, parts: [], move: null };
+  if (now.is === 'unknown') return { label: LABEL, figure: '–', limit: null, parts: [now.why], move: null };
   const limit = now.says(cash);
   return {
     label: now.is === 'late' ? hadWords(now.at, 'You could spend') : limit && now.held !== 'frozen' ? `${LABEL} now` : LABEL,
     figure: cash(now.sum),
     limit,
     parts: partsOf(now.of, limit !== null),
+    move: now.is === 'now' ? moveOf(now.of.brought) : null,
   };
 }
 /** Null: whoever looks has no account of their own here, and the room stays as it is for them. */
@@ -76,6 +86,9 @@ export function useSpend(): Said | null {
   if (!now) return null;
   // Whoever has nothing in trading hears nothing about it. While the limit or a stop keeps some here, more from there lets nobody spend more.
   if (now.limit !== null || !lies || cmp(lies.value, '0') <= 0) return { ...now, trading: null };
+  // What leaves trading lands in the wallet they brought, and Pay takes nothing from there.
+  if (can && 'of' in can && can.of.brought && from?.to !== 'spending')
+    return { ...now, parts: now.parts.length ? now.parts : ['No spendable balance outside Trading'], trading: null };
   const parts = now.parts.length
     ? now.parts
     : now.figure === cash('0')

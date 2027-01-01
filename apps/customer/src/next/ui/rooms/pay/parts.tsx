@@ -1,5 +1,6 @@
 /** The pieces of the Pay room, once for the laptop and the phone. */
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { otherOpen } from '../../../base/brought.ts';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze, useFrozen } from '../../../base/frozen.ts';
 import { useSpendNow } from '../../../base/spend-now.ts';
@@ -18,6 +19,7 @@ import { beginsLike, type PayAsked } from '../../pay/form.ts';
 import { canStartInvoice, linesOf, receiptLine } from './received-invoice.ts';
 import { Letter, Sum, afterSays, brief, canUse, useAsked, fromMinor } from '../family.tsx';
 import { Plate, Small } from '../card/metal.tsx';
+import { isOpen, opensOnWallet, useCards } from '../card/state.ts';
 import type { Page } from '../../columns/trail.ts';
 import { Bring, useSource } from './bring.tsx';
 import { Camera } from './camera.tsx';
@@ -106,11 +108,13 @@ function Empty({ sent, begins }: { sent: boolean; begins: Begins }): JSX.Element
     source = useSource(plug),
     coming = useComing(),
     { leave } = useContext(HouseIs),
+    // What comes out of trading lands in the wallet they brought, and Pay takes nothing from there.
+    isOther = !!now?.brought,
     none =
       sent || !all
         ? !!now && !now.off && now.most !== null && isZero(now.most)
         : isZero((all.earlier?.of ?? all).now) && all.parts.every((one) => one.amount !== null);
-  if (!none) return null;
+  if (!none || isOther) return null;
   return source || coming ? (
     <Bring goes={begins.bring} />
   ) : (
@@ -122,7 +126,7 @@ function Empty({ sent, begins }: { sent: boolean; begins: Begins }): JSX.Element
 const canSay = (now: PayNow | null, besides: Dec | null, { lang, say, money, heard }: Speech = ENGLISH): string =>
   now === null
     ? say('Loading wallet balance')
-    : ((now.off ? heard(now.off, 'Payments can’t go out right now.') : null) ??
+    : ((now.off ? heard(now.off, 'Payments can’t go out right now.') : now.brought ? heard(otherOpen(now.brought)) : null) ??
       (now.most === null
         ? say('Wallet balance unavailable. We’ll keep checking.')
         : now.saved && lang !== 'en'
@@ -486,19 +490,14 @@ export function Ways({
 }
 /** Whether the card for the shops has a place here: not while nobody can get one and this person has none. */
 export const useHasCard = (): boolean => !useKnown(usePlug().more?.rooms)?.find((one) => one.name === 'card')?.closed;
-/** The card they pay shops with: pressed, it opens its own room. */
+const STAYS = (): void => undefined;
+/** The card they pay shops with: pressed, it opens its own room. Which one that is, the room itself says (`opensOnWallet`), so both show the same. */
 export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
   const { leave } = useContext(HouseIs),
-    cards = useAsked(
-      useCallback(() => engine.card.list(), [engine]),
-      30_000,
-    ),
-    makes = useAsked(
-      useCallback(() => engine.card.tillReady(), [engine]),
-      30_000,
-    ),
-    card = cards.is?.find((x) => x.status !== 'closed') ?? null,
-    first = cards.is && !card && engine.card.walletCard?.first ? engine.card.walletCard : null,
+    now = useCards(engine.card, '', STAYS),
+    onWallet = now.all ? opensOnWallet(engine.card, '', now) : null,
+    card = onWallet === false && now.card && isOpen(now.card) ? now.card : null,
+    first = onWallet ? engine.card.walletCard : undefined,
     wallet = useAsked(
       useCallback(async () => first?.read(), [first]),
       first ? 15000 : null,
@@ -509,12 +508,7 @@ export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
             panTail: wallet.is.cardId.slice(-4).toUpperCase(),
             status: wallet.is.current.frozen ? ('frozen' as const) : ('active' as const),
           }
-        : undefined,
-    id = card?.status === 'active' ? card.id : null,
-    report = useAsked(
-      useCallback(async () => (id ? engine.card.report(id) : undefined), [engine, id]),
-      id ? 3000 : null,
-    );
+        : undefined;
   return (
     <button type="button" className="py-shop" onClick={() => leave?.({ room: 'more', part: 'card' })}>
       <Plate engine={engine.card} card={card ?? own} name={card ? card.purpose?.trim() || 'Everyday' : own ? 'Wallet' : undefined} />
@@ -522,11 +516,11 @@ export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
         <b>Pay by card</b>
         <small>
           {card
-            ? cards.lost !== null || report.lost !== null
+            ? now.lost || now.reportLost
               ? 'Card details unavailable.'
-              : id && !report.is
+              : card.status === 'active' && !now.report
                 ? 'Loading card'
-                : shopSays(card, report.is)
+                : shopSays(card, now.report)
             : first
               ? wallet.lost !== null
                 ? 'Card details unavailable.'
@@ -537,13 +531,13 @@ export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
                     : own.status === 'frozen'
                       ? 'Wallet card frozen'
                       : 'Pay from your wallet.'
-              : cards.is
-                ? makes.is === true
+              : onWallet === false
+                ? now.makes === true
                   ? 'Create a card to pay from Spending.'
-                  : makes.is === false
+                  : now.makes === false
                     ? 'Cards are unavailable.'
                     : 'Loading card'
-                : cards.lost !== null
+                : now.lost
                   ? 'Card details unavailable.'
                   : 'Loading card'}
         </small>

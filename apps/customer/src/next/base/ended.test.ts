@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { closedByIdeas, closedParts, noneEnded } from './ended.ts';
 
 // Catches: "No trade has ended yet" beside "Trades closed −$217,270.01", for parts that were closed of trades that are still open (seen on the beta).
-it('says that no trade ended in full where parts of open ones were closed', () => {
+it('says that no closed trades in full where parts of open ones were closed', () => {
   expect(noneEnded({ parts: closedParts({ closed: '-217270.01' }), untold: false, when: 'yet' })).toBe('No trade has ended in full yet');
   expect(noneEnded({ parts: closedParts({ closed: '0' }), untold: false, when: 'yet' })).toBe('No trade has ended yet');
   expect(noneEnded({ parts: true, untold: false, when: 'in these weeks' })).toBe('No trade ended in full in these weeks');

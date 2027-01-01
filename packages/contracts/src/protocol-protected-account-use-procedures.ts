@@ -146,7 +146,7 @@ export type ProtectedAccountView = z.infer<typeof protectedAccountViewSchema>;
 
 /**
  * Why a call can't be made now. `frozen`: whoever asks has frozen their account, and `freeze unread`: nobody could say whether they have. Then our service
- * hands in nothing that takes money out or loosens the account. `brought wallet` and `heir`: it would go with a wallet that can't be that yet (`lets` of the
+ * hands in nothing that takes money out or loosens the account. `stopped`: payments are stopped for everybody, and this one pays somebody. `brought wallet` and `heir`: it would go with a wallet that can't be that yet (`lets` of the
  * place), and `wallet unread`: nobody could say whose wallet it is. The rest is the contract's own answer. `too soon` says from when it won't, `disputed` until when it is open whose account this is, `over limit` how much would still go.
  */
 export const protectedAccountCheckSchema = z.discriminatedUnion('is', [
@@ -175,6 +175,7 @@ export const protectedAccountCheckSchema = z.discriminatedUnion('is', [
         'unknown',
         'frozen',
         'freeze unread',
+        'stopped',
         'still out',
         'brought wallet',
         'heir',
@@ -252,7 +253,7 @@ export const PROTOCOL_PROTECTED_ACCOUNT_SEND = defineProcedure({
   path: 'protectedAccount.send',
   /**
    * `call_refused`: it surely isn't on its way. `frozen` and `freeze_unread`: this time it wasn't handed in, because the account is frozen or nobody
-   * could say whether it is. `brought_wallet`, `heir_later` and `wallet_unread`: the same for a wallet that can't be the everyday one or the owner yet.
+   * could say whether it is. `stopped`: payments are stopped for everybody, and this one pays somebody. `brought_wallet`, `heir_later` and `wallet_unread`: the same for a wallet that can't be the everyday one or the owner yet.
    * `still_out`: the same thing was handed in before under another number and can still go through. `gave_way`: a stop took its
    * place. `fee_too_low`: a stop needs a higher fee to take the place of what waits there. After any other answer it can be on its way.
    */
@@ -262,6 +263,7 @@ export const PROTOCOL_PROTECTED_ACCOUNT_SEND = defineProcedure({
     'protocol.protected_account_too_many': 'TOO_MANY_REQUESTS',
     'protocol.protected_account_frozen': 'PRECONDITION_FAILED',
     'protocol.protected_account_freeze_unread': 'PRECONDITION_FAILED',
+    'protocol.protected_account_stopped': 'PRECONDITION_FAILED',
     'protocol.protected_account_brought_wallet': 'PRECONDITION_FAILED',
     'protocol.protected_account_heir_later': 'PRECONDITION_FAILED',
     'protocol.protected_account_wallet_unread': 'PRECONDITION_FAILED',
@@ -274,6 +276,31 @@ export const PROTOCOL_PROTECTED_ACCOUNT_SEND = defineProcedure({
   samples: [
     { verdict: 'accept', input: { chainId: CHAIN, signed: '0x02' } },
     { verdict: 'refuse', input: { chainId: CHAIN, signed: '' } },
+  ],
+});
+
+/**
+ * Every payment of exactly this kind that one key took out of an account, as the contract itself wrote it down, however long ago. Whoever has no hash of
+ * what they asked for finds out by it whether it went through.
+ */
+export const PROTOCOL_PROTECTED_ACCOUNT_PAID = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.paid',
+  kind: 'query',
+  path: 'protectedAccount.paid',
+  refusals: AWAY,
+  input: z.object({ chainId, account: address, by: address, token: address, to: address, amount: units }),
+  output: z.object({
+    /** Everything up to and with this block was read. */
+    block: z.number().int().nonnegative(),
+    /** False: some of what the account ever did is missing, so what isn't here can still have happened. */
+    whole: z.boolean(),
+    /** The newest first, and no more than the newest fifty. */
+    txs: z.array(hash).max(50),
+  }),
+  samples: [
+    { verdict: 'accept', input: { chainId: CHAIN, account: ACCOUNT, by: KEY, token: KEY, to: KEY, amount: '1' } },
+    { verdict: 'refuse', input: { chainId: CHAIN, account: ACCOUNT, by: SHORT, token: KEY, to: KEY, amount: '1' } },
   ],
 });
 

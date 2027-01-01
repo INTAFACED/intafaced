@@ -161,7 +161,7 @@ it.each<[string, Lie]>([
   ['another payment’s text', { terms: (t) => ({ ...t, purpose: purposeOf(OTHER, 'x') }) }],
   ['another shop', { shown: 'Chai Do' }],
   ['straight to somebody', { to: OTHER }],
-  ['from another wallet', { signed: (m) => ({ ...m, from: OTHER }) }],
+  ['from a different wallet', { signed: (m) => ({ ...m, from: OTHER }) }],
   ['a number of its own', { signed: (m) => ({ ...m, nonce: `0x${'5'.repeat(64)}` }) }],
   ['for two days', { lastsMs: 172_800_000 }],
   ['on a real network', { chainId: 8453 }],
@@ -170,7 +170,7 @@ it.each<[string, Lie]>([
   ['another bill', { agreed: (a) => ({ ...a, parts: { ...a.parts, bill: 45_001n } }) }],
 ])('signs nothing where the service wants %s', async (_, lie) => {
   const s = service(lie);
-  await expect(s.pay()).rejects.toThrow(/Nothing was signed|from another wallet/);
+  await expect(s.pay()).rejects.toThrow(/Nothing was signed|from a different wallet/);
   expect(s.sign).not.toHaveBeenCalled();
   expect(s.signatures).toEqual([]);
 });

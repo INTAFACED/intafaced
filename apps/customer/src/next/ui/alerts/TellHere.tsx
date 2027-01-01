@@ -103,9 +103,9 @@ function Offer({
           ? { is: 'sent' }
           : answer.result === 'refused' && answer.code === PUSH_NEEDS_CODE
             ? { is: 'late' }
-            : { is: 'no', words: 'words' in answer ? answer.words : 'No answer. Try again.' },
+            : { is: 'no', words: 'words' in answer ? answer.words : 'No response. Try again.' },
       ),
-    broke = (): void => to({ is: 'no', words: 'No answer. Try again.' });
+    broke = (): void => to({ is: 'no', words: 'No response. Try again.' });
   const send = (): void => {
     go({ is: 'sending' });
     void person?.do({ do: 'tell me by', way: 'push', to: 'this-device' }).then(heard, broke);

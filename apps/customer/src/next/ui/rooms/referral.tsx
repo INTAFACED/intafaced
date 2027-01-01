@@ -26,7 +26,7 @@ export function AskReferral({
     set('asking');
     void refer().then(
       (no) => set(no ? { no: no.words } : 'ask'),
-      () => set({ no: 'No answer. Try again.' }),
+      () => set({ no: 'No response. Try again.' }),
     );
   };
   return (

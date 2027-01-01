@@ -19,11 +19,14 @@ type PaneOf = ComponentType<{ className: string; label: string; children: ReactN
 export function WalletRoom({
   engine,
   back,
+  others,
   Pane,
   phone,
 }: {
   engine: CardPart;
-  back: (() => void) | undefined;
+  back?: (() => void) | undefined;
+  /** Their older cards, a line each. Without one, `back` alone leads away from here. */
+  others?: ReactNode;
   Pane: PaneOf;
   phone?: boolean;
 }) {
@@ -117,7 +120,12 @@ export function WalletRoom({
             {busy ? 'Waiting for your wallet' : view?.pending ? 'Waiting for confirmation' : 'Reading your card'}
           </p>
         ) : null}
-        {back ? (
+        {others ? (
+          <>
+            <h2>Other cards</h2>
+            {others}
+          </>
+        ) : back ? (
           <button type="button" className="m-copy" onClick={back}>
             Other cards
           </button>

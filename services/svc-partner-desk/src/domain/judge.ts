@@ -75,6 +75,8 @@ export interface Trade {
   readonly sent: number;
   /** The place of that moment in the same order as the readings. No clock is needed then. Null: from before that was written down. */
   readonly sentNo: number | null;
+  /** The place of the terms that its order carries: it was sent after this, and nobody knows how long after. Null: as for `sentNo`. */
+  readonly termsNo?: number | null;
   /** What it should bring this address, in the order of `ROUNDINGS`. */
   readonly shares: readonly Amount[];
   /** Of the desk this statement is for. */
@@ -163,7 +165,8 @@ interface Clean {
  * The readings at which no trade was under way, with what is left of the total after the trades.
  *
  * A trade is in a reading when we had stored it before the reading began. It is not in it when its order was made after the reading
- * was over, or when it carries a later time. If that leaves one trade open, the reading says nothing. `trades` are in the order of `seenNo`.
+ * was over, or the terms that the order carries, or when it carries a later time. If that leaves one trade open, the reading says nothing.
+ * `trades` are in the order of `seenNo`.
  */
 function cleanOnes(q: Question, trades: readonly Trade[]): Clean[] {
   const sums = [ROUNDINGS.map(() => 0n)];
@@ -175,7 +178,9 @@ function cleanOnes(q: Question, trades: readonly Trade[]): Clean[] {
     firstTime.unshift(Math.min(sure(firstTime[0]), sure(trades[n]).filled - LATE_STAMP_MS));
   }
   const outside = (t: Trade, r: Reading): boolean =>
-    t.filled - LATE_STAMP_MS > r.at || (t.sentNo !== null && r.endedNo !== null ? t.sentNo > r.endedNo : t.sent > r.at);
+    t.filled - LATE_STAMP_MS > r.at ||
+    (r.endedNo !== null && (t.termsNo ?? -1) > r.endedNo) ||
+    (t.sentNo !== null && r.endedNo !== null ? t.sentNo > r.endedNo : t.sent > r.at);
   /** Whether none of the trades from this one on can be in the reading. */
   const noneOf = (from: number, r: Reading): boolean => {
     for (let n = from; n < trades.length; n += 1) {

@@ -144,7 +144,7 @@ describe('trades far larger than those of its test', () => {
     expect(at('500', '200', null)).toBe(false);
     expect(at('500', '200', '200/500')).toBe(true);
     expect(at('500', '201', '200/500')).toBe(false);
-    expect(missingIn(form(...RIGHT), TEST, null, ROOM, true)).toBe('Say that you want trades that large.');
+    expect(missingIn(form(...RIGHT), TEST, null, ROOM, true)).toBe('Confirm trades that large.');
   });
 });
 describe('its limits', () => {
@@ -155,7 +155,7 @@ describe('its limits', () => {
     expect(said({ ...ROOM, leaves: '449.5' }, ...RIGHT)).toBe('Change “It gets” first. You have $449.50 free.');
     // Of several the first one on the page, and an empty one before any wrong one.
     expect(said({ ...ROOM, leaves: '449.5' }, '500', '200', '20', '500')).toBe('Change “It gets” first. You have $449.50 free.');
-    expect(said(ROOM, '500', '200', '20', '500')).toBe('Change “Stop after losing in all” first. Less than the $500.00 it gets.');
+    expect(said(ROOM, '500', '200', '20', '500')).toBe('Change “Total loss limit” first. Less than the $500.00 it gets.');
     expect(said({ ...ROOM, leaves: '449.5' }, '500', '200', '20', '')).toBe('Still missing: its limit in all.');
   });
   // Catches: "You have $300.00 free." to $1,100, although $1,000 lies in the account it takes over and only $100 more goes in (#21034).
@@ -395,8 +395,8 @@ it('says off only when nothing acts and everything was read', () => {
   const now: AloneNow = { off: false, tradesNothing: false, pays: [], acts: [], unread: ['Repeated buys'], wallets: [], stays: [] },
     act = { id: 'a', kind: 'strategy', name: null, wallet: null } as const;
   expect(headOf(now)).toBe('Not everything can be checked right now.');
-  expect(headOf({ ...now, unread: [], acts: [{ ...act, kind: 'wallet', state: 'on', wallet: '0x1' }] })).toMatch(/still trades/);
-  expect(headOf({ ...now, unread: [], acts: [{ ...act, state: 'closing' }] })).toBe('Stopped, and still closing.');
+  expect(headOf({ ...now, unread: [], acts: [{ ...act, kind: 'wallet', state: 'on', wallet: '0x1' }] })).toMatch(/still active/);
+  expect(headOf({ ...now, unread: [], acts: [{ ...act, state: 'closing' }] })).toBe('Stopped. Still closing its position.');
   const kept = partial<AloneRun>({
     name: 'Buy the dip',
     state: 'over',
@@ -405,12 +405,12 @@ it('says off only when nothing acts and everything was read', () => {
   });
   expect(keptOf([kept])[0]?.state).toContain('you kept 0.1 ETH');
   expect(keptOf([{ ...kept, closing: true }])).toEqual([]);
-  expect(headOf({ ...now, unread: [], tradesNothing: true })).toBe('Nothing trades for you any more.');
+  expect(headOf({ ...now, unread: [], tradesNothing: true })).toBe('Automated trading is off.');
   expect(headOf({ ...now, off: true, tradesNothing: true, unread: [] })).toBe('Everything is off.');
   // Catches: "Everything is off" over an order at a price that waits in the wallet and trades with nobody there.
   const stays = ['Orders you signed for one price in your wallet'];
   expect(headOf({ ...now, off: true, tradesNothing: true, unread: [], stays })).toBe('Everything is off, except what stays below.');
-  expect(headOf({ ...now, unread: [], tradesNothing: true, stays })).toBe('Nothing trades for you any more, except what stays below.');
+  expect(headOf({ ...now, unread: [], tradesNothing: true, stays })).toBe('Automated trading is off, except what stays below.');
 });
 
 describe('the money of an idea that takes over the account of one before it', () => {
@@ -491,8 +491,8 @@ it('says who gets what is signed ahead, when, and how often', () => {
   );
   expect(paySays(repeats)).toBe('$25.00 every week to ada. It ends where you pay people.');
   expect([stillPays([repeats]), stillPays([signed]), stillPays([repeats, signed])]).toEqual([
-    'A payment that repeats goes on.',
-    'What you signed for later still goes out.',
-    'Payments that repeat go on, and what you signed for later still goes out.',
+    'A recurring payment continues.',
+    'Payments you signed for later still go out.',
+    'Recurring payments continue, and payments you signed for later still go out.',
   ]);
 });

@@ -133,6 +133,7 @@ export const GET_PAID: PartKind = {
       GET_PAID_POLL_MS: '20',
       GET_PAID_RETRY_SECONDS: '1',
       IDENTITY_URL: people.url,
+      LEDGER_URL: people.url,
       PROTOCOL_URL: people.url,
       INTERNAL_SERVICE_SECRET: betweenServices(seed),
       INTERNAL_SERVICE_BODY_BIND: 'require',

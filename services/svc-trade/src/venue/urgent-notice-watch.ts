@@ -478,10 +478,22 @@ export class UrgentNoticeWatch {
     const readAt = this.deps.now();
     const nowMs = readAt.getTime();
 
-    const [posRead, loan] = await Promise.all([venue.positions(account), this.loanOf(venue, account)]);
+    const [posRead, { loan, failed }] = await Promise.all([
+      venue.positions(account),
+      this.loanOf(venue, account).then(
+        (loan) => ({ loan, failed: null }),
+        (err: unknown) => ({ loan: null, failed: { err } }),
+      ),
+    ]);
     const openPositions = posRead.value.filter((p) => p.size > ZERO);
-    const fingerprint = [loan ? loanPrint(loan) : '', positionsFingerprint(openPositions)].filter(Boolean).join('|');
-    const isBlind = loan !== null && (loan.sells?.fall ?? null) === null;
+    // A loan that can't be read leaves the trades beside it watched. Without one the whole look failed.
+    if (failed && (openPositions.length === 0 || refusedForNow(failed.err))) throw failed.err;
+    const knownLoan = /^loan:\d+/.exec(last?.fingerprint ?? '')?.[0];
+    /** One is known to stand there, and this look didn't see it. */
+    const isLoanLost = failed !== null && (knownLoan !== undefined || this.blind.has(tag));
+    const loanPart = loan ? loanPrint(loan) : isLoanLost ? knownLoan : undefined;
+    const fingerprint = [loanPart, positionsFingerprint(openPositions)].filter(Boolean).join('|');
+    const isBlind = isLoanLost || (loan !== null && (loan.sells?.fall ?? null) === null);
     if (isBlind) this.blind.add(tag);
     else this.blind.delete(tag);
 
@@ -582,12 +594,12 @@ export class UrgentNoticeWatch {
     const loanFall = loan?.sells?.fall ?? null;
     if (loanFall !== null && compare(loanFall, NEAR_LIQUIDATION_REARM) >= 0) safeForcedSymbols.add(LOAN);
 
-    if (loanNear || [...findings.values()].some((one) => one.forced !== null)) this.near.add(tag);
+    if (loanNear || (isLoanLost && this.near.has(tag)) || [...findings.values()].some((one) => one.forced !== null)) this.near.add(tag);
     else this.near.delete(tag);
 
     let published = sales;
     const openSymbolSet = new Set(openPositions.map((p) => p.symbol));
-    if (loan) openSymbolSet.add(LOAN);
+    if (loan || isLoanLost) openSymbolSet.add(LOAN);
     // As long as the loan can't be judged, that nobody can watch it stays told.
     if (isBlind) openSymbolSet.add(WHOLE_ACCOUNT);
     const isTest = isTestVenue(venue.venue);

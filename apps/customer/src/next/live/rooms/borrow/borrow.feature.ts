@@ -13,7 +13,7 @@ export default {
     'No payment offers one until switched on with a limit.',
     'Near liquidation it is told, once a step.',
   ],
-  note: 'Practice exchange only, behind its switch.',
+  note: 'Only where the exchange lends, behind its switch.',
   reads: ['balance', 'account'],
   changes: ['balance'],
   rooms: ['my/borrow'],

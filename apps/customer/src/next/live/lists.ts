@@ -48,7 +48,7 @@ const NO_ANSWER = 'next.lists_no_answer';
 const no = (what: string, words: string): Refused => ({ refused: `next.list_${what}`, words });
 const WORDS: Readonly<Record<string, Refused>> = {
   [CONFLICT]: no('changed', 'It was changed somewhere else at the same moment. Try again.'),
-  [NO_ANSWER]: no('unanswered', 'No answer came, so it may be saved. Look at the list before you try again.'),
+  [NO_ANSWER]: no('unanswered', 'No response, so it may be saved. Check the list before you try again.'),
 };
 const UNREAD = no('unread', 'Your lists can’t be read right now, so they can’t be changed.');
 const NOT_SAVED = no('kept', 'That wasn’t saved, so nothing changed. Try again.');

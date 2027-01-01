@@ -78,7 +78,7 @@ export function useWalletAct() {
     wait(what);
     fail(null);
     void work()
-      .catch((): Refused => ({ refused: 'next.no_answer', words: 'No answer yet. Look here again in a moment.' }))
+      .catch((): Refused => ({ refused: 'next.no_answer', words: 'No response yet. Check again in a moment.' }))
       .then((o) => {
         once.current = false;
         wait(null);
