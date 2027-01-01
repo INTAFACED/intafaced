@@ -1,4 +1,6 @@
 const look = async (w)=> print(w+': '+kit.bookLine(await kit.venueBook(user)));
-const P=page; await P.getByRole('menuitem',{name:/Buy stop entry here/}).click(); await P.waitForTimeout(1500); await t.snap('d3');
-for (const b of await P.locator('.ticket button, [class*=ticket] button').all()) { const x=(await b.innerText().catch(()=>'')).trim(); if(x) print('b '+x.replace(/\n/g,' ').slice(0,60)); }
-for (const i of await P.locator('input').all()) print('i '+await i.getAttribute('aria-label')+' '+(await i.evaluate(e=>e.closest('[data-label]')?.dataset.label))+' = '+await i.inputValue().catch(()=>''));
+const P=page; await P.getByRole('button',{name:/Set size to/}).click(); await P.waitForTimeout(500);
+await P.getByRole('button',{name:/^Review · stop entry/}).click(); await P.waitForTimeout(2500); await t.snap('d4');
+const d=P.locator('dialog[open],[role=dialog]').last(); print((await d.innerText()).replace(/\n+/g,' | ').slice(0,1300));
+const btn=d.getByRole('button').last(); print(await btn.innerText());
+await P.keyboard.press('Enter'); await P.waitForTimeout(4000); await t.snap('d5'); await look('placed');
