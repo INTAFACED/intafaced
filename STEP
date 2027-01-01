@@ -1,10 +1,6 @@
-await t.snap('exits-edit');
-await page.locator('input[type=checkbox]:visible').nth(4).uncheck(); await page.waitForTimeout(1200);
-const inputs=page.locator('input:visible:not([type=checkbox])');
-await t.snap('exits-untrail');
-const vals=await inputs.evaluateAll(e=>e.map(x=>x.value));
-await page.locator('button:visible',{hasText:/^Review exits/}).click(); await page.waitForTimeout(2000);
-await t.snap('exits-review-same');
-let a=await page.locator('body').innerText();
-const i=a.search(/no longer follows|Review ·/i);
-return {vals, near:a.slice(Math.max(0,i-300),i+600)};
+const a0=await page.locator('body').innerText();
+const full=a0.slice(a0.indexOf('Review · Set SOL stop'), a0.indexOf('Review · Set SOL stop')+700);
+await page.locator('button:visible',{hasText:/confirm/i}).first().click(); await page.waitForTimeout(6000);
+await t.snap('untrail-receipt');
+const b=await page.locator('body').innerText();
+return {full, receipt:b.slice(b.indexOf('Receipt'), b.indexOf('Receipt')+300)};
