@@ -1,3 +1,5 @@
 const ready = async (p, re, n = 30) => { for (let i = 0; i < n; i++) { if (re.test(await words(p))) return true; await kit.wait(700); } return false; };
-await page.goto(new URL('/my/till', page.url()).href); await kit.wait(4000); print('TILL', (await words(page)).slice(50, 900));
-print('FIELDS', await page.locator('input').evaluateAll((a) => a.map((i) => i.getAttribute('aria-label') || i.placeholder || i.name || i.closest('label')?.innerText)), 'BUTTONS', (await page.getByRole('button').allInnerTexts()).slice(0, 40));
+await page.getByRole('button', { name: /Sell in Indonesia/ }).click(); await kit.wait(2500); print('RUPIAH', (await words(page)).slice(50, 700));
+print('FIELDS', await page.locator('input').evaluateAll((a) => a.map((i) => i.getAttribute('aria-label') || i.placeholder || i.closest('label')?.innerText)), (await page.getByRole('button').allInnerTexts()).slice(3, 20));
+const name = page.getByLabel(/name/i).last(), town = page.getByLabel(/town|city/i).last();
+if (await name.count() && await town.count()) { await name.fill('Kopi Satu'); await town.fill('Jakarta'); await kit.wait(400); print('NOW', (await page.getByRole('button').allInnerTexts()).slice(3, 20)); }
