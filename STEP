@@ -1,5 +1,10 @@
+const r = await t.out(500);
+await page.waitForTimeout(8000);
 await t.go('/money');
+await page.waitForTimeout(2000);
+await t.snap('14-money-after-out');
+const a = (await page.locator('body').innerText()).slice(0,500);
+await page.getByText('Pay somebody').first().click();
 await page.waitForTimeout(2500);
-await t.snap('13-money');
-const a = (await page.locator('body').innerText()).slice(0,2500);
-return a;
+await t.snap('15-pay');
+return JSON.stringify(r).slice(0,600) + '\n' + a + '\n---\n' + (await page.locator('body').innerText()).slice(0,1200);
