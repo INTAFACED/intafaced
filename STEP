@@ -1,2 +1,2 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n));
-await page.getByRole('button',{name:'Choose my Friday'}).click(); await t.draws(90); await s(5000); await t.draws(30); const x = await page.locator('body').innerText(); const i = x.lastIndexOf('Pay yourself'); print(x.slice(i-200, i+900)); print((await kit.pressable(page)).slice(-800));
+const d = page.getByRole('dialog').last(); await d.getByText('Choose my Friday').click(); await t.draws(60); await s(4000); await t.draws(30); print((await d.innerText()).slice(0,1200)); print(await d.locator('input,button,select,[role=slider],[role=radio]').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.type||'')+':'+(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.innerText||'').slice(0,30)).join('; ')));
