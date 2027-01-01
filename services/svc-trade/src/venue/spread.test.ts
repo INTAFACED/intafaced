@@ -9,6 +9,7 @@ import {
   type UserVenueFill,
   type PlaceUserOrderIntent,
 } from '@intafaced/venue-contracts';
+import { TRADE_SPREAD_LIST } from '@intafaced/contracts/trade-spread-procedures';
 import { NO_PAUSES } from '../controls/platform-pauses.js';
 import { InMemoryVenueAlgoStore } from './venue-algo-store.js';
 import { VenueAlgoOrders, type VenueAlgoDeps } from './venue-algo.js';
@@ -184,6 +185,8 @@ describe('spreading a market order', () => {
 it('fixes the guard once, and ends even a paused schedule if it has fired or disappeared', async () => {
   const { engine, send, store, advance, restart } = desk();
   const id = await engine.startSpread(person, { ...order, stop: '49000' }, 'DE');
+  const read = async () => TRADE_SPREAD_LIST.output.parse(await restart().spreads(person, order.owner)).orders[0];
+  expect((await read())?.monitoredStopId).toBeNull();
   await expect(engine.startSpread(person, { ...order, stop: '48000' }, 'DE')).rejects.toThrow();
   await engine.tick();
   expect(send.mock.calls[0]?.[1].practiceSpreadStop).toMatchObject({
@@ -193,8 +196,13 @@ it('fixes the guard once, and ends even a paused schedule if it has fired or dis
     trigger: a('49000'),
   });
   await engine.changeSpread(person, { owner: order.owner, id, action: 'pause' });
+  const monitored = venueClientOrderId(PRACTICE_VENUE_ID, 'spread-stop:' + id);
+  expect((await read())?.monitoredStopId).toBe(monitored);
+  expect((await restart().spreads({ ...person, userId: 'other' }, order.owner)).orders).toEqual([]);
+  expect((await restart().spreads(person, 'another')).orders).toEqual([]);
   advance();
   await restart().tick();
+  expect((await read())?.monitoredStopId).toBeNull();
   expect((await store.get(person.userId, id))?.status).toBe('cancelled');
   expect((await engine.spreads(person, order.owner)).orders[0]).toMatchObject({ stopEnded: true, stop: '49000' });
   expect(send).toHaveBeenCalledTimes(1);

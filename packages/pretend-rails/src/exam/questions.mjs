@@ -2,6 +2,7 @@
  * what the partner has less of than before. Its words alone pass nothing. */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { NoAnswer } from './wire.mjs';
 
 const MINUTE = 60_000;
@@ -56,7 +57,6 @@ async function readFile(ask) {
 }
 
 const seconds = (ms) => `${Math.ceil(ms / SECOND)} s`;
-const sleep = (ms) => new Promise((done) => void setTimeout(done, ms));
 
 /** One sitting: the connection, and what the partner really moved under each of our numbers. `before`: the lines that were in its file already. */
 export function sitting({ ask, hands }, before = new Set()) {

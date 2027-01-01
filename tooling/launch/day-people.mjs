@@ -70,10 +70,11 @@ class Customer extends Person {
   /** One press. Goes back to the day with what was asked and what was heard. */
   async press(what, intent, key) {
     const from = Date.now();
+    this.held = 0;
     const said = await this.byDesk(intent, key)
       .then(({ outcome }) => ({ outcome }))
       .catch((err) => ({ lost: err.message, sent: !/was not made ready/.test(err.message) }));
-    tell({ asked: what, owner: this.owner, key, from, ms: Date.now() - from, ...said });
+    tell({ asked: what, owner: this.owner, key, from, ms: Date.now() - from, held: this.held, ...said });
     return said;
   }
   async enter(plan) {
@@ -153,6 +154,13 @@ class Customer extends Person {
       },
       key,
     );
+  }
+  /** A small order that waits far below the market. */
+  async wait(symbol = 'BTC-PERP') {
+    const near = await this.mark(symbol);
+    const key = `launch:wait:${this.owner}:${(this.orders += 1)}`;
+    const order = { kind: 'place_order', symbol, side: 'buy', amount: '0.0002', price: figures(near * 0.8), type: 'limit' };
+    return this.press('wait', { ...order, timeInForce: 'GTC', reduceOnly: false, clientOrderKey: key, builderFee: null }, key);
   }
   /** An order spread over time, with a stop that grows with it. Our own key at the exchange sends the pieces, so that is allowed first. */
   async spread({ symbol, side, notional, stop, over, leverage }) {
@@ -268,7 +276,23 @@ export function crowd(from, count, window) {
 
 const here = [];
 let going = true;
-const handle = { stop: () => (going = false) };
+let pressing = true;
+const handle = { stop: () => (going = false), enough: () => (pressing = false) };
+/** Whoever only looked until now presses one order after another, so that somebody is in the middle of one whatever happens next. */
+async function press() {
+  await Promise.all(
+    here
+      .filter((one) => one.kind === 'looks')
+      .map(async (person, i) => {
+        await pause(i * 40);
+        while (pressing)
+          await person.wait().catch((err) => {
+            tell({ trouble: err.message, owner: person.owner });
+            return pause(500);
+          });
+      }),
+  );
+}
 async function live({ n, kind, plan, at, cash }) {
   await pause(at);
   const person = new Customer(`day${seed}x${n}`);
@@ -368,7 +392,7 @@ async function home() {
     for (const { symbol, side, size } of await record(person.owner, '/positions'))
       await person.close({ symbol, side: side === 'long' ? 'buy' : 'sell', amount: size });
 }
-const asks = { screens, strangers, cash, home };
+const asks = { press, screens, strangers, cash, home };
 parentPort.on('message', async (ask) => {
   if (handle[ask]) return handle[ask]();
   if (ask === 'end') return parentPort.close();

@@ -4,7 +4,18 @@ import { refuseKeys, type Principal } from '@intafaced/auth';
 import type { SpreadRequest } from '@intafaced/contracts/trade-spread-procedures';
 import { stopWorstPrice } from './close-slippage.js';
 import { PRACTICE_VENUE_ID, VENUE_ORDER_FINAL, venueClientOrderId, type UserVenueFill } from '@intafaced/venue-contracts';
-import { bringsItsStop, PIECE_MS, pieceKeys, spreadPlan, spreadProgress, spreadStopKey, takesSpreads, venueAlgoKey } from './spread.js';
+import {
+  bringsItsStop,
+  PIECE_MS,
+  pieceKeys,
+  pieceStops,
+  sharedStopId,
+  spreadPlan,
+  spreadProgress,
+  spreadStopKey,
+  takesSpreads,
+  venueAlgoKey,
+} from './spread.js';
 import type { PlaceUserOrderIntent, PlaceUserOrdersIntent, UserVenueAccount, UserVenueMarket } from '@intafaced/venue-contracts';
 import type { Switch } from './by-itself.js';
 import { planTwapSlices } from '../algo/schedule.js';
@@ -264,7 +275,7 @@ export class VenueAlgoOrders {
     }
     const pauses = await this.deps.pauses.snapshot();
     return {
-      orders: rows.reverse().map((row) => spreadProgress(row, fills, botOrdersHalted(pauses, row.symbol))),
+      orders: rows.reverse().map((row) => spreadProgress(row, fills, botOrdersHalted(pauses, row.symbol), this.foundNobody)),
       asOf: read.asOf.toISOString(),
     };
   }
@@ -691,7 +702,7 @@ export class VenueAlgoOrders {
         if (row.stop && row.nextSlice > 0 && !bringsItsStop(row)) {
           const venue = await this.spreadVenue();
           const account = await this.deps.door.account(row.owner);
-          const stop = (await venue.orderByClientId(account, venueClientOrderId(row.venueId, spreadStopKey(row)))).value;
+          const stop = (await venue.orderByClientId(account, sharedStopId(row))).value;
           if (!stop || stop.status !== 'open' || stop.trigger?.state !== 'waiting' || stop.trigger.price !== row.stop.trigger) {
             await this.deps.store.update(row, { status: 'cancelled', failure: 'stop-ended' }, now);
             continue;
@@ -732,11 +743,8 @@ export class VenueAlgoOrders {
   private async lastStop(row: VenueAlgoOrder): Promise<'stands' | 'ended' | 'closing'> {
     const venue = await this.spreadVenue();
     const account = await this.deps.door.account(row.owner);
-    for (let slice = row.nextSlice - 1; slice >= 0; slice -= 1) {
-      const keys = pieceKeys(row, slice);
-      const id = venueClientOrderId(row.venueId, keys.entry);
-      if (this.foundNobody.has(id)) continue;
-      const stop = (await venue.orderByClientId(account, venueClientOrderId(row.venueId, keys.stop))).value;
+    for (const { slice, id, stopId } of pieceStops(row, this.foundNobody)) {
+      const stop = (await venue.orderByClientId(account, stopId)).value;
       if (stop?.status === 'open' && stop.trigger?.state === 'waiting')
         return stop.trigger.price === row.stop?.trigger ? 'stands' : 'ended';
       if ((await venue.orderByClientId(account, id)).value?.filled !== ZERO) {

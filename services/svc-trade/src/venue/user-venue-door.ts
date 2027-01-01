@@ -5338,6 +5338,14 @@ export class UserVenueDoor {
           process.stderr.write('trade.spread.stop_unconfirmed\n');
         }
       }
+      // Nothing stands between this and the send. Whoever lost the claim meanwhile sends nothing, and the process that has it now settles this order.
+      if ((await this.deps.store.maySend(principal.userId, key, claim.until)) !== 'yes') {
+        const outcome = (await this.deps.store.find(principal.userId, key))?.lastOutcome ?? {
+          definite: false,
+          reason: 'already_submitted',
+        };
+        return { actionKey: key, outcome, readBack: readBackOf(p, outcome) };
+      }
       answered = this.notedRemoval(signed.prepared, removes, await venue.submit(signed.prepared, sent));
     } catch (error) {
       const down = error instanceof VenueRefusalError && error.refusal.code === 'venue_down';

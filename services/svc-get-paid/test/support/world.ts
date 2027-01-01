@@ -171,12 +171,13 @@ export class World {
   }
 
   /** From the next start on it promises what our own people sign at svc-money. */
-  async withMoney(): Promise<Money> {
+  async withMoney(how: { readonly pollMs?: number } = {}): Promise<Money> {
     this.money = await Money.on(await this.postgres.database('money_test'), {
       network: { url: this.chain.url, token: USD },
       identity: this.env.IDENTITY_URL ?? '',
       secret: this.env.INTERNAL_SERVICE_SECRET ?? '',
       front: this.door.settings,
+      ...how,
     });
     Object.assign(this.env, this.money.settings);
     return this.money;

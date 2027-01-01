@@ -65,7 +65,13 @@ export interface Ask {
 
 export type Answer =
   /** `once` holds what is shown one time. The person has to say that they kept it before you let it go. */
-  | { result: 'done'; words: string; once?: readonly Secret[]; /** The name that others see from now on. */ named?: string; /** An address outside the app that they open next, by their own press. */ opens?: string }
+  | {
+      result: 'done';
+      words: string;
+      once?: readonly Secret[];
+      /** The name that others see from now on. */ named?: string;
+      /** An address outside the app that they open next, by their own press. */ opens?: string;
+    }
   | { result: 'asks'; ask: Ask }
   /** Nothing changed. `field` is where to say it, `until` is when it may be tried again. */
   | { result: 'refused'; code: string; words: string; field?: Field; until?: Time }
@@ -386,13 +392,6 @@ export interface Reach {
 
 // ---------------------------------------------------------------- keys for programs and agents
 
-export interface Permission {
-  id: string;
-  words: string; // "Place and cancel orders"
-  /** Why it can't be put on a key; null when it can. Taking money out is never possible with one. */
-  never: string | null;
-  neverForAgents: string | null;
-}
 export interface Key {
   id: string;
   name: string;
@@ -421,7 +420,6 @@ export interface Keys {
   list: readonly Key[];
   /** Null: we haven't set one, and then none can be made. */
   most: number | null;
-  permissions: readonly Permission[];
 }
 /** What may place orders for this person without asking them each time, because their wallet allowed it. None of it can take money out. */
 export interface Trader {
@@ -559,9 +557,6 @@ export type PersonOrder =
   | { do: 'close account' }
   | { do: 'keep account' }
   // keys
-  | { do: 'make key'; name: string; for: 'program' | 'agent'; allows: readonly string[]; addresses: readonly string[]; ends: Time | null }
-  /** The old one goes on working for `overlap` seconds. */
-  | { do: 'replace key'; id: string; overlap: number }
   | { do: 'end key'; id: string; why?: string }
   | { do: 'end all keys' }
   | { do: 'stop trading for me'; id: Trader['id'] }
