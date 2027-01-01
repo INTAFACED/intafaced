@@ -1,8 +1,10 @@
 const p = t.page;
-const cut = await p.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.scrollWidth>e.clientWidth+2 && /one press/.test(e.textContent) && e.children.length<3).map(e=>[e.tagName, e.className, e.textContent.slice(0,80), e.scrollWidth, e.clientWidth, e.getAttribute('title')]).slice(0,6));
-await p.mouse.click(1183,124); await p.waitForTimeout(700);
-const inputs = await p.locator('input:visible').all();
-const names = [];
-for (const i of inputs) names.push([await i.getAttribute('aria-label'), await i.inputValue(), await i.evaluate(e=>e.closest('label')?.innerText?.replace(/\s+/g,' ')||'')]);
-await t.snap('k-oc-limit');
-return JSON.stringify(cut) + '\n' + JSON.stringify(names);
+const inputs = p.locator('input:visible[type=text], input:visible:not([type])');
+const price = inputs.nth(0), size = inputs.nth(1);
+await price.fill('59000'); await size.fill('12000'); await p.waitForTimeout(1500);
+await t.snap('k-oc-over');
+const over = await p.locator('button:visible').evaluateAll(a=>a.map(e=>(e.innerText||'').replace(/\s+/g,' ')).filter(s=>/review|· long|buy|1-click|Enter/i.test(s)).slice(0,8));
+await size.fill('600'); await p.locator('input:visible').last().fill('58000').catch(()=>{}); await p.waitForTimeout(2000);
+await t.snap('k-oc-ready');
+const under = await p.locator('button:visible').evaluateAll(a=>a.map(e=>(e.innerText||'').replace(/\s+/g,' ')).filter(s=>/review|long|buy|1-click|Enter/i.test(s)).slice(0,8));
+return JSON.stringify(over)+'\n'+JSON.stringify(under);
