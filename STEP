@@ -1,8 +1,8 @@
-W.study(); const last = W.mins.slice(-3), pct = (a, q) => a.length ? [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * q)] : null;
-print('hours open', Math.round((Date.now() - W.began) / 36000) / 100, 'now', new Date().toISOString(), JSON.stringify({ n: { ...W.n, press: undefined }, price: W.price }));
-print('wrong', JSON.stringify(W.wrong)); print('late', JSON.stringify(W.late.slice(-15)), W.late.length);
-print('lag ms median/95%/max', pct(W.lag, 0.5), pct(W.lag, 0.95), pct(W.lag, 1), 'of', W.lag.length, '· old price under "Live prices"', JSON.stringify(W.cur), JSON.stringify(W.stale.slice(-12)), W.stale.length);
-print('cuts', W.cuts.slice(-3).map((c) => JSON.stringify(c)).join('\n'));
-print('mem', W.mem.filter((_, i, a) => i < 2 || i > a.length - 3 || i % Math.ceil(a.length / 7) === 0).map((m) => [m.min, m.heap, m.nodes, m.ears, m.press, m.busy, m.script, JSON.stringify(m.rss)].join(' ')).join('\n'));
-print('mins', JSON.stringify(last)); print('says', JSON.stringify((W.says ?? []).slice(-8))); print('events', JSON.stringify(W.events ?? []), 'phone', JSON.stringify(kit.phone()).slice(0, 900)); print('bad', JSON.stringify(Object.fromEntries(Object.entries(W.bad4 ?? {}).slice(0, 12).map(([k, v]) => [k, v.slice(-4)])))); print('errs', JSON.stringify(W.errs)); print('exchange', kit.bookLine(await kit.venueBook(user)));
-await t.snap('at-' + Math.round((Date.now() - W.began) / 60000));
+const root = await page.context().browser().newBrowserCDPSession(); const ev = []; root.on('Tracing.dataCollected', (e) => ev.push(...e.value));
+await root.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['disabled-by-default-memory-infra'], excludedCategories: ['*'], memoryDumpConfig: { triggers: [] } } });
+await root.send('Tracing.requestMemoryDump', { levelOfDetail: 'detailed' }); const done = new Promise((r) => root.once('Tracing.tracingComplete', r)); await root.send('Tracing.end'); await done;
+const fsd = await import('node:fs'); const ren = fsd.readdirSync('/proc').filter((x) => /^\d+$/.test(x) && (() => { try { return /--type=renderer/.test(fsd.readFileSync(`/proc/${x}/cmdline`, 'utf8')); } catch { return false; } })()).map(Number);
+const out = {}; for (const e of ev) { const d = e.args?.dumps?.allocators; if (!d || !ren.includes(e.pid)) continue; for (const [k, v] of Object.entries(d)) { const s = v.attrs?.size ?? v.attrs?.effective_size; if (!s || k.split('/').length > 3) continue; out[k] = (out[k] ?? 0) + parseInt(s.value, 16); } }
+const was = globalThis.M; globalThis.M = { out, at: Date.now() };
+print(new Date().toISOString(), 'renderers', ren.length, 'events', ev.length, was ? 'minutes ' + Math.round((Date.now() - was.at) / 60000) : ''); const mb = (x) => Math.round(x / 104857.6) / 10;
+print(Object.entries(out).map(([k, v]) => [k, v, v - (was?.out[k] ?? 0)]).sort((a, b) => (was ? b[2] - a[2] : b[1] - a[1])).slice(0, 32).map(([k, v, d]) => `${mb(v)} MB ${was ? '+' + mb(d) : ''} ${k}`).join('\n'));
