@@ -778,6 +778,9 @@ export default {
   'You hear of it before.': 'Te avisamos antes.',
   'Home says so once the price is under 10% away. Your phone gets a message there, and again at 5% and 2%, if you allowed them.':
     'Inicio lo dice en cuanto el precio está a menos de 10%. Tu teléfono recibe un mensaje en ese punto, y otra vez a 5% y a 2%, si los permitiste.',
+  'You hear of a sale.': 'Te avisamos de una venta.',
+  'Your phone, Borrow and Activity say what was sold and how much that took off your loan.':
+    'Tu teléfono, Pedir prestado y Actividad dicen qué se vendió y cuánto bajó tu préstamo.',
   'Locked coins can’t be sold': 'Las monedas bloqueadas no se pueden vender',
   'until you repay.': 'hasta que devuelvas el préstamo.',
   'Borrowed dollars aren’t yours.': 'Los dólares prestados no son tuyos.',

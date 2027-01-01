@@ -451,6 +451,9 @@ const urgentNoticeWatch = new UrgentNoticeWatch({
   loanNear: async (notice) => {
     await bus.publish('venueLoanNear', notice, { idempotencyKey: notice.noticeKey });
   },
+  loanSold: async (notice) => {
+    await bus.publish('venueLoanSold', { ...notice, sold: [...notice.sold] }, { idempotencyKey: notice.noticeKey });
+  },
   moved: (account, at) => balanceWatchStore.moved(account, at),
   unwatched: async (notice) => {
     await bus.publish('venueUnwatched', notice, { idempotencyKey: notice.noticeKey });

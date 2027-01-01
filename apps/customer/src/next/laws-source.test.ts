@@ -1924,6 +1924,8 @@ live/money/lists.ts
   =take → value
   =up → value ×2
   =wholeOf → value
+live/money/loan-sold.ts
+  .value → value ×2
 live/money/lots.ts
   .cost → sub#0:bare | sub#1:fee | cost ×3 | add#0:own.cost | add#1:cost | own.cost | sub#0:own.cost | sub#1:own.cost
   .fee → add#0:fee ×3 | sub#0:paid ×2 | sub#1:bare ×2 | fee ×5 | add#1:fee ×2 | add#0:own.fee | own.fee | sub#0:fee | sub#1:fee | sub#0:own.fee | sub#1:own.fee
@@ -4951,6 +4953,10 @@ live/rooms/borrow/index.ts
   =openNow → value.open | value
   =owed → owed
   does() → done
+live/rooms/borrow/sold.ts
+  =offLoan → sub#0:offLoan | sub#1:debt
+  lastSold() dec#0 → amount
+  lastSold() set#1 → add#1:amount
 live/rooms/card/checkout.ts
   .amount → amount
   =amount → amount
@@ -13346,12 +13352,15 @@ ui/rooms/borrow/parts.tsx
   =behind → behind
   =open → open ×3
   =sells → least
+  =sold → sold
   Amount owed → noLess#0:owed
   Available to borrow: # more. → noBetter#0:room
   Available to borrow: #, → noBetter#0:room
   Collateral → behind | coin
   Last request unconfirmed ( → open.amount | open
   Repay # → min#0:amount | min#1:owed
+  Sold() soldSays#0 → value
+  Sold() when#0 → value
   onChange=<input → currentTarget.value
   …Borrowing…Hold to borrow ## Hold to borrow → least
 ui/rooms/borrow/phone.tsx
@@ -13383,6 +13392,7 @@ ui/rooms/borrow/words.ts
   .fall → sub#1:div·ceil | div#0:owed | div#1:holds
   .free → sub#0:free | sub#1:needs
   .price → div·ceil | div#0:owed | div#1:mul·floor | mul#0:behind | mul#1:sellsAt
+  : # sold, → amount | coin
   =behind → behind
   =costSays → noLess#0:cost
   =day → div·ceil | div#0:mul·ceil | max#0:owed | mul#1:yearly
@@ -13404,6 +13414,7 @@ ui/rooms/borrow/words.ts
   about # → noLess#0:value
   falls below $#, → price
   for the minimum loan of #. → least
+  sold, # off your loan. → nearest#0:offLoan
   takes() → max#0:needs | min#0:free | min#1:round·8·ceil | round#0:mul·ceil | mul#0:needs
 ui/rooms/card/asks.tsx
   Hold to pay # → amount
@@ -14982,6 +14993,7 @@ live/money/have.ts → 32 | 40
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 90 | 15
 live/money/lists.ts → 40 | 12
+live/money/loan-sold.ts → 1 | 0
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
 live/money/months-shared.ts → 1 | 0

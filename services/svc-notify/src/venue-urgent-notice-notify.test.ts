@@ -317,6 +317,39 @@ it('tells the owner of a loan alone how near it is, at each step under a name of
   expect((await store.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toEqual([]);
 });
 
+// Catches: a sale on somebody else's phone, two sales of which one takes the other's place, and a debt on a locked screen of somebody who hides amounts.
+it('tells the owner of a loan alone what was sold, once for each sale, and in the list of what happened', async () => {
+  const { push, targets, store, bus } = await setup();
+  await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice' });
+  await verifyTarget(targets, { userId: BOB, channel: 'push', address: 'https://push.example.invalid/bob' });
+  const sold = {
+    noticeKey: 'loan-sold:a:1',
+    userId: ALICE,
+    sold: [{ coin: 'BTC', amount: '0.00898701' }],
+    paid: '119.32',
+    owed: '477.27',
+    soldAt: '2027-01-01T00:00:00.000Z',
+  };
+  await bus.publish('venueLoanSold', sold);
+  await bus.publish('venueLoanSold', sold);
+  const all = { ...sold, noticeKey: 'loan-sold:a:2', sold: [...sold.sold, { coin: 'HYPE', amount: '2' }], paid: '477.27', owed: '0.00' };
+  await bus.publish('venueLoanSold', { ...all, soldAt: '2027-01-01T00:01:00.000Z' });
+  const words = [
+    'The exchange sold 0.00898701 BTC after the price fell too far. That took $119.32 off your loan. You still owe $477.27.',
+    'The exchange sold 0.00898701 BTC and 2 HYPE after the price fell too far. That took $477.27 off your loan. You owe nothing more.',
+  ];
+  expect(push.sent.map((m) => [m.address, m.href, m.title, m.body])).toEqual(
+    words.map((body) => ['https://push.example.invalid/alice', '/my/borrow', 'Collateral sold to repay your loan', body]),
+  );
+  expect(new Set(push.sent.map((m) => m.tag)).size).toBe(2);
+  const { items } = await store.list({ userId: ALICE, limit: 10, unreadOnly: false });
+  expect(items.map((one) => renderQuiet(one, 'en')?.body.includes('•••• after') && !/\d/.test(renderQuiet(one, 'en')!.body))).toEqual([
+    true,
+    true,
+  ]);
+  expect((await store.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toEqual([]);
+});
+
 // Catches: one of the two on somebody else's phone, where it says that the other person has a trade, and one that tells its reader to trade.
 it('tells a nearer forced close and an account that can’t be read to their owner alone, and suggests no trade', async () => {
   const { push, targets, store, bus } = await setup();

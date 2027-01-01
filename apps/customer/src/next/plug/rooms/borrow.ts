@@ -49,9 +49,18 @@ export interface BorrowAsk {
   readonly behind: Dec;
   readonly changes: number;
 }
+/** What the exchange sold of the coins behind the loan at one moment, as Activity lists it. */
+export interface BorrowSold {
+  readonly at: Time;
+  readonly coins: readonly { readonly coin: string; readonly amount: Dec }[];
+  /** What is owed less for it. The coins can have been worth less than that. */
+  readonly offLoan: Dec;
+}
 export interface BorrowPart {
   readonly owner: Store<string | null>;
   readonly now: Live<BorrowNow>;
+  /** The newest such sale of the last week. Null: there was none. */
+  readonly sold: Live<BorrowSold | null>;
   /** Something was signed and nobody knows yet what became of it. Until then nothing else is asked for. */
   readonly open: Store<{ readonly does: 'borrow' | 'repay'; readonly amount: Dec } | null>;
   /**

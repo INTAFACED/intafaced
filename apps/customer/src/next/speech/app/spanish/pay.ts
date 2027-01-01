@@ -94,6 +94,7 @@ export default {
     'Tu garantía está a {way} de la liquidación. Por debajo, el exchange puede venderla para devolver tu préstamo.',
   'Your collateral is at its liquidation price. The exchange can sell it now to repay your loan.':
     'Tu garantía está en su precio de liquidación. El exchange puede venderla ahora para devolver tu préstamo.',
+  'Liquidated {at}: {coins} sold, {cash} off your loan.': 'Liquidado {at}: se vendió {coins} y tu préstamo bajó {cash}.',
   'This bill can’t be paid from your wallet right now.': 'Ahora esta factura no se puede pagar desde tu billetera.',
   'One bill from your wallet can be {cash} at most.': 'Una factura desde tu billetera puede ser de {cash} como máximo.',
   'Not sent from your wallet yet. It expires after about 10 minutes.':

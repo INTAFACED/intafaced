@@ -417,6 +417,11 @@ export const en = {
   'notify.trade.urgent.loan.body_coins':
     'Your collateral is {distancePct}% from liquidation. Below that, it can be sold to repay your loan. Repaying gives it more room.',
   'notify.trade.urgent.loan.body_at': 'Your collateral is at its liquidation price and can be sold now to repay your loan.',
+  'notify.trade.urgent.loan_sold.title': 'Collateral sold to repay your loan',
+  'notify.trade.urgent.loan_sold.body':
+    'The exchange sold {amount} after the price fell too far. That took ${value} off your loan. You still owe ${left}.',
+  'notify.trade.urgent.loan_sold.body_over':
+    'The exchange sold {amount} after the price fell too far. That took ${value} off your loan. You owe nothing more.',
   'notify.trade.urgent.order_stays.title': 'Your {coin} order is still open',
   'notify.trade.urgent.order_stays.body_buy':
     'Your own rule blocks new positions, but we couldn’t cancel this order: buy {amount} {coin} at {price}. It can still fill until you cancel it.',

@@ -1,9 +1,9 @@
 /** What the Borrow room says, worked out from what the exchange said. Nothing here is a promise: right before it is signed all of it is asked again. */
-import { noBetter, noLess } from '../../../base/cents.ts';
+import { nearest, noBetter, noLess } from '../../../base/cents.ts';
 import { add, cmp, div, max, min, mul, round, sign, sub } from '../../../base/dec.ts';
 import { liquidationAt } from '../../../base/loan.ts';
 import type { Dec } from '../../../plug.ts';
-import type { BorrowCoin, BorrowNow } from '../../../plug/rooms/borrow.ts';
+import type { BorrowCoin, BorrowNow, BorrowSold } from '../../../plug/rooms/borrow.ts';
 import { cash } from '../../columns/kit.tsx';
 
 /** A coin is told to eight places, as the exchange counts it, without the zeros behind it. */
@@ -87,6 +87,10 @@ export function sellsSays(now: BorrowNow): string | null {
   }
   return `Liquidation if your collateral falls ${isNear(sells.fall) ? 'less than 1%' : falls(sells.fall)} together. The exchange can sell some or all of it, up to ${lost(only)} below market price.`;
 }
+
+/** What the exchange did, after it happened. */
+export const soldSays = ({ coins, offLoan }: BorrowSold, at: string): string =>
+  `Liquidated ${at}: ${coins.map((one) => many(one.amount, one.coin)).join(' and ')} sold, ${cash(nearest(offLoan))} off your loan.`;
 
 /** What stops this amount, in words. Null: nothing does. */
 export function stops(now: BorrowNow, coin: BorrowCoin, amount: Dec): string | null {
