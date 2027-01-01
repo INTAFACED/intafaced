@@ -1,8 +1,7 @@
-const a0=await page.locator('body').innerText();
-const k=a0.indexOf('Review · Set SOL stop');
-const full=a0.slice(k, k+900);
-await page.getByRole('button',{name:/^Set SOL stop to/}).click(); await page.waitForTimeout(7000);
-await t.snap('untrail-receipt');
-const b=await page.locator('body').innerText();
-const orders=await kit.venueBook(user);
-return {full, receipt:b.slice(b.indexOf('Receipt'), b.indexOf('Receipt')+300), orders:JSON.stringify(orders.orders?.filter(o=>/SOL/.test(JSON.stringify(o)))).slice(0,900)};
+await page.locator('button:visible',{hasText:/^Done/}).first().click(); await page.waitForTimeout(1000);
+await page.locator('button:visible',{hasText:/^Edit exits/}).first().click(); await page.waitForTimeout(3000);
+await page.locator('button:visible',{hasText:/^\+? ?Take profit$/}).last().click(); await page.waitForTimeout(1200);
+await t.snap('tp1');
+const btns=await page.locator('button:visible').evaluateAll(e=>e.map(x=>x.innerText.replace(/\n/g,' ')).filter(x=>/target|profit|split|another|add|review|%/i.test(x)));
+const inputs=await page.locator('input:visible:not([type=checkbox])').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.closest('label')?.innerText||'?')+'='+x.value+' ph='+x.placeholder));
+return {btns,inputs};
