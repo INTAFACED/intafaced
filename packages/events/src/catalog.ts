@@ -985,7 +985,10 @@ export const venueOrderFilled = defineEvent(
     symbol: z.string().min(1).max(64),
     market: z.enum(['spot', 'perpetual']),
     side: z.enum(['buy', 'sell']),
+    /** Exact, also where it is the average of several fills. */
     price: amountSchema,
+    /** The step of this market's prices there, for whoever writes the price out for a person. */
+    priceStep: amountSchema.optional(),
     amount: amountSchema,
     test: z.boolean(),
     filledAt: z.string().datetime({ offset: true }),

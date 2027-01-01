@@ -961,6 +961,7 @@ export async function subscribeNotificationEvents(
             marketId: payload.symbol,
             side: payload.side,
             price: payload.price,
+            ...(payload.priceStep ? { priceStep: payload.priceStep } : {}),
             qty: payload.amount,
             ...(exit ? { exit: exit.as } : {}),
             ...(exit?.trigger ? { trigger: exit.trigger } : {}),

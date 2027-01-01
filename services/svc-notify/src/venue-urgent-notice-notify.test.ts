@@ -19,7 +19,7 @@ import { NotifyService, type CreateResult } from './notify-service.js';
 import { MemoryCommandLog } from './preferences/account.js';
 import { CategoryPrefs, type CategoryPrefStore } from './preferences/categories.js';
 import { planOutOfApp } from './preferences/gate.js';
-import { renderInboxCopy, renderQuiet } from './channels/render.js';
+import { renderInboxCopy, renderNotification, renderQuiet } from './channels/render.js';
 import { EMPTY_MUTE_PREFS, type ChannelMutePrefs } from './preferences/mute.js';
 import { pushKeyPolicy } from './push-key.js';
 import { MemoryNotifyStore, type Notification } from './store.js';
@@ -837,6 +837,48 @@ describe('one order is one notice', () => {
     // (1 × 3.02 + 3 × 3.05) / 4 = 3.0425
     expect(one!.params).toMatchObject({ qty: '4', price: '3.043', result: '0.3', fee: '0.04', stillOpen: '6' });
     expect(one!.params.fills).toHaveLength(2);
+  });
+
+  // Catches: "at 60001.741212355716805443" on a phone, and the exact price lost where only the words should be shorter.
+  it('says an average price as the app shows it in that market, and keeps the exact one', async () => {
+    const { bus, byOrder } = await inbox();
+    const exact = '60001.741212355716805443';
+    let n = 0;
+    const said = async (price: string, priceStep: string | undefined, order: string) => {
+      await bus.publish('venueOrderFilled', {
+        ...filled(order, [fill(++n, '9'), fill(++n, '8')]),
+        price,
+        ...(priceStep ? { priceStep } : {}),
+      });
+      const row = (await byOrder()).get(order)!;
+      expect(row.params['price']).toBe(price);
+      return / at ([\d.,]+)\. /.exec(renderNotification(row, 'en', 'push').body)?.[1];
+    };
+    expect(await said(exact, '1', 'btc')).toBe('60,002');
+    expect(await said('3000.05', '0.1', 'eth')).toBe('3,000.1');
+    expect(await said('0.123', '0.00001', 'doge')).toBe('0.12300');
+    // told by a service from before this
+    expect(await said('3.02', undefined, 'old')).toBe('3.02');
+  });
+
+  it('says a margin call in figures a person can read, and never too little to add', () => {
+    const row = partial<Notification>({
+      kind: 'trade.risk.margin_call',
+      titleKey: 'notify.trade.risk.margin_call.title',
+      bodyKey: 'notify.trade.risk.margin_call.body',
+      params: {
+        symbol: 'BTC-PERP',
+        asset: 'USDC',
+        level: '80',
+        margin: '150',
+        ratio: '83.339333333333333333',
+        asked: '1206.250000000000000001',
+      },
+    });
+    expect(renderNotification(row, 'en', 'push').body).toBe(
+      'Your BTC-PERP margin ratio reached 83.33%, at or above your level of 80%. Add 1,206.26 USDC of margin to bring it back to 80%.',
+    );
+    expect(renderQuiet(row, 'en')?.body).toContain('Add •••• USDC');
   });
 
   // Catches: a buzz every half minute for three hours, and an order over time that ends without a word.

@@ -1,3 +1,4 @@
+import { priceStepOf } from '@intafaced/contracts/venue-price';
 import type { Payload } from '@intafaced/events';
 import { abs, add, compare, div, formatAmount, isNegative, isZero, max, mul, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
@@ -141,14 +142,14 @@ export async function fillNotices(input: {
   now: Date;
 }): Promise<VenueFillNotice[] | 'not_listed_yet'> {
   const { venue, account, seen, now } = input;
-  const kinds = new Map(input.markets.map((m) => [m.symbol, m.kind]));
-  const fresh = input.fills.filter((f) => !seen.has(`fill:${f.fillId}`) && kinds.has(f.symbol)).sort(asTheyWent);
-  const closing = fresh.filter((f) => kinds.get(f.symbol) === 'perpetual' && reduces(f));
+  const markets = new Map(input.markets.map((m) => [m.symbol, m]));
+  const fresh = input.fills.filter((f) => !seen.has(`fill:${f.fillId}`) && markets.has(f.symbol)).sort(asTheyWent);
+  const closing = fresh.filter((f) => markets.get(f.symbol)?.kind === 'perpetual' && reduces(f));
   const orders = await ordersBehind(closing, { venue, account, now });
   if (orders === 'not_listed_yet') return orders;
   const groups = new Map<string, Group>();
   for (const fill of fresh) {
-    const market = kinds.get(fill.symbol);
+    const market = markets.get(fill.symbol)?.kind;
     if (market === undefined) continue;
     const fired = reduces(fill) ? firedBy(orders, fill) : null;
     // The person placed one order, and each piece of it is an order of its own to the venue.
@@ -175,6 +176,8 @@ export async function fillNotices(input: {
   return [...groups.values()].map(({ exit, market, order, spread, fills }) => {
     const [first] = fills;
     const last = fills.at(-1) ?? first;
+    const price = formatAmount(averagePrice(fills));
+    const listed = markets.get(first.symbol);
     return {
       // The first and the last: after a stop the same order may be read again with more fills, and those are told too.
       fillKey: `venue-fill:${accountTag(account)}:${first.fillId}${fills.length > 1 ? `~${last.fillId}` : ''}`,
@@ -185,7 +188,8 @@ export async function fillNotices(input: {
       symbol: first.symbol,
       market,
       side: first.side,
-      price: formatAmount(averagePrice(fills)),
+      price,
+      ...(listed ? { priceStep: priceStepOf({ ...listed, tickSize: formatAmount(listed.tickSize) }, price) } : {}),
       amount: formatAmount(totalOf(fills, (fill) => fill.amount)),
       test: isTestVenue(venue.venue),
       filledAt: last.filledAt.toISOString(),
