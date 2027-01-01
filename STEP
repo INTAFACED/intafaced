@@ -1,0 +1,3 @@
+globalThis.txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
+globalThis.mm = await kit.metamask(); globalThis.who = kit.freshTester(); await kit.signUp(mm.t, who); const q = (globalThis.q = mm.t.page); await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(4000);
+print((await txt(q)).slice(0, 1100)); print((await q.getByRole('button', { name: /wallet|connect|account/i }).allInnerTexts()).join(' / ').replace(/\n/g, ' ')); await mm.t.snap('money-first');
