@@ -50,7 +50,6 @@ export default {
   '{cash} recurring to {name}': '{cash} periódicos para {name}',
   '{cash} of yours lies on {name}. An order from your wallet can use only what is on {name2}.':
     '{cash} tuyos están en {name}. Una orden desde tu billetera solo puede usar lo que hay en {name2}.',
-  '{cash} is in it, and no friend can bring you back': 'Hay {cash} dentro, y ningún amigo puede traerte de vuelta',
   '{cash} is in it, and no friend can bring you back{a}': 'Hay {cash} dentro, y ningún amigo puede traerte de vuelta{a}',
   '{cash} in Spending': '{cash} en Spending',
   '{cash} in Spending, {cash2} in your wallet, {cash3} is on its way': '{cash} en Spending, {cash2} en tu billetera, {cash3} en camino',
@@ -125,7 +124,6 @@ export default {
   '{day} to {day2}, since the first deposit. Perps on wallet {name} only. They may trade with other wallets too.':
     '{day} a {day2}, desde el primer depósito. Solo perpetuos en la billetera {name}. Puede que también opere con otras billeteras.',
   '{n} trades · Max drawdown {n2}. Net loss in this period.': '{n} operaciones · Caída máxima {n2}. Pérdida neta en este periodo.',
-  '{name} stands here already.': '{name} ya está aquí.',
   '{name}, seller since {day}': '{name}, vende desde el {day}',
   '{name} invited you. Loading your first payment date.': '{name} te invitó. Cargando la fecha de tu primer pago.',
   '{name} invited you. Open your wallet to see your first payment date before you authorize anything.':
@@ -146,26 +144,20 @@ export default {
   '{name} sends you': '{name} te envía',
   '{name} is called {name2} now. It is the same person.': '{name} ahora se llama {name2}. Es la misma persona.',
   'A QRIS code takes plain letters, numbers and signs.': 'Un código QRIS admite letras, números y signos simples.',
-  'A change this app doesn’t know': 'Un cambio que esta app no conoce',
   'A close has no reliable date. Check Activity before replaying.':
     'Un cierre no tiene una fecha fiable. Revisa Actividad antes de repetir.',
   'A code that opens this on your phone': 'Un código que abre esto en tu teléfono',
-  'A freeze doesn’t stop whoever goes to the network without our app. With your main key they can take your limit a day, and more after the wait if you don’t stop it. The same goes for a wallet that opens with a passkey, one that you brought, or one whose key you took out. “Stop everything” holds there too.':
-    'Congelar no detiene a quien vaya a la red sin nuestra app. Con tu clave principal puede llevarse tu límite por día, y más después de la espera si no lo detienes. Lo mismo vale para una billetera que se abre con una llave de acceso, una que trajiste tú o una cuya clave sacaste. «Detener todo» vale también ahí.',
   'A friend: the address of their wallet': 'Un amigo: la dirección de su billetera',
   'A friend: their @name or the address of their wallet': 'Un amigo: su @nombre o la dirección de su billetera',
   'A link from {name}': 'Un enlace de {name}',
   'A made-up company · due {day}': 'Una empresa inventada · vence el {day}',
   'A payment has no part of a cent.': 'Un pago no tiene fracciones de centavo.',
-  'A pending request can take the money out again. Confirm or stop it first, and deposit nothing before that.':
-    'Una solicitud pendiente puede volver a sacar el dinero. Confírmala o detenla primero, y no deposites nada antes.',
   'A price gap can push losses past the strategy’s limit. The full {cash} allocation is at risk. Your daily loss limit also applies.':
     'Un salto de precio puede llevar las pérdidas más allá del límite de la estrategia. Los {cash} asignados están en riesgo por completo. Tu límite de pérdida diaria también se aplica.',
   'A quarter': 'Un trimestre',
   'A separate group where made-up people join and pay. See it from both sides.':
     'Un grupo aparte donde personas inventadas se unen y pagan. Míralo desde los dos lados.',
   'A stolen everyday wallet could take {cash} today.': 'Una billetera diaria robada podría sacar {cash} hoy.',
-  'A stolen everyday wallet gets {cash} a day, not everything': 'Una billetera diaria robada se lleva {cash} al día, no todo',
   'A test uses no money.': 'Una prueba no usa dinero.',
   'A trade has no result.': 'Una operación no tiene resultado.',
   'A trader’s record{a}': 'El historial de un trader{a}',
@@ -283,15 +275,12 @@ export default {
   'Bring {cash} to Spending': 'Trae {cash} a Spending',
   'Buy again': 'Comprar de nuevo',
   'Buys {coin}': 'Compra {coin}',
-  'Call them. Each opens your link, and you read these letters to each other. If one letter differs, they mustn’t sign.':
-    'Llámalos. Cada uno abre tu enlace, y se leen estas letras en voz alta. Si una letra es distinta, no deben firmar.',
   'Call your friends today': 'Llama hoy a tus amigos',
   Calls: 'Llamadas',
   'Can still go': 'Todavía puede salir',
   'Cancel and get the money back': 'Cancelar y recuperar el dinero',
   'Cancel anytime': 'Cancela cuando quieras',
   'Cancel bill': 'Cancelar factura',
-  'Cancel everything that is pending': 'Cancelar todo lo pendiente',
   'Cancel membership': 'Cancelar membresía',
   'Cancel payment': 'Cancelar pago',
   'Cancel purchase': 'Cancelar compra',
@@ -407,7 +396,6 @@ export default {
   'Create link': 'Crear enlace',
   'Create main key': 'Crear clave principal',
   'Create new link': 'Crear enlace nuevo',
-  'Create the main key with your face or finger': 'Crea la clave principal con tu cara o tu dedo',
   'Create your own payment link': 'Crea tu propio enlace de pago',
   'Creating your address': 'Creando tu dirección',
   'Current exits': 'Salidas actuales',
@@ -429,14 +417,9 @@ export default {
   'Deposited, but a request is pending on this account. Review it now.':
     'Depositado, pero hay una solicitud pendiente en esta cuenta. Revísala ahora.',
   'Deposited.': 'Depositado.',
-  'Deposited. No friend can bring you back yet, so name some.':
-    'Depositado. Ningún amigo puede traerte de vuelta todavía, así que nombra a algunos.',
   'Deposits and withdrawals': 'Depósitos y retiros',
   'Did someone else join with {name}’s link? A new link removes them, and {name2} can join with it.':
     '¿Se unió otra persona con el enlace de {name}? Un enlace nuevo la quita, y {name2} puede unirse con él.',
-  'Did you find the old key?': '¿Encontraste la clave anterior?',
-  'Did you make one on this device already? Then go on with that one: your friends may have signed for it.':
-    '¿Ya creaste una en este dispositivo? Entonces sigue con esa: puede que tus amigos hayan firmado por ella.',
   Disconnect: 'Desconectar',
   Disconnecting: 'Desconectando',
   'Disconnecting leaves the strategy running. Use “Stop it” to stop trading.':
@@ -494,7 +477,6 @@ export default {
     'No sale nada mientras siga en pie, así que déjala si se lo pediste tú.',
   'Enough in free Spending now. It’s safe for this bill once you set it aside.':
     'Ahora hay bastante libre en Spending. Está seguro para esta factura cuando lo apartes.',
-  'Enough of them signed': 'Ya firmaron suficientes',
   'Enter a monthly cost in whole cents to set up a bill.': 'Escribe un costo mensual en centavos enteros para preparar una factura.',
   'Enter an amount with at most two decimals.': 'Escribe un importe con dos decimales como máximo.',
   'Enter whole rupiah.': 'Escribe rupias enteras.',
@@ -529,10 +511,6 @@ export default {
   'Finish the open review below first.': 'Termina primero la revisión abierta aquí abajo.',
   'First {n} friends sign, {n2} have. Then nothing leaves for {n3} days. Then it is yours.':
     'Primero firman {n} amigos, {n2} ya firmaron. Luego no sale nada durante {n3} días. Después es tuya.',
-  'First a new main key on this phone. The old one stops counting once your friends have brought you back.':
-    'Primero una nueva clave principal en este teléfono. La anterior deja de contar cuando tus amigos te hayan traído de vuelta.',
-  'First a new main key, on the phone you have now. The old one stops counting once your friends have brought you back.':
-    'Primero una nueva clave principal, en el teléfono que tienes ahora. La anterior deja de contar cuando tus amigos te hayan traído de vuelta.',
   'First close what is open.': 'Cierra primero lo que está abierto.',
   'First part': 'Primera parte',
   'First test': 'Primera prueba',
@@ -556,12 +534,8 @@ export default {
   'Freezing the card doesn’t stop anyone signed in to your account.':
     'Congelar la tarjeta no detiene a nadie que haya entrado en tu cuenta.',
   'Friday payday': 'Cobro del viernes',
-  '{name} asked for your account': '{name} pidió tu cuenta',
   '{name} can ask for it once your main key was silent for {n} days, and get it {n2} days later. One press from you ends that.':
     '{name} puede pedirla cuando tu clave principal lleve {n} días en silencio, y recibirla {n2} días después. Con pulsar una vez lo terminas.',
-  'Friends of yours named the key {name}, and it isn’t one we know as yours. From {day} it can take the account over, unless {n} friends sign for your new key before that.':
-    'Amigos tuyos nombraron la clave {name}, y no es una que conozcamos como tuya. Desde el {day} puede tomar la cuenta, a menos que antes {n} amigos firmen por tu nueva clave.',
-  'Friends, four or more are best': 'Amigos, mejor cuatro o más',
   'Friends: {name} {name2}, {name3} {name4}. 1 bring you back, {n} overrule a stolen key':
     'Amigos: {name} {name2}, {name3} {name4}. 1 te trae de vuelta, {n} anulan una clave robada',
   'From Spending': 'Desde Spending',
@@ -584,17 +558,10 @@ export default {
   'Give back{a}': 'Devolver{a}',
   'Give money back': 'Devolver dinero',
   'Give that up and test': 'Renunciar a eso y probar',
-  'Go on with the phone that has your new key. In this browser it isn’t known.':
-    'Sigue con el teléfono que tiene tu nueva clave. En este navegador no se conoce.',
-  'Go on with your phone. Your main key is made there and never touches this computer.':
-    'Sigue con tu teléfono. Tu clave principal se crea ahí y nunca toca esta computadora.',
   'Goes to {a}. This can’t be undone.': 'Va a {a}. Esto no se puede deshacer.',
-  'Good until {day}. After that you ask them again.': 'Vale hasta el {day}. Después se lo pides de nuevo.',
   'Group access {a}': 'Acceso al grupo {a}',
-  'Hand it in': 'Entregarla',
   'Hand it in now. From then on nothing leaves for {n} days.': 'Entrégala ahora. Desde entonces no sale nada durante {n} días.',
   'Hasn’t started yet': 'Aún no ha empezado',
-  'Have a protected account already? Its main key opens it here.': '¿Ya tienes una cuenta protegida? Su clave principal la abre aquí.',
   'Have an invoice? Paste its text{a}': '¿Tienes una factura? Pega su texto{a}',
   'Have four friends ready': 'Ten cuatro amigos listos',
   'Heir: {name} {name2}, once your main key was silent for {n} days. They can’t ask for it yet: that part comes later':
@@ -641,8 +608,6 @@ export default {
   'If everything rises {n}': 'Si todo sube {n}',
   'If it still goes on there, starting it here can count as one more try.':
     'Si allí todavía sigue, empezarla aquí puede contar como un intento más.',
-  'If that was your heir or a key of yours, there is nothing to do here. If it was neither, call your friends.':
-    'Si era tu heredero o una clave tuya, aquí no hay nada que hacer. Si no era ninguno de los dos, llama a tus amigos.',
   'If there is one': 'Si hay uno',
   Immediately: 'De inmediato',
   'Import {n} members': 'Importar {n} miembros',
@@ -670,13 +635,10 @@ export default {
   'Invoice payments are unavailable right now.': 'Ahora no se pueden pagar facturas.',
   'Invoice receipt': 'Recibo de la factura',
   'Is this the price? Select it, or add a $.': '¿Es este el precio? Selecciónalo, o añade un $.',
-  'Isn’t this account yours?': '¿Esta cuenta no es tuya?',
   'It belongs to somebody else. Their wallet is {name}.': 'Es de otra persona. Su billetera es {name}.',
   'It can’t be collected any more: somebody else has it, or it went back to {name}.':
     'Ya no se puede cobrar: lo tiene otra persona, o volvió a {name}.',
   'It can’t stop your friends': 'No puede detener a tus amigos',
-  'It can’t swap your friends': 'No puede cambiar a tus amigos',
-  'It can’t take everything at once': 'No puede llevarse todo de una vez',
   'It costs you': 'Te cuesta',
   'It counts the dollars you pay by card, by bank, to people, to sellers and by link, and what you send to an address with the wallet we made for you, also from trading. Not counted yet: other coins, and what a wallet you brought yourself sends to an address.':
     'Cuenta los dólares que pagas con tarjeta, por banco, a personas, a vendedores y por enlace, y lo que envías a una dirección con la billetera que creamos para ti, también desde Trading. Aún no cuenta: otras monedas, y lo que una billetera que trajiste tú envía a una dirección.',
@@ -688,17 +650,12 @@ export default {
   'It has no final check: it would have {a} on {cash} after costs.': 'No tiene prueba final: habría {a} con {cash} después de costos.',
   'It holds nothing any more.': 'Ya no tiene nada.',
   'It holds nothing right now.': 'Ahora no tiene nada.',
-  'It is about another account': 'Es sobre otra cuenta',
-  'It is in your wallet. It shows here in a moment.': 'Está en tu billetera. Aparece aquí en un momento.',
-  'It is on no other device. That is why your friends matter.': 'No está en ningún otro dispositivo. Por eso importan tus amigos.',
   'Your everyday wallet is open on this phone too, so whoever unlocks it has both.':
     'Tu billetera diaria también está abierta en este teléfono, así que quien lo desbloquee tiene las dos.',
   'It is over': 'Terminó',
   'It is tested on these': 'Se prueba en estos',
   'It is yours again': 'Vuelve a ser tuya',
   'It isn’t paid while your account is frozen.': 'No se paga mientras tu cuenta está congelada.',
-  'It isn’t settled yet whose account this is, so nothing leaves it. Deposit nothing before that is over.':
-    'Todavía no está claro de quién es esta cuenta, así que no sale nada. No deposites nada antes de que termine.',
   'It isn’t stopped yet. Try again in a moment.': 'Todavía no se ha detenido. Inténtalo de nuevo en un momento.',
   'It isn’t switched on here yet.': 'Aquí todavía no está activado.',
   'It made {cash} after costs.': 'Ganó {cash} después de costos.',
@@ -706,11 +663,8 @@ export default {
     'Puede que ya se haya pagado. El banco lo está comprobando. No lo pagues otra vez.',
   'It may have gone out.': 'Puede que haya salido.',
   'It never traded.': 'Nunca operó.',
-  'It opens for your new key now. Say once more who your friends are and what may leave in a day: nothing from before counts any more.':
-    'Ahora se abre con tu nueva clave. Di otra vez quiénes son tus amigos y cuánto puede salir en un día: nada de lo anterior cuenta ya.',
   'It trades on': 'Opera en',
   'It waits for your wallet.': 'Espera a tu billetera.',
-  'It was {name}, {name2}. Name them again if it still is.': 'Era {name}, {name2}. Nómbralo de nuevo si sigue siendo así.',
   'It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out, until {clock}. Finish this one instead of a new one: it can never go twice. Or leave it, and it never goes.':
     'Se abrió en otra pestaña, en otro dispositivo o aquí antes de que cerraras sesión. Si lo confirmaste, todavía puede salir, hasta las {clock}. Termina este en lugar de uno nuevo: nunca puede salir dos veces. O déjalo, y no sale nunca.',
   'It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out, until {clock}. Leave it, and it never goes.':
@@ -741,7 +695,6 @@ export default {
   'Leaves now': 'Sale ahora',
   'Left for you': 'Dejado para ti',
   'Let {name} withdraw up to {cash} a day': 'Permitir que {name} retire hasta {cash} al día',
-  'Let nothing out any more': 'No dejar salir nada más',
   'Let them go again': 'Dejarlos ir de nuevo',
   'Let them go again{a}': 'Dejarlos ir de nuevo{a}',
   'Limit for a day: {cash} for bills. {cash2} left before this one.':
@@ -760,7 +713,6 @@ export default {
   'Made-up people buy it, join the group and appear in your list.':
     'Personas inventadas lo compran, se unen al grupo y aparecen en tu lista.',
   'Make a new file': 'Crear un archivo nuevo',
-  'Make a new main key': 'Crear una nueva clave principal',
   'Making code…': 'Creando código…',
   'Making its file': 'Creando su archivo',
   'Manage link Created {day}{a}': 'Gestionar enlace Creado el {day}{a}',
@@ -782,10 +734,7 @@ export default {
   'Money for you': 'Dinero para ti',
   'Monthly bill{a}': 'Factura mensual{a}',
   'Monthly cost in dollars': 'Costo mensual en dólares',
-  'More friends overrule it': 'Más amigos la anulan',
   'More than today’s limit. ': 'Más que el límite de hoy. ',
-  'More than your wallet has. Dollars in trading go to your wallet first, in Money.':
-    'Más de lo que tiene tu billetera. Los dólares en Trading pasan primero a tu billetera, en Dinero.',
   'Move the reviewed amount': 'Mover el importe revisado',
   'Move to Spending': 'Mover a Spending',
   'Move to wallet': 'Mover a la billetera',
@@ -829,14 +778,9 @@ export default {
   'No complete ten minutes were found in this account.': 'No se encontraron diez minutos completos en esta cuenta.',
   'No days were set aside for this one.': 'Para esta no se reservaron días.',
   'No deposits or withdrawals yet.': 'Aún no hay depósitos ni retiros.',
-  'No everyday wallet is named now. You name it here once it can send.':
-    'Ahora no hay ninguna billetera diaria nombrada. La nombras aquí cuando pueda enviar.',
   'No everyday wallet is named, so say where it goes, and never to one that was stolen. More than today’s limit needs your main key and {n} days.':
     'No hay ninguna billetera diaria nombrada, así que di adónde va, y nunca a una que te robaron. Más que el límite de hoy necesita tu clave principal y {n} días.',
-  'No everyday wallet was left, so none is named now. You can name one here afterwards, and never one that was stolen.':
-    'No quedaba ninguna billetera diaria, así que ahora no hay ninguna nombrada. Puedes nombrar una aquí después, y nunca una que te robaron.',
   'No exchange account? Send it from a made-up one.': '¿Sin cuenta en un exchange? Envíalo desde una inventada.',
-  'No friend can do it alone': 'Ningún amigo puede hacerlo solo',
   'No funds available from Trading. {coin} has no stop loss. ': 'No hay fondos disponibles de Trading. {coin} no tiene stop loss. ',
   'No members yet. Everyone who pays by your link appears here with their paid-until date.':
     'Aún no hay miembros. Quien pague por tu enlace aparece aquí con la fecha hasta la que pagó.',
@@ -893,8 +837,6 @@ export default {
   'Nothing is charged. This page resumes automatically.': 'No se cobra nada. Esta página sigue por sí sola.',
   'Nothing is protected yet': 'Aún no hay nada protegido',
   'Nothing is protected yet{a}': 'Aún no hay nada protegido{a}',
-  'Nothing leaves': 'No sale nada',
-  'Nothing leaves now': 'Ahora no sale nada',
   'Nothing leaves now.': 'Ahora no sale nada.',
   'The new key can take the account over from {day}.': 'La nueva clave puede tomar la cuenta desde el {day}.',
   'If it doesn’t, a claim that nobody finishes lapses on {day}.': 'Si no lo hace, una solicitud que nadie termina vence el {day}.',
@@ -956,8 +898,6 @@ export default {
   'Open the drawer': 'Abrir el cajón',
   'Open the shop': 'Abrir la tienda',
   'Open the till': 'Abrir la caja',
-  'Open the wallet they named you with first.': 'Abre primero la billetera con la que te nombraron.',
-  'Open the wallet you pay with first. It becomes the everyday one.': 'Abre primero la billetera con la que pagas. Pasa a ser la diaria.',
   'Open this page on the computer where your assistant runs. What it finds then stands here too.':
     'Abre esta página en la computadora donde funciona tu asistente. Lo que encuentre aparece entonces también aquí.',
   'Open your link again to go on. If it no longer works, ask the owner.':
@@ -975,8 +915,6 @@ export default {
   'Leaving the group also cancels the payments.': 'Salir del grupo también cancela los pagos.',
   'Or another amount in rupiah': 'U otro importe en rupias',
   'Or another amount{a}': 'U otro importe{a}',
-  'Or do you still have its main key? Then nobody has to bring you back.':
-    '¿O todavía tienes su clave principal? Entonces nadie tiene que traerte de vuelta.',
   'Or scan it with the camera.': 'O escanéalo con la cámara.',
   'Or send to this address from any wallet, on  only.': 'O envía a esta dirección desde cualquier billetera, solo en .',
   'Order box': 'Panel de órdenes',
@@ -994,8 +932,6 @@ export default {
   'Our part is already in the price. If you trade here, your first {cash} a month in shops has none.':
     'Nuestra parte ya está en el precio. Si operas aquí, tus primeros {cash} al mes en tiendas no la tienen.',
   'Our service is away.': 'Nuestro servicio no responde.',
-  'Our warnings about it aren’t on yet, not even while the app is open.':
-    'Nuestros avisos sobre ella todavía no están activos, ni siquiera mientras la app está abierta.',
   Over: 'Terminado',
   'Paid before': 'Pagado antes',
   'Paid by your wallet, usually less than a cent': 'Lo paga tu billetera, normalmente menos de un centavo',
@@ -1204,7 +1140,6 @@ export default {
   'Shop name{a}': 'Nombre de la tienda{a}',
   'Shops can’t be paid right now. Nothing was sent. Pay another way.':
     'Ahora no se puede pagar a tiendas. No se envió nada. Paga de otra forma.',
-  'Shorter than for real:': 'Más corto que de verdad:',
   'Should be in the drawer': 'Debería haber en el cajón',
   'Show address': 'Mostrar dirección',
   'Show code': 'Mostrar código',
@@ -1218,7 +1153,6 @@ export default {
   'Signed by the seller’s wallet': 'Firmado por la billetera de quien vende',
   'Signed by your wallet': 'Firmado por tu billetera',
   'Signed. Our own warnings didn’t start for you.': 'Firmado. Nuestros propios avisos no empezaron para ti.',
-  'Signed. Your friend sees it on their device now.': 'Firmado. Tu amigo lo ve ahora en su dispositivo.',
   'Signing out…': 'Cerrando sesión…',
   Simulate: 'Simular',
   'Simulated funds. No real dollars move.': 'Fondos simulados. No se mueven dólares reales.',
@@ -1227,10 +1161,7 @@ export default {
   'Skip {day}': 'Saltar el {day}',
   'Skip this month': 'Saltar este mes',
   'Skip this week': 'Saltar esta semana',
-  'Somebody else is taking your account': 'Otra persona está tomando tu cuenta',
   'Somebody is paying this right now.': 'Alguien está pagando esto ahora mismo.',
-  'Somebody is to take this account over. Deposit nothing before that is over.':
-    'Alguien va a tomar esta cuenta. No deposites nada antes de que termine.',
   'Somebody is to take this account over. Nothing was sent.': 'Alguien va a tomar esta cuenta. No se envió nada.',
   'Something small you can hand over now. For something valuable, wait until this says Paid.':
     'Algo pequeño puedes entregarlo ya. Para algo valioso, espera a que aquí diga Pagado.',
@@ -1276,15 +1207,12 @@ export default {
   'Sub-cent rounding': 'Redondeo por debajo del centavo',
   'Suppliers paid': 'Proveedores pagados',
   'Switch on': 'Activar',
-  'Switch them on': 'Activarlas',
   '{cash}, the shop adds {cash2}.': '{cash}, la tienda suma {cash2}.',
   'Take 0xcccccccccccccccccccccccccccccccccccccccc off': 'Quitar 0xcccccccccccccccccccccccccccccccccccccccc',
   'Take {n} {name} out of trading. {n2} {name2} arrives.': 'Sacar {n} {name} de Trading. Llegan {n2} {name2}.',
-  'Take {name} off': 'Quitar a {name}',
   'Take a payment': 'Aceptar un pago',
   'Take another payment': 'Aceptar otro pago',
   'Take away {name}': 'Quitar {name}',
-  'Take it off my list': 'Quitarla de mi lista',
   'Taken after seven days. Nothing for regulars or a bill you give back.':
     'Se toma después de siete días. Nada por clientes habituales ni por una cuenta que devuelves.',
   'Taken from your address, never more than you authorized.': 'Se toma de tu dirección, nunca más de lo que autorizaste.',
@@ -1299,8 +1227,6 @@ export default {
     'No coincide con el libro. Cuenta una vez más, o déjalo así: el dueño ve la diferencia.',
   'That is another main key, {name}. This account listens to {name2}, and {name3} asks to take it over. If your device offers more than one, take one of these.':
     'Esa es otra clave principal, {name}. Esta cuenta obedece a {name2}, y {name3} pide tomarla. Si tu dispositivo ofrece más de una, toma una de estas.',
-  'That key holds {name} too. Do the same for that one: its own friends sign.':
-    'Esa clave tiene también la de {name}. Haz lo mismo con esa: firman sus propios amigos.',
   'That key holds your account too. Do the same for that one: its own friends sign.':
     'Esa clave tiene también tu cuenta. Haz lo mismo con esa: firman sus propios amigos.',
   'The Lab is reading it': 'El laboratorio la está leyendo',
@@ -1308,8 +1234,6 @@ export default {
     'El laboratorio está empezando esta prueba. Su respuesta llega aquí por sí sola.',
   'The Lab is testing it on the first {n} days. This page shows the answer by itself.':
     'El laboratorio la está probando en los primeros {n} días. Esta página muestra la respuesta por sí sola.',
-  'The address of the wallet it goes to': 'La dirección de la billetera a la que va',
-  'The address of your protected account': 'La dirección de tu cuenta protegida',
   'The assistant connected, possibly on another device. If that wasn’t you, disconnect it on this page.':
     'El asistente se conectó, quizá en otro dispositivo. Si no fuiste tú, desconéctalo en esta página.',
   'The assistant connected, possibly on another device. If you don’t want it, press “Disconnect” under “Permissions”.':
@@ -1327,7 +1251,6 @@ export default {
     'El bloqueo de seguridad del banco está activo. Esta factura no se ha cancelado. Inténtalo de nuevo cuando se levante.',
   'The card was declined. Check the sale before trying another way.':
     'La tarjeta fue rechazada. Comprueba la venta antes de probar otra forma.',
-  'The claim was stopped. Nothing leaves until {day}.': 'La solicitud se detuvo. No sale nada hasta el {day}.',
   'The coin it is about': 'La moneda de la que trata',
   'The connection broke. It never got through. If you try it again, it is the very same one, so it can never go twice.':
     'La conexión se cortó. Nunca llegó a pasar. Si lo intentas de nuevo, es exactamente el mismo, así que nunca puede salir dos veces.',
@@ -1367,11 +1290,8 @@ export default {
   'The shop says {n} is right': 'La tienda dice que {n} es correcto',
   'The shop wasn’t paid. {cash} is on its way back to your wallet.': 'No se pagó a la tienda. {cash} van de vuelta a tu billetera.',
   'The wallet open here': 'La billetera abierta aquí',
-  'The wallet that is open here owns it from now on. Nothing from before counts any more, so say all of it again.':
-    'La billetera abierta aquí es la dueña desde ahora. Nada de lo anterior cuenta ya, así que dilo todo otra vez.',
   'The whole account goes to {name}': 'Toda la cuenta pasa a {name}',
   'The whole bill was paid: {cash}. {cash2} of it went back.': 'Se pagó la cuenta completa: {cash}. De ahí volvieron {cash2}.',
-  'Their key comes in': 'Llega su clave',
   'Their main key has been silent for 1 minute. Try to reach them first: we tell them when you ask, and with their app closed only if their notifications are on.':
     'Su clave principal lleva 1 minuto en silencio. Intenta primero contactarle: le avisamos cuando la pidas, y con su app cerrada solo si tiene las notificaciones activadas.',
   'Their phone has the bill.': 'Su teléfono tiene la cuenta.',
@@ -1389,13 +1309,10 @@ export default {
   'They don’t': 'No',
   'They match. Connect for 1 hour': 'Coinciden. Conectar por 1 hora',
   'They reach this device with the app closed too.': 'Llegan a este dispositivo también con la app cerrada.',
-  'Friends and heir hear of it only while their app is open.': 'Los amigos y el heredero se enteran solo mientras su app está abierta.',
   'They reach you only while the app is open until you connect the main key here once.':
     'Te llegan solo mientras la app está abierta, hasta que conectes aquí una vez la clave principal.',
   'They take payments and see their own sales. Nothing else in your account opens for them.':
     'Aceptan pagos y ven sus propias ventas. No se les abre nada más de tu cuenta.',
-  'This account has another main key now, {name}. The key your friends signed for had it before, and doesn’t open it any more.':
-    'Esta cuenta tiene ahora otra clave principal, {name}. La clave por la que firmaron tus amigos la tenía antes, y ya no la abre.',
   'This bill has already been paid. Nothing left your account.': 'Esta factura ya se pagó. No salió nada de tu cuenta.',
   'This bill is above your extra-checks allowance. Review your limits before trying again.':
     'Esta factura supera lo que pasa sin comprobaciones extra. Revisa tus límites antes de intentarlo de nuevo.',
@@ -1410,9 +1327,6 @@ export default {
   'This is a large sum. Ask the seller to read you the last {n} characters of their address, in person or by phone.':
     'Es un importe grande. Pide a quien vende que te lea los últimos {n} caracteres de su dirección, en persona o por teléfono.',
   'This is over the limit. Nothing was sent.': 'Esto supera el límite. No se envió nada.',
-  'This is the account of {name}, whom you help. This page is for them: send them the link instead.':
-    'Esta es la cuenta de {name}, a quien ayudas. Esta página es para esa persona: envíale el enlace.',
-  'This is the account your link names. Go on if it is yours.': 'Esta es la cuenta que nombra tu enlace. Sigue si es tuya.',
   'This is the payment of {day} that wasn’t made.': 'Este es el pago del {day} que no se hizo.',
   'No other one follows.': 'No sigue ningún otro.',
   'The next one goes by itself on {day}.': 'El próximo sale por sí solo el {day}.',
@@ -1437,8 +1351,6 @@ export default {
     'Este mes no está pagado: tu cuenta estaba congelada cuando vencía. No se cobrará automáticamente. Tienes acceso hasta el {day}.',
   'This much can’t safely leave trading right now. Check your open trades.':
     'Ahora no puede salir tanto de Trading sin riesgo. Revisa tus operaciones abiertas.',
-  'This network has no dollar coin we know, so no limit can be set in dollars.':
-    'Esta red no tiene una moneda en dólares que conozcamos, así que no se puede fijar un límite en dólares.',
   'This page can’t be loaded right now': 'Ahora no se puede cargar esta página',
   'This page names another address than the seller gave. Nothing was charged. Ask the seller, in person or by phone, for a new link.':
     'Esta página nombra otra dirección que la que dio quien vende. No se cobró nada. Pídele, en persona o por teléfono, un enlace nuevo.',
@@ -1468,7 +1380,6 @@ export default {
   'Tip, if you like': 'Propina, si quieres',
   'To {name}': 'A {name}',
   'To a friend by name, or to any address.': 'A un amigo por su nombre, o a cualquier dirección.',
-  'To which wallet of yours, 0x…': 'A qué billetera tuya, 0x…',
   'To your everyday wallet. More than today’s limit needs your main key and 1 minute.':
     'A tu billetera diaria. Más que el límite de hoy necesita tu clave principal y 1 minuto.',
   'To your everyday wallet. More than today’s limit needs your main key and {n} days.':
@@ -1486,7 +1397,6 @@ export default {
   'Turn off and withdraw all': 'Desactivar y retirarlo todo',
   'Turn on again': 'Activar de nuevo',
   'Turn on savings': 'Activar ahorros',
-  'Two friends mustn’t be one person, and none of them you.': 'Dos amigos no pueden ser la misma persona, y ninguno puedes ser tú.',
   'Two more friends have to sign': 'Tienen que firmar dos amigos más',
   'Two steps on this computer': 'Dos pasos en esta computadora',
   'Type the PIN that the shop’s owner gave you. It lasts twelve hours on this phone.':
@@ -1520,8 +1430,6 @@ export default {
   'Wallet balance {cash}. No deposit yet. Only money above {cash2} goes into savings.':
     'Saldo de la billetera {cash}. Aún sin depósito. Solo el dinero por encima de {cash2} pasa a ahorros.',
   'Warnings:': 'Avisos:',
-  'We can tell you of it only while the app is open. While it is closed nothing reaches you yet, so your friend has to call you.':
-    'Solo podemos avisarte mientras la app está abierta. Mientras está cerrada todavía no te llega nada, así que tu amigo tiene que llamarte.',
   'We can’t check right now whether this is open. We keep trying.':
     'Ahora no podemos comprobar si esto está abierto. Seguimos intentándolo.',
   'We can’t check your account right now, so nothing is charged.': 'Ahora no podemos comprobar tu cuenta, así que no se cobra nada.',
@@ -1544,41 +1452,27 @@ export default {
   'What for?{a}': '¿Para qué?{a}',
   'What has to be sent isn’t this payment. Nothing was sent.': 'Lo que hay que enviar no es este pago. No se envió nada.',
   'What has to be signed pays somebody else. Nothing was signed.': 'Lo que hay que firmar paga a otra persona. No se firmó nada.',
-  'What is protected can’t be read right now': 'Ahora no se puede leer lo que está protegido',
   'What is protected can’t be read right now{a}': 'Ahora no se puede leer lo que está protegido{a}',
   'What stays yours isn’t counted: money for trading, for Spending, and for your protected money {n} hours after we told you it counts as yours. What protected money pays out has the limit you gave it there.':
     'Lo que sigue siendo tuyo no cuenta: el dinero para trading, para Spending, y para tu dinero protegido {n} horas después de que te dijimos que cuenta como tuyo. Lo que paga el dinero protegido tiene el límite que le pusiste ahí.',
   'What we read': 'Lo que leemos',
-  'What you asked your friends ran out on {day}, and nobody can sign it any more. Ask them again: your new key stays the same, and your link is a new one.':
-    'Lo que pediste a tus amigos venció el {day}, y ya nadie puede firmarlo. Pídeselo de nuevo: tu nueva clave sigue siendo la misma, y tu enlace es nuevo.',
-  'What you call your heir': 'Cómo llamas a tu heredero',
   'What you can spend can’t be read right now.': 'Ahora no se puede leer cuánto puedes gastar.',
-  'What you confirmed before it hasn’t gone through yet. This takes its place, so that one won’t go.':
-    'Lo que confirmaste antes aún no ha pasado. Esto toma su lugar, así que aquello no saldrá.',
   'What your AI can’t do': 'Lo que tu IA no puede hacer',
   'What your last {n} days would have paid, with another share or bill.':
     'Lo que habrían pagado tus últimos {n} días, con otra parte u otra factura.',
   'What your wallet allows': 'Lo que permite tu billetera',
-  'Whatever friends signed before this claim came in doesn’t count any more.':
-    'Lo que firmaron los amigos antes de que llegara esta solicitud ya no cuenta.',
   'When to pay': 'Cuándo pagar',
   'Where this job stands': 'Cómo va este trabajo',
   'Which account': 'Qué cuenta',
-  'Which account is it? A friend can send you its link: it stands in their app under “People you help”.':
-    '¿Qué cuenta es? Un amigo puede enviarte su enlace: está en su app, en «Personas a las que ayudas».',
   'Which is the price? Select it, or add a $.': '¿Cuál es el precio? Selecciónalo, o añade un $.',
   'While the app is open. Whether they reach this device with the app closed can’t be read right now. Friends and heir hear of it only while their app is open.':
     'Mientras la app está abierta. Ahora no se puede leer si llegan a este dispositivo con la app cerrada. Los amigos y el heredero se enteran solo mientras su app está abierta.',
-  'Who gets it': 'Quién lo recibe',
   'Whoever has the wallet that is open here can take {cash} a day, and all of it after {n} days.':
     'Quien tenga la billetera abierta aquí puede llevarse {cash} al día, y todo después de {n} días.',
   'Whoever has the wallet that owns it can take {cash} a day, and all of it after {n} days.':
     'Quien tenga la billetera dueña puede llevarse {cash} al día, y todo después de {n} días.',
   'Whoever has your key can take {cash} a day, and everything in {n} days, unless {n2} friends have signed before. From then on nothing leaves for {n3} days, and that key can’t stop it.':
     'Quien tenga tu clave puede llevarse {cash} al día, y todo en {n} días, a menos que antes hayan firmado {n2} amigos. Desde entonces no sale nada durante {n3} días, y esa clave no puede detenerlo.',
-  'Whoever holds your lost phone and unlocks it could then take up to {cash} a day. Signing it out isn’t enough: the wallet on it still signs.':
-    'Quien tenga tu teléfono perdido y lo desbloquee podría llevarse hasta {cash} al día. Cerrar su sesión no basta: la billetera que tiene sigue firmando.',
-  'Whom to call': 'A quién llamar',
   'Will be taken on {day}': 'Se cobra el {day}',
   'With payday{a}{b}': 'Con cobro{a}{b}',
   'With the app closed they reach your other device, not this one. Friends and heir hear of it only while their app is open.':
@@ -1596,7 +1490,6 @@ export default {
   'Would it have paid, after costs, to buy {coin} when its {n}-hour average crosses above the {n2}-hour one, and to sell when it crosses back or {n3} below? Test it with {cash} and {cash2} a trade.':
     '¿Habría dado dinero, después de costos, comprar {coin} cuando su media de {n} horas cruza por encima de la de {n2}, y vender cuando vuelve a cruzar o {n3} por debajo? Pruébalo con {cash} y {cash2} por operación.',
   'Writing it down…': 'Anotándolo…',
-  'Yes, take it off my list': 'Sí, quitarla de mi lista',
   'You allow one payment of {cash} to {name}, and nothing else. Once it has arrived, only {name2} can give it back.':
     'Permites un pago de {cash} a {name}, y nada más. Cuando haya llegado, solo {name2} puede devolverlo.',
   'You allow one payment of {cash} to the former {name}, and nothing else. Once it has arrived, only the former {name2} can give it back.':
@@ -1625,16 +1518,11 @@ export default {
   'You can spend now {cash}': 'Puedes gastar ahora {cash}',
   'You can spend now{a}': 'Puedes gastar ahora{a}',
   'You can spend …': 'Puedes gastar …',
-  'You confirm it then. You can stop it until you do.': 'Lo confirmas entonces. Puedes detenerlo hasta que lo hagas.',
   'You froze everything. Until you open it again, our app takes nothing out of your protected money and loosens nothing. You can still stop everything here, which holds on the network too, and get back in with your friends.':
     'Lo congelaste todo. Hasta que lo abras de nuevo, nuestra app no saca nada de tu dinero protegido ni afloja nada. Todavía puedes detenerlo todo aquí, lo que vale también en la red, y volver a entrar con tus amigos.',
   'You get a personal address for this purchase. Money sent there can only pay for this, and anything extra stays yours.':
     'Recibes una dirección personal para esta compra. El dinero que llegue ahí solo puede pagar esto, y lo que sobre sigue siendo tuyo.',
-  'You get no more warnings about it, and what you send there counts toward your limit. If it is yours, its main key brings it back.':
-    'No recibes más avisos sobre ella, y lo que envíes ahí cuenta para tu límite. Si es tuya, su clave principal la trae de vuelta.',
   'You have {cash} free. Starting requires {cash2} available.': 'Tienes {cash} libres. Para empezar hacen falta {cash2} disponibles.',
-  'You have nothing to do until {day}. Keep this device: your new main key is on it.':
-    'No tienes que hacer nada hasta el {day}. Conserva este dispositivo: tu nueva clave principal está en él.',
   'You have paid shops {cash} this month without our part. That starts again with the new month.':
     'Este mes pagaste {cash} en tiendas sin nuestra parte. Vuelve a empezar con el nuevo mes.',
   'You have seen some of the last {n} days of {coin} before, so they can’t check this idea any more. You can still test it on the first {n2} days, without that check. An idea for a coin you haven’t tested can have one: connect your assistant once more and ask it.':
@@ -1686,16 +1574,11 @@ export default {
   'Your customer opens Pay and presses Scan. It can be paid once.': 'Tu cliente abre Pay y pulsa Escanear. Se puede pagar una vez.',
   'Your customers read who they pay. Now that is {name}.': 'Tus clientes leen a quién pagan. Ahora es {name}.',
   'Your daily limit lets {cash} go now.': 'Tu límite diario deja salir {cash} ahora.',
-  'Your dollars lie on another network. This account takes them on {name} only.':
-    'Tus dólares están en otra red. Esta cuenta los recibe solo en {name}.',
   'Your earlier purchase': 'Tu compra anterior',
   'Your everyday wallet can’t send this yet. Your main key requests it. Available in {n} days, then you confirm it here.':
     'Tu billetera diaria todavía no puede enviar esto. Lo solicita tu clave principal. Disponible en {n} días, y luego lo confirmas aquí.',
-  'Your everyday wallet goes on': 'Tu billetera diaria sigue activa',
   'Your everyday wallet is stolen. You switch it off with your main key. It is over at once.':
     'Te roban la billetera diaria. La desactivas con tu clave principal. Termina al instante.',
-  'Your everyday wallet isn’t open here or can’t send yet. This goes on without it. If your main key has too little for the network’s fee, the next step says so.':
-    'Tu billetera diaria no está abierta aquí o aún no puede enviar. Esto sigue sin ella. Si tu clave principal tiene muy poco para la comisión de red, el siguiente paso lo dice.',
   'Your everyday wallet isn’t open here. Your main key requests it. Available in {n} days, then you confirm it here.':
     'Tu billetera diaria no está abierta aquí. Lo solicita tu clave principal. Disponible en {n} días, y luego lo confirmas aquí.',
   'Your first bill at this shop. It is yours after seven days, if the bill isn’t given back.':
@@ -1708,17 +1591,11 @@ export default {
     'Engañan a tus amigos. Tú y {n} de ellos lo detienen. No sale nada durante {n2} días, y luego vuelve a ser tuya.',
   'Your friends are fooled. You and one of them stop it. Nothing leaves for {n} days, then it is yours again.':
     'Engañan a tus amigos. Tú y uno de ellos lo detienen. No sale nada durante {n} días, y luego vuelve a ser tuya.',
-  'Your heir has asked for this account. Show first that you are there, and deposit nothing before that.':
-    'Tu heredero pidió esta cuenta. Muestra primero que estás ahí, y no deposites nada antes.',
   'Your heir: the address of their wallet': 'Tu heredero: la dirección de su billetera',
   'Your heir: their @name or the address of their wallet': 'Tu heredero: su @nombre o la dirección de su billetera',
   'Your last authorized payment is coming up. Renew, or your membership ends. At most {cash} over {n} payments.':
     'Se acerca tu último pago autorizado. Renueva, o tu membresía termina. {cash} como máximo en {n} pagos.',
   'Your limit lets {cash} go now.': 'Tu límite deja salir {cash} ahora.',
-  'Your main key is made with your face or finger on this phone. We never see it, and nobody can bring you back but your friends.':
-    'Tu clave principal se crea con tu cara o tu dedo en este teléfono. Nunca la vemos, y nadie puede traerte de vuelta más que tus amigos.',
-  'Your main key is on this device, and the account listens to it. Nothing is lost.':
-    'Tu clave principal está en este dispositivo, y la cuenta le obedece. No se perdió nada.',
   'Your main key is on this phone': 'Tu clave principal está en este teléfono',
   'Your main key is stolen. {n} of your {n2} friends sign within {n3} days. After {n4} days without them all of it can leave. Nothing leaves for {n5} days, then it is yours again.':
     'Te roban la clave principal. Firman {n} de tus {n2} amigos en {n3} días. Después de {n4} días sin ellos puede salir todo. No sale nada durante {n5} días, y luego vuelve a ser tuya.',
@@ -1755,39 +1632,26 @@ export default {
   'a month, first {n} days free': 'por mes, los primeros {n} días gratis',
   'a month, to {name}': 'por mes, a {name}',
   'a trade, of {cash}': 'por operación, de {cash}',
-  'a wallet of yours': 'una billetera tuya',
   'about {n} {coin}': 'alrededor de {n} {coin}',
-  'and sign in as you': 'e inicia sesión como tú',
-  'asked twice, so that it is sure to come back': 'pedido dos veces, para que sea seguro que vuelve',
   'awaiting confirmation, fee included': 'esperando confirmación, comisión incluida',
-  'can leave today, and {cash} every day after until your friends have signed':
-    'pueden salir hoy, y {cash} cada día después hasta que tus amigos hayan firmado',
   'can still go now': 'todavía puede salir ahora',
   'cash, kept on this phone': 'efectivo, guardado en este teléfono',
   'every hour': 'cada hora',
-  'four are best, three the fewest, by @name or wallet address. What you chose here comes along':
-    'cuatro es lo mejor, tres el mínimo, por @nombre o dirección de billetera. Lo que elegiste aquí viene contigo',
   'free in Spending': 'libre en Spending',
   'from a wallet': 'desde una billetera',
-  'is all the time you have. After that everything can leave, unless {n} friends have signed':
-    'es todo el tiempo que tienes. Después puede salir todo, a menos que hayan firmado {n} amigos',
   'its words': 'sus palabras',
   'not connected': 'no conectado',
   'not paid yet': 'aún no pagado',
-  'nothing for now': 'nada por ahora',
   'of new wins, on {day}': 'de las nuevas ganancias, el {day}',
   'on its way to Spending': 'en camino a Spending',
   'one more way in': 'una forma más de entrar',
   'one-time': 'una sola vez',
-  'optional, gets it when you are gone': 'opcional, la recibe cuando ya no estés',
-  'optional, off until you name it': 'opcional, desactivada hasta que la nombres',
   'pending request, {name}': 'solicitud pendiente, {name}',
   read: 'leído',
   received: 'recibido',
   running: 'en marcha',
   sending: 'enviando',
   signed: 'firmado',
-  'stays lost': 'queda perdida',
   'the former {name}': 'quien antes era {name}',
   'to spend, your bills are already out of it': 'para gastar, tus facturas ya están descontadas',
   'until your friends have signed': 'hasta que tus amigos hayan firmado',
@@ -1818,10 +1682,6 @@ export default {
     'También da acceso al dinero de tu dirección, así que mantenlo en secreto.',
   'every wait here is minutes.': 'aquí cada espera es de minutos.',
   'With real money it will be days.': 'Con dinero real serán días.',
-  '{a} every wait here is minutes. With real money it will be days.': '{a} aquí cada espera es de minutos. Con dinero real serán días.',
-  '{a} money in trading, and what lies in your everyday wallet itself.':
-    '{a} el dinero en Trading, y lo que hay en tu propia billetera diaria.',
-  '{a} no expert from outside has looked at the contract yet.': '{a} ningún experto externo ha revisado el contrato todavía.',
   '{a} short in free Spending.': '{a} faltan en lo libre de Spending.',
   '{a} since {clock}. It reached its limit for a day. {b} {c}': '{a} desde las {clock}. Llegó a su límite de un día. {b} {c}',
   '{a} · We can’t confirm free Spending.': '{a} · No podemos confirmar lo libre en Spending.',
@@ -1852,17 +1712,11 @@ export default {
     'Le diste la última palabra a tu clave principal, así que solo esa clave puede detenerlo.',
   'It can take the account over now, unless {n} friends sign for your new key before that.':
     'Ya puede tomar la cuenta, a menos que antes {n} amigos firmen por tu nueva clave.',
-  'It still pays, up to {cash} a day, until your friends have signed.':
-    'Todavía paga, hasta {cash} al día, hasta que tus amigos hayan firmado.',
-  'It takes {n} of {n2}, and none of them ever sees a key of yours.': 'Hacen falta {n} de {n2}, y ninguno ve nunca una clave tuya.',
   'It worked.': 'Funcionó.',
-  'Once {n} of them have signed, the key they stole has no say in it.':
-    'Cuando {n} de ellos hayan firmado, la clave robada ya no decide nada.',
   'Other friends or a higher limit wait {n} days too, and end when yours have signed.':
     'Otros amigos o un límite más alto también esperan {n} días, y terminan cuando los tuyos hayan firmado.',
   'Somebody told them it was you.': 'Alguien les dijo que eras tú.',
   'Ask each of them whom they spoke to.': 'Pregunta a cada uno con quién habló.',
-  'Then that key stops this, and the account stays yours.': 'Entonces esa clave detiene esto, y la cuenta sigue siendo tuya.',
   'While a claim stands, no key moves anything.': 'Mientras una solicitud siga en pie, ninguna clave mueve nada.',
   'That holds for theirs too.': 'Eso vale también para la suya.',
   'Your main key has to request it.': 'Lo tiene que solicitar tu clave principal.',
@@ -1918,8 +1772,6 @@ export default {
   '{name}, set for {day} at {clock}': '{name}, programado para el {day} a las {clock}',
   '{name} keeps its own closed days among these. If you test them now, it loses its final check for good.':
     '{name} cuenta sus propios días cerrados entre estos. Si los pruebas ahora, pierde su comprobación final para siempre.',
-  'It is on no other device. That is why your friends matter. Your everyday wallet is open on this phone too, so whoever unlocks it has both.':
-    'No está en ningún otro dispositivo. Por eso importan tus amigos. Tu billetera diaria también está abierta en este teléfono, así que quien lo desbloquee tiene las dos.',
   'You can stop a request only before it takes effect. Shall we tell you on this computer, also with the app closed?':
     'Solo puedes detener una solicitud antes de que surta efecto. ¿Te avisamos en esta computadora, también con la app cerrada?',
   'You can stop a request only before it takes effect.': 'Solo puedes detener una solicitud antes de que surta efecto.',

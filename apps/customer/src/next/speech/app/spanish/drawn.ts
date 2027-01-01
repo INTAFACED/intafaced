@@ -674,8 +674,6 @@ export default {
     '{join} están detrás de tu stop en {shown}. Abrirían una posición nueva después de que tu stop cerrara esta.',
   'Margin held for your {many} open {coinOf} order': 'Margen apartado para tus {many} órdenes abiertas de {coinOf}',
   'Your spread{when} can {side} up to {shown} {coinOf}': 'Tu orden repartida{when} puede {side} hasta {shown} {coinOf}',
-  'Your friends bring you back': 'Tus amigos te traen de vuelta',
-  'Your friends shut them out': 'Tus amigos los dejan fuera',
   'First look': 'Primera vista',
   'Colour of the app': 'Color de la app',
   'Show me around': 'Enséñame la app',

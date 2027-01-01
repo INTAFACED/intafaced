@@ -5,8 +5,10 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { keepFilled, keptWhole } from './active-account-kept.mjs';
 import { viewerToken } from './beta-front.mjs';
+import { atHome, bringHome, homeChain, homeFile, payFirst, planFirst, readHome, staysFor } from './beta-home.mjs';
 import { actorHash } from './beta-rewind-scrub.mjs';
 import { deleteActorTapes, loadOrCreateSalt } from './beta-rewind-store.mjs';
+import { CHAIN_HOST, CHAIN_PORTS } from '../scripts/local-test-facts.mjs';
 import { giftReports, liveDeps, readTestnet, testnetAddress, testnetCandidates, testnetStep } from './beta-testnet.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -46,10 +48,10 @@ export function readBankInstance(gates) {
   return `${bank.pid}:${bank.kernelStart ?? bank.startedAt}`;
 }
 
-/** `whole`: whose Spending somebody else gives back, the grant in it. */
-export function planPartner({ granted, tokens, bankInstance = null, whole = new Set() }) {
+/** `whole`: whose Spending somebody else gives back, the grant in it. `home`: the first dollars come into the own wallet, and nobody new gets any here. */
+export function planPartner({ granted, tokens, bankInstance = null, whole = new Set(), home = false }) {
   return Object.entries(granted)
-    .filter(([userId]) => !whole.has(userId))
+    .filter(([userId, g]) => !whole.has(userId) && !g.homeWallet && !(home && !g.partnerAt))
     .filter(([, g]) => tokens.has(g.token) && !(bankInstance && g.partnerAt && g.partnerInstance === bankInstance))
     .map(([userId, g]) => ({ userId, first: !g.partnerAt }));
 }
@@ -237,12 +239,81 @@ async function pass({ root, checkout }) {
     const granted = readJson(files.granted, {});
     granted[f.userId] = { token: f.token, asset: GRANT.asset, amount: GRANT.amount, at: new Date().toISOString() };
     writePrivate(files.granted, granted);
-    console.log(`invited ${f.email}: ${GRANT.amount} TEST ${GRANT.asset} granted at the TEST partner`);
+    console.log(
+      `invited ${f.email}: ${GRANT.amount} TEST ${GRANT.asset} granted ${atHome() ? 'into their own wallet' : 'at the TEST partner'}`,
+    );
   }
-  await keepAtPartner({ gates, tokens, files, whole });
+  if (atHome())
+    await bringFirst({ root, gates, secrets, tokens, files }).catch((err) =>
+      console.log(`invited: dollars for the own wallet: ${err.message}`),
+    );
+  await keepAtPartner({ gates, tokens, files, whole, home: atHome() });
   // On practice nobody needs dollars on the test network; what is on its way there waits and goes on after the switch back.
   if (process.env.LOCAL_STACK_USER_VENUE !== 'practice') await sendOnTestnet({ gates, secrets, tokens, files, checkout });
   await reportGifts({ gates, files });
+}
+
+/**
+ * The first dollars of somebody new, into their own wallet: paid once, because the chain takes their name once. Which wallet is written down before it is
+ * asked for, so another wallet that they connect in between gets nothing. And what came into Spending for somebody whose dollars are home goes there too.
+ */
+export async function bringFirst({
+  root,
+  gates,
+  secrets,
+  tokens,
+  files,
+  first = (one) => payFirst({ url: `http://${CHAIN_HOST}:${CHAIN_PORTS.relay}/payin-deliver`, ...one }),
+  chainOf = homeChain,
+  door = partnerToolDoor,
+  log = (l) => console.log(l),
+}) {
+  const wallets = gates.walletsOf(secrets);
+  const keep = (user, more) => {
+    const all = readJson(files.granted, {});
+    all[user] = { ...all[user], ...more };
+    writePrivate(files.granted, all);
+  };
+  for (const one of planFirst({ granted: readJson(files.granted, {}), tokens, wallets })) {
+    keep(one.user, { homeWallet: one.wallet });
+    try {
+      const tx = await first(one);
+      keep(one.user, { homeAt: new Date().toISOString(), homeTx: tx });
+      markChanged(files.changed, readJson(files.granted, {})[one.user]?.token);
+      log(`invited ${one.user}: ${one.amount} TEST ${GRANT.asset} lie in their own wallet`);
+    } catch (err) {
+      log(`invited ${one.user}: the first dollars are NOT in their wallet yet: ${err.message}`);
+    }
+  }
+  const home = readHome(homeFile(root)).people,
+    moved = new Set(Object.keys(home).filter((user) => !home[user].stays)),
+    fresh = Object.entries(readJson(files.granted, {})).filter(([user, g]) => g.homeAt && !home[user]);
+  for (const [user] of fresh) moved.add(user);
+  if (moved.size === 0) return;
+  const book = gates.spendingBook(secrets),
+    monthly = gates.monthlyFromSpending(secrets),
+    open = (user) => home[user]?.moves.some((m) => !m.sentAt && !m.dropped);
+  const due = [...moved].filter((user) => {
+    const free = book.get(user)?.free ?? 0n;
+    return open(user) || staysFor({ free, wallet: wallets.get(user), monthly: monthly.has(user) }) === null;
+  });
+  if (due.length === 0) return;
+  const chain = await chainOf(gates.gatePaths().stateDir);
+  const ask = door(await gates.makeContext({ log: () => {} }));
+  for (const user of due)
+    try {
+      const made = await bringHome({
+        file: homeFile(root),
+        user,
+        wallet: wallets.get(user),
+        free: book.get(user)?.free ?? 0n,
+        ask,
+        paid: chain.paid,
+      });
+      if (made) log(`invited ${user}: ${made.amount} TEST ${GRANT.asset} went from Spending into their own wallet`);
+    } catch (err) {
+      log(`invited ${user}: what came into Spending is NOT in their wallet yet: ${err.message}`);
+    }
 }
 
 function giftDoor(ctx) {
@@ -327,7 +398,7 @@ export async function keepGrantAtPartner(call, userId) {
   return refused(await call('/fund', { owner: userId, fundId: PARTNER_FUND_ID, assetId: GRANT.asset, amount: GRANT.amount }));
 }
 
-function partnerToolDoor(ctx) {
+export function partnerToolDoor(ctx) {
   return async (route, body) => {
     const raw = JSON.stringify(body);
     const res = await fetch(`${ctx.url('bank')}/test-partner${route}`, {
@@ -357,9 +428,10 @@ export async function keepAtPartner({
   log = (l) => console.log(l),
   bankInstance = readBankInstance(gates),
   whole,
+  home = false,
 }) {
   const granted = readJson(files.granted, {});
-  const plan = planPartner({ granted, tokens, bankInstance, whole });
+  const plan = planPartner({ granted, tokens, bankInstance, whole, home });
   if (plan.length === 0) return;
   const ctx = await gates.makeContext({ log: () => {} });
   const call = door(ctx);
