@@ -1,8 +1,8 @@
 const sq = (s) => s.replace(/\s+/g, ' ');
 const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-const d = form.getByRole('button', { name: 'Details', exact: true });
-if ((await d.getAttribute('aria-expanded')) !== 'true') await d.click({ timeout: 4000 });
-const texts = form.locator('input:not([type=checkbox])');
+const d = form.locator('.lossDetails');
+if ((await d.getAttribute('aria-expanded', { timeout: 4000 })) !== 'true') await d.click({ timeout: 4000 });
+const texts = form.locator('input:not([type=checkbox])').filter({ visible: true });
 await texts.nth(1).fill('59000', { timeout: 4000 }); await texts.nth(1).blur();
 await texts.nth(0).fill('100', { timeout: 4000 }); await texts.nth(0).blur();
 await page.waitForTimeout(1500);
