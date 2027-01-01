@@ -12006,11 +12006,15 @@ ui/you/qr.ts
   squareCode() put#1 → min·4
   squareCode() set#2 → abs#0:x | abs#0:y
 ui/you/telling.tsx
+  =kinds → about
   =pushHere → here
   Nothing comes #. → off
-  On this device Confirming… Confirm this device → about ×2
+  On # you hear of → here
+  On this device Confirming… Confirm this device → about
   onChange=6-digit verification code → target.value | target
   tands in What happened, and reaches you # too. → on
+  you hear of #, also with the app close → told
+  …On this device Confirming… Confirm this device → about
 ui/you/words.ts
   =here → here
   =midway → done
