@@ -4,7 +4,6 @@ use crate::bank_orders_db::PretendBank;
 use crate::card_ops_kit::{Answer, CUSTOMER, HOLDER, Kit, OTHER, call, text, uuid};
 use crate::shop_payments_db::{Pay, has, identity, open, pay, scan};
 use service_kit::json::Json;
-use svc_bank::transfers::{Wiring, ports::MemoryIdentity};
 
 fn till(k: &Kit, user: &str, id: &str, minor: &str) -> Answer {
     call(
@@ -19,6 +18,15 @@ fn till(k: &Kit, user: &str, id: &str, minor: &str) -> Answer {
         ]),
     )
 }
+fn joins(k: &Kit, user: &str, name: &str, city: &str) -> Answer {
+    call(
+        k,
+        user,
+        CUSTOMER,
+        "bankPay.tillShop",
+        &Json::obj([("name", Json::str(name)), ("city", Json::str(city))]),
+    )
+}
 fn sales(k: &Kit, user: &str) -> (bool, Vec<Json>) {
     let said = call(k, user, CUSTOMER, "bankPay.tillSales", &Json::Null).ok();
     let listed = match said.get("sales") {
@@ -31,15 +39,20 @@ fn sales(k: &Kit, user: &str) -> (bool, Vec<Json>) {
 #[test]
 fn one_bill_is_paid_once_and_its_shop_reads_rupiah_alone() {
     let bank = PretendBank::start();
-    let Some(mut k) = open(&bank) else { return };
-    let names = MemoryIdentity::default();
-    names.set_handle(OTHER, "kopi_ubud");
-    let wired = Wiring {
-        handles: Some(Box::new(names)),
-        ..identity(&k, false)
-    };
-    k.door = k.door.with_transfers(wired);
+    let Some(k) = open(&bank) else { return };
     let id = uuid();
+    // Nothing is sold before the shop has a name. The same answer comes again after a lost one.
+    assert_ne!(till(&k, OTHER, &id, "45000").0, 200);
+    for (name, city) in [
+        ("", "Ubud"),
+        ("Kopi", ""),
+        ("Café", "Ubud"),
+        ("Kopi", "Kota Denpasar Barat"),
+    ] {
+        assert_ne!(joins(&k, OTHER, name, city).0, 200);
+    }
+    let shop = joins(&k, OTHER, "Kopi Ubud", "Ubud").ok();
+    assert_eq!(joins(&k, OTHER, "Kopi Ubud", "Ubud").ok(), shop);
     let made = till(&k, OTHER, &id, "45000").ok();
     let code = text(&made, "code");
     // The answer got lost, and the phone asks again: one sale, one code. The same number for another price is refused.
@@ -51,7 +64,7 @@ fn one_bill_is_paid_once_and_its_shop_reads_rupiah_alone() {
     assert_eq!(open[0].get("arrivedMs"), Some(&Json::Null));
 
     let shop = scan(&k, HOLDER, &code);
-    assert_eq!(text(&shop, "name"), "Simulated kopi_ubud");
+    assert_eq!(text(&shop, "name"), "Simulated Kopi Ubud");
     assert_eq!(text(&shop, "minor"), "45000");
     let first = uuid();
     let bill = Pay {
@@ -113,6 +126,7 @@ fn one_bill_is_paid_once_and_its_shop_reads_rupiah_alone() {
 fn a_frozen_seller_opens_no_code_and_still_reads_what_came() {
     let bank = PretendBank::start();
     let Some(mut k) = open(&bank) else { return };
+    let shop = joins(&k, HOLDER, "Kopi Satu", "Ubud").ok();
     let before = till(&k, HOLDER, &uuid(), "18522").ok();
     k.door = {
         let frozen = identity(&k, true);
@@ -120,6 +134,9 @@ fn a_frozen_seller_opens_no_code_and_still_reads_what_came() {
     };
     let late = uuid();
     assert_ne!(till(&k, HOLDER, &late, "18522").0, 200);
+    assert_ne!(joins(&k, HOLDER, "Kopi Dua", "Ubud").0, 200);
+    let said = call(&k, HOLDER, CUSTOMER, "bankPay.tillSales", &Json::Null).ok();
+    assert_eq!(said.get("shop"), Some(&shop));
     let (checked, sold) = sales(&k, HOLDER);
     assert!(checked);
     assert_eq!(sold, vec![before]);
@@ -138,6 +155,9 @@ fn a_shop_hears_when_nobody_can_say_and_two_shops_never_share_a_sale() {
     let Some(k) = open(&bank) else { return };
     // Two people may use the same number. Each has their own sale.
     let id = uuid();
+    let numbers =
+        [HOLDER, OTHER].map(|user| text(&joins(&k, user, "Kopi Satu", "Ubud").ok(), "number"));
+    assert_ne!(numbers[0], numbers[1]);
     let ours = text(&till(&k, HOLDER, &id, "18522").ok(), "code");
     let theirs = text(&till(&k, OTHER, &id, "18522").ok(), "code");
     assert_ne!(ours, theirs);

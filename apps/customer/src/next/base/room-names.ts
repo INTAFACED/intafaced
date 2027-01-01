@@ -1,6 +1,7 @@
 /** What the rooms that came later are called, by their address. Here, because a room that isn't open says its name too, and is in no list then. */
 export const ROOM_NAMES = {
   till: 'Take a payment',
+  shop: 'Your shop',
   pay: 'Pay',
   'get-paid': 'Get paid',
   card: 'Card',

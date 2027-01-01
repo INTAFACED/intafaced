@@ -64,6 +64,10 @@ export function rupiahBook(db, clock) {
       if (enough) write.run(ref, 'paid', -BigInt(minor), now);
       return enough;
     },
+    /** A shop gives rupiah back. The same refund brings them once. */
+    back(ref, minor) {
+      if (!line.get(ref, 'refund')) write.run(ref, 'refund', BigInt(minor), clock());
+    },
     status() {
       const now = clock();
       fill(now);
