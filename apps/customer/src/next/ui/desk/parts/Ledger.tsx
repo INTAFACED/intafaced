@@ -425,7 +425,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
               <>
                 {!then && !guest && (
                   <>
-                    <small>Open P&amp;L</small>
+                    <small>Unrealized PnL</small>
                     {(pnl != null || account.is === 'known') && <b className={tone(pnl)}>{cash(pnl, true)}</b>}
                     <State of={account} />
                   </>
@@ -515,11 +515,11 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <th className="entryPrice">Entry</th>
                         <th>Mark</th>
                         <th>
-                          Open P&amp;L<span className="roe"> / ROE</span>
+                          Unrealized PnL<span className="roe"> / ROE</span>
                         </th>
                         <th>Liquidation</th>
                         <th className="extra">Margin</th>
-                        <th>Stop / target</th>
+                        <th>SL / TP</th>
                         <th title={against ? 'Change from now per position, before fees' : undefined}>
                           {against ? `If ${against.percent}% against it` : watching ? '' : 'Exit'}
                         </th>

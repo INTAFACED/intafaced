@@ -273,10 +273,11 @@ async function main(argv) {
     return void console.log(JSON.stringify(planReports({ rows, front, filed: readJson(reportsPath(root), {})?.filed }), null, 2));
   for (const line of runReports({ rows, front, file: reportsPath(root), deps: ghDeps() })) console.log(line);
 }
-/** What the front couldn't file itself, and the list of what Search couldn't answer. They need nothing of the stack, so its trouble never holds them up. */
+/** What a message in the inbox still waits for, and the list of what Search couldn't answer. They need nothing of the stack, so its trouble never holds them up. */
 async function words(root) {
-  const { fileFelt, keepAsked, liveDeps } = await import('./beta-felt.mjs');
-  await fileFelt({ root, deps: liveDeps(root) });
+  const { keepAsked } = await import('./beta-felt.mjs');
+  const { owes, startWork } = await import('./beta-tell.mjs');
+  if (owes(root)) startWork({ root });
   const { askedList, askedText, readAsked } = await import('./beta-asked.mjs');
   const list = askedList(readAsked(path.join(root, 'asked.log')).filter((one) => !one.ours));
   await keepAsked({ root, text: list.length ? askedText(list) : '' });
