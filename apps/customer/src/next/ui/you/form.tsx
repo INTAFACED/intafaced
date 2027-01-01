@@ -373,7 +373,7 @@ function Prove({
       ) : null}
       {typed ? (
         how === 'authenticator' || fresh ? (
-          <Digits label={fresh ? 'The 6 digits it shows now' : 'The 6 digits of your authenticator'} wrong={!!wrong} />
+          <Digits label={fresh ? 'Current authenticator code' : 'Authenticator code'} wrong={!!wrong} />
         ) : (
           <Typed key={how} f={FIELD[how] ?? { id: 'proof', label: 'The code' }} wrong={!!wrong} />
         )

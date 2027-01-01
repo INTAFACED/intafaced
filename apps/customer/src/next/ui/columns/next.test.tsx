@@ -58,7 +58,7 @@ test.each([
     }),
     box = document.createElement('div'),
     root = createRoot(box),
-    empty = () => /no auto-(?:sell|close)/i.test(box.textContent!),
+    empty = () => /no stop loss/i.test(box.textContent!),
     useLines = Page === Next ? phoneLines : glassLines,
     render = (account: Plug) =>
       act(() =>
@@ -132,7 +132,7 @@ test.each([
     }
     const stop = { orderId: 'stop', trigger: '3200', result: null, open: null };
     act(() => owned.set(known([{ ...coin, stopsRead: 'known', stop }])));
-    for (const el of box.querySelectorAll('article,aside,section')) expect(el.textContent).toMatch(/ETH.*auto-sell/i);
+    for (const el of box.querySelectorAll('article,aside,section')) expect(el.textContent).toMatch(/ETH.*stop loss/i);
     act(() => owned.set(known([])));
     const answer = () => box.querySelector('output')?.textContent;
     expect(answer()).toMatch(/no alert/i);

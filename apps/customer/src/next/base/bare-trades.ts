@@ -146,7 +146,7 @@ export function lookedWalk(open: readonly Position[], behind: Behind, coming: bo
   if (late) return say('not yet', `The ${stopNoun(late.side)} on ${coin(late.market)} comes after the forced close.`);
   if (part) return say('not yet', `The ${stopNoun(part.side)} on ${coin(part.market)} covers only a part of it.`);
   const sides = [...new Set(open.map(({ side }) => side))];
-  const guard = sides.length > 1 ? 'auto-exit' : stopNoun(sides[0]);
-  if (by('unread')) return say('cant tell', `Its ${guard}s couldn’t be read.`);
-  return say('cant tell', `Every trade has an ${guard} for all of it. More can’t be checked from here.`);
+  const guard = sides.length > 1 ? 'stop loss' : stopNoun(sides[0]);
+  if (by('unread')) return say('cant tell', `Its ${guard}es couldn’t be read.`);
+  return say('cant tell', `Every trade has a ${guard} for all of it. More can’t be checked from here.`);
 }

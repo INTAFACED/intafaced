@@ -46,7 +46,7 @@ const bareSol = partial<Danger>({
   kind: 'no stop',
   market: 'SOL-PERP',
   words: '',
-  title: 'SOL has no auto-close',
+  title: 'SOL has no stop loss',
   cost: '1.801',
   move: '0.0179',
   fix: null,
@@ -115,7 +115,7 @@ test('adds up what is open to the cent, the nearest to its liquidation first', a
   // A loss is never shown smaller than it is.
   expect(stat('If 1 stop fills')).toBe('−$10.01');
   expect([...document.querySelectorAll('tbody tr')].map((tr) => tr.getAttribute('data-market'))).toEqual(['SOL-PERP', 'BTC-PERP']);
-  expect(row('SOL')).toEqual(['SOL▼ Short 10×', '$100.20 0.67×', '⚠ 1.8%', 'No auto-close', '−$1.81 at +1.8%']);
+  expect(row('SOL')).toEqual(['SOL▼ Short 10×', '$100.20 0.67×', '⚠ 1.8%', 'No stop loss', '−$1.81 at +1.8%']);
   expect(row('BTC')).toEqual(['BTC▲ Long 10×', '$200.10 1.34×', '20.0%', '95.0 5.0%', '−$10.01 at −5.0%']);
 });
 
@@ -136,7 +136,7 @@ test.each([
     'Lost stop',
     '$100.00 in 1 of 1',
   ],
-  ['fired', trade('SOL', { fired: { trigger: '99', done: '0.5', left: '0.5' } }), [], 'Auto-sell fired', '$50.00 in 1 of 1'],
+  ['fired', trade('SOL', { fired: { trigger: '99', done: '0.5', left: '0.5' } }), [], 'Stop loss fired', '$50.00 in 1 of 1'],
   ['doubted by the engine', trade('SOL', stopped('95', '-5')), [bareSol], 'Not certain', ' 1 not certain'],
 ] as const)('a stop for %s is no protection', async (_, one, dangers, words, sum) => {
   await draw({ positions: known([one]), dangers: known(dangers) });
@@ -295,7 +295,7 @@ test('nothing open, and nobody signed in, each say what they are', async () => {
 
 test('the smallest box keeps the liquidation and the stop', async () => {
   await draw({}, 340, 117);
-  expect(row('SOL')).toEqual(['SOL▼ 10×', '⚠ 1.8%', 'No auto-close']);
+  expect(row('SOL')).toEqual(['SOL▼ 10×', '⚠ 1.8%', 'No stop loss']);
   expect(document.querySelector('.riskAll')).toBeNull();
 });
 

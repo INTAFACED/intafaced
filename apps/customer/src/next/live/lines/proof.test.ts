@@ -377,7 +377,7 @@ function makeConflictSituation(
     speakers.push(() => ({
       id,
       moment: 'sold',
-      words: `Your auto-sell sold at $49,000. The price is now $${stake} lower for your 1 BTC.`,
+      words: `Your stop loss sold at $49,000. The price is now $${stake} lower for your 1 BTC.`,
       button: 'OK',
       press: { open: 'dismiss' },
       stake,
