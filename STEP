@@ -1,9 +1,5 @@
-const hold = async (p) => { const b=p.locator('button:visible',{hasText:/Hold to refund/}).first(); await b.scrollIntoViewIfNeeded(); const bb=await b.boundingBox(); await p.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); };
-const laptop = page;
-await laptop.locator('button:visible',{hasText:'@ravi_41'}).first().click(); await laptop.waitForTimeout(2000);
-await laptop.locator('button:visible',{hasText:/^Refund$/}).first().click(); await laptop.waitForTimeout(1500);
-print('laptop form', await laptop.getByLabel('Refund amount').inputValue());
-const ph = await home('phone'); 
-await ph.go('/money'); await page.waitForTimeout(3000);
-print('phone url', page.url().replace(/0x[0-9a-fA-F]{40}/g,'[a]')); await ph.snap('p-money');
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.trim().replace(/\n/g,' ')).filter(x=>/get paid|@ravi|pay|sav|card/i.test(x)).join(' | ')));
+await t.snap('p-sale'); let s=await page.locator('body').innerText(); let a=s.indexOf('From @ravi_41'); print(s.slice(a,a+450).replace(/0x[0-9a-fA-F]{40}/g,'[a]'));
+await page.locator('button:visible',{hasText:/^Refund$/}).first().click(); await page.waitForTimeout(1500);
+print('phone form', await page.getByLabel('Refund amount').inputValue()); await t.snap('p-refund-form');
+const b=page.locator('button:visible',{hasText:/Hold to refund/}).first(); await b.scrollIntoViewIfNeeded(); const bb=await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(12000); await t.snap('p-refunded');
+s=await page.locator('body').innerText(); a=s.indexOf('From @ravi_41'); print('PHONE', s.slice(a,a+450).replace(/0x[0-9a-fA-F]{40}/g,'[a]'));
