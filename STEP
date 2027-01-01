@@ -1,35 +1,29 @@
-const pg = t.page, phone = t.size === 'phone', origin = new URL(pg.url()).origin;
-const button = (name) => pg.getByRole('button', { name, exact: true }).filter({ visible: true }).last();
-const dialog = () => pg.getByRole('dialog').filter({ visible: true }).last();
-const words = async () => (await dialog().innerText()).split('\n').filter((l) => /TWAP|Size|Close \d|BTC long|couldn|stop loss is for/i.test(l)).join(' | ');
-const coin = () => pg.goto(origin + (phone ? '/coin/BTC' : '/trade/futures?symbol=BTC-PERP'));
-const stop = async () => {
-  await coin();
-  if (phone) { await button('Set stop loss').click(); await button('3%').click(); await button('Review').click(); }
-  else { await button(/^Edit .* exits$/).click(); await pg.getByRole('textbox', { name: 'Stop loss', exact: true }).fill('48000'); await button('Review exits').click(); }
-  await dialog().waitFor({ timeout: 30000 }); await pg.waitForTimeout(1500);
-};
-const half = async () => { await coin(); await button(phone ? 'Close half' : /^Close half of /).click(); await dialog().waitFor({ timeout: 30000 }); await pg.waitForTimeout(1500); };
-const out = {};
-const shot = async (name) => { out[name] = await words(); await t.snap('rev-' + name); };
-const eth = row('11', 'buy', '0.4', '0.1', { symbol: 'ETH-PERP' });
-tw.fail = false; tw.slow = 0; tw.rows = [...mixed(), eth];
-await stop(); await shot('stop');
-// The schedules move on while the review stands open.
-tw.rows = [row('7', 'sell', '0.015', '0.014'), eth];
-await pg.waitForTimeout(18000);
-out.stopAfterChange = await words().catch((e) => 'gone');
-await t.snap('rev-stop-changed');
-tw.rows = [...mixed(), eth];
-await half(); await shot('half');
-tw.fail = true;
-await stop(); await shot('stop-unread');
-await half(); await shot('half-unread');
-tw.fail = false; tw.slow = 20000;
-await coin(); await button(phone ? 'Close half' : /^Close half of /).waitFor({ timeout: 30000 });
-const from = Date.now();
-await button(phone ? 'Close half' : /^Close half of /).click(); await dialog().getByText(/TWAP/).first().waitFor({ timeout: 15000 });
-out.slowSeconds = (Date.now() - from) / 1000;
-await shot('half-slow');
-tw.slow = 0;
-return out;
+const origin = new URL(page.url()).origin;
+const button = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).last();
+const dialog = () => page.getByRole('dialog').filter({ visible: true }).last();
+const twapWarnings = async (scope) => (await scope.innerText()).split('\n').filter((l) => /TWAP/.test(l)).join(' | ');
+tw.fail = false; tw.slow = 0;
+tw.rows = [...mixed(), row('11', 'buy', '0.4', '0.1', { symbol: 'ETH-PERP' })];
+await page.goto(origin + '/trade/futures?symbol=BTC-PERP');
+await page.getByText(/BTC · Sell TWAP/).filter({ visible: true }).first().waitFor({ timeout: 30000 });
+const scroll = await page.getByText(/BTC · Sell TWAP/).filter({ visible: true }).first().evaluate((el) => {
+  let e = el; while (e && !(e.scrollHeight > e.clientHeight + 2)) e = e.parentElement;
+  return e ? { overflowY: getComputedStyle(e).overflowY, client: e.clientHeight, full: e.scrollHeight, cls: String(e.className).slice(0, 60) } : null;
+});
+await button('Close all').click(); await dialog().waitFor(); await page.waitForTimeout(2000);
+const closeAll = await twapWarnings(dialog());
+await t.snap('all');
+await page.keyboard.press('Escape');
+// The stop before review: does the preview follow the schedules?
+tw.rows = [];
+await page.goto(origin + '/trade/futures?symbol=BTC-PERP');
+await button(/^Edit .* exits$/).click();
+await page.getByRole('textbox', { name: 'Stop loss', exact: true }).fill('48000');
+await page.waitForTimeout(3000);
+const bodyWarn = () => page.evaluate(() => document.body.innerText.split('\n').filter((l) => /TWAPs? (still|can|that|couldn)/.test(l)).join(' | '));
+const before = await bodyWarn();
+tw.rows = mixed();
+await page.waitForTimeout(22000);
+const after = await bodyWarn();
+await t.snap('preview-after');
+return { scroll, closeAll, before, after };
