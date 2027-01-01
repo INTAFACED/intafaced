@@ -1,6 +1,6 @@
 await page.keyboard.press('Escape');
 await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('textbox',{name:'To',exact:true}).locator('visible=true').first().fill('0x5555555555555555555555555555555555555555');
+await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(2500); const toBox = page.getByRole('textbox',{name:/^To$|^Pay to/}).locator('visible=true').first(); if (!(await toBox.count())) return (await page.locator('input:visible,button:visible').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.innerText||x.placeholder))).join(';'); await toBox.fill('0x5555555555555555555555555555555555555555');
 await page.getByRole('textbox',{name:/They get \$|Amount/}).locator('visible=true').first().fill('10'); await page.waitForTimeout(2000);
 await page.getByRole('button',{name:/^Review/}).locator('visible=true').first().click(); await page.waitForTimeout(5000);
 for (const box of await page.getByRole('textbox').locator('visible=true').all()) { const n = await box.evaluate(e => (e.closest('label')?.innerText || e.getAttribute('aria-label') || '')); if (/last four/i.test(n)) await box.fill('5555'); }
