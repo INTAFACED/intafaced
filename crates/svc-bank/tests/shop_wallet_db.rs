@@ -149,6 +149,15 @@ impl Book {
                 Some(waits) => (200, waits.view(&id)),
                 None => no(404, "personal_pay.not_found"),
             },
+            "/off" => {
+                let Some(waits) = self.all.get_mut(&id) else {
+                    return no(404, "personal_pay.not_found");
+                };
+                if waits.state == "to_sign" {
+                    waits.state = "missed";
+                }
+                (200, waits.view(&id))
+            }
             "/said" => {
                 assert!(text(ask, "signature").starts_with("0x"));
                 let waits = self.all.get_mut(&id).unwrap();
@@ -528,6 +537,60 @@ fn a_shop_that_cant_be_paid_and_a_yes_that_was_never_signed_cost_nothing() {
     assert_eq!(text(&order(&k, &late), "stage"), "returned");
     assert_eq!((wallet.gone(&late), &*rupiah(&k)), (0, "50000000"));
     assert!(!is_paid(&k, &one.sale));
+}
+
+// Catches: a bill that nobody can pay any more, because somebody held the button and their wallet never opened or said no.
+#[test]
+fn a_bill_is_free_again_when_the_wallet_says_no_or_never_looks() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+    offer(&k, OTHER, true, "500000", ALL_DAY).ok();
+    let one = bill(&k, "45000");
+    let stops = |id: &str| ask(&k, HOLDER, "bankPay.cancel", &[("id", id)]);
+    let again = || reads(&k, &one.code, &one.sale, "45000");
+    // Their wallet said no, and they hold again. So two more times.
+    for _ in 0..2 {
+        let id = uuid();
+        presses(&k, HOLDER, &id, &again()).ok();
+        // Somebody else's word changes nothing.
+        let _theirs = ask(&k, OTHER, "bankPay.cancel", &[("id", &id)]);
+        assert_eq!(text(&order(&k, &id), "stage"), "waiting");
+        for _ in 0..2 {
+            stops(&id).ok();
+        }
+        assert_eq!(text(&order(&k, &id), "stage"), "cancelled");
+        assert_eq!(
+            text(&presses(&k, HOLDER, &id, &one).ok(), "stage"),
+            "cancelled"
+        );
+    }
+    // The offer itself got lost, and nobody ever looked: it ends by itself after two minutes.
+    let lost = uuid();
+    wallet.lose("", 1);
+    presses(&k, HOLDER, &lost, &again()).ok();
+    k.db.client()
+        .execute(
+            "UPDATE bank.bank_orders SET due_ms=due_ms-121000,retry_ms=0 WHERE plan=$1::text::uuid",
+            &[&lost],
+        )
+        .unwrap();
+    tick(&k);
+    assert_eq!(text(&order(&k, &lost), "stage"), "cancelled");
+    // One that is signed can't be called off, and is paid.
+    let id = uuid();
+    presses(&k, HOLDER, &id, &again()).ok();
+    wallet.is(&id, "sending");
+    assert_ne!(stops(&id).0, 200);
+    wallet.is(&id, "held");
+    assert_eq!(
+        text(&presses(&k, HOLDER, &id, &one).ok(), "stage"),
+        "arrived"
+    );
+    assert!(is_paid(&k, &one.sale));
+    assert_ne!(stops(&id).0, 200);
 }
 
 #[test]

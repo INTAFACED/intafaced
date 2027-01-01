@@ -1,3 +1,4 @@
+-- intafaced:destructive Every payment still has its bill, by a column that leaves out only the ones from a wallet.
 -- A shop paid straight from somebody's own wallet. Spending has no part in it, so such a payment has no bill there: everything that counts Spending reads
 -- the bills and never sees it, and the till, its days, the new guests and the refunds read the payment as they read any other.
 ALTER TABLE bank.bank_orders ADD COLUMN wallet boolean NOT NULL DEFAULT false;

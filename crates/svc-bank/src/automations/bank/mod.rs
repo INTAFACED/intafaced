@@ -150,7 +150,7 @@ impl Bank {
             "bankPay.shop" | "bankPay.shopCodes" | "bankPay.shopsOpen" | "bankPay.shopOffers" => Ok(true),
             "bankPay.schedule" => Ok(text(&ctx.input, "from") == "wallet"),
             // Of one they paid from their own wallet.
-            "bankPay.orders" | "bankPay.home" | "bankPay.shopElsewhere" => with(d.store(), |c| {
+            "bankPay.orders" | "bankPay.home" | "bankPay.shopElsewhere" | "bankPay.cancel" => with(d.store(), |c| {
                 c.query_opt(
                     "SELECT 1 FROM bank.shop_payments WHERE user_id=$1 AND offer IS NOT NULL LIMIT 1",
                     &[&user],
@@ -691,6 +691,7 @@ impl Bank {
                 }
             }
             if tx.query_opt("SELECT 1 FROM bank.bank_plans WHERE id=$1::text::uuid AND user_id=$2 AND payee=$3::text::uuid AND minor=$4 AND debit=$5 AND cadence=$6 AND times=$7::bigint AND first_ms=$8 AND source=$9
+            AND NOT EXISTS (SELECT 1 FROM bank.bank_orders o WHERE o.plan=bank.bank_plans.id AND o.wallet)
             AND COALESCE((SELECT reference FROM bank.received_invoices WHERE plan=bank.bank_plans.id),'')=$10
             AND COALESCE((SELECT previous FROM bank.received_invoices WHERE plan=bank.bank_plans.id),'')=$11 AND COALESCE(bill_label,'')=$12
             AND (SELECT invoice_due_day FROM bank.received_invoices WHERE plan=bank.bank_plans.id) IS NOT DISTINCT FROM NULLIF($13::text,'')::date

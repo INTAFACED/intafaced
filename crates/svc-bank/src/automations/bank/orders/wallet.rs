@@ -172,6 +172,41 @@ fn write_down(
     written
 }
 
+/// Their wallet said no: nothing of it can leave any more. False: no such payment from a wallet.
+pub(super) fn call_off(
+    bank: Option<&Bank>,
+    d: &Deps<'_>,
+    user: &str,
+    plan: &str,
+) -> Result<bool, Refusal> {
+    let is_one = with(d.store(), |c| {
+        c.query_opt(
+            "SELECT 1 FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE o.wallet AND p.id=$1::text::uuid AND p.user_id=$2",
+            &[&plan, &user],
+        )
+        .map_err(|e| pg(&e))
+    })?;
+    if is_one.is_none() {
+        return Ok(false);
+    }
+    let bank = bank.ok_or_else(unavailable)?;
+    let now = || load(d, user, plan, 0);
+    let mut order = now()?;
+    // One that was never offered is offered first and then called off. So a late offer can't bring it back.
+    if order.stage == "waiting" && order.seen(d, None)?.is_none() {
+        advance(bank, d, &order, false)?;
+        order = now()?;
+    }
+    if order.stage == "waiting" {
+        order.off(d)?;
+        advance(bank, d, &order, false)?;
+    }
+    if now()?.stage == "cancelled" {
+        return Ok(true);
+    }
+    Err(super::already_there())
+}
+
 /// Takes a payment as far as it can go now. `watched`: whoever pays is looking, so it waits a moment for the network.
 pub(super) fn advance(
     bank: &Bank,
@@ -256,6 +291,8 @@ impl Order {
             None => return self.offer(bank, d),
         };
         match (self.stage.as_str(), state.as_str()) {
+            // Without this it would stay open for ever, where its wallet never looked at it.
+            ("waiting", "to_sign") if self.too_late(d.now().0) => self.off(d),
             (_, "unclear" | "to_sign" | "sending") => Ok(Next::Later),
             // It never left, and never will.
             (_, "missed") => {
@@ -303,6 +340,14 @@ impl Order {
                 Ok(Some((offered, state)))
             }
             Said::No(code) if code == "personal_pay.not_found" => Ok(None),
+            _ => Err(unavailable()),
+        }
+    }
+    /// From here on their yes is refused, unless it is there already.
+    fn off(&self, d: &Deps<'_>) -> Result<Next, Refusal> {
+        let spends = d.w.spends.as_ref().ok_or_else(unavailable)?;
+        match spends.ask("/off", Json::obj([("id", Json::str(&self.id))]).compact()) {
+            Said::Yes(_) => Ok(Next::Again),
             _ => Err(unavailable()),
         }
     }

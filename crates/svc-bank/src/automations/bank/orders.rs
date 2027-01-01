@@ -1057,6 +1057,9 @@ pub(super) fn cancel(
     id: &str,
 ) -> Result<Json, Refusal> {
     let plan = id.to_ascii_lowercase();
+    if wallet::call_off(bank, d, user, &plan)? {
+        return list(d, user);
+    }
     let pending = with_lock(d.store(), "bank-pay", &plan, || {
         with(d.store(), |c| {
             c.query("UPDATE bank.bank_orders o SET stage='cancelling',retry_ms=0 FROM bank.bank_plans p WHERE o.plan=p.id AND p.id=$1::text::uuid AND p.user_id=$2 AND o.stage IN ('waiting','reserved','cancelling','submitting','review')
@@ -1094,12 +1097,15 @@ pub(super) fn cancel(
                 c.query_one("SELECT EXISTS(SELECT 1 FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE p.id=$1::text::uuid AND p.user_id=$2 AND o.stage<>'cancelled')",&[&plan,&user]).map(|r|r.get::<_,bool>(0)).map_err(|e|pg(&e))
             })?)
     {
-        return Err(super::refuse(
-            "bank.partner_move_conflict",
-            "The bank already received this payment. Check its receipt.",
-        ));
+        return Err(already_there());
     }
     list(d, user)
+}
+fn already_there() -> Refusal {
+    super::refuse(
+        "bank.partner_move_conflict",
+        "The bank already received this payment. Check its receipt.",
+    )
 }
 /// Somebody at the till got no answer in time and has paid another way. What never reached the shop is called off; what did comes back to them.
 pub(super) fn elsewhere(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Result<Json, Refusal> {
