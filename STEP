@@ -2,20 +2,28 @@ const measure = () => page.evaluate(() => {
   const r = (s) => [...document.querySelectorAll('.money ' + s)].map((e) => { const b = e.getBoundingClientRect(); return `${e.className.replace(/\s+/g,'.')} y${b.top.toFixed(0)}-${b.bottom.toFixed(0)} h${b.height.toFixed(0)}`; });
   return JSON.stringify({ total: r('.m-total'), flow: r('.flow'), right: r('.f-right'), kids: r('.f-right > *'), pair: r('.m-pair .aparts'), months: r('.months'), lens: r('.months .lens button').length, text: document.querySelector('.money .m-total')?.innerText }, null, 1);
 });
-const M = (id, from, to, start, end) => ({ id, from, to, start, in: '0', out: '0', apart: '0', trading: String(end - start), coins: '0', funding: '0', fees: '0', corrected: '0', end: String(end), made: '0', prices: [], note: null });
+const M = (id, from, to, start, end) => ({ id, from, to, start: String(start), in: '0', out: '0', apart: '0', trading: String(end - start), coins: '0', funding: '0', fees: '0', corrected: '0', end: String(end), made: '0', prices: [], note: null });
 const KEPT = { opening: { at: '2026-10-03T09:12:00.000Z', value: '9000', made: '0', prices: [] }, months: [
   M('2026-10', '2026-10-03T09:12:00.000Z', '2026-11-01T00:00:00.000Z', 9000, 9300), M('2026-11', '2026-11-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', 9300, 9800), M('2026-12', '2026-12-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z', 9800, 10000)] };
 await page.unroute('**/api/**').catch(() => {});
 await page.route(/keptMonths\.(list|keep)/, (route) => route.fulfill({ json: { result: { data: KEPT } } }));
-const hits = []; page.on('response', async (r) => { if (/keptMonths/.test(r.url())) hits.push(r.status() + ' ' + (await r.text().catch((e) => e.message)).slice(0, 400)); });
-page.on('console', (m) => { if (/onth|zod|schema/i.test(m.text())) hits.push(m.text().slice(0, 300)); });
-await page.goto('/money'); await page.waitForTimeout(8000); print(hits.join('\n'));
-await page.unroute(/keptMonths\.(list|keep)/);
-await page.goto('/money'); await page.waitForTimeout(8000); print('REAL ' + hits.slice(-2).join('\n'));
-print(await page.evaluate(() => {
-  const s = document.querySelector('.money .m-spend'), out = [];
-  const add = document.createElement('p'); add.textContent = '\u00a0'; s.append(add);
-  for (const pays of [false, true]) { document.querySelector('.money .f-right').classList.toggle('pays', pays);
-    for (let h = 1; h < 140; h += 12) { add.style.height = h + 'px'; const q = (x) => document.querySelector('.money ' + x).getBoundingClientRect();
-      out.push(`pays ${pays} total ${q('.m-total').height.toFixed(0)} places ${q('.f-right').height.toFixed(0)} pair ends ${q('.m-pair .aparts').bottom.toFixed(0)} months ${q('.months').top.toFixed(0)} wallet ${q('.wallet').height.toFixed(0)} people ${q('.people').height.toFixed(0)}`); } }
-  return out.join('\n'); }));
+const sweep = (css) => page.evaluate((css) => {
+  const st = document.createElement('style'); st.textContent = css; document.head.append(st);
+  const s = document.querySelector('.money .m-spend'), right = document.querySelector('.money .f-right'), was = right.className, out = [];
+  const add = document.createElement('p'); s.append(add);
+  const q = (x) => document.querySelector('.money ' + x)?.getBoundingClientRect();
+  for (const pays of [false, true]) { right.classList.toggle('pays', pays); let first = null, line = '';
+    for (let h = 0; h < 200; h += 2) { add.style.height = h + 'px'; const end = Math.max(...[...right.querySelectorAll('.pane')].map((e) => e.getBoundingClientRect().bottom));
+      if (end > q('.flow').bottom + 0.5 && first === null) { first = h; line = `first overflow: total ${q('.m-total').height.toFixed(0)} places ${q('.f-right').height.toFixed(1)}`; } }
+    out.push(`pays ${pays}: ${line || 'never'}; at 198 places ${q('.f-right').height.toFixed(0)}`); add.style.height = '0px'; }
+  const kids = [...right.children].map((e) => Math.round(e.getBoundingClientRect().height)).join(',');
+  add.remove(); st.remove(); right.className = was; return `${innerWidth}x${innerHeight} kids ${kids}\n` + out.join('\n'); }, css);
+const CSS = `@media (min-width: 1161px) and (min-height: 861px) {
+  .money .vessel.wallet { min-height: 96px; }
+}`;
+await page.goto('/money'); await page.waitForTimeout(9000); await t.snap('m');
+print(await page.evaluate(() => document.querySelector('.money .months').innerText));
+for (const [w, h] of [[1440, 900], [1440, 862], [1440, 940], [1440, 1000], [1710, 980], [1280, 900]]) {
+  await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(700);
+  print('NOW ' + await sweep('')); print('FIX ' + await sweep(CSS)); }
+await page.setViewportSize({ width: 1440, height: 900 });
