@@ -226,7 +226,7 @@ it('tells a nearer forced close and an account that can’t be read to their own
   const at = '2027-01-01T00:00:00.000Z';
   await bus.publish('venueUnwatched', { noticeKey: 'urgent:blind:0', userId: ALICE, since: at, minutes: 16, raisedAt: at });
   expect(push.sent.map((m) => m.address)).toEqual(Array(2).fill('https://push.example.invalid/alice'));
-  expect((await store.list({ userId: BOB, limit: 10 })).items).toEqual([]);
+  expect((await store.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toEqual([]);
   for (const { title, body, href } of push.sent) {
     expect(`${title} ${body}`).not.toMatch(
       /\b(buy|sell|open a|close (it|your)|add (money|to)|go (long|short)|reduce|chance|opportunity)\b/i,
