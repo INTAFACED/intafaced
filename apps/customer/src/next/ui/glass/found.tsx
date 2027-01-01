@@ -913,7 +913,7 @@ function Answers({
                 {(move === null || (!home && !on!.sum)) && on!.row?.id !== STOP_ENTRY ? <small>{on!.note}</small> : null}
                 {on!.verb === null ? null : (
                   <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
-                    {move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}
+                    <span data-verb>{move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}</span>
                     <kbd>{ENTER}</kbd>
                   </button>
                 )}
@@ -1019,7 +1019,7 @@ function Answers({
                         onPointerDown={(e) => e.preventDefault()}
                         onClick={() => take(on)}
                       >
-                        {on.verb ?? verb(on, plug)}
+                        <span data-verb>{on.verb ?? verb(on, plug)}</span>
                         <kbd>{ENTER}</kbd>
                       </button>
                       {on.more.length ? (

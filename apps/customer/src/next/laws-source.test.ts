@@ -4909,6 +4909,7 @@ live/rooms/pay/abroad.ts
   =agrees → hundredths#0:total | price.amount | price ×2 | amount | price.ours | ours | rate
 live/rooms/pay/bank.ts
   .amount → debit
+  .fromWallet → add#0:id
   .ours → ours
   .shopsOpen → open
 live/rooms/savings/index.ts
@@ -9491,6 +9492,7 @@ ui/glass/asked.tsx
   =pool → abs#0:v ×2
   =right → enough
   =safe → safeMoney
+  =source → leaving
   =v → amount
   =waiting → waits
   =waits → rest
@@ -10156,6 +10158,7 @@ ui/glass/money.tsx
   Paid by name .amount → part
   Total() cash#0 → everything
   You can pay it to somebody by name. # → needs
+  You can pay it to somebody by name. ## .name → wallet
   can leave now, # more by name → amount
   onClick=<button → to ×2
   useSlices() filter#0 → value
@@ -13140,7 +13143,7 @@ ui/rooms/borrow/parts.tsx
   Last request unconfirmed ( → open.amount | open
   Repay # → min#0:amount | min#1:owed
   onChange=<input → currentTarget.value
-  …Borrowing…Borrow ## Borrow → least
+  …Borrowing…Hold to borrow ## Hold to borrow → least
 ui/rooms/borrow/phone.tsx
   =owes → owed
 ui/rooms/borrow/to-pay.tsx
@@ -13153,8 +13156,8 @@ ui/rooms/borrow/to-pay.tsx
   =most → toPay.most | toPay
   =read → toPay.most | toPay
   =rest → sub#0:amount | sub#1:missing
-  Borrow # → amount
   Free in Trading → noBetter#0:has
+  Hold to borrow # → amount
   On, up to # owed in total. Your wall → most
   Transfer fee → noLess#0:fee
   You borrow → amount
@@ -13482,13 +13485,13 @@ ui/rooms/pay/abroad.tsx
   =dollars → usd· | of
   =has → sub#0:most | sub#1:saved
   =lacks → amount
+  =limit → amount
   =local → money·2 | amount
   =most → most
   =over → amount
   =part → of | nearest#0:of
   =pay → price
   =price → price
-  =today → today.left | today
   AbroadReceipt() → total
   Ask() local#1 → total | amount
   From your wallet → amount
@@ -13595,21 +13598,27 @@ ui/rooms/pay/passes-in.ts
   =has → closed
 ui/rooms/pay/pay-from.tsx
   .lacks → most | costs
+  .tooMuch → most
   =bringFor → noLess#0:short
   =freeOf → sub#0:most | sub#1:saved
   =lacks → costs
-  =left → sub#0:costs | noBetter#0:has | noBetter#0:saved | today.left | today
+  =left → sub#0:costs | noBetter#0:has | noBetter#0:saved
+  =limitNo → keeps
   =savings → sub#0:costs | sub#1:wallet
   =savingsFirst → savings | beside | saved | noBetter#0:saved
   =wallet → noBetter#0:has
+  =wants → sub#0:to | sub#1:rest
   From savings → savings
   From your wallet → wallet
   One bill from your wallet can be # at most. → bill.most
   One pass can be # at most. → pass.most
+  Your limit lets # go now. → today.left | today
   Your wallet and savings are # short. → noLess#0:short
   Your wallet is # short. → noLess#0:short ×2
+  refillOf() → sub#0:has | sub#1:wallet | sub#0:saved | sub#1:savings
   short. # more is in Savings. → saved
   shortOf() → sub#0:costs | sub#1:has
+  to your wallet, because you keep # there. → refills.to
   yment from your wallet to a shop can be # at most. → shop.most
 ui/rooms/pay/phone.tsx
   =shown → done | max·0
@@ -14851,7 +14860,7 @@ live/rooms/limits/limits.feature.ts → 0 | 1
 live/rooms/passes/closed.ts → 2 | 0
 live/rooms/passes/index.ts → 5 | 8
 live/rooms/pay/abroad.ts → 0 | 5
-live/rooms/pay/bank.ts → 0 | 3
+live/rooms/pay/bank.ts → 1 | 4
 live/rooms/pay/identify.ts → 0 | 5
 live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
@@ -15241,7 +15250,7 @@ ui/rooms/pay/parts.tsx → 32 | 18
 ui/rooms/pay/pay-from.tsx → 1 | 3
 ui/rooms/pay/phone.tsx → 2 | 3
 ui/rooms/pay/received-invoice.ts → 1 | 2
-ui/rooms/pay/shop-pay.tsx → 0 | 15
+ui/rooms/pay/shop-pay.tsx → 0 | 16
 ui/rooms/pay/shops-paid.ts → 1 | 0
 ui/rooms/pay/state.ts → 8 | 13
 ui/rooms/payday/bill-account.tsx → 2 | 3

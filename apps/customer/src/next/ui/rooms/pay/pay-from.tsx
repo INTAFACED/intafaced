@@ -57,6 +57,9 @@ export const shortSays = (now: PayNow, short: Dec, alone = false): string =>
     : alone || !now.beside
       ? `Your wallet is ${cash(noLess(short))} short. ${canUse(now.saved)} more is in Savings.`
       : `Your wallet and savings are ${cash(noLess(short))} short.`;
+/** Their limit for 24 hours, where it lets less go than this: how much goes now, and when more does. Null: it isn't in the way. */
+export const limitNo = (now: PayNow | null | undefined, costs: Dec): string | null =>
+  now?.today && cmp(costs, now.today.left) > 0 ? (now.keeps?.words ?? `Your limit lets ${canUse(now.today.left)} go now.`) : null;
 export interface OwnWallet {
   /** What can go from it now, without what earns in savings. Undefined: still being read. Null: nobody can say. */
   readonly has: Dec | null | undefined;
@@ -93,9 +96,7 @@ export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'sh
     tooMuch: (costs) => cmp(costs, WAYS[way].most) > 0,
     at: read.is === 'known' ? read.at : null,
     lacks: (costs, most = WAYS[way].most) =>
-      now && !now.stopped && (most === null || cmp(costs, most) <= 0) && !(now.today && cmp(costs, now.today.left) > 0)
-        ? short(costs)
-        : null,
+      now && !now.stopped && (most === null || cmp(costs, most) <= 0) && limitNo(now, costs) === null ? short(costs) : null,
     no: (costs) => {
       if (!now) return 'Your wallet is still being read.';
       if (now.stopped) return 'You stopped payments from your wallet, so nothing goes out of it.';
@@ -106,11 +107,10 @@ export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'sh
           : way === 'pass'
             ? `One pass can be ${cash(WAYS.pass.most)} at most.`
             : `One payment from your wallet to a shop can be ${cash(WAYS.shop.most)} at most.`;
-      const lacks = short(costs);
-      if (lacks) return shortSays(now, lacks, alone);
-      const left = now.today?.left;
-      if (left === undefined || cmp(costs, left) <= 0) return null;
-      return isZero(left) ? 'Your daily limit is used up.' : `Your daily limit lets ${canUse(left)} go now.`;
+      // Before what is missing: more dollars don't help against a limit.
+      const limit = limitNo(now, costs),
+        lacks = short(costs);
+      return limit ?? (lacks && shortSays(now, lacks, alone));
     },
   };
 }

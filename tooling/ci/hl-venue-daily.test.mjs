@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { chosenFiles, filesWithWallet, optIn, optedInFiles, WALLETS } from './hl-venue-daily.mjs';
+import { enoughFor, leastFor } from '../../apps/customer/tests/real-app/hl-daily-needs.mjs';
 import { hlLiveKey } from '../../apps/customer/tests/real-app/hl-file-run.mjs';
 import { installTestWallet } from '../../apps/customer/tests/real-app/test-wallet.mjs';
 import { HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
@@ -103,5 +104,56 @@ test('the TEST wallet reaches Arbitrum Sepolia in the daily run, and nothing els
   } finally {
     if (before === undefined) delete process.env.HL_VENUE_LIVE;
     else process.env.HL_VENUE_LIVE = before;
+  }
+});
+
+const usd = (dollars) => BigInt(Math.round(dollars * 1e6));
+const DEPOSIT = 'next-hl-deposit-venue.pw.mjs';
+const FROZEN = 'next-hl-frozen-venue.pw.mjs';
+const MONEY = 'next-hl-money-venue.pw.mjs';
+
+// Catches: a run that starts although its later walks can't be paid for. On 2 January 2027 the first wallet had 38.60, more than the 35 each walk asks
+// for, and the deposit walk took 6 out before the next one looked.
+test('the first wallet needs what its walks take out of it one after the other, and more when nothing lies ready for the bridge', () => {
+  assert.equal(leastFor([FROZEN], 0n).least, usd(35));
+  assert.deepEqual(leastFor([DEPOSIT, FROZEN, MONEY], usd(10)), { what: MONEY, least: usd(41.8) });
+  assert.equal(leastFor([DEPOSIT, FROZEN, MONEY], usd(5)).least, usd(46.8));
+  assert.equal(leastFor([DEPOSIT, FROZEN, MONEY], 0n).least, usd(52.8));
+  assert.equal(leastFor(['first-trade'], 0n).least, usd(30.3));
+});
+
+// Catches: a short wallet, or one that nobody could read, that starts anyway or passes.
+test('a short or unknown wallet stops before anything starts, and says what is missing', async () => {
+  const reads = { trading: async () => usd(38.6), onArbitrum: async () => usd(10), say: () => {} };
+  await assert.rejects(
+    enoughFor([DEPOSIT, FROZEN, MONEY], reads),
+    /38\.6 test USDC .* needs 41\.8 .*: 3\.2 is missing\. Nothing was started/,
+  );
+  let asked = 0;
+  const silent = async () => {
+    asked += 1;
+    throw new Error('TEST no answer');
+  };
+  await assert.rejects(enoughFor([FROZEN], { ...reads, trading: silent }), /isn't known: TEST no answer/);
+  assert.equal(asked, 4);
+  await enoughFor([FROZEN], reads);
+  await enoughFor([DEPOSIT, FROZEN, MONEY], { ...reads, trading: async () => usd(41.8) });
+});
+
+// Catches: the look at the wallet moved behind the stack, the walks or the first trade, or left out for one of them.
+test('each job that trades looks at its wallet before it builds or starts anything', () => {
+  const daily = fs.readFileSync('.github/workflows/hl-venue-daily.yml', 'utf8');
+  const [live, first] = [
+    daily.slice(daily.indexOf('\n  live:'), daily.indexOf('\n  first-trade:')),
+    daily.slice(daily.indexOf('\n  first-trade:')),
+  ];
+  for (const [job, then] of [
+    [live, 'local-test-stack.mjs build'],
+    [live, 'playwright test'],
+    [first, 'turbo run build'],
+    [first, 'first-trade-rehearsal.mjs'],
+  ]) {
+    const look = job.indexOf('run: node apps/customer/tests/real-app/hl-daily-needs.mjs');
+    assert.ok(look > 0 && look < job.indexOf(then), then);
   }
 });
