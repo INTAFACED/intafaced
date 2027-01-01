@@ -24,17 +24,19 @@ export function PaysTo({ of, wallet }: { of: Offer; wallet: GetPaidPart['wallet'
 export function Six({ value, type, className }: { value: string; type(words: string): void; className?: string }): JSX.Element {
   const { say } = useSpeech();
   return (
-    <label className={className}>
-      <span>{say('Last 6 characters of the seller’s address')}</span>
-      <input
-        value={value}
-        maxLength={12}
-        autoComplete="off"
-        autoCapitalize="characters"
-        spellCheck={false}
-        onChange={(e) => type(e.target.value)}
-      />
-      <small>{say('This is a large sum. Ask the seller to read them to you, in person or by phone.')}</small>
-    </label>
+    <>
+      <label className={className}>
+        <span>{say('Last 6 characters of the seller’s address')}</span>
+        <input
+          value={value}
+          maxLength={12}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          onChange={(e) => type(e.target.value)}
+        />
+      </label>
+      <p className="note rk-note">{say('This is a large sum. Ask the seller to read them to you, in person or by phone.')}</p>
+    </>
   );
 }
