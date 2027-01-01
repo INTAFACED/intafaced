@@ -67,7 +67,7 @@ import { addPasskey, alone, settle, startAuthenticator, type Approved, type OrPr
 import { approval, badCode, done, failed, mayHaveHappened, notYet, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
 import { leave } from './leave';
-import { disablePushDevice, enablePushDevice, tellAbout, verifyPushCode } from './telling-sends';
+import { disableOtherDevices, disablePushDevice, enablePushDevice, tellAbout, verifyPushCode } from './telling-sends';
 
 type Of<K extends PersonOrder['do']> = Extract<PersonOrder, { do: K }>;
 type Given = { with: Proof; code?: string; also?: string };
@@ -508,6 +508,11 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
         reads.told.again();
         return answer;
       }
+      if (to === 'others-off') {
+        const answer = await disableOtherDevices(api(), now('told'));
+        reads.told.again();
+        return answer;
+      }
       if (/^\d{6}$/.test(to.trim())) {
         const answer = await verifyPushCode(api(), to);
         reads.told.again();
@@ -642,7 +647,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
         seconds === null ? 'You stay signed in until you leave.' : `You are signed out after ${waits(seconds * 1000)} without use.`,
       );
     },
-    'sign out': () => leave(api(), owner()),
+    'sign out': () => leave(api()),
     'sign out device': async ({ id: familyId }) => {
       const answer = await api().call(IDENTITY_REVOKE_SESSION_FAMILY, { familyId });
       again('sessions', 'trusted');

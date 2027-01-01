@@ -4,7 +4,7 @@ import { channelState, type ChannelState } from '../../../features/notifications
 import { browserHost, readPermission, type PushHost } from '../../../features/notifications/screen/push-device';
 import { BRAVE_RESTART_NOTE, isIosNonStandalone, pushDeviceGuidance } from '../../../features/notifications/screen/push-guidance';
 import type { Telling, Way } from '../../plug/person';
-import { endpointFromAddress, readLocalPushBrave, readLocalPushEndpoint, type Told } from './telling';
+import { hearers, readLocalPushBrave, readLocalPushEndpoint, type Told } from './telling';
 
 /**
  * Plain one-step instruction when this browser cannot enable Web Push directly (such as iPhone Safari before
@@ -50,13 +50,25 @@ export function tellingOf(
   const ways: Telling['ways'] = [
     { way: 'app', state: 'on', to: null, words: 'Always, in What happened.' },
     ...WAYS.map((way) => {
-      const { facts, address } = t.channels[way],
+      const { facts, address, devices } = t.channels[way],
         [state, words] = STATE[channelState(way, facts) as Exclude<ChannelState, 'always'>];
       if (way === 'push') {
-        const here = Boolean(thisDeviceEndpoint && endpointFromAddress(address) === thisDeviceEndpoint);
+        const hear = hearers(address, devices);
+        const here = Boolean(thisDeviceEndpoint && hear.includes(thisDeviceEndpoint));
+        const others = state === 'on' ? hear.length - (here ? 1 : 0) : 0;
         const step = state !== 'off' && !here ? pushDeviceStep(host) : null;
         const note = state !== 'off' && brave ? BRAVE_RESTART_NOTE : null;
-        return { way, state, to: address, words, here, ...(step ? { step } : {}), ...(note ? { note } : {}) };
+        return {
+          way,
+          state,
+          to: address,
+          words,
+          here,
+          others,
+          ...(devices ? { devices } : {}),
+          ...(step ? { step } : {}),
+          ...(note ? { note } : {}),
+        };
       }
       return { way, state, to: address, words };
     }),
