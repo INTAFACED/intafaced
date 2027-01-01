@@ -1,10 +1,9 @@
 const r = [];
-await page.getByRole('textbox', { name: 'It gets' }).fill('6000');
-await page.getByRole('textbox', { name: 'One trade is worth' }).fill('300');
-await page.getByRole('textbox', { name: 'Stop after losing in a day' }).fill('50');
-await page.getByRole('textbox', { name: 'Stop after losing in all' }).fill('100');
-await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'I know that is too little to go by' }).click();
+await page.waitForTimeout(2000);
 r.push((await page.locator('body').innerText()).match(/What that means[\s\S]{0,900}/)?.[0]);
-r.push(await page.getByRole('button', { name: 'Let it trade' }).isEnabled());
-r.push((await kit.pressable(page)).match(/[\s\S]{0,200}Let it trade[\s\S]{0,200}/)?.[0]);
+const b = page.getByRole('button', { name: 'Let it trade' });
+r.push(await b.isEnabled());
+if (await b.isEnabled()) { await b.click(); await page.waitForTimeout(8000); r.push((await page.locator('body').innerText()).match(/[\s\S]{0,300}(spare|can be moved|not enough|Hold)[\s\S]{0,300}/i)?.[0]); r.push((await kit.pressable(page)).slice(-700)); }
+await t.snap('idea-6000');
 return r;
