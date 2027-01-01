@@ -72,7 +72,7 @@ export interface DeliveryReceipt {
 }
 
 /**
- * What a phone is told while the app is closed. `always`: a trade in danger, which only the switch of the device itself silences. `choice`: what the person can switch off by itself (`preferences/categories.ts`). Anything else never leaves the app this way.
+ * What a phone is told while the app is closed. `always`: a trade in danger or a bill that didn't go out, which only the switch of the device itself silences. `choice`: what the person can switch off by itself (`preferences/categories.ts`). Anything else never leaves the app this way.
  * The beta's gateway keeps the same list (`tooling/beta/beta-push-gateway.mjs`), and its test compares the two.
  */
 const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
@@ -89,6 +89,7 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
   'trade.risk.margin': 'always',
   'trade.risk.margin_call': 'always',
   'trade.risk.liquidation': 'always',
+  'bank.bill.missed': 'always',
   'trade.fill': 'choice',
   'trade.wait.ready': 'choice',
   'trade.wait.ended': 'choice',
