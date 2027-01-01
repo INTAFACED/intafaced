@@ -34,7 +34,8 @@ import { PriceStudy, usePricePoint } from './PriceStudy';
 import { Head } from '../look';
 import { fit, useFinish, whole } from '../look/finish';
 import { useFrame } from '../parts';
-import { Spark, useBox, type Stood, useBars } from '../chart';
+import { Spark, useBox, useBars } from '../chart';
+import type { Stood } from '../chart/Lines';
 import { useRecorded } from '../recorded/now';
 
 /** Every size of a market with the same number of decimals: the points stand under each other. */
