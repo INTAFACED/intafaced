@@ -263,6 +263,31 @@
     inset: -14px -12px;
   }
 }
+/* Everybody who works at the till. */
+.rm .till .till-staff {
+  display: grid;
+  list-style: none;
+  & li + li {
+    border-top: 1px solid rgba(var(--t3), 0.08);
+  }
+  & button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    text-align: left;
+  }
+  & b {
+    min-width: 0;
+    font-weight: 560;
+  }
+  & span {
+    color: var(--w2);
+    font-size: var(--rk-small);
+  }
+}
 /* What was sold lately, one press each: quieter than the price it fills in. */
 .till-again {
   display: flex;

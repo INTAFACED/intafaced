@@ -47,6 +47,7 @@ import {
   agreesTo,
   COLLECTS,
   DOES,
+  ASKED_ONCE,
   factsOf,
   holds,
   GOES,
@@ -59,6 +60,7 @@ import {
   useLack,
   usePayItem,
   useSurePay,
+  noWord,
 } from './acts.ts';
 import { Before } from './before.tsx';
 import { MyCode } from './my-code.tsx';
@@ -102,17 +104,20 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
     once.current = true;
     wait(true);
     refuse(null);
-    void plug.pay!.ask(f.request).then((o) => {
-      once.current = false;
-      wait(false);
-      // Nothing moved, and pressing again is the same request: so the form stays until it is certain.
-      if (o.result === 'accepted') afterLift(() => open({ k: 'paid', id: o.item }, at));
-      else {
-        refuse(o.words);
-        // Who has the name now stands in the form before anybody is asked.
-        if (o.result === 'refused' && o.code === NAME_CHANGED) void f.lookAnew();
-      }
-    });
+    void plug
+      .pay!.ask(f.request)
+      .catch(noWord(ASKED_ONCE))
+      .then((o) => {
+        once.current = false;
+        wait(false);
+        // Nothing moved, and pressing again is the same request: so the form stays until it is certain.
+        if (o.result === 'accepted') afterLift(() => open({ k: 'paid', id: o.item }, at));
+        else {
+          refuse(o.words);
+          // Who has the name now stands in the form before anybody is asked.
+          if (o.result === 'refused' && o.code === NAME_CHANGED) void f.lookAnew();
+        }
+      });
   };
   const stops = f.bad?.weight === 'stops',
     off = asking || (f.way === 'pay' ? !f.draft : !f.request);
@@ -476,7 +481,13 @@ function Sure({ draft, at }: { draft: PayDraft; at: number }): JSX.Element {
         <span>
           <b>{s.title}</b>
           <small>
-            {s.no ? 'Not sent' : s.before.length ? 'Look at this one first' : (GOES[s.state] ?? 'Look once, then hold to send')}
+            {s.no
+              ? s.unsure
+                ? 'Not certain yet'
+                : 'Not sent'
+              : s.before.length
+                ? 'Look at this one first'
+                : (GOES[s.state] ?? 'Look once, then hold to send')}
           </small>
         </span>
       </div>

@@ -311,7 +311,7 @@ const GROUPS: &[Group] = &[
 ];
 
 /// Personal bank calls. Service-only reads have a separate admission rule.
-const PERSONAL_BANK_CALLS: [(&str, bool); 106] = [
+const PERSONAL_BANK_CALLS: [(&str, bool); 113] = [
     ("addMoney.methods", true),
     ("addMoney.request", true),
     ("addMoney.requests", true),
@@ -329,7 +329,14 @@ const PERSONAL_BANK_CALLS: [(&str, bool); 106] = [
     ("bankPay.schedule", true),
     ("bankPay.shop", true),
     ("bankPay.shopCodes", true),
+    ("bankPay.shopElsewhere", true),
+    ("bankPay.shopsOpen", true),
     ("bankPay.till", true),
+    ("bankPay.tillEnter", true),
+    ("bankPay.tillFire", true),
+    ("bankPay.tillHire", true),
+    ("bankPay.tillLeave", true),
+    ("bankPay.tillRefund", true),
     ("bankPay.tillSales", true),
     ("bankPay.tillShop", true),
     ("cards.bill", true),

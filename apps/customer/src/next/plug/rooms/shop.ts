@@ -15,12 +15,22 @@ export interface ShopSale {
  arrivedMs:string|null;
  /** The same number that stands on the customer's receipt. */
  receipt:string|null;
+ /** The cashier who took it. Null: the owner. */
+ by:string|null;
+}
+/** Somebody who works at the till. */
+export interface Cashier {
+ id:string;
+ name:string;
 }
 export interface ShopDay {
  /** False: nobody could say what came in. */
  checked:boolean;
  /** Null: it has no name yet, and sells nothing before that. */
  shop:Shop|null;
+ /** The cashier this account works as now, who reads only what they sold. Null: whoever reads it is the owner. */
+ me:string|null;
+ staff:Cashier[];
  /** The newest hundred. */
  sales:ShopSale[];
 }
@@ -31,6 +41,13 @@ export interface ShopPart {
  open(shop:Pick<Shop,'name'|'city'>):Promise<void>;
  /** The same sale asked for again stays one sale with one code. */
  sell(sale:Pick<ShopSale,'id'|'minor'|'what'>):Promise<void>;
+ /** The same cashier asked for again stays one. */
+ hire(cashier:Cashier&{pin:string}):Promise<void>;
+ /** They are out at once. */
+ dismiss(id:string):Promise<void>;
+ /** Begins a shift from the cashier's own account. */
+ enter(staff:string,pin:string):Promise<void>;
+ leave():Promise<void>;
  /** Null: nobody takes rupiah here. */
  day():Promise<ShopDay|null>;
 }

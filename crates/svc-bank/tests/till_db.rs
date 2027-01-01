@@ -1,11 +1,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "integration test")]
 //! Somebody sells something for rupiah: their bill, the code that is paid once, and the rupiah that they read of. The pretend partner runs for real.
 use crate::bank_orders_db::PretendBank;
-use crate::card_ops_kit::{Answer, CUSTOMER, HOLDER, Kit, OTHER, call, text, uuid};
+use crate::card_ops_kit::{
+    Answer, CUSTOMER, HOLDER, Kit, OTHER, call, call_as, principal_in, text, uuid,
+};
 use crate::shop_payments_db::{Pay, has, identity, open, pay, scan};
 use service_kit::json::Json;
 
-fn till(k: &Kit, user: &str, id: &str, minor: &str) -> Answer {
+pub fn till(k: &Kit, user: &str, id: &str, minor: &str) -> Answer {
     call(
         k,
         user,
@@ -18,7 +20,7 @@ fn till(k: &Kit, user: &str, id: &str, minor: &str) -> Answer {
         ]),
     )
 }
-fn joins(k: &Kit, user: &str, name: &str, city: &str) -> Answer {
+pub fn joins(k: &Kit, user: &str, name: &str, city: &str) -> Answer {
     call(
         k,
         user,
@@ -27,7 +29,7 @@ fn joins(k: &Kit, user: &str, name: &str, city: &str) -> Answer {
         &Json::obj([("name", Json::str(name)), ("city", Json::str(city))]),
     )
 }
-fn sales(k: &Kit, user: &str) -> (bool, Vec<Json>) {
+pub fn sales(k: &Kit, user: &str) -> (bool, Vec<Json>) {
     let said = call(k, user, CUSTOMER, "bankPay.tillSales", &Json::Null).ok();
     let listed = match said.get("sales") {
         Some(Json::Array(sales)) => sales.clone(),
@@ -115,7 +117,9 @@ fn one_bill_is_paid_once_and_its_shop_reads_rupiah_alone() {
         assert_eq!(text(&sold[0], "receipt"), first);
         assert_ne!(sold[0].get("arrivedMs"), Some(&Json::Null));
         let words = sold[0].compact();
-        assert!(!words.contains("243") && !words.contains("USD"), "{words}");
+        // The bare digits can stand in a random code. The amount itself can't, in cents or in dollars.
+        let dollars = ["\"243\"", "2.43", "USD"];
+        assert!(!dollars.iter().any(|d| words.contains(d)), "{words}");
     }
     assert_eq!(has(&k, OTHER), "40");
     // Nobody else reads them, not even who paid.
@@ -183,4 +187,157 @@ fn a_shop_hears_when_nobody_can_say_and_two_shops_never_share_a_sale() {
         assert_ne!(till(&k, HOLDER, &uuid(), wrong).0, 200);
     }
     assert_ne!(till(&k, HOLDER, &uuid(), "18522").0, 200);
+}
+
+fn list(of: &Json) -> Vec<Json> {
+    match of {
+        Json::Array(all) => all.clone(),
+        _ => Vec::new(),
+    }
+}
+fn staff(k: &Kit, user: &str, path: &str, fields: &[(&str, &str)]) -> Answer {
+    let input = fields
+        .iter()
+        .map(|(key, value)| ((*key).to_owned(), Json::str(*value)));
+    call(k, user, CUSTOMER, path, &Json::Object(input.collect()))
+}
+fn day(k: &Kit, user: &str) -> Json {
+    call(k, user, CUSTOMER, "bankPay.tillSales", &Json::Null).ok()
+}
+
+#[test]
+fn a_cashier_sells_for_the_shop_and_reaches_nothing_else() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    joins(&k, HOLDER, "Kopi Satu", "Ubud").ok();
+    let owners = till(&k, HOLDER, &uuid(), "16000").ok();
+    let made = uuid();
+    let hire = [("id", made.as_str()), ("name", "Made"), ("pin", "482913")];
+    staff(&k, HOLDER, "bankPay.tillHire", &hire).ok();
+    assert_eq!(
+        list(&staff(&k, HOLDER, "bankPay.tillHire", &hire).ok()).len(),
+        1
+    );
+    // Somebody without a shop hires nobody, and nobody else can let this one go.
+    let id = uuid();
+    assert_ne!(
+        staff(
+            &k,
+            OTHER,
+            "bankPay.tillHire",
+            &[("id", &id), ("name", "Eve"), ("pin", "111111")]
+        )
+        .0,
+        200
+    );
+    assert_ne!(
+        staff(&k, OTHER, "bankPay.tillFire", &[("id", &made)]).0,
+        200
+    );
+
+    // The link alone is nothing, and neither is a PIN for a link that leads nowhere.
+    assert_eq!(day(&k, OTHER).get("shop"), Some(&Json::Null));
+    for (link, pin) in [(&made, "482914"), (&id, "482913")] {
+        let said = staff(
+            &k,
+            OTHER,
+            "bankPay.tillEnter",
+            &[("staff", link), ("pin", pin)],
+        );
+        assert_eq!(said.code(), "bank.till_pin_wrong");
+    }
+    staff(
+        &k,
+        OTHER,
+        "bankPay.tillEnter",
+        &[("staff", &made), ("pin", "482913")],
+    )
+    .ok();
+    let sold = till(&k, OTHER, &uuid(), "45000").ok();
+    assert_eq!(text(&sold, "by"), "Made");
+    let theirs = day(&k, OTHER);
+    assert_eq!(text(&theirs, "me"), "Made");
+    assert_eq!(theirs.get("sales"), Some(&Json::Array(vec![sold.clone()])));
+    assert_eq!(theirs.get("staff"), Some(&Json::Array(Vec::new())));
+    // The owner sees both, and who sold what.
+    let all = day(&k, HOLDER);
+    assert_eq!(all.get("me"), Some(&Json::Null));
+    assert_eq!(all.get("sales"), Some(&Json::Array(vec![sold, owners])));
+    // The same account on another phone has given no PIN there.
+    let elsewhere = principal_in(OTHER, CUSTOMER, "88888888-8888-4888-8888-888888888888");
+    let said = call_as(&k, elsewhere, "bankPay.tillSales", &Json::Null).ok();
+    assert_eq!(said.get("shop"), Some(&Json::Null));
+
+    // Let go: out at once, and the PIN opens nothing any more.
+    staff(&k, HOLDER, "bankPay.tillFire", &[("id", &made)]).ok();
+    assert_ne!(till(&k, OTHER, &uuid(), "16000").0, 200);
+    assert_eq!(day(&k, OTHER).get("shop"), Some(&Json::Null));
+    let again = staff(
+        &k,
+        OTHER,
+        "bankPay.tillEnter",
+        &[("staff", &made), ("pin", "482913")],
+    );
+    assert_eq!(again.code(), "bank.till_pin_wrong");
+    assert_eq!(
+        text(&list(day(&k, HOLDER).get("sales").unwrap())[0], "by"),
+        "Made"
+    );
+}
+
+#[test]
+fn five_wrong_pins_rest_the_link_and_a_frozen_owner_stops_every_till() {
+    let bank = PretendBank::start();
+    let Some(mut k) = open(&bank) else { return };
+    joins(&k, HOLDER, "Kopi Satu", "Ubud").ok();
+    let (made, wayan) = (uuid(), uuid());
+    for (id, name) in [(&made, "Made"), (&wayan, "Wayan")] {
+        staff(
+            &k,
+            HOLDER,
+            "bankPay.tillHire",
+            &[("id", id), ("name", name), ("pin", "482913")],
+        )
+        .ok();
+    }
+    staff(
+        &k,
+        OTHER,
+        "bankPay.tillEnter",
+        &[("staff", &wayan), ("pin", "482913")],
+    )
+    .ok();
+    k.door = {
+        let frozen = identity(&k, true);
+        k.door.with_transfers(frozen)
+    };
+    assert_ne!(till(&k, OTHER, &uuid(), "16000").0, 200);
+    k.door = {
+        let free = identity(&k, false);
+        k.door.with_transfers(free)
+    };
+    till(&k, OTHER, &uuid(), "16000").ok();
+    for _ in 0..5 {
+        let said = staff(
+            &k,
+            OTHER,
+            "bankPay.tillEnter",
+            &[("staff", &made), ("pin", "000000")],
+        );
+        assert_eq!(said.code(), "bank.till_pin_wrong");
+    }
+    // Now the right one doesn't help either, from this account at any link, or from another account at this one.
+    for (who, link) in [(OTHER, &made), (OTHER, &wayan), (HOLDER, &made)] {
+        let said = staff(
+            &k,
+            who,
+            "bankPay.tillEnter",
+            &[("staff", link), ("pin", "482913")],
+        );
+        assert_eq!(said.code(), "bank.till_pin_locked");
+    }
+    // The shift that had begun goes on until they leave.
+    assert_eq!(text(&day(&k, OTHER), "me"), "Wayan");
+    call(&k, OTHER, CUSTOMER, "bankPay.tillLeave", &Json::Null).ok();
+    assert_eq!(day(&k, OTHER).get("me"), Some(&Json::Null));
 }
