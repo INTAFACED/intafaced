@@ -136,8 +136,10 @@ export class Person {
       signature: { digest: prepared.prepared.digest, signature, signedBy: by.address.toLowerCase() },
     };
     const until = Date.now() + patience;
+    let held = null;
     for (;;) {
       const answer = await this.call('POST', '/api/v1/venue/submit', body);
+      if (answer.body?.intafacedCode === 'idempotency.in_progress') this.held = Date.now() - (held ??= Date.now());
       if (answer.body?.outcome && !uncertain(answer)) return answer.body;
       if (!uncertain(answer))
         throw new Error(`${prepared.actionKey} was answered ${answer.status}: ${JSON.stringify(answer.body).slice(0, 400)}`);

@@ -145,6 +145,7 @@ describe('svc-trade boot refusal of the public TEST agent key seed off the simul
     const wiring = wireUserVenue({
       app,
       sql: fakeSql(opts.approvalRows),
+      sender: null,
       bus: { publish: async () => ({}) as never },
       stepUp: { require: async () => undefined } as never,
       perks: { perksOf: async () => ({ tier: 'regular', feeDiscountBps: 0 }) } as never,
