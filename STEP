@@ -1,0 +1,16 @@
+t = await home('phone'); const pg = t.page; const btn = (n) => pg.getByRole('button',{name:n,exact:true}).filter({visible:true}).last();
+await pg.goto('/coin/BTC'); await t.settle(); await btn('Long').tap(); await kit.wait(1500); await pg.getByRole('switch',{name:/^Pro/}).tap(); await kit.wait(2500);
+await pg.getByRole('button',{name:/^Allow/}).last().tap(); await kit.wait(6000);
+await btn('Limit').tap(); await pg.getByRole('combobox',{name:'Size in'}).selectOption('base');
+await pg.locator('.p-rows .bid').nth(4).tap(); await pg.getByRole('textbox',{name:'Size',exact:true}).fill('0.05'); await pg.keyboard.press('Enter');
+await pg.getByText('Post only').last().tap(); await kit.wait(1500); await t.snap('c-390');
+const over = () => pg.evaluate(() => [...document.querySelectorAll('.pro *')].filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible' && e.clientWidth).map(e => e.className || e.tagName).slice(0,8).join(','));
+print('over', await over());
+await pg.setViewportSize({width:360,height:740}); await kit.wait(900); await t.snap('c-360'); print('over360', await over());
+await pg.setViewportSize({width:430,height:932}); await kit.wait(900); await t.snap('c-430');
+await pg.getByRole('button',{name:'Put the book on the right'}).tap(); await kit.wait(700); await pg.setViewportSize({width:390,height:844}); await kit.wait(900); await t.snap('c-left');
+// the finger rests in the book, and slides
+const b = await pg.locator('.p-rows .bid').nth(1).boundingBox(); const x = b.x + 40, y = b.y + 10;
+const cdp = await pg.context().newCDPSession(pg); const touch = (type, yy) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints: type === 'touchEnd' ? [] : [{x, y: yy}]});
+await touch('touchStart', y); await kit.wait(400); await touch('touchMove', y + 30); await kit.wait(150); await touch('touchMove', y + 64); await kit.wait(250); await t.snap('c-hold');
+print('under', await pg.locator('.p-rows .under').getAttribute('data-price')); await touch('touchEnd', y + 64); await kit.wait(500); print('limit', await pg.getByRole('textbox',{name:'Limit price'}).inputValue());
