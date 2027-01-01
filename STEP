@@ -1,17 +1,14 @@
-globalThis.trade = async (words) => {
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-  await t.ask(words); await t.draws(30);
-  await page.getByRole('button',{name:/^Review/}).click(); await t.draws(60);
-  await page.keyboard.press('Enter'); await t.draws(60);
-  const h = page.getByRole('button',{name:/Hold to|Keep holding/}).first();
-  const bb = await h.boundingBox();
-  await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-  await page.waitForTimeout(4000);
-  return await t.book();
-};
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 await page.getByRole('button',{name:'Close'}).first().click({timeout:3000}).catch(()=>{});
-const a = await trade('long $2000 ETH trail 2%');
-await kit.price('ETH', 3100); await page.waitForTimeout(5000);
-await kit.price('ETH', 3060); await page.waitForTimeout(5000);
-const b = await trade('long $1000 ETH trail 2%');
-return [a,b]
+await t.go('/'); await t.draws(30);
+await page.getByRole('button',{name:/ETH Long 1×/}).first().click(); await t.draws(60);
+await page.getByRole('button',{name:/^Stop loss first at/}).click(); await t.draws(60); await page.waitForTimeout(3000);
+await t.snap('b14-eth-stop-page');
+await page.keyboard.press('Escape');
+await t.ask('trail eth 2%'); await t.draws(60); await page.waitForTimeout(3000);
+await t.snap('b15-eth-search');
+const s = (await kit.squash(page.locator('body'))).slice(0,300);
+await page.keyboard.press('Escape');
+await t.ask('am I safe'); await t.draws(60);
+await t.snap('b16-eth-safe');
+return [s, (await kit.squash(page.locator('body'))).slice(0,700)]
