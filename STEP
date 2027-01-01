@@ -1,1 +1,1 @@
-const w = kit.freshTester(); return 'user.password:' + !!t.user?.password + ' fresh keys:' + Object.keys(w).join(' ') + ' then:' + typeof t.user?.then;
+return [kit.another, kit.openTester, kit.signUp].map(f => f.toString().slice(0,700)).join('\n----\n');
