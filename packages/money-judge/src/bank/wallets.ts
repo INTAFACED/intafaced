@@ -24,7 +24,7 @@ export type Room = keyof typeof ROOMS;
 /** What leaves a wallet, and so counts into the same day as what leaves Spending. */
 export interface Paid extends Moved {
   readonly room: Room;
-  readonly terms: call.Terms;
+  terms: call.Terms;
 }
 const HTTP_MS = 20_000;
 const CENT = 10_000n;
