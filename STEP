@@ -1,3 +1,6 @@
+await page.waitForTimeout(20000);
+await page.getByText('Comes in').last().scrollIntoViewIfNeeded();
+await t.snap('n-payday2');
 const x=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const i=x.lastIndexOf('Comes in');
-return x.slice(i-200,i+1500);
+const i=x.lastIndexOf('Comes in'), j=x.lastIndexOf('Safe money');
+return x.slice(i,i+500)+'\n...\n'+x.slice(j,j+400);
