@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import https from 'node:https';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -33,7 +34,40 @@ export const within = (ms, doing, what) => {
   return Promise.race([doing, late]).finally(() => clearTimeout(timer));
 };
 /** Filled by machine.mjs before the first step. */
-export const here = { open: null, sha: null, state: null, exchange: null, door: null, spki: null, out: null, rooms: {} };
+export const here = { open: null, sha: null, state: null, exchange: null, door: null, cert: null, spki: null, out: null, rooms: {} };
+/** What went wrong in something a step left running beside it. The step it happened in fails with it (machine.mjs). */
+export const wrong = [];
+/**
+ * Asks the app what a page was about to ask, with the page's own headers and cookies. Only the browser knows our names here, so Playwright's
+ * `route.fetch()` finds nobody: this goes to the door itself, which shows the certificate the browser knows it by.
+ */
+export async function askedFor(request) {
+  const url = new URL(request.url());
+  const cookies = await request.frame().page().context().cookies(url.href);
+  const headers = { ...request.headers(), host: url.host, 'accept-encoding': 'identity' };
+  if (cookies.length) headers.cookie = cookies.map(({ name, value }) => `${name}=${value}`).join('; ');
+  const [host, port] = here.door.split(':');
+  const at = { host, port, servername: url.hostname, ca: here.cert, path: url.pathname + url.search, method: request.method(), headers };
+  return new Promise((ok, no) => {
+    const asks = https.request({ ...at, timeout: 30_000 }, async (from) => {
+      try {
+        const body = Buffer.concat(await from.toArray());
+        const said = Object.entries(from.headers).filter(
+          ([name]) => !/^(connection|content-length|keep-alive|transfer-encoding)$/.test(name),
+        );
+        ok({
+          status: from.statusCode,
+          headers: Object.fromEntries(said.map(([name, value]) => [name, [].concat(value).join('\n')])),
+          body,
+        });
+      } catch (e) {
+        no(e);
+      }
+    });
+    asks.on('timeout', () => asks.destroy(new Error('the app gave no answer in 30 s'))).on('error', no);
+    asks.end(request.postDataBuffer() ?? undefined);
+  });
+}
 /** Waits until a room that only the app's front door asks (`beta-rooms-list.mjs`) answers, and stops with its own log when it doesn't. */
 export const room = async (name) => {
   const page = here.rooms[name] ?? fail(`no room is called ${name} here; there are ${Object.keys(here.rooms).join(', ')}`);
