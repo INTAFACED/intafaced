@@ -13,13 +13,9 @@ const toReview = async (p, coin = 'ETH') => { const pg = p.page, top = () => pg.
 // At once, without waiting for anything as Playwright's click would.
 const raw = async (pg, ms) => { const b = await pg.evaluate(() => { const r = document.querySelector('button.hold').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }); await pg.mouse.move(b.x, b.y); await pg.mouse.down(); await new Promise((r) => setTimeout(r, ms)); await pg.mouse.up(); };
 const dump = async (pg) => (await pg.evaluate(() => window.__log.splice(0))).join('\n');
-const p = await open('phone'); const pg = p.page;
-for (const after of [0]) {
-  await toReview(p); await rec(pg);
-  await pg.evaluate((after) => { Element.prototype.setPointerCapture = () => {}; const b = () => document.querySelector('button.hold'); let was = performance.now();
-    const fire = (type) => { const el = b(); if (!el) return window.__log.push('no button'); const r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, isPrimary: true, buttons: 1, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 })); };
-    const t = setInterval(() => { const now = performance.now(); if (now - was > 5000) { clearInterval(t); window.__log.push(`WOKE after ${Math.round(now - was)}`); setTimeout(() => { fire('pointerdown'); setTimeout(() => fire('pointerup'), 1500); }, after); } was = now; }, 10); }, after);
-  await kit.rest(); await new Promise((r) => setTimeout(r, 40000)); await kit.wake(); await pg.waitForTimeout(7000);
-  print(`--- thumb ${after} ms after it woke`); print(await dump(pg)); print(kit.bookLine(await kit.venueBook(user))); print(await p.snap('sleep-' + after)); await pg.waitForTimeout(1);
-  const before = kit.bookLine(await kit.venueBook(user)); const h = pg.locator('button.hold').last(); if (await h.count()) { await h.click({ delay: 1200 }); await pg.waitForTimeout(4000); print('SECOND HOLD:', before, '=>', kit.bookLine(await kit.venueBook(user))); }
-}
+// The services are away from shortly before the review is asked anew until just after it has run out, with the thumb on the button.
+const p = await open('phone'), pg = p.page; await toReview(p, 'SOL'); await rec(pg); const t0 = Date.now(); let away = true;
+await pg.route('**/*', (r) => { const u = new URL(r.request().url()); return away && !u.pathname.startsWith('/assets/') && r.request().resourceType() !== 'document' ? r.abort() : r.continue(); });
+await pg.waitForTimeout(29300 - (Date.now() - t0)); await raw(pg, 3000); away = false; await pg.waitForTimeout(6000);
+print(await dump(pg)); print(kit.bookLine(await kit.venueBook(user))); print(await p.snap('away'));
+const h = pg.locator('button.hold').last(); await h.click({ delay: 1200 }); await pg.waitForTimeout(5000); print('SECOND HOLD', kit.bookLine(await kit.venueBook(user))); await pg.unrouteAll({ behavior: 'ignoreErrors' });
