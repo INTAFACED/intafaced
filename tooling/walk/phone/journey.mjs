@@ -76,6 +76,7 @@ export function journey(t, print) {
     },
     async order(risk = '100') {
       await t.tap('Trade Bitcoin');
+      await wait(1500);
       await t.type('Risk', risk);
       say('the risk, with the keyboard up:', await still('08-risk'));
       await t.tap('Review');
@@ -111,9 +112,15 @@ export function journey(t, print) {
       await t.go('/home');
       await t.says('Open positions', 40_000);
       await wait(2500);
-      const { at, view } = await t.there(/^BTC ?1×/);
-      const y = (at.y - view.top) / view.height;
-      await t.swipe([0.75, y], [0.25, y], 300);
+      // What is read later can move the row a little, so the finger may need a second go, as anybody's does.
+      for (let go = 1; go <= 3; go++) {
+        const { at, view } = await t.there(/^BTC ?1×/);
+        const y = (at.y - view.top) / view.height;
+        await t.swipe([0.75, y], [0.25, y], 300);
+        await wait(900);
+        if ((await t.see(what)).free) break;
+        say('the row did not come aside', go, t.snap(`${name}-row-${go}`), JSON.stringify((await t.heard()).slice(-6)));
+      }
       say(what, 'on the row:', await still(`${name}-row`));
       await t.tap(what);
       say(await this.holds(name));
