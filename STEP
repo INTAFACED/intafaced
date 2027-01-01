@@ -1,9 +1,7 @@
-const read = async () => (await page.locator('body').ariaSnapshot()).split('region "Move, send, add"')[1]?.split('region "Lower')[0].slice(0,700);
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Pay somebody/}).click(); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/^Your link Not collected/}).click(); await page.waitForTimeout(5000);
-await t.snap('l-link-frozen'); const l = await read();
-await page.getByRole('button',{name:'Back',exact:true}).click(); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/every week/}).last().click(); await page.waitForTimeout(5000);
-await t.snap('l-repeat-frozen'); const r = await read();
-return [l, r];
+const pg = ph.page; await pg.bringToFront();
+await pg.goto('https://app.local-test.invalid/login'); await pg.waitForTimeout(6000);
+await pg.getByRole('textbox',{name:'Email, phone or handle'}).fill('trader_ab45a95ea9af'); await pg.getByRole('button',{name:'Send code'}).click(); await pg.waitForTimeout(5000);
+const code = await ph.mailedCode().catch(async e=>{ return 'ERR '+e.message.slice(0,150); });
+if (!String(code).startsWith('ERR')) { await pg.locator('input[autocomplete="one-time-code"], input[inputmode="numeric"]').first().fill(String(code)); await pg.waitForTimeout(1500); await pg.getByRole('button',{name:/^(Sign in|Continue|Verify)/}).first().click({timeout:4000}).catch(()=>{}); await pg.waitForTimeout(9000); }
+await ph.snap('p-frozen-in');
+return [String(code).startsWith('ERR')?code:'code ok', pg.url(), (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900).replace(/[\w.+-]+@[\w.-]+/g,'[mail]')];
