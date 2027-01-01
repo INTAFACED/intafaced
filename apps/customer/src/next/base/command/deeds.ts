@@ -335,7 +335,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
             },
           };
         }, 'Reading a public account. This takes a few seconds.'),
-        'Look only, your own account stays as it is',
+        'View only. Your own account doesn’t change',
       );
     }
     if (mayLook)

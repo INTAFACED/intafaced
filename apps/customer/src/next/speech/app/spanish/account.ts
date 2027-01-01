@@ -422,7 +422,6 @@ export default {
   'in the app, {off} off': 'en la app, {off} desactivados',
   'That account can’t be read right now. Try again.': 'Ahora no se puede leer esa cuenta. Inténtalo de nuevo.',
   'Reading it…': 'Leyéndola…',
-  'Look only, your own account stays as it is': 'Solo mirar, tu propia cuenta queda como está',
   'Open the starting screen on Home': 'Abrir la pantalla inicial en Inicio',
   'keys, your AI, your devices and stops': 'claves, tu IA, tus dispositivos y stops',
   nobody: 'nadie',
