@@ -1,3 +1,9 @@
 const pane = page.getByRole('region',{name:'Move, send, add',exact:true});
-await page.goto(page.url().replace(/\/money.*$/,'/money/move?do=send')); await t.draws(90); await new Promise(r=>setTimeout(r,5000)); await t.draws(30);
-print(page.url()); await t.snap('send-page'); print((await page.locator('body').innerText()).slice(0,1600)); print((await kit.pressable(page)).slice(-1500));
+globalThis.send = async (from, amt) => {
+  await page.getByRole('textbox',{name:'To'}).fill('0x1111111111111111111111111111111111111111');
+  await page.getByRole('textbox',{name:'Amount $'}).fill(amt);
+  await page.getByRole('button',{name:from,exact:true}).click(); await t.draws(60); await new Promise(r=>setTimeout(r,3000)); await t.draws(30);
+  const s = await pane.innerText(); return s.replace(/\n+/g,' | ').slice(0,900);
+};
+print(await send('Trading','150')); print((await kit.pressable(page)).slice(-300));
+await t.snap('send-trading-150');
