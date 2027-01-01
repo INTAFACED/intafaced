@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","10","5x and 'No price liquidates it'? That's not how 5x works on Binance. And .92 aside, not . Also the home page text is shining through the chart, looks glitchy. I want stop at 48,800, under the 24h low."]);
+await globalThis.nc.do(print, ["press","1375","493"]);
