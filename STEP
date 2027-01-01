@@ -1,0 +1,6 @@
+globalThis.B = 'https://app.local-test.invalid'; const p = t.page;
+globalThis.bodyOf = async (q) => (await q.locator('body').innerText()).replace(/\n+/g, ' | ');
+print('OUT', JSON.stringify(await t.out(200)).slice(0, 160)); await p.goto(B + '/my/savings');
+const field = p.getByLabel('Keep in wallet').first(); await field.waitFor({ timeout: 20000 }); const on = p.getByRole('button', { name: 'Turn on savings' });
+for (let i = 0; i < 20; i++) { await field.fill('10'); await p.waitForTimeout(500); if (await on.isEnabled()) break; }
+await on.click(); let s = ''; for (let i = 0; i < 30; i++) { s = (await bodyOf(p)).split('| Desk |').pop().slice(0, 200); if (/Savings balance \| \$[1-9]/.test(s)) break; await p.waitForTimeout(900); } print('SAVINGS', s);
