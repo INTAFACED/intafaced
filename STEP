@@ -1,7 +1,0 @@
-for (const q of ['win rate this month','average win','profit factor','note']) { const b = page.getByRole('combobox').first(); await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type(q); await page.waitForTimeout(1800);
- print(q, '=>', (await page.getByRole('option').allInnerTexts()).slice(0,3).map(x=>x.replace(/\s+/g,' '))); if (q==='win rate this month'||q==='note') await t.snap('ask-'+q.split(' ')[0]); await page.keyboard.press('Escape'); await page.waitForTimeout(300); await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
-const ph = await home('phone'); const P = ph.page;
-await P.getByRole('button',{name:'Activity'}).first().click(); await P.waitForTimeout(5000);
-print((await P.locator('.results').innerText()).replace(/\n+/g,' | '));
-await P.locator('.results button.ln-row').filter({hasText:'Breakout'}).click(); await P.waitForTimeout(800); await P.locator('.results .ended').scrollIntoViewIfNeeded(); await ph.snap('p-breakout');
-await P.locator('.results .ended button.ln-row').first().click(); await P.waitForTimeout(4000); print((await P.locator('.sh-body.deal').innerText()).replace(/\n+/g,' | ').slice(0,900));
