@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","6","'Your wallet - We make one for you.' So who holds that wallet's keys, me or them? Earlier it said my money stays in my own wallet. I'll keep going but keep that in mind."]);
+await globalThis.nc.do(print, ["press","719","347"]);
