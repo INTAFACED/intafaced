@@ -693,6 +693,44 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
         ]);
       });
 
+      // Catches: a part that stays bare for half a minute because the first look after its trade still got the answer from before it.
+      it('looks again within seconds when the first look was too early to see the fill', async () => {
+        const t = await trader();
+        const { trades } = watched(t);
+        await waiting(t);
+        await t.approveEngine();
+        await seconds(t, 7);
+        const id = venueClientOrderId(sim.venue.id, `${t.base}:entry`).toLowerCase();
+        t.stale.set(id, await sim.orderByClientId(t.account, id));
+        await sellInto('0.4');
+        trades('3000');
+        await seconds(t, 1);
+        t.stale.clear();
+        await seconds(t, 6);
+        expect(await stopSizes(t)).toContainEqual([a('0.4'), false]);
+      });
+
+      // Catches: looking seldom because the book still comes, while nobody hears the trades that fill a part.
+      it('looks as often as before while only the book comes', async () => {
+        const t = await trader();
+        let book: Parameters<typeof t.door.watchPublicBook>[2] | undefined;
+        vi.spyOn(t.door, 'watchPublicTrades').mockImplementation(async (_symbol, listener) => {
+          listener.onRefusal({ venueId: sim.venue.id, code: 'venue_down', detail: 'TEST no room for another stream' });
+          return () => undefined;
+        });
+        vi.spyOn(t.door, 'watchPublicBook').mockImplementation(async (_symbol, _depth, listener) => {
+          book = listener;
+          return () => undefined;
+        });
+        await waiting(t);
+        await seconds(t, 1);
+        const far = await sim.book(ETH, 1);
+        book?.onBook({ ...far, value: { ...far.value, asks: [{ price: a('3050'), amount: a('1') }] }, test: true });
+        t.looks.length = 0;
+        await seconds(t, 30);
+        expect(t.looks.length).toBeGreaterThanOrEqual(6);
+      });
+
       // Catches: every waiting entry asking every five seconds, which alone filled the minute with a dozen people.
       it('asks seldom while its price is away, and as often as before when nobody hears the trades', async () => {
         const t = await trader();

@@ -123,10 +123,10 @@ export class VenueEntryExits {
   private readonly queued = new Set<string>();
   private readonly nextRead = new Map<string, number>();
   private readonly lastRead = new Map<string, number>();
-  /** The price got to it since the last look, so some of it may have filled. */
-  private readonly reached = new Set<string>();
-  /** Its price stream is away. */
-  private readonly unseen = new Set<string>();
+  /** When the price last got to it. Some of it may have filled, until a look that is newer than what the venue client still holds says no. */
+  private readonly reached = new Map<string, number>();
+  /** Nobody hears its trades. The book alone doesn't tell of a part that filled. */
+  private readonly deaf = new Set<string>();
   private readonly positionGone = new Set<string>();
   private readonly goneSince = new Map<string, number>();
 
@@ -371,7 +371,7 @@ export class VenueEntryExits {
     this.watches.delete(key);
     this.watched.delete(key);
     this.reached.delete(key);
-    this.unseen.delete(key);
+    this.deaf.delete(key);
   }
 
   /** An entry fills on trades and on book changes. Either can wake us, but only the person's own venue order says how much filled. */
@@ -387,7 +387,7 @@ export class VenueEntryExits {
       return buy ? price <= now.price : price >= now.price;
     };
     const wake = () => {
-      this.reached.add(key);
+      this.reached.set(key, this.deps.now().getTime());
       this.lookBy(key, ENTRY_READ_MS);
       void this.check(first);
     };
@@ -395,7 +395,9 @@ export class VenueEntryExits {
     let disconnected = false;
     const onRefusal = () => {
       disconnected = true;
-      this.unseen.add(key);
+    };
+    const hearsNothing = () => {
+      this.deaf.add(key);
       this.lookBy(key, ENTRY_READ_MS);
     };
     const [book, trades] = await Promise.all([
@@ -405,7 +407,6 @@ export class VenueEntryExits {
             const best = (buy ? value.asks : value.bids)[0];
             if (disconnected || (best && meets(best.price))) wake();
             disconnected = false;
-            this.unseen.delete(key);
           },
           onRefusal,
         })
@@ -413,13 +414,18 @@ export class VenueEntryExits {
       this.deps.door
         .watchPublicTrades(entry.symbol, {
           onTrades: (prints) => {
+            this.deaf.delete(key);
             const waits = waitsToEnter(this.watched.get(key) ?? entry);
             if (prints.some((t) => (waits || t.takerSide !== entry.side) && meets(t.price))) wake();
           },
-          onRefusal,
+          onRefusal: () => {
+            onRefusal();
+            hearsNothing();
+          },
         })
         .catch(() => null),
     ]);
+    if (!trades) hearsNothing();
     if (!book && !trades) return;
     this.watches.set(key, () => {
       book?.();
@@ -439,7 +445,7 @@ export class VenueEntryExits {
    */
   private urgent(key: string): boolean {
     const last = this.lastRead.get(key);
-    const every = this.watches.has(key) && !this.unseen.has(key) ? QUIET_READ_MS : ENTRY_READ_MS;
+    const every = this.watches.has(key) && !this.deaf.has(key) ? QUIET_READ_MS : ENTRY_READ_MS;
     return last === undefined || this.reached.has(key) || this.deps.now().getTime() - last >= every + LATE_MS;
   }
 
@@ -467,14 +473,9 @@ export class VenueEntryExits {
     const account: UserVenueAccount = { venueId, owner, subAccount: null };
     const urgent = this.urgent(key);
     const read = () => venue.orderByClientId(account, venueClientOrderId(venueId, entryKey));
-    this.reached.delete(key);
-    const entry = (
-      await (urgent ? inOrderLane(read) : read()).catch((err: unknown) => {
-        if (urgent) this.reached.add(key);
-        throw err;
-      })
-    ).value;
+    const entry = (await (urgent ? inOrderLane(read) : read())).value;
     this.lastRead.set(key, startedAt);
+    if (startedAt - (this.reached.get(key) ?? 0) >= ORDER_READ_LASTS_MS) this.reached.delete(key);
     if (!entry) {
       const age = this.deps.now().getTime() - Math.min(...rows.map((row) => row.createdAt.getTime()));
       if (age < ENTRY_LANDS_MS) return true;
@@ -487,7 +488,7 @@ export class VenueEntryExits {
     const at = { venue, account, entry };
     const pass = () => this.cover(first, rows, at);
     const { approved, settled } = await (urgent || entry.filled > ZERO ? inOrderLane(pass) : pass());
-    const sees = this.watches.has(key) && !this.unseen.has(key) && !this.reached.has(key);
+    const sees = this.watches.has(key) && !this.deaf.has(key) && !this.reached.has(key);
     if (!venue.venue.practice && settled && sees) this.nextRead.set(key, startedAt + QUIET_READ_MS);
     return approved;
   }
