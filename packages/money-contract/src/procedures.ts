@@ -6,6 +6,7 @@ import {
   dayLeftSchema,
   elsewhereSchema,
   forSchema,
+  cameBackSchema,
   givesBackSchema,
   keySchema,
   leavesSchema,
@@ -188,6 +189,21 @@ export const MONEY_GIVES_BACK = defineProcedure({
     { verdict: 'accept', input: gives },
     { verdict: 'refuse', input: { ...gives, came: undefined } },
     { verdict: 'refuse', input: { ...gives, amount: '0' } },
+  ],
+});
+/** Said once the network shows it, and read there again. From then on it is in the receipt, and for good it counts for no limit any more. */
+export const MONEY_CAME_BACK = defineProcedure({
+  ...base,
+  access: { caller: 'service', callers: ['svc-personal-pay'] },
+  name: 'money.refunds.came_back',
+  path: '/s2s/v1/refunds/came-back',
+  refusals: { ...CALL, ...UNSEEN, ...NOT_FOUND },
+  input: cameBackSchema,
+  /** `sure`: nothing can take any of it back. Until then it is said again. */
+  output: z.object({ sure: z.boolean() }),
+  samples: [
+    { verdict: 'accept', input: { userId: NINA, wallet: WALLET, key: sample.key, transactions: [sample.nonce] } },
+    { verdict: 'refuse', input: { userId: NINA, wallet: WALLET, key: sample.key, transactions: [] } },
   ],
 });
 /** Of this wallet for its owner, and for nobody else. */

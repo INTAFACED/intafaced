@@ -32,22 +32,12 @@ export interface DueBill {
   leavesAt?: string | undefined;
 }
 export type BillEstimate = Pick<DueBill, 'id' | 'dueAt' | 'wait'> & { refused?: 'controls' | 'day' | 'locked' | 'frozen' | 'date' };
-export type PaydayReply =
-  boolean | 'day' | 'frozen' | 'locked' | 'unread' | 'duplicate' | 'releasing' | 'controls' | { paid: string } | { retryAt: string };
+export type PaydayReply = boolean | 'day' | 'frozen' | 'locked' | 'unread' | 'duplicate' | 'releasing' | 'controls' | { paid: string } | { retryAt: string };
 export type PaydayEdit =
   | { kind: 'wallet'; owner: string; weekday: string; cap: Dec; earnings: string }
   | { kind: 'rule'; weekday: 'friday'; earnings: 'fixed' | 'share' | 'paused'; cap: Dec }
-  | { kind: 'skip'; weekday: string; cap: Dec; skip: string }
-  | {
-      kind: 'bill';
-      action: 'reserve' | 'cancel' | 'release' | 'resume';
-      pause?: string | undefined;
-      account?: string | undefined;
-      id: string;
-      name: string;
-      amount: Dec;
-      dueAt: string;
-    };
+  | {kind:'skip';weekday:string;cap:Dec;skip:string}
+  | { kind: 'bill'; action: 'reserve' | 'cancel' | 'release' | 'resume'; pause?:string | undefined; account?:string | undefined; id: string; name: string; amount: Dec; dueAt: string };
 export interface PaydayPlan {
   readonly weekly?: boolean | undefined;
   readonly paydayWallets?: readonly string[] | undefined;

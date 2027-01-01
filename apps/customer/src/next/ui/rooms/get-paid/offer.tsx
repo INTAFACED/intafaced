@@ -7,12 +7,13 @@ import type { Chat, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
 import { squareCode } from '../../you/qr.ts';
 import { Letter, Sum } from '../family.tsx';
+import { PaysTo } from '../pays-to.tsx';
 import { CameRow, Copy, No, useGo, useHere } from './kit.tsx';
 import { isExample, memberSays } from './says.ts';
 
 export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Morning }): JSX.Element {
   const { engine, Box, to } = useHere(),
-    url = engine.urlOf(o.code),
+    url = engine.urlOf(o),
     came = morning.came.filter((c) => c.code === o.code),
     member = o.kind === 'member',
     open = o.state === 'open';
@@ -37,7 +38,10 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
           {o.state === 'ended' ? (
             <p className="rk-note">This link has ended. Nobody can join or pay, and nobody is charged any more.</p>
           ) : (
-            <Link url={url} />
+            <>
+              <Link url={url} />
+              <PaysTo of={o} wallet={engine.wallet} />
+            </>
           )}
           {o.state === 'closed' ? <p className="rk-note">Closed to new members. Current members keep their access.</p> : null}
           {open && morning.practice && isExample(o) ? <People offer={o} /> : null}
@@ -150,7 +154,7 @@ function Members({ offer }: { offer: Offer }): JSX.Element {
               <small>{memberSays(m, offer.every)}</small>
             </span>
             {m.invite !== null ? (
-              <Copy of={engine.urlOf(offer.code, m.invite)} words="Copy invite link" />
+              <Copy of={engine.urlOf(offer, m.invite)} words="Copy invite link" />
             ) : m.brought && !over && sure !== m.id && !m.payments.some((p) => p.state === 'arrived' || p.state === 'paid') ? (
               <button type="button" className="m-copy" disabled={busy} onClick={() => ask(m.id)}>
                 Not them?

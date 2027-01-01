@@ -23,8 +23,8 @@ export interface Connector extends Pairing {
     more: import('../more.ts').More | undefined,
     payment: Extract<AssistantProposal, { tool: 'prepare_payment' }>,
   ): Promise<MembershipCheck>;
-  paid(job: AssistantJob, items: readonly import('../pay.ts').PayItem[]): import('../pay.ts').PayItem | null;
-  shareReceipt(inbox: AssistantInbox, jobId: string, itemId: string): Promise<boolean>;
+  paid(job:AssistantJob, items:readonly import('../pay.ts').PayItem[]):import('../pay.ts').PayItem|null;
+  shareReceipt(inbox:AssistantInbox, jobId:string, itemId:string):Promise<boolean>;
   membership(
     more: import('../more.ts').More | undefined,
     payment: Extract<AssistantProposal, { tool: 'prepare_payment' }>,
@@ -44,23 +44,19 @@ export interface Connector extends Pairing {
 }
 
 /** `never`: its start ended before it could trade. The service keeps when one began, so that needs nothing from the exchange. */
-export type AssistantRunState = 'not_started' | 'waiting' | 'running' | 'stopping' | 'open' | 'closed' | 'never' | 'unknown';
+export type AssistantRunState = 'not_started'|'waiting'|'running'|'stopping'|'open'|'closed'|'never'|'unknown';
 /** A completed owner review grants no evidence that an order was sent or a position closed. */
-export function runState(
-  job: AssistantJob,
-  runs: import('../../plug.ts').Known<readonly import('../alone.ts').AloneRun[]>,
-  now: number,
-): AssistantRunState {
-  if (runs.is !== 'known' || now - runs.at > 15000) return 'unknown';
-  const run = runs.value.find((r) => r.id === job.id);
-  const seen = job.stopped?.exposure;
+export function runState(job:AssistantJob,runs:import('../../plug.ts').Known<readonly import('../alone.ts').AloneRun[]>,now:number):AssistantRunState {
+  if(runs.is!=='known'||now-runs.at>15000) return 'unknown';
+  const run=runs.value.find(r=>r.id===job.id);
+  const seen=job.stopped?.exposure;
   // A yes alone says nothing. With the refusal of its start beside it, a fresh list without that run does.
-  if (!run) return job.stopped || job.ownerSawStart || (job.reviewedTest && !job.refused) ? 'unknown' : 'not_started';
-  if (run.state !== 'over') return job.stopped ? 'unknown' : run.state;
+  if(!run) return job.stopped || job.ownerSawStart || (job.reviewedTest && !job.refused) ? 'unknown':'not_started';
+  if(run.state!=='over') return job.stopped?'unknown':run.state;
   // Nobody confirms its end at the exchange: that is only asked about one that began.
-  if (run.began === null && !run.leaving && !run.closing && !run.holds?.length) return 'never';
-  if (run.leaving || !run.holds) return 'unknown';
-  if (run.holds.length) return run.closing && !run.needsThem ? 'stopping' : 'open';
-  if (run.needsThem || run.closing || seen?.state !== 'closed') return 'unknown';
+  if(run.began===null && !run.leaving && !run.closing && !run.holds?.length) return 'never';
+  if(run.leaving || !run.holds) return 'unknown';
+  if(run.holds.length) return run.closing&&!run.needsThem?'stopping':'open';
+  if(run.needsThem || run.closing || seen?.state!=='closed') return 'unknown';
   return 'closed';
 }

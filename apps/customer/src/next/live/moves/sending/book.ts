@@ -18,7 +18,7 @@ const entrySchema = z.object({
   into: z.string().nullable().default(null),
   /** Out of Spending, and from the wallet on to trading: it becomes a `deposit` as soon as it lies in the wallet. */
   onward: z.boolean().default(false),
-  /** The first half of its way is behind it: out of Spending into the wallet, or out of the wallet onto the network. */
+  /** The first half of its way is behind it: out of Spending into the wallet, or out of the wallet into a block. */
   passed: z.object({ at: z.number(), tx: z.string() }).nullable().default(null),
   /** What the wallet signed first. Out of Spending a lost answer is asked for again with the very same; over Circle it is the permission to take the money. */
   signature: z.string().nullable().default(null),

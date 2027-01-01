@@ -83,6 +83,8 @@ export const offerSchema = z.object({
   dueAt: instantSchema.nullable(),
   /** Of what is paid only once: whether it is. */
   paid: z.boolean(),
+  /** Where its payments go. */
+  wallet: addressSchema.optional(),
   /** Their wallet has signed it. */
   signed: z.boolean().optional(),
   /** People who are in now, or who paid once. */
@@ -648,3 +650,9 @@ export const morningSchema = z.object({
 export type Morning = z.infer<typeof morningSchema>;
 
 export { addressSchema, amountSchema, idSchema, instantSchema, signatureSchema, titleSchema };
+
+/** The sale, including where the money goes, stays in the signed payment. */
+export function walletCardSaleWords(sale: Pick<Page, 'code' | 'title' | 'shop' | 'amount'>, partner: string): string {
+  return JSON.stringify({ sale: sale.code, title: sale.title, shop: sale.shop, amount: sale.amount, partner: partner.toLowerCase() });
+}
+export const walletCardSaleSchema = z.object({ id: idSchema, state: z.enum(['ready', 'checking', 'paid']) });

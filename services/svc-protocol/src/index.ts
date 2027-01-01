@@ -28,7 +28,7 @@ import { createProtocolHotDoorsHttpInterceptor } from './venue-wallet/hot-doors-
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting, noPasskeyProvider } from './embedded-wallet/provider.js';
 import { registerSigningDoor } from './embedded-wallet/signing-door.js';
-import { leavesFromSetting, paysNobody, whatLeaves } from './embedded-wallet/what-leaves.js';
+import { coinsIn, leavesFromSetting, paysNobody, whatLeaves } from './embedded-wallet/what-leaves.js';
 import { whilePaused } from './embedded-wallet/while-paused.js';
 import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
 import { nodesBehindLock, walletNodesFromSetting } from './embedded-wallet/node-read.js';
@@ -116,7 +116,7 @@ const registry = new AccountRegistry(new PostgresAccountStore(db.drizzle), { cha
 
 const relay = new SessionRelay();
 
-let relayEnabled = env.PROTOCOL_RELAY_ENABLED;
+const relayEnabled = env.PROTOCOL_RELAY_ENABLED;
 
 const representationSetting = representationFromSetting(
   env.PROTOCOL_REPRESENTATION_VERSION,
@@ -204,6 +204,7 @@ const staysHere = whilePaused({
   pauses,
   signIns: pauses,
   isLent: env.PRACTICE_VENUE_LENDS === 'on',
+  isCoin: coinsIn(leaves),
   keeperOn: (chainId) => keepers.get(chainId),
   tightens: async (call) => (isHex(call.data) && isUrgent(call.data)) || protectedAccountUses.tightens(call),
   keptBack: protectedAccountUses.keptBack,
@@ -455,10 +456,6 @@ app.log.info(
   },
   'svc-protocol ready — non-custodial, permissionless',
 );
-
-export function setRelayEnabled(next: boolean): void {
-  relayEnabled = next;
-}
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {

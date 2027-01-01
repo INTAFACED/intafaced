@@ -12,9 +12,6 @@ import { fetchFreeze, type FreezeResult } from '@/lib/ledger-freeze-browser';
 import { decodeFreezeState, freezeUnavailable, type FreezeState } from '@/lib/ledger-freeze-contract';
 import { ledgerCopy, type LedgerLocale } from '@/lib/ledger-ops-copy';
 import './ledger-ops.css';
-
-export const FREEZE_CONFIRM_PHRASE = 'FREEZE LEDGER';
-export const UNFREEZE_CONFIRM_PHRASE = 'UNFREEZE LEDGER';
 export interface LedgerOpsProps {
   treasury: AuthorityStatus;
   initialFreeze: FreezeResult;

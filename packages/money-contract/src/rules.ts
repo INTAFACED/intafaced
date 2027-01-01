@@ -22,6 +22,14 @@ export interface Kept {
   /** The wallet signed its number for somebody else too, and the token took that one. So this never moves, and what did leave counts for the day. */
   readonly instead: { readonly to: string; readonly units: bigint; readonly at: bigint } | null;
   readonly takenAt: string;
+  /** What a contract of ours sent back of it. `sure`: for good. Left out: nothing that anybody has said. */
+  readonly back?: readonly CameBackOf[];
+}
+export interface CameBackOf {
+  readonly id: string;
+  readonly at: bigint;
+  readonly units: bigint;
+  readonly sure: boolean;
 }
 /** What the network showed at one block. */
 export interface Seen {
@@ -193,7 +201,13 @@ export function countOf({ ways, back, went }: Numbered): Counted | null {
 export function numberOf(one: Kept, now: number): Numbered {
   if (one.room === 'save') return NO_WAY;
   const gone = one.end === 'final' && one.fact !== null ? { to: one.terms.to, ...one.fact } : one.end === 'stopped' ? one.instead : null;
-  if (gone !== null) return { ...NO_WAY, went: { to: gone.to, units: gone.units, at: Math.min(now, Number(gone.at) * 1000) } };
+  // What has come back for good left nobody.
+  const back = sum((one.back ?? []).filter(({ sure }) => sure).map(({ units }) => units));
+  if (gone !== null)
+    return {
+      ...NO_WAY,
+      went: { to: gone.to, units: gone.units > back ? gone.units - back : 0n, at: Math.min(now, Number(gone.at) * 1000) },
+    };
   if (released(one)) return NO_WAY;
   const mine: Way = { ...canGo(one.terms, now), to: one.terms.to, units: most(one) };
   // The network could still take that back.
@@ -503,7 +517,7 @@ export const settledOf = (
 /** `back`: everything that gives back something of it. */
 export function receiptOf(one: Kept, back: readonly Kept[], time: bigint): Receipt {
   const { room, wallet, amount, to, nonce, validFrom, diesAt, what, state, why, fact, takenAt } = promiseOf(one, time);
-  const came = back.filter((it) => !released(it)).flatMap((it) => (it.fact === null ? [] : [it.fact]));
+  const came = [...back.filter((it) => !released(it)).flatMap((it) => (it.fact === null ? [] : [it.fact])), ...(one.back ?? [])];
   return {
     id: `${room}/${one.terms.key}`,
     room,

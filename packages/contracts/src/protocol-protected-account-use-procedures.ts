@@ -99,7 +99,6 @@ export const protectedAccountStateSchema = z.object({
   /** Also those that ran out. Absent: an older service, which knows none. */
   allowances: z.array(protectedAccountAllowanceSchema).optional(),
 });
-export type ProtectedAccountState = z.infer<typeof protectedAccountStateSchema>;
 
 export const protectedAccountTokenSchema = z.object({
   token: address,

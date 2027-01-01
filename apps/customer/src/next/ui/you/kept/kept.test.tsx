@@ -218,7 +218,7 @@ it('says what a freeze does here and what it can’t, and only while everything 
   const said = await page('frozen');
   expect(said).toContain('our app takes nothing out of your protected money and loosens nothing');
   expect(said).toContain('You can still stop everything here, which holds on the network too');
-  expect(said).toContain('isn’t stopped by a freeze');
+  expect(said).toContain('A freeze doesn’t stop whoever goes to the network without our app');
   // Catches: "send money in" while the wallet it would come from gives nothing away.
   expect(said).not.toContain('send money in');
 });

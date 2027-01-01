@@ -4,8 +4,8 @@ import { cmp } from '../../../base/dec.ts';
 import {
   closedWords,
   FROZEN_HOLDS,
-  FROZEN_REACH,
   FROZEN_WORKS,
+  frozenReach,
   protectedWords,
   restsWords,
   stopsWith,
@@ -254,14 +254,16 @@ export function State({ go }: { go: Go }): JSX.Element | null {
 
 /** While they have frozen everything: what that does here, and what it can't. */
 function Frozen({ account }: { account: Account }): JSX.Element | null {
-  if (useKnown(usePlug().person?.standing)?.is !== 'frozen') return null;
+  const { person } = usePlug(),
+    held = useKnown(person?.wallets)?.made?.opens === 'sign-in';
+  if (useKnown(person?.standing)?.is !== 'frozen') return null;
   return (
     <div className="y-say" role="status">
       <p>
         {FROZEN_HOLDS} {FROZEN_WORKS}
       </p>
       {/* Once it is stopped there too, only the main key can take something out, and the line under the sum says that. */}
-      {toStop(account) ? <p>{FROZEN_REACH}</p> : null}
+      {toStop(account) ? <p>{frozenReach(held)}</p> : null}
     </div>
   );
 }

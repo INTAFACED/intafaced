@@ -29,6 +29,7 @@ import {
   type Call,
 } from '@intafaced/onchain-desk-contract/signed';
 import type { VenueIntent } from '@intafaced/venue-contracts';
+import { USER_SIGNED_TYPES, userSignedTypedData, type UserSignedPrimaryType } from '@intafaced/venue-hyperliquid';
 import { practiceTypedData } from '@intafaced/venue-practice';
 import { loadArtifact } from '../chain/artifacts.js';
 import { EmbeddedWalletRefusedError, MemoryEmbeddedWalletStore } from './embedded.js';
@@ -485,9 +486,15 @@ describe('what is paid for is counted', () => {
     for (let n = 0; n < 60; n += 1) expect(await ask()).toBe(true);
     const venue = typed({
       domain: { ...DOMAIN, name: 'HyperliquidSignTransaction' },
-      types: { EIP712Domain, 'HyperliquidTransaction:UsdSend': [{ name: 'amount', type: 'string' }] },
+      types: {
+        EIP712Domain,
+        'HyperliquidTransaction:UsdSend': [
+          { name: 'hyperliquidChain', type: 'string' },
+          { name: 'amount', type: 'string' },
+        ],
+      },
       primaryType: 'HyperliquidTransaction:UsdSend',
-      message: { amount: '5' },
+      message: { hyperliquidChain: 'Testnet', amount: '5' },
     });
     expect(await s.maySign(venue)).toEqual({ counted: true });
     await expect(ask()).rejects.toMatchObject({ code: SPENT });
@@ -523,6 +530,34 @@ describe('what is paid for is counted', () => {
   });
 
   // Catches: signatures that go out after the month's limit was taken away, because they were counted before.
+  // Catches: a signature for the real exchange, which names no contract and so looked like one for practice.
+  it('nothing for an exchange where money is real, whatever it is called', async () => {
+    const { maySign, now } = await stand({ spent: 0 });
+    const signed = (type: UserSignedPrimaryType, hyperliquidChain: string) => {
+      const ours = { hyperliquidChain: 'Testnet', signatureChainId: '0x66eee', destination: WALLET, amount: '1', time: 1 };
+      const more = { agentAddress: OTHER, agentName: 'runs', nonce: 1 };
+      const one = userSignedTypedData(type, USER_SIGNED_TYPES[type], { ...ours, ...more } as never);
+      return typed({ ...one, message: { ...one.message, hyperliquidChain } });
+    };
+    const order = (source: string) =>
+      typed({
+        domain: { name: 'Exchange', version: '1', chainId: 1337, verifyingContract: zeroAddress },
+        types: {
+          Agent: [
+            { name: 'source', type: 'string' },
+            { name: 'connectionId', type: 'bytes32' },
+          ],
+        },
+        primaryType: 'Agent',
+        message: { source, connectionId: `0x${'1'.repeat(64)}` },
+      });
+    for (const type of ['HyperliquidTransaction:Withdraw', 'HyperliquidTransaction:ApproveAgent'] as const)
+      for (const chain of ['Mainnet', 'testnet']) expect(await maySign(signed(type, chain))).toBe('wallet.send_real_network');
+    for (const source of ['a', 'B']) expect(await maySign(order(source))).toBe('wallet.send_real_network');
+    expect(await now()).toEqual({ share: 0, exits: 0 });
+    expect(await maySign(signed('HyperliquidTransaction:ApproveAgent', 'Testnet'))).toEqual({ counted: true });
+    expect(await maySign(order('b'))).toEqual({ counted: true });
+  });
   it('without a limit nothing goes out, also not what was counted before', async () => {
     const s = await stand({ spent: 0 });
     const one = tx({ to: PAYEE, value: 5n });
