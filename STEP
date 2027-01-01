@@ -1,9 +1,7 @@
-await page.getByRole('button', { name: /^ETH Long 5×/ }).click();
+print(await t.close('ETH', { hold: true }).catch(e=>'close: '+e.message.slice(0,300)));
+t = await home('laptop');
+const coins = await import(process.cwd() + '/apps/customer/tests/real-app/next-coins.mjs');
+await coins.chooseMargin(t.page ?? page, 'ETH', 'isolated');
 await page.waitForTimeout(3000);
-const d = page.getByRole('dialog').last();
-print((await d.innerText()).replace(/\n/g,' | ').slice(0,900));
-const more = d.getByRole('button', { name: /^(More|Change|Manage)/ });
-print('more', await more.allInnerTexts());
-if (await more.count()) { await more.first().click(); await page.waitForTimeout(1500); }
-print((await page.getByRole('dialog').last().getByRole('button').allInnerTexts()).join(' | ').replace(/\n/g,' ').slice(0,1500));
-await t.snap('coin-more');
+print((await page.locator('body').innerText()).slice(0,600).replace(/\n/g,' | '));
+await t.snap('isolated');
