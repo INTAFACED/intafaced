@@ -1,4 +1,5 @@
+const seen = [];
+page.on('response', async r => { const u = r.url(); if (/shop|till/i.test(u) && !/\.(js|css)/.test(u)) seen.push(r.status() + ' ' + u.replace(/^https?:\/\/[^/]+/, '').slice(0,90) + ' ' + (await r.text().catch(()=>'' )).slice(0,160)); });
 const o = new URL(page.url()).origin;
-await page.goto(o + '/my/shop'); await t.draws(30); await page.waitForTimeout(2500);
-await t.snap('shop0');
-return { p: await kit.pressable(page), s: (await kit.squash(page.locator('body'))).slice(0,1500) };
+await page.goto(o + '/my/shop'); await page.waitForTimeout(6000);
+return { o, s: (await kit.squash(page.locator('body'))).slice(0,600), seen };
