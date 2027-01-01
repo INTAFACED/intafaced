@@ -1,1 +1,3 @@
-const all = Object.entries(W.bad4 ?? {}).flatMap(([k, v]) => v.map((m) => [k.slice(0, 3), m])); const g = {}; for (const [k, m] of all) g[k + '@' + m] = (g[k + '@' + m] ?? 0) + 1; print(JSON.stringify(g)); print('422', Object.keys(W.bad4 ?? {}).filter((k) => /^422/.test(k)).join(' '));
+const c9 = await t.ctx.newCDPSession(page); await c9.send('Performance.enable'); let b4 = null;
+W.memory = async () => { await c9.send('HeapProfiler.collectGarbage'); const m = Object.fromEntries((await c9.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value])); const row = { min: Math.round((Date.now() - W.began) / 6000) / 10, heap: Math.round(m.JSHeapUsedSize / 1e5) / 10, nodes: m.Nodes, ears: m.JSEventListeners, press: 'untouched', rss: 0 }; if (b4) row.busy = Math.round(((m.TaskDuration - b4.TaskDuration) / (m.Timestamp - b4.Timestamp)) * 1000) / 10; b4 = m; W.mem.push(row); };
+W.untouched = Date.now(); print('untouched since', new Date().toISOString());
