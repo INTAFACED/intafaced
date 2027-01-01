@@ -147,7 +147,10 @@ const WAITS = { slow: 60n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 
 const DAY = 86_400;
 
 // The chain of these stories is on this machine, and no list of test networks knows it.
-vi.mock('@intafaced/contracts/made-wallet-networks', () => ({ madeWalletSendsOn: (chainId: number) => chainId === chain.id }));
+vi.mock('@intafaced/contracts/made-wallet-networks', () => ({
+  madeWalletSendsOn: (chainId: number) => chainId === chain.id,
+  mostFeeOn: () => 10n ** 17n,
+}));
 /** The app's own code for this. It lives in the app, so it is loaded from there and not compiled in here. */
 const ENGINE = '../../../../apps/customer/src/next/live/protected';
 const REST = [

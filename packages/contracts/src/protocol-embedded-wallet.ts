@@ -78,6 +78,8 @@ export const protocolEmbeddedWalletStatusOutputSchema = z.object({
   wallet: protocolEmbeddedWalletRecordSchema.nullable(),
   gasSponsor: z.object({ set: z.literal(false), code: z.literal(GAS_SPONSOR_UNSET) }),
   backedUpAt: z.string().optional(),
+  /** Networks where money is real and this wallet may send, behind the lock on real money. Left out: none. */
+  sendsOn: z.array(z.number().int().positive()).optional(),
   /** What would open it after this device is lost, as far as we know. We hold none of it. Left out: it opens without a passkey. */
   ways: z
     .object({

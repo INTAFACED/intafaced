@@ -185,6 +185,7 @@ export function moveOf(one: Moved, now: Time): Move {
     arrives: unsaid ? null : lost ? '0' : str(sub(gross, inside)),
     ...(beside ? { also: { asset: beside.asset, amount: str(beside.amount) } } : {}),
     ...(beside?.asset === one.asset && start === 'wallet' && state !== 'came back' ? { left: str(add(gross, beside.amount)) } : {}),
+    ...(one.handedIn ? { weSend: true as const } : {}),
     from,
     to,
     startedAt: one.at,

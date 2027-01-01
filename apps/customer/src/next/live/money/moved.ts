@@ -50,6 +50,8 @@ export interface Moved {
   readonly unsaid?: 'cost' | 'never answered';
   /** The wallet paid separately on the network. Its fee is missing, even when the amount delivered is known. */
   readonly networkFeeUnknown?: true;
+  /** It left the wallet, and somebody else handed it in: the network took nothing from the wallet. */
+  readonly handedIn?: true;
   /** A coin bought or sold: what arrived for it, a fee in the same asset paid. Left out: the exchange's row can't be read whole. */
   readonly arrives?: { readonly asset: string; readonly amount: Scaled };
   /** What a coin was traded for, in dollars: its worth at that moment, better than any candle knows it. */
@@ -158,6 +160,8 @@ export interface Passed {
   readonly block?: number;
   readonly id: string;
   readonly hash: string;
+  /** Who handed the transaction in and paid the network for it, in small letters. Left out: the list doesn't say. */
+  readonly by?: string;
   readonly at: Time;
   readonly network: string;
   readonly asset: string;
@@ -978,6 +982,7 @@ export function movedOf(all: Lists): Moved[] {
               ),
         ...(elsewhere ? { elsewhere } : {}),
         ...(flies && to === 'trading' && all.unread ? { unread: true as const } : {}),
+        ...(one.way === 'out' && one.by && one.by !== low(all.address) ? { handedIn: true as const } : {}),
         ...net(one),
         ...proof(one),
       });
