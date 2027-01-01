@@ -10,8 +10,12 @@
   if (window.top !== window || document.getElementById('beta-tell')) return;
 
   const AT = '/__beta/tell';
-  const MOST = { voice: 10 * 60, photo: 20 * 1024 * 1024, photos: 10, typed: 20_000 };
+  const MB = 1024 * 1024;
+  const MOST = { voice: 10 * 60, film: 10 * 60, photo: 20 * MB, photos: 10, video: 300 * MB, typed: 20_000 };
+  /** A video goes in pieces: what is recorded as it comes, a file in slices. */
+  const PIECE = { ms: 4_000, bytes: 8 * MB };
   const TYPES = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  const FILMS = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
   const phone = matchMedia('(pointer: coarse)').matches;
   const here = phone ? 'phone' : 'computer';
   const after = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -62,6 +66,7 @@
   };
   const span = (id) => IDBKeyRange.bound(`${id}/`, `${id}0`);
   const inside = (id, map) => [...map.keys()].filter((key) => key.startsWith(`${id}/`)).sort();
+  const bitKey = (id, name, n) => `${id}/${name}/${String(n).padStart(5, '0')}`;
   const store = {
     /** `true`: it is on this device's disk. */
     async put(name, key, value) {
@@ -87,6 +92,11 @@
       for (const key of keys) out.push([key, await inBase('bits', 'readonly', (s) => s.get(key))]);
       for (const key of inside(id, memory.bits)) if (key.startsWith(want)) out.push([key, memory.bits.get(key)]);
       return out.sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => (v instanceof Blob ? v : new Blob([v.bytes], { type: v.type })));
+    },
+    async bit(id, name, n) {
+      const key = bitKey(id, name, n),
+        v = memory.bits.get(key) ?? (await inBase('bits', 'readonly', (s) => s.get(key)).catch(() => null));
+      return !v || v instanceof Blob ? v : new Blob([v.bytes], { type: v.type });
     },
     async drop(id, name = '') {
       const from = name ? `${id}/${name}/` : `${id}/`;
@@ -328,6 +338,9 @@
   const MIC = icon('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>');
   const CROSS = icon('<path d="m6 6 12 12M18 6 6 18"/>');
   const PLUS = icon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 5 5 3-3 5 5"/>');
+  const SCREEN = icon(
+    '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8"/><circle cx="12" cy="10.5" r="2.2" fill="currentColor"/>',
+  );
   const UP = icon('<path d="M12 19V5m-6 6 6-6 6 6"/>');
   shade.innerHTML = `<style>
 :host{all:initial;position:fixed;inset:0;width:auto;height:auto;margin:0;padding:0;border:0;background:none;overflow:visible;pointer-events:none;z-index:2147483000;color:#eef1f0;font:400 13px/1.45 var(--f);-webkit-font-smoothing:antialiased;color-scheme:dark}
@@ -355,6 +368,12 @@ canvas{flex:1;min-width:0;height:26px}
 .pic{position:relative;height:44px;min-width:24px;border-radius:4px;border:1px solid #ffffff2e;background:#ffffff0a;overflow:hidden}
 .pic img{height:100%;max-width:92px;display:block;object-fit:cover}
 .pic button{position:absolute;right:0;top:0;padding:2px;border:0;border-radius:0 0 0 4px;background:#000c;color:#fff}.pic svg{width:12px;height:12px}
+.clip{display:flex;align-items:center;gap:7px;height:30px;padding:0 4px 0 9px;border-radius:4px;border:1px solid #ffffff2e;background:#ffffff0a;font-variant-numeric:tabular-nums}
+.film{position:absolute;display:flex;align-items:center;gap:8px;height:30px;padding:0 4px 0 11px;border:1px solid #ffffff3d;border-radius:8px;background:#15191a;color:#eef1f0;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:auto;cursor:default;box-shadow:0 6px 20px #0009}
+.flat .film{border-radius:5px;background:#1a1c1f}
+.film i{width:8px;height:8px;border-radius:50%;background:#ff6b6b}.film em{font-style:normal;color:#e8c07d}
+.film button{height:22px;padding:0 10px;border:0;border-radius:4px;background:#e6ecea;color:#0b0f0e;font-weight:600}.film button:hover{background:#fff}
+.hint{margin:0;padding:0 2px;color:#98a5a0;font-size:12px}.phone .hint{font-size:13px}
 .phone .pic{height:52px}.phone .pic svg{width:18px;height:18px}
 .acts{display:flex;align-items:center;gap:4px}
 .acts>button,.acts>label{height:30px;min-width:32px;padding:0 7px;display:flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:5px;background:none;color:#b9c6c1;position:relative}
@@ -370,11 +389,12 @@ canvas{flex:1;min-width:0;height:26px}
 .to{align-self:flex-start;padding:0 2px;border:0;background:none;color:#7ee8b5;text-decoration:underline;text-underline-offset:3px}
 .line{max-width:min(320px,calc(100vw - 16px));margin:0;padding:8px 12px}
 </style>
-<div class="all"><section class="sheet" role="dialog" aria-label="Feedback" hidden></section><p class="line" role="status" hidden></p></div>`;
+<div class="all"><section class="sheet" role="dialog" aria-label="Feedback" hidden></section><p class="line" role="status" hidden></p><div class="film" role="status" aria-live="off" hidden><i></i><span>Recording <b class="long">0:00</b></span><em hidden></em><button type="button" data-do="cut">Stop</button></div></div>`;
   const $ = (q) => shade.querySelector(q);
   const all = $('.all'),
     sheet = $('.sheet'),
-    line = $('.line');
+    line = $('.line'),
+    pill = $('.film');
   all.classList.toggle('phone', phone);
   const made = (html) => {
     const t = document.createElement('template');
@@ -419,9 +439,15 @@ canvas{flex:1;min-width:0;height:26px}
     // The desk draws its whole page larger or smaller. This keeps its own size and measures as the screen does.
     const drawn = host.currentCSSZoom ?? 1;
     all.style.zoom = drawn === 1 ? '' : String(1 / drawn);
+    const at = button()?.getBoundingClientRect();
+    if (!pill.hidden) {
+      // It takes the button's own place, so it covers nothing of the app.
+      pill.style.left = `${Math.max(8, Math.min(at?.left ?? innerWidth, innerWidth - pill.offsetWidth - 8))}px`;
+      pill.style.top = `${at ? Math.max(2, at.top + at.height / 2 - pill.offsetHeight / 2) : 8}px`;
+    }
     for (const one of [sheet, line]) {
       if (one.hidden) continue;
-      const r = button()?.getBoundingClientRect() ?? { left: innerWidth, bottom: 46 },
+      const r = at ?? { left: innerWidth, bottom: 46 },
         room = innerHeight - keyboard() - 8;
       if (one === line || !phone) one.style.left = `${Math.max(8, Math.min(r.left, innerWidth - one.offsetWidth - 8))}px`;
       one.style.top = `${Math.max(8, Math.min(r.bottom + 7, room - one.offsetHeight))}px`;
@@ -467,12 +493,13 @@ canvas{flex:1;min-width:0;height:26px}
   // ---------------------------------------------------------------- one bubble, and the message that is being written in it
   let bubble = null; // {id, letter, from}
   let now = null;
+  let film = null; // the recording of the screen that is running
   let drafts = []; // what was written and not sent, for the next bubble
   let me = kept('beta-tell-me');
   let letters = [];
   const save = (item) => {
-    const { id, bubble: of, me: whose, state, at, typed, parts, answers, page, errors: went } = item;
-    return store.put('said', id, { id, bubble: of, me: whose, state, at, typed, parts, answers, page, errors: went });
+    const { id, bubble: of, me: whose, state, at, typed, parts, answers, page, errors: went, filming = false } = item;
+    return store.put('said', id, { id, bubble: of, me: whose, state, at, typed, parts, answers, page, errors: went, filming });
   };
   const whole = (item) => item.parts.filter((p) => p.size > 0);
   const own = (item) => item.typed.trim() !== '' || item.parts.some((p) => p.name !== 'screen' && p.size > 0);
@@ -480,7 +507,7 @@ canvas{flex:1;min-width:0;height:26px}
   const seconds = (item) =>
     item.parts.reduce((sum, p) => sum + (p === mic?.part ? 0 : (p.seconds ?? 0)), 0) + (mic?.item === item ? mic.sofar() : 0);
   /** While somebody says something, the page isn't reloaded away under them. */
-  const busy = () => (bubble ? (host.dataset.busy = '') : delete host.dataset.busy);
+  const busy = () => (bubble || film ? (host.dataset.busy = '') : delete host.dataset.busy);
   const copied = () => {
     try {
       return copyOf();
@@ -594,7 +621,7 @@ canvas{flex:1;min-width:0;height:26px}
       if (!e.data?.size) return;
       part.size += e.data.size;
       part.seconds = Math.round(sofar() * 10) / 10;
-      const key = `${item.id}/${part.name}/${String(bit++).padStart(5, '0')}`;
+      const key = bitKey(item.id, part.name, bit++);
       writes.push(store.put('bits', key, e.data).then(() => save(item)));
     };
     recorder.onstop = () => over();
@@ -678,6 +705,132 @@ canvas{flex:1;min-width:0;height:26px}
     };
   }
 
+  // ---- recording the screen, with their voice
+  const films = !phone && Boolean(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder);
+  const nextOf = (item, kind) =>
+    `${kind}-${1 + Math.max(0, ...item.parts.filter((p) => p.name.startsWith(`${kind}-`)).map((p) => Number(p.name.slice(kind.length + 1))))}`;
+  async function shoot(item) {
+    if (film || item.asking) return;
+    if (mic) await mic.stop('by hand');
+    item.asking = true;
+    // Enough for the smallest letters of a desk, and no more than a laptop can write down beside it.
+    const fine = Math.min(devicePixelRatio || 1, Math.sqrt(4e6 / (innerWidth * innerHeight)));
+    let screen, voice;
+    try {
+      // The browser asks for the screen first: that question needs the press, the one for the microphone doesn't.
+      screen = await navigator.mediaDevices.getDisplayMedia({
+        video: {
+          displaySurface: 'browser',
+          frameRate: { ideal: 10, max: 12 },
+          width: { max: Math.round(innerWidth * fine) },
+          height: { max: Math.round(innerHeight * fine) },
+        },
+        audio: false,
+        preferCurrentTab: true,
+        selfBrowserSurface: 'include',
+        surfaceSwitching: 'include',
+      });
+    } catch (e) {
+      item.asking = false;
+      if (now === item && e?.name !== 'NotAllowedError') say('The recording didn’t start. Press it again, or add a video.');
+      return;
+    }
+    voice = await navigator.mediaDevices
+      .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      .catch(() => null);
+    item.asking = false;
+    const picture_ = screen.getVideoTracks()[0],
+      sound = voice?.getAudioTracks()[0] ?? null,
+      tracks = [picture_, sound].filter(Boolean),
+      release = () => tracks.forEach((t) => t.stop());
+    if (now !== item || !picture_ || picture_.readyState === 'ended') return release();
+    begin(item);
+    const type = FILMS.find((t) => MediaRecorder.isTypeSupported?.(t)),
+      recorder = new MediaRecorder(new MediaStream(tracks), {
+        ...(type ? { mimeType: type } : {}),
+        videoBitsPerSecond: 2_000_000,
+        audioBitsPerSecond: 48_000,
+      }),
+      part = {
+        name: nextOf(item, 'video'),
+        type: recorder.mimeType || type || 'video/webm',
+        at: Date.now(),
+        seconds: 0,
+        size: 0,
+        pieces: 0,
+      },
+      began = performance.now(),
+      sofar = () => (performance.now() - began) / 1000,
+      ears = voice && hears(voice),
+      of = bubble.id;
+    let over,
+      writes = Promise.resolve(),
+      up = Promise.resolve(),
+      ticks;
+    const ended = new Promise((done) => (over = done));
+    item.parts.push(part);
+    item.filming = true;
+    recorder.ondataavailable = (e) => {
+      if (!e.data?.size) return;
+      const n = part.pieces++,
+        long = Math.round(sofar() * 10) / 10;
+      part.size += e.data.size;
+      part.seconds = long;
+      writes = writes.then(() => store.put('bits', bitKey(item.id, part.name, n), e.data)).then(() => save(item));
+      // On its way while they go on. One that doesn't get through is asked for again at the end.
+      up = up
+        .then(() => piece(item, part, n, e.data))
+        .then(() => (n ? null : post('/begun', about(item), { 'content-type': 'application/json' }, 20_000)))
+        .catch(() => {});
+      if (long >= MOST.film) void stop('full');
+    };
+    recorder.onstop = () => over();
+    recorder.onerror = () => void stop('cut');
+    const stop = async (why) => {
+      if (film !== mine) return;
+      film = null;
+      clearInterval(ticks);
+      pill.hidden = true;
+      if (recorder.state !== 'inactive') recorder.stop();
+      else over();
+      await Promise.race([ended, after(3_000)]);
+      release();
+      ears?.end();
+      await writes;
+      item.filming = false;
+      await save(item);
+      item.note =
+        why === 'full'
+          ? 'That’s ten minutes. Enter sends it.'
+          : why === 'cut'
+            ? 'The recording stopped. What you showed is here. Enter sends it.'
+            : 'Add a line if you like. Enter sends it.';
+      if (bubble) close();
+      open(null, { item, id: of });
+    };
+    const mine = (film = { item, stop, flush: () => recorder.state === 'recording' && recorder.requestData() });
+    picture_.onended = () => void stop('by hand');
+    const tick = () => {
+      const s = sofar(),
+        deaf = $('.film em');
+      $('.film .long').textContent = clock(s);
+      ears?.look();
+      const quiet_ = !sound || sound.readyState === 'ended' ? 'No sound' : s > 8 && ears.heard() === false ? 'We can’t hear you' : '';
+      if (deaf.textContent !== quiet_) deaf.textContent = quiet_;
+      deaf.hidden = !quiet_;
+      level();
+      if (recorder.state === 'inactive') void stop('cut');
+      else if (s >= MOST.film) void stop('full');
+    };
+    // The bubble makes room: they show it in the app itself.
+    hide();
+    pill.hidden = false;
+    busy();
+    recorder.start(PIECE.ms);
+    tick();
+    ticks = setInterval(tick, 500);
+  }
+
   // ---- the bubble
   function say(words) {
     if (now) now.note = words;
@@ -733,7 +886,18 @@ canvas{flex:1;min-width:0;height:26px}
   function pictures() {
     const row = $('.row');
     if (!row || !now) return;
+    const clips = now.parts
+      .filter((p) => p.name.startsWith('video-') && p.size)
+      .map((part) => {
+        const one = made(
+          `<span class="clip">${SCREEN}<span></span><button type="button" class="x" data-do="drop" aria-label="Leave this video out">${CROSS}</button></span>`,
+        );
+        one.children[1].textContent = part.seconds ? clock(part.seconds) : `Video, ${Math.max(1, Math.round(part.size / MB))} MB`;
+        one.lastElementChild.dataset.name = part.name;
+        return one;
+      });
     row.replaceChildren(
+      ...clips,
       ...now.parts
         .filter((p) => p.type.startsWith('image/') && now.urls[p.name])
         .map((part) => {
@@ -759,11 +923,12 @@ canvas{flex:1;min-width:0;height:26px}
     host.style.setProperty('--f', `${/^(?:times|serif|"times)/i.test(family) || !family ? '' : `${family},`}system-ui,sans-serif`);
     all.classList.toggle('flat', !phone && Boolean(document.querySelector('.summit')?.getClientRects().length));
   };
-  function open(shot) {
+  /** `back`: a recording that has just ended, in the bubble it was begun in. */
+  function open(shot, back = null) {
     settle();
-    const letter = letters.find((l) => !l.seen) ?? null;
-    bubble = { id: fresh(), letter, from: document.activeElement };
-    const old = drafts.find((one) => one.answers === (letter?.id ?? null));
+    const letter = back ? null : (letters.find((l) => !l.seen) ?? null);
+    bubble = { id: back?.id ?? fresh(), letter, from: document.activeElement };
+    const old = back?.item ?? drafts.find((one) => one.answers === (letter?.id ?? null));
     if (old) {
       drafts = drafts.filter((one) => one !== old);
       now = Object.assign(old, { bubble: bubble.id, urls: old.urls ?? {} });
@@ -779,7 +944,8 @@ canvas{flex:1;min-width:0;height:26px}
 <div class="talk" hidden><canvas aria-hidden="true"></canvas><span class="time"></span><button type="button" class="x" data-do="unsay" aria-label="Leave what you said out">${CROSS}</button></div>
 <div class="row"></div></div>
 <p class="note" role="status"></p>
-<div class="acts"><button type="button" class="mic" data-do="mic" title="Talk" aria-label="Talk">${MIC}</button><label title="Add pictures">${PLUS}<input type="file" accept="image/*" multiple aria-label="Add pictures"></label><span class="gap"></span><button type="button" class="send" data-do="send" title="${phone ? 'Send' : 'Send (Enter)'}" aria-label="Send">${UP}</button></div>
+<div class="acts"><button type="button" class="mic" data-do="mic" title="Talk" aria-label="Talk">${MIC}</button>${films ? `<button type="button" data-do="film" title="Record your screen and your voice" aria-label="Record your screen and your voice">${SCREEN}</button>` : ''}<label title="Add pictures or a video">${PLUS}<input type="file" accept="image/*,video/*" multiple aria-label="Add pictures or a video"></label><span class="gap"></span><button type="button" class="send" data-do="send" title="${phone ? 'Send' : 'Send (Enter)'}" aria-label="Send">${UP}</button></div>
+${films ? '' : `<p class="hint">To show it, record the screen with your ${here} and add the video.</p>`}
 ${waits ? '<button type="button" class="to" data-do="asked">We asked you something</button>' : ''}`;
     const field = $('textarea');
     field.placeholder = letter?.asks ? 'Your answer' : 'What’s off, or what would you like?';
@@ -809,18 +975,21 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
     }
     if (now === item) pictures();
   }
-  /** Away it goes. What wasn't sent stands there again the next time. */
-  function close(back = false) {
-    if (!bubble) return;
-    const item = now,
-      { from } = bubble;
-    if (mic?.item === item) item.talking = mic.stop('closed');
+  function hide() {
     bubble = now = null;
     clearTimeout(ticking);
     sheet.hidden = true;
     sheet.replaceChildren();
     busy();
     mark();
+  }
+  /** Away it goes. What wasn't sent stands there again the next time. */
+  function close(back = false) {
+    if (!bubble) return;
+    const item = now,
+      { from } = bubble;
+    if (mic?.item === item) item.talking = mic.stop('closed');
+    hide();
     if (back && from?.isConnected && from !== document.body) from.focus?.({ preventScroll: true });
     if (own(item) || item.talking) {
       drafts.unshift(item);
@@ -845,7 +1014,14 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
     drafts = [...drafts];
     for (const one of all_) {
       if (held.has(`beta-tell-${one.id}`) || drafts.some((had) => had.id === one.id)) continue;
-      if (own(one)) drafts.push(Object.assign(one, { urls: {} }));
+      if (one.filming) {
+        // The page went away under a recording. It isn't going on, and what there is goes out as it is.
+        one.parts = whole(one);
+        if (!own(one)) continue;
+        Object.assign(one, { state: 'ready', filming: false });
+        await save(one);
+        told('The recording ended with the page. What you showed until then is being sent.', 8_000);
+      } else if (own(one)) drafts.push(Object.assign(one, { urls: {} }));
       else await store.drop(one.id);
     }
   }
@@ -870,11 +1046,18 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
   const rowOf = (item) => {
     const one = made('<div><p></p><small>Sending…</small></div>'),
       s = item.parts.filter((p) => p.name.startsWith('voice')).reduce((sum, p) => sum + (p.seconds ?? 0), 0),
-      many = item.parts.filter((p) => p.name.startsWith('photo')).length;
+      many = item.parts.filter((p) => p.name.startsWith('photo')).length,
+      shown = item.parts.filter((p) => p.name.startsWith('video') && p.size);
     one.dataset.id = item.id;
     one.firstChild.textContent = [
       item.typed.trim(),
-      [s >= 0.5 && `Voice ${clock(s)}`, many && `${many} picture${many > 1 ? 's' : ''}`].filter(Boolean).join(', '),
+      [
+        s >= 0.5 && `Voice ${clock(s)}`,
+        ...shown.map((p) => (p.seconds ? `Recording ${clock(p.seconds)}` : 'Video')),
+        many && `${many} picture${many > 1 ? 's' : ''}`,
+      ]
+        .filter(Boolean)
+        .join(', '),
     ]
       .filter(Boolean)
       .join('\n');
@@ -883,6 +1066,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
   async function send() {
     const item = now;
     if (!item) return;
+    if (item.reading) return say('One moment, the video is still being read.');
     const talking = mic?.item === item ? mic.stop('sent') : null;
     if (!own(item) && !talking) return say('Type or say something first.');
     begin(item);
@@ -916,6 +1100,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
     // The list empties itself when the field does.
     const files_ = [...list];
     begin(item);
+    for (const file of files_.filter((f) => f.type.startsWith('video/'))) await addVideo(item, file);
     for (const file of files_.filter((f) => f.type.startsWith('image/') || /\.(?:heic|heif)$/i.test(f.name ?? ''))) {
       const has = item.parts.filter((p) => p.name.startsWith('photo-'));
       if (has.length >= MOST.photos) return say(`${MOST.photos} pictures are the most. Send this one, then go on.`);
@@ -932,11 +1117,35 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
       await save(item);
     }
   }
+  /** A video they recorded themselves. It is cut in slices here, so that no line has to carry it at once. */
+  async function addVideo(item, file) {
+    const words = `${Math.round(file.size / MB)} MB`;
+    if (!/^video\/(?:mp4|quicktime|webm|x-matroska)$/.test(file.type.split(';')[0]))
+      return say('We can’t read that kind of video. MP4, MOV and WebM work.');
+    if (file.size > MOST.video)
+      return say(`That video is too big (${words}). ${MOST.video / MB} MB is the most. Cut it, or record a shorter one.`);
+    if (item.parts.filter((p) => p.name.startsWith('video-')).length >= 3) return say('Three videos are the most. Send these, then go on.');
+    const part = { name: nextOf(item, 'video'), type: file.type, size: 0, pieces: 0 };
+    say('One moment, the video is being read…');
+    item.reading = (async () => {
+      for (let from = 0; from < file.size; from += PIECE.bytes)
+        await store.put('bits', bitKey(item.id, part.name, part.pieces++), file.slice(from, from + PIECE.bytes, file.type));
+      part.size = file.size;
+      item.parts.push(part);
+    })().catch(() => now === item && say('That video couldn’t be read. Try it again.'));
+    await item.reading;
+    item.reading = null;
+    await save(item);
+    if (now !== item) return;
+    if (part.size) say('');
+    pictures();
+  }
   async function leaveOut(item, name) {
     item.parts = item.parts.filter((p) => p.name !== name);
     delete item.urls[name];
     pictures();
     draw();
+    if (name.startsWith('video-')) void post(`/left?id=${item.id}&name=${name}`, '', {}, 20_000).catch(() => {});
     await store.drop(item.id, name);
     await save(item);
   }
@@ -964,8 +1173,20 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
       page,
       errors: went,
       answers,
-      parts: parts.map(({ name, type, size, at: from, seconds: long }) => ({ name, type, size, at: from, seconds: long })),
+      parts: parts.map(({ name, type, size, at: from, seconds: long, pieces, gone }) => ({
+        name,
+        type,
+        size,
+        at: from,
+        seconds: long,
+        pieces,
+        gone,
+      })),
     });
+  };
+  const piece = async (item, part, n, blob) => {
+    const r = await post(`/part?id=${item.id}&name=${part.name}&n=${n}`, blob, { 'content-type': part.type }, 60_000 + blob.size / 10);
+    if (!r.ok) throw Object.assign(new Error('piece'), { status: r.status });
   };
   const LATER = `Not sent yet. It’s kept on this ${here} and goes out by itself.`;
   /** True: it has arrived. A string: it never will, and why. False: later. */
@@ -976,7 +1197,24 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
       if (r.type === 'opaqueredirect' || r.status === 401) return null;
       if (r.status === 409) {
         const { missing = [] } = await r.json();
-        for (const name of missing) {
+        for (const [i, name] of missing.entries()) {
+          const [, video, n] = /^(video-\d+)\/(\d+)$/.exec(name) ?? [];
+          if (video) {
+            const part = item.parts.find((p) => p.name === video),
+              blob = await store.bit(item.id, video, n);
+            if (missing.length > 3) going(item, `Sending, ${Math.round((i / missing.length) * 100)}%`);
+            if (!blob) {
+              (part.gone ??= []).push(Number(n));
+              item.errors.push({ at: Date.now(), words: `Piece ${Number(n) + 1} of ${video} was no longer on the ${here}` });
+              continue;
+            }
+            const no = await piece(item, part, n, blob).then(
+              () => 0,
+              (e) => e.status ?? 1,
+            );
+            if (no) return no === 507 ? 'full' : no === 413 ? 'refused' : false;
+            continue;
+          }
           const part = item.parts.find((p) => p.name === name),
             blob = new Blob(await store.bits(item.id, name), { type: part?.type });
           if (!part || !blob.size) {
@@ -1059,7 +1297,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
 
   // ---------------------------------------------------------------- what is pressed
   let shotNow = null;
-  const toggle = (shot) => (bubble ? close(true) : open(shot));
+  const toggle = (shot) => (film ? void film.stop('by hand') : bubble ? close(true) : open(shot));
   const DO = {
     mic: () => {
       if (mic) return mic.stop('by hand');
@@ -1070,6 +1308,11 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
       const item = now;
       for (const part of item.parts.filter((p) => p.name.startsWith('voice'))) await leaveOut(item, part.name);
     },
+    film: () => {
+      now.note = '';
+      return shoot(now);
+    },
+    cut: () => film?.stop('by hand'),
     send,
     drop: (el) => leaveOut(now, el.dataset.name),
     asked: () => {
@@ -1084,19 +1327,19 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
     if (e.type === 'keydown' && isKey(e)) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (!e.repeat) toggle(bubble ? null : copied());
+      if (!e.repeat) toggle(bubble || film ? null : copied());
       return;
     }
     const path = e.composedPath(),
       theirs = path.find((one) => one.dataset?.tell !== undefined && one !== host);
     if (theirs) {
       e.stopImmediatePropagation();
-      if (e.type === 'pointerdown') shotNow = bubble ? null : copied();
+      if (e.type === 'pointerdown') shotNow = bubble || film ? null : copied();
       // The cursor stays where it was until the bubble has it, and comes back there.
       else if (e.type === 'mousedown') e.preventDefault();
       else if (e.type === 'pointerover') theirs.title = phone ? '' : `Feedback (${KEY})`;
       else if (e.type === 'click') {
-        const shot = shotNow ?? (bubble ? null : copied());
+        const shot = shotNow ?? (bubble || film ? null : copied());
         shotNow = null;
         toggle(shot);
       }
@@ -1220,6 +1463,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         mic?.flush();
+        film?.flush();
         if (now?.at) void save(now);
         return;
       }
@@ -1227,7 +1471,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
       void out();
       void news();
     });
-    addEventListener('pagehide', () => mic?.flush());
+    addEventListener('pagehide', () => (mic?.flush(), film?.flush()));
     addEventListener('online', () => ((tries = 0), void out(true)));
     // What waits in this browser shows without a line.
     await lookBack();
