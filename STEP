@@ -1,0 +1,3 @@
+const j = await t.journey(print); globalThis.J = j;
+await j.invited(); await j.signUp(); await j.join(); await j.order();
+print(await t.names());
