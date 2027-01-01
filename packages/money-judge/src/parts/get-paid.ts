@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { hexOf } from '@intafaced/feature-kit';
 import * as call from '@intafaced/get-paid-contract';
 import { lower, secondOf, type Block } from '@intafaced/pretend-chain';
-import { lowest, SOON, unitsOf, usd, type Book, type Deal } from '../book.js';
+import { lowest, SOON, unitsOf, usd, type Book, type Deal, type Ending } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
 import { betweenServices, pretendKey, type Human } from '../people.js';
@@ -32,6 +32,8 @@ interface Offer {
   changes: number;
   /** Its seller has said that it is over. From then on nobody is charged. */
   isEnded: boolean;
+  /** When the answer to that came. Null: they never heard one. */
+  endedAt: number | null;
 }
 /** Somebody who asks: signed in, or as the one browser that has the key of a purchase. */
 type Asker = { readonly who: Human; readonly key: string | null };
@@ -54,6 +56,8 @@ interface Buy extends Asker {
   readonly parts: Map<string, Month>;
   /** They have said stop. */
   isStopped: boolean;
+  /** When an answer to that came last. Null: they never heard one. */
+  stoppedAt: number | null;
   /** They heard that it is stopped. Who didn't presses it once more, sooner or later. */
   isStopHeard: boolean;
   /** They pay from an exchange. Their page made a wallet for this one purchase, and the money comes to it later. When it did, once it has. */
@@ -120,8 +124,6 @@ export class GetPaid implements Part {
   /** Somebody can sign for a year ahead, and a page looks back on one. So on some days nothing is sold for more than weeks, and all of it stays in sight. */
   private readonly isNear: boolean;
   private count = 0;
-  /** From this second on nothing goes wrong any more. What was over by then may have stayed for whatever reason. */
-  private calmAt = 0n;
   /** They heard that these never go, and signed nothing since. */
   private readonly never = new Set<Deal>();
   /** They heard that it costs this much, before the day that these begin. */
@@ -278,7 +280,7 @@ export class GetPaid implements Part {
     this.book.secret(id, `the id of what ${by.key} sells`, (h) => h === by);
     const make = () => this.front.ask(this.me(by), call.OFFERS_CREATE, { body });
     const fixed = { id, by, kind, marker, make, freeDays, every: kind === 'member' ? every : null };
-    const offer: Offer = { ...fixed, prices: [units], changing: new Set(), changes: 0, code: null, isEnded: false };
+    const offer: Offer = { ...fixed, prices: [units], changing: new Set(), changes: 0, code: null, isEnded: false, endedAt: null };
     this.offers.push(offer);
     this.book.say(`${by.key} asks ${usd(units)} for ${marker}, ${kind} ${JSON.stringify(more)}`);
     await this.linkOf(offer);
@@ -332,9 +334,14 @@ export class GetPaid implements Part {
   private async shuts(o: Offer): Promise<void> {
     if (o.code === null) return;
     const state = this.town.dice.one(['open', 'closed', 'closed', 'ended'] as const);
+    const was = o.isEnded;
     if (state === 'ended') o.isEnded = true;
     const heard = await this.front.ask(this.me(o.by), call.OFFER_CHANGE, { at: { id: o.id }, body: { state } });
     this.book.say(`${o.marker} is ${state}: ${heard.is === 'no' ? heard.code : heard.is}`);
+    if (state !== 'ended') return;
+    if (heard.is === 'yes') o.endedAt = Date.now();
+    // Refused, and nobody had ended it before: it goes on.
+    else if (heard.is === 'no' && !was) o.isEnded = false;
   }
   /** They give back all or some of something that came, as their page shows it to them. */
   private async givesBack(by: Human): Promise<void> {
@@ -428,7 +435,18 @@ export class GetPaid implements Part {
           });
     this.book.secret(id, `the id of what ${who.key} buys`, (h) => h === who);
     if (key !== null) this.book.secret(key, `the key of what ${who.key} buys`, (h) => h === who);
-    const buy: Buy = { ...by, id, offer: o, make, parts: new Map(), isStopped: false, isStopHeard: false, byExchange: later, funded: null };
+    const buy: Buy = {
+      ...by,
+      id,
+      offer: o,
+      make,
+      parts: new Map(),
+      isStopped: false,
+      stoppedAt: null,
+      isStopHeard: false,
+      byExchange: later,
+      funded: null,
+    };
     this.buys.push(buy);
     this.book.say(`${who.key} opens ${o.marker}${key === null ? '' : ' without signing in'}${later ? ' and pays from an exchange' : ''}`);
     await this.goesOn(buy, { isNew: true });
@@ -835,7 +853,7 @@ export class GetPaid implements Part {
     const heard = await this.front.ask(b, this.either(b, call.BUY_STOP, call.OPEN_BUY_STOP), { at: { id: b.id }, body: {} });
     this.book.say(`${b.who.key} stops ${b.offer.marker} (${b.id.slice(0, 4)}): ${heard.is === 'no' ? heard.code : heard.is}`);
     if (heard.is !== 'yes') return;
-    b.isStopHeard = true;
+    [b.isStopHeard, b.stoppedAt] = [true, Date.now()];
     for (const deal of this.ahead(b)) if (deal.handing === 0) this.never.add(deal);
     const { toSign } = call.wordsSchema.parse(heard.json);
     for (const { id, typedData: d } of toSign) {
@@ -1177,7 +1195,6 @@ export class GetPaid implements Part {
    */
   async catchesUp(): Promise<void> {
     const { dice, world, rounds } = this.town;
-    this.calmAt = BigInt(world.seconds) + 60n;
     // Also what waits without a yes: whoever keeps the promises may only have been away when they signed it.
     const mayGo = (d: Deal): boolean => d.signed && d.no === null && this.book.moved(d).length === 0;
     const dear = (b: Buy): Deal[] =>
@@ -1214,35 +1231,40 @@ export class GetPaid implements Part {
     }
     await signAnew(all);
   }
-  /** By what people did and what the network has, and never by what the service says. */
-  endedBy(deal: Deal): string | undefined {
+  /** What ended it. The book looks for itself whether that is so. */
+  endedBy(deal: Deal): Ending | undefined {
     const { book } = this;
     const back = this.backs.find((b) => b.deal === deal);
     // Nothing of it goes by itself after a freeze, and nobody has to say yes to it again.
-    if (this.kept.has(deal)) return 'a freeze kept it back';
+    if (this.kept.has(deal)) return { by: 'freeze', why: 'a freeze kept it back' };
     if (back !== undefined) {
-      if (book.moved(back.of).length === 0) return 'what it gives back never came';
+      const came: Ending = { by: 'earlier', deal: back.of, backs: [], why: 'what it gives back never came' };
+      if (book.isOver(deal, came)) return came;
       // What was signed before somebody stopped their payments never goes once they pay again. They give it back anew.
-      const wasOff = book
-        .wardOf(back.by)
-        .off.between(deal.pressed?.from ?? 0, Date.now())
-        .includes(true);
-      return wasOff ? 'its giver had stopped their payments' : undefined;
+      const off: Ending = { by: 'off', who: back.by, why: 'its giver had stopped their payments' };
+      return book.isOver(deal, off) ? off : undefined;
     }
     const buy = this.buys.find((b) => [...b.parts.values()].some((part) => part.deal === deal));
     if (buy === undefined) return undefined;
     const n = [...buy.parts.values()].find((part) => part.deal === deal)?.n ?? 0;
-    const before = [...buy.parts.values()].filter((part) => part.n < n).map((part) => part.deal);
-    const wentBack = (d: Deal) =>
-      this.backs.filter((b) => b.of === d).reduce((sum, b) => sum + ((b.deal && book.paidBy(b.deal)) ?? 0n), 0n) >= (book.paidBy(d) ?? 1n);
-    if (buy.isStopped) return 'they stopped it';
+    if (buy.isStopped) return { by: 'stop', to: buy.stoppedAt, why: 'they stopped it' };
     const every = buy.offer.every;
     // What was signed for an exchange lasts longer than its month waits for the money.
-    if (buy.byExchange && every !== null && n > 1 && deal.validAfter + (GRACE[every] ?? 0n) <= this.calmAt)
-      return 'its month was over before';
-    if (buy.offer.isEnded) return 'its seller ended it';
+    const late: Ending = {
+      by: 'time',
+      second: deal.validAfter + (every === null ? 0n : (GRACE[every] ?? 0n)),
+      why: 'its month was over before',
+    };
+    if (buy.byExchange && every !== null && n > 1 && book.isOver(deal, late)) return late;
+    if (buy.offer.isEnded) return { by: 'stop', to: buy.offer.endedAt, why: 'its seller ended it' };
     // Whoever has missed a month, or got it back, is out, and is never charged for a later one.
-    return before.some((d) => book.moved(d).length === 0 || wentBack(d)) ? 'a month before it never came' : undefined;
+    return [...buy.parts.values()]
+      .filter((part) => part.n < n)
+      .map((part): Ending => {
+        const backs = this.backs.flatMap((b) => (b.of === part.deal && b.deal !== null ? [b.deal] : []));
+        return { by: 'earlier', deal: part.deal, backs, why: 'a month before it never came' };
+      })
+      .find((one) => book.isOver(deal, one));
   }
   /** What was agreed to and whose time ends before that second leaves first, each on its own day, if it leaves at all. */
   private async beforeThen(second: bigint): Promise<void> {
@@ -1333,7 +1355,7 @@ export class GetPaid implements Part {
           '7 settles',
           paid !== null || !deal.yes || isOver,
           () =>
-            `${deal.name} never left, because ${this.endedBy(deal) ?? 'its time was over'}, and ${b.who.key} reads ${p.state}, ${p.why}`,
+            `${deal.name} never left, because ${this.endedBy(deal)?.why ?? 'its time was over'}, and ${b.who.key} reads ${p.state}, ${p.why}`,
         );
       }
     }

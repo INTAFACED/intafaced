@@ -62,6 +62,25 @@ export interface Deal {
   readonly part: string;
 }
 
+/**
+ * Why something that was taken may rightly never leave. A part only names it, and the book looks whether it is so: by what people did, and by what the
+ * network has. What a service says excuses nothing.
+ */
+export type Ending = { readonly why: string } & (
+  | {
+      /** They or its seller said that it is over. `to`: when that was answered, and null if they never heard. */ readonly by: 'stop';
+      readonly to: number | null;
+    }
+  | { readonly by: 'off'; readonly who: Human }
+  | { readonly by: 'freeze' }
+  | {
+      /** A month before it never came, or all of it went back. */ readonly by: 'earlier';
+      readonly deal: Deal;
+      readonly backs: readonly Deal[];
+    }
+  | { /** Nobody had to take it any more from this second on. */ readonly by: 'time'; readonly second: bigint }
+);
+
 /** What somebody has said about everything that leaves their wallet, whichever part of the app sends it. */
 export interface Ward {
   readonly off: Setting<boolean>;
@@ -94,6 +113,15 @@ export function mostOf({ limits }: Ward, at: number): bigint | null {
     }),
   );
 }
+/**
+ * What a payment is held against for good: the limit that was in force when it was agreed to. That was after they pressed (`pressed`: the limit then) and
+ * before they heard, and nobody outside can see when. So a higher one counts only if its day had gone by before they heard the yes, and never for a payment
+ * that they had heard a yes to before.
+ */
+export function limitOf(ward: Ward, pressed: bigint | null): bigint | null {
+  const heard = mostOf(ward, Date.now());
+  return pressed !== null && heard !== null && heard > pressed ? heard : pressed;
+}
 /** One that was to begin at most this long before it was agreed to still counts from when it was to begin. */
 const LATE_MS = 3_600_000;
 
@@ -113,6 +141,8 @@ export class Book {
    * and what left it on the other, so what is free says nothing until then.
    */
   replaced = 0;
+  /** From this second on nothing goes wrong any more. */
+  calmAt = 0n;
   /** So far everything was final when every service had looked last. After a jump of a month none of them knows the new time at once. */
   seen = 0;
   readonly complaints: Complaint[] = [];
@@ -419,6 +449,25 @@ export class Book {
     for (const d of deals) [d.signed, d.no, d.handing] = [true, null, d.handing + 1];
     return fresh;
   }
+  /** Whether it is so that this one was over, whoever says it. */
+  isOver(deal: Deal, ending: Ending): boolean {
+    const [from, to] = [deal.pressed?.from ?? 0, Date.now()];
+    switch (ending.by) {
+      // What they agreed to after that isn't over by it.
+      case 'stop':
+        return ending.to === null || ending.to >= from;
+      case 'off':
+        return this.wardOf(ending.who).off.between(from, to).includes(true);
+      case 'freeze':
+        return deal.who.frozen.between(from, to).includes(true);
+      case 'earlier': {
+        const back = ending.backs.reduce((sum, d) => sum + (this.paidBy(d) ?? 0n), 0n);
+        return this.moved(ending.deal).length === 0 || back >= (this.paidBy(ending.deal) ?? 1n);
+      }
+      case 'time':
+        return ending.second <= this.calmAt;
+    }
+  }
   /**
    * A service has said yes to these, which nobody had agreed to before. Nothing new is agreed to while everything is frozen or off, and never more in a
    * day than they said, whichever parts of the app it goes through.
@@ -431,8 +480,8 @@ export class Book {
       d.agreed ??= { from, to: now };
       this.must('5 off', who.frozen.between(from, now).includes(false), () => `${name} got a yes while everything is frozen`);
       this.must('5 off', this.wardOf(who).off.between(from, now).includes(false), () => `${name} was agreed to while all is off`);
-      const most = mostOf(this.wardOf(who), now);
-      if (limit !== null) this.keepsDays([d], most !== null && most > limit ? most : limit);
+      const most = limitOf(this.wardOf(who), limit);
+      if (most !== null) this.keepsDays([d], most);
     }
   }
   /**

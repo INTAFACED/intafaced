@@ -422,6 +422,12 @@ const GET_PAID: readonly Plant[] = [
     by: 'if (outcome !== null)',
   },
   {
+    name: 'one now and then never leaves, and nobody hears of it',
+    file: 'watch.js',
+    from: 'const stops = p.stop_signature;',
+    by: 'const stops = p.stop_signature; if (stops === null && BigInt(p.units) % 4n === 0n) continue;',
+  },
+  {
     name: 'what got lost is never sent again',
     file: 'watch.js',
     from: 'OR p.sent_at < now() - ${app.settings.GET_PAID_RETRY_SECONDS} *',

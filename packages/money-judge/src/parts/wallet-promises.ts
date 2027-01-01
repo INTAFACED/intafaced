@@ -5,7 +5,7 @@ import { hexOf, sure } from '@intafaced/feature-kit';
 import * as call from '@intafaced/money-contract';
 import { lower, secondOf, USDC_ABI, type Block } from '@intafaced/pretend-chain';
 import { encodeFunctionData, type Address, type Hex } from 'viem';
-import { lowest, mostOf, SOON, unitsOf, usd, type Book, type Deal, type Limit, type Ward } from '../book.js';
+import { limitOf, lowest, mostOf, SOON, unitsOf, usd, type Book, type Deal, type Limit, type Ward } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
 import { betweenServices, pretendKey, type Human } from '../people.js';
@@ -417,11 +417,9 @@ export class WalletPromises implements Part {
     this.noIsRight(all, heard.code, at);
   }
   /** Once "off" is answered nothing new is agreed to, and never more in a day than they said. */
-  private keepsWard(all: readonly Order[], { from, limit: before, isNew }: Began): void {
+  private keepsWard(all: readonly Order[], { from, limit: pressed, isNew }: Began): void {
     const { who } = sure(all[0]).deal;
-    // A day can have gone by since they pressed, and then a higher one holds by now.
-    const since = mostOf(this.wardOf(who), Date.now());
-    const limit = before !== null && since !== null && since > before ? since : before;
+    const limit = limitOf(this.wardOf(who), pressed);
     const name = all.map((o) => o.deal.name).join(', ');
     this.book.must('5 off', who.frozen.between(from, Date.now()).includes(false), () => `${name} got a yes while everything is frozen`);
     if (!isNew) return;

@@ -7,7 +7,7 @@ import { claimTypedData } from '@intafaced/personal-pay-vault';
 import { lower, secondOf, type Block } from '@intafaced/pretend-chain';
 import type { Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { unitsOf, usd, type Book, type Deal } from '../book.js';
+import { unitsOf, usd, type Book, type Deal, type Ending } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
 import { betweenServices, pretendKey, type Human } from '../people.js';
@@ -779,9 +779,13 @@ export class PeoplePay implements Part {
 
   // ------------------------------------------------------------------ the end of the day
 
-  endedBy(deal: Deal): string | undefined {
+  /**
+   * Who sends it writes that down first. If its power went right then, no node has it, and the page may still say that it left: too careful, and the money
+   * stays theirs.
+   */
+  endedBy(deal: Deal): Ending | undefined {
     return this.wentBefore.has(deal) && (this.handed.has(deal) || this.saidLeft.has(deal))
-      ? 'it had left before a freeze, and nobody sends it again'
+      ? { by: 'freeze', why: 'it had left before a freeze, and nobody sends it again' }
       : undefined;
   }
   /** It had left before a freeze, so only its time ends it. */

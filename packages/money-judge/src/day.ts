@@ -280,18 +280,20 @@ async function play(options: DayOptions): Promise<Day> {
     await everyPart((part) => part.front.arrive());
     const late = new Set(book.deals.filter((d) => d.validBefore <= BigInt(world.seconds) + 60n));
     for (const h of [...all, ...people.guests]) book.gives(h, 1_000_000_000_000n);
+    book.calmAt = BigInt(world.seconds) + 60n;
     await everyPart(async (part) => part.catchesUp?.());
     await settles(book, { parts, rounds });
     book.look();
-    // They had the money by then, so it left, whatever anybody says about it. `late`: its time was over before that. What may rightly stay is only what somebody
-    // had ended themselves, and then the part holds it against what people read about it.
+    // They had the money by then, so it left, whatever anybody says about it. `late`: its time was over before that. What may rightly stay is only what was
+    // over before: the part names what ended it, the book holds that against what people did and what the network has, and nobody is left waiting for it.
     for (const deal of book.deals) {
       if (!deal.yes || deal.stopping || late.has(deal)) continue;
-      const isEnded = parts.some((part) => part.endedBy?.(deal) !== undefined);
+      const ending = parts.map((part) => part.endedBy?.(deal)).find((one) => one !== undefined);
       book.must(
         '7 settles',
-        book.moved(deal).length > 0 || isEnded,
-        () => `${deal.name} was taken and never left: ${deal.said ?? 'nothing was said of it'}`,
+        book.moved(deal).length > 0 || (ending !== undefined && book.isOver(deal, ending)),
+        () =>
+          `${deal.name} was taken and never left${ending ? `, and it isn't so that ${ending.why}` : ''}: ${deal.said ?? 'nothing was said of it'}`,
       );
     }
     await everyPart((part) => part.last());
