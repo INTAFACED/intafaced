@@ -3,6 +3,7 @@
  * open Search or signed-in Home, so it imports nothing that weighs. What a room needs of the app stands in `RoomDeps`.
  */
 import type { ApiClient } from '../../../shared/api';
+import { someRead } from '../../base/known';
 import { ROOM_NAMES } from '../../base/room-names';
 import type { Live } from '../../plug';
 import type { Held, More, MoreRoom } from '../../plug/more';
@@ -287,13 +288,7 @@ export function createRooms(deps: RoomDeps, list: readonly RoomOf[] = ROOMS): Mo
       (get) => {
         if (get(deps.userId) === null) return { value: [], at: 0 };
         // What is still on its way is missing until it is here: Search waits for nothing.
-        return map(open(get), (all) =>
-          all
-            .filter((room) => room.holds)
-            .map((room) => get(held(room.name)))
-            .filter(has)
-            .flatMap((said) => said.value),
-        );
+        return map(open(get), (all) => all.filter((room) => room.holds).flatMap((room) => [...someRead(get(held(room.name)))]));
       },
     ),
     part,

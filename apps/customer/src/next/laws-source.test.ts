@@ -4811,7 +4811,6 @@ live/rooms/get-paid/web.ts
   .file → done
   .text → done | value
 live/rooms/index.ts
-  .holds → value
   .now → value
   =all → value | goes
   =says → goes
