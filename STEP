@@ -1,5 +1,6 @@
-await page.getByPlaceholder(/four/).first().fill('dEaD').catch(async () => { await page.getByRole('textbox', { name: /last four|New address/ }).first().fill('dEaD'); });
-await page.getByRole('checkbox', { name: /I am not located/ }).check(); await page.waitForTimeout(2000);
-const key = page.getByRole('button', { name: /^Hold to send/ }).first(); const bx = await key.boundingBox(); await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await page.mouse.down(); await page.waitForTimeout(1500); await page.mouse.up();
-await page.waitForTimeout(25000); await t.snap('f10-sent');
-print((await page.locator('body').innerText()).split('\n').filter(l => /fee|sent|arrived|raise|ETH/i.test(l)).slice(0, 18).join(' | '));
+t = await open('phone'); page = t.page; await page.reload(); await page.waitForTimeout(7000);
+await page.getByRole('tab', { name: 'Activity', exact: true }).click(); await page.waitForTimeout(4000); await t.snap('g1-activity');
+await page.getByRole('tab', { name: 'Money', exact: true }).click(); await page.waitForTimeout(3000); await t.snap('g2-money');
+await page.getByRole('button', { name: /^Pay( somebody)?$/ }).first().click(); await page.waitForTimeout(2000);
+const a = page.getByRole('button', { name: 'To an address' }).first(); if (await a.count()) await a.click(); await page.waitForTimeout(1500); await t.snap('g3-pay');
+print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /textbox|radio|button "(To|Review|Pay by|Change)/i.test(l)).slice(-12).join('\n'));
