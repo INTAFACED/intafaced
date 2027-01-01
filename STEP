@@ -1,5 +1,3 @@
-const grab = async (pg) => (await pg.locator('body').innerText()).match(/[^\n]*[Ss]top loss to entry[^\n]*(\n[^\n]*){0,4}/gi);
-await t.snap('h-offer-home');
-const lap = await grab(page);
-const p = await open('phone'); await p.page.waitForTimeout(3000); await p.snap('h-offer-home');
-return { lap, phone: await grab(p.page), ph: (await p.page.locator('body').innerText()).slice(0,500) };
+const p = await home('phone'); await p.page.waitForTimeout(6000); await p.snap('h-offer-home');
+const txt = await p.page.locator('body').innerText();
+return { phone: txt.match(/[^\n]*[Ss]top loss to entry[^\n]*(\n[^\n]*){0,4}/gi), ph: txt.slice(0,400), url: p.page.url() };
