@@ -1,2 +1,7 @@
-const ph = await open('phone');
-print(Object.keys(ph).join(' '), !!ph.page, ph.page?.url?.());
+const ph = await open('phone'), pg = ph.page;
+await pg.goto(pg.url()); await pg.waitForTimeout(5000);
+await ph.ask('buy sol $600 in 3 steps from 59 to 57 stop 54'); await pg.waitForTimeout(2500);
+await pg.getByRole('button',{name:'Review'}).first().click(); await pg.waitForTimeout(4000);
+const d = pg.locator('[role=dialog]:visible').last();
+print((await kit.squash(d)).slice(0,1300));
+await ph.snap('z-ph-ladder-review');
