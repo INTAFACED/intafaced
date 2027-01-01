@@ -1,4 +1,3 @@
-await t.go('/money'); 
-await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(4000);
-await t.snap('l-activity');
-return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500), kit.phone()];
+await page.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(5000);
+await t.snap('l-home');
+return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500)];
