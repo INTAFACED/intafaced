@@ -14,9 +14,11 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const lp = globalThis.lap, p = lp.page;
-await p.goto('https://app.local-test.invalid/home'); await lp.settle();
-for (const [n, line] of [['risk','if btc falls 10%'],['short','short eth 500 stop 2%'],['limit','long btc 300 limit 40000 stop 39000'],['two','long btc 300 stop 2% stop 3%'],['nothing','close all doge'],['undo','undo'],['pass','change my password'],['lose','how much can i lose'],['funding','funding btc'],['alert','btc 70000 alert'],['what','what is a limit order'],['withdraw','withdraw 50']]) {
-  await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.keyboard.press('Control+k'); await p.waitForTimeout(700);
-  await p.keyboard.press('Control+a'); await p.keyboard.type(line, { delay: 8 }); await p.waitForTimeout(1800); await lp.snap('s-' + n); await left(p, 'search ' + n);
-  print({ search: line, text: await p.evaluate(() => (document.querySelector('[role=dialog]') ?? document.activeElement?.closest('section,div[class]'))?.innerText?.replace(/\s+/g, ' ').slice(0, 420)) });
+for (const [n, line] of [['short','short eth 500 stop 2%'],['limit','long btc 300 limit 40000 stop 39000'],['out','withdraw 50']]) {
+  await p.goto('https://app.local-test.invalid/home'); await lp.settle();
+  await p.keyboard.press('Control+k'); await p.waitForTimeout(700); await p.keyboard.type(line, { delay: 8 }); await p.waitForTimeout(1800);
+  await p.keyboard.press('Enter'); await p.waitForTimeout(2200); await lp.snap('y-' + n + '-review'); await left(p, 'review ' + n); print((await esnames(p)).slice(-5));
+  const h = p.getByRole('button', { name: /^(Mantén pulsado|Hold)/ }).last(); await eshold(p, h).catch((e) => print('no hold ' + e.message.slice(0, 120))); await p.waitForTimeout(4500); await lp.snap('y-' + n + '-sent'); await left(p, 'sent ' + n); print((await esnames(p)).slice(-5));
 }
+await p.goto('https://app.local-test.invalid/home'); await lp.settle(); await p.waitForTimeout(1500); await lp.snap('y-home'); await left(p, 'home after');
+await p.goto('https://app.local-test.invalid/activity'); await lp.settle(); await p.waitForTimeout(1500); await lp.snap('y-activity'); await left(p, 'activity after');
