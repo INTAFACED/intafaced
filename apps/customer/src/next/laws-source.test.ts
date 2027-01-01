@@ -1721,6 +1721,7 @@ live/money/moves.ts
   .arrives → sub#0:gross | sub#1:inside
   .id → other
   .lastSent → max#1:at
+  .left → add#0:gross | add#1:amount
   .name → other
   .where → to
   =beside → fee
@@ -2194,13 +2195,15 @@ live/moves/index.ts
 live/moves/left-behind.ts
   =pair → to ×2 | from ×2
 live/moves/listed.ts
+  # · # fee# .amount → arrives
   =crossed → value
   =mine → value
   =one → value
-  =paid → from | proof.value
   =receipts → value | elsewhere | proof.value
+  =tx → proof.value
   =ways → value
   movesOf() together#1 → value
+  · # fee → amount | asset
 live/moves/owned.ts
   .agreed → agreed
   .bid → bid
@@ -2283,11 +2286,14 @@ live/moves/sending/rows.ts
   =amount → amount
   =arrived → out
   =arrives → sub#0:amount | sub#1:fee
+  =atMost → fee
   =isSame → move
   =late → takes
+  =matches → value
   =one → value
   =them → to
-  =there → value | to
+  =there → to
+  =to → to
   =tx → out
   =unread → takes
   =what → amount | coin
@@ -5262,27 +5268,30 @@ ui/columns/one-line.ts
   useHomeOneLine() → value
 ui/columns/outcome.ts
   # at most → amount
+  , after a fee of at most # → fee
   , after the # fee → fee
+  , including a fee of at most # → fee
   , including the # fee → fee
+  =deliveryOf → arrives
   =endWords → address
   =feeOf → fee | also.amount
   =from → from
-  =got → arrives
   =left → amount
   =link → to ×2
   =out → to ×2
-  =paid → to
+  =ownFee → from
+  =paid → to ×3
   =paysNetwork → from
   =sumIn → x ×2 | many·8
   =to → to
+  =wholeIn → x
   =whose → from ×2
   Amount → amount
   Fee → also.amount
-  Left Leaves → amount
+  Left Leaves → left | amount
   about # → amount | worth
   and a # fee → also.amount
   dueWords() → plain#0:now.words
-  moveAmounts() sumIn#1 → arrives
 ui/columns/outside.ts
   =crossing → add#0:effect | add#1:fee
   useOutside() map#0 → amount
@@ -8536,8 +8545,8 @@ ui/glass/money-form.tsx
   # minutes → round#0:takes ×2
   # seconds → takes ×2
   # seconds## minutes# # on ## → plain#0:x
+  #, frozen → most
   #ch → max·1 | max#1:value
-  , after the # fee → fee
   .address → to
   .from → from ×6 | to ×2
   .lands → arrives
@@ -8546,6 +8555,7 @@ ui/glass/money-form.tsx
   .text → amount ×3
   .to → to ×6 | from ×2
   .words → amount
+  =Keeps → keeps
   =Trouble → plain#0:children
   =after → sub#0:before | sub#1:moved | add#0:before | add#1:moved
   =before → add#0:a | add#1:amount
@@ -11979,7 +11989,8 @@ live/moves/sending/own.ts → 2 | 0
 live/moves/sending/pace.ts → 1 | 0
 live/moves/sending/pay.ts → 0 | 1
 live/moves/sending/person.ts → 0 | 4
-live/moves/sending/rows.ts → 31 | 1
+live/moves/sending/rows.ts → 32 | 3
+live/moves/sending/send.feature.ts → 0 | 1
 live/moves/sending/send.ts → 49 | 17
 live/moves/sending/ways.ts → 1 | 4
 live/next-door.ts → 0 | 1
