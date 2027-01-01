@@ -304,6 +304,7 @@ async function limitNow(of: Parameters<SendingDeps['limit']>[0], much: Dec): Pro
 
 export interface SendingJoins {
   readonly payday?: import('../../../plug/payday.ts').PaydayGuard;
+  readonly feels?: NonNullable<SendingDeps['glance']['feels']>;
   readonly acting: () => Acting;
   readonly status: () => VenueUp | null;
   /** Reads what a screen rests on for as long as somebody keeps asking for it. */
@@ -366,7 +367,7 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
   return { value, at: Date.now() };
 });
 
-export function joinSending({ payday, acting, status, whileAsked }: SendingJoins) {
+export function joinSending({ payday, feels, acting, status, whileAsked }: SendingJoins) {
   const priced = whileAsked(
     derive((get) => {
       const now = get(quotes);
@@ -410,6 +411,7 @@ export function joinSending({ payday, acting, status, whileAsked }: SendingJoins
       return now.ok ? (now.data?.credits ?? null) : null;
     },
     glance: {
+      ...(feels ? { feels } : {}),
       out: whileAsked(outNow),
       in: whileAsked(inNow),
       till: whileAsked(tillGlance),

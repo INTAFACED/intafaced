@@ -102,7 +102,7 @@ test('J-cex-spot-02 #1 a waiting buy has the reviewed size, price and client id,
   expect(toUnits(size) * 54000n).toBeLessThanOrEqual(toUnits('200'));
   await expect(
     page
-      .getByText(/^(At this price or better|Price you get)$/)
+      .getByText(/^(Limit price|Est\. fill)$/)
       .locator('..')
       .locator('b'),
   ).toHaveText(/^54,000(?:\.0+)?$/);

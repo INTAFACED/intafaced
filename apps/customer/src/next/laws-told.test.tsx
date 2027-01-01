@@ -2302,7 +2302,7 @@ const TRUE_NOW = `
 #, # of # @ glass home → 50% 1 2
 #, amount → 25% | 50% | 75%
 #, close → 25% | 50% | 75%
-#, how much loss is okay? → 0.5% | 1% | 2%
+#, risk → 0.5% | 1% | 2%
 #, loss at the stop loss → 0.5% | 1% | 2% | 3%
 #, put into this trade → 15% | 20% | 30% | 50%
 #, worth → 25% | 50% | 75%
@@ -2381,7 +2381,7 @@ After reserve → $7,011.11
 Alert → 52,000 | 46,900 | 160.00 | 2,900.0 | 130.00
 Alert not sure if saved: ETH → 3,400.0 | 8.7%
 All it costs, fees included → $0.19 | $0.06 | $0.12 | $0.15 | $0.91 | $0.07 | $0.59 | $3.77 | $0.25 | $1.06 | $0.24 | $2.30 | $0.01 | $0.05
-All of it → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | $12,345.26 | $12,344.82
+Equity @ glass sure → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | $12,345.26 | $12,344.82
 All of it now → +$259.32 | −$49.91
 All of them, fees inside @ phone activity → +$17.72
 All of them, fees inside @ phone home → +$17.72
@@ -2435,7 +2435,7 @@ At target from entry → +$1,195.53
 At the entry limit of # → 3,143.1 | +$56.41
 At the target → +$293.55
 At this price → 3,400.0 | 8.7%
-At this price or better → 3,200.0
+Limit price → 3,200.0
 At worst @ asked what → −$288.40
 At worst @ glass if → +$541
 Stop loss # · from now → 158.00 | −$156.10 | 47,100 | −$269.96
@@ -2947,9 +2947,9 @@ Filter activity: # → 1.2
 For futures → $12,345.67
 Free → $6,543.21 | 46.2%
 Free to use @ glass margin → $7,011.11 | $6,961.11 | $7,021.11 | $7,027.70
-Free to use @ glass sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77 | $6,961.11
+Available @ glass sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77 | $6,961.11
 Free to use @ phone margin → $7,011.11 | $6,961.11 | $7,021.11 | $7,027.70 | $7,012.31
-Free to use @ phone sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77
+Available @ phone sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77
 Free to use after → $7,862.92 | $7,437.01 | $8,714.74
 From entry → −$140.30 | −$206.01
 From its top → −29%
@@ -2999,7 +2999,7 @@ Hour closes below → 46,500 | 0.085
 Hourly · # bars @ desk book → −3.07% | +2.00%
 Hourly · # bars @ desk whole → +2.53%
 How many charts, now # → 50,250
-How much loss is okay?: # → 1.2
+Risk: # → 1.2
 Hyperliquid @ column wide → $13,290.67
 Hyperliquid @ column worth → $13,290.67
 Hyperliquid @ glass worth → $13,290.67
@@ -3234,7 +3234,7 @@ Month @ phone home → 6 | +3.8%
 Month @ phone markets → 6 | 8
 Move it from your wallet to trading → $717.17
 Moves the liquidation of your BTC long to → 48,675
-Never worse than → 49,747 | 152.82 | 3,143.1 | 50,502
+Worst price → 49,747 | 152.82 | 3,143.1 | 50,502
 No answer came, so nobody knows yet whether this was saved. @ glass alert → 8.7%
 No answer came, so nobody knows yet whether this was saved. @ glass coin → 3,400.0 | 8.7%
 No answer came, so nobody knows yet whether this was saved. @ glass home → 3,400.0 | 8.7%
@@ -3310,9 +3310,9 @@ Price now @ glass answer → 50,250 | +2.53% | 151.30 | −3.07% | 3,127.4 | +2.
 Price now @ glass if → 50,249 | 151.31 | 3,127.5 | 50,251 | 151.21 | 2,973.8
 Price of one → 160.00 | 154.22 | 148.18 | 152.71 | 149.69
 Price of one, on average → 151.19 | 151.21
-Price you get @ glass sure → 50,249 | 151.31 | 3,127.5 | 50,251 | 2,973.8
-Price you get @ phone close → 50,249 | 151.31
-Price you get @ phone sure → 50,249 | 151.31 | 3,127.5 | 50,251 | 2,973.8
+Est. fill @ glass sure → 50,249 | 151.31 | 3,127.5 | 50,251 | 2,973.8
+Est. fill @ phone close → 50,249 | 151.31
+Est. fill @ phone sure → 50,249 | 151.31 | 3,127.5 | 50,251 | 2,973.8
 Profit factor @ desk history → 1.27
 Profit factor @ glass activity → 1.27
 Profit factor @ glass home → 1.27
@@ -3586,7 +3586,7 @@ Trading @ glass read → −$12.18
 Trading @ glass send → $13,290.67
 Trading @ glass shift → $13,290.67
 Trading account @ desk whole → $13,290.67
-Trading account @ phone sure → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | $12,345.26 | $12,344.82
+Equity @ phone sure → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | $12,345.26 | $12,344.82
 Trading to your wallet costs # and takes ~ → $1.00
 Trading, can leave now → $6,543.21
 Trading: # → $13,290.67
@@ -4077,7 +4077,7 @@ Fees @ glass worth → −$15.47
 Fees and funding so far @ phone coin → −$1.61
 Fills → −$80.46
 Free to use @ glass margin → $7,011.11 | $6,961.11 | $7,021.11
-Free to use @ glass sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77
+Available @ glass sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77
 Free to use @ phone margin → $7,011.11 | $6,961.11 | $7,021.11
 Free to use after → $7,862.92
 From now: → −$70.00 | +$117.50
@@ -4343,7 +4343,7 @@ Fee @ phone sure → $2.35 | $6.62 | $3.84 | $0.39 | $0.83 | $0.23
 Fees @ glass worth → −$15.47
 Fees and funding so far @ phone coin → −$1.61
 Free to use @ glass margin → $7,011.11 | $6,961.11 | $7,021.11
-Free to use @ glass sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77
+Available @ glass sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77
 Free to use @ phone margin → $7,011.11 | $6,961.11 | $7,021.11
 Free to use after → $7,862.92
 From now: → −$70.00 | +$117.50
@@ -5123,7 +5123,7 @@ Price change · # at #, estimated # @ desk a → −5% 2,971.0 −$633.88
 Price change · # at #, estimated # @ desk ticket → −5% 143.74 +$105.95
 Price now @ glass if → 151.29 | 3,127.5 | 50,251 | 151.21 | 2,973.8
 Price of one → 152.71
-Price you get @ phone close → 151.29
+Est. fill @ phone close → 151.29
 Profit factor @ glass activity → 0.21 | 1.90
 Profit factor @ glass home → 0.21
 Profit factor @ phone activity → 1.07 | 0.21
@@ -5623,7 +5623,7 @@ Stop loss @ desk a → +1% | +2% | +3% | +5% | 3,189.9 | −$110.53
 Stop loss @ desk ticket → 154.33 | −$1.31 | +1% | 152.81 | −$0.81
 Stop loss price: # → 3,221.2 | 155.84
 Stop loss set at # → 152.20
-Stop loss @ phone trade → −2.2%
+Stop loss @ phone trade → +2.6% | −2.2%
 Stop loss covers → 0.00841
 Stop loss, a price: # → 2996.7
 Available @ desk account → $4,256.40
@@ -5863,7 +5863,7 @@ If everything goes to zero, you lose # → $2,122.08
 If it fires, your SOL makes @ glass exit → +$6.59
 If it fires, your SOL makes @ phone exit → +$6.59
 If it gets there, you make → +$16.15
-If the stop loss fires, # → −2.2% | −$1.18
+If the stop loss fires, # → +2.6% | −2.2% | −$1.18
 If the stop loss only fills at # → 2,979.9 | −$37.10 | 2,772.0 | −$61.74
 If you get in at # → 3,127.5 | −$26.92
 If you’re wrong there, → 1%
@@ -5961,7 +5961,7 @@ Price change · # at #, estimated # @ desk a → −5% 2,971.0 +$206.99
 Price change · # at #, estimated # @ desk ticket → −5% 143.74 +$2.43
 Price now @ glass if → 50,249 | 3,127.5 | 50,251 | 151.21 | 2,973.8
 Price of one → 152.71
-Price you get @ phone close → 50,249
+Est. fill @ phone close → 50,249
 Profit factor @ glass activity → 0.42
 Profit factor @ glass home → 0.42
 Profit factor @ phone activity → 0.42
@@ -6097,6 +6097,7 @@ Yesterday, #, no trade ended → −$0.28
 You can use # @ glass trade → $4,256.40 | $100 | $500 | $1,000 | $5,000 | $4,550.70
 You can use # @ phone swap → $4,256.40
 You can use # @ phone trade → $4,550.70 | $4,256.40
+You can spend → $0.00
 You can use # in trading → $4,256.40
 You earn when it falls → 151.30 | −3.07%
 You get @ glass swap → $249.85
@@ -6405,6 +6406,7 @@ Leaves → $250.00
 Leverage → 4 | 8
 Litecoin @ glass home → +1.62% | 0.6×
 Litecoin @ glass markets → +1.62%
+You can spend → $0.00
 Your trades and fees since ~ → $0.00
 Margin + fee @ desk whole → $11.56 | $0.01
 Margin used @ desk account → $0.00
@@ -6579,7 +6581,7 @@ const TRUE_PART = `
 A calm day: none of # moves twice as far as usual @ glass markets → 2
 After reserve → $7,432.10
 Alert → 8.7%
-All of it → $11,801.00
+Equity @ glass sure → $11,801.00
 All your places together → $13,793.91
 At a price → 1 | 5
 At stop loss from entry → −$293.58
@@ -6621,7 +6623,7 @@ Ethereum @ phone own → 3,127.4 | +2.00%
 Everything you’d have → −$569.50 | −$7.30 | $13,599.23 | $14,161.43 | $14,526.13 | +$357.40 | −$200.10 | −$9.63 | +$489.90 | +$261.00 | −$432.06 | −$639.00 | −$462.84 | −$67.00
 Everything, before fees → −$611 | +$770 | −$1,296 | +$1,113
 Fees @ glass deal → $0.00
-Free to use @ glass sure → $7,432.10
+Available @ glass sure → $7,432.10
 Free to use after → $7,011.11 | $7,432.10
 Friday ~, #, checking… → $0.00
 Highest ever @ glass markets → 70,350
@@ -6789,13 +6791,13 @@ glass money: network fee → $1.00
 glass own home: Everything you have → $0.00
 glass own home: Long → 47,100 | 55,500
 glass place trading: Year → $0.00
-glass sure cancel: All of it → $12,345.67
-glass sure ladder: All of it → $12,345.67
-glass sure no stop: All of it → $12,345.67
-glass sure no stop: Free to use → $7,011.11
-glass sure open without a stop: All of it → $12,345.67
-glass sure protect: All of it → $12,345.67
-glass sure protect: Free to use → $7,011.11
+glass sure cancel: Equity → $12,345.67
+glass sure ladder: Equity → $12,345.67
+glass sure no stop: Equity → $12,345.67
+glass sure no stop: Available → $7,011.11
+glass sure open without a stop: Equity → $12,345.67
+glass sure protect: Equity → $12,345.67
+glass sure protect: Available → $7,011.11
 glass trade BTC BTC-PERP short 900 5 51200 48000: , or press on the chart → 5
 glass trade BTC BTC-PERP short 900 5 51200 48000: at → 3% | 5%
 glass trade ETH ETH-PERP long 500: , or press on the chart → 1
@@ -6819,12 +6821,12 @@ phone own home: Long → 47,100 | 55,500
 phone place trading: Kept by: Hyperliquid → $0.00
 phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100: # ETH → 0.0321
 phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01: # ETH → 0.0321
-phone sure ladder: Trading account → $12,345.67
-phone sure no stop: Free to use → $7,011.11
-phone sure no stop: Trading account → $12,345.67
-phone sure open without a stop: Trading account → $12,345.67
-phone sure protect: Free to use → $7,011.11
-phone sure protect: Trading account → $12,345.67
+phone sure ladder: Equity → $12,345.67
+phone sure no stop: Available → $7,011.11
+phone sure no stop: Equity → $12,345.67
+phone sure open without a stop: Equity → $12,345.67
+phone sure protect: Available → $7,011.11
+phone sure protect: Equity → $12,345.67
 phone worth: at the end → $0.00
 `;
 const UNREAD_SIGNS = `
@@ -6885,7 +6887,7 @@ phone there SOL 130 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0
 glass money → 7 7 6 3 5 3 6 8 7 6 4 7 15 3 3 9 3 12 12
 glass activity → 2 2 2 4 7 8 8 5 2 2 2 9 9 41 2 9 2 2 2
 glass markets → 3 3 1 0 5 5 7 4 1 0 3 1 1 5 3 0 1 1 1
-phone money → 2 2 2 1 2 1 1 2 2 1 1 2 8 2 1 5 0 6 6
+phone money → 2 2 2 1 2 1 1 2 2 1 1 2 8 2 1 4 0 6 6
 phone activity → 2 2 2 0 0 0 0 0 1 1 1 1 1 0 1 0 1 1 1
 phone markets → 2 2 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0
 glass worth → 1 1 1 1 1 0 3 3 1 1 1 1 9 1 1 4 1 7 7
@@ -7354,7 +7356,7 @@ phone trade BTC BTC-PERP short 900 5 51200 48000 › All of it, worth All of it 
 phone trade ETH ETH-PERP long 500 → 0 0 1 0 1 0 0
 phone trade ETH ETH-PERP long 500 › Loss → 0 0 0 0 0 3 0
 phone trade SOL SOL-PERP short 40 153 157 → 1 1 3 3 3 0 0
-phone trade SOL SOL-PERP short 40 153 157 › #, how much loss is okay? # → 0 0 0 0 0 1 0
+phone trade SOL SOL-PERP short 40 153 157 › #, risk # → 0 0 0 0 0 1 0
 phone trade SOL SOL-PERP short 40 153 157 › At a price → 0 0 0 0 0 1 0
 phone trade SOL SOL-PERP short 40 153 157 › Loss → 0 0 0 0 0 3 0
 phone trade SOL SOL-PERP short 40 153 157 › Worth → 0 0 0 0 0 3 0

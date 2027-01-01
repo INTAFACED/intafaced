@@ -589,7 +589,7 @@ describe('the review and its receipt', () => {
     expect(text('dialog .statement')).toBe('Set your leverage in BTC to 1×, cross margin. ' + summary);
     expect(rungs('dialog')).toEqual(THREE);
     expect(facts()).toEqual(
-      expect.arrayContaining(['Average if all fill49,008', 'Order value$2,989.50', 'Set aside$20,000.00 → $22,989.50']),
+      expect.arrayContaining(['Average if all fill49,008', 'Order value$2,989.50', 'Reserved$20,000.00 → $22,989.50']),
     );
     // 2,989.50 less 0.061 at 47,530 is 90.17. Coming in costs 2.5 in ten thousand (0.75), going out at the stop 5.5 (1.59).
     expect(facts().find((one) => one!.startsWith('Stop loss 47,530'))).toMatch(/−\$92\.5[12]$/);

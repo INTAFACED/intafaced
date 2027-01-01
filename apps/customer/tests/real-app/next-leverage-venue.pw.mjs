@@ -67,13 +67,13 @@ test('J-derivatives-05 #4 leverage in both directions agrees with the account, b
     const used = toUnits(before.usedMargin);
     await expect(label('Margin change')).toBeVisible(wait);
     await page.getByRole('dialog').getByText('Order details', { exact: true }).click();
-    await expect(label('Set aside')).toBeVisible(wait);
+    await expect(label('Reserved')).toBeVisible(wait);
     if (published) {
       const reply = await published;
       expect(reply.status()).toBe(422);
       expect((await reply.text()).includes('trade.venue.not_offered')).toBe(true);
     }
-    await expect(label('Set aside')).toHaveText(cash(aside) + ' → Unknown', wait);
+    await expect(label('Reserved')).toHaveText(cash(aside) + ' → Unknown', wait);
     await expect(label('Margin change')).toHaveText('Unknown', wait);
     expect(await held()).toEqual(was);
     expect(await account()).toEqual(before);

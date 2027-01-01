@@ -1159,7 +1159,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
               line
             ) : emptySize && !t.warning ? (
               byLoss ? (
-                'Enter a loss in dollars to review.'
+                'Enter risk in dollars.'
               ) : suggestedSize ? (
                 <>
                   Enter a size to review.

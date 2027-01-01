@@ -194,7 +194,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
             : null}
           {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Worth', buys ? costs(v.value) : cash(v.value)) : null}
           {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? fact(priceIs(draft, v), priced(m, v.price)) : null}
-          {v.worst && draft.do !== 'protect' ? fact('Never worse than', priced(m, v.worst)) : null}
+          {v.worst && draft.do !== 'protect' ? fact('Worst price', priced(m, v.worst)) : null}
           {v.earns ? fact('It brings', <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span>) : null}
           {v.fee ? fact('Fee', costs(v.fee)) : null}
           {v.arrives ? fact('You get', arrives(v.arrives)) : null}
@@ -274,9 +274,9 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
               </div>
               {(
                 [
-                  [worthName(v, 'Trading account'), was.equity, sums.equityAfter],
-                  ['Free to use', was.free, sums.freeAfter],
-                  ['Set aside', was.marginUsed, sums.marginUsedAfter],
+                  [worthName(v, 'Equity'), was.equity, sums.equityAfter],
+                  ['Available', was.free, sums.freeAfter],
+                  ['Reserved', was.marginUsed, sums.marginUsedAfter],
                 ] as const
               ).map(([w, a1, z]) =>
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
@@ -429,6 +429,7 @@ function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element
           {plain(p.words)}
         </p>
       ))}
+      {v?.keeps ? <p className="note">{v.keeps}</p> : null}
       {v ? (
         <div className="facts">
           {fact('Leaves', typed(v.amount))}
@@ -614,7 +615,7 @@ function Sale({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
       {s?.amount ? (
         <div className="facts">
           {fact('Leaves your wallet', `${many(s.amount, 8)} ${ask.asset}`)}
-          {fact('Price you get', priced(m, s.price))}
+          {fact('Est. fill', priced(m, s.price))}
           {fact('Worth', cash(s.value))}
           {fact('Fee', costs(s.fee))}
           {fact('You get', <b>{gets(s.gets)}</b>)}
