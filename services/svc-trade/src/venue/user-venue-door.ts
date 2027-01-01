@@ -37,6 +37,7 @@ import {
   encodeVenueWire,
   lastingWire,
   isTestVenue,
+  refuseRealVenueOutsideProd,
   refuseTestVenueOutsideTest,
   type PlaceUserOrderIntent,
   type PlaceUserOrdersIntent,
@@ -1547,6 +1548,7 @@ export class UserVenueDoor {
             500,
           );
         }
+        refuseRealVenueOutsideProd(v.venue, this.deps.appEnv, this.deps.betaPosture);
         this.connectedVenueId = v.venue.id;
         return v;
       });
