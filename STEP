@@ -1,0 +1,32 @@
+const bad = [];
+for (const lang of ['es'])
+  for (const size of ['laptop', 'phone']) {
+    const s = await open(size);
+    if (size === 'laptop') await s.page.setViewportSize({ width: 1710, height: 980 });
+    await s.page.evaluate((l) => localStorage.setItem('if.speech', l), lang);
+    for (const [i, words] of ['what protects my money', 'What protects my money?'].entries())
+      for (const how of ['Enter', 'press']) {
+        await s.page.goto('/home');
+        await s.page.waitForTimeout(1000);
+        const says = await s.ask(words);
+        if (how === 'Enter') await s.snap(`${lang}-${size}-${i ? 'asked' : 'plain'}`);
+        const tab = s.page.context().waitForEvent('page', { timeout: 8000 }).catch(() => null);
+        const row = s.page.locator('.found, .inkbody').filter({ visible: true }).last().getByText(/What protects my money|Qué protege mi dinero/).last();
+        if (how === 'Enter') await s.page.keyboard.press('Enter');
+        else await (size === 'phone' ? row.tap({ timeout: 4000 }) : row.click({ timeout: 4000 })).catch(() => print('no such row to press'));
+        const got = await tab;
+        if (got) await got.waitForLoadState('domcontentloaded').catch(() => {});
+        const to = got ? new URL(got.url()).pathname : `nothing opened, at ${new URL(s.page.url()).pathname}`;
+        if (got && how === 'Enter' && !i) print('heading there: ' + (await got.locator('h1').first().innerText({ timeout: 8000 }).catch(() => '?')));
+        if (got) await got.close();
+        if (to !== '/security') bad.push(`${lang} ${size} ${words} ${how}`);
+        print(`${lang} ${size} | ${words} | ${how} -> ${to} | ${says.slice(0, 170)}`);
+      }
+    if (lang === 'en')
+      for (const words of ['what protects my trades', 'is my money protected', 'am i safe', 'is it down']) {
+        await s.page.goto('/home');
+        await s.page.waitForTimeout(1500);
+        print(`${size} | ${words} | ${(await s.ask(words)).slice(0, 170)}`);
+      }
+  }
+if (bad.length) throw new Error('not opened: ' + bad.join('; '));
