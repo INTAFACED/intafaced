@@ -1,18 +1,7 @@
-const get = () => page.evaluate(() => {
-  const c = document.querySelector('canvas[aria-label^="BTC chart"]'); const k = Object.keys(c).find(k => k.startsWith('__reactFiber'));
-  let f = c[k], found = null; const seen = new Set();
-  const look = (o, d) => { if (!o || typeof o !== 'object' || seen.has(o) || d > 4 || o instanceof Node) return; seen.add(o); if ('ruler' in o && 'manual' in o) { found = o; return; } for (const x of Object.values(o)) { if (found) return; look(x, d + 1); } };
-  for (let i = 0; f && i < 8 && !found; i++, f = f.return) { let h = f.memoizedState; while (h && typeof h === 'object' && !found) { look(h.memoizedState, 0); h = h.next; } }
-  const s = window.__s = found, r = c.getBoundingClientRect(), l = s.labels.find((l) => l.kind === 'stop');
-  if (!window.__ev) { window.__ev = []; for (const n of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(n, (e) => window.__ev.push([n.slice(7), Math.round(e.clientX), Math.round(e.clientY), e.target.tagName + '.' + String(e.target.className).slice(0, 18), s.hold?.what, s.hold?.moved, s.drag?.mark.drag, s.drag?.moved]), true); }
-  return { box: [r.x, r.y, r.width, r.height], h: s.h, l: { at: l.at, left: l.left, right: l.right, drag: l.drag } };
-});
-
-await page.evaluate(() => { window.__ev = []; });
-const g = await get(), size = g.box[3] / g.h, x = g.box[0] + (g.l.left + g.l.right) / 2 * size, y = g.box[1] + g.l.at * size;
-await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y - 10, { steps: 5 }); await page.waitForTimeout(200);
-const to = await page.evaluate(() => { const s = window.__s, d = s.drag; return { to: d?.to, moved: d?.moved, drag: d?.mark.drag, key: d?.mark.key, asked: !!s.asked, hold: s.hold, marks: s.marks.map((m) => [m.key, m.kind, m.drag]), pos: (({ guardsRead, stop }) => ({ guardsRead, stop }))(s.mine.position ?? {}), card: s.card.read()?.is, focus: document.activeElement?.className }; });
-await page.mouse.up(); await page.waitForTimeout(400);
-print(JSON.stringify(g.l), JSON.stringify(to), JSON.stringify(await page.evaluate(() => window.__ev)));
-for (let i = 0; i < 2; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
-print(await t.snap('idle'));
+print(JSON.stringify(await page.evaluate(() => new Promise((done) => {
+  const s = window.__s, out = [], t0 = performance.now(); let was = '';
+  const f = () => { const m = s.marks.find((m) => m.kind === 'stop'), l = s.labels.find((l) => l.kind === 'stop'), p = s.mine.position;
+    const now = [p?.guardsRead, 'mark', m?.drag, m?.name, 'label', l?.drag].join(' '); if (now !== was) { out.push([Math.round(performance.now() - t0), now]); was = now; }
+    if (performance.now() - t0 < 40000) setTimeout(f, 10); else done(out); };
+  f();
+}))));
