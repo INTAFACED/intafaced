@@ -1,4 +1,4 @@
-t = await home('phone');
-await t.page.waitForTimeout(5000);
-await t.snap('12-home');
-return (await t.page.locator('body').innerText()).slice(0,1800);
+await t.page.getByText('Long $3,213').first().click().catch(async()=> await t.page.getByText(/Long \$/).first().click());
+await t.page.waitForTimeout(3000);
+await t.snap('13-position');
+return (await t.page.locator('body').innerText()).slice(0,2500);
