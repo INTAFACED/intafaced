@@ -1,3 +1,3 @@
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(2500);
-await t.snap('sol-review-l');
-return (await page.locator('[role=dialog]').allInnerTexts()).join('\n').slice(0,1200) + '\nBTN: ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x.length<60&&x).slice(-8).join(' | ') + '\n' + (await page.locator('body').innerText()).split('Buy SOL').pop().slice(0,800);
+const b = page.getByRole('button', { name: /Hold to buy SOL/ }); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(5000);
+await t.snap('sol-bought-l');
+return (await page.locator('body').innerText()).split('SOL, coin').pop().slice(0,1500) + '\nBTN: ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x.length<60&&x).slice(-16).join(' | ');
