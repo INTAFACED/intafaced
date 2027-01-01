@@ -1,7 +1,7 @@
 const q=ph.page; const out=[];
-const sl=q.getByRole('textbox',{name:'How much of the trade'}); await sl.focus(); await q.keyboard.press('Home'); for(let i=0;i<50;i++) await q.keyboard.press('ArrowRight'); await ph.draws(10);
+const sl=q.getByLabel('How much of the trade'); await sl.focus({timeout:5000}); await q.keyboard.press('Home'); for(let i=0;i<50;i++) await q.keyboard.press('ArrowRight'); await ph.draws(10);
 await ph.snap('g6-reduce');
-out.push('close '+await q.getByRole('textbox',{name:'How much to close'}).inputValue()+' slider '+await sl.inputValue());
+out.push('close '+await q.getByLabel('How much to close').inputValue()+' slider '+await sl.inputValue());
 await q.getByRole('button',{name:'Review'}).click(); await ph.draws(15);
 await ph.snap('g7-review');
 const b=await q.locator('body').innerText(); const i=b.lastIndexOf('Review order'); out.push(b.slice(i-100,i+600));
