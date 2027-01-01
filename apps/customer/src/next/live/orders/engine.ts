@@ -104,6 +104,7 @@ import {
   MOVE_UNFINISHED,
   STOPPED,
   TRADING_FIRST,
+  withRoom,
   clock,
   coinOf,
   notSent,
@@ -186,6 +187,8 @@ export interface OrdersDeps {
   readonly feeAgreed?: (owner: string) => boolean | null;
   /** Their wallet is one they brought, and asks them about each thing it signs. */
   readonly asksThem?: () => boolean;
+  /** Which device loses its permission when this one gets one, as a sentence (`roomWords`). Empty: none does. */
+  readonly makesRoom?: () => string;
   /** When the exchange showed what this wallet allowed on this page. A look from before that still says no, and would ask the wallet twice. */
   readonly shownAt?: (what: Allow, owner: string) => number | null;
   /** What rests at the exchange and what is over there, for whatever is told of an order after its answer. */
@@ -430,6 +433,7 @@ export function createOrders(deps: OrdersDeps) {
     frozenNow,
     feeFirst: lacksFee,
     asksThem,
+    makesRoom,
     shownAt,
     feeAgreed,
     soFar,
@@ -1202,7 +1206,8 @@ export function createOrders(deps: OrdersDeps) {
     // after somebody pressed to send. A preview stays free of it, because the figures of a trade that is only tried out are right without it.
     if (await mayNotTrade(asked)) {
       if (await frozenNow?.()) return NOTHING_NEW;
-      return offeredWith(lacksFee?.() && surelyWaitsForFee(draft) ? bothFirst(status(), asksThem?.() ?? false) : TRADING_FIRST);
+      const first = lacksFee?.() && surelyWaitsForFee(draft) ? bothFirst(status(), asksThem?.() ?? false) : TRADING_FIRST;
+      return offeredWith(withRoom(first, makesRoom?.() ?? ''));
     }
     if (isWide(draft)) return reviewWide(draft);
     let market = marketOf(draft);

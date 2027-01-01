@@ -4,6 +4,7 @@ import { refusalCopy } from '../../../data/refusals';
 import type { VenueEndReason } from '@intafaced/venue-contracts';
 import type { ActionResult, VenueUp } from '../../../features/trade/plain';
 import { wentNowhere, type ApiResult } from '../../../shared/api';
+import { when } from '../../base/locale';
 import { moment } from '../../base/reviews';
 import type { Offered } from '../access';
 import { nextDay } from '../rest/met';
@@ -70,6 +71,11 @@ export const TRADING_FIRST: Refusal = {
   words: 'Allow trading in this browser first, only this once. It can trade for you, and never withdraw.',
   allow: 'trading',
 };
+
+/** Said with the step that allows trading here, when every place is taken. `name`: as the list of their devices calls it. Null: it isn't read yet. */
+export const roomWords = (name: string | null, used: number | null): string =>
+  ` Every place for a device is taken. ${name ?? 'The one you used longest ago'}${used === null ? '' : `, last used ${when(used)},`} has to be allowed again after this.`;
+export const withRoom = (one: Refusal, room: string): Refusal => (room ? { ...one, words: one.words + room } : one);
 
 /** Our fee as the exchange takes it, in percent of what an order is worth: "0.05%". Null: we take none, or it can't be read. */
 export function feeShare(up: Pick<VenueUp, 'builder'> | null): string | null {

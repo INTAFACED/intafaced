@@ -3,7 +3,9 @@ import { callHttpRecord } from '@intafaced/contracts/procedure-http';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 
-export type LiveSignInsRead = (userId: string) => Promise<ReadonlySet<string> | 'unknown'>;
+/** Each sign-in that is still open, with when somebody last used the app in it. Null: nobody could say when. */
+export type LiveSignIns = ReadonlyMap<string, Date | null>;
+export type LiveSignInsRead = (userId: string) => Promise<LiveSignIns | 'unknown'>;
 
 const READ_MS = 3_000;
 
@@ -31,7 +33,13 @@ export function createIdentityLiveSignInsRead(options: {
         errorOf: (_path, status) => new Error(`identity refused the live sign-ins read (${status})`),
         fetcher,
       });
-      return reply.userId.toLowerCase() === userId.toLowerCase() ? new Set(reply.signIns) : 'unknown';
+      if (reply.userId.toLowerCase() !== userId.toLowerCase()) return 'unknown';
+      return new Map(
+        reply.signIns.map((signIn) => {
+          const at = reply.usedAt?.[signIn];
+          return [signIn, at === undefined ? null : new Date(at)];
+        }),
+      );
     } catch {
       return 'unknown';
     }
