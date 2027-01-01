@@ -1,35 +1,8 @@
-const lock = () => {
-  const hears = {}, asks = [];
-  const A = ['0x1111111111111111111111111111111111111111'];
-  let open = false;
-  const provider = {
-    on: (n, f) => void (hears[n] = f), removeListener: () => {},
-    request: async ({ method }) => method === 'eth_requestAccounts' ? (open ? A : new Promise((ok) => asks.push(() => ok(A)))) : method === 'eth_accounts' ? (open ? A : []) : method === 'eth_chainId' ? '0x1' : null,
-  };
-  window.testUnlock = () => { open = true; for (const ok of asks.splice(0)) ok(); hears.accountsChanged?.(A); };
-  const tell = () => window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: Object.freeze({ info: { uuid: '11111111-1111-4111-8111-111111111111', name: 'MetaMask', icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>', rdns: 'io.metamask' }, provider }) }));
-  window.addEventListener('eip6963:requestProvider', tell);
-  tell();
-};
-const choose = (p) => p.evaluate(() => { const u = Object.keys(localStorage).map((k) => /^intafaced\.next\.([0-9a-f-]{36})\./.exec(k)?.[1]).find(Boolean); localStorage.setItem(`intafaced.next.${u}.wallet`, JSON.stringify('io.metamask')); sessionStorage.setItem('if.web3.wallet', 'io.metamask'); });
-await page.setViewportSize({ width: 1366, height: 650 });
-await choose(page); await page.goto(kit.PUBLIC);
-const line = page.locator('.wallet-shut:visible').first();
-await line.waitFor({ timeout: 25000 }); await kit.settlePage(page); await t.snap('shut-home-1366');
-await line.getByRole('button', { name: 'Use your INTAFACED wallet' }).click();
-let began = Date.now();
-await line.waitFor({ state: 'detached', timeout: 20000 }).catch(() => print('stays'));
-print('ours after', Date.now() - began);
-await page.waitForTimeout(3000); await t.snap('ours-home-1366');
-await choose(page); await page.goto(kit.PUBLIC); await line.waitFor({ timeout: 25000 });
-await line.getByRole('button', { name: 'Open MetaMask' }).click();
-await page.waitForTimeout(800); print(await kit.squash(line));
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`);
+await page.waitForTimeout(3000);
 await page.evaluate(() => window.testUnlock());
-began = Date.now();
-await line.waitFor({ state: 'detached', timeout: 20000 }).catch(() => print('stays'));
-print('theirs after', Date.now() - began);
-await page.waitForTimeout(4000); await t.snap('theirs-home-1366');
-const ph = await home('phone');
-await ph.page.addInitScript(lock); await choose(ph.page); await ph.page.goto(kit.PUBLIC);
-await ph.page.locator('.wallet-shut:visible').first().waitFor({ timeout: 25000 }).catch(() => print('phone: never'));
-await kit.settlePage(ph.page); await ph.snap('shut-phone');
+await page.waitForTimeout(12000);
+print((await kit.squash(page.getByRole('form', { name: /^Order for / }).first())).slice(0, 700));
+await t.snap('theirs-desk');
+await page.goto(kit.PUBLIC); await page.waitForTimeout(2500); await page.evaluate(() => window.testUnlock()); await page.waitForTimeout(12000); await t.snap('theirs-home2');
+print((await kit.squash(page.locator('body'))).slice(0, 500));
