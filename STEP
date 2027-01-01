@@ -1,6 +1,6 @@
-await P.page.goto('https://app.local-test.invalid/uc/account');
-await P.page.waitForTimeout(7000);
-await P.snap('your-account');
+await P.page.getByRole('button', { name: 'All of it' }).last().click();
+await P.page.waitForTimeout(5000);
+await P.snap('news-all');
 const b = await P.page.locator('body').innerText();
-const btns = await P.page.getByRole('button').filter({ visible: true }).evaluateAll((e) => e.map((b) => b.innerText.replace(/\n/g, ' ').slice(0, 60)));
-return { s: b.slice(-1500).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), btns: btns.slice(0, 60) };
+const j = b.indexOf('What happened');
+return { s: b.slice(-900).replace(/0x[0-9a-fA-F]{4,}/g, '0x…') };
