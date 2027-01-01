@@ -408,3 +408,47 @@ fn a_freeze_waits_for_a_post_that_passed_its_check_and_then_stops_the_next() {
         "nothing books after the freeze"
     );
 }
+
+/// Catches: the same fee booked twice, or one of the two told that it failed, when a retry overtakes the first try.
+#[test]
+fn two_of_the_same_post_at_once_book_one_and_both_get_its_receipt() {
+    use std::time::{Duration, Instant};
+
+    let Some(db) = TestDb::new() else { return };
+    let store = db.store();
+    let bus = Arc::new(MemoryBus::default());
+    let p = posting(&bus);
+    let mut blocker = db.client();
+    let mut lock = blocker.transaction().unwrap();
+    lock.query(
+        "SELECT 1 FROM ledger.chain_tip WHERE id = true FOR UPDATE",
+        &[],
+    )
+    .unwrap();
+
+    let (one, two) = std::thread::scope(|scope| {
+        let send = || post(&store, &p, &earned("at-once", "12.5"));
+        let (one, two) = (scope.spawn(send), scope.spawn(send));
+        // Both have looked for the key and found nothing. Only now may the first one book.
+        let waiting = "SELECT count(*) FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock'
+               AND query LIKE '%chain_tip%FOR UPDATE%'";
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while db.count(waiting) < 2 {
+            assert!(
+                Instant::now() < deadline,
+                "the two never waited on the book together"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        lock.rollback().unwrap();
+        (one.join().unwrap(), two.join().unwrap())
+    });
+
+    assert_eq!(
+        one.expect("one books"),
+        two.expect("the other gets the same")
+    );
+    assert_eq!(db.count("SELECT count(*) FROM ledger.ledger_tx"), 1);
+    assert_eq!(db.count("SELECT count(*) FROM ledger.ledger_entries"), 2);
+}

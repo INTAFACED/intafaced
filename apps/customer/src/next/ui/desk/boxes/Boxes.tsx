@@ -33,7 +33,7 @@ import views from '../parts/index';
 import { useGuest } from '../parts/TakeOver';
 import { Strip } from '../parts/Markets';
 import { madeOf, useBox } from '../chart';
-import { type Box, kinds, type Link } from './desks';
+import { beginsOn, type Box, kinds, type Link } from './desks';
 import { KINDS, marks, sends } from './kinds';
 import { type Group, groups, type Id, ids, type Rect, stand } from './layout';
 import { place } from './place';
@@ -103,7 +103,7 @@ export function Bench({ children, bolder, keys }: { children: ReactNode; bolder?
     { market } = useShell(),
     front = useRef(market);
   front.current = market;
-  const initialOn = useRef(bolder ? 'open' : undefined),
+  const begins = useRef(!!bolder),
     opens = useRef(size);
   const bench = useMemo<Bench>(() => {
     const top = () => {
@@ -152,7 +152,7 @@ export function Bench({ children, bolder, keys }: { children: ReactNode; bolder?
         val(p.kept?.<unknown>('desk:my-layouts', null).read() ?? { is: 'loading' }),
         top,
         undefined,
-        seat?.desk ?? initialOn.current,
+        seat?.desk ?? (begins.current ? beginsOn(initialArea?.w ?? 0) : undefined),
         initialArea,
         seat
           ? {
