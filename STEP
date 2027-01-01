@@ -1,8 +1,8 @@
+t = await open('phone'); page = t.page;
+await page.goto(page.url()); await page.waitForTimeout(6000);
+await t.go('/money'); await page.waitForTimeout(3000);
+const b = await page.locator('body').innerText(); print(b.slice(0,500));
+await page.getByRole('button', { name: /^Pay yourself/ }).click(); await page.waitForTimeout(4000);
+await t.snap('p-payday');
 const d = page.getByRole('dialog');
-await d.getByRole('textbox', { name: 'Percent of new wins' }).fill('25');
-await d.getByRole('button', { name: 'Set my Friday' }).click(); await page.waitForTimeout(3000);
-await t.snap('friday-review');
 print((await d.innerText()).slice(0,900));
-const c = d.getByRole('button', { name: /^Confirm|^Yes|^Set my Friday/ }).last(); if (await c.isVisible()) { await c.click(); await page.waitForTimeout(4000); }
-await t.snap('friday-done');
-print((await d.innerText()).slice(0,700));
