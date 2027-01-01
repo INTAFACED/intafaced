@@ -1,2 +1,5 @@
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x/.test(x)).join(' | '));
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+const row = () => page.getByRole('button', { name: /^0x5c3d/ }).first();
+const e0=Date.now()+50000; while (Date.now()<e0 && /%\s*$/.test((await row().innerText()).replace(/\s+/g,' ').replace('stop 10%','stop'))) await page.waitForTimeout(2000);
+print((await row().innerText()).replace(/\s+/g,' ')); await row().click(); await page.waitForTimeout(1500);
+const x=(await page.locator('main, body').last().innerText()).replace(/\s+/g,' '); const i=x.search(/a stop loss 10% away/); print(x.slice(i, i+1100));
+print((await page.getByRole('button').allInnerTexts()).filter(b=>/copy|start|bring|money|follow/i.test(b)).join(' | '));
