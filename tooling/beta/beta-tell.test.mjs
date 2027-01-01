@@ -331,6 +331,14 @@ test('only words about money, a double order or somebody else’s data call some
   assert.equal(calls.length, 1);
   assert.match(calls[0], /something sent twice.*beta-tell\.mjs show [0-9a-f]{8}/);
   assert.doesNotMatch(calls[0], /4321|ann|bought/);
+  // Typed words don't wait for a voice that takes its time, and the voice doesn't call a second time.
+  const c = await beta(t),
+    order = [];
+  await c.part('voice-1', voice);
+  await c.send(said({ typed: 'my balance is wrong' }));
+  const hears = () => (order.push('voice'), [{ seconds: 3, said: [{ at: 0, words: 'The balance is wrong.' }] }]);
+  await work({ root: c.dir, hears, tell: () => (order.push('call'), true) });
+  assert.deepEqual(order, ['call', 'voice']);
 });
 
 test('a message keeps its own copy of the recording: the right page of the right person, and it plays when the recorder has forgotten', async () => {
@@ -358,6 +366,7 @@ test('a message keeps its own copy of the recording: the right page of the right
   assert.equal(got.session, 'told_here');
   assert.deepEqual(got.steps, ['9 s before: went to /desk', '1 s before: pressed Buy']);
   assert.equal(got.build, false);
+  assert.deepEqual(got.did, [], 'what came later than the message is not part of it');
   fs.rmSync(rewindDir, { recursive: true });
   const copy = new RewindStore({ dir: into });
   assert.deepEqual(
@@ -410,4 +419,47 @@ test('the button comes before the app on every page of a person, and never in th
   const walk = await b.ask('GET', '/desk', { as: null, cookie: jwt(undefined, 'walk.access') });
   assert.equal(walk.status, 200);
   assert.ok(!walk.text.includes(TELL_SCRIPT_PATH));
+});
+
+test('somebody thinks aloud while trading: what they pressed stands between their sentences, and each can be seen again', async (t) => {
+  const b = await beta(t),
+    began = Date.now() - 300_000,
+    store = new RewindStore({ dir: path.join(b.dir, 'rewind') }),
+    { viewer } = await (async () => {
+      await b.part('voice-1', voice);
+      await b.send(
+        said({ at: began - 2_000, parts: [{ name: 'voice-1', type: 'audio/webm', size: voice.length, at: began, seconds: 240 }] }),
+      );
+      return JSON.parse(readIn(b.dir, inboxIn(b.dir)[0], 'message.json'));
+    })(),
+    press = (s, label) => ({ kind: 'ui.press', tMs: s * 1000, ts: began + s * 1000, target: { label } });
+  store.appendEvents({
+    sessionId: 'aloud',
+    actor: actorHash(store.getSalt(), viewer),
+    header: { servedCommit: 'deadbeef', route: '/desk' },
+    ts: began + 200_000,
+    events: [press(65.5, 'Buy'), press(190.5, 'Close')],
+  });
+  const hears = () => [
+    {
+      seconds: 240,
+      said: [
+        { at: 60.4, words: 'Now I buy.' },
+        { at: 70, words: 'It took ages.' },
+      ],
+    },
+  ];
+  await work({ root: b.dir, hears, tell: () => true });
+  const text = readIn(b.dir, inboxIn(b.dir)[0]);
+  assert.match(text, /\[1:00\] Now I buy\.\n\s+\[1:05\] \(pressed Buy\)\n\s+\[1:10\] It took ages\.\n\s+\[3:10\] \(pressed Close\)/);
+  const code = inboxIn(b.dir)[0].slice(-8),
+    seen = [],
+    see = (...more) =>
+      command(['see', code, ...more], { root: b.dir, replay: (args) => seen.push(args.slice(args.indexOf('--session')).join(' ')) });
+  see('1:10');
+  see();
+  const at = (ms) => `--session aloud --at ${new Date(ms).toISOString()} --against today`;
+  const { at: pressed, parts } = JSON.parse(readIn(b.dir, inboxIn(b.dir)[0], 'message.json'));
+  assert.deepEqual(seen, [at(parts[0].at + 70_000), at(pressed)]);
+  assert.throws(() => see('later'), /1:23/);
 });

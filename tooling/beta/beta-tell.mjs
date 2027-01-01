@@ -5,6 +5,7 @@
  *
  *   node tooling/beta/beta-tell.mjs                       what is open, the newest first (`list --done`: what was dealt with)
  *   node tooling/beta/beta-tell.mjs show <code>           one message, with its files and the command that plays their last minutes again
+ *   node tooling/beta/beta-tell.mjs see <code> [<m:ss>]   plays their last minutes again, or the moment of one sentence, and names a picture of what they saw
  *   node tooling/beta/beta-tell.mjs ask <code> "<words>"  goes back to that person: a quiet dot on the same button, and they answer the same way
  *   node tooling/beta/beta-tell.mjs done <code> ["<words>"]   dealt with; the words, if any, tell them what came of it. `open <code>` takes it back
  *   node tooling/beta/beta-tell.mjs work                  writes the voice down and copies the recorder's minutes. The front starts it, beta-reports.mjs sees to the rest
@@ -27,7 +28,7 @@ import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { cleaned, stepsOf } from './beta-felt.mjs';
+import { cleaned, didIn, stepsOf } from './beta-felt.mjs';
 import { actorHash } from './beta-rewind-scrub.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -68,6 +69,8 @@ const DAY = 86_400_000;
 /** The recorder writes for a while after somebody sent something: what came of it belongs to the moment. */
 const AFTER_MS = 90_000;
 const SETTLED_MS = 3 * 60_000;
+/** So many steps of somebody who talks while trading are written between their sentences. The replay has all of them. */
+const DID_MOST = 300;
 
 // ---------------------------------------------------------------- small things
 const readJson = (file, fallback = null) => {
@@ -482,6 +485,15 @@ const wrapped = (text, indent = '  ') =>
 const replayOf = (folder, recording, at) =>
   `node ${TOOL}/beta-rewind.mjs --dir ${path.join(folder, 'recording')} --session ${recording.session} --at ${new Date(at).toISOString()}`;
 
+/** A voice sentence by sentence, and between them what they pressed meanwhile. */
+const spoken = (heard, voice, did = []) =>
+  [
+    ...heard.said,
+    ...did
+      .map(({ ts, said: what }) => ({ at: (ts - voice.at) / 1000, did: what }))
+      .filter(({ at }) => voice.at && at > 0.5 && at < (heard.seconds ?? voice.seconds)),
+  ].sort((a, b) => a.at - b.at);
+
 /** message.txt: everything somebody needs who opens it weeks later and was told nothing. `folder`: where it is going to stand. */
 function textOf(dir, { root, folder = dir }) {
   const m = readJson(path.join(dir, 'message.json')),
@@ -528,7 +540,7 @@ function textOf(dir, { root, folder = dir }) {
     if (!heard) out.push('  Not written down yet. The recording is there.');
     else if (heard.failed) out.push(`  It could not be written down (${heard.failed}). The recording is there.`);
     else if (!heard.said.length) out.push('  No words were heard in it.');
-    else for (const s of heard.said) out.push(`  [${clock(s.at)}] ${s.words}`);
+    else for (const s of spoken(heard, voice, work.recording?.did)) out.push(`  [${clock(s.at)}] ${s.did ? `(${s.did})` : s.words}`);
   }
   if (pictures.length || voices.length) {
     out.push('', 'FILES');
@@ -551,10 +563,9 @@ function textOf(dir, { root, folder = dir }) {
       `  ${replayOf(folder, recording, m.at)}${recording.build ? '' : ' --against today'}`,
     );
     if (!recording.build) out.push('  The app as it was then is not kept, so this draws it with the one of today.');
-    const talked = voices.filter((v) => v.at && v.seconds > 45);
-    if (talked.length)
+    if (voices.length)
       out.push(
-        `  While they talked: --at ${talked.map((v) => `${new Date(v.at).toISOString()} plus the seconds in brackets (${v.file})`).join('; ')}`,
+        `  As they said a sentence: node ${TOOL}/beta-tell.mjs see ${m.code} <its time>${voices.length > 1 ? ' <which voice, 2 and up>' : ''}`,
       );
   } else if (recording || m.tried) out.push('', 'No recording of that moment.');
   if (ours.length) {
@@ -683,6 +694,11 @@ export async function copyRecording({ rewindDir, viewer, id, from, until, into }
       kept.map((l) => l.ev),
       Math.min(until, from),
     ),
+    did: didIn(
+      kept.map((l) => l.ev),
+      from,
+      until,
+    ).slice(0, DID_MOST),
     build: Boolean(build && fs.existsSync(build)),
   };
 }
@@ -786,6 +802,22 @@ export async function work({ root, hears = hear, tell = tellChat, rewindDir = pa
           }).catch((e) => (log(`recording: ${e.message}`), null));
           if (!save({ recording: { ...(got ?? workOf(folder).recording), final: Date.now() - m.at > SETTLED_MS } })) continue;
         }
+        const alarm = async (words, last) => {
+          const about = alarmsIn(words);
+          let told = last && !about.length;
+          if (about.length)
+            try {
+              told = await tell({
+                root,
+                words: `A tester's message on the beta may be about ${about.join(' and ')}. Nothing else was started. Read it: node ${TOOL}/beta-tell.mjs show ${m.code}`,
+              });
+            } catch (e) {
+              log(`alarm: ${e.message}`);
+            }
+          if (told) save({ alarm: { at: Date.now(), about } });
+        };
+        // What they typed doesn't wait for what they said: a voice may take minutes.
+        if (todo.alarm && m.typed) await alarm(m.typed, !todo.voices.length);
         if (todo.voices.length) {
           const tried = (workOf(folder).tries ?? 0) + 1;
           let rows;
@@ -800,20 +832,7 @@ export async function work({ root, hears = hear, tell = tellChat, rewindDir = pa
           if (!save({ voices: { ...workOf(folder).voices, ...Object.fromEntries(todo.voices.map((p, i) => [p.name, heardAs(rows[i])])) } }))
             continue;
         }
-        if (todo.alarm) {
-          const about = alarmsIn(wordsOf(folder, m));
-          let told = !about.length;
-          if (about.length)
-            try {
-              told = await tell({
-                root,
-                words: `A tester's message on the beta may be about ${about.join(' and ')}. Nothing else was started. Read it: node ${TOOL}/beta-tell.mjs show ${m.code}`,
-              });
-            } catch (e) {
-              log(`alarm: ${e.message}`);
-            }
-          if (told) save({ alarm: { at: Date.now(), about } });
-        }
+        if (todo.alarm && !workOf(folder).alarm) await alarm(wordsOf(folder, m), true);
       }
       tidy(root);
     } finally {
@@ -903,13 +922,16 @@ function listed(root, done) {
     })
     .join('\n');
 }
-export function command(argv, { root = LIVE } = {}) {
+const play = (args) => void (process.exitCode = spawnSync(process.execPath, args, { stdio: 'inherit' }).status ?? 1);
+export function command(argv, { root = LIVE, replay = play } = {}) {
   const [cmd = 'list', code, ...more] = argv,
     words = more.join(' ').trim(),
-    folder = ['show', 'ask', 'done', 'open'].includes(cmd) ? find(root, code) : null;
+    folder = ['show', 'see', 'ask', 'done', 'open'].includes(cmd) ? find(root, code) : null;
   if (cmd === 'list') return `${listed(root, code === '--done')}\n`;
-  if (!['show', 'ask', 'done', 'open'].includes(cmd))
-    throw new Error('usage: beta-tell.mjs [list [--done]] | show <code> | ask <code> "<words>" | done <code> ["<words>"] | open <code>');
+  if (!['show', 'see', 'ask', 'done', 'open'].includes(cmd))
+    throw new Error(
+      'usage: beta-tell.mjs [list [--done]] | show <code> | see <code> [<m:ss> [<voice>]] | ask <code> "<words>" | done <code> ["<words>"] | open <code>',
+    );
   if (!folder) throw new Error(`no message ${code ?? ''}. \`beta-tell.mjs\` alone lists them`);
   const isDone = path.basename(path.dirname(folder)) === 'done';
   const move = (to) => {
@@ -920,6 +942,19 @@ export function command(argv, { root = LIVE } = {}) {
   if (cmd === 'show') {
     rewrite(root, folder);
     return fs.readFileSync(path.join(folder, 'message.txt'), 'utf8');
+  }
+  if (cmd === 'see') {
+    const m = readJson(path.join(folder, 'message.json')),
+      { recording } = workOf(folder),
+      [time = '', which = '1'] = more,
+      at = /^\[?(\d+):([0-5]\d)\]?$/.exec(time),
+      voice = m.parts.find((p) => p.name === `voice-${which}`);
+    if (!recording?.session) throw new Error('there is no recording of it');
+    if (time && !(at && voice?.at)) throw new Error('see <code> 1:23, the time in front of a sentence; a second voice: see <code> 1:23 2');
+    const then = at ? voice.at + (Number(at[1]) * 60 + Number(at[2])) * 1000 : m.at;
+    const args = ['--dir', path.join(folder, 'recording'), '--session', recording.session, '--at', new Date(then).toISOString()];
+    replay([path.join(path.dirname(SELF), 'beta-rewind.mjs'), ...args, ...(recording.build ? [] : ['--against', 'today'])]);
+    return '';
   }
   if (cmd === 'ask') {
     if (!words) throw new Error('ask them what? beta-tell.mjs ask <code> "<words>"');

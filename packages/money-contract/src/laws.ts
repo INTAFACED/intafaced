@@ -362,10 +362,14 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       const [one, two] = [back('40'), back('5')];
       assert.deepEqual(await take(back('40')), { ok: false, code: 'money.over_day' });
       assert.deepEqual([await says(one), await says(one), await says(two)], [{ ok: true }, { ok: true }, { ok: true }]);
-      assert.deepEqual(await says(back('0.01')), { ok: false, code: 'money.refund_too_much' });
+      // Nobody has asked for any of them yet, so the newest stands and the others are payments, until they are said again.
+      assert.deepEqual(await says(back('11')), { ok: true });
+      assert.deepEqual(await take({ ...one, key: `${one.key}:away` }), { ok: false, code: 'money.over_day' });
+      assert.deepEqual(await says(one), { ok: true });
       assert.deepEqual(await says({ ...one, amount: '39' }), unknown);
       assert.deepEqual(await says({ ...back('1'), to: hex(0xdead, 20) }), unknown);
       assert.equal((await take(one)).ok, true);
+      assert.deepEqual(await says(back('10.01')), { ok: false, code: 'money.refund_too_much' });
       assert.equal((await world.payer(me).open()).ward.used, '0');
       await world.pay(shop, one);
       await world.pass(LONG);

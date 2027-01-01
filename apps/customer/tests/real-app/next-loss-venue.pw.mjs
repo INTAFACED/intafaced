@@ -30,7 +30,7 @@ async function mark(price) {
 async function trade(act, figures) {
   const { sends, words } = await review(act);
   expect(sends, words).toBe(true);
-  for (const figure of figures) expect(numbersIn(words), words).toContain(figure);
+  for (const figure of figures) expect(numbersIn(words).map(toUnits), words).toContain(toUnits(figure));
   await send(act);
   const result = await answer(act);
   expect(result.result, result.words).toBe('accepted');

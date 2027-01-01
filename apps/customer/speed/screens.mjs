@@ -88,7 +88,7 @@ export const SCREENS = {
       ],
     },
     { name: 'markets', path: '/trade', stands: [/Zcash/, /Bitcoin/, /Most traded/], live: 10 },
-    { name: 'money', path: '/money', stands: [/Where it lies/, /INTAFACED\s+\$\d/] },
+    { name: 'money', path: '/money', stands: [/Balances/, /INTAFACED\s+\$\d/] },
     { name: 'activity', path: '/money/activity', stands: [/SOL bought/, /ETH bought/] },
     { name: 'coin', path: '/coin/BTC', stands: [/Stop loss/, /4\d,\d00\b/, /Position/] },
   ],

@@ -33,7 +33,7 @@ export async function switchAccounts(run, page, context, phone) {
       const total = phone
         ? path === '/money'
           ? tab
-              .getByRole('region', { name: 'Where it lies' })
+              .getByRole('region', { name: 'Balances' })
               .getByRole('button', { name: /^Trading\b/ })
               .getByText(/^\$/)
           : tab

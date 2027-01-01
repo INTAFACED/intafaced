@@ -39,6 +39,7 @@ on:
       - 'tooling/scripts/journey-world.mjs'
       - 'tooling/scripts/journey-local.mjs'
       - 'tooling/scripts/journey-shards.mjs'
+      - 'tooling/walk/**'
       - 'tooling/ci/journey-shard.sh'
       - 'tooling/ci/phase.mjs'
       - 'docs/roadmap/journeys.json'
@@ -566,6 +567,24 @@ jobs:
     permissions: {}
     steps:
       - run: test "${{ github.ref == 'refs/heads/main' && needs.short.result || needs.try-short.result }}" = success
+
+  # One trader's day on the laptop and the phone with one account, its parts side by side. What it found becomes the page of the day on the
+  # beta's machine (tooling/beta/beta-day.mjs). It needs nothing of the build: the app stands there with the beta's own settings.
+  day:
+    name: The day (${{ matrix.part }})
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.journeys == '')
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [trade]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/walk.yml
+    with:
+      day: ${{ matrix.part }}
+    secrets:
+      INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+      INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
 
   journeys:
     name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }})
