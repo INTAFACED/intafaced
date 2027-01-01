@@ -260,10 +260,7 @@ const NOBODY_SAYS = no(
   'next.unread',
   'We can’t check right now whether the orders this ends can still fill. Nothing was sent. Try again in a moment.',
 );
-const ENDS_MOVED = no(
-  'next.order_old',
-  'The list of orders this ends has changed. Nothing was sent. Review it, then press again.',
-);
+const ENDS_MOVED = no('next.order_old', 'The list of orders this ends has changed. Nothing was sent. Review it, then press again.');
 /** Whoever has something out that never gets there needs to know what ends that. */
 const beforeIt = (isOurs: boolean): Refused =>
   no(
@@ -274,10 +271,7 @@ const STILL_COUNTS = no(
   'next.on_its_way',
   'We are still reading the newest blocks, which may contain an order of yours. No new order for about half a minute. Then check again.',
 );
-const READING = no(
-  'next.still_reading',
-  'Reading your wallet takes longer than usual. Nothing was sent. Try again in a moment.',
-);
+const READING = no('next.still_reading', 'Reading your wallet takes longer than usual. Nothing was sent. Try again in a moment.');
 const OTHER_TAB = no(
   'next.busy',
   'Your wallet is busy in another tab of this browser. Nothing was sent here. Finish there first, then press again.',
@@ -308,10 +302,7 @@ const JUST_CAME = no(
   'next.on_its_way',
   'An order you just placed has arrived and is in your list. Check it first. Place another only if you still want one.',
 );
-const FIGURE_MOVED = no(
-  'next.order_old',
-  'The amount your orders need has changed. Nothing was sent. Review it again, then allow it.',
-);
+const FIGURE_MOVED = no('next.order_old', 'The amount your orders need has changed. Nothing was sent. Review it again, then allow it.');
 const NOT_FINAL = no(
   'next.not_final',
   'The transaction failed and its fee was paid. That can still change for some minutes, so we don’t resend it until it is final. Check again then.',
@@ -700,8 +691,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (give !== null && have !== undefined && compare(give, dec(have) ?? ZERO) > 0)
       all.push({
         field: 'amount',
-        words:
-          ask.side === 'buy' ? 'Not enough dollars in this wallet.' : `Not enough ${ask.coin} in this wallet.`,
+        words: ask.side === 'buy' ? 'Not enough dollars in this wallet.' : `Not enough ${ask.coin} in this wallet.`,
         weight: 'stops',
       });
     else if (give !== null && have !== undefined && each > 1n && compare(give * each, dec(have) ?? ZERO) > 0)

@@ -34,8 +34,7 @@ const NO = {
 } as const;
 /** What was asked for isn't in it, or not all of it. Then nothing goes out, and nobody reads that it was done. */
 const LACKS = 'The prepared request would miss a part of it. Nothing was sent. Check again in a moment.';
-const NOT_STOPPED =
-  'Not cancelled. The prepared request wouldn’t have ended this order, so nothing was sent. Try again in a moment.';
+const NOT_STOPPED = 'Not cancelled. The prepared request wouldn’t have ended this order, so nothing was sent. Try again in a moment.';
 /** Null: these transactions do what was agreed to, all of it and nothing else. */
 export function refusedSteps(steps: readonly Step[], act: Act, who: { wallet: string; view: WalletView }): Refused | null {
   const wrong = wrongIn(steps, act, { wallet: who.wallet as `0x${string}`, view: who.view });

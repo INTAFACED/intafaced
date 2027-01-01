@@ -227,13 +227,7 @@ function WalletForm({
       <Lens label="When" of={f.ways} on={f.way} set={f.turn} />
       {waits ? (
         <>
-          <Small
-            label={f.way === 'stop' ? 'Stop price' : 'Limit price'}
-            dollars
-            value={f.price}
-            set={f.setPrice}
-            go={go}
-          />
+          <Small label={f.way === 'stop' ? 'Stop price' : 'Limit price'} dollars value={f.price} set={f.setPrice} go={go} />
           <Picks label="Distance from market" of={f.prices} on={f.price} set={f.setPrice} near />
           <div className="fw-row">
             <span>Until</span>

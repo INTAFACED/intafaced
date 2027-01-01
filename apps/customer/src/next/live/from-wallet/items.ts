@@ -180,8 +180,7 @@ const RANK = (x: WalletOrder): number =>
           ? 3
           : 2;
 /** `allows`: its permission was given already. Nothing takes that back by itself. */
-const ALLOWS =
-  ' Your wallet already allows money for it. After you discard it, revoke that under Permissions.';
+const ALLOWS = ' Your wallet already allows money for it. After you discard it, revoke that under Permissions.';
 export const halfWay = (allows: boolean): string =>
   `Not placed yet. Nothing was ordered, and your money is still in your wallet. Continue or discard it.${allows ? ALLOWS : ''}`;
 /** Of one that a transaction places, and that this page knows only from our service: it may be on its way. */

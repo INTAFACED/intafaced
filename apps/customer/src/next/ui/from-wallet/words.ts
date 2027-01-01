@@ -87,9 +87,7 @@ export function holds(
 /** Somebody who looks into their wallet finds another name there, and the same coin beside it that pays the network. */
 export const calledThere = (coin: string, now: { calls?: Readonly<Record<string, string>> } | null | undefined): string | null => {
   const name = now?.calls?.[coin];
-  return name
-    ? `Wallets show it as ${name}, the tradable form of ${coin}. The ${coin} for network fees is separate.`
-    : null;
+  return name ? `Wallets show it as ${name}, the tradable form of ${coin}. The ${coin} for network fees is separate.` : null;
 };
 /** What they are about to agree to, in the words they could say themselves. */
 export function agreesTo(r: WalletReviewed): string {

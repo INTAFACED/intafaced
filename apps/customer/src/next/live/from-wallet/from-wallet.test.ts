@@ -1664,7 +1664,10 @@ describe('signing out', () => {
       come = stand({
         answer: (c) => (c.path === `/v1/wallets/${ME}` ? { ok: true, data: madeWallet(w.empty, { plans: [p.weekly] }) } : null),
       });
-    expect(await come.it.review(weekly)).toMatchObject({ refused: 'next.on_its_way', words: expect.stringContaining('has arrived and is in your list') });
+    expect(await come.it.review(weekly)).toMatchObject({
+      refused: 'next.on_its_way',
+      words: expect.stringContaining('has arrived and is in your list'),
+    });
     // Once it stands in their list, another one is their own decision.
     come.mine.set(madeWallet(w.empty, { plans: [p.weekly] }));
     expect(await come.it.review(weekly)).not.toHaveProperty('refused');
@@ -2801,7 +2804,10 @@ describe('two tabs of one browser', () => {
     expect(await two.it.bringBack([])).toMatchObject({ refused: 'next.busy', ...busy });
     expect(two.pay).not.toHaveBeenCalled();
     // In the tab itself it is the same as ever.
-    expect(await one.it.allow('nothing')).toMatchObject({ refused: 'next.busy', words: expect.stringContaining('an earlier request open') });
+    expect(await one.it.allow('nothing')).toMatchObject({
+      refused: 'next.busy',
+      words: expect.stringContaining('an earlier request open'),
+    });
     sent?.({ is: 'no', refused: 'next.wallet_rejected', words: 'no' });
     await goes;
     expect(await two.it.send(second, [])).toMatchObject({ result: 'accepted' });
@@ -3336,10 +3342,7 @@ describe('what is said of it', () => {
       plan = (note: string) => all({ ...w.running, orders: [], plans: [{ ...p.stop, note }] })[0]!,
       order = (some: Partial<OrderView>) => all({ ...w.running, plans: [], orders: [{ ...o.limit, ...some }] })[0]!;
     for (const [note, says] of [
-      [
-        'Your order account no longer lets CoW take the money, so this order cannot trade. Stop it here to end it for good.',
-        'can’t fill',
-      ],
+      ['Your order account no longer lets CoW take the money, so this order cannot trade. Stop it here to end it for good.', 'can’t fill'],
       ['The money that was fetched for this order is no longer there, or not all of it, so it cannot trade.', 'is missing'],
       ['CoW fetches no more money for this order. Whatever waits in your order account can still trade.', 'uses no more money'],
       [
@@ -3357,7 +3360,9 @@ describe('what is said of it', () => {
     // One that nobody knew when this was written.
     expect(plan('TEST something about WETH').words).toBe('TEST something about ETH');
     expect(order({ note: 'TEST something else' }).words).toBe('TEST something else');
-    expect(order({ state: 'stored', note: "CoW's order book did not answer. Trying again." }).words).toContain('Not sent to the order book yet');
+    expect(order({ state: 'stored', note: "CoW's order book did not answer. Trying again." }).words).toContain(
+      'Not sent to the order book yet',
+    );
     expect(order({ state: 'stored', note: 'You froze your account, so this order waits here and is not handed over.' }).words).toContain(
       'Your account is frozen',
     );

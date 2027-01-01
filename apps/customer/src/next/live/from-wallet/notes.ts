@@ -50,15 +50,10 @@ const PLAN: readonly (readonly [RegExp, Said | null])[] = [
     /^It was stopped, as far as we have read/,
     { words: 'Cancelled, as far as we have read the network. This page updates once we have read all of it.' },
   ],
-  [
-    /^You stopped it, but not in a final block/,
-    { words: 'Cancelled. The network can still reverse that for about 15 minutes.' },
-  ],
+  [/^You stopped it, but not in a final block/, { words: 'Cancelled. The network can still reverse that for about 15 minutes.' }],
   [
     /^You cancelled (it|an order of it) on the chain/,
-    other(
-      'Only partly cancelled on the network: it may still use money from your wallet. Cancel it here to end that too.',
-    ),
+    other('Only partly cancelled on the network: it may still use money from your wallet. Cancel it here to end that too.'),
   ],
   [
     /^Your order account no longer lets CoW take the money/,
@@ -132,8 +127,7 @@ export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
         };
       return o.state === 'stored'
         ? {
-            words:
-              'Not sent to the order book yet. We keep retrying, and your money stays in your wallet.',
+            words: 'Not sent to the order book yet. We keep retrying, and your money stays in your wallet.',
           }
         : { words: tidy(o.note) };
     }
@@ -203,10 +197,7 @@ export function notesOf(desk: DeskView, v: WalletView): string[] {
     }),
     ...v.notes.flatMap((note) => {
       const [, amount, symbol, tx] = sold.exec(note) ?? [];
-      if (amount)
-        return [
-          `${amount} ${tidy(symbol!)} reserved for your orders was sold by an order not listed here. Transaction: ${tx}.`,
-        ];
+      if (amount) return [`${amount} ${tidy(symbol!)} reserved for your orders was sold by an order not listed here. Transaction: ${tx}.`];
       if (note.startsWith('Your order account has more orders'))
         return ['Your wallet has more orders than this list shows. Revoking every permission ends those too.'];
       return v.late ? [] : [tidy(note)];
