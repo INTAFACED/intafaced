@@ -1,7 +1,2 @@
-await page.waitForTimeout(45000);
-await page.getByRole('button',{name:'By link'}).click();
-await page.getByRole('textbox',{name:'They get $'}).fill('20');
-await page.getByRole('textbox',{name:'For'}).fill('Lunch');
-await page.waitForTimeout(1500);
-await t.snap('l-link-form');
-return { p: (await kit.pressable(page)).split('"Let others').length, a: (await page.locator('body').innerText()).replace(/\n+/g,' | ').split('Save it as a file |')[1] };
+await t.snap('l-pay');
+return (await page.locator('body').ariaSnapshot()).split('- tab "Pay"')[1]?.slice(0,1800);
