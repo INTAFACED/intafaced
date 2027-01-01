@@ -1,2 +1,1 @@
-const s = S, p = s.page; await p.getByRole('button', { name: 'Mantén pulsado para cerrar SOL' }).click({ delay: 1600 }); await kit.wait(6000); print('CLOSED', await sq(p, 900)); await s.snap('closed'); await at2(p, '/activity', 3000); print('ACT', await sq(p, 1200)); await at2(p, '/uc/account', 2500); print('ACCOUNT', await sq(p, 2200)); await s.snap('account'); await at2(p, '/group', 1500); print('BOOK', JSON.stringify(await kit.venueBook(s.wallet().address)).slice(0, 200)); 
-await at2(L.page, '/home', 300); const lk = await L.page.evaluate(() => document.body.innerText.includes('Persona')); print('LEADER SEES NAME', lk);
+print(1)
