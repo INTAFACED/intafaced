@@ -296,7 +296,7 @@ export function keepLine(
   switch (what.is) {
     case 'covered':
       if (what.end !== null)
-        return `The ${named(role, what.by)} ${what.by === null ? 'stand' : 'stands'} on the ${shown(what.open)} you keep, but the exchange would close this trade near ${shown(what.end)}, before ${what.by === null ? 'they are all' : 'it is'} reached.`;
+        return `The ${named(role, what.by)} ${what.by === null ? 'stand' : 'stands'} on the ${shown(what.open)} you keep, but this trade would be liquidated near ${shown(what.end)}, before ${what.by === null ? 'they are all' : 'it is'} reached.`;
       return `The ${named(role, what.by)} ${what.by === null ? 'cover' : 'covers'} ${part === undefined ? `the ${shown(what.open)} you keep` : `its ${shown(what.open)}`}.`;
     case 'closed':
       return `What filled is no longer open, so its ${its} isn't needed.`;

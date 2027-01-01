@@ -1910,8 +1910,8 @@ export function ExitForm({
                 stops
                   ? `Your ${stopNoun(p.coin ? 'coin' : p.side)} ${heldByUs(p) ? 'on our server, stays' : 'until now'}`
                   : standing
-                    ? 'Your first target until now'
-                    : 'Your target until now'
+                    ? 'First take profit now'
+                    : 'Take profit now'
               }
             >
               {priced(m, now)}
@@ -2067,7 +2067,7 @@ export function MarginForm({
                 {gets(own.before.free)}
                 {own.after ? ` → ${gets(own.after.free)}` : ''}
               </Fact>
-              {adds ? null : <Fact name="The exchange wants kept">{cash(own.keeps)}</Fact>}
+              {adds ? null : <Fact name="Minimum margin">{cash(own.keeps)}</Fact>}
             </>
           ) : null}
         </div>

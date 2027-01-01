@@ -164,7 +164,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         {v.targets?.map((one) => (
           <Pair
             key={one.at}
-            name={`${many(one.size, 5)} ${b} at target ${priced(m, one.at)}${one.ahead ? ', from now' : ''}`}
+            name={`${many(one.size, 5)} ${b} at take profit ${priced(m, one.at)}${one.ahead ? ', from now' : ''}`}
             t={tone(one.makes)}
           >
             <Makes of={one.makes} bare={undefined} />
@@ -305,11 +305,11 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
       ) : null}
       {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}
       {stops ? <Pair name={stopEndName}>{stops}</Pair> : null}
-      {targets ? <Pair name="Reach their target">{targets}</Pair> : null}
+      {targets ? <Pair name="Reach take profit">{targets}</Pair> : null}
       {fills ? <Pair name="Fill on the way">{fills}</Pair> : null}
       {unsaid ? <Pair name="Waiting order, not counted">{unsaid}</Pair> : null}
       {gone ? (
-        <Pair name="Closed by force" t="down">
+        <Pair name="Liquidation" t="down">
           {gone}
         </Pair>
       ) : null}

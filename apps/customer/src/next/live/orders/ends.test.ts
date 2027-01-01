@@ -141,7 +141,7 @@ describe('a stop behind the liquidation price', () => {
     const said = (end: unknown, steps: Step[] = [step], one = step) => asExchange({ ...whole, steps } as never as Plan, one, its(end));
     expect(said(known('105'))).toEqual({
       refused: 'next.stop_past_liquidation',
-      words: 'The exchange would close this trade near 105, before your stop can fill.',
+      words: 'This trade would be liquidated near 105, before your stop loss can fill.',
     });
     // before the new stop and behind the old one
     expect(said(known('99'), [cancels, step])).toMatchObject({

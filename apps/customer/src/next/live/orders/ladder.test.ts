@@ -393,7 +393,7 @@ describe('what a ladder comes to', () => {
         code: 'next.stop_past_liquidation',
         field: 'stop',
         words: expect.stringMatching(
-          /^Once only the first of these orders has filled, the exchange would close the trade near 46,9\d\d(\.\d+)?, before your stop can fill\.$/,
+          /^Once only the first of these orders has filled, the trade would be liquidated near 46,9\d\d(\.\d+)?, before your stop loss can fill\.$/,
         ),
       },
     ]);
