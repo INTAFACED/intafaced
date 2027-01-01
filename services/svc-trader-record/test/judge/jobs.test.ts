@@ -3,6 +3,8 @@ import type { App } from '../../src/app.js';
 import { Jobs } from '../../src/domain/jobs.js';
 
 const begun: string[] = [];
+/** Only what the rounds use of it. */
+const part = <T>(held: Partial<T>): T => held as T;
 vi.mock('../../src/domain/build.js', async (real) => ({
   ...(await real<typeof import('../../src/domain/build.js')>()),
   buildRecord: async (_app: unknown, job: { address: string }) => void begun.push(`record ${job.address}`),
@@ -27,13 +29,13 @@ it.each(['records', 'followed'])(
       return rows;
     };
     const nothing = () => undefined;
-    const app = {
-      sql,
-      settings: { weightPerMinute: 100, followSeconds: 900, keepDays: 90 },
-      pace: { done: nothing, expects: nothing, forget: nothing },
-      venue: { for: nothing, now: async () => 0, forget: nothing },
-      log: { info: nothing, warn: nothing },
-    } as unknown as App;
+    const app = part<App>({
+      sql: part<App['sql']>(Object.assign(sql, { end: async () => undefined })),
+      settings: part<App['settings']>({ weightPerMinute: 100, followSeconds: 900, keepDays: 90 }),
+      pace: part<App['pace']>({ done: nothing, expects: nothing, forget: nothing }),
+      venue: part<App['venue']>({ for: () => part<ReturnType<App['venue']['for']>>({}), now: async () => 0, forget: nothing }),
+      log: part<App['log']>({ info: nothing, warn: nothing }),
+    });
     const jobs = new Jobs(app);
     after = () => jobs.remove(deleted, deleted);
     const word = which === 'records' ? 'record' : 'follow';
