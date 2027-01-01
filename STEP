@@ -1,9 +1,4 @@
-await page.goto(kit.PUBLIC+'/trade/futures?symbol=BTC-PERP');
-await page.locator('.spreadLine').first().waitFor();
-await kit.wait(1000);
-print(await page.locator('.spreadLine').first().innerText());
-print(await t.close('BTC'));
-await home();
-await kit.wait(2000);
-print(await t.ask('what do i have open'));
-print(await t.snap('after-close'));
+print(kit.bookLine(await kit.venueBook(user)));
+const phone = await home('phone');
+print(await phone.ask('what do i have open'));
+print(await phone.snap('after-close'));
