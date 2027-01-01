@@ -1,2 +1,2 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); const base = new URL((await open('laptop')).page.url()).origin;
-t = await home('phone'); const p = t.page; await p.goto(base+'/my/pay/invoice/new'); await t.draws(90); await s(12000); await t.draws(30); await t.snap('invoice-unavailable-phone'); print(p.url()); print((await p.locator('body').innerText()).slice(0,300)); print((await kit.pressable(p)).slice(0,400));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); const base = new URL((await open('laptop')).page.url()).origin; t = await home('laptop'); const pg = t.page;
+await pg.goto(base+'/agents'); await t.draws(90); await s(10000); await t.draws(30); print((await pg.locator('main').last().innerText()).slice(0,1500)); print((await kit.pressable(pg)).slice(-700));
