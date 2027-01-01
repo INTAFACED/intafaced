@@ -1,4 +1,4 @@
-const ask = async (words) => { const a = await t.ask(words).catch((e) => 'ERR ' + String(e).slice(0, 200)); print('ASK', words, '=>', String(a).replace(/\n+/g, ' | ').slice(0, 420)); };
-await t.page.goto(kit.PUBLIC + '/home'); await t.settle();
-for (const w of ['hide', 'withdraw 5', 'what needs me', 'strategy', 'samsung', 'zzqqxx']) await ask(w);
-const before = t.page.url(); await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(900); print('enter on nothing', before, '->', t.page.url()); await t.snap('enter-nothing');
+const ph = globalThis.ph = await home('phone');
+const see = async (name, path) => { await ph.page.goto(kit.PUBLIC + path).catch(String); await ph.settle(); await ph.snap(name); print('phone', name, ph.page.url(), 'letters', await plain(ph.page)); };
+await see('home', '/home'); await see('markets', '/trade'); await see('money', '/money'); await see('activity', '/money/activity'); await see('convert', '/money/move?do=convert');
+print('long', await t.long('BTC', 1000).catch(String));
