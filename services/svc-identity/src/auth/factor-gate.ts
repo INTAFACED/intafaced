@@ -59,11 +59,12 @@ export async function assertMayAddFactor(sql: Queryable, userId: string, actor: 
         Array<{ totp_secret: string | null; webauthn_creds: unknown }>
       >`SELECT totp_secret, webauthn_creds FROM users WHERE id = ${userId}`;
   if (!rows[0]) throw new AuthError('User not found', 'auth.not_found');
-  await assertFactorAddOpen(sql, userId);
+  await assertFactorsMayChange(sql, userId);
   checkMayAddFactor(rows[0], actor);
 }
 
-export async function assertFactorAddOpen(sql: Queryable, userId: string): Promise<void> {
+/** Asked inside every change to a second factor, once its `users` row is held: the security lock and the owner's own freeze both stop it. */
+export async function assertFactorsMayChange(sql: Queryable, userId: string): Promise<void> {
   await assertNotSecurityLocked(sql, userId);
   const frozen = await sql`SELECT 1 FROM account_self_freezes WHERE user_id = ${userId} AND state = 'frozen'`;
   if (frozen.length > 0) throw new AuthError('You froze this account', 'identity.account_frozen_self');
