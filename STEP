@@ -1,9 +1,10 @@
 const p = await open('phone');
-const out = { tsize: t.size, tIsPage: t.page === page, psize: p.size, pIsT: p === t, purl: p.page.url(), vp: p.page.viewportSize() };
-await p.page.getByRole('tab', { name: 'Activity' }).click(); await p.page.waitForTimeout(3000);
+const cdp = await p.page.context().newCDPSession(p.page);
+await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Makassar' });
+await p.page.getByRole('button', { name: 'Activity', exact: true }).click(); await p.page.waitForTimeout(3000);
 const h = p.page.getByText('Why did my cash change today?').first();
 await h.scrollIntoViewIfNeeded(); await h.click(); await p.page.waitForTimeout(5000);
 const f = p.page.getByText('Trading and fees shown separately').first(); if (await f.count()) await f.click();
 await p.page.waitForTimeout(1500); await h.scrollIntoViewIfNeeded(); await p.snap('ph-cash2');
 const tx=await p.page.locator('body').innerText();
-return JSON.stringify(out)+'\n'+tx.slice(tx.indexOf('Why did my cash'), tx.indexOf('Why did my cash')+700);
+return tx.slice(tx.indexOf('Why did my cash'), tx.indexOf('Why did my cash')+700);
