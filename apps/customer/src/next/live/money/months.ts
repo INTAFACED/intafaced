@@ -8,7 +8,7 @@
  */
 import type { KeptMonth, KeptMonths, MonthsOpening } from '@intafaced/contracts/trade-kept-months-procedures';
 import { add, dec, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
-import { centsNear } from '../../base/cents.ts';
+import { CENT, centsNear } from '../../base/cents.ts';
 import { dayDate, utcDay } from '../../../shared/time';
 import { everywhere } from '../../base/locale';
 import type { Dec, Time } from '../../plug';
@@ -38,7 +38,6 @@ const PRICED = ['coins', 'trading'] as const;
 /** More than the rounding of all the lines can come to. */
 const MOST_ROUNDING = dec('0.04')!;
 const ONE = dec('1')!;
-const CENT = dec('0.01')!;
 type Lines = Readonly<Record<(typeof LINES)[number], Scaled>>;
 
 /** What happened between two moments, in whole cents that come from `start` to the end in cents. */
