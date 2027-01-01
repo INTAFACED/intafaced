@@ -17,6 +17,7 @@ import type { Candle, Dec, Live, Market, Side } from '../../plug';
 import type { Moved } from '../../plug/markets';
 import { add, cmp, div, sub, mul, min, toPixel } from '../../base/dec';
 import { dollars } from '../../base/dollars';
+import { lossAtStop } from '../../base/exits';
 import { useLink, useProposal } from './Link';
 import {
   base,
@@ -60,8 +61,9 @@ function StopStudy({ m, swap }: { m: Market; swap: ReactNode }) {
     .map((distance) => {
       const stop = shifted(m, preview.price!, draft.side === 'long' ? sub('1', distance) : add('1', distance));
       const trial = p.preview({ ...draft, stop }, 'comparison');
-      if (trial.ifStop == null || trial.problems.some((x) => x.weight === 'stops')) return null;
-      return { stop, loss: trial.ifStop, distance, chosen: cmp(stop, draft.stop) === 0 };
+      const loss = lossAtStop(trial);
+      if (loss == null || trial.problems.some((x) => x.weight === 'stops')) return null;
+      return { stop, loss, distance, chosen: cmp(stop, draft.stop) === 0 };
     })
     .filter((x) => x !== null);
   if (!rows.length) return <MarketStudy swap={swap} />;
@@ -490,7 +492,7 @@ const FitRow = memo(function FitRow({
         </td>
       )}
       <td className="fitExtra">{price(stop, m)}</td>
-      <td className={tone(trial?.ifStop)}>{waits ? '' : makes(trial?.ifStop)}</td>
+      <td className={tone(lossAtStop(trial))}>{waits ? '' : makes(lossAtStop(trial))}</td>
       <td>
         <button disabled={!ready} aria-label={'Try ' + m.base + ' ' + side + ' at ' + lev + '×'}>
           {waits && !SHORT[bad?.field ?? ''] ? (

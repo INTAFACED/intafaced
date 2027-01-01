@@ -6,7 +6,7 @@ import { useContext, type JSX, type ReactNode } from 'react';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { add, neg, round, sign, sub } from '../../base/dec.ts';
 import { goesItself } from '../../base/distance.ts';
-import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
+import { AHEAD_FOOT, STOP_SAYS, reviewStop, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { draftExitSide } from '../../base/stop-words.ts';
 import { useAge } from '../../base/prices.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -95,7 +95,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     what = draft.do,
     /** It waits at a price of theirs. */ own = what === 'change order' || ('kind' in draft && draft.kind === 'limit'),
     waitsFor = draft.do === 'open' ? (draft.when ?? null) : null,
-    stop = stopOf(v),
+    stop = reviewStop(draft, v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
@@ -140,9 +140,9 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
             <Makes of={stop.makes} bare={v.bare?.stop} />
           </Pair>
         ) : null}
-        {stop.near ? (
-          <Pair name={STOP_SAYS.opened(priced(m, v.price))} t={tone(stop.near)}>
-            {makes(stop.near)}
+        {stop.other ? (
+          <Pair name={stop.other.label(priced(m, stop.other.price))} t={tone(stop.other.makes)}>
+            {makes(stop.other.makes)}
           </Pair>
         ) : null}
         {stop.reach ? (

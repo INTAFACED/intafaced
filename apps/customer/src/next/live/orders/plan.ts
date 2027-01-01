@@ -399,9 +399,17 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       : reach?.makes?.startsWith('-')
         ? `. If the price leaps past it, it may fill ${order.side === 'buy' ? 'down' : 'up'} to ${shown(reach.price)}, for a loss of about ${cents(reach.makes).replace('-', '')} ${paidIn(market)}`
         : '';
+  // The loss at the price that is shown leads, as in the rows beside it. Whoever typed what they want to risk hears that amount first.
+  const byRisk = draft.size.in === 'risk' && draft.size.atReach !== false;
+  const inAt = (price: string) => `if the order gets in at ${shown(str(nearStep(dec(price)!, market)))}`;
+  const [leads, beside] = !different
+    ? [lost, '']
+    : byRisk
+      ? [lost, `, or about ${near.replace('-', '')} ${paidIn(market)} ${inAt(preview.price!)}`]
+      : [near.replace('-', ''), `, or about ${lost} ${paidIn(market)} ${inAt(order.price)}`];
   const costs = (made: Preview): string =>
     lost
-      ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${paidIn(market)}, ${fees}${different ? `, or about ${near.replace('-', '')} ${paidIn(market)} if the order gets in at ${shown(str(nearStep(dec(preview.price!)!, market)))}` : ''}${leaps(made)}`
+      ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${leads} ${paidIn(market)}, ${fees}${beside}${leaps(made)}`
       : '';
   steps.push({
     do: 'order',
