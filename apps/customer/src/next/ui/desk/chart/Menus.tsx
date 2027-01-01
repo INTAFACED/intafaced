@@ -6,7 +6,7 @@ import type { Dec, Market } from '../../../plug';
 import { later } from '../../columns/later';
 import { Icon, pct, price, Tool, useFeed, usePlug, useShell, val } from '../core';
 import { useHands } from '../parts';
-import { type ChartChoice, Glyph, label, useHorizon } from './Chart';
+import { type ChartChoice, Glyph, label, PROFILES, useHorizon } from './Chart';
 import type { Drawing } from './drawings';
 import type { Mark } from './marks';
 import type { SetsProps } from './Sets';
@@ -22,6 +22,7 @@ function MySets(props: SetsProps) {
   return is ? createElement(is, props) : null;
 }
 let made = 0;
+const TRADED = (['screen', 'days'] as const).map((how) => ({ how, name: PROFILES[how] }));
 export interface ListProps {
   chosen: ChartChoice;
   set: (p: Partial<ChartChoice>) => void;
@@ -36,6 +37,10 @@ export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListPr
   const markets = val(useFeed(usePlug().markets)) ?? [];
   const word = find.trim().toLowerCase();
   const list = STUDIES.filter((s) => (s.name + ' ' + s.short + ' ' + (s.also ?? '')).toLowerCase().includes(word));
+  const traded = TRADED.filter(({ name }) =>
+      (name + ' volume profile poc point of control value area vpvr session').toLowerCase().includes(word),
+    ),
+    profile = (how: (typeof TRADED)[number]['how']) => set({ profile: chosen.profile === how ? undefined : how });
   const others = word
     ? markets.filter((x) => x.id !== m.id && x.kind === 'perp' && (x.base + ' ' + (x.name ?? '')).toLowerCase().includes(word)).slice(0, 6)
     : markets.filter((x) => x.id !== m.id && ['BTC', 'ETH', 'SOL'].includes(x.base) && x.kind === 'perp' && !x.id.includes(':'));
@@ -55,9 +60,12 @@ export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListPr
   };
   const against = (id: string) => set({ vs: chosen.vs.includes(id) ? chosen.vs.filter((v) => v !== id) : [...chosen.vs, id].slice(-4) });
   // The first hit is lit: Enter adds it, and the list stays open for the next.
-  const hits = [...list.filter((s) => s.on === 'price'), ...list.filter((s) => s.on === 'lane')]
-      .map((s) => ({ id: s.id as string, do: () => add(s) }))
-      .concat(others.map((x) => ({ id: x.id, do: () => against(x.id) }))),
+  const [onPrice, below] = (['price', 'lane'] as const).map((on) =>
+    list.filter((s) => s.on === on).map((s) => ({ id: s.id as string, do: () => add(s) })),
+  ) as [{ id: string; do: () => void }[], { id: string; do: () => void }[]];
+  const hits = [...onPrice, ...traded.map(({ how }) => ({ id: 'traded-' + how, do: () => profile(how) })), ...below].concat(
+      others.map((x) => ({ id: x.id, do: () => against(x.id) })),
+    ),
     at = Math.min(lit, hits.length - 1);
   const lamp = (id: string) => (word && hits[at]?.id === id ? ' lit' : '');
   return (
@@ -94,7 +102,7 @@ export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListPr
       {(['price', 'lane'] as const).map((on) => {
         const those = list.filter((s) => s.on === on);
         return (
-          those.length > 0 && (
+          (those.length > 0 || (on === 'price' && traded.length > 0)) && (
             <div key={on}>
               <h4>{on === 'price' ? 'On the price' : 'Below the chart'}</h4>
               {those.map((s) => {
@@ -116,6 +124,20 @@ export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListPr
                   </div>
                 );
               })}
+              {on === 'price' &&
+                traded.map(({ how, name }) => (
+                  <button
+                    type="button"
+                    key={how}
+                    id={'hit-traded-' + how}
+                    aria-pressed={chosen.profile === how}
+                    className={(chosen.profile === how ? 'on' : '') + lamp('traded-' + how)}
+                    onClick={() => profile(how)}
+                  >
+                    {name}
+                    <small>{chosen.profile === how ? <Icon name="check" size={12} /> : how === 'screen' ? 'VPVR' : 'VPSV'}</small>
+                  </button>
+                ))}
             </div>
           )
         );
@@ -141,7 +163,7 @@ export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListPr
           })}
         </>
       )}
-      {!list.length && !others.length && <p className="pad muted">No matches.</p>}
+      {!list.length && !traded.length && !others.length && <p className="pad muted">No matches.</p>}
     </>
   );
 }
