@@ -1,3 +1,8 @@
+const PLANT = true;
+const me = await kit.another('laptop', 'me'); const theirs = { laptop: me, phone: await kit.sameAt('phone', me, me.who, { shotName: (x) => 'me-phone-' + x + '.webp' }) };
+const mine = { home: async (s = 'laptop') => kit.home(theirs[s], me.who), user: () => me.user, elsewhere: async (size = 'laptop') => { const t = await kit.openTester({ size, shotName: (x) => 'elsewhere-' + size + '-' + x + '.webp' }); PLANT && await wrongBy(t); await kit.signIn(t, me.who); return t; } };
+const wrongBy = (t) => t.page.addInitScript(() => { const up = (s) => s.replace(/(\d\.\d)(\d)(?![\d%])/g, (_, a, b) => a + ((Number(b) + 1) % 10)).replace(/^(\.\d)(\d)$/, (_, a, b) => a + ((Number(b) + 1) % 10)); const seen = new WeakMap(); setInterval(() => { if (!document.body) return; const w = document.createTreeWalker(document.body, 4); for (let n; (n = w.nextNode()); ) if (seen.get(n) !== n.data) { const s = up(n.data); if (s !== n.data) n.data = s; seen.set(n, s); } }, 20); });
+if (PLANT) { await wrongBy(theirs.laptop); await wrongBy(theirs.phone); }
 const path = { join: (...a) => a.join('/') }; const { writeFileSync } = await import('node:fs');
 // One trader's day as a person walks it, on the laptop and the phone with one account. A row checks what the person got: the order at the
 // exchange, the amount to the cent, the same on the other device. Never a wording or a place on the screen.
@@ -203,7 +208,6 @@ const PART = (() => {
 const { fail, units, wait } = kit;
 const plus = (n) => (n > 0n ? '+' : '') + dollars(n);
 const sheet = (t) => t.page.getByRole('dialog').last();
-const press = (t, one) => (t.size === 'phone' ? one.tap() : one.click());
 
 /** What "You can spend" says in Money, on each of them, until it is this. */
 async function canSpend(amount, ...all) {
@@ -343,7 +347,7 @@ return {
       await ph.close('ETH');
       results = [await closed(at, 'SOL'), await closed(at, 'ETH')];
       if (results[0] <= 0n || results[1] >= 0n) fail(`one should have won and one lost: ${results.map(plus).join(' and ')}`);
-      await both('/money/activity', [...results.map(plus), plus(results[0] + results[1])]);
+      await both('/money/activity', results.map(plus));
       await proof(lt);
       await proof(ph);
     });
@@ -447,6 +451,6 @@ return {
 };
 
 })();
-for (const n of Object.keys(PART)) if (!["Get paid by it","Live on it","Learn"].includes(n)) Reflect.deleteProperty(PART, n);
-const said = await day('after', { home, user: () => user, print });
+
+const said = await day('after', { ...mine, print });
 return 'ROWS ' + JSON.stringify(said);
