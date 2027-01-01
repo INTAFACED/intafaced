@@ -1622,29 +1622,39 @@ live/money/files.ts
   not known → effect | net
 live/money/have.ts
   # keeps it back# .amount → sub#0:value | sub#1:leaves
-  .amount → add#0:amount | amount | sub#0:ZERO | sub#1:owed | worth ×2
+  , due # → due
+  .amount → add#0:amount | amount | sub#0:ZERO ×2 | sub#1:owed | sub#1:amount | worth ×2
+  .dollars → amount
+  .interest → value.interest | trading.value | trading
   .value → amount
   =apart → asset | amount
   =aside → forCoins
-  =coins → value
+  =beside → sub#0:lent | sub#1:owed
+  =coins → value | coins.value
+  =debt → sub#0:value | sub#1:owed
   =dollars → sub#0:asset | add#0:apart | add#1:lent | add#1:owed
+  =due → due
   =held → amount
   =incomplete → asset
   =keeper → exchange
   =leaves → leaves ×3 | value
   =left → sub#0:left ×2 | sub#1:own | sub#0:dollars | sub#1:amount
+  =lent → asset | amount
   =lying → coins.value
   =mayLeave → sub#0:value | sub#1:held
+  =others → asset
   =owed → owed
   =price → asset | where
+  =refill → between.value
   =shown → amount
   =stays → amount
   =sum → amount | value
   =total → value
+  =unnamed → amount | sub#0:unnamed | sub#1:amount
   =value → value
-  Borrowed on your coins .amount → sub#0:ZERO | sub#1:owed
   haveOf() filter#0 → to
   haveOf() lies#1 → between.value
+  haveOf() setAside#2 → value
   haveOf() → trading | apart
   parts() compare#0 → value
   parts() compare#1 → value
@@ -1677,7 +1687,6 @@ live/money/index.ts
   .dollars → total
   .each → mark
   .everything → everything
-  .exchange → up
   .free → free
   .in → value ×2
   .orders → value
@@ -2034,6 +2043,7 @@ live/money/stands.ts
   .exchange → seen.exchange
   =all → value.trading | value
   =lost → value
+  =passed → value
   =said → value ×2
   =same → trading
   =trading → trading ×2
@@ -5462,6 +5472,11 @@ ui/columns/leaves.ts
   .gaps → value
   .places → value
   =all → money.mayLeave
+  =here → here
+  =isWayIn → value
+  =keeps → value.keeps | value
+  =kept → add#0:amount | add#1:amount
+  =over → sub#0:rest | sub#1:mayLeave
   =rest → sub#0:value | add#1:amount
   =silent → amount
   Can leave now .amount → mayLeave
@@ -13020,7 +13035,7 @@ live/money/cents.ts → 1 | 0
 live/money/coins.ts → 2 | 0
 live/money/copied.ts → 8 | 4
 live/money/files.ts → 0 | 8
-live/money/have.ts → 20 | 22
+live/money/have.ts → 32 | 38
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 81 | 15
 live/money/lists.ts → 38 | 12
@@ -13040,7 +13055,7 @@ live/money/rooms.ts → 60 | 18
 live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 3
-live/money/stands.ts → 10 | 1
+live/money/stands.ts → 12 | 2
 live/money/then.ts → 129 | 36
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 8
@@ -13207,7 +13222,7 @@ ui/columns/kit.tsx → 13 | 20
 ui/columns/landed.ts → 2 | 0
 ui/columns/last-home.ts → 0 | 1
 ui/columns/last-trades.ts → 1 | 2
-ui/columns/leaves.ts → 1 | 4
+ui/columns/leaves.ts → 1 | 5
 ui/columns/left.ts → 1 | 0
 ui/columns/lists.tsx → 0 | 8
 ui/columns/made.ts → 2 | 0
