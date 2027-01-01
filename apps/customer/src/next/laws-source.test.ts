@@ -4687,9 +4687,6 @@ live/rooms/savings/reading.ts
 live/say/coming.ts
   .watch → add#0:own ×3
 live/say/ladder-line.ts
-  =LADDER → raw
-  =N → raw
-  =ORDERS → raw
   =band → raw ×2
   =many → raw
   =near → mul#0:mark
@@ -13707,7 +13704,7 @@ ui/glass/parts.tsx → 5 | 5
 ui/glass/reach.ts → 1 | 4
 ui/glass/read-told.tsx → 0 | 4
 ui/glass/since.ts → 20 | 6
-ui/glass/stage-ask.ts → 33 | 14
+ui/glass/stage-ask.ts → 35 | 14
 ui/glass/stage-deal.tsx → 1 | 3
 ui/glass/stage-forms.tsx → 18 | 13
 ui/glass/stage-lists.tsx → 3 | 18
