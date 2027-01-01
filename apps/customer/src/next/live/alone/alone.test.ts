@@ -739,6 +739,32 @@ it('goes on with the same start after a refusal that lifts, and lets go of it on
   expect(ended.alone.begun('test-1')).toBeNull();
 });
 
+// Catches: "Trading status unknown" for good on every device, because a start that was turned down right after its account was opened passed for begun.
+it('says that nothing stands once a start is turned down with only its account opened, unless a run is there or nobody can say', async () => {
+  const words = 'Your open trades can spare up to 2239.85 USDC.',
+    // The list is asked once before the start, and again after the refusal.
+    after: readonly (readonly [boolean, ApiResult<unknown>])[] = [
+      [false, { ok: true, data: OFF }],
+      [true, { ok: true, data: { runs: [{ ...ENDED, state: 'waiting' }] } }],
+      [true, lost],
+    ];
+  for (const [begun, listed] of after) {
+    const one = tradesOf();
+    one.world.answers = (path, nth) => {
+      if (path === 'strategyRuns.list' && nth > 1) return listed;
+      const signed = one.calls.at(-1)!.input['signed'];
+      return path === 'strategyRuns.start' && signed ? { ok: false, reason: 'error', status: 400, message: words } : undefined;
+    };
+    expect(await one.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no', begun, words: expect.stringContaining(words) as string });
+    expect(one.signs).toHaveLength(1);
+    expect(one.alone.begun('test-1')).toEqual(begun ? ASK : null);
+    // The same form again: its signature is still here, so the wallet isn't asked, and the answer is the same.
+    one.world.at = 0;
+    expect(await one.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no', begun });
+    expect(one.signs).toHaveLength(1);
+  }
+});
+
 // Catches: one person's signature sent in the name of whoever signed in while the wallet was still open, for a start and for money on its way back.
 it('sends nothing of one person once another one is signed in', async () => {
   for (const what of ['start', 'bring back'] as const) {
