@@ -1,27 +1,18 @@
-const p = await home('phone');
-await p.page.goto(kit.PUBLIC + '/coin/BTC'); await p.settle();
-const sl = p.page.getByRole('button', { name: 'Sell', exact: true }).filter({ visible: true }).last();
-if (!(await kit.vis(sl))) await p.page.getByRole('button', { name: 'More', exact: true }).last().tap();
-await sl.tap(); await kit.wait(1500);
-const sheet = p.page.getByRole('dialog').last();
-await sheet.getByRole('button', { name: 'All, you sell', exact: true }).tap(); await kit.wait(1500); print('All', await sheet.getByRole('textbox').first().getAttribute('placeholder'));
-const allow = sheet.getByRole('button', { name: /^(Allow|Agree)/, disabled: false });
-for (let i = 0; i < 3; i++) if (await kit.vis(allow.first())) { await allow.first().tap(); await kit.wait(3000); }
-print(await p.snap('sell-all')); print(await kit.squash(sheet));
-// a waiting sale on the laptop
-await page.goto(`${kit.PUBLIC}/coin/BTC`); await kit.settlePage(page);
-const sell = () => page.getByRole('navigation', { name: 'What you can do' }).getByRole('button', { name: 'Sell', exact: true }).click();
-await sell(); await kit.wait(1500);
+const open2 = async () => { await page.goto(`${kit.PUBLIC}/home`); await kit.settlePage(page); await page.goto(`${kit.PUBLIC}/coin/BTC`); await kit.settlePage(page);
+  const b = page.getByRole('navigation', { name: 'What you can do' }).getByRole('button', { name: 'Sell', exact: true });
+  if (await kit.vis(b)) await b.click(); await kit.wait(1500); };
+await open2();
 const box = page.getByRole('textbox', { name: /^You sell/ });
 const review = page.getByRole('button', { name: /^Review\b/, disabled: false });
 await page.getByRole('button', { name: 'A quarter', exact: true }).click(); await review.waitFor(); print('quarter: review on', await box.inputValue());
 await box.fill('0.005');
-await page.getByRole('tab', { name: 'At a price' }).or(page.getByRole('button', { name: 'At a price' })).or(page.getByRole('radio', { name: 'At a price' })).first().click();
+await page.getByRole('tab', { name: 'At a price' }).click();
 await page.getByRole('textbox', { name: 'At or above' }).fill('70000');
 await review.click(); await page.getByRole('button', { name: /^Hold to/, disabled: false }).last().click({ delay: 1300 }); await kit.wait(5000);
 print(await t.snap('waiting')); print(await t.book());
-await page.goto(`${kit.PUBLIC}/coin/BTC`); await kit.settlePage(page); await sell(); await kit.wait(1500);
+await open2();
 await page.getByRole('button', { name: 'All of it', exact: true }).click(); await kit.wait(2000);
 print('All of it', await box.inputValue(), 'review on', await kit.vis(review)); print(await kit.squash(page.locator('.form').last())); print(await t.snap('sell-all-beside-order'));
 await review.click(); await page.getByRole('button', { name: /^Hold to sell/, disabled: false }).last().click({ delay: 1300 });
 await page.getByRole('heading', { name: /^Sold\b/ }).waitFor({ timeout: 30000 }); print('sold'); print(await t.snap('sold'));
+await open2(); print(await kit.squash(page.locator('.form').last()));
