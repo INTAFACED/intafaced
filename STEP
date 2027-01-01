@@ -1,9 +1,7 @@
-const sent=[]; const on=(r)=>{const u=r.url(); const m=u.match(/embeddedWallet\.[a-zA-Z.]+|eth_sendRawTransaction/g); if(m) sent.push(...m); const b=r.postData()||''; if(/eth_send|eth_signTypedData|eth_signTransaction/.test(b)) sent.push((b.match(/eth_send\w+|eth_sign\w+/)||[])[0]);}; page.on('request',on);
-const read=async()=>{const x=await page.locator('body').innerText(); const a=x.indexOf('It lands in'); const s=a>=0?a:x.indexOf('Buy ETH for'); return x.slice(s, s+1500)};
-const b=page.getByRole('button',{name:'Hold to buy'}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up();
-await page.waitForTimeout(3000); await t.snap('l-sending');
-print(await read());
-await page.waitForTimeout(25000); await t.snap('l-after-buy');
-print(await read());
-print(sent.join(' '));
-page.off('request',on);
+const read=async()=>{const x=await page.locator('body').innerText(); const a=x.lastIndexOf('How it moves'); const s=x.indexOf('Ethereum\n\nBuy') ; const b=x.indexOf('It lands in'); return x.slice(b>=0?b:s, (b>=0?b:s)+1400)};
+print((await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(-600));
+print((await page.getByRole('tab').allInnerTexts()).join(' | '));
+await page.getByRole('button',{name:'Close'}).first().click().catch(e=>print('noclose'));
+await t.go('/money'); await page.waitForTimeout(5000);
+await t.snap('l-money-after-buy');
+const x=await page.locator('body').innerText(); print(x.slice(0,2600));
