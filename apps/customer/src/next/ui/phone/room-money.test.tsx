@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Holding, Known, Live, Plug } from '../../plug.ts';
 import type { Activity, Gap, Money, Place, Stuck, Way } from '../../plug/money.ts';
 import type { Pay, PayNow } from '../../plug/pay.ts';
+import type { Account as KeptAccount } from '../../plug/protected.ts';
 import { add, sub } from '../../base/dec.ts';
 import { cover } from '../../base/veil.ts';
 import { written } from '../../live/money/cents.ts';
@@ -384,13 +385,15 @@ test('"You can spend" is the first figure on both, and only the laptop has all t
 // Catches: a person without protected money who has to know its name and search for it (the beta, 1 Jan 2027).
 test('leads whoever has no protected money to it, on the phone and on the laptop, and nobody else', () => {
   const base = plugOf({ places: [TRADING, WALLET], mayLeave: '9305.64', everything: '10001.64' }),
-    kept = (many: number | null, here = true, more: Partial<Plug> = {}): Plug =>
-      ({
-        ...base,
-        who: live({ as: 'person' }),
-        protected: { here: live(here), accounts: many === null ? loading : live(Array.from({ length: many }, () => ({}))) },
-        ...more,
-      }) as unknown as Plug,
+    kept = (many: number | null, here = true, more: Partial<Plug> = {}): Plug => ({
+      ...base,
+      who: live({ as: 'person', name: null, blocked: null }) as Plug['who'],
+      protected: partial<NonNullable<Plug['protected']>>({
+        here: live(here),
+        accounts: many === null ? loading : live(Array.from({ length: many }, () => partial<KeptAccount>({}))),
+      }),
+      ...more,
+    }),
     said = (plug: Plug): [boolean, boolean] => {
       phone(plug);
       const onPhone = texts('.places .ln-row').some((x) => x.startsWith('Protected money'));
