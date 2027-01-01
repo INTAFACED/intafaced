@@ -307,6 +307,18 @@ it('tells the same figures when they are known', () => {
   }
   expect(title({ ...lit, orders: staleRows([]) }, falls)).toBe('If Bitcoin falls 20%, you lose $1,000.00');
   expect(title(lit, 'is btc up today')).toBe('Bitcoin is up 1.23% in 24 hours');
+  // Catches: that same price in place of the line that says it was given two sides.
+  const words = 'Two sides: long and short. Keep one.',
+    said: Said = { draft: null, parts: [], problems: [{ field: 'market', words, weight: 'stops' }], next: [] },
+    told = (off: string) =>
+      asked(
+        { ...lit, say: () => said },
+        'long btc 1000 and sell half at 70000',
+        false,
+        partial<Row>({ id: 'line', off, thing: { is: 'line', said } as never }),
+      );
+  expect(told('Say how much.')?.title).toBe('Bitcoin is up 1.23% in 24 hours');
+  expect(told(words)).toBeNull();
 });
 
 // Catches: three days of $0.01 each under "made $0.01", where each line was rounded by itself.
@@ -494,10 +506,6 @@ it('never answers something to do with a figure', () => {
     'buy the top coin',
   ])
     for (const known of [true, false]) expect(asked(plug, does, known)?.title ?? null, does).toBeNull();
-  // Catches: the price of Bitcoin in place of the line that says it was given two sides.
-  const two = 'long btc 1000 and sell half at 70000',
-    line = partial<Row>({ id: 'line', off: 'Two sides: long and short. Keep one.', thing: { is: 'line', said: {} } as never });
-  expect(asked(plug, two, false, line)).toBeNull();
 });
 
 // Catches: a trade of $3,599.89 called $3,599 in the search and $3,600 on Home beside it, and its profit one cent away from the row on the page.
