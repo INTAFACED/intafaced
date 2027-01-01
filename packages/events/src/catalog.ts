@@ -882,29 +882,6 @@ export const p2pRemarkCaseOpened = defineEvent(
   'A party to a P2P order reported a sensitive remark in its payment note; a case was opened. Sent once per case.',
 );
 
-const recurringRuleIdSchema = z
-  .string()
-  .min(1)
-  .max(64)
-  .regex(/^[A-Za-z0-9][A-Za-z0-9:._-]*$/);
-
-export const recurringBuySuspended = defineEvent(
-  'trade',
-  'recurring_buy',
-  'paused',
-  1,
-  z.object({
-    ruleId: recurringRuleIdSchema,
-    userId: userIdSchema,
-    slot: z.number().int().min(0),
-    asset: z.string().regex(/^[A-Z0-9]{2,20}$/),
-    amount: z.string().regex(/^[0-9]+(\.[0-9]+)?$/),
-    free: z.string().regex(/^[0-9]+(\.[0-9]+)?$/),
-    suspendedAt: z.string().datetime({ offset: true }),
-  }),
-  'A recurring buy was suspended for insufficient funds at one slot. No funds move; consumers dedupe on (ruleId, slot). The person is told once.',
-);
-
 export const venueDelistingScheduled = defineEvent(
   'trade',
   'venue_delisting',
@@ -1667,7 +1644,6 @@ export const EVENT_CATALOG = {
   p2pOfferPaused,
   p2pTraderPosted,
   p2pRemarkCaseOpened,
-  recurringBuySuspended,
   venueDelistingScheduled,
   venueRiskAlerted,
   venueMarginUseWarned,

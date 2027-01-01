@@ -9,8 +9,6 @@ import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type Test
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { NO_PAUSES } from '../controls/platform-pauses.js';
-import { InMemoryRecurringStore } from '../recurring/store.js';
-import { RecurringBuys } from '../recurring/recurring-buys.js';
 import { subscribeSelfFreeze, subscribeStaffAccountFreeze } from '../self-freeze-events.js';
 import { InMemoryEntryExitStore } from './entry-exit-store.js';
 import { VenueEntryExits } from './entry-exits.js';
@@ -222,96 +220,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
         actionKey: `bf:${owner}:${id('b')}`,
       }),
     );
-  });
-
-  it('recurring buy: validUntil within 180d, self-freeze stops and stays stopped after lift, re-enable uses a new key', async () => {
-    const store = new InMemoryRecurringStore();
-    const recurring = new RecurringBuys({
-      door,
-      store,
-      keys,
-      verification: () => ({ mode: 'required', level: 'full' }),
-      keySeed: SEED,
-      liveTier: async () => 'full',
-      freeze,
-      now: () => clock,
-    });
-    const bus = new MemoryEventBus();
-    await subscribeSelfFreeze(bus, { liveRuns: null, agentOrders: null, ownAgentTrading: null, recurringBuys: recurring });
-
-    const created = await recurring.create(
-      person,
-      {
-        clientRequestId: `rec-${id('r')}-0001`,
-        owner,
-        funding: 'venue',
-        basket: [{ symbol: sym, weightPct: '100' }],
-        amount: '10',
-        frequency: 'hourly',
-      },
-      REGION,
-    );
-    expect(created.next?.step).toBe('approve_agent');
-    const firstAgent = created.venue.agentAddress;
-    await recurring.submitPermission(person, {
-      ruleId: created.ruleId,
-      actionKey: created.next!.actionKey,
-      signature: await signNext(created.next!),
-    });
-
-    const listed = (await agents()).find((x) => x.address.toLowerCase() === firstAgent);
-    expect(listed?.validUntil).not.toBeNull();
-    expect(listed!.validUntil!.getTime() - clock.getTime()).toBeLessThanOrEqual(180 * DAY_MS);
-    expect(listed!.validUntil!.getTime() - clock.getTime()).toBeGreaterThan(0);
-
-    freeze.frozenUsers.add(USER);
-    await bus.publish(
-      'selfFreezeApplied',
-      { userId: USER, freezeId: '22222222-2222-4222-8222-222222222201', since: clock.toISOString() },
-      { idempotencyKey: 'identity.self_freeze.frozen:22222222-2222-4222-8222-222222222201' },
-    );
-    const frozenView = await recurring.get(person, created.ruleId);
-    expect(frozenView.status).toBe('terminated');
-    expect(frozenView.statusReason).toBe('account_frozen');
-    expect(frozenView.next?.step).toBe('revoke_agent');
-
-    const duringFreeze = await free('USDC');
-    freeze.frozenUsers.delete(USER);
-    clock = new Date(clock.getTime() + 3_700_000);
-    await recurring.tickAll();
-    expect(await free('USDC')).toBe(duringFreeze);
-
-    const second = await recurring.create(
-      person,
-      {
-        clientRequestId: `rec-${id('r')}-0002`,
-        owner,
-        funding: 'venue',
-        basket: [{ symbol: sym, weightPct: '100' }],
-        amount: '10',
-        frequency: 'hourly',
-      },
-      REGION,
-    );
-    expect(second.status).toBe('signing');
-    expect(second.venue.agentAddress).not.toBe(firstAgent);
-    expect(second.next?.step).toBe('approve_agent');
-    await recurring.submitPermission(person, {
-      ruleId: second.ruleId,
-      actionKey: second.next!.actionKey,
-      signature: await signNext(second.next!),
-    });
-    expect(await free('USDC')).toBe(sub(duringFreeze, a('10')));
-
-    const secondKey = second.venue.agentAddress;
-    const ended = await recurring.terminate(person, second.ruleId);
-    expect(ended.next?.step).toBe('revoke_agent');
-    await recurring.submitPermission(person, {
-      ruleId: second.ruleId,
-      actionKey: ended.next!.actionKey,
-      signature: await signNext(ended.next!),
-    });
-    expect((await agents()).some((x) => x.address.toLowerCase() === secondKey)).toBe(false);
   });
 
   it('engine protections: a staff freeze hands an engine stop to the exchange at its price, leaves the one that rests there, ends the key, and revokeAgent rotates it', async () => {

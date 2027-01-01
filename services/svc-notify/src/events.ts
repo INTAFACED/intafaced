@@ -11,7 +11,6 @@ import {
   coreOpsReconciliationAlertOpened,
   coreOpsReconciliationAlertResolved,
   coreOpsReconciliationAlertUpdated,
-  recurringBuySuspended,
   agentUsageAlertCrossed,
   agentAlertFired,
   agentApprovalRequested,
@@ -740,24 +739,6 @@ export async function subscribeNotificationEvents(
           severity: guards ? 'action' : 'info',
           sourceSubject: moneyNotice.subject,
           sourceIdempotencyKey: noticeKey,
-        }),
-      );
-    }),
-  );
-
-  pendingAttachments.push(
-    attach(bus, 'recurringBuySuspended', recurringBuySuspended.subject, 'notify-recurring-buy-suspended', async (payload) => {
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.userId,
-          kind: 'trade.recurring_buy.suspended',
-          titleKey: 'notify.trade.recurring_buy_suspended.title',
-          bodyKey: 'notify.trade.recurring_buy_suspended.body',
-          params: { ruleId: payload.ruleId, asset: payload.asset, amount: payload.amount, free: payload.free },
-          href: '/wallet/venue',
-          severity: 'action',
-          sourceSubject: recurringBuySuspended.subject,
-          sourceIdempotencyKey: `${payload.ruleId}:${payload.slot}`,
         }),
       );
     }),

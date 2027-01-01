@@ -6,8 +6,6 @@ import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafa
 import { router } from '@intafaced/contracts/trpc';
 import { attachAlgoRestRoutes } from '../algo/algo-rest.js';
 import { attachLiveRunRoutes } from '../quant/live-run/rest.js';
-import { attachRecurringRestRoutes } from '../recurring/recurring-rest.js';
-import { recurringRouter } from '../recurring/router.js';
 import { bootTrade } from '../__tests__/entry.js';
 import { AGENT_ORDERS_PATH, attachAgentAccountRoutes } from './agent-account-rest.js';
 import { InMemoryAgentConnectionStore } from './agent-connection-store.js';
@@ -106,11 +104,6 @@ async function mount(confined: (p: Principal) => Promise<boolean>) {
   attachProtectionRoutes(app, null, deps);
   attachSpotConditionalRoutes(app, null, deps);
   attachLiveRunRoutes(app, null, { ...deps, regionOf: () => 'DE' });
-  attachRecurringRestRoutes(
-    app,
-    recorder('recurring', calls, { ruleId: 'rule-1', clientRequestId: 'c-1', status: 'active', slots: [] }) as never,
-    { ...deps, regionOf: () => 'DE' },
-  );
   attachAlgoRestRoutes(app, {
     ...deps,
     regionOf: () => 'DE',
@@ -139,9 +132,6 @@ async function mount(confined: (p: Principal) => Promise<boolean>) {
   });
 
   const trpcRouter = router({
-    bots: router({
-      recurring: recurringRouter(recorder('trpc.recurring', calls) as never),
-    }),
     dailyLoss: dailyLossRouter(recorder('trpc.dailyLoss', calls) as never),
     profitLock: profitLockRouter(recorder('trpc.profitLock', calls) as never),
   });
@@ -183,24 +173,6 @@ const REFUSED_REQUESTS = [
   { method: 'POST' as const, url: '/api/v1/venue/spot-agent/revoke', payload: { owner: OWNER } },
   { method: 'GET' as const, url: '/api/v1/quant/live-runs' },
   { method: 'GET' as const, url: `/api/v1/venue/own-agents/${ACCOUNT}/orders` },
-  { method: 'GET' as const, url: '/api/v1/recurring' },
-  { method: 'GET' as const, url: '/api/v1/recurring/rule-1' },
-  { method: 'GET' as const, url: '/api/v1/recurring/rule-1/runs' },
-  {
-    method: 'POST' as const,
-    url: '/api/v1/recurring',
-    payload: {
-      clientId: 'rec-1',
-      owner: OWNER,
-      basket: [{ symbol: 'BTC-USDC', weightPct: '100' }],
-      amount: '10',
-      frequency: 'daily',
-      maxInvestment: '30',
-    },
-  },
-  { method: 'PATCH' as const, url: '/api/v1/recurring/rule-1', payload: { amount: '20' } },
-  { method: 'POST' as const, url: '/api/v1/recurring/rule-1/top-up', payload: { clientId: 'top-1', amount: '5' } },
-  { method: 'POST' as const, url: '/api/v1/recurring/rule-1/stop' },
   { method: 'POST' as const, url: '/api/v1/algo', payload: { owner: OWNER, kind: 'twap' } },
   { method: 'POST' as const, url: '/api/v1/algo/orders', payload: { owner: OWNER, kind: 'twap' } },
   { method: 'GET' as const, url: '/api/v1/algo?limit=10' },
@@ -210,23 +182,10 @@ const REFUSED_REQUESTS = [
   { method: 'GET' as const, url: '/api/v1/algo/orders/twap-1' },
   { method: 'PATCH' as const, url: '/api/v1/algo/orders/twap-1', payload: { totalQty: '0.5' } },
   { method: 'DELETE' as const, url: '/api/v1/algo/orders/twap-1' },
-  {
-    method: 'POST' as const,
-    url: '/trpc/bots.recurring.create',
-    payload: {
-      clientRequestId: 'rec-trpc-1',
-      funding: 'venue',
-      owner: OWNER,
-      basket: [{ symbol: 'BTC-USDC', weightPct: '100' }],
-      amount: '10',
-      frequency: 'daily',
-      maxInvestment: '30',
-    },
-  },
-  { method: 'GET' as const, url: '/trpc/bots.recurring.list' },
+  { method: 'GET' as const, url: '/trpc/dailyLoss.get' },
   { method: 'POST' as const, url: '/trpc/dailyLoss.set', payload: { owner: OWNER, amount: '50' } },
   { method: 'POST' as const, url: '/trpc/profitLock.set', payload: { owner: OWNER, address: OWNER } },
-  { method: 'GET' as const, url: '/trpc/bots.recurring.list,bots.recurring.list?batch=1' },
+  { method: 'GET' as const, url: '/trpc/dailyLoss.get,dailyLoss.get?batch=1' },
   { method: 'GET' as const, url: AGENT_ORDERS_PATH },
   { method: 'POST' as const, url: '/api/v1/not-a-real-route', payload: {} },
 ] as const;
@@ -276,15 +235,9 @@ describe('single default-deny confinement gate for REST and tRPC (J-agents-21 #9
     const headers = signedHeaders(apiKey(KEY));
 
     for (const r of [
-      {
-        method: 'POST' as const,
-        url: '/api/v1/recurring',
-        payload: { clientId: 'rec-2', owner: OWNER, basket: [{ symbol: 'BTC-USDC' }], amount: '10', frequency: 'daily' },
-      },
       { method: 'PATCH' as const, url: '/api/v1/algo/orders/twap-1', payload: { totalQty: '0.5' } },
       { method: 'DELETE' as const, url: '/api/v1/algo/orders/twap-1' },
       { method: 'GET' as const, url: `/api/v1/venue/balances?owner=${OWNER}` },
-      { method: 'POST' as const, url: '/trpc/bots.recurring.create', payload: {} },
       { method: 'POST' as const, url: '/trpc/dailyLoss.set', payload: {} },
     ]) {
       const res = await server.inject({ ...r, headers });
@@ -307,22 +260,6 @@ describe('single default-deny confinement gate for REST and tRPC (J-agents-21 #9
     });
 
     const unconfinedHeaders = signedHeaders(apiKey(OTHER_KEY));
-    const recRes = await server.inject({
-      method: 'POST',
-      url: '/api/v1/recurring',
-      headers: unconfinedHeaders,
-      payload: {
-        clientId: 'rec-unconfined',
-        owner: OWNER,
-        basket: [{ symbol: 'BTC-USDC', weightPct: '100' }],
-        amount: '10',
-        frequency: 'daily',
-        maxInvestment: '30',
-      },
-    });
-    expect(recRes.statusCode).toBe(200);
-    expect(calls).toContain('recurring.create');
-
     const algoAmend = await server.inject({
       method: 'PATCH',
       url: '/api/v1/algo/orders/twap-1',
@@ -336,7 +273,7 @@ describe('single default-deny confinement gate for REST and tRPC (J-agents-21 #9
     const sessionHeaders = signedHeaders(session);
     const bal = await server.inject({ method: 'GET', url: `/api/v1/venue/balances?owner=${OWNER}`, headers: sessionHeaders });
     expect(bal.json().intafacedCode).toBe('trade.user_venue_off');
-    const trpcList = await server.inject({ method: 'GET', url: '/trpc/bots.recurring.list', headers: sessionHeaders });
+    const trpcList = await server.inject({ method: 'GET', url: '/trpc/dailyLoss.get', headers: sessionHeaders });
     expect(trpcList.statusCode).not.toBe(403);
     expect(asked).toBe(beforeSession);
   });
@@ -349,9 +286,8 @@ describe('single default-deny confinement gate for REST and tRPC (J-agents-21 #9
 
     for (const r of [
       { method: 'GET' as const, url: `/api/v1/venue/balances?owner=${OWNER}` },
-      { method: 'POST' as const, url: '/api/v1/recurring', payload: {} },
+      { method: 'POST' as const, url: '/trpc/dailyLoss.set', payload: {} },
       { method: 'PATCH' as const, url: '/api/v1/algo/orders/twap-1', payload: { totalQty: '0.5' } },
-      { method: 'POST' as const, url: '/trpc/bots.recurring.create', payload: {} },
     ]) {
       const res = await server.inject({ ...r, headers });
       expect(res.statusCode, `${r.method} ${r.url}`).toBe(503);
@@ -378,15 +314,9 @@ describe('single default-deny confinement gate for REST and tRPC (J-agents-21 #9
     try {
       const headers = { ...signedHeaders(apiKey(KEY), BOOT_EDGE_SECRET), 'content-type': 'application/json' };
       for (const [method, path, body] of [
-        [
-          'POST',
-          '/api/v1/recurring',
-          JSON.stringify({ clientId: 'c1', owner: OWNER, basket: [{ symbol: 'BTC-USDC' }], amount: '10', frequency: 'daily' }),
-        ],
         ['PATCH', '/api/v1/algo/orders/twap-1', JSON.stringify({ totalQty: '0.5' })],
         ['DELETE', '/api/v1/algo/orders/twap-1', undefined],
         ['GET', `/api/v1/venue/balances?owner=${OWNER}`, undefined],
-        ['POST', '/trpc/bots.recurring.create', JSON.stringify({})],
         ['POST', '/trpc/dailyLoss.set', JSON.stringify({})],
       ] as const) {
         const res = await booted.request(path, { method, headers, ...(body === undefined ? {} : { body }) });

@@ -92,8 +92,8 @@ it('has a way to stop for as long as anything may still trade', async () => {
   expect(buttons()).toEqual(['Stop everything']);
   expect(box.textContent).toContain('disconnects Your AI');
   expect(box.textContent).not.toContain('One thing still trades');
-  // A repeated buy isn't closed by any press, so nothing here promises that.
-  const buy: AloneActs = { id: 'b', kind: 'recurring_buy', name: null, state: 'leaving', wallet: null };
+  // An order in parts isn't closed by any press, so nothing here promises that.
+  const buy: AloneActs = { id: 'b', kind: 'order_in_parts', name: null, state: 'leaving', wallet: null };
   await show(<All now={known({ ...NOW, acts: [buy] })} runs={[]} />);
   expect(buttons()).toEqual(['Stop everything']);
   expect(box.textContent).not.toMatch(/clos|kept/i);

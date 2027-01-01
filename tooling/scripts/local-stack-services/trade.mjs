@@ -85,14 +85,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
     TRADE_CHART_FEED_FALLBACK_SOURCES:
       process.env.LOCAL_STACK_TRADE_CHART_FALLBACK === 'blank' ? '' : testValue('TRADE_CHART_FEED_FALLBACK_SOURCES'),
     TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT: testValue('TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT'),
-    // LOCAL TEST, not an owner decision: the lowest tier that may create a bot. Blank refuses every bot
-    // (trade.bots_verification_level_not_set, algo/bots-verification.ts), which a unit test keeps proving.
-    // `LOCAL_STACK_TRADE_BOTS_LEVEL=blank` on a restart leaves it blank, so J-copy-bots-otc-14 #2 sees every bot refused.
-    TRADE_BOTS_VERIFICATION_LEVEL: process.env.LOCAL_STACK_TRADE_BOTS_LEVEL === 'blank' ? '' : testValue('TRADE_BOTS_VERIFICATION_LEVEL'),
-    // LOCAL TEST, not an owner decision: the cap on what one recurring buy may invest in all once topped up by API (owner
-    // setting trade.recurring_topup_cap). Blank refuses every top-up (trade.recurring_topup_cap_unset, recurring/policy.ts);
-    // production stays blank until the owner sets it.
-    TRADE_RECURRING_TOPUP_CAP: testValue('TRADE_RECURRING_TOPUP_CAP'),
     // LOCAL TEST, not an owner decision: the jobs that move a recurring buy and a person's own agent plan
     // run on TEST money. Production leaves them off until an operator turns them on.
     // LOCAL_STACK_TRADE_ALGO_JOBS=off restarts trade with them off.
