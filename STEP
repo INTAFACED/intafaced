@@ -1,5 +1,3 @@
-await page.getByRole('button',{name:'Close', exact:true}).filter({visible:true}).last().click().catch(()=>{});
-const icons = await page.locator('button.noteIcon').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')));
-await page.getByText('History', {exact:true}).first().click(); await page.waitForTimeout(2500);
-await t.snap('e-history');
-return { icons, after: await page.locator('button.noteIcon, button.noteWord').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label'))) };
+await page.getByText('Closed trades', {exact:true}).click(); await page.waitForTimeout(2000);
+await t.snap('f-closed');
+return await page.locator('button.noteIcon, button.noteWord').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')));
