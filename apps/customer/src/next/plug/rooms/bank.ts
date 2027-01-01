@@ -54,6 +54,8 @@ export interface BankOrder extends BankPrice,Repeat {
  shop?:string|undefined;
  /** Cents that came back after it was paid. */
  backCents?:string|undefined;
+ /** At a till: cents of `debit` that stayed with us. */
+ ours?:string|undefined;
  /** At a till: no answer for so long that they may pay another way. `elsewhere`: they say that they did. */
  inDoubt?:true|undefined;
  elsewhere?:true|undefined;
@@ -113,7 +115,8 @@ receive():Promise<Receiving>;
  /** No test directory means no bank action should be offered. Null: nobody could say what there is, so it never reads as none. */
  home():Promise<BankHome|null>;
  save(details:Destination&{id:string;name:string}):Promise<{match:'exact'|'different'|'unknown';id:string|null}>;
- quote(payee:string,minor:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined;notNow?:true|undefined}|undefined}>;
+ /** At a shop `ours` are the cents of it that stay with us, and `free` what is left this month without them for somebody who trades here. */
+ quote(payee:string,minor:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined;notNow?:true|undefined;ours?:string|undefined;free?:string|undefined}|undefined}>;
  schedule(plan:BankPlan):Promise<BankOrder>;
  cancel(planId:string):Promise<BankOrder[]>;
  skipMonth?(planId:string,orderId:string):Promise<BankOrder[]>;

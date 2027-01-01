@@ -150,7 +150,8 @@ export function bankBook(db, clock) {
       const price = quote(target, q);
       if (!price || !target) return null;
       const said = { ...price, perDollar: String(target.perDollar) };
-      return atTill(q.token) ? atomic(() => ({ ...said, enough: rupiah.enough(q.minor) })) : said;
+      // `margin`: whether this partner lets us keep a part of what a guest pays. One that says nothing doesn't.
+      return atTill(q.token) ? atomic(() => ({ ...said, enough: rupiah.enough(q.minor), margin: 'allowed' })) : said;
     }
     if (q?.op === 'lookup')
       return atomic(() => {

@@ -36,7 +36,7 @@ fn select() -> String {
         p.monthly_zone,extract(day from p.monthly_start)::int8,p.monthly_stopped,
         bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
         CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,s.late_ms,
-        CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND f.back_ms IS NOT NULL) ELSE p.debit END,o.expired_ms IS NOT NULL
+        CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND f.back_ms IS NOT NULL) ELSE p.debit END,COALESCE(s.ours,0),o.expired_ms IS NOT NULL
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
@@ -90,6 +90,8 @@ struct Order {
     elsewhere: bool,
     late: Option<i64>,
     back: i64,
+    /// Cents of `debit` that stay with us. The partner is sent the rest.
+    ours: i64,
     /// Its time ran out. Whether it may still have left, only the stage says.
     expired: bool,
 }
@@ -133,7 +135,8 @@ impl Order {
             elsewhere: r.get(31),
             late: r.get(32),
             back: r.get(33),
-            expired: r.get(34),
+            ours: r.get(34),
+            expired: r.get(35),
         }
     }
     fn too_late(&self, now: i64) -> bool {
@@ -222,6 +225,9 @@ impl Order {
                 if let Some(value) = value {
                     fields.push((key.to_owned(), Json::str(value)));
                 }
+            }
+            if self.ours > 0 {
+                fields.push(("ours".to_owned(), Json::str(self.ours.to_string())));
             }
             if self.back > 0 {
                 fields.push(("backCents".to_owned(), Json::str(self.back.to_string())));
@@ -611,7 +617,7 @@ impl Order {
             ("token", Json::str(&self.token)),
             ("currency", Json::str(&self.currency)),
             ("minor", Json::str(self.minor.to_string())),
-            ("debit", Json::str(self.debit.to_string())),
+            ("debit", Json::str((self.debit - self.ours).to_string())),
             ("fee", Json::str("0")),
         ]);
         if let Some(reference) = &self.reference
@@ -705,7 +711,7 @@ impl Order {
                 || field(&answer, "token")? != self.token
                 || field(&answer, "currency")? != self.currency
                 || field(&answer, "minor")? != self.minor.to_string()
-                || field(&answer, "debit")? != self.debit.to_string()
+                || field(&answer, "debit")? != (self.debit - self.ours).to_string()
                 || field(&answer, "fee")? != "0"
                 || (self.reference.is_some()
                     && field(&answer, "reference").ok() != self.reference.as_deref())

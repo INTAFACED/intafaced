@@ -5,6 +5,7 @@ import type { App } from './app.js';
 import { movesWhere, planNow, type MoveRow, type PersonRow, type PlanRow } from './db.js';
 import { countedTo } from './book.js';
 import type { Head } from './network.js';
+import type { Holder } from './people.js';
 import { firstFrom, goesInFrom, isHeld, lastOf, nowBy, type Last } from './moves.js';
 import { heldFor } from './held.js';
 import {
@@ -93,6 +94,11 @@ const percent = (millionths: bigint): string => {
 
 const UNSAID = { spokenFor: null, spokenBy: null } as const;
 
+/** As `overviewOf`, for whoever may have another wallet since. What lies in the one before it is no money that the new one could pay with. */
+export async function overviewFor(app: App, holder: Holder | null): Promise<Overview> {
+  const seen = await overviewOf(app, holder?.person ?? null);
+  return holder?.isBefore ? { ...seen, elsewhere: holder.person.wallet, free: null, freeAt: null, coming: null, ...UNSAID } : seen;
+}
 export async function overviewOf(app: App, person: PersonRow | null): Promise<Overview> {
   const { settings, network, sql } = app;
   const base = {

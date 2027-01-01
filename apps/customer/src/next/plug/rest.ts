@@ -325,7 +325,7 @@ export interface Talk {
 export interface Paid {
   at: Time;
   /** `trading`: futures and coins. `withdrawals`: taking money out of trading or Spending. `the network`: what a transaction of the wallet cost. */
-  for: 'trading' | 'withdrawals' | 'the network';
+  for: 'trading' | 'withdrawals' | 'shops' | 'the network';
   /** In dollars, below zero where it was given back. Null: nobody knows, and `why` says it. */
   fee: Dec | null;
   why: string | null;

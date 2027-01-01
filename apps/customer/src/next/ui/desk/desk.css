@@ -2788,6 +2788,10 @@
     align-items: center;
     line-height: 1;
   }
+  & .offerRow span.offer {
+    gap: 12px;
+    white-space: nowrap;
+  }
   & .offerRow kbd {
     position: absolute;
     inset-inline-start: 100%;
