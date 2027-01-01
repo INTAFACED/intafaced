@@ -1,1 +1,0 @@
-const all = await kit.day('next', { home, elsewhere, user: () => user, print }); for (const one of all) print(one.row, one.seconds, one.pictures.join(' '))
