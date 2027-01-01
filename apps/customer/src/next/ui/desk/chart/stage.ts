@@ -47,6 +47,7 @@ import {
   moment,
   piece,
   pulled,
+  inSight,
   pushed,
   reaching,
   readable,
@@ -880,6 +881,11 @@ export class Stage implements Drawn {
       this.alive();
       const from = Math.max(0, Math.floor(this.placeOfX(PAD))),
         to = Math.min(n - 1, Math.ceil(this.right));
+      // However far it is pulled, sideways or up and down, candles stay in the picture. Whoever moves a mark looks at the price of that.
+      if (this.manual && !this.drag && !this.asked && !this.ghost) {
+        const candles = this.candlesFrom(from, to);
+        if (candles) this.manual = inSight(this.setup.scale, this.manual, candles);
+      }
       const aim = this.manual ?? this.fits(from, to);
       if (aim) {
         const r = this.range;
@@ -1071,6 +1077,17 @@ export class Stage implements Drawn {
   }
   private hidden(c: Candle): boolean {
     return this.ghost !== null && c.t > this.ghost.until;
+  }
+  /** From the lowest to the highest of these candles. */
+  private candlesFrom(from: number, to: number): Range | null {
+    let [lo, hi] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+    for (let i = from; i <= to; i++) {
+      const c = this.shown[i];
+      if (!c || isHole(c)) continue;
+      lo = Math.min(lo, this.plain ? c.c : c.l);
+      hi = Math.max(hi, this.plain ? c.c : c.h);
+    }
+    return hi < lo ? null : { lo, hi };
   }
   private fits(from: number, to: number): Range | null {
     let lo = Number.POSITIVE_INFINITY,
