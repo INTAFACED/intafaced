@@ -23,7 +23,7 @@ it('says which time ends what while nothing leaves', () => {
   expect(stopped).toMatch(/The claim was stopped\. No withdrawals until 30 Dec/);
   expect(stopped).not.toContain('lapses');
   // the network knows of a claim that this page hasn't read yet: then no date is said
-  expect(resting({ now: at(3), next: null, restsUntil: null }).words).toMatch(/^Friends have just claimed this account\D*moment\.$/);
+  expect(resting({ now: at(3), next: null, restsUntil: null }).words).toMatch(/^Friends just claimed this account\D*moment\.$/);
 });
 
 // Catches: whoever has an allowance reading what its owner froze, when our service only says it at the hand-in.
