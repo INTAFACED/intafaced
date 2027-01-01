@@ -3,10 +3,10 @@ import type { Feature } from '../../feature';
 export default {
   name: 'Several targets',
   called: ['targets', 'take profits', 'scale out', 'partial take profit'],
-  for: 'Take the profit of one trade in parts: each target closes its own share at its own price, and the stop guards what is left.',
+  for: 'Each target closes its own share of a trade, and the stop guards what is left.',
   never: [
     'Together they never close more than the trade.',
-    'The exchange holds each as its own order. Where it takes one for an entry (targetsByPart), each leaves with its own part and that part’s stop.',
+    'The exchange holds each as its own order. Where an entry takes one (targetsByPart), each brings its own part and stop.',
     'Moving one never touches the others.',
     'After a market close of a part, each closes the same share of the rest.',
   ],
