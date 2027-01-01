@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:net';
+import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import EmbeddedPostgres from 'embedded-postgres';
 import postgres from 'postgres';
 import { expect, it, vi } from 'vitest';
 import { freePort, postgresProcesses, serverOf, startPostgres } from './postgres.js';
@@ -83,8 +84,55 @@ it('runs under a user without rights, also when the tests run as root, and ends 
   }
 });
 
-// From here on the tests run side by side: each has databases and folders of its own. The two above stay alone, because the second one listens
-// to every `process.kill` of this process.
+/** Somebody else takes the port just before the server would listen there, the first `times` times. */
+async function withPortsTaken(times: number, work: (taken: number[]) => Promise<void>): Promise<void> {
+  const others: Server[] = [];
+  const taken: number[] = [];
+  const { start } = EmbeddedPostgres.prototype;
+  const spy = vi.spyOn(EmbeddedPostgres.prototype, 'start').mockImplementation(async function (this: EmbeddedPostgres) {
+    if (taken.length < times) {
+      const { port } = Reflect.get(this, 'options') as { port: number };
+      const other = createServer((socket) => socket.destroy());
+      await new Promise<void>((resolve, reject) => other.once('error', reject).listen(port, '127.0.0.1', resolve));
+      others.push(other);
+      taken.push(port);
+    }
+    return start.call(this);
+  });
+  try {
+    await work(taken);
+  } finally {
+    spy.mockRestore();
+    for (const other of others) other.close();
+  }
+}
+
+// Catches: a run that goes red, without a word why, because another process chose the same port while this one made its folder (#21820).
+it('takes another port when somebody has taken the first one in the meantime', async () => {
+  await withPortsTaken(1, async (taken) => {
+    const server = await startPostgres('feature-test-kit-port');
+    try {
+      const url = await server.database('try_me');
+      expect(taken).toHaveLength(1);
+      expect(Number(new URL(url).port)).not.toBe(taken[0]);
+      const sql = postgres(url, { max: 1 });
+      expect((await sql`SELECT current_database() AS name`).map((row) => row.name)).toEqual(['try_me']);
+      await sql.end({ timeout: 5 });
+    } finally {
+      await server.stop();
+    }
+  });
+});
+
+it('says what the server wrote when it does not start, and leaves no folder', async () => {
+  await withPortsTaken(Infinity, async () => {
+    await expect(startPostgres('feature-test-kit-port')).rejects.toThrow(/could not bind IPv4 address "127\.0\.0\.1"/);
+  });
+  expect(await foldersOf('feature-test-kit-port')).toEqual([]);
+});
+
+// From here on the tests run side by side: each has databases and folders of its own. Those above stay alone, because they listen to every
+// `process.kill` of this process, or change how its servers start.
 it.concurrent('reports a slow statement, a long wait for a lock and a deadlock, and only when it is asked to', async () => {
   const said: string[] = [];
   const spy = vi.spyOn(process.stderr, 'write').mockImplementation((text) => said.push(String(text)) > 0);
