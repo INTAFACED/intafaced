@@ -1,1 +1,1 @@
-await t.go('/money'); return (await page.innerText('body')).slice(0,2800)
+const p = await home('phone'); await p.go('/money'); await p.snap('phone-money-empty'); const b = await p.page?.innerText?.('body'); return { has: Object.keys(p), text: (b||'').slice(0,1500) }
