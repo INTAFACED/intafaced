@@ -1,6 +1,0 @@
-const out = {};
-t = await open('phone'); const p = t.page;
-await p.locator('button:visible', { hasText: 'Long $' }).first().click(); await p.waitForTimeout(3000);
-await t.snap('r6-coin');
-out.buttons = await p.locator('button:visible').allInnerTexts().then(x=>x.map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,900));
-return out;
