@@ -1,16 +1,6 @@
 const pg = P.page;
-await pg.getByRole('button', { name: /^Withdraw / }).last().click(); await pg.waitForTimeout(1500);
-await pg.getByLabel(/^Amount$/).last().fill('350'); await pg.waitForTimeout(2000);
-await pg.getByRole('button', { name: 'Review', exact: true }).last().click(); await pg.waitForTimeout(4000);
-await hold(P, 'Hold to request withdrawal'); await pg.waitForTimeout(20000);
-const pending = ((await pg.locator('body').innerText()).match(/Withdrawal: [^\n]*\n[^\n]*/) || [''])[0].replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
-// the thief keeps a copy of the main key; the owner goes on with a fresh device
-globalThis.oldKey = (await P.cdp.send('WebAuthn.getCredentials', { authenticatorId: P.authId })).credentials[0];
-await auth(P);
-await pg.evaluate(() => Object.keys(localStorage).filter((k) => /\.(main-key|main-key-shown|protected-draft|setup)$/.test(k)).forEach((k) => localStorage.removeItem(k)));
-await pg.goto(APP + '/uc/account?kept=protect'); await pg.waitForTimeout(8000);
-await pg.getByRole('button', { name: 'Somebody else has my main key' }).last().click(); await pg.waitForTimeout(6000);
-await P.snap('stolen');
-const s = (await sheet(P, 'Somebody else has my main key\n')).slice(0, 900);
-const btns = (await pg.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-4);
-return { pending, have: !!oldKey, s, btns };
+await pg.getByRole('button', { name: 'Create new main key' }).last().click(); await pg.waitForTimeout(8000);
+await P.snap('stolen-key-made');
+const s = (await sheet(P, 'Somebody else has my main key\n')).slice(0, 1200);
+const btns = (await pg.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-6);
+return { s, btns, names: Object.keys(F) .join(), vars: Object.keys(globalThis).filter((k) => /link|addr|F|P/.test(k)).join() };
