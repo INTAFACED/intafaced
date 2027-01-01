@@ -1,0 +1,5 @@
+const P = await home('phone'); const p=P.page; const txt = async (q=p)=> (await q.locator('body').innerText()).replace(/\s+/g,' ');
+const tap = async (re,q=p)=>{ const b=q.getByRole('button',{name:re}).or(q.getByRole('link',{name:re})).first(); await b.click({timeout:6000}); await kit.wait(1500); };
+await p.goto(new URL('/you',p.url()).href).catch(()=>{}); await kit.wait(2500); print('YOU', p.url().replace(/https?:\/\/[^/]+/,''), (await txt()).slice(0,500));
+try { if(!/Language/.test(await txt())) await tap(/account/i); await tap(/Language/); } catch(e){ print('lang fail', String(e).slice(0,250)); }
+for (const r of ['/home','/money','/trade','/activity']) { try { await P.go(r); await kit.wait(2000); await P.snap('es'+r.replace(/\//g,'-')); print('== ES',r,(await txt()).slice(0,1100)); } catch(e){print('FAIL',r,String(e).slice(0,150));} }
