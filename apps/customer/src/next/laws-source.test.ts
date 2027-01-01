@@ -1627,7 +1627,7 @@ live/money/files.ts
   Sent → out
   Time (UTC) What Detail Market Asset Amount Fee, USD Changed  → amount | fee
   To (UTC) → to
-  To and from sub-accounts, vaults, staking and loans, not cou → apart
+  To and from sub-accounts, vaults, staking and loans → apart
   Total → fee | total
   Trading → trading
   not known → effect | net
@@ -6032,9 +6032,9 @@ ui/columns/months.tsx
   Correction → corrected
   Fees → fees
   Funding → funding
-  Not counted here → apart
   Not listed yet → unlisted
   Opening balance → from | start | v
+  Other transfers → apart
   Rounding → rounding
   Went out → out
   You have now It ended with → to | end
