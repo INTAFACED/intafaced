@@ -3,7 +3,7 @@ import { add, isZero, neg } from '../../base/dec.ts';
 import { coinFill, fillPrice, isUnderway } from '../../base/activity-amounts.ts';
 import { short } from '../../base/format.ts';
 import { ManualMark } from '../../base/manual-mark.tsx';
-import { useContext, useMemo, useState, type JSX, type ReactNode } from 'react';
+import { useContext, useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { Dec } from '../../plug.ts';
 import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
 import {
@@ -185,7 +185,7 @@ export function Months({ each, taxes, ahead }: { each?: boolean; taxes?: boolean
       </header>
       <div className="mo-in" ref={box}>
         {s ? (
-          <Month key={s.id} s={s} low={h > 0 && h < LOW} taxes={!!taxes} />
+          <Month key={s.id} s={s} high={h} taxes={!!taxes} />
         ) : (
           <>
             <Why what="Your months" of={[statements]} none={NO_MONTH} />
@@ -212,19 +212,29 @@ function ToTaxes(): JSX.Element | null {
 }
 /** Below this many pixels eight lines, the note and the button don't all have room. */
 const LOW = 210;
-/** A month as a bank writes it: with what it began, what came and went, and with what it ends. Every bar stands where the one above it ended. `low`: only the lines in which something happened. */
-function Month({ s, low, taxes }: { s: Statement; low?: boolean; taxes?: boolean }): JSX.Element {
+/** A line less high than this is printed over the next one. */
+const LINE = 13;
+/** A month as a bank writes it: with what it began, what came and went, and with what it ends. Every bar stands where the one above it ended.
+ *  `high`: the box it stands in, once it is measured. In a low one it has only the lines in which something happened. Where even those don't fit one under
+ *  the other, whatever the size of the window, they stand in two columns without their bars. */
+function Month({ s, high = 0, taxes }: { s: Statement; high?: number; taxes?: boolean }): JSX.Element {
   const plug = usePlug(),
-    [said, tell] = useState('');
+    [said, tell] = useState(''),
+    [foot, { h: under }] = useSize<HTMLDivElement>('before paint'),
+    low = high > 0 && high < LOW,
+    steps = stepsOf(s, low),
+    lines = steps.length + 2,
+    /** The box's own padding under the buttons. */ rest = low ? 4 : 12,
+    two = high > 0 && high - under - rest < lines * LINE;
   return (
     <>
-      <div className="mo-lines">
+      <div className={`mo-lines${two ? ' two' : ''}`} style={two ? ({ '--rows': Math.ceil(lines / 2) } as CSSProperties) : undefined}>
         <div className="mo-line last">
           <span className="name">Opening balance</span>
           <i>{everywhere(s.from)}</i>
           <span className="n">{cash(s.start)}</span>
         </div>
-        {stepsOf(s, low).map((x) => (
+        {steps.map((x) => (
           <div key={x.name} className={`mo-line ${tone(x.v)}`}>
             <span className="name">{x.name}</span>
             <i>{!isZero(x.v) ? <b style={{ left: `${x.from}%`, width: `${x.wide}%` }} /> : null}</i>
@@ -237,7 +247,7 @@ function Month({ s, low, taxes }: { s: Statement; low?: boolean; taxes?: boolean
           <span className="n">{cash(s.end)}</span>
         </div>
       </div>
-      <div className={`mo-foot${low ? ' low' : ''}`}>
+      <div className={`mo-foot${low ? ' low' : ''}`} ref={foot}>
         <p className="words" title={s.note ?? undefined}>
           {s.note}
         </p>
