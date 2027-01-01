@@ -1,5 +1,4 @@
-const o = await kit.another(); await o.go('/money'); await o.page.getByText('People',{exact:true}).first().click(); await o.page.waitForTimeout(1500);
-await o.page.getByRole('button',{name:'Let others find me',exact:true}).first().click(); await o.page.waitForTimeout(2500);
-const words=await o.page.locator('body').innerText(); const h=words.match(/trader_\w+/)?.[0]; print(h, words.match(/.{0,80}find.{0,120}/gi)?.slice(0,4));
-await t.page.getByPlaceholder('0',{exact:true}).last().fill('7'); await t.page.getByPlaceholder('Their @handle').fill(h??''); await t.page.getByPlaceholder('Say what it is for').fill('Rent share'); await t.page.waitForTimeout(4000);
-print((await t.page.getByRole('button').allInnerTexts()).slice(-12).join(' | ')); await t.snap('week2');
+const p=t.page; await p.getByText('you never paid them').first().click(); await p.waitForTimeout(1500);
+const last=async()=>(await p.getByRole('button').allInnerTexts()).slice(-12).join(' | '); print(await last());
+await p.getByRole('button',{name:/^Review/}).last().click({timeout:5000}); await p.waitForTimeout(3000);
+const h=p.getByRole('button',{name:/^Hold/}).last(); print(await h.innerText()); await h.click({delay:2000}); await p.waitForTimeout(8000); print(await last()); await t.snap('week3');
