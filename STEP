@@ -1,5 +1,2 @@
-t = await home('phone');
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=OP-PERP');
-await page.waitForTimeout(6000);
-await t.snap('j-op');
-return String(await kit.pressable(page)).slice(0,1500);
+await t.snap('j2');
+return { keys: Object.keys(t), vp: t.page?.viewportSize?.(), text: t.page ? (await t.page.locator('body').innerText()).slice(0,900) : null };
