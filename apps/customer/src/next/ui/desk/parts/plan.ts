@@ -183,7 +183,6 @@ export function usePlan(m: Market, seat: Seat = '') {
   const [schedule, scheduleTo] = useState<import('../../../plug').SpreadTerms | null>(was?.spread ?? null);
   const canSpread =
     !!p.spreads &&
-    p.mode === 'practice' &&
     p.replayAt === undefined &&
     m.kind === 'perp' &&
     kind === 'market' &&

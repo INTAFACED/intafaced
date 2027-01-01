@@ -1,4 +1,5 @@
 import { PRACTICE_VENUE_ID } from '@intafaced/venue-contracts';
+import { takesSpreads } from './spread.js';
 import type { PaidSignatureGate } from './paid-signatures.js';
 import { requiresLiveWalletConnection, type VenueWalletConnectionGate } from './wallet-connection.js';
 import { isExplicitDevOrTest } from '@intafaced/config';
@@ -916,7 +917,9 @@ export type ConnectedUserVenue = UserVenue & {
 };
 
 export interface UserVenueDoorDeps {
-  readonly stopSpreads?: ((exit: { userId: string; account: UserVenueAccount; symbol: string; at: Date }) => Promise<void>) | undefined;
+  readonly stopSpreads?:
+    | ((exit: { userId: string; account: UserVenueAccount; symbol: string; at: Date; whole: () => Promise<boolean> }) => Promise<void>)
+    | undefined;
   readonly connect: () => Promise<ConnectedUserVenue>;
   readonly appEnv: string | undefined;
   readonly betaPosture?: string;
@@ -5143,26 +5146,32 @@ export class UserVenueDoor {
       // checks any piece that was signed before the schedule could be turned off.
       const exit = p.intent;
       if (
-        p.venueId === PRACTICE_VENUE_ID &&
+        this.deps.stopSpreads &&
+        takesSpreads(venue.venue) &&
         p.account.subAccount === null &&
         exit.kind === 'place_order' &&
         exit.reduceOnly &&
         exit.type === 'market' &&
         !exit.trigger &&
-        !exit.closesEntryKey &&
-        this.deps.stopSpreads
+        !exit.closesEntryKey
       ) {
+        const closesAll = async () =>
+          exit.practiceCloseSpread ??
+          (await venue.positions(p.account)).value.some(
+            (position) =>
+              position.symbol === exit.symbol &&
+              position.size > ZERO &&
+              position.size <= exit.amount &&
+              (position.side === 'long' ? exit.side === 'sell' : exit.side === 'buy'),
+          );
         try {
-          const whole =
-            exit.practiceCloseSpread ??
-            (await venue.positions(p.account)).value.some(
-              (position) =>
-                position.symbol === exit.symbol &&
-                position.size > ZERO &&
-                position.size <= exit.amount &&
-                (position.side === 'long' ? exit.side === 'sell' : exit.side === 'buy'),
-            );
-          if (whole) await this.deps.stopSpreads({ userId: signed.userId, account: p.account, symbol: exit.symbol, at: signed.createdAt });
+          await this.deps.stopSpreads({
+            userId: signed.userId,
+            account: p.account,
+            symbol: exit.symbol,
+            at: signed.createdAt,
+            whole: closesAll,
+          });
         } catch {
           // Never hold up an exit. An unconfirmed schedule remains visible with its Stop control.
           process.stderr.write('trade.spread.stop_unconfirmed\n');

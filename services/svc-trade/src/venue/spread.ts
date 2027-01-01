@@ -27,10 +27,13 @@ export const takesSpreads = (venue: UserVenueDescriptor): boolean => venue.pract
 
 export const bringsItsStop = (row: Pick<VenueAlgoOrder, 'stop' | 'venueId'>): boolean =>
   row.stop !== undefined && row.venueId !== PRACTICE_VENUE_ID;
-/** A piece that leaves with its own stop: the two orders of one signed action. */
+/** A piece that leaves with its own stop, the two orders of one signed action, and what may have to follow it. */
 export const pieceKeys = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'>, slice: number) => {
-  const entry = entryKeyOf(venueAlgoKey(row, slice));
-  return { entry, stop: exitKeyBesideEntry(entry, 'stop_loss')! };
+  const piece = venueAlgoKey(row, slice);
+  const entry = entryKeyOf(piece);
+  const stop = exitKeyBesideEntry(entry, 'stop_loss');
+  if (stop === null) throw new TypeError('An entry always has a name for its stop.');
+  return { entry, stop, closed: `${piece}:closed-again` };
 };
 
 /** Divide whole lots. Vary neighbouring pieces in pairs, without changing their total or crossing the minimum. Persist this plan once. */

@@ -65,9 +65,9 @@ export function overTime(typed: string): OverTime | null {
   return { stem, minutes, said: said.trim() };
 }
 
-/** Whether such an order can be made here: on our own exchange, and not in the past or on somebody else's account. */
+/** Whether such an order can be made here: where the exchange takes a stop with each piece, and not in the past or on somebody else's account. */
 export const spreads = ({ plug }: Pick<Seen, 'plug'>): boolean =>
-  !!plug.spreads && plug.mode === 'practice' && plug.replayAt === undefined && !plug.borrowed;
+  !!plug.spreads && plug.replayAt === undefined && !plug.borrowed;
 
 const coinIn = ({ plug }: Pick<Seen, 'plug'>): ((word: string) => boolean) => {
   const { calls, said } = marketsOf(plug);

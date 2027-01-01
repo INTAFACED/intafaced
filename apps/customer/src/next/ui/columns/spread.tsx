@@ -46,7 +46,7 @@ export function SpreadField({ slips = null, ...props }: ComponentProps<View['Spr
 const Rows = later<ComponentProps<View['Rows']>>(() => screen().then((m) => m.Rows));
 
 export function useSpreads(plug: Plug) {
-  const available = plug.mode === 'practice' && plug.replayAt === undefined && !plug.borrowed ? plug.spreads : undefined;
+  const available = plug.replayAt === undefined && !plug.borrowed ? plug.spreads : undefined;
   return useLive(available?.orders ?? NOT_YET);
 }
 const NOTHING_RUNS = still<readonly OverTime[]>({ is: 'known', value: [], at: 0 });

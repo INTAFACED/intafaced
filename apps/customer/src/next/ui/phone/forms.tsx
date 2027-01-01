@@ -698,7 +698,6 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
   const [schedule, scheduleTo] = useState<import('../../plug').SpreadTerms | null>(was?.spread ?? null);
   const canSpread =
     !!plug.spreads &&
-    plug.mode === 'practice' &&
     plug.replayAt === undefined &&
     m?.kind === 'perp' &&
     kind === 'now' &&
