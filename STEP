@@ -1,4 +1,4 @@
-await sp.getByLabel('Amount').first().fill('120000').catch(async()=>{await sp.locator('input').first().fill('120000')}); await sp.getByRole('button',{name:'Show code'}).click(); await sp.waitForTimeout(2500);
+await sp.getByLabel('Amount in rupiah').fill('120000'); await sp.getByRole('button',{name:'Show code'}).click(); await sp.waitForTimeout(3000);
 await sp.screenshot({path: kit.here.out+'/shop-code.png'}); 
-print((await sp.locator('body').innerText()).slice(90,900)); const html = await sp.locator('main, body').first().innerHTML(); globalThis.code = (html.match(/000201[0-9A-Za-z .\-]+6304[0-9A-F]{4}/)||[])[0]; print(code ?? 'no code in html');
-print((await sp.locator('button').allInnerTexts()).join(' | '));
+print((await sp.locator('body').innerText()).slice(90,700)); const html = await sp.locator('body').innerHTML(); globalThis.code = (html.match(/000201[0-9A-Za-z .\-]+6304[0-9A-F]{4}/)||[])[0]; print(code ?? 'no code in html');
+print(await sp.evaluate(() => [...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText||b.ariaLabel).join(' | ')));
