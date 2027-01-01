@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","15","The review. But first 'allow this browser to send your orders'. Is this going to ask MetaMask to sign? Mine is locked. And the page behind the chart is showing through, the Night Shift text is mixed into the chart, looks glitched. Also now it's 497.22, before it was 497.35. It says it can never withdraw, so I'll press Allow trading and see."]);
+await globalThis.nc.do(print, ["press","Allow","trading"]);
