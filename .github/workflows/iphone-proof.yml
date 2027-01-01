@@ -1,0 +1,65 @@
+# Only on this branch, for the proof of #22632. Gone before the pull request.
+name: iPhone proof
+on:
+  push:
+    branches: [claude/fix-22632]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Xcode
+        run: xcodebuild -version; ls -d /Applications/Xcode*; xcrun simctl list runtimes
+      - name: The project on main
+        run: |
+          git worktree add -q "$RUNNER_TEMP/main" origin/main
+          ! xcodebuild -list -project "$RUNNER_TEMP/main/apps/mobile/ios/App/App.xcodeproj"
+      - name: The project here
+        run: xcodebuild -list -project apps/mobile/ios/App/App.xcodeproj
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter mobile
+      - name: Capacitor's files, without an address
+        working-directory: apps/mobile
+        run: |
+          mv capacitor.config.js "$RUNNER_TEMP/"
+          node node_modules/@capacitor/cli/bin/capacitor sync ios
+          mv "$RUNNER_TEMP/capacitor.config.js" .
+          git status --short
+      - name: Build, Debug and Release
+        run: |
+          for c in Debug Release; do
+            xcodebuild -project apps/mobile/ios/App/App.xcodeproj -scheme App -configuration $c -sdk iphonesimulator \
+              -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/$c.log" 2>&1 \
+              || { grep -E "error:" "$RUNNER_TEMP/$c.log"; tail -60 "$RUNNER_TEMP/$c.log"; exit 1; }
+            grep -E "warning:" "$RUNNER_TEMP/$c.log" | sort -u | head -20 || true
+            tail -3 "$RUNNER_TEMP/$c.log"
+          done
+      - name: Open it
+        run: |
+          app="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+          plutil -p "$app/Info.plist"
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" "$app"
+          xcrun simctl launch "$id" app.intafaced.mobile
+          mkdir "$RUNNER_TEMP/seen"
+          sleep 2; xcrun simctl io "$id" screenshot "$RUNNER_TEMP/seen/early.png"
+          sleep 25; xcrun simctl io "$id" screenshot "$RUNNER_TEMP/seen/open.png"
+          xcrun simctl spawn "$id" launchctl list | grep app.intafaced.mobile
+          xcrun simctl terminate "$id" app.intafaced.mobile
+          sleep 3; xcrun simctl io "$id" screenshot "$RUNNER_TEMP/seen/home.png"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: seen
+          path: ${{ runner.temp }}/seen
+          retention-days: 3
