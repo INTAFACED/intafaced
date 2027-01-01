@@ -1,1 +1,6 @@
-print(t.snap('now'), JSON.stringify(await t.state()), await t.names());
+await t.back(); await kit.wait(2000); t.device.again();
+const { freshTester } = kit;
+if (freshTester) t.who = freshTester();
+const j = await t.journey(print);
+await j.invited(); await j.signUp(); await j.join(); await j.order();
+print(await t.names());
