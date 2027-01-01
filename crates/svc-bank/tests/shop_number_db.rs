@@ -6,7 +6,7 @@ use crate::shop_payments_db::{Pay, code_of, has, open, pay, scan};
 use crate::till_db::joins;
 use service_kit::json::Json;
 
-const CAFE: &str = "Simulated Kopi Satu";
+const CAFE: &str = "Kopi Satu";
 fn sticker(k: &Kit) -> String {
     let Json::Array(codes) = call(k, HOLDER, CUSTOMER, "bankPay.shopCodes", &Json::Null).ok()
     else {
