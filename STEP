@@ -1,5 +1,20 @@
-const sq = async (l) => (await l.innerText()).replace(/\s+/g, ' ');
-const line = async (p = page) => { for (const s of await p.locator('.one-line-pane, .after.oneLine').all()) if (await kit.vis(s)) return (await s.innerText()).replace(/\s+/g, ' '); return 'SILENT'; };
 const ph = await home('phone');
-const p = ph.page ?? page;
-print(Object.keys(ph).join(' '));
+const p = ph.page;
+await p.goto('https://app.intafaced.com/coin/ETH').catch(async () => { print(p.url()); });
+await kit.wait(3000);
+print(p.url());
+const one = p.getByRole('button', { name: 'Short', exact: true }).first();
+await one.click();
+await kit.wait(2000);
+const sheet = p.getByRole('dialog').last();
+const worth = sheet.getByRole('button', { name: 'Worth', exact: true });
+if (await kit.vis(worth)) await worth.click();
+await sheet.getByRole('textbox', { name: 'Worth' }).fill('1500');
+await kit.wait(1500);
+const key = sheet.getByRole('button', { name: 'Review', exact: true });
+print('KEY', await key.count(), await key.first().getAttribute('aria-disabled'));
+print((await sheet.innerText()).replace(/\s+/g, ' ').slice(-500));
+const keeps = () => p.evaluate(() => Object.entries(localStorage).filter(([k]) => k.endsWith('.held-back')).map(([k, v]) => v));
+for (const x of [3000, 3010, 2990]) { await kit.price('ETH', x); await kit.wait(1200); await key.first().click({ force: true }); await kit.wait(300); }
+print('after', JSON.stringify(await keeps()));
+await ph.snap('p-sheet');
