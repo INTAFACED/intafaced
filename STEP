@@ -1,1 +1,4 @@
-return (await page.locator('body').innerText()).slice(0,3500);
+await page.getByText('Notifications', { exact: true }).first().click();
+await page.waitForTimeout(3000);
+await t.snap('l-tell');
+return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,2500);
