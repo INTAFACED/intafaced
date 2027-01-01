@@ -1,0 +1,7 @@
+globalThis.txt = async (p, n = 9999) => (await p.locator('body').innerText()).replace(/\n+/g, ' / ').replace(/0x\w{6,}/g, '0x…').slice(0, n);
+globalThis.last = ''; page.on('response', async (r) => { if (/v1\/overview$/.test(new URL(r.url()).pathname)) { const s = await r.text().catch(() => ''); const i = s.lastIndexOf('"day"'); if (i > 0) last = s.slice(i, i + 300); } });
+globalThis.U = new URL(page.url()).origin;
+globalThis.says = async (p) => { const s = await txt(p); return s.match(/You can (spend|send).{0,430}/)?.[0]; };
+print('out', await t.out(2000)); await page.goto(U + '/money'); await page.waitForTimeout(6000); print('MONEY', await says(page)); print(last); await t.snap('own-money');
+await page.goto(U + '/home'); await page.waitForTimeout(4000); print('HOME', await says(page)); await t.snap('own-home');
+await page.goto(U + '/pay'); await page.waitForTimeout(4000); print('PAY', await says(page)); await t.snap('own-pay');
