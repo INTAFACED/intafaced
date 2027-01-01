@@ -1,2 +1,1 @@
-// what a stop that fills says on the phone, and the staff's page for written incidents
-const q = c1.page; for (const r of ['/health', '/identity-ops', '/accounts']) { await q.goto(A.ADMIN + r); await kit.wait(4000); print(r, (await sq(q, 1400)).replace(/^.*?Sign out/i, '')); } await q.goto('https://app.local-test.invalid/status'); await kit.wait(3000); print('STATUS PAGE', await sq(q, 900)); await c1.snap('status');
+print(1)
