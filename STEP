@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["look"]);
+await globalThis.nc.do(print, ["say","8","I held it and... nothing? Still says Hold to long BTC. And the home page text is showing through the chart, ghosted. Did it go or not? Nothing says. Hold again."]);
