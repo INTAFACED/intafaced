@@ -9627,6 +9627,7 @@ ui/glass/stage-ask.ts
   .target → target
   .whole → names.whole
   =NAMED → raw
+  =all → leaves
   =amount → size.amount | size | value | mul·floor | mul#0:lies | mul#1:part
   =at → price
   =cleanLeft → left ×2
@@ -9639,6 +9640,7 @@ ui/glass/stage-ask.ts
   =mark → mark
   =n → min·4
   =positions → profit ×6 | value ×2
+  =saysMore → index ×2
   =score → volume
   =secondPrice → left
   =stands → leverage | value
@@ -11054,7 +11056,7 @@ ui/phone/finds.tsx
   .k → room
   .open → open
   =at → max·0 | max#1:first
-  =form → open
+  =form → open | leaves
   =id → value
   =says → says
   =waits → late.waits ×2
