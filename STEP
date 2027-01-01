@@ -1,1 +1,1 @@
-await t.go('/activity'); await kit.wait(15000); print(t.snap('fund'), (await t.text()).slice(0,2200));
+await t.go('/home'); await t.says('BTC sold',60000); await t.tap('Activity'); await kit.wait(6000); print((await t.text()).slice(0,1800), t.snap('f1')); print((await t.names()).slice(0,1500));
