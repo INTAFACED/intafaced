@@ -1,4 +1,9 @@
-await page.waitForTimeout(45000);
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(300, 1500));
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/0x|Copy|Follow|Go on/i.test(x)).slice(0,12).join(' | '));
-await t.snap('answer');
+for (let i = 0; i < 10; i++) {
+  const b = (await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x.*(0,|000)/.test(x)).slice(0,3);
+  if (i === 9 || b.every(x => !/Waiting|Reading/.test(x))) { print(b.join(' | ')); break; }
+  await page.waitForTimeout(8000);
+}
+await page.getByRole('button', { name: /^0x7c80/ }).first().click().catch(e=>print('x', String(e).slice(0,100)));
+await page.waitForTimeout(2500);
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(280, 1300));
+await t.snap('answer2');
