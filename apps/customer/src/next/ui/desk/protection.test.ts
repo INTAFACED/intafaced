@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Draft, Position, Reviewed } from '../../plug';
-import { aged, asRead, coverage, sameReduction } from './protection';
+import { aged, asRead, coverage, lessAtStop, sameReduction } from './protection';
 
 // Holding Close or Half on a position's row sends that close without the review. This is the gate
 // it passes: whatever it lets through can only make the position on that row smaller, by no more than the row said. TEST figures.
@@ -54,6 +54,25 @@ it('a stop for a part is told as a part, also from an old answer', () => {
     guardsRead: 'known',
   });
   for (const said of [coverage(part), asRead(aged(part))]) expect(said).toMatchObject({ status: 'Partial · 7.95 of 130.34', full: false });
+});
+
+// Catches: "$6.01 more at risk" for $1.01: the review in dollars beside a stop that was still in the coin its market counts in (#19862).
+it('compares a stop with a wider one in the same dollars', () => {
+  const at = (trigger: string) => ({ orderId: trigger, trigger, result: '-1000', open: null });
+  const one = was({ guardsRead: 'known', liquidation: null, stop: at('2900') });
+  const guard = (trigger: string) =>
+    ({ orderId: trigger, kind: 'stop', trigger, covers: '0.25', state: 'armed', rests: 'exchange' }) as const;
+  const two = { ...one, guards: [guard('2900'), guard('2850')] };
+  for (const held of [one, two]) {
+    // 1,000 of it lost there now and 1,001 at the wider one, at 1.005: 1,006.005 less 1,005
+    expect(lessAtStop(held, '2800', { ifStop: '-1006.005', rate: '1.005' })).toEqual({ less: '1.005' });
+    // and 2,000 at 0.995: 1,990 less 995
+    expect(lessAtStop(held, '2800', { ifStop: '-1990', rate: '0.995' })).toEqual({ less: '995' });
+    // where the review is in the market's own coin, as all of them are in USDC
+    expect(lessAtStop(held, '2800', { ifStop: '-1001' })).toEqual({ less: '1' });
+  }
+  // wider is said also where no amount is known
+  expect(lessAtStop(one, '2800', { ifStop: null, rate: null })).toEqual({ less: null });
 });
 
 describe('holding Close or Half', () => {

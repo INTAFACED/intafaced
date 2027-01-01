@@ -707,6 +707,16 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return q.includeFigures === 'true' ? { ...read, figures: venueBalanceFigures(venue.venue, read, new Date()) } : read;
     },
     '/api/v1/venue/orders/open': async (d, _q, { account: a, principal: p }) => d.openOrders(p, a),
+    '/api/v1/venue/orders/over-time': async (d, _q, { account: a }) => {
+      const venue = await d.venue();
+      if (!venue.ordersOverTime)
+        throw new VenueRefusalError({
+          venueId: venue.venue.id,
+          code: 'not_offered',
+          detail: `${venue.venue.displayName} carries out no order over time`,
+        });
+      return venue.ordersOverTime(a);
+    },
     '/api/v1/venue/positions': async (d, q, { account: a }) => {
       const venue = await d.venue();
       const read = await venue.positions(a);
@@ -976,6 +986,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   for (const path of [
     '/api/v1/venue/balances',
     '/api/v1/venue/orders/open',
+    '/api/v1/venue/orders/over-time',
     '/api/v1/venue/positions',
     '/api/v1/venue/agents',
     '/api/v1/venue/sub-accounts',

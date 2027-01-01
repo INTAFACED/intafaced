@@ -4611,6 +4611,7 @@
     "bankPay.save": 501,
     "bankPay.schedule": 502,
     "bankPay.shop": 528,
+    "bankPay.shopElsewhere": 482,
     "bankPay.till": 531,
     "bankPay.tillRefund": 540,
     "bankPay.tillShop": 534,

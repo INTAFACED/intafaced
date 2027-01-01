@@ -49,7 +49,8 @@ SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, ce
         THEN CASE coalesce(o.stage,b.stage) WHEN 'cancelling' THEN 'review' ELSE 'submitting' END
       WHEN EXISTS (SELECT 1 FROM bank.partner_moves m WHERE m.key='dated-bill:'||b.id||':reserve') THEN 'reserved'
       ELSE 'waiting' END AS stage) n
-    CROSS JOIN LATERAL (SELECT COALESCE(sum(f.cents),0)::int8 AS cents FROM bank.shop_refunds f WHERE f.paid=b.id AND f.back_ms IS NOT NULL) r
+    CROSS JOIN LATERAL (SELECT CASE WHEN EXISTS(SELECT 1 FROM bank.shop_payments s WHERE s.plan=o.plan AND s.back_ms IS NOT NULL) THEN (b.amount*100)::int8
+      ELSE (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=b.id AND f.back_ms IS NOT NULL) END AS cents) r
   WHERE b.user_id=$1 AND n.stage<>'waiting' AND (n.stage<>'cancelled' OR EXISTS (
     SELECT 1 FROM bank.partner_moves m WHERE m.to_user=$1 AND m.to_space IN ('bill:'||b.id,'bank-pay:'||b.id)))
   UNION ALL
