@@ -1,8 +1,11 @@
 const clean=s=>String(s).replace(/0x[0-9a-fA-F…]+/g,'0x…');
 const o=[];
-o.push(clean(JSON.stringify(await t.out(500,{send:false}).catch(e=>e.message.slice(0,300)))));
-await t.snap('transfer-review');
-await page.keyboard.press('Escape'); await t.draws(20);
-o.push(clean(JSON.stringify(await t.out(500).catch(e=>e.message.slice(0,300)))));
-await t.snap('transfer-sent');
+await page.keyboard.press('Escape');
+const rooms = page.getByRole('tablist',{name:'Rooms'});
+await rooms.getByRole('tab',{name:'Money'}).click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Buy',exact:true}).first().click();
+await page.waitForTimeout(2000);
+await t.snap('buy-coin-form');
+o.push(clean((await page.locator('body').innerText()).slice(-2500)));
+o.push((await kit.pressable(page)).toString().slice(-900));
 return o.join('\n---\n');
