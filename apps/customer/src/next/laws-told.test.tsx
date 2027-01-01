@@ -2413,10 +2413,10 @@ At @ column wide → −5% | −2% | −1% | +1% | +2% | +5%
 At @ phone order → −5% | −2% | −1% | +1% | +2% | +5%
 At @ phone there → 52,000 | +3.48% | 46,900 | −6.67% | 160.00 | +5.75% | 2,900.0 | −7.27% | 130.00 | −14.08%
 At a price → 3,127.4 | 50,250 | 151.30
-At stop loss @ desk a → −$13.06 | −$10.41 | −$12.70
+At stop loss @ desk a → −$10.56 | −$10.41 | −$10.27
 At stop loss @ desk ticket → −$13.07 | −$10.41 | −$1,235.55 | −$1,107.80 | −$741.36 | −$14.81
 At stop loss from now · est. after fees → −$71.65 | −$259.22
-At stop loss → −$12.70
+At stop loss → −$10.27
 At stop loss from entry → −$314.80
 At stop loss · after fees → −$123.00
 At market, at most # → 3,143.1
@@ -3680,7 +3680,7 @@ Worth @ glass stories → $4,466.70
 Worth @ glass sure → $4,271.17 | $12,022.46
 Worth @ phone close → $4,271.17 | $3,480.13 | $2,135.58 | $870.03 | $8,542.33 | $181.57
 Worth @ phone line → $4,466.70 | $5,171.10
-Worth @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86 | $1,280.00
+Order value @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86 | $1,280.00
 Worth: # → 1.2
 XRP @ glass home → +2.67% | 2.115
 XRP @ glass if → +2.67%
@@ -4200,7 +4200,7 @@ Worst price @ desk ticket → 150.54
 Worth @ glass line → $4,466.70 | $875.00
 Worth @ phone close → $4,271.17 | $3,480.13
 Worth @ phone line → $4,466.70
-Worth @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
+Order value @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
 XRP @ glass home → +2.67%
 Year @ glass worth → $14,168.73 | +$498.77
 Yesterday @ phone activity → +$80.05
@@ -4447,7 +4447,7 @@ Worst price @ desk ticket → 150.54
 Worth @ glass line → $4,466.70 | $875.00
 Worth @ phone close → $4,271.17 | $3,480.13
 Worth @ phone line → $4,466.70
-Worth @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
+Order value @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
 XRP @ glass home → +2.67%
 Year @ glass worth → $14,168.73 | +$498.77
 Yesterday @ phone activity → +$80.05
@@ -5609,8 +5609,8 @@ Arrives @ glass people → $6,542.21
 Arrives @ glass send → $6,542.21
 Arrives @ glass shift → $6,542.21
 Ask @ desk ticket → 151.31
-At stop loss @ desk a → −$110.53
-At stop loss @ desk ticket → −$1.31
+At stop loss @ desk a → −$89.43
+At stop loss @ desk ticket → −$1.06
 At stop loss → −$11.04
 At stop loss from now · est. after fees → −$20.65
 At stop loss · after fees → −$52.00
@@ -6284,7 +6284,7 @@ Arrives @ glass send → $6,542.21
 Arrives @ glass shift → $6,542.21
 Ask @ desk ticket → 151.31
 Ask @ desk whole → 50,251
-At stop loss → −$0.31
+At stop loss → −$0.25
 At market, at least # → 49,998
 At or above @ phone swap → +1.0% | +1% | +2% | +3% | +5%
 At or above, a price: # → 152.71

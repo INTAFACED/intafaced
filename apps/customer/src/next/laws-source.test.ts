@@ -6817,7 +6817,7 @@ ui/desk/parts/StopKeys.tsx
   useStopKeys() useEffect#0 → add#0:one
 ui/desk/parts/Ticket.tsx
    fill#With an ## Use Sign in to trade Review · Market closed → open
-  . at this size Equity Est. after fees of opened at opened at → value
+   Equity Est. after fees of at worst entry at entry opened at → value
   .availableAfter → freeAfter
   .exactAfterFree → after.free | after
   .leverage → leverage
@@ -6890,8 +6890,10 @@ ui/desk/parts/Ticket.tsx
   onChange=<select → target.value | target
   onClick=<button → safeBase | fits
   onClick=Maximum order with leverage, after fees % of available as or → div·half-up
-  opened at → makes ×2 | price | limit ×2 | limit.makes
-  opened at# → price | limit.price | limit
+  at entry# → price
+  at worst entry at entry → makes ×2 | price | limit ×2 | limit.makes
+  at worst entry# → worst
+  opened at# → limit.price | limit
   orders · average → average
   says=<Cash → fee
   size=<LossLine → size
@@ -10134,7 +10136,7 @@ ui/phone/slide.ts
 ui/phone/sure.tsx
   # minutes → round#0:takes
   # seconds → takes
-  #Look once, then hold to send# Not set yet. → plain#0:no | plain#0:words ×2 | changed | equity | equityAfter
+  #Review order# Not set yet. → plain#0:no | plain#0:words ×2 | changed | equity | equityAfter
   =ends → x
   =go → preview.value | safeMoney | move
   =m → risk
@@ -10164,7 +10166,7 @@ ui/phone/sure.tsx
   move .id → move
   onChange=<input → target.value | target ×2
   onClick=<button → move
-  …Your money now after Your money now after → many·8 | size | value ×2 | price | worst | earns.amount | fee | arrives | at ×3 | makes ×2 | stop | other ×3 | other.price | other.makes | reach ×3 | reach.price | reach.makes | whole | limit.price | limit ×2 | limit.makes | target
+  …Your money now after Your money now after → many·8 | size | value ×2 | price | worst | earns.amount | leverage | fee | arrives | at ×3 | makes ×2 | stop | other ×3 | other.price | other.makes | reach ×3 | reach.price | reach.makes | whole | limit.price | limit ×2 | limit.makes | target
   …Your wallet now after → many·8 | amount | price | value | fee | gets
 ui/phone/taken.tsx
   .price → entry | target
