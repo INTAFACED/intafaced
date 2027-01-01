@@ -46,6 +46,8 @@ export function dollars(value: Amount): string {
   const rest = size % 100n;
   return `${cents < 0n ? '−' : ''}$${whole}${rest === 0n ? '' : `.${rest.toString().padStart(2, '0')}`}`;
 }
+/** The same for what was lost or paid, told without a sign: never shown smaller than it was. */
+export const dollarsLost = (value: Amount): string => dollars(value + ((SCALE / 100n - (value % (SCALE / 100n))) % (SCALE / 100n)));
 /** A part as percent with one decimal, cut toward zero. */
 export function percent(part: Amount): string {
   const tenths = (part * 1_000n) / SCALE;
@@ -333,7 +335,7 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
     out.push(
       theyMade >= ZERO
         ? `They themselves made ${percent(theyMade)}, which is ${dollars(mul(money, theyMade, 'floor'))} on your money.`
-        : `They themselves lost ${percent(-theyMade)}, which is ${dollars(-mul(money, theyMade, 'floor'))} on your money.`,
+        : `They themselves lost ${percentLost(-theyMade)}, which is ${dollarsLost(-mul(money, theyMade, 'floor'))} on your money.`,
     );
   const instead = inBitcoin(got, rests);
   if (instead !== null) out.push(`The same money in Bitcoin, bought once and left alone, would have become ${dollars(instead)}.`);
@@ -347,7 +349,7 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
   if (got.theirTrades <= ZERO) out.push('Copied one to one and without your limits, their trades would have used up all your money.');
   else {
     if (took && -took.amount * 100n > money)
-      out.push(`What took the most on the way to you: ${named(took.step, TAKES)}, ${dollars(-took.amount)}.`);
+      out.push(`What took the most on the way to you: ${named(took.step, TAKES)}, ${dollarsLost(-took.amount)}.`);
     if (spared && spared.amount * 100n > money)
       out.push(`What spared you the most: ${named(spared.step, SPARES)}, ${dollars(spared.amount)}.`);
   }
