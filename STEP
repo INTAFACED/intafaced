@@ -1,7 +1,7 @@
-await page.getByRole('button',{name:'Close',exact:true}).first().click().catch(()=>{});
-await t.go('/'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Clear'}).first().click(); await page.waitForTimeout(12000);
-const o = await t.out(92.48).catch(e=>'ERR '+e.message.slice(0,300));
-await t.go('/money'); await page.waitForTimeout(30000);
-const m=(await page.locator('body').innerText()).replace(/\n+/g,' · ').replace(/0x[0-9a-fA-F]{4,}[^ ·]*/g,'[acct]');
-return {o, money:m.slice(0,500)};
+await t.go('/'); await page.waitForTimeout(4000);
+const b=(await page.locator('button:visible, input:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean)));
+const r={home:b.filter(x=>/public|copy|view account|import/i.test(x))};
+await t.ask('copy a public account'); await page.waitForTimeout(3000);
+r.ask=(await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,500);
+await t.snap('ask-copy');
+return r;
