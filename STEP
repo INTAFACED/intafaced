@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","1016","286"]);
+await globalThis.nc.do(print, ["say","30","Stop loss says -.12, so I can lose about 3 dollars - that's good, that's what I wanted. But 'You set .20 aside. Sized at the worst fill' - what's a fill? Why 99.20 and not 100? And 'No price liquidates it' - I don't know the word. Below it says 'In a week -.97' - but I thought I can only lose .12? Confusing. I'll press Review, it doesn't buy yet I hope."]);
