@@ -14,14 +14,8 @@ globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter(
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
 globalThis.askP = async (P,q)=>{ await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); const f=P.getByRole('combobox',{name:/Search or say/}).first(); await f.tap(); await f.fill(q); await P.waitForTimeout(1800); return 'P '+q+': '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,420); };
-const acct=async()=>{ await page.goto('https://app.local-test.invalid/uc/account'); await settle(); await diff(1); return ''};
-globalThis.acct=acct;
-await run(acct,()=>press(/^The money here/),()=>btns(8)); await t.snap('b1');
-await run(acct,()=>press(/^Keys and your AI/),()=>btns(8)); await t.snap('b2');
-await run(acct,()=>press(/^Language/),()=>btns(8)); await t.snap('b3');
-await run(acct,()=>press(/^Close my account/),()=>btns(8)); await t.snap('b4');
+await run(acct,()=>press(/^Idioma/),()=>btns(8));
 await run(acct,()=>press(/^Write to us/),()=>btns(8)); await t.snap('b5');
 await run(acct,()=>press(/^View a public account/),()=>btns(8)); await t.snap('b6');
-await run(acct,()=>press(/^Colour of the app/),()=>btns(12)); await t.snap('b7');
-await run(acct,()=>press(/^First look/),()=>btns(12)); await t.snap('b8');
-await run(acct,()=>press(/^Show me around/),()=>btns(6)); await t.snap('b9');
+await run(()=>at('/trade/futures',10),()=>press('Desk settings'),()=>btns(50)); await t.snap('c1');
+await run(()=>at('/home',10),()=>press('Find my address'),()=>press('View a public account')); await page.waitForTimeout(5000); await run(()=>diff(1500),()=>btns(10)); await t.snap('c2');
