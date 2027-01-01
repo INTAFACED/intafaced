@@ -1,2 +1,5 @@
-await t.snap('again')
-print(await (async()=>{ await page.goto(new URL(page.url()).origin + '/home'); await t.ask('is it down'); return 'ok' })())
+await page.goto(new URL(page.url()).origin + '/home'); await t.ask('is it down')
+const next = page.context().waitForEvent('page', { timeout: 15000 }).catch(() => null)
+await page.keyboard.press('Enter'); const st = await next; await st?.waitForLoadState(); await st?.locator('h1').waitFor()
+print('opened', st && new URL(st.url()).pathname, await st?.locator('h1').innerText(), '| app at', new URL(page.url()).pathname)
+const ph = await home('phone'); await ph.ask('is it down'); await ph.snap('ask-phone')
