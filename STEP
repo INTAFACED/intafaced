@@ -1,5 +1,5 @@
 const tx = async (p = page) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
-const a = await tx(); const i = a.indexOf('is ready'); print(a.slice(Math.max(0, i - 60), i + 420));
-await page.getByRole('button', { name: /^Move \$[\d.,]+ to wallet/ }).first().click({ timeout: 4000 }); await page.waitForTimeout(3000);
-const d = page.locator('dialog[open], [role=dialog]').last(); if (await d.count()) { print('ASK ' + (await d.innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 500)); print((await d.locator('button:visible').evaluateAll((x) => x.map((y) => y.innerText.slice(0, 40)))).join(' ; ')); }
-await page.waitForTimeout(15000); const b = await tx(); print((b.match(/You can spend \| [^|]+/) ?? [''])[0] + ' // ' + (b.match(/[^|]*(On its way|In your wallet now|Being checked|arrived)[^|]*(\|[^|]*){0,3}/g) ?? ['none']).slice(0, 4).join(' || ')); await t.snap('moved');
+const w = page.getByText('What this win paid for'); print('receipt before paying: ' + await w.count());
+print('open is ' + typeof open + ' ' + String(open).slice(0, 300)); print('kit ' + Object.keys(kit).join(','));
+await page.getByRole('button', { name: /^Pay( somebody)?$/ }).first().click({ timeout: 4000 }); await page.waitForTimeout(2500);
+const d = page.locator('dialog[open], [role=dialog]').last(); print(page.url() + ' ' + (await tx()).slice(-700)); print((await page.locator('input:visible, button:visible').evaluateAll((a) => a.map((x) => x.tagName[0] + ':' + (x.getAttribute('aria-label') || x.innerText || x.placeholder).replace(/\s+/g, ' ').slice(0, 40)))).slice(-25).join(' ; ')); await t.snap('pay');
