@@ -1,7 +1,31 @@
-print(page.url(), await page.viewportSize());
-print(await page.evaluate(async () => ({perm: window.Notification?.permission, ua: navigator.userAgent, sw: (await navigator.serviceWorker.getRegistrations()).map(r=>r.scope)})));
+const stub = async (pg, name) => {
+  const code = `(() => {
+    if (window.__stub) return; window.__stub = '${name}';
+    window.__perm = () => localStorage.getItem('stub-perm') || 'default';
+    const N = window.Notification;
+    if (N) {
+      Object.defineProperty(N, 'permission', { get: () => window.__perm(), configurable: true });
+      N.requestPermission = async () => { const a = localStorage.getItem('stub-answer') || 'granted'; localStorage.setItem('stub-perm', a); return a; };
+    }
+    const key = 'stub-sub';
+    const make = () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/stand-in-${name}-0001', expirationTime: null,
+      options: {}, getKey: () => null,
+      toJSON() { return { endpoint: this.endpoint, expirationTime: null, keys: { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' } }; },
+      async unsubscribe() { localStorage.removeItem(key); return true; } });
+    if (window.PushManager) {
+      PushManager.prototype.getSubscription = async () => (localStorage.getItem(key) ? make() : null);
+      PushManager.prototype.subscribe = async () => { localStorage.setItem(key, '1'); return make(); };
+      PushManager.prototype.permissionState = async () => window.__perm();
+    }
+  })()`;
+  await pg.context().addInitScript(code);
+  await pg.evaluate(code);
+};
 const p = await home('phone');
-print('same context', p.page.context() === page.context(), p.page === page, await p.page.viewportSize());
-await p.snap('phone-home');
-await t.snap('desk-home');
-print(Object.keys(t), Object.keys(kit));
+await stub(page, 'laptop'); await stub(p.page, 'phone');
+await page.reload(); await p.page.reload();
+await t.draws(30);
+await t.ask('alert me when BTC is above 200000');
+await page.waitForTimeout(1500);
+await t.snap('ask-alert');
+print((await page.locator('body').innerText()).slice(-1500));
