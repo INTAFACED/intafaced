@@ -22,7 +22,14 @@ const SCALE = toUnits('1');
 const COINS_KEEP = toUnits('20');
 const TRADING_NEEDS = toUnits('40');
 const WORTH_A_MOVE = toUnits('1');
-const AS_HYPERLIQUID = { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20, mergesSameId: false };
+const AS_HYPERLIQUID = {
+  tradesSignedBy: 'session_key',
+  exitsWithEntry: true,
+  cancelsPerAction: 20,
+  mergesSameId: false,
+  targetsByPart: true,
+  trailsStopsUnnamed: true,
+};
 
 /** `open` calls hyperliquidForThisFile with the file's own name, which the daily run reads in the file itself. */
 export function nextOnHyperliquid(name, open) {
@@ -106,7 +113,7 @@ export function nextOnHyperliquid(name, open) {
     const at = await venueNow();
     const left = (await exchange.orders(owner)).filter((one) => !one.waits);
     for (const { symbol, cloid } of left) {
-      expect(cloid, `an order on ${symbol} carries the id it was sent with`).toBeTruthy();
+      expect(cloid, `an order on ${symbol} has a name or a number there`).toBeTruthy();
       await signedOnVenue(at, key, { kind: 'cancel_orders', orders: [{ symbol, venueClientOrderId: cloid }] });
     }
     for (const { symbol, side, size } of await exchange.positions(owner)) {

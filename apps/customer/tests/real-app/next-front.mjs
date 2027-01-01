@@ -315,8 +315,21 @@ export async function sizeIn(order, unit) {
   await order.getByRole('listbox', { name: 'Size in', exact: true }).locator(`[role=option][data-unit="${unit}"]`).click();
   await expect(now).toHaveAttribute('aria-expanded', 'false');
 }
-/** Fills the ticket for a trade of so many coins, with its stop. Nothing is reviewed yet. */
-export async function fillTicket(page, { market, side, size, price = null, stop, target }) {
+const follow = (place) => place.getByRole('checkbox', { name: 'Trailing', exact: true });
+/** Several targets: each its price and the percent of the trade it closes there. */
+async function fillTargets(place, targets) {
+  for (let more = 1; more < targets.length; more += 1) await place.getByRole('button', { name: '+ Another target', exact: true }).click();
+  for (const [i, { at, percent }] of targets.entries()) {
+    const row = place.locator('.targetRow').nth(i);
+    await field(row, `Take profit ${i + 1}`).fill(at);
+    await field(row, 'Closes').fill(percent);
+  }
+}
+/**
+ * Fills the ticket for a trade of so many coins, with its stop. Nothing is reviewed yet. `trail`: the stop follows the price at so many percent.
+ * `targets`: several, each for a part of the trade.
+ */
+export async function fillTicket(page, { market, side, size, price = null, stop, trail, target, targets }) {
   await atTheDesk(page);
   await windowsAway(page);
   // The group's own button stands before it, and on a narrower screen its words are hidden.
@@ -333,11 +346,16 @@ export async function fillTicket(page, { market, side, size, price = null, stop,
   await sizeIn(order, 'base');
   await field(order, 'Size').fill(size);
   if (price !== null) await field(order, 'Limit price').fill(price);
-  await field(order, 'Stop loss price').fill(stop);
-  if (target) {
+  if (trail) {
+    await follow(order).check();
+    await field(order, 'Stop loss distance').fill(trail);
+  } else await field(order, 'Stop loss price').fill(stop);
+  const first = target ?? targets?.[0].at;
+  if (first) {
     await order.getByRole('button', { name: '+ Take profit', exact: true }).click();
-    await order.getByRole('textbox', { name: 'Take profit price', exact: true }).fill(target);
+    await order.getByRole('textbox', { name: 'Take profit price', exact: true }).fill(first);
   }
+  if (targets) await fillTargets(order, targets);
 }
 const marginFace = (page) => page.getByRole('button', { name: 'Margin mode and leverage', exact: true });
 /** The panel under "Cross · 1×" in the head of the ticket, where the margin and the leverage of the next order are chosen. */
@@ -415,6 +433,22 @@ export async function anotherStop(page, market, stop, target) {
     .getByRole('textbox', { name: /^Stop loss$/ })
     .fill(stop);
   if (target !== undefined) await windowOf(page).getByRole('textbox', { name: 'Take profit', exact: true }).fill(target);
+  return act(page, windowOf(page).getByRole('button', { name: 'Review exits', exact: true }), { inWindow: true });
+}
+/** The stop of an open trade follows the price at so many percent from now on. */
+export async function anotherTrail(page, market, percent) {
+  await windowOfPosition(page, market);
+  await follow(windowOf(page)).check();
+  await field(windowOf(page), 'Stop loss distance').fill(percent);
+  return act(page, windowOf(page).getByRole('button', { name: 'Review exits', exact: true }), { inWindow: true });
+}
+/** A stop that follows the price gives way to one that stands at this price. */
+export async function standingStop(page, market, stop) {
+  await windowOfPosition(page, market);
+  await follow(windowOf(page)).uncheck();
+  await windowOf(page)
+    .getByRole('textbox', { name: /^Stop loss$/ })
+    .fill(stop);
   return act(page, windowOf(page).getByRole('button', { name: 'Review exits', exact: true }), { inWindow: true });
 }
 export async function anotherPrice(page, from, to) {

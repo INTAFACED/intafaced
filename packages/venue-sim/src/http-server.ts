@@ -12,6 +12,7 @@ import {
   refuseTestVenueOutsideTest,
   venueClientOrderId,
   type AsOf,
+  type TrailingStopAsked,
   type MaybeKnown,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
@@ -957,11 +958,7 @@ async function route(
         detail: `${sim.venue.displayName} does not offer balanceGlance`,
       });
     case '/trailing-stop-placed':
-      throw new VenueRefusalError({
-        venueId: sim.venue.id,
-        code: 'not_offered',
-        detail: `${sim.venue.displayName} names every stop that follows the price`,
-      });
+      return sim.trailingStopPlaced(account(body), body.stop as TrailingStopAsked, body.times as { since: Date; until: Date });
     case '/own-moves':
       return sim.ownMoves(account(body));
     case '/loan':
@@ -1072,6 +1069,14 @@ async function route(
         if (typeof body.exitsWithEntry !== 'boolean') throw new VenueWireError('exitsWithEntry must be true or false');
         sim.declareExitsWithEntry(body.exitsWithEntry);
       }
+      if (body.targetsByPart !== undefined) {
+        if (typeof body.targetsByPart !== 'boolean') throw new VenueWireError('targetsByPart must be true or false');
+        sim.declareTargetsByPart(body.targetsByPart);
+      }
+      if (body.trailsStopsUnnamed !== undefined) {
+        if (typeof body.trailsStopsUnnamed !== 'boolean') throw new VenueWireError('trailsStopsUnnamed must be true or false');
+        sim.declareTrailsStopsUnnamed(body.trailsStopsUnnamed);
+      }
       if (body.entersOnTrigger !== undefined) {
         if (typeof body.entersOnTrigger !== 'boolean') throw new VenueWireError('entersOnTrigger must be true or false');
         sim.declareEntersOnTrigger(body.entersOnTrigger);
@@ -1157,6 +1162,8 @@ async function route(
         amendsInPlace: sim.venue.amendsInPlace === true,
         movesTriggersInPlace: sim.venue.movesTriggersInPlace === true,
         exitsWithEntry: sim.venue.exitsWithEntry === true,
+        targetsByPart: sim.venue.targetsByPart === true,
+        trailsStopsUnnamed: sim.venue.trailsStopsUnnamed === true,
         entersOnTrigger: sim.venue.entersOnTrigger === true,
         cancelsPerAction: sim.venue.cancelsPerAction ?? null,
         scheduledCancelMinLeadMs: sim.venue.scheduledCancel?.minLeadMs ?? null,

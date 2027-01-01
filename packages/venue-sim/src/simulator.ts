@@ -29,6 +29,10 @@ import {
   isTriggerEntry,
   triggerEntryProblem,
   firesAtOnce,
+  trailFrom,
+  trailOn,
+  trailProblem,
+  trailsStops,
   cancelsTakenTogether,
   VENUE_BOOK_FIGURES,
   VENUE_CANDLE_INTERVALS,
@@ -36,6 +40,7 @@ import {
   builderFeeSharesProblem,
   splitBuilderFee,
   type AgentPermissionReach,
+  type TrailingStopAsked,
   type UserVenueNotOffered,
   type AsOf,
   type LiquidationPrice,
@@ -560,6 +565,16 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   declareExitsWithEntry(on: boolean): void {
     const { exitsWithEntry: _dropped, ...rest } = this.venue;
     this.venue = on ? { ...rest, exitsWithEntry: true } : rest;
+  }
+  /** TEST: as on Hyperliquid, an entry with several targets leaves as one entry for each, with its own stop. */
+  declareTargetsByPart(on: boolean): void {
+    const { targetsByPart: _dropped, ...rest } = this.venue;
+    this.venue = on ? { ...rest, targetsByPart: true } : rest;
+  }
+  /** TEST: as on Hyperliquid, a stop that follows the price goes out alone and is known by the venue's own number only. */
+  declareTrailsStopsUnnamed(on: boolean): void {
+    const { trailsStops: _trails, trailsStopsUnnamed: _unnamed, ...rest } = this.venue;
+    this.venue = on ? { ...rest, trailsStops: true, trailsStopsUnnamed: true } : rest;
   }
   declareEntersOnTrigger(on: boolean): void {
     const { entersOnTrigger: _dropped, ...rest } = this.venue;
@@ -2333,6 +2348,27 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return this.asOf(state.orders.get(cloid)?.order ?? null);
   }
 
+  async trailingStopPlaced(
+    account: UserVenueAccount,
+    { symbol, side, amount, trail }: TrailingStopAsked,
+    { since, until }: { readonly since: Date; readonly until: Date },
+  ): Promise<AsOf<UserVenueOrder | null>> {
+    this.up();
+    if (this.venue.trailsStopsUnnamed !== true)
+      refuse(this.venue.id, 'not_offered', `${this.venue.displayName} names every stop that follows the price`);
+    const like = [...this.account(account).orders.values()].filter(
+      ({ order, requested, placedAt }) =>
+        order.symbol === symbol &&
+        order.side === side &&
+        requested === amount &&
+        order.trigger?.trail?.by === trail.by &&
+        order.trigger.trail.retracement === trail.retracement &&
+        placedAt >= since &&
+        placedAt <= until,
+    );
+    return this.asOf((like.find(isLive) ?? like[0])?.order ?? null);
+  }
+
   async orderHistory(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderRecord[]>> {
     this.up();
     const list = [...this.account(account).orders.values()]
@@ -3557,7 +3593,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   private checkTriggerOnItsFace(market: SimMarketConfig, intent: PlaceUserOrderIntent): void {
     const trigger = intent.trigger as VenueTrigger;
-    if (trigger.trail) refuse(this.venue.id, 'not_offered', 'a stop that follows the price is not offered on this venue');
+    if (trigger.trail) {
+      if (!trailsStops(this.venue)) refuse(this.venue.id, 'not_offered', 'a stop that follows the price is not offered on this venue');
+      const problem = trailProblem(intent);
+      if (problem) refuse(this.venue.id, 'not_offered', problem);
+      if (intent.parentClientOrderKey || intent.builderFee)
+        refuse(this.venue.id, 'not_offered', 'a stop that follows the price goes out alone and without a builder fee');
+    }
     if (!(market.triggerSources ?? []).includes(trigger.source))
       refuse(
         this.venue.id,
@@ -4803,6 +4845,12 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         `a ${trigger.role === 'take_profit' ? 'take profit' : 'stop loss'} on this side must trigger ${want} the ${unfilledEntry ? "entry's limit" : trigger.source} price ${formatAmount(now)}: this one would fire at once`,
       );
     }
+    const { trail } = trigger;
+    const follows =
+      trail && now !== null
+        ? trailFrom({ side: intent.side, trail, trigger: trigger.price, worst: intent.price, mark: now, tick: market.tickSize })
+        : null;
+    if (trail && !follows) return refused('venue_rejected', 'that far behind the price there is no price left for the stop');
     const { lockAsset, lockPerUnit } = this.orderLock(market, intent, setting, builderFee, state);
     const amount = !entry && parent && parent.order.filled !== ZERO ? min(intent.amount, parent.order.filled) : intent.amount;
     const lockAmount = opens ? ZERO : mul(lockPerUnit, intent.amount, QUOTE_ROUND);
@@ -4833,12 +4881,12 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       requested: intent.amount,
       order: {
         venueOrderId: `sim-${this.venueOrderCounter}`,
-        venueClientOrderId: cloid,
+        venueClientOrderId: follows ? null : cloid,
         symbol: market.symbol,
         side: intent.side,
         type: intent.type,
         timeInForce: intent.timeInForce,
-        price: intent.price,
+        price: follows?.worst ?? intent.price,
         amount,
         filled: ZERO,
         remaining: amount,
@@ -4847,7 +4895,15 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         locked: lockAmount,
         lockedAsset: lockAsset,
         reduceOnly: !spot && !opens,
-        trigger: { price: trigger.price, source: trigger.source, role: trigger.role, state: 'waiting', triggeredAt: null, failure: null },
+        trigger: {
+          price: follows?.trigger ?? trigger.price,
+          source: trigger.source,
+          role: trigger.role,
+          ...(follows ? { trail: follows.trail } : {}),
+          state: 'waiting',
+          triggeredAt: null,
+          failure: null,
+        },
         parentClientOrderId: parent?.order.venueClientOrderId ?? null,
         ...(waits ? { waitsForEntry: true } : {}),
         cancelReason: null,
@@ -4856,7 +4912,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         ...(intent.label ? { label: intent.label } : {}),
       },
     };
-    this.makeNewest(state, cloid, order);
+    this.makeNewest(state, follows ? order.order.venueOrderId : cloid, order);
     this.triggers.get(market.symbol)!.push(order);
     return accepted(order.order.venueOrderId, order.order);
   }
@@ -4873,6 +4929,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         let fired = false;
         for (const [symbol, waiting] of this.triggers) {
           for (const o of [...waiting].sort((a, b) => a.seq - b.seq)) {
+            this.followPrice(o);
             const trigger = o.order.trigger;
             if (!isLive(o) || !trigger || trigger.state !== 'waiting') continue;
             if (o.order.waitsForEntry || (o.parent && o.parent.order.filled === ZERO)) continue;
@@ -4888,6 +4945,14 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     } finally {
       this.firing = false;
     }
+  }
+
+  private followPrice(o: OrderState): void {
+    const { trigger, side, price: worst, symbol } = o.order;
+    const mark = this.marks.get(symbol);
+    if (!trigger?.trail || trigger.state !== 'waiting' || !mark) return;
+    const next = trailOn({ side, trail: trigger.trail, trigger: trigger.price, worst, mark, tick: this.market(symbol).tickSize });
+    if (next) o.order = { ...o.order, price: next.worst, trigger: { ...trigger, price: next.trigger, trail: next.trail } };
   }
 
   private fire(o: OrderState): void {
