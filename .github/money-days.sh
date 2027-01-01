@@ -23,15 +23,15 @@ JNYDwEN6Jl83
 PEM
 cd packages/money-judge
 export O
-days() { timeout ${T:-500} node dist/play.js --part $1 --from $2 --days ${N:-16} --at-once 4 --steps ${S:-15} --log --out "$O/d" > "$O/days.txt" 2>&1; echo "exit $?" >> "$O/days.txt"; }
-plant() { timeout 700 node dist/plants.js --of $1 --only $2 --days 12 --from ${3:-3000} ${4:-} --out "$O/p" >> "$O/plants.txt" 2>&1; rm -rf "$O"/p/*/day-*.log; }
+days() { timeout ${T:-500} node dist/play.js --part $1 --from $2 --days ${N:-16} --at-once 4 --steps ${S:-15} --out "$O/d" > "$O/days.txt" 2>&1; echo "exit $?" >> "$O/days.txt"; }
+plant() { timeout 700 node dist/plants.js --of $1 --only $2 --days 12 --from ${3:-3000} --out "$O/p" >> "$O/plants.txt" 2>&1; rm -rf "$O"/p/*/day-*.log; }
 case $MACHINE in
-1) days wallet-promises 1361000; plant wallet-promises 13; plant wallet-promises 26;;
-2) days people-pay,wallet-promises 1362000; plant people-pay 24; plant people-pay 25;;
-3) S=50 N=60 T=900 days people-pay,wallet-promises 1363000;;
-4) S=50 N=60 T=900 days wallet-promises 1364000;;
-5) S=50 N=60 T=900 days get-paid,wallet-promises,people-pay 1365000;;
-6) S=50 N=60 T=900 days people-pay 1366000;;
+1) plant people-pay 24; plant people-pay 25; plant people-pay 24 3100; days people-pay,wallet-promises 1381000;;
+2) plant wallet-promises 13 3100; plant wallet-promises 26 3100; for n in 1 2 3 4 5 6 7 8; do plant people-pay $n; done;;
+3) S=50 N=90 T=1000 days people-pay,wallet-promises 1383000;;
+4) S=50 N=90 T=1000 days wallet-promises 1384000;;
+5) S=50 N=70 T=1000 days get-paid,wallet-promises,people-pay 1385000;;
+6) S=50 N=90 T=1000 days get-paid,wallet-promises 1386000;;
 esac
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
