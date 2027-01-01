@@ -1,4 +1,8 @@
-await page.waitForTimeout(160000);
-await t.snap('running4');
-const s=(await page.locator('body').innerText());
-return s.slice(s.indexOf('Desk'), s.indexOf('Desk')+400) + '\n' + s.slice(s.indexOf('\nActivity\n1'), s.indexOf('Skipped trades')+300) + '\n' + (await kit.pressable(page)).toString().slice(-300);
+const phone = await home('phone');
+const p = phone.page;
+await p.waitForTimeout(5000);
+await p.getByRole('button', { name: /^Ideas and copies/ }).click().catch(async()=>{ await p.getByRole('button', { name: /^Backtest an idea/ }).click(); });
+await p.waitForTimeout(4000);
+await phone.snap('p-ideas');
+const s = await p.locator('body').innerText();
+return s.slice(0,1200) + '\n' + (await kit.pressable(p)).toString().slice(0,900);
