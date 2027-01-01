@@ -37,6 +37,7 @@ import type { ApiClient, ApiResult } from '../../../shared/api';
 import { dateWords, timeWords } from '../../base/locale';
 import { dollars, freesOf, limitSays } from './limit-says';
 import { STOPPED } from '../../base/stopped.ts';
+import { otherOpen } from '../../base/brought.ts';
 import type { Dec, Known, Refused } from '../../plug';
 import type {
   AskDraft,
@@ -97,6 +98,8 @@ export interface PayDeps {
   readonly sign: (request: SignRequest, chainId: number) => Promise<SignResult>;
   /** The wallet they brought shows them each thing it signs. */
   readonly asksThem: () => boolean;
+  /** Its name, while that one is open. */
+  readonly brought?: Store<string | null>;
   readonly read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number) => Store<Reading<T>>;
   readonly again: (...keys: string[]) => void;
   /** Money of theirs arrived somewhere or left, so what shows the wallet reads it now and not at its next turn. */
@@ -496,6 +499,7 @@ export function createPay(deps: PayDeps): Pay {
     const today = { left: day.left, ...(day.limit ? { limit: day.limit } : {}), ...freesOf(day.frees) };
     return { today, keeps: { left: day.left, words: limitSays(today) } };
   };
+  const named = (brought: string | null): Pick<PayNow, 'brought'> => (brought === null ? {} : { brought });
   const now = live(whose, (get): Answer<PayNow> =>
     map(overview(get), ({ standing: s, held, day }) => ({
       ...keepsOf(day),
@@ -505,15 +509,19 @@ export function createPay(deps: PayDeps): Pay {
       ...stateOfSavings(get),
       ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
       chainId: s.chainId,
+      ...named(deps.brought ? get(deps.brought) : null),
       // A wallet that somebody brought pays an address by itself (`moves/sending`).
       ...(s.addresses && !deps.asksThem() ? { addresses: true as const } : {}),
       ...(!get(deps.runs) || (s.service !== 'off' && !s.seesNetwork) ? { away: true as const } : {}),
+      ...(get(deps.runs) && s.stopped ? { halted: true as const } : {}),
       off: !get(deps.runs)
         ? AWAY
         : s.service === 'off'
           ? 'Payments between people are stopped right now. Asking still works.'
           : s.seesNetwork
-            ? null
+            ? s.stopped
+              ? 'Payments are paused for everybody right now. You can still ask for money, and send to an address.'
+              : null
             : 'The network can’t be seen right now, so nothing can be paid. Asking still works.',
       links: s.links,
     })),
@@ -637,6 +645,7 @@ export function createPay(deps: PayDeps): Pay {
     // Before any amount, and alone: no other one goes either.
     if (here?.stopped) return [{ field: 'account', words: STOPPED, weight: 'stops' }];
     if (here?.off) all.push({ field: 'account', words: here.off, weight: 'stops' });
+    else if (here?.brought) all.push({ field: 'account', words: otherOpen(here.brought), weight: 'stops' });
     if (n !== null && most !== null && compare(n, dec(most)!) > 0)
       all.push({
         field: 'amount',
@@ -948,8 +957,8 @@ export function createPay(deps: PayDeps): Pay {
         typedData.domain.chainId,
       );
       if (answer.status === 'signed') done.push({ id, signature: answer.signature });
-      else if (answer.status === 'rejected') return no('next.wallet_rejected', 'You turned it down in your wallet. Nothing left.');
-      else return no('next.wallet_failed', answer.status === 'failed' ? answer.message : 'Your wallet didn’t sign it. Nothing left.');
+      else if (answer.status === 'rejected') return no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.');
+      else return no('next.wallet_failed', answer.status === 'failed' ? answer.message : 'Your wallet didn’t sign it. Nothing was sent.');
     }
     return userId.read() === user ? done : OTHER;
   }
@@ -1132,7 +1141,7 @@ export function createPay(deps: PayDeps): Pay {
     if (now.ok && now.data.final) {
       drop(w.id);
       again();
-      return refuse(no('next.over', 'Its time is over and it didn’t go. Nothing left.'));
+      return refuse(no('next.over', 'It expired before it went out. Nothing was sent.'));
     }
     if (!w.never && !isNo && (!now.ok || Date.now() < w.sentAt + SETTLES_MS)) return nobodyKnows(w);
     const { never: _, heard: __, heardAt: ___, ...same } = w;
@@ -1251,7 +1260,7 @@ export function createPay(deps: PayDeps): Pay {
     if ('refused' in signatures)
       return no(
         signatures.refused,
-        signatures.refused === 'next.wallet_rejected' ? 'You turned it down in your wallet. Nothing changed.' : signatures.words,
+        signatures.refused === 'next.wallet_rejected' ? 'Rejected in your wallet. Nothing changed.' : signatures.words,
       );
     return done(await sure(() => post(SCHEMA[kind], `/v1/${kind}/${at}/${last}`, { signatures })), kind);
   }

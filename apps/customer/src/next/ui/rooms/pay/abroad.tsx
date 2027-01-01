@@ -3,6 +3,7 @@ import { useCallback, useContext, useRef, useState, type JSX, type ReactNode } f
 import { saysOf, WAYS, type SpendState } from '@intafaced/money-contract/ways';
 import type { AbroadPrice, AbroadShop } from '@intafaced/personal-pay-contract';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
+import { otherOpen } from '../../../base/brought.ts';
 import { nearest, usd } from '../../../base/cents.ts';
 import { cmp, isZero, places, sub } from '../../../base/dec.ts';
 import { money } from '../../../base/format.ts';
@@ -12,6 +13,7 @@ import { known, useLive } from '../../../base/use-live.ts';
 import type { AbroadCode, AbroadPart, AbroadSaid, PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
 import type { Page } from '../../columns/trail.ts';
 import { HouseIs, Sign, usePlug } from '../../columns/kit.tsx';
+import { HALTED } from '../../../base/stopped.ts';
 import { FROZEN } from '../../pay/words.ts';
 import { Letter, ReceiptNo, Sum, afterSays, canUse, useAsked, useOne } from '../family.tsx';
 import { LoanFor } from '../borrow/to-pay.tsx';
@@ -165,7 +167,15 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     most = WAYS[wayIn(currency)].most,
     over = !!price && cmp(price.amount, most) > 0,
     limit = price && limitNo(now, price.amount),
-    stops = frozen ? FROZEN : now?.stopped ? 'You stopped payments, so nothing goes out.' : null,
+    stops = frozen
+      ? FROZEN
+      : now?.halted
+        ? HALTED
+        : now?.stopped
+          ? 'You stopped payments, so nothing goes out.'
+          : now?.brought
+            ? otherOpen(now.brought)
+            : null,
     ready = !!price && !busy && frozen === false && !stops && !over && !limit && has !== undefined && has !== null && !lacks,
     brings = bringFor(now, lacks),
     isShort = !!lacks && !stops && !over && !limit,
@@ -331,7 +341,8 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
   return (
     <>
       <Top title={one.shop} press={done} words="Done" />
-      <Sum>{one.total}</Sum>
+      <Sum>{one.way === 'card' ? dollars(one.amount) : one.total}</Sum>
+      {one.way === 'card' && one.total !== one.shop ? <p className="rk-note">{one.total}</p> : null}
       <p className="py-state" role="status">
         {isPaid ? (
           <svg viewBox="0 0 16 16" aria-hidden>
@@ -342,11 +353,13 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
         {isPaid ? <span>{`${dayDate(one.at)}, ${clockTime(one.at)}`}</span> : null}
       </p>
       <p className="rk-note">
-        {isPaid
-          ? `${dollars(one.amount)} left your wallet${one.ours && !isZero(one.ours) ? `, ${part(one.ours)} of it for us` : ''}.${
-              isZero(one.refunded) ? '' : ` ${dollars(one.refunded)} came back.`
-            }`
-          : `${saysOf(one.way, one.state, one.shop)}${one.state === 'returned' ? ` It is ${dollars(one.amount)}.` : ''}`}
+        {isPaid && one.sharedBy
+          ? `Paid with @${one.sharedBy}’s card. Nothing left your wallet.`
+          : isPaid
+            ? `${dollars(one.amount)} left your wallet${one.ours && !isZero(one.ours) ? `, ${part(one.ours)} of it for us` : ''}.${
+                isZero(one.refunded) ? '' : ` ${dollars(one.refunded)} came back.`
+              }`
+            : `${saysOf(one.way, one.state, one.shop)}${one.state === 'returned' ? ` It is ${dollars(one.amount)}.` : ''}`}
       </p>
       {isPaid && one.savings ? <p className="rk-note">{`${dollars(one.savings)} of it came from savings.`}</p> : null}
       {asked.lost !== null && !isOver(one.state) ? <p className="rk-note">No answer right now. Don’t pay this again.</p> : null}
@@ -363,7 +376,7 @@ export function AbroadLately({ abroad, to }: { abroad: AbroadPart; to: (where: s
   const list = useAsked(
     useCallback(() => abroad.lately(), [abroad]),
     10_000,
-  ).is?.filter((one) => one.way !== 'bill');
+  ).is?.filter((one) => one.way !== 'bill' && one.way !== 'card');
   return list?.length ? (
     <section className="py-tries">
       <h3>Paid lately</h3>

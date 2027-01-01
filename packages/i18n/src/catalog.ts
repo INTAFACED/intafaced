@@ -205,9 +205,9 @@ export const en = {
   'notify.trade.venue_fill.title': 'Order filled, {symbol}',
   'notify.trade.venue_fill.title_test': 'Order filled, {symbol}',
   'notify.trade.venue_fill.body_closed':
-    '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. The position is closed.',
+    '{side} {qty} on {marketId} at {price}. This close: PnL before fees {result} {asset}, fees {fee} {asset}. The position is closed.',
   'notify.trade.venue_fill.body_open':
-    '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
+    '{side} {qty} on {marketId} at {price}. This close: PnL before fees {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
   'notify.trade.spread_fill.title': 'Your spread order started, {symbol}',
   'notify.trade.spread_fill.title_done': 'Your spread order is done, {symbol}',
   'notify.trade.spread_fill.body': '{side} {qty} of {ofTotal} on {marketId} at {price}.',

@@ -65,13 +65,13 @@ describe('our own wallet', () => {
     };
     expect(await why({ failure: 'fee' })).toEqual([
       'not_sent',
-      'The wallet has too little ETH there for the network’s fee. Nothing was sent.',
+      'The wallet has too little ETH there for the network fee. Nothing was sent.',
     ]);
     expect(await why({ failure: 'down' })).toEqual(['not_sent', 'The wallet provider is not answering. Nothing was sent.']);
     expect(await why({ failure: 'replaced' })).toEqual(['not_sent', expect.stringContaining('never sent')]);
     expect(await why({ failure: 'share_used' })).toEqual([
       'busy',
-      expect.stringMatching(/starts again on 1 [\w ]+\. Stopping an order .* still work\./),
+      expect.stringMatching(/starts again on 1 [\w ]+\. Cancelling an order .* still work\./),
     ]);
     const since = Date.now();
     const waits = { to: SEND.kind === 'transaction' ? SEND.to : '', since, until: since + 300_000 };

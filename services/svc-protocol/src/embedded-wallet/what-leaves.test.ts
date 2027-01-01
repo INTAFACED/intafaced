@@ -58,7 +58,7 @@ const KEEPER = `0x${'6e'.repeat(20)}` as const;
 /** The list that a freeze goes by, on a network where the limit is 100 a day and 50 for one address. */
 const readContract = vi.fn();
 const never = async () => Promise.reject(new Error('nobody asks this'));
-const { protects } = whileFrozen({ freeze: { frozen: never }, peopleOf: never });
+const { protects } = whileFrozen({ freeze: { frozen: never }, stop: { stopped: never }, peopleOf: never });
 const tightens = ({ data }: { data: string }) => protects({ client: { readContract } as never, keeper: KEEPER }, data as Hex);
 const pays = (act: Act) => whatLeaves({ door: { ask }, dollars, own, keeperOn: () => KEEPER, tightens })(ME, act);
 const typed = (

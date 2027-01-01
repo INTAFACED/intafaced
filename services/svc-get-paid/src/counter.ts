@@ -5,11 +5,11 @@ import type { App } from './app.js';
 import { takenBy } from './buys.js';
 import { transact, type Db } from './db.js';
 import { hashOf, newCode, ownId } from './ids.js';
-import { toAmount } from './money.js';
+import { sumOf, toAmount } from './money.js';
 import { madeBefore, notFound, positive, SALE_LASTS_MS } from './offers.js';
 import { ownersOf } from './people.js';
 import { oneAtATime } from './purse.js';
-import { cameUnits, isIn, isSold, wholes, type OfferRow, type Whole } from './rows.js';
+import { cameUnits, isGone, isIn, isSold, wholes, type OfferRow, type Whole } from './rows.js';
 import { iso } from './views.js';
 
 /**
@@ -81,7 +81,8 @@ export async function read(app: App, { owner, ids, backSince }: Which): Promise<
   const offers = await app.sql<OfferRow[]>`
     SELECT * FROM offers o WHERE owner = ${owner} AND kind = 'sale' AND (id = ANY(${ids.map((id) => ownId(owner, id))}::uuid[])
       OR (${since}::bigint IS NOT NULL AND EXISTS (
-        SELECT 1 FROM payments b WHERE b.offer_id = o.id AND b.kind = 'back' AND b.seen_at >= ${since})))
+        SELECT 1 FROM payments b WHERE b.offer_id = o.id AND b.kind = 'back'
+          AND (b.seen_at >= ${since} OR (b.outcome IS NULL AND (b.signature IS NOT NULL OR b.how = 'card'))))))
     ORDER BY created_at DESC LIMIT ${A_LOT}`;
   if (offers.length === 0) return { sales: [] };
   const all = await wholes(app.sql, app.sql`m.offer_id IN ${app.sql(offers.map((o) => o.id))}`, A_LOT);
@@ -92,6 +93,7 @@ function standing(offer: OfferRow, all: readonly Whole[], taken: 'paid' | 'busy'
   const mine = all.filter((w) => w.offer.id === offer.id);
   // What came without anybody's yes paid for nothing, and is the seller's to give back.
   const pay = mine.flatMap((w) => w.payments).find(isSold);
+  const backs = mine.flatMap((w) => w.backs).filter((b) => b.back_of === pay?.id);
   const isOver = offer.state === 'ended' || (offer.due_at ?? offer.created_at).getTime() <= Date.now();
   return {
     id: offer.given,
@@ -101,9 +103,11 @@ function standing(offer: OfferRow, all: readonly Whole[], taken: 'paid' | 'busy'
     payment: pay?.id ?? null,
     how: pay?.how ?? null,
     at: pay?.seen_at == null ? null : iso(pay.seen_at),
-    backs: mine
-      .flatMap((w) => w.backs)
-      .filter((b) => b.back_of === pay?.id && isIn(b) && b.seen_at !== null)
+    backs: backs
+      .filter((b) => isIn(b) && b.seen_at !== null)
       .map((b) => ({ id: b.id, amount: toAmount(cameUnits(b)), at: iso(b.seen_at ?? 0n), final: b.outcome === 'paid' })),
+    backOpen: toAmount(
+      sumOf(backs.filter((b) => !isIn(b) && !isGone(b) && (b.signature !== null || b.how === 'card')).map((b) => BigInt(b.units))),
+    ),
   };
 }

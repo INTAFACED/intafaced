@@ -34,7 +34,7 @@ export default {
           steps: [
             'Open the coin from Markets or Search, and press **Buy**. A coin without that button can’t be owned here. You can only trade its price.',
             'Type an amount in dollars, or press the coin’s name beside the field to type it in coins.',
-            'Choose **Now**, or **At a price** to wait for a lower one.',
+            'Choose **Market**, or **Limit** to wait for a lower price.',
             'Press **Review**. It shows the expected price, the worst price it accepts, the fee and what you get.',
             'Hold the button. Until then nothing is sent.',
           ],

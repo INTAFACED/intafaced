@@ -265,6 +265,8 @@ export interface Sold {
   readonly under?: string;
   /** `Moved.opens` */
   readonly opens?: string;
+  /** Whose shared card paid it. Its dollars came through this person's wallet in the same step, so they stand in the list twice: in, and out again. */
+  readonly card?: string;
 }
 const DID: Readonly<Record<Sold['did'], string>> = {
   sold: 'Got paid for',
@@ -288,7 +290,9 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
     const name = by(one) ?? (isLinks(one) ? (one.kind === 'in' ? A_LINK : YOUR_LINK) : undefined);
     if (name === undefined) return one;
     if (typeof name === 'object') {
-      const { did, who } = name;
+      const { did, who, card } = name;
+      if (card !== undefined && one.kind === 'in')
+        return { ...one, name: `@${card}`, more: `For ${name.for}`, between: true, words: `Came from @${card}’s card` };
       return {
         ...one,
         ...(who === null ? {} : { name: who, more: name.under ?? `${one.kind === 'in' ? 'From' : 'To'} ${who}` }),

@@ -8,6 +8,7 @@ import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Plate } from './metal.tsx';
+import { More } from './more.tsx';
 import {
   Bad,
   Can,
@@ -28,7 +29,7 @@ import {
   Weeks,
   useDraft,
 } from './parts.tsx';
-import { counts, lostOf, nameOf, useCards } from './state.ts';
+import { counts, lostOf, nameOf, opensOnWallet, useCards } from './state.ts';
 import './card.css';
 
 export function Card(props: ScreenProps<CardPart>): JSX.Element {
@@ -40,7 +41,7 @@ export function Card(props: ScreenProps<CardPart>): JSX.Element {
 /** The card from their own wallet. The way to their other cards is there only for somebody who has one. */
 function OwnWallet({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
   const { card } = useCards(engine, at, to);
-  return <WalletRoom engine={engine} Pane={Pane} back={card || !engine.walletCard?.first ? () => to('') : undefined} />;
+  return <WalletRoom engine={engine} Pane={Pane} back={card || !engine.walletCard?.first ? () => to(card?.id ?? '') : undefined} />;
 }
 function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
   const now = useCards(engine, at, to),
@@ -50,9 +51,9 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
     form = useDraft(at, lost),
     bought = now.bought ?? [],
     shops = [...new Set(bought.filter(counts).map((x) => x.shop))];
-  if (!now.all) return <Waits engine={engine} lost={now.lost} />;
-  if (engine.walletCard?.first && (!now.card || at === 'new'))
-    return <WalletRoom engine={engine} Pane={Pane} back={now.card ? () => to('') : undefined} />;
+  const onWallet = opensOnWallet(engine, at, now);
+  if (!now.all || onWallet === null) return <Waits engine={engine} lost={now.lost} />;
+  if (onWallet) return <WalletRoom engine={engine} Pane={Pane} back={now.card ? () => to(now.card!.id) : undefined} />;
   if (!now.card)
     return (
       <First
@@ -94,7 +95,7 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
         ) : (
           <>
             <div className="cd-under">
-              <Can now={now} />
+              <Can now={now} wallet={!!engine.walletCard?.first} />
               <Freeze now={now} />
             </div>
             <WalletChoice open={engine.walletCard ? () => to('wallet') : undefined} />
@@ -130,6 +131,7 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
             <Pile now={now} engine={engine} to={to} making={making} />
           </Pane>
         )}
+        {making ? null : <More engine={engine} Pane={Pane} />}
         {now.makes === false ? null : (
           <Pane label="Card types">
             <Title>Card types</Title>

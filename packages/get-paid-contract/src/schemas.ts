@@ -600,6 +600,8 @@ export const counterSaleSchema = z.object({
   at: instantSchema.nullable(),
   /** What has gone back of it. */
   backs: z.array(z.object({ id: idSchema, amount: sumSchema, at: instantSchema, final: z.boolean() })),
+  /** Signed to go back, and not seen on the network yet. Until its time is over nobody can say that it never goes. */
+  backOpen: sumSchema,
 });
 export type CounterSale = z.infer<typeof counterSaleSchema>;
 /** One thing that only the leader can settle. `twice`: the same person paid the same thing twice within a day. `stray`: somebody sent money without buying anything. */

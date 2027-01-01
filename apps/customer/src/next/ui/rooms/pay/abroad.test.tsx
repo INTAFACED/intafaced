@@ -134,6 +134,7 @@ it.each<[string, Partial<PayNow>, string]>([
     'Your limit lets $10 go now, and $20 more from 14:05.',
   ],
   ['payments stopped', { stopped: true }, 'You stopped payments, so nothing goes out.'],
+  ['payments paused for everybody', { halted: true }, 'Payments are paused for everybody right now.'],
 ])('can’t be held with %s, and says why', async (_, now, words) => {
   scan('the code');
   const page = await draw({ shop: async () => shop, price: async () => price }, { now });
@@ -277,6 +278,20 @@ it.each<[AbroadPaid['state'], string, boolean]>([
   await page.end();
 });
 
+// Catches: a receipt that says dollars left the wallet of somebody who paid with another person's card, or that shows what it was for as the amount.
+it.each<[string | undefined, string]>([
+  [undefined, '$14.95 left your wallet'],
+  ['ada', 'Paid with @ada’s card. Nothing left your wallet.'],
+])('the receipt of a card at our own till says the dollars, what it was for and whose they were: %s', async (sharedBy, words) => {
+  const page = await draw(
+    { look: async () => ({ ...paid, way: 'card', ours: null, total: 'Coffee', state: 'paid', ...(sharedBy && { sharedBy }) }) },
+    { id: 'from-wallet-1' },
+  );
+  expect(page.text()).toContain('$14.95Coffee');
+  expect(page.text()).toContain(words);
+  await page.end();
+});
+
 it('says of a shop nobody here can pay what its code claims, and offers no hold', async () => {
   scan('the code');
   const page = await draw({ shop: async () => null });
@@ -323,9 +338,12 @@ it('leads back to the receipt of what was paid lately', async () => {
       { ...paid, id: 'one' },
       { ...paid, id: 'two', shop: 'Ran Song', state: 'paid' },
       { ...paid, id: 'three', way: 'shop', shop: 'Kopi Satu', total: 'Rp 45,000', state: 'paid' },
+      { ...paid, id: 'four', way: 'card', shop: 'Our own till', total: 'Coffee', state: 'paid' },
     ],
   });
   expect(page.text()).toContain('Krua Nueng · THB 462.00Paying');
+  // That list stands beside the codes of shops. What a card paid at our own till is under Recent payments.
+  expect(page.text()).not.toContain('Our own till');
   await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Ran Song'))!.click());
   expect(page.to).toHaveBeenCalledWith('shop/from-wallet-two');
   await act(async () =>

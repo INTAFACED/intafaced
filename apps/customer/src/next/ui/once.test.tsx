@@ -752,7 +752,7 @@ test.each<[string, JSX.Element]>([
     };
   await act(async () => root.render(inHouse(page, { ...plug, money })));
   await pass(200);
-  expect(box.textContent).toContain('You never sent to this address before.');
+  expect(box.textContent).toContain('New address.');
   expect(box.textContent).toContain('It waits for the last four characters.');
   expect(box.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
   await hold();

@@ -50,6 +50,12 @@ const HELD: Readonly<Record<Held, () => ReturnType<typeof refusal>>> = {
       'protocol.protected_account_freeze_unread',
       'nobody could say whether the account is frozen, so this wasn’t handed in.',
     ),
+  stopped: () =>
+    refusal(
+      'PRECONDITION_FAILED',
+      'protocol.protected_account_stopped',
+      'payments are stopped for everybody right now, so this wasn’t handed in.',
+    ),
 };
 
 const NOT_WITH: Readonly<Record<NotWith, () => ReturnType<typeof refusal>>> = {
@@ -162,17 +168,22 @@ export function protectedAccountUse({
         return { accounts: ever.filter((_, i) => owners[i]?.toLowerCase() === owner.toLowerCase()) };
       }),
 
-    /** Of a freeze it says only what the person themselves did: anybody can try a call in the name of any address. */
+    /**
+     * Of a freeze it says only what the person themselves did: anybody can try a call in the name of any address. What the owner did is said of what somebody
+     * takes with an allowance, once it is known that they have the wallet which takes it.
+     */
     check: (userId: string, { chainId, from, data }: On & { from: string; data: string }): Promise<ProtectedAccountCheck> =>
       on(chainId, async (at) => {
         const call = { by: userId, from: getAddress(from), data: hexOf(data) };
         const held = await whileFrozen.heldFor({ ...at, chainId }, call, userId);
-        if (held) return { is: 'refused', why: held === 'frozen' ? 'frozen' : 'freeze unread' };
+        if (held) return { is: 'refused', why: held === 'unanswered' ? 'freeze unread' : held };
         const not = await whichWallet.against(at, call);
         if (not) return { is: 'refused', why: not === 'unread' ? 'wallet unread' : not };
         const of = { chainId, signer: call.from };
         const now = await checkCall(at, call, (nonce) => ofNumber(of, nonce));
         if (now.is !== 'good' || isUrgent(call.data)) return withFee({ ...at, chainId }, call, now);
+        const taken = await whileFrozen.heldForTaker({ ...at, chainId }, call);
+        if (taken) return { is: 'refused', why: taken === 'unknown' ? 'wallet unread' : taken === 'unanswered' ? 'freeze unread' : taken };
         const same = callOf(at.keeper, call.data);
         const over = await whatIsOver(at.client, sends, { ...of, call: same });
         const twin = (await sends.from(of, 0)).some((one) => one.call === same && one.nonce !== now.nonce && !over(one));

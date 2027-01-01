@@ -2510,16 +2510,15 @@ At stop loss from entry → −$314.80
 At stop loss · after fees → −$123.00
 At market, at most # → 3,143.1
 At most # can come out: the exchange wants # kept in this trade. → $16.59 $497.13 | $16.59
-At or above @ glass trade → $1235 | 10 | 20 | 7 | 1 | 25
-At or above @ phone swap → +5.8% | +1% | +2% | +3% | +5% | +2.0% | +1.0%
-At or above @ phone trade → +1.1% | +2.0%
-At or above, a price: # → 154.22 | 152.71
-At or below @ glass order → 6.9%
-At or below @ phone swap → −2.0% | −1% | −2% | −3% | −5% | −1.0%
-At or below @ phone trade → −2.0%
-At or below, a price: # @ phone close → 149.79 | 148.27
-At or below, a price: # @ phone swap → 148.18 | 149.69
-At or below, a price: # @ phone trade → 3064.9
+Limit price @ glass trade → $1235 | 10 | 20 | 7 | 1 | 25
+Limit price @ phone swap → +5.8% | +1% | +2% | +3% | +5% | +2.0% | +1.0% | −2.0% | −1% | −2% | −3% | −5% | −1.0%
+Limit price @ phone close → +5.8% | +1% | +2% | +3% | +5% | +2.0% | +1.0% | −2.0% | −1% | −2% | −3% | −5% | −1.0%
+Limit price @ phone trade → +1.1% | +2.0% | −2.0%
+Limit price, a price: # → 154.22 | 152.71
+Limit price @ glass order → 6.9%
+Limit price, a price: # @ phone close → 149.79 | 148.27 | 154.22 | 152.71
+Limit price, a price: # @ phone swap → 148.18 | 149.69 | 154.22 | 152.71
+Limit price, a price: # @ phone trade → 3064.9 | 154.22 | 152.71
 At take profit → +$1,829.34 | +$293.55
 At take profit from entry → +$1,195.53
 At the entry limit of # → 3,143.1 | +$56.41
@@ -3836,7 +3835,7 @@ Your entry → 48,700
 You have # → $14,168.73
 You have # ETH → 0
 You have # SOL → 6.25
-You have # SOL free to sell. → 6.25
+Available to sell: # SOL. → 6.25
 You have # in dollars → $13,123.34
 You have now → $14,168.73
 You made # since ~ → $608.70
@@ -4146,8 +4145,9 @@ Arrives @ glass shift → $100.00
 Arrives @ phone shift → $100.00
 At a price → 3,127.4 | 50,250
 At stop loss @ desk ticket → −$13.07
-At or above @ phone swap → +5.8% | +1% | +2% | +3% | +5%
-At or above @ phone trade → +1.1%
+Limit price @ phone swap → +5.8% | +1% | +2% | +3% | +5%
+Limit price @ phone close → +5.8% | +1% | +2% | +3% | +5%
+Limit price @ phone trade → +1.1%
 At stop loss, after fees @ phone pro → −$11.87
 Available after @ phone pro → $6,830.60
 BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250
@@ -4441,8 +4441,9 @@ Arrives @ glass shift → $100.00
 Arrives @ phone shift → $100.00
 At a price → 3,127.4 | 50,250
 At stop loss @ desk ticket → −$13.07
-At or above @ phone swap → +5.8% | +1% | +2% | +3% | +5%
-At or above @ phone trade → +1.1%
+Limit price @ phone swap → +5.8% | +1% | +2% | +3% | +5%
+Limit price @ phone close → +5.8% | +1% | +2% | +3% | +5%
+Limit price @ phone trade → +1.1%
 At stop loss, after fees @ phone pro → −$11.87
 Available after @ phone pro → $6,830.60
 BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250
@@ -4830,12 +4831,12 @@ Arrives @ glass shift → $6,542.21
 Arrives @ phone shift → $1.20
 Ask @ desk whole → 50,251
 At market, at least # → 49,998
-At or above @ phone swap → +1.0% | +1% | +2% | +3% | +5%
-At or above @ phone trade → +1.1%
-At or above, a price: # → 152.71
-At or above, a price: # @ phone close → 149.79 | 152.71
-At or below @ phone swap → −1.0% | −1% | −2% | −3% | −5%
-At or below, a price: # @ phone swap → 149.69
+Limit price @ phone swap → +1.0% | +1% | +2% | +3% | +5% | −1.0% | −1% | −2% | −3% | −5%
+Limit price @ phone close → +1.0% | +1% | +2% | +3% | +5% | −1.0% | −1% | −2% | −3% | −5%
+Limit price @ phone trade → +1.1%
+Limit price, a price: # → 152.71
+Limit price, a price: # @ phone close → 149.79 | 152.71
+Limit price, a price: # @ phone swap → 149.69 | 152.71
 At take profit, # → −4.5% | +$39.31
 At worst @ asked what → −$1,375.79 | −$4,666.80 | −$846.41 | −$2,247.64
 At worst @ glass if → −$1,376
@@ -5810,17 +5811,17 @@ Arrives @ glass people → $6,542.21
 Arrives @ glass send → $6,542.21
 Arrives @ glass shift → $6,542.21
 Ask @ desk ticket → 151.31
-At or above @ phone trade → +1.1%
+Limit price @ phone trade → +1.1%
 At stop loss @ desk a → −$89.43
 At stop loss @ desk ticket → −$1.06
 At stop loss → −$11.04
 At stop loss from now · est. after fees → −$20.65
 At stop loss · after fees → −$52.00
-At or above @ phone swap → +1.0% | +1% | +2% | +3% | +5%
-At or above, a price: # → 152.71
-At or below @ glass order → 2.4%
-At or below @ phone swap → −1.0% | −1% | −2% | −3% | −5%
-At or below, a price: # @ phone swap → 149.69
+Limit price @ phone swap → +1.0% | +1% | +2% | +3% | +5% | −1.0% | −1% | −2% | −3% | −5%
+Limit price @ phone close → +1.0% | +1% | +2% | +3% | +5% | −1.0% | −1% | −2% | −3% | −5%
+Limit price, a price: # → 152.71
+Limit price @ glass order → 2.4%
+Limit price, a price: # @ phone swap → 149.69 | 152.71
 At stop loss, after fees @ phone pro → −$8.98
 Available after @ phone pro → $3,831.45
 BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250
@@ -6336,7 +6337,7 @@ Your entry → 49,800
 You got, after the fee → $90.17
 You have # → $5,648.23
 You have # SOL → 0.9
-You have # SOL free to sell. → 0.9
+Available to sell: # SOL. → 0.9
 You have # in dollars → $5,512.15
 You lost # today. Your own limit is #. → $31.45 $25
 You lost # today. Your own limit is #. New trades open again tomorrow  → $544.67 $500
@@ -6462,7 +6463,7 @@ Withdrawable @ desk whole → $4,256.40
 Loss at worst entry # → 3,143.1 | −$30.40
  @ glass trade → 148.27 | 154.33 | 2,135.58 | 8,542.33 | 1.2 | 3,189.9 | 3189.9
 Stop loss price: # @ glass trade → 3,221.2 | 155.84 | 158.96 | 3,285.6
-At or above @ glass trade → $1235 | 10 | 20 | 7 | 1 | 25
+Limit price @ glass trade → $1235 | 10 | 20 | 7 | 1 | 25
 Amount @ glass send → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
 Amount @ glass shift → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
 Amount @ glass add → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
@@ -6471,6 +6472,7 @@ Amount @ glass add → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
  @ glass people → 6,543.21 | 1.2
 `;
 const TRUE_EMPTY = `
+Available in trading now: #. → $0
  @ glass alert → 45,225 | 1.2
  @ glass money → 1.2
  @ glass send → 6,543.21 | 1.2
@@ -6529,13 +6531,13 @@ Arrives @ glass send → $6,542.21
 Arrives @ glass shift → $6,542.21
 Ask @ desk ticket → 151.31
 Ask @ desk whole → 50,251
-At or above @ phone trade → +1.1%
+Limit price @ phone trade → +1.1%
 At stop loss → −$0.25
 At market, at least # → 49,998
-At or above @ phone swap → +1.0% | +1% | +2% | +3% | +5%
-At or above, a price: # → 152.71
-At or below @ phone swap → −1.0% | −1% | −2% | −3% | −5%
-At or below, a price: # @ phone swap → 149.69
+Limit price @ phone swap → +1.0% | +1% | +2% | +3% | +5% | −1.0% | −1% | −2% | −3% | −5%
+Limit price @ phone close → +1.0% | +1% | +2% | +3% | +5% | −1.0% | −1% | −2% | −3% | −5%
+Limit price, a price: # → 152.71
+Limit price, a price: # @ phone swap → 149.69 | 152.71
 At stop loss, after fees @ phone pro → −$0.25 | −$0.26
 At take profit, # → −4.5% | +$39.31
 Available after @ phone pro → −$11.57 | −$11.90
@@ -6761,7 +6763,7 @@ You get @ phone swap → $183.21
 Minimum received → $183.20
 You have # → $0.00
 You have # SOL → 0
-You have # SOL free to sell. → 0
+Available to sell: # SOL. → 0
 You have # in dollars → $0.00
 You have now → $0.00
 You made # since ~ → $0.00
@@ -6828,7 +6830,7 @@ Closed before fees @ glass home → $0.00
 Unrealized PnL before fees → $0.00
  @ glass trade → 148.27 | 154.33 | 2,135.58 | 8,542.33 | 1.2 | 3,189.9 | 3189.9
 Stop loss price: # @ glass trade → 3,221.2 | 51,758 | 155.84 | 158.96 | 3,285.6
-At or above @ glass trade → $1235 | 10 | 20 | 7 | 1 | 25
+Limit price @ glass trade → $1235 | 10 | 20 | 7 | 1 | 25
 Amount @ glass send → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
  @ glass shift → 6,543.21 | 1.2
 Amount @ glass shift → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
@@ -6869,7 +6871,7 @@ All your places together → $13,793.91
 At a price → 1 | 5
 At stop loss from entry → −$293.58
 At stop loss from now · est. after fees → −$539.91
-At or above @ glass trade → $11 | 1
+Limit price @ glass trade → $11 | 1
 At take profit, # → −4.5% | −6.4%
 At worst @ asked what → −$11,533.23 | −$3,325.49
 Stop loss @ phone trade → +1.9% | −0.1% | −2.0%
@@ -7448,7 +7450,7 @@ const UNREAD =
   /\b(un)?read(ing)?\b|unknown|(not|isn’t|aren’t) known|couldn|loading|check(ing|ed)|unconfirmed|a moment|can’t be (ruled|read|shown)|fresh|not counted/i;
 /** True whether or not anything was read. */
 const ANYWAY =
-  /^Not (moved|sent|credited): |\?$|^Stop # not placed yet\. |^The time, or a move of every price|^Only dollars can be sent from here\. |^(I can’t answer that yet|Nothing is sent yet\.|Only your own money|Open your wallet first: it signs\..*|The account changed\. Nothing was sent\.|Nobody can tell you that|We give no advice .*|(Bitcoin|Ethereum|Solana) never (rose|fell) # or more from the daily open in the last ~\.|It waits until the price is there\. Nothing is traded before that\.|We watch until .* Then we ask you: nothing is sent without your yes\.|(If the stop loss only fills at|.*# if it only fills at) #|The exchange doesn’t say how much may leave, .*|Waiting for the day’s price range\. You can set a stop yourself\.|Digital money that no company .*|There will never be more than # million of them\.|If everything goes to zero, you lose #|SOL has no stop loss at the exchange\. .*)$/;
+  /^Not (moved|sent|credited): |\?$|^Stop # not placed yet\. |^The time, or a move of every price|^Only dollars can be sent from here\. |^(I can’t answer that yet|Nothing is sent yet\.|Only your own money|Open your wallet first to sign\..*|The account changed\. Nothing was sent\.|Nobody can tell you that|We give no advice .*|(Bitcoin|Ethereum|Solana) never (rose|fell) # or more from the daily open in the last ~\.|It waits until the price is there\. Nothing is traded before that\.|We watch until .* Then we ask you: nothing is sent without your yes\.|(If the stop loss only fills at|.*# if it only fills at) #|The exchange isn’t reporting how much you can withdraw, .*|Waiting for the day’s price range\. You can set a stop yourself\.|Digital money that no company .*|There will never be more than # million of them\.|If everything goes to zero, you lose #|SOL has no stop loss at the exchange\. .*)$/;
 /** A heading beside its figure, or the choice of a form. */
 const HEADING = /^(Can leave now|Spending, can leave now|# can leave your trading account|Post only)$/;
 /** Real faults of the app that these laws found, and lines that are true, each only in the states where it stands. Whoever repairs a fault takes its line out. */
@@ -7469,11 +7471,7 @@ const KNOWN: readonly (readonly [view: RegExp, line: RegExp, only: RegExp])[] = 
   // True, and the same page says so with an amount once all is read.
   [/ answer am i safe$/, /^ETH has no stop loss\.$/, /\{\}/],
   // A review opens from what is read, so nobody meets it before their account is.
-  [
-    / sure /,
-    /^((BTC|SOL): )?Connect the wallet you trade with first\.( SOL: Connect the wallet you trade with first\.)?$/,
-    /"\*"|"days|"fees/,
-  ],
+  [/ sure /, /^((BTC|SOL): )?Connect your trading wallet first\.( SOL: Connect your trading wallet first\.)?$/, /"\*"|"days|"fees/],
   // True of the trade it opens, whose side isn’t read yet.
   [/^desk sure flip$/, /^No stop loss$/, /coin stops|positions|"old"/],
   // True: ETH has none.

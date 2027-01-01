@@ -597,6 +597,12 @@ export default {
   'Sign in to pay people.': 'Inicia sesión para pagar a la gente.',
   'Payments between people are stopped right now. Asking still works.':
     'Los pagos entre personas están detenidos ahora. Pedir sigue funcionando.',
+  'Payments are paused for everybody right now.': 'Los pagos están en pausa para todos ahora.',
+  'Payments are paused for everybody right now. Nothing was sent.': 'Los pagos están en pausa para todos ahora. No se envió nada.',
+  'Payments are paused for everybody right now. Nothing was sent. You can still send it to your own wallet.':
+    'Los pagos están en pausa para todos ahora. No se envió nada. Igual puedes enviarlo a tu propia billetera.',
+  'Payments are paused for everybody right now. You can still ask for money, and send to an address.':
+    'Los pagos están en pausa para todos ahora. Igual puedes pedir dinero y enviar a una dirección.',
   'The network can’t be seen right now, so nothing can be paid. Asking still works.':
     'La red no se ve ahora, así que no se puede pagar nada. Pedir sigue funcionando.',
   'The secret of this link isn’t in this browser. Open the form again. Nothing was signed.':
@@ -617,7 +623,7 @@ export default {
   'No answer yet. It may be on its way, so don’t pay it a second time.':
     'Aún sin respuesta. Puede estar en camino, así que no lo pagues una segunda vez.',
   'It never arrived, so nothing left. Try it again in a moment.': 'Nunca llegó, así que no salió nada. Inténtalo otra vez en un momento.',
-  'Its time is over and it didn’t go. Nothing left.': 'Su tiempo terminó y no salió. No salió nada.',
+  'Its time is over and it didn’t go. Nothing was sent.': 'Su tiempo terminó y no salió. No salió nada.',
   'Nobody was asked yet. Look at who has this name now, then press again.':
     'Aún no se le pidió a nadie. Mira quién tiene este nombre ahora, y luego pulsa otra vez.',
   'That is you.': 'Ese eres tú.',
@@ -663,7 +669,7 @@ export default {
   'What came back isn’t what you reviewed. Nothing was signed.': 'Lo que volvió no es lo que revisaste. No se firmó nada.',
   'Your wallet didn’t sign. Nothing was sent.': 'Tu billetera no firmó. No se envió nada.',
   'Your wallet is busy in another tab. Finish there first.': 'Tu billetera está ocupada en otra pestaña. Termina allí primero.',
-  'You need a wallet first. Nothing left.': 'Primero necesitas una billetera. No salió nada.',
+  'You need a wallet first. Nothing was sent.': 'Primero necesitas una billetera. No salió nada.',
   'This form was used already. Open it again.': 'Este formulario ya se usó. Ábrelo otra vez.',
   'Too many are open at once. Wait until some are answered, or take some back.':
     'Hay demasiados abiertos a la vez. Espera a que respondan algunos, o retira alguno.',
@@ -679,10 +685,10 @@ export default {
     'Le pediste demasiadas veces a la misma persona en un día. Puedes pedirle otra vez mañana.',
   'The network can’t be seen right now. Try again in a moment. However often you press, it goes out only once.':
     'La red no se ve ahora. Inténtalo de nuevo en un momento. Por muchas veces que pulses, sale una sola vez.',
-  'There isn’t enough in your wallet for this. Nothing left.': 'En tu billetera no hay suficiente para esto. No salió nada.',
-  'The signature doesn’t fit this payment. Nothing left. Review it again.':
+  'There isn’t enough in your wallet for this. Nothing was sent.': 'No hay bastante en tu billetera para esto. No se envió nada.',
+  'The signature doesn’t fit this payment. Nothing was sent. Review it again.':
     'La firma no corresponde a este pago. No salió nada. Revísalo otra vez.',
-  'Not all of it was signed. Nothing left. Review it again.': 'No se firmó todo. No salió nada. Revísalo otra vez.',
+  'Not all of it was signed. Nothing was sent. Review it again.': 'No se firmó todo. No salió nada. Revísalo otra vez.',
   'This is over and can’t be paid any more.': 'Esto terminó y ya no se puede pagar.',
   'It is paid already, or on its way.': 'Ya está pagado, o en camino.',
   'They can’t be reminded again yet.': 'Aún no se le puede recordar otra vez.',
@@ -793,7 +799,7 @@ export default {
   'You gave your main key the last word, so your friends can’t overrule it. They can only claim the account.':
     'Le diste a tu clave principal la última palabra, así que tus amigos no pueden imponerse a ella. Solo pueden reclamar la cuenta.',
   'This request is over. Nothing was signed.': 'Esta solicitud terminó. No se firmó nada.',
-  'You turned it down in your wallet. Nothing was signed.': 'Lo rechazaste en tu billetera. No se firmó nada.',
+  'Rejected in your wallet. Nothing was signed.': 'Lo rechazaste en tu billetera. No se firmó nada.',
   'Your wallet didn’t sign it. Try again.': 'Tu billetera no lo firmó. Inténtalo de nuevo.',
   'Signed. Your friend sees it on their device now. What becomes of it you hear from them: our own warnings didn’t start for you.':
     'Firmado. Tu amigo lo ve ahora en su dispositivo. Lo que pase con ello te lo dirá tu amigo: nuestros propios avisos no empezaron para ti.',

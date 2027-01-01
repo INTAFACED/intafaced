@@ -137,7 +137,7 @@ test('one time, and only a clock’s', () => {
 
 // Catches: "You paid $25.00" while the wallet is still asked to sign, and nothing is sent when the person says no.
 test('nothing is told as paid before it has left', () => {
-  const asked = move({ state: 'moving', now: { where: 'trading', words: 'Your wallet is asked to sign it.' }, expected: 1 });
+  const asked = move({ state: 'moving', now: { where: 'trading', words: 'Waiting for your wallet to sign.' }, expected: 1 });
   expect(hasLeft(asked)).toBe(false);
   expect(hasLeft(move(FLIES))).toBe(true);
   expect(outcomeOf(asked)).toMatchObject({
@@ -145,7 +145,7 @@ test('nothing is told as paid before it has left', () => {
     figure: '$24.00',
     under: 'You pay $25.00, including the $1.00 fee',
   });
-  expect(dueWords(asked)).toBe('Your wallet is asked to sign it.');
+  expect(dueWords(asked)).toBe('Waiting for your wallet to sign.');
 });
 
 // Catches: money that was called back halfway, told to lie where it began.

@@ -112,6 +112,7 @@ export const NO_PROTECTED_ACCOUNTS: ProtectedAccounts = {
     vouches: { add: async () => false, of: async () => [], asking: async () => [] },
     whileFrozen: {
       heldFor: async () => 'unanswered',
+      heldForTaker: async () => 'unanswered',
       isHeld: async () => true,
       protects: async () => false,
       getsThrough: async () => false,

@@ -52,7 +52,7 @@ export function cents(value: string): string {
 }
 
 /** A copy took the place of the account that was reviewed, or it was cleared: in this tab, in another one or on another device. */
-export const ANOTHER_ACCOUNT: Refusal = { refused: 'next.other_account', words: 'Another account stands here now. Review it again.' };
+export const ANOTHER_ACCOUNT: Refusal = { refused: 'next.other_account', words: 'You switched accounts. Review it again.' };
 export const STOPPED: Refusal = { refused: 'next.stopped', words: 'Stopped. Nothing was sent.' };
 /** Check before asking for the last facts and again when they arrive, before the first write. */
 export function staleReview(
@@ -241,7 +241,7 @@ export function notSent(result: ActionResult): Refusal | null {
     case 'refused':
       return { refused: result.code ?? 'next.refused', words: ownWords(result.code) ?? said(result.message) };
     case 'rejected':
-      return { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet. Nothing was sent.' };
+      return { refused: 'next.wallet_rejected', words: 'Rejected in your wallet. Nothing was sent.' };
     case 'waiting':
       return { refused: 'next.wallet_waiting', words: 'Another request is still open in your wallet. Nothing was sent.' };
     case 'wallet_failed':

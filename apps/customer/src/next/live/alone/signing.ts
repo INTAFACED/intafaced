@@ -88,7 +88,7 @@ export function createSigning({ userId, address, venue: venueNow, sign: signs, w
       by.venue.chainId,
     );
     if (a.status === 'signed') return { signature: a.signature };
-    if (a.status === 'rejected') return { words: `You turned it down in your wallet, so ${by.so}.` };
+    if (a.status === 'rejected') return { words: `Rejected in your wallet, so ${by.so}.` };
     return { words: a.status === 'failed' ? a.message : `Your wallet didn’t sign it, so ${by.so}.` };
   }
 

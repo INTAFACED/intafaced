@@ -73,8 +73,8 @@ test('J-cex-spot-14 #3 and #4 trade at a price in limit-only mode and release th
   };
   const spend = page.getByRole('textbox', { name: /^You pay/ });
   const limit = async () => {
-    await tab(page, 'At a price').click();
-    await page.getByRole('textbox', { name: /^At or below/ }).fill('54000');
+    await tab(page, 'Limit').click();
+    await page.getByRole('textbox', { name: /^Limit price/ }).fill('54000');
     await spend.fill('200');
   };
   try {

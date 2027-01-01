@@ -686,6 +686,5 @@ function Lines({ x }: { x: Asked }): JSX.Element {
   );
 }
 export const titleOf = (x: Asked): string => (x.exact ? x.title : easy(x.title));
-export const footOf = (x: Asked): string =>
-  x.foot ??
-  (x.common ? 'Of everything that trades enough here.' : x.lines.length || x.days?.length ? OWN : x.coin ? '' : 'The same for everybody.');
+/** An empty list is theirs too. What is the same for everybody says so itself. */
+export const footOf = (x: Asked): string => x.foot ?? (x.common ? 'Of everything that trades enough here.' : x.coin ? '' : OWN);

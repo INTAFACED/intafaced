@@ -106,7 +106,7 @@ it('keeps the edited price above the keyboard as Safari pans the full page, then
   const frame = () => act(() => void vi.advanceTimersByTime(32)),
     sheet = page('swap'),
     body = sheet.querySelector<HTMLElement>('.sh-body')!,
-    field = sheet.querySelector<HTMLInputElement>('[aria-label="At or below, a price"]')!;
+    field = sheet.querySelector<HTMLInputElement>('[aria-label="Limit price, a price"]')!;
   window.dispatchEvent(new Event('resize'));
   frame();
   // Mobile Safari on iOS 26 reported a 358px window over a 695px page. Its own upper edge moved before offsetTop caught up.

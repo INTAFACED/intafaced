@@ -1,3 +1,4 @@
+import type { VenueOrder } from '../../../features/trade/plain';
 import type { OverTime, Spread } from '../../plug';
 import { type Local, OVER_TIME, TWAP, twapLeft, twapStart, UNREAD_OVER_TIME, workingTwap } from '../../base/spread';
 import { stopNoun } from '../../base/stop-words';
@@ -103,6 +104,11 @@ function effects(pieces: readonly Piece[], market: string, rest: Position | null
   });
 }
 
+const leftOf = (one: Local) => `${shown(twapLeft(one))} ${coinOf(one.market)}`;
+const isStopping = (one: Local) => `Your ${one.side} spread is stopping with ${leftOf(one)} unfilled. A piece may still fill.`;
+const alsoStops = (one: Local) =>
+  `This also stops your spread with ${leftOf(one)} left to ${one.side}. A piece already on its way may still fill.`;
+
 // Only a full market exit in this market stops our spread. A limit can fill without stopping it.
 export function scheduled(
   { overTime, spreads }: Schedules,
@@ -121,11 +127,8 @@ export function scheduled(
   }
   for (const one of spreads?.rows ?? []) {
     if (one.market !== market) continue;
-    const left = `${shown(twapLeft(one))} ${coin}`;
-    if (one.spread.status === 'cancelling')
-      out.push(warns(field, `Your ${one.side} spread is stopping with ${left} unfilled. A piece may still fill.${cover}`));
-    else if (action === 'close' && !rest)
-      out.push(warns(field, `This also stops your spread with ${left} left to ${one.side}. A piece already on its way may still fill.`));
+    if (one.spread.status === 'cancelling') out.push(warns(field, isStopping(one) + cover));
+    else if (action === 'close' && !rest) out.push(warns(field, alsoStops(one)));
     else live.push(one);
   }
   return [...out, ...effects(live, market, rest, field)];
@@ -144,4 +147,45 @@ export function afterClosing(
 
 export function besideStop(overTime: Pieces, market: string, position: Position, spreads?: Schedules['spreads']): Said[] {
   return scheduled({ overTime, spreads }, market, position, 'stop');
+}
+
+type Stop = Pick<VenueOrder, 'symbol' | 'side' | 'trigger' | 'waitsForEntry'>;
+const stopsFor = (one: Local, orders: readonly Stop[]) =>
+  orders.some(
+    ({ symbol, side, trigger, waitsForEntry }) =>
+      !waitsForEntry &&
+      symbol === one.market &&
+      side !== one.side &&
+      trigger?.role === 'stop_loss' &&
+      !!one.spread.stop &&
+      cmp(trigger.price, one.spread.stop) === 0,
+  );
+
+/**
+ * What ends with the stops that are taken away. Our service sends no further piece of a spread once the stop it was set with is gone; a spread without
+ * one goes on. At the exchange each piece has its own stop at that price and the newest one counts: which of several that is can't be told here.
+ */
+export function withoutStops(
+  spreads: Schedules['spreads'],
+  market: string,
+  { gone, stay }: { readonly gone: readonly Stop[]; readonly stay: readonly Stop[] },
+): Said[] {
+  if (!gone.some((one) => one.trigger?.role === 'stop_loss' && !one.waitsForEntry)) return [];
+  const unread = spreads?.doubt
+    ? [warns('market', `${spreads.doubt}. Removing the stop loss a spread was set with stops its remaining pieces.`)]
+    : [];
+  const ends = (spreads?.rows ?? []).filter((one) => one.market === market && stopsFor(one, gone));
+  return [
+    ...unread,
+    ...ends.map((one) =>
+      warns(
+        'market',
+        one.spread.status === 'cancelling'
+          ? isStopping(one)
+          : stopsFor(one, stay)
+            ? `This can also stop your spread with ${leftOf(one)} left to ${one.side}.`
+            : alsoStops(one),
+      ),
+    ),
+  ];
 }

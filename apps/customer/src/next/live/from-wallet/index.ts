@@ -1393,7 +1393,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (paid.is === 'no') {
         // The wallet says so of this try alone, and not of what went out under the same number before it.
         now = was;
-        const said = await stops(no(paid.refused, paid.words.replace(/Nothing left\./, 'Nothing was sent.')));
+        const said = await stops(no(paid.refused, paid.words));
         if (said.is === 'no') keeps({ hash: null });
         return said;
       }

@@ -23,7 +23,7 @@ const placeOf = (where: string): string => PLACES[where] ?? where;
 
 /** What the steps are called, whichever list they come from. What is done, and when, stands beside them. */
 const STEPS: readonly (readonly [RegExp, Plain])[] = [
-  [/^You confirm/, 'You confirm that it’s you'],
+  [/^(You confirm|Confirm it’s you)/, 'Confirm it’s you'],
   [/^Your wallet sign/, 'Your wallet signs it'],
   [/^(It arrive|Reache)/, 'It arrives in your wallet'],
   [/^(The network confirm|Waiting for the network)/, 'The network confirms it'],
@@ -60,7 +60,7 @@ export const lasts = (seconds: number, { lang, say }: Speech): string =>
       : say('{n} minutes', { n: Math.round(seconds / 60) });
 
 /** Why it can't be brought over, where nobody has translated it: that it didn't go is what counts. */
-export const NOT_NOW: Plain = 'This can’t be brought over right now. Nothing left. Try again in a moment.';
+export const NOT_NOW: Plain = 'This can’t be brought over right now. Nothing was sent. Try again in a moment.';
 /** "On Base": which network has it. */
 export const proofSays = (words: string, { lang, say }: Speech): string =>
   lang === 'en'
@@ -128,7 +128,7 @@ export function moveSays(m: Move, speech: Speech, english: (words: string) => st
   };
 }
 function nowSays(m: Move, { say, date }: Speech): string {
-  if (m.state === 'needs you') return say('Nothing has left yet.');
+  if (m.state === 'needs you') return say('Nothing sent yet.');
   if (m.state === 'asking') return say('No answer yet. Don’t bring it over a second time.');
   if (m.late) return say('It takes longer than usual. Don’t bring it over a second time.');
   if (!hasLeft(m)) return say('It is being sent.');

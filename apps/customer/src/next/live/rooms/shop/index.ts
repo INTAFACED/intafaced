@@ -165,6 +165,7 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       if (done.ok) return done.data;
       if (done.code === 'bank.till_cash_moved') throw new Error('Cash went in or out while you counted. Count again.');
       if (done.code === 'bank.till_drawer') throw new Error('Count the cash in the drawer first.');
+      if (done.code === 'bank.till_refund_open') throw new Error('A refund isn’t finished yet, so this day stays open.');
       throw new Error(done.code === 'bank.till_day_open' && done.message ? done.message : 'Not closed yet. Press again: it stays one day.');
     },
     async file(of, shop) {

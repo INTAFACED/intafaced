@@ -119,6 +119,8 @@ const filled = vi.fn();
 const written: Record<number, string> = {};
 /** Our service knows no wallet of theirs that this very signature doesn't show. */
 let stranger: boolean;
+/** Of an allowance our service says something only to whoever showed that wallet. */
+let unshown: boolean;
 
 const good: ProtectedAccountCheck = {
   is: 'good',
@@ -217,6 +219,7 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
       } satisfies ProtectedAccountView;
     case 'protectedAccount.check':
       if (nextCheck === 'away') throw new Error('our service is away');
+      if (unshown && follows.at(-1)?.shown === undefined) return { is: 'refused', why: 'wallet unread' };
       return nextCheck ?? good;
     case 'protectedAccount.send':
       sent.push(String(input?.signed));
@@ -310,6 +313,7 @@ beforeEach(() => {
     false,
   ];
   shut = null;
+  unshown = false;
   [left, sent, state, nextCheck, landed, gas, holds] = [[], [], null, null, 'done', 10n ** 18n, null];
   const storage = {
     getItem: () => null,
@@ -1493,6 +1497,34 @@ describe('whose account it is', () => {
       expect(said, why).toMatchObject({ refused: 'protected.not_now', words: expect.stringMatching(/ask whoever gave you the allowance/) });
       expect('words' in said && said.words, why).not.toMatch(/You froze everything|claim|main key/);
     }
+  });
+  // Catches: somebody who can never take their allowance, because our service doesn't know the wallet that they brought, and who is asked each time.
+  it('lets a wallet that somebody brought say once whose it is before it takes an allowance, and tells them of an open request', async () => {
+    await known(plug.offer);
+    state = {
+      ...stateOf(
+        other,
+        other,
+        friends.map((one) => one.address),
+      )!,
+      allowances: [{ who: WALLET, token: `0x${'0'.repeat(40)}`, perDay: '2', total: '3', until: NOW + 60, payees: [], left: '1' }],
+    };
+    expect(await plug.help(SAFE, 'Nora')).toBe(true);
+    await vi.waitFor(async () => expect((await known(plug.helps))[0]?.may).toHaveLength(1));
+    const order = { do: 'draw', account: SAFE, asset: 'ETH', amount: '0.000000000000000001', to: WALLET } satisfies ProtectedOrder;
+    unshown = true;
+    const one = await plug.review(order);
+    expect(one).toMatchObject({ order });
+    expect(one).not.toHaveProperty('open');
+    expect(signs).toEqual([{ primaryType: 'Warn', message: { person: 'somebody' } }]);
+    expect(follows.at(-1)).toMatchObject({ account: SAFE, shown: { key: WALLET } });
+    await plug.review(order);
+    expect(signs).toHaveLength(1);
+    walletSays = { is: 'lost' };
+    expect(await press(order)).toMatchObject({ result: 'unanswered' });
+    // The wallet can still hold that request, and nobody here can close it there.
+    expect(await plug.review(order)).toMatchObject({ open: true });
+    expect(await plug.review({ ...order, amount: '0.000000000000000002' })).not.toHaveProperty('open');
   });
   // Catches: a friend with a wallet of their own in this browser, whom our service has never seen it with and turns away from an account that names them.
   it('lets a wallet that our service doesn’t know say whose it is, and asks nobody else for that', async () => {

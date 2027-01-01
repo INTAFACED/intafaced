@@ -55,6 +55,7 @@ function pageOf(plug: Plug, m: Message): Page | null {
 
 /** The very thing in another room that a notice is about. It goes before the page of its coin. */
 function roomOf(plug: Plug, m: Message): Visit | null {
+  if (m.place) return { room: 'more', part: m.place };
   if (plug.follow && m.look) return { room: 'follow', part: m.look };
   if (plug.follow && m.copy) return { room: 'follow', part: COPY_PART + m.copy };
   return plug.alone && m.idea ? { room: 'lab', part: m.idea } : null;
@@ -213,7 +214,7 @@ const One = memo(function One({
   page: Page | null;
   /** The coin it is about. */ base: string | null;
   open(page: Page): void;
-  /** The answer about a trader, or the idea at work, that it tells of. */ to: Visit | null;
+  /** The answer about a trader, the idea at work, or the card, that it tells of. */ to: Visit | null;
   leave: ((to: Visit) => void) | undefined;
 }): JSX.Element {
   const inside = (

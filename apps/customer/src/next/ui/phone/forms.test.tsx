@@ -245,7 +245,7 @@ test('the phone send form says each warning once', () => {
       return { read: () => now, watch: () => () => undefined };
     };
   const undo = 'You can’t undo it.',
-    network = 'It arrives on Hyperliquid. Be sure that they take USDC there.';
+    network = 'It arrives on Hyperliquid. Make sure the recipient accepts USDC there.';
   const way = partial<Way>({
       id: 'w',
       from: 'wallet',
@@ -712,7 +712,7 @@ test('a stop entry waits past the price of now, and its stop loss is counted fro
     expect(box.textContent).toContain(
       'Buys once the mark price rises to the trigger. The exchange holds the order, also with the app closed.',
     );
-    act(() => named('Now')!.click());
+    act(() => named('Market')!.click());
     expect(last()).not.toHaveProperty('when');
     show('short');
     act(() => named('Stop entry')!.click());
@@ -798,7 +798,7 @@ test.each([
     // the unit alone changes nothing
     expect(field().value).toBe(offered);
     write(box.querySelector('input')!, '60');
-    press('At a price');
+    press('Limit');
     press(step);
     expect(clear(last())).toBe(true);
     write(field(), side === 'long' ? '90000' : '110000');

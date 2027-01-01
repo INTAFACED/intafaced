@@ -1,9 +1,11 @@
 /** What a shop or a bill is paid with: the dollars in somebody's own wallet, or Spending. */
 import type { JSX } from 'react';
 import { WAYS, type WayId } from '@intafaced/money-contract/ways';
+import { otherOpen } from '../../../base/brought.ts';
 import { noBetter, noLess } from '../../../base/cents.ts';
 import { add, cmp, isZero, sign, sub } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
+import { HALTED } from '../../../base/stopped.ts';
 import { known, useLive } from '../../../base/use-live.ts';
 import type { Dec } from '../../../plug.ts';
 import type { PayNow } from '../../../plug/pay.ts';
@@ -63,6 +65,8 @@ export const limitNo = (now: PayNow | null | undefined, costs: Dec): string | nu
 export interface OwnWallet {
   /** What can go from it now, without what earns in savings. Undefined: still being read. Null: nobody can say. */
   readonly has: Dec | null | undefined;
+  /** Payments are paused for everybody, so Spending can't pay a shop or a bill either. */
+  readonly halted: boolean;
   /** Why this much can't go from it, in one sentence. Null: it can. */
   readonly no: (costs: Dec) => string | null;
   /** What is missing for it, where nothing else stands in its way. `most`: of one payment, if that isn't a shop's abroad. Null: nothing is, or more dollars wouldn't help. */
@@ -89,6 +93,7 @@ export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'sh
   const has = now ? freeOf(now) : undefined;
   return {
     has,
+    halted: !!now?.halted,
     parts,
     brings: (lacks) => bringFor(now, lacks, alone),
     savingsFirst: savingsFirst(now, alone),
@@ -96,10 +101,14 @@ export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'sh
     tooMuch: (costs) => cmp(costs, WAYS[way].most) > 0,
     at: read.is === 'known' ? read.at : null,
     lacks: (costs, most = WAYS[way].most) =>
-      now && !now.stopped && (most === null || cmp(costs, most) <= 0) && limitNo(now, costs) === null ? short(costs) : null,
+      now && !now.halted && !now.stopped && !now.brought && (most === null || cmp(costs, most) <= 0) && limitNo(now, costs) === null
+        ? short(costs)
+        : null,
     no: (costs) => {
       if (!now) return 'Your wallet is still being read.';
+      if (now.halted) return HALTED;
       if (now.stopped) return 'You stopped payments from your wallet, so nothing goes out of it.';
+      if (now.brought) return otherOpen(now.brought);
       if (has === null || has === undefined) return 'Your wallet can’t be read right now.';
       if (cmp(costs, WAYS[way].most) > 0)
         return way === 'bill'

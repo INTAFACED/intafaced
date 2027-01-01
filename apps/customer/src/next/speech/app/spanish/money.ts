@@ -14,6 +14,24 @@ export default {
     'Detuviste los pagos desde tu billetera, así que no sale nada de ella.',
   '{cash} in Spending, {cash2} in your wallet': '{cash} en Spending, {cash2} en tu billetera',
   'All of it is in your wallet': 'Todo está en tu billetera',
+  '{cash} in {name}. Pay only uses your INTAFACED wallet': '{cash} en {name}. Pay solo usa tu billetera de INTAFACED',
+  '{cash} in {name}. Move it to Spending to pay': '{cash} en {name}. Muévelo a Spending para pagar',
+  '{cash} in your INTAFACED wallet. Open it to pay': '{cash} en tu billetera de INTAFACED. Ábrela para pagar',
+  '{cash} in {name}, {cash2} in your INTAFACED wallet. Open it to pay':
+    '{cash} en {name}, {cash2} en tu billetera de INTAFACED. Ábrela para pagar',
+  '{cash} in {name}. Pay only uses your INTAFACED wallet.': '{cash} en {name}. Pay solo usa tu billetera de INTAFACED.',
+  '{cash} in {name}. Move it to Spending to pay.': '{cash} en {name}. Muévelo a Spending para pagar.',
+  '{cash} in your INTAFACED wallet. Open it to pay.': '{cash} en tu billetera de INTAFACED. Ábrela para pagar.',
+  '{cash} in {name}, {cash2} in your INTAFACED wallet. Open it to pay.':
+    '{cash} en {name}, {cash2} en tu billetera de INTAFACED. Ábrela para pagar.',
+  'In Spending, {cash} in {name}. Pay only uses your INTAFACED wallet':
+    'En Spending; {cash} en {name}. Pay solo usa tu billetera de INTAFACED',
+  'In Spending, {cash} in {name}. Move it to Spending to pay': 'En Spending; {cash} en {name}. Muévelo a Spending para pagar',
+  'In Spending, {cash} in your INTAFACED wallet. Open it to pay': 'En Spending; {cash} en tu billetera de INTAFACED. Ábrela para pagar',
+  'All in Spending. {cash} in {name}. Pay only uses your INTAFACED wallet.':
+    'Todo en Spending. {cash} en {name}. Pay solo usa tu billetera de INTAFACED.',
+  'All in Spending. {cash} in {name}. Move it to Spending to pay.': 'Todo en Spending. {cash} en {name}. Muévelo a Spending para pagar.',
+  'Pay only uses your INTAFACED wallet, and {name} is open.': 'Pay solo usa tu billetera de INTAFACED, y está abierta {name}.',
   'Your limit for {n} hours holds back {cash} for now.': 'Tu límite de {n} horas retiene {cash} por ahora.',
   'Your limit for {n} hours holds back {cash}.': 'Tu límite de {n} horas retiene {cash}.',
   'Your limit for {n} hours holds back {cash} until {clock}.': 'Tu límite de {n} horas retiene {cash} hasta las {clock}.',
@@ -1562,7 +1580,7 @@ export default {
   'You started this test before. Looking for it in the Lab.': 'Ya empezaste esta prueba antes. Buscándola en el laboratorio.',
   'You trade here, so your first {cash} a month in shops has no part of ours. {cash2} of it is left.':
     'Operas aquí, así que tus primeros {cash} al mes en tiendas no llevan parte nuestra. Quedan {cash2}.',
-  'You turned it down in your wallet.': 'Lo rechazaste en tu billetera.',
+  'Rejected in your wallet.': 'Lo rechazaste en tu billetera.',
   'Your {cash} a day for cards and transfers has no room for it yet. It could leave from about {day}.':
     'Tus {cash} al día para tarjetas y transferencias aún no tienen espacio para esto. Podría salir desde alrededor del {day}.',
   'Your AI drafts a strategy': 'Tu IA prepara una estrategia',

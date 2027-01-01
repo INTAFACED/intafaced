@@ -5,7 +5,7 @@ import type { ApiResult } from '../../../shared/api';
 type No = Extract<ApiResult<unknown>, { ok: false }>;
 const WORDS: Readonly<Record<string, string>> = {
   not_found: 'This isn’t here any more.',
-  no_wallet: 'You need a wallet first. Nothing left.',
+  no_wallet: 'You need a wallet first. Nothing was sent.',
   id_used: 'This form was used already. Open it again.',
   amount_zero: 'Say how much.',
   too_many_open: 'Too many are open at once. Wait until some are answered, or take some back.',
@@ -18,10 +18,10 @@ const WORDS: Readonly<Record<string, string>> = {
   not_wanted: 'They don’t want to be asked for money by you.',
   asked_often: 'You asked the same person too often in one day. You can ask them again tomorrow.',
   network_unseen: 'The network can’t be seen right now. Try again in a moment. However often you press, it goes out only once.',
-  not_enough: 'There isn’t enough in your wallet for this. Nothing left.',
+  not_enough: 'There isn’t enough in your wallet for this. Nothing was sent.',
   parts_changed: 'What can come out of your savings has changed. Nothing was sent. Look at it again.',
-  signature_wrong: 'The signature doesn’t fit this payment. Nothing left. Review it again.',
-  signatures_missing: 'Not all of it was signed. Nothing left. Review it again.',
+  signature_wrong: 'The signature doesn’t fit this payment. Nothing was sent. Review it again.',
+  signatures_missing: 'Not all of it was signed. Nothing was sent. Review it again.',
   over: 'This is over and can’t be paid any more.',
   signed_already: 'It is paid already, or on its way.',
   cannot_remind: 'They can’t be reminded again yet.',

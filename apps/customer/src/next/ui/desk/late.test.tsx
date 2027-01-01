@@ -1663,7 +1663,7 @@ test('the desk checks the displayed order again at the press and only changes th
   expect(review.mock.calls).toEqual([[{ do: 'change order', orderId: 'a', size: '1' }]]);
 });
 
-// Catches: somebody who only looks around asks for a trade, and gets "Connect the wallet you trade with first" with nothing but the way back.
+// Catches: somebody who only looks around asks for a trade, and gets "Connect your trading wallet first" with nothing but the way back.
 test('a visitor learns what the trade comes to, and gets the door', async () => {
   refuses = { refused: 'next.no_wallet', words: 'TEST wallet first' };
   const visitor = {

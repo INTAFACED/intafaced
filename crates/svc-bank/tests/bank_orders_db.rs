@@ -30,8 +30,10 @@ impl PretendBank {
         // The child owns its port from the first bind. Only it can announce readiness.
         let addr = SocketAddr::from(([127, 0, 0, 1], 0));
         let (ready, report) = UnixStream::pair().unwrap();
+        // A busy runner can hold every process for longer than 5 seconds (#22835). A bank that dies
+        // closes its end, so that is still seen at once; only one that hangs takes this long.
         ready
-            .set_read_timeout(Some(Duration::from_secs(5)))
+            .set_read_timeout(Some(Duration::from_secs(60)))
             .unwrap();
         let dir = std::env::temp_dir().join(uuid());
         std::fs::create_dir(&dir).unwrap();

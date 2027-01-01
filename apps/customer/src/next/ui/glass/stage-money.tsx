@@ -78,7 +78,7 @@ function MoveIn({ id }: { id: string }): JSX.Element {
         <>
           <header className="f-head">
             <b>This move</b>
-            <small>{m.canStop ? 'Nothing has left yet' : ''}</small>
+            <small>{m.canStop ? 'Nothing sent yet' : ''}</small>
           </header>
           <div className="m-waits">
             <Waits m={m} />

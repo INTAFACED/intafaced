@@ -257,7 +257,7 @@ async function make(
   };
   if (terms.limit === 0n || BigInt(slot) === 0n) throw new Refusal('personal_pay.input_invalid', 'Choose the most it may cost.');
   const signature = lowerHex(input.signature);
-  await awake(app, who.id);
+  await awake(app, who.id, { pays: false });
   if (!(await signedBy(terms.owner, heldCardTypedData(at, terms), signature))) throw wrongSignature();
   if (lent && !(await signedBy(terms.owner, endCardTypedData(at, id), lent.end))) throw wrongSignature();
   if (terms.deadline <= head.time || terms.deadline > head.time + LONGEST)

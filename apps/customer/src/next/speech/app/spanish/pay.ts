@@ -261,6 +261,8 @@ export default {
   'Frozen. No new purchases. {canUse} in Spending.': 'Congelada. No hay compras nuevas. {canUse} en Spending.',
   'This card can’t be used.': 'Esta tarjeta no se puede usar.',
   'No money in Spending.': 'No hay dinero en Spending.',
+  'No money in Spending. Your wallet card pays from your wallet.':
+    'No hay dinero en Spending. Tu tarjeta de billetera paga desde tu billetera.',
   '{why} {canUse} in Spending.': '{why} {canUse} en Spending.',
   '{canUse} in Spending.': '{canUse} en Spending.',
   'The available amount can’t be read right now. {canUse} in Spending.':
@@ -662,6 +664,7 @@ export default {
   '{dollars} left your wallet, {part} of it for us. {dollars2} came back.':
     '{dollars} salieron de tu billetera, {part} de ahí para nosotros. Volvieron {dollars2}.',
   '{dollars} left your wallet. {dollars2} came back.': '{dollars} salieron de tu billetera. Volvieron {dollars2}.',
+  'Paid with @{sharedBy}’s card. Nothing left your wallet.': 'Pagado con la tarjeta de @{sharedBy}. No salió nada de tu billetera.',
   '{saysOf} It is {dollars}.': '{saysOf} Son {dollars}.',
   'No answer right now. Don’t pay this again.': 'Ahora no hay respuesta. No pagues esto de nuevo.',
   'Hide code': 'Ocultar código',

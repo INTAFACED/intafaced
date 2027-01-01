@@ -332,7 +332,7 @@ describe('an account that agreed to nothing yet', () => {
     x.state.feeAgreed = '0';
     const tab = x.tab({
       offer: (what) => ({ words: what, start: async () => {} }),
-      turnedDown: () => 'You turned it down in your wallet.',
+      turnedDown: () => 'Rejected in your wallet.',
     });
     const no = await tab.review({
       do: 'open',
@@ -343,7 +343,7 @@ describe('an account that agreed to nothing yet', () => {
       stop: '48000',
       target: 'none',
     });
-    expect(no).toMatchObject({ words: expect.stringMatching(/^You turned it down in your wallet\. .*0\.01%/) });
+    expect(no).toMatchObject({ words: expect.stringMatching(/^Rejected in your wallet\. .*0\.01%/) });
   });
 });
 
