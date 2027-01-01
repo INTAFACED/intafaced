@@ -169,6 +169,10 @@ export const said = (db: Db) => db`(p.signature IS NOT NULL OR p.how = 'card' OR
 /** Signed, and their own wallet can still send it. */
 export const isToSend = (p: PaymentRow): boolean => p.own_send && p.signature !== null && isIdle(p);
 export const isByCard = ({ payments }: Pick<Whole, 'payments'>): boolean => payments.some((p) => p.how === 'card');
+/** Only a payment submitted here can be stopped here. A wallet card is submitted by
+ * the payment service, even while the till has no receipt or local signature. */
+export const canStopHere = (w: Pick<Whole, 'payments'>): boolean => !isByCard(w) && !w.payments.some((p) => p.wallet_card);
+
 /** Paid by one, and then by nobody else. */
 export const isOnlyOnce = ({ kind }: Pick<OfferRow, 'kind'>): boolean => kind === 'invoice' || kind === 'sale';
 /** The name of a buyer who said none. */

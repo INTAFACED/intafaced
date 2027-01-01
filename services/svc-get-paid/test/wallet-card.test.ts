@@ -98,6 +98,10 @@ it('the wallet card, wallet and till share a single sale and an unused hold expi
   const [first, again] = await Promise.all([reserve(), reserve()]);
   expect(first).toEqual(again);
   expect((await page()).shut).toBe('busy');
+  const [purchase] = (await w.ok(buyer, call.MORNING_READ)).buys;
+  expect(purchase?.code).toBe(code);
+  expect(purchase?.can).not.toContain('stop');
+  expect(await w.no(buyer, call.BUY_STOP, { params: { id: purchase?.id ?? '' }, body: {} })).toBe('409 get_paid.over');
   expect(await w.no(rival, call.OPEN_BUY_SIGN, { params: { id: early }, body: await w.signed(rival.wallet, held.toSign) })).toBe(
     '409 get_paid.over',
   );
