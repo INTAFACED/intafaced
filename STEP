@@ -1,11 +1,8 @@
-globalThis.k = (p) => p.locator('.k-set').last();
-globalThis.say = async (p, n=900) => (await k(p).innerText()).replace(/\n+/g,' / ').slice(0,n);
-globalThis.hold = async (p, name) => { const b = p.getByRole('button',{name}).last(); await b.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); };
-const p = await T.ctx.newPage(); globalThis.mp = p; p.setDefaultTimeout(15000); const cdp = await T.ctx.newCDPSession(p); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true } });
-await p.goto(T.page.url().split('/uc/')[0] + '/uc/account?kept=protect'); await p.waitForTimeout(7000);
-await k(p).getByRole('button',{name:'Create main key'}).click(); await p.waitForTimeout(6000);
-for (const x of ['1','2','3']) { await k(p).locator('input[aria-label^="A friend"]').fill('0x' + (x + 'a').repeat(20)); await k(p).getByRole('button',{name:'Add'}).first().click(); await p.waitForTimeout(1200); if (x==='2') { print('TWO', await say(p)); await p.screenshot({ path: 'x.png' }).catch(()=>{}); } }
-await k(p).getByRole('button',{name:'$200'}).click();
-print('THREE', await say(p));
-await k(p).getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(7000); print('REVIEW', (await k(p).locator('.k-order').innerText()).replace(/\n+/g,' / '));
-await hold(p, /Hold to protect/); await p.waitForTimeout(20000); print('AFTER', await say(p, 700));
+const p = mp, row = (x, n) => x.locator('.k-list .y-row', { hasText: n }).first();
+await row(p,'Deposit').click(); await p.waitForTimeout(1500);
+const add = k(p).getByRole('button',{name:'Add dollars'}); if (await add.count()) { await add.click(); await p.waitForTimeout(9000); }
+print('DEP', (await k(p).locator('.k-in').innerText()).replace(/\n+/g,' / '));
+await k(p).getByLabel('Amount to deposit').fill('300'); await k(p).locator('.k-in').getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(7000);
+for (const c of await k(p).locator('.k-in input[type=checkbox]').all()) await c.check();
+print('REV', (await k(p).locator('.k-in').innerText()).replace(/\n+/g,' / '));
+await hold(p, /Hold to deposit/); await p.waitForTimeout(25000); print('IN', await say(p, 500));
