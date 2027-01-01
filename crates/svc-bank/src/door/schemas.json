@@ -4426,7 +4426,8 @@
         ["id", 3],
         ["minor", 529],
         ["what", 530],
-        ["split", 541]
+        ["split", 541],
+        ["till", 563]
       ]
     },
     {
@@ -4481,12 +4482,16 @@
       "shape": [
         ["id", 3],
         ["name", 535],
-        ["pin", 536]
+        ["pin", 536],
+        ["till", 563]
       ]
     },
     {
       "t": "object",
-      "shape": [["id", 3]]
+      "shape": [
+        ["id", 3],
+        ["till", 563]
+      ]
     },
     {
       "t": "object",
@@ -4511,7 +4516,8 @@
       "shape": [
         ["id", 3],
         ["sale", 3],
-        ["minor", 529]
+        ["minor", 529],
+        ["till", 563]
       ]
     },
     {
@@ -4545,7 +4551,8 @@
       "shape": [
         ["day", 544],
         ["fromMs", 546],
-        ["toMs", 546]
+        ["toMs", 546],
+        ["till", 563]
       ]
     },
     {
@@ -4606,7 +4613,8 @@
       "shape": [
         ["id", 3],
         ["counted", 555],
-        ["last", 480]
+        ["last", 480],
+        ["till", 563]
       ]
     },
     {
@@ -4614,7 +4622,8 @@
       "shape": [
         ["id", 3],
         ["counted", 554],
-        ["staff", 480]
+        ["staff", 480],
+        ["till", 563]
       ]
     },
     {
@@ -4625,7 +4634,8 @@
         ["what", 530],
         ["given", 529],
         ["split", 541],
-        ["staff", 480]
+        ["staff", 480],
+        ["till", 563]
       ]
     },
     {
@@ -4635,11 +4645,72 @@
         ["counted", 554],
         ["last", 3],
         ["sure", 8],
-        ["staff", 480]
+        ["staff", 480],
+        ["till", 563]
       ]
     },
-    { "t": "enum", "values": ["wallet"] },
-    { "t": "optional", "in": 560 }
+    {
+      "t": "enum",
+      "values": ["wallet"]
+    },
+    {
+      "t": "optional",
+      "in": 560
+    },
+    {
+      "t": "literal",
+      "values": ["usd"]
+    },
+    {
+      "t": "optional",
+      "in": 562
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [["till", 563]]
+    },
+    {
+      "t": "optional",
+      "in": 570
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "trim"
+        },
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 64
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["till", 562],
+        ["name", 567]
+      ]
+    },
+    {
+      "t": "union",
+      "options": [568, 534]
+    },
+    {
+      "t": "nullable",
+      "in": 565
+    }
   ],
   "inputs": {
     "addMoney.methods": 10,
@@ -4757,9 +4828,9 @@
     "bankPay.till": 531,
     "bankPay.tillRefund": 542,
     "bankPay.tillOffer": 552,
-    "bankPay.tillShop": 534,
+    "bankPay.tillShop": 569,
     "bankPay.tillHire": 537,
-    "bankPay.tillVoid": 538,
+    "bankPay.tillVoid": 564,
     "bankPay.tillClose": 556,
     "bankPay.tillBook": 547,
     "bankPay.tillFire": 538,
@@ -4768,6 +4839,8 @@
     "cards.sale": 520,
     "bankPay.tillDrawer": 557,
     "bankPay.tillCash": 558,
-    "bankPay.tillCount": 559
+    "bankPay.tillCount": 559,
+    "bankPay.tillSales": 566,
+    "bankPay.tillDays": 566
   }
 }
