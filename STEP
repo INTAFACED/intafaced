@@ -1,5 +1,5 @@
 const ph = await open('phone');
-await ph.page.getByRole('button', { name: 'Delete' }).first().click();
-await ph.page.waitForTimeout(2500);
-await ph.snap('08-phone-follow-fresh');
-return (await ph.page.locator('body').innerText()).slice(0,700);
+await ph.page.getByRole('button', { name: 'Delete', exact: true }).last().click();
+await ph.page.waitForTimeout(3000);
+await ph.snap('09-phone-follow-fresh');
+return (await ph.page.locator('body').innerText()).slice(0,900);
