@@ -1,24 +1,17 @@
+page.setDefaultTimeout(10000);
 const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-const statuses = [];
-page.on('response', async (r) => { if (/\/venue\/(status|together)/.test(r.url())) { const s = await r.text().catch(() => ''); for (const m of s.matchAll(/"(tradesSignedBy|ownerSignsCloses|serviceSignsCloses)":("?\w+"?)/g)) statuses.push(m[1] + '=' + m[2]); } });
-await page.reload(); await t.settle();
-const form = page.getByRole('form', { name: 'Order for ETH-PERP', exact: true });
-const asked = [];
-for (let i = 0; i < 25; i++) {
-  const ask = form.getByRole('button', { name: /^(Allow|Agree to the fee|Open your wallet)/ }).first();
-  if (await ask.isVisible().catch(() => false)) { const w = await ask.innerText().catch(() => ''); if (asked.at(-1) !== w) asked.push(w); await ask.click({ timeout: 2000 }).catch(() => {}); }
-  await kit.wait(400);
-}
-print('asked once:', asked);
-print('the app says:', [...new Set(statuses)].join(' '));
+await front.windowsAway(page);
+await front.ticketLeverage(page, 5);
 await front.fillTicket(page, { market: 'ETH-PERP', side: 'long', size: '0.15', stop: '2700' });
 const act = front.theTrade(page);
 const r = await front.review(act);
 print('review', r.sends, r.words);
 await t.snap('2-open-review');
+if (!r.sends) return 'stopped at the review';
 await front.send(act);
 const a = await front.answer(act);
 print('answer', a.result, a.words);
 await front.windowsAway(page);
-print(await t.book());
+const b = await kit.venueBook(user);
+print('positions', b.positions); print('orders', b.orders);
 await t.snap('3-open');
