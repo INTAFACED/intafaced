@@ -14,6 +14,7 @@ import {
   type UserVenuePosition,
   type VenueCandle,
 } from '@intafaced/venue-contracts';
+import type { CountedDay } from './closed-desk-day.js';
 import type { DailyLossRecord } from './daily-loss-limit-store.js';
 import { OwnRuleWatch, type OwnRuleWatchDeps } from './own-rule-watch.js';
 import type { ServerAgentKey } from './server-agent-keys.js';
@@ -44,8 +45,8 @@ interface Person {
  * answers as Hyperliquid does and adds up what each read weighs there, with the same answers kept for as long. Over its share it turns a read
  * down.
  */
-function crowd(size: number) {
-  let now = NOON;
+function crowd(size: number, begins = NOON) {
+  let now = begins;
   let mark = a('50000');
   const spent: { at: number; weight: number }[] = [];
   const keptUntil = new Map<string, number>();
@@ -164,27 +165,50 @@ function crowd(size: number) {
     createdAt: new Date(NOON),
     updatedAt: new Date(NOON),
   });
-  const watch = new OwnRuleWatch({
-    door,
-    limits: {
-      blocking: async () => people.map(row),
-      get: async ({ owner }) => row(of({ owner })),
-      noteReached: async ({ owner }, at) => (of({ owner }).reachedAt ??= at),
-    },
-    coolDowns: { holding: async () => [], pausing: async () => [] },
-    orderedSince: async () => [],
-    keys: {
-      signingKeyFor: async () => ({
-        signer: partial<PrivateKeyAccount>({ address: '0x01', signTypedData: async () => '0x00' as const }),
-        key: partial<ServerAgentKey>({ agentAddress: '0x01' }),
-      }),
-    },
-    tellStays: async () => {},
-    now: () => new Date(now),
-  });
+  const counted = new Map<string, CountedDay>();
+  const open = () =>
+    new OwnRuleWatch({
+      door,
+      limits: {
+        blocking: async () => people.map(row),
+        get: async ({ owner }) => row(of({ owner })),
+        noteReached: async ({ owner }, at) => (of({ owner }).reachedAt ??= at),
+        countedDay: async ({ owner }) => counted.get(owner) ?? null,
+        keepCounted: async ({ owner }, day) => void (day ? counted.set(owner, day) : counted.delete(owner)),
+      },
+      coolDowns: { holding: async () => [], pausing: async () => [] },
+      orderedSince: async () => [],
+      keys: {
+        signingKeyFor: async () => ({
+          signer: partial<PrivateKeyAccount>({ address: '0x01', signTypedData: async () => '0x00' as const }),
+          key: partial<ServerAgentKey>({ agentAddress: '0x01' }),
+        }),
+      },
+      tellStays: async () => {},
+      now: () => new Date(now),
+    });
+  let watch = open();
   return {
     people,
+    /** The service starts anew. The venue's server, which keeps answers, goes on. */
+    restart: () => void (watch = open()),
     price: (to: string) => (mark = a(to)),
+    /** They open and close a trade in another market, and nothing but the money shows it. */
+    loses(p: Person, loss: string) {
+      p.cash = sub(p.cash, a(loss));
+      const fill = { symbol: 'ETH-PERP', amount: a('1'), venueFee: ZERO, builderFee: ZERO, feeAsset: 'USDC', filledAt: new Date(now) };
+      p.fills.push(
+        partial<UserVenueFill>({ ...fill, fillId: 'in', side: 'buy', price: a('3000'), realisedPnl: ZERO, positionBefore: ZERO }),
+        partial<UserVenueFill>({
+          ...fill,
+          fillId: 'out',
+          side: 'sell',
+          price: sub(a('3000'), a(loss)),
+          realisedPnl: sub(ZERO, a(loss)),
+          positionBefore: a('1'),
+        }),
+      );
+    },
     /** Their bid fills. */
     fillsBid(p: Person) {
       const [bid] = p.orders;
@@ -260,8 +284,6 @@ describe('a limit for the day with a hundred desks closed', () => {
   });
 
   // Catches: a crash in which those who were helped already are asked about again and again, and the others wait for it.
-  // NOT covered (#21947): the same crash right after a restart or the hourly funding. Each day has to be counted once more then, and the last
-  // waiting order is cancelled after 31 to 40 minutes. This test stands 55 minutes after both.
   it('has cancelled for everybody within ten minutes when all reach their limit at once', async () => {
     const w = crowd(100);
     for (const p of w.people) p.held = a('1');
@@ -269,6 +291,38 @@ describe('a limit for the day with a hundred desks closed', () => {
     w.price('48900');
     await w.run(10 * MINUTE);
     expect(w.people.filter((p) => p.cancelledAt.length !== 1)).toEqual([]);
+  });
+
+  // Catches: a crash right after the hourly funding or a restart, when every day was counted anew from its fills first (#21947).
+  it.each([
+    { when: 'ten minutes after the hourly funding', begins: '12:00', after: 130, restart: false },
+    { when: 'ten minutes after a restart', begins: '12:00', after: 90, restart: true },
+    { when: 'ten minutes after midnight', begins: '22:00', after: 130, restart: false },
+  ])('has cancelled for everybody within ten minutes in a crash $when', async ({ begins, after, restart }) => {
+    const w = crowd(100, Date.parse(`2027-01-01T${begins}:00Z`));
+    for (const p of w.people) p.held = a('1');
+    await w.run(after * MINUTE);
+    if (restart) {
+      w.restart();
+      await w.run(10 * MINUTE);
+    }
+    w.price('48900');
+    expect(await w.run(60 * MINUTE, () => w.people.every((p) => p.cancelledAt.length > 0))).toBeLessThanOrEqual(10 * MINUTE);
+    expect(w.people.every((p) => p.cancelledAt.length === 1)).toBe(true);
+  });
+
+  // NOT covered: a restart and the hourly funding within the same ten minutes. The last one then goes after 13 minutes.
+
+  // Catches: a loss taken for funding, because both moved the money within the same hour, or while the service stood still.
+  it.each([false, true])('counts a trade that was opened and closed in the hour of the funding, after a restart: %s', async (restart) => {
+    const w = crowd(1);
+    const [p] = w.people;
+    await w.run(55 * MINUTE);
+    w.loses(p!, '1200');
+    if (restart) w.restart();
+    await w.run(20 * MINUTE);
+    expect(p!.reachedAt).not.toBeNull();
+    expect(p!.cancelledAt).toHaveLength(1);
   });
 
   // Catches: money that left for the wallet, taken for a loss. A reached limit stands for the rest of the day, so this one can't be taken back.

@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { Principal } from '@intafaced/auth';
 import type { PayloadOf } from '@intafaced/events';
-import { compare, div, formatAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, compare, div, formatAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  cancelsTakenTogether,
   VenueRefusalError,
   type AsOf,
   type UserVenue,
@@ -12,6 +13,7 @@ import {
   type VenueSignature,
 } from '@intafaced/venue-contracts';
 import {
+  afterPayments,
   carriedOn,
   lookOf,
   lossIn,
@@ -22,11 +24,12 @@ import {
   standsAt,
   wentThrough,
   type AccountLook,
+  type CountedDay,
   type Marks,
 } from './closed-desk-day.js';
 import { coolingSince, endOf } from './cool-down.js';
 import type { CoolDownStore } from './cool-down-store.js';
-import { DayCounter, DayUnreadError, nextUtcDay, startOfUtcDay } from './daily-loss.js';
+import { DayCounter, DayUnreadError, nextUtcDay, paidIn, startOfUtcDay } from './daily-loss.js';
 import { inForce, reachedOn } from './daily-loss-limit.js';
 import type { DailyLossKey, DailyLossLimitStore, DailyLossRecord } from './daily-loss-limit-store.js';
 import type { OwnerSignedAccount } from './prepared-action-store.js';
@@ -44,6 +47,8 @@ import { inOrderLane } from './venue-lane.js';
 const ASKS_PER_MINUTE = 60;
 const LOOK = 1;
 const ORDERS = 5;
+/** What funding paid since the day began. */
+const PAYMENTS = 5;
 const COUNT = 15;
 const PAUSE = 10;
 /** What each rank leaves over, so that there is room at once for whoever reaches a limit. */
@@ -76,7 +81,7 @@ const STANDS_MS = 5 * 60_000;
 
 export interface OwnRuleWatchDeps {
   readonly door: Pick<UserVenueDoor, 'venue' | 'placedOrderKeys' | 'storedByPrefix' | 'prepare' | 'submit'>;
-  readonly limits: Pick<DailyLossLimitStore, 'blocking' | 'noteReached' | 'get'>;
+  readonly limits: Pick<DailyLossLimitStore, 'blocking' | 'noteReached' | 'get' | 'countedDay' | 'keepCounted'>;
   readonly coolDowns: Pick<CoolDownStore, 'holding' | 'pausing'>;
   /** The accounts an order was signed for here since then, each with when the last one was. */
   readonly orderedSince: (venueId: string, since: Date) => Promise<readonly (OwnerSignedAccount & { readonly at: Date })[]>;
@@ -129,8 +134,12 @@ interface ClosedDay {
   readonly countedAt: number | null;
   /** Since when no money moved and nothing was traded. */
   readonly quietSince: number;
-  /** Something moved since it was counted. */
+  /** Money moved or something was traded, and nothing that was read since explains it. */
   readonly changed: boolean;
+  /** Since when nothing was traded. Funding may have been paid. */
+  readonly untradedSince: number;
+  /** The last day whose sum had everything in it that moved money until then. Null: none, so only a count will do. */
+  readonly base: CountedDay | null;
   /** Nothing else of theirs is in the sum, so a look at this account shows all that can change it. */
   readonly alone: boolean;
   /** What rests there, and how many of these would open something and were placed here. Null: never read. */
@@ -145,13 +154,16 @@ const whoOf = ({ userId, owner }: DailyLossKey): string => `${userId}|${owner}`;
 /** So near that a payment nobody listed yet could be what is missing. */
 const isNear = (loss: Amount, limit: Amount): boolean => loss * 100n >= limit * 95n;
 
+/** It has nothing open, so it is counted anew only because that was long ago. */
+const isRoutine = ({ countedAt, changed, base, alone }: ClosedDay): boolean => countedAt !== null && !changed && base !== null && alone;
+
 /** Its fills and payments are to be read again. */
-function toCount({ countedAt, changed, quietSince, alone, look }: ClosedDay, at: number): boolean {
+function toCount({ countedAt, changed, quietSince, alone, look, base }: ClosedDay, at: number): boolean {
   if (countedAt === null) return true;
   const age = at - countedAt;
   // No look shows what changes such a day, so it is counted as often as there is room.
   if (!alone || look.cash === null) return age >= COUNT_EVERY_MS;
-  return age >= COUNTED_KEEPS_MS || (changed && at - quietSince >= LISTED_WITHIN_MS);
+  return age >= COUNTED_KEEPS_MS || ((changed || base === null) && at - quietSince >= LISTED_WITHIN_MS);
 }
 
 /** An order of theirs, placed here, that should go. */
@@ -329,7 +341,9 @@ export class OwnRuleWatch {
           ? day.lookedAt
           : rank === 1 || rests === null
             ? 0
-            : (day.countedAt ?? ((this.ordered.get(one.key.owner.toLowerCase()) ?? 0) >= since ? 1 : 2)),
+            : isRoutine(day)
+              ? at // Its sum is known, so whoever waits for one goes before it.
+              : (day.countedAt ?? ((this.ordered.get(one.key.owner.toLowerCase()) ?? 0) >= since ? 1 : 2)),
       used: div(loss, limit === ZERO ? 1n : limit, 'floor'),
       work: () => this.visit(venue, id, one, marks, rank === 3),
     };
@@ -432,19 +446,23 @@ export class OwnRuleWatch {
     const look = lookOf(positions.value, glance, limit.asset);
     const before = this.closed.get(id);
     if (!before) {
-      const result = openResult(look.positions);
-      const day = {
+      // Counted before this service began. What moved since then shows in the look, however long nobody looked.
+      const base = await this.deps.limits.countedDay(key);
+      const goesOn = base !== null && base.asset === limit.asset && base.since === since.getTime() && nothingTraded(base.look, look);
+      this.closed.set(id, {
         since: since.getTime(),
         look,
         lookedAt: at,
         marks,
-        result,
-        countedAt: null,
+        result: goesOn ? carriedOn(base, look) : openResult(positions.value),
+        countedAt: goesOn ? base.countedAt : null,
         quietSince: at,
-        changed: false,
+        changed: goesOn && base.look.cash !== look.cash,
+        untradedSince: at,
+        base: base?.asset === limit.asset ? base : null,
         alone: true,
-      };
-      this.closed.set(id, { ...day, rests: null });
+        rests: null,
+      });
       return 0;
     }
     const same = before.since === since.getTime() && nothingTraded(before.look, look);
@@ -456,26 +474,32 @@ export class OwnRuleWatch {
       lookedAt: at,
       marks,
       // Never counted, and another holding: what is open now says more than what was.
-      result: same ? carriedOn(before, look) : before.countedAt === null ? openResult(look.positions) : before.result,
+      result: same ? carriedOn(before, look) : before.countedAt === null ? openResult(positions.value) : before.result,
       quietSince: still ? before.quietSince : at,
       changed: before.changed || !still,
+      untradedSince: same ? before.untradedSince : at,
     };
     const loss = lossIn(day.result);
     // No money moved since everything that did was read: this is the sum that a count would give.
-    const exact = still && !day.changed && day.alone && day.countedAt !== null && day.countedAt - day.quietSince >= LISTED_WITHIN_MS;
+    const exact = still && !day.changed && day.alone && day.base?.since === day.since;
     // A price that passed an order is a reason to look. A day is counted for it only if something was traded.
     const count = !same || (inTurn && toCount(day, at)) || (!exact && isNear(loss, most));
     const { rests } = day;
+    const paidFor =
+      count && (rests !== null || isNear(loss, most)) && !isRoutine(day) ? await this.afterPayments(venue, account, day) : null;
     const known = rests !== null && !this.orderedSinceRead(key, rests.readAt);
     // Near the limit the day is counted at once. Its orders are read before they are cancelled anyway.
     const hurry = count && isNear(loss, most);
-    if (!hurry && (!known || (count && at - rests.readAt >= NEAR_EVERY_MS))) {
+    if (!hurry && (!known || (count && !paidFor && at - rests.readAt >= NEAR_EVERY_MS))) {
       day = { ...day, rests: await this.rests(venue, key, account) };
       this.closed.set(id, { ...before, rests: day.rests });
       // Now it's known who has something that could fill, so each waits for a turn of its own to be counted.
       if (!rests && same) return 0;
     }
-    if (count) {
+    if (paidFor) {
+      day = { ...day, base: paidFor, result: paidFor.result, countedAt: paidFor.countedAt, changed: false };
+      await this.deps.limits.keepCounted(key, paidFor);
+    } else if (count) {
       this.asks(COUNT);
       const counted = await this.days.count(venue, account, { asset: limit.asset, since, fresh: true }).catch((error: unknown) => {
         if (error instanceof DayUnreadError) return error.why;
@@ -484,24 +508,59 @@ export class OwnRuleWatch {
       // A day that can't be counted would be asked for again and again, and the others wait for it.
       if (typeof counted === 'string') return counted === 'unread' ? COUNT_EVERY_MS : LOOK_EVERY_MS;
       const asSeen = sameHolding(counted.positions, look.positions);
+      const seen = { ...look, positions: counted.positions };
+      // What moved money a moment ago can be missing from the lists, and then nobody goes on from this sum.
+      const isWhole = asSeen && counted.alone && look.cash !== null && at - day.quietSince >= LISTED_WITHIN_MS;
+      const { result, paid } = counted;
+      const base: CountedDay | null = isWhole ? { since: day.since, countedAt: at, asset: limit.asset, look: seen, result, paid } : null;
       day = {
         ...day,
-        look: { ...look, positions: counted.positions },
-        result: counted.result,
+        look: seen,
+        result,
         countedAt: at,
+        untradedSince: day.changed ? day.quietSince : day.untradedSince,
         changed: !asSeen,
         alone: counted.alone,
+        base,
       };
+      await this.deps.limits.keepCounted(key, base);
       this.closed.set(id, day);
       if (compare(counted.loss, most) < 0) return AGAIN_MS;
       await this.deps.limits.noteReached(key, now, since);
       return this.clear(venue, key);
     }
     this.closed.set(id, day);
-    if (!exact || compare(loss, most) < 0) return AGAIN_MS;
+    if ((!exact && !paidFor) || compare(lossIn(day.result), most) < 0) return AGAIN_MS;
     await this.deps.limits.noteReached(key, now, since);
     // The orders were read after the last trade, so they stand as they were read, and nobody has to ask again before they go.
-    return this.clear(venue, key, undefined, day.rests && day.rests.readAt >= day.quietSince ? day.rests.orders : undefined);
+    return this.clear(venue, key, undefined, day.rests && day.rests.readAt >= day.untradedSince ? day.rests.orders : undefined);
+  }
+
+  /** The day at this look without reading its fills again. Null: more than funding moved it, or nobody can tell, so it is counted whole. */
+  private async afterPayments(
+    venue: UserVenue,
+    account: UserVenueAccount,
+    { base, look, since, alone }: ClosedDay,
+  ): Promise<CountedDay | null> {
+    if (!base || !alone || !venue.fundingPayments || !nothingTraded(base.look, look)) return null;
+    const isToday = base.since === since;
+    const from = isToday ? base : { ...base, since, paid: ZERO };
+    const day = { asset: base.asset, since: new Date(since) };
+    try {
+      let { paid } = from;
+      if (base.look.cash !== look.cash) {
+        this.asks(PAYMENTS);
+        paid = paidIn((await venue.fundingPayments(account, day.since)).value, base.asset);
+      }
+      const next = afterPayments(from, look, paid);
+      if (!next || isToday) return next;
+      // Held since the day before: this day counts from the price it began with.
+      return { ...next, result: add(await this.days.carriedOver(venue, look.positions, day), paid), countedAt: this.deps.now().getTime() };
+    } catch (error) {
+      // The whole count reads the same lists, and says why where one of them can't be read.
+      if (error instanceof DayUnreadError) return null;
+      throw error;
+    }
   }
 
   private async glance(venue: UserVenue, account: UserVenueAccount) {
@@ -663,10 +722,18 @@ export class OwnRuleWatch {
       return UNALLOWED_EVERY_MS;
     }
     const since = this.askedToGo(key, mine, at);
+    const gone = new Set<string>();
     const left: Going[] = [];
     const stays: Going[] = [];
     let failed: unknown = null;
-    for (const one of mine) {
+    const taken = practice ? 1 : cancelsTakenTogether(venue.venue);
+    for (let from = 0; taken > 1 && from < mine.length; from += taken) {
+      const some = mine.slice(from, from + taken);
+      // What the exchange didn't take as one is asked for one by one below. A cancel that is asked twice still cancels once.
+      const answer = some.length > 1 ? await this.cancelTogether(actor, some, signing).catch(() => null) : null;
+      if (answer?.outcome.definite && answer.outcome.accepted) for (const one of some) gone.add(one.clientOrderKey);
+    }
+    for (const one of mine.filter(({ clientOrderKey }) => !gone.has(clientOrderKey))) {
       if (practice && this.deps.now() >= practice.until) return 0;
       try {
         const answer = await this.cancel(actor, one, signing);
@@ -755,6 +822,33 @@ export class OwnRuleWatch {
         actionKey: `${prefix}${tries.length + 1}`,
         signer: { role: 'agent', address: key.agentAddress },
         intent: { kind: 'cancel_order', symbol, clientOrderKey },
+      },
+      { protectionEngine: true },
+    );
+    return this.send(actor, actionKey, await signForEngine(signer, prepared));
+  }
+
+  /** All of them in one action, so that somebody's twentieth order waits no longer than their first. Null: this was tried already. */
+  private async cancelTogether(
+    actor: Principal,
+    going: readonly Going[],
+    { signer, key }: NonNullable<Awaited<ReturnType<ServerAgentKeys['signingKeyFor']>>>,
+  ): Promise<SubmitAnswer | null> {
+    const { door } = this.deps;
+    const orders = going.flatMap(({ symbol, order }) =>
+      order.venueClientOrderId ? [{ symbol, venueClientOrderId: order.venueClientOrderId.toLowerCase() }] : [],
+    );
+    const names = orders.map((o) => o.venueClientOrderId).sort();
+    const businessKey = `own-rule-cancels:${createHash('sha256').update(names.join()).digest('hex').slice(0, 32)}`;
+    const [tried] = await door.storedByPrefix(actor, businessKey);
+    if (tried) return tried.signature && !tried.lastOutcome?.definite ? this.send(actor, tried.businessKey, tried.signature) : null;
+    const { actionKey, prepared } = await door.prepare(
+      actor,
+      {
+        owner: going[0]!.owner,
+        actionKey: businessKey,
+        signer: { role: 'agent', address: key.agentAddress },
+        intent: { kind: 'cancel_orders', orders },
       },
       { protectionEngine: true },
     );
