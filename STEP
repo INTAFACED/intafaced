@@ -1,5 +1,2 @@
-const words = async (name) => { const s = await t.page.evaluate(() => { const out=[]; const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT); while(w.nextNode()){const x=w.currentNode.textContent.trim(); const e=w.currentNode.parentElement; if(/Spending|partner bank|Partner bank/i.test(x) && e && e.getClientRects().length) out.push(x.slice(0,160));} return out; }); print(name, JSON.stringify(s)); };
-await t.out(500);
-for (const r of ['/', '/money', '/my/pay', '/my/card', '/my/card/wallet', '/my/payday', '/my/get-paid', '/my/borrow', '/my/limits', '/my/savings', '/activity', '/my/till']) {
-  try { await t.page.goto(new URL(r, t.page.url()).href); await t.page.waitForTimeout(3500); await t.snap('l' + r.replace(/\W+/g, '-')); await words('laptop ' + t.page.url().replace(/^https?:..[^/]+/, '')); } catch (e) { print(r, String(e).slice(0, 200)); }
-}
+await t.page.goto(new URL('/money', t.page.url()).href); await t.page.waitForTimeout(3000);
+print(await t.page.evaluate(() => { const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT); const o=[]; while(w.nextNode()){ if(/Spending/.test(w.currentNode.textContent)) { let e=w.currentNode.parentElement; o.push(e.closest('section,li,dl,[class]')?.parentElement?.parentElement?.innerText.slice(0,400) + ' || ' + e.className + ' ' + e.parentElement.className);} } return o.join('\n---\n'); }));
