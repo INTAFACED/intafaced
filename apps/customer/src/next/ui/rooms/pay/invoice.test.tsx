@@ -3,7 +3,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
-import type { BankHome, BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
+import type { BankHome, BankOrder, BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import { Invoice } from './invoice.tsx';
@@ -200,6 +200,72 @@ it('names no day for a payment that was missed in a freeze', async () => {
     );
     expect(host.textContent.includes('New recipient, so it can leave')).toBe(says);
     expect(host.textContent.includes('Not paid: your account was frozen.')).toBe(!says);
+    act(() => root.unmount());
+    host.remove();
+  }
+});
+
+// Catches: a message about a missed rent that opens another month or nothing, and a receipt that offers to pay while it may have left.
+it('opens the one month that didn’t go out, and says where its money is and whether the next one comes', async () => {
+  const monthly = { day: '31', timeZone: 'UTC', stopped: false, nextMs: '1803805200000' };
+  const january: BankOrder = {
+    id: 'jan',
+    plan: 'jan',
+    payee: 'apartment',
+    number: '1',
+    billLabel: 'Rent',
+    minor: '120000',
+    debit: '120000',
+    fee: '0',
+    currency: 'USD',
+    cadence: 'monthly',
+    times: 'ongoing',
+    dueMs: '1801386000000',
+    monthly,
+    stage: 'cancelled',
+    expired: true,
+  };
+  const february: BankOrder = {
+    ...january,
+    id: 'feb',
+    number: '2',
+    dueMs: '1803805200000',
+    stage: 'reserved',
+    expired: undefined,
+    monthly: { ...monthly, nextMs: '1806483600000' },
+  };
+  const home: BankHome = {
+    directory,
+    invoices: [],
+    receiving: null,
+    payees: [{ id: 'apartment', name: 'Test Apartment', country: 'US', currency: 'USD', tail: '0001' }],
+    orders: [february, january],
+  };
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const show = async (id: string) =>
+    act(async () =>
+      root.render(
+        <HouseIs.Provider value={{ plug: bare } as House}>
+          <Invoice key={id} id={id} engine={{ bank: { home: async () => home } as Partial<BankPart> } as PayPart} back={() => undefined} />
+        </HouseIs.Provider>,
+      ),
+    );
+  try {
+    await show('jan');
+    expect(host.textContent).toContain('Rent');
+    expect(host.textContent).toContain('$1200.00');
+    expect(host.textContent).toMatch(/Scheduled for .*31.*Jan/);
+    expect(host.textContent).toContain('It didn’t go out in time. What was set aside is back in Spending.');
+    expect(host.textContent).toMatch(/The next month stays scheduled, for .*28.*Feb/);
+    expect(host.textContent).toContain('Before you pay it now, check that it wasn’t paid another way.');
+    // While it may have left, the same address only says that it is being checked.
+    home.orders = [february, { ...january, stage: 'review', expired: undefined }];
+    await show('feb');
+    await show('jan');
+    expect(host.textContent).toContain('Don’t pay again.');
+    expect(host.textContent).not.toContain('Before you pay it now');
+  } finally {
     act(() => root.unmount());
     host.remove();
   }
