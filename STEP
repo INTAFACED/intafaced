@@ -1,10 +1,6 @@
 const p = await home('phone'), pg = p.page;
-await pg.keyboard.press('Escape').catch(()=>{});
-const h = await p.holdBack('protection-agent', { fail: 503 });
-await pg.reload(); await pg.waitForTimeout(12000);
-await p.ask('daily loss limit $200'); await pg.waitForTimeout(2000);
-await pg.keyboard.press('Enter'); await pg.waitForTimeout(6000);
-await p.snap('limit-unread');
-const txt = await pg.locator('body').innerText();
-await h.letGo();
-return (txt.match(/[^\n]*(cancel|Orders that)[^\n]*/gi)||[]).slice(0,6).join('\n') || txt.slice(0,900);
+await pg.reload(); await pg.waitForTimeout(9000);
+await p.go('/money'); await pg.waitForTimeout(2000);
+await pg.getByRole('button',{name:/ETH long/}).locator('visible=true').first().click(); await pg.waitForTimeout(3000);
+await p.snap('eth-trade');
+return JSON.stringify(await pg.locator('button:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\n/g,' ')))).slice(-900);
