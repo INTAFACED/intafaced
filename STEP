@@ -1,7 +1,4 @@
-await page.getByRole('textbox', { name: 'They get $' }).fill('150');
-await page.getByRole('textbox', { name: 'To' }).first().fill('0x1111111111111111111111111111111111111111');
-await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'To an address', exact: true }).click(); await page.waitForTimeout(2000);
+print(await page.locator('input:visible').evaluateAll(a => a.map(e => [e.getAttribute('aria-label') || e.labels?.[0]?.innerText, e.placeholder, e.value])));
 const s = await kit.squash(page.locator('body')); print(s.slice(s.indexOf('Pay Ask Split')));
-print((await kit.pressable(page)).slice(-600));
-const ph = await home('phone'); await ph.go('/money'); await ph.page.waitForTimeout(6000);
-const p = await kit.squash(ph.page.locator('body')); print(p.slice(0, 900));
+print((await kit.pressable(page)).slice(-400));
