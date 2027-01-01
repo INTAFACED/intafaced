@@ -1,3 +1,4 @@
 const q = page.context().pages().at(-1);
-await q.getByRole('button',{name:/^Use a new wallet/}).click(); await q.waitForTimeout(10000);
-await q.screenshot({path:'/tmp/look-5988/gh/pay-page-wallet.png'}); let x=await q.locator('body').innerText(); print(x.slice(0,1500)); print(await q.getByRole('button').allInnerTexts()); print(await q.locator('input[type=checkbox]').count());
+const name=q.getByLabel('Name in the group'); if(await name.count()) await name.fill('tester one');
+await q.getByRole('button',{name:'Authorize and join'}).click(); await q.waitForTimeout(25000);
+await q.screenshot({path:'/tmp/look-5988/gh/joined.png'}); let x=await q.locator('body').innerText(); print(x.slice(0,1500)); print(await q.getByRole('button').allInnerTexts());
