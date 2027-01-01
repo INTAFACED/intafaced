@@ -91,7 +91,7 @@ const MESSAGE = 'intafaced/v1/message';
 
 group('settings', async () => {
   await check('says plainly that a wrong key does not work, and refuses an address without https and a wallet that is none', async () => {
-    assert.match((await connect({ key: 'gpk_wrong' })).messages.join(), /Not connected: This key isn/);
+    assert.match((await connect({ key: 'gpk_wrong' })).messages.join(), /Not connected: This key opens no shop/);
     assert.match((await connect({ address: 'http://office.example' })).messages.join(), /must start with https/);
     assert.match((await connect({ wallet: '0x12' })).messages.join(), /42 characters/);
   });
@@ -120,7 +120,7 @@ group('buying', async () => {
     const o = await buy();
     let order = await read(o);
     assert.deepEqual([order.status, order.paid, order.stockReduced], ['pending', false, false]);
-    assert.equal(office.view(o.id).amount, '19.90');
+    assert.equal(office.view(o.id).amount, '19.9');
     office.pay(o.id);
     assert.deepEqual(await tell(o), { status: 200, result: 'applied' });
     order = await read(o);
@@ -163,7 +163,7 @@ group('buying', async () => {
     await shop.inside('add_fee', { id: o.orderId, amount: '5.10' });
     const again = await s.payAgain(shop, o.orderId, o.orderKey);
     const fresh = office.at(again.redirect);
-    assert.deepEqual([fresh.amount, fresh.order, office.view(o.id).state], ['25.00', `${o.id}-2`, 'over']);
+    assert.deepEqual([fresh.amount, fresh.order, office.view(o.id).state], ['25', `${o.id}-2`, 'over']);
     // The message about the earlier one comes now, and must not cancel the order.
     assert.equal((await tell(o)).result, 'applied');
     assert.equal((await read(o)).status, 'pending');
@@ -253,7 +253,7 @@ async function threeAtOnce(prepare, verify) {
 group('messages', async () => {
   await check('a made-up "paid" changes nothing: wrong key, no signature, a changed body', async () => {
     const o = await buy();
-    const paid = { state: 'paid', received: '19.90', version: 9 };
+    const paid = { state: 'paid', received: '19.9', version: 9 };
     const good = office.message(o.id, { changes: paid });
     const calls = office.calls.length;
     const bad = [
@@ -268,7 +268,7 @@ group('messages', async () => {
   });
   await check('even with the right signature it is never taken at its word: the order is read anew', async () => {
     const o = await buy();
-    assert.notEqual((await deliver(office.message(o.id, { changes: { state: 'paid', received: '19.90', version: 9 } }))).result, 'applied');
+    assert.notEqual((await deliver(office.message(o.id, { changes: { state: 'paid', received: '19.9', version: 9 } }))).result, 'applied');
     assert.deepEqual([(await read(o)).status, (await read(o)).paid], ['pending', false]);
   });
   await check('an old one sent again changes nothing: 301 seconds later it is refused, before that it is known', async () => {
@@ -460,6 +460,19 @@ group('states', async () => {
     }
     const order = await read(o);
     assert.deepEqual([order.status, order.refunds], ['refunded', ['0.01', '7.29', '12.60']]);
+  });
+  await check('paid twice: paid once here, and only what goes back of the sale itself is a refund', async () => {
+    const o = await buyAndPay();
+    office.payTwice(o.id);
+    await tell(o);
+    const seen = [];
+    for (const amount of ['19.90', '5']) {
+      office.giveBack(o.id, amount);
+      await tell(o);
+      seen.push((await read(o)).refunds);
+    }
+    assert.deepEqual(seen, [[], ['5.00']]);
+    assert.deepEqual([(await read(o)).status, (await read(o)).paymentComplete], ['processing', 1]);
   });
   await check('messages that got lost: a payment and a refund seen for the first time together', async () => {
     const o = await buy();

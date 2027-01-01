@@ -10,7 +10,8 @@ const cents = (text) => {
   const [whole, part = ''] = text.split('.');
   return BigInt(whole) * 100n + BigInt(`${part}00`.slice(0, 2));
 };
-const dollars = (of) => `${of / 100n}.${String(of % 100n).padStart(2, '0')}`;
+/** As our side says it: without zeros at the end. */
+const dollars = (of) => `${of / 100n}.${String(of % 100n).padStart(2, '0')}`.replace(/\.00$|(\.\d)0$/, '$1');
 
 class No extends Error {
   constructor(status, code, message = code) {
@@ -113,7 +114,7 @@ export async function startOffice({ port = 0 } = {}) {
       return send(503, { code: 'get_paid.away', message: 'Try again.' });
     try {
       if (!path.startsWith(ROOT)) throw new No(404, 'not_found');
-      if (request.headers['x-get-paid-shop-key'] !== key) throw new No(401, 'get_paid.shop_key', 'This key isn’t known.');
+      if (request.headers['x-get-paid-shop-key'] !== key) throw new No(401, 'get_paid.shop_key_wrong', 'This key opens no shop here.');
       const said = answer(request.method, name, act, raw === '' ? undefined : JSON.parse(raw));
       if (request.method === 'GET') await office.gate;
       send(200, said);
@@ -136,13 +137,14 @@ export async function startOffice({ port = 0 } = {}) {
     busy: (name) => change(name, { state: 'busy' }),
     receive: (name) => change(name, { state: 'received', received: find(name).units }),
     pay: (name) => change(name, { state: 'paid', received: find(name).units }),
+    payTwice: (name) => change(name, { received: find(name).units * 2n }),
     giveBack: (name, amount) => change(name, { givenBack: find(name).givenBack + cents(amount) }),
     undo: (name) => change(name, { state: 'open', received: 0n }),
     expire: (name) => change(name, { state: 'over' }),
     /** The message about an order as it is now, ready to send any number of times. `changes`: what it claims instead. */
     message(name, { now = Math.floor(Date.now() / 1000), signWith = key, changes = {} } = {}) {
       const order = { ...view(name), ...changes };
-      const type = `order.${{ paid: order.givenBack === '0.00' ? 'paid' : 'given_back', received: 'received', over: 'over' }[order.state] ?? 'undone'}`;
+      const type = `order.${{ paid: order.givenBack === '0' ? 'paid' : 'given_back', received: 'received', over: 'over' }[order.state] ?? 'undone'}`;
       const body = JSON.stringify({ id: createHash('sha256').update(`${name}:${order.version}`).digest('hex').slice(0, 32), type, order });
       const secret = createHash('sha256').update(`get-paid:hook:${signWith}`).digest('hex');
       const v1 = createHmac('sha256', secret).update(`${now}.${body}`).digest('hex');

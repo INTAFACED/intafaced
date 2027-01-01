@@ -181,7 +181,9 @@ final class Effects {
 		foreach ( $order->get_refunds() as $refund ) {
 			$booked = Amount::add( $booked, Amount::clean( (string) $refund->get_amount( 'edit' ) ) ?? '0' );
 		}
-		$missing = Amount::subtract( Amount::least( $now['returned'], $total ), $booked );
+		// Paid twice, the second payment going back is no refund of the sale.
+		$back    = Amount::subtract( $now['returned'], Amount::subtract( $now['received'], $now['amount'] ) );
+		$missing = Amount::subtract( Amount::least( $back, $total ), $booked );
 		if ( '0' === $missing ) {
 			return;
 		}

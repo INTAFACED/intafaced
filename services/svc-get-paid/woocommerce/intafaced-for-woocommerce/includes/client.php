@@ -164,7 +164,7 @@ final class Client {
 		if ( $o['order'] !== $reference || 0 !== Amount::compare( $now['amount'], $amount ) ) {
 			throw new Unreachable( 'INTAFACED answered with another order.' );
 		}
-		if ( 'paid' === $o['state'] && 0 !== Amount::compare( $now['received'], $now['amount'] ) ) {
+		if ( 'paid' === $o['state'] && -1 === Amount::compare( $now['received'], $now['amount'] ) ) {
 			throw new Unreachable( 'INTAFACED calls an order paid whose amount has not arrived.' );
 		}
 		return $now + array(
