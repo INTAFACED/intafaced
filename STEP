@@ -1,5 +1,4 @@
-print(await t.short('BTC', 20000, { stop: 49000, leverage: 5 }));
-await page.waitForTimeout(4000);
-await t.snap('a3-open');
-const b = await page.locator('body').innerText();
-print(b.slice(b.indexOf('Positions'), b.indexOf('Positions')+900));
+await t.go('/'); await page.waitForTimeout(4000);
+await t.snap('a4-home');
+await t.ask('can I walk away'); await page.waitForTimeout(4000);
+await t.snap('a5-walk');
