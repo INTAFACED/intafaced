@@ -1,3 +1,5 @@
-const ph = await open('phone');
-const p = await ph.page.locator('body').innerText(); const k = p.indexOf('Month by month');
-return ph.page.url()+' '+(k>=0? p.slice(k, k+380) : p.slice(0,600));
+await t.go('/'); await page.waitForTimeout(3000);
+await t.ask('your AI'); await page.waitForTimeout(2000);
+await page.keyboard.press('Enter'); await page.waitForTimeout(8000);
+await t.snap('l2-your-ai');
+return page.url()+'\n'+(await page.locator('body').innerText()).split('Activity\nDesk').pop().slice(0,1500)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).slice(-15).join(' | ').slice(0,600);
