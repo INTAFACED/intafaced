@@ -2,7 +2,9 @@ const measure = () => page.evaluate(() => {
   const r = (s) => [...document.querySelectorAll('.money ' + s)].map((e) => { const b = e.getBoundingClientRect(); return `${e.className.replace(/\s+/g,'.')} y${b.top.toFixed(0)}-${b.bottom.toFixed(0)} h${b.height.toFixed(0)}`; });
   return JSON.stringify({ total: r('.m-total'), flow: r('.flow'), right: r('.f-right'), kids: r('.f-right > *'), pair: r('.m-pair .aparts'), months: r('.months'), lens: r('.months .lens button').length, text: document.querySelector('.money .m-total')?.innerText }, null, 1);
 });
-await page.waitForTimeout(1500);
+const seen = new Set();
+page.on('response', async (r) => { const u = new URL(r.url()); if (!u.pathname.startsWith('/api/')) return; for (const a of [u.pathname, ...u.searchParams.getAll('ask')]) if (/onth/i.test(a) && !seen.has(a)) { seen.add(a); print(r.status() + ' ' + a.slice(0, 250) + ' ' + (await r.text().catch(() => '')).slice(0, 300)); } });
+for (const [c, n] of [['BTC', 600], ['ETH', 500], ['SOL', 400], ['XRP', 300], ['DOGE', 300]]) print(await t.long(c, n, { stop: false }).catch((e) => c + ' ' + e.message.slice(0, 200)));
+await page.goto('/money'); await page.waitForTimeout(8000);
 print(await measure());
-print(await page.evaluate(() => document.querySelector('.money .f-right').innerText + '\n====\n' + document.querySelector('.money .months').innerText));
-await t.snap('months2');
+await t.snap('trades');
