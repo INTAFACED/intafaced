@@ -5013,6 +5013,7 @@ live/rooms/get-paid/book-file.ts
   =went → amount
 live/rooms/get-paid/index.ts
   .amount → amount ×3
+  .backComing → add#0:backComing | add#1:toSend.amount
   .done → done ×9
   .id → sold
   .network → value ×5 | done
@@ -5020,7 +5021,7 @@ live/rooms/get-paid/index.ts
   .says → done.says | done
   .to → leader.wallet ×2 | leader ×2 | to
   .toSign → done | max·1 | max#1:months
-  .value → value
+  .value → value ×3
   =backFor → done
   =buy → done | amount
   =came → done
@@ -5034,6 +5035,7 @@ live/rooms/get-paid/index.ts
   =signOffer → done
   =stop → done
   =to → wallet
+  =until → value
   =withWallet → done
   sale:# → done
 live/rooms/get-paid/web.ts
@@ -15142,7 +15144,7 @@ live/rooms/card/stop.ts → 1 | 2
 live/rooms/card/try.ts → 0 | 2
 live/rooms/fees/index.ts → 3 | 2
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
-live/rooms/get-paid/index.ts → 14 | 14
+live/rooms/get-paid/index.ts → 18 | 16
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/index.ts → 10 | 5
 live/rooms/limits/index.ts → 7 | 8
