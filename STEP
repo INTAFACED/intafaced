@@ -1,4 +1,12 @@
 const out = {};
-t = await open('phone'); await page.waitForTimeout(500);
-const pg = t.page; out.haspage = !!pg; out.keys = Object.keys(t).slice(0,30);
+t = await open('phone'); const pg = t.page;
+const text = async () => (await pg.locator('body').innerText()).split('\n').filter(l=>l.trim()).join(' | ');
+const x = async () => { for (let i=0;i<2;i++){ await pg.getByRole('button', { name: 'Close', exact: true }).last().click({timeout:2500}).catch(()=>{}); await pg.waitForTimeout(600);} };
+await x();
+await t.go('/home'); await pg.waitForTimeout(2000);
+await pg.getByText('Open positions', { exact: true }).first().scrollIntoViewIfNeeded();
+await pg.getByText('BTC', { exact: true }).first().click(); await pg.waitForTimeout(3000);
+await t.snap('p5-coin'); out.coin = (await text()).slice(-900);
+out.alert = await pg.getByRole('button', { name: 'Set price alert' }).count();
+await pg.mouse.wheel(0, 900); await pg.waitForTimeout(1000); await t.snap('p5-coin-down');
 return out;
