@@ -1,0 +1,12 @@
+const nap=(ms)=>new Promise(r=>setTimeout(r,ms));
+print(await t.long('ETH', 1500, {}));
+await t.go('/home'); await t.ask('remind me to pay rent 9500 on friday'); await page.keyboard.press('Enter'); await nap(2500);
+const r=page.getByRole('region',{name:'Safe money',exact:true}); await r.getByRole('button',{name:'Save reminder'}).click(); await nap(2500);
+await t.go('/home');
+const L=['buy sol $600 in 3 steps from 59 to 57 stop 55','long btc $5000 at 47000 stop 46000','long btc 5000 stop 2%','long btc 500000 stop 2%'];
+const say=(x)=>String(typeof x==='string'?x:JSON.stringify(x)).replace(/\s*\n\s*/g,' / ').slice(0,900);
+for (const q of L) print('#Home '+q+' => '+say(await t.ask(q)));
+await t.ask(L[0]); await nap(1000); await t.snap('home-steps');
+const p = await home('phone'); await p.go('/home');
+for (const q of L) print('#Phone '+q+' => '+say(await p.ask(q)));
+await p.ask(L[0]); await nap(1000); await p.snap('steps');
