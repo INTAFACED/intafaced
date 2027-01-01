@@ -1,2 +1,0 @@
-const w = globalThis.w; await w.getByRole('link', { name: /^Replace \w+ with uploaded/ }).click(); await w.waitForTimeout(3000);
-print((await w.locator('#wpbody-content').innerText()).slice(0, 500));
