@@ -1,5 +1,2 @@
-await t.go('/'); await page.waitForTimeout(1000);
-await t.ask('tell me when btc 1m rsi below 50'); await page.waitForTimeout(2500); await page.getByRole('button', { name: /^Do it/ }).click(); await page.waitForTimeout(2000); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await page.waitForTimeout(500);
-await page.getByRole('button', { name: 'Open the desk' }).click(); await page.waitForTimeout(6000); await t.snap('40-desk');
-return (await kit.pressable(page)).slice(0,2600);
+await page.getByRole('button', { name: /^Draw/ }).first().click().catch(async()=>{ await page.mouse.click(460,107); }); await page.waitForTimeout(1500); await t.snap('41-draw-menu');
+return (await kit.pressable(page)).split(', ').filter(s=>/line|draw|horizontal|level|alert|trend/i.test(s)).join(', ');
