@@ -7,8 +7,15 @@ const KEPT = { opening: { at: '2026-10-03T09:12:00.000Z', value: '9000', made: '
   M('2026-10', '2026-10-03T09:12:00.000Z', '2026-11-01T00:00:00.000Z', 9000, 9300), M('2026-11', '2026-11-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', 9300, 9800), M('2026-12', '2026-12-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z', 9800, 10000)] };
 await page.unroute('**/api/**').catch(() => {});
 await page.route(/keptMonths\.(list|keep)/, (route) => route.fulfill({ json: { result: { data: KEPT } } }));
-const sum = async (what) => { const m = JSON.parse(await measure()); print(what + ' ' + [...m.total, ...m.right, ...m.kids, ...m.months].join(' | ') + ' lens ' + m.lens + '\n' + m.text.replace(/\n+/g, ' / ')); };
-await page.goto('/money'); await page.waitForTimeout(9000); await sum('months'); await t.snap('m');
-print(await page.evaluate(() => document.querySelector('.money .months').innerText));
-await t.holdBack('arrivals', { fail: 503 }); await t.holdBack('explorer.address.txs', { fail: 503 });
-await page.goto('/money'); await page.waitForTimeout(9000); await sum('failing'); await t.snap('f');
+const hits = []; page.on('response', async (r) => { if (/keptMonths/.test(r.url())) hits.push(r.status() + ' ' + (await r.text().catch((e) => e.message)).slice(0, 400)); });
+page.on('console', (m) => { if (/onth|zod|schema/i.test(m.text())) hits.push(m.text().slice(0, 300)); });
+await page.goto('/money'); await page.waitForTimeout(8000); print(hits.join('\n'));
+await page.unroute(/keptMonths\.(list|keep)/);
+await page.goto('/money'); await page.waitForTimeout(8000); print('REAL ' + hits.slice(-2).join('\n'));
+print(await page.evaluate(() => {
+  const s = document.querySelector('.money .m-spend'), out = [];
+  const add = document.createElement('p'); add.textContent = '\u00a0'; s.append(add);
+  for (const pays of [false, true]) { document.querySelector('.money .f-right').classList.toggle('pays', pays);
+    for (let h = 1; h < 140; h += 12) { add.style.height = h + 'px'; const q = (x) => document.querySelector('.money ' + x).getBoundingClientRect();
+      out.push(`pays ${pays} total ${q('.m-total').height.toFixed(0)} places ${q('.f-right').height.toFixed(0)} pair ends ${q('.m-pair .aparts').bottom.toFixed(0)} months ${q('.months').top.toFixed(0)} wallet ${q('.wallet').height.toFixed(0)} people ${q('.people').height.toFixed(0)}`); } }
+  return out.join('\n'); }));
