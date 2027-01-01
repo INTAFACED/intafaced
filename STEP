@@ -5,9 +5,12 @@ globalThis.diff = async (n=3000)=>{ await settle(); const now=await lines(); con
 globalThis.at = async (p,n)=>{ await page.goto('https://app.local-test.invalid'+p); return 'AT '+p+': '+await diff(n); };
 globalThis.b = (name,i=-1)=>{ const l=page.getByRole('button',{name}).filter({visible:true}); return i<0?l.last():l.nth(i); };
 globalThis.press = async (name,i)=>{ const x=b(name,i); await (page.viewportSize().width<600?x.tap({timeout:6000}):x.click({timeout:6000})); return 'PRESSED '+name+': '+await diff(); };
-globalThis.ask = async (q)=>{ await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.press('Control+a'); await page.keyboard.type(q); await page.waitForTimeout(900); const r='Q '+q+': '+await diff(900); return r; };
+globalThis.ask = async (q)=>{ await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.press('Control+a'); await page.keyboard.type(q); await page.waitForTimeout(1100); const r='Q '+q+': '+await diff(900); return r; };
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0]); } };
-print(page.url(), (await lines()).slice(-45).join(' | '));
-await go1(async()=>{ const x=page.locator('input:visible, textarea:visible'); const n=await x.count(); await x.last().fill('50'); return n+' typed: '+await diff();});
-await t.snap('buy50');
-await go1(()=>press(/^Review/)); await t.snap('buyrev');
+globalThis.hold = async (name,ms=1500)=>{ const x=b(name); await x.click({delay:ms,timeout:6000}); await page.waitForTimeout(2500); return 'HELD '+name+': '+await diff(); };
+globalThis.fill = async (name,v)=>{ const x=(typeof name==='string'?page.getByLabel(name):page.getByRole('textbox',{name})).filter({visible:true}).last(); await x.fill(v); return 'FILLED '+name+'='+v+': '+await diff(); };
+await go1(()=>hold(/^Hold to buy/)); await t.snap('bought');
+await go1(()=>at('/coin/ETH',1800));
+await go1(()=>press(/^Sell/)); await t.snap('sellform');
+await go1(()=>press('Half')); 
+await go1(()=>press('Review')); await t.snap('sellrev');
