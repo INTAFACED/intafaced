@@ -1,9 +1,13 @@
-const { a, h } = mm; const p = a.page;
-const x = p.getByRole('dialog').getByRole('button', { name: 'Close' }); if (await kit.vis(x)) await x.click();
-// They lock MetaMask and come back: a new page of the same browser.
-await h.goto(mm.home); await kit.wait(2500); await h.getByTestId('account-options-menu-button').click(); await kit.wait(800); await h.getByTestId('global-menu-lock').click(); await kit.wait(1500);
-await p.goto(kit.PUBLIC + '/home'); await a.settle(); await kit.wait(6000);
-print('BACK, LOCKED:', (await mm.text()).slice(0, 420)); await a.snap('b8-16-back-locked');
-print('accounts while locked', await mm.raw('eth_accounts', []));
-await a.go('/trade/futures'); await kit.wait(2500); print('DESK:', (await mm.text()).slice(0, 260)); await a.snap('b8-17-desk-locked');
-print('CLOSE HALF:', await a.close('ETH', { half: true }).catch((e) => 'FAILED ' + kit.why(e)));
+const { a } = mm; const p = a.page;
+await a.go('/home'); await kit.wait(1500);
+// A withdrawal is signed by MetaMask itself. It is locked now.
+const went = a.out(200).then((x) => 'OUT ' + x, (e) => 'OUT FAILED ' + kit.why(e));
+await kit.wait(9000);
+print('page while MetaMask is locked:', (await mm.says()).slice(0, 500)); await a.snap('b8-18-out-locked');
+let n = await mm.ask(); print('MM:', await mm.ids(n));
+if (await kit.vis(n.getByTestId('unlock-password'))) { await n.getByTestId('unlock-password').fill(mm.pass); await n.getByTestId('unlock-submit').click(); await kit.wait(3500); }
+if (n.isClosed()) n = await mm.ask();
+print('MM after unlocking:', await mm.ids(n), '::', (await mm.words(n)).slice(0, 700)); await n.screenshot({ path: kit.here.out + '/b8-19-mm-withdraw.png' });
+const ok = n.locator('[data-testid="confirm-footer-button"]:visible').first(); if (await kit.vis(ok)) await ok.click();
+print(await Promise.race([went, kit.wait(30000).then(() => 'still waiting')]));
+print((await mm.says()).slice(0, 400)); await a.snap('b8-20-out-done');
