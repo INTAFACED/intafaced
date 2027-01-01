@@ -1,2 +1,4 @@
-await page.goto(page.url().replace(/^(https?:\/\/[^/]+).*/, '$1/you/telling')); await page.waitForTimeout(5000); print(page.url());
-print((await page.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ').slice(0, 1500)); await t.snap('y2-settings');
+await page.getByRole('button', { name: 'Your account' }).first().click({ timeout: 5000 }); await page.waitForTimeout(1500);
+const open = page.getByRole('button', { name: /What we tell you/ }).first(); if (!(await open.count())) print((await page.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ').slice(0, 900));
+await open.click({ timeout: 5000 }); await page.waitForTimeout(2500); print(page.url());
+print((await page.evaluate(() => document.querySelector('.y-told')?.closest('.y-form')?.innerText ?? 'none')).replace(/\n+/g, ' | ')); await t.snap('y3-settings');
