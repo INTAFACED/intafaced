@@ -88,16 +88,16 @@ const of = (name: string, av1: string, h264: string, first: string, last: string
 export const PAGES: readonly Page[] = [
   {
     id: 'desk',
-    headline: 'Your desk, your way',
-    line: 'Crypto, stocks, gold and oil,\nset up the way you trade.',
+    headline: 'Set up your trading desk',
+    line: 'Track crypto, stocks, gold and oil\nside by side.',
     steps: [
-      { title: 'Pick a layout', line: 'Eight are ready, for every way to trade.', from: 0, to: 6.2 },
+      { title: 'Pick a layout', line: 'Choose from eight layouts.', from: 0, to: 6.2 },
       { title: 'Add a widget', line: 'Charts, order book, trades and more.', from: 6.2, to: 11.6 },
-      { title: 'Move and resize', line: 'Drag it. Everything else makes room.', from: 11.6, to: 17.4 },
-      { title: 'Save it', line: 'Your own desk, back with one key.', from: 17.4, to: 23.6 },
+      { title: 'Move and resize', line: 'Drag a widget to reposition it.', from: 11.6, to: 17.4 },
+      { title: 'Save layout', line: 'Reopen it with a keyboard shortcut.', from: 17.4, to: 23.6 },
     ],
     shows:
-      'A trading desk. A layout is picked from a list and four charts take their places. A second chart and an order book are added, moved and made larger, and the desk is saved under the name Morning. One key opens another desk, and one key brings Morning back.',
+      'A four-chart layout opens. Another chart and an order book are added, moved and resized. The layout is saved as Morning. Keyboard shortcuts switch desks and reopen Morning.',
     film: of(
       'desk',
       '82de85069d03f4914c3cd92d1fd168810180cdee244a13aee4d1acf0e3360d40',
@@ -119,16 +119,16 @@ export const PAGES: readonly Page[] = [
   },
   {
     id: 'search',
-    headline: `${keys('mod+K')} does it for you`,
-    line: `Press ${keys('mod+K')} anywhere. Type a few words or paste a trade idea.`,
+    headline: `Search with ${keys('mod+K')}`,
+    line: `Search any market or paste a trade idea.`,
     steps: [
-      { title: 'Build a desk', line: 'Ten live charts from one short line.', from: 0, to: 4.6 },
-      { title: 'Paste an idea', line: 'A pasted message becomes a draft.', from: 4.6, to: 8.9 },
-      { title: 'Move the stop', line: 'Size changes. Estimated loss stays at $100.', from: 8.9, to: 13.3 },
-      { title: 'Ask anything', line: 'Prices, desks, what-ifs. One line.', from: 13.3, to: 20.8 },
+      { title: 'Build a desk', line: 'Open ten charts with one search.', from: 0, to: 4.6 },
+      { title: 'Paste an idea', line: 'Review the draft order.', from: 4.6, to: 8.9 },
+      { title: 'Move stop loss', line: 'Size adjusts. Est. loss stays at $100.', from: 8.9, to: 13.3 },
+      { title: 'Check risk', line: 'Estimate the impact of a 4% drop.', from: 13.3, to: 20.8 },
     ],
     shows:
-      'The search line over the desk. A few words bring ten live charts. A trade idea is pasted from a chat and stands there to be checked, with nothing sent. Its stop is pulled down on the chart: the size halves and the estimated loss stays at $100. Then gold, Bitcoin at three times beside its order book, and what a fall of four percent would cost. At the end all six answers stand together.',
+      'Search opens ten charts. Pasting a trade idea creates an unsent order. Moving the stop loss halves the size while the estimated loss stays at $100. Search then shows gold, a 3× Bitcoin chart with its order book and the estimated loss on a 4% drop. All six answers remain visible.',
     film: of(
       'search',
       '02af42f490a14065b5b4be9b4f916c1c4dbd38115277d54467310eed0cc713ff',
@@ -137,7 +137,7 @@ export const PAGES: readonly Page[] = [
       searchLast,
     ),
     after: 'Try an example or type your own. Nothing is sent.',
-    afterOwn: 'Try one or type your own. Nothing is sent until you confirm.',
+    afterOwn: 'Type a request or pick an example. Orders require confirmation.',
     opens: WHAT_IF,
     keys: [
       { names: ['mod', 'k'], as: 'pressed', at: [520, 568], seen: [[0.2, 0.95]] },
@@ -168,14 +168,14 @@ export const PAGES: readonly Page[] = [
   },
   {
     id: 'home',
-    headline: 'Everything you have, in one place',
-    line: 'Slide one line and see what you’d gain or lose.',
+    headline: 'Portfolio scenarios',
+    line: 'Drag the slider to estimate your PnL.',
     steps: [
-      { title: 'If everything falls', line: 'Gold stops first, then Bitcoin.', from: 1.5, to: 6.8 },
-      { title: 'If everything rises', line: 'Three reach their target. Oil (CL) stops.', from: 6.8, to: 9.9 },
+      { title: 'If everything falls', line: 'Gold hits its stop loss before Bitcoin.', from: 1.5, to: 6.8 },
+      { title: 'If everything rises', line: 'Three hit take profit. Oil (CL) hits its stop loss.', from: 6.8, to: 9.9 },
     ],
     shows:
-      'Home, with an example account. A hand slides along one line from now to four percent lower and then to ten percent higher. What everything is worth, every open trade and every coin move with it, and each trade says when it would be stopped or reach its target.',
+      'On Home, the slider moves from current prices to a 4% drop, then a 10% rise. The example account shows estimated balances, positions and coin values. Each position shows when its stop loss or take profit would trigger.',
     film: of(
       'home',
       '6dee17ee736ec969b90e22ba544157016caec73c6eacd0fd49ef5f3999b52788',
@@ -187,14 +187,14 @@ export const PAGES: readonly Page[] = [
   {
     id: 'markets',
     headline: 'What’s moving more than usual?',
-    line: 'Coins, US stocks, gold and oil, measured against their usual day.',
+    line: 'Compare daily moves across crypto, US stocks, gold and oil.',
     steps: [
-      { title: 'What moves', line: 'Natural Gas: 5.8 times its usual day.', from: 0, to: 3.5 },
-      { title: 'Open it', line: 'Its chart, and how it usually moves.', from: 3.5, to: 6.2 },
-      { title: 'Tell me when', line: 'Pull the line to your price.', from: 6.2, to: 10.4 },
+      { title: 'Unusual moves', line: 'Natural gas moved 5.8× as much as usual.', from: 0, to: 3.5 },
+      { title: 'Open chart', line: 'Compare today with a typical day.', from: 3.5, to: 6.2 },
+      { title: 'Set a price alert', line: 'Drag the line to the alert price.', from: 6.2, to: 10.4 },
     ],
     shows:
-      'Markets. One press sorts coins, stocks, gold and oil by how far they move today against their usual day. Natural gas is opened, with its chart and how it usually moves. An alert is pulled to a price on the chart and set, and it stands in the list of alerts.',
+      'Markets sorts coins, stocks, gold and oil by the size of today’s move relative to a typical day. On the natural gas chart, dragging a line sets a price alert. It appears in Alerts.',
     film: of(
       'markets',
       'dc56f58c3814a947a5865d4c8c92718e01faf8d2d8e7d7911c195e43a94bb4d3',
@@ -205,14 +205,14 @@ export const PAGES: readonly Page[] = [
   },
   {
     id: 'trades',
-    headline: 'It knows your trades',
-    line: 'Paste a public Hyperliquid address. No key needed. Example, view only.',
+    headline: 'View Hyperliquid trades',
+    line: 'Read-only example. Paste a public address. No key required.',
     steps: [
       { title: 'Paste your address', line: 'Your trades appear on the charts.', from: 0, to: 6.05 },
-      { title: 'What can hurt me?', line: 'SOL has no stop. A 10% rise would cost $531.', from: 6.05, to: 10 },
+      { title: 'What can hurt me?', line: 'SOL has no stop loss. A 10% rise could cost $531.', from: 6.05, to: 10 },
     ],
     shows:
-      'A desk without an account. A public address is pasted into the search line, and the desk fills: five open trades in the table, their entries, stops and targets on the charts. Asked what can hurt it, the app points at the one trade that has no stop.',
+      'Pasting a public address in Search shows five positions with entry prices, stop losses and take profits on the charts. A risk check flags the position without a stop loss.',
     film: of(
       'trades',
       'eb34145f62e49e03f7b59782e041327d50d752f520aaab696a85b7d2b8a53f3d',

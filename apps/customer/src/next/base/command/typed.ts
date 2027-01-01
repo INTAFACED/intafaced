@@ -42,6 +42,9 @@ import { askWord, val, wording } from './rows.ts';
 import { saleOf, type SaleAsk } from './sale.ts';
 import { amountOf, cap, cash } from './words.ts';
 
+/** The row of an order that the exchange holds until the price breaks through. */
+export const STOP_ENTRY = 'stop-entry';
+
 type Tone = 'up' | 'down';
 interface Said {
   title: string;
@@ -1376,6 +1379,7 @@ function waitLine(s: Seen, names: Shelf, text: string): Row | null {
 export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
   doneLine(s, names, text) ??
   limitLine(s, text) ??
+  s.plug.stopEntries?.reader?.()?.stopEntryLine(s, names, text) ??
   trailLine(s, names, text) ??
   targetsLine(s, names, text) ??
   orderLine(s, names, text) ??
@@ -1388,3 +1392,12 @@ export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
   moneyLine(s, text) ??
   swapLine(s, names, text) ??
   answer(s, names, text);
+/** What the same words can mean too: an order that the exchange lets go by itself, or one that asks first. Both are shown, and each says which it is. */
+export function typedToo(s: Seen, names: Shelf, text: string, first: Row): Row | null {
+  if (first.off) return null;
+  const reader = s.plug.stopEntries?.reader?.();
+  if (!reader) return null;
+  if (first.id === 'wait') return reader.stopEntryIn(s, names, text);
+  const line = first.id === STOP_ENTRY ? reader.asksFirst(s, names, text) : null;
+  return line ? waitLine(s, names, line) : null;
+}

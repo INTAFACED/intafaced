@@ -8,6 +8,7 @@ import { leadsAtOnce } from '../../base/press.ts';
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { add, cmp, mul, neg, sub, toStep, toPixel } from '../../base/dec.ts';
 import { boughtGain, boughtInADay, dayGainOf, gainOf } from '../../base/made.ts';
+import { stopEntry } from '../../base/distance.ts';
 import { atExit } from '../../base/exits.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
@@ -326,7 +327,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
   return (
     <button type="button" className={`t-end${none ? ' none' : ''}`} onClick={() => go({ k: 'exit', id: a.id, market: h.market, what })}>
       <span>
-        {what === 'stop' ? stopCap(h.coin ? 'coin' : h.side) : 'Target'}
+        {what === 'stop' ? stopCap(h.coin ? 'coin' : h.side) : 'Take profit'}
         {e && !bare ? (
           <>
             {' '}
@@ -353,7 +354,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
           what === 'stop' ? (
             stopAction(false, h.coin ? 'coin' : h.side)
           ) : (
-            'Set a target'
+            'Set take profit'
           )
         ) : (
           'Not known'
@@ -476,7 +477,7 @@ function Waits({ a }: { a: Asset }): JSX.Element | null {
     alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && hasPlace(x));
   const all: { id: string; at: Dec | null; el: JSX.Element }[] = [
     ...orders.map((o) => {
-      const at = o.price ?? o.trigger;
+      const at = o.trigger ?? o.price;
       return {
         id: o.id,
         at,
@@ -486,11 +487,13 @@ function Waits({ a }: { a: Asset }): JSX.Element | null {
             to={{ k: 'order', id: o.id }}
             face={<i className={`side-dot ${o.side === 'buy' ? 'up' : 'down'}`} />}
             name={`${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)}`}
-            {...(typeof o.filled !== 'string'
-              ? { more: `${many(o.filled.remaining)} left · Fill unknown` }
-              : cmp(o.filled, '0') > 0
-                ? { more: `${many(o.filled)} done` }
-                : {})}
+            {...(stopEntry(o)
+              ? { more: 'Stop entry' }
+              : typeof o.filled !== 'string'
+                ? { more: `${many(o.filled.remaining)} left · Fill unknown` }
+                : cmp(o.filled, '0') > 0
+                  ? { more: `${many(o.filled)} done` }
+                  : {})}
             a={priced(m, at)}
             b={at ? <Away id={o.market} to={at} /> : ''}
           />

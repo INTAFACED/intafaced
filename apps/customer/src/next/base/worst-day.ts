@@ -7,11 +7,11 @@
  *
  * Pure exact decimal math (`base/dec.ts`, zero floats, zero DOM/network/wallet code).
  */
+import { noBetter, noLess, usd } from './cents.ts';
 import { NO_STOP_FALLBACK_MOVE, worstDayEnds } from '@intafaced/contracts/no-stop-gate';
 import type { Dec, Position, Time } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
 import { add, cmp, div, inUnits, isDec, max, min, mul, round, sign, sub, toStep } from './dec.ts';
-import { money } from './format.ts';
 import { stopNoun } from './stop-words.ts';
 
 export { NO_STOP_FALLBACK_MOVE, worstDayEnds };
@@ -264,26 +264,24 @@ export function cappedUsd(raw: Dec, cap: Dec | null): { readonly shown: string; 
   const capped = cap !== null && cmp(raw, cap) > 0;
   if (capped) {
     // Strictly never exceed what the person can really lose.
-    const floored = round(cap, 2, 'floor');
+    const floored = noBetter(cap);
     const exact = sign(floored) > 0 ? floored : cap;
-    const isWhole = round(exact, 0, 'floor') === round(exact, 0, 'ceil');
     return {
       cost: exact,
       // The most it can take. Closed in the order book something is left, as the curve of all prices beside it shows.
-      shown: `up to $${money(exact, { places: isWhole ? 0 : 2 })}`,
+      shown: `up to ${usd(exact, { bare: true })}`,
     };
   }
 
   const wholeCandidate = cmp(raw, HUNDRED) >= 0 ? round(raw, 0, 'ceil') : null;
   if (wholeCandidate !== null && (cap === null || cmp(wholeCandidate, cap) <= 0)) {
-    return { cost: wholeCandidate, shown: `$${money(wholeCandidate, { places: 0 })}` };
+    return { cost: wholeCandidate, shown: usd(wholeCandidate, { bare: true }) };
   }
 
-  const centCandidate = cmp(raw, '0.01') < 0 ? '0.01' : round(raw, 2, 'ceil');
-  const safe = cap !== null && cmp(centCandidate, cap) > 0 ? round(cap, 2, 'floor') : centCandidate;
+  const centCandidate = sign(raw) > 0 ? noLess(raw) : '0.01';
+  const safe = cap !== null && cmp(centCandidate, cap) > 0 ? noBetter(cap) : centCandidate;
   const finalCost = sign(safe) > 0 ? safe : cap !== null ? cap : centCandidate;
-  const isWhole = round(finalCost, 0, 'floor') === round(finalCost, 0, 'ceil');
-  return { cost: finalCost, shown: `$${money(finalCost, { places: isWhole ? 0 : 2 })}` };
+  return { cost: finalCost, shown: usd(finalCost, { bare: true }) };
 }
 
 export interface UnprotectedLineInput {

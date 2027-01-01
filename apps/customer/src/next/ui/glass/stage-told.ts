@@ -861,7 +861,7 @@ function lists(plug: Plug, t: string): Asked | null {
       upTo(
         MOST,
         all,
-        (o) => says(`${waitingOrder(o)} ${b(o.market)}`, `at ${priced(marketsBy(plug).get(o.market) ?? null, o.price ?? o.trigger)}`),
+        (o) => says(`${waitingOrder(o)} ${b(o.market)}`, `at ${priced(marketsBy(plug).get(o.market) ?? null, o.trigger ?? o.price)}`),
         (more) => says(`${more} orders`, ''),
       ),
       ['Upcoming', { k: 'next' }],
@@ -1239,7 +1239,7 @@ function whatOpen(plug: Plug, t: string): Asked | null {
       ...upTo(
         room[2]!,
         orders,
-        (o) => says(`${waitingOrder(o)} ${baseOf(plug, o.market)}`, `at ${priced(by.get(o.market) ?? null, o.price ?? o.trigger)}`),
+        (o) => says(`${waitingOrder(o)} ${baseOf(plug, o.market)}`, `at ${priced(by.get(o.market) ?? null, o.trigger ?? o.price)}`),
         (more) => says(`${more} orders`, 'wait'),
       ),
       ...upTo(

@@ -152,6 +152,8 @@ export function createComing(load: () => Promise<Whole>) {
       whole ? whole.readThen(reads, watch, market, act) : unread(act, market.id, reads.now)) as Whole['readThen'],
     /** What our service would keep of an order that waits. No line is read without this file, so there is none to keep before. */
     keep: ((ask, around, rows) => whole?.toAsk(ask, around, rows) ?? { refused: 'next.not_loaded', words: tooEarly() }) as Whole['toAsk'],
+    /** What reads a typed stop entry. Until then such a line is answered by `say`, and read anew once this is here. */
+    stopEntry: () => whole?.stopEntry ?? null,
     /** What came, or null until then. */
     came: {
       read: (): Whole | null => whole,

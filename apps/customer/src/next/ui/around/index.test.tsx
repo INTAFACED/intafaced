@@ -536,7 +536,7 @@ it('says that their real desk stands there, leads back to the examples, and open
   await opens(page);
   await key('g');
   await passes(300);
-  expect(line()).toContain('Your real desk');
+  expect(line()).toContain('Your active desk');
   await press('Try another');
   await passes(400);
   expect(line()).toContain(PAGES[page - 1]!.after);

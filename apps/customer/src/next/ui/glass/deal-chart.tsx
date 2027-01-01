@@ -197,7 +197,7 @@ export const DealChart = memo(function DealChart({
         ...(d.entry ? [{ v: toPixel(d.entry), word: 'In', color: tint('t1'), full: false }] : []),
         ...(d.exit ? [{ v: toPixel(d.exit), word: 'Out', color: tint('t1'), full: false }] : []),
         ...(open && last('stop') !== null ? [{ v: last('stop')!, word: 'Stop', color: DOWN, full: false }] : []),
-        ...(open && last('target') !== null ? [{ v: last('target')!, word: 'Target', color: UP, full: false }] : []),
+        ...(open && last('target') !== null ? [{ v: last('target')!, word: 'Take profit', color: UP, full: false }] : []),
         ...(open && liquidation ? [{ v: toPixel(liquidation), word: 'Liquidation', color: tint('s'), full: false }] : []),
         ...(open && now ? [{ v: now, word: '', color: '#fff', full: true }] : []),
       ]

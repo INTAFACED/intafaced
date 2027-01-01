@@ -1,6 +1,6 @@
 // The lint ratchet on planted pull requests in a throwaway repository: a rise fails and names the rule, a rise paid for
 // in the same file passes, a change that switches the rule off in its own .oxlintrc.json is still judged by main's, a
-// moved function passes, no rule only prints (a printOnly key left in ratchet.json excuses nothing), a new fixed wait
+// moved function passes, only the code style that STYLE names prints and stops nobody until the launch (a printOnly key left in ratchet.json excuses nothing), a new fixed wait
 // fails under main's own ratchet.json, and a rule that replaced a test of added files fails there.
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,9 +33,11 @@ import {
   RED,
   resolveCommit,
   rulesFrom,
+  STYLE,
   validateRulesDir,
   wholeTree,
 } from './lint-ratchet.mjs';
+import { building } from './phase.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling', 'ci', 'lint-ratchet.mjs');
@@ -224,9 +226,14 @@ describe('the lint ratchet', { concurrency: 8 }, () => {
         const r = copyOf(before.dir);
         try {
           const { code, out } = await r.pr({ 'services/svc-x/src/new.ts': line });
-          assert.equal(code, 1, out);
-          assert.match(out, new RegExp(`${rule.replace('/', '\\/')} rose from 0 to 1`, 'u'));
-          assert.match(out, fix);
+          if (building && rule in STYLE) {
+            assert.equal(code, 0, out);
+            assert.ok(out.includes(`| ${rule} | 0 | 1 | rose 1 in services/svc-x/src/new.ts: code style`), out);
+          } else {
+            assert.equal(code, 1, out);
+            assert.match(out, new RegExp(`${rule.replace('/', '\\/')} rose from 0 to 1`, 'u'));
+            assert.match(out, fix);
+          }
           const inTest = await faultsInTests();
           assert.equal(inTest.code, 0, `${rule} and the other three stay off in tests: ${inTest.out}`);
         } finally {
