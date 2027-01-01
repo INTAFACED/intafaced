@@ -1,6 +1,5 @@
-await page.getByRole('button', { name: 'Copy trader', exact: true }).last().click(); await page.waitForTimeout(2000);
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 200));
-const dlg = page.getByRole('dialog').last(); const where = (await dlg.count()) ? dlg : page.locator('body');
-print((await where.innerText()).replace(/\s+/g, ' ').slice(-1600));
-print((await where.getByRole('button').allInnerTexts()).join(' | ').slice(0, 500));
-await t.snap('copy-form');
+await page.getByRole('button', { name: 'I know that it may be luck' }).click(); await page.waitForTimeout(500);
+await page.getByRole('button', { name: 'Start copying', exact: true }).click();
+let last=''; const end=Date.now()+60000;
+while (Date.now()<end) { const x=(await page.locator('main, body').last().innerText()).replace(/\s+/g,' '); const i=x.search(/Copy settings|Wallet approvals|Copying|Stop copying/); const s=x.slice(Math.max(0,i),i+700); if (s!==last) { print(new Date().toISOString().slice(11,19), s); last=s; } if (/Stop copying/.test(x)) break; await page.waitForTimeout(3000); }
+await t.snap('copy-started'); print(page.url());
