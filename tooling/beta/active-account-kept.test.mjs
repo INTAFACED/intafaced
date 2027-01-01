@@ -274,7 +274,13 @@ function listOf(w) {
 
 // Catches: $1,000 that went from Spending into the wallet, twice there or not at all on a chain that starts from nothing.
 test('a filled wallet has what it held and what was paid in since, once, on a chain that starts from nothing', async (t) => {
-  for (const isSeen of [true, false]) {
+  // Catches: $1,500 that became $2,500, where the chain and the bank both started again before anybody had looked at the move home.
+  for (const [isSeen, isBankNew] of [
+    [true, true],
+    [true, false],
+    [false, true],
+    [false, false],
+  ]) {
     const w = await world(t),
       list = listOf(w),
       { forgotten } = list;
@@ -287,11 +293,12 @@ test('a filled wallet has what it held and what was paid in since, once, on a ch
     list.bring(1_000_000_000n);
     if (isSeen) await w.pass({ forgotten });
     w.chain = new Chain();
-    if (isSeen) w.startBank();
+    if (isBankNew) w.startBank();
     for (let i = 0; i < 2; i++) {
       await w.pass({ forgotten });
       await forgotten();
-      assert.equal(w.chain.at(slotOf(WALLET)), 1_500_000_000n, `seen: ${isSeen}`);
+      assert.equal(w.chain.at(slotOf(WALLET)), 1_500_000_000n, `seen: ${isSeen}, a new bank: ${isBankNew}`);
+      assert.equal(await w.all(), 1_500_000_000n, `in both places, seen: ${isSeen}, a new bank: ${isBankNew}`);
     }
   }
 });
