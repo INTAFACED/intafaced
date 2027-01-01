@@ -1,4 +1,2 @@
-await page.getByRole('button',{name:'Create link'}).click(); await page.waitForTimeout(5000);
-const txt=await text(); print(txt.slice(60,900));
-const inputs=await page.locator('input').evaluateAll(a=>a.map(x=>x.value)); const links=await page.locator('a').evaluateAll(a=>a.map(x=>x.href)); print(JSON.stringify([inputs,links]).slice(0,700));
-print(JSON.stringify(await page.getByRole('button').allInnerTexts()).slice(0,500)); print('home '+home.toString().slice(0,500)); print('user '+user.toString().slice(0,500)); print('open '+open.toString().slice(0,300));
+globalThis.link=await page.locator('a[href*="/pay/"]').first().getAttribute('href');
+const tester = await kit.newTester?.().catch(e=>String(e)); print(typeof tester, Object.keys(kit).join(' ').slice(0,1200));
