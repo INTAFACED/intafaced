@@ -1,10 +1,6 @@
-await page.getByRole('button', { name: 'Done' }).click().catch(() => {});
-const form = page.getByRole('form', { name: 'Order for BTC-PERP' }).last();
-await form.getByRole('button', { name: /Sell \/ Short/ }).first().click().catch(async () => { await page.getByRole('button', { name: /Sell \/ Short/ }).first().click(); });
-await page.waitForTimeout(800);
-await t.snap('l2-sell-form');
-print('FORM', (await page.getByRole('form').last().innerText()).replace(/\n+/g, ' | ').slice(0, 900));
-await t.go('/money');
-await page.waitForTimeout(1500);
 await t.snap('l3-money');
-print('MONEY', (await page.locator('main').innerText()).replace(/\n+/g, ' | ').slice(0, 1500));
+print('MONEY', (await page.locator('main').last().innerText()).replace(/\n+/g, ' | ').slice(0, 900));
+await t.go('/activity');
+await page.waitForTimeout(2000);
+await t.snap('l4-activity');
+print('ACT', (await page.locator('main').last().innerText()).replace(/\n+/g, ' | ').slice(0, 900));
