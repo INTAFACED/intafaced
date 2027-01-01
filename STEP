@@ -1,14 +1,2 @@
-const { spawn } = await import('node:child_process');
-const fs = await import('node:fs');
-fs.writeFileSync('/tmp/v.sh', `
-set -x
-bash tooling/ci/services.sh ready postgres
-git fetch -q --depth 1 origin pay/what-became-of-it
-git worktree add -f /tmp/w1 FETCH_HEAD
-cd /tmp/w1
-pnpm install --offline --frozen-lockfile --ignore-scripts || pnpm install --frozen-lockfile --ignore-scripts
-pnpm --filter @intafaced/svc-personal-pay... run build
-echo BUILT
-`);
-spawn('bash', ['-c', 'bash /tmp/v.sh > /tmp/v.log 2>&1; echo END >> /tmp/v.log'], { detached: true, stdio: 'ignore' }).unref();
-print('started');
+const { execFileSync } = await import('node:child_process');
+print(execFileSync('bash', ['-c', 'tail -5 /tmp/v.log; which anvil initdb; ls /tmp/w1/services/svc-personal-pay | head -3']).toString().slice(-1200));
