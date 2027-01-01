@@ -3027,7 +3027,7 @@ Est. PnL at take profit → +$186.63 | +$116.40
 If it gets there, your SOL makes → +$186.63
 If the stop loss fires, # → +2.6% | −2.0% | −$12.98 | −2.2% | −$74.90 | −$60.93 | −$59.23 | −$1.18
 If the stop loss only fills at # → 159.58 | −$192.46 | 2,979.9 | −$37.10 | 46,629 | −$116.62 | 2,772.0 | −$61.74
-If the stop loss at # fires → 3,025.0 | −$123.45
+Est. PnL at stop loss # → 3,025.0 | −$123.45
 If you get in at # → 3,127.5 | −$26.92 | 50,251 | −$95.18
 In a day @ glass exit → −$98.17 | +$119.85 | −$294.20 | +$240.98 | −$32.55 | +$26.66
 In a day @ glass swap → −$3.44 | +$2.82
@@ -3189,7 +3189,7 @@ Longs pay shorts → +0.0017% | 1
 Loss @ desk a → 10% | 25% | 50%
 Loss @ desk ticket → 10% | 25% | 50%
 Loss @ phone trade → 25% | 50% | 75% | 0.5% | 1% | 2%
-Loss at the stop loss → 0.5% | 1% | 2% | 3%
+Risk amount → 0.5% | 1% | 2% | 3%
 Low @ desk book → 149.90 | 3,021.9
 Low @ desk whole → 48,620
 Now #. → 55.23
@@ -3421,7 +3421,7 @@ Size step @ desk ticket → $499.26 | $496.30 | $499.32 | $47,231.23
 Size step @ desk whole → $497.48
 Unrealized PnL @ phone coin → −$48.30 | −9.9% | +$263.50 | +15.9%
 Unrealized PnL @ phone home → +$263.50 | +15.9% | −$48.30 | −9.9%
-So your size is # ETH, # → 1.0161 $3,177.85 | 0.5% | 1% | 2% | 3%
+Your size # ETH, # → 1.0161 $3,177.85 | 0.5% | 1% | 2% | 3%
 Solana # → −3.07%
 Solana @ asked how → $945.00
 Solana @ asked what → −$28.75
@@ -3533,8 +3533,8 @@ The whole trade @ glass activity → +$83.94 | −$66.22
 The whole trade @ glass stories → +$83.94
 The whole trade at its stop losses → −$383.22
 Their stop loss, # → −3.2% | 3,025.0
-Their target, # → +9.4% | 3,420.0
-They got in at → 3,126.5 | 0.0%
+Their take profit, # → +9.4% | 3,420.0
+Shared entry → 3,126.5 | 0.0%
 Close PnL after fee @ glass activity → +$85.91 | −$63.93
 Close PnL after fee @ glass line → +$85.91 | −$63.93
 Close PnL after fee @ glass stories → +$85.91
@@ -3716,7 +3716,7 @@ You get about, after fees → $874.52 | $1,062.23 | $925.62 | $992.00
 You get at least → $300.71 | $479.88 | $234.85 | $249.85 | $939.73 | $999.75 | $963.63 | $954.19 | $9,160.30 | $183.20
 You get dollars in trading → 151.20 | −2.95%
 You got → $62.51
-You got in at → 48,700
+Your entry → 48,700
 You have # → $14,168.73
 You have # ETH → 0
 You have # SOL → 6.25
@@ -6108,7 +6108,7 @@ You get about @ glass exit → $133.29
 You get about @ glass swap → $236.02
 You get about, after fees → $133.29 | $142.85
 You get at least → $183.20
-You got in at → 49,800
+Your entry → 49,800
 You got, after the fee → $90.17
 You have # → $5,648.23
 You have # SOL → 0.9
