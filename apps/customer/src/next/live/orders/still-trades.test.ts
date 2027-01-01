@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Draft, OverTime, Reviewed } from '../../plug';
+import { reviewLine } from '../../base/exits';
 import { exchange } from './exchange.testkit';
 import type { Pieces } from './still-trades';
 
@@ -33,10 +34,14 @@ async function beside(pieces: Pieces) {
   };
   await tab.send(await said(open));
   const about = async (draft: Draft) => {
-    const { preview, words } = await said(draft);
+    const now = await said(draft);
+    const { preview, words } = now;
     const told = preview.problems.map((one) => one.words).join(' ');
     // What stands beside the figures is read in the full words too.
-    for (const one of preview.problems) expect(words).toContain(one.words);
+    for (const one of preview.problems) {
+      expect(words).toContain(one.words);
+      expect(reviewLine(now), 'said once on a screen that shows the warning too').not.toContain(one.words);
+    }
     return told;
   };
   return { x, tab, said, about };

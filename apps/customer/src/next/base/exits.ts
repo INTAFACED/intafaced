@@ -6,6 +6,7 @@
 import type { Dec, Draft, Exit, Preview, Reviewed } from '../plug.ts';
 import { sub } from './dec.ts';
 import { noBetter } from './cents.ts';
+import { OVER_TIME } from './spread.ts';
 import { stopCap, stopNoun, type ExitSide } from './stop-words.ts';
 
 /** Keep the full terms in text-only reviews. Replace only the exact paragraph already shown in the price rows. */
@@ -13,7 +14,10 @@ export function reviewLine({ words, preview }: Pick<Reviewed, 'words' | 'preview
   // A reversal inherits the opening order's preview, but its review has different rows.
   if (preview.effect === 'turns') return words;
   const summary = preview.riskSummary;
-  return summary?.full ? words.replace(summary.full, () => summary.brief) : words;
+  const line = summary?.full ? words.replace(summary.full, () => summary.brief) : words;
+  // What may still trade stands below as a warning, and isn't said twice.
+  const below = preview.problems.filter((one) => 'code' in one && one.code === OVER_TIME);
+  return below.reduce((text, one) => text.replace(` ${one.words}`, ''), line);
 }
 
 export function orderSummary({ words, preview }: Pick<Reviewed, 'words' | 'preview'>) {
