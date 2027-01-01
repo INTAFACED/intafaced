@@ -1891,6 +1891,27 @@ export function frontJoin({ upstream = JOIN.upstream, dir = LIVE_DIR, invitedFil
   });
 }
 
+/** A room that takes a new version is away for seconds. Away for longer, it is down, and whoever asks is told so at once. */
+const ROOM_AWAY_MS = 15_000;
+/** Waits before anything is sent until something stands on that port, or until it has been away for too long, or whoever asked is `gone`. */
+function waitsForLine(port, awayMs) {
+  let since = null;
+  const stands = () =>
+    new Promise((resolve) => {
+      const line = net.connect(port, '127.0.0.1');
+      line.once('connect', () => (line.destroy(), resolve(true)));
+      line.once('error', () => resolve(false));
+    });
+  return async (gone) => {
+    while (!gone()) {
+      if (await stands()) return void (since = null);
+      since ??= Date.now();
+      if (Date.now() - since >= awayMs) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  };
+}
+
 /**
  * A page beside the app (beta-rooms-list.mjs), for the beta's guests only: whoever the outer login names and nobody has revoked. The login's
  * own signature proves the name here as well, so nothing hangs on how the tunnel is set, and a name its settings don't tie to a login is
@@ -1904,6 +1925,7 @@ export function frontRoom(
     invitedFile = path.join(dir, 'invited.json'),
     tunnelFile = path.join(os.homedir(), '.cloudflared', 'intafaced-beta.yml'),
     cacheMs = 1000,
+    awayMs = ROOM_AWAY_MS,
     certs,
   } = {},
 ) {
@@ -1912,6 +1934,7 @@ export function frontRoom(
   const tunnel = textReader(tunnelFile, cacheMs);
   const login = () => accessAppOf(tunnel() ?? '', room.host);
   const claimsOf = provenClaims({ app: login, certs });
+  const lineStands = waitsForLine(upstream, awayMs);
   const publicOrigin = `https://${room.host}`;
   const site = { upstreamHost: room.host, upstreamOrigin: publicOrigin };
   return http.createServer(async (req, res) => {
@@ -1934,6 +1957,8 @@ export function frontRoom(
     headers['x-forwarded-proto'] = 'https';
     // With these our own services say who they are to each other. Nobody outside may.
     for (const name of Object.keys(headers)) if (name.toLowerCase().startsWith('x-intafaced-')) delete headers[name];
+    await lineStands(() => res.destroyed);
+    if (res.destroyed) return;
     const up = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers }, (ur) => {
       res.writeHead(ur.statusCode ?? 502, responseHeaders(ur, [], publicOrigin, { secureCookies: true }));
       ur.on('error', () => res.destroy());
