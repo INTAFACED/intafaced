@@ -1,26 +1,58 @@
-const { spawnSync } = await import('node:child_process');
-const { DatabaseSync } = await import('node:sqlite');
-const path = await import('node:path');
-const fs = await import('node:fs');
-const state = process.env.LOCAL_STACK_STATE;
-const keys = await page.evaluate(() => Object.keys(localStorage));
-const id = keys.join(' ').match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/)?.[0];
-const f = 'tooling/beta/active-account-money.mjs';
-fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('Math.ceil(need / 500) * 500', 'Math.ceil(need / 500) * 500 + 15000'));
-const g = 'tooling/beta/active-account.mjs';
-fs.writeFileSync(g, fs.readFileSync(g, 'utf8').split('\n').filter((l) => !/coin: 'xyz:NVDA', side/.test(l)).join('\n'));
-const run = (...a) => { const r = spawnSync('node', a, { encoding: 'utf8', env: { ...process.env, ACTIVE_ACCOUNT_OWNERS: `${user}:${id}` }, maxBuffer: 1e8 }); print(a.slice(0,3).join(' '), r.status, (r.stdout + r.stderr).slice(-500)); return r.status; };
-run('tooling/scripts/local-test-stack.mjs', 'stop', 'test-venue');
-const db = new DatabaseSync(path.join(state, 'practice-accounts.sqlite'));
-const no = db.prepare('SELECT no FROM accounts WHERE owner = ?').get(user)?.no;
-for (const t of ['orders','withdrawals','margin_changes','arrivals']) db.prepare(`DELETE FROM ${t} WHERE account = ?`).run(no);
-db.close();
-const t0 = Date.now();
-run('tooling/beta/active-account.mjs', 'fill', '--state', state);
-print('fill s', (Date.now() - t0) / 1000);
-run('tooling/scripts/local-test-stack.mjs', 'revive', 'test-venue');
-await kit.wait(3000);
-await page.goto(kit.PUBLIC + '/home');
-await kit.wait(8000);
-await t.snap('full-home');
-print((await page.locator('body').innerText()).slice(0, 300));
+// Cold opens on the real app: what was asked when, and when nothing on the page says any more that it is being read.
+globalThis.measure = async function ({ path: at, runs = 3, lit = false, list = false, warm = false, size = 'laptop', rest = 0 }) {
+  const t = await open(size);
+  const state = await t.page.context().storageState();
+  const browser = t.page.context().browser();
+  for (let run = 0; run < runs; run++) {
+    const keepsOrigins = warm ? state.origins : [{ origin: kit.PUBLIC, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }];
+    const fresh = await t.page.context().cookies();
+    const ctx = await browser.newContext({ storageState: { cookies: fresh, origins: keepsOrigins }, viewport: size === 'laptop' ? { width: 1710, height: 980 } : { width: 390, height: 844 }, ignoreHTTPSErrors: true, ...(size === 'phone' ? { isMobile: true, hasTouch: true, deviceScaleFactor: 3 } : {}) });
+    const p = await ctx.newPage();
+    const cdp = await ctx.newCDPSession(p);
+    await cdp.send('Network.enable');
+    await cdp.send('Performance.enable');
+    const asked = new Map();
+    cdp.on('Network.requestWillBeSent', (e) => asked.set(e.requestId, { url: e.request.url, body: e.request.postData, from: e.timestamp }));
+    for (const end of ['Network.loadingFinished', 'Network.loadingFailed']) cdp.on(end, (e) => Object.assign(asked.get(e.requestId) ?? {}, { to: e.timestamp, bytes: e.encodedDataLength ?? 0 }));
+    if (!lit) await p.addInitScript(() => { for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {}; });
+    await p.addInitScript(() => {
+      window.__log = [];
+      let was = '';
+      const look = () => {
+        const text = document.body?.innerText ?? '';
+        const waits = text.split('\n').filter((l) => /\b(Reading|Loading|Opening|Waiting for|Checking)\b|…$/.test(l)).map((l) => l.slice(0, 60));
+        const money = /Everything you have\s+\$[\d,]+/.test(text) ? 'TOTAL' : '';
+        const busy = [...document.querySelectorAll('[aria-busy=true],.waits,[data-waits]')].map((e) => (e.className + '').slice(0, 30));
+        const now = [money, ...new Set(waits), busy.length ? `busy:${[...new Set(busy)].join(',')}` : ''].filter(Boolean).join(' | ');
+        if (now !== was) window.__log.push([Math.round(performance.now()), now]);
+        was = now;
+      };
+      setInterval(look, 30);
+    });
+    await p.goto(kit.PUBLIC + at, { waitUntil: 'commit' });
+    await kit.wait(list === 'long' ? 14000 : 9000);
+    const { log, base } = await p.evaluate(() => ({ log: window.__log, base: performance.now() }));
+    print(`--- ${at} ${size} run ${run} ${warm ? 'warm' : 'cold'} ${lit ? 'lit' : 'unlit'}`);
+    for (const [ms, l] of log) print(String(ms).padStart(6), l.slice(0, 260));
+    if (list && run === runs - 1) {
+      const all = [...asked.values()].filter((o) => /^https?:/.test(o.url)), zero = all[0].from;
+      for (const o of all) {
+        const u = new URL(o.url);
+        if (!/^\/(api|ws|__test)/.test(u.pathname)) continue;
+        const words = u.pathname === '/api/v1/together' ? u.searchParams.getAll('ask').map((x) => x.replace('/api/v1/venue/', 'v/').replace(/0x[0-9a-f]{40}/g, 'OWN').slice(0, 90)).join(' + ') : u.pathname + ' ' + decodeURIComponent(u.search).replace(/0x[0-9a-f]{40}/g, 'OWN').slice(0, 120) + (o.body ? ' ' + o.body.replace(/0x[0-9a-f]{40}/g, 'OWN').slice(0, 100) : '');
+        print(`${Math.round((o.from - zero) * 1000)}`.padStart(6), `${o.to ? Math.round((o.to - zero) * 1000) : '-'}`.padStart(6), `${o.bytes ?? ''}`.padStart(7), words.replace(/[\w.]+@[\w.]+/g, 'MAIL').slice(0, 900));
+      }
+    }
+    if (rest) {
+      const m = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+      const a = await m(); const t0 = performance.now(); await kit.wait(rest); const b = await m(); const s = (performance.now() - t0) / 1000;
+      print('at rest %', JSON.stringify(Object.fromEntries(['TaskDuration', 'ScriptDuration', 'RecalcStyleDuration', 'LayoutDuration'].map((k) => [k, Math.round(((b[k] - a[k]) / s) * 1000) / 10]))), 'layouts/s', (b.LayoutCount - a.LayoutCount) / s, 'styles/s', (b.RecalcStyleCount - a.RecalcStyleCount) / s);
+    }
+    // the sign-in moved on with this page
+    const now = await ctx.cookies();
+    await t.page.context().addCookies(now);
+    await ctx.close();
+  }
+};
+await t.snap('filled');
+await measure({ path: '/home', runs: 3, list: true });
