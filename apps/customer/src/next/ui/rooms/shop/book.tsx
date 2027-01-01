@@ -1,0 +1,137 @@
+/** The shop's book: what came and went since the last close, whether every rupiah of it is explained, and the days that are closed. */
+import { useCallback, useState, type JSX } from 'react';
+import { clockTime, dayDate } from '../../../../shared/time.ts';
+import { rupiah } from '../../../base/rupiah.ts';
+import type { Book, BookDay, Gap, ShopPart } from '../../../plug/rooms/shop.ts';
+import { keep } from '../../columns/paper.tsx';
+import { Sum, useAsked, useOne } from '../family.tsx';
+
+const signed = (whole: string): string => (whole.startsWith('-') ? '−' + rupiah(whole.slice(1)) : rupiah(whole));
+const sales = (n: string): string => (n === '1' ? '1 sale' : `${n} sales`);
+function Lines({ day }: { day: BookDay }): JSX.Element {
+  return (
+    <dl className="till-sums">
+      <div>
+        <dt>{sales(day.sales)}</dt>
+        <dd>{rupiah(day.gross)}</dd>
+      </div>
+      <div>
+        <dt>Fee</dt>
+        <dd>{rupiah(day.fee)}</dd>
+      </div>
+      <div>
+        <dt>Given back</dt>
+        <dd>{rupiah(day.back)}</dd>
+      </div>
+    </dl>
+  );
+}
+/** "…b94afc": the end of the number that stands on the receipt. */
+function Unexplained({ gap }: { gap: Gap }): JSX.Element {
+  const side = (whole: string | null): string => (whole === null ? 'nothing' : signed(whole));
+  return (
+    <li>
+      <b>…{gap.receipt.slice(-6)}</b> Your book says {side(gap.ours)}, the bank says {side(gap.theirs)}.
+    </li>
+  );
+}
+function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): Promise<unknown> }): JSX.Element {
+  const { open, gaps } = book,
+    { busy, bad, run } = useOne(),
+    // One number until the day is closed, so a second press after a lost answer closes the same one.
+    [id, next] = useState(() => crypto.randomUUID()),
+    empty = open.sales === '0' && open.back === '0';
+  return (
+    <>
+      <header>
+        <h2>{book.days.length ? 'Since you last closed' : 'Not closed yet'}</h2>
+        <Sum>{signed(open.net)}</Sum>
+      </header>
+      <Lines day={open} />
+      {gaps === null ? (
+        <p role="status">The bank doesn’t answer right now, so nobody can check this. It stays open.</p>
+      ) : gaps.length ? (
+        <div role="alert">
+          <p>Not every rupiah is explained yet, so this day stays open.</p>
+          <ul className="till-gaps">
+            {gaps.map((gap) => (
+              <Unexplained key={gap.receipt} gap={gap} />
+            ))}
+          </ul>
+        </div>
+      ) : empty ? (
+        <p role="status">Nothing has come in since.</p>
+      ) : (
+        <p role="status">Every rupiah matches the bank’s statement.</p>
+      )}
+      {bad ? <p role="alert">{bad}</p> : null}
+      <button
+        type="button"
+        className="press"
+        disabled={empty || !gaps || gaps.length > 0 || !!busy}
+        onClick={() =>
+          void run('close', async () => {
+            await engine.closeDay(id);
+            next(crypto.randomUUID());
+            await again();
+          })
+        }
+      >
+        {busy ? 'Closing…' : 'Close the day'}
+      </button>
+    </>
+  );
+}
+export function BookPage({ engine, shop, back }: { engine: ShopPart; shop: string; back(): void }): JSX.Element {
+  const asked = useAsked(
+      useCallback(() => engine.book(), [engine]),
+      10_000,
+    ),
+    [said, tell] = useState(''),
+    book = asked.is,
+    save = (of: Parameters<ShopPart['file']>[0]): void => void keep(engine.file(of, shop), tell);
+  if (!book)
+    return (
+      <>
+        <p role="status">{asked.lost === null ? 'Opening your book…' : 'Can’t read your book right now. Keep this page open.'}</p>
+        <button type="button" className="till-back" onClick={back}>
+          Back to the till
+        </button>
+      </>
+    );
+  return (
+    <>
+      <Open engine={engine} book={book} again={asked.again} />
+      {book.days.length ? (
+        <section aria-label="Closed days">
+          <ul className="till-staff">
+            {book.days.map((day) => (
+              <li key={day.no}>
+                <button type="button" aria-label={`Save day ${day.no} as a file`} onClick={() => save({ day: day.no! })}>
+                  <b>
+                    Day {day.no} · {dayDate(Number(day.closedMs))}, {clockTime(Number(day.closedMs))}
+                  </b>
+                  <span>
+                    {signed(day.net)} · {sales(day.sales)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      <div className="till-files">
+        <button type="button" className="till-back" onClick={() => save({ month: 'this' })}>
+          Save this month
+        </button>
+        <button type="button" className="till-back" onClick={() => save({ month: 'last' })}>
+          Save last month
+        </button>
+      </div>
+      {said ? <p role="status">{said}</p> : null}
+      <button type="button" className="till-back" onClick={back}>
+        Back to the till
+      </button>
+    </>
+  );
+}

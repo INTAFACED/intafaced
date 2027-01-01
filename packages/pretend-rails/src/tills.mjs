@@ -20,9 +20,10 @@ export function tillBook(db) {
   add('till_shops', 'name');
   add('till_shops', 'city');
   add('till_bills', 'city');
+  add('till_bills', 'closed');
   const shopOf = db.prepare('SELECT n,name,city FROM till_shops WHERE owner=?');
   const billOf = db.prepare('SELECT b.code,b.minor,s.owner FROM till_bills b JOIN till_shops s ON s.n=b.shop WHERE b.bill=?');
-  const byCode = db.prepare('SELECT shop,name,city,minor FROM till_bills WHERE code=?');
+  const byCode = db.prepare('SELECT shop,name,city,minor,closed FROM till_bills WHERE code=?');
   return {
     /** A shop has one national number for good, whatever it is called later. */
     claim({ owner, name, city }) {
@@ -58,7 +59,15 @@ export function tillBook(db) {
       if (!row) return null;
       const number = idOf(row.shop);
       const shop = { number, name: row.name, city: row.city ?? CITY, tail: number.slice(-4), country: 'ID', currency: 'IDR' };
-      return { token: 'till_' + row.shop, ...shop, minor: row.minor, once: true };
+      return { token: 'till_' + row.shop, ...shop, minor: row.minor, once: true, closed: row.closed !== null };
+    },
+    /** Calls a code off, unless it is paid already. `paidBy` says that of a code. */
+    close({ owner, bill }, paidBy) {
+      const row = isBill(bill) ? billOf.get(bill) : undefined;
+      if (row?.owner !== owner) return null;
+      if (paidBy(row.code)) return { state: 'paid' };
+      db.prepare("UPDATE till_bills SET closed='1' WHERE bill=?").run(bill);
+      return { state: 'closed' };
     },
     of(token) {
       const n = /^till_([1-9]\d{0,11})$/.exec(typeof token === 'string' ? token : '')?.[1];

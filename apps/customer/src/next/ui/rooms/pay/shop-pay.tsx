@@ -164,16 +164,18 @@ function Bill({ engine, code, to, hold, back }: BillProps): JSX.Element {
         )}
       </>
     );
-  if (shop === null || shop.paid || shop.taken)
+  if (shop === null || shop.paid || shop.taken || shop.closed)
     return shop?.paid ? (
       <Paid bank={bank} id={shop.paid} done={back} />
     ) : (
       <>
         <Top title={shop?.name ?? 'This shop can’t be paid here'} press={back} words="Done" />
         <p role="status">
-          {shop
-            ? 'This bill has already been paid. Nothing left your account.'
-            : `${says?.name ? `The code says ${says.name}. ` : ''}Only simulated shops can be paid so far. Nothing left your account.`}
+          {shop?.closed
+            ? 'The shop cancelled this code. Nothing left your account. Ask for a new one.'
+            : shop
+              ? 'This bill has already been paid. Nothing left your account.'
+              : `${says?.name ? `The code says ${says.name}. ` : ''}Only simulated shops can be paid so far. Nothing left your account.`}
         </p>
       </>
     );

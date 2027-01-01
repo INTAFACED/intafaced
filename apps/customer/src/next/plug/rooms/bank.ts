@@ -98,6 +98,8 @@ export interface TillShop {
  /** The code is one bill. `taken`: somebody has paid it. `paid`: the number of this person's own payment of it. */
  once:boolean;
  taken:boolean;
+ /** The shop called this code off. */
+ closed:boolean;
  paid:string|null;
 }
 export interface BankPart {
