@@ -1,6 +1,5 @@
-await t.go('/money'); await page.waitForTimeout(4000);
-await page.getByRole('button', { name: 'Savings', exact: true }).first().click(); await page.waitForTimeout(8000);
-await page.getByRole('button', { name: 'Turn on savings' }).click(); await page.waitForTimeout(5000);
-let c = page.getByRole('button', { name: /^(Hold|Confirm|Turn on)/ }).last(); if (await c.count() && await c.isVisible()) { print('confirm: '+await c.innerText()); await c.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); }
-await page.waitForTimeout(30000); await t.snap('j1-savings-on');
-print((await page.locator('body').innerText()).split('\n').filter(Boolean).slice(6,24).join(' | ').slice(0,500));
+await kit.clock('2027-02-03T09:00:00Z'); await page.waitForTimeout(8000);
+await page.reload(); await page.waitForTimeout(12000);
+await t.go('/money'); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: /^Savings/ }).first().click(); await page.waitForTimeout(10000); await t.snap('j2-month-later');
+print((await page.locator('body').innerText()).split('\n').filter(Boolean).slice(0,30).join(' | ').slice(0,600));
