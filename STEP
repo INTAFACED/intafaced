@@ -1,4 +1,9 @@
+for (const say of ['alert eth up 10% in 24 hours', 'tell me when btc is above 61000', 'alert btc open interest above 1']) {
+  await t.ask(say);
+  print(say, '=>', (await page.getByRole('option').allInnerTexts()).slice(0,3));
+}
 await t.ask('alert eth funding above 0.01');
-await t.snap('ask');
+await page.getByRole('option', { name: /alert eth funding above/i }).click();
+await page.waitForTimeout(1500);
+await t.snap('form');
 print(await kit.pressable(page));
-print(page.url());
