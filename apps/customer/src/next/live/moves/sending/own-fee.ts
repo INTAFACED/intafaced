@@ -11,10 +11,9 @@ const of = perKey((key) =>
   read(
     `next-own-fee:${key}`,
     async () => {
-      const [address = '', chain = ''] = key.split(':');
-      const node = looksFor(address, Number(chain));
-      // To themselves: who gets it changes nothing about a plain payment, and the review asks for the very one.
-      const fee = node && (await estimateCallFee(node, Number(chain), { from: address, ...callOf({ token: null, address }, 1n) }));
+      const [from = '', chain = '', address = ''] = key.split(':');
+      const node = looksFor(from, Number(chain));
+      const fee = node && (await estimateCallFee(node, Number(chain), { from, ...callOf({ token: null, address }, 1n) }));
       return fee?.known
         ? { ok: true as const, data: { value: fee.amount as Dec, asOf: new Date().toISOString() } }
         : { ok: false as const, reason: 'unreachable' as const, message: AWAY };
@@ -22,4 +21,5 @@ const of = perKey((key) =>
     60_000,
   ),
 );
-export const ownFee = (address: string, chainId: number) => of(`${address.toLowerCase()}:${chainId}`);
+/** Who gets it counts: a contract takes more than an ordinary address. Before anybody is named it is asked as if they sent it to themselves. */
+export const ownFee = (from: string, chainId: number, to: string = from) => of(`${from}:${chainId}:${to}`.toLowerCase());
