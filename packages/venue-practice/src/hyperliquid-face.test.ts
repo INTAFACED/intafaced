@@ -79,6 +79,22 @@ describe('the same books in Hyperliquid’s words', () => {
     expect(((await ask('userFills')) as { coin: string }[]).map((f) => f.coin)).toEqual(['BTC-USDC']);
   });
 
+  // Catches: an order that filled in part told as ended, so that whatever it trades later never reaches the leader's pay.
+  it('an order that filled in part still waits, with what is left of it', async () => {
+    const { ask } = await open();
+    await send(w, member, order('buy', { amount: '0.02', price: '49000', builderFee: fee }));
+    w.book('BTC', { bid: '48990', ask: '49000', size: '0.005' });
+    w.now += 1_000;
+    const [first, ...more] = (await ask('openOrders')) as { oid: number; sz: string; origSz: string }[];
+    expect(more).toEqual([]);
+    expect(first).toMatchObject({ sz: '0.015', origSz: '0.02' });
+    expect(await ask('orderStatus', { oid: first!.oid })).toMatchObject({ order: { status: 'open', order: { sz: '0.015' } } });
+    w.live('BTC', { bid: '48000', ask: '48001' });
+    expect(await ask('openOrders')).toEqual([]);
+    expect(await ask('orderStatus', { oid: first!.oid })).toMatchObject({ order: { status: 'filled', order: { sz: '0' } } });
+    expect(((await ask('userFillsByTime', { startTime: 0 })) as { oid: number }[]).map((f) => f.oid)).toEqual([first!.oid, first!.oid]);
+  });
+
   // Catches: one forced close after which nobody can read any trade of that member any more, so their leader's pay stands still.
   it('a forced close is a trade like any other, with a number of its own and no id of ours', async () => {
     const { ask } = await open();

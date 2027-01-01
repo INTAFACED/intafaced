@@ -173,7 +173,7 @@ function stateOf(body: string): Omit<AccountState, 'orders'> {
   return { ...kept, owed };
 }
 
-const isLive = (o: PlacedOrder): boolean => o.order.status === 'open' || o.order.status === 'partially_filled';
+export const isLive = (o: PlacedOrder): boolean => o.order.status === 'open' || o.order.status === 'partially_filled';
 
 /** Stands in the owner of an account that another one took the place of, before its own number. No address has it. */
 const SET_ASIDE = '#';

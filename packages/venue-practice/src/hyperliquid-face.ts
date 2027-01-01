@@ -9,6 +9,7 @@ import { add, div, formatAmount, parseAmount, sub, ZERO, type Amount } from '@in
 import type { UserVenueAccount, UserVenueFill } from '@intafaced/venue-contracts';
 import type { PlacedOrder } from './account.js';
 import { coinOf } from './coins.js';
+import { isLive } from './store.js';
 import type { PracticeVenue } from './venue.js';
 
 /** External: the most trades one answer holds, and the most orders the exchange remembers. */
@@ -57,7 +58,8 @@ function orderRow({ order, placedAt }: PlacedOrder, number: number): Json {
 
 const withStatus = (o: PlacedOrder): Json => ({
   order: orderRow(o, orderNumber(o)),
-  status: o.order.status === 'canceled' && o.order.cancelReason === 'margin' ? 'marginCanceled' : o.order.status,
+  // There an order that filled in part is still open: only `sz` says how much is left.
+  status: isLive(o) ? 'open' : o.order.status === 'canceled' && o.order.cancelReason === 'margin' ? 'marginCanceled' : o.order.status,
   statusTimestamp: (o.endedAt ?? o.placedAt).getTime(),
 });
 
@@ -118,7 +120,7 @@ export function hyperliquidFace(venue: PracticeVenue): (question: unknown) => Pr
     venue
       .placed(account)
       .newest(ORDERS_KEPT)
-      .filter((o) => o.order.status === 'open')
+      .filter(isLive)
       .map((o) => orderRow(o, orderNumber(o)));
 
   return async (question) => {
