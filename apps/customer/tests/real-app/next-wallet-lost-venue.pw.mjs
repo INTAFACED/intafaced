@@ -36,6 +36,8 @@ test.beforeAll(async () => {
     LOCAL_STACK_TEST_OWNER_PROVIDER: host.url,
     LOCAL_STACK_PAID_SIGNATURES_PER_MONTH: '400',
   });
+  // The restart may have begun the exchange anew, and then it has forgotten how it takes orders.
+  await asHyperliquid();
 });
 test.afterAll(async () => {
   test.setTimeout(180_000);
