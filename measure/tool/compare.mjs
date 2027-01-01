@@ -1213,6 +1213,16 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
 
   // What lies there now as the app counts it, with what is lent and without what is owed: a past is counted back from that.
   let lying = null;
+  // Without a balance only lists with money of their own can hold any. One that was refused is no such account.
+  if (vhBalances.length === 0 && vhMode?.mode !== 'portfolioMargin')
+    lying = {
+      holdings: (vhSummary?.dexEquity?.known ? vhSummary.dexEquity.value : []).map((one) => ({
+        where: 'trading',
+        asset: coinName(one.asset),
+        amount: formatAmount(one.equity),
+      })),
+      interest: 0n,
+    };
   // 5D. haveOf() (Money Home everything / places / non-USDC stablecoins!)
   if (vhBalances.length > 0) {
     // Who lends or owes: every coin of one reading, as `liesIn` in live/money/index.ts takes it. `undefined`: that reading failed, and then the app
@@ -2380,6 +2390,40 @@ function finerPrice(one, mark, before) {
     at = (now * one.app) / one.said;
   return at >= (now < was ? now : was) - half && at <= (now > was ? now : was) + half;
 }
+/**
+ * Whether the exchange's record of an account fits its coins at the prices of that very minute. The market's prices were read once, before the accounts,
+ * and who holds a coin with borrowed money is worth several times more or less by the same move (a debt of 6.8 million beside 17 million of HYPE). The
+ * lowest and the highest trade of those minutes, as the exchange lists them, have to enclose what it wrote down.
+ */
+async function fitsItsMinute(flag) {
+  const record = JSON.parse(fs.readFileSync(path.join(dir, flag.file), 'utf8')),
+    at = record.wsFinishedAtMs,
+    dec = (v) => parseDec(v) ?? 0n;
+  const marks = new Map(metaRaw.spotMetaAndAssetCtxs[1].map((one) => [one.coin, dec(one.markPx)]));
+  let low = dec(flag.actual),
+    high = low;
+  for (const { token, total } of (record.rest?.spotClearinghouseState ?? record.ws.spotState.spotState).balances) {
+    const pair = metaRaw.spotMeta.universe.find((one) => one.tokens[0] === token && one.tokens[1] === 0)?.name,
+      much = dec(total),
+      was = marks.get(pair);
+    if (!was || much === 0n || (absB(much) * was) / UNIT < UNIT) continue;
+    const answer = await fetch('https://api.hyperliquid.xyz/info', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'candleSnapshot', req: { coin: pair, interval: '1m', startTime: at - 120000, endTime: at + 60000 } }),
+    });
+    const rows = answer.ok ? await answer.json() : [];
+    if (!rows.length) continue;
+    const [least, most] = [
+      rows.map((x) => dec(x.l)).reduce((x, y) => (x < y ? x : y)),
+      rows.map((x) => dec(x.h)).reduce((x, y) => (x > y ? x : y)),
+    ];
+    low += (much * ((much > 0n ? least : most) - was)) / UNIT;
+    high += (much * ((much > 0n ? most : least) - was)) / UNIT;
+  }
+  const said = dec(flag.expected);
+  return said >= low - 2n * UNIT && said <= high + 2n * UNIT;
+}
 async function again() {
   const rows = fs
     .readdirSync(SCRATCH)
@@ -2512,6 +2556,19 @@ async function again() {
       await pause(150);
     }
   line.close();
+  for (const flag of fs
+    .readdirSync(SCRATCH)
+    .filter((f) => f.endsWith('-flags.jsonl'))
+    .flatMap((f) =>
+      fs
+        .readFileSync(path.join(SCRATCH, f), 'utf8')
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l)),
+    ))
+    if (flag.code === 'ORACLE_PORTFOLIO_DISCREPANCY' && (await fitsItsMinute(flag)))
+      done.recordAtItsPrices = (done.recordAtItsPrices ?? 0) + 1;
   fs.writeFileSync(path.join(SCRATCH, 'again.json'), JSON.stringify(done));
   fs.writeFileSync(path.join(SCRATCH, 'again-still.jsonl'), still.map((r) => JSON.stringify(r) + '\n').join(''));
   console.log(JSON.stringify(done));
