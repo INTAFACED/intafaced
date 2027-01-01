@@ -1,8 +1,4 @@
-await home?.('laptop');
-await page.waitForTimeout(90000);
-await t.go?.('/money');
-await page.waitForTimeout(1000);
-await page.goto(page.url().replace(/\/money.*$/, '/follow'));
-await page.waitForTimeout(8000);
-const txt = await page.evaluate(() => document.body.innerText);
-return txt.slice(txt.indexOf('Recent traders'), txt.indexOf('Recent traders') + 300) + '\n----\n' + txt.slice(0, 900);
+t = await open('phone');
+await t.go('/follow');
+await page.waitForTimeout(2000);
+const p = (await home('phone'), null);
