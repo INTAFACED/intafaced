@@ -1,16 +1,17 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-print(await t.long('ETH', 40000, { leverage: 20, stop: 2900, send: false }).catch((e) => e.message.slice(0, 900)));
-await t.snap('08-eth-review');
-await page.keyboard.press('Escape');
-print((await t.long('ETH', 40000, { leverage: 20, stop: 2900 }).catch((e) => e.message.slice(0, 900))).slice(-400));
-await page.waitForTimeout(2500);
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(6000);
-await page.setViewportSize({ width: 1710, height: 980 }); await page.waitForTimeout(1200);
-await t.snap('09-desk-late');
-print(await page.locator('table.openPositions').innerText());
-await page.setViewportSize({ width: 5120, height: 1440 }); await page.waitForTimeout(1500);
-await t.snap('10-desk-late-wide');
-const move = page.locator('.offerRow button').first();
-print('repair', await move.innerText()); await move.click(); await page.waitForTimeout(1500);
-await page.setViewportSize({ width: 1710, height: 980 }); await page.waitForTimeout(1200);
-await t.snap('11-repair-review');
+const line = 'buy sol $600 in 3 steps from 140 to 137';
+for (const size of ['laptop', 'phone']) {
+  const one = await home(size);
+  print(size, 'no stop:', await one.ask(line));
+  print(await one.snap(`${size}-asks`));
+}
+const p = await home('phone');
+for (const words of ['buy sol 600 in 3 steps from 140 to 137', 'buy sol in 3 steps from 140 to 137', 'buy sol $600', `${line} stop 134`]) {
+  print('phone', words, '=>', await p.ask(words));
+}
+await p.ask(line);
+const next = p.page.locator('.found button, .found [role=option]').filter({ visible: true }).filter({ hasText: /stop \d|Go on/ }).first();
+print('pressing:', await next.innerText());
+await next.tap();
+await new Promise((r) => setTimeout(r, 2500));
+print(await p.snap('phone-after-press'));
+print('after the press:', (await p.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-900));
