@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Email"]);
+await globalThis.nc.do(print, ["type","d2-sellfirst@local-test.invalid"]);
