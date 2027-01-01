@@ -907,10 +907,9 @@ export class VenueProtections implements AgentUse {
     }
 
     // The door asks this of each step as well. Asked first, nothing is made ready for a key that would only be refused halfway.
-    onlyThePersonLoosens(
-      principal,
-      resting.some(({ order: o }) => (side === 'sell' ? compare(be.price, o.trigger!.price) < 0 : compare(be.price, o.trigger!.price) > 0)),
-    );
+    const isCloser = ({ order: { trigger } }: (typeof resting)[number]): boolean =>
+      trigger != null && (side === 'sell' ? compare(trigger.price, be.price) > 0 : compare(trigger.price, be.price) < 0);
+    onlyThePersonLoosens(principal, resting.some(isCloser));
 
     const steps: BreakevenAnswer['steps'][number][] = [];
     const replaces = resting.flatMap(({ cloid, key }) => (cloid === null || key === null || cloid === keep?.cloid ? [] : [{ cloid, key }]));

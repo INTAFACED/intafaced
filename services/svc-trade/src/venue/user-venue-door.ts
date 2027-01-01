@@ -3173,7 +3173,11 @@ export class UserVenueDoor {
   }
 
   /** A program's key may put a stop closer and take back what waits, but never leave less stop than there is. Saying that it is meant changes nothing. */
-  private async assertKeyKeepsStops(principal: Principal, venue: UserVenue, account: UserVenueAccount, intent: VenueIntent): Promise<void> {
+  private async assertKeyKeepsStops(
+    principal: Principal,
+    venue: UserVenue,
+    { account, intent }: Pick<PreparedVenueAction, 'account' | 'intent'>,
+  ): Promise<void> {
     if (!isApiKeyPrincipal(principal) || !TOUCHES_STOPS.has(intent.kind)) return;
     const [resting, positions] = await Promise.all([venue.openOrders(account), venue.positions(account)]);
     const looser = await takesStopOff(intent, {
@@ -3736,7 +3740,7 @@ export class UserVenueDoor {
       });
     if (finalIntent.kind === 'schedule_cancel')
       finalIntent = this.scheduleCancelIntent(venue, finalIntent, existing?.prepared.intent ?? null);
-    if (!existing?.signature) await this.assertKeyKeepsStops(principal, venue, account, finalIntent);
+    if (!existing?.signature) await this.assertKeyKeepsStops(principal, venue, { account, intent: finalIntent });
     if (existing) {
       if (existing.signature === null) await (identityCheck ?? this.assertIdentityAdmits(principal.userId, { intent: finalIntent }));
       finalIntent = await this.storedFees(principal, existing, finalIntent);
@@ -4870,7 +4874,7 @@ export class UserVenueDoor {
           this.assertIdentityAdmits(principal.userId, row.prepared),
           this.assertExitsStay(row, caller ?? {}),
           // Asked again: another stop can have gone, or have been put closer, since this was made ready.
-          this.assertKeyKeepsStops(principal, venue, row.prepared.account, row.prepared.intent),
+          this.assertKeyKeepsStops(principal, venue, row.prepared),
           eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order)),
           Promise.resolve().then(() => assertSignatureMatches(row.prepared, signature)),
           assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread),
