@@ -1,4 +1,4 @@
-await page.setViewportSize({ width: 1440, height: 900 }); await t.go('/home'); await page.waitForTimeout(3000);
-const r = await t.long('BTC', 1000, { stop: 30000, send: false });
-await t.snap('first-review');
-return r;
+const seen=[]; page.on('request', r => { const b=r.postData()||''; if (/approve_builder_fee|maxFee/i.test(b)) seen.push(b.slice(0,300)); });
+const r = await t.long('BTC', 1000, { stop: 30000 });
+await page.waitForTimeout(3000); await t.snap('after-buy');
+return { r, seen, text: (await page.locator('body').innerText()).slice(0,900) };
