@@ -1,0 +1,29 @@
+const a = await kit.another('laptop', 'first');
+globalThis.a = a;
+globalThis.ticketOf = (one) => one.page.getByRole('form', { name: /^Order for / });
+globalThis.askOf = (one) => ticketOf(one).getByRole('button', { name: /^Allow/ }).first();
+globalThis.hear = (one) => one.page.on('response', async (r) => {
+  const u = new URL(r.url());
+  const asked = u.pathname.endsWith('/together') ? u.searchParams.getAll('ask') : [u.pathname];
+  const at = asked.findIndex((x) => x.split('?')[0].endsWith('/venue/session'));
+  if (at < 0 || !r.ok()) return;
+  const said = await r.json().catch(() => null);
+  one.said = u.pathname.endsWith('/together') ? said?.answers?.[at]?.body : said;
+});
+globalThis.device = async (name) => {
+  const one = await kit.sameAt('laptop', a, a.who, { shotName: (x) => `${name}-${x}.webp` });
+  hear(one);
+  await kit.go(one.page, '/trade/futures');
+  await askOf(one).waitFor({ timeout: 30000 });
+  return one;
+};
+hear(a);
+for (const name of ['second', 'third']) {
+  const one = await device(name);
+  print(`${name} asks: ${await kit.squash(ticketOf(one))}`.slice(0, 420));
+  await askOf(one).click();
+  await askOf(one).waitFor({ state: 'hidden', timeout: 30000 });
+  await kit.wait(4500);
+  print(`${name}: ${one.said?.current?.state} ${one.said?.current?.sessionId}`);
+  globalThis[name] = one;
+}
