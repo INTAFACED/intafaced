@@ -207,6 +207,8 @@ export interface Lists {
   readonly landings: readonly Landing[];
   readonly left: readonly Left[];
   readonly departed: readonly Departed[];
+  /** `departed` is read and has all that ever left the account that stands here, and another one of theirs may have stood here before. */
+  readonly others?: true;
   readonly apart: readonly Apart[];
   readonly passed: readonly Passed[];
   readonly costs?: readonly Cost[];
@@ -308,6 +310,8 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
 }
 const isPerp = (symbol: string) => /-PERP$/i.test(symbol);
 const HOUR = 3_600_000;
+/** By then a withdrawal stands in the exchange's own list too. */
+const LISTED_BY = HOUR / 6;
 const plain = { market: null, fee: null, closed: ZERO, funding: ZERO, other: null, to: null } as const;
 /**
  * External: where Hyperliquid's coins go on their way to a network ("System addresses" in its docs): `0x20` and the number of the coin, or
@@ -578,6 +582,13 @@ export function movedOf(all: Lists): Moved[] {
 
   // ---- out of the trading account. One signed here stands in both lists once the exchange has it.
   const signed = new Map(all.left.map((one) => [one.nonce, one]));
+  const leftHere = new Set(all.departed.map((one) => one.nonce));
+  /**
+   * It left another account of theirs that stood here then, so the one of now never had it. Counted in it, $10 withdrawn the day before an account was
+   * copied said "The exchange's history doesn't match your balance" for good (the beta, 1 Jan 2027).
+   */
+  const fromAnother = ({ nonce, status, askedAt }: Left): boolean =>
+    all.others === true && status === 'done' && !leftHere.has(nonce) && Date.parse(askedAt) < Date.now() - LISTED_BY;
   const both = [
     ...all.left.map((one) => ({
       id: `withdrawal:${one.nonce}`,
@@ -593,6 +604,7 @@ export function movedOf(all: Lists): Moved[] {
       asking: one.unanswered === true && one.status === 'pending',
       ref: one.txHash ?? null,
       exits: false,
+      another: fromAnother(one),
       row: { row: { left: one } },
     })),
     ...all.departed
@@ -616,6 +628,7 @@ export function movedOf(all: Lists): Moved[] {
           asking: false,
           ref: null,
           exits,
+          another: false,
           row: {},
         };
       }),
@@ -726,7 +739,9 @@ export function movedOf(all: Lists): Moved[] {
           : `${one.asset} ${own && state === 'done' ? `moved to ${place}` : 'withdrawn'}`,
       more: own
         ? state === 'done'
-          ? 'From trading'
+          ? one.another
+            ? 'From the account you had then'
+            : 'From trading'
           : state === 'failed'
             ? `To ${place}`
             : `From trading to ${place}`
@@ -739,12 +754,16 @@ export function movedOf(all: Lists): Moved[] {
       legs: never
         ? []
         : legs(
-            { where: 'trading', asset: one.asset, amount: -one.gross },
-            { where: 'trading', asset: one.fee.asset, amount: -one.fee.beside },
+            ...(one.another
+              ? []
+              : [
+                  { where: 'trading' as const, asset: one.asset, amount: -one.gross },
+                  { where: 'trading' as const, asset: one.fee.asset, amount: -one.fee.beside },
+                ]),
             ...(own ? [{ where: end, asset: one.asset, amount: lands }] : []),
           ),
       ...(one.lands === null && !came && one.state !== 'failed' ? { unsaid: one.asking ? 'never answered' : 'cost' } : {}),
-      fee: never || paid === ZERO ? null : { where: 'trading', asset: one.fee.asset, amount: paid },
+      fee: never || one.another || paid === ZERO ? null : { where: 'trading', asset: one.fee.asset, amount: paid },
       other: own ? null : one.to,
       ...one.row,
       ...net(came?.line),
