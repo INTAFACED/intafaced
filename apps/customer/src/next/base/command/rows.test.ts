@@ -1942,7 +1942,11 @@ it.each([
   expect([cents(x, false, 'ceil'), cents(x, false, 'floor'), cents(x, true, 'ceil'), cents(x, true, 'floor')]).toEqual(said);
 });
 it('says whole sentences with both digits of the cents', () => {
-  const facts = { now: 0, withdrawable: '8694.5', safe: { shortfall: '2500.5', inTransitToSafe: '0', moveOffer: null } };
+  const facts = {
+    now: 0,
+    withdrawable: '8694.5',
+    safe: { explicitTarget: '9000', target: '9000', shortfall: '2500.5', inTransitToSafe: '0', moveOffer: null },
+  };
   const says = (line: string) => sentence(answerQuestion(questionOf(line)!, facts));
   expect(says('Am I safe?')).toBe('No. Your safe money is $2,500.50 short.');
   expect(says('Bin ich sicher?')).toBe('Nein. Deinem sicheren Geld fehlen 2.500,50 USD.');

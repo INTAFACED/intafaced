@@ -19,18 +19,26 @@ export const cents = (x: Dec, de: boolean, way: 'ceil' | 'floor') =>
   written((way === 'ceil' ? noLess : noBetter)(x).replace(/\.\d$/, '$&0'), de);
 export const valid = (x: Dec | null | undefined): x is Dec => x != null && isDec(x);
 
+/**
+ * Whether the figure is that of their bills: they chose none themselves, or a smaller one. Then nobody calls it their safe money, because they never
+ * said that amount.
+ */
+export const forBills = ({ explicitTarget, target }: Pick<SafeMoneyStatus, 'explicitTarget' | 'target'>): boolean =>
+  valid(target) && (explicitTarget === null || (valid(explicitTarget) && cmp(explicitTarget, target) < 0));
+
 /** What is missing, and what is on its way already, without the full stop. Null: nothing is known to be missing. */
 export function safeShortWords(
-  safe: Pick<SafeMoneyStatus, 'shortfall' | 'inTransitToSafe'> | null | undefined,
+  safe: Pick<SafeMoneyStatus, 'shortfall' | 'inTransitToSafe' | 'explicitTarget' | 'target'> | null | undefined,
   de: boolean,
 ): string | null {
   const { shortfall = null, inTransitToSafe = null } = safe ?? {};
   if (!valid(shortfall) || sign(shortfall) <= 0) return null;
   const short = cents(shortfall, de, 'ceil');
   const leaving = valid(inTransitToSafe) && sign(inTransitToSafe) > 0 ? cents(inTransitToSafe, de, 'floor') : null;
+  const bills = forBills(safe!);
   return de
-    ? `Deinem sicheren Geld fehlen ${short}` + (leaving ? `, ${leaving} sind schon unterwegs` : '')
-    : `Your safe money is ${short} short` + (leaving ? `, with ${leaving} already on its way` : '');
+    ? `${bills ? 'Für deine Rechnungen' : 'Deinem sicheren Geld'} fehlen ${short}` + (leaving ? `, ${leaving} sind schon unterwegs` : '')
+    : `${bills ? 'Your bills are' : 'Your safe money is'} ${short} short` + (leaving ? `, with ${leaving} already on its way` : '');
 }
 /** Safe money is set, and nobody can say where it lies. */
 export const safeUnread = ({ target, outsideSafe }: Pick<SafeMoneyStatus, 'target' | 'outsideSafe'>): boolean =>
