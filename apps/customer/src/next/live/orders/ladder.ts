@@ -671,19 +671,33 @@ export function planLadder(draft: Ladder, f: Facts): Planned {
   const { cover: _asked, ...asked } = draft;
   /** What was reviewed: neither the prices, nor the sizes, nor the stop follow the account on the way out. */
   const fixed: Ladder = { ...asked, stop: exits.find(([kind]) => kind === 'stop_loss')?.[1] ?? 'none' };
+  const words = [
+    ...before,
+    ...keeps,
+    wordsOf(draft, order, preview, coin),
+    ...sharesSaid(preview, side, market.quoteAsset),
+    // Where it is set first, its step has said it.
+    ...(wanted.changes ? [] : [leverageWords(f, wanted)]),
+  ].join(' ');
+  const summary: Preview['orderSummary'] =
+    !before.length && !keeps.length && !preview.shares && !preview.cover && !preview.stops && !positionIn(f) && preview.size
+      ? {
+          terms: words,
+          title: `${side === 'buy' ? 'Buy' : 'Sell'} ${shown(preview.size)} ${coin} · ${rungs.length} ${draft.lasts === 'maker only' ? 'post-only ' : ''}limit orders`,
+          rows: [['Leverage', `${wanted.leverage.leverageBps / 10000}× ${wanted.leverage.marginMode === 'cross' ? 'Cross' : 'Isolated'}`]],
+          notes: [
+            exits.some(([kind]) => kind === 'stop_loss') ? 'Each order has its own stop loss.' : 'No stop loss on these orders.',
+            ...(exits.some(([kind]) => kind === 'take_profit') ? ['Each order has its own take profit.'] : []),
+            'Orders are sent in sequence. If one is rejected or unconfirmed, the rest aren’t sent.',
+          ],
+        }
+      : undefined;
   return {
     ok: true,
     plan: {
       market: market.symbol,
-      preview,
-      words: [
-        ...before,
-        ...keeps,
-        wordsOf(draft, order, preview, coin),
-        ...sharesSaid(preview, side, market.quoteAsset),
-        // Where it is set first, its step has said it.
-        ...(wanted.changes ? [] : [leverageWords(f, wanted)]),
-      ].join(' '),
+      preview: summary ? { ...preview, orderSummary: summary } : preview,
+      words,
       steps,
       spends: true,
       closes: false,

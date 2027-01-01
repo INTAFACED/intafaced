@@ -678,11 +678,13 @@ export const REWIND_PROBE_SCRIPT = `(() => {
   };
 
   const passiveCapture = { capture: true, passive: true };
+  // The button people tell us something with (beta-tell-page.js) is no part of the app, and a replay has no such button to press.
+  const told = (e) => Boolean(e && e.target && e.target.id === 'beta-tell');
   if (typeof window.addEventListener === 'function') {
     window.addEventListener(
       'pointerdown',
       (e) => {
-        if (!active) return;
+        if (!active || told(e)) return;
         const pid = typeof e.pointerId === 'number' ? e.pointerId : 0;
         if (pointers.size >= 8) {
           const oldest = pointers.keys().next().value;
@@ -720,6 +722,7 @@ export const REWIND_PROBE_SCRIPT = `(() => {
     const endPointer = (e, cancelled) => {
       if (!active) return;
       const pid = typeof e.pointerId === 'number' ? e.pointerId : 0;
+      if (told(e) && !pointers.has(pid)) return;
       const rec = pointers.get(pid);
       pointers.delete(pid);
       const upMs = nowPerf();
@@ -754,7 +757,7 @@ export const REWIND_PROBE_SCRIPT = `(() => {
     window.addEventListener(
       'keydown',
       (e) => {
-        if (!active) return;
+        if (!active || told(e)) return;
         const el = e.target || document.activeElement;
         const key = String(e.key || '');
         if (!key || MODIFIER_ONLY_KEYS.has(key)) return;
@@ -784,7 +787,7 @@ export const REWIND_PROBE_SCRIPT = `(() => {
     );
 
     const onInputOrChange = (e) => {
-      if (!active) return;
+      if (!active || told(e)) return;
       const el = e.target;
       if (!el || typeof el !== 'object') return;
       const target = describeTarget(el, null);
@@ -953,6 +956,11 @@ export const REWIND_PROBE_SCRIPT = `(() => {
     window.addEventListener('pagehide', () => flushBeacon(), { passive: true });
     // Somebody tells us that something was off: what they did right before goes along at once.
     window.addEventListener('intafaced:felt', () => flushFetch(), { passive: true });
+    window.addEventListener('intafaced:told', (e) => {
+      if (!active) return;
+      if (/^[0-9a-f]{16}$/.test(e.detail)) push({ kind: 'told', id: e.detail });
+      flushFetch();
+    }, { passive: true });
   }
 
   if (typeof setInterval === 'function') {

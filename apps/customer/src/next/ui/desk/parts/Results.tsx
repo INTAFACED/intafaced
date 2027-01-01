@@ -189,7 +189,7 @@ export function Results({
               />
               {sums.count && by === 'Setup' && !setups.length ? (
                 <p className="resultsNotes muted">
-                  {noted ? 'No trade has a setup yet. Give it one with “Note” beside the trade' : 'Your notes aren’t read yet'}
+                  {noted ? 'Use “Note” on a closed trade to add a setup.' : 'Notes can’t be read right now.'}
                 </p>
               ) : sums.count ? (
                 <Groups
@@ -219,30 +219,30 @@ function Sums({ of: r, funded }: { of: TradeResults; /** Their funding is in it.
       'Win rate',
       `${pct(r.winRate, 1, false)} `,
       '',
-      `${r.won} won, ${r.lost} lost${r.even ? `, ${r.even} broke even` : ''}. A break-even trade counts as a trade and as neither.`,
+      `${r.won} won, ${r.lost} lost${r.even ? `, ${r.even} broke even` : ''}. Break-even trades count toward the total only.`,
     ],
-    ['Average trade', average(r.average), tone(r.average), 'What one trade brought on average'],
+    ['Average trade', average(r.average), tone(r.average), 'Total PnL divided by closed trades'],
     ['Average win', average(r.averageWin), tone(r.averageWin), counted(r.won, 'trade')],
     ['Average loss', average(r.averageLoss), tone(r.averageLoss), counted(r.lost, 'trade')],
-    ['Profit factor', factorSaid(r), '', 'What the winners made for each dollar the losers lost. Above 1 it earns money.'],
+    ['Profit factor', factorSaid(r), '', 'Gross profit divided by gross loss.'],
     ...(r.risked
       ? ([
           [
             'Average R',
             `${riskSaid(r.averageR)} `,
             tone(r.averageR),
-            'What a trade made on average for each dollar its first stop could have lost. Only trades that opened with a stop have one.',
+            'Average PnL per dollar of initial risk. Excludes trades opened without a stop loss.',
           ],
         ] as const)
       : []),
     ['Best', average(r.best), tone(r.best)],
     ['Worst', average(r.worst), tone(r.worst)],
-    ['Deepest fall', cash(r.drawdown, true), tone(r.drawdown), 'The furthest these results fell from their highest point, trade by trade'],
+    ['Max drawdown', cash(r.drawdown, true), tone(r.drawdown), 'Largest peak-to-trough drop in cumulative closed PnL'],
     ...(r.heldWon === null && r.heldLost === null
       ? []
       : ([
           [
-            'Held, won / lost',
+            'Avg. hold · Wins / losses',
             `${r.heldWon === null ? '–' : age(0, r.heldWon)} / ${r.heldLost === null ? '–' : age(0, r.heldLost)}`,
             '',
             'How long winners and losers were open on average',

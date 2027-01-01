@@ -342,6 +342,7 @@ const part_bank_spaces_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_bank_spending_day_procedures: readonly ProcedureRecord[] = [m_bank_spending_day_procedures.BANK_SPENDING_DAY];
+
 const part_bank_spending_procedures: readonly ProcedureRecord[] = [m_bank_spending_procedures.BANK_SPENDING_LIST];
 
 const part_bank_transfers_2_procedures: readonly ProcedureRecord[] = [

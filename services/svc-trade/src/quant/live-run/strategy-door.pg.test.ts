@@ -1707,6 +1707,31 @@ describe('the door to strategies that trade by themselves', () => {
     expect(await callerOf(w).get({ runId: start.runId })).toMatchObject({ state: 'over', trades: false, madeInAll: null });
   });
 
+  // Catches: two pages with two figures for one strategy, because one of them lets its time end at a later start that never traded.
+  it('tells the same of a strategy everywhere after a later start was stopped right before it began', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { run: first } = await begin(w, caller, asked(w));
+    await caller.stop({ runId: first.runId, positions: 'keep' });
+    w.wait(1_000);
+    const { signals } = w.first;
+    const notes = signals.beginsWith.bind(signals);
+    vi.spyOn(signals, 'beginsWith').mockImplementationOnce(async (r) => {
+      await notes(r);
+      await callerOf(w, { on: w.process() }).stopEverything({ positions: 'keep' });
+    });
+    const second = asked(w);
+    await begin(w, caller, second).catch(() => null);
+    const never = await w.first.live.find(w.userId, second.runId);
+    expect(never).toMatchObject({ subAccount: first.account, startedAt: null });
+    expect((await w.first.store.terms(never!))?.baseline).not.toBeNull();
+    w.wait(1_000);
+    await w.press(w.byHand('buy', '0.01'), first.account);
+    const { net } = await caller.result({ runId: first.runId });
+    expect(Number(net)).toBeLessThan(0);
+    expect((await caller.get({ runId: first.runId })).madeInAll).toBe(net);
+  });
+
   // Catches: a result that takes the loss of the next run for what this one began with, and a gain that nobody made, kept for good.
   it.each([{ looks: 0 }, { looks: 1 }])(
     'keeps what a run began with, also when the next one traded there before anybody asked ($looks looks)',

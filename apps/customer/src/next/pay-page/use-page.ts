@@ -73,6 +73,8 @@ export function usePayPage(code: string | null) {
     latest = useRef(now),
     /** The purchase that is being made, with the key that will open it. Pressed again after a lost answer, it is the same one. */
     making = useRef<Own | null>(null),
+    /** The key under which this wallet has signed here. Only to it the service says what the wallet has bought or had for free here before. */
+    proven = useRef<{ readonly wallet: string; readonly key: string } | null>(null),
     /** The same for money that goes on from an address. */
     sending = useRef<{ readonly id: string; readonly to: string; readonly amount: string } | null>(null);
   latest.current = now;
@@ -210,7 +212,8 @@ export function usePayPage(code: string | null) {
     if (had) void readPage();
   };
   const make = ({ code: of }: Page, payer: Payer, more: { name?: string; invite?: string; later?: boolean }) => {
-    const own = (making.current ??= { id: crypto.randomUUID(), key: mark() });
+    const known = proven.current?.wallet === payer.address ? proven.current.key : mark();
+    const own = (making.current ??= { id: crypto.randomUUID(), key: known });
     return ask(get.OPEN_BUYS_CREATE, { params: { code: of }, key: own.key, body: { id: own.id, wallet: payer.address, ...more } }).then(
       (made) => ({ own, made }),
     );
@@ -321,6 +324,7 @@ export function usePayPage(code: string | null) {
   const take = ({ id, key: by }: Own, page: Page, bought: Purchase): null => {
     if (boughtHere(page.code)?.id !== id) rememberBought(page.code, { id, key: by });
     making.current = null;
+    proven.current = null;
     // The place is theirs from here on, and its link has done its work.
     keepInvite(page.code, null);
     put({ bought, place: null });
@@ -337,9 +341,12 @@ export function usePayPage(code: string | null) {
     // Signed and unanswered may still have been taken: it is looked up under the same number, and never made anew.
     if (signed.ok) return take({ id, key: by }, page, signed.value);
     if (!signed.lost) {
+      const { payer } = latest.current;
       making.current = null;
+      proven.current = payer && { wallet: payer.address, key: by };
       put({ place: null });
-      return signed.words;
+      // Bought in another browser, or this one has forgotten it. The wallet that paid opens it.
+      return signed.code === 'get_paid.have_it' && payer !== null ? openTheirs(page, payer) : signed.words;
     }
     if (boughtHere(page.code)?.id !== id) rememberBought(page.code, { id, key: by });
     const found = await readBought();

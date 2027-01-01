@@ -47,7 +47,7 @@ const SHORT = safe({ shortfall: '8000' }),
   NEVER_SET = safe({ target: null });
 
 const GO: Walk = { is: 'go', words: 'You can go', line: 'Every trade has its stop.', fix: null },
-  STAYS = '1 auto-close stays at the exchange.',
+  STAYS = '1 stop loss stays at the exchange.',
   leaving = (walk?: Walk): Leaving => ({
     words: STAYS,
     stays: { stops: 1, targets: 0, orders: 0 },
@@ -189,7 +189,7 @@ const amountsIn = (words: string): string[] => words.match(/\$[\d,.]*\d/g) ?? []
 describe.each(PLACES)('%s', (...place) => {
   const line = place[0] === 'Home on the phone',
     ALONE = line ? 'You can leave it alone' : `You can leave it alone: ${STAYS}`;
-  // Catches: "You can leave it alone. 1 auto-close stays at the exchange." beside "No. Your safe money is $8,000 short." (#19781).
+  // Catches: "You can leave it alone. 1 stop loss stays at the exchange." beside "No. Your safe money is $8,000 short." (#19781).
   it.each<[string, Safe, string]>([
     ['all of it', SHORT, 'Your safe money is $8,000 short.'],
     ['cents', safe({ shortfall: '1234.561' }), 'Your safe money is $1,234.57 short.'],
@@ -248,11 +248,11 @@ describe.each(PLACES)('%s', (...place) => {
   });
 });
 
-// Catches: a Home without a word about missing safe money at the second visit, beside a trade without an auto-sell (#19820).
+// Catches: a Home without a word about missing safe money at the second visit, beside a trade without a stop loss (#19820).
 describe.each<[string, () => JSX.Element]>([
   ['laptop', () => <GlassHome under={false} dock={null} />],
   ['phone', () => <PhoneHome under={false} />],
-])('%s, at a second visit beside a trade without an auto-sell', (_, draw) => {
+])('%s, at a second visit beside a trade without a stop loss', (_, draw) => {
   const BARE = partial<Position>({ ...TRADE, market: 'BTC-PERP', side: 'long', stop: null });
   /** `said`: what the last visit left behind. */
   async function second(
