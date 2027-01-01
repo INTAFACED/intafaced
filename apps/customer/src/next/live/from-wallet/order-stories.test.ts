@@ -249,4 +249,30 @@ describe(`${SEEDS.length} random stories of orders from a wallet, the last from 
     }
     expect.fail(`${about}\n${all.join('\n')}`);
   });
+  // Catches: an excuse for two equal payments that also covers somebody who pays again because a page calls the first one lost.
+  it.each([
+    ['ordered the same twice, and it is lost afterwards', [30_000, 500], []],
+    ['ordered the same twice, and it was lost in between, which no page had said', [500, 20_000], []],
+    ['paid again because the page no longer knew of the first', [500, 2 * 3_600_000], ['twice, by a number of its own']],
+  ] as const)('they %s', async (_, [lost, again], kinds) => {
+    const isLostFirst = lost < again;
+    const forgets = { does: 'the network forgets', after: isLostFirst ? lost + 25_000 : 500 } as const;
+    const pays = { does: 'pay', tab: 0, amount: '30', after: isLostFirst ? again : 30_000 } as const;
+    const story: Story = {
+      seed: 1,
+      wallet: 'brought',
+      had: 0,
+      moves: [
+        { does: 'no blocks', for: 9_000_000, after: 100 },
+        { does: 'pay', tab: 0, amount: '20', after: 300 },
+        { does: 'pay', tab: 0, amount: '30', after: 30_000 },
+        ...(isLostFirst ? [forgets, pays] : [pays, forgets]),
+        { does: 'what it forgot comes back', after: 40_000 },
+        { does: 'a block', after: 3_000 },
+      ],
+    };
+    const { faults, log } = await plays(story);
+    expect([...new Set(faults.map(({ kind }) => kind))], log.join('\n')).toEqual(kinds);
+    expect(log.filter((x) => /wallet sends/.test(x)).length, log.join('\n')).toBeGreaterThanOrEqual(3);
+  });
 });

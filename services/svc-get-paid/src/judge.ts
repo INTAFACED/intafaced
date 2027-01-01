@@ -63,6 +63,8 @@ export interface Case {
   readonly now: bigint | null;
 }
 export interface Verdict {
+  /** The time that this is said for. Null: we can't see the network. */
+  readonly at: bigint | null;
   readonly paidUntil: bigint | null;
   /** They are in until then at the latest, if nothing more is paid. Null: they aren't to be in at all. */
   readonly inUntil: bigint | null;
@@ -128,6 +130,7 @@ export function judge(c: Case): Verdict {
   const paidUntil = last > 0n ? last : null;
   if (now === null)
     return {
+      at: null,
       paidUntil,
       inUntil: null,
       mayBeIn: false,
@@ -201,7 +204,7 @@ export function judge(c: Case): Verdict {
 
   const next = over || c.stopAsked || never ? null : (payments.find((p) => alive(p) && !dies.has(p.id) && p.validAfter >= now) ?? null);
   const excuses = new Set(excused.flatMap((p) => (p.excused ? [] : [p.id])));
-  return { paidUntil, inUntil, mayBeIn, send, held, dies, excuses, next, later, state: stateOf(now) };
+  return { at: now, paidUntil, inUntil, mayBeIn, send, held, dies, excuses, next, later, state: stateOf(now) };
 
   /** Signed for an empty address. Nobody is in for it, nothing of it is sent, and when nothing comes it was never anything. */
   function waiting(until: bigint, at: bigint): Verdict {
@@ -210,6 +213,7 @@ export function judge(c: Case): Verdict {
     const waits = goes && alive(one);
     const isNew = goes && !one.signed && one.outcome === null;
     return {
+      at,
       paidUntil: null,
       inUntil: null,
       mayBeIn: false,

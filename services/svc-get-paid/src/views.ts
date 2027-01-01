@@ -81,7 +81,7 @@ function backsOf(pay: PaymentRow, backs: readonly PaymentRow[]) {
 
 function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdict; backs: readonly PaymentRow[] }): Payment {
   const byCard = p.how === 'card';
-  const { state, why } = stateOfPayment(payingOf(p), { verdict, now: byCard ? 1n : nowOf(app), sends: byCard || app.sends === 'on' });
+  const { state, why } = stateOfPayment(payingOf(p), { verdict, now: byCard ? 1n : verdict.at, sends: byCard || app.sends === 'on' });
   const { back, coming, backAt } = backsOf(p, backs);
   return {
     id: p.id,
