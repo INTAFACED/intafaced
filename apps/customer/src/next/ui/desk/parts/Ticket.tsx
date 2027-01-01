@@ -873,7 +873,8 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         {byRisk ? (
           <div className="chips" data-size-chips>
             {(byLoss ? LOSS_SHARES : RISKS).map(([word, share]) => {
-              const of = byLoss ? riskOf(t.a ?? null, share) : t.a?.equity && noBetter(mul(t.a.equity, share, 'floor'));
+              const equity = t.a?.equity,
+                of = byLoss ? riskOf(t.a ?? null, share) : equity && noBetter(mul(equity, share, 'floor'));
               return (
                 <button
                   title={word + ' of equity'}
