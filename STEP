@@ -1,8 +1,6 @@
 const m = kit.phone().at(-1).body.match(/code: (\d{6})/)[1];
+await P.page.getByLabel('The six digits in our message').last().pressSequentially(m);
 await P.page.getByRole('button', { name: 'It came' }).last().click();
-await P.page.waitForTimeout(1500);
-const i = P.page.getByLabel('The six digits in our message');
-await i.fill(m); await i.press('Enter');
 await P.page.waitForTimeout(6000);
 await P.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
 await P.page.waitForTimeout(8000);
