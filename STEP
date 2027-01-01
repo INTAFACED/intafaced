@@ -1,9 +1,7 @@
 const r=[];
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await t.ask('my alerts').catch(e=>r.push('ERR '+e.message.slice(0,200)));
-await page.waitForTimeout(3000);
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-await t.snap('lap-alerts-box');
-r.push(await page.evaluate(() => { const ds=[...document.querySelectorAll('[role=dialog],[role=region]')].map(d=>d.innerText).filter(x=>/alert/i.test(x)); return ds.join(' // ').slice(0,2500) }));
-r.push(JSON.stringify(kit.phone().slice(3).map(p=>[p.kind,p.title,p.body,p.quiet?.body,p.href])));
-return r.join('\n');
+await page.getByRole('button',{name:'Not now'}).click().catch(()=>{});
+await page.getByRole('button',{name:'Add a box'}).click().catch(e=>r.push('ERR '+e.message.slice(0,300)));
+await page.waitForTimeout(1500);
+await t.snap('lap-add-box');
+r.push(await page.evaluate(() => [...document.querySelectorAll('[role=menu] *, [role=menuitem], [role=dialog] button')].map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim()).filter(x=>x&&x.length<60).slice(0,60).join(' | ')));
+return r.join('\n')||'none';
