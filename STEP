@@ -1,4 +1,5 @@
 const p = ph, pg = p.page;
-await pg.getByRole('button',{name:/^Spending Partner bank/}).click(); await pg.waitForTimeout(4000);
-await p.snap('p-spending-open');
-return [(await pg.locator('body').ariaSnapshot()).slice(-1200), await kit.pressable(pg).then(x=>x.slice(-700))];
+await pg.getByRole('button',{name:'Close this page'}).click(); await pg.waitForTimeout(2000);
+await pg.getByRole('button',{name:/^Your wallet Only you/}).click(); await pg.waitForTimeout(4000);
+await p.snap('p-wallet-open');
+return (await kit.pressable(pg)).slice(-700);
