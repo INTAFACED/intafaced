@@ -81,6 +81,7 @@ async function open(t, { opened = true } = {}) {
   /** A browser that keeps its cookies. */
   const browser = () => {
     const jar = new Map();
+    let policy = '';
     const go = async (url, { headers = {}, ...options } = {}) => {
       const cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
       const res = await ask(url, { ...options, headers: { ...(cookie ? { cookie } : {}), ...headers } });
@@ -88,9 +89,11 @@ async function open(t, { opened = true } = {}) {
         const [, name, value] = /^([^=]+)=([^;]*)/.exec(line);
         jar.set(name, value);
       }
+      if (/<form/.test(res.text)) policy = res.headers['referrer-policy'];
       return res;
     };
-    const press = (url, headers = { origin: ORIGIN }) => go(url, { method: 'POST', headers });
+    // External: the Fetch standard. A browser names the page that pressed only where that page's own policy lets it.
+    const press = (url, headers = { origin: policy === 'no-referrer' ? 'null' : ORIGIN }) => go(url, { method: 'POST', headers });
     return { jar, go, press };
   };
   const addressOf = async (who) => {

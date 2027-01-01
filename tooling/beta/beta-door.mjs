@@ -207,7 +207,8 @@ export function createDoor({ paths = doorPaths(), to, as, style = '', mark = '<b
       'content-type': 'text/html; charset=utf-8',
       'content-length': Buffer.byteLength(html),
       'cache-control': 'no-store',
-      'referrer-policy': 'no-referrer',
+      // The path holds the code, so nobody is told it. With `no-referrer` a browser also hides from us which page pressed the button (`Origin: null`).
+      'referrer-policy': 'strict-origin',
       'x-content-type-options': 'nosniff',
       'content-security-policy':
         "default-src 'none'; style-src 'unsafe-inline'; font-src data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
