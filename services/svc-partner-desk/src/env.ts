@@ -70,7 +70,7 @@ const schema = baseEnvSchema
             ),
           'must be wallet addresses, each with its part: 0x…=60000, with commas between them',
         )
-        .transform((list) => list.map(([who, share]) => [who as string, Number(share)] as const))
+        .transform((list) => list.map(([who = '', share]): [string, number] => [who, Number(share)]))
         .refine((list) => new Set(list.map(([who]) => who)).size === list.length, 'names one wallet twice')
         .transform((list): ReadonlyMap<string, number> => new Map(list)),
 

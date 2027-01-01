@@ -9,9 +9,9 @@ export default {
     'A leader never sees a member’s trades or address.',
     'The link survives signing up, another tab and a day.',
   ],
-  note: 'The room is offered only to who is invited or in. What a trade pays is worked out where the order gets its fee, in svc-trade.',
+  note: 'What a trade pays is worked out where the order gets its fee, in svc-trade.',
   reads: ['permission', 'account', 'setup'],
-  rooms: ['more'],
+  rooms: ['my/group'],
   on: { desktop: 'apps/customer/src/next/ui/rooms/group/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/group/phone.tsx' },
   code: [
     'apps/customer/src/next/live/rooms/group/index.ts',

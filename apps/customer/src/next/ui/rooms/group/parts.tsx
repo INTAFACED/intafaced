@@ -3,6 +3,7 @@
  * worked out from what an order here really carries, to its last digit. The laptop and the phone each lay these pieces out in glass of their own.
  */
 import { useContext, useEffect, useState, type JSX, type ReactNode } from 'react';
+import { usd } from '../../../base/cents.ts';
 import { add, cmp, isZero, mul, places } from '../../../base/dec.ts';
 import { money } from '../../../base/format.ts';
 import { still } from '../../../base/known.ts';
@@ -17,7 +18,7 @@ import './group.css';
 const NO_LINK: Live<Group | null> = still<Group | null>({ is: 'known', value: null, at: 0 });
 
 /** Every digit an amount has, and never fewer than two after the point. */
-export const exactly = (a: Dec): string => `$${money(a, { places: Math.max(2, places(a)) })}`;
+export const exactly = (a: Dec): string => usd(a, { places: Math.max(2, places(a)) });
 export const percentOf = (share: Dec): string => {
   const a = mul(share, '100', 'half-up');
   return `${money(a, { places: places(a) })}%`;
