@@ -1,0 +1,22 @@
+const { createHmac } = await import('node:crypto');
+const fs = await import('node:fs');
+globalThis.L = {};
+page.on('request', (r) => { L.auth = r.headers().authorization ?? L.auth; });
+await page.reload(); await page.waitForTimeout(4000);
+L.call = (path, input, get) => page.evaluate(async ({ path, input, get, auth }) => {
+  const r = await fetch('/api/identity/trpc/' + path, get ? { headers: { authorization: auth } } : { method: 'POST', headers: { authorization: auth, 'content-type': 'application/json' }, body: JSON.stringify(input ?? {}) });
+  const b = await r.json().catch(() => null);
+  return { status: r.status, code: b?.error?.data?.intafacedCode ?? b?.error?.data?.cause?.code, said: b?.error?.message?.slice(0, 200), data: b?.result?.data };
+}, { path, input, get, auth: L.auth });
+L.totp = (secret) => { let bits = ''; for (const c of secret.replace(/=+$/, '')) bits += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0');
+  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2))); const m = Buffer.alloc(8); m.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const h = createHmac('sha1', key).update(m).digest(); const o = h[19] & 15; return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0'); };
+const me = await L.call('me', null, true);
+print('me keys', Object.keys(me.data ?? {}));
+const en = await L.call('totp.enrol', {});
+print('enrol', en.status, en.code, en.said, Object.keys(en.data ?? {}));
+L.secret = en.data?.secret ?? /secret=([A-Z2-7]+)/.exec(JSON.stringify(en.data ?? {}))?.[1];
+const co = await L.call('totp.confirm', { code: L.totp(L.secret) });
+print('confirm', co.status, co.code, co.said);
+const find = (dir, d = 0) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { if (e.name === 'email-outbox.log') return dir + '/' + e.name; } };
+print('env', Object.keys(process.env).filter((k) => /STATE|WALK|HOME/.test(k)), process.cwd());
