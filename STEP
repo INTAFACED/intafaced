@@ -1,3 +1,5 @@
-await page.getByRole('button', { name: 'Review strategy' }).click(); await page.waitForTimeout(6000);
-const run = page.getByRole('button', { name: /Run (the )?backtest|Backtest/i }).first(); if (await run.count()) await run.click(); await page.waitForTimeout(20000); await t.snap('g3-result');
-print((await kit.pressable(page)).split('tab "Activity", ')[1]?.slice(0,900));
+const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(6000);
+await p.page.getByRole('button', { name: /0x0000…dead received \$133\.50|dead.*133\.50/ }).first().click(); await p.page.waitForTimeout(5000); await p.snap('h1-record-phone');
+print((await p.page.locator('body').innerText()).split('\n').filter(l=>/paid|fee/i.test(l)).join(' | ').slice(0,400));
+await p.page.keyboard.press('Escape');
+print(await t.close('ETH', { half: true }));
