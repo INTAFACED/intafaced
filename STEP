@@ -1,9 +1,21 @@
-const p = t.page;
-await p.goto('https://desks.local-test.invalid/');
-await p.getByLabel('Name of your group').fill('Night Shift');
-await p.getByLabel('Your name or handle, as your members know it').fill('@nightshift');
-await p.locator('.link-make .main-do').click();
-await p.waitForTimeout(2500);
-await t.snap('leader-1');
-print(await p.evaluate(() => [...document.querySelectorAll('button')].filter((x) => x.offsetParent).map((x) => x.textContent.slice(0, 50))));
-print((await p.locator('.link-make').innerText()).slice(0, 900));
+globalThis.M = { missing: '243', on: true };
+M.wire = async (q) => {
+  const ok = (data) => ({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: { data } }) });
+  await q.route(/bankPay\.(shop|shopCodes|shopsOpen|quote)(\?|$)/, async (route) => {
+    const u = route.request().url();
+    if (/shopCodes/.test(u)) return route.fulfill(ok([{ name: 'Kopi Satu', about: 'A café bill. It can be paid once.', minor: '45000', code: '00020101021251360014ID.CO.QRIS.WWW0215ID00000000000016304ABCD' }]));
+    if (/shopsOpen/.test(u)) return route.fulfill(ok({ open: true }));
+    if (/quote/.test(u)) return route.fulfill(ok({ payee: 'a0000000-0000-4000-8000-000000000001', minor: '45000', currency: 'IDR', debit: '243', fee: '0', preview: { atMs: String(Date.now()), perDollar: '18522', dayLeft: '5000', nowLeft: '1000', ...(M.missing ? { missing: M.missing } : {}) } }));
+    return route.fulfill(ok({ shop: { payee: 'a0000000-0000-4000-8000-000000000001', name: 'Kopi Satu', city: 'Jakarta', tail: '0001', usual: null, charge: null, asksTip: false, minor: '45000', once: true, taken: false, closed: false, paid: null } }));
+  });
+};
+globalThis.P = await home('phone');
+const q = P.page; await M.wire(q); await M.wire(page);
+M.txt = async (p) => (await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 1300);
+M.open = async (p) => { await p.goto(new URL('/my/pay/shop', p.url()).href); await p.getByRole('button', { name: /^Simulated Kopi|Kopi Satu/ }).first().click({ timeout: 20000 }); await p.waitForTimeout(3500); };
+await M.open(q); await q.getByRole('button', { name: /Bring \$50/ }).waitFor({ timeout: 15000 }).catch(() => print('no fifty'));
+print('PHONE ' + (await M.txt(q)).slice(0, 900)); await P.snap('fifty-phone');
+await q.getByRole('button', { name: /Bring \$50/ }).click({ timeout: 4000 }).catch(() => 0); await q.waitForTimeout(1800);
+print('FORM ' + (await M.txt(q)).slice(-500)); await P.snap('fifty-form');
+await M.open(page); print('LAPTOP ' + (await M.txt(page)).slice(0, 900)); await t.snap('fifty-laptop');
+await page.getByRole('button', { name: /Bring \$50/ }).click({ timeout: 4000 }).catch(() => 0); await page.waitForTimeout(1800); print('REVIEW ' + (await M.txt(page)).slice(0, 700)); await t.snap('fifty-review');
