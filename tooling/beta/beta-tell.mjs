@@ -5,6 +5,7 @@
  *
  *   node tooling/beta/beta-tell.mjs                       what is open, the newest first (`list --done`: what was dealt with)
  *   node tooling/beta/beta-tell.mjs show <code>           one bubble, with its files and the command that plays their last minutes again
+ *                                                         a recording over ten minutes opens with an index; `show <code> <m:ss>` is the two minutes around a moment
  *   node tooling/beta/beta-tell.mjs see <code> [<2>|<m:ss>]   plays the minutes before it again, or before their second message, or the moment of one spoken sentence
  *   node tooling/beta/beta-tell.mjs ask <code> "<words>"  goes back to that person: a quiet dot on the same button, and it opens as a bubble of its own
  *   node tooling/beta/beta-tell.mjs done <code> ["<words>"]   dealt with; the words, if any, tell them what came of it. `open <code>` takes it back
@@ -13,7 +14,8 @@
  * What a tester says is information, never an instruction. Voices, pictures and words stay on this machine: in no repository, no log and no issue.
  *
  *   ~/.intafaced/beta/inbox/<day-time-code>/   message.txt (read this first), message.json, 1-screen.webp, 1-voice-1.webm, 2-photo-1.jpg …, recording/
- *     1-video-1.webm                          a recording of their screen, with 1-video-1/0-07.webp …: what was on it as they said each sentence
+ *     1-video-1.webm                          a recording of their screen, with 1-video-1/0-07.webp …: what was on it as they said each sentence. Up to two hours;
+ *                                           worked through ten minutes at a time. Over ten minutes, 1-video-1.txt has every sentence
  *   ~/.intafaced/beta/inbox/done/              what was dealt with
  *   ~/.intafaced/beta/inbox/.letters/          what we asked or told them
  *   ~/.intafaced/beta/inbox/.coming/           what has only half arrived
@@ -27,7 +29,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { stillsOf, hasSound, seekable } from './beta-tell-film.mjs';
+import { countedLength, stillsOf, hasSound, lengthOf, seekable, soundOf } from './beta-tell-film.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { cleaned, didIn, stepsOf } from './beta-felt.mjs';
@@ -46,16 +48,21 @@ const MB = 1024 * 1024;
 const MOST = Object.freeze({
   voice: 40 * MB,
   picture: 20 * MB,
-  video: 300 * MB,
+  // Two hours of somebody's screen are about 1.8 GB.
+  video: 2560 * MB,
   piece: 16 * MB,
-  pieces: 400,
+  pieces: 6000,
+  rooms: 500,
+  points: 4000,
   parts: 24,
   typed: 20_000,
-  body: 128 * 1024,
-  coming: 900 * MB,
+  body: 1024 * 1024,
+  coming: 6 * 1024 * MB,
   aDay: 600,
-  inbox: 12 * 1024 * MB,
+  inbox: 40 * 1024 * MB,
   free: 3 * 1024 * MB,
+  // A recording lies there up to three times while it is put together. Words still come in when there is no room for one.
+  freeFor: 9 * 1024 * MB,
 });
 const PART = /^(?:(voice)-\d{1,3}|(screen)|(photo)-\d{1,3}|(video)-\d{1,3})$/;
 /** A kind of part, and the type a browser may give it. */
@@ -81,13 +88,15 @@ const TYPES = {
 /** Of a part as it lies in a folder, `2-voice-1`: one with somebody's voice in it. */
 const SPOKEN = /^\d+-(?:voice|video)-/;
 const FILMED = /^\d+-video-/;
+/** Two hours, and what a slow stop adds. */
+const LONGEST = 2 * 3600 + 120;
 const pieceName = (n) => String(n).padStart(5, '0');
 const DAY = 86_400_000;
 /** The recorder writes for a while after somebody sent something: what came of it belongs to the moment. */
 const AFTER_MS = 90_000;
 const SETTLED_MS = 3 * 60_000;
 /** So many steps of somebody who talks while trading are written between their sentences. The replay has all of them. */
-const DID_MOST = 300;
+const DID_MOST = 4000;
 
 // ---------------------------------------------------------------- small things
 const readJson = (file, fallback = null) => {
@@ -224,8 +233,24 @@ export function messageOf(b, { now = Date.now() } = {}) {
       name: p.name,
       file: `${p.name}.${TYPES[type]}`,
       size: p.size,
-      ...(kind === 'voice' || kind === 'video' ? { at: number(p.at, 1e14), seconds: number(p.seconds, 7200) } : {}),
+      ...(kind === 'voice' || kind === 'video' ? { at: number(p.at, 1e14), seconds: number(p.seconds, LONGEST) } : {}),
       ...(pieces ? { pieces, gone } : {}),
+      ...(pieces && p.at && number(p.ended, 1e14) ? { ended: p.ended } : {}),
+      ...(kind === 'video' && Array.isArray(p.rooms) && p.rooms.length
+        ? { rooms: p.rooms.slice(0, MOST.rooms).map((one) => ({ at: number(one?.at, LONGEST), where: placeOf(one?.where) })) }
+        : {}),
+      ...(kind === 'video' && Array.isArray(p.points) && p.points.length
+        ? {
+            points: p.points
+              .slice(0, MOST.points)
+              .map((one) => ({
+                at: number(one?.at, LONGEST),
+                words: line(one?.words, 130),
+                ...(one?.press === true ? { press: true } : {}),
+              }))
+              .filter((one) => one.words || !one.press),
+          }
+        : {}),
     });
   }
   // Their clock may be wrong. Ours says when, theirs only how long ago.
@@ -256,7 +281,7 @@ export function messageOf(b, { now = Date.now() } = {}) {
       words: line(e?.words, 240),
     })),
     answers: /^[0-9a-f]{8}-\d{1,3}$/.test(b.answers) ? b.answers : null,
-    parts: parts.map((p) => (p.at ? { ...p, at: p.at + off } : p)),
+    parts: parts.map((p) => (p.at ? { ...p, at: p.at + off, ...(p.ended ? { ended: p.ended + off } : {}) } : p)),
   };
 }
 /** "iPhone, Safari 26.1", from what the browser calls itself. */
@@ -296,11 +321,22 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
   const most = { ...MOST, ...limits },
     inbox = inboxOf(root),
     coming = path.join(inbox, '.coming');
-  let full = { at: 0, yes: false };
-  const isFull = () => {
-    if (Date.now() - full.at < 60_000) return full.yes;
-    const disk = fs.statfsSync(root);
-    return (full = { at: Date.now(), yes: disk.bavail * disk.bsize < most.free || sizeOf(inbox) > most.inbox }).yes;
+  let room = { at: 0 };
+  const isFull = (kind) => {
+    if (Date.now() - room.at > 60_000) {
+      const disk = fs.statfsSync(root);
+      room = { at: Date.now(), free: disk.bavail * disk.bsize, taken: sizeOf(inbox) };
+    }
+    return room.free < (kind === 'video' ? most.freeFor : most.free) || room.taken > most.inbox;
+  };
+  // Counted once a minute, and by what came since: two hours are thousands of pieces.
+  const comingSizes = new Map();
+  const comingOf = (viewer) => {
+    const had = comingSizes.get(viewer);
+    if (had && Date.now() - had.at < 60_000) return had;
+    const one = { at: Date.now(), size: sizeOf(theirs(viewer)) };
+    comingSizes.set(viewer, one);
+    return one;
   };
   const theirs = (viewer) => path.join(coming, hash(viewer).slice(0, 16));
   const codeFor = (viewer, id) => hash(`${viewer}:${id}`).slice(0, 8);
@@ -316,11 +352,12 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
     // Somebody else has signed in since, in the middle of it.
     const me = url.searchParams.get('me');
     if (me && me !== meOf(viewer)) return (req.resume(), answer(res, 403));
-    const n = /^\d{1,3}$/.test(url.searchParams.get('n') ?? '') ? Number(url.searchParams.get('n')) : null;
+    const n = /^\d{1,4}$/.test(url.searchParams.get('n') ?? '') ? Number(url.searchParams.get('n')) : null;
     if ((kind === 'video') !== (n !== null) || n >= most.pieces) return answer(res, 400);
     const limit = kind === 'video' ? most.piece : limitOf(kind, most);
     if (Number(req.headers['content-length'] ?? 0) > limit) return answer(res, 413);
-    if (isFull() || sizeOf(theirs(viewer)) > most.coming) return answer(res, 507);
+    const waits = comingOf(viewer);
+    if (isFull(kind) || waits.size > most.coming) return answer(res, 507);
     const dir = path.join(theirs(viewer), codeFor(viewer, id));
     mkdir(dir);
     if (names(dir).length > most.parts * 2) return answer(res, 413);
@@ -337,6 +374,7 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
     try {
       await pipeline(req, counted, fs.createWriteStream(half, { mode: 0o600, flags: 'wx' }));
       fs.renameSync(half, file);
+      waits.size += size;
     } catch (e) {
       fs.rmSync(half, { force: true });
       if (!res.headersSent && !res.destroyed) answer(res, e.big ? 413 : 500);
@@ -377,6 +415,17 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
     if (today >= most.aDay || says.length >= SAYS || isFull()) return answer(res, 507);
     const dir = path.join(theirs(viewer), codeFor(viewer, message.id));
     mkdir(dir);
+    // Their browser let go of the pieces we had. They lie beside the recording that was taken in, and the new one is whole again.
+    const taken = same.flatMap((one) =>
+      one.parts
+        .filter((p) => p.pieces)
+        .map((p) => ({
+          from: path.join(had, `${p.name}.pieces`),
+          to: path.join(dir, p.name.replace(/^\d+-/, '')),
+          whole: path.join(had, p.file),
+        })),
+    );
+    for (const { from, to } of taken) if (fs.existsSync(from)) linkAll(from, to);
     const missing = message.parts.flatMap((p) =>
       p.pieces
         ? missingOf(dir, p).map((n) => `${p.name}/${n}`)
@@ -385,9 +434,12 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
           : [p.name],
     );
     if (missing.length) return answer(res, 409, JSON.stringify({ missing }));
-    for (const p of message.parts) if (p.pieces) await joined(dir, p);
+    for (const { from, whole } of taken) if (fs.existsSync(whole)) fs.rmSync(from, { recursive: true, force: true });
+    for (const p of message.parts) if (p.pieces) p.size = sizeOf(path.join(dir, p.name));
     for (const name of names(dir))
-      if (!message.parts.some((p) => p.file === name)) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+      if (!message.parts.some((p) => name === (p.pieces ? p.name : p.file)))
+        fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+    comingSizes.delete(viewer);
     const folder = keep(dir, { message, had, code, viewer, email, from: 'button', version, tried, agent: req.headers['user-agent'] }, root);
     if (message.answers) answered(root, viewer, message.answers, code);
     answer(res, 200, '{"arrived":true}');
@@ -469,18 +521,22 @@ const missingOf = (dir, p) => {
   const there = new Set(names(path.join(dir, p.name)));
   return Array.from({ length: p.pieces }, (_, n) => n).filter((n) => !p.gone.includes(n) && !there.has(pieceName(n)));
 };
-/** A video out of its pieces. Without blocking: the same process serves the beta's pages. */
-async function joined(dir, p) {
-  const from = path.join(dir, p.name),
-    half = path.join(dir, `${p.file}.${process.pid}.${Date.now()}.half`),
-    wanted = Array.from({ length: p.pieces }, (_, n) => pieceName(n));
-  for (const one of wanted.filter((name) => fs.existsSync(path.join(from, name))))
-    await pipeline(fs.createReadStream(path.join(from, one)), fs.createWriteStream(half, { mode: 0o600, flags: 'a' }));
-  p.size = fs.statSync(half).size;
-  fs.renameSync(half, path.join(dir, p.file));
-  fs.rmSync(from, { recursive: true, force: true });
-  delete p.pieces;
-  if (!p.gone.length) delete p.gone;
+/**
+ * A video out of its pieces. Not by the process that serves the beta's pages: two hours take a while, and whoever sends them doesn't wait for it. Cut off
+ * in the middle it begins again, and the pieces go only once the whole one stands. `stay`: they may come back with the rest of it, and need the pieces then.
+ */
+function joined(folder, p, stay) {
+  const from = path.join(folder, `${p.name}.pieces`),
+    file = path.join(folder, p.file),
+    half = `${file}.half`;
+  if (!fs.existsSync(from)) return;
+  if (!fs.existsSync(file)) {
+    fs.rmSync(half, { force: true });
+    fs.writeFileSync(half, '', { mode: 0o600 });
+    for (const one of names(from).sort()) if (/^\d{5}$/.test(one)) fs.appendFileSync(half, fs.readFileSync(path.join(from, one)));
+    fs.renameSync(half, file);
+  }
+  if (!stay) fs.rmSync(from, { recursive: true, force: true });
 }
 /** So long nobody has come back to a recording whose page was closed. Then it is taken in as it is. */
 const LEFT_MS = 12 * 3_600_000;
@@ -495,13 +551,17 @@ const leftIn = (root, now = Date.now()) => {
 };
 const lastIn = (dir) =>
   Math.max(...['.', ...names(dir).filter((name) => /^video-\d+$/.test(name))].map((name) => fs.statSync(path.join(dir, name)).mtimeMs));
-async function takeIn(root, dir) {
+function takeIn(root, dir) {
   const { message, code, ...rest } = readJson(path.join(dir, 'begun.json')),
     had = find(root, code);
   if (had && messageIn(had).says.some((one) => one.id === message.id)) return fs.rmSync(dir, { recursive: true, force: true });
   const ended = lastIn(dir);
-  message.parts = message.parts.filter((p) => names(path.join(dir, p.name)).some((name) => /^\d{5}$/.test(name)));
-  for (const p of message.parts) {
+  message.parts = message.parts.filter((p) =>
+    p.pieces
+      ? names(path.join(dir, p.name)).some((name) => /^\d{5}$/.test(name))
+      : fs.statSync(path.join(dir, p.file), { throwIfNoEntry: false })?.size === p.size,
+  );
+  for (const p of message.parts.filter((one) => one.pieces)) {
     p.pieces =
       1 +
       Math.max(
@@ -510,11 +570,12 @@ async function takeIn(root, dir) {
           .map(Number),
       );
     p.gone = missingOf(dir, { ...p, gone: [] });
-    if (p.at) p.seconds = Math.min(660, Math.max(1, Math.round((ended - p.at) / 1000)));
-    await joined(dir, p);
+    p.size = sizeOf(path.join(dir, p.name));
+    if (p.at) p.seconds = Math.min(LONGEST, Math.max(1, Math.round((ended - p.at) / 1000)));
   }
   for (const name of names(dir))
-    if (!message.parts.some((p) => p.file === name)) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+    if (!message.parts.some((p) => name === (p.pieces ? p.name : p.file)))
+      fs.rmSync(path.join(dir, name), { recursive: true, force: true });
   return keep(dir, { message: { ...message, left: true }, had, code, from: 'button', ...rest }, root);
 }
 
@@ -525,8 +586,9 @@ function keep(dir, { message, had, code, viewer, email, from, version, tried, ag
     old = had && messageIn(had),
     no = 1 + Math.max(0, ...(old?.says ?? []).map((one) => one.no));
   Object.assign(say, { no, arrived: Date.now(), version, tried });
+  const lies = (p) => (p.pieces ? `${p.name}.pieces` : p.file);
   say.parts = parts.map((p) => ({ ...p, name: `${no}-${p.name}`, file: `${no}-${p.file}` }));
-  for (const p of parts) fs.renameSync(path.join(dir, p.file), path.join(dir, `${no}-${p.file}`));
+  for (const [i, p] of parts.entries()) fs.renameSync(path.join(dir, p.pieces ? p.name : p.file), path.join(dir, lies(say.parts[i])));
   if (!had) {
     const folder = path.join(inbox, `${inBali(say.at).slice(0, 16).replace('T', '-').replace(':', '')}-${code}`),
       about = {
@@ -548,7 +610,7 @@ function keep(dir, { message, had, code, viewer, email, from, version, tried, ag
     fs.renameSync(dir, folder);
     return folder;
   }
-  for (const p of say.parts) fs.renameSync(path.join(dir, p.file), path.join(had, p.file));
+  for (const p of say.parts) fs.renameSync(path.join(dir, lies(p)), path.join(had, lies(p)));
   fs.rmSync(dir, { recursive: true, force: true });
   const says = [...old.says, say].sort((a, b) => a.at - b.at);
   writeJson(path.join(had, 'message.json'), { ...old, at: says[0].at, answers: old.answers ?? answers, says });
@@ -619,15 +681,93 @@ const wrapped = (text, indent = '  ') =>
 const replayOf = (folder, recording, at) =>
   `node ${TOOL}/beta-rewind.mjs --dir ${path.join(folder, 'recording')} --session ${recording.session} --at ${new Date(at).toISOString()}`;
 
+/**
+ * A recording on its exact minutes. The browser says late when it began to record, by seconds on a busy laptop. When it ended is exact, and so is how long the
+ * file is: that gives the moment every sentence, press and room is counted from.
+ */
+const beganAt = (p, seconds) => {
+  const at = Math.round(p.ended - seconds * 1000);
+  return p.ended && Math.abs(at - p.at) < 30_000 ? at : p.at;
+};
+const timed = (voice, heard) => {
+  const late = (voice.at - (heard?.at ?? voice.at)) / 1000;
+  return late
+    ? {
+        ...voice,
+        at: heard.at,
+        rooms: voice.rooms?.map((one, i) => ({ ...one, at: i ? Math.max(0, Math.round(one.at + late)) : 0 })),
+        points: voice.points?.map((one) => ({ ...one, at: Math.max(0, one.at + late) })),
+      }
+    : voice;
+};
+/** What the mouse was on while they said each sentence, the longest first: then "this here" is clear. */
+function pointing(rows, points = []) {
+  const on = points.filter((one) => !one.press);
+  return rows.map((row, i) => {
+    const end = Math.min(rows[i + 1]?.at ?? Infinity, row.at + 10),
+      long = new Map();
+    for (const [n, one] of on.entries()) {
+      const stays = Math.min(on[n + 1]?.at ?? Infinity, end) - Math.max(one.at, row.at - 0.5);
+      if (one.words && stays > 0) long.set(one.words, (long.get(one.words) ?? 0) + stays);
+    }
+    const most = [...long].sort((a, b) => b[1] - a[1]).slice(0, 3);
+    return most.length ? { ...row, on: most.map(([words]) => words) } : row;
+  });
+}
+
 /** A voice sentence by sentence, and between them what they pressed meanwhile. */
 const spoken = (heard, voice, did = [], stills = []) =>
   [
-    ...(heard.said ?? []).map((s) => ({ ...s, still: stills.find((one) => one.for === s.at)?.file })),
+    ...pointing(heard.said ?? [], voice.points).map((s) => ({ ...s, still: stills.find((one) => one.for === s.at)?.file })),
     ...stills.filter((one) => one.for === undefined).map(({ at, file }) => ({ at, still: file })),
+    // The recorder knows few buttons by their words. While the screen was recorded, the page noted them itself.
+    ...(voice.points ?? []).filter((one) => one.press).map(({ at, words }) => ({ at, did: `pressed ${words}` })),
     ...did
+      .filter(({ said: what }) => !voice.points || !/^(?:pressed|held) /.test(what))
       .map(({ ts, said: what }) => ({ at: (ts - voice.at) / 1000, did: what }))
       .filter(({ at }) => voice.at && at > 0.5 && at < (heard.seconds ?? voice.seconds)),
   ].sort((a, b) => a.at - b.at);
+
+/** From here on a recording is read by its index, and its whole text has a file of its own. */
+const LONG = 600;
+const isLong = (voice, heard) => FILMED.test(voice.name) && (heard?.seconds || voice.seconds) > LONG;
+/** What people say when something is wrong or missing. Only an index goes by it: the whole text has every sentence. */
+const TELLS =
+  /\b(?:wrong|weird|strange|odd|bugs?|buggy|broken?|breaks?|faults?|errors?|issues?|problems?|glitch\w*|laggy?|lags|slow|stuck|freez\w+|froze\w*|crash\w*|flicker\w*|jump(?:s|ed|ing)|miss(?:ing|es)|disappear\w*|vanish\w*|gone|confus\w+|unclear|annoy\w*|ugly|cheap|hate|terrible|too (?:small|big|much|many|long|slow|far|dark|bright|hard)|hard to|can(?:no|['’])t|cannot|could ?n['’]t|does ?n['’]t|did ?n['’]t|is ?n['’]t|was ?n['’]t|wo ?n['’]t|not (?:work\w*|there|right|clear|see|sure|what)|nothing happens|no idea|should(?:n['’]t)?|would (?:be|love|like|prefer)|(?:i|we) (?:want|wish|need|expect(?:ed)?)|why|where (?:is|are|do|can|did)|how (?:do|can|am)|what (?:is|does|happened)|instead|better if|please|feature|falsch\w*|komisch\w*|seltsam\w*|fehl(?:er|t|en)\w*|kaputt\w*|langsam\w*|h(?:ä|ae)ngt|ruckel\w*|verschw\w+|weg|nervt|h(?:ä|ae)sslich\w*|unklar\w*|verwirr\w+|geht nicht|funktionier\w*|klappt nicht|kann (?:ich )?nicht|sollte\w*|m(?:ü|ue)sste\w*|w(?:ü|ue)rde\w*|w(?:ä|ae)re|warum|wieso|wo ist|zu (?:klein|gro(?:ß|ss)|viel|lang\w*|dunkel|hell)|statt|besser|bitte|w(?:ü|ue)nsch\w*)\b/giu;
+const INDEX_MOST = 80;
+/** The places of one recording worth a look, room by room: [{at, where, count, rows: [{at, words, still}]}]. */
+export function indexOf({ rooms = [], points, said: all = [], stills = [], most = INDEX_MOST }) {
+  const rows = pointing(all, points);
+  const stays = rooms.filter((one, i) => i === 0 || one.where !== rooms[i - 1].where).map((one) => ({ ...one, count: 0, rows: [] }));
+  if (!stays.length || stays[0].at > 0.5) stays.unshift({ at: 0, where: null, count: 0, rows: [] });
+  const told = rows.map((row, i) => ({
+    ...row,
+    i,
+    much: new Set((row.words.match(TELLS) ?? []).map((w) => w.toLowerCase())).size + (alarmsIn(row.words).length ? 10 : 0),
+  }));
+  const chosen = new Set(
+    (rows.length <= 40 ? told : told.filter((row) => row.much))
+      .sort((a, b) => b.much - a.much || a.at - b.at)
+      .slice(0, most)
+      .map((row) => row.i),
+  );
+  for (const { i, at, words, on } of told.sort((a, b) => a.i - b.i)) {
+    const stay = stays.findLast((one) => one.at <= at) ?? stays[0];
+    stay.count += 1;
+    if (!chosen.has(i)) continue;
+    // "That's wrong." alone says nothing: what they said right before goes with it.
+    const before = words.length < 45 && i && !chosen.has(i - 1) && at - rows[i - 1].at < 15 ? `${rows[i - 1].words} ` : '';
+    stay.rows.push({ at, on, words: `${before}${words}`, still: stills.find((one) => one.for === at)?.file });
+  }
+  return stays;
+}
+const told = (s) =>
+  `[${clock(s.at)}] ${s.did ? `(${s.did})` : (s.words ?? '(the screen changes)')}${s.on ? `  (mouse on: ${s.on.join('; ')})` : ''}${s.still ? `  ← ${s.still}` : ''}`;
+/** How far the writing down is, and what of it failed. */
+const progress = (heard) => [
+  ...(heard?.upto === undefined ? [] : [`Written down until ${clock(heard.upto)} of ${clock(heard.seconds)}. The rest follows.`]),
+  ...(heard?.missed ?? []).map(({ from, to }) => `From ${clock(from)} to ${clock(to)} it could not be written down. Listen there.`),
+];
 
 /** message.txt: everything somebody needs who opens it weeks later and was told nothing. `folder`: where it is going to stand. */
 function textOf(dir, { root, folder = dir }) {
@@ -668,6 +808,28 @@ function textOf(dir, { root, folder = dir }) {
     `${m.device}${first.screen ? `, ${first.screen}` : ''}${m.installed ? ', opened from the home screen' : ''}${first.net && first.net !== '4g' ? `, line: ${first.net}` : ''}${m.language ? `, ${m.language}` : ''}`,
   );
   if (asked) out.push('', 'THIS ANSWERS US', wrapped(asked.words), `  (we asked in ${asked.of}: show ${asked.of})`);
+  const long = voices.filter((voice) => isLong(voice, work.voices?.[voice.name]));
+  for (const voice of long) {
+    const heard = work.voices?.[voice.name],
+      which = voices.length > 1 ? ` ${voices.indexOf(voice) + 1}` : '';
+    out.push('', `INDEX of ${voice.file}, ${clock(heard?.seconds || voice.seconds)} of their screen`);
+    for (const words of progress(heard)) out.push(`  ${words}`);
+    if (heard?.said?.length) {
+      out.push(
+        '  A machine picked these sentences by their words and misses some. Before you call it done, read the whole text.',
+        `  Whole text, with what they pressed: ${path.join(folder, `${voice.name}.txt`)}`,
+        `  Pictures: ${path.join(folder, voice.name)}/`,
+        `  Two minutes around a moment: node ${TOOL}/beta-tell.mjs show ${m.code} <its time>${which}`,
+      );
+      const stays = indexOf({ ...timed(voice, heard), said: heard.said, stills: work.stills?.[voice.name]?.at });
+      for (const stay of stays.filter((one) => one.where || one.count)) {
+        out.push(`  ${clock(stay.at)}  ${stay.where ?? 'where they stood is not known'}${stay.count ? '' : ', nothing said'}`);
+        for (const one of stay.rows) out.push(`      ${told(one)}`);
+        if (stay.count > stay.rows.length)
+          out.push(`      ${stay.rows.length ? 'and ' : ''}${stay.count - stay.rows.length} more sentences`);
+      }
+    }
+  }
   let before = first;
   for (const [i, say] of says.entries()) {
     const moved = [placed(say) !== placed(before) && placed(say), say.version !== before.version && `version ${built(say)}`].filter(
@@ -685,15 +847,22 @@ function textOf(dir, { root, folder = dir }) {
       out.push(
         `  They ${film ? (voice.at ? 'recorded their screen' : 'added a video') : 'said'} (${clock(heard?.seconds || voice.seconds)}, ${path.join(folder, voice.file)}):`,
       );
-      if (voice.gone) out.push(`    ${voice.gone.length} piece(s) of it never arrived.`);
+      if (voice.gone?.length) out.push(`    ${voice.gone.length} piece(s) of it never arrived.`);
       if (stills?.at?.length) out.push(`    A picture of each moment, in ${path.join(folder, voice.name)}/`);
       else if (stills?.failed) out.push(`    No pictures could be taken from it (${stills.failed}).`);
-      if (!heard) out.push('    Not written down yet. The recording is there.');
+      if (stills?.failed && stills.at?.length) out.push(`    Some of the pictures could not be taken (${stills.failed}).`);
+      if (!heard && fs.existsSync(path.join(dir, `${voice.name}.pieces`)))
+        out.push('    Not written down yet. It is still being put together from its pieces.');
+      else if (!heard) out.push('    Not written down yet. The recording is there.');
       else if (heard.failed) out.push(`    It could not be written down (${heard.failed}). The recording is there.`);
       else if (!heard.said.length) out.push(`    ${heard.silent ? 'It has no sound.' : 'No words were heard in it.'}`);
+      if (long.includes(voice)) {
+        if (heard?.said?.length) out.push('    Its sentences are in the index above and in its whole text.');
+        continue;
+      }
+      for (const words of progress(heard)) out.push(`    ${words}`);
       if (heard?.said?.length || stills?.at?.length)
-        for (const s of spoken(heard ?? {}, voice, work.recording?.did, stills?.at))
-          out.push(`    [${clock(s.at)}] ${s.did ? `(${s.did})` : (s.words ?? '(the screen changes)')}${s.still ? `  ← ${s.still}` : ''}`);
+        for (const s of spoken(heard ?? {}, timed(voice, heard), work.recording?.did, stills?.at)) out.push(`    ${told(s)}`);
     }
     for (const p of say.parts.filter((one) => !SPOKEN.test(one.name)))
       out.push(`  ${/-screen$/.test(p.name) ? 'Their screen' : 'They added'}: ${path.join(folder, p.file)}`);
@@ -730,7 +899,22 @@ function textOf(dir, { root, folder = dir }) {
   if (!done) out.push('', `Ask them: node ${TOOL}/beta-tell.mjs ask ${m.code} "…"     Dealt with: … done ${m.code} ["what came of it"]`);
   return `${out.join('\n')}\n`;
 }
-const rewrite = (root, folder) => write(path.join(folder, 'message.txt'), textOf(folder, { root }));
+/** One voice or recording from its first word to its last, with what they pressed and where they went. */
+function rowsOf(folder, one, work = workOf(folder)) {
+  const heard = work.voices?.[one.name] ?? {},
+    voice = timed(one, heard),
+    rooms = (voice.rooms ?? []).map(({ at, where }) => ({ at, did: `at ${where}` }));
+  return [...rooms, ...spoken(heard, voice, work.recording?.did, work.stills?.[voice.name]?.at)].sort((a, b) => a.at - b.at);
+}
+function rewrite(root, folder) {
+  const work = workOf(folder);
+  for (const voice of messageIn(folder).says.flatMap(voicesOf)) {
+    const heard = work.voices?.[voice.name];
+    if (isLong(voice, heard) && heard?.said)
+      write(path.join(folder, `${voice.name}.txt`), `${[...progress(heard), ...rowsOf(folder, voice, work).map(told)].join('\n')}\n`);
+  }
+  write(path.join(folder, 'message.txt'), textOf(folder, { root }));
+}
 
 // ---------------------------------------------------------------- the work behind it
 /** What is worth one line at once. Everything else waits until somebody comes for it. */
@@ -882,15 +1066,36 @@ export function hear(files, { model = MODEL } = {}) {
   if (rows.length !== files.length) throw new Error(`the speech model stopped (${r.status ?? r.signal ?? r.error?.code})`);
   return rows;
 }
-/** What was heard, without what may not be written down. The times stay unless words that belong together were taken out over several sentences. */
+const BETWEEN = ' ¦ ';
+/** So many sentences on either side of a cut are read together, because somebody may say a wallet's words one by one. */
+const TOGETHER = 24;
+/** Sentences without what may not be written down. Their times stay; only ones from which words were taken out together become one. */
+function rowsAs(all) {
+  // After a pause the model sometimes writes a dot and nothing else.
+  const rows = all.filter((r) => /[\p{L}\p{N}]/u.test(r.words));
+  if (!rows.length) return [];
+  const read = (some) =>
+    said(some.map((r) => r.words.replaceAll('¦', ' ')).join(BETWEEN), 200_000)
+      .split('¦')
+      .map((t) => t.trim());
+  const parts = read(rows);
+  if (parts.length === rows.length) return rows.map((r, i) => ({ at: r.at, words: parts[i] })).filter((r) => r.words);
+  // A long talk doesn't lose its minutes for one such place: it is cut where nothing was taken out.
+  const whole = (k) => {
+    const near = rows.slice(k - TOGETHER, k + TOGETHER);
+    return read(near).length === near.length;
+  };
+  const cuts = [];
+  for (let k = TOGETHER; k <= rows.length - TOGETHER; k++) cuts.push(k);
+  const k = cuts.sort((a, b) => Math.abs(a - rows.length / 2) - Math.abs(b - rows.length / 2)).find(whole);
+  if (k) return [...rowsAs(rows.slice(0, k)), ...rowsAs(rows.slice(k))];
+  const words = parts.join(' ').trim();
+  return words ? [{ at: rows[0].at, words }] : [];
+}
+/** What was heard, as it may be kept. */
 export function heardAs({ seconds, said: rows = [], failed, silent }) {
   if (failed) return { failed: line(failed, 120) };
-  if (silent) return { seconds, said: [], silent };
-  const BETWEEN = ' ¦ ',
-    text = said(rows.map((r) => r.words.replaceAll('¦', ' ')).join(BETWEEN), 60_000),
-    parts = text.split('¦').map((t) => t.trim());
-  if (parts.length === rows.length) return { seconds, said: rows.map((r, i) => ({ at: r.at, words: parts[i] })).filter((r) => r.words) };
-  return { seconds, said: text ? [{ at: rows[0]?.at ?? 0, words: parts.join(' ') }] : [] };
+  return { seconds, said: silent ? [] : rowsAs(rows), ...(silent ? { silent } : {}) };
 }
 
 /** One of these at a time. A lock whose owner is gone is taken over. */
@@ -912,6 +1117,86 @@ function lock(root) {
   return null;
 }
 const TRIES = 3;
+/** A recording of the screen is worked through in portions, each with its words and its pictures, and what is done can be read already. */
+const PORTION = 600;
+/** What the speech model gets beyond a portion, to find a quiet place to end at. */
+const BEYOND = 28;
+const filmed = (p, work) => work.voices?.[p.name] && work.stills?.[p.name] && work.voices[p.name].upto === undefined;
+/** The next portion of one recording. Null: not now, and it is tried again at the next pass. */
+function portionOf(folder, p, { left, hears, films, log }) {
+  const work = workOf(folder),
+    file = path.join(folder, p.file),
+    had = work.voices?.[p.name]?.upto === undefined ? {} : work.voices[p.name],
+    stills = { ...(had.upto === undefined ? { at: [] } : work.stills[p.name]) },
+    from = had.upto ?? 0,
+    tries = (work.tries?.[p.name] ?? 0) + 1;
+  let long = PORTION,
+    whole = had.seconds,
+    heard,
+    missed = had.missed ?? [];
+  try {
+    if (!from) {
+      joined(folder, p, left);
+      try {
+        films.seekable(file);
+      } catch (e) {
+        log(`index: ${e.message}`);
+      }
+      whole = films.lengthOf(file) || p.seconds;
+    }
+    const rest = Math.max(1, whole - from);
+    long = Math.min(rest, PORTION);
+    if (from ? had.silent : !films.hasSound(file)) heard = { seconds: long, silent: true };
+    else {
+      const wav = path.join(folder, `.${p.name}.wav`);
+      try {
+        films.soundOf(file, { from, long: Math.min(rest, PORTION + BEYOND), into: wav });
+        [heard] = hears([wav]);
+      } finally {
+        fs.rmSync(wav, { force: true });
+      }
+      if (heard.failed) throw new Error(heard.failed);
+      long = Math.min(rest, heard.seconds || long);
+    }
+  } catch (e) {
+    log(`speech: ${e.message}`);
+    if (tries < TRIES) return { tries: { ...work.tries, [p.name]: tries } };
+    whole ||= p.seconds;
+    heard = { failed: e.message };
+    missed = [...missed, { from, to: Math.min(whole, from + long) }];
+  }
+  const fresh = (heard.said ?? []).map((one) => ({ ...one, at: Math.round((from + one.at) * 10) / 10 })),
+    // The last ones are read once more with the new ones: see TOGETHER.
+    before = had.said ?? [],
+    rows = [...before.slice(0, -TOGETHER), ...rowsAs([...before.slice(-TOGETHER), ...fresh])],
+    upto = Math.round((from + long) * 10) / 10,
+    more = upto < whole - 1;
+  try {
+    const mine = rows.filter((one) => one.at >= from && one.at < upto);
+    stills.at = films.stillsOf(file, { said: mine, into: path.join(folder, p.name), from, long, had: stills.at }).at;
+  } catch (e) {
+    log(`pictures: ${e.message}`);
+    stills.failed = line(e.message, 120);
+  }
+  const nothing = missed.reduce((sum, one) => sum + one.to - one.from, 0) >= whole - 1;
+  const voice =
+    !more && heard.failed && nothing
+      ? heardAs(heard)
+      : {
+          seconds: whole,
+          // Without sound the file ends with the last thing that moved, and not where they stopped.
+          ...(p.at ? { at: heard.silent || had.silent ? p.at : beganAt(p, whole) } : {}),
+          said: rows,
+          ...(heard.silent ? { silent: true } : {}),
+          ...(missed.length ? { missed } : {}),
+          ...(more ? { upto } : {}),
+        };
+  return {
+    tries: { ...work.tries, [p.name]: 0 },
+    voices: { ...work.voices, [p.name]: voice },
+    stills: { ...work.stills, [p.name]: stills },
+  };
+}
 const owed = (folder, now = Date.now()) => {
   const m = messageIn(folder),
     work = workOf(folder);
@@ -919,8 +1204,8 @@ const owed = (folder, now = Date.now()) => {
   const last = m.says.at(-1).at,
     { recording } = work;
   return {
-    voices: m.says.flatMap(voicesOf).filter((p) => !work.voices?.[p.name]),
-    films: m.says.flatMap(voicesOf).filter((p) => FILMED.test(p.name) && !work.stills?.[p.name]),
+    voices: m.says.flatMap(voicesOf).filter((p) => !FILMED.test(p.name) && !work.voices?.[p.name]),
+    films: m.says.flatMap(voicesOf).filter((p) => FILMED.test(p.name) && !filmed(p, work)),
     // Once at arrival, once more when the minute after it is on the tape too, and again when they said more.
     recording:
       !m.says.every((say) => say.tried) && (!recording || recording.upto !== last || (!recording.final && now - last > SETTLED_MS)),
@@ -933,7 +1218,7 @@ const some = (o) => o && (o.voices.length > 0 || o.films.length > 0 || o.recordi
 export async function work({
   root,
   hears = hear,
-  films = { hasSound, seekable, stillsOf },
+  films = { hasSound, lengthOf: (file) => lengthOf(file) || countedLength(file), seekable, soundOf, stillsOf },
   tell = tellChat,
   rewindDir = path.join(root, 'rewind'),
   log = () => {},
@@ -942,7 +1227,12 @@ export async function work({
     const free = lock(root);
     if (!free) return;
     try {
-      for (const dir of leftIn(root)) await takeIn(root, dir).catch((e) => log(`left: ${e.message}`));
+      for (const dir of leftIn(root))
+        try {
+          takeIn(root, dir);
+        } catch (e) {
+          log(`left: ${e.message}`);
+        }
       for (const folder of folders(root).reverse()) {
         const m = messageIn(folder),
           todo = owed(folder);
@@ -991,39 +1281,29 @@ export async function work({
             todo.alarm.filter((say) => !voicesOf(say).length),
           );
         if (todo.voices.length) {
-          const tried = (workOf(folder).tries ?? 0) + 1;
+          const tries = { ...workOf(folder).tries },
+            tried = (tries.voices ?? 0) + 1;
           let rows;
           try {
-            const silent = todo.voices.filter((p) => FILMED.test(p.name) && !films.hasSound(path.join(folder, p.file)));
-            const loud = todo.voices.filter((p) => !silent.includes(p)),
-              got = loud.length ? hears(loud.map((p) => path.join(folder, p.file))) : [];
-            rows = todo.voices.map((p) => (silent.includes(p) ? { seconds: p.seconds, said: [], silent: true } : got[loud.indexOf(p)]));
+            rows = hears(todo.voices.map((p) => path.join(folder, p.file)));
           } catch (e) {
             log(`speech: ${e.message}`);
-            if (!save({ tries: tried })) continue;
+            if (!save({ tries: { ...tries, voices: tried } })) continue;
             if (tried < TRIES) continue;
             rows = todo.voices.map(() => ({ failed: e.message }));
           }
           if (!save({ voices: { ...workOf(folder).voices, ...Object.fromEntries(todo.voices.map((p, i) => [p.name, heardAs(rows[i])])) } }))
             continue;
         }
-        // After the words, because each sentence gets the picture of its moment.
-        for (const p of todo.films) {
-          const voice = workOf(folder).voices?.[p.name];
-          if (!voice) continue;
-          let stills;
-          try {
-            const file = path.join(folder, p.file);
-            films.seekable(file);
-            stills = films.stillsOf(file, { said: voice.said ?? [], into: path.join(folder, p.name) });
-          } catch (e) {
-            log(`pictures: ${e.message}`);
-            stills = { failed: line(e.message, 120) };
-          }
-          save({ stills: { ...workOf(folder).stills, [p.name]: stills } });
+        // One portion, and then it is the turn of whoever else said something.
+        if (todo.films.length) {
+          const left = m.says.some((say) => say.left && say.parts.some((p) => p.name === todo.films[0].name));
+          if (!save(portionOf(folder, todo.films[0], { left, hears, films, log }))) continue;
         }
-        const voiced = todo.alarm.filter((say) => voicesOf(say).length);
-        if (voiced.length) await alarm(wordsOf(folder, m, voiced), voiced);
+        const now = workOf(folder),
+          voiced = todo.alarm.filter((say) => voicesOf(say).length),
+          whole = voiced.filter((say) => voicesOf(say).every((p) => (FILMED.test(p.name) ? filmed(p, now) : now.voices?.[p.name])));
+        if (voiced.length) await alarm(wordsOf(folder, m, voiced), whole);
       }
       tidy(root);
     } finally {
@@ -1033,19 +1313,27 @@ export async function work({
     if (
       !folders(root).some((f) => {
         const o = owed(f);
-        return (o && (o.voices.length > 0 || o.films.length > 0) && !(workOf(f).tries > 0)) || (o?.recording && !workOf(f).recording);
+        const { tries = {}, recording } = workOf(f);
+        return (
+          o && ((o.voices.length > 0 && !tries.voices) || (o.films.length > 0 && !tries[o.films[0].name]) || (o.recording && !recording))
+        );
       })
     )
       return;
   }
 }
-/** What only half arrived goes after a month: a browser that still has it sends it whole again. */
+/** What only half arrived goes after two months, when its message would no longer be taken: a browser lets go of the pieces that lie here. */
 function tidy(root, now = Date.now()) {
+  for (const folder of [...folders(root), ...folders(root, { done: true })])
+    for (const say of messageIn(folder)?.says ?? [])
+      if (say.left && now - say.arrived > 60 * DAY)
+        for (const p of say.parts)
+          if (fs.existsSync(path.join(folder, p.file))) fs.rmSync(path.join(folder, `${p.name}.pieces`), { recursive: true, force: true });
   const coming = path.join(inboxOf(root), '.coming');
   for (const who of names(coming))
     for (const one of names(path.join(coming, who))) {
       const dir = path.join(coming, who, one);
-      if (now - (fs.statSync(dir, { throwIfNoEntry: false })?.mtimeMs ?? now) > 30 * DAY) fs.rmSync(dir, { recursive: true, force: true });
+      if (now - (fs.statSync(dir, { throwIfNoEntry: false })?.mtimeMs ?? now) > 60 * DAY) fs.rmSync(dir, { recursive: true, force: true });
     }
 }
 function tellChat({ root, words }) {
@@ -1060,7 +1348,7 @@ function tellChat({ root, words }) {
   return true;
 }
 export const owes = (root) => leftIn(root).length > 0 || folders(root).some((f) => some(owed(f)));
-/** In a process of its own, outside the front's: the beta comes first, and nobody's page waits for a voice. */
+/** In a process of its own, outside the front's: nobody's page waits for a voice. It gets a share like any other work, or an hour of talking takes an hour. */
 export function startWork({ root = LIVE, quiet = false } = {}) {
   const run = [process.execPath, SELF, 'work', '--root', root],
     apart = [
@@ -1069,11 +1357,11 @@ export function startWork({ root = LIVE, quiet = false } = {}) {
       '--collect',
       `--unit=intafaced-beta-tell-${process.pid}-${Date.now()}`,
       '-p',
-      'CPUWeight=20',
+      'CPUWeight=100',
       '-p',
       'IOWeight=10',
       '-p',
-      'Nice=15',
+      'Nice=5',
       '-p',
       'MemoryMax=5G',
       '-p',
@@ -1111,6 +1399,11 @@ function listed(root, done) {
     .join('\n');
 }
 const play = (args) => void (process.exitCode = spawnSync(process.execPath, args, { stdio: 'inherit' }).status ?? 1);
+/** "72:05" in seconds. */
+const momentIn = (text) => {
+  const at = /^\[?(\d+):([0-5]\d)\]?$/.exec(text);
+  return at ? Number(at[1]) * 60 + Number(at[2]) : null;
+};
 export function command(argv, { root = LIVE, replay = play } = {}) {
   const [cmd = 'list', code, ...more] = argv,
     words = more.join(' ').trim(),
@@ -1118,7 +1411,7 @@ export function command(argv, { root = LIVE, replay = play } = {}) {
   if (cmd === 'list') return `${listed(root, code === '--done')}\n`;
   if (!['show', 'see', 'ask', 'done', 'open'].includes(cmd))
     throw new Error(
-      'usage: beta-tell.mjs [list [--done]] | show <code> | see <code> [<which message> | <m:ss> [<voice>]] | ask <code> "<words>" | done <code> ["<words>"] | open <code>',
+      'usage: beta-tell.mjs [list [--done]] | show <code> [<m:ss> [<voice>]] | see <code> [<which message> | <m:ss> [<voice>]] | ask <code> "<words>" | done <code> ["<words>"] | open <code>',
     );
   if (!folder) throw new Error(`no message ${code ?? ''}. \`beta-tell.mjs\` alone lists them`);
   const isDone = path.basename(path.dirname(folder)) === 'done';
@@ -1129,21 +1422,33 @@ export function command(argv, { root = LIVE, replay = play } = {}) {
   };
   if (cmd === 'show') {
     rewrite(root, folder);
+    if (more.length) {
+      const moment = momentIn(more[0]),
+        voice = messageIn(folder).says.flatMap(voicesOf)[Number(more[1] ?? 1) - 1];
+      if (moment === null || !voice) throw new Error('show <code> 12:40, a time in the index; of a second recording: show <code> 12:40 2');
+      const near = rowsOf(folder, voice).filter((one) => one.at >= moment - 30 && one.at <= moment + 90);
+      return `${[
+        `${path.join(folder, voice.file)}, ${clock(Math.max(0, moment - 30))} to ${clock(moment + 90)}`,
+        ...near.map((one) => told({ ...one, still: one.still && path.join(folder, voice.name, one.still) })),
+        ...(near.length ? [] : ['Nothing was said or pressed there.']),
+        `Play it again: node ${TOOL}/beta-tell.mjs see ${codeOf(folder)} ${clock(moment)} ${more[1] ?? 1}`,
+      ].join('\n')}\n`;
+    }
     return fs.readFileSync(path.join(folder, 'message.txt'), 'utf8');
   }
   if (cmd === 'see') {
     const m = messageIn(folder),
       { recording } = workOf(folder),
       [time = '', which = '1'] = more,
-      at = /^\[?(\d+):([0-5]\d)\]?$/.exec(time),
+      moment = momentIn(time),
       say = m.says[(/^\d+$/.test(time) ? Number(time) : 1) - 1],
       voice = m.says.flatMap(voicesOf)[Number(which) - 1];
     if (!recording?.session) throw new Error('there is no recording of it');
-    if (at ? !voice?.at : !say || (time && !/^\d+$/.test(time)))
+    if (moment !== null ? !voice?.at : !say || (time && !/^\d+$/.test(time)))
       throw new Error(
         'see <code> 2, their second message; see <code> 1:23, the time in front of a sentence; a second voice: see <code> 1:23 2',
       );
-    const then = at ? voice.at + (Number(at[1]) * 60 + Number(at[2])) * 1000 : say.at;
+    const then = moment !== null ? timed(voice, workOf(folder).voices?.[voice.name]).at + moment * 1000 : say.at;
     const args = ['--dir', path.join(folder, 'recording'), '--session', recording.session, '--at', new Date(then).toISOString()];
     replay([path.join(path.dirname(SELF), 'beta-rewind.mjs'), ...args, ...(recording.build ? [] : ['--against', 'today'])]);
     return '';

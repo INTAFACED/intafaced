@@ -11,7 +11,7 @@
 
   const AT = '/__beta/tell';
   const MB = 1024 * 1024;
-  const MOST = { voice: 10 * 60, film: 10 * 60, photo: 20 * MB, photos: 10, video: 300 * MB, typed: 20_000 };
+  const MOST = { voice: 10 * 60, film: 2 * 3600, photo: 20 * MB, photos: 10, video: 1024 * MB, rooms: 500, points: 4000, typed: 20_000 };
   /** A video goes in pieces: what is recorded as it comes, a file in slices. */
   const PIECE = { ms: 4_000, bytes: 8 * MB };
   const TYPES = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
@@ -114,6 +114,11 @@
         v = memory.bits.get(key) ?? (await inBase('bits', 'readonly', (s) => s.get(key)).catch(() => null));
       return !v || v instanceof Blob ? v : new Blob([v.bytes], { type: v.type });
     },
+    async dropBit(id, name, n) {
+      const key = bitKey(id, name, n);
+      memory.bits.delete(key);
+      await inBase('bits', 'readwrite', (s) => s.delete(key)).catch(() => {});
+    },
     async drop(id, name = '') {
       const from = name ? `${id}/${name}/` : `${id}/`;
       for (const key of inside(id, memory.bits)) if (key.startsWith(from)) memory.bits.delete(key);
@@ -147,6 +152,25 @@
     return files.get(url);
   };
   const SECRET = 'code,.y-setup svg,.y-codes,input[type=password],input[autocomplete="one-time-code"]';
+  const PRESSED = 'button,a,label,summary,input,select,textarea,[role=button],[role=tab],[role=option],[role=menuitem],[role=switch]';
+  const short = (text) => text.replace(/\s+/g, ' ').trim();
+  /** What stands where the mouse is, in the words somebody reads there. Never what they typed, and nothing that lets anybody in. */
+  const wordsOn = (from) => {
+    if (!from?.closest || from === host || from.closest(SECRET)) return '';
+    const named = (el) => {
+      if (el.querySelector(SECRET)) return '';
+      if (el.matches('input,select,textarea'))
+        return short(el.getAttribute('aria-label') || el.labels?.[0]?.textContent || el.placeholder || el.name || '');
+      const said =
+        el.getAttribute('aria-label') || (el.textContent.length < 400 ? el.innerText || '' : '') || el.getAttribute('title') || '';
+      return short(said).length <= 80 ? short(said) : '';
+    };
+    let el = from.closest(PRESSED) ?? from,
+      words = '';
+    for (let up = 0; el && el !== document.body && up < 4 && !(words = named(el)); up++) el = el.parentElement;
+    const place = (el ?? from).parentElement?.closest('[aria-label],[role=dialog]')?.getAttribute('aria-label') ?? '';
+    return [words, place !== words && place.length <= 40 ? short(place) : ''].filter(Boolean).join(' · ');
+  };
   const SECRET_NAME = /pass(?:word|code|phrase)|pwd|code|otp|pin|secret|seed|mnemonic|phrase|proof|also/i;
 
   /** A rule written for `canvas` doesn't reach the picture that takes its place. */
@@ -771,6 +795,63 @@ canvas{flex:1;min-width:0;height:26px}
     item.open = false;
     if (item.state === 'draft') await save(item);
   }
+  /**
+   * The pieces of a running recording, on their way in order. Without a line they wait in this browser and go first once it is back, and each one is
+   * let go here when our machine has it, so that two hours don't fill somebody's disk.
+   */
+  const senders = new Map();
+  function sender(item, part) {
+    const owing = [];
+    let over = false,
+      running = null,
+      known = 0;
+    const run = async () => {
+      while (owing.length && !over && item.me) {
+        const n = owing[0],
+          blob = await store.bit(item.id, part.name, n);
+        const no = blob
+          ? await piece(item, part, n, blob).then(
+              () => 0,
+              (e) => e.status ?? 1,
+            )
+          : 0;
+        if (no && no !== 400 && no !== 413) return no;
+        owing.shift();
+        // Where they are is told as they go, for the recording whose page goes away.
+        const rooms = part.rooms.length;
+        if (item.filming && known !== rooms) {
+          const r = await post('/begun', about({ ...item, parts: whole(item) }), { 'content-type': 'application/json' }, 20_000).catch(
+            () => null,
+          );
+          if (r?.ok) known = rooms;
+        }
+      }
+      return 0;
+    };
+    const go = () => (running ??= run().finally(() => (running = null)));
+    const mine = {
+      add: (n) => (owing.push(n), void go()),
+      /** They ended it: the rest goes up while they still write, and then it is theirs to send or not. */
+      async end() {
+        while (!over) {
+          const no = await go();
+          if (no === 403 || !item.me) return;
+          if (!owing.length) return over ? null : stopped(item);
+          await after(10_000);
+        }
+      },
+      /** Whoever sends it, or throws it away, goes on from here alone. */
+      async halt() {
+        over = true;
+        senders.delete(`${item.id}/${part.name}`);
+        await running;
+      },
+    };
+    senders.set(`${item.id}/${part.name}`, mine);
+    return mine;
+  }
+  const haltAll = (id, name = '') =>
+    Promise.all([...senders].filter(([key]) => key.startsWith(`${id}/${name}`)).map(([, one]) => one.halt()));
   async function shoot(item) {
     if (film || item.asking) return;
     if (mic) await mic.stop('by hand');
@@ -823,15 +904,47 @@ canvas{flex:1;min-width:0;height:26px}
         seconds: 0,
         size: 0,
         pieces: 0,
+        rooms: [],
+        points: [],
       },
-      began = performance.now(),
+      sends = sender(item, part),
       sofar = () => (performance.now() - began) / 1000,
       ears = voice && hears(voice),
       of = bubble.id;
     let over,
+      began = performance.now(),
       writes = Promise.resolve(),
-      up = Promise.resolve(),
       ticks;
+    // "This one here" is clear only from the mouse. What it is on, and what they press, is kept by the words that stand there.
+    let mouse = null,
+      onIt = '';
+    const point = (words, press) => {
+      const at = Math.round(sofar() * 10) / 10;
+      if ((words || !press) && part.points.length < MOST.points) part.points.push({ at, words, ...(press ? { press } : {}) });
+    };
+    const moves = (e) => (mouse = [e.clientX, e.clientY]);
+    const presses = (e) => e.isTrusted !== false && !e.composedPath().includes(host) && point(wordsOn(e.target), true);
+    const look = () => {
+      const words = mouse ? wordsOn(document.elementFromPoint(...mouse)) : '';
+      // A price under a still mouse moves, and it is the same place.
+      const place = words.replace(/[\d.,+−%-]/g, '');
+      if (place !== onIt) point(words);
+      onIt = place;
+    };
+    addEventListener('pointermove', moves, { capture: true, passive: true });
+    addEventListener('click', presses, true);
+    /** Which room is on the screen from which second on. */
+    const room = () => {
+      const where = location.pathname + location.search;
+      if (part.rooms.at(-1)?.where !== where && part.rooms.length < MOST.rooms) part.rooms.push({ at: Math.round(sofar()), where });
+    };
+    /** The laptop slept: the recording stood still and the clock didn't, so every minute after it would be a wrong one. */
+    const slept = () => Math.abs(Date.now() - part.at - sofar() * 1000) > 5_000;
+    // Close to its second nought. On a busy laptop it is told seconds too late, so the exact one is counted back from `ended`.
+    recorder.onstart = () => {
+      part.at = Date.now();
+      began = performance.now();
+    };
     const ended = new Promise((done) => (over = done));
     item.parts.push(part);
     item.filming = item.open = true;
@@ -841,12 +954,10 @@ canvas{flex:1;min-width:0;height:26px}
         long = Math.round(sofar() * 10) / 10;
       part.size += e.data.size;
       part.seconds = long;
-      writes = writes.then(() => store.put('bits', bitKey(item.id, part.name, n), e.data)).then(() => save(item));
-      // On its way while they go on. One that doesn't get through is asked for again at the end.
-      up = up
-        .then(() => piece(item, part, n, e.data))
-        .then(() => (n ? null : post('/begun', about({ ...item, parts: whole(item) }), { 'content-type': 'application/json' }, 20_000)))
-        .catch(() => {});
+      writes = writes
+        .then(() => store.put('bits', bitKey(item.id, part.name, n), e.data))
+        .then(() => save(item))
+        .then(() => sends.add(n));
       if (long >= MOST.film) void stop('full');
     };
     recorder.onstop = () => over();
@@ -855,9 +966,13 @@ canvas{flex:1;min-width:0;height:26px}
       if (film !== mine) return;
       film = null;
       clearInterval(ticks);
+      removeEventListener('pointermove', moves, { capture: true });
+      removeEventListener('click', presses, true);
       pill.hidden = true;
-      if (recorder.state !== 'inactive') recorder.stop();
-      else over();
+      if (recorder.state !== 'inactive') {
+        if (why !== 'slept') part.ended = Date.now();
+        recorder.stop();
+      } else over();
       await Promise.race([ended, after(3_000)]);
       release();
       ears?.end();
@@ -870,14 +985,15 @@ canvas{flex:1;min-width:0;height:26px}
       }
       item.filming = false;
       await save(item);
-      // After everything that is still on its way up, so that nothing says again that it runs.
-      void up.then(() => stopped(item));
+      void sends.end();
       item.note =
         why === 'full'
-          ? 'That’s ten minutes. Enter sends it.'
-          : why === 'cut'
-            ? 'The recording stopped. What you showed is here. Enter sends it.'
-            : 'Add a line if you like. Enter sends it.';
+          ? 'That’s two hours. Enter sends it, and you can record on.'
+          : why === 'slept'
+            ? 'Your computer slept, so the recording ended. What you showed is here. Enter sends it, and you can record on.'
+            : why === 'cut'
+              ? 'The recording stopped. What you showed is here. Enter sends it.'
+              : 'Add a line if you like. Enter sends it.';
       if (bubble) close();
       open(null, { back: { item, id: of } });
     };
@@ -892,7 +1008,10 @@ canvas{flex:1;min-width:0;height:26px}
       if (deaf.textContent !== quiet_) deaf.textContent = quiet_;
       deaf.hidden = !quiet_;
       level();
-      if (recorder.state === 'inactive') void stop('cut');
+      room();
+      look();
+      if (slept()) void stop('slept');
+      else if (recorder.state === 'inactive') void stop('cut');
       else if (s >= MOST.film) void stop('full');
     };
     // The bubble makes room: they show it in the app itself.
@@ -1292,7 +1411,14 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
     say('One moment, the video is being read…');
     item.reading = (async () => {
       for (let from = 0; from < file.size; from += PIECE.bytes)
-        await store.put('bits', bitKey(item.id, part.name, part.pieces++), file.slice(from, from + PIECE.bytes, file.type));
+        if (
+          !(await store.put('bits', bitKey(item.id, part.name, part.pieces++), file.slice(from, from + PIECE.bytes, file.type))) &&
+          file.size > 100 * MB
+        ) {
+          await store.drop(item.id, part.name);
+          if (now === item) say(`There is no room on this ${here} for that video. A shorter one works.`);
+          return;
+        }
       part.size = file.size;
       item.parts.push(part);
     })().catch(() => now === item && say('That video couldn’t be read. Try it again.'));
@@ -1308,6 +1434,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
     delete item.urls[name];
     pictures();
     draw();
+    await haltAll(item.id, name);
     if (name.startsWith('video-')) void post(`/left?id=${item.id}&name=${name}`, '', {}, 20_000).catch(() => {});
     await store.drop(item.id, name);
     await save(item);
@@ -1336,14 +1463,17 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
       page,
       errors: went,
       answers,
-      parts: parts.map(({ name, type, size, at: from, seconds: long, pieces, gone }) => ({
+      parts: parts.map(({ name, type, size, at: from, ended, seconds: long, pieces, gone, rooms, points }) => ({
         name,
         type,
         size,
         at: from,
+        ended,
         seconds: long,
         pieces,
         gone,
+        rooms,
+        points,
       })),
     });
   };
@@ -1355,10 +1485,12 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
       60_000 + blob.size / 10,
     );
     if (!r.ok) throw Object.assign(new Error('piece'), { status: r.status });
+    await store.dropBit(item.id, part.name, n);
   };
   const LATER = `Not sent yet. It’s kept on this ${here} and goes out by itself.`;
   /** True: it has arrived. A string: it never will, and why. False: later. */
   async function deliver(item) {
+    await haltAll(item.id);
     for (let n = 0; n < 3; n++) {
       const r = await post('/send', about(item), { 'content-type': 'application/json' }, 30_000);
       if (r.ok) return true;
