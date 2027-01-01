@@ -1,6 +1,2 @@
-const ua = await P.page.evaluate(() => navigator.userAgent);
-await P.ctx.grantPermissions(['notifications']);
-await P.page.getByRole('button', { name: 'Try again' }).last().click();
-await P.page.waitForTimeout(12000);
-await P.snap('notify-after');
-return { ua, phone: JSON.stringify(await kit.phone()).slice(0, 800), txt: (await P.page.locator('body').innerText()).split('Protected money\n').slice(-1)[0].slice(0, 900) };
+const a = await P.page.evaluate(() => [Notification.permission, 'PushManager' in window, !!navigator.serviceWorker]);
+return { a, wake: String(kit.wake).split('\n')[0], phoneFn: String(kit.phone).split('\n')[0] };
