@@ -1,9 +1,4 @@
-await page.setViewportSize({ width: 1536, height: 730 });
-await page.goto(`${kit.PUBLIC}/home`); await kit.settlePage(page);
-await page.getByRole('tab', { name: 'Markets' }).click().catch(e => print(kit.why(e)));
-await kit.settlePage(page);
-print(page.url());
-await t.snap('markets2-1536');
-await page.setViewportSize({ width: 1710, height: 980 }); await kit.settlePage(page);
-await t.snap('markets2-1710');
-print(await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.checkVisibility() && !b.innerText.trim()).map(b => { const r = b.getBoundingClientRect(); return `${b.className}|${b.ariaLabel}|${b.title}|${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)}|${b.parentElement.className}|${b.parentElement.innerText.slice(0,60)}`; }).slice(0, 40)));
+const h = await t.holdBack('balances', { fail: 503 });
+await page.goto(`${kit.PUBLIC}/trade`); await kit.settlePage(page); await kit.wait(6000);
+await t.snap('b20-unread');
+await h.letGo();
