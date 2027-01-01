@@ -1,3 +1,3 @@
-for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(100);}
-await page.keyboard.press('Control+k');await kit.wait(350);await page.keyboard.type('can i walk away?',{delay:8});await kit.wait(900);await page.keyboard.press('Enter');await kit.wait(4500);print(page.url(),await t.snap('46-walk-away'));print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-await page.setViewportSize({width:5120,height:1440});await page.goto(new URL('/trade/futures?from=film&layout=pro&place=positions',page.url()).href);await kit.wait(6000);print(await t.snap('47-wide'));
+const p=await home('phone'),P=p.page; await kit.wait(1500); print(await p.snap('48-phone-three')); await P.goto(new URL('/coin/HYPE',page.url()).href); await kit.wait(2200); print(await p.snap('49-phone-hype')); 
+await P.getByText('Pro',{exact:true}).last().click({timeout:1500}).catch(()=>{});
+await P.goto(new URL('/home',page.url()).href); await kit.wait(1200); await P.getByText('Markets',{exact:true}).last().click(); await kit.wait(1800); print(await p.snap('50-phone-markets'));
