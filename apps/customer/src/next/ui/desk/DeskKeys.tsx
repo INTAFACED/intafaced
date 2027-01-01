@@ -9,6 +9,8 @@ import { defaults, keysOf, shortcut } from './shortcuts';
 
 /** Something lies over the desk, also while its files are still on their way: then no key belongs to the desk. */
 const OVER = '.summit dialog[open], .summit .workArea[inert], .summit :popover-open, .summit [role=menu]';
+/** Keys after which somebody types an amount, a price or a leverage at once. */
+const AMOUNTS = new Set(['Move stop', 'Ladder', 'Leverage and margin', 'Edit margin', 'Withdraw', 'Send']);
 function editing(e: KeyboardEvent) {
   return (
     e.repeat ||
@@ -80,6 +82,8 @@ export function DeskKeys() {
     { takers } = useStopMove();
   const timer = useRef<number | null>(null),
     [holding, set] = useState<string | null>(null);
+  /** Until then a digit is the start of an amount, whose field is on its way or was refused. It never becomes the size of an order. */
+  const amountUntil = useRef(0);
   const button = useRef<HTMLButtonElement>(null),
     chart = useChartInFocus(market, button),
     named = chart ?? market;
@@ -109,6 +113,8 @@ export function DeskKeys() {
     if (!action || (action !== 'Shortcuts' && (e.ctrlKey || e.altKey || e.metaKey))) return;
     const id = button.current && document.activeElement === button.current ? named : (chartInFocus()?.dataset.market ?? market);
     e.preventDefault();
+    if (action.startsWith('Size ') && e.timeStamp < amountUntil.current) return;
+    amountUntil.current = AMOUNTS.has(action) ? e.timeStamp + 1_500 : 0;
     if (action === 'Close market') {
       start(id);
       return;

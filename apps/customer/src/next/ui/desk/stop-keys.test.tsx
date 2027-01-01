@@ -227,6 +227,25 @@ test('the keys for orders, margin and money open a review, a form or a word, and
   expect(reviewed).toEqual([{ do: 'cancel', orders: 'all', market: 'ETH-PERP' }]);
 });
 
+// Catches: the 2 of "add $2" becoming an order of 20% of the account, because there is no margin to change or its form isn't there yet.
+test('a digit right after a key that asks for an amount never sizes an order', async () => {
+  await show([long]);
+  await press('m', { shiftKey: true });
+  expect(tell).toHaveBeenCalledOnce();
+  await press('2');
+  expect(prepare).not.toHaveBeenCalled();
+  await pass(1_600);
+  await press('2');
+  expect(prepare.mock.calls).toEqual([[{ action: 'Size 20%', market: 'ETH-PERP' }]]);
+  await press('w');
+  await press('b');
+  await press('5');
+  expect(prepare.mock.calls.slice(1)).toEqual([
+    [{ action: 'Buy at market', market: 'ETH-PERP' }],
+    [{ action: 'Size 50%', market: 'ETH-PERP' }],
+  ]);
+});
+
 // Catches: a footer that names the desk's market while the key, or a press on it, reviews closing the focused chart's (#20420).
 test('the footer names the market its key and a press on it would close', async () => {
   const frame = document.createElement('div');

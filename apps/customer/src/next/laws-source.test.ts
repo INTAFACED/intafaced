@@ -13612,6 +13612,7 @@ ui/columns/with-kept.ts → 1 | 0
 ui/desk/Answer.tsx → 10 | 15
 ui/desk/CommandRow.tsx → 12 | 0
 ui/desk/Commands.tsx → 8 | 10
+ui/desk/DeskKeys.tsx → 1 | 0
 ui/desk/FirstTrade.tsx → 4 | 3
 ui/desk/Guards.tsx → 0 | 1
 ui/desk/LeftToday.tsx → 2 | 2
