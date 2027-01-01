@@ -1,8 +1,3 @@
 const p = await open('phone'), l = await open('laptop'); p.page.setDefaultTimeout(9000); const d = () => p.page.getByRole('dialog').last();
-await d().getByLabel(/I am not located in/).last().check({ timeout: 5000 }).catch(async () => d().getByText(/I am not located in/).last().tap()); await kit.wait(800); const h = p.page.getByRole('button', { name: /^Hold to/ }).last();
-await h.waitFor({ timeout: 9000 }); await h.click({ delay: 1600 }); const t0 = Date.now(); let was = '';
-const see = async (ms, tag) => { const end = Date.now() + ms; while (Date.now() < end) { const s = await total(); if (s !== was) { print(tag + ' +' + ((Date.now() - t0) / 1000).toFixed(1) + 's ' + s); was = s; } await kit.wait(200); } };
-await see(5000, 'open laptop'); 
-await l.page.reload(); await see(14000, 'reloaded laptop'); await l.snap('after-deposit');
-print('PHONE ' + (await kit.squash(d())).slice(0, 300));
-await l.page.reload(); await see(9000, 'again');
+await d().getByRole('button', { name: /^Withdraw/ }).first().tap(); await kit.wait(1500);
+print((await kit.squash(d())).slice(200, 800)); print((await kit.pressable(p.page)).toString().slice(0,900));
