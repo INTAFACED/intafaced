@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Create","an","account","to","join"]);
+await globalThis.nc.do(print, ["say","10","Email only, no MetaMask option. It says 'We make one for you. You can connect your own later.' OK, my MetaMask is locked anyway, so fine, email it is."]);
