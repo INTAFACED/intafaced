@@ -1,2 +1,10 @@
-print(page.url());
-print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' | ').slice(0,1200));
+const txt=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+const said=async()=>((await txt()).match(/Last stop loss[^]*?(In the last 24|$)/)||[''])[0].slice(0,250);
+await kit.price('SOL', 145); await page.waitForTimeout(5000);
+print('at145:', await said() || '(silent)');
+await kit.price('SOL', 143.99); await page.waitForTimeout(5000);
+print('at143.99:', await said() || '(silent)');
+await kit.price('SOL', 142); await page.waitForTimeout(5000);
+print('at142:', await said());
+print(await t.ask('limit $30'));
+await t.snap('a2-limit-asked');
