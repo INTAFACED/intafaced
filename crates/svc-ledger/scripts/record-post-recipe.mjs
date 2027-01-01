@@ -98,6 +98,7 @@ const CAMPAIGNS_RECIPES = [
 ];
 const TRADE_RECIPES = ['builderFeeEarn', 'builderFeeReceive', 'ownFundsMove', 'feeShareBudgetFund', 'feeShareOwe'];
 const PAY_RECIPES = ['merchantFeeEarn', 'partnerFeeEarn'];
+const BANK_RECIPES = ['partnerShareEarn', 'partnerShareReturn'];
 
 const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
 {
@@ -581,6 +582,39 @@ const PAY_BODIES = [
 fuzz(PAY_BODIES, 'merchantFeeEarn', PAY_MERCHANT_FEE);
 fuzz(PAY_BODIES, 'partnerFeeEarn', PAY_PARTNER_FEE);
 
+const BANK_CALLERS = [
+  { kind: 'bound', service: 'svc-bank' },
+  { kind: 'bound', service: 'svc-trade' },
+  { kind: 'legacy', claimed: 'svc-bank' },
+  { kind: 'legacy', claimed: null },
+  null,
+];
+const BANK_EARN = { partnerId: 'shop-partner', module: 'bank', paymentId: 'sale-1', assetId: 'USDC', amount: '0.32' };
+const BANK_RETURN = { ...BANK_EARN, refundId: 'refund-1', amount: '0.11' };
+FIELDS.partnerShareEarn = {
+  partnerId: PAY_FEE_MODULES,
+  module: PAY_FEE_MODULES,
+  paymentId: PAY_FEE_REFS,
+  assetId: ASSETS,
+  amount: SOME_AMOUNTS,
+};
+FIELDS.partnerShareReturn = { ...FIELDS.partnerShareEarn, refundId: PAY_FEE_REFS };
+const BANK_BODIES = [
+  { recipe: 'partnerShareEarn', input: { ...BANK_EARN, assetId: 'IDR', amount: '15000' } },
+  { recipe: 'partnerShareReturn', input: { ...BANK_RETURN, assetId: 'IDR', amount: '15000' } },
+  { recipe: 'partnerShareEarn', input: { ...BANK_EARN, amount: '0.000000000000000001' } },
+  { recipe: 'partnerShareEarn', input: { ...BANK_EARN, amount: MAX } },
+  { recipe: 'partnerShareReturn', input: { ...BANK_RETURN, amount: MAX } },
+  { recipe: 'partnerShareEarn', input: { ...BANK_EARN, partnerId: 'p'.repeat(64), paymentId: 'q'.repeat(114) } },
+  { recipe: 'partnerShareEarn', input: { ...BANK_EARN, partnerId: 'p'.repeat(64), paymentId: 'q'.repeat(115) } },
+  { recipe: 'partnerShareReturn', input: { ...BANK_RETURN, partnerId: 'p'.repeat(64), refundId: 'q'.repeat(112) } },
+  { recipe: 'partnerShareReturn', input: { ...BANK_RETURN, partnerId: 'p'.repeat(64), refundId: 'q'.repeat(113) } },
+  { recipe: 'partnerShareEarn', input: BANK_RETURN },
+  { recipe: 'partnerShareReturn', input: BANK_EARN },
+];
+fuzz(BANK_BODIES, 'partnerShareEarn', BANK_EARN);
+fuzz(BANK_BODIES, 'partnerShareReturn', BANK_RETURN);
+
 function kindOf(asked, said) {
   const recipe = isRecord(asked) ? asked.recipe : null;
   // Who or what ended an escrow decides whether it may be refunded, word by word.
@@ -639,6 +673,7 @@ function recording(recipes, bodies, callers) {
 const campaigns = recording(CAMPAIGNS_RECIPES, CAMPAIGNS_BODIES, CAMPAIGNS_CALLERS);
 const trade = recording(TRADE_RECIPES, TRADE_BODIES, TRADE_CALLERS);
 const pay = recording(PAY_RECIPES, PAY_BODIES, PAY_CALLERS);
+const bank = recording(BANK_RECIPES, BANK_BODIES, BANK_CALLERS);
 
 const SCHEMAS = `${CRATE}src/door/schemas.json`;
 const tree = JSON.parse(readFileSync(SCHEMAS, 'utf8'));
@@ -770,6 +805,7 @@ const outputs = [
   [`${CRATE}tests/fixtures/recipes/campaigns.jsonl`, campaigns.text],
   [`${CRATE}tests/fixtures/recipes/trade.jsonl`, trade.text],
   [`${CRATE}tests/fixtures/recipes/pay.jsonl`, pay.text],
+  [`${CRATE}tests/fixtures/recipes/bank.jsonl`, bank.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -784,7 +820,7 @@ for (const [file, text] of outputs) {
     }
   } else writeFileSync(file, text);
 }
-const groups = { campaigns, trade, pay };
+const groups = { campaigns, trade, pay, bank };
 const counts = Object.entries(groups).map(([name, { cases, posts }]) => `${name} ${cases} bodies (${posts} distinct posts)`);
 console.log(`${counts.join(', ')}, ${nodesOut.length} schema parts`);
 if (stale) process.exit(1);

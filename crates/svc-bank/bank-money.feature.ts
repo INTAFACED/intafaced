@@ -5,6 +5,7 @@ export default {
   never: [
     'Every movement is one booking in the ledger, never a balance of its own.',
     'A schedule pays once for each date.',
+    'Our part of a shop payment goes back with a refund.',
     'Only its owner hears that a bill didn’t go out, once, and never while it may have left.',
   ],
   note: 'On the beta every bank and card partner is a TEST stand-in.',
@@ -14,6 +15,7 @@ export default {
   code: ['crates/svc-bank/src', 'apps/customer/src/next/live/rooms/pay/bank.ts', 'apps/customer/src/next/plug/rooms/bank.ts'],
   proof: [
     'crates/svc-bank/tests/spaces_db.rs',
+    'crates/svc-bank/tests/our_part_db.rs',
     'crates/svc-bank/tests/transfers_send_db.rs',
     'crates/svc-bank/tests/transfers_schedules_db.rs',
   ],

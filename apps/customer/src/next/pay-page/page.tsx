@@ -26,7 +26,8 @@ import {
   who,
 } from '../get-paid/words';
 import { Trades } from '../get-paid/trades';
-import { SpeechSwitch } from '../speech/speaks';
+import {} from '../speech/speaks';
+import { SpeechSwitch } from '../speech/switch';
 import { SpeechIs, useSpeech, type Speech } from '../speech/speech';
 import { Pane, Pool } from '../ui/glass/pool';
 import { ask } from './calls';

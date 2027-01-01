@@ -49,6 +49,7 @@ export const USER_VENUE_READS = {
   ownMoves: { path: '/own-moves', args: ['account', 'past'] },
   builderFeeApproval: { path: '/builder-fee-approval', args: ['account', 'builder'] },
   feeStatus: { path: '/fee-status', args: ['account'] },
+  referral: { path: '/referral', args: ['account'] },
   builderTotals: { path: '/builder-totals', args: ['builder'] },
   builderClaims: { path: '/builder-claims', args: ['builder'] },
   builderAccountMode: { path: '/builder-account-mode', args: ['builder'] },

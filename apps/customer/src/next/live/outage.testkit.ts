@@ -172,6 +172,7 @@ export function services() {
         },
       ]),
     'orders/history': () => ({ status: 200, body: { venueId: 'TEST', orders: [], next: null, asOf: new Date().toISOString() } }),
+    protections: () => ({ status: 200, body: { protections: [] } }),
     fills: () => read([]),
     deposits: () => read([]),
     withdrawals: () => read([]),

@@ -313,6 +313,20 @@ export interface SpotPerpsTransferIntent {
   readonly moveKey: string;
 }
 
+/**
+ * Everything the exchange owes this address for fees of ours that others paid there, in one payment into its own account. The exchange
+ * decides the amount when it gets this, so a second one finds nothing left and pays nothing twice.
+ */
+export interface ClaimRewardsIntent {
+  readonly kind: 'claim_rewards';
+}
+
+/** Names who brought this account to the exchange. It can be done once and never changed, so nothing of ours sends it without the person's own yes. */
+export interface SetReferrerIntent {
+  readonly kind: 'set_referrer';
+  readonly code: string;
+}
+
 export interface SetAccountModeIntent {
   readonly kind: 'set_account_mode';
   readonly mode: VenueAccountMode;
@@ -432,6 +446,8 @@ export type VenueIntent =
   | WithdrawIntent
   | UsdSendIntent
   | ApproveBuilderFeeIntent
+  | ClaimRewardsIntent
+  | SetReferrerIntent
   | ApproveAgentIntent
   | RevokeAgentIntent
   | CreateSubAccountIntent
@@ -454,6 +470,8 @@ export const OWNER_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueInt
   'withdraw',
   'usd_send',
   'approve_builder_fee',
+  'claim_rewards',
+  'set_referrer',
   'approve_agent',
   'revoke_agent',
   'create_sub_account',
@@ -472,6 +490,8 @@ export const OWNER_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueInt
 
 export const MAIN_ACCOUNT_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueIntentKind>([
   'usd_send',
+  'claim_rewards',
+  'set_referrer',
   'create_sub_account',
   'sub_account_transfer',
   'move_position',
@@ -647,6 +667,14 @@ export interface VenueBuilderAccountMode {
   readonly builder: string;
   readonly mode: MaybeKnown<string>;
   readonly required: MaybeKnown<string>;
+}
+
+export interface UserVenueReferral {
+  /** Who brought this account there, for good. Null: nobody was named yet. */
+  readonly referredBy: { readonly address: string; readonly code: string } | null;
+  /** What the exchange takes off its own fees for an account that names somebody, and what it pays that one of them. Shares of one. */
+  readonly takesOff: Amount;
+  readonly pays: Amount;
 }
 
 export interface UserVenueBuilderClaim {
@@ -1192,6 +1220,26 @@ export interface UserVenueDepositRoute {
   readonly arrivalSeconds?: number | null;
   /** The payment says which of the wallet's accounts it is for (`withDepositAccount`). Only practice on its TEST chain reads that. */
   readonly namesAccount?: true;
+}
+
+/**
+ * Money that goes in over Circle's CCTP and not by a plain transfer: `address` is Circle's contract on that network, and what arrives is the
+ * amount less `circle.fee`. A plain transfer to that address is lost, so this route always travels under a name of its own and never as a
+ * `UserVenueDepositRoute` somebody could take for the usual one.
+ */
+export interface UserVenueCircleRoute extends UserVenueDepositRoute {
+  readonly circle: CircleDepositWay;
+}
+
+export interface CircleDepositWay {
+  /** In the coin itself, as a decimal string. Circle keeps it out of the amount. */
+  readonly fee: string;
+  /** Circle's number for where it arrives, and the contract there that pays it into the account. */
+  readonly domain: number;
+  readonly forwarder: string;
+  /** What the coin's own contract calls itself in a signature. */
+  readonly tokenName: string;
+  readonly tokenVersion: string;
 }
 
 export interface UserVenueAssetRoute {
@@ -2084,6 +2132,7 @@ export interface UserVenue {
   scheduledCancel?(account: UserVenueAccount, signed?: SignedScheduledCancels): Promise<AsOf<UserVenueScheduledCancel>>;
   feeStatus?(account: UserVenueAccount | null): Promise<AsOf<VenueFeeStatus>>;
   builderFeeApproval(account: UserVenueAccount, builder: string): Promise<AsOf<Amount>>;
+  referral?(account: UserVenueAccount): Promise<AsOf<UserVenueReferral>>;
   builderTotals?(builder: string): Promise<AsOf<MaybeKnown<VenueBuilderTotals>>>;
   builderClaims?(builder: string): Promise<AsOf<readonly UserVenueBuilderClaim[]>>;
   builderAccountMode?(builder: string): Promise<AsOf<VenueBuilderAccountMode>>;
@@ -2218,6 +2267,8 @@ export function assertBusinessKey(venueId: string, key: unknown, label: string):
   return trimmed;
 }
 
+export const REFERRAL_CODE_RE = /^[A-Za-z0-9]{1,20}$/;
+
 export function assertSignerMaySign(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): void {
   const venueId = account.venueId;
   if (signer.role === 'owner' && signer.address.toLowerCase() !== account.owner.toLowerCase()) {
@@ -2291,6 +2342,9 @@ export function assertSignerMaySign(account: UserVenueAccount, signer: VenueSign
       throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a margin change must be positive' });
     }
     assertBusinessKey(venueId, intent.changeKey, 'change key');
+  }
+  if (intent.kind === 'set_referrer' && !REFERRAL_CODE_RE.test(intent.code)) {
+    throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a referral code is 1 to 20 letters and digits' });
   }
   if (intent.kind === 'spot_perps_transfer') {
     if (intent.direction !== 'perps_to_spot' && intent.direction !== 'spot_to_perps') {

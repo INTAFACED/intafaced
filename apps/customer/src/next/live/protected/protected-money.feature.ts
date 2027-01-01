@@ -12,6 +12,10 @@ export default {
     'heir',
     'limits on chain',
     'social recovery',
+    'daily limit',
+    'a day out of it',
+    'send in',
+    'send back',
   ],
   for: 'Puts money in an account on the chain with waiting times, limits, guardians and an heir.',
   never: [

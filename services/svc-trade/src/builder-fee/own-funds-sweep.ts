@@ -12,7 +12,7 @@ import {
   type WithdrawIntent,
 } from '@intafaced/venue-contracts';
 
-const OWN_FUNDS_ASSET = 'USDC';
+export const OWN_FUNDS_ASSET = 'USDC';
 
 export type OwnFundsSweepState = 'sent' | 'held' | 'posted' | 'failed';
 
