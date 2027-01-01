@@ -1,4 +1,8 @@
-await t.go('/uc/account');
-await page.waitForTimeout(1500);
-print(page.url(), (await page.locator('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).join(' | ').slice(0,1500));
-await t.snap('account');
+await page.getByRole('button', { name: /^Freeze everything/ }).click();
+await page.waitForTimeout(800);
+const b = page.getByRole('button', { name: /^Hold to freeze/ });
+print('hold button', await b.count());
+await b.click({ delay: 2500 });
+await page.waitForURL(/\/login/, { timeout: 20000 }).catch(()=>print('no login', page.url()));
+print(page.url(), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,500));
+await t.snap('after-freeze');
