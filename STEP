@@ -1,5 +1,5 @@
 const p = ph.page
-await p.getByRole('button',{name:'Buy',exact:true}).evaluate(e=>e.click()); await p.waitForTimeout(3000)
+await p.getByRole('button',{name:'Buy',exact:true}).last().evaluate(e=>e.click()); await p.waitForTimeout(3000)
 await p.getByRole('tab',{name:'From my wallet'}).evaluate(e=>e.click()); await p.waitForTimeout(3000)
 const show = p.getByRole('button',{name:/Show that it’s your wallet/}); if (await show.count()) { await show.evaluate(e=>e.click()); await p.waitForTimeout(8000) }
 await p.getByRole('tab',{name:'Regularly'}).evaluate(e=>e.click()); await p.waitForTimeout(2000)
