@@ -1,7 +1,5 @@
-globalThis.supplier = (await words(c.page)).match(/@(\w+)/)[1];
-await page.goto(new URL('/my/till', page.url()).href); await until(page, /Cobrar|comercio/); await kit.wait(500);
-const later = page.getByRole('button', { name: 'Ahora no' }); if (await later.count()) await later.click();
-await page.getByRole('button', { name: 'Tus dólares y proveedores' }).click(); await until(page, /Proveedores pagados/); await kit.wait(600); print((await words(page)).slice(0, 400)); await t.snap('es-9-dollars');
-await page.getByRole('button', { name: 'Pagar a un proveedor' }).click(); await until(page, /Recibe/); await kit.wait(500); print((await words(page)).slice(60, 900));
-await page.getByLabel('Recibe').last().fill('410,50'); const who = page.getByLabel(/usuario|recibe/i); print(await who.count());
-print(await kit.pressable(page)); await t.snap('es-10-supplier');
+const to = page.getByRole('textbox', { name: 'Para' }).last(); await to.fill(supplier); await kit.wait(2500);
+await page.keyboard.press('Enter'); await kit.wait(700);
+await page.getByRole('textbox', { name: 'Factura' }).last().fill('INV-204'); await kit.wait(600); print((await words(page)).slice(230, 800)); await t.snap('es-10-supplier');
+await page.getByRole('button', { name: /^Revisar/ }).last().click(); print('REVIEW', await until(page, /Mantené apretado para pagar/)); await kit.wait(500); print((await words(page)).slice(230, 1000)); await t.snap('es-11-review');
+await holdIt(page, /^Mantené apretado para pagar/); print('SENT', await until(page, /En camino|Llegó/, 60)); await until(page, /Llegó/, 60); await kit.wait(600); print((await words(page)).slice(100, 900)); await t.snap('es-12-supplier-paid');
