@@ -289,10 +289,13 @@ it('closes the day only when every rupiah is explained, and once after a lost an
     gap = { receipt: 'aaaaaaaa-0000-4000-8000-0000004ffca0', ours: '97500', theirs: '95700' };
   for (const [gaps, words] of [
     [[gap], 'Sale …4ffca0 Rp 1,800 is missing at the partner.'],
-    [[{ ...gap, theirs: null }], 'Sale …4ffca0 Rp 97,500 is missing at the partner.'],
-    [[{ ...gap, ours: null }], 'Sale …4ffca0 The partner shows Rp 95,700 more than your book.'],
-    [[{ ...gap, ours: '-97500', theirs: '-95700' }], 'Refund …4ffca0 The partner shows Rp 1,800 more than your book.'],
-    [[{ ...gap, ours: null, theirs: '-1' }], 'Refund …4ffca0 Rp 1 is missing at the partner.'],
+    [[{ ...gap, theirs: null }], 'Sale …4ffca0 The partner hasn’t listed this Rp 97,500 sale.'],
+    [[{ ...gap, ours: null }], 'Sale …4ffca0 Only the partner shows this Rp 95,700 sale.'],
+    [[{ ...gap, ours: '-97500', theirs: '-95700' }], 'Refund …4ffca0 The partner shows Rp 1,800 less refunded.'],
+    [[{ ...gap, ours: '95700', theirs: '97500' }], 'Sale …4ffca0 The partner shows Rp 1,800 more than your book.'],
+    [[{ ...gap, ours: '-95700', theirs: '-97500' }], 'Refund …4ffca0 The partner shows Rp 1,800 more refunded.'],
+    [[{ ...gap, ours: '-97500', theirs: null }], 'Refund …4ffca0 The partner hasn’t listed this Rp 97,500 refund.'],
+    [[{ ...gap, ours: null, theirs: '-1' }], 'Refund …4ffca0 Only the partner shows this Rp 1 refund.'],
     [null, 'The payment partner doesn’t answer right now'],
   ] as const) {
     const { host, close } = await draw('book', { ...till([]), book: async () => ({ open: sums, gaps: gaps as Gap[] | null, days: [] }) });

@@ -11701,6 +11701,7 @@ ui/rooms/savings/words.ts
   nextSays() parse#0 → from
 ui/rooms/shop/book.tsx
   =diff → ours | theirs
+  =refund → ours | theirs
   Day · , → net
   Fee → fee
   Since you last closed Not closed yet → net
