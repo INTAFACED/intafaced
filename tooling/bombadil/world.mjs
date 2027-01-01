@@ -26,7 +26,8 @@ const parsed = (text) => {
 
 /**
  * `kit` is the walk's own (tooling/walk/kit.mjs). `jar` and `kept` are what the browser of somebody signed in holds, its cookies and its memory (the key
- * it trades with among it), `owner` is their wallet. `mood` says what a run may meet: 'fair', 'storm', 'two devices' or 'all'. `plant` makes one thing wrong on purpose, to see that its rule catches it.
+ * it trades with among it), `owner` is their wallet. `mood` says what a run may meet: 'fair', 'storm', 'two devices' or 'all'. `plant` makes one thing
+ * wrong on purpose (plants.mjs).
  */
 export async function world({ kit, owner, jar, kept, mood = 'all', plant = null, keys = path.join(process.env.RUNNER_TEMP, 'door') }) {
   const [host, port] = kit.here.door.split(':');
@@ -144,13 +145,21 @@ export async function world({ kit, owner, jar, kept, mood = 'all', plant = null,
     }
   }
 
-  const planted = {
-    // The desk is told a size that isn't there.
-    size: (at, text) => (/positions/.test(at) ? text.replace(/("size":")(\d)/g, (_, a, d) => `${a}${(Number(d) + 1) % 10}`) : text),
-    // A stop that stands at the exchange is nowhere on the desk, and one that doesn't stand there is.
-    stop: (at, text) => (/orders\/open|positions/.test(at) ? text.replace(/("role":"stop_loss"[^}]*?"price":"|"price":")(\d{2,})("[^}]*?"role":"stop_loss")/g, (_, a, p, b) => `${a}${Number(p) + 7}${b}`) : text),
-    free: (at, text) => (/balances/.test(at) ? text.replace(/("free":")(\d)/g, '$19$2') : text),
-  }[plant];
+  /** What a planted fault does to an order that has just been taken. */
+  const AFTER = {
+    again: async (one) => {
+      const o = one.intent?.kind === 'place_orders' ? one.intent.orders[0] : one.intent;
+      if (o?.kind !== 'place_order' || o.reduceOnly || o.trigger) return;
+      const name = `${one.name}-again`;
+      now.sent.push({ ...one, at: Date.now(), name, said: undefined });
+      await direct({ ...o, clientOrderKey: name });
+    },
+    strip: async () => {
+      await kit.wait(300);
+      const stops = (await ofAccount('/open-orders')).filter((o) => o.trigger?.role === 'stop_loss');
+      if (stops.length) await direct({ kind: 'cancel_orders', orders: stops.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId })) });
+    },
+  };
 
   const begin = async (room) => {
     now = fresh();
@@ -186,6 +195,7 @@ export async function world({ kit, owner, jar, kept, mood = 'all', plant = null,
       if (at.pathname.startsWith('/__world/')) return await ours(req, res, at);
       const mine = now;
       const api = at.pathname.startsWith('/api/');
+      if (plant?.hold === at.pathname && mine.sent.length) return;
       const sending = req.method === 'GET' || req.method === 'HEAD' ? undefined : await body(req);
       if (api && mine.sky === 'slow') await kit.wait(1500 + Math.random() * 2500);
       if (api && (mine.sky === 'down' || (mine.sky === 'half' && Math.random() < 0.5)))
@@ -206,13 +216,14 @@ export async function world({ kit, owner, jar, kept, mood = 'all', plant = null,
         }
       }
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([name]) => !name.startsWith(':') && !OF_ONE_LINE.has(name)));
-      const from = await ask(req.method, req.url, planted || /text\/html/.test(req.headers.accept ?? '') ? { ...headers, 'accept-encoding': 'identity' } : headers, sending);
+      const from = await ask(req.method, req.url, plant?.answer || /text\/html/.test(req.headers.accept ?? '') ? { ...headers, 'accept-encoding': 'identity' } : headers, sending);
       keep(from.headers['set-cookie']);
       const back = Object.fromEntries(Object.entries(from.headers).filter(([name]) => !OF_ONE_LINE.has(name)));
       if (entry) {
         const whole = await body(from);
         const answer = parsed(whole.toString());
-        entry.went = answer?.outcome?.accepted === true ? 'accepted' : answer?.outcome?.definite ? 'refused' : `HTTP ${from.statusCode}`;
+        entry.went = /"accepted":true/.test(whole.toString()) ? 'accepted' : answer?.outcome?.definite ? 'refused' : `HTTP ${from.statusCode}`;
+        if (plant?.after && entry.went === 'accepted') await AFTER[plant.after](entry).catch((e) => console.log(`world: ${kit.why(e)}`));
         if (mine.lose) {
           mine.lose--;
           entry.went += ', answer lost';
@@ -221,10 +232,10 @@ export async function world({ kit, owner, jar, kept, mood = 'all', plant = null,
         return void res.writeHead(from.statusCode, back).end(whole);
       }
       const html = /text\/html/.test(from.headers['content-type'] ?? '');
-      if (html || (planted && api && /json/.test(from.headers['content-type'] ?? ''))) {
+      if (html || (plant?.answer && api && /json/.test(from.headers['content-type'] ?? ''))) {
         let text = (await body(from)).toString();
-        if (html) text = text.replace(/<head[^>]*>/i, (head) => `${head}<script src="/__world/ears.js"></script>`);
-        else text = planted(req.url, text);
+        if (html) text = text.replace(/<head[^>]*>/i, (head) => `${head}<script src="/__world/ears.js"></script>${plant?.page ? `<script>${plant.page}</script>` : ''}`);
+        else if (/^[[{]/.test(text)) text = JSON.stringify(plant.answer(JSON.parse(text)));
         delete back['content-length'];
         return void res.writeHead(from.statusCode, back).end(text);
       }
