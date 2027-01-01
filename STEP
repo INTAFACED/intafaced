@@ -1,6 +1,4 @@
 const ph = await open('phone'); const p = ph.page;
-await ph.snap('76-phone-after');
-await p.getByRole('button', { name: /Close this page|Done/ }).first().click().catch(()=>{});
-await ph.go('/money'); await p.waitForTimeout(5000);
-await ph.snap('77-phone-money-after');
-return (await p.locator('body').innerText()).slice(0,800);
+await p.getByRole('button', { name: /^Savings/ }).first().click(); await p.waitForTimeout(4000);
+await ph.snap('78-phone-savings-on');
+return [(await p.locator('body').innerText()).slice(-900), await kit.pressable(p).then(s=>s.slice(-400))];
