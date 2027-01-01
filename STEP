@@ -1,6 +1,3 @@
-const [pay] = await Promise.all([page.context().waitForEvent('page',{timeout:15000}).catch(()=>null), page.getByRole('link',{name:'Open payment page'}).click()]);
-const q = pay ?? page; await q.waitForTimeout(8000);
-await q.screenshot({path:'/tmp/look-5988/gh/pay-page.png'}); print((await q.locator('body').innerText()).slice(0,1500)); print(await q.getByRole('button').allInnerTexts());
-const anon = await page.context().browser().newContext(); const a = await anon.newPage();
-const url = await page.evaluate(()=>location.origin);
-print('origin', url.replace(/\/\/[^.]+/, '//x'), pay? 'popup':'same tab');
+const q = page.context().pages().at(-1);
+await q.getByRole('button',{name:/^Use a new wallet/}).click(); await q.waitForTimeout(10000);
+await q.screenshot({path:'/tmp/look-5988/gh/pay-page-wallet.png'}); let x=await q.locator('body').innerText(); print(x.slice(0,1500)); print(await q.getByRole('button').allInnerTexts()); print(await q.locator('input[type=checkbox]').count());
