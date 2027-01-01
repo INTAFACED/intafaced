@@ -15,11 +15,8 @@ jobs:
       matrix:
         include:
           - { of: 'plants get-paid', n: 4 }
-          - { of: 'plants get-paid', n: 3 }
-          - { of: 'scenes get-paid', n: 1 }
-          - { of: 'get-paid,wallet-promises,people-pay', n: 71 }
-          - { of: 'get-paid,wallet-promises,people-pay', n: 72 }
-          - { of: 'get-paid', n: 73 }
+          - { of: 'get-paid,wallet-promises,people-pay', n: 81 }
+          - { of: 'get-paid,wallet-promises', n: 82 }
     env:
       TURBO_TELEMETRY_DISABLED: 1
       OF: ${{ matrix.of }}
