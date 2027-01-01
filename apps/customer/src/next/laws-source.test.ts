@@ -10287,7 +10287,7 @@ ui/glass/stage-told.ts
   =fees → paid.fees
   =funded → paid.funding
   =gain → v
-  =gone → alone.settled | alone
+  =gone → from | to | booked | alone.settled | alone
   =has → min·1 | min#0:n
   =held → change ×2
   =ideas → round·12·half-up | round#0:move | mark
@@ -10308,7 +10308,7 @@ ui/glass/stage-told.ts
   =next → each
   =notNow → says
   =now → safeMoney | plug | a
-  =of → profit ×2 | from ×2 | to ×2 | booked
+  =of → profit ×2 | from | to
   =open → profit ×2
   =other → plain#0:words | fee
   =out → value | from | to
@@ -10320,6 +10320,7 @@ ui/glass/stage-told.ts
   =past → from | to
   =price → mark ×2
   =rawMark → mark
+  =read → booked
   =reads → value
   =said → value | price
   =same → closed ×2
@@ -14129,7 +14130,7 @@ ui/columns/trade-amount.ts → 1 | 2
 ui/columns/trail.ts → 1 | 3
 ui/columns/waiting.ts → 1 | 0
 ui/columns/with-kept.ts → 1 | 0
-ui/desk/Answer.tsx → 10 | 15
+ui/desk/Answer.tsx → 11 | 16
 ui/desk/CommandRow.tsx → 12 | 0
 ui/desk/Commands.tsx → 8 | 10
 ui/desk/DeskKeys.tsx → 1 | 0

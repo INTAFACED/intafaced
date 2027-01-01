@@ -182,7 +182,8 @@ const tillSale = z.object({
   id,
   minor: unit,
   what: z.string(),
-  code: shopCode,
+  // In dollars it is the end of the page's address that guests pay on.
+  code: z.string().regex(/^[\x20-\x7e]{12,512}$/),
   madeMs: z.string(),
   // Null: not seen yet. The receipt number is the same as the customer's.
   arrivedMs: z.string().nullable(),
@@ -193,6 +194,8 @@ const tillSale = z.object({
   split: z.object({ id, minor: unit }).nullable(),
   // The shop called its code off, and nobody can pay it any more.
   closed: z.boolean(),
+  // In dollars: somebody is paying it, and then it is in and could still be taken back. Only with `arrivedMs` it is paid.
+  onWay: z.enum(['busy', 'received']).nullish(),
   // Whole rupiah that have gone back. A refund still under way isn't in it, but counts for what can go back.
   refunded: z.string().regex(/^\d{1,12}$/),
   refunds: z.array(tillRefund),
@@ -219,12 +222,19 @@ const tillShop = z.object({
   name: z.string().regex(/^[!-~](?:[ -~]{0,23}[!-~])?$/),
   city: z.string().regex(/^[!-~](?:[ -~]{0,13}[!-~])?$/),
 });
+/** In dollars `city` and `number` are empty. */
+const tillShopNow = z.object({ name: z.string(), city: z.string(), number: z.string() });
+/**
+ * Which of the caller's two shops. Missing: the one in rupiah, where `minor` is whole rupiah. `usd`: the one in dollars, where every `minor` is cents and what
+ * guests pay lies in the owner's own wallet. Each has its own name, cashiers, drawer and days, and nothing of one is ever added into the other.
+ */
+const which = { till: z.literal('usd').optional() };
 export const BANK_PAY_TILL = defineProcedure({
   ...write,
   name: 'bank.bankPay.till',
   path: 'bankPay.till',
   // All parts of one bill together are never more than the bill.
-  input: z.object({ id, minor: unit, what: z.string().max(60), split: z.object({ id, minor: unit }).optional() }),
+  input: z.object({ id, minor: unit, what: z.string().max(60), split: z.object({ id, minor: unit }).optional(), ...which }),
   output: tillSale,
   samples: [
     { verdict: 'accept', input: { id: testId, minor: '16000', what: 'Coffee' } },
@@ -236,7 +246,8 @@ export const BANK_PAY_TILL_REFUND = defineProcedure({
   ...write,
   name: 'bank.bankPay.tillRefund',
   path: 'bankPay.tillRefund',
-  input: z.object({ id, sale: id, minor: unit }),
+  // In dollars only what was paid in cash. The rest goes back from the owner's wallet, which signs it.
+  input: z.object({ id, sale: id, minor: unit, ...which }),
   output: tillRefund,
   samples: [
     { verdict: 'accept', input: { id: testId, sale: testId, minor: '100000' } },
@@ -244,7 +255,7 @@ export const BANK_PAY_TILL_REFUND = defineProcedure({
   ],
 });
 /** Cash at the till. `staff`: the cashier who did it, missing for the owner. It has to be who stands there when it arrives. */
-const hand = { staff: id.optional() };
+const hand = { staff: id.optional(), ...which };
 /** Opens the drawer with what lies in it. One is open at a time, and the day closes it. */
 export const BANK_PAY_TILL_DRAWER = defineProcedure({
   ...write,
@@ -285,6 +296,7 @@ export const BANK_PAY_TILL_SALES = defineProcedure({
   ...read,
   name: 'bank.bankPay.tillSales',
   path: 'bankPay.tillSales',
+  input: z.object(which).nullish(),
   // `checked` false: nobody could say what came in, so a sale that looks open may have been paid.
   // `shop` null: they haven't named it yet, and sell nothing before that. `me`: a cashier on shift, who reads what they sold themselves.
   output: z.object({
@@ -299,13 +311,18 @@ export const BANK_PAY_TILL_SALES = defineProcedure({
       .regex(/^\d{1,15}$/)
       .nullish(),
     staff: tillStaff,
-    shop: tillShop.extend({ number: z.string() }).nullable(),
+    shop: tillShopNow.nullable(),
     sales: z.array(tillSale),
     // The drawer that is open now. Null: none is. `last`: its newest line, which a count names so that no sale slips in beside it.
     drawer: z.object({ openedMs: z.string(), openedBy: z.string().nullable(), last: id, countedMs: z.string().nullable() }).nullish(),
     // Cash never came from the partner, so it is no part of `sales`. A cashier reads their own.
     cash: z.array(tillCashSale).nullish(),
   }),
+  samples: [
+    { verdict: 'accept', input: { till: 'usd' } },
+    { verdict: 'accept', input: null },
+    { verdict: 'refuse', input: { till: 'eur' } },
+  ],
 });
 const whole = z.string().regex(/^\d{1,15}$/);
 const signed = z.string().regex(/^-?\d{1,15}$/);
@@ -354,7 +371,13 @@ export const BANK_PAY_TILL_DAYS = defineProcedure({
   ...read,
   name: 'bank.bankPay.tillDays',
   path: 'bankPay.tillDays',
+  input: z.object(which).nullish(),
   output: tillDays,
+  samples: [
+    { verdict: 'accept', input: { till: 'usd' } },
+    { verdict: 'accept', input: null },
+    { verdict: 'refuse', input: { till: 'eur' } },
+  ],
 });
 /** Closes what came since the last close, if every rupiah is explained. The same `id` is the same day. */
 export const BANK_PAY_TILL_CLOSE = defineProcedure({
@@ -362,7 +385,7 @@ export const BANK_PAY_TILL_CLOSE = defineProcedure({
   name: 'bank.bankPay.tillClose',
   path: 'bankPay.tillClose',
   // With a drawer open: what was counted in it, and its newest line by then.
-  input: z.object({ id, counted: counted.optional(), last: id.optional() }),
+  input: z.object({ id, counted: counted.optional(), last: id.optional(), ...which }),
   output: tillDays,
   samples: [
     { verdict: 'accept', input: { id: testId } },
@@ -381,6 +404,7 @@ export const BANK_PAY_TILL_BOOK = defineProcedure({
       .optional(),
     fromMs: whole.optional(),
     toMs: whole.optional(),
+    ...which,
   }),
   output: z.array(
     z.object({
@@ -457,7 +481,7 @@ export const BANK_PAY_TILL_VOID = defineProcedure({
   ...write,
   name: 'bank.bankPay.tillVoid',
   path: 'bankPay.tillVoid',
-  input: z.object({ id }),
+  input: z.object({ id, ...which }),
   output: tillSale,
   samples: [
     { verdict: 'accept', input: { id: testId } },
@@ -469,8 +493,8 @@ export const BANK_PAY_TILL_SHOP = defineProcedure({
   ...write,
   name: 'bank.bankPay.tillShop',
   path: 'bankPay.tillShop',
-  input: tillShop,
-  output: tillShop.extend({ number: z.string() }),
+  input: z.union([z.object({ till: z.literal('usd'), name: z.string().trim().min(1).max(64) }), tillShop]),
+  output: tillShopNow,
   samples: [
     { verdict: 'accept', input: { name: 'Kopi Satu', city: 'Ubud' } },
     { verdict: 'refuse', input: 42 },
@@ -481,7 +505,7 @@ export const BANK_PAY_TILL_HIRE = defineProcedure({
   ...write,
   name: 'bank.bankPay.tillHire',
   path: 'bankPay.tillHire',
-  input: z.object({ id, name: z.string().min(1).max(40), pin }),
+  input: z.object({ id, name: z.string().min(1).max(40), pin, ...which }),
   output: tillStaff,
   samples: [
     { verdict: 'accept', input: { id: testId, name: 'Made', pin: '123456' } },
@@ -493,7 +517,7 @@ export const BANK_PAY_TILL_FIRE = defineProcedure({
   ...write,
   name: 'bank.bankPay.tillFire',
   path: 'bankPay.tillFire',
-  input: z.object({ id }),
+  input: z.object({ id, ...which }),
   output: tillStaff,
   samples: [
     { verdict: 'accept', input: { id: testId } },
