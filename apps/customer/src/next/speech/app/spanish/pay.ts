@@ -23,7 +23,11 @@ export default {
   'Available to borrow: {cash} more.': 'Disponible para pedir: {cash} más.',
   'Available to borrow: {cash}, {share} of your {coin}’s value.': 'Disponible para pedir: {cash}, {share} del valor de tus {coin}.',
   'Borrowing…': 'Pidiendo…',
-  'Borrow {brief}': 'Pedir {brief}',
+  'No connection. Nothing was sent. Try again once you’re back online.':
+    'Sin conexión. No se envió nada. Inténtalo de nuevo cuando vuelvas a tener conexión.',
+  'The bank couldn’t be reached. Nothing was sent. Try again.': 'No se pudo contactar con el banco. No se envió nada. Inténtalo de nuevo.',
+  'Hold to borrow': 'Mantén pulsado para pedir',
+  'Hold to borrow {brief}': 'Mantén pulsado para pedir {brief}',
   '{brief} repaid.': '{brief} devueltos.',
   'Paid from Trading. Your collateral is released as you repay.': 'Pagado desde Trading. Tu garantía se libera a medida que devuelves.',
   'Loan repaid. Your collateral is released.': 'Préstamo devuelto. Tu garantía está liberada.',

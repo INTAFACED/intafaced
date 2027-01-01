@@ -3209,11 +3209,11 @@ async function startAdapter({ name, argv, env, cwd, url, extra, answers = () => 
   if (await portOpen(PORTS[name])) portTaken(PORTS[name], name);
   if (runsInHost(name)) {
     const rec = await startHostedUnit({ name, kind: 'helper', env, helperArgs: helperArgsFor(name, env), extra });
-    await waitHealthy(name, url, rec.pid, 20_000);
+    await waitHealthy(name, url, rec.pid);
     return;
   }
   const pid = startProc(name, argv, env, cwd, extra);
-  await waitHealthy(name, url, pid, 20_000);
+  await waitHealthy(name, url, pid);
 }
 
 function venueAnswersFor(healthText, kind, hl, strict = false) {

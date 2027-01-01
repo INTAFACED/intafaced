@@ -65,6 +65,14 @@ export class PracticePartner implements Partner {
       return pays;
     });
     if (silent.now) throw new Error('the answer got lost');
+    return this.word(at, id, made);
+  }
+  async found({ at, terms }: Order): Promise<Word | null> {
+    const id = spendId(at, terms);
+    const [was] = await this.sql<Row[]>`SELECT made FROM practice_partner WHERE id = ${id}`;
+    return was ? this.word(at, id, was.made) : null;
+  }
+  private async word(at: Order['at'], id: Hex, made: boolean): Promise<Word> {
     const { domain, types, primaryType, message } = made ? paidTypedData(at, id) : notPaidTypedData(at, id);
     return { made, signature: await this.account.signTypedData({ domain, types, primaryType, message }) };
   }

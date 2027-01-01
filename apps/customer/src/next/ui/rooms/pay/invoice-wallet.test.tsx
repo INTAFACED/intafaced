@@ -122,7 +122,7 @@ it('says what keeps a bill from leaving the wallet', async () => {
   for (const [has, now, why] of [
     ['100', {}, 'Your wallet is $60.00 short.'],
     ['200', { stopped: true }, 'You stopped payments from your wallet'],
-    ['200', { today: { left: '90', more: null } }, 'Your daily limit lets $90.00 go now.'],
+    ['200', { today: { left: '90', more: null } }, 'Your limit lets $90.00 go now.'],
   ] as const) {
     const page = await open(has, {}, {}, now);
     expect(page.host.textContent).toContain(why);

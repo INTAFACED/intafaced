@@ -17,7 +17,7 @@ export default {
             'You need BTC or HYPE in Trading. If you have none, [buy some](buy-a-coin) first.',
             'Type `borrow` in Search and open it. It shows how much you can borrow.',
             'Type an amount. Below it stands how much of your coin is locked, and the price at which the exchange can sell it.',
-            'Press the button with the amount. The dollars are in Trading at once.',
+            'Hold the button with the amount until it is full. The dollars are in Trading at once.',
           ],
         },
         'To spend them, [transfer them](money) to your wallet. That costs a fee, which you see first.',
@@ -26,7 +26,7 @@ export default {
     {
       title: 'When a shop costs more than you have',
       has: [
-        'Under **Loan at checkout**, say the most you want to owe and press **Turn on**. A shop payment you can’t cover then offers a loan for just what is missing. Your wallet, savings and free dollars in Trading go first. You see what it costs and sign each one.',
+        'Under **Loan at checkout**, say the most you want to owe and press **Turn on**. A shop payment you can’t cover then offers a loan for just what is missing. Your wallet, savings and free dollars in Trading go first. You see what it costs and hold to take each one.',
       ],
     },
     {

@@ -411,6 +411,21 @@ it('what is painted stays covered when the language changes under the veil, and 
   speakEnglish();
   expect(paint()).toBe('Close $1,234.50');
 });
+// Catches: a row that opens something and says that it is open, because its word stands in an element inside the button.
+it('a row that is pressed says what it does, and an open order is still open', async () => {
+  const { Row } = await import('../../ui/you/parts.tsx');
+  await act(async () =>
+    page.render(
+      <>
+        <Row face="wallet" name="BTC" end="Open" press={() => undefined} />
+        <Row face="copy" name="BTC" end="Copy" press={() => undefined} />
+        <Row face="wallet" name="BTC" end="Open" />
+        <em>Open</em>
+      </>,
+    ),
+  );
+  expect([...root.querySelectorAll('.end, em')].map((x) => x.textContent)).toEqual(['Abrir', 'Copiar', 'Abierta', 'Abierta']);
+});
 // Catches: a filter that compares the Spanish word of a choice with the English one.
 it('a choice without a value still answers in English', () => {
   expect(propsSaid('option', { children: 'Close' }, said, null)).toEqual({ children: 'Cerrar', value: 'Close' });

@@ -125,7 +125,11 @@ export interface Seen {
   readonly ideas?: Answer<InIdeas> | null;
   /** In their wallet, on a network of its own where orders from it trade. Null or left out: nothing that isn't counted in the wallet. */
   readonly orders?: Answer<InOrders> | null;
-  readonly between: Answer<readonly Between[]> & { readonly flying?: readonly string[]; readonly unknown?: readonly Between[] };
+  readonly between: Answer<readonly Between[]> & {
+    readonly flying?: readonly string[];
+    readonly landed?: readonly string[];
+    readonly unknown?: readonly Between[];
+  };
   readonly price: (asset: string, where: Where) => Dec | null;
   readonly change: (asset: string, where: Where) => Dec | null;
   readonly name: (asset: string) => string | null;
@@ -140,6 +144,8 @@ export interface Have {
   readonly gaps: readonly Gap[];
   /** The moves between two places that the new one doesn't show yet, by the id of each. */
   readonly flying: readonly string[];
+  /** Those whose list is behind: it says that they are on their way, and the money lies in one of their two places already. Left out: none. */
+  readonly landed?: readonly string[];
   /** Out of the savings and in the wallet, which was last read before that: it is among what is on its way, and can be paid with. Left out: nothing is. */
   readonly refill?: Dec;
   readonly copied: boolean;
@@ -638,6 +644,7 @@ export function haveOf(seen: Seen, now: number): Have {
     places,
     gaps,
     flying: seen.between.flying ?? [],
+    ...(seen.between.landed ? { landed: seen.between.landed } : {}),
     ...(refill > ZERO ? { refill: str(refill) } : {}),
     copied,
     ...(beside === ZERO ? {} : { beside: str(beside) }),
