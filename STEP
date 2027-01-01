@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Create","account"]);
+await globalThis.nc.do(print, ["say","25","OK, I'm in I think. Now it wants me to join this group. 'One signature for the app fee' - what signature? I just want to buy. But someone sent me this link, and it says it costs the same without. The big button is Join, so I'll join. I don't see any other way to get to trading here."]);
