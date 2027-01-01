@@ -1,1 +1,4 @@
-return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500);
+const seen=[]; const on=r=>{ if(/\/api\//.test(r.url())) seen.push({u:r.url().replace(/^https?:\/\/[^/]+/,'').slice(0,90), m:r.method(), h:Object.keys(r.headers()).join(',')}); };
+page.on('request',on); await t.draws(60); await page.waitForTimeout(5000); page.off('request',on);
+const u=[...new Set(seen.map(s=>s.m+' '+s.u.split('?')[0]))];
+return {u:u.slice(0,30), h:seen[0]&&seen[0].h};
