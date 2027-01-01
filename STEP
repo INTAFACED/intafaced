@@ -1,11 +1,10 @@
 const out = {};
 const close = async () => { for (let i=0;i<4;i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(300);} };
-const box = page.getByRole('dialog').last();
 await close();
-await t.ask('ladder buy btc $600 from 48000 to 47000 stop 46000'); await page.waitForTimeout(3500);
-await t.snap('w20-ladder-search');
-out.search = (await box.innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(0,500);
+await t.ask('ladder buy btc $600 from 48000 to 47000 stop 46000 3 orders'); await page.waitForTimeout(3500);
 await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
-await t.snap('w20-ladder-review');
-out.review = (await page.locator('body').innerText()).split('\n').filter(l=>l.trim()).slice(-35).join(' | ').slice(-900);
+await t.snap('w21-ladder-review');
+const body = (await page.locator('body').innerText()).split('\n').filter(l=>l.trim());
+const i = body.findIndex(l=>/^Review ·/.test(l));
+out.review = body.slice(i, i+40).join(' | ').slice(0,1200);
 return out;
