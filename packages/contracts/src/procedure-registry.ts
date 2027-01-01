@@ -252,6 +252,8 @@ const part_bank_ops_procedures: readonly ProcedureRecord[] = [
   m_bank_ops_procedures.BANK_OPS_CUSTOMER_BALANCE_ENTRIES,
   m_bank_ops_procedures.BANK_OPS_SET_CARD_STATUS,
   m_bank_ops_procedures.BANK_OPS_PARTNER_PAY_IN_RECON,
+  m_bank_ops_procedures.BANK_OPS_SHOP_RAIL,
+  m_bank_ops_procedures.BANK_OPS_SHOP_ALARMS,
   m_bank_ops_procedures.BANK_OPS_TRANSFER_DETAIL,
 ];
 

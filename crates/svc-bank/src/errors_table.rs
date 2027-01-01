@@ -674,6 +674,12 @@ pub static CODES: [Row; 262] = [
         suffix: false,
     },
     Row {
+        code: "bank.shop_not_now",
+        trpc: "SERVICE_UNAVAILABLE",
+        copy: None,
+        suffix: false,
+    },
+    Row {
         code: "bank.partner_reply_lost",
         trpc: "SERVICE_UNAVAILABLE",
         copy: None,
