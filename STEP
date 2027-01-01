@@ -1,7 +1,8 @@
-const p = t.page;
-const box = p.getByText(/Choose my Friday|Change my Friday/).first(); await box.click(); await p.waitForTimeout(500);
-await p.getByRole('button', { name: 'Fixed amount' }).click(); await p.getByLabel('Dollars to receive').fill('50');
-await p.getByRole('button', { name: 'Set my Friday' }).click(); await p.getByRole('button', { name: 'Confirm' }).click();
+const p = t.page; const say = async (x) => print(x, (await sheetOf()).slice(0, 420));
 const now = p.getByRole('button', { name: /for this week now/ });
-const from = Date.now(); await now.waitFor({ timeout: 20000 }).catch(() => print('NO BUTTON'));
-print(((Date.now() - from) / 1000).toFixed(1) + 's', (await sheetOf()).slice(0, 900)); await t.snap('offered');
+await now.dblclick(); const from = Date.now();
+const move = p.getByRole('button', { name: /^Move .* to wallet/ }).first();
+await move.waitFor({ timeout: 20000 }).catch(() => print('NO MOVE')); print(((Date.now() - from) / 1000).toFixed(1) + 's', (await sheetOf()).slice(0, 500)); await t.snap('ready');
+await move.dblclick(); const at = Date.now(); let was = '';
+for (let i = 0; i < 60; i++) { const s = (await sheetOf()).slice(0, 260); if (s !== was) { print(((Date.now() - at) / 1000).toFixed(0) + 's', s); was = s; } if (i > 20 && /\$50\.00 \| to spend/.test(s)) break; await p.waitForTimeout(700); }
+await t.snap('moved');
