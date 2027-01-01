@@ -1,4 +1,7 @@
-await page.getByRole('button',{name:/View a public account Lately/}).click(); await page.waitForTimeout(15000); await t.snap('public-view');
-const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ').replace(/0x[0-9a-fA-F]{4,}[^ ·]*/g,'[acct]');
-const btns=(await page.locator('button:visible, input:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean))).map(x=>x.replace(/0x[0-9a-fA-F]{4,}[^ ]*/g,'[acct]'));
-return {a:a.slice(0,900), btns:btns.filter(x=>/copy|leave|keep|use|account/i.test(x))};
+const mask=s=>s.replace(/0x[0-9a-fA-F]{4,}[^ ·]*/g,'[acct]');
+await page.waitForTimeout(5000);
+await t.go('/money'); await page.waitForTimeout(8000); await t.snap('money-copy');
+const m=mask((await page.locator('body').innerText()).replace(/\n+/g,' · '));
+await page.getByRole('button',{name:/Pay yourself/}).first().click(); await page.waitForTimeout(8000); await t.snap('payyourself-copy');
+const a=mask((await page.locator('body').innerText()).replace(/\n+/g,' · '));
+return {money:m.slice(0,700), pay: a.slice(a.indexOf('Comes in'), a.indexOf('Comes in')+600)};
