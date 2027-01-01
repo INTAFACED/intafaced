@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Long"]);
+await globalThis.nc.do(print, ["say","12","It already put a stop at 59.407. That's under 2%, not 3%. Chat says about 3% under, so ~58.70. Where do I change it? Maybe tap that line. And 'Worth / Loss' - I just want a small trade, not sure which one."]);
