@@ -483,6 +483,7 @@ export function Part({
   b,
   c,
   tone: t,
+  whole,
 }: {
   name: ReactNode;
   id?: string;
@@ -491,6 +492,7 @@ export function Part({
   b?: ReactNode;
   c?: ReactNode;
   tone?: 'warn' | 'good';
+  /** Its name is a sentence: it goes on in a second line and is never cut. */ whole?: boolean;
 }): JSX.Element {
   const col = useCol(),
     open = useOpen(),
@@ -520,7 +522,7 @@ export function Part({
       {inside}
     </button>
   ) : (
-    <div className="part">{inside}</div>
+    <div className={`part${whole ? ' whole' : ''}`}>{inside}</div>
   );
 }
 export function Head({

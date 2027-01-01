@@ -690,6 +690,16 @@ test('what stands beside a sum in the narrow list is never cut off', () => {
   expect(beside).not.toMatch(/ellipsis|overflow: hidden/);
 });
 
+// Catches: "Payments use it au…" in the panel of savings, and "One coin. Only dollars can be withd…" beside an open trade at 1440 × 900 (#22625).
+test('why money can’t be withdrawn is never cut off', () => {
+  const rules = (file: string) => readFileSync(`src/next/ui/${file}`, 'utf8').replace(/\s+/g, ' ');
+  expect(rules('columns/money.tsx')).toContain('<Part whole name={s.words}');
+  expect(/\.columns \.part\.whole \{([^}]*)\}/.exec(rules('columns/columns.css'))?.[1]).toMatch(/height: auto;.*white-space: normal;/);
+  expect(/& \.part\.whole \{([^}]*)\}/.exec(rules('glass/stage.css'))?.[1]).toContain('height: auto;');
+  expect(/& \.part\.whole \.name \{([^}]*)\}/.exec(rules('phone/phone.css'))?.[1]).toContain('white-space: normal;');
+  expect(/\.v-coins \.v-group \.name \{([^}]*)\}/.exec(rules('glass/money.css'))?.[1]).toContain('white-space: normal;');
+});
+
 // Catches: rejecting a wallet signature or leaving a move at `needs.what === 'signature'` immediately re-prompting the wallet via `sign()`.
 test('does not automatically re-prompt the wallet when a move waits for a signature', async () => {
   const reply = vi.fn(async () => ({ ok: true as const }));

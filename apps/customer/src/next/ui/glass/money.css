@@ -712,6 +712,11 @@
     color: var(--w2);
   }
 }
+/* Its words go on in a second line where trades stand beside it, in the same height. */
+.money .v-coins .v-group .name {
+  white-space: normal;
+  line-height: 13px;
+}
 .money .v-held .v-row ~ .v-group {
   margin-top: 7px;
 }
