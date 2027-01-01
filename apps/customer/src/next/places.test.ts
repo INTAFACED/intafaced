@@ -346,7 +346,7 @@ describe('room auth policy', () => {
 
 // Catches: a notice, push or mail that leads to a page the app doesn't have, to the door or to another website; svc-notify writes its links as text, so no type ties them to the addresses here.
 describe('the links svc-notify writes', () => {
-  const links = ['events.ts', 'market-halt-notice.ts', 'alerts/service.ts', 'alerts/waits.ts'].flatMap((file) => {
+  const links = ['events.ts', 'alerts/service.ts', 'alerts/waits.ts'].flatMap((file) => {
     const source = readFileSync(new URL(`../../../../services/svc-notify/src/${file}`, import.meta.url), 'utf8');
     const found = [...source.matchAll(/\bhref: (?:'([^'\n]*)'|`([^`\n]*)`)|'(\/[^'\n]*)'|`(\/[^`\n]*)`/g)].map((hit) =>
       hit
@@ -367,7 +367,7 @@ describe('the links svc-notify writes', () => {
     }
     // These say in one sentence that their page isn't in the app. Anything else has a page of its own.
     const waiting = links.filter((link) => nowhereOf(visitAt(new URL(link, origin)).part));
-    expect([...new Set(waiting)].sort()).toEqual(['/agents', '/agents/x1', '/p2p', '/p2p/orders/x1', '/p2p?makerId=x1', '/verification']);
+    expect([...new Set(waiting)].sort()).toEqual(['/verification']);
   });
 });
 

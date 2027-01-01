@@ -24,11 +24,13 @@ import {
   who,
 } from '../../../get-paid/words.ts';
 import { Trades } from '../../../get-paid/trades.tsx';
+import { asksSix } from '../../../get-paid/whose.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Page, Payment, Purchase } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
 import { Letter, Sum } from '../family.tsx';
 import { Bring } from '../pay/bring.tsx';
+import { Six } from '../pays-to.tsx';
 import '../pay/pay.css';
 import { No, useGo, useHere } from './kit.tsx';
 
@@ -73,6 +75,7 @@ function Buy(how: { page: Page; before: Purchase | undefined; invite: string | u
     [picked, pick] = useState(first),
     [opened, open] = useState(() => Date.now()),
     [hadFree, had] = useState(false),
+    [six, type] = useState(''),
     page = hadFree ? { ...its, freeDays: 0 } : its,
     { busy, no, why, run } = useGo(),
     doing = known(useLive(engine.doing)),
@@ -175,12 +178,16 @@ function Buy(how: { page: Page; before: Purchase | undefined; invite: string | u
                   ? ` We ask you again before ${NEXT[page.every]}.`
                   : ', each on its date. The money stays in your wallet until then, and you can cancel before any payment.'}
             </p>
+            {asksSix(page) ? <Six className="rk-field" value={six} type={type} /> : null}
             <Hold
-              off={busy}
+              off={busy || (asksSix(page) && six.trim().length < 6)}
               go={() =>
                 void run(async () => {
                   const begins = Date.parse(place?.payments[0]?.startsAt ?? ''),
-                    is = await engine.buy(page, invite === undefined ? { months, opened } : { months, opened, invite, begins });
+                    is = await engine.buy(
+                      page,
+                      invite === undefined ? { months, opened, ...(asksSix(page) ? { six } : {}) } : { months, opened, invite, begins },
+                    );
                   if ('refused' in is && is.refused === FREE_USED) had(true);
                   // What stood here can't be signed any more, so it is made ready anew before they press again.
                   if ('refused' in is && GONE.includes(is.refused)) {

@@ -429,6 +429,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     'ledger.caller_unbound': 'UNAUTHORIZED',
     'ledger.caller_forbidden': 'FORBIDDEN',
     'ledger.idempotency_conflict': 'CONFLICT',
+    'ledger.posting_reversed': 'CONFLICT',
     'ledger.frozen': 'PRECONDITION_FAILED',
     'ledger.custody_layer_off': 'PRECONDITION_FAILED',
     'ledger.writes_blocked_store_unavailable': 'SERVICE_UNAVAILABLE',
@@ -580,7 +581,6 @@ export const LEDGER_POST_RECIPE = defineProcedure({
 });
 
 export type PostRecipeCall = z.input<typeof LEDGER_POST_RECIPE.input>;
-export type PostRecipeReceipt = z.output<typeof LEDGER_POST_RECIPE.output>;
 
 export function postRecipeRequest(body: unknown): { readonly recipe: PostRecipeName; readonly request: PostRequest } {
   const named = isRecord(body) ? body.recipe : undefined;

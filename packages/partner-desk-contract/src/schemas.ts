@@ -377,5 +377,4 @@ export type OrderView = z.infer<typeof orderSchema>;
 export type PreparedOrderView = z.infer<typeof preparedOrderSchema>;
 export type StatementResult = z.infer<typeof statementResultSchema>;
 export type StatementView = z.infer<typeof statementSchema>;
-export type TypedDataView = z.infer<typeof typedDataSchema>;
 export type ReadyView = z.infer<typeof readySchema>;

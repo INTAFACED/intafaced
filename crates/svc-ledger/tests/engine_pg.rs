@@ -1107,3 +1107,35 @@ fn historical_chain_walk_keeps_the_sequence_prefix() {
         Chain::Ok { length: 1 },
     );
 }
+
+/// Catches: entries with a wrong time, which a restore to a chosen minute would sort onto the wrong side of it.
+#[test]
+fn a_clock_that_runs_wrong_books_nothing_and_a_right_one_does() {
+    let Some(b) = book() else { return };
+    let post = |clock_ms: fn() -> i64| {
+        let o = EngineOptions {
+            clock_skew_bound_ms: Some(5_000),
+            clock_ms,
+            ..options(Conflict::Refuse)
+        };
+        engine::post(
+            b.store.pool().unwrap(),
+            &request("pl.conc.deposit"),
+            &o,
+            &mut Vec::new(),
+        )
+    };
+    let wrong: [fn() -> i64; 2] = [
+        || svc_ledger::clock::system_ms() + 60_000,
+        || svc_ledger::clock::system_ms() - 60_000,
+    ];
+    for clock in wrong {
+        match post(clock) {
+            Err(PostError::Refused(f)) => assert_eq!(code(&f), "ledger.writes_blocked_clock_skew"),
+            other => panic!("not refused: {other:?}"),
+        }
+        assert_eq!(b.tx_count(), 0);
+    }
+    post(svc_ledger::clock::system_ms).unwrap();
+    assert_eq!(b.tx_count(), 1);
+}

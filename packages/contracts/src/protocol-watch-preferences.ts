@@ -36,17 +36,7 @@ export const tokenWatchlistPreferenceSchema = z
 export const addressWatchesPreferenceSchema = z
   .object({ namespace: z.literal(ADDRESS_WATCHES_NAMESPACE), version: z.number().int(), value: addressWatchesValueSchema.nullable() })
   .strict();
-export type TokenWatchlistPreference = z.infer<typeof tokenWatchlistPreferenceSchema>;
 export type AddressWatchesPreference = z.infer<typeof addressWatchesPreferenceSchema>;
-
-export function mergeTokenWatchlists(account: readonly string[], browser: readonly string[]): TokenWatchlistValue {
-  const merged = [...account];
-  for (const entry of browser) {
-    const key = entry.toLowerCase();
-    if (/^0x[0-9a-f]{40}$/.test(key) && !merged.includes(key)) merged.push(key);
-  }
-  return merged;
-}
 
 export function upsertAddressWatch(list: readonly AddressWatch[], watch: AddressWatch): AddressWatchesValue {
   const key = watch.address.toLowerCase();

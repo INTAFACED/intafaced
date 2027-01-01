@@ -1,4 +1,4 @@
-import { createHash, createSecretKey, type KeyObject } from 'node:crypto';
+import { createSecretKey, type KeyObject } from 'node:crypto';
 import { SignJWT, jwtVerify, errors as joseErrors, type JWTPayload } from 'jose';
 import { z } from 'zod';
 import { type Scope } from './scopes.js';
@@ -207,19 +207,4 @@ export async function verifyAccessToken(token: string, config: TokenConfig): Pro
     userId: claims.data.sub,
     expiresAt: new Date(payload.exp! * 1000),
   };
-}
-
-export function generateRefreshToken(): { token: string; hash: string } {
-  const bytes = new Uint8Array(48);
-  crypto.getRandomValues(bytes);
-  const token = base64url(bytes);
-  return { token, hash: hashRefreshToken(token) };
-}
-
-export function hashRefreshToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
-}
-
-function base64url(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString('base64url');
 }

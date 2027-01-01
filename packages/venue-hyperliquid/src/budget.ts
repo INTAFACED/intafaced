@@ -30,6 +30,23 @@ export const BOX_WEIGHT_BUDGET: VenueWeightBudget = {
   waitMs: 8_000,
 };
 
+/** What Hyperliquid gives one IP in a minute. */
+const ADDRESS_WEIGHT = 1_200;
+
+/**
+ * The same with room for whoever else asks from this IP, leaders' desks for one: together they stay under what it has. The floors stay whole, so
+ * a close, a cancel and a stop keep theirs, and only what is free for everybody gets smaller. `others` is a setting: blank is nobody.
+ */
+export function boxBudgetBeside(others: string | undefined): VenueWeightBudget {
+  const { backgroundFloor, orderFloor, exitFloor = 0, watch = 0, perAccount, limit } = BOX_WEIGHT_BUDGET;
+  const text = others?.trim() ?? '';
+  if (text === '') return BOX_WEIGHT_BUDGET;
+  const most = ADDRESS_WEIGHT - (perAccount + backgroundFloor + orderFloor + exitFloor + watch);
+  if (!/^\d{1,4}$/.test(text) || Number(text) > most)
+    throw new Error(`HL_OTHERS_WEIGHT_PER_MINUTE is a whole number from 0 to ${most}: with more, this server can't do its own work`);
+  return { ...BOX_WEIGHT_BUDGET, limit: Math.min(limit, ADDRESS_WEIGHT - Number(text)) };
+}
+
 export const BOX_HISTORY_KEEP_MS: Readonly<Record<string, number>> = {
   userFillsByTime: 45_000,
   userTwapSliceFillsByTime: 45_000,

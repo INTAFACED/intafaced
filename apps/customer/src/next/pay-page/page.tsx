@@ -9,6 +9,7 @@ import {
   CHAT,
   counted,
   dayOf,
+  extraOf,
   firstOf,
   isShort,
   most,
@@ -30,8 +31,11 @@ import {} from '../speech/speaks';
 import { SpeechSwitch } from '../speech/switch';
 import { SpeechIs, useSpeech, type Speech } from '../speech/speech';
 import { Pane, Pool } from '../ui/glass/pool';
+import { Six } from '../ui/rooms/pays-to';
+import { ReceiptFile } from '../ui/rooms/receipt-file';
 import { ask } from './calls';
 import { Fund, isEnough, Left, TopUp } from './from-exchange';
+import { asksSix, lastSix } from '../get-paid/whose';
 import { codeOf, inOurApp, playSum, usePayPage, type PayPage } from './use-page';
 import { hasMade, MAY_MAKE } from './wallets';
 
@@ -104,7 +108,9 @@ function ByLink(): JSX.Element {
     [chat, open] = useState<string | null>(null),
     [picked, pick] = useState(AT_FIRST),
     months = page?.kind === 'member' ? Math.min(picked, page.months) : 1,
-    member = bought !== null && !['over', 'to_sign'].includes(bought.state);
+    // Money of theirs that bought nothing is the first thing they have to read, where nothing can be bought any more. Anywhere else it stands above the ways to pay.
+    isDone = page !== null && page.shut !== null && ['paid', 'closed', 'ended'].includes(page.shut),
+    member = bought !== null && (!['over', 'to_sign'].includes(bought.state) || (isDone && extraOf(bought) !== undefined));
   // The wallet this page made needs nobody to open it.
   const { choose } = p,
     comes = member && bought.address === null && p.now.payer === null && page?.practice === true && hasMade();
@@ -236,7 +242,10 @@ function What({ page, bought }: { page: Sold; bought: Purchase | null }): JSX.El
         {group ? <Fact name="Includes">{`${group.title ?? 'The group'}, on ${CHAT[group.chat]}`}</Fact> : null}
         {page.freeDays > 0 ? <Fact name="Free trial">{`${page.freeDays} ${page.freeDays === 1 ? 'day' : 'days'}`}</Fact> : null}
         <Fact name={say('Currency')}>{say('{coin}, on {network}', { coin: page.network.coin, network: page.network.name })}</Fact>
-        <Fact name={say('Network fee')}>{say('Free. INTAFACED pays it')}</Fact>
+        <Fact name={say('Network fee')}>
+          {say(page.sends === 'buyer' ? 'Paid by your wallet, usually less than a cent' : 'Free. INTAFACED pays it')}
+        </Fact>
+        {page.sends === 'buyer' && page.signed ? <Fact name={say('Address')}>{say('Signed by the seller’s wallet')}</Fact> : null}
       </dl>
     </Pane>
   );
@@ -266,9 +275,22 @@ function Buy({
 }): JSX.Element {
   const { payer, doing, no, wallets, invited, place, used } = p.now,
     [name, call] = useState(''),
+    [six, type] = useState(''),
     speech = useSpeech(),
     { say, money } = speech,
+    compares = asksSix(page),
     member = page.kind === 'member';
+  if (p.now.swapped)
+    return (
+      <>
+        <h2>{say('Don’t pay here')}</h2>
+        <p role="alert">
+          {say(
+            'This page names another address than the seller gave. Nothing was charged. Ask the seller, in person or by phone, for a new link.',
+          )}
+        </p>
+      </>
+    );
   if (page.shut !== null) {
     const [title, why] = SHUT[page.shut];
     return (
@@ -404,6 +426,7 @@ function Buy({
           </div>
         </>
       ) : null}
+      {compares ? <Six className="gp-field" value={six} type={type} /> : null}
       <p className="gp-most">
         <b>{most(page, months, speech)}</b>
         {page.every === null
@@ -412,7 +435,12 @@ function Buy({
             ? ` We ask you again before ${NEXT[page.every]}. If you don’t renew, it ends.`
             : `, one ${PER[page.every].replace(/^a /, 'each ')}. The money stays ${payer.made ? 'at your address' : 'in your wallet'} until each date, and you can cancel before any payment.`}
       </p>
-      <button type="button" className="m-go" disabled={doing !== null} onClick={() => void p.buy({ months, name })}>
+      <button
+        type="button"
+        className="m-go"
+        disabled={doing !== null || (compares && six.trim().length < lastSix(page.leader.wallet).length)}
+        onClick={() => void p.buy({ months, name, six })}
+      >
         {doing ??
           (payer.made
             ? was?.address && isEnough(was.address, page)
@@ -457,13 +485,16 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
     loose = taken.some((x) => x.state === 'stopping'),
     entry = seat !== null && seat.door !== null && seat.state !== 'in',
     [first] = bought.payments,
+    unsent = p.unsent(),
     lacks = bought.payments.some(isShort);
-  const title =
-    bought.state === 'on'
+  const extra = extraOf(bought);
+  const title = extra
+    ? say(extra.back !== '0' ? 'Refunded' : page.shut === 'paid' ? 'Came twice' : 'Bought nothing')
+    : bought.state === 'on'
       ? seat === null || seat.state === 'in'
         ? bought.kind === 'member'
           ? 'Membership active'
-          : say('Paid')
+          : say(first?.final === false ? 'Received' : 'Paid')
         : seatSays[seat.state]
       : bought.state === 'door'
         ? 'Join the group'
@@ -478,16 +509,37 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
                 ? say('Check in progress')
                 : say('Paused')
               : bought.state === 'going'
-                ? lacks
-                  ? say('Insufficient funds')
-                  : first?.undone
-                    ? say('Not paid yet')
-                    : say('Sending payment')
+                ? unsent !== null
+                  ? say('Not sent yet')
+                  : lacks
+                    ? say('Insufficient funds')
+                    : first?.undone
+                      ? say('Not paid yet')
+                      : say('Sending payment')
                 : say('Status can’t be read right now');
   return (
     <>
       <h2>{title}</h2>
-      <p>{standing(bought, speech)}</p>
+      <p>
+        {unsent === null
+          ? standing(bought, speech)
+          : say('You’ve signed it, and your wallet hasn’t sent it. Send it by {time}, or it’s over and nothing is paid.', {
+              time: speech.date(when(unsent.payBefore), unsent.payBefore),
+            })}
+      </p>
+      {unsent === null ? null : payer !== null ? (
+        <button type="button" className="m-go" disabled={doing !== null} onClick={() => void p.goOn(null)}>
+          {doing ?? say('Send {amount}', { amount: money(sum(unsent.amount)) })}
+        </button>
+      ) : (
+        <div className="gp-wallets">
+          {wallets.map((w) => (
+            <button key={w.info.uuid} type="button" className="press" disabled={doing !== null} onClick={() => void p.goOn(w)}>
+              {say('Send it from {wallet}', { wallet: w.info.name })}
+            </button>
+          ))}
+        </div>
+      )}
       {bought.address ? (
         <TopUp p={p} page={page} bought={bought} address={bought.address} />
       ) : bought.state === 'short' && lacks ? (
@@ -555,7 +607,7 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
           .filter((x) => !['to_sign', 'planned'].includes(x.state) && !isBack(x))
           .slice(-4)
           .map((x) => (
-            <Line key={x.id} pay={x} every={bought.every} />
+            <Line key={x.id} pay={x.id === unsent?.id ? { ...x, state: 'held', why: 'yours' } : x} every={bought.every} />
           ))}
         {taken.length > 0 ? (
           <li>
@@ -593,6 +645,12 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
             Cancel membership
           </button>
         )
+      ) : null}
+      {bought.kind !== 'member' && first?.state === 'paid' ? <ReceiptFile get={p.receipt} /> : null}
+      {page.backTo && bought.state === 'on' ? (
+        <a className="press" href={page.backTo.url} rel="noreferrer">
+          {say('Back to {shop}', { shop: page.backTo.shop })}
+        </a>
       ) : null}
       {bought.kind === 'once' && bought.state === 'on' ? (
         <button type="button" className="press quiet" onClick={p.again}>
@@ -750,6 +808,18 @@ function stepsOf(page: Sold, { bought, months, place, invited, sends }: StepsPro
                   : say('You both see it within seconds.'),
       is: arrived && first?.state !== 'paid' ? 'soon' : at(arrived, !onDay && (page.group === null || isIn)),
     };
+  if (page.sends === 'buyer' && !sends) {
+    const out = bought?.payments[0]?.why !== 'yours' && sent;
+    return [
+      signed,
+      {
+        name: say('Send it from your wallet'),
+        says: out ? say('Sent.') : say('Your wallet asks a second time, because it pays the network fee.'),
+        is: out ? 'done' : at(false, true),
+      },
+      { ...paid, says: arrived ? paid.says : say('You both see it within seconds. It’s called paid once nobody can undo it.') },
+    ];
+  }
   if (page.kind !== 'member' || page.every === null) return [signed, paid];
   const joins: Step[] = page.group
     ? [

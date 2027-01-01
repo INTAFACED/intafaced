@@ -789,7 +789,7 @@ test('an order that waited tells what filled of it since, and how much of the tr
     { records, positions, markets: cell([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', priceStep: () => '0.001' })]) },
   );
   // What another trade has for a stop says nothing about an order that waits.
-  expect(box.textContent).not.toContain('SL covers');
+  expect(box.textContent).not.toContain('Stop loss covers');
   for (const says of ['It waits for your price', 'Requested1.5 SOL at 59.8', 'FilledPending', 'The target at 70not done'])
     expect(box.textContent).toContain(says);
   act(() => {
@@ -801,7 +801,7 @@ test('an order that waited tells what filled of it since, and how much of the tr
     'Filled0.9 of 1.5 SOL at 59.79',
     'Remaining 0.6 SOLOpen',
     'Fee$0.03',
-    'SL covers0.3 of 0.9 SOL, at 55',
+    'Stop loss covers0.3 of 0.9 SOL, at 55',
     'The target at 70not done',
   ])
     expect(box.textContent).toContain(says);
@@ -810,11 +810,11 @@ test('an order that waited tells what filled of it since, and how much of the tr
   act(() =>
     positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: null, target: null, guardsRead: 'known' })]),
   );
-  expect(box.textContent).toContain('SL coversNone · No stop loss');
+  expect(box.textContent).toContain('Stop loss coversNone · No stop loss');
   act(() =>
     positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: null, target: null, guardsRead: 'unknown' })]),
   );
-  expect(box.textContent).toContain('SL coversUnknown');
+  expect(box.textContent).toContain('Stop loss coversUnknown');
 });
 
 // Catches: "SOL is closed" and "Filled 2.46 SOL" together on a long that had just opened: the trades on the page were still those from before it.
@@ -835,7 +835,7 @@ test('a trade that isn’t in the list yet is not known yet, and never closed', 
   expect(box.textContent).not.toContain('Realized PnL');
   expect(seen(opens, {}, [long])).toBe('SOL long is open');
   // The stop that went out with it hasn't been read, and that isn't "none".
-  expect(box.textContent).toContain('SL coversUnknown');
+  expect(box.textContent).toContain('Stop loss coversUnknown');
   expect(seen(opens, { left: { side: 'long', size: '2.46' } })).toBe('SOL long is open');
   expect(seen({ ...opens, side: 'short' } as Draft, { left: { side: 'long', size: '1' } })).toBe('SOL position reduced');
   expect(seen({ ...opens, side: 'short' } as Draft, { left: null })).toBe('SOL is closed');
@@ -844,7 +844,7 @@ test('a trade that isn’t in the list yet is not known yet, and never closed', 
   expect(seen(half, {})).toBe('Your order filled');
   expect(seen(half, { left: { side: 'long', size: '2.46' } })).toBe('SOL position reduced');
   expect(seen(half, { left: null }, [long])).toBe('SOL is closed');
-  expect(box.textContent).not.toContain('SL covers');
+  expect(box.textContent).not.toContain('Stop loss covers');
 });
 
 // Catches: "BTC long is open" with no word about its stop while the trade isn't in the list yet, as if the stop hadn't gone with it (25 Dec 2026).
@@ -855,13 +855,13 @@ test('the stop that went out with a trade is said as being read until the trade 
     opens = { do: 'open', market: 'SOL-PERP', side: 'long', kind: 'market', stop: '55' } as Draft;
   show(opens, out, { records: cell<readonly OrderRecord[]>([]), markets, positions });
   expect(box.textContent).toContain('SOL long is open');
-  expect(box.textContent).toContain('SL coversChecking…');
+  expect(box.textContent).toContain('Stop loss coversChecking…');
   const stop = partial<Exit>({ trigger: '55', covers: '1' });
   act(() => positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '2', stop, target: null, guardsRead: 'known' })]));
-  expect(box.textContent).toContain('SL coversall 2 SOL, at 55');
-  expect(box.textContent).not.toContain('SL coversChecking…');
+  expect(box.textContent).toContain('Stop loss coversall 2 SOL, at 55');
+  expect(box.textContent).not.toContain('Stop loss coversChecking…');
   show({ ...opens, stop: 'none' } as Draft, out, { records: cell<readonly OrderRecord[]>([]), markets, positions: cell([]) });
-  expect(box.textContent).not.toContain('SL covers');
+  expect(box.textContent).not.toContain('Stop loss covers');
 });
 
 // Catches: "The exchange is too slow right now" with "Allow stops" as the only button: a permission that is missing elsewhere mends nothing here.

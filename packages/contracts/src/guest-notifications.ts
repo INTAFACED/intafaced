@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import type { Context } from './trpc.js';
 
 const id = z.string().guid();
 const timestamp = z.string().datetime({ offset: true });
@@ -81,12 +80,3 @@ export const guestNotificationEraseReceiptSchema = z
     erasedAt: timestamp,
   })
   .strict();
-
-export interface GuestNotificationsContract {
-  send(context: Context, input: GuestNotificationSendInput): Promise<GuestNotificationReceipt>;
-  get(context: Context, input: z.infer<typeof guestNotificationGetInputSchema>): Promise<GuestNotificationReceipt | null>;
-  eraseSubmission(
-    context: Context,
-    input: z.infer<typeof guestNotificationEraseInputSchema>,
-  ): Promise<z.infer<typeof guestNotificationEraseReceiptSchema>>;
-}

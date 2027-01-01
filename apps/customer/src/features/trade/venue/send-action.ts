@@ -316,6 +316,8 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       kind: 'typedData',
       typedData: walletTypedData(p.typedData),
       ...(intent?.kind === 'approve_builder_fee' ? { purpose: say('Approve our fee') } : {}),
+      // The exchange takes this one as a hash. A wallet signs a hash only when somebody says what it stands for, and that is worked out again there.
+      ...(intent?.kind === 'set_referrer' ? { hashed: { kind: 'name_referrer', code: intent.code, nonce: p.nonce } } : {}),
     });
     if (signed.status === 'rejected') return { kind: 'rejected' };
     if (signed.status !== 'signed') return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' };

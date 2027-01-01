@@ -18,6 +18,7 @@ import { CameRow, HereIs, No, useGo, useHere, type Here } from './kit.tsx';
 import { Month } from './month.tsx';
 import { TheySee } from './they-see.tsx';
 import { TradingPage } from './trading.tsx';
+import { WebPage } from './web.tsx';
 import { arrives, partsSay, byDay, EXAMPLE, isExample, stateOf, timeOf } from './says.ts';
 import './room.css';
 
@@ -60,6 +61,7 @@ function Yours({ at }: { at: string }): JSX.Element {
       </div>
     );
   if (kind === 'trading' && morning.trading) return <TradingPage trading={morning.trading} />;
+  if (kind === 'web') return <WebPage />;
   if (kind === 'discord') return <FromDiscord given={id} />;
   if (kind === 'link') {
     const offer = morning.offers.find((o) => o.id === id);
@@ -147,18 +149,19 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
                   {sum(shown.amount)} {shown.every ? PER[shown.every] : 'one-time'}
                 </span>
               </p>
-              <Link url={engine.urlOf(shown.code)} />
+              <Link url={engine.urlOf(shown)} />
             </div>
           ) : null}
           <Sell first={!sells} text={line} type={type} asks={asks} chosen={reading} choose={read} />
-          {sells && (way.till || way.shop) ? (
+          {sells ? (
             <div className="gr-ways">
               {way.till}
+              {way.web}
               {way.shop}
             </div>
           ) : null}
         </Box>
-        {sells ? null : [way.till, way.shop, way.example].map((one, i) => (one ? <Box key={i}>{one}</Box> : null))}
+        {sells ? null : [way.till, way.web, way.shop, way.example].map((one, i) => (one ? <Box key={i}>{one}</Box> : null))}
       </div>
       {sells && !still ? (
         <div className="gr-col">
@@ -237,7 +240,7 @@ const WAYS: Record<MyTrading['state'], string> = {
 /** Under so many links there is room for ideas. */
 const FEW = 3;
 /** The other ways in: whoever stands in front of them, and a look at how it goes. */
-function useWays({ offers, practice, trading }: Morning): Record<'till' | 'shop' | 'example' | 'trading', JSX.Element | null> {
+function useWays({ offers, practice, trading }: Morning): Record<'till' | 'web' | 'shop' | 'example' | 'trading', JSX.Element | null> {
   const { has, go, to } = useHere();
   return {
     trading: trading ? (
@@ -264,6 +267,18 @@ function useWays({ offers, practice, trading }: Morning): Record<'till' | 'shop'
         <Sign of="go" />
       </button>
     ) : null,
+    web: (
+      <button type="button" className="gr-row gr-way" onClick={() => to('web')}>
+        <i className="rk-dot" aria-hidden>
+          <Sign of="wallet" />
+        </i>
+        <span>
+          <b>Online shop</b>
+          <small>WooCommerce orders, refunds and a file for your accountant.</small>
+        </span>
+        <Sign of="go" />
+      </button>
+    ),
     shop: has('shop') ? (
       <button type="button" className="gr-row gr-way" onClick={() => go('shop')}>
         <i className="rk-dot" aria-hidden>
