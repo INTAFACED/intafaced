@@ -5,6 +5,7 @@ import { bareOf, comesLate, forAll, heldByUs, several } from '../../base/cover.t
 import { add, cmp, isZero, plain, sub, mul } from '../../base/dec.ts';
 import { OVER_TIME } from '../../base/spread.ts';
 import { besideReview } from '../../base/exits.ts';
+import { targetFiredSays } from '../../base/fired.ts';
 import { noStopStatus, stopCap } from '../../base/stop-words.ts';
 import type { Dec, Exit, Guard, Order, Position, Preview } from '../../plug';
 
@@ -23,6 +24,8 @@ export interface Cover {
   lateToo?: boolean;
 }
 const partOf = (p: Position, covered: Dec): string => `Partial · ${covered} of ${p.size}`;
+/** None waits. One that fired and still fills is told by itself. */
+const noTarget = (p: Position): string => (p.targetFired ? targetFiredSays(plain(p.targetFired.left)) : 'No take profit');
 /** The existence of an exit instruction does not tell us whether it is working. */
 export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   const exit = p[kind];
@@ -73,7 +76,7 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   if (orders?.some((g) => g.state === 'asked')) return { status: 'Unconfirmed', full: false };
   if (orders?.some((g) => g.state === 'waiting')) return { status: 'Waiting', full: false };
   return {
-    status: kind === 'stop' ? (p.fired ? `${stopCap(p.side)} fired` : noStopStatus(p.side)) : 'No take profit',
+    status: kind === 'stop' ? (p.fired ? `${stopCap(p.side)} fired` : noStopStatus(p.side)) : noTarget(p),
     full: false,
     ...(kind === 'stop' && !p.fired ? { none: true } : {}),
   };
@@ -98,7 +101,7 @@ export const asRead = (p: Position, kind: Guard['kind'] = 'stop'): Cover =>
             ? p.fired
               ? `${stopCap(p.side)} fired`
               : noStopStatus(p.side)
-            : 'No take profit'
+            : noTarget(p)
           : isZero(bareOf(p[kind], p.size))
             ? 'Active'
             : partOf(p, sub(p.size, bareOf(p[kind], p.size))),

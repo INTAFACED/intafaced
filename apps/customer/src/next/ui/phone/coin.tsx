@@ -5,6 +5,7 @@ import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
 import { lateSays, several, shareCovered } from '../../base/cover.ts';
+import { targetFiredSays } from '../../base/fired.ts';
 import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
@@ -36,6 +37,7 @@ import {
   tone,
   useAsset,
   useKnown,
+  many,
   useMarket,
   usePlug,
   useStep,
@@ -94,7 +96,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const mine = usePart(plug.positions, (all) => {
       const x = all.find((y) => !!a?.markets.includes(y.market));
       return x
-        ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.fired ? 'fired' : (x.guardsRead ?? '')}|${x.marginMode}|${x.size}`
+        ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.fired ? 'fired' : (x.guardsRead ?? '')}|${x.targetFired?.left ?? ''}|${x.marginMode}|${x.size}`
         : null;
     }),
     p = known(mine),
@@ -681,6 +683,8 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
         </b>
       ) : what === 'stop' && c.is === 'fired' ? (
         <b className="warn">{stopCap(p.side)} fired</b>
+      ) : what === 'target' && p.targetFired ? (
+        targetFiredSays(`${many(p.targetFired.left, 8)} ${a.symbol}`)
       ) : p.guardsRead !== 'known' ? (
         p.guardsRead === 'old' && e ? (
           `${name} ${priced(m, e.trigger)}, not checked`

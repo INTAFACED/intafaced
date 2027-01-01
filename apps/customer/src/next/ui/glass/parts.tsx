@@ -1,5 +1,6 @@
 /** The small pieces of the glass: a switch whose lens flows to what is chosen, a drawn line, a trade on its way from stop to target. */
 import { coverOf, several, shareCovered } from '../../base/cover.ts';
+import { targetFiredSays } from '../../base/fired.ts';
 import { noStopStatus, stopCap } from '../../base/stop-words.ts';
 import { toPixel } from '../../base/dec.ts';
 import { memo, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
@@ -7,7 +8,7 @@ import { flushSync } from 'react-dom';
 import { afterNextPicture } from '../../base/free.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, MarketId, Position } from '../../plug.ts';
-import { Sign, priced, useMarket, usePlug } from '../columns/kit.tsx';
+import { many, Sign, priced, useMarket, usePlug } from '../columns/kit.tsx';
 import { useAt } from '../columns/times.tsx';
 import type { TradeThen } from './would.ts';
 
@@ -218,7 +219,7 @@ function saidOf(p: Position): string {
           : c.is === 'fired'
             ? 'fired'
             : '';
-  return [part, p.guardsRead ?? 'unknown', several(p) ? 'split' : ''].join(':');
+  return [part, p.guardsRead ?? 'unknown', several(p) ? 'split' : '', p.targetFired ? many(p.targetFired.left, 8) : ''].join(':');
 }
 /** A trade between the two prices that end it. The bead is the price of now, or of the moment the line stands at; the notch is where they got in. */
 export const Track = memo(function Track({
@@ -269,7 +270,7 @@ export const Track = memo(function Track({
     e = Number(entry),
     S = Number(stop) || null,
     T = Number(target) || null,
-    [state = '', freshness, split] = read.split(':'),
+    [state = '', freshness, split, filling] = read.split(':'),
     // an account that somebody only looks at was read once: its exits are that reading's, however old the prices are, and nothing asks for them again
     readOnce = plug.mode === 'watching',
     aged = k.is === 'old' && !readOnce,
@@ -311,7 +312,15 @@ export const Track = memo(function Track({
                     ? `${stopCap(side)} fired`
                     : noStopStatus(side)}
           </small>
-          <small className={T || unsure ? undefined : 'none'}>{T ? priced(m, target) : unsure ? 'Take profit –' : 'No take profit'}</small>
+          <small className={T || unsure || filling ? undefined : 'none'}>
+            {filling && !unsure && !(would && T)
+              ? targetFiredSays(filling)
+              : T
+                ? priced(m, target)
+                : unsure
+                  ? 'Take profit –'
+                  : 'No take profit'}
+          </small>
         </>
       )}
     </span>

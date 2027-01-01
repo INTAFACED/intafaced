@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../base/known.ts';
@@ -115,6 +115,52 @@ it('keeps both stop buttons and the receipt in step as the exchange answers', ()
     const none = show({});
     expect(none.words[0]).toContain('all of it can go');
     expect(none.receipt).toContain('None · No stop loss');
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+// Catches: "No take profit" and "Set take profit" while one that fired still fills in a thin book (#22598), also where another target waits behind it.
+it('says on the laptop and the phone that a take profit fired and how much of it is left', () => {
+  const box = document.createElement('div'),
+    root = createRoot(box),
+    later = { orderId: 't', trigger: '70', covers: '0.5', bare: '3', result: null, open: null };
+  try {
+    for (const target of [null, later]) {
+      const position = partial<Position>({
+        market,
+        side: 'long',
+        size: '6',
+        entry: '60',
+        mark: '65',
+        value: '390',
+        leverage: '2',
+        stop,
+        target,
+        targetFired: { trigger: '65', done: '1', left: '2.5' },
+        guardsRead: 'known',
+      });
+      const quote = partial<Quote>({ mark: '65' });
+      const plug = partial<Plug>({
+        positions: live([position]),
+        markets: live([partial<Market>({ id: market, base: 'SOL', priceStep: () => '0.01' })]),
+        quotes: live({ [market]: quote }),
+        quote: () => live(quote),
+        preview: () => partial<Preview>({}),
+      });
+      const words = (of: ReactNode): string => {
+        act(() => root.render(<HouseIs.Provider value={partial<House>({ plug, open: vi.fn() })}>{of}</HouseIs.Provider>));
+        return box.textContent;
+      };
+      const row = words(<Track id={market} />),
+        card = words(<TradeCard market={market} a={a} />),
+        phone = words(<Mine a={a} market={market} go={vi.fn()} />);
+      expect(row).toContain('Take profit fired, 2.5 left');
+      expect(card).toContain('fired, 2.5 SOL left');
+      expect(phone).toContain('Take profit fired, 2.5 SOL left');
+      for (const said of [row, card, phone]) expect(said).not.toMatch(/No take profit|Set take profit|none yet/);
+      if (target) expect(card).toContain('next at 70');
+    }
   } finally {
     act(() => root.unmount());
   }
