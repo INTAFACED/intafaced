@@ -98,7 +98,7 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
           See how it does
         </button>
         <span>
-          <b>It trades by itself</b>
+          <b>Automated trading active</b>
           {run.began ? ` since ${when(run.began)}` : ''}
           {run.inAll !== null ? (
             <>
@@ -417,7 +417,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
     // Its account went to a newer one, so only its own trades still say what it made.
     made = run.inAll ?? (isOver && !run.unread ? (result?.net ?? null) : null),
     // Nobody can count what it made, and still its money is there.
-    lies = run.made === null && run.worth !== null ? `${exact(noBetter(run.worth), false)} lies in its account right now. ` : '',
+    lies = run.made === null && run.worth !== null ? `Strategy balance ${exact(noBetter(run.worth), false)}. ` : '',
     may = run.permission,
     // While it still closes something, no number of it is the last one.
     done = isDone(run),
@@ -436,7 +436,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
         ) : isOver && run.began === null ? (
           'It never traded.'
         ) : made === null ? (
-          'What it made can’t be read right now.'
+          'PnL unavailable.'
         ) : madeZero(made) ? (
           done ? (
             `It made nothing${on}.`
@@ -475,7 +475,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
           {lies}
         </p>
       ) : run.state === 'waiting' ? (
-        <p>It trades nothing before your last signature.</p>
+        <p>Trading starts only after your final signature.</p>
       ) : may?.over ? (
         <p>
           <b className="warn">Its permission to trade ended {when(may.until)}.</b> It opens and closes nothing until you let it go on, and
@@ -483,8 +483,8 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
         </p>
       ) : (
         <p>
-          It trades by itself{began}, and looks at {run.coin} every {stepWords(run.candleMs)}
-          {last ? `, last at ${when(last.at)}` : first && first > Date.now() ? `, for the first time at ${when(first)}` : ''}.{' '}
+          Automated trading active{began}. Checks {run.coin} every {stepWords(run.candleMs)}
+          {last ? `. Last check at ${when(last.at)}` : first && first > Date.now() ? `. First check at ${when(first)}` : ''}.{' '}
           <Holds run={run} /> {lies}
           {may?.renews ? <b>The exchange lets it trade only until {when(may.until)}.</b> : null}
         </p>
@@ -539,8 +539,7 @@ export function Against({
   isOver: boolean;
   phone?: boolean;
 }): JSX.Element {
-  if (!result || !test)
-    return <p className="words">{!result ? 'What it did can’t be read right now.' : 'Its test can’t be read right now.'}</p>;
+  if (!result || !test) return <p className="words">{!result ? 'Trading history unavailable.' : 'Backtest unavailable.'}</p>;
   const [run, its] = [closedOf(result), testedOf(test)],
     says = besideWords(run, its, isOver),
     none = noLane(its);
@@ -686,7 +685,7 @@ export function Limits({ run }: { run: AloneRun }): JSX.Element {
       </p>
       {run.ends !== null && run.state !== 'over' ? (
         <p className="words dim">
-          It ends by itself on {day(run.ends)} at {hour(run.ends)}.
+          Scheduled stop on {day(run.ends)} at {hour(run.ends)}.
         </p>
       ) : run.permission && !run.permission.renews ? (
         <p className="words dim">
