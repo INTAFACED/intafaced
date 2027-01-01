@@ -264,6 +264,78 @@ describe('a strategy while the exchange or the database has a bad moment', () =>
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'daily_loss' });
   });
 
+  const READS = ['positions', 'openOrders', 'accountSummary', 'fills', 'ownMoves', 'fundingPayments'] as const;
+  type Read = (typeof READS)[number];
+  /** From now on the exchange answers these about this account as it would have until now, and says so. Returns what ends that. */
+  const standsStill = async (w: SignalWorld, run: Run, which: readonly Read[] = READS, value?: unknown) => {
+    const account = { ...w.main, subAccount: run.subAccount };
+    const spies = await Promise.all(
+      which.map(async (name) => {
+        const real = w.venue[name];
+        const ask = async (...args: unknown[]): Promise<unknown> => Reflect.apply(real, w.venue, args);
+        const was = await ask(account, new Date(0));
+        return vi.spyOn(w.venue, name).mockImplementation((async (...args: unknown[]) => {
+          const [of] = args as [{ subAccount: string | null }];
+          if (of.subAccount?.toLowerCase() !== run.subAccount) return ask(...args);
+          return value === undefined ? was : { ...((await ask(...args)) as object), value };
+        }) as never);
+      }),
+    );
+    return () => spies.forEach((spy) => spy.mockRestore());
+  };
+  const opened = (w: SignalWorld) => w.orders('place_orders').different;
+
+  // Catches: a second position for one wish, because every answer of the exchange is from before the first one.
+  it('opens nothing more on answers from before its last order, and goes on once they are newer', async () => {
+    const w = world();
+    const run = await w.start();
+    const moves = await standsStill(w, run);
+    await w.signal(run, 'long');
+    await w.first.runs.tick();
+    expect(opened(w)).toBe(1);
+    w.wait(1_000);
+    await w.signal(run, 'long', w.now());
+    await looks(w, 3, 1_000);
+    expect(opened(w)).toBe(1);
+    moves();
+    await looks(w, 1);
+    expect(opened(w)).toBe(1);
+    expect((await w.first.store.latestSignal(run))?.outcome).toBe('held');
+  });
+
+  // Catches: a trade that opens although the last one lost what the day had left, because the exchange doesn't list that one yet.
+  it('opens nothing while the exchange does not list its last trade, and then counts it', async () => {
+    const w = world();
+    const run = await holding(w);
+    const lists = await standsStill(w, run, ['fills'], []);
+    w.price(59_000);
+    expect((await w.look(run.subAccount)).positions).toEqual([]);
+    w.price(60_000);
+    w.wait(MINUTE);
+    await w.signal(run, 'long');
+    await looks(w, 3);
+    expect(opened(w)).toBe(1);
+    lists();
+    await looks(w, 1);
+    expect(opened(w)).toBe(2);
+  });
+
+  // Catches: money that came in and isn't listed yet, taken for what the idea made, so that its loss of today isn't seen.
+  it('opens nothing while money is on its account that the exchange does not explain', async () => {
+    const w = world();
+    const run = await w.start({ money: '3000' });
+    const lists = await standsStill(w, run, ['ownMoves']);
+    const moved = w.sent.map(({ intent }) => intent).find((intent) => intent.kind === 'sub_account_transfer');
+    if (!moved) throw new Error('no money was moved to it');
+    await w.atTheExchange({ ...moved, amount: a('60'), moveKey: `test:move:${run.runId}` }, null);
+    await w.signal(run, 'long');
+    await looks(w, 3);
+    expect(opened(w)).toBe(0);
+    lists();
+    await looks(w, 1);
+    expect(opened(w)).toBe(1);
+  });
+
   // Catches: any one question to the database that fails once, and after it a second order, a position without its stop, or one that nobody closes.
   it.each(['before', 'after'] as const)(
     'trades once, protected and exact, whichever step fails %s it was written',
