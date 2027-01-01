@@ -1568,6 +1568,25 @@ live/money/between.ts
   =worth → price
   stands() set#1 → sub#0:end ×2 | sub#1:until | sub#1:made
   stands() → made ×3
+live/money/cash-day.ts
+  .at → min#0:at | min#1:at | min#2:at
+  =missing → value
+  =passage → value
+  =result → value ×3 | value.moved
+live/money/cash-record.ts
+  .amount → amount ×3
+  .earned → earned
+  =cents → amount
+  =change → amount
+  =changes → amount
+  =cost → amount
+  =earned → earned
+  =n → amount
+  =oldSavings → worth
+  =receipt → proof.value
+  =ref → proof.value
+  =savings → closes.worth
+  cashRecord() → add#0:id ×3
 live/money/cents.ts
   .cents → value
   .of → value ×3 | amount ×2
@@ -5621,6 +5640,40 @@ ui/columns/can.ts
   leads() some#0 → to ×3 | from ×3
   unreadHere() unreadOf#0 → value
   walletHas() → value
+ui/columns/cash-entries.tsx
+  =bank → value
+  =beside → amount
+  =checked → value | day.everything
+  =entry → value
+  =fees → sums.fees | value
+  =free → value
+  =frozen → value
+  =gap → value
+  =holds → amount
+  =matching → value | due | amount ×2
+  =missing → value ×2
+  =stopped → value ×2
+  =total → value
+  Closed trades and sales .amount → closed
+  Entries() → value
+  Funding .amount → funding
+  Pair() cash#0 → amount
+  Pair() cash#1 → change
+  Trading fees .amount → sub#0:fees | sub#1:fees
+  amount=<Pair → amount | abs#0:amount
+  amount=On the way → stillComing
+  amount=Savings → savingsCash
+  amount=Set aside · → amount
+  amount=Spending → spendingCash
+  amount=Started with Started with · before wallet promises → openingCash
+  amount=Still promised in your wallet → neg#0:promised
+  amount=bills · next Set aside for · due → bills.amount
+  amount=· until · until settled or released → amount
+  more fits from → from
+  moves=<Moves → value
+  words=bills · next Set aside for · due → bills.many
+  · due# → bills.due
+  …more fits from → amount
 ui/columns/cents.ts
   .closed → closed
   .fees → fees
@@ -14430,8 +14483,11 @@ live/markets/did.ts → 3 | 0
 live/markets/index.ts → 20 | 5
 live/markets/pasts.ts → 1 | 2
 live/markets/todo.ts → 13 | 4
+live/money/activity.feature.ts → 0 | 1
 live/money/activity.ts → 12 | 3
 live/money/between.ts → 3 | 0
+live/money/cash-day.ts → 8 | 4
+live/money/cash-record.ts → 6 | 6
 live/money/cents.ts → 1 | 0
 live/money/coins.ts → 4 | 0
 live/money/copied.ts → 8 | 4
@@ -14643,6 +14699,7 @@ ui/columns/alone.ts → 7 | 3
 ui/columns/asks-trading.tsx → 0 | 1
 ui/columns/below.tsx → 4 | 3
 ui/columns/can.ts → 10 | 13
+ui/columns/cash-entries.tsx → 12 | 10
 ui/columns/chart.tsx → 2 | 2
 ui/columns/close-half.tsx → 0 | 3
 ui/columns/closed-list.ts → 2 | 1

@@ -66,19 +66,25 @@ it('begins where the day before ended, and the cents add up by the network itsel
 
 // Catches: interest of one month told in the next, because the network had forgotten by then what lay there at midnight (beta, 1 Jan 2027).
 it('still says what lay there at a midnight that the network has forgotten, also after a start, and nothing of one it never saw', async () => {
-  const [eva, day] = [await w.saver(500), await nextDay()];
+  const [eva, gil] = [await w.saver(500), await w.person({ dollars: 60 })];
+  // Gil has never saved, and has looked at their money before that midnight.
+  await w.look(gil, 'the payment', (seen) => seen.free === '60');
+  const day = await nextDay();
   await w.chain.finish();
   await w.look(eva, 'the new day', (seen) => (seen.asOf?.at ?? '') > day);
   const before = await ofDay(eva, day);
   expect(before.opens).toMatchObject({ wallet: '200', putIn: '300', takenOut: '0' });
+  const plain = await ofDay(gil, day);
+  expect(plain.opens).toMatchObject({ wallet: '60', ...zero });
   const { hash, number } = await w.chain.read.getBlock({ blockNumber: BigInt(before.opens?.block ?? 0) });
-  const rows = async () =>
-    (await w.running!.app.sql`SELECT 1 FROM midnights WHERE wallet = ${eva.wallet.address.toLowerCase()} AND hash = ${hash}`).length;
-  await until('the midnight to be written down', rows, { good: (many) => many === 1 });
+  const both = [eva, gil].map((who) => who.wallet.address.toLowerCase());
+  const rows = async () => (await w.running!.app.sql`SELECT 1 FROM midnights WHERE wallet = ANY(${both}) AND hash = ${hash}`).length;
+  await until('the midnight to be written down', rows, { good: (many) => many === 2 });
   for (const one of [hash, `0x${number.toString(16)}`]) line.forgotten.add(one);
   await w.pause();
   await w.start();
   expect((await ofDay(eva, day)).opens).toEqual(before.opens);
+  expect(await ofDay(gil, day)).toMatchObject({ opens: plain.opens, earned: '0' });
   // Somebody of whom nothing was written down isn't told a zero.
   const fay = await w.person({ dollars: 30 });
   await w.look(fay, 'the network to be seen', (seen) => seen.free === '30');
