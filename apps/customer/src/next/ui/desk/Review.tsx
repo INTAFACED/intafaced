@@ -97,6 +97,7 @@ import { goodUntil } from '../../base/good-until.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { booked } from '../columns/cents.ts';
+import { marginDone } from '../columns/margin.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { triesAgain } from '../columns/ask-review.ts';
 
@@ -1310,7 +1311,11 @@ function Receipt({
         </p>
       )}
       {!filled && !out.parts && !(coinStop && d.do === 'protect' && d.stop === 'none') && (
-        <p>{dollars(d.do === 'cancel' ? sealed.words.replace(/^Cancel /, 'Cancelled: ') : sealed.words)}</p>
+        <p>
+          {out.took
+            ? marginDone(d, val(listed)?.find((one) => one.id === market) ?? null, pos ?? undefined, out)!.words
+            : dollars(d.do === 'cancel' ? sealed.words.replace(/^Cancel /, 'Cancelled: ') : sealed.words)}
+        </p>
       )}
       {partial && (
         <p className="warn">
@@ -2255,7 +2260,7 @@ export function EditMargin({ r }: { r: Position }) {
       </Card>
     );
 
-  const draft: Draft = { do: 'margin', market: r.market, change, amount };
+  const draft: Draft = { do: 'margin', market: r.market, change, amount, ...(max && change === 'take' ? { most: true } : {}) };
   // Ask for the limits immediately. The sample dollar is never a projection or a draft to review.
   const previewDraft = amount ? draft : { ...draft, amount: '1' },
     v = p.preview(previewDraft),
