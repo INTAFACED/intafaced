@@ -34,7 +34,7 @@ const deps = {
     },
   },
   now: () => now,
-  isDollars: ({ chainId, token }: { chainId: number; token: string }) => chainId === 84_532 && token === COIN,
+  isCoin: ({ chainId, token }: { chainId: number; token: string }) => chainId === 84_532 && token === COIN,
   keeperOn: (chainId: number) => (chainId === 84_532 ? KEEPER : undefined),
   tightens,
   keptBack,
@@ -265,7 +265,7 @@ it.each<[string, Act]>([
   ['with coins beside it', goes({ data: approve(0n), value: '0x1' })],
   ['for a little', goes({ data: approve(1n) })],
   // There 0 can be the name of a thing that this hands over.
-  ['of something that isn’t dollars', goes({ to: SHOP, data: approve(0n) })],
+  ['of something that nobody here knows', goes({ to: SHOP, data: approve(0n) })],
   ['of the same address on another network', goes({ chainId: 1, data: approve(0n) })],
   ['with more behind it', goes({ data: `${approve(0n)}00` })],
   ['with something in the address', goes({ data: `0x095ea7b3${'1'.repeat(64)}${'0'.repeat(64)}` })],

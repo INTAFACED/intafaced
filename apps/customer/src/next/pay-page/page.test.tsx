@@ -484,7 +484,7 @@ test('the wallet made here opens by itself once, and a no is asked again only by
 const once = { kind: 'once', every: null, seat: null, paidUntil: null } as const;
 // Catches: a guest who waits at a counter for money that the shop has already, money that the network took back and still reads "Paid", and "on its way" for money that went somewhere else.
 test.each([
-  ['in a block and not certain', purchase({ ...once, payments: [payment()] }), 'Paid', 'Payment ID', 'the network could still undo it'],
+  ['in a block and not certain', purchase({ ...once, payments: [payment()] }), 'Received', 'Payment ID', 'the network could still undo it'],
   [
     'taken back by the network',
     purchase({ ...once, state: 'going', payments: [payment({ state: 'sending', undone: true, paidAt: null, transaction: null })] }),

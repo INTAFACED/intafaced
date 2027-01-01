@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { lowerHex } from '@intafaced/feature-kit';
 import { leavesDoor, toAmount, toInstant, type Leaves, type LeavesDoor } from '@intafaced/money-contract';
+import { NETWORK } from '@intafaced/onchain-desk-contract';
 import { practiceKey, practicePoolPlace, practiceRunner, savingsPlace } from '@intafaced/savings-pool';
 import { decodeFunctionData, erc20Abi, parseAbi, zeroAddress, type Abi } from 'viem';
 import { privateKeyToAddress } from 'viem/accounts';
@@ -355,6 +356,11 @@ function paidBySignature(act: Typed, { keeper, known }: { keeper: string | undef
 /** Trading takes in dollars, on each of its networks, so whatever it takes in counts as dollars wherever else it goes. */
 export function dollarsIn({ dollars, own }: { readonly dollars: Dollars | null; readonly own: OwnPlaces }): readonly Dollars[] {
   return dollars === null ? [] : [dollars, ...own.trading.map(({ chainId, token }) => ({ chainId, token }))];
+}
+/** Every coin that the app trades or counts, from the same lists. */
+export function coinsIn(at: Parameters<typeof dollarsIn>[0]) {
+  const all = [...dollarsIn(at), ...NETWORK.tokens.map(({ address }) => ({ chainId: NETWORK.chainId, token: address.toLowerCase() }))];
+  return (coin: Dollars): boolean => all.some((one) => isSame(one, coin));
 }
 /**
  * Asked of svc-money right before a wallet that we made signs. Decided by what is signed: a plain transfer to an address, a payment that others hand in,

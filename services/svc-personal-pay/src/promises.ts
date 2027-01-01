@@ -214,6 +214,7 @@ export class Promises {
     try {
       await this.tell();
       await this.askAgain();
+      await this.tellBack();
     } catch (err) {
       this.told = false;
       this.parts.log.warn({ err: messageOf(err) }, 'what was signed could not be told');
@@ -263,6 +264,30 @@ export class Promises {
     await sql`UPDATE spends SET promised_at = now() WHERE id IN (SELECT unnest(${spends.map((s) => s.id)}::uuid[])) AND promised_at IS NULL`;
     await door.carry({ rows: [], last: true });
     this.told = true;
+  }
+
+  /** What came out of the contract again, as soon as the network shows it and once more when it is for good: then it counts for no limit any more. */
+  private async tellBack(): Promise<void> {
+    const { sql, door, log } = this.parts;
+    const all = await sql<(SpendRow & { txs: string[]; sure: boolean; back_told: string | null })[]>`
+      SELECT * FROM (
+        SELECT s.*, b.txs, b.sure, array_to_string(b.txs, ' ') || CASE WHEN b.sure THEN ' sure' ELSE '' END AS telling
+        FROM spends s CROSS JOIN LATERAL (
+          SELECT array_agg(tx ORDER BY tx) AS txs, bool_and(sure) AS sure FROM (
+            SELECT s.seen_tx AS tx, s.outcome IS NOT NULL AS sure WHERE COALESCE(s.outcome, s.seen) = 'returned' AND s.seen_tx IS NOT NULL
+            UNION SELECT r.seen_tx, r.outcome IS NOT NULL FROM spend_refunds r
+              WHERE r.spend = s.id AND COALESCE(r.outcome, r.seen) = 'arrived' AND r.seen_tx IS NOT NULL) x) b
+        WHERE s.promised_at IS NOT NULL AND s.from_wallet IS NOT NULL AND b.txs IS NOT NULL) its
+      WHERE telling IS DISTINCT FROM back_told ORDER BY created_at LIMIT ${PAGE}`;
+    for (const s of all)
+      try {
+        const { sure } = await door.cameBack({ userId: s.owner, wallet: s.from_wallet ?? '', key: spendKey(s), transactions: s.txs });
+        // It may not have seen yet that this is for good. Then it is told again.
+        if (s.sure && !sure) continue;
+        await sql`UPDATE spends SET back_told = ${s.txs.join(' ') + (s.sure ? ' sure' : '')} WHERE id = ${s.id}`;
+      } catch (err) {
+        log.warn({ err: messageOf(err) }, 'what came back could not be told');
+      }
   }
 
   /** What was signed and got no answer yet. */
