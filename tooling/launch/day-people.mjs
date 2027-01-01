@@ -285,7 +285,11 @@ async function press() {
       .filter((one) => one.kind === 'looks')
       .map(async (person, i) => {
         await pause(i * 40);
-        while (pressing) await person.wait().catch((err) => tell({ trouble: err.message, owner: person.owner }));
+        while (pressing)
+          await person.wait().catch((err) => {
+            tell({ trouble: err.message, owner: person.owner });
+            return pause(500);
+          });
       }),
   );
 }
