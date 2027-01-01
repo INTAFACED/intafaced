@@ -1,2 +1,7 @@
-const snapNow = async () => print((await page.locator('.m-hand').innerText()).replace(/\n+/g,' | ').slice(0,900));
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(2500); await snapNow(); await t.snap('l5-review');
+const say = async (n) => print(n+': '+(await page.locator('.m-hand').innerText()).replace(/\n+/g,' | ').slice(0,420));
+await page.locator('.m-hand input').last().fill('9EE7').catch((e)=>print(e.message.slice(0,100))); await page.waitForTimeout(700);
+const hold = async () => { const b = await page.getByRole('button',{name:/Hold to send/}).boundingBox({timeout:1500}).catch(()=>null); if(!b) return false; await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(1700); await page.mouse.up(); return true; };
+print('first '+await hold()); print('second '+await hold()); await page.waitForTimeout(1500); await say('after');
+for (let i=0;i<8;i++){ await page.waitForTimeout(3500); const x=await page.locator('.m-hand').innerText(); if(/Arrived|arrived/.test(x)) break; }
+await say('end'); await t.snap('l6-sent');
+print((await page.locator('.lately').innerText()).replace(/\n+/g,' | ').slice(0,300)); print((await page.locator('.vessel.trading').innerText()).replace(/\n+/g,' | ').slice(0,160)); print((await page.locator('.vessel.wallet').innerText()).replace(/\n+/g,' | ').slice(0,200));
