@@ -1,9 +1,9 @@
-for (let i = 0; i < 10; i++) {
-  const b = (await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x.*(0,|000)/.test(x)).slice(0,3);
-  if (i === 9 || b.every(x => !/Waiting|Reading/.test(x))) { print(b.join(' | ')); break; }
-  await page.waitForTimeout(4000);
+const end = Date.now() + 480000; let last = '';
+while (Date.now() < end) {
+  const b = (await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).find(x=>/^0x7c80/.test(x)) ?? '';
+  if (b !== last) { print(Math.round((end-Date.now())/1000), b); last = b; }
+  if (b && !/Waiting|%$/.test(b)) break;
+  await page.waitForTimeout(5000);
 }
-await page.getByRole('button', { name: /^0x7c80/ }).first().click().catch(e=>print('x', String(e).slice(0,100)));
-await page.waitForTimeout(2500);
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(280, 1300));
-await t.snap('answer2');
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(280, 1200));
+await t.snap('answer3');
