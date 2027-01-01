@@ -1,12 +1,9 @@
-t = await open('phone');
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/^Get paid/}).first().click(); await page.waitForTimeout(3000);
 const box = page.getByRole('textbox',{name:'Product and price'});
 const out = [];
 for (const [i,line] of ['Trading group fifty a month','2 a week coaching 50','Trading group monthly'].entries()) {
   await box.fill(line); await page.waitForTimeout(1500);
   await t.snap('p-preview-'+i);
   const txt = await page.locator('body').innerText();
-  out.push(line + ' => ' + (txt.split(/What customers see|They see/)[1] ?? txt.slice(-600)).replace(/\n+/g,' | ').slice(0,400));
+  out.push(line + ' => ' + txt.replace(/\n+/g,' | ').slice(-900));
 }
-return out.join('\n');
+return out.join('\n\n');
