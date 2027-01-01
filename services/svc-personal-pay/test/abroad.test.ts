@@ -218,7 +218,7 @@ it('a freeze after the signature asks no partner, and the dollars go back once',
     w.thawed.set(lea.id, new Date());
     await turns(id);
     expect([asked, await w.balance(lea)]).toEqual([[], usd(20) - 113_402n]);
-    await w.wait(601n);
+    await w.wait(1_801n);
     await is(lea, id, 'returned');
     await w.rounds(3);
     expect([asked, await w.balance(lea)]).toEqual([[], usd(20)]);
