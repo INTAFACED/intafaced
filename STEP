@@ -1,9 +1,15 @@
-await page.getByRole('button', { name: 'Account details' }).first().click();
-await page.waitForTimeout(1500);
-await t.snap('l03-account');
-const txt = await page.locator('dialog, [role=dialog]').last().innerText().catch(()=>null);
-await page.keyboard.press('Escape');
-await page.getByText('Details', { exact: true }).first().click().catch(()=>{});
+await page.getByText('Details', { exact: true }).first().click();
+await page.waitForTimeout(600);
+await page.getByRole('button', { name: '$100.00', exact: true }).first().click();
+await page.waitForTimeout(1200);
+await t.snap('l05-one-press');
+const ticket = async () => (await page.locator('body').innerText()).split('Buy / Long')[1]?.split('Slippage')[0];
+const a = await ticket();
+await page.getByText('Details', { exact: true }).first().click();
+await page.waitForTimeout(600);
+await page.getByText('Trailing', { exact: true }).first().click();
 await page.waitForTimeout(800);
-await t.snap('l04-details');
-return [txt, (await page.locator('body').innerText()).split('Buy / Long')[1]?.slice(0,900)]
+await page.getByText('+ Take profit', { exact: false }).first().click();
+await page.waitForTimeout(800);
+await t.snap('l06-trail-tp');
+return [a, await ticket()]
