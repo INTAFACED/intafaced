@@ -1,5 +1,7 @@
+t = await open('phone');
 const p = t.page;
 const out=[];
+await p.waitForTimeout(1000);
 await p.getByRole('button', { name: 'Sell', exact: true }).click();
 await p.waitForTimeout(3000);
 await p.getByRole('button', { name: 'All of it' }).click().catch(e=>out.push('noAll ' + e.message.slice(0,80)));
