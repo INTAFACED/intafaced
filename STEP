@@ -1,10 +1,5 @@
-const main = page.locator('main.rm .pane').first();
-await page.getByRole('button', { name: 'I paid $23.47 with it' }).click(); await kit.wait(1500);
-print('paid:', await kit.squash(page.locator('main.rm')));
-await page.getByRole('button', { name: 'Update from receipt' }).click(); await kit.wait(500);
-await page.getByLabel('Left on it $').fill('1.03'); await kit.wait(300); await t.snap('a-update'); print('form:', await kit.squash(page.locator('.ps-change')));
-await page.getByRole('button', { name: 'Save', exact: true }).click(); await kit.wait(1500); print('after:', await kit.squash(page.locator('main.rm'))); await t.snap('a-left');
-await page.goto(kit.PUBLIC + '/'); await kit.settlePage(page); await kit.wait(2500);
-for (const text of ['grocer one', 'shop pass']) { await page.keyboard.press('Control+k'); await page.keyboard.press('Control+a'); await page.keyboard.type(text); await kit.wait(2500); print(text, '→', (await kit.squash(page.getByRole('option'))).slice(0, 300)); if (text === 'grocer one') { await t.snap('a-search'); await page.keyboard.press('Enter'); await kit.wait(2000); print('enter →', page.url().replace(/^https:\/\/[^/]+/, '')); } }
-await page.keyboard.press('Escape'); await t.go('/money'); await kit.wait(1500); print('money:', await kit.squash(page.locator('.m-kept-row')));
-const p = await home('phone'); await p.page.goto(kit.PUBLIC + '/my/passes'); await kit.settlePage(p.page); await kit.wait(1000); await p.page.locator('.py-hit', { hasText: 'left' }).first().tap(); await kit.wait(2000); await p.snap('a-pass'); print('phone:', await kit.squash(p.page.locator('main.rm')));
+await page.goto(kit.PUBLIC + '/'); await kit.settlePage(page); await kit.wait(1500);
+await page.keyboard.press('Control+k'); await page.keyboard.type('grocer');
+for (let i = 0; i < 5; i++) { await kit.wait(1500); print('grocer', i, (await kit.squash(page.getByRole('option'))).slice(0, 200)); }
+await page.keyboard.press('Control+a'); await page.keyboard.type('grocer one pass'); await kit.wait(1500); print('grocer one pass →', (await kit.squash(page.getByRole('option'))).slice(0, 200));
+await page.keyboard.press('Control+a'); await page.keyboard.type('grocer one'); await kit.wait(1500); print('grocer one →', (await kit.squash(page.getByRole('option'))).slice(0, 200)); await t.snap('a-search2');
