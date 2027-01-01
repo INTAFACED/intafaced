@@ -166,29 +166,36 @@ const EVERY_ROOM = [
     // The desk of the beta asks it for a member's terms and tells it of their orders. Without this word it refuses both.
     shares: { INTERNAL_SERVICE_SECRET: 'tradePartnerDesk' },
     // Its exchange is the test network, and the service refuses any other.
-    reaches: ['desks.intafaced.com'],
+    reaches: ['desks.intafaced.com', 'beta.intafaced.com'],
     settings: {
       PARTNER_DESK_PRACTICE: 'on',
       VENUE_WEIGHT_PER_MINUTE: '700',
       PARTNER_DESK_BUILDER_ADDRESS: testValue('trade', 'TRADE_USER_VENUE_BUILDER_ADDRESS'),
       PARTNER_DESK_APP_FEE_TENTHS_BP: appFeeTenths,
-      PARTNER_DESK_LEADER_SHARE_MAX: '60000',
+      // For whoever is named nowhere (project-state#6129). Leaders with a part of their own stand on the box, in its desks.env, and in no file here.
+      PARTNER_DESK_LEADER_SHARE_MAX: '25000',
+      PARTNER_DESK_LEADER_SHARES: '',
       PARTNER_DESK_EARLY_SHARE: '70000',
       PARTNER_DESK_EARLY_DAYS: '365',
       PARTNER_DESK_EARLY_MOST: '8',
       // Blank: nobody is named yet, so nobody is one.
       PARTNER_DESK_EARLY_LEADERS: '',
       PUBLIC_ORIGIN: 'https://desks.intafaced.com',
+      // Members join and trade in the app.
+      PARTNER_DESK_APP_URL: 'https://beta.intafaced.com',
     },
     practice: {
       setting: 'PARTNER_DESK_PRACTICE',
-      port: 6252,
-      run: ['--import', 'tsx', 'test/fake-venue/server.ts'],
-      told: ({ port, keep }) => ({ FAKE_VENUE_PORT: String(port), PRACTICE_KEEP: keep }),
+      // The exchange of the app itself: only there a leader reads what their members' trades in the app paid.
+      withTheApp: true,
       settings: {
         // Only with this word it knows that it is the beta, and practises nowhere else.
         INTAFACED_BETA_POSTURE: 'test-networks',
-        HL_API_URL: 'http://127.0.0.1:6252',
+        HL_API_URL: practiceExchange,
+        // One program answers there, so no answer is older than the moment it came. With the waits for a real exchange, whose servers can be minutes
+        // behind, a day closed by hand would stand still for five minutes as soon as a member has a stop waiting.
+        VENUE_LAG_MS: '5000',
+        DEEP_READ_MS: '15000',
         // Nobody counts requests there.
         VENUE_WEIGHT_PER_MINUTE: '100000',
       },

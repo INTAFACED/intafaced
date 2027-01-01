@@ -1342,6 +1342,19 @@ const rooms = later(async () => {
     acting: access.acting,
     mayLeave: derive((get) => dollarsAt(get)?.free ?? null),
     lends: derive((get) => dollarsAt(get)?.owed !== undefined),
+    opens: connect,
+    fee: {
+      now() {
+        const mine = connected(),
+          on = access.status();
+        if (!mine || !on) return null;
+        if (!on.builder) return { bps: '0', most: '0', agreed: true };
+        const agreed = access.feeAgreed(mine);
+        return agreed === null ? null : { bps: on.builder.feeBps, most: mostOfOurs(on) ?? on.builder.feeBps, agreed };
+      },
+      look: () => access.look(),
+      agree: () => allow('fee'),
+    },
   });
 });
 
@@ -1553,6 +1566,7 @@ const door = createDoor({
   look: () => pageSession.retryRestore(),
   wallet: () => ownWallet(api.read(), madeOne, () => pick(true)),
   fromMail: () => takeFromMail(location, (to) => history.replaceState(history.state, '', to)),
+  leads: (code) => import('./rooms/group/door').then((m) => m.leads(api.read(), code)).catch(() => null),
 });
 
 /** Keeps this browser's Web Push subscription isolated across sign-out and account switches. */

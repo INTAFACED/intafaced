@@ -3,7 +3,7 @@ import { climb } from './days.js';
 import { Dot, Lens, Mark, T, W, cash, cost, draws, h, many, nice, nth, put, s } from './kit.js';
 import { go } from './page.js';
 import { person } from './person.js';
-import { D, ONE, api, isPractice } from './service.js';
+import { D, ONE, api, inApp, isPractice, leaderShareMax } from './service.js';
 import { Can, Enter, Pane, Press, copy, linkFor, state } from './shared.js';
 
 const COSTS = {
@@ -33,6 +33,7 @@ const COSTS = {
 const YOU = 'YOU',
   MONTHS = 12;
 export function makeBeside() {
+  state.part = leaderShareMax();
   let m = YOU,
     nights = 7;
   const there = Object.fromEntries(Object.entries(COSTS).map(([k, c]) => [k, { ...c.there, you: '' }]));
@@ -468,23 +469,10 @@ export function makeBeside() {
       `${many(size.people)} × ${many(size.times)} × $${many(size.each)} × 2 = ${cash(v, 0)}. The app fee is 0.025% of it, ${cash(fee, 0)}, and ${state.part / 1000}% of that is yours. Hyperliquid’s own fee comes on top for your members. This pays you for trading, not for signing up.`,
     );
   }
-  const partLens = Lens(
-    [
-      [60_000, '60%'],
-      [70_000, '70%, if named'],
-    ],
-    state.part,
-    (v) => {
-      state.part = Number(v);
-      earn();
-      say();
-    },
-    'Your part',
-  );
   const earnPane = Pane(
     '.earn',
     'What do I earn?',
-    partLens,
+    `you get ${state.part / 1000}% of the app fee`,
     h(
       'div.body',
       { style: 'flex:1' },
@@ -592,7 +580,7 @@ export function makeBeside() {
     if (!x) throw new Error(`“${t}” is not a percentage with at most 3 decimals.`);
     return Number(D.say(D.of(t.trim()) * 1000n));
   };
-  line('', '60');
+  line('', String(state.part / 1000));
   const alone = list.querySelector('input[inputmode]');
   let touched = false;
   alone.addEventListener('input', () => {
@@ -674,12 +662,14 @@ export function makeBeside() {
       { style: 'padding:0 18px 12px' },
       [
         ['tap', 'To join: your link', 'They open it, read who is paid and what it costs, and sign the fee once.'],
-        ['wallet', 'To trade: money at Hyperliquid', 'A wallet that only they hold, and dollars in it there. This is the slow part.'],
+        inApp()
+          ? ['wallet', 'To trade: an account in the app', 'They sign up there, and the app makes them a wallet that only they hold.']
+          : ['wallet', 'To trade: money at Hyperliquid', 'A wallet that only they hold, and dollars in it there. This is the slow part.'],
         ['nope', 'What you can’t do', 'Touch their money, trade in their name, raise the fee or see their single trades.'],
         [
           'yes',
           'Your part is written into the link',
-          'Only you can change it, and each member has to say yes. You give out up to 60%. INTAFACED names eight early leaders itself: they give out up to 70% for a year.',
+          'Only you can change it, and each member has to say yes. Of the app fee you give out up to ' + state.part / 1000 + '%.',
         ],
       ].map(([k, b, t]) => h('div.item', null, Mark(k), h('span', null, h('b', null, b), h('small', null, t)))),
     ),
@@ -690,7 +680,6 @@ export function makeBeside() {
   return {
     el: h('main.compare', null, costPane, earnPane, paidPane, h('div.make', null, makePane, needPane, seePane)),
     show: () => {
-      partLens.choose(state.part);
       earn();
       say();
       drawMini();

@@ -201,6 +201,7 @@ import {
 } from './moves.js';
 import { withdrawalRoom } from './withdrawal-room.js';
 import { digestOf, practiceTypedData, signerOf } from './signing.js';
+import { isLive } from './store.js';
 
 /** Everything that is asked about a public account of the real exchange. */
 export type PublicReads = AddressReads & BookReads & PastReads & TradeReads;
@@ -2381,6 +2382,37 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const read = () =>
       this.store.orderHistory(s.no, ORDERS_KEPT_IN_HISTORY).map((r) => ({ placedAt: r.placedAt, order: this.shown(r.order, holds) }));
     return this.about(s, this.store.orderLists.list(s.no, [...holds].join(), read));
+  }
+
+  /** The name of these books, for whoever keeps figures beside them. */
+  get epoch(): string {
+    return this.store.epoch;
+  }
+  /** The account at an address. An exchange gives the ones beside a main account an address of their own, and there nobody says whose they are. */
+  accountAt(address: string): UserVenueAccount {
+    const id = address.toLowerCase();
+    const main = this.store.mainOf(id);
+    return main === null
+      ? { venueId: this.venue.id, owner: id, subAccount: null }
+      : { venueId: this.venue.id, owner: this.ownerOf(main), subAccount: id };
+  }
+
+  /** The orders whole, as they are written down: for whoever follows one to its end in another exchange's words (`hyperliquid-face.ts`). */
+  placed(account: UserVenueAccount): {
+    readonly byClientId: (cloid: string) => PlacedOrder | null;
+    readonly waiting: () => readonly PlacedOrder[];
+    readonly newest: (most: number) => readonly PlacedOrder[];
+  } {
+    const { no, orders } = this.of(account);
+    return {
+      byClientId: (cloid) => this.store.order(no, cloid.toLowerCase()),
+      waiting: () => [...orders.values()].filter(isLive).sort((a, b) => b.placedAt.getTime() - a.placedAt.getTime()),
+      newest: (most) => this.store.newestOrders(no, most),
+    };
+  }
+
+  now(): Date {
+    return this.clock();
   }
 
   async fills(account: UserVenueAccount, since: Date, past = false): Promise<AsOf<readonly UserVenueFill[]>> {
