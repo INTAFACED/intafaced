@@ -1,11 +1,5 @@
-const { a, b } = globalThis.fz; await a.ctx.close().catch(()=>{}); await b.ctx.close().catch(()=>{});
-const out=[];
-await page.bringToFront(); await page.reload(); await page.waitForTimeout(7000);
-await t.go('/money'); await page.getByRole('tab', { name: 'People' }).click(); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: 'To an address' }).click(); await page.waitForTimeout(3000);
-await page.getByRole('textbox', { name: 'To', exact: true }).fill('0x2222222222222222222222222222222222222222');
+await page.getByRole('button', { name: /^0x1111…1111/ }).click(); await page.waitForTimeout(2000);
 await page.getByRole('textbox', { name: 'Amount $' }).fill('130'); await page.waitForTimeout(4000);
 await page.getByRole('textbox', { name: 'Amount $' }).scrollIntoViewIfNeeded(); await t.snap('neg-again');
 const s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-out.push(s.slice(s.indexOf('Your savings have')-100, s.indexOf('Your savings have')+500));
-return out.join('\n');
+return s.slice(s.indexOf('may leave your wallet')-100, s.indexOf('may leave your wallet')+500);
