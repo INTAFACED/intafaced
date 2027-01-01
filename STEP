@@ -1,7 +1,22 @@
-const at = new URL(page.url()).origin, M='how much did I make in the last 30 days', W='how much did I make in the last 7 days';
-const state = () => page.evaluate(()=>[...document.querySelectorAll('.inkbody')].filter(e=>e.offsetParent).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,120)).join('|'));
-const type = async (w) => { await page.keyboard.press('Control+a'); await page.keyboard.type(w, {delay:10}); };
-const h = await t.holdBack('venue/account-history', { fail: 503 });
-await page.goto(at + '/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(2000); await page.keyboard.press('Control+k'); await type(W);
-const t0=Date.now(); let last=''; while(Date.now()-t0<50000){const s=await state(); if(s!==last){print(((Date.now()-t0)/1000).toFixed(1)+'s', s); last=s;} await page.waitForTimeout(200);}
-await t.snap('fail-7-50s'); await type(M); await page.waitForTimeout(1000); print('30 then:', await state()); print(await h.letGo());
+for (const size of ['laptop','phone']) {
+ const tester=await home(size);
+ const pg=tester.page;
+ const issues=[];
+ pg.on('pageerror',e=>issues.push(e.name));
+ const preview=await tester.ask('alert BTC 75000');
+ const quote=/75[,. ]?000/.test(preview);
+ const choice=/tell me|set (the |an )?alert|BTC alert/i.test(preview);
+ print({size,quote,choice,alert:preview.slice(0,155),issues});
+ await tester.snap('alert-'+size);
+ await pg.keyboard.press('Escape');
+ await tester.go('/home');
+ const words=await tester.ask('notifications');
+ const pick=pg.getByText('Notifications',{exact:true}).filter({visible:true}).last();
+ if(await pick.count()) {
+  if(size==='laptop') await pg.keyboard.press('Enter'); else await pick.click({timeout:7000});
+  await pg.locator('.y-told, .y-lead').first().waitFor({timeout:15000}).catch(()=>{});
+ }
+ print({size,notifications:/notification/i.test(words),settings:await pg.locator('.y-told, .y-lead').first().isVisible(),words:words.slice(0,125),issues});
+ await tester.snap('channels-'+size);
+ if (!quote || !choice || !/Price alerts/i.test(words) || issues.length || !(await pg.locator('.y-told, .y-lead').first().isVisible())) throw new Error('Check notification path for '+size);
+}
