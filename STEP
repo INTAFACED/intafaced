@@ -1,3 +1,1 @@
-const p=Y.page; const dl=async()=>{const d = p.locator('[role=dialog], dialog[open]').filter({ visible: true }); if (await d.count()) { print('D', (await sq(p, 300))); await d.last().locator('button').last().click(); await kit.wait(3000); }};
-await press(p,/as the second approver/,false); await kit.wait(2000); await dl(); await kit.wait(6000); print('1', (await sq(p,6000)).match(/\d of 2 The.{0,140}/)?.[0]);
-await press(p,/as the firm’s owner/,false); await kit.wait(2000); await dl(); await kit.wait(12000); print('2', (await sq(p,3000)).slice(60,900)); await Y.snap('two-paid'); await p.reload(); await kit.wait(2500); print('3',(await sq(p,3000)).slice(60,500)); await press(p,'Back to the desk'); await kit.wait(2000); print('4', (await sq(p,900)));
+print(1)
