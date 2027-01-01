@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /** The same hundred requests on Home and on the phone: what each of the two would show first. */
 import { expect, it, vi } from 'vitest';
+import { closedPart, selectionOf, selectionAt } from '../base/closed-summary.ts';
 import { notYet } from '../base/command/not-yet.ts';
 import { onDesk } from '../base/command/desk-things.ts';
 import type { Row } from '../base/command/index.ts';
@@ -451,5 +452,32 @@ it('shows the same closed trades net of costs on Home and phone, with the matchi
     c.run(row);
     expect(visit).toHaveBeenCalledWith({ room: 'activity', part: 'closed:This month::' }, expect.any(Function), false);
     c.close();
+  }
+});
+
+// Catches a calendar month silently widened to 30 days, or another account's last trade shown as a fresh answer.
+it('keeps calendar boundaries and never ranks old, incomplete or public history', () => {
+  const selection = { span: 'Last month', market: 'xyz:GOLD-PERP', side: 'short' } as const;
+  const restored = selectionOf(closedPart(selection));
+  expect(restored).toEqual(selection);
+  expect(selectionAt(restored!, new Date(2027, 0, 20).getTime())).toEqual({
+    from: new Date(2026, 11, 1).getTime(),
+    to: new Date(2027, 0, 1).getTime(),
+    market: selection.market,
+    side: selection.side,
+  });
+  expect(selectionOf('closed:All:wrong:BTC-PERP')).toBeNull();
+  const value = Array.from({ length: 24 }, (_, i) =>
+    partial<Trade>({ market: i % 2 ? 'BTC-PERP' : 'ETH-PERP', side: 'long', closedAt: Date.now(), result: i % 2 ? '12.34' : '-5' }),
+  );
+  const mine = { ...plug, money: { ...plug.money!, trades: live(value), untold: live([{ market: 'ETH-PERP', at: Date.now() }]) } };
+  const old: Live<readonly Trade[]> = { read: () => ({ is: 'old', value, at: 1 }), watch: () => () => {} };
+  for (const phone of [false, true]) {
+    const ask = (p: Plug) => first(phone, 'my worst coin', p);
+    const incomplete = ask(mine);
+    expect(incomplete).toContain('1 trade excluded');
+    expect(incomplete).not.toContain('Worst');
+    expect(ask({ ...mine, money: { ...mine.money, trades: old } })).toMatch(/^Answer: Closed trades out of date/);
+    expect(ask({ ...mine, mode: 'watching' })).not.toMatch(/Net PnL|148\.08/);
   }
 });

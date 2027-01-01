@@ -44,7 +44,7 @@ export const spanName = (span: Span): string =>
 export const closedPart = ({ span, market, side }: Selection) => `closed:${span}:${side ?? ''}:${market ?? ''}`;
 export function selectionOf(part: string): Selection | null {
   const [, name, side, ...market] = part.split(':');
-  if (!name || !part.startsWith('closed:') || (side && side !== 'short' && side !== 'long')) return null;
+  if (!name || !part.startsWith('closed:') || (side !== '' && side !== 'short' && side !== 'long')) return null;
   const { span, rest } = periodOf(name.toLowerCase(), '30d');
   if (name !== 'All' && (rest || span !== name)) return null;
   return { span: name === 'All' ? 'All' : span, side: side || null, market: market.join(':') || null };
