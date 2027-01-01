@@ -111,7 +111,7 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
   {
     event: 'otherShopNumber',
     durable: 'notify-other-shop-number',
-    subject: 'intafaced.bank.shop_number.other',
+    subject: 'intafaced.bank.shop_number.disputed',
     effect:
       'Inbox row bank.shop.other_number for the owner of a shop whose name stands in a code that pays another number, once per number',
   },

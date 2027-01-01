@@ -21,7 +21,7 @@ fn told(k: &Kit) -> Vec<Json> {
     k.bus
         .sent()
         .into_iter()
-        .filter(|e| e.0 == "intafaced.bank.shop_number.other")
+        .filter(|e| e.0 == "intafaced.bank.shop_number.disputed")
         .map(|e| e.2.get("payload").unwrap().clone())
         .collect()
 }

@@ -1257,7 +1257,7 @@ export const billToNewPayee = defineEvent(
 export const otherShopNumber = defineEvent(
   'bank',
   'shop_number',
-  'other',
+  'disputed',
   1,
   z.object({
     userId: userIdSchema,

@@ -125,7 +125,7 @@ impl Notices<'_> {
             && between(&n.yours, 32);
         self.publish(
             "otherShopNumber",
-            "intafaced.bank.shop_number.other",
+            "intafaced.bank.shop_number.disputed",
             &format!("bank.shop_number:{}:{}", n.user_id, n.number),
             Json::obj([
                 ("userId", Json::str(n.user_id.clone())),
