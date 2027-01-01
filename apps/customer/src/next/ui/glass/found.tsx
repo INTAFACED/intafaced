@@ -450,7 +450,10 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
         out.push({
           ...base,
           face: <Face of={m.base} share={m.group === 'stock'} />,
-          title: o.role === 'stop' || o.role === 'target' ? `${m.base} ${o.role}` : `${waitingOrder(o)} ${m.base}`,
+          title:
+            o.role === 'stop' || o.role === 'target'
+              ? `${m.base} ${o.role === 'target' ? 'take profit' : 'stop'}`
+              : `${waitingOrder(o)} ${m.base}`,
           note: at ? `at ${priced(m, at)}` : '',
           page: cmd.lead(r),
           look: <CoinLook id={id} />,

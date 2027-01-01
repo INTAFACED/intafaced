@@ -143,11 +143,9 @@ describe('the room of your AI', () => {
     );
     // Catches: eleven trades in the sum and ten in the average, and nobody says which one is missing.
     expect(backOf({ days: 90 }, made('-3.89', 11, 'end'), null)).toBe(
-      'Its test. After costs this would have lost $3.89 in 11 trades on the first 63 days. Counted here, but not in the average above: the trade that was still open at the end.',
+      'Its test. After costs this would have lost $3.89 in 11 trades on the first 63 days. This includes the trade still open at the end, which the average above leaves out.',
     );
-    expect(backOf({ days: 90 }, made('-3.89', 11, 'end'), made('-1', 4, 'end'))).toContain(
-      'the two trades that were still open at the end.',
-    );
+    expect(backOf({ days: 90 }, made('-3.89', 11, 'end'), made('-1', 4, 'end'))).toContain('the two trades still open at the end,');
   });
   it('offers the start only where the service lets something start', () => {
     const one = job({ proposals: [idea, run] }),

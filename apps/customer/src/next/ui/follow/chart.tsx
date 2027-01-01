@@ -220,7 +220,7 @@ export function Worth({ answer: a, phone = false }: { answer: FollowAnswer; phon
         className="fo-paper"
         role="img"
         tabIndex={0}
-        aria-label={`Your money from ${day(a.from)} to ${day(a.until)}: ${dollars(a.money)} would have become ${a.between ? rangeWords(a.between) : 'something nobody knows'}. The arrow keys go from day to day.`}
+        aria-label={`Your money from ${day(a.from)} to ${day(a.until)}: ${dollars(a.money)} would have become ${a.between ? rangeWords(a.between) : 'an unknown amount'}. Use the arrow keys to move by day.`}
         onPointerMove={move}
         onPointerDown={move}
         onPointerLeave={() => setOn(null)}

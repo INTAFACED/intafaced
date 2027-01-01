@@ -52,6 +52,7 @@ const w = (() => {
     venueSays: store<unknown>({ missing: 'loading' }),
     owner: store<{ address: string | null; unknown: boolean }>({ address: '0xann', unknown: false }),
     walletNow: store<unknown>(null),
+    made: store<unknown>(null),
     tickers: {} as Record<string, unknown>,
     askedAgain: [] as string[],
   };
@@ -83,7 +84,7 @@ const services = () => {
     listing: w.listing,
     venueStatus: w.venueStatus,
     venueSays: w.venueSays,
-    madeWallet: () => w.store({ data: { value: { wallet: null, provider: null } }, failure: null, at: 1 }),
+    madeWallet: () => w.made,
     polled: () => w.store({ value: { value: { ...w.tickers, markets: [] } }, at: 1 }),
     read,
     answered: (one: { data: { value: unknown } | null; failure: { message: string; code?: string } | null; at: number }) =>
@@ -177,6 +178,7 @@ beforeEach(() => {
   w.listing.set({ data: null, failure: null, at: 0 });
   w.owner.set({ address: '0xann', unknown: false });
   w.walletNow.set({ connected: null, address: null, chainId: null });
+  w.made.set({ data: { value: { wallet: null, provider: null } }, failure: null, at: 1 });
   const up = { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit: null };
   w.venueStatus.set({ up, closed: null });
   w.venueSays.set({ value: up, at: 1 });
@@ -198,6 +200,39 @@ describe('whose money it is', () => {
     w.userId.set(null);
     w.owner.set({ address: null, unknown: false });
     for (const one of [money.ownAccount, money.holdings, money.places, money.mayLeave]) expect(one.read()).toMatchObject({ is: 'unknown' });
+  });
+
+  // Catches: dollars in MetaMask that nobody can read, or that are read on another network than the one they lie on, and a real network read any other way.
+  it('reads a wallet they brought where its money lies: through us behind the practice exchange, and else through itself', async () => {
+    const practice = { venue: { id: 'v', displayName: 'Practice', practice: true }, chainId: 84532, deposit: null };
+    const payRuns = ok([{ name: 'people-pay' }]);
+    const dollars = { chainId: 84532, token: '0xdollar' };
+    const through = async (
+      up: unknown,
+      { rooms = payRuns, hands = ok(dollars), made = '0xmade' as string | null }: Record<string, unknown> = {},
+    ) => {
+      account('0xann', 'ann', '1000');
+      w.answers.set('next-next-door', rooms);
+      w.answers.set('next-hands-in:ann', hands);
+      w.readings.clear();
+      w.made.set({ data: { value: { wallet: made && { address: made }, provider: null } }, failure: null, at: 1 });
+      w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+      w.venueSays.set({ value: up, at: 1 });
+      reload();
+      (await load('./index')).holdings.read();
+      return [...w.readings.keys()].flatMap((key) => /^next-wallet:ann:0xann:84532:(\w+)/.exec(key)?.[1] ?? []);
+    };
+    expect(await through(practice)).toEqual(['brought']);
+    const real = { ...practice, venue: { id: 'v', displayName: 'Hyperliquid' } };
+    expect(await through(real)).toEqual(['connected']);
+    expect(await through({ ...practice, chainId: 421614 })).toEqual(['connected']);
+    expect(await through(practice, { rooms: ok([]) })).toEqual(['connected']);
+    expect(await through(practice, { hands: ok(null) })).toEqual(['connected']);
+    expect(await through(practice, { made: null })).toEqual(['connected']);
+    // As long as nobody knows, no other network's answer stands there.
+    const loads = { data: null, failure: null, at: 0 };
+    expect(await through(practice, { rooms: loads })).toEqual([]);
+    expect(await through(practice, { hands: loads })).toEqual([]);
   });
 
   // Catches: the dollars in a wallet told as a coin without a price, and gone from the total, while the exchange hasn't said which coin it takes.
@@ -4427,6 +4462,23 @@ describe('dollars in savings', () => {
     const { all, money } = await opens(says('0'), '1000');
     expect(all()).toBe('2000');
     expect(value<Row[]>(money.places)).toContainEqual(expect.objectContaining({ where: 'savings', value: '0' }));
+  });
+  // Catches: "Your savings couldn’t be read" in the withdrawal of somebody who never had any, because the network was silent for a moment.
+  it('knows while the network is silent that somebody who never saved has none, and says it of nobody else', async () => {
+    const unseen = { asOf: null, savings: null, rate: null, free: null },
+      of = (more: Row) => ({ ...says('0'), value: { ...overviews.off, ...unseen, ...more } });
+    const { said, all, money } = await opens(of({}), '1000');
+    const gaps = () => value<Row[]>(money.gaps).map((one) => one.id);
+    expect([all(), gaps()]).toEqual(['2000', []]);
+    for (const more of [
+      { state: 'on', plan: overviews.on.plan },
+      { state: 'stopping', canSignStop: true },
+      { moves: overviews.stopping.moves },
+      { elsewhere: overviews.elsewhere.elsewhere },
+    ]) {
+      said.set(of(more));
+      expect(gaps()).toEqual(['savings']);
+    }
   });
   // Catches: $800 less than they have and not a word about it, on a new device or right after they switched it on.
   it('waits for them, and says that they can’t be read, where nobody has said yet that there are none', async () => {

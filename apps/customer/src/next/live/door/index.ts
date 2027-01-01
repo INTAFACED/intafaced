@@ -245,7 +245,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
 
   async function sendCode(to: string, fresh: boolean): Promise<Answer> {
     const name = to.trim();
-    if (!name) return refused('no_name', 'Enter your email.', { field: 'name' });
+    if (!name) return refused('no_name', fresh ? 'Enter your email.' : 'Enter your email, phone or handle.', { field: 'name' });
     // Else a mail that can reach nobody is said to be on its way. Whoever has an account may type their name instead, and that has no space.
     if (fresh ? !MAIL.test(name) : /\s/.test(name))
       return refused('no_email', 'Enter a valid email, like you@example.com.', { field: 'name' });
@@ -368,7 +368,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
 
   async function withPassword(typed: string, password: string): Promise<Answer> {
     const identifier = typed.trim();
-    if (!identifier) return refused('no_name', 'Enter your email or handle.', { field: 'name' });
+    if (!identifier) return refused('no_name', 'Enter your email, phone or handle.', { field: 'name' });
     if (!password) return refused('no_password', 'Enter your password.', { field: 'password' });
     const ask = async (totpCode?: string): Promise<In> => {
       const input = { identifier, password, ...(totpCode ? { totpCode } : {}) },
@@ -388,7 +388,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
 
   async function withPasskey(typed: string): Promise<Answer> {
     const name = typed.trim();
-    if (!name) return refused('no_name', 'Enter your email or handle, then select Passkey.', { field: 'name' });
+    if (!name) return refused('no_name', 'Enter your email, phone or handle, then select Passkey.', { field: 'name' });
     const mine = turn;
     const answer = await signInWithPasskey(deps.api(), name, {
       signal: signal(),

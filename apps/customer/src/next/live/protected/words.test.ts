@@ -3,7 +3,7 @@ import type { Someone } from '../../plug/protected';
 import { long } from '../../base/protected-said';
 import { endsOf } from '../../ui/you/kept/ends';
 import { problemOf } from './check';
-import { meaning, resting } from './words';
+import { meaning, refusalOf, resting, toldTo } from './words';
 
 const friends = (many: number): Someone[] =>
   Array.from({ length: many }, (_, i) => ({ address: `0x${String(i + 1).padStart(40, '0')}`, name: null }));
@@ -24,6 +24,15 @@ it('says which time ends what while nothing leaves', () => {
   expect(stopped).not.toContain('lapses');
   // the network knows of a claim that this page hasn't read yet: then no date is said
   expect(resting({ now: at(3), next: null, restsUntil: null }).words).toMatch(/^Friends have just claimed this account\D*moment\.$/);
+});
+
+// Catches: whoever has an allowance reading what its owner froze, when our service only says it at the hand-in.
+it('keeps the owner’s freeze from whoever takes an allowance, and says it to the owner', () => {
+  for (const code of ['protocol.protected_account_frozen', 'protocol.protected_account_freeze_unread']) {
+    const refused = refusalOf({ ok: false, code, reason: 'unauthorized', message: '' } as Parameters<typeof refusalOf>[0]);
+    expect(toldTo({ do: 'pay' }, refused)).toBe(refused);
+    expect(toldTo({ do: 'draw' }, refused)).toMatchObject({ refused: 'protected.not_now' });
+  }
 });
 
 describe('what a choice of guardians means', () => {

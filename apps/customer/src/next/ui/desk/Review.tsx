@@ -10,7 +10,6 @@ import { ifClosed } from '../../base/at-price';
 import {
   aheadAt,
   atStop,
-  atTarget,
   sinceAt,
   STOP_SAYS,
   STOP_WARNING,
@@ -739,13 +738,23 @@ function Confirm({
                   : reviewGuardCap
               }
             >
-              {left.stop ? <span className={tone(atStop(v))}>{makes(atStop(v))}</span> : <span className="warn">{reviewNoStop}</span>}
+              {left.stop ? <span className={tone(stopResult)}>{makes(stopResult)}</span> : <span className="warn">{reviewNoStop}</span>}
             </Pair>
+            {left.stop && other && (
+              <Pair name={other.label(price(other.price))}>
+                <span className={tone(other.makes)}>{makes(other.makes)}</span>
+              </Pair>
+            )}
             {left.stop && since('stop')}
             {v.targets && <TargetResults list={v.targets} m={m} />}
             {left.target && !v.targets && (
               <Pair name={'Take profit ' + price(left.target) + told('target', ' · est.')}>
-                <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>
+                <span className={tone(aim.makes)}>{makes(aim.makes)}</span>
+              </Pair>
+            )}
+            {left.target && !v.targets && aim.limit && (
+              <Pair name={STOP_SAYS.limit(price(aim.limit.price))}>
+                <span className={tone(aim.limit.makes)}>{makes(aim.limit.makes)}</span>
               </Pair>
             )}
           </>
@@ -2694,7 +2703,7 @@ function EditOrder({ r }: { r: Order }) {
     <Card typed title={'Change ' + base(r.market) + ' ' + r.kind}>
       {r.waitsFor && <p className="warn">This exit waits for an entry fill.</p>}
       {r.stop && <Pair name="Attached stop">{price(r.stop)}</Pair>}
-      {r.target && <Pair name="Attached target">{price(r.target)}</Pair>}
+      {r.target && <Pair name="Attached take profit">{price(r.target)}</Pair>}
       {r.kind === 'limit' && valid(size) && cmp(size, r.size) > 0 && <p className="warn">Use a new order to increase size.</p>}
       {trail && r.role !== 'entry' ? (
         <TrailField m={m} side={side} trail={trail} at={follows.at} away={follows.away} countIn={follows.countIn} />

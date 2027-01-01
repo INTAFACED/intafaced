@@ -46,7 +46,7 @@ export default {
   stands: 'sigue',
   refused: 'rechazada',
   '{a}Trailing': '{a}Trailing',
-  'hit its target': 'alcanzó su objetivo',
+  'hit its take profit': 'alcanzó su take profit',
   'part of': 'parte de',
   'Long {units}{a}{b}': 'Long {units}{a}{b}',
   'Short {units}{a}{b}': 'Short {units}{a}{b}',

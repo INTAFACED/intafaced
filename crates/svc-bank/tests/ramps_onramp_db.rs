@@ -49,6 +49,7 @@ use service_kit::approvals::{
 use service_kit::edge;
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, parse_amount};
+use service_kit::pg::Pool;
 use service_kit::s2s::{self, system_seconds};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::{Reply, Request};
@@ -57,6 +58,7 @@ use sha3::{Digest, Keccak256};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::errors::Refusal;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
+use svc_bank::partner::journal::Postgres;
 use svc_bank::partner::router::Wiring as PartnerWiring;
 use svc_bank::partner::{AccountRef, Funding, TestPartner};
 use svc_bank::ramps::onramp::payin::{self, PayinSim};
@@ -1974,6 +1976,104 @@ fn an_opened_payment_keeps_the_terms_accepted_when_the_fee_goes_up_and_through_i
         assert_eq!(&request_of(&door, ADA, &id).ok(), untouched);
     }
     assert_eq!(partner_balance(&door), amt("50"));
+}
+
+/// Replace both adapters while a payment is pending. Only the database survives each restart.
+#[test]
+fn a_pending_payment_outlives_its_price_source_and_is_credited_and_returned_once_across_restarts() {
+    let Some(b) = bank() else { return };
+    let partner = || held_at_partner().with_journal(Box::new(Postgres(Pool::new(&b.db.url, 1))));
+    let door = b.door(Opts {
+        partner: Some(partner()),
+        ..stack()
+    });
+    fund(&door, "fund-before-restart", "50");
+    let (quote, request) = opened(&door, ADA);
+    let id = s(&request, "requestId");
+    let input = |id: &str, quote: &Json| {
+        with(
+            ask("12.345678", "NL"),
+            &[
+                ("requestId", Json::str(id)),
+                ("method", Json::str("pay_by_bank")),
+                ("quoteId", Json::str(s(quote, "quoteId"))),
+            ],
+        )
+    };
+    assert_eq!(s(&quote, "payAmount"), "25.691356");
+    assert_eq!(s(&quote, "fee"), "1");
+    assert_eq!(approve(&door, &id).0, 303);
+    let pending = request_of(&door, ADA, &id).ok();
+    assert_eq!(s(&pending, "status"), "pending");
+    assert_eq!(pending.get("onramp"), request.get("onramp"));
+    drop(door);
+
+    let replacement = TestPay::default();
+    let restart = || {
+        b.door(Opts {
+            partner: Some(partner()),
+            payin: Some(pay_in(false)),
+            ..priced(replacement.clone())
+        })
+    };
+    let door = restart();
+    let fresh = methods(&door, ADA, "12.345678", "NL");
+    let next = method(&fresh, "pay_by_bank").get("quote").unwrap();
+    assert_eq!(s(next, "payAmount"), "20.5");
+    assert_eq!(s(next, "fee"), "0");
+    assert_eq!(start(&door, ADA, &input(&id, &quote)).ok(), pending);
+    assert_eq!(
+        request_of(&door, BOB, &id).cause(),
+        "bank.add_money_request_missing"
+    );
+    assert_eq!(
+        start(&door, BOB, &input(&id, &quote)).cause(),
+        "bank.ramp_conflict"
+    );
+
+    // The next instruction needs today's permission, even with a valid new quote.
+    let denied = call(
+        &door,
+        ADA,
+        &["bank:read"],
+        "addMoney.start",
+        &input(&uuid(), next),
+    );
+    assert_eq!(denied.trpc(), "FORBIDDEN");
+    assert_eq!(requests(&door, ADA), vec![pending]);
+    assert!(replacement.opened().is_empty());
+    assert_eq!(
+        paid(&door, &id, "20.5", "EUR", None).cause(),
+        "bank.onramp_paid_mismatch"
+    );
+    assert_eq!(partner_balance(&door), amt("50"));
+    let credit = paid(&door, &id, "25.691356", "EUR", None).body();
+    assert_eq!(s(&credit, "creditedAmount"), "12.345678");
+    assert_eq!(partner_balance(&door), amt("62.345678"));
+    drop(door);
+
+    let door = restart();
+    assert_eq!(paid(&door, &id, "25.691356", "EUR", None).body(), credit);
+    assert_eq!(partner_balance(&door), amt("62.345678"));
+    let back = returned(&door, &id).body();
+    assert_eq!(s(&back, "status"), "returned");
+    assert_eq!(partner_balance(&door), amt("50"));
+    drop(door);
+
+    let door = restart();
+    assert_eq!(paid(&door, &id, "25.691356", "EUR", None).body(), back);
+    assert_eq!(returned(&door, &id).body(), back);
+    assert_eq!(
+        request_of(&door, ADA, &id).ok().get("onramp"),
+        request.get("onramp")
+    );
+    assert_eq!(partner_balance(&door), amt("50"));
+    assert_eq!(b.count("SELECT count(*) FROM bank.partner_moves"), 3);
+    for kind in ["purchase", "return"] {
+        assert_eq!(b.count(&format!(
+            "SELECT count(*) FROM bank.partner_moves WHERE key = 'pay-in:{kind}:{ADA}|deposit:payin-sim:add-money:{id}'"
+        )), 1);
+    }
 }
 
 #[test]

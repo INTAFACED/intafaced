@@ -1106,6 +1106,7 @@ const spend = later(() =>
       plan: payPlan,
       have: money.have,
       ways: liveMoney.ways,
+      moves: liveMoney.moves,
       withdrawable: tradingWithdrawable,
       around: risk.around,
       worstDay: liveWorstDay,
@@ -1359,6 +1360,7 @@ const rooms = later(async () => {
     sign,
     sends: walletSends,
     pay: payFrom,
+    next: nextFrom,
     async reach(address, chainId) {
       if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
       return nodeFor(address, chainId);

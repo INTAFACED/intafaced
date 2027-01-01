@@ -1048,6 +1048,46 @@ describe('one press is one transaction', () => {
     expect(await outOf()).toBe(true);
   });
 
+  // Catches: an allowance signed with other terms than the page showed, one for the account's own wallet, and one without an end.
+  it('gives an allowance with the very terms that were shown, and ends it at once', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 5n}` };
+    await alone();
+    const [now] = await known(plug.accounts),
+      until = now!.now + 86_400_000,
+      order = {
+        do: 'allow',
+        account: SAFE,
+        who: { address: SHOP, name: 'Nora' },
+        asset: 'ETH',
+        aDay: '0.1',
+        total: '0.3',
+        until,
+        only: [friends[1]!],
+      } satisfies ProtectedOrder,
+      token = `0x${'0'.repeat(40)}`,
+      terms = { token, perDay: 10n ** 17n, total: 3n * 10n ** 17n, until: until / 1000, payees: [friends[1]!.address] };
+    expect(await press(order)).toMatchObject({ result: 'done' });
+    expect(parseTransaction(sent[0] as `0x02${string}`).data).toBe(callData({ do: 'allow', safe: SAFE, who: SHOP, terms }));
+    expect(left).toContain(`called ${SHOP} Nora`);
+    for (const [wrong, why] of [
+      [{ who: { address: WALLET, name: null } }, 'protected.own_allowance'],
+      [{ until: now!.now }, 'protected.allowance_end'],
+      [{ until: now!.now + 400 * 86_400_000 }, 'protected.allowance_end'],
+      [{ aDay: '0' }, 'protected.amount'],
+      [{ only: [{ address: '0x12', name: null }] }, 'protected.address'],
+    ] as const)
+      expect(await plug.review({ ...order, ...wrong })).toMatchObject({ refused: why });
+    expect(await press({ do: 'end allowance', account: SAFE, who: order.who, asset: 'ETH' })).toMatchObject({ result: 'done' });
+    const none = { token, perDay: 0n, total: 0n, until: 0, payees: [] };
+    expect(parseTransaction(sent.at(-1) as `0x02${string}`).data).toBe(callData({ do: 'allow', safe: SAFE, who: SHOP, terms: none }));
+    // An everyday wallet with an end: the day's limit still holds it, so its own terms only say until when.
+    expect(await press({ do: 'everyday', account: SAFE, wallet: WALLET, ends: { asset: 'ETH', until } })).toMatchObject({ result: 'done' });
+    const all = { token, perDay: 2n ** 128n - 1n, total: 2n ** 128n - 1n, until: until / 1000, payees: [] };
+    expect(parseTransaction(sent.at(-1) as `0x02${string}`).data).toBe(
+      callData({ do: 'daily with', safe: SAFE, daily: WALLET, terms: all }),
+    );
+  });
+
   // Catches: "confirm it with your face" and then "the wallet can't send this", for whoever has a wallet that only signs (31 Dec 2026).
   it('says before anybody signs that the wallet only signs, and asks nothing of it', async () => {
     fillsTo = undefined;
@@ -1416,6 +1456,43 @@ describe('whose account it is', () => {
     state = stateOf(other, other, [WALLET, SHOP, other]);
     expect(await plug.help(SAFE, 'Nora')).toBe(true);
     expect(left).toContain(`called ${SAFE} Nora`);
+  });
+  // Catches: somebody with an allowance who finds it nowhere, sees it as money of their own, or is asked to take with a wallet that has none.
+  it('shows an allowance to whoever has it, and takes it with the wallet it names and no other', async () => {
+    await known(plug.offer);
+    const allowed = (who: string) => ({
+      ...stateOf(
+        other,
+        other,
+        friends.map((one) => one.address),
+      )!,
+      allowances: [{ who, token: `0x${'0'.repeat(40)}`, perDay: '2', total: '3', until: NOW + 60, payees: [], left: '1' }],
+    });
+    state = allowed(SHOP);
+    expect(await plug.help(SAFE, 'Nora')).toMatchObject({ refused: 'protected.not_named' });
+    state = allowed(WALLET);
+    expect(await plug.help(SAFE, 'Nora')).toBe(true);
+    await vi.waitFor(async () => expect((await known(plug.helps))[0]?.may).toHaveLength(1));
+    expect(await known(plug.accounts)).toEqual([]);
+    const order = { do: 'draw', account: SAFE, asset: 'ETH', amount: '0.000000000000000001', to: WALLET } satisfies ProtectedOrder;
+    expect(await press(order)).toMatchObject({ result: 'done' });
+    expect(walletSent.at(-1)?.data).toBe(callData({ do: 'pay', safe: SAFE, token: `0x${'0'.repeat(40)}`, to: WALLET, amount: 1n }));
+    expect(sent).toEqual([]);
+    expect(await plug.review({ ...order, asset: 'USDC' })).toMatchObject({ refused: 'protected.no_allowance' });
+    nextCheck = { is: 'refused', why: 'over limit', left: '1' };
+    expect(await plug.review(order)).toMatchObject({ words: expect.stringContaining('0.000000000000000001 ETH can still go') });
+    // Catches: "You froze everything" to somebody who froze nothing, and with it what the owner did, or is at odds about.
+    const refusals: readonly Extract<ProtectedAccountCheck, { is: 'refused' }>[] = [
+      { is: 'refused', why: 'frozen' },
+      { is: 'refused', why: 'freeze unread' },
+      { is: 'refused', why: 'disputed', until: NOW + 60 },
+    ];
+    for (nextCheck of refusals) {
+      const { why } = nextCheck;
+      const said = await plug.review(order);
+      expect(said, why).toMatchObject({ refused: 'protected.not_now', words: expect.stringMatching(/ask whoever gave you the allowance/) });
+      expect('words' in said && said.words, why).not.toMatch(/You froze everything|claim|main key/);
+    }
   });
   // Catches: a friend with a wallet of their own in this browser, whom our service has never seen it with and turns away from an account that names them.
   it('lets a wallet that our service doesn’t know say whose it is, and asks nobody else for that', async () => {

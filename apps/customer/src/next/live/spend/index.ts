@@ -6,7 +6,7 @@ import { dec, str, ZERO, type Scaled } from '../../../data/decimal';
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import type { WorstDay } from '../../night/rows';
 import type { Dec, Known, Live, MarketId } from '../../plug';
-import type { Place, Way } from '../../plug/money';
+import type { Move, Place, Way } from '../../plug/money';
 import type { PayNow } from '../../plug/pay';
 import type { PaydayPlan } from '../../plug/payday';
 import type { Behind, FromTrading, Pocket, SpendNow, SpendPart } from '../../plug/spend';
@@ -31,6 +31,8 @@ export interface SpendDeps {
   readonly plan: Live<PaydayPlan>;
   readonly have: Live<Have>;
   readonly ways: Live<readonly Way[]>;
+  /** What is on its way. Left out: nobody says, and then the account alone counts. */
+  readonly moves?: Live<readonly Move[]>;
   /** What the exchange lets go. Null: not read. */
   readonly withdrawable: (get: Get) => Dec | null;
   /** Null: the account isn't read yet. */
@@ -112,6 +114,8 @@ function fromSavings(place: Place | undefined, pay: Known<PayNow>): Scaled | nul
   const now = pay.is === 'old' && Date.now() - pay.at >= LATE_MS ? null : valueOf(pay);
   if (now?.off) return place && ZERO;
   if (now?.saved) return dec(now.saved);
+  // They were read themselves and nothing lies there: nothing can come from them, whatever the service that pays can't say.
+  if (place?.read === 'known' && (dec(place.value) ?? ZERO) === ZERO) return ZERO;
   if (now?.saved === null) return place && null;
   // What they had when they last answered isn't gone because nobody says it now.
   const isUnsaid = place?.read === 'unknown' || (place?.read === 'old' && (dec(place.value) ?? ZERO) > ZERO);
@@ -131,6 +135,16 @@ export function billsOf(plan: Known<PaydayPlan>, places: Have['places'] = []): S
 }
 
 type Seen = Pick<Have, 'places' | 'holdings' | 'refill'> & { readonly networks?: readonly Network[] | undefined };
+/**
+ * Whether dollars lie in the wallet, as the networks themselves say it. `none` only where each of them answered for its dollars: then the wallet pays
+ * nobody, whatever its service can't say. Somebody new has a wallet before that service knows of it. `unread`: none is seen, and one of them didn't answer.
+ */
+function dollarsIn({ holdings, networks }: Seen): 'some' | 'none' | 'unread' | null {
+  if (holdings.some((one) => one.where === 'wallet' && !one.onItsWay && isDollar(one.asset) && (dec(one.amount) ?? ZERO) > ZERO))
+    return 'some';
+  if (!networks?.length || networks.some(({ coins }) => !has(coins) && coins.missing === 'loading')) return null;
+  return networks.some(({ coins, unread }) => !has(coins) || unread.some(isDollar)) ? 'unread' : 'none';
+}
 /** Spending as its own partner tells it, and the dollars in the own wallet. */
 export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills'] = null, signs = false): SpendNow | null {
   const { places, holdings } = seen;
@@ -145,7 +159,9 @@ export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills
   const saved = fromSavings(at('savings'), pay);
   const left = notPromised(pay);
   const promised = dec(valueOf(pay)?.promised) ?? ZERO;
-  const inIt = !wallet || silent(wallet) || (left === null && signs) ? null : inWallet(wallet, holdings, pay);
+  const dollars = dollarsIn(seen);
+  const isUnread = dollars === 'unread' || (left === null && signs && dollars !== 'none');
+  const inIt = !wallet || silent(wallet) || isUnread ? null : inWallet(wallet, holdings, pay);
   // Where payments go by name, the figure is what such a payment takes. The rest is named, and never lost without a word.
   const beside = inIt === null || left === null ? ZERO : least(elsewhere(seen, pay), inIt.goes);
   const read = inIt === null ? null : inIt.goes - beside;
@@ -219,6 +235,21 @@ function outOf(ways: readonly Way[] | null, free: Dec | null): Out | { readonly 
 /** A stop that has fired and still sells is "Not yet" only there. What it leaves nobody knows, and then nothing is offered. */
 const sells = (walk: ReturnType<typeof walkOf>, sight: ReturnType<typeof lookAt>['sight']): boolean =>
   walk.is === 'not yet' && leaving(sight, ZERO).is !== 'missing';
+/** The account is read every few seconds, and can be this far behind the exchange's own list of what left. */
+const SHOWS_MS = 1_000;
+/** After this long it was surely read again, whatever the two clocks say. */
+const LEFT_LATELY_MS = 60_000;
+/** When it last went a step further: it is prepared first, then signed, and only then does it leave. */
+const wentAt = ({ startedAt, steps }: Move): number => Math.max(startedAt, ...steps.flatMap(({ at }) => at ?? []));
+/** Money has just left trading, and this reading of the account is from before that. */
+const leftSince = (moves: readonly Move[] | null, at: number): boolean =>
+  (moves ?? []).some(
+    (one) =>
+      one.from.where === 'trading' &&
+      (one.state === 'moving' || one.state === 'asking') &&
+      at < wentAt(one) + SHOWS_MS &&
+      Date.now() - wentAt(one) < LEFT_LATELY_MS,
+  );
 const NOBODY = { is: 'known', value: null, at: 0 } as const;
 const UNREAD: FromTrading = { most: null, arrives: null, fee: null, to: null, held: 'unread', reaches: false, words: null, next: null };
 
@@ -230,6 +261,7 @@ export function createSpend({
   plan,
   have,
   ways,
+  moves,
   withdrawable,
   around,
   worstDay,
@@ -254,6 +286,7 @@ export function createSpend({
     const now = asked(get);
     if (!now) return { is: 'loading' };
     const { own, out, days } = now;
+    if (moves && leftSince(valueOf(get(moves)), own.at ?? own.now)) return { is: 'loading' };
     const known = (value: FromTrading): Known<FromTrading> => ({ is: 'known', value, at: own.at ?? own.now });
     if (!out) return known({ ...UNREAD, words: 'I can’t read right now how money leaves trading.' });
     if ('shut' in out) return known({ ...UNREAD, most: '0', arrives: '0', held: 'shut', words: out.shut });
@@ -282,8 +315,11 @@ export function createSpend({
       next: next && { market: marketOf(next.market), stop: str(next.price), first: next.first, more: written(next.more) },
     });
   }, pace);
+  let last: { readonly whose: string; readonly at: number; readonly of: SpendNow } | null = null;
   const now = derive((get): Known<SpendNow | null> => {
-    if (get(mine) === null) return NOBODY;
+    const whose = get(mine);
+    if (last?.whose !== whose) last = null;
+    if (whose === null) return NOBODY;
     const all = get(have);
     if (!('value' in all)) return all;
     if (all.value.copied) return NOBODY;
@@ -291,6 +327,9 @@ export function createSpend({
     // The wallet alone would be said for a moment with what is promised in it.
     if (signing && paying.is === 'loading') return { is: 'loading' };
     const value = pocketsOf({ ...all.value, networks: networks?.(get) }, paying, billsOf(get(plan), all.value.places), signing);
+    const pays = paying.is === 'known' ? paying.value.off === null : paying.is !== 'old' && !signing;
+    if (value && all.is === 'known' && pays && value.parts.every(({ amount }) => amount !== null)) last = { whose, at: all.at, of: value };
+    if (value && (all.is === 'old' || !pays) && last) return { ...all, value: { ...value, earlier: { at: last.at, of: last.of } } };
     return value ? { ...all, value } : { is: 'unknown', why: 'What you can spend can’t be read right now.' };
   });
   const keysOf =

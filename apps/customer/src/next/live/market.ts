@@ -181,6 +181,12 @@ function marketOf(state: VenueMarketState, own: VenueMarket | undefined, away: b
   madeOnce.set(state, { own, away, is });
   return is;
 }
+/** Only hours that somebody publishes, and never a halt of the market itself. */
+function homeOf({ session }: VenueMarketState): Pick<Market, 'home'> {
+  if (!session?.known || !session.value.schedule || session.value.state === 'closed') return {};
+  const { state, reopensAt } = session.value;
+  return { home: { open: state === 'open', opens: reopensAt === null ? null : Date.parse(reopensAt) } };
+}
 function makeMarket(state: VenueMarketState, own: Listed | undefined, away: boolean): Market {
   const mode = venueModeOf(away && state.status === 'cancel_only' ? { ...state, status: 'trading' } : state);
   const base = baseOf(state);
@@ -200,6 +206,7 @@ function makeMarket(state: VenueMarketState, own: Listed | undefined, away: bool
     group: groupOf(state),
     open,
     closed: open ? null : mode === null ? 'We do not know whether this market is open.' : CLOSED[mode],
+    ...homeOf(state),
     maxLeverage: leverage,
     sizeStep: state.lotSize,
     priceStep: priceStep(state.symbol, {

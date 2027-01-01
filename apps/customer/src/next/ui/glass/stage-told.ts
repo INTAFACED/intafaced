@@ -26,7 +26,7 @@ import { allAtStops, atStops, type AtStops } from '../../base/at-stops.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
 import { boughtGain, madeBy, madeSince, sinceWords } from '../../base/made.ts';
 import { asksSpend, canSpend } from '../../base/can-spend.ts';
-import { pageAsked } from '../../base/manual.ts';
+import { pageAsked, pageHow } from '../../base/manual.ts';
 import { isOld, oldSince } from '../../base/old.ts';
 import { ageNow } from '../../base/prices.ts';
 import { whoIn } from '../../base/command/match.ts';
@@ -72,7 +72,7 @@ import { keptFrom, leavesOf } from '../columns/leaves.ts';
 import { outcomeOf } from '../columns/outcome.ts';
 import { leftFor } from '../columns/left.ts';
 import { baseOf, isStanding, known, leadsTo, needs, placePage, type Need, type Page } from '../columns/trail.ts';
-import { became, countedSince, isChecked, spanFrom, told as partsOf } from './since.ts';
+import { became, changeOver, countedSince, isChecked, spanFrom, told as partsOf } from './since.ts';
 import { splitCents } from '../first/parts.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
 import { ideasAtStop, notCounted, onTheWay, ownAt } from './sums.tsx';
@@ -134,7 +134,7 @@ function roomFor(most: number, long: readonly number[]): readonly number[] {
 
 // ---------------------------------------------------------------- how something is done
 const HOW: Readonly<Record<Deed, readonly [string, string]>> = {
-  buy: ['How you buy', 'Say how much, read the review, then hold the button. The coin is yours and stays in trading until you move it.'],
+  buy: ['How you buy', 'Say how much, read the review, then hold the button. The coin is yours and stays in trading until you sell it.'],
   sell: ['How you sell', 'Say how much of it, read the review, then hold the button. The dollars land where the coin was.'],
   long: [
     'How you go long',
@@ -156,7 +156,7 @@ const HOW: Readonly<Record<Deed, readonly [string, string]>> = {
   ],
   withdraw: [
     'How you withdraw',
-    'Say how much, hold the button, then type the code from your authenticator. It goes from trading to your own wallet.',
+    'Say how much, read the review, then hold the button. If a code is asked for, type it. It goes from trading to your own wallet.',
   ],
   send: [
     'How you send money',
@@ -180,7 +180,8 @@ function howTo(plug: Plug, t: string): Asked | null {
       null,
     );
   const f = formsOf(plug, rest)[0];
-  return f ? read(HOW[f.deed][0], [HOW[f.deed][1]], [f.verb, f.page]) : null;
+  const page = f && pageHow(t);
+  return f ? { ...read(HOW[f.deed][0], [HOW[f.deed][1]], [f.verb, f.page]), ...(page ? { manual: page.id } : {}) } : null;
 }
 
 // ---------------------------------------------------------------- words of the trade
@@ -1737,10 +1738,21 @@ function missed(plug: Plug, t: string): Asked | null {
       [without],
       ['See all that happened', { k: 'away' }],
     );
-  if (!b)
-    return isChecked(plug, span, from)
-      ? say(`Checking what changed ${from === null ? 'in 24 hours' : 'since you left'}…`, [], ['See all that happened', { k: 'away' }])
-      : null;
+  if (!b) {
+    if (isChecked(plug, span, from))
+      return say(
+        `Checking what changed ${from === null ? 'in 24 hours' : 'since you left'}…`,
+        [],
+        ['See all that happened', { k: 'away' }],
+      );
+    // The question is a good one: what is missing is the account (#22496).
+    const now = changeOver(plug, span, from)?.read();
+    return now?.is === 'unknown'
+      ? read('I can’t tell right now', [now.why], ACTIVITY)
+      : now?.is === 'loading'
+        ? read('Reading your account…', [], ACTIVITY)
+        : null;
+  }
   const x = partsOf(b, 4),
     when = since ?? (from === null ? 'in 24 hours' : `since you left, ${long(Date.now() - from)} ago`);
   return say(

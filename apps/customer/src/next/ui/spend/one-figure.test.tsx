@@ -23,20 +23,29 @@ const partial = <T,>(one: Partial<T>): T => one as T,
       { pocket: 'wallet', amount: '564' },
     ],
   });
+const old = (value: SpendNow): Known<SpendNow> => ({ is: 'old', value, at: NOON - 600_000 }),
+  NOON = new Date(2027, 0, 1, 12).getTime(),
+  CHECKED = 'What you can spend is being checked';
+const DARK: SpendNow = { ...HAS, now: '0', atShop: null, parts: HAS.parts.map((one) => ({ ...one, amount: null })) };
 interface World {
   readonly spend?: Known<SpendNow>;
   readonly pay?: Partial<PayNow>;
+  /** Since when payments say nothing new. */
+  readonly silentFor?: number;
   readonly standing?: Known<Standing>;
 }
-const plugOf = ({ spend = known(HAS), pay = {}, standing = known(partial<Standing>({ is: 'open' })) }: World): Plug =>
-  partial<Plug>({
+const plugOf = ({ spend = known(HAS), pay = {}, silentFor, standing = known(partial<Standing>({ is: 'open' })) }: World): Plug => {
+  const value = partial<PayNow>({ most: '564', ...pay }),
+    payNow: Known<PayNow> = silentFor ? { is: 'old', value, at: NOON - silentFor } : known(value);
+  return partial<Plug>({
     account: still(known(partial<Account>({}))),
     positions: still(known([])),
     markets: still(known([])),
     person: partial<NonNullable<Plug['person']>>({ standing: still(standing) }),
     spend: partial<NonNullable<Plug['spend']>>({ now: still(spend) }),
-    pay: partial<NonNullable<Plug['pay']>>({ now: still(known(partial<PayNow>({ most: '564', ...pay }))) }),
+    pay: partial<NonNullable<Plug['pay']>>({ now: still(payNow) }),
   });
+};
 function Money(): JSX.Element {
   const said = useSpend();
   return (
@@ -46,10 +55,12 @@ function Money(): JSX.Element {
   );
 }
 
+// Catches: "You could spend at 21:20 $1,731.66" while payments were stopped and $533.82 could go: an old reading without the stop or the limit in it (#22413).
 // Catches: a screen that works "You can spend" out itself. After a stop that was just pressed, Money, Pay and Search said $981.51 while the statement of the
 // day said $417.51; Money and the phone said it to somebody whose freeze wasn't read yet; and Pay told a figure of ten minutes ago as what can go now.
 it('tells the same of what can be spent in Money, in Pay and in Search, in every state of the account', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.setSystemTime(NOON);
   const worlds: readonly (readonly [World, says: string, search?: string])[] = [
     [{}, 'You can spend $981.51'],
     [{ pay: { stopped: true } }, 'You can spend now $417.51', 'You can spend $417.51 now'],
@@ -57,7 +68,15 @@ it('tells the same of what can be spent in Money, in Pay and in Search, in every
     [{ spend: known({ ...HAS, today: '100' }) }, 'You can spend now $100.00', 'You can spend $100.00 now'],
     [{ standing: known(partial<Standing>({ is: 'frozen' })) }, 'You can spend $0.00'],
     [{ standing: { is: 'loading' } }, 'You can spend', 'Reading what you can spend'],
-    [{ spend: { is: 'old', value: HAS, at: Date.now() - 600_000 } }, 'You could spend at ~ $981.51', 'What you can spend is being checked'],
+    [{ spend: old(HAS) }, 'You could spend at ~ $981.51', CHECKED],
+    [{ spend: old({ ...HAS, today: '100' }) }, 'You could spend at ~ $100.00', CHECKED],
+    [{ spend: old({ ...HAS, today: '417.51', stopped: true }) }, 'You could spend at ~ $417.51', CHECKED],
+    [
+      { spend: old({ ...DARK, earlier: { at: NOON - 600_000, of: { ...HAS, today: '100' } } }), pay: { off: 'Away.' } },
+      'You could spend at ~ $100.00',
+      CHECKED,
+    ],
+    [{ spend: old(HAS), pay: { stopped: true } }, 'You could spend at ~ $417.51', CHECKED],
   ];
   const told: string[][] = [];
   for (const [world] of worlds) {
@@ -86,5 +105,77 @@ it('tells the same of what can be spent in Money, in Pay and in Search, in every
     await act(async () => root.unmount());
   }
   expect(told).toEqual(worlds.map(([, says, search = says]) => [says, says, search]));
+  vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+// Catches: a smaller sum with its parts under it and no word on what kept the rest, and "can go from 14:05" out of a reading that is over.
+it('says what an old reading had in all and what kept the rest of it, in Search too', () => {
+  vi.setSystemTime(NOON);
+  const says = (world: World): string => canSpend(plugOf(world), cash)!.words.replace(/\d\d:\d\d/, '~');
+  expect(says({ spend: old({ ...HAS, today: '100' }) })).toBe(
+    'You could spend at ~: $100.00. $981.51 was there in all. Your limit for 24 hours kept the rest.',
+  );
+  expect(says({ spend: old({ ...HAS, today: '0' }) })).toMatch(/: \$0\.00\. .* was used up\.$/);
+  expect(says({ spend: old({ ...HAS, today: '417.51', stopped: true }) })).toBe(
+    'You could spend at ~: $417.51. $981.51 was there in all. You stopped payments from your wallet, so only Spending pays.',
+  );
+  expect(says({ spend: old(HAS) })).toBe('You could spend at ~: $981.51.');
+  // Catches: "You could spend at 14:02 $0.00" once the connection was gone, where $100 could go at 14:02.
+  const gone = { pay: { off: 'Payments between people can’t be reached right now.' } };
+  expect(says({ spend: old({ ...DARK, earlier: { at: NOON - 600_000, of: { ...HAS, today: '100' } } }), ...gone })).toBe(
+    'You could spend at ~: $100.00. $981.51 was there in all. Your limit for 24 hours kept the rest.',
+  );
+  // Catches: "You can spend $0.00" for the seconds in which payments were silent for a minute and the balances not yet.
+  const first = { ...old({ ...DARK, earlier: { at: NOON - 70_000, of: HAS } }), at: NOON - 30_000 };
+  expect(says({ spend: first, ...gone, silentFor: 70_000 })).toBe('You could spend at ~: $981.51.');
+  for (const world of [{ spend: old(DARK) }, { spend: old(HAS), ...gone }])
+    expect(canSpend(plugOf(world), cash)?.title).toBe('What you can spend isn’t known right now');
+  vi.useRealTimers();
+});
+
+// Catches: $799 that had just arrived reads "You can spend $0.00, No balance yet" some seconds after the connection drops: those dollars lack the network's
+// coin, so only a payment by name takes them, and payments were the first to go silent (#22460).
+it('goes on telling what was there when payments can’t be reached, and no zero', () => {
+  vi.setSystemTime(NOON);
+  const arrived: SpendNow = { ...HAS, now: '799', atShop: null, parts: [{ pocket: 'wallet', amount: '799' }] },
+    nothing: SpendNow = { ...arrived, now: '0', noFee: '799', parts: [{ pocket: 'wallet', amount: '0' }] },
+    earlier = { at: NOON - 18_000, of: arrived },
+    away = { off: 'Payments between people can’t be reached right now.' },
+    asked = (spend: Known<SpendNow>, pay: Partial<PayNow> = away, more: World = {}) => canSpend(plugOf({ spend, pay, ...more }), cash);
+  for (const spend of [known({ ...nothing, earlier }), { ...old({ ...nothing, earlier }), at: NOON - 18_000 }])
+    expect(asked(spend)).toMatchObject({
+      title: CHECKED,
+      words: expect.stringMatching(/^You could spend at \d\d:\d\d: \$799\.00\.$/) as string,
+    });
+  // Nobody saw them before payments went silent.
+  expect(asked(known(nothing))).toEqual({ title: 'What you can spend isn’t known right now', words: away.off });
+  // Somebody who has nothing, and a freeze, stay a zero.
+  const { noFee: _, ...empty } = nothing;
+  expect(asked(known({ ...empty, earlier: { ...earlier, of: empty } }))?.sum).toBe('0');
+  expect(asked(known({ ...nothing, earlier }), away, { standing: known(partial<Standing>({ is: 'frozen' })) })?.sum).toBe('0');
+  // Payments answer, and the dollars do wait for the network's coin.
+  expect(asked(known(nothing), {})?.sum).toBe('0');
+  vi.useRealTimers();
+});
+
+// Catches: "You can spend $0.00" over "Your wallet can’t be read right now", beside $10,000 in Trading: 3 of 20 new people stopped there.
+it('says no zero while a place that could hold something is silent', () => {
+  const asked = (parts: SpendNow['parts'], now = '0', frozen = false) =>
+    canSpend(
+      plugOf({ spend: known({ ...HAS, now, parts }), ...(frozen ? { standing: known(partial<Standing>({ is: 'frozen' })) } : {}) }),
+      cash,
+    );
+  const [wallet, savings] = [
+    { pocket: 'wallet', amount: null },
+    { pocket: 'savings', amount: null },
+  ] as const;
+  expect(asked([{ pocket: 'spending', amount: '0' }, wallet])).toEqual({
+    title: 'What you can spend isn’t known right now',
+    words: 'Your wallet can’t be read right now',
+  });
+  expect(asked([savings, wallet])?.words).toBe('Your savings and your wallet can’t be read right now');
+  // What was found stands, and a freeze makes it nothing whatever lies there.
+  expect(asked([{ pocket: 'spending', amount: '20' }, wallet], '20')?.sum).toBe('20');
+  expect(asked([wallet], '0', true)?.sum).toBe('0');
 });

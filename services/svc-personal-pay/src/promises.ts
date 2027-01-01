@@ -4,6 +4,7 @@ import type { Address } from 'viem';
 import type { Db, Sql } from './db.js';
 import { frozen } from './freeze.js';
 import { toAmount, toUnits } from './money.js';
+import { notYours } from './people.js';
 import type { LinkRow, PaymentRow } from './rows.js';
 import { isFixed, type Fixed, type SpendRow } from './spends.js';
 
@@ -79,6 +80,8 @@ export const saidNo = (code: TakeNo): Error => {
       return new Refusal('personal_pay.over_day', 'That is more than can leave in 24 hours. Nothing was sent.');
     case 'money.frozen':
       return frozen();
+    case 'money.other_owner':
+      return notYours();
     case 'money.wallet_held':
       return unseen();
     default:
@@ -200,6 +203,7 @@ export class Promises {
     try {
       return await this.sure(() => this.parts.door.purse({ userId: id, wallet }));
     } catch (err) {
+      if (messageOf(err) === 'money.other_owner') throw notYours();
       throw err instanceof MoneyUnanswered ? unseen() : err;
     }
   }
