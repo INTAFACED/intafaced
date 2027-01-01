@@ -1,3 +1,6 @@
-t = await home('phone'); print(Object.keys(t).join(','));
-const pages = page.context().pages(); print('pages '+pages.length+' contexts '+page.context().browser().contexts().length);
-for (const c of page.context().browser().contexts()) for (const p of c.pages()) print(JSON.stringify(p.viewportSize())+' '+p.url().replace(/.*invalid/,''));
+t = await home('phone'); const ph=t.page;
+const btns=async()=>(await ph.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' / ').slice(0,500);
+const top=async()=>{const d=ph.locator('[role=dialog], dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | ').slice(0,700):'(none)'};
+await t.go('/trade/futures?symbol=SOL-PERP').catch(e=>print('go '+e.message.slice(0,100))); await ph.waitForTimeout(1500);
+await ph.getByRole('button',{name:/^⋯$|^…$|^More/}).last().click().catch(async e=>{await ph.locator('button:has-text("⋯"), button:has-text("···")').last().click().catch(x=>print('more '+x.message.slice(0,200)))}); await ph.waitForTimeout(1200);
+print('more: '+await top()); await t.snap('more');
