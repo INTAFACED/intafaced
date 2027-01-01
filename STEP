@@ -1,1 +1,1 @@
-await (await import(process.cwd() + '/apps/mobile/tap/played/together.mjs')).prepare(kit.here.out); print('built');
+globalThis.W = await (await import(process.cwd() + '/apps/mobile/tap/played/together.mjs')).open({ kit, mailed: (...m) => t.mailedCode(...m) }); print('both are signed in');
