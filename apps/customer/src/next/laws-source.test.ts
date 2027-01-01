@@ -401,6 +401,7 @@ live/account.ts
   .value → data.value ×2
   =adjustment → settlementAdjustment
   =at → min#0:at | min#1:at | triggerPrice
+  =by → value
   =coin → marginAccount.value
   =comesSoon → by
   =cut → accountValue.value | value
@@ -425,6 +426,7 @@ live/account.ts
   =size → size
   =soFars → value
   =status → up
+  =summary → by
   =told → value
   =value → data.value
   =waits → value | trigger
@@ -1179,6 +1181,8 @@ live/lines/leave.ts
   =bareSize → bare | size
   =button → share | fixLoss | max#1:length
   =jointStop → stops ×2
+  =judged → leaving
+  =leavingFix → leaving
   =left → cost | mul·ceil | mul#0:leftSize | mul#1:mark | value
   =leftSize → fired.left | size
   =liqCap → cost
@@ -1191,7 +1195,7 @@ live/lines/leave.ts
   =usd → abs#0:amount
   =val → value
   =value → value
-  =walk → other
+  =walk → leaving | other
   =worstDayMove → down | up
   =wrongSide → mark ×2
   Orders waiting on your account put # at stake while you’re aw → stake
@@ -2775,7 +2779,7 @@ live/moves/sending/index.ts
   .ownFee → value
   .places → value
   .price → mark
-  .value → value
+  .value → value | data.value | by
   .verified → value
   .watch → add#0:onChange
   =behind → to ×2
@@ -4522,6 +4526,7 @@ live/risk/dangers.ts
   dangersAfter() → add#0:symbol
   funding is ≈−# a day at this rate. → paid
   if it jumps # → GAP
+  leavingOf() filter#0 → not.worth ×2
   leftUntil() ratio#0 → sub#0:mark | sub#1:at | sub#0:at | sub#1:mark
   lost ≈# → whole
   made ≈# → whole
@@ -4835,6 +4840,7 @@ live/risk/most.ts
 live/risk/own.ts
   .asks → plain#0:value.asks | plain#0:value
   .bids → plain#0:value.bids | plain#0:value
+  .covers → by
   .crossEquity → add#0:cross ×2 | add#1:needs ×2
   .index → index ×2
   .markets → value ×2
@@ -4880,6 +4886,7 @@ live/risk/suppose.ts
   supposed() dec#0 → size ×2 | price | entryPrice
   supposed() → liquidation
 live/risk/walk.ts
+  .cover → covers ×2
   .covered → covered
   .dollars → sub#0:dollars.total | sub#0:dollars | dollars ×2
   .dollarsAtMs → dollars
@@ -4916,6 +4923,7 @@ live/risk/walk.ts
   =mark → mark.value | mark | value ×2 | size ×2 | markPrice
   =move → size ×2 | sub#0:mark | sub#1:stop | sub#0:stop | sub#1:mark
   =ours → ours
+  =out → covers
   =own → marginAccount.value
   =price → price
   =profit → unrealisedPnl
@@ -5357,6 +5365,7 @@ live/spend/index.ts
   .goes → mayLeave
   .least → least
   .mayLeave → out
+  .missing → covers
   .part → amount | value
   .reaches → open
   .stop → price
@@ -5372,7 +5381,7 @@ live/spend/index.ts
   =lacks → lacks
   =leftSince → from
   =may → mayLeave
-  =most → most ×2
+  =most → most ×2 | from | to
   =moves → amount
   =noFee → noFee
   =ours → most
@@ -5384,7 +5393,7 @@ live/spend/index.ts
   =room → day.left
   =there → value
   =valueOf → value
-  =way → brought.amount | from | to ×2 | off.closed
+  =way → to | off.closed
   =wentAt → max#0:startedAt
   at # → stop ×2
   fromSavings() dec#0 → saved
@@ -5790,14 +5799,14 @@ ui/columns/all-ends.tsx
   =whole → target ×2 | target.covers
   …Close all → sum
 ui/columns/alone.ts
-  =leaves → ideas
+  =leaves → ideas | leaving
   =reading → value
   =settled → alone.settled | alone
   =short → value
   =source → safeMoney
   =trades → size | stop.trigger | stop ×2 | stop.covers
   =walk → value
-  useBeside() map#0 → stop
+  useBeside() map#0 → leaving | stop
   useBeside() stringify#0 → ideas
 ui/columns/ask-review.ts
   .words → waits
@@ -14910,7 +14919,7 @@ ui/you/words.ts
 /** How often each file asks whether something is read, and how often it says that it isn't. */
 const READING = `
 live/access.ts → 14 | 12
-live/account.ts → 39 | 13
+live/account.ts → 44 | 16
 live/act.ts → 5 | 2
 live/alert-reads.ts → 0 | 5
 live/alert-refresh.ts → 2 | 0

@@ -240,7 +240,7 @@ describe('a stop that our server holds', () => {
 
     it('Money names it in the exchange’s sentence, and every amount stays', () => {
       const none = (rest: string) => `Your BTC trade has no stop loss, so up to $1,002.14 stays behind it${rest}.`;
-      const now = {
+      const now: Parameters<typeof keptSaid>[0] = {
         heldBack: [
           { what: 'trade', symbol: 'BTC-PERP', upTo: '1002.14', words: none('') },
           { what: 'trade', symbol: 'ETH-PERP', upTo: '5', words: 'Your ETH trade has no stop loss, so up to $5.00 stays behind it.' },
@@ -251,11 +251,9 @@ describe('a stop that our server holds', () => {
             words: 'Your waiting BTC order can open a trade, so up to $7.00 stays behind it.',
           },
         ],
-      } as never;
-      const said = keptSaid(now as { heldBack: { words: string }[] } as never, () => new Map([['BTC-PERP', SERVER]])) as unknown as {
-        heldBack: { upTo: string; words: string }[];
       };
-      expect(said.heldBack.map(({ words }) => words)).toEqual([
+      const said = keptSaid(now, () => new Map([['BTC-PERP', SERVER]])).heldBack;
+      expect(said?.map(({ words }) => words)).toEqual([
         'Your BTC trade has its stop loss on our server and not at the exchange, so up to $1,002.14 stays behind it.',
         'Your ETH trade has no stop loss, so up to $5.00 stays behind it.',
         'Your waiting BTC order can open a trade, so up to $7.00 stays behind it.',
