@@ -1,5 +1,15 @@
-await page.getByRole('button', { name: /^Hold to freeze/ }).click({ delay: 1800 });
-await page.waitForTimeout(6000);
-await t.snap('after-freeze');
-print(page.url());
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+const r = await page.evaluate(async () => { const x = await fetch('/api/identity/trpc/accountStatus.mine'); return x.status + ' ' + (await x.text()).slice(0, 300); });
+print(r);
+await page.getByRole('button', { name: /^Freeze everything/ }).scrollIntoViewIfNeeded();
+const pw = page.getByLabel(/^Your password/);
+print('password field: ' + (await pw.count()));
+const dlg = page.getByRole('button', { name: /^Hold to freeze/ });
+print('hold: ' + (await dlg.count()) + ' ' + (await dlg.first().isEnabled().catch(() => null)));
+if (!(await dlg.count())) { await page.getByRole('button', { name: /^Freeze everything/ }).click(); await page.waitForTimeout(1500); }
+const box = await dlg.first().boundingBox(); print(JSON.stringify(box));
+page.on('response', (x) => { if (/freeze|panic|compromised/i.test(x.url())) x.text().then((b) => print(x.status() + ' ' + x.url().slice(-60) + ' ' + b.slice(0, 200)), () => {}); });
+await dlg.first().hover();
+await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(5000);
+await t.snap('after-freeze-2');
+print(page.url(), (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-900));
