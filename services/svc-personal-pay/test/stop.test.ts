@@ -73,16 +73,16 @@ it.each([true, null])('what stays their own goes on while the answer is %s', asy
   const own = privateKeyToAccount(generatePrivateKey()).address;
   await w.send(eve, { to: own, amount: '20' });
   await until('it to arrive there', () => w.chain.transfers(eve.wallet.address, own), { good: (all) => all.length === 1 });
-  // And a stop of what isn't due yet.
-  const planned = (await w.repeat(eve, body.id)).payments[1]?.payment.id ?? '';
-  const stop = await w.ok(eve, call.PAYMENT_STOP_WORDS, { at: { id: planned } });
-  await w.ok(eve, call.PAYMENT_STOP, { at: { id: planned }, body: await w.sign(eve, stop.toSign) });
-  await until('it to be stopping', () => w.payment(eve, planned), { good: (p) => p.state === 'stopping' || p.state === 'stopped' });
+  // And a stop of what isn't due yet: a plan is stopped as a whole.
+  const at = { id: body.id };
+  const stop = await w.ok(eve, call.REPEAT_STOP_WORDS, { at });
+  await w.ok(eve, call.REPEAT_STOP, { at, body: await w.sign(eve, stop.toSign) });
+  const second = async () => (await w.repeat(eve, body.id)).payments[1]?.payment;
+  await until('the second to be stopped', second, { good: (p) => p?.state === 'stopped' });
   await w.rounds(3);
   expect(await got(eve, fay)).toEqual([usd(10)]);
 });
 
-// The network's clock goes on by a day here, so whatever plans for tomorrow comes before it.
 // Catches: what was signed before going out all the same, twice afterwards, or never.
 it('what was signed before waits, and goes once afterwards', async () => {
   const [cleo, dan] = [await w.person('cleo', { dollars: 50 }), await w.person('dan')];
