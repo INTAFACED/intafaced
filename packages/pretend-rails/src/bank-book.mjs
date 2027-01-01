@@ -97,6 +97,7 @@ export function bankBook(db, clock) {
       const shop = readCode(q.code);
       return shop ? { match: 'exact', ...shop, taken: Boolean(payerOf.get(q.code)) } : { match: 'unknown' };
     }
+    if (q?.op === 'claim') return atomic(() => tills.claim(q));
     if (q?.op === 'bill') return atomic(() => tills.write(q));
     if (q?.op === 'received')
       return atomic(() =>

@@ -329,6 +329,7 @@ const PERSONAL_BANK_CALLS: [(&str, bool); 105] = [
     ("bankPay.shopCodes", true),
     ("bankPay.till", true),
     ("bankPay.tillSales", true),
+    ("bankPay.tillShop", true),
     ("cards.bill", true),
     ("cards.cashback", true),
     ("cards.changeLimits", true),

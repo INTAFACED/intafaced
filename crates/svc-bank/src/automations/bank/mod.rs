@@ -238,7 +238,9 @@ impl Bank {
             .filter(|p| p.kid.is_none() && p.sub_account.is_none() && !p.sid.is_empty())
             .ok_or_else(unavailable)?;
         let user = p.user_id.as_str();
-        if d.t.custody.bank_for(user).is_none() {
+        // A shop gets rupiah from the partner, so it needs no Spending of its own.
+        let is_till = ctx.call.path.starts_with("bankPay.till");
+        if !is_till && d.t.custody.bank_for(user).is_none() {
             return Err(unavailable());
         }
         let v = |k| text(&ctx.input, k);
@@ -260,6 +262,10 @@ impl Bank {
             "bankPay.till" => {
                 may_pay(d, user)?;
                 bank()?.till(d, user, ctx)
+            }
+            "bankPay.tillShop" => {
+                may_pay(d, user)?;
+                bank()?.till_shop(d, user, ctx)
             }
             "bankPay.tillSales" => bank()?.till_sales(d, user),
             "bankPay.schedule" => {
