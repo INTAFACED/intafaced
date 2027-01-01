@@ -55,7 +55,7 @@ export const FIRST = {
 const LEAST = 0.5,
   MOST = 1.6,
   STEP = 0.02;
-const monitor = (): keyof First => (devicePixelRatio < 1.5 ? 'plain' : 'sharp');
+const monitor = (): 'sharp' | 'plain' => (devicePixelRatio < 1.5 ? 'plain' : 'sharp');
 let kept: { name: string; first: First } | null = null,
   now: number | null = null,
   asked = 0;
