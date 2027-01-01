@@ -2,7 +2,7 @@ import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
 import { pageAway } from '../../../data/page-away';
 import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
-import { clearsWithAccount } from '../../../shared/account-stands';
+import { asksOnceConnected, clearsWithAccount, UNCONNECTED } from '../../../shared/account-stands';
 import { accountMoved, watchAccountMoves, type AccountPart } from './account-moves';
 import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
@@ -670,6 +670,16 @@ export function reloadAccountReads(owner: string) {
   const who = owner.toLowerCase();
   for (const entry of entries.values()) if (entry.key.toLowerCase().split(':').includes(who)) restart(entry);
 }
+
+// What was asked before the wallet was connected is answered as of then, so that answer isn't waited for either.
+asksOnceConnected((who) => {
+  for (const entry of entries.values()) {
+    const wasTold = entry.snapshot.failure?.code === UNCONNECTED;
+    if (!wasTold && !(entry.inFlight && entry.key.toLowerCase().split(':').includes(who))) continue;
+    if (wasTold) publish(entry, newestOf(entry), null);
+    restart(entry);
+  }
+});
 
 /** A possible price alert is a hint only. Leave requests in progress, failed reads on backoff and hidden tabs alone. */
 export const refreshForAlert = (user: string) => askQuietly(...['watched', 'rang', 'inbox'].map((name) => `next-${name}:${user}`));
