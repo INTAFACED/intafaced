@@ -1,8 +1,10 @@
-print('long', JSON.stringify(await t.long('BTC', 1000, { stop: 57000 })).slice(0,200));
-print('long2', JSON.stringify(await t.long('ETH', 777, { stop: 2871 })).slice(0,200));
-print('out', JSON.stringify(await t.out(500)).slice(0,200));
-for (const q of ['how much can i lose', 'am i safe', 'how much can i spend', 'how much did i make in the last 30 days', 'how much did i make this month', 'what did i pay in fees in 7 days'])
-  print(q, '=>', (await t.ask(q)).slice(0, 420));
-await t.ask('am i safe'); print(await t.snap('safe'));
+const near = async (re) => page.evaluate((src) => { const s = document.body.innerText.replace(/\s+/g,' '); return [...s.matchAll(new RegExp(src,'g'))].map((m) => s.slice(Math.max(0,m.index-60), m.index+220)).slice(0,3); }, re);
+print('money', JSON.stringify(await near('You (can|could) spend')));
+print('ask', (await t.ask('what can i spend')).slice(0,300));
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-print(await t.both('/money'));
+await t.go('/pay'); await page.waitForTimeout(3000);
+print('pay', JSON.stringify(await near('You (can|could) spend|You can send now')));
+await t.snap('pay');
+await t.go('/trade'); await page.waitForTimeout(4000);
+print('desk', JSON.stringify(await near('If every stop fills|Exposure')));
+print(page.url(), await t.snap('desk'));
