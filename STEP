@@ -1,1 +1,1 @@
-for(let i=0;i<36;i++){ const s=await sq(page,900); if(!/Loading (trades|hist)|Calculating|Reading/.test(s)) break; await kit.wait(10000); } print('RES',(await sq(page,2600)).slice(200)); print((await kit.pressable(page)).slice(300,2500)); await t.snap('trader');
+for (const size of ['laptop','phone']) { const S=await kit.openTester({size,shotName:x=>`out-${size}-${x}.webp`}); await S.page.goto(kit.PUBLIC+'/fees'); await S.settle(); await kit.wait(3500); print(size,S.page.url().replace(kit.PUBLIC,''),(await sq(S.page,2600))); await S.snap('fees'); }
