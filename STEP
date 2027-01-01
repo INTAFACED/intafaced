@@ -1,6 +1,6 @@
 const M = `<input type=email name=username autocomplete=username readonly tabindex=-1 aria-hidden=true style="position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none" value="someone@example.com">`;
 const H = `<input name=username autocomplete=username readonly hidden value="someone@example.com">`;
-const NB = '<input aria-label="Full" name="legal name" autocomplete=name style="display:block;height:40px"><input aria-label="Born" name=born autocomplete=bday inputmode=numeric style="display:block;height:40px">';
+const NB = '<input aria-label="Full" name="legal name" autocomplete=name style="display:block;height:40px;font-size:16px"><input aria-label="Born" name=born autocomplete=bday inputmode=numeric style="display:block;height:40px;font-size:16px">';
 if ((await t.native.find('Not Now')).length) await t.native.tap('Not Now');
 const run = async (name, inside, typed, wrap = (x) => x) => {
   await t.js(() => location.assign('/push-sw.js') ?? 1); await kit.wait(2500);
@@ -17,4 +17,4 @@ const run = async (name, inside, typed, wrap = (x) => x) => {
   if ((await t.native.find('Not Now')).length) await t.native.tap('Not Now');
   await kit.wait(800);
 };
-await run('hidden', H); await run('both', H + M); await run('mine-typed', NB + M, true); await run('hidden-typed', NB + H, true);
+await run("mine-typed", NB + M, true); await run("hidden-typed", NB + H, true); await run("visible-typed", NB + `<input type=email name=username autocomplete=username value="someone@example.com" style="display:block;height:30px;font-size:16px">`, true);
