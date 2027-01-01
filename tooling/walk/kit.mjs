@@ -31,7 +31,7 @@ export const within = (ms, doing, what) => {
   return Promise.race([doing, late]).finally(() => clearTimeout(timer));
 };
 /** Filled by machine.mjs before the first step. */
-export const here = { open: null, sha: null, state: null, exchange: null, door: null, spki: null, out: null, rooms: {} };
+export const here = { open: null, sha: null, state: null, exchange: null, door: null, spki: null, out: null, rooms: {}, awake: false };
 /** Waits until a room that only the app's front door asks (`beta-rooms-list.mjs`) answers, and stops with its own log when it doesn't. */
 export const room = async (name) => {
   const page = here.rooms[name] ?? fail(`no room is called ${name} here; there are ${Object.keys(here.rooms).join(', ')}`);
@@ -154,6 +154,8 @@ export const teller = (wallets = new Set()) => {
     },
   };
 };
+/** The real MetaMask in a browser of its own (metamask.mjs). */
+export const metamask = async () => (await import('./metamask.mjs')).metamask();
 /** One part of the trader's day (day.mjs), for somebody who walks it by hand. */
 export const day = async (...asked) => (await import('./day.mjs')).day(...asked);
 export const why = (e) =>
@@ -294,7 +296,7 @@ function newestCode(email, purpose) {
   const mine = lines.filter((line) => line.includes(`purpose=${purpose} `) && line.includes(` email=${email} `));
   return /\bcode=(\d{6})\b/.exec(mine.at(-1) ?? '')?.[1] ?? null;
 }
-async function mailedCode(email, purpose, before = null) {
+export async function mailedCode(email, purpose, before = null) {
   for (const end = Date.now() + LONG; Date.now() < end; await wait(250)) {
     const code = newestCode(email, purpose);
     if (code && code !== before) return code;
@@ -464,7 +466,8 @@ async function processOf(cdp, renderers) {
 }
 /** Between two steps nobody looks: the browser stands still and costs nothing. */
 export async function rest() {
-  if (!root || stopped.length) return;
+  // `kit.here.awake`: the browser goes on between two steps, for a page that is watched for hours.
+  if (!root || stopped.length || here.awake) return;
   const mine = ++rests;
   await turn.catch(noop);
   const all = (await root.send('SystemInfo.getProcessInfo')).processInfo;

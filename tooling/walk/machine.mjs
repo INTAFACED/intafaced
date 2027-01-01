@@ -11,7 +11,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as kit from './kit.mjs';
 
-const IDLE_MIN = 15;
+const IDLE_MIN = 50;
 const STEP_MIN = 9;
 const IN_S = 40;
 const AGAIN_S = 90;
