@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","15","Now it says 'If SL fills at 43,470'. SL, that is the stop loss I suppose. 'A stop can fill at a worse price or fail to fill.' Hmm. It's play money, I go on. Hold to long BTC, so I keep my finger on it."]);
+await globalThis.nc.do(print, ["hold","Hold","to","long","BTC"]);
