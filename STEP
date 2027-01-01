@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","8","There's Short now, good. But it's still Bitcoin. Where do I change to ETH? Let me try the coin name at the top again."]);
+await globalThis.nc.do(print, ["press","210","90"]);
