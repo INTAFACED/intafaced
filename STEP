@@ -1,9 +1,0 @@
-const who = kit.freshTester(), n = await kit.openTester({ shotName: (x) => `new-${x}.webp` }); globalThis.nn = n; const q = n.page;
-await q.addInitScript(() => { const f = window.fetch; window.fetch = async (...a) => { const r = await f(...a); const u = String(a[0]?.url ?? a[0]); if (sessionStorage.mute === 'no' || !/people-pay\/v1\/overview/.test(u) || !r.ok) return r; const b = await r.clone().json(); window.muted = (window.muted ?? 0) + 1; return new Response(JSON.stringify({ ...b, free: null, freeAt: null }), { status: 200, headers: r.headers }); }; });
-await kit.signUp(n, who); await kit.getFunded(n).catch((e) => print('funded', String(e).slice(0, 200)));
-await q.goto(new URL(page.url()).origin + '/money');
-const spend = async () => (await q.locator('.m-spend').first().innerText({ timeout: 300 }).catch(() => '-')).replace(/\n+/g, ' | ');
-const watch = async (ms) => { const m0 = Date.now(); let last = ''; while (Date.now() - m0 < ms) { const now = await spend(); if (now !== last) { print('+' + ((Date.now() - m0) / 1000).toFixed(1), now); last = now; } await q.waitForTimeout(150); } };
-await watch(8000); await n.snap('money-limit-silent'); print('muted answers', await q.evaluate(() => window.muted)); await q.evaluate(() => (sessionStorage.mute = 'no')); print('-- the service says its limit again'); await watch(5000);
-await q.getByRole('tab', { name: 'Withdraw', exact: true }).click(); await q.locator('.m-form .m-amount input').fill('2000'); await q.waitForTimeout(500); await q.locator('.m-form .m-go').first().click(); await q.waitForTimeout(1500);
-const b = await q.locator('button.hold').first().boundingBox(); await q.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await q.mouse.down(); await q.waitForTimeout(1800); await q.mouse.up(); print('-- withdrew 2000'); await watch(24000); await n.snap('money-after');
