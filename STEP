@@ -1,4 +1,8 @@
-await page.getByRole('option',{name:/LINK 20/}).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^(Buy|Long)/}).first().click(); await page.waitForTimeout(2000);
-await t.snap('m-ticket');
-return { press: String(await kit.pressable(page)).slice(-1200) }
+globalThis.say = async (q, name) => {
+  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+  const box = page.getByRole('combobox', { name: 'Search or say what to do' }).first();
+  await box.click(); await box.fill(q); await page.waitForTimeout(2500);
+  await t.snap(name);
+  return { text: (await page.locator('body').innerText()).slice(0, 900), press: String(await kit.pressable(page)).slice(0, 900) };
+};
+return await say('buy $300 of LINK spread over 10 minutes', 'm-spread-typed')
