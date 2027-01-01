@@ -1,11 +1,6 @@
-await page.goto(U + '/money'); await page.waitForTimeout(5000); print('MONEY', (await says(page))?.slice(0,330)); print(last); await t.snap('own-money'); await t.go('/home').catch((e)=>print(e.message)); await page.waitForTimeout(3000); print('HOME', (await says(page))?.slice(0,330)); await t.snap('own-home'); await t.go('/pay').catch((e)=>print(e.message)); await page.waitForTimeout(3000); print('PAY', (await says(page))?.slice(0,330)); await t.snap('own-pay');
-// From trading to an address of somebody else. The address is a fresh one that nobody uses.
-const a = '0x' + [...crypto.getRandomValues(new Uint8Array(20))].map((b) => b.toString(16).padStart(2, '0')).join('');
-await page.goto(U + '/money'); await page.waitForTimeout(3000);
-const b = (n) => page.getByRole('button', { name: n }).filter({ visible: true }).first();
-await page.getByRole('button', { name: /^(Withdraw|Move money|Transfer|Send)$/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(800);
-const w = page.getByRole('tab', { name: 'Withdraw' }).filter({ visible: true }); if (await w.count()) await w.first().click();
-await page.getByRole('radio', { name: 'An address' }).first().click(); await page.waitForTimeout(500);
-await page.locator('input[placeholder="0x…"]').first().fill(a); await page.keyboard.press('Tab');
-await page.getByLabel(/^Amount/).filter({ visible: true }).first().fill('120.55'); await page.keyboard.press('Tab'); await page.waitForTimeout(1500); await t.snap('address-form'); print((await txt(page)).slice(0, 1800));
-globalThis.A = a;
+globalThis.A = '0x' + [...crypto.getRandomValues(new Uint8Array(20))].map((b) => b.toString(16).padStart(2, '0')).join('');
+await page.goto(U + '/money'); await page.waitForTimeout(3500);
+await page.getByRole('tab', { name: 'People' }).click(); await page.waitForTimeout(800);
+print('radios', await page.getByRole('radio').evaluateAll((x) => x.map((e) => e.textContent + ':' + e.getAttribute('aria-checked')))); print('boxes', await page.getByRole('textbox').evaluateAll((x) => x.map((e) => (e.getAttribute('aria-label') || e.placeholder)))); await t.snap('people');
+await page.goto(U + '/pay'); await page.waitForTimeout(4500); print('PAY', (await txt(page)).slice(0, 700)); await t.snap('own-pay');
+await page.goto(U + '/home'); await page.waitForTimeout(4500); print('HOME', page.url(), (await txt(page)).slice(0, 900)); await t.snap('own-home');
