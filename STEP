@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","8","Sell 2.5513 ETH, Market, 1x, stop loss 1,658.1. Wait, before it said 2.5191, now 2.5513, it keeps changing a bit. Fine. Hold to short."]);
+await globalThis.nc.do(print, ["hold","Hold","to","short","ETH"]);
