@@ -447,7 +447,7 @@ export function TradeCard({
         </>
       )}
       <dl className="cells">
-        {cell('In at', priced(m, p.entry))}
+        {cell('Entry price', priced(m, p.entry))}
         {cell('Liquidation', p.liquidation ? priced(m, p.liquidation) : p.noLiquidation ? 'None at this size' : 'Not known')}
         {p.carry && !quiet
           ? cell(

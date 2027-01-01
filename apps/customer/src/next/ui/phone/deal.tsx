@@ -5,7 +5,7 @@ import { isWithout } from '../../base/fired.ts';
 import { stopAction, stopNoun } from '../../base/stop-words.ts';
 import { AGAIN, lostOf, useAgain } from '../columns/again.ts';
 import { signed, standsOf, useDeal } from '../columns/deal.tsx';
-import { nameOf } from '../columns/deal-words.ts';
+import { nameOf, PENDING_CONFIRMATION } from '../columns/deal-words.ts';
 import { Face, Fact, Part, Row, Sign, Words, day, many, tone, usePlug } from '../columns/kit.tsx';
 import type { DealPage } from '../columns/landed.ts';
 import { timeWords } from '../columns/locale.ts';
@@ -61,9 +61,7 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
             <div className="d-chart" style={{ height: HIGH }}>
               <DealChart d={d} m={m} liquidation={p?.liquidation ?? null} narrow />
             </div>
-            {d.asks ? (
-              <Words warn>Something you sent has no answer yet. We keep asking the exchange, and it isn’t sent again.</Words>
-            ) : null}
+            {d.asks ? <Words warn>{PENDING_CONFIRMATION}</Words> : null}
             {p ? (
               <>
                 <Part name="Now" b={`${many(p.size, 8)} ${b}`} />
@@ -79,7 +77,7 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
             ) : null}
             {t.sum.length ? (
               <>
-                <Part name="What it made" />
+                <Part name="PnL breakdown" />
                 {t.sum.map((x) => (
                   <Fact key={x.name} name={x.name}>
                     {x.whole ? <b className={tone(x.value, 6)}>{x.says}</b> : x.says}
@@ -123,7 +121,7 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
             ) : null}
             {t.asked.length ? (
               <>
-                <Part name="What you asked for" b={`${day(d.asked!.at)}, ${timeWords(d.asked!.at)}`} />
+                <Part name="Original order" b={`${day(d.asked!.at)}, ${timeWords(d.asked!.at)}`} />
                 {t.asked.map((x) => (
                   <Fact key={x.name} name={x.name}>
                     {x.value}

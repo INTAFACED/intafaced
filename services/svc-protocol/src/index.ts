@@ -6,7 +6,7 @@ import { createEdgeContext } from '@intafaced/contracts/edge';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { JetStreamEventBus } from '@intafaced/events';
 import { betaShortcuts, checkAccess, edgeTrustFromEnv, isBetaPostureEnv, isExplicitDevOrTest } from '@intafaced/config';
-import { getAddress, isHex, type Address } from 'viem';
+import { getAddress, isAddressEqual, isHex, type Address } from 'viem';
 import { env } from './env.js';
 import { protocolGasPosture, venueVaultFromKek } from './chain/policy-surface.js';
 import * as schema from './db/schema.js';
@@ -35,6 +35,7 @@ import { PostgresEmbeddedWalletStore, postgresSecondWallets } from './embedded-w
 import { PostgresPaidSignatureStore } from './embedded-wallet/paid-signatures.pg.js';
 import { PostgresTestGiftStore } from './test-gift/gift.pg.js';
 import { registerTestGiftDoor } from './test-gift/door.js';
+import { PostgresSendStore } from './embedded-wallet/sends.js';
 import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
 import { relayCapFromSetting } from './pq-account/relay-cap.js';
 import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
@@ -158,7 +159,7 @@ const keeperNode = (chainId: number): string => {
 const followStore = postgresFollowStore(db.sql);
 const ownAccounts = postgresOwnAccounts(db.sql);
 const pauses = freezeFromSetting({
-  needed: keepers.size > 0 || embeddedWalletSetting.kind === 'ready',
+  needed: keepers.size > 0 || embeddedWalletSetting.kind === 'ready' || walletNodes.kind === 'set',
   url: env.IDENTITY_URL,
   secret: env.INTERNAL_SERVICE_SECRET,
   s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
@@ -188,10 +189,23 @@ const protectedAccountUses = protectedAccountUse({
     freeze: { frozen: async (userId) => (await pauses.paused(userId)).now },
     peopleOf: postgresPeopleOf(db.sql),
   }),
-  whichWallet: whichWallet({ made: (userId) => testWallets(userId), all: (userId) => heldWallets(userId) }),
+  whichWallet: whichWallet({ made: (userId) => madeWallets(userId), all: (userId) => heldWallets(userId) }),
   sends: postgresSendNotes(db.sql),
   paysNobody: paysNobody(leaves),
   feeWhenStopped: async (userId, of) => (await keeperPractice?.keyFees(userId, of)) ?? null,
+});
+const staysHere = whilePaused({
+  pauses,
+  signIns: pauses,
+  isLent: env.PRACTICE_VENUE_LENDS === 'on',
+  keeperOn: (chainId) => keepers.get(chainId),
+  tightens: async (call) => (isHex(call.data) && isUrgent(call.data)) || protectedAccountUses.tightens(call),
+  keptBack: protectedAccountUses.keptBack,
+  pays: whatLeaves({
+    ...leaves,
+    keeperOn: (chainId) => keepers.get(chainId),
+    tightens: protectedAccountUses.tightens,
+  }),
 });
 /** Every wallet this person is known to hold: the one we made for them, a second one, and each they connected with a signature. */
 const heldWallets = async (userId: string): Promise<string[]> => {
@@ -235,13 +249,11 @@ const loadNetworks = () => loadNetworkRegistry(networksRegistryPath);
 const venueConnectionStore = new PostgresVenueConnectionStore(db.sql);
 const embeddedWalletStore = new PostgresEmbeddedWalletStore(db.sql);
 const secondWallets = shortcuts.testWalletWithoutPasskey ? postgresSecondWallets(db.sql) : null;
+const keeperOn = (chainId: number) => keepers.get(chainId) ?? null;
+const isOwnKey = async (userId: string, chainId: number, key: Address): Promise<boolean> =>
+  (await followStore.of(userId)).some((one) => one.chainId === chainId && one.keys.some((shown) => isAddressEqual(shown, key)));
 const madeWallets = async (userId: string): Promise<string[]> =>
   (await Promise.all([embeddedWalletStore.find(userId), secondWallets?.find(userId)])).flatMap((one) => (one ? [one.address] : []));
-/** Those that send through us, each payment once. A wallet of any other provider only signs. */
-const testWallets = async (userId: string): Promise<string[]> =>
-  (await Promise.all([embeddedWalletStore.find(userId), secondWallets?.find(userId)])).flatMap((one) =>
-    one?.provider === 'test' ? [one.address] : [],
-  );
 /** The fee is paid where the contract stands, whatever other networks this service reads. */
 const practiceNode = keeperNodeOf([...keepers.keys()][0] ?? env.PROTOCOL_CHAIN_ID) ?? env.PROTOCOL_RPC_URL;
 const keeperPractice = practiceFromSetting(env.PROTOCOL_ACCOUNT_KEEPER_PRACTICE, practiceNode)
@@ -296,6 +308,10 @@ export const appRouter = createProtocolRouter({
     paidCeiling: () => paidSignatureCeiling,
     paidLog: writeLine,
     nodes: () => walletNodes,
+    sends: new PostgresSendStore(db.sql),
+    keeperOn,
+    isOwnKey,
+    staysHere,
   },
   testGifts,
   protectedAccounts: {
@@ -396,19 +412,7 @@ registerWalletOwners(app, {
 registerSigningDoor(app, {
   secret: env.INTERNAL_SERVICE_SECRET,
   ...(doorS2s ? { s2s: doorS2s } : {}),
-  staysHere: whilePaused({
-    pauses,
-    signIns: pauses,
-    isLent: env.PRACTICE_VENUE_LENDS === 'on',
-    keeperOn: (chainId) => keepers.get(chainId),
-    tightens: async (call) => (isHex(call.data) && isUrgent(call.data)) || protectedAccountUses.tightens(call),
-    keptBack: protectedAccountUses.keptBack,
-    pays: whatLeaves({
-      ...leaves,
-      keeperOn: (chainId) => keepers.get(chainId),
-      tightens: protectedAccountUses.tightens,
-    }),
-  }),
+  staysHere,
 });
 
 await app.register(fastifyTRPCPlugin, {

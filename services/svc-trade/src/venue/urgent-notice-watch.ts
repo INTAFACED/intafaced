@@ -1,13 +1,13 @@
 /**
  * Background watcher for closed-app urgent notices:
  * watches linked venue accounts for ONLY the two dangers that cannot wait while the app is closed:
- *   1. A forced close that is near (`< 10%` from liquidation, rearms at `>= 15%`).
+ *   1. A forced close that is near (`< 10%` from liquidation, told again under 5% and under 2%, rearms at `>= 15%`).
  *   2. An open trade without a protective exchange stop (missing, partial, or past liquidation).
  *
  * Never emits a push to trade. Enforces strict per-user isolation, durable business-key deduplication
- * (once per trade and danger until cleared), and bounded Hyperliquid weight in the reserved `watch` lane:
+ * (once per trade, danger and step until cleared), and bounded Hyperliquid weight in the reserved `watch` lane:
  * - Idle accounts (no open trade): `positions` only (weight 2) every 60 minutes (0 `openOrders`, 0 `accountSummary`, 0 `candles`).
- * - Open-trade accounts: `positions` (weight 2) every 3 minutes; `openOrders` (weight 20) immediately on new/resized
+ * - Open-trade accounts: `positions` (weight 2) every 3 minutes, and every minute while a forced close is near; `openOrders` (weight 20) immediately on new/resized
  *   positions or fills/orders, then every 5 to 30 minutes, by how many accounts are open, to catch stops cancelled outside INTAFACED.
  * - `accountSummary` ONLY when a trade that shares its money, in any list of markets, actually raises an urgent danger: its loss needs what is behind it.
  * - Daily candles (`1d`, 372 bars, weight 26) cached per unique coin for 6 hours and shared across all accounts.
@@ -30,6 +30,7 @@ import {
   evaluateUnprotected,
   liquidationDistanceRatio,
   NEAR_LIQUIDATION_REARM,
+  nearnessOf,
   positionsFingerprint,
   UNKNOWN_WORST_DAY,
   worstDayFromCandles,
@@ -63,15 +64,33 @@ export interface UrgentNoticeEvent {
   readonly distancePct: string | null;
   readonly coveredShare: string | null;
   readonly test: boolean;
+  /** Told again because it got worse since: how near it is now. Missing on the first notice of a danger. */
+  readonly worse?: number;
   readonly raisedAt: string;
 }
 
 const urgentAlertKey = (target: UrgentMarkTarget, crossing: number) =>
   `urgent:${target.userId}:${target.venueId}:${target.owner.toLowerCase()}:${target.subAccount ?? '-'}:${target.symbol}:${target.danger}:${crossing}`;
 
+export interface UnwatchedEvent {
+  readonly noticeKey: string;
+  readonly userId: string;
+  readonly since: string;
+  readonly minutes: number;
+  readonly raisedAt: string;
+}
+/** So long an account with an open trade goes unread before its person is told that nobody looks. */
+export const UNWATCHED_MS = 15 * 60_000;
+/** An exchange that comes and goes doesn't say it each time. */
+const UNWATCHED_AGAIN_MS = 2 * 60 * 60_000;
+/** It is of the whole account and of no market. */
+const WHOLE_ACCOUNT = '*';
+
 const LIST_EVERY_MS = 30_000;
 /** Steady-state `positions` recheck interval for accounts holding an open position (weight 2/account). */
 export const ACTIVE_POS_AGAIN_MS = 3 * 60_000;
+/** The same while a forced close is near: from there it can be minutes. */
+export const NEAR_POS_AGAIN_MS = 60_000;
 /**
  * `openOrders` of an open trade that didn't change, to see a stop that was cancelled at the exchange itself (weight 20/account). The fewer accounts are
  * open, the sooner: never more than three of these reads a minute for all of them, until half an hour is the limit.
@@ -104,6 +123,8 @@ export interface UrgentNoticeWatchDeps {
   readonly orderedSince: (venueId: string, since: Date) => Promise<readonly (OwnerSignedAccount & { readonly at: Date })[]>;
   readonly store: UrgentNoticeStore;
   readonly publish: (notice: UrgentNoticeEvent) => Promise<void>;
+  /** Nobody could look at their open trades for a while. */
+  readonly unwatched?: (notice: UnwatchedEvent) => Promise<void>;
   readonly now: () => Date;
   /** Maximum idle (no open position) accounts checked per minute. */
   readonly restPerMinute?: number;
@@ -172,6 +193,8 @@ export class UrgentNoticeWatch {
   private readonly movedMs = new Map<string, number>();
   private readonly failedMs = new Map<string, number>();
   private readonly worstDayCache = new Map<string, CachedWorstDay>();
+  /** Accounts with a forced close near at the last look. */
+  private readonly near = new Set<string>();
   private ordersAgain = ORDERS_AGAIN_MIN_MS;
   private rest: { credit: number; atMs: number } | null = null;
 
@@ -252,14 +275,14 @@ export class UrgentNoticeWatch {
 
     this.ordersAgain = ordersAgainMs(all.filter((w) => w.last?.open).length);
 
-    // Priority lane: accounts that just filled/ordered (immediate) OR hold an open trade due for recheck (every 3 min).
+    // Priority lane: accounts that just filled/ordered (immediate) OR hold an open trade due for recheck.
     const activeDue = this.inTurn(
       all.filter((w) => {
         if (!w.mayHold) return false;
         const lastPosMs = w.last?.positionsReadAt.getTime() ?? 0;
         const freshActivity = w.activityMs > 0 && w.activityMs >= lastPosMs;
         if (freshActivity) return true;
-        return nowMs - lastPosMs >= ACTIVE_POS_AGAIN_MS;
+        return nowMs - lastPosMs >= (this.near.has(w.tag) ? NEAR_POS_AGAIN_MS : ACTIVE_POS_AGAIN_MS);
       }),
     );
 
@@ -275,10 +298,37 @@ export class UrgentNoticeWatch {
 
     const pass: PassStats = { read: 0, published: 0, failed: 0 };
     await inWatchLane(() => this.readThrough(activeDue, venue, pass));
+    pass.published += await this.tellUnwatched(activeDue);
     const beforeRest = pass.read;
     await this.readThrough(restDue, venue, pass);
     if (this.rest) this.rest.credit -= pass.read - beforeRest;
     return { accounts: all.length, ...pass };
+  }
+
+  /** After the looks of this pass: whoever has a trade open and was read by none of them for too long. A look that works arms it again. */
+  private async tellUnwatched(due: readonly WatchedAccount[]): Promise<number> {
+    const at = this.deps.now();
+    let published = 0;
+    for (const { account, users, tag } of due) {
+      const last = (await this.readsOf(account.venueId)).get(tag);
+      if (!this.deps.unwatched || !last?.open || at.getTime() - last.positionsReadAt.getTime() < UNWATCHED_MS) continue;
+      for (const userId of users) {
+        const target: UrgentMarkTarget = { ...account, userId, symbol: WHOLE_ACCOUNT, danger: 'unwatched' };
+        const was = (await this.deps.store.marksForAccount(target)).find((one) => one.danger === 'unwatched')?.mark;
+        if (was && (!was.armed || at.getTime() - was.readAt.getTime() < UNWATCHED_AGAIN_MS)) continue;
+        const crossing = was?.crossing ?? 0;
+        await this.deps.unwatched({
+          noticeKey: urgentAlertKey(target, crossing),
+          userId,
+          since: last.positionsReadAt.toISOString(),
+          minutes: Math.floor((at.getTime() - last.positionsReadAt.getTime()) / 60_000),
+          raisedAt: at.toISOString(),
+        });
+        await this.deps.store.setMark(target, { crossing, armed: false, step: 1, readAt: at });
+        published++;
+      }
+    }
+    return published;
   }
 
   private async readThrough(accounts: readonly WatchedAccount[], venue: UserVenue, pass: PassStats): Promise<void> {
@@ -360,6 +410,7 @@ export class UrgentNoticeWatch {
 
     if (openPositions.length === 0) {
       // No open trades: rearm any previously fired marks for these users and skip openOrders/accountSummary/candles.
+      this.near.delete(tag);
       await this.rearmAll(account, users, readAt);
       const nextRead: UrgentRead = {
         owner: account.owner,
@@ -414,6 +465,7 @@ export class UrgentNoticeWatch {
         : { ...found, cost: null, costIsMost: false, basis: 'unread' };
 
     const findings = new Map<string, { readonly forced: UrgentFinding | null; readonly unprotected: UrgentFinding | null }>();
+    const nearness = new Map<string, number>();
     const safeForcedSymbols = new Set<string>();
     const coveredSymbols = new Set<string>();
     let hadTransientWorstDayMiss = false;
@@ -423,6 +475,8 @@ export class UrgentNoticeWatch {
       if (dist === null || compare(dist, NEAR_LIQUIDATION_REARM) >= 0) {
         safeForcedSymbols.add(pos.symbol);
       }
+
+      if (dist !== null) nearness.set(pos.symbol, nearnessOf(dist));
 
       const forced = evaluateForcedClose(pos, null) === null ? null : await inDollars(evaluateForcedClose(pos, await sharedBehind(pos)));
 
@@ -444,6 +498,9 @@ export class UrgentNoticeWatch {
       findings.set(pos.symbol, { forced, unprotected });
     }
 
+    if ([...findings.values()].some((one) => one.forced !== null)) this.near.add(tag);
+    else this.near.delete(tag);
+
     let published = 0;
     const openSymbolSet = new Set(openPositions.map((p) => p.symbol));
     const isTest = isTestVenue(venue.venue);
@@ -460,7 +517,7 @@ export class UrgentNoticeWatch {
         const clearedForced = rec.danger === 'forced_close' && safeForcedSymbols.has(rec.symbol);
         const clearedStop = rec.danger === 'unprotected' && coveredSymbols.has(rec.symbol);
         if (closed || clearedForced || clearedStop) {
-          const nextMark: UrgentMark = { crossing: rec.mark.crossing + 1, armed: true, readAt };
+          const nextMark: UrgentMark = { crossing: rec.mark.crossing + 1, armed: true, step: 1, readAt };
           await this.deps.store.setMark({ ...who, symbol: rec.symbol, danger: rec.danger }, nextMark);
           markByKey.set(`${rec.symbol}|${rec.danger}`, { ...rec, mark: nextMark });
         }
@@ -473,13 +530,15 @@ export class UrgentNoticeWatch {
         if (!winner) continue;
 
         const key = `${pos.symbol}|${winner.bucket}`;
-        const current = markByKey.get(key)?.mark ?? { crossing: 0, armed: true, readAt };
-        if (!current.armed) continue;
+        const current = markByKey.get(key)?.mark ?? { crossing: 0, armed: true, step: 1, readAt };
+        const step = winner.bucket === 'forced_close' ? (nearness.get(pos.symbol) ?? 1) : 1;
+        const worse = !current.armed && step > current.step;
+        if (!current.armed && !worse) continue;
 
         const target: UrgentMarkTarget = { ...who, symbol: pos.symbol, danger: winner.bucket };
         // Publish BEFORE disarming mark: crash replays the exact same alertKey and svc-notify dedupes on it.
         await this.deps.publish({
-          alertKey: urgentAlertKey(target, current.crossing),
+          alertKey: `${urgentAlertKey(target, current.crossing)}${worse ? `:${step}` : ''}`,
           userId,
           owner: account.owner,
           subAccount: account.subAccount,
@@ -493,6 +552,7 @@ export class UrgentNoticeWatch {
           distancePct: winner.distancePct,
           coveredShare: winner.coveredShare,
           test: isTest,
+          ...(worse ? { worse: step } : {}),
           raisedAt: readAt.toISOString(),
         });
         published++;
@@ -500,6 +560,7 @@ export class UrgentNoticeWatch {
         await this.deps.store.setMark(target, {
           crossing: current.crossing,
           armed: false,
+          step,
           readAt,
         });
       }
@@ -530,6 +591,7 @@ export class UrgentNoticeWatch {
           {
             crossing: rec.mark.crossing + 1,
             armed: true,
+            step: 1,
             readAt,
           },
         );
