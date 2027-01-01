@@ -148,7 +148,7 @@ jobs:
       # Google's picture of a phone with Google's services, whose Chrome reads its settings from a file. The one with the Play Store doesn't.
       - name: The phone starts meanwhile
         env:
-          IMAGE: system-images;android-36;google_apis;x86_64
+          IMAGE: system-images;android-35;google_apis;x86_64
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
