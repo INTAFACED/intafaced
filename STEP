@@ -1,4 +1,10 @@
-await page.getByRole('button',{name:/^Alerts on this device/}).click(); await page.waitForTimeout(4000);
-await t.snap('m-alerts-on');
-const b = await page.locator('body').innerText(); const i=b.indexOf('What happened\nNotifications');
-return { text: b.slice(i, i+1500), press: String(await kit.pressable(page)).slice(-900), perm: await page.evaluate(()=>[Notification.permission, localStorage.getItem('__sub')]), phone: kit.phone() }
+await page.waitForTimeout(3000);
+const code = kit.phone().find(m=>m.kind==='notify.channel.verify').body.match(/(\d{6})/)[1];
+let b = await page.locator('body').innerText(); const i=b.indexOf('On this device'); const before=b.slice(i,i+600);
+const box = page.getByRole('textbox').filter({visible:true});
+const n = await box.count(); let filled=false;
+const codeBox = page.getByLabel(/code/i).or(page.getByPlaceholder(/code|000000|6/i)).first();
+if (await codeBox.count()) { await codeBox.fill(code); await codeBox.press('Enter'); filled=true; await page.waitForTimeout(3000); }
+b = await page.locator('body').innerText(); const j=b.indexOf('On this device');
+await t.snap('m-alerts-code');
+return { before, n, filled, after: b.slice(j,j+900), press: String(await kit.pressable(page)).slice(-700) }
