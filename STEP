@@ -1,4 +1,6 @@
-const p = await open('phone');
-await p.page.waitForTimeout(2000);
-await p.snap('p20-after-half');
-return [(await p.page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'no sheet')).slice(0,1500), await kit.pressable(p.page).then(x=>String(x).slice(-700))]
+const l = await open('laptop');
+await l.page.getByRole('button', { name: /Open the desk|^Desk$/ }).first().click().catch(()=>{}); await l.page.waitForTimeout(5000);
+await l.page.getByText('Open orders', { exact: false }).first().click(); await l.page.waitForTimeout(1500);
+await l.snap('p21-orders-laptop');
+const b = await l.page.locator('body').innerText();
+return b.slice(b.indexOf('Open orders'), b.indexOf('Open orders')+500)
