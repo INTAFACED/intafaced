@@ -17,7 +17,7 @@ const live = <T,>(value: T) => still<T>({ is: 'known', value, at: 0 });
 const TWO = { by: 'percent', away: '2' } as const;
 
 /** Its highest price was 60,000, so it stands at 58,800. The price is 59,500 now, and a new one would begin at 58,310. */
-function page(what: 'laptop' | 'phone', covers = '1') {
+function page(what: 'laptop' | 'phone', covers = '1', stops = 1) {
   const asked: Draft[] = [];
   const trade = some<Position>({
     market: 'BTC-PERP',
@@ -29,7 +29,17 @@ function page(what: 'laptop' | 'phone', covers = '1') {
     leverage: '5',
     stop: some<Exit>({ orderId: 'a', trigger: '58800', trail: TWO, ...(covers === '1' ? {} : { covers, bare: '0.5' }) }),
     target: null,
-    guards: [some<Guard>({ orderId: 'a', kind: 'stop', trigger: '58800', covers, state: 'armed', rests: 'exchange', trail: TWO })],
+    guards: Array.from({ length: stops }, (_, i) =>
+      some<Guard>({
+        orderId: 'ab'[i]!,
+        kind: 'stop',
+        trigger: '58800',
+        covers: stops > 1 ? '0.5' : covers,
+        state: 'armed',
+        rests: 'exchange',
+        trail: TWO,
+      }),
+    ),
     guardsRead: 'known',
   });
   const plug = some<Plug>({
@@ -73,8 +83,14 @@ function page(what: 'laptop' | 'phone', covers = '1') {
 }
 
 // Catches: "It stands at 58,800" over the loss of a stop that would begin again at the price of now (#22040).
-it.each(['laptop', 'phone'] as const)('on the %s a following stop nobody has changed is quoted where it stands', (what) => {
-  const { asked, press, text, done } = page(what);
+// Two: after an addition each part has its own, and the engine would begin a new one for all of it if it were asked for the same distance again.
+it.each([
+  ['laptop', 1],
+  ['phone', 1],
+  ['laptop', 2],
+  ['phone', 2],
+] as const)('on the %s %i following stops nobody has changed are quoted where they stand', (what, stops) => {
+  const { asked, press, text, done } = page(what, '1', stops);
   expect(text()).toContain('58,800');
   expect(text()).toContain('$700.00');
   expect(text()).not.toMatch(/58,310|1,190/);

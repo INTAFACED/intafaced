@@ -181,27 +181,45 @@ describe('a stop that follows the price', () => {
     expect(await tab.review(follow({ by: 'percent', away: '2.0' }))).toMatchObject({ refused: 'next.no_change' });
   });
 
-  // Catches: a form that changes nothing and quotes the loss of a stop that would begin again at the price of now (#22040).
-  it('is worth on a form that changes nothing what it is worth in the list of trades', async () => {
+  // Catches: the page of a stop nobody changed counting from a new one that would begin at the price of now (#22040).
+  it('counts from where it stands while its distance is the same, and from a new beginning once it is another', async () => {
     const { x, tab } = world();
     await press(tab, buy({ trail: TWO }));
     x.priceTo(BTC, '55000');
     x.priceTo(BTC, '54500');
+    // A screen opened now: each look is drawn again once what it asked for is there.
+    const page = x.tab();
+    for (let look = 0; look < 2; look += 1) {
+      page.preview(follow(TWO));
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    const [same, still] = [page.preview(follow(TWO)), page.preview({ do: 'protect', market: BTC, stop: '53900', target: 'keep' })];
+    expect(same.exits?.stop).toBe('53900');
+    expect(same.aheadIfStop).not.toBeNull();
+    expect(same.aheadIfStop).toBe(still.aheadIfStop);
+    expect(same.ifStop).toBe(still.ifStop);
+    expect(page.preview(follow({ by: 'percent', away: '1' })).exits?.stop).toBe('53955');
+  });
+
+  // Catches: after an addition two stops follow alike, and the page nobody changed still quoted one that would begin at the price of now.
+  it('counts several that follow alike from where they stand', async () => {
+    const { x, tab } = world();
+    await press(tab, buy({ trail: TWO }));
+    await press(tab, buy({ trail: TWO }));
+    x.priceTo(BTC, '55000');
+    x.priceTo(BTC, '54500');
     await vi.advanceTimersByTimeAsync(5_000);
-    const other = await reviewed(tab, follow({ by: 'percent', away: '3' }));
-    expect(other.preview.exits).toMatchObject({ stop: '52865' });
+    await reviewed(tab, follow({ by: 'percent', away: '3' }));
     const f = tab.seen(BTC)!;
-    const told = { sum: f.soFar ?? null, bps: wayOutBps(f) };
     const stop = exitTold(
       f.positions.find((one) => one.symbol === BTC)!,
       f.orders,
       'stop_loss',
-      told,
+      { sum: f.soFar ?? null, bps: wayOutBps(f) },
     );
-    expect(stop).toMatchObject({ trigger: '53900', trail: TWO });
+    expect(stop).toMatchObject({ trigger: '53900', trail: TWO, ahead: expect.stringMatching(/^-\d/) });
     const stands = tab.preview({ do: 'protect', market: BTC, stop: 'keep', target: 'keep' });
     expect(stands).toMatchObject({ exits: { stop: '53900' }, aheadIfStop: stop!.ahead });
-    expect(stop!.ahead).toMatch(/^-\d/);
   });
 
   it('is dragged to another distance, and keeps following', async () => {

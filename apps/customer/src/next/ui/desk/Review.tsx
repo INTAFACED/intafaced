@@ -2393,13 +2393,8 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
     follows = useTrail({
       offered: trails,
       side: r.side,
-      stop:
-        active.full && active.trigger && r.stop
-          ? {
-              ...r.stop,
-              trigger: (sameTrail(current?.stop?.trail, r.stop.trail) && standsNow.full && standsNow.trigger) || active.trigger,
-            }
-          : null,
+      stop: active.full ? r.stop : null,
+      stands: (sameTrail(current?.stop?.trail, r.stop?.trail) && standsNow.full && standsNow.trigger) || active.trigger,
       mark: (current ?? r).mark,
       step: (x) => m?.priceStep(x) ?? '1',
       pulled: initialStop,
@@ -2611,7 +2606,8 @@ function EditOrder({ r }: { r: Order }) {
     follows = useTrail({
       offered: !!r.trail,
       side,
-      stop: r.trail && r.trigger ? { trail: r.trail, trigger: r.trigger } : null,
+      stop: r.trail ? { trail: r.trail } : null,
+      stands: r.trigger,
       mark: val(quote)?.mark,
       step: (x) => m?.priceStep(x) ?? '1',
     }),
