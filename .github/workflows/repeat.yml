@@ -1,0 +1,90 @@
+# Throw-away: repeats tests that failed by chance, old and new, on a branch of its own. Never merged.
+name: Repeat
+on:
+  push:
+    branches: [chance/repeat]
+permissions:
+  contents: read
+jobs:
+  repeat:
+    name: ${{ matrix.leg }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        leg:
+          [
+            types,
+            paid-old,
+            paid-new-1,
+            paid-new-2,
+            paid-new-3,
+            savings-old-plant,
+            savings-new-plant,
+            savings-new-1,
+            savings-new-2,
+            savings-new-3,
+            edge-old-plant,
+            edge-1,
+            edge-2,
+            desk-plant,
+            desk,
+          ]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - run: bash tooling/ci/prepull-images.sh
+      - uses: ./.github/actions/node-modules
+      - name: Build
+        env:
+          LEG: ${{ matrix.leg }}
+        run: |
+          case "$LEG" in
+            types) f=(--filter=@intafaced/svc-get-paid^... --filter=@intafaced/svc-savings^... --filter=@intafaced/svc-edge^... --filter=@intafaced/svc-onchain-desk^...);;
+            paid*) f=(--filter=@intafaced/svc-get-paid^... --filter=@intafaced/svc-money);;
+            savings*) f=(--filter=@intafaced/svc-savings^... --filter=@intafaced/svc-money);;
+            edge*) f=(--filter=@intafaced/svc-edge^...);;
+            desk*) f=(--filter=@intafaced/svc-onchain-desk^...);;
+          esac
+          node_modules/.bin/turbo run build "${f[@]}"
+      - name: Play
+        env:
+          LEG: ${{ matrix.leg }}
+        run: |
+          set -uo pipefail
+          root=$PWD
+          bad=0
+          # So many at once make the machine as busy as a full one.
+          times() { # rounds, side by side, then the words for vitest
+            local rounds=$1 beside=$2; shift 2
+            for r in $(seq "$rounds"); do
+              pids=()
+              for b in $(seq "$beside"); do ( npx vitest run "$@" > "/tmp/run-$r-$b.txt" 2>&1; echo "$?" > "/tmp/code-$r-$b" ) & pids+=($!); done
+              wait "${pids[@]}"
+              for b in $(seq "$beside"); do
+                code=$(cat "/tmp/code-$r-$b"); echo "ROUND $r.$b exit $code"
+                if [ "$code" != 0 ]; then bad=$((bad + 1)); grep -E "FAIL|Error|did not happen|×|expected|received" "/tmp/run-$r-$b.txt" | head -20; fi
+              done
+            done
+          }
+          case "$LEG" in
+            types) for s in svc-get-paid svc-savings svc-edge svc-onchain-desk; do pnpm --filter "@intafaced/$s" typecheck || bad=$((bad + 1)); done;;
+            paid-old) cp .repeat/buys.ts services/svc-get-paid/src/buys.ts; cd services/svc-get-paid; times 2 1 test/members.test.ts -t 'very moment';;
+            paid-new*) cd services/svc-get-paid; times 4 3 test/members.test.ts;;
+            savings-old-plant) cp .repeat/two-payments.test.ts services/svc-savings/test/two-payments.test.ts; cd services/svc-savings
+              python3 "$root/.repeat/plant.py"; times 2 1 test/two-payments.test.ts -t 'is taken back';;
+            savings-new-plant) cd services/svc-savings; python3 "$root/.repeat/plant.py"; times 6 2 test/two-payments.test.ts -t 'is taken back';;
+            savings-new*) cd services/svc-savings; times 4 3 test/two-payments.test.ts;;
+            edge-old-plant) cp .repeat/index-wiring.boot.e2e.test.ts services/svc-edge/src/; cd services/svc-edge
+              # The system hands out few numbers, as on a machine where many are taken.
+              sudo sysctl -w net.ipv4.ip_local_port_range="40000 40040"; times 8 1 src/index-wiring.boot.e2e.test.ts src/rooms-door.test.ts src/test-doors.boot.e2e.test.ts;;
+            edge-1) sudo sysctl -w net.ipv4.ip_local_port_range="40000 40100"; cd services/svc-edge; times 8 1 src/index-wiring.boot.e2e.test.ts src/rooms-door.test.ts src/test-doors.boot.e2e.test.ts src/local-test-fixture-boot.e2e.test.ts;;
+            edge-2) cd services/svc-edge; times 5 3 src/index-wiring.boot.e2e.test.ts src/rooms-door.test.ts src/test-doors.boot.e2e.test.ts src/local-test-fixture-boot.e2e.test.ts;;
+            desk-plant) sed -i "s#foundry:v1.5.1'#foundry:v0.0.0-nothing'#" services/svc-onchain-desk/test/support/local-chain.ts; cd services/svc-onchain-desk; times 1 1 test/e2e/random.test.ts;;
+            desk) cd services/svc-onchain-desk; times 1 1 test/e2e/random.test.ts test/e2e/chain.test.ts;;
+          esac
+          echo "VERDICT $LEG: $bad bad"
+          [ "$bad" = 0 ]
