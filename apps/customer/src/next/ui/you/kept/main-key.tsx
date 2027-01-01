@@ -19,7 +19,15 @@ import { friendsBring } from './which.tsx';
  * there too, whatever wallet is open or none: nothing begins by it, and the account comes with everything that can be done there, first of all the stop.
  * `account`: the one that stands there. Null: none does, or it is about another one.
  */
-export function FindKey({ account, small }: { account: Account | null; small?: boolean }): JSX.Element | null {
+export function FindKey({
+  account,
+  small,
+  another,
+}: {
+  account: Account | null;
+  small?: boolean;
+  /** One is here already, so it is about the key of another account. */ another?: boolean;
+}): JSX.Element | null {
   const part = usePlug().protected,
     all = useLive<readonly Account[]>(part?.accounts ?? NEVER),
     asked = useLive<readonly Request[]>(part?.mine ?? NEVER),
@@ -49,7 +57,7 @@ export function FindKey({ account, small }: { account: Account | null; small?: b
         </p>
       ) : null}
       <Press quiet off={busy} {...(small ? { small } : {})} press={() => void find()}>
-        {busy ? 'Your device asks you…' : 'My main key is on this device'}
+        {busy ? 'Your device asks you…' : another ? 'Connect another main key' : 'Connect main key'}
       </Press>
     </>
   );
@@ -146,7 +154,7 @@ export function MainKey({ account, phone }: { account: Account; phone: boolean }
         </p>
         {said ? <Heard of={said} /> : null}
         <Press off={busy} press={() => void work(part!.makeKey())}>
-          {busy ? 'Your phone asks you twice…' : 'Make a main key here'}
+          {busy ? 'Your phone asks you twice…' : 'Create main key here'}
         </Press>
         <Press quiet off={busy} press={() => void work(part!.findKey())}>
           It came along with my Apple or Google account

@@ -38,6 +38,7 @@ import { floorTo } from './floor-to.js';
 import type { EngineProtection, EngineProtectionStore } from './protection-store.js';
 import { freezePrincipal } from './self-freeze.js';
 import type { ServerAgentKeyStore } from './server-agent-keys.js';
+import { isVenueAwayError } from './venue-capabilities.js';
 import { VenueBotRuntime, type AgentUse } from './venue-bot-runtime.js';
 import { inOrderLane } from './venue-lane.js';
 import { inPlaceOf } from './stops-by-key.js';
@@ -1641,7 +1642,7 @@ const staysHere = (why: string) => new ProtectionError('trade.protection_final',
 /** An exchange that is away, prices that are missing or an order still on its way pass. Every other no stays one. */
 function mayTakeLater(err: unknown): boolean {
   if (err instanceof ProtectionError) return err.status >= 500;
-  if (err instanceof VenueRefusalError) return err.refusal.code === 'feed_stale' || err.refusal.code === 'venue_down';
+  if (err instanceof VenueRefusalError) return isVenueAwayError(err);
   if (err instanceof UserVenueDoorError) return err.status >= 500 || err.code === 'trade.venue_market_busy';
   return true;
 }

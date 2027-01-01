@@ -1635,7 +1635,7 @@ class Story {
     expect(went.length, `${press.by.name} was told "${words}" for ${press.order.do}`).toBe(1);
     const asked = went[0]!.logs.some((log) => log.topics[0] === ASKED);
     if (words.startsWith('It went through. What it did')) return;
-    const slow = words.startsWith('Asked for.') || words.includes('asked for it anew');
+    const slow = words.startsWith('Requested.') || words.includes('requested it anew');
     // A limit can be lowered and raised at once: the first counts, the second waits.
     if (slow) expect(asked, `"${words}" for ${press.order.do}, and nothing waits`).toBe(true);
     if (!slow) expect(asked, `"${words}" for ${press.order.do}, and it only waits`).toBe(false);

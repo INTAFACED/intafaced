@@ -212,7 +212,7 @@ describe('one look at a real account', () => {
     await pass(60_000);
     wire.stop = 95_000;
     const now = await shown();
-    expect(words(now)).toMatch(/^# If your stop loss is hit, your account drops by about \$2,5\d\d from here\.\n\n.*\n\nYou have \$20,000\.00 there now\.$/); // prettier-ignore
+    expect(words(now)).toMatch(/^# If your stop loss is hit, your account drops by about \$2,521\.38 from here\.\n\n.*\n\nYou have \$20,000\.00 there now\.$/); // prettier-ignore
   });
 
   // Catches: naming the bigger trade after a flat 10%, where the app names the one whose own worst day costs more, and an answer that

@@ -20,7 +20,7 @@ import { Why, useMove } from './state.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { useMadeInADay } from '../glass/reach.ts';
-import { NOT_SAID, useByName, useLeaves } from './leaves.ts';
+import { NOT_SAID, heldAt, heldShort, useByName, useLeaves } from './leaves.ts';
 import { BecauseOf } from './because.tsx';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
 import {
@@ -171,7 +171,7 @@ export function Everything(): JSX.Element {
           to={placePage(p.where)}
           face={<Sign of={SIGN[p.where]} />}
           name={PLACE[p.where]}
-          more={p.aside ? 'not counted' : p.where === 'wallet' ? '' : p.keptBy}
+          more={p.aside ? 'not counted' : p.where === 'wallet' ? '' : heldShort(p)}
           b={p.read === 'unknown' ? 'Not read' : p.aside ? cash(p.value) : <At of={(t) => money(t.place(p.where))}>{cash(p.value)}</At>}
         />
       ))}
@@ -268,7 +268,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
       <Head
         face={<Sign of={SIGN[where]} />}
         name={PLACE[where]}
-        sub={p.keptBy ? `Kept by: ${p.keptBy}` : ''}
+        sub={where === 'trading' ? heldAt(p) : p.keptBy ? `Kept by: ${p.keptBy}` : ''}
         figure={p.read === 'unknown' ? 'Not read' : cash(p.value)}
         more={
           today ? (

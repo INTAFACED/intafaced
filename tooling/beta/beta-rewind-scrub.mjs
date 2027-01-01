@@ -26,6 +26,7 @@ export const FULL_ALLOWLIST_PATHS = new Set([
   '/api/v1/venue/best-prices',
   '/api/v1/venue/trades',
   '/api/v1/venue/builder-fee-approval',
+  '/api/v1/venue/referral',
   '/api/v1/venue/protection-agent',
   '/api/v1/venue/status',
   '/api/v1/venue/balances',

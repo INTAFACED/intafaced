@@ -213,7 +213,7 @@ export function createRisk({
       equity: dec(valueOf(get(account))?.equity ?? null),
       atStop: (market): Scaled | null => {
         const row = rows.find((one) => one.market === market);
-        const several = (row?.guards ?? []).filter((one) => one.kind === 'stop').length > 1;
+        const several = (row?.guards ?? []).filter((one) => one.kind === 'stop' && one.rests !== 'ours').length > 1;
         return several ? null : dec(row?.stop?.rest ?? row?.stop?.result ?? null);
       },
       leaveBps: (market) => leaveBps(get, market),

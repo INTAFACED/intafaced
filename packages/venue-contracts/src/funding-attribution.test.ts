@@ -55,9 +55,11 @@ describe('daily-aggregated funding attribution', () => {
     expect(fundingUnclear(day(day5, 23), trade, [other])).toBe(true);
     expect(fundingUnclear(day(day5, 17), trade, [other])).toBe(true);
     expect(fundingUnclear(day(day1, 6), trade, [])).toBe(true);
-    // Its own whole row, the other side's, a day it never crossed, and an hourly payment leave nothing open.
+    // A larger short the same day turns the one row of that day around, and this trade's hours are still in it
+    expect(fundingUnclear(day(day1, 9, 'short'), trade, [])).toBe(true);
+    // Its own whole row, a day it never crossed, and an hourly payment leave nothing open.
     expect(fundingUnclear(day(day5, 17), trade, [])).toBe(false);
-    expect(fundingUnclear(day(day5, 23, 'short'), trade, [other])).toBe(false);
+    expect(fundingUnclear(day(day1 - DAY, 24, 'short'), trade, [])).toBe(false);
     expect(fundingUnclear(day(day1 - DAY, 24), trade, [])).toBe(false);
     expect(fundingUnclear({ periodAtMs: day1, side: 'long' }, trade, [])).toBe(false);
   });

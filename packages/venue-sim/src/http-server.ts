@@ -964,6 +964,8 @@ async function route(
       return sim.builderFeeApproval(account(body), str(body, 'builder'));
     case '/fee-status':
       return sim.feeStatus(body.account ? account(body) : null);
+    case '/referral':
+      throw new VenueRefusalError({ venueId: sim.venue.id, code: 'not_offered', detail: `${sim.venue.displayName} has no referrals` });
     case '/builder-totals':
       return sim.builderTotals(str(body, 'builder'));
     case '/builder-claims':

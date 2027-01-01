@@ -75,11 +75,11 @@ function One({
           Now open “Protected money” on your new phone and take it over there. Until then this phone still has the say.
         </p>
       ) : asked ? (
-        <p className="y-lead">You asked for it. Come back here after the wait and do it. Then the new phone takes it over.</p>
+        <p className="y-lead">You asked for it. Come back here after the wait and confirm it. Then the new phone takes it over.</p>
       ) : (
         <>
           <p className="y-lead">
-            The account goes to the main key {short(to)}, the one your new phone shows now. It counts after {long(offer.waits.slow)}, and
+            The account goes to the main key {short(to)}, the one your new phone shows now. You confirm it in {long(offer.waits.slow)}, and
             until then you can stop it.
           </p>
           <p className="y-wrong">
