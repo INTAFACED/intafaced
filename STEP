@@ -1,0 +1,29 @@
+print(await t.long('ETH', 300, { stop: 1200 }));
+await page.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href);
+const form = page.getByRole('form', { name: 'Order for ETH-PERP', exact: true });
+const one = form.locator('.orderNote');
+await one.waitFor({ timeout: 20000 });
+const measure = (el) => {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const w = range.getBoundingClientRect(), b = el.getBoundingClientRect(), s = getComputedStyle(el);
+  return { says: el.textContent, display: s.display, ellipsis: s.textOverflow, boxStart: b.left, wordsStart: w.left, boxWidth: b.width, boxTop: b.top, boxHeight: b.height, scroll: el.scrollWidth, client: el.clientWidth, neighbours: [...el.parentElement.children].map((c) => [c.textContent, c.getBoundingClientRect().top, c.getBoundingClientRect().height]) };
+};
+print('empty', JSON.stringify(await one.evaluate(measure)));
+const names = ['Slow clock: third ETH trade', 'Range breakout, retest held', 'Fade'];
+for (const [i, name] of names.entries()) {
+  await one.click();
+  const win = page.locator('.noteForm');
+  await win.locator('#noteSetup:enabled').waitFor({ timeout: 15000 });
+  await win.locator('#noteSetup').fill(name);
+  await win.getByRole('button', { name: 'Save', exact: true }).click();
+  await win.waitFor({ state: 'detached', timeout: 15000 });
+  await page.mouse.move(700, 890);
+  print(JSON.stringify(await one.evaluate(measure)));
+  await t.snap('desk-' + i);
+  await t.snap('ticket-' + i, { clip: await form.boundingBox() });
+}
+const ph = await home('phone');
+await ph.page.goto(new URL('/coin/ETH', page.url()).href);
+await ph.page.waitForTimeout(4000);
+await ph.snap('coin');
