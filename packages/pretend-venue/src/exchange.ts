@@ -296,4 +296,3 @@ export class Exchange {
     }
   }
 }
-export const isOwnerAction = (type: string): boolean => BY_OWNER[type] !== undefined;

@@ -1,5 +1,6 @@
 import { isAddress } from '../../../../features/protocol/wallet/address.ts';
 import { bankAccount, looksLikeCode, readCode, testCounter, type Unread } from '@intafaced/rail-kit';
+import { rememberLink } from '../../../get-paid/whose.ts';
 import type { PayTarget } from '../../../plug/rooms/pay.ts';
 
 export const counter = testCounter('stand-in');
@@ -31,8 +32,11 @@ export function identify(raw: string, origin: string): PayTarget {
   const value = raw.trim();
   const checkout = origin + '/pay/';
   if (value.startsWith(checkout)) {
-    const code = value.slice(checkout.length);
-    return /^[A-Za-z0-9_-]{12,40}$/.test(code) ? { kind: 'checkout', value: code } : unknown;
+    // Behind the # stands the address that its seller's app wrote there.
+    const [, code, to] = /^([A-Za-z0-9_-]{12,40})(#to=0x[0-9a-fA-F]{40})?$/.exec(value.slice(checkout.length)) ?? [];
+    if (code === undefined) return unknown;
+    rememberLink(code, to ?? '');
+    return { kind: 'checkout', value: code };
   }
   const path = origin + '/my/pay/bill/';
   if (value.startsWith(path)) {

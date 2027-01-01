@@ -126,7 +126,12 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
                 TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: '8',
                 TRADE_PROFIT_LOCK_READ_EVERY_MS: '300000',
               }
-            : {}),
+            : // A venue that plays on this machine has no limit, so a walk waits for nothing.
+              {
+                TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: '1000',
+                TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: '120',
+                TRADE_PROFIT_LOCK_READ_EVERY_MS: '0',
+              }),
           TRADE_AGENT_MAX_ORDER_NOTIONAL: testValue('TRADE_AGENT_MAX_ORDER_NOTIONAL'),
           TRADE_AGENT_WORST_PRICE_BPS: testValue('TRADE_AGENT_WORST_PRICE_BPS'),
           TRADE_AGENT_MARKETS: [testValue('TRADE_AGENT_MARKETS'), process.env.LOCAL_STACK_AGENT_MARKETS_ADD?.trim()]
@@ -161,7 +166,11 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
                 TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE: '2',
                 TRADE_BUILDER_FEE_RECON_INTERVAL_MS: '3600000',
               }
-            : {}),
+            : {
+                TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE: '100000',
+                TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE: '100000',
+                TRADE_BUILDER_FEE_RECON_INTERVAL_MS: '300000',
+              }),
           TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS: '2000',
           TRADE_BUILDER_MODE_CHECK_INTERVAL_MS: '2000',
           TRADE_BUILDER_MODE_ALERT_CONTACT: testValue('TRADE_BUILDER_MODE_ALERT_CONTACT'),

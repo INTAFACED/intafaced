@@ -465,6 +465,8 @@ export class MemoryMoney {
           ...(numbers !== undefined && { settled: settledOf(numbers, { gone, kept: mine, now: this.time }) }),
         };
       },
+      // Nothing goes through a contract of ours here, so nothing ever comes back out of one.
+      cameBack: async () => this.answered({ sure: false }),
       givesBack: async (given) => {
         const { userId, wallet, nonce, to, amount, diesAt, came } = givesBackSchema.parse(given);
         if (room !== 'get-paid') throw new Error('money.service_only');

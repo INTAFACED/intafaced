@@ -236,6 +236,12 @@ export const en = {
   'notify.protocol.protected_account.daily_changed.title': 'The everyday wallet of an account was changed',
   'notify.protocol.protected_account.daily_changed.body':
     'Protected account {account} has another everyday wallet now, or none. An everyday wallet can pay within the account’s limits. If it wasn’t the owner, the main key can take it away and lower the limits, and both count at once.',
+  'notify.protocol.protected_account.allowance_given.title': 'An account gave somebody an allowance',
+  'notify.protocol.protected_account.allowance_given.body':
+    'Protected account {account} lets a person or an app take money within a limit, until an end date. It counts toward the account’s daily limit. If it wasn’t the owner, the main key can end it at once: open the account and press “Stop everything”.',
+  'notify.protocol.protected_account.all_stopped.title': 'Everything was stopped in an account',
+  'notify.protocol.protected_account.all_stopped.body':
+    'In protected account {account} the everyday wallet and every allowance are over, and whatever was waiting is void. Only the main key can pay, and only it can allow anybody again. If it wasn’t the owner, somebody else has one of its keys: the friends can claim the account for a new main key.',
   'notify.protocol.protected_account.owner_named.title': 'Somebody asked to take over an account',
   'notify.protocol.protected_account.owner_named.body':
     'A new main key was named for protected account {account}. It can take the account from {from}. If it is a mistake or a theft, the main key it has now can stop it before then.',
@@ -276,6 +282,12 @@ export const en = {
   'notify.protocol.protected_account.daily_changed.phone.title': 'Everyday wallet changed',
   'notify.protocol.protected_account.daily_changed.phone.body':
     'Another wallet, or none, can pay from your protected money now. If this was not you, open INTAFACED and remove it.',
+  'notify.protocol.protected_account.allowance_given.phone.title': 'Allowance given from your protected money',
+  'notify.protocol.protected_account.allowance_given.phone.body':
+    'Somebody can take money within a limit now. If this was not you, open INTAFACED and stop everything.',
+  'notify.protocol.protected_account.all_stopped.phone.title': 'Everything stopped',
+  'notify.protocol.protected_account.all_stopped.phone.body':
+    'Only your main key can pay from your protected money now. If this was not you, somebody else has one of your keys: open INTAFACED.',
   'notify.protocol.protected_account.owner_named.phone.title': 'New main key requested',
   'notify.protocol.protected_account.owner_named.phone.body':
     'It can take over your protected money from {from}. If this was not you, open INTAFACED and stop it before then.',

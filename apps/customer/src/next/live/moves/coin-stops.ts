@@ -352,7 +352,6 @@ export function createCoinStops(deps: CoinStopsDeps) {
     },
   });
 }
-export type CoinStops = ReturnType<typeof createCoinStops>;
 /** For what a list shows: the sum of what these sell, never more than there is. */
 export const sells = (rows: readonly StopRow[], has: Scaled): Scaled => {
   const sum = rows.reduce((all, one) => add(all, dec(one.quantity) ?? ZERO), ZERO);

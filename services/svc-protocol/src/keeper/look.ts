@@ -62,8 +62,13 @@ const accountSchema = z.object({
   overrules: z.boolean(),
   claims: units,
 });
+const termsSchema = z.object({ token: address, perDay: units, total: units, until: seconds, payees: z.array(address) });
+const allowancesSchema = z.array(z.object({ who: address, terms: termsSchema }));
 const limitSchema = z.tuple([z.bigint(), z.bigint()]);
 const capSchema = z.tuple([z.bigint(), z.boolean()]);
+
+/** An address that nobody was ever paid at, to hear what is left for anybody. */
+const NOBODY_ELSE: Address = '0x000000000000000000000000000000000000dEaD';
 
 const ASKS = {
   paySlowly: z
@@ -115,6 +120,8 @@ const EVENTS = {
   OwnerChanged: z
     .object({ from: address, to: address })
     .transform(({ from: before, to: owner }) => ({ what: 'taken' as const, before, owner })),
+  Allowed: termsSchema.extend({ who: address }).transform((e) => ({ what: 'allowed' as const, ...e })),
+  StoppedAll: z.object({ by: address }).transform((e) => ({ what: 'stopped all' as const, ...e })),
   Left: z.object({ to: address }).transform((e) => ({ what: 'leave' as const, ...e })),
 };
 type Told = { [K in keyof typeof EVENTS]: z.output<(typeof EVENTS)[K]> }[keyof typeof EVENTS];
@@ -291,6 +298,7 @@ export function protectedAccountLook({ open, since }: LookDeps) {
     const read = (functionName: string, args: readonly unknown[]) =>
       client.readContract({ address: keeper, abi, functionName, args, blockNumber });
     const raw = accountSchema.parse(await read('accountOf', [account]));
+    const given = raw.owner === zeroAddress ? [] : allowancesSchema.parse(await read('allowancesOf', [account]));
     const { events: all, whole } = await history({ client, keeper, account }, chainId, blockNumber);
 
     const paid = all.filter((one) => one.told.what === 'paid').slice(-MOST_PAID);
@@ -371,6 +379,14 @@ export function protectedAccountLook({ open, since }: LookDeps) {
         stand: standsNeeded(state),
         disputedUntil: now < frozenUntil ? frozenUntil : null,
         claim: claims,
+        allowances: await Promise.all(
+          given.map(async ({ who, terms }) => ({
+            who,
+            ...terms,
+            // To one of those it may pay. What an address alone may get is its own limit, and the contract has the last word.
+            left: units.parse(await read('leftFor', [account, who, terms.token, terms.payees[0] ?? NOBODY_ELSE])),
+          })),
+        ),
       },
       tokens,
       waiting,
