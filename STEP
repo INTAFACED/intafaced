@@ -1,7 +1,7 @@
-const ok = set.getByRole('button', { name: /Turn off|Confirm|Continue/ }); print('MODAL', await ok.count()); if (await ok.count()) { const box = set.locator('[role=dialog] input[type=checkbox], [role=dialog] [role=checkbox]').first(); if (await box.count()) await box.click({ force: true }).catch(() => 0); await ok.last().click({ timeout: 4000 }).catch((e) => print(e.message.slice(0, 100))); await kit.wait(1000); print('BASIC', await set.locator('.toggle-button').first().getAttribute('class')); }
-globalThis.link = await sale('10', 'Ten dollars by MetaMask'); await m.goto(link); await until(m, /Payment method|Pay \$10/, 60); await kit.wait(800);
-if (!(await m.getByRole('button', { name: /^Pay \$10/ }).count())) { await m.getByRole('button', { name: /MetaMask/ }).first().click(); await until(m, /At most \$10, once|Add a little/, 30); } print('READY', (await words(m)).match(/Pay with.{0,160}/)?.[0]);
-const before = [await bal(acc), await bal(seller)], t0 = Date.now(); await m.getByRole('button', { name: /^Pay \$10/ }).click(); await kit.wait(1200);
-print('SIGN ASKS:', (await mm.yes())?.slice(0, 700)); const t1 = Date.now(); await kit.wait(1200); const q = await mm.asks(); print('SEND ASKS:', q?.slice(0, 700)); await mm.yes(); const t2 = Date.now();
-while ((await bal(seller)) === before[1] && Date.now() - t2 < 15000) await kit.wait(150); print('ARRIVED', Date.now() - t2, 'ms after the last yes,', Date.now() - t0, 'ms after Pay', before, [await bal(acc), await bal(seller)]);
-print('PAGE', await until(m, /Received @|Paid @/, 20), (await words(m)).match(/(Received|Paid) @.{0,200}/)?.[0]); await mm.t.snap('six'); print('SELLER', (await words(page)).slice(50, 400)); await t.snap('mm-seller'); print('SEEN', JSON.stringify([...seen]));
+// 2. Money sent by hand to the seller's address, past the page: a wrong amount, and the right one. Straight on the machine's chain.
+const before = [await bal(acc), await bal(seller)]; globalThis.link2 = await sale('15', 'Fifteen dollars'); await raw(chain, 'anvil_impersonateAccount', [acc]);
+const byHand = async (d) => raw(chain, 'eth_sendTransaction', [{ from: acc, to: TOKEN, data: '0xa9059cbb' + seller.slice(2).toLowerCase().padStart(64, '0') + BigInt(d * 1e6).toString(16).padStart(64, '0') }]);
+print('HAND $7', (await byHand(7))?.slice(0, 12)); print('HAND $15', (await byHand(15))?.slice(0, 12)); await raw(chain, 'anvil_stopImpersonatingAccount', [acc]); await kit.wait(6000);
+print('BALANCES', before, [await bal(acc), await bal(seller)]); print('TILL', (await words(page)).slice(50, 450)); await t.snap('by-hand-till');
+await m.goto(link2); await until(m, /Payment method|Pay \$15/, 40); await kit.wait(1500); print('BUYER PAGE', (await words(m)).slice(0, 700));
+await page.goto(site + '/activity'); await until(page, /Received|received|15/, 30); await kit.wait(2500); print('SELLER ACTIVITY', (await words(page)).slice(0, 1200)); await t.snap('by-hand-activity');
