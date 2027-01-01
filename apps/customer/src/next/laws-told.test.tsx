@@ -6828,6 +6828,7 @@ phone sure open without a stop: Equity → $12,345.67
 phone sure protect: Available → $7,011.11
 phone sure protect: Equity → $12,345.67
 phone worth: at the end → $0.00
+phone home: Best and worst → +$83.94 | −$66.22
 phone home: In at # → $151.30 | 149.20
 `;
 const UNREAD_SIGNS = `

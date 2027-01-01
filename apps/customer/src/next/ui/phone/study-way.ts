@@ -79,9 +79,6 @@ export function useChoice(plug: Plug): Choice {
   const raw = known(useLive(choiceStore(plug)));
   return useMemo(() => choiceOf(raw), [raw]);
 }
-/** Candles of the same length as the ones of a range, for whoever goes on from there. */
-export const STEP_OF: Record<Span, StudyStep> = { '1D': '15m', '1W': '1h', '1M': '4h', '1Y': '1d' };
-
 export const Study = later<StudyProps>(() => import('./study.tsx').then((m) => m.Study));
 export const StudyMenu = later<MenuProps>(() => import('./study.tsx').then((m) => m.StudyMenu));
 /** At the press that opens a coin: its chart and its candles, when that is what they left it on. False: a range is. */

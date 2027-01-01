@@ -53,7 +53,7 @@ import { useOpens, type Any } from './opens.ts';
 import { contractOf } from '../columns/contract.ts';
 import { apart, placeOf } from './place.ts';
 import { RollPrice } from './roll.tsx';
-import { STEPS, SPANS, STEP_OF, Study, StudyMenu, setChoice, useChoice, type Choice, type StudyStep } from './study-way.ts';
+import { STEPS, SPANS, Study, StudyMenu, setChoice, useChoice, type Choice, type StudyStep } from './study-way.ts';
 import { There, ThereActs, ThereSays, makeSpot, useSpot, type Spot } from './there.tsx';
 
 /** Candles of one length, and beside them the ranges of time: one row says both. */
@@ -453,7 +453,7 @@ function Lengths({ choice, set }: { choice: Choice; set(next: Partial<Choice>): 
   );
 }
 /** Over the corner of the chart: tell me at a price, the indicators, and the chart alone. */
-function Tools({
+export function Tools({
   choice,
   set,
   grown,
@@ -499,7 +499,11 @@ function Tools({
           onPointerDown={() => {
             Study.near();
           }}
-          onClick={() => turn(!open)}
+          onClick={() => {
+            // An indicator stands on candles of one length. From a range it goes back to theirs first, with the ones they have: what the list shows is what is drawn.
+            if (!open && !choice.step) set({ step: choice.last });
+            turn(!open);
+          }}
         >
           <svg viewBox="0 0 16 16" aria-hidden>
             <path d="M2 11.500c2.500 0 2.500-7 5-7s2.500 5 4.500 5 1.500-3 2.500-3M2 14h12" />
@@ -522,13 +526,7 @@ function Tools({
           </button>
         ) : null}
       </div>
-      {open ? (
-        // An indicator stands on candles of one length: from a range it goes on with the ones that range is made of.
-        <StudyMenu
-          choice={choice.step ? choice : { ...choice, studies: [], strips: 0 }}
-          set={(next) => set({ ...next, ...(choice.step ? {} : { step: STEP_OF[choice.span] }) })}
-        />
-      ) : null}
+      {open ? <StudyMenu choice={choice} set={set} /> : null}
     </>
   );
 }
