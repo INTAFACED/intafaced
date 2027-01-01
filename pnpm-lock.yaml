@@ -764,6 +764,9 @@ importers:
       '@intafaced/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@intafaced/money-math':
+        specifier: workspace:*
+        version: link:../money-math
       viem:
         specifier: ^2.58.14
         version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
