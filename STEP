@@ -1,2 +1,3 @@
-await page.getByRole('button',{name:/^Savings/}).first().click(); await page.waitForTimeout(3000);
-return (await page.locator('body').innerText()).slice(0,900) + '\n---\n' + (await kit.pressable(page)).toString().slice(0,900);
+await page.getByRole('button',{name:'Savings',exact:true}).last().click(); await page.waitForTimeout(4000);
+await t.snap('p-savings-locked');
+return (await page.locator('body').innerText()).slice(0,900) + '\n---\n' + (await kit.pressable(page)).toString().slice(0,700);
