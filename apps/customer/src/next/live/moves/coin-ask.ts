@@ -254,7 +254,7 @@ export function tooSmallToBuy(size: Scaled, pair: ConvertPair, { ask, limit }: P
   );
 }
 
-const NO_EXITS = 'A coin gets its stop and its target once it is yours. Leave them out, and set them then.';
+const NO_EXITS = 'Set the stop loss and take profit after the coin is bought. Leave them out of this order.';
 export interface Sized {
   readonly side: CoinSide;
   readonly size: Scaled;

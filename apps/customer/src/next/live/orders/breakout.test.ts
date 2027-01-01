@@ -194,7 +194,7 @@ describe('an entry that waits for a breakout', () => {
     const id = x.resting(BTC)[0]!.venueClientOrderId!;
     const made = await reviewed(tab, { do: 'change order', orderId: id, price: '52300' });
     expect(made.words).toContain('from 52,100 to 52,300');
-    expect(made.words).toContain('Its stop at 51,000 comes along.');
+    expect(made.words).toContain('Its stop loss at 51,000 stays with it.');
     await sent(tab, made);
     expect(waits(x)).toEqual(['buy 0.1 opens at 52300 limit 52300', 'sell 0.1 closes at 51000']);
     x.priceTo(BTC, '52290');

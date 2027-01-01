@@ -309,9 +309,7 @@ function keepsThen(f: Facts, to: NonNullable<Facts['leverage']>): string[] {
 /** Why less is taken than the margin of an order that waits: the exchange counts the larger side of a market only. */
 export function sharesSaid({ shares }: Pick<Preview, 'shares'>, side: 'buy' | 'sell', quote: string): string[] {
   const said = shares ? getsCents(dec(shares)!) : '0.00';
-  return said === '0.00'
-    ? []
-    : [`${said} ${quote} of its margin is already held for your open ${side === 'buy' ? 'sell' : 'buy'} orders.`];
+  return said === '0.00' ? [] : [`${said} ${quote} of its margin is already held for your open ${side === 'buy' ? 'sell' : 'buy'} orders.`];
 }
 
 /** What only closes and rests although nothing is open: left over from a position that is gone. It would close a part of the next one. */
@@ -663,9 +661,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
     ...sayGone(order.moves, position.side),
     ...(shares ? [sayShares(shares, coin)] : []),
     ...(preview.removes?.length
-      ? [
-          `Closing cancels the ${preview.removes.map((r) => (r === 'stop' ? stopNoun(position.side) : 'take profit')).join(' and ')}.`,
-        ]
+      ? [`Closing cancels the ${preview.removes.map((r) => (r === 'stop' ? stopNoun(position.side) : 'take profit')).join(' and ')}.`]
       : []),
     ...(resting > 0
       ? [
@@ -809,7 +805,12 @@ function shareSteps({ aims, parts, old, of }: KeptShares, position: VenuePositio
     const several = some.length > 1;
     const where = `at ${andOf(some.map((one) => shown(one.trigger!.price)))}`;
     return {
-      ...cancelStep(f, namesOf(some), `The old ${several ? 'take profits' : 'take profit'} ${where} ${several ? 'are' : 'is'} cancelled.`, false),
+      ...cancelStep(
+        f,
+        namesOf(some),
+        `The old ${several ? 'take profits' : 'take profit'} ${where} ${several ? 'are' : 'is'} cancelled.`,
+        false,
+      ),
       without: `Your old ${several ? 'take profits' : 'take profit'} ${where} ${several ? 'are' : 'is'} still open.`,
     };
   });
@@ -1009,7 +1010,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
   const bareWaiting = waitingExitParentWords(wanted, others, coin);
   /** What our service was to set once an entry that waits for its price fills. It ends with that entry. */
   const unset = wanted.length === 1 && waitsToEnter(wanted[0]!) ? exitsOnceIn(f.owed ?? [], wanted[0]!.venueClientOrderId ?? '') : [];
-  const single = `${coin} ${isExit(wanted[0]!) ? kindOf(wanted[0]!.trigger!.role) : 'order'} at ${shown(wanted[0]!.trigger?.price ?? wanted[0]!.price)}`;
+  const single = `${coin} ${isExit(wanted[0]!) ? (kindOf(wanted[0]!.trigger!.role) === 'stop' ? 'stop loss' : 'take profit') : 'order'} at ${shown(wanted[0]!.trigger?.price ?? wanted[0]!.price)}`;
   /** What else follows from it: said in the review, and again once it is done. */
   const follows = [
     ...attached,

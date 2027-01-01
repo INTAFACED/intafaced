@@ -237,7 +237,7 @@ describe('one-click trading', () => {
   it('sends from the key what stands beside it, once, and takes it back with one press', async () => {
     await ready();
     expect(key().textContent).toBe('Buy 5 X now');
-    expect(document.querySelector('.orderAction .oneClick')!.textContent).toContain('Buy 5 X at 97.00 · stop 95.06');
+    expect(document.querySelector('.orderAction .oneClick')!.textContent).toContain('Buy 5 X at 97.00 · SL 95.06');
     await click(key());
     await click(key(), 2);
     await later(100);
@@ -247,7 +247,7 @@ describe('one-click trading', () => {
       draft: { do: 'open', side: 'long', kind: 'limit', price: '97', stop: '95.06', size: { in: 'base', amount: '5' } },
     });
     expect(review).not.toHaveBeenCalled();
-    expect(said()).toBe('Placed: buy 5 X at 97.00 · stop 95.06');
+    expect(said()).toBe('Placed: buy 5 X at 97.00 · SL 95.06');
     await click(button('Take it back'));
     await later(10);
     expect(sent[1]!.draft).toEqual({ do: 'cancel', orders: ['a'], market: 'X-PERP' });
@@ -351,7 +351,7 @@ describe('one-click trading', () => {
     await click(button('Save'));
     await later(600);
     expect(key().textContent).toBe('Buy 5 X now');
-    expect(document.querySelector('.orderAction .oneClick')!.textContent).toContain('Buy 5 X at market · worst 100.55 · stop');
+    expect(document.querySelector('.orderAction .oneClick')!.textContent).toContain('Buy 5 X at market · worst 100.55 · SL');
     await click(key());
     await later(600);
     await click(key());
@@ -359,7 +359,7 @@ describe('one-click trading', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ atOnce: true, draft: { kind: 'market', price: '100.55', size: { in: 'base', amount: '5' } } });
     expect(said()).toContain('Bought 5 X at 100.06');
-    expect(said()).toMatch(/stop [\d.]+\. This press sent nothing\./);
+    expect(said()).toMatch(/SL [\d.]+\. This press sent nothing\./);
     expect(button('Take it back')).toBeUndefined();
     // Only part of it got in before the worst price: what is missing is said, and nothing of it is waiting.
     answers = async () => ({ result: 'accepted', filled: '2', price: '100.50', orders: [], protected: true });

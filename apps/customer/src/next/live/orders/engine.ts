@@ -2570,7 +2570,7 @@ export function createOrders(deps: OrdersDeps) {
       const found = await Promise.all(those.map((one) => by(one.id)));
       if (found.some((one) => one !== null && one !== 'unread' && exitStands(one))) continue;
       if (!settled && found.some((one) => one === null || one === 'unread')) return null;
-      const name = `Its ${kind} at ${shown(trigger)}`;
+      const name = `Its ${kind === 'stop' ? 'stop loss' : 'take profit'} at ${shown(trigger)}`;
       if (found.includes('unread')) {
         lines.push(`${name} can't be read right now. Check the protection of your ${coinOf(held.market)} yourself.`);
         continue;

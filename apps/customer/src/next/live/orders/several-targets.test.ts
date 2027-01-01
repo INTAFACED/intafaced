@@ -236,7 +236,7 @@ describe('what is left of them', () => {
     x.state.stopsAllowed = false;
     const made = await reviewed(tab, { do: 'cancel', orders: [id], market: BTC });
     expect(made.words).toBe(
-      'Cancel 0.2 BTC at 49,000. Keep the 0.2 that filled. Your stop at 48,000 and target at 55,000 for 0.1 and target at 60,000 for 0.1 are put back on the 0.2.',
+      'Cancel 0.2 BTC at 49,000. Keep the 0.2 that filled. Your stop loss at 48,000 and take profit at 55,000 for 0.1 and take profit at 60,000 for 0.1 are put back on the 0.2.',
     );
     const job = tab.send(made);
     let done = false;

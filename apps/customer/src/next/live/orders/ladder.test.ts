@@ -933,12 +933,12 @@ describe('sending a ladder', () => {
 
     // Catches: "Order 2 did reach the exchange" about one that waits there with nothing under it, because the exchange took it and turned its stop down.
     it.each([
-      [{ stop: '48000' }, ['stop'], 'Its stop at 48,000 did not stand there. Check the protection of your BTC.'],
-      [{ target: '52000' }, ['target'], 'Its target at 52,000 did not stand there.'],
+      [{ stop: '48000' }, ['stop'], 'Its stop loss at 48,000 did not stand there. Check the protection of your BTC.'],
+      [{ target: '52000' }, ['target'], 'Its take profit at 52,000 did not stand there.'],
       [
         { stop: '48000', target: '52000' },
         ['stop', 'target'],
-        'Its stop at 48,000 did not stand there. Check the protection of your BTC. Its target at 52,000 did not stand there.',
+        'Its stop loss at 48,000 did not stand there. Check the protection of your BTC. Its take profit at 52,000 did not stand there.',
       ],
     ])('says after a reload that the one it lost stands there without what came with it (%o)', async (over, kinds, says) => {
       const { x, own, seen } = await bare(ladder(over));
@@ -963,10 +963,10 @@ describe('sending a ladder', () => {
       const { x, own } = await bare({ ...single, stop: '47000' } as Draft, 1);
       const next = x.tab({ box: own.box });
       const words =
-        'Your order did reach the exchange and rests there: 0.01 BTC at 48,000. Its stop at 47,000 did not stand there. Check the protection of your BTC.';
+        'Your order did reach the exchange and rests there: 0.01 BTC at 48,000. Its stop loss at 47,000 did not stand there. Check the protection of your BTC.';
       expect(await later(next, 90_000)).toEqual([{ words, reached: true, whole: undefined }]);
       expect(holdBook(OWNER, own.box).told()[0]!.order?.unsent).toBe(
-        'Its stop at 47,000 did not stand there. Check the protection of your BTC.',
+        'Its stop loss at 47,000 did not stand there. Check the protection of your BTC.',
       );
     });
 
@@ -1011,7 +1011,7 @@ describe('sending a ladder', () => {
       other.x.state.named = false;
       const unread = await later(other.x.tab({ box: other.own.box }), 180_000);
       expect(unread[0]!.words).toContain(
-        "did reach the exchange. Its stop at 48,000 can't be read right now. Check the protection of your BTC yourself.",
+        "did reach the exchange. Its stop loss at 48,000 can't be read right now. Check the protection of your BTC yourself.",
       );
       expect(out.left()).toHaveLength(2);
     });
@@ -1555,13 +1555,13 @@ describe('sending a ladder', () => {
         'the first is there without its target',
         ladder({ target: '52000' }),
         ['stops'],
-        '1 of 3 orders is in. The rest were not placed. It didn’t get its stop or target the way you asked: look at it.',
+        '1 of 3 orders is in. The rest were not placed. It didn’t get the stop loss or take profit you asked for. Check it.',
       ],
       [
         'the last is there without its target',
         ladder({ target: '52000' }),
         [null, null, 'stops'],
-        'All 3 orders are in. One of them didn’t get its stop or target the way you asked: look at it.',
+        'All 3 orders are in. One of them didn’t get the stop loss or take profit you asked for. Check it.',
       ],
       [
         'the second was taken back for want of its stop',

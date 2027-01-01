@@ -94,7 +94,7 @@ export const costName = (one: { coin: string; way: 'falls' | 'rises'; fills: num
 /** `fills`: how many of their waiting orders fill on the way. What they add or close is in the figure, so it is never called the target's alone. */
 type There = { readonly side: Side; readonly ends: Ends; readonly fills: number };
 export const tradeName = ({ side, ends, fills }: There) => {
-  const at = ends === 'stop' ? `its ${stopNoun(side)}` : ends === 'target' ? 'its target' : null;
+  const at = ends === 'stop' ? `its ${stopNoun(side)}` : ends === 'target' ? 'its take profit' : null;
   const orders = fills === 0 ? null : onTheWay(fills);
   if (ends === 'liquidation') return `${upper(side)}, liquidated`;
   return `${upper(side)}${orders ? `, after ${orders}${at ? ` and ${at}` : ''}` : at ? `, at ${at}` : ''}`;
@@ -122,7 +122,7 @@ function moved(one: Moved): string {
   if (one.side === 'long') return `${start}, your ${one.coin} and your long cost ${about(one.change)} together.`;
   if (one.way === 'rises') return `${start}, your short costs ${about(one.change)} more than your ${one.coin} makes.`;
   if (one.fills > 0 || one.trade <= ZERO) return `${start}, you’d lose ${about(one.change)} on it, your short and its orders counted in.`;
-  if (one.ends === 'target') return `${start}, you’d lose ${about(one.change)} on it, even if your short fills at its target.`;
+  if (one.ends === 'target') return `${start}, you’d lose ${about(one.change)} on it, even if your short fills at its take profit.`;
   return `${start}, you’d still lose ${about(one.change)} on it. Your short makes ${about(one.trade)} of it back.`;
 }
 export function everythingWords(one: {

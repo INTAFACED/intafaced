@@ -1560,9 +1560,7 @@ describe('the margin an order names', () => {
       refused: 'next.margin_mode_open',
       words: 'Isolated or cross can only be changed while you have nothing open in ETH.',
     });
-    expect((await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }))).words).toMatch(
-      / ETH leverage stays at 5×, cross margin\.$/,
-    );
+    expect((await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }))).words).toMatch(/ ETH leverage stays at 5×, cross margin\.$/);
   });
 
   it('is refused where the market doesn’t take it', async () => {

@@ -811,8 +811,8 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           <>
             <Field label="Trigger price" step={step(t.when)} value={t.when} change={t.waitFor} unit={m.quote} />
             <small className="whenNote">
-              {side === 'long' ? 'Buys' : 'Sells'} once the mark price {side === 'long' ? 'rises' : 'falls'} to the trigger. The exchange holds
-              the order, also with this page closed.
+              {side === 'long' ? 'Buys' : 'Sells'} once the mark price {side === 'long' ? 'rises' : 'falls'} to the trigger. The exchange
+              holds the order, also with this page closed.
             </small>
           </>
         )}
@@ -1021,7 +1021,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                 onPointerEnter={TargetRow.near}
                 onClick={() => t.targets.more(t.targetValue)}
               >
-                + Another target
+                + Add take profit
               </button>
             )}
             {!selected && t.targets.fields.length > 0 && <TargetsLeft targets={t.targets} />}

@@ -845,6 +845,6 @@ describe('the review and its receipt', () => {
       ];
     const out = { result: 'accepted', filled: '0', price: null, orders: ['entry', 'target'], protected: false, parts } as const;
     await act(async () => root.render(<Laddered out={out} sealed={partial<Reviewed>({ draft, preview: {} as never })} close={() => {}} />));
-    expect(stopSaid()).toBe('A stop loss or a target is missing · Check open orders');
+    expect(stopSaid()).toBe('A stop loss or a take profit is missing · Check open orders');
   });
 });

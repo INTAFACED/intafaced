@@ -112,7 +112,7 @@ interface Entry {
 
 const ABOUT: Record<string, readonly [string, string]> = {
   worth: ['wallet', 'Your total, why it changed, and what it is made of.'],
-  next: ['clock', 'Everything that will happen by itself: stops, targets, orders, alerts and money on its way.'],
+  next: ['clock', 'Pending stop losses, take profits, orders, alerts and transfers.'],
   activity: ['clock', 'What happened, newest first, and what it made.'],
   markets: ['chart', 'Every coin, share, index and metal with a price.'],
   add: ['in', 'Bring dollars or coins in.'],

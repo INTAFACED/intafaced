@@ -87,7 +87,7 @@ export function exitChange(p: Held | null, what: 'stop' | 'target', price: Dec |
       ? 'Review'
       : stale
         ? `${what === 'stop' ? stopCap(p?.side) : 'Take profit'} not checked`
-        : `Your ${what === 'stop' ? stopNoun(p?.side) : 'target'} stands here`;
+        : `${what === 'stop' ? stopCap(p?.side) : 'Take profit'} already set here`;
   return { part, changed, action, now: stale ? undefined : previous };
 }
 /** Whether its stops can be counted on: the risk reader checks which of them can fill before liquidation. What that costs is said only by `at-stops.ts`. */

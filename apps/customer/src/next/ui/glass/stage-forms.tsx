@@ -609,7 +609,7 @@ export function TradeForm({
       {unread ? (
         <Say warn>
           {targets.fields.length > 0 && unread === 'target'
-            ? 'Give each target a price and how much it closes.'
+            ? 'Enter a price and a size for each take profit.'
             : `This ${unread} can’t be read as a price.`}
         </Say>
       ) : null}

@@ -336,7 +336,7 @@ const useKeys = (): { list: readonly Key[] | null } => {
 /** Its name, what it does, and the same in few words. A device is called what "Signed in now" calls it, so that both lines are read as the same one. */
 function traderOf(t: Trader, devices: Devices | null): readonly [name: string, does: string, short: string] {
   if (t.id === 'stops')
-    return ['Your stop loss and targets', 'INTAFACED sets them on each part of an order that fills in parts', 'INTAFACED sets them'];
+    return ['Stop losses and take profits', 'INTAFACED sets them on each part of an order that fills in parts', 'INTAFACED sets them'];
   if (t.id === 'app')
     return t.here
       ? ['This device', 'sends the orders you confirm', 'sends your orders']

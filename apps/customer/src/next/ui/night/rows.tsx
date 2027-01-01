@@ -71,7 +71,7 @@ export function Rows({ answer: { rows, hold, line }, orders, chosen, choose, nig
                 <Key kind="forced" /> Forced close
               </span>
               <span className="wide">{old ? 'Last funding' : <>Funding to {clock}</>}</span>
-              <span className="wide" title={`Nights with a stop loss, target or forced close`}>
+              <span className="wide" title={`Nights with a stop loss, take profit or liquidation`}>
                 Hits
               </span>
               <span />

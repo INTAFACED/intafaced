@@ -428,7 +428,11 @@ function whenWrong(asked: Open, { market, status }: Facts): Found | null {
   if (asked.trail)
     return no('stop', 'next.when_stop_fixed', 'Set a fixed stop loss first. It can trail the price once the order has filled.');
   if (inParts(aimsOf(asked)))
-    return no('target', 'next.when_one_target', 'Set one take profit for the whole order first. You can split it once the order has filled.');
+    return no(
+      'target',
+      'next.when_one_target',
+      'Set one take profit for the whole order first. You can split it once the order has filled.',
+    );
   if ((asked.stop !== 'none' || aimsOf(asked).length > 0) && status.exitsOnTriggerEntry !== true)
     return no('stop', 'next.stop_not_together', "Nobody could set this order's stop once it fills, so it isn't sent.");
   return null;
@@ -782,11 +786,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     }
   }
   if (draft.trail && later && status.trailsStopsAlone === true)
-    stops(
-      'stop',
-      'next.trail_once_open',
-      'A stop can trail the price only once the trade is open. Set a fixed price, or trade at market.',
-    );
+    stops('stop', 'next.trail_once_open', 'A stop can trail the price only once the trade is open. Set a fixed price, or trade at market.');
   if (exits.length > 0 && draft.when === undefined && !signsExitsWithEntry({ status, market }, false, exits))
     stops(
       'stop',
@@ -1697,7 +1697,11 @@ function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], { at: want
       ? now.filter((one) => compare(dec(one.remaining) ?? ZERO, dec(position.size) ?? ZERO) >= 0)
       : now.filter((one) => nameIs(one, of));
   if (of !== undefined && all.length === 0)
-    return { ok: false, code: 'next.no_such_order', words: `That ${role === 'stop_loss' ? 'stop loss' : 'take profit'} is no longer open.` };
+    return {
+      ok: false,
+      code: 'next.no_such_order',
+      words: `That ${role === 'stop_loss' ? 'stop loss' : 'take profit'} is no longer open.`,
+    };
   const there = (one: VenueOrder) => sameTrail(trailOf(one), trail) && (trail !== undefined || canonical(one.trigger!.price) === at);
   const whole = all.find(there) ?? all[0];
   const others = of === undefined ? now.filter((one) => one !== whole).map((order) => ({ kind: 'drop', order, role }) as const) : [];

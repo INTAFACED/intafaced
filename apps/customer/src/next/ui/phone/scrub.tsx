@@ -680,12 +680,12 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
 
   const guard = 'stop loss';
   if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !opens.length && !unsaid.length && !bare.length)
-    return `No ${guard} and no target is reached`;
+    return `No ${guard} or take profit hit`;
   return [
-    gone.length ? `${list(gone)} closed by force` : '',
-    i.unsure ? 'a forced close can’t be ruled out' : '',
+    gone.length ? `${list(gone)} liquidated` : '',
+    i.unsure ? 'liquidation can’t be ruled out' : '',
     stops.length ? `${stops.length} ${guard}${stops.length === 1 ? '' : 'es'} hit` : '',
-    targets.length ? `${count(targets.length, 'target')} hit` : '',
+    targets.length ? `${count(targets.length, 'take profit')} hit` : '',
     buys.length ? `${count(buys.length, 'buy')} filled` : '',
     opens.length ? `${list(opens.map((q) => `${base(q.market)} ${q.met[0]!.what}`))} filled` : '',
     unsaid.length ? `the waiting order in ${list(unsaid)} isn’t counted` : '',

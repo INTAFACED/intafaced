@@ -119,8 +119,7 @@ describe('orders that wait keep another amount once the leverage of their market
     expect(await sent(tab, await reviewed(tab, waits('800')))).toMatchObject({ result: 'accepted' });
     const submits = x.state.submits;
     // 1,300 at 90 keep 23,400 at 5x, and would keep 117,000 at 1x: 93,600 more, of 76,600 free.
-    const words =
-      'At 1× your open SOL orders need 17,000 USDC more than you have free. Cancel some first, or use higher leverage.';
+    const words = 'At 1× your open SOL orders need 17,000 USDC more than you have free. Cancel some first, or use higher leverage.';
     const alone: Draft = { do: 'leverage', market: SOL, leverage: '1', marginMode: 'cross' };
     for (const draft of [most('1'), waits('1', { leverage: '1' }), ladder('1'), alone])
       expect(await running(tab.review(draft))).toEqual({ refused: 'next.leverage_short', words });

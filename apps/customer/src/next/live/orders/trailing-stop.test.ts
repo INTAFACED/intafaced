@@ -237,7 +237,7 @@ describe('a stop that follows the price', () => {
     const entry = x.resting(BTC).find((o) => !o.trigger)!.venueClientOrderId!;
     x.fill(entry, '0.1');
     const made = await reviewed(tab, { do: 'cancel', orders: [entry], market: BTC });
-    expect(made.words).toContain('Your stop that follows by 2% is put back on the 0.1.');
+    expect(made.words).toContain('Your 2% trailing stop is put back on the 0.1.');
     expect(await press(tab, { do: 'cancel', orders: [entry], market: BTC })).toMatchObject({ result: 'accepted' });
     expect(stops()).toMatchObject([{ remaining: '0.1', trigger: { trail: { by: 'percent', retracement: '2' } } }]);
   });

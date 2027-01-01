@@ -345,7 +345,7 @@ describe('cancel all', () => {
     await press(tab, open(BTC, 'long', '0.1', 'none', { kind: 'limit', price: '45000' }));
     const made = await reviewed(tab, { do: 'cancel', orders: 'all' });
     expect(made.words).toBe(
-      'Cancel 2 orders in SOL and BTC. Your stop losses and targets on open positions stay. The waiting SOL stop loss at 90 on a cancelled entry also ends.',
+      'Cancel 2 orders in SOL and BTC. Your stop losses and take profits on open positions stay. The waiting SOL stop loss at 90 on a cancelled entry also ends.',
     );
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', parts: [{ state: 'done' }, { state: 'done' }] });
     expect(x.resting().map((o) => [o.symbol, o.trigger?.price])).toEqual([
@@ -542,7 +542,7 @@ describe('another price or size for an order that waits', () => {
   it('takes its stop along: the old order goes first, and the new one is signed with the stop', async () => {
     const { x, tab, id } = await waiting({}, '44000');
     const made = await reviewed(tab, { do: 'change order', orderId: id, price: '46000', size: '0.5' });
-    expect(made.words).toContain('from 45,000 to 46,000, and from 0.4 to 0.5 BTC. Its stop at 44,000 comes along.');
+    expect(made.words).toContain('from 45,000 to 46,000, and from 0.4 to 0.5 BTC. Its stop loss at 44,000 stays with it.');
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted' });
     expect(rests(x)).toEqual([
       ['46000', '0.5'],
@@ -1211,7 +1211,7 @@ describe('a stop that moves while an answer is lost', () => {
     expect(at(x)).toEqual(['0.4 at 48000', '0.4 at 49000']);
     const reloaded = x.tab();
     expect(await later(reloaded, 180_000)).toEqual([
-      'The stop in BTC at 49,000 did reach the exchange. The old stop at 48,000 still rests beside it. Cancel that one if only the new one should stay.',
+      'The stop loss in BTC at 49,000 did reach the exchange. The old stop loss at 48,000 is still open too. Cancel it if only the new one should stay.',
     ]);
   });
 });
@@ -1330,7 +1330,7 @@ describe('an answer that is lost beside the order', () => {
       'a stop with its target',
       { do: 'protect', market: BTC, stop: '48000', target: '55000' },
       'none',
-      "What was sent in BTC did reach the exchange. The new target in BTC at 55,000 wasn't sent.",
+      "What was sent in BTC did reach the exchange. The new take profit in BTC at 55,000 wasn't sent.",
     ],
   ])('says what was never sent also when the first order of it cannot be read: %s', async (_name, draft, stop, says) => {
     page();
@@ -1363,7 +1363,7 @@ describe('an answer that is lost beside the order', () => {
     expect(await running(tab.send(made))).toMatchObject({ result: 'unanswered' });
     x.state.reads = true;
     expect(await later(x.tab(), 180_000)).toEqual([
-      "The stop in BTC at 48,000 did reach the exchange. The new target in BTC at 55,000 wasn't sent.",
+      "The stop loss in BTC at 48,000 did reach the exchange. The new take profit in BTC at 55,000 wasn't sent.",
     ]);
   });
 
@@ -1398,11 +1398,11 @@ describe('an answer that is lost beside the order', () => {
     const answer = await running(tab.send(made));
     x.state.reads = true;
     const closed = 'This did go through before it: Close 0.2 of your 0.4 BTC long at market, at no less than 46,800.';
-    expect(words(answer)).toMatch(/^The new stop in BTC at 50,001 was sent at .+ and has no answer yet/);
+    expect(words(answer)).toMatch(/^The new stop loss in BTC at 50,001 was sent at .+ and has no answer yet/);
     expect(words(answer)).toContain(closed);
     expect(x.held(BTC)).toBe('0.2');
     expect(await later(tab)).toEqual([
-      `The new stop in BTC at 50,001 did reach the exchange. ${closed} The old stop at 48,000 still rests beside it. Cancel that one if only the new one should stay.`,
+      `The new stop loss in BTC at 50,001 did reach the exchange. ${closed} The old stop loss at 48,000 is still open too. Cancel it if only the new one should stay.`,
     ]);
   });
 });
