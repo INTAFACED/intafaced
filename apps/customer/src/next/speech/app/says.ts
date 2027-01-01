@@ -10,6 +10,8 @@ const LETTERS = /\p{L}{2}/u;
 /** A word of English that isn't a name: what is filled in may not hold one, or half a sentence would be Spanish and half of it not. */
 const ENGLISH_WORD = /(?:^|[\s(“"‘/])[a-z]{2,}/;
 const GAP = /\{(\w+)\}/g;
+/** Words as they stand, without the marks around them. */
+const WORDS = /[\p{L}’']+/gu;
 /** A mark that only says where a long word may break is no letter. */
 const flat = (text: string): string => text.replaceAll('\u00ad', '').replace(/\s+/g, ' ').trim();
 
@@ -67,16 +69,38 @@ export interface Said {
   (text: string): string;
   /** Like it, and null where a word of it isn't on the list. */
   whole(text: string): string | null;
+  /** A word that means something else on a button: "Ask" beside "Pay" asks somebody for money, and in an order book it is a price. */
+  press(text: string): string | null;
   /** For what is written past React: what was said already is left alone. */
   late(text: string): string;
   /** What was asked for and stayed English. */
   readonly missed: ReadonlySet<string>;
 }
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const MOST = 6_000;
+/** As many signs stand written in a pattern that is a sentence by itself. */
+const SENTENCE = 14;
 
-export function saidBy(list: Readonly<Record<string, string>>): Said {
-  const exact = new Map<string, string>(),
+/** `markets`: names that are an English word too, such as Gold or Strategy. */
+export function saidBy(list: Readonly<Record<string, string>>, markets: readonly string[] = []): Said {
+  const names = new Set(markets),
+    /** Every word the screens write small. "Review" in "Review order" is one of them, so it is no coin, and that order isn't "orden de Review". */
+    plain = new Set(
+      Object.keys(list).flatMap(
+        (key) =>
+          key
+            .replace(GAP, ' ')
+            .match(WORDS)
+            ?.filter((word) => word === word.toLowerCase()) ?? [],
+      ),
+    ),
+    /** True: what is filled in is a word of the sentence and no name, so the sentence isn't the one on the list. `own`: a person may call something Will. */
+    speaks = (text: string, own: boolean): boolean =>
+      !names.has(text) &&
+      (text.match(WORDS) ?? []).some((word) =>
+        word === word.toLowerCase() ? plain.has(word) : !own && word !== word.toUpperCase() && plain.has(word.toLowerCase()),
+      ),
+    exact = new Map<string, string>(),
     byWord = new Map<string, Pattern[]>(),
     bare: Pattern[] = [],
     found = new Map<string, string | null>(),
@@ -91,7 +115,11 @@ export function saidBy(list: Readonly<Record<string, string>>): Said {
     const written = english.split(/\{\w+\}/),
       gaps = [...english.matchAll(GAP)].map(([, name]) => name!),
       pattern: Pattern = {
-        test: new RegExp(`^${written.map(escaped).join('([^]+?)')}$`),
+        // "Me{badge}" is a word with something behind it, and not the beginning of "Meta".
+        test: new RegExp(
+          `^${written.map((part, i) => escaped(part) + (i < gaps.length ? `${/\p{L}$/u.test(part) ? '(?!\\p{L})' : ''}([^]+?)` : '')).join('')}$`,
+          'u',
+        ),
         gaps,
         says,
         weight: written.join('').length,
@@ -112,10 +140,11 @@ export function saidBy(list: Readonly<Record<string, string>>): Said {
   const gap = (text: string, as: string): string | null => {
     const name = as.replace(/\d+$/, '');
     // Somebody's own name, or "the leader" where there is none.
-    if (name === 'name') return /^the /i.test(text) ? (whole(text) ?? text) : text;
-    if (name === 'coin') return /^\S+(?: \S+)?$/.test(text) ? text : null;
+    if (name === 'name') return /^the /i.test(text) ? (whole(text) ?? text) : speaks(text, true) ? null : text;
+    if (name === 'coin') return /^\S+(?: \S+){0,3}$/.test(text) && !ENGLISH_WORD.test(text) && !speaks(text, false) ? text : null;
+    if (name === 'booked' && !/[\d•]/.test(text)) return null;
     if (!LETTERS.test(text)) return text;
-    return whole(text) ?? (name === 'words' || ENGLISH_WORD.test(text) ? null : text);
+    return whole(text) ?? (name === 'words' || ENGLISH_WORD.test(text) || speaks(text, false) ? null : text);
   };
   const look = (text: string): string | null => {
     const hit = exact.get(text) ?? dayOf(text);
@@ -126,9 +155,11 @@ export function saidBy(list: Readonly<Record<string, string>>): Said {
     // "stop loss" in the middle of a line is the "Stop loss" of a label.
     if (same && text.length > 1) return (first === first.toLowerCase() ? same[0]!.toLowerCase() : same[0]!.toUpperCase()) + same.slice(1);
     const near = [...new Set(text.match(/[\p{L}’']+/gu))].flatMap((word) => byWord.get(word) ?? []);
-    for (const { test, gaps, says } of [...near, ...bare].sort((a, b) => b.weight - a.weight)) {
+    for (const { test, gaps, says, weight } of [...near, ...bare].sort((a, b) => b.weight - a.weight)) {
       const [, ...by] = test.exec(text) ?? [];
       if (!by.length) continue;
+      // "Last {when}" is no sentence yet: with a word filled in, "Last week" has to be on the list itself, or it would be glued from two halves.
+      if (weight < SENTENCE && !by.some((it) => !LETTERS.test(it) || /\d/.test(it) || names.has(it) || !speaks(it, false))) continue;
       const filled = new Map<string, string>();
       if (
         !gaps.every((name, i) => {
@@ -177,7 +208,12 @@ export function saidBy(list: Readonly<Record<string, string>>): Said {
     // The space around it belongs to what stands beside it.
     return it === null ? text : /^\s*/.exec(text)![0] + it + /\s*$/.exec(text)![0];
   };
-  return Object.assign(said, { whole, missed, late: (text: string) => (told.has(flat(text)) ? text : said(text)) });
+  return Object.assign(said, {
+    whole,
+    missed,
+    press: (text: string) => exact.get(`button: ${text}`) ?? null,
+    late: (text: string) => (told.has(flat(text)) ? text : said(text)),
+  });
 }
 
 // ---------------------------------------------------------------- an element
@@ -284,7 +320,7 @@ export function propsSaid(type: unknown, props: Record<string, unknown>, said: S
   // A choice without a value has its text as its value: what the app is told stays what it was.
   if (type === 'option' && props.value === undefined && (typeof children === 'string' || Array.isArray(children)))
     put('value', Array.isArray(children) ? children.filter((it) => it !== null && typeof it !== 'boolean').join('') : children);
-  if (typeof children === 'string') put('children', said(children));
+  if (typeof children === 'string') put('children', (type === 'button' ? said.press(children) : null) ?? said(children));
   else if (Array.isArray(children)) {
     // Words that were handed on by a component stand among the others as a list of their own.
     const inner = children.map((it) => (Array.isArray(it) ? same(it, childrenSaid(it, said)) : it));

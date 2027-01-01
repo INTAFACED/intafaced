@@ -1,21 +1,21 @@
 /** The app in Spanish, with "tú" and without the words of one country. English on the left is what the screens say. */
 export default {
   'Buys {size} {coin}. If {coin2} falls to {a} it sells for a loss of about {replace}, fees included.':
-    'Compra {size} {coin}. Si {coin2} cae a {a}, vende con una pérdida de unos {replace}, comisiones incluidas.',
+    'Compra {size} {coin}. Si {coin2} cae a {a} vende con una pérdida de unos {replace}, comisiones incluidas.',
   'Buys {size} {coin}. If {coin2} falls to {a} it buys back for a loss of about {replace}, fees included.':
-    'Compra {size} {coin}. Si {coin2} cae a {a}, recompra con una pérdida de unos {replace}, comisiones incluidas.',
+    'Compra {size} {coin}. Si {coin2} cae a {a} recompra con una pérdida de unos {replace}, comisiones incluidas.',
   'Buys {size} {coin}. If {coin2} rises to {a} it sells for a loss of about {replace}, fees included.':
-    'Compra {size} {coin}. Si {coin2} sube a {a}, vende con una pérdida de unos {replace}, comisiones incluidas.',
+    'Compra {size} {coin}. Si {coin2} sube a {a} vende con una pérdida de unos {replace}, comisiones incluidas.',
   'Buys {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, fees included.':
-    'Compra {size} {coin}. Si {coin2} sube a {a}, recompra con una pérdida de unos {replace}, comisiones incluidas.',
+    'Compra {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, comisiones incluidas.',
   'Sells {size} {coin}. If {coin2} falls to {a} it sells for a loss of about {replace}, fees included.':
-    'Vende {size} {coin}. Si {coin2} cae a {a}, vende con una pérdida de unos {replace}, comisiones incluidas.',
+    'Vende {size} {coin}. Si {coin2} cae a {a} vende con una pérdida de unos {replace}, comisiones incluidas.',
   'Sells {size} {coin}. If {coin2} falls to {a} it buys back for a loss of about {replace}, fees included.':
-    'Vende {size} {coin}. Si {coin2} cae a {a}, recompra con una pérdida de unos {replace}, comisiones incluidas.',
+    'Vende {size} {coin}. Si {coin2} cae a {a} recompra con una pérdida de unos {replace}, comisiones incluidas.',
   'Sells {size} {coin}. If {coin2} rises to {a} it sells for a loss of about {replace}, fees included.':
-    'Vende {size} {coin}. Si {coin2} sube a {a}, vende con una pérdida de unos {replace}, comisiones incluidas.',
+    'Vende {size} {coin}. Si {coin2} sube a {a} vende con una pérdida de unos {replace}, comisiones incluidas.',
   'Sells {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, fees included.':
-    'Vende {size} {coin}. Si {coin2} sube a {a}, recompra con una pérdida de unos {replace}, comisiones incluidas.',
+    'Vende {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, comisiones incluidas.',
   'Change stop at {at}': 'Cambiar el stop en {at}',
   'You took out {short}.': 'Sacaste {short}.',
   '{short} less is in trading.': 'Hay {short} menos en trading.',
@@ -151,8 +151,8 @@ export default {
   '{n} network fees missing': 'Faltan {n} comisiones de red',
   'Nothing has moved yet.': 'Todavía no se movió nada.',
   'Reading…': 'Leyendo…',
-  'Close half{a}': 'Cerrar la mitad{a}',
-  'Close half': 'Cerrar la mitad',
+  'Close half{a}': 'Cerrar mitad{a}',
+  'Close half': 'Cerrar mitad',
   'This trade is too small to close half of it': 'Esta operación es demasiado pequeña para cerrar la mitad',
   'Reading how much that is': 'Leyendo cuánto es',
   'too small': 'demasiado pequeña',
@@ -525,7 +525,7 @@ export default {
   ', after a fee of at most {sumIn}': ', después de una comisión de {sumIn} como máximo',
   ', after the {sumIn} fee': ', después de la comisión de {sumIn}',
   'The network’s own': 'La propia de la red',
-  None: 'Ninguna',
+  None: 'Ninguno',
   '{inside} at most': '{inside} como máximo',
   '{sumIn} at most': '{sumIn} como máximo',
   'the network’s own': 'la propia de la red',
@@ -541,7 +541,7 @@ export default {
   'at most {left}': '{left} como máximo',
   'Sent to you': 'Enviado a ti',
   'Left {from}': 'Salió de {from}',
-  'From {from}': 'De {from}',
+  'From {from}': 'Desde {from}',
   'How much arrives isn’t known yet': 'Todavía no se sabe cuánto llega',
   'It arrived. How much of it isn’t known': 'Llegó. No se sabe cuánto',
   '{left} to {to}, arrived': '{left} a {to}, llegó',
@@ -592,7 +592,7 @@ export default {
   Everything: 'Todo',
   Money: 'Dinero',
   'Tax reports': 'Informes de impuestos',
-  Upcoming: 'Próximamente',
+  Upcoming: 'Lo que viene',
   'Closed trades': 'Operaciones cerradas',
   'Since you left': 'Desde que te fuiste',
   Activity: 'Actividad',
@@ -652,7 +652,7 @@ export default {
   'Still reading one more list': 'Leyendo todavía una lista más',
   'Still reading {length} more lists': 'Leyendo todavía {length} listas más',
   'Reading the newest.': 'Leyendo lo más reciente.',
-  'From {from}.': 'De {from}.',
+  'From {from}.': 'Desde {from}.',
   'What stands here is right. We keep asking, and you have nothing to do.':
     'Lo que hay aquí es correcto. Seguimos preguntando y no tienes que hacer nada.',
   '{many} {asset} at {priced}. The dollars are in your wallet.': '{many} {asset} a {priced}. Los dólares están en tu billetera.',
@@ -739,7 +739,7 @@ export default {
   'The {what} is gone': '{what}: quitado',
   'Set the {what}': 'Poner {what}',
   'Your {what} stand': '{what}: puestos',
-  'Your {what} stands': '{what}: puesto',
+  'Your {what} stands': 'Puesto: {what}',
   '{replace} of': '{replace} de',
   'Close {part}everything except {names}': 'Cerrar {part}todo excepto {names}',
   'Close {part}everything': 'Cerrar {part}todo',

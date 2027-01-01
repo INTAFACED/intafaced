@@ -1,10 +1,13 @@
 /** The whole app in Spanish. Only whoever chose it loads this file, before the first page is drawn. */
 import { readInk } from '../../../base/ink.ts';
+import { NAMES } from '../../../live/markets/words.ts';
 import { Fragment, speakThrough } from '../jsx.ts';
 import { propsSaid, saidBy, type Said } from '../says.ts';
 import { ALL } from './all.ts';
 
-const said: Said = saidBy(ALL);
+const said: Said = saidBy(ALL, Object.values(NAMES));
+/** Beside a candle these are four prices, and on a button something to press. */
+const CANDLE: Readonly<Record<string, string>> = { Open: 'Apertura', High: 'Máximo', Low: 'Mínimo', Close: 'Cierre' };
 
 /** Words that are written into the page without React go through two setters. They are laid once, and in English they hand on what they get. */
 let speaking = false,
@@ -32,7 +35,7 @@ export function speakSpanish(): void {
   speakThrough((type, props) => propsSaid(type, props, said, Fragment));
   speaking = true;
   byHand();
-  readInk('says', (_, words) => said.late(words));
+  readInk('says', (_, words) => CANDLE[words] ?? said.late(words));
   document.documentElement.lang = 'es';
   // A walk reads here what is still English (`tooling/walk`).
   Object.assign(globalThis, { stillEnglish: said.missed });
