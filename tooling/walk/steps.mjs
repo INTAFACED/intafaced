@@ -55,12 +55,12 @@ export function everyday(t, user) {
     }
     if (limit !== undefined) await box('Limit price').fill(String(limit));
     if (stop !== undefined) {
-      await form.getByRole('checkbox', { name: /^Stop loss$/ }).setChecked(Boolean(stop));
-      if (stop) await box(/^Stop loss price$/).fill(String(stop));
+      await form.getByRole('checkbox', { name: /^Auto-(sell|close)$/ }).setChecked(Boolean(stop));
+      if (stop) await box(/^Auto-(sell|close) price$/).fill(String(stop));
     }
     if (target) {
-      await press(button(form, '+ Take profit'));
-      await box('Take profit price').fill(String(target));
+      await press(button(form, '+ Target'));
+      await box('Target price').fill(String(target));
     }
     // In a browser that has not traded yet the form asks for that once, and for our fee, where Review will stand.
     const ask = form.getByRole('button', { name: /^(Allow trading|Agree to the fee)/ }).first();
@@ -140,8 +140,8 @@ export function everyday(t, user) {
     await press(button(sheet, limit === undefined ? 'Now' : 'At a price'));
     if (limit !== undefined) await box(/^At or (below|above), a price$/).fill(String(limit));
     if (leverage) await press(button(sheet, `${leverage}×`));
-    if (stop) await box(/^Stop loss, a price$/).fill(String(stop));
-    if (target) await box('Take profit, a price').fill(String(target));
+    if (stop) await box(/^Auto-(sell|close), a price$/).fill(String(stop));
+    if (target) await box('Target, a price').fill(String(target));
     await reviewed(sheet, button(sheet, 'Review'), `${side} ${worth} of ${coin}`);
     return held(/^Hold to (long|short)/i, `${side} ${worth} of ${coin}`, otherBook, send);
   }
