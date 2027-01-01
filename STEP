@@ -1,5 +1,2 @@
-await t.go('/money'); await page.waitForTimeout(5000);
-await page.getByRole('button', { name: 'Get paid', exact: true }).first().click(); await page.waitForTimeout(7000); await t.snap('d1-getpaid');
-print((await page.locator('body').innerText()).split('\n').filter(Boolean).slice(-45).join(' | ').slice(0,1200));
-print((await kit.pressable(page)).slice(-900));
-print(String(kit.freshTester).slice(0,200)); print(String(kit.another).slice(0,200));
+await page.getByRole('textbox', { name: 'Product and price' }).fill('Guide 3'); await page.waitForTimeout(3000); await t.snap('d2-typed');
+print((await kit.pressable(page)).slice(-600));
