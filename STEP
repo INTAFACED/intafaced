@@ -1,12 +1,8 @@
-const out = await page.evaluate(() => {
-  const el = [...document.querySelectorAll('*')].find(e => e.childElementCount===0 && /^Avg\. hold/.test(e.textContent));
-  const sib = el.nextElementSibling;
-  const r = n => { const b = n.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), Math.round(b.top)]; };
-  const range = document.createRange(); range.selectNodeContents(el);
-  return { label: el.textContent, labelBox: r(el), labelTextRight: Math.round(range.getBoundingClientRect().right), value: sib?.textContent, valueBox: sib && r(sib), parent: el.parentElement.className };
-});
-await page.setViewportSize({ width: 1710, height: 980 });
-await page.waitForTimeout(1500);
-await t.snap('w7-results-1710');
-await page.setViewportSize({ width: 1440, height: 900 });
+const out = {};
+const txt = async (n=40) => (await page.locator('body').innerText()).split('\n').filter(l=>l.trim()).slice(-n);
+// record of the closed trade, from Fills
+await page.getByText('Fills', { exact: true }).first().click(); await page.waitForTimeout(1500);
+await page.getByText('49,500', { exact: true }).last().click(); await page.waitForTimeout(3000);
+await t.snap('w8-record');
+out.record = await txt(40);
 return out;
