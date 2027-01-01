@@ -246,7 +246,8 @@ function statusLine(response: Json): StatusLine {
 
 function oneStatus(s: Json): StatusLine {
   if (s === 'waitingForFill' || s === 'waitingForTrigger') return { kind: 'accepted', venueRef: null, held: true };
-  if (typeof s === 'string') return { kind: 'accepted', venueRef: null };
+  if (s === 'success') return { kind: 'accepted', venueRef: null };
+  // Any other word is one we don't know, so it is neither taken nor refused until it is read back.
   const o = obj(s, 'status');
   if (typeof o.error === 'string') return { kind: 'error', text: o.error };
   const placed = (o.resting ?? o.filled) as Json | undefined;
@@ -1542,8 +1543,9 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
     if (intent !== undefined) {
       const fast = fullFillFromReply(intent, line);
       if (fast !== null) {
-        const m = await this.market(intent.symbol);
-        return synthesizedFullFill({ intent, cloid, lockedAsset: m.quote, ...fast });
+        // The exchange took it. A market that is gone a moment later doesn't make that a refusal.
+        const m = await this.market(intent.symbol).catch(() => null);
+        if (m !== null) return synthesizedFullFill({ intent, cloid, lockedAsset: m.quote, ...fast });
       }
     }
     return placedOrder({

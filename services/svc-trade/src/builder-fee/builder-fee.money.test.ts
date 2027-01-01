@@ -12,6 +12,7 @@ import { InMemoryPreparedActionStore } from '../venue/prepared-action-store.js';
 import { UserVenueDoor, type BuilderFeeValue } from '../venue/user-venue-door.js';
 import { postBuilderFees } from './builder-fee-poster.js';
 import { builderFeeRecon, expectedBuilderFee } from './builder-fee-recon.js';
+import { bookFoundFees } from './builder-fee-found.js';
 import { InMemoryBuilderFeeStore, type BuilderFeeAccount } from './builder-fee-store.js';
 import { listedTestStore } from '../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
@@ -286,6 +287,9 @@ describe('the builder-fee recon (J-derivatives-17 #3 #4 #5)', () => {
   });
 });
 
+const ledgerBefore = (fills: readonly { readonly venueClientOrderId: string | null }[], known: string | null) =>
+  fills.filter((fill) => fill.venueClientOrderId === known).length;
+
 describe('review fixes: what stops a run, what is skipped, and what is a break', () => {
   // Catches: the fee of an order from another app booked as income of ours.
   it('a fee on an order that is not ours is written down and never booked', async () => {
@@ -294,6 +298,68 @@ describe('review fixes: what stops a run, what is skipped, and what is a break',
     expect(run).toMatchObject({ posted: 0, notOurOrder: fills.length });
     expect(ledger.journal()).toHaveLength(0);
     expect([...store.rows.values()].map((row) => row.status)).toEqual(fills.map(() => 'not_our_order'));
+  });
+
+  const found = async (over: Partial<Parameters<typeof builderFeeRecon>[0]> = {}, cameBackAt: Date | null = null) => {
+    const [read] = (await builderFeeRecon({ ...deps(), ...over }, ...period())).venues;
+    if (read?.state !== 'read') throw new Error('the venue was not read');
+    return { read, ...(await bookFoundFees({ ledger, store, now: deps().now, cameBackAt }, read)) };
+  };
+
+  // Catches: a fee on an order of ours that the exchange lists after a newer one, which the poster has passed by then, told every day and never booked.
+  it('a fill that is listed late is booked by the comparison with the exchange, once', async () => {
+    const fills = await venueFees();
+    for (const fill of fills.slice(1))
+      await ledger.postRecipe({
+        recipe: 'builderFeeEarn',
+        input: {
+          venueId: sim.venue.id,
+          venueAccount: owner,
+          fillId: fill.fillId,
+          assetId: fill.feeAsset,
+          amount: formatAmount(fill.builderFee),
+          userId: USER,
+        },
+      });
+    expect(await found()).toMatchObject({ late: 1, forgotten: 0, read: { verdict: 'break' } });
+    expect(await found()).toMatchObject({ late: 0, forgotten: 0, read: { matched: true } });
+    await postBuilderFees(deps());
+    expect(ledger.journal()).toHaveLength(fills.length);
+  });
+
+  // Catches: our fees on the last orders before a loss, which the restored database has forgotten, missing from our books for good; and the same
+  // rule booking a fee that another app earned.
+  it('after a comeback the fees on forgotten orders are booked when they are exactly what the exchange owes us more', async () => {
+    const fills = await venueFees();
+    const [first] = fills;
+    const knows = (ids: readonly string[]) => new Map(ids.filter((id) => id === first!.venueClientOrderId).map((id) => [id, []] as const));
+    const over = { ourOrders: async (_venue: string, _account: unknown, ids: readonly string[]) => knows(ids) };
+    await postBuilderFees({ ...deps(), ...over });
+    expect(ledger.journal().length).toBeLessThan(fills.length);
+    const back = new Date(TEST_NOW_MS + 1);
+    // Without a comeback, or with one from before these trades, nobody forgot anything.
+    for (const when of [null, start]) expect(await found(over, when)).toMatchObject({ late: 0, forgotten: 0 });
+
+    // One of them was another app's: the exchange owes us less than all the unknown ones together.
+    const totals = (less: bigint) => async () => {
+      const real = await door.venue();
+      return new Proxy(real, {
+        get: (own, name) => {
+          const value = Reflect.get(own, name, own);
+          if (name !== 'builderTotals') return typeof value === 'function' ? value.bind(own) : value;
+          return async (builder: string) => {
+            const read = await own.builderTotals!(builder);
+            if (!read.value.known) return read;
+            const assets = read.value.value.assets.map((one) => ({ ...one, earned: one.earned - less, unclaimed: one.unclaimed - less }));
+            return { ...read, value: { known: true, value: { ...read.value.value, assets } } };
+          };
+        },
+      });
+    };
+    expect(await found({ ...over, venue: totals(1n) }, back)).toMatchObject({ forgotten: 0, read: { verdict: 'break' } });
+    expect(await found(over, back)).toMatchObject({ late: 0, forgotten: fills.length - ledgerBefore(fills, first!.venueClientOrderId) });
+    expect(ledger.journal()).toHaveLength(fills.length);
+    expect(await found(over, back)).toMatchObject({ forgotten: 0, read: { matched: true } });
   });
 
   // Catches: two workers, or one that starts while the old one still runs, that each book the same fee.

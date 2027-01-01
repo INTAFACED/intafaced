@@ -4679,8 +4679,9 @@ live/rooms/savings/index.ts
   =by → elsewhere
   during() → done
 live/rooms/savings/may-sign.ts
-  =at → dollars
   =of → part
+  wrongPlan() contractsFor#0 → dollars
+  wrongStop() contractsFor#0 → dollars
 live/rooms/savings/reading.ts
   .watch → add#0:tell
   .worth → worth
@@ -6189,6 +6190,9 @@ ui/desk/Commands.tsx
   …Back Esc Continue → ask.title | ask ×6 | x | wrong.words
   …Perpetual Spot · → mark | move
   …Searching… → title | note
+ui/desk/DeskKeys.tsx
+  .stop → breakEven
+  editing() → target ×2
 ui/desk/FirstTrade.tsx
   .by → move
   .chosen → stop
@@ -7185,6 +7189,7 @@ ui/desk/drafts.ts
 ui/desk/index.tsx
    the app. You can keep looking around here. Back to the desk → slippage
   .--one → max·1 | round#0:sharp
+  .at → borrowed
   .before → before
   .from → from
   .r → margin
@@ -7192,12 +7197,14 @@ ui/desk/index.tsx
   .stop → stop
   .take → pressed.price
   .text → value
+  =asked → borrowed
   =box → target
   =focused → target
   =one → target
   =positions → value
   =prefix → value
   =recompare → before
+  =review → borrowed
   =stop → stops | stop
   =told → whole
   =watch → target ×2
@@ -7207,14 +7214,18 @@ ui/desk/index.tsx
   SearchModal() useLayoutEffect#0 → value
   Trading account → all
   Unrealized PnL → openProfit
+  What can hurt me? → borrowed
+  What my real trades made and lost → borrowed
   Withdrawable → withdrawable
   ahead=<Times → ahead
+  d prices Replay Recorded prices Replay Reconnecting… Offline → borrowed
   for# → price
   onChange=Public address → target.value | target
   onChange=Search, trade or do anything → target.value | target
   onFocus=Desk keys → near
   onPointerEnter=Desk keys → near
   title=<span → words
+  title=Trading account → borrowed
   …Sign in from the app. You can keep looking around here. Back → words
 ui/desk/last-picture.ts
   =bottom → min#0:bottom | min#1:bottom
@@ -7550,6 +7561,7 @@ ui/desk/parts/Ladder.tsx
   Rungs() units#0 → size
   disabled=One order more → most
   onChange=Orders → target.value | target
+  onMouseDown=<span → target
   step=From → from
   step=To → to
   value=From → from
@@ -7961,6 +7973,7 @@ ui/desk/parts/Ticket.tsx
   Margin · fee on fill Margin + fee Est. fee → margin ×2
   Margin → margin ×2
   Mark → mark ×2
+  None at size No open position → borrowed
   None at size → room | trigger
   Now → before.free | before
   OrderTicket() useEffect#0 → stops ×2
@@ -7983,8 +7996,10 @@ ui/desk/parts/Ticket.tsx
   className=<span → ownIfStop
   cost=<LossLine → abs#0:loss
   disabled=Maximum order with leverage, after fees % of available as or → free
+  hidden=<div → borrowed
   mark=<SpreadField → quote.mark
   name=<Pair → size
+  name=· Public view → borrowed
   of equity → of
   of=<Cash → fee
   onChange=<input → target.value | target ×4
@@ -12810,11 +12825,13 @@ ui/rooms/savings/parts.tsx
 ui/rooms/savings/words.ts
   #% a year. Variable, not g → hundredths·floor | hundredths#0:percent
   =over → sub#0:free | sub#1:keep
+  =s → savings
   =savedCents → add#0:worth
   Wallet balance #. No deposit yet. Only mo → free
   earned() cash#0 → neg#0:of | noBetter#0:of
   nextSays() cash#0 → amount
   nextSays() parse#0 → from
+  trades at $#. No deposits until it is → price
 ui/rooms/shop/arrivals.ts
   () → here ×2 | add#0:id | add#0:receipt
 ui/rooms/shop/back.tsx
@@ -13724,6 +13741,7 @@ ui/columns/with-kept.ts → 1 | 0
 ui/desk/Answer.tsx → 10 | 15
 ui/desk/CommandRow.tsx → 12 | 0
 ui/desk/Commands.tsx → 8 | 10
+ui/desk/DeskKeys.tsx → 1 | 0
 ui/desk/FirstTrade.tsx → 4 | 3
 ui/desk/Guards.tsx → 0 | 1
 ui/desk/LeftToday.tsx → 2 | 2
@@ -13972,7 +13990,7 @@ ui/rooms/payday/win-row.tsx → 1 | 0
 ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
-ui/rooms/savings/words.ts → 0 | 3
+ui/rooms/savings/words.ts → 0 | 4
 ui/rooms/shop/arrivals.ts → 1 | 0
 ui/rooms/shop/book.tsx → 0 | 2
 ui/rooms/shop/cash.tsx → 1 | 1

@@ -139,7 +139,7 @@ export class Jobs {
   private async sweep(): Promise<void> {
     const { keepDays, weightPerMinute } = this.app.settings;
     const since = ticks() - this.sweptAt;
-    if (keepDays === null || since < HOUR || (this.busy.size > 0 && since < DAY)) return;
+    if (since < HOUR || (this.busy.size > 0 && since < DAY)) return;
     const old = await this.app.sql`SELECT id, address FROM records WHERE last_asked_at < now() - make_interval(days => ${keepDays})
       AND (state <> 'reading' OR ${weightPerMinute === null}) ORDER BY last_asked_at LIMIT ${SWEPT}`;
     let count = 0;
