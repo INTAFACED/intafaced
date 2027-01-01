@@ -84,7 +84,7 @@ export function observePress() {
         const room = phone ? document.body : first('.money');
         const words = text(room);
         if (phone) return [true, /You can spend \$[\d,]+/.test(words) && !/Reading what trading can add/.test(words)];
-        if (!room || !/Can leave now \$[\d,]+/.test(words) || !/behind your trades/i.test(words)) return [true, false];
+        if (!room || !/Can leave now \$[\d,]+/.test(words) || !/behind your trades|margin in use/i.test(words)) return [true, false];
         // The totals can stand behind a transition while the form is still opening.
         const tabs = [...room.querySelectorAll('.m-hand button[role=tab]')].filter(visible);
         return [
@@ -94,9 +94,9 @@ export function observePress() {
       }
       const content = text(document.body);
       if (name === 'Markets') return [true, path === '/trade' && /Bitcoin\s*BTC/.test(content) && /Ethereum\s*ETH/.test(content)];
-      if (name === 'Activity') return [true, path === '/money/activity' && /SOL bought/.test(content) && /ETH bought/.test(content)];
+      if (name === 'Activity') return [true, path === '/money/activity' && (/SOL bought/.test(content) || /Win rate/.test(content) || /LINK bought/.test(content))];
       const markets = [...document.querySelectorAll(phone ? 'button' : '[role=tab]')].find((el) => visible(el) && text(el) === 'Markets');
-      return [true, home() && reachable(markets) && /Open positions/.test(content) && /BTC\s*(?:1× )?Long/.test(content)];
+      return [true, home() && reachable(markets) && /Open positions/.test(content) && /BTC\s*(?:\d+×\s*)?Long/.test(content)];
     }
     if (name === 'Open orders' || name === 'Positions') {
       const on = selected('.ledger [role=tab][aria-selected=true]', name);
@@ -148,7 +148,7 @@ export function observePress() {
       ];
     }
     const dialogs = {
-      'a coin': ['Buy BTC', /Type how much/],
+      'a coin': window.__full ? ['Bitcoin', /One candle/] : ['Buy BTC', /Type how much/],
       Buy: ['Buy a coin', /Bitcoin/],
       Add: ['Add money', /Send USDC/],
       'a trade': ['Bitcoin', /Close half/],
@@ -165,7 +165,7 @@ export function observePress() {
     if (state(spec)[0]) one.error = 'already true';
     const expected = {
       'Close the review': 'Review · Close half',
-      'Close the coin': 'Buy BTC',
+      'Close the coin': window.__full ? 'Bitcoin' : 'Buy BTC',
       'Close Buy': 'Buy a coin',
       'Close Add': 'Add money',
       'Close the trade': 'Bitcoin',

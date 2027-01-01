@@ -94,6 +94,28 @@ export const SCREENS = {
   ],
 };
 
+/** Bench only: the three-month account that bench/full.walk.mjs records. */
+if (process.env.FULL) {
+  const of = (size, name) => SCREENS[size].find((one) => one.name === name);
+  const step = (screen, name, what, which) => (screen.presses[screen.presses.findIndex((one) => one[0] === name)] = [name, what, ...(which ? [which] : [])]);
+  const [home, desk, phone] = [of('laptop', 'home'), of('laptop', 'desk'), of('phone', 'home')];
+  home.stands = [/Dollars in trading\s+\$\d/, /BTC\s+Long/, /What you own/, /Open positions/];
+  step(home, 'a coin', button(/^Bitcoin\s*2\.2/), 'first');
+  step(home, 'Close the coin', { key: 'Escape' });
+  of('laptop', 'money').stands = [/Can leave now/, /Margin in use/];
+  of('laptop', 'activity').stands = [/Win rate/];
+  of('laptop', 'account').stands = [/Your wallet/, /Write to us/];
+  of('laptop', 'coin').stands = [/Stop loss/, /15 min/];
+  desk.stands = [/Order book/, /Long\s+0\.25/, /Allow trading/, /4\d,\d{3}\s+\d+\.\d{5}/];
+  step(desk, 'another market', button(/^ETH\s+1,[56]/), 'first');
+  step(desk, 'back to BTC', button(/^BTC\s+4/), 'first');
+  phone.stands = [/Everything you have\s+\$\d/, /Open positions/, /BTC\s*10×\s*Long/];
+  step(phone, 'a trade', button(/^BTC\s*10×\s*Long/), 'first');
+  of('phone', 'money').stands = [/You can spend/];
+  of('phone', 'activity').stands = [/Activity/];
+  of('phone', 'coin').stands = [/Stop loss/, /Position/];
+}
+
 /** Takes one step of a screen on an open page. `false`: what it presses isn't there. */
 export async function press(page, step, size) {
   const [, what] = step;

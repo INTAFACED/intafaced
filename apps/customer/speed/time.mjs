@@ -111,6 +111,7 @@ async function visit({ chromium, dist, recording, size, screen, line, wait, slow
       cdp.on(end, ({ requestId, timestamp, encodedDataLength = 0 }) =>
         Object.assign(asked.get(requestId) ?? {}, { to: timestamp, bytes: encodedDataLength }),
       );
+    if (process.env.FULL) await page.addInitScript(() => void (window.__full = true));
     if (pressing) await page.addInitScript(observePress);
     if (dark) await page.addInitScript(unlit);
     await page.addInitScript(
