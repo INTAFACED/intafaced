@@ -1,10 +1,6 @@
-const { execFileSync, execSync } = await import('node:child_process');
+const { execSync } = await import('node:child_process');
 const T='/home/runner/work/_temp';
-const sh = (c, n=3000) => { try { return execSync(c, { encoding: 'utf8', timeout: 8000, stdio: ['ignore','pipe','pipe'] }).slice(0,n); } catch (e) { return 'x '+String(e.stderr||e.message).slice(0,300); } };
-const dir = sh(`ps axo args | grep "[b]in/postgres" | grep -o -- "-k [^ ]*" | cut -c4-`).trim();
-const q = (s) => { for (const u of ['postgres','runner','intafaced']) { try { return execFileSync('psql', ['-w','-h',dir,'-p','18460','-U',u,'-d','intafaced_local_test','-At','-c',s], { encoding:'utf8', timeout: 8000, stdio: ['ignore','pipe','pipe'] }).slice(0,1500); } catch (e) { var err=String(e.stderr).slice(0,160); } } return 'x '+err; };
-print('self', q(`select reason, state, since, lifted_at from identity.account_self_freezes order by since desc limit 5`));
-print('lock', q(`select set_by,state,locked_at,unlocks_at,ended_at from identity.account_security_locks limit 5`));
-print('user', q(`select status,status_pauses,created_at from identity.users order by created_at desc limit 5`));
-print(sh(`grep -i "froz\\|freez\\|lock\\|pause" ${T}/stack-state/logs/identity.log | cut -c1-400 | tail -8`));
-print(sh(`grep -i "froz\\|freez\\|whether" ${T}/rooms/rooms/savings/service.log | cut -c1-400 | tail -5`));
+const sh = (c, n=5000) => { try { return execSync(c, { encoding: 'utf8', timeout: 8000, stdio: ['ignore','pipe','pipe'] }).slice(0,n); } catch (e) { return 'x '+String(e.stderr||e.message).slice(0,300); } };
+print(sh(`grep '"method":"POST"' ${T}/stack-state/logs/identity.log | sed 's/.*"time":\\([0-9]*\\).*"url":"\\([^"?]*\\).*/\\1 \\2/' | awk '{print strftime("%H:%M:%S", $1/1000), $2}' | uniq -f1 -c | tail -45`));
+print(sh(`grep -v "incoming request\\|request completed" ${T}/stack-state/logs/identity.log | cut -c1-300 | tail -12`));
+print('first savings answers', sh(`grep -c account-pause ${T}/stack-state/logs/identity.log`));
