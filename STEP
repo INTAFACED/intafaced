@@ -1,12 +1,4 @@
 const p = t.page;
-await p.goto('https://desks.local-test.invalid/');
-await p.getByLabel('Name of your group').waitFor();
-await p.getByLabel('Name of your group').fill('Night Shift');
-await p.getByLabel('Your name or handle, as your members know it').fill('@nightshift');
-await p.getByLabel('Part of the app fee in percent').fill('25');
-const here = p.getByRole('button', { name: 'use one made here' }).first();
-print(await here.count(), await p.getByRole('button', { name: /Make the link/ }).count());
-await (await here.count() ? here : p.getByRole('button', { name: /Make the link/ }).first()).click();
-await p.waitForTimeout(5000);
-await t.snap('desk-3');
-print(p.url(), (await p.locator('body').innerText()).slice(0, 1800));
+const all = await p.evaluate(() => [...document.querySelectorAll('.link-make button')].map((x) => [x.className, x.textContent, x.offsetParent !== null]));
+print(all);
+await p.locator('.link-make').screenshot({ path: '/tmp/make.png' });
