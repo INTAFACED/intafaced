@@ -1,8 +1,10 @@
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(9000);
+await page.getByRole('button', { name: /Pay somebody/ }).first().evaluate(e => e.click());
+await page.waitForTimeout(5000);
 let txt = await page.locator('body').innerText();
-const row = page.getByRole('button', { name: /trader_1d308b4fae8f/ }).filter({ hasText: '7.10' }).first();
-const n = await row.count();
-if (n) { await row.evaluate(e => e.click()); await page.waitForTimeout(5000); }
+const i = txt.indexOf('Between you and others');
+const money = txt.slice(i, i+500);
 await t.snap('asked-of-me');
-txt = await page.locator('body').innerText();
-return { n, near: txt.slice(Math.max(0,txt.indexOf('coffee')-400), txt.indexOf('coffee')+400), names: (await page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(x=>/pay|hold|no|trader|7\.10|review/i.test(x)) };
+await t.go('/'); await page.waitForTimeout(6000);
+const home = (await page.locator('body').innerText()).slice(0,900);
+await t.snap('home-asked');
+return { money, home };
