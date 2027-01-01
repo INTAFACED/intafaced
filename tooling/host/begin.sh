@@ -5,6 +5,7 @@
 #   sudo sh begin.sh owner.env copy       its copy for testing
 #   sudo sh begin.sh owner.env tools      only what the other lines need, to be ready beforehand
 #   sudo sh begin.sh sheet.txt back       a lost machine, from the recovery sheet; what follows goes to `host.mjs back`
+# It takes main's newest version that passed everything. `COMMIT=<commit> sh begin.sh …` names another one, which must have passed too.
 set -eu
 FILE=$(readlink -f "${1:?which file holds what the owner decided, or the recovery sheet?}")
 AS=${2:-production}
