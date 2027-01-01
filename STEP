@@ -1,2 +1,4 @@
-await t.page.getByRole('button',{name:/^Protect your money/}).first().click(); await t.page.waitForTimeout(3000);
-print(t.page.url(), (await t.page.locator('body').innerText()).slice(0,2500)); await t.snap('prot');
+const p = await home('phone'); await p.page.goto('/uc/account'); await p.page.waitForTimeout(4000);
+await p.page.getByRole('button',{name:/^Protect your money/}).first().click(); await p.page.waitForTimeout(3000);
+print(p.page.url(), (await p.page.locator('body').innerText()).slice(0,1500));
+print((await p.page.getByRole('button').allInnerTexts()).join(' | ').slice(0,1500), await p.page.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(i=>[i.getAttribute('aria-label'),i.placeholder].join('/')).join(' | '))); await p.snap('phone-prot');
