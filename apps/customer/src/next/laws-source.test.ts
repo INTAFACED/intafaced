@@ -8233,7 +8233,7 @@ ui/glass/money-lately.tsx
   Coins you sold → sold
   Correction → corrected
   Fees → fees ×2
-  For your taxes → v
+  Tax reports → v
   From $# → next.volume
   Funding → funding ×2
   Futures, from # → next.volume
@@ -8651,7 +8651,7 @@ ui/glass/stage-lists.tsx
   Out at → exit
   Past() cash#0 → toFixed·2
   Price → price
-  What it is made of → cents | each
+  Allocation → cents | each
   What we told you → told
   Why() cash#0 → v
   Worth → usd
