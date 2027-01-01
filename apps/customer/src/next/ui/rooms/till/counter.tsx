@@ -21,7 +21,7 @@ type CounterProps = ScreenProps<TillPart> & {
   typing?: ((now: Typed) => void) | undefined;
   /** They could open a shop with cashiers. */ opens?: boolean;
 };
-/** Who said "Not now" to a name for their shop. Their account keeps it. This holds it where nothing is kept, and until it is. */
+/** Who said "Not now" to a name for their shop. This browser keeps it under their own name. This holds it where nothing is kept. */
 const unnamed = new Set<string>();
 export function Counter({ engine, at, to, door, plug, typing, opens = false }: CounterProps): JSX.Element {
   const { owner, sales } = engine,

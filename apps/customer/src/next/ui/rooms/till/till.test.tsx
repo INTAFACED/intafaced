@@ -241,7 +241,7 @@ it('keeps "Not now" for the next visit', () => {
     visit = (user: string, said: Known<boolean>) => {
       const root = createRoot(host),
         kept = { ...still(said), set },
-        plug = partial<Plug>({ person, kept: (() => kept) as unknown as NonNullable<Plug['kept']> }),
+        plug = partial<Plug>({ person, kept: <T,>() => kept as Live<T> & { set(next: T): unknown } }),
         engine: TillPart = { owner: { read: () => user, watch: () => () => {} }, sales };
       act(() => root.render(<Counter plug={plug} at="" engine={engine} to={vi.fn()} door={vi.fn()} />));
       const asks = host.textContent!.includes('What is your shop called?');
