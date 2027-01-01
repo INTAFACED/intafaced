@@ -4,6 +4,7 @@ import { ChatWindow } from '../../../get-paid/chat.tsx';
 import { keepInvite } from '../../../get-paid/invite.ts';
 import {
   askStop,
+  boughtBefore,
   CHAT,
   counted,
   firstFree,
@@ -41,15 +42,14 @@ export function Buying({ code, invite, months }: { code: string; invite?: string
     [alone, come] = useState(false),
     now = useLive(engine.page(code)),
     page = known(now),
-    mine = known(useLive(engine.morning))?.buys.find(
-      (p) => p.code === code && !['over', 'to_sign'].includes(p.state) && p.kind === 'member',
-    );
-  if (mine) return <Mine purchase={mine} />;
+    mine = known(useLive(engine.morning))?.buys.find((p) => p.code === code && !['over', 'to_sign'].includes(p.state));
+  if (mine?.kind === 'member') return <Mine purchase={mine} />;
   if (page)
     return (
       <Buy
         key={alone ? 'new' : 'kept'}
         page={page}
+        before={mine}
         invite={page.kind === 'member' && !alone ? invite : undefined}
         first={months ?? AT_FIRST}
         alone={() => (keepInvite(code, null), come(true))}
@@ -66,8 +66,10 @@ export function Buying({ code, invite, months }: { code: string; invite?: string
 /** Said once, and then it stands on the page. */
 const FREE_USED = 'next.free_used';
 const GONE = ['get_paid.over', 'get_paid.not_found', 'next.differs'];
-function Buy({ page: its, invite, first, alone }: { page: Page; invite: string | undefined; first: number; alone(): void }): JSX.Element {
-  const { engine, Box, Hold, to, money } = useHere(),
+/** `before`: they bought it once already. They can buy it again, and read that first. */
+function Buy(how: { page: Page; before: Purchase | undefined; invite: string | undefined; first: number; alone(): void }): JSX.Element {
+  const { page: its, before, invite, first, alone } = how,
+    { engine, Box, Hold, to, money } = useHere(),
     [picked, pick] = useState(first),
     [opened, open] = useState(() => Date.now()),
     [hadFree, had] = useState(false),
@@ -157,6 +159,14 @@ function Buy({ page: its, invite, first, alone }: { page: Page; invite: string |
                 ))}
               </div>
             ) : null}
+            {before ? (
+              <>
+                <p className="gr-first">{boughtBefore(before)}</p>
+                <button type="button" className="press quiet" onClick={() => to(`mine-${before.id}`)}>
+                  See purchase
+                </button>
+              </>
+            ) : null}
             <p className="rk-note">
               <b>{most(page, months)}</b>
               {page.every === null
@@ -185,7 +195,7 @@ function Buy({ page: its, invite, first, alone }: { page: Page; invite: string |
                 })
               }
             >
-              {busy ? (doing ?? 'One moment') : member ? 'Hold to join' : `Hold to pay ${sum(page.amount)}`}
+              {busy ? (doing ?? 'One moment') : member ? 'Hold to join' : `Hold to pay ${sum(page.amount)}${before ? ' again' : ''}`}
             </Hold>
           </>
         )}

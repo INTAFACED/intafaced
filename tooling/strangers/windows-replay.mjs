@@ -94,13 +94,13 @@ async function preCreateLocalAccount(browser, customerUrl, venueUrl, outboxPath,
     const code = await waitForOutboxCode(outboxPath, who.email);
     if (!code) throw new Error('local signup code never appeared in outbox');
     await page.getByLabel('6-digit code', { exact: true }).fill(code);
-    await page.getByLabel('Full name, as on your papers', { exact: true }).fill(who.fullName);
-    await page.getByLabel('Born: day month year', { exact: true }).fill(who.dob);
+    await page.getByLabel('Full legal name', { exact: true }).fill(who.fullName);
+    await page.getByLabel('Birth date · DDMMYYYY', { exact: true }).fill(who.dob);
     await page.getByLabel('Nationality', { exact: true }).selectOption('DE');
-    await page.getByLabel('Country you live in', { exact: true }).selectOption('DE');
+    await page.getByLabel('Country of residence', { exact: true }).selectOption('DE');
     await page.getByRole('radio', { name: 'No', exact: true }).check();
     await page.getByLabel('Choose a password', { exact: true }).fill(who.password);
-    await page.getByRole('button', { name: 'Open my account', exact: true }).click();
+    await page.getByRole('button', { name: 'Create account', exact: true }).click();
     await page.waitForURL((u) => !/^\/(login|register)/.test(u.pathname), { timeout: 45_000 });
     const deadline = Date.now() + 45_000;
     while (Date.now() < deadline && !wallet) await waitMs(500);

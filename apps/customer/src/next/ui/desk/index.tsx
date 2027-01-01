@@ -919,7 +919,7 @@ function WorkspaceApp({
     heard.current.at = told.at;
     if (!reviewing) tell(told.words, told.reached);
   }, [told, reviewing, tell, noticeAccount]);
-  const drafts = useMemo(() => (void p, makeDrafts()), [p]);
+  const drafts = useMemo(() => makeDrafts(p.mode === 'watching' ? undefined : p.unsent), [p]);
   // A new choice, account, copy or run ends any question about a ticket.
   const forgetQuestion = useCallback(() => say((now) => (now.asks ? { account: now.account, words: '', good: false } : now)), []);
   useEffect(() => drafts.watch(forgetQuestion), [drafts, forgetQuestion]);

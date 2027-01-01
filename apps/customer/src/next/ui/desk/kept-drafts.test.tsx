@@ -8,6 +8,7 @@ import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { cell } from '../../live/cell.ts';
 import type { Account, Draft, Fill, Hold, Known, Market, Order, Plug, Position, Preview, Quote, Reviewed, Who } from '../../plug.ts';
 import type { RunsNow } from '../../plug/runs.ts';
+import type { Unsent } from '../../plug/unsent.ts';
 import { useShell } from './core.tsx';
 import { makeDrafts, type KeptDraft } from './drafts';
 import { useHands } from './parts.ts';
@@ -657,10 +658,40 @@ describe('one unsent order for each market', () => {
     expect(field('Size')!.value).not.toBe('250');
   });
 
-  it('never reaches what the browser stores', async () => {
+  it('reaches the browser only through what keeps it for one account, and comes back from there after a reload', async () => {
     await halfWritten();
     await list('ETH');
     expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toMatch(/61000|62500/);
+    // The same with such a part, by another page that starts from nothing.
+    let orders: Readonly<Record<string, Unsent>> = {},
+      whose = cell<{ of: string; orders: typeof orders } | null>(known({ of: 'TEST', orders }));
+    const again = async () => {
+      await act(async () => root.unmount());
+      whose = cell<{ of: string; orders: typeof orders } | null>();
+      root = createRoot(document.getElementById('root')!);
+      await render({
+        ...makePlug(),
+        unsent: {
+          all: whose,
+          keep: (place, one) =>
+            void (orders = Object.fromEntries([
+              ...Object.entries(orders).filter(([at]) => at !== place),
+              ...(one ? [[place, { ...one, at: 1 }]] : []),
+            ])),
+        },
+      });
+      await turn();
+    };
+    await again();
+    await halfWritten();
+    await again();
+    expect(field('Size')!.value).not.toBe('37');
+    await act(async () => whose.set(known({ of: 'TEST', orders })));
+    expectHalfWritten();
+    expect(main().textContent).toContain('Unsent order from');
+    // A share of an open trade means something only beside that trade.
+    await click(button('Start again'));
+    expect(orders).toEqual({});
   });
 });
 

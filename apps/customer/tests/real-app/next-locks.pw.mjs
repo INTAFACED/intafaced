@@ -30,7 +30,7 @@ async function invalid(res, code) {
   return data.retryAfterSeconds;
 }
 async function resend(page) {
-  const again = page.getByRole('button', { name: /^Send it again in [1-9]\d* s$/ });
+  const again = page.getByRole('button', { name: /^Resend code in [1-9]\d* s$/ });
   await expect(again).toBeVisible(wait);
   await expect(again).toBeDisabled(wait);
 }
@@ -65,7 +65,7 @@ test('J-identity-01 #5 the email code opens the right next step and cannot be sp
     expect(await signed(page)).toBe(false);
   }
   const first = person();
-  await button(page, 'Another address').click();
+  await button(page, 'Change email').click();
   await ask(first);
   await expect(digits).toBeVisible(wait);
   const spent = response(page, 'loginWithCode');

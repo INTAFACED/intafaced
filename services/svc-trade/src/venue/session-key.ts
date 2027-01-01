@@ -563,7 +563,8 @@ export class SessionKeys {
         owner: account.owner,
         signer: { role: 'owner', address: account.owner },
         intent: { kind: 'revoke_agent', agentAddress: meant.agentAddress },
-        actionKey: `${this.prefix(principal, venue.venue.id, true)}${meant.agentAddress}`,
+        // The same program can be allowed again later, and then it is ended once more.
+        actionKey: `${this.prefix(principal, venue.venue.id, true)}${meant.agentAddress}:${meant.validUntil?.getTime() ?? 0}`,
       },
       { sessionKey: true },
     );

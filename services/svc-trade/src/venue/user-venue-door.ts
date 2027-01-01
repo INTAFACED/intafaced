@@ -5218,7 +5218,7 @@ export class UserVenueDoor {
     const ours = kinds.find((kind) => kind !== null);
     if (!ours || ours === serverAgentKindOf(businessKey)) return null;
     return new UserVenueDoorError(
-      'your stops took that place in the meantime, so this was not sent and nothing changed: allow it again',
+      'another permission of yours took that place in the meantime, so this was not sent and nothing changed: allow it again',
       'trade.venue_permission_places_full',
       409,
     );

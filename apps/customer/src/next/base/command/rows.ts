@@ -1,4 +1,5 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import { PUBLIC_ACCOUNT } from '../first-words.ts';
 import { alsoNow } from '../also.ts';
 import { doubtsOf, heldWords, holdsNone } from '../also-said.ts';
 import { dayOf } from '../day.ts';
@@ -45,6 +46,7 @@ import { lastPress } from '../last-press.ts';
 import { asksWatch, newWithTrail, trails } from './newer-lines.ts';
 import { newWithTargets, readTargets, severalTargets } from './several-targets.ts';
 import { term } from './terms.ts';
+import { manualPlaces, pageAsked } from '../manual.ts';
 import { addsTo, changesOrder } from './what-is-there.ts';
 import { ordinary } from './ordinary.ts';
 import { morningRow } from './morning-said.ts';
@@ -74,8 +76,8 @@ import { keys } from '../keys.ts';
 export interface Place {
   id: string;
   title: string;
-  /** `scan`: one the person saved. Its title is their own word for it, so it never comes before a market or an order of the same name. */
-  kind: 'room' | 'setting' | 'help' | 'scan';
+  /** `manual`: a page that explains something, so what does it always stands above it. `scan`: one the person saved. Its title is their own word for it, so it never comes before a market or an order of the same name. */
+  kind: 'room' | 'setting' | 'help' | 'scan' | 'manual';
   /** What people call it besides its title. Typed whole, any of these is this place, before whatever else has the word in it. */
   called?: readonly string[];
   /** Typed whole, its title or any of these is this place and nothing else: no answer, trade, form or person stands above it. */
@@ -307,7 +309,7 @@ const AROUND: Place = {
 };
 export const placesOf = (h: Host): readonly Place[] => {
   const own = (typeof h.places === 'function' ? h.places() : h.places) ?? NONE;
-  return around.offers() ? [...own, AROUND] : own;
+  return [...own, ...(around.offers() ? [AROUND] : []), ...manualPlaces()];
 };
 
 /** What the box can't tell right now. An empty list must never look like "you have nothing". */
@@ -503,7 +505,13 @@ const wordRow = (s: Seen, w: Word): Row => ({
 export const COMES_ALONG = 'A new account starts with a copy of this one.';
 const ORDERS =
   /\b(?:buy|sell|long|short|close|flatten|exit|flip|reverse|cancel|stops?|auto-?(?:sell|close)|targets?|limit|alert|withdraw|send|move|leverage)\b/;
-const PLACES = { room: 'room go page', setting: 'setting settings', help: 'help how what', scan: 'scan scans my saved' } as const;
+const PLACES = {
+  room: 'room go page',
+  setting: 'setting settings',
+  help: 'help how what',
+  manual: 'manual help how what explain',
+  scan: 'scan scans my saved',
+} as const;
 const GONE = 'Not there any more.';
 
 /** Everything of the box itself that isn't about one thing. */
@@ -1022,7 +1030,7 @@ function nothingYet(s: Seen, text: string): Row | null {
   if (s.plug.waits?.look(text, s.here)?.act) return null;
   return {
     id: 'question',
-    title: 'You have no trades here yet. Borrow a public account on Home, or sign in.',
+    title: `You have no trades here yet. ${PUBLIC_ACCOUNT} on Home, or sign in.`,
     note: '',
     word: null,
     thing: { is: 'step' },
@@ -1170,7 +1178,7 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     q = typedOf(text),
     hits: Hit[] = [];
   // "What is a stop loss" is about the word, and nothing of their own answers it.
-  const word = term(raw) && typedRow(s, names, text);
+  const word = (term(raw) ?? pageAsked(raw)) && typedRow(s, names, text);
   if (word) return [{ title: 'Answer', rows: [word] }];
   const mine = ownTrades(s, names, text);
   if (mine) return [mine];
@@ -1483,7 +1491,7 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     // The page of all of them stands under them, and in their place while there are none.
     const all = p.id === 'activity' && (asWhole || asksLast);
     if ((f !== null && (!p.exactScan || f === EXACT)) || all || wanted(`place:${p.id}`))
-      hit(p.kind === 'scan' ? 'scans' : 'go', placeRow(s, p), all ? BEGUN : f);
+      hit(p.kind === 'scan' ? 'scans' : p.kind === 'manual' ? 'help' : 'go', placeRow(s, p), all ? BEGUN : f);
   }
   // Pasting an address needs one: for the same words, a public account that is ready to look at comes first.
   for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)), x.row.id === 'step:look' ? -1 : 0);

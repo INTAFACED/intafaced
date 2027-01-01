@@ -44,6 +44,7 @@ import { answered as wasAnswered, leftUnanswered, unanswered } from './unanswere
 import { goodUntil } from '../good-until.ts';
 import { MOD_WORDS } from '../keys.ts';
 import { borrowedNow } from '../borrowed.ts';
+import { bringManual, manual, pageAsked } from '../manual.ts';
 
 export interface AskNow {
   ask: Ask;
@@ -252,6 +253,9 @@ export class Command {
       if (text) this.type(text);
       return;
     }
+    // Somebody who typed before the pages were here gets the answer that knows them.
+    if (!manual.heads().length)
+      void bringManual().then(() => this.s.open && this.s.step === 'list' && pageAsked(this.s.text) && this.list(this.s.text, null));
     const here = this.host.here(),
       quotes = val(this.plug.quotes.read()) ?? {};
     this.seen = this.sight(here, new Map(Object.entries(quotes).map(([id, q]) => [id, Number(q.volume24h ?? 0)])));

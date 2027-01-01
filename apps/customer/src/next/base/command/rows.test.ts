@@ -994,7 +994,7 @@ it('says that there is nothing yet when a visitor asks what a move would do, and
     box.open(text);
     expect([text, box.read().rows.map((r) => r.title)]).toEqual([
       text,
-      ['You have no trades here yet. Borrow a public account on Home, or sign in.'],
+      ['You have no trades here yet. View a public account on Home, or sign in.'],
     ]);
   }
   box.run(box.read().rows[0]!);

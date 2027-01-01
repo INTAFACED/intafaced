@@ -97,7 +97,7 @@ export function Again({ from, give, waits }: { from: number; give(): void; waits
   const left = Math.ceil((from - useNow(1000)) / 1000);
   return (
     <button type="button" className="dr-text" disabled={left > 0 || waits} onClick={give}>
-      {left > 0 ? `Send it again in ${left} s` : 'Send it again'}
+      {left > 0 ? `Resend code in ${left} s` : 'Resend code'}
     </button>
   );
 }

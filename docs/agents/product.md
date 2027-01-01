@@ -7,7 +7,7 @@ Reference for [the day](day.md): the hard cases, worked through. These are targe
 1. **Enter.** Name the person, the account, its mode and what is allowed ([routes](../../apps/customer/src/next/places.ts), [account views](../../apps/customer/src/next/ui/account-scope.ts)). After an account change nothing of the old one can be seen, reviewed or sent.
 2. **Find.** Home, Markets, Watchlist, Scanner, Search and alerts all start research. Carry the exact listing and why it was chosen. A market's name such as LINK opens the market. A list that reorders under a press never picks the new occupant of the row.
 3. **Investigate.** A panel follows a market, sends one, stands alone or covers the whole account ([kinds](../../apps/customer/src/next/ui/desk/boxes/kinds.ts)). A group's market and a chart's interval are two things. A [layout sentence](../../apps/customer/src/next/ui/desk/boxes/say.ts) and the Add command mean the same panel by the same word.
-4. **Return.** A preset that was opened on purpose keeps the person's own desks. An ordinary return restores their choice at that width ([saved desks](../../apps/customer/src/next/ui/desk/boxes/store.ts), [walk](../../apps/customer/tests/real-app/next-boxes-venue.pw.mjs)). Never an approval, a review or an unsent order.
+4. **Return.** A preset that was opened on purpose keeps the person's own desks. An ordinary return restores their choice at that width ([saved desks](../../apps/customer/src/next/ui/desk/boxes/store.ts), [walk](../../apps/customer/tests/real-app/next-boxes-venue.pw.mjs)). Never an approval or a review. A half-written order comes back only in the browser it was typed in, as a form to go on with.
 
 ### Name the mode before you trust a number
 

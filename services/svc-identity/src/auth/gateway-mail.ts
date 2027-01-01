@@ -47,7 +47,7 @@ const SUBJECTS: Readonly<Record<string, string>> = {
   'signup-code': 'Your INTAFACED sign-up code',
   'signup-existing': 'Someone tried to sign up with your email',
   'login-code': 'Your INTAFACED sign-in code',
-  'new-device-code': 'Your INTAFACED new-device code',
+  'new-device-code': 'Confirm a new device on INTAFACED',
   'mfa-reset-code': 'Your INTAFACED second-step reset code',
   'receive-contact-code': 'Your INTAFACED confirmation code',
   'handle-recovery': 'Your INTAFACED username',
@@ -86,18 +86,28 @@ export function gatewayMailContent(
   const purpose = message.purpose ?? 'password-reset';
   const subject = SUBJECTS[purpose] ?? 'A message about your INTAFACED account';
   const labels = purpose === 'self-freeze-lift-asked' ? { ...LABELS, ...LIFT_ASKED_LABELS } : LABELS;
+  const verification = purpose === 'signup-code' || purpose === 'login-code' || purpose === 'new-device-code';
   const ending = message.freezeToken
     ? 'If this was you, you can ignore this mail. If it was not, open the link above.'
-    : 'If you did not ask for this, you can ignore this mail.';
+    : verification
+      ? 'If you didn’t request this code, ignore this email.'
+      : 'If you did not ask for this, you can ignore this mail.';
   const lines = mailFields(message).map(([name, value]) => {
     if (name === 'link' || name === 'freeze') {
       const base = purpose === 'staff-invite' && name === 'link' ? links.console : links.app;
       if (!base) throw new MailTransportRefused('IDENTITY_MAIL_CONSOLE_LINK_BASE', 'must be set to send a staff invite');
       return `${labels[name]}: ${new URL(value, base.href.endsWith('/') ? base : `${base.href}/`).href}`;
     }
+    if (verification && name === 'expires') return `Expires: ${value.replace('T', ' ').replace(/(\.000)?Z$/, ' UTC')}`;
+    if (verification && name === 'code') return `Verification code: ${value}`;
     const shown = WORDS_FIELDS.has(name) ? value.replace(/_/g, ' ') : value;
     return `${labels[name] ?? name.replace(/_/g, ' ')}: ${shown}`;
   });
+  if (verification) {
+    const action = purpose === 'signup-code' ? 'verify your email' : purpose === 'login-code' ? 'sign in' : 'approve this device';
+    lines.unshift(`Enter this code on INTAFACED to ${action}.`);
+    lines.push('Never share this code.');
+  }
   return { subject, text: `${lines.join('\n')}\n\n${ending}\n` };
 }
 

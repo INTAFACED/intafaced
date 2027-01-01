@@ -43,6 +43,8 @@ const GOES = [
   'safe-money',
   'safe-money-silence',
   'typed',
+  // Orders they began to write, with their amounts.
+  'unsent-orders',
   'upcoming-bills',
   'usual-size',
 ];

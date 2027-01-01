@@ -351,3 +351,9 @@ describe('the links svc-notify writes', () => {
     expect([...new Set(waiting)].sort()).toEqual(['/agents', '/agents/x1', '/p2p', '/p2p/orders/x1', '/p2p?makerId=x1', '/verification']);
   });
 });
+
+// Catches: a link to one part of the account that opens the whole account instead.
+it('who may act for somebody has an address that leads there', () => {
+  const href = hrefOf({ room: 'account', part: 'keys' });
+  expect(visitAt(new URL(href, 'https://here.invalid'))).toEqual({ room: 'account', part: 'keys' });
+});

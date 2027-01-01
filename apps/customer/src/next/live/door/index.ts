@@ -43,7 +43,7 @@ import { createBackIn } from './back-in';
 import { countries, homeOf } from './countries';
 import type { FromMail } from './from-mail';
 import { keep, keptCode, type Waiting } from './kept';
-import { CLOSED, FROZEN, no, noAccount, RULE, TOOK_TOO_LONG, WALLET_NOT_LINKED } from './words';
+import { CLOSED, FROZEN, no, noAccount, RULE, US_REQUIRED, TOOK_TOO_LONG, WALLET_NOT_LINKED } from './words';
 
 export interface DoorDeps {
   api(): ApiClient;
@@ -224,10 +224,10 @@ export function createDoor(deps: DoorDeps): AtDoor {
 
   async function sendCode(to: string, fresh: boolean): Promise<Answer> {
     const name = to.trim();
-    if (!name) return refused('no_name', 'Type your e-mail address first.', { field: 'name' });
+    if (!name) return refused('no_name', 'Enter your email.', { field: 'name' });
     // Else a mail that can reach nobody is said to be on its way. Whoever has an account may type their name instead, and that has no space.
     if (fresh ? !MAIL.test(name) : /\s/.test(name))
-      return refused('no_email', 'That isn’t an e-mail address. One looks like you@example.com.', { field: 'name' });
+      return refused('no_email', 'Enter a valid email, like you@example.com.', { field: 'name' });
     const mine = turn;
     const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_REQUEST, { identifier: name }, { signal: signal() });
     if (mine !== turn) return NONE_DUE;
@@ -291,7 +291,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
       .call(IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING, undefined, { signal: signal() })
       .then((answer) => {
         if (mine === turn && answer.ok && answer.data.breachedList === 'unset')
-          rules(`${RULE} We can’t check it against lists of stolen ones here.`);
+          rules(`${RULE} We can’t check for stolen passwords right now.`);
       });
   }
   /** What became of asking for an account. Null: there is none, and the answer says why. */
@@ -307,7 +307,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
     if (!answer.ok && !mayHaveHappened(answer)) return null;
     await deps.look();
     if (deps.signedIn()) return isIn({ new: true });
-    if (mine === turn) toName('No answer came, so your account may be open already. Sign in with your address.');
+    if (mine === turn) toName('Account creation unconfirmed. Try signing in with your email.');
     return NONE_DUE;
   }
   async function tellAbout(it: Extract<DoorOrder, { do: 'tell about you' }>): Promise<Answer> {
@@ -317,13 +317,12 @@ export function createDoor(deps: DoorDeps): AtDoor {
     const born = birthDateIso(it.born),
       legalName = it.legalName.trim(),
       provinces = countries().find(({ code }) => code === it.country)?.provinces;
-    if (legalName.length < 2) return refused('no_name', 'Type your full name, as on your papers.', { field: 'legal name' });
-    if (!born) return refused('no_date', 'Type the day, the month and the year you were born, like 05 03 1994.', { field: 'born' });
+    if (legalName.length < 2) return refused('no_name', 'Enter your full legal name.', { field: 'legal name' });
+    if (!born) return refused('no_date', 'Enter your birth date as DD MM YYYY, for example 05 03 1994.', { field: 'born' });
     if (!it.nationality) return refused('no_nationality', 'Choose your nationality.', { field: 'nationality' });
     if (!it.country) return refused('no_country', 'Choose the country you live in.', { field: 'country' });
     if (provinces && !it.province) return refused('no_province', 'Choose the province you live in.', { field: 'province' });
-    if (it.usPerson === null)
-      return refused('not_said', 'Say whether you are a US person. We never take silence for a no.', { field: 'us person' });
+    if (it.usPerson === null) return refused('not_said', US_REQUIRED, { field: 'us person' });
     if (it.password.length < 12) return refused('short_password', RULE, { field: 'password' });
     // Never cut off halfway: whoever goes back meanwhile may have an account already.
     const answer = await deps.api().call(IDENTITY_AUTH_SIGN_UP_FINISH, {
@@ -348,8 +347,8 @@ export function createDoor(deps: DoorDeps): AtDoor {
 
   async function withPassword(typed: string, password: string): Promise<Answer> {
     const identifier = typed.trim();
-    if (!identifier) return refused('no_name', 'Type your e-mail address or handle first.', { field: 'name' });
-    if (!password) return refused('no_password', 'Type your password.', { field: 'password' });
+    if (!identifier) return refused('no_name', 'Enter your email or handle.', { field: 'name' });
+    if (!password) return refused('no_password', 'Enter your password.', { field: 'password' });
     const ask = async (totpCode?: string): Promise<In> => {
       const input = { identifier, password, ...(totpCode ? { totpCode } : {}) },
         to = { signal: signal() };
@@ -368,7 +367,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
 
   async function withPasskey(typed: string): Promise<Answer> {
     const name = typed.trim();
-    if (!name) return refused('no_name', 'Type your e-mail address or handle first, then press Passkey.', { field: 'name' });
+    if (!name) return refused('no_name', 'Enter your email or handle, then select Passkey.', { field: 'name' });
     const mine = turn;
     const answer = await signInWithPasskey(deps.api(), name, {
       signal: signal(),

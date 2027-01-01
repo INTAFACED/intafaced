@@ -313,6 +313,7 @@ const SHORT: Readonly<Record<string, string>> = {
   'Dollars less your loan': 'Less your loan',
   'Behind your trades': 'Trades',
   'Behind your orders': 'Orders',
+  'Wallet for orders': 'For orders',
 };
 /** What can leave. "Dollars in trading" is the name of all that lies there, on Home too, with what is behind the open trades. */
 const FREE: Record<Where, string> = {
