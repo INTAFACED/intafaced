@@ -1,10 +1,15 @@
-const r=[];
-await t.go('/notifications').catch(e=>r.push('go fail '+e.message.slice(0,300)));
-await page.waitForTimeout(3000);
-const b=await page.locator('body').innerText(); r.push(b.slice(b.indexOf('What happened'), b.indexOf('What happened')+500));
-await t.go('/trade/futures');
-await page.waitForTimeout(8000);
-await t.snap('lap-alerts-box4');
-const txt = await page.locator('body').innerText(); const i=txt.indexOf('Alerts\n'); r.push(txt.slice(Math.max(0,i), i+300));
-r.push(JSON.stringify(kit.phone().slice(3).map(p=>[p.kind,p.title,p.body,p.quiet?.body,p.href])));
+const toCoin = async (p) => {
+  await p.getByText('Markets',{exact:true}).last().click();
+  await p.waitForTimeout(2500);
+  await p.getByRole('button',{name:/^BTC, /}).first().click().catch(async ()=>{ await p.getByText('BTC, $').first().click(); });
+  await p.waitForTimeout(3000);
+};
+const r=[]; t = await home('phone'); const p=t.page; await p.waitForTimeout(2000);
+r.push(String(await t.long('ETH', 1000, { stop: 1500 }).catch(e=>'ERR '+e.message.slice(0,300))));
+await p.waitForTimeout(4000);
+r.push(String(await t.long('ETH', 1000, { stop: false }).catch(e=>'ERR '+e.message.slice(0,300))));
+await p.waitForTimeout(3000);
+await t.snap('ph-after-add');
+for (let i=0;i<15;i++){ if (kit.phone().some(x=>/risk|exit|stop|protect/i.test(x.kind+x.body))) break; await p.waitForTimeout(10000); }
+r.push(JSON.stringify(kit.phone().slice(3).map(x=>[x.kind,x.title,x.body,x.quiet?.body,x.href])));
 return r.join('\n');
