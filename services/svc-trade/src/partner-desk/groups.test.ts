@@ -12,11 +12,13 @@ const a = parseAmount;
 const OURS = '0x00000000000000000000000000000000000000b1';
 const LEADER = '0x00000000000000000000000000000000000000d1';
 const OWNER = '0x00000000000000000000000000000000000000AA';
+const LED_BY = '0x00000000000000000000000000000000000000e1';
 const CODE = 'F3VgSKeCTZf1anc5';
 const group = (over: Partial<GroupInApp['terms']> = {}): GroupInApp => ({
   code: CODE,
   name: 'Night desk',
   ledBy: 'nightdesk',
+  leader: LED_BY,
   terms: {
     deskId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     version: 3,
@@ -127,10 +129,10 @@ describe('in and out of a group inside the app', () => {
   });
 
   // Catches: a leader's address, or anything else that isn't on the page, in an answer that anybody can ask for.
-  it('gives the page what it shows and no address', async () => {
+  it('gives the page what it shows, and no address but the leader’s own', async () => {
     const { ask } = open();
     const answer = await ask('GET', `/api/v1/groups/invites/${CODE}`);
-    expect(JSON.stringify(answer)).not.toMatch(/0x/i);
+    expect(JSON.stringify(answer).match(/0x[\da-f]+/gi)).toEqual([LED_BY]);
     expect(await ask('GET', '/api/v1/groups/invites/cut')).toMatchObject({ status: 200, invite: null });
   });
 

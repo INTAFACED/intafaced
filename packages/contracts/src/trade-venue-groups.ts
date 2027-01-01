@@ -22,6 +22,8 @@ export const groupInviteSchema = z.strictObject({
   name: z.string().min(1).max(80),
   /** What the leader calls themselves. Nobody checked it. */
   ledBy: z.string().min(1).max(80).nullable(),
+  /** The leader's wallet, which nobody else can have: what a name can't prove, this does. */
+  leader: z.string().regex(/^0x[0-9a-f]{40}$/),
   /** Of the split. Whoever joins says which one they read, and another one is refused. */
   version: z.number().int().positive(),
   cost: groupCostSchema,

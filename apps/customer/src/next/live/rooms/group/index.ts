@@ -1,15 +1,17 @@
 /**
- * `plug.group`: a leader's link inside the app. Nobody joins on terms they didn't read: what the wallet signs is held against the page once more, and
+ * A leader's link inside the app. Nobody joins on terms they didn't read: what the wallet signs is held against the page once more, and
  * our service refuses another version. A press that got no answer is asked about, never repeated blindly.
  */
 import type { GroupInvite } from '@intafaced/contracts/trade-venue-groups';
-import { add, cmp, mul } from '../../base/dec';
-import type { Dec, Known, Live, Refused } from '../../plug';
-import type { Group, GroupPart } from '../../plug/group';
-import { cell, type Cell } from '../cell';
-import { refusedAs } from '../orders/words';
-import { derive, type Store } from '../store';
-import type { GroupDoor } from './door';
+import { add, cmp, mul } from '../../../base/dec';
+import { forgetInvited, invitedTo, keepInvited } from '../../../base/invited';
+import type { Dec, Known, Live, Refused } from '../../../plug';
+import type { Group, GroupPart } from '../../../plug/rooms/group';
+import { cell, type Cell } from '../../cell';
+import { refusedAs } from '../../orders/words';
+import { derive, type Store } from '../../store';
+import type { RoomDeps } from '../index';
+import { groupDoor, type GroupDoor } from './door';
 
 export interface GroupDeps {
   readonly door: GroupDoor;
@@ -27,15 +29,17 @@ export interface GroupDeps {
 
 const SHARE = '0.0001';
 const share = (bps: Dec): Dec => mul(bps, SHARE, 'half-up');
-export const groupOf = ({ code, name, ledBy, version, cost }: GroupInvite): Group => ({
+export const readAs = ({ code, name, ledBy, leader, version, cost }: GroupInvite): Group => ({
   code,
   name,
   ledBy,
+  leader,
   version,
   cost: { exchange: share(cost.exchangeBps), leader: share(cost.leaderBps), ours: share(cost.appBps), most: share(cost.mostBps) },
 });
 
 export const CHANGED = 'What a trade costs changed after you opened this. Read it again, then join.';
+const known = <T>(now: Known<T>): T | null => ('value' in now ? now.value : null);
 const UNREAD: Refused = { refused: 'next.group_unread', words: 'The invitation can’t be read right now. Nothing was signed.', again: true };
 const STILL_IN: Refused = { refused: 'next.group_stays', words: 'You are still in the group. Try again.', again: true };
 const ANOTHER: Refused = { refused: 'next.another_person', words: 'Somebody else is signed in now. Nothing was signed.' };
@@ -55,7 +59,7 @@ export function createGroup(deps: GroupDeps): GroupPart {
       .then((answer) => {
         if (answer.ok) {
           one.said = answer.data.invite;
-          one.now.set({ is: 'known', value: one.said && groupOf(one.said), at: Date.now() });
+          one.now.set({ is: 'known', value: one.said && readAs(one.said), at: Date.now() });
         } else if (!('value' in one.now.read())) one.now.set({ is: 'unknown', why: refusedAs(answer).words });
       })
       .finally(() => {
@@ -74,7 +78,7 @@ export function createGroup(deps: GroupDeps): GroupPart {
         if (now.read().is === 'known') return;
         now.set(
           answer.ok
-            ? { is: 'known', value: answer.data.group && groupOf(answer.data.group), at: Date.now() }
+            ? { is: 'known', value: answer.data.group && readAs(answer.data.group), at: Date.now() }
             : { is: 'unknown', why: refusedAs(answer).words },
         );
       });
@@ -104,7 +108,7 @@ export function createGroup(deps: GroupDeps): GroupPart {
     if (!same()) return ANOTHER;
     const { said } = at(group.code);
     if (!said) return UNREAD;
-    if (JSON.stringify(groupOf(said)) !== JSON.stringify(group)) return { refused: 'next.group_changed', words: CHANGED };
+    if (JSON.stringify(readAs(said)) !== JSON.stringify(group)) return { refused: 'next.group_changed', words: CHANGED };
     if (!deps.fee()) await deps.look();
     if (!same()) return ANOTHER;
     const fee = deps.fee();
@@ -120,13 +124,13 @@ export function createGroup(deps: GroupDeps): GroupPart {
     const into = mineOf(user, owner);
     const answer = await door.join(owner, said);
     if (answer.ok && answer.data.group) {
-      into.set({ is: 'known', value: groupOf(answer.data.group), at: Date.now() });
+      into.set({ is: 'known', value: readAs(answer.data.group), at: Date.now() });
       return null;
     }
     // No answer isn't a no: whether they are in is asked before anybody presses again.
     const is = await door.mine(owner);
     if (is.ok && is.data.group?.code === said.code) {
-      into.set({ is: 'known', value: groupOf(is.data.group), at: Date.now() });
+      into.set({ is: 'known', value: readAs(is.data.group), at: Date.now() });
       return null;
     }
     return answer.ok ? UNREAD : refusedAs(answer);
@@ -145,9 +149,32 @@ export function createGroup(deps: GroupDeps): GroupPart {
       answer = is;
     }
     const { group: after } = answer.data;
-    now.set({ is: 'known', value: after && groupOf(after), at: Date.now() });
+    now.set({ is: 'known', value: after && readAs(after), at: Date.now() });
     return after?.code === group.code ? STILL_IN : null;
   }
+
+  // What was opened in this tab counts at once; what an earlier visit left is read from the browser.
+  const opened = cell<number>({ is: 'known', value: 0, at: 0 });
+  const waits: Live<string | null> = derive((get) => {
+    get(opened);
+    const code = invitedTo(get(deps.userId));
+    if (code === null) return { is: 'known', value: null, at: 0 };
+    const now = get(at(code).now),
+      is = known(get(mine));
+    if (now.is === 'loading') void read(code);
+    if (!('value' in now)) return now;
+    const one = now.value;
+    return {
+      ...now,
+      value: !one || is?.code === code ? null : `${one.ledBy ?? 'A leader'} invites you to ${one.name}. Look, then join.`,
+    };
+  });
+  const again = (): void => opened.set({ is: 'known', value: (known(opened.read()) ?? 0) + 1, at: 0 });
+  const done = (code: string): void => {
+    const user = deps.userId.read();
+    if (user !== null && invitedTo(user) === code) forgetInvited(user);
+    again();
+  };
 
   // One after the other, so that a late answer to the first never writes over the second.
   let joining: Promise<Refused | null> | null = null,
@@ -163,10 +190,32 @@ export function createGroup(deps: GroupDeps): GroupPart {
       if (!('value' in now.read())) now.set({ is: 'loading' });
       void read(code);
     },
+    opens(code) {
+      const user = deps.userId.read();
+      if (invitedTo(user) === code) return;
+      keepInvited(user, code);
+      again();
+    },
+    invited: derive((get) => {
+      get(opened);
+      return { is: 'known', value: invitedTo(get(deps.userId)), at: 0 };
+    }),
     mine,
+    none: derive((get) => {
+      get(opened);
+      if (invitedTo(get(deps.userId)) !== null) return { is: 'known', value: false, at: 0 };
+      const now = get(mine);
+      // Nobody offers a room that can't be read, and nobody is asked to open a wallet for it.
+      return now.is === 'loading' ? now : { is: 'known', value: known(now) === null, at: 0 };
+    }),
+    waits,
     join: (group) =>
       (joining ??= Promise.resolve(leaving)
         .then(() => joins(group))
+        .then((no) => {
+          if (!no) done(group.code);
+          return no;
+        })
         .finally(() => {
           joining = null;
         })),
@@ -177,4 +226,24 @@ export function createGroup(deps: GroupDeps): GroupPart {
           leaving = null;
         })),
   };
+}
+
+const made = new WeakMap<RoomDeps, GroupPart>();
+/** One for the list, for Home and for the room itself: what one of them learns the others know. */
+export function groupOf(deps: RoomDeps): GroupPart {
+  let one = made.get(deps);
+  if (!one)
+    made.set(
+      deps,
+      (one = createGroup({
+        door: groupDoor(deps.api),
+        userId: deps.userId,
+        wallet: deps.address,
+        open: deps.opens,
+        fee: deps.fee.now,
+        look: deps.fee.look,
+        agree: deps.fee.agree,
+      })),
+    );
+  return one;
 }

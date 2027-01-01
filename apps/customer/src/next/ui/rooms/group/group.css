@@ -6,7 +6,7 @@
       line-height: 17px;
       color: var(--w3);
     }
-    & h1 {
+    & h2 {
       margin-top: 2px;
       font-size: 21px;
       line-height: 26px;
@@ -267,43 +267,8 @@
     color: var(--w3);
   }
 }
-.ph .gi-phone {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 100dvh;
-  padding-bottom: calc(124px + env(safe-area-inset-bottom, 0px));
-  & > .gi-asks {
-    padding: 4px 6px 6px;
-  }
-  & .gi-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: 48px;
-    padding: 0 6px;
-  }
-  & .gi-brand {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 44px;
-    color: var(--w1);
-    & svg {
-      width: 24px;
-      height: 24px;
-    }
-    & .gi-name {
-      width: 82px;
-      height: 6px;
-    }
-  }
-  & .gi-quiet {
-    height: 44px;
-    padding: 0 4px;
-    font-size: 13px;
-    color: var(--w2);
-  }
+.ph .gi-pane {
+  padding: 14px 16px 15px;
   & .gi-sizes button {
     height: 28px;
     line-height: 28px;
@@ -314,33 +279,29 @@
       inset: -9px 0;
     }
   }
-  & .gi-dock {
-    position: fixed;
-    left: 10px;
-    right: 10px;
-    bottom: max(10px, env(safe-area-inset-bottom, 0px));
-    z-index: 20;
-    padding: 10px 10px 11px;
-    border-radius: 14px;
-    & .press {
-      --bh: 46px;
-      --bf: 14px;
-    }
-    & p {
-      text-align: center;
-      color: var(--w2);
-    }
-  } /* What goes by under it is covered: letters under letters can't be read. */
-  & .gi-dock.float::before {
-    background: linear-gradient(rgba(var(--g2), 0.96), rgba(var(--g1), 0.98));
+  & .gi-join .press {
+    --bh: 46px;
+    --bf: 14px;
+  }
+  & .gi-join .gi-out {
+    min-height: 44px;
   }
 }
-/* No dock stands here, so nothing fades out above it. */
-.ph .scene:has(.gi-phone)::after {
-  display: none;
+.glass main.rm[data-room='group'] {
+  display: grid;
 }
 .glass .gi-mac {
-  grid-template-columns: 460px minmax(0, 1fr);
+  display: grid;
+  grid-template-columns: minmax(380px, 1fr) minmax(360px, 1.1fr);
+  gap: 11px;
+  place-self: start center;
+  width: min(100%, 1040px);
+  max-height: 100%;
+  min-height: 0;
+  &.one {
+    grid-template-columns: minmax(0, 480px);
+    justify-content: center;
+  }
   & .gi-column {
     display: flex;
     flex-direction: column;
@@ -353,31 +314,17 @@
     flex: none;
     padding: 17px 20px 18px;
   }
-  & .gi-first .gi-join {
-    margin-top: 16px;
-  }
-  & .gi-rest {
-    flex: 1 0 auto;
+  & .gi-first {
+    align-self: start;
   }
   & .gi-join .press {
     --bh: 40px;
     --bf: 13.5px;
   }
-  & .gi-market {
-    display: flex;
-    min-width: 0;
-    & > .main {
-      display: flex;
-      flex: 1;
-      flex-direction: column;
-      min-width: 0;
-      min-height: 0;
-      container: main/inline-size;
-    }
-  }
 }
-@media (min-width: 2600px) {
+@media (max-width: 900px) {
   .glass .gi-mac {
-    grid-template-columns: 560px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    overflow: hidden auto;
   }
 }

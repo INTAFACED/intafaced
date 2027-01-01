@@ -14,12 +14,13 @@ interface DeskRow {
   code: string;
   name: string;
   led_by: string | null;
+  leader: string;
 }
-const inApp = ({ code, name, led_by }: DeskRow, terms: DeskTerms): GroupInApp => ({ code, name, ledBy: led_by, terms });
+const inApp = ({ code, name, led_by, leader }: DeskRow, terms: DeskTerms): GroupInApp => ({ code, name, ledBy: led_by, leader, terms });
 
 async function deskOf(ctx: Context, code: string): Promise<DeskRow | null> {
   const [desk] = await ctx.sql<DeskRow[]>`
-    SELECT id, invite_code AS code, name, led_by FROM partner_desk.desks WHERE invite_code = ${code} AND status = 'active'`;
+    SELECT id, invite_code AS code, name, led_by, leader FROM partner_desk.desks WHERE invite_code = ${code} AND status = 'active'`;
   return desk ?? null;
 }
 
@@ -40,7 +41,7 @@ export async function groupOfAccount(ctx: Context, account: string): Promise<Gro
   // What their orders carry, and nothing beside it: so the page never says anything else than what is paid.
   const terms = await deskTermsOf(ctx, account);
   if (!terms) return null;
-  const [desk] = await ctx.sql<DeskRow[]>`SELECT id, invite_code AS code, name, led_by FROM partner_desk.desks WHERE id = ${terms.deskId}`;
+  const [desk] = await ctx.sql<DeskRow[]>`SELECT id, invite_code AS code, name, led_by, leader FROM partner_desk.desks WHERE id = ${terms.deskId}`;
   return desk ? inApp(desk, terms) : null;
 }
 

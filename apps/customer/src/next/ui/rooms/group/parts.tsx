@@ -1,19 +1,20 @@
 /**
  * A leader's link, opened in the app: who asks, what a trade costs, and what they will see. Read in seconds, joined with one press. Every amount is
- * worked out from what an order here really carries, to its last digit. The Mac and the phone each lay these pieces out in glass of their own.
+ * worked out from what an order here really carries, to its last digit. The laptop and the phone each lay these pieces out in glass of their own.
  */
-import { useState, type JSX, type ReactNode } from 'react';
-import { add, cmp, isZero, mul, places } from '../../base/dec.ts';
-import { money } from '../../base/format.ts';
-import { useLive } from '../../base/use-live.ts';
-import { still } from '../../base/known.ts';
-import type { Dec, Known, Live, Plug, Who } from '../../plug.ts';
-import type { Group, GroupCost } from '../../plug/group.ts';
-import { known } from '../columns/trail.ts';
+import { useContext, useEffect, useState, type JSX, type ReactNode } from 'react';
+import { add, cmp, isZero, mul, places } from '../../../base/dec.ts';
+import { money } from '../../../base/format.ts';
+import { still } from '../../../base/known.ts';
+import { useLive } from '../../../base/use-live.ts';
+import type { Dec, Known, Live, Who } from '../../../plug.ts';
+import type { Group, GroupCost, GroupPart } from '../../../plug/rooms/group.ts';
+import { HouseIs } from '../../columns/kit.tsx';
+import { known, type Page } from '../../columns/trail.ts';
+import type { ScreenProps } from '../screen.ts';
 import './group.css';
 
-const NOTHING: Live<never> = still<never>({ is: 'unknown', why: 'Invitations can’t be read right now.' });
-const NOBODY: Live<Group | null> = still<Group | null>({ is: 'known', value: null, at: 0 });
+const NO_LINK: Live<Group | null> = still<Group | null>({ is: 'known', value: null, at: 0 });
 
 /** Every digit an amount has, and never fewer than two after the point. */
 export const exactly = (a: Dec): string => `$${money(a, { places: Math.max(2, places(a)) })}`;
@@ -41,12 +42,14 @@ export const leaderOf = (g: Group): string => g.ledBy ?? 'the leader';
 const capital = (words: string): string => words.slice(0, 1).toUpperCase() + words.slice(1);
 
 export interface AtInvite {
-  readonly code: string;
+  readonly code: string | null;
   readonly said: Known<Group | null>;
   readonly group: Group | null;
   readonly who: Who | null;
   /** They trade in this very group. */
   readonly isIn: boolean;
+  /** They are in, and its leader changed the terms since: theirs stay the old ones until they say yes. */
+  readonly newer: boolean;
   /** They trade in another one. */
   readonly other: Group | null;
   readonly busy: boolean;
@@ -54,33 +57,49 @@ export interface AtInvite {
   /** They left this one just now. */
   readonly left: boolean;
   press(): void;
+  /** To the first trade. */
+  start(): void;
   /** Out of the group they are in, this one or the other. */
   leave(): void;
   again(): void;
 }
-/** Everything the page knows and does. `enter`: to where an account is made; `start`: to the first trade. */
-export function useInvite(plug: Plug, code: string, enter: () => void, start: () => void): AtInvite {
-  const part = plug.group,
-    said = useLive<Group | null>(part?.invite(code) ?? NOTHING),
-    mine = known(useLive(part?.mine ?? NOBODY)),
+/** The first trade: Bitcoin, without leverage, and nothing filled in. */
+export const FIRST: Page = { k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long', lever: 1 };
+/** Everything the page knows and does. */
+export function useInvite({ engine: part, plug, at }: ScreenProps<GroupPart>, start: () => void, door: () => void): AtInvite {
+  const house = useContext(HouseIs),
+    mine = known(useLive(part.mine)),
+    kept = known(useLive(part.invited)),
+    code = at || mine?.code || kept,
+    said = useLive<Group | null>(code ? part.invite(code) : NO_LINK),
     who = known(useLive(plug.who)),
     [busy, wait] = useState(false),
     [no, refuse] = useState<string | null>(null),
     [left, goes] = useState(false),
-    group = 'value' in said ? said.value : null,
-    isIn = !!mine && mine.code === code;
+    linked = 'value' in said ? said.value : null,
+    isIn = !!mine && mine.code === code,
+    newer = isIn && !!linked && linked.version > mine.version,
+    group = isIn && !newer ? mine : linked,
+    user = who?.as,
+    real = !!linked;
+  // Whoever signs up by a code in another tab, or comes back tomorrow, finds it again.
+  useEffect(() => {
+    if (at && real && user && !isIn) part.opens(at);
+  }, [part, at, real, user, isIn]);
   return {
     code,
     said,
     group,
     who,
     isIn,
+    newer,
     other: mine && !isIn ? mine : null,
     busy,
     no,
     left: left && !isIn,
+    start,
     leave() {
-      if (!part || !mine || busy) return;
+      if (!mine || busy) return;
       wait(true);
       refuse(null);
       void part
@@ -91,17 +110,18 @@ export function useInvite(plug: Plug, code: string, enter: () => void, start: ()
         )
         .finally(() => wait(false));
     },
-    again: () => part?.again(code),
+    again: () => code && part.again(code),
     press() {
-      if (!part || !group || busy) return;
-      if (isIn) return start();
-      if (who?.as === 'visitor') return enter();
+      if (!group || busy) return;
+      if (isIn && !newer) return start();
+      // An account first, and back here after it.
+      if (who?.as === 'visitor') return house.leave ? house.leave({ room: 'door', part: 'new' }) : door();
       wait(true);
       refuse(null);
       void part
         .join(group)
         .then(
-          (refused) => (refused ? refuse(refused.words) : start()),
+          (refused) => refused && refuse(refused.words),
           () => refuse('Something stopped on the way. Look whether you are in before you press again.'),
         )
         .finally(() => wait(false));
@@ -121,11 +141,11 @@ const Line = ({ name, of, note, mark }: { name: ReactNode; of: string; note?: st
   </div>
 );
 
-/** What the leader has from a trade, said only as far as it is so now: without a fee of ours there is nothing to share. */
-export const pays = (g: Group): string =>
+/** What the leader has from a trade, in the amounts of today. Without a fee of ours there is nothing to share. */
+export const earns = (g: Group): string =>
   isZero(g.cost.leader)
-    ? `INTAFACED takes no part of a trade now, so ${leaderOf(g)} gets nothing from yours.`
-    : `Whenever you do, ${leaderOf(g)} gets a part of the fee you pay anyway.`;
+    ? `INTAFACED takes no part of a trade now, so ${leaderOf(g)} earns nothing from yours.`
+    : `${capital(leaderOf(g))} earns ${exactly(mul(g.cost.leader, '1000', 'half-up'))} each time you buy or sell for $1,000.`;
 /** What the same trade costs somebody who is in no group. */
 export function without({ cost }: Group, dollars: Dec): string {
   const here = costsOf(cost, dollars).all,
@@ -133,13 +153,17 @@ export function without({ cost }: Group, dollars: Dec): string {
   return cmp(here, alone) === 0 ? `Without the group you pay the same ${exactly(here)}.` : `Without the group you pay ${exactly(alone)}.`;
 }
 
+const shortened = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;
 export function Asks({ group, isIn }: { group: Group; isIn: boolean }): JSX.Element {
   return (
     <header className="gi-asks">
       <p>{isIn ? 'You trade in' : group.ledBy ? `${group.ledBy} invites you to` : 'You are invited to'}</p>
-      <h1>{group.name}</h1>
-      <p className="gi-lead">You trade for yourself, with your own money. {pays(group)}</p>
-      {isIn ? null : <p className="gi-who">Nobody checks what a leader calls themselves. Join only if you know who sent you the link.</p>}
+      <h2>{group.name}</h2>
+      <p className="gi-lead">You trade for yourself, from your own wallet. {earns(group)}</p>
+      <p className="gi-who">
+        Led by wallet <span title={group.leader}>{group.ledBy ? shortened(group.leader) : group.leader}</span>.
+        {isIn ? null : ' INTAFACED hasn’t checked the name. Join only if you know who sent you the link.'}
+      </p>
     </header>
   );
 }
@@ -231,18 +255,32 @@ export function Cannot({ group }: { group: Group }): JSX.Element {
 
 /** The one press, and what it does. Whoever is in finds the way out right under it. */
 export function Join({ at }: { at: AtInvite }): JSX.Element | null {
-  const { group, who, isIn, other, busy, no, left } = at;
+  const { group, who, isIn, newer, other, busy, no, left } = at;
   if (!group) return null;
   const visitor = who?.as === 'visitor',
     out = isIn ? group : other,
-    say = isIn ? 'Trade Bitcoin' : busy && !other ? 'Joining…' : visitor ? `Sign up and join` : `Join ${group.name}`,
-    under = isIn
-      ? 'Your first ticket opens without leverage.'
-      : other
-        ? `You trade in ${other.name} now. It’s one group at a time: leave that one to join this one.`
-        : left
-          ? `You left. ${capital(leaderOf(group))} gets nothing from what you trade from now on.`
-          : `One signature: never more than ${percentOf(group.cost.most)} on top of the exchange’s own fee. Leave whenever you like.`;
+    say = newer
+      ? busy
+        ? 'Agreeing…'
+        : 'Agree to the new terms'
+      : isIn
+        ? 'Trade Bitcoin'
+        : busy && !other
+          ? 'Joining…'
+          : visitor
+            ? 'Create an account to join'
+            : `Join ${group.name}`,
+    under = newer
+      ? 'The leader changed what a trade pays them. Your old terms stay until you agree.'
+      : isIn
+        ? 'You’re in. Your first ticket opens without leverage.'
+        : other
+          ? `You trade in ${other.name} now. It’s one group at a time: leave that one to join this one.`
+          : left
+            ? `You left. ${capital(leaderOf(group))} gets nothing from what you trade from now on.`
+            : visitor
+              ? 'You come back to this page after it.'
+              : `One signature: never more than ${percentOf(group.cost.most)} on top of the exchange’s own fee. Leave whenever you like.`;
   return (
     <div className="gi-join">
       <button type="button" className="press" disabled={busy || !who || !!other} onClick={at.press}>
@@ -251,6 +289,11 @@ export function Join({ at }: { at: AtInvite }): JSX.Element | null {
       <p className={no ? 'gi-no' : undefined} role={no ? 'alert' : 'status'}>
         {no ?? under}
       </p>
+      {newer ? (
+        <button type="button" className="gi-out" disabled={busy} onClick={at.start}>
+          Trade Bitcoin on the old terms
+        </button>
+      ) : null}
       {out ? (
         <button type="button" className="gi-out" disabled={busy} onClick={at.leave}>
           Leave {out.name}
@@ -260,9 +303,9 @@ export function Join({ at }: { at: AtInvite }): JSX.Element | null {
   );
 }
 
-/** While there is no invitation to draw: it loads, it can't be read, or the link leads nowhere. */
+/** While there is no invitation to draw: it loads, it can't be read, the link leads nowhere, or nobody invited them. */
 export function NoInvite({ at, home }: { at: AtInvite; home: () => void }): JSX.Element {
-  const { said } = at;
+  const { said, code } = at;
   if (said.is === 'loading')
     return (
       <p className="gi-wait" role="status">
@@ -272,8 +315,10 @@ export function NoInvite({ at, home }: { at: AtInvite; home: () => void }): JSX.
   const dead = 'value' in said;
   return (
     <header className="gi-asks" role="status">
-      <h1>{dead ? 'This link leads to no group' : 'The invitation can’t be read right now'}</h1>
-      <p className="gi-lead">{dead ? 'Ask whoever sent it for the whole link, and open that one.' : said.why}</p>
+      <h2>{!code ? 'You are in no trading group' : dead ? 'This link leads to no group' : 'The invitation can’t be read right now'}</h2>
+      <p className="gi-lead">
+        {!code ? 'A leader’s link leads into one.' : dead ? 'Ask whoever sent it for the whole link, and open that one.' : said.why}
+      </p>
       <div className="gi-join">
         <button type="button" className="press" onClick={dead ? home : at.again}>
           {dead ? 'Look around' : 'Try again'}

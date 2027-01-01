@@ -28,7 +28,7 @@ import { closeOfToday, earnedFor, madeUpIn, membersFor } from './for-leader.js';
 import { mustNotKeepFailing } from './orders.js';
 import { VENUE_CAP_TENTHS_BP, checkedRecipients, mayGiveOut, feePercent, splitOf, termsOf } from './split.js';
 import { SEEN_BEFORE } from './settle.js';
-import { pretendsToBeUs } from './pretends.js';
+import { pretendsToBeUs, seen } from './pretends.js';
 import { insertSplit, leaderPart, leaderShares, startOrRead, type LeaderShares } from './early.js';
 import { takeReadings } from './statement.js';
 import { sure } from '@intafaced/feature-kit';
@@ -68,6 +68,22 @@ async function startReadings(ctx: Context, recipients: readonly string[]): Promi
     throw new Refusal('venue.unavailable', 'The exchange didn’t answer just now, so nothing was saved. Try again in a few seconds.');
 }
 
+/**
+ * A name that another leader goes by, or that reads like it: a member would take one for the other. First come, first served, and two at the same moment
+ * wait for each other.
+ */
+async function nobodyElses(tx: Tx, leader: string, names: readonly string[]): Promise<void> {
+  await tx`SELECT pg_advisory_xact_lock(hashtext('partner_desk.names'))`;
+  const others = await tx<{ name: string; led_by: string | null }[]>`
+    SELECT name, led_by FROM partner_desk.desks WHERE leader <> ${leader} AND status = 'active'`;
+  const taken = new Set(others.flatMap(({ name, led_by }) => [name, led_by ?? '']).map(seen));
+  if (names.map(seen).some((one) => one !== '' && taken.has(one)))
+    throw new Refusal(
+      'desk.name_someone_elses',
+      'Another group or leader goes by this name already, and members would take one for the other. Choose another one.',
+    );
+}
+
 export async function createDesk(
   ctx: Context,
   leader: string,
@@ -93,6 +109,7 @@ export async function createDesk(
   );
   const id = await ctx.sql
     .begin(async (tx) => {
+      await nobodyElses(tx, leader, [input.name, ...(input.ledBy === undefined ? [] : [input.ledBy])]);
       mayGiveOut(recipients, await startOrRead(tx, { shares: owner.shares, leader, now }));
       const [desk] = await tx<{ id: string }[]>`
         INSERT INTO partner_desk.desks (leader, name, led_by, invite_code, created_ms)

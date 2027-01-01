@@ -1,13 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { add } from '../../base/dec';
-import type { Group } from '../../plug/group';
-import { costsOf, exactly, pays, percentOf, without } from './index';
+import { add } from '../../../base/dec';
+import type { Group } from '../../../plug/rooms/group';
+import { costsOf, exactly, earns, percentOf, without } from './parts';
 
 const group = (leader: string, ours: string, most: string): Group => ({
   code: 'F3VgSKeCTZf1anc5',
   name: 'Night desk',
   ledBy: '@nightdesk',
+  leader: '0x2222222222222222222222222222222222222222',
   version: 1,
   cost: { exchange: '0.00045', leader, ours, most },
 });
@@ -25,11 +26,11 @@ describe('what an invitation says about money', () => {
   });
   // Catches: "the fee you pay anyway" and "you pay the same" where nobody pays one without the group.
   it('says only what is so at the fee of now', () => {
-    expect(pays(group('0.00003', '0.00002', '0.00005'))).toContain('the fee you pay anyway');
+    expect(earns(group('0.00003', '0.00002', '0.00005'))).toBe('@nightdesk earns $0.03 each time you buy or sell for $1,000.');
     expect(without(group('0.00003', '0.00002', '0.00005'), '1000')).toBe('Without the group you pay the same $0.50.');
     expect(without(group('0.00003', '0.00002', '0.0001'), '1000')).toBe('Without the group you pay $0.55.');
     const none = group('0', '0', '0');
-    expect(pays(none)).toContain('gets nothing');
+    expect(earns(none)).toContain('earns nothing');
     expect(without(none, '1000')).toBe('Without the group you pay the same $0.45.');
   });
 });

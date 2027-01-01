@@ -1,63 +1,40 @@
-/** A leader's invitation on the Mac: what they ask on the left, and beside it, live, the market where the first trade is made. */
-import type { JSX } from 'react';
-import type { Plug } from '../../plug.ts';
-import { Asks, Cannot, Costs, Join, NoInvite, Sees, useInvite } from '../group/index.tsx';
-import { Pane } from './pool.tsx';
-import type { Page } from '../columns/trail.ts';
-import { CoinIs, Dock } from './stage.tsx';
-import type { RoomProps } from './stage-keys.ts';
+/** A leader's invitation on the laptop: who asks and the one press, and beside it what a trade costs, what they see and what they can't do. */
+import { useContext, type JSX } from 'react';
+import type { GroupPart } from '../../../plug/rooms/group.ts';
+import { HouseIs } from '../../columns/kit.tsx';
+import { Pane } from '../../glass/pool.tsx';
+import type { ScreenProps } from '../screen.ts';
+import { Asks, Cannot, Costs, FIRST, Join, NoInvite, Sees, useInvite } from './parts.tsx';
 
-const BITCOIN: readonly Page[] = [{ k: 'coin', id: 'BTC' }];
-
-export function GroupRoom({
-  plug,
-  code,
-  enter,
-  start,
-  home,
-  way,
-}: {
-  plug: Plug;
-  code: string;
-  enter(part?: string): void;
-  start(): void;
-  home(): void;
-  way: RoomProps;
-}): JSX.Element {
-  const at = useInvite(plug, code, () => enter('new'), start);
+export function Group(props: ScreenProps<GroupPart>): JSX.Element {
+  const house = useContext(HouseIs),
+    at = useInvite(props, () => house.open('home', 0, '', FIRST), props.door),
+    { group } = at;
   return (
-    <div className="split gi-mac">
-      <div className="gi-column">
-        {at.group ? (
+    <div className={`gi-mac${group ? '' : ' one'}`}>
+      <Pane className="gi-pane gi-first" label="The invitation">
+        {group ? (
           <>
-            <Pane className="gi-pane gi-first" label="The invitation">
-              <Asks group={at.group} isIn={at.isIn} />
-              <Join at={at} />
-            </Pane>
-            <Pane className="gi-pane" label="What a trade costs">
-              <Costs group={at.group} />
-            </Pane>
-            <Pane className="gi-pane" label="What they see">
-              <Sees group={at.group} />
-            </Pane>
-            <Pane className="gi-pane gi-rest" label="What they can’t do">
-              <Cannot group={at.group} />
-            </Pane>
+            <Asks group={group} isIn={at.isIn} />
+            <Join at={at} />
           </>
         ) : (
-          <Pane className="gi-pane gi-first">
-            <NoInvite at={at} home={home} />
-          </Pane>
+          <NoInvite at={at} home={() => house.open('home', 0, '', null)} />
         )}
-      </div>
-      {/* Once they are in, the chart stays where it is and the ticket opens beside it. */}
-      {at.isIn || way.trail.length ? (
-        <Dock {...way} trail={way.trail.length ? way.trail : BITCOIN} />
-      ) : (
-        <Pane className="gi-market" edge={20} label="Bitcoin">
-          <CoinIs id="BTC" shown={null} free={false} readOnly />
-        </Pane>
-      )}
+      </Pane>
+      {group ? (
+        <div className="gi-column">
+          <Pane className="gi-pane" label="What a trade costs">
+            <Costs group={group} />
+          </Pane>
+          <Pane className="gi-pane" label="What they see">
+            <Sees group={group} />
+          </Pane>
+          <Pane className="gi-pane" label="What they can’t do">
+            <Cannot group={group} />
+          </Pane>
+        </div>
+      ) : null}
     </div>
   );
 }

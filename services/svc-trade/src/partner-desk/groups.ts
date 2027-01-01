@@ -46,7 +46,7 @@ export interface Fee {
 }
 
 /** What the person reads. Null where nothing true can be said: without a fee of ours, or when the exchange couldn't pay this leader. */
-export function inviteOf({ code, name, ledBy, terms }: GroupInApp, fee: Fee): GroupInvite | null {
+export function inviteOf({ code, name, ledBy, leader, terms }: GroupInApp, fee: Fee): GroupInvite | null {
   if (fee.oursBps === null || fee.oursBps <= 0n) return null;
   const carried = withLeadersPart({ builder: fee.builder, feeBps: fee.oursBps }, { basis: 'answered', terms });
   if (!carried.shares) return null;
@@ -55,6 +55,7 @@ export function inviteOf({ code, name, ledBy, terms }: GroupInApp, fee: Fee): Gr
     code,
     name,
     ledBy,
+    leader,
     version: terms.version,
     cost: {
       exchangeBps: formatAmount(fee.exchangeBps),

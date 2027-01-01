@@ -1,5 +1,5 @@
 /** A trading group: what its leader's link says before somebody joins, and which one they are in. */
-import type { Dec, Live, Refused } from '../plug.ts';
+import type { Dec, Live, Refused } from '../../plug.ts';
 
 /** Shares of a trade's value: "0.00045" is $0.45 of every $1,000. The first three together are what a trade costs. */
 export interface GroupCost {
@@ -17,6 +17,8 @@ export interface Group {
   readonly name: string;
   /** What the leader calls themselves; nobody checked it. Null: they gave no name. */
   readonly ledBy: string | null;
+  /** Their wallet, which nobody else can have: what a name can't prove, this does. */
+  readonly leader: string;
   /** Which terms these are. Joining is refused when they are others by then. */
   readonly version: number;
   readonly cost: GroupCost;
@@ -26,10 +28,18 @@ export interface GroupPart {
   invite(code: string): Live<Group | null>;
   /** Asks again for one that couldn't be read. */
   again(code: string): void;
+  /** Somebody stands at this link: it is kept for them, also through signing up and a day later, until they join. */
+  opens(code: string): void;
+  /** The link that is kept for them. */
+  readonly invited: Live<string | null>;
+  /** Neither in a group nor invited to one, so no list offers the room. */
+  readonly none: Live<boolean>;
+  /** One line for Home while an invitation waits. */
+  readonly waits: Live<string | null>;
   /** The group this person trades in. Null: none. */
   readonly mine: Live<Group | null>;
   /**
-   * Joins on the terms that were read, never on others. The wallet signs the most a trade may ever pay beside the exchange, and nothing where it
+   * Joins on the terms that were read, never on others, or says yes to newer ones of the group they are in. The wallet signs the most a trade may ever pay beside the exchange, and nothing where it
    * already did. Pressed twice, it happens once.
    */
   join(group: Group): Promise<Refused | null>;

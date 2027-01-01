@@ -119,6 +119,8 @@ export const groupInAppSchema = z.object({
   code: codeString,
   name: z.string().min(1).max(80),
   ledBy: z.string().min(1).max(80).nullable(),
+  /** The leader's wallet: a name can be made up, this can't. */
+  leader: z.string().regex(/^0x[0-9a-f]{40}$/),
   terms: deskTermsSchema,
 });
 export type GroupInApp = z.output<typeof groupInAppSchema>;

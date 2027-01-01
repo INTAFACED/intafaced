@@ -1515,6 +1515,7 @@ const door = createDoor({
   look: () => pageSession.retryRestore(),
   wallet: () => ownWallet(api.read(), madeOne, () => pick(true)),
   fromMail: () => takeFromMail(location, (to) => history.replaceState(history.state, '', to)),
+  leads: (code) => import('./rooms/group/door').then((m) => m.leads(api.read(), code)).catch(() => null),
 });
 
 /** Keeps this browser's Web Push subscription isolated across sign-out and account switches. */

@@ -187,7 +187,7 @@ export const ROOMS: readonly RoomOf[] = [
     called: ['my group', 'trading group', 'leave my group'],
     also: 'invitation leader join leave community',
     tells: 'Who leads it, what a trade costs, and the way out.',
-    sign: 'people',
+    sign: 'person',
     under: 'trade',
     needs: [],
     // Only a leader's link leads there, or the group they are in.

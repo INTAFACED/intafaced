@@ -118,9 +118,9 @@ export async function readiness(ctx: Context): Promise<ReadyView> {
   const small = share === undefined ? 'not set' : shareTooSmall(share);
   checks.push({ name: 'request share', ok: small === null, detail: small ?? `${share} points a minute` });
   await check("leader's part", async () => {
-    const { later, early, days, most, named } = leaderShares(ctx.env);
+    const { everybody, own, early, days, most, named } = leaderShares(ctx.env);
     const [begun] = await ctx.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM partner_desk.early_leaders`;
-    return `up to ${sharePercent(later)}. Early leaders up to ${sharePercent(early)} for ${days} days: ${named.size} named, ${sure(begun).n} begun, at most ${most}`;
+    return `up to ${sharePercent(everybody)}, and ${own.size} leaders have their own. Early leaders up to ${sharePercent(early)} for ${days} days: ${named.size} named, ${sure(begun).n} begun, at most ${most}`;
   });
   if (builder === undefined) checks.push({ name: 'fee account', ok: false, detail: 'not set' });
   else {

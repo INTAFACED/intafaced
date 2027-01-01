@@ -250,6 +250,7 @@ it('joins on what was read and on nothing else, once', async () => {
     code: desk.inviteCode,
     name: 'Night desk',
     ledBy: null,
+    leader: leader.address,
     terms: {
       deskId: desk.id,
       version: 1,

@@ -11,7 +11,9 @@ const NOTICE_MS = 30 * DAY_MS;
 
 export interface LeaderShares {
   /** Everybody's largest part of the app fee. */
-  readonly later: number;
+  readonly everybody: number;
+  /** The leaders the owner gave another one. */
+  readonly own: ReadonlyMap<string, number>;
   readonly early: number;
   readonly days: number;
   readonly most: number;
@@ -26,13 +28,17 @@ export function leaderShares(env: PartnerDeskEnv): LeaderShares {
     return value;
   };
   return {
-    later: need(env.PARTNER_DESK_LEADER_SHARE_MAX, 'owner.leader_share_unset', "The leader's part of the fee"),
+    everybody: need(env.PARTNER_DESK_LEADER_SHARE_MAX, 'owner.leader_share_unset', "The leader's part of the fee"),
+    own: env.PARTNER_DESK_LEADER_SHARES,
     early: need(env.PARTNER_DESK_EARLY_SHARE, 'owner.early_share_unset', "The early leaders' part of the fee"),
     days: need(env.PARTNER_DESK_EARLY_DAYS, 'owner.early_days_unset', "How long the early leaders' part holds"),
     most: need(env.PARTNER_DESK_EARLY_MOST, 'owner.early_most_unset', 'How many leaders can be early ones'),
     named: new Set(env.PARTNER_DESK_EARLY_LEADERS),
   };
 }
+
+/** This leader's largest part by today's settings, without what an early one was promised. */
+export const shareOf = ({ own, everybody }: LeaderShares, leader: string): number => own.get(leader) ?? everybody;
 
 export interface EarlyRow {
   leader: string;
@@ -50,6 +56,7 @@ const rowOf = async (tx: Tx, leader: string): Promise<EarlyRow | undefined> =>
  * once: the table is locked, so of two leaders who take the last place in the same moment only one gets it.
  */
 export async function startOrRead(tx: Tx, { shares, leader, now }: { shares: LeaderShares; leader: string; now: number }): Promise<number> {
+  const later = shareOf(shares, leader);
   // Held until the desk is stored, so that the end of the time cannot pass in between.
   await tx`SELECT 1 FROM partner_desk.early_leaders WHERE leader = ${leader} FOR SHARE`;
   let row = await rowOf(tx, leader);
@@ -57,11 +64,11 @@ export async function startOrRead(tx: Tx, { shares, leader, now }: { shares: Lea
     await tx`LOCK TABLE partner_desk.early_leaders IN SHARE ROW EXCLUSIVE MODE`;
     await tx`
       INSERT INTO partner_desk.early_leaders (leader, since_ms, until_ms, share, later_share)
-      SELECT ${leader}, ${now}, ${now + shares.days * DAY_MS}, ${shares.early}, ${shares.later}
+      SELECT ${leader}, ${now}, ${now + shares.days * DAY_MS}, ${Math.max(shares.early, later)}, ${later}
       WHERE (SELECT count(*) FROM partner_desk.early_leaders) < ${shares.most} ON CONFLICT DO NOTHING`;
     row = await rowOf(tx, leader);
   }
-  return mostNow(row, shares.later, now);
+  return mostNow(row, later, now);
 }
 
 /** The largest part a leader may give out now. What was promised to an early one never keeps them below what everybody else gets. */
@@ -77,12 +84,13 @@ export async function leaderPart(ctx: Context, leader: string): Promise<LeaderPa
     return null;
   }
   const { now } = await ctx.venue.clock();
-  const row = await rowOf(ctx.sql, leader);
+  const row = await rowOf(ctx.sql, leader),
+    most = shareOf(shares, leader);
   if (!row) {
-    const [later, early] = [sharePercent(shares.later), sharePercent(shares.early)];
-    const plain: LeaderPart = { share: shares.later, sharePercent: later, until: null, afterwardsPercent: null, notice: null };
+    const [later, early] = [sharePercent(most), sharePercent(shares.early)];
+    const plain: LeaderPart = { share: most, sharePercent: later, until: null, afterwardsPercent: null, notice: null };
     const [taken] = await ctx.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM partner_desk.early_leaders`;
-    if (!shares.named.has(leader) || sure(taken).n >= shares.most) return plain;
+    if (!shares.named.has(leader) || sure(taken).n >= shares.most || most >= shares.early) return plain;
     return {
       share: shares.early,
       sharePercent: early,
@@ -91,10 +99,10 @@ export async function leaderPart(ctx: Context, leader: string): Promise<LeaderPa
       notice: `You are one of the first leaders: your part is ${early} of the app fee for ${shares.days} days, counted from your first group, and ${later} after that.`,
     };
   }
-  return begunPart(row, shares.later, now);
+  return begunPart(row, most, now);
 }
 
-/** The same for a leader whose time has begun. `later` is everybody's part by today's settings, which can have changed since. */
+/** The same for a leader whose time has begun. `later` is their part by today's settings, which can have changed since. */
 export function begunPart(row: EarlyRow, later: number, now: number): LeaderPart {
   const until = Number(row.until_ms);
   const share = mostNow(row, later, now);

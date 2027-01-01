@@ -49,6 +49,27 @@ const schema = baseEnvSchema
       /** The largest part of the app fee a leader may give out, in thousandths of a percent (60000 is 60%). Early leaders get it after their time. The owner sets it. NO DEFAULT: blank refuses `owner.leader_share_unset`. */
       PARTNER_DESK_LEADER_SHARE_MAX: blankable(z.coerce.number().int().min(1).max(100_000)),
 
+      /**
+       * Leaders with a part of their own instead of that one: `0xabc…=60000,0xdef…=70000`. Blank: nobody has one. It says what they may give out from
+       * their next terms on; what members said yes to stays as it is.
+       */
+      PARTNER_DESK_LEADER_SHARES: z
+        .string()
+        .default('')
+        .transform((v) =>
+          v
+            .split(/[\s,]+/)
+            .filter(Boolean)
+            .map((one) => one.toLowerCase().split('=')),
+        )
+        .refine(
+          (list) => list.every(([who, share, more]) => /^0x[0-9a-f]{40}$/.test(who ?? '') && /^[1-9]\d{0,5}$/.test(share ?? '') && Number(share) <= 100_000 && more === undefined),
+          'must be wallet addresses, each with its part: 0x…=60000, with commas between them',
+        )
+        .transform((list) => list.map(([who, share]) => [who as string, Number(share)] as const))
+        .refine((list) => new Set(list.map(([who]) => who)).size === list.length, 'names one wallet twice')
+        .transform((list): ReadonlyMap<string, number> => new Map(list)),
+
       /** The same for the early leaders. NO DEFAULT: blank refuses `owner.early_share_unset`. */
       PARTNER_DESK_EARLY_SHARE: blankable(z.coerce.number().int().min(1).max(100_000)),
       /** How many leaders can ever be early ones. NO DEFAULT: blank refuses `owner.early_most_unset`. */

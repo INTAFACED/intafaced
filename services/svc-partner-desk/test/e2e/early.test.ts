@@ -16,6 +16,34 @@ async function named(count: number, settings: Record<string, string> = {}) {
   return leaders;
 }
 
+// Catches: a share that is one number for everybody, or a changed setting that reaches into terms members said yes to.
+it('each leader gives out as much as the owner gave them, and what stands stays', async () => {
+  const [known, early] = [newWallet(), newWallet()];
+  world = await World.open({
+    PARTNER_DESK_LEADER_SHARE_MAX: '25000',
+    PARTNER_DESK_LEADER_SHARES: `${addressOf(known)}=60000`,
+    PARTNER_DESK_EARLY_SHARE: '70000',
+    PARTNER_DESK_EARLY_LEADERS: addressOf(early),
+  });
+  const most = async (who: Awaited<ReturnType<World['person']>>, name: string, share: number) => {
+    await expect(who.createDesk(name, [{ address: who.address, share: share + 1 }])).rejects.toEqual(refusedWith('split.shares_above_leader_part'));
+    return who.createDesk(name, [{ address: who.address, share }]);
+  };
+  const anybody = await world.person('0');
+  expect((await most(anybody, 'Anybody', 25_000)).leaderPart).toMatchObject({ share: 25_000, until: null });
+  const named = await world.person('0', known),
+    desk = await most(named, 'Known', 60_000),
+    member = await world.member(desk);
+  expect(desk.leaderPart).toMatchObject({ share: 60_000, until: null });
+  expect((await most(await world.person('0', early), 'Early', 70_000)).leaderPart).toMatchObject({ share: 70_000, afterwardsPercent: '25%' });
+
+  await world.restart(undefined, { PARTNER_DESK_LEADER_SHARES: '' });
+  const now = await named.get<typeof desk>(`/v1/desks/${desk.id}`);
+  expect(now.split).toEqual(desk.split);
+  expect(now.leaderPart).toMatchObject({ share: 25_000 });
+  expect(await member.get('/v1/me')).toMatchObject({ termsToAccept: null, memberOf: { terms: { recipients: [{ share: 60_000 }] } } });
+});
+
 describe('the end of the time', () => {
   // Catches: the end of a leader's early time accepts a new split for a member who never accepted it, or goes on giving out the larger
   // part; no ordinary test lets such a time end against the real service.
