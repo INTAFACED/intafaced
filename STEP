@@ -1,1 +1,1 @@
-print(await say(op, 1400), JSON.stringify(await k(op).locator('button').allInnerTexts())); print(await op.locator('.k-list .y-row').first().getAttribute('aria-expanded'), await op.locator('.k-in').count());
+print((await op.locator('.k-in').innerText()).replace(/\n+/g,' / ').slice(0,600), JSON.stringify(await op.locator('.k-in button').allInnerTexts())); await op.screenshot({path: kit.here.out + '/dep.png'}).catch((e)=>print(String(e).slice(0,100)));
