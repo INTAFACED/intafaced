@@ -1,6 +1,8 @@
-await page.getByRole('button',{name:'Open your savings'}).first().click(); await page.waitForTimeout(6000);
-await page.getByRole('button',{name:/One month later/}).click(); await page.waitForTimeout(20000); await t.snap('savings-month-later');
-const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-await t.go('/money'); await page.waitForTimeout(6000); await t.snap('month-after');
-const m=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-return {sav:a.slice(a.indexOf('Savings balance'), a.indexOf('Savings balance')+300), money:m.slice(0,200), month: m.slice(m.indexOf('Month by month'), m.indexOf('Month by month')+700)};
+const ph = await open('phone'); const p=ph.page; await ph.go('/money'); await p.waitForTimeout(3000);
+const b = p.getByText('Month by month',{exact:false}).first();
+const n = await b.count();
+if (n) { await b.scrollIntoViewIfNeeded(); await p.waitForTimeout(800); }
+const a=(await p.locator('body').innerText()).replace(/\n+/g,' · ');
+await ph.snap('month-phone');
+const btns=(await p.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean)));
+return {n, month: a.slice(a.indexOf('Month by month'), a.indexOf('Month by month')+500), url: p.url(), btns: btns.filter(x=>/month|activity|statement|balances|savings/i.test(x))};
