@@ -1,16 +1,6 @@
-const pane = page.locator('main.rm .pane').first();
-await page.getByRole('button', { name: 'I paid $23.47 with it', exact: true }).click(); await kit.wait(2500);
-print('after use:', await kit.squash(page.locator('main.rm')));
-await t.go('/money'); await kit.wait(2500); print('money:', await kit.squash(page.locator('.m-kept-row'))); await t.snap('money');
-await t.go('/activity'); await kit.wait(2500); print('activity:', (await kit.squash(page.locator('main'))).slice(0, 700));
-await page.getByText('Paid Grocer One').first().click(); await kit.wait(2500); await t.snap('activity');
-print('story:', await kit.squash(page.locator('.a-story')));
-const p = await home('phone');
-await p.page.goto(page.url().replace(/\/activity.*/, '/my/passes')); await kit.settlePage(p.page); await p.snap('room');
-print('phone room:', await kit.squash(p.page.locator('main.rm')));
-await p.page.getByRole('button', { name: /^G ?Grocer One.*left/ }).first().tap(); await kit.wait(2500); await p.snap('pass');
-await p.page.getByRole('button', { name: 'Show at the till', exact: true }).last().tap(); await kit.wait(700); await p.snap('till');
-await p.ctx?.setOffline?.(true); await kit.wait(18000);
-await p.page.getByRole('button', { name: 'Close', exact: true }).last().tap(); await kit.wait(700); await p.snap('offline');
-print('offline:', await kit.squash(p.page.locator('main.rm')));
-await p.ctx?.setOffline?.(false);
+await page.goto(kit.PUBLIC + '/activity'); await kit.settlePage(page); await kit.wait(2000);
+await t.snap('activity');
+const all = page.getByText('Paid Grocer One'); print('lines', await all.count());
+for (let i = 0; i < await all.count(); i++) if (await all.nth(i).isVisible()) { await all.nth(i).click(); break; }
+await kit.wait(2500); await t.snap('activity-open');
+print('opens', await page.getByRole('button', { name: 'Open the pass' }).count(), (await kit.squash(page.locator('.a-story'))).slice(0, 500));
