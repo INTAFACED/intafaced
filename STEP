@@ -1,6 +1,8 @@
 const out = {};
-const txt = async () => (await page.locator('body').innerText()).split('\n').filter(l=>l.trim()).join(' | ').slice(0,1500);
-await page.getByRole('button', { name: 'Home', exact: true }).first().click(); await page.waitForTimeout(3500);
-await t.snap('w9-home');
-out.home = await txt();
+const txt = async () => (await page.locator('body').innerText()).split('\n').filter(l=>l.trim()).join(' | ').slice(0,900);
+await page.getByText('BTC sold', { exact: true }).first().click(); await page.waitForTimeout(3000);
+await t.snap('w10-receipt'); out.receipt = await txt();
+await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
+await page.getByText('Upcoming', { exact: true }).first().click(); await page.waitForTimeout(2000);
+await t.snap('w10-upcoming'); out.up = await txt();
 return out;
