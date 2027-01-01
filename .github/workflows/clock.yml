@@ -1,0 +1,52 @@
+# Throw-away: the app's tests with the computer's clock at a month's end. Never merged.
+name: Clock
+on:
+  push:
+    branches: [chance/clock]
+permissions:
+  contents: read
+jobs:
+  clock:
+    name: ${{ matrix.at }} ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 30
+      matrix:
+        at:
+          [
+            '2027-01-09 12:00:00',
+            '2027-01-13 00:20:00',
+            '2027-01-20 23:50:00',
+            '2027-02-01 00:20:00',
+            '2027-02-15 12:00:00',
+            '2027-03-01 00:10:00',
+            '2027-04-01 01:30:00',
+            '2027-07-01 00:10:00',
+            '2027-10-31 23:50:00',
+            '2028-01-01 00:20:00',
+          ]
+        part: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - run: sudo apt-get install -y -qq libfaketime > /dev/null && ls /usr/lib/x86_64-linux-gnu/faketime/
+      - run: node_modules/.bin/turbo run build '--filter=@intafaced/customer^...'
+      - name: Play
+        env:
+          AT: ${{ matrix.at }}
+          PART: ${{ matrix.part }}
+        run: |
+          cd apps/customer
+          export TZ=UTC
+          code=0
+          env LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 FAKETIME="@$AT" FAKETIME_DONT_FAKE_MONOTONIC=1 DONT_FAKE_MONOTONIC=1 \
+            sh -c 'date; exec node node_modules/vitest/vitest.mjs run src/ --shard="$PART/5"' > /tmp/out.txt 2>&1 || code=$?
+          sed -i 's/\x1b\[[0-9;]*m//g' /tmp/out.txt
+          head -1 /tmp/out.txt
+          grep -E " FAIL |Test Files|Unhandled" /tmp/out.txt | sort -u | head -60
+          grep -E -A12 " FAIL " /tmp/out.txt | head -150
+          exit "$code"
