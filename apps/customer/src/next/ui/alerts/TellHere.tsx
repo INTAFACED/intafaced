@@ -30,7 +30,8 @@ import './tell-here.css';
 
 const UNREAD: Live<Telling> = still<Telling>({ is: 'loading' });
 const told = <T,>(one: Known<T> | undefined): T | null => (one && 'value' in one ? one.value : null);
-const asksOf = (plug: Plug) => plug.kept?.('tell-asks', 0);
+/** Counted apart for their protected money: whoever said no after an alert was never asked about that. */
+const asksOf = (plug: Plug, moment?: Moment) => (moment === 'protected' ? plug.kept?.('tell-protected', 0) : plug.kept?.('tell-asks', 0));
 const placeOf = (plug: Plug) => plug.kept?.<Place | null>('tell-place', null);
 
 const useTelling = (plug: Plug): Telling | null => told(useLive(plug.person?.telling ?? UNREAD));
@@ -275,15 +276,16 @@ const Quiet = ({ press, children }: { press(): void; children: ReactNode }): JSX
 
 export interface TellInsideProps {
   plug: Plug;
+  moment?: 'alert' | 'protected';
   market?: MarketId | null;
   /** Over a list of alerts: only its button. */
   small?: boolean;
 }
 /** Under the words of an alert that was just set, or over a list of them. */
-export function TellInside({ plug, market = null, small = false }: TellInsideProps): JSX.Element {
-  const asks = useMemo(() => asksOf(plug), [plug]),
-    can = useCan(plug, 'alert'),
-    [first, set] = useState(() => !small && asksAgain('alert', told(asks?.read()) ?? 0)),
+export function TellInside({ plug, moment = 'alert', market = null, small = false }: TellInsideProps): JSX.Element {
+  const asks = useMemo(() => asksOf(plug, moment), [plug, moment]),
+    can = useCan(plug, moment),
+    [first, set] = useState(() => !small && asksAgain(moment, told(asks?.read()) ?? 0)),
     [turn, again] = useState(0),
     counted = useRef(false);
   useEffect(() => (small ? undefined : tellHere.stands()), [small]);
@@ -297,7 +299,7 @@ export function TellInside({ plug, market = null, small = false }: TellInsidePro
       <Offer
         key={turn}
         plug={plug}
-        moment="alert"
+        moment={moment}
         market={market}
         first={first}
         inside

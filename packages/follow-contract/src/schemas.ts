@@ -38,11 +38,20 @@ export const termsSchema = z.object({
   mostLoss: asked(part, { least: 0.01, most: 1 }, 'Between 0.01 and 1.').default('0.5'),
   /**
    * Every order that opens or adds has a stop so far from the price: a tenth is "0.1". All stops together stay inside `mostLoss`, so an order that
-   * could lose more comes out smaller. Left out: there are none. A copy with practice money always has one.
+   * could lose more comes out smaller. Left out: there are none. A copy with practice money always has one, and with one nothing is borrowed: all that
+   * is open never comes to more than their own money (`withoutBorrowing`). So the exchange never closes anything by force before its stop.
    */
-  stop: asked(part, { least: 0.01, most: 0.9 }, 'Between 0.01 and 0.9.').optional(),
+  stop: asked(part, { least: 0.01, most: 0.5 }, 'Between 0.01 and 0.5.').optional(),
 });
 export type Terms = z.infer<typeof termsSchema>;
+/** Whoever follows with a stop follows with their own money alone, so more than once their money is no choice there. */
+export const withoutBorrowing = (terms: Terms): Terms => {
+  // Only a comparison: the part itself stays the text it is.
+  const atMostOnce = (times: string): string => (Number(times) > 1 ? '1' : times);
+  return terms.stop === undefined
+    ? terms
+    : { ...terms, mostLeverage: atMostOnce(terms.mostLeverage), mostPerMarket: atMostOnce(terms.mostPerMarket) };
+};
 
 export const lookRequestSchema = z.object(
   {
@@ -215,6 +224,11 @@ export const answerSchema = z.object({
   worstFall: amount.nullable(),
   /** By the known prices it can't have been deeper than this in between. Show it with `worstFall` where the two differ. */
   worstFallAtMost: amount.nullable(),
+  /**
+   * The hour in which a price moved farthest while they traded it, as a part of the price: 0.13. A stop met on such a way sells where it can and not at
+   * its own price. Null: no price of an hour is known. Absent in answers from before.
+   */
+  sharpest: z.object({ market: z.string(), at: instantSchema, part: amount }).nullable().optional(),
   /** When the loss limit ended it. */
   stoppedAt: instantSchema.nullable(),
   /** When the exchange closed everything by force. */
@@ -285,6 +299,8 @@ export const lookSchema = z.object({
   readAt: instantSchema.nullable(),
   /** Why nobody can follow this trader, whatever the terms, in words. Null: somebody can. Absent while it is being read. */
   notToFollow: z.string().nullable().optional(),
+  /** Its answer was worked out by an older rule, so none is told. Opened, it is read again. */
+  isOld: z.boolean().optional(),
   /** One of the traders that were drawn by lot. It belongs to nobody, so nobody can delete it, and following one begins with a look of one's own. */
   isDrawn: z.boolean().optional(),
 });
@@ -311,15 +327,24 @@ export const whyNotNames = [
 const followId = z.string().uuid();
 
 /**
- * What a run with limits in svc-trade asks, on this machine: what to hold now of a trader it follows. `worth`: what its account is worth now. `held`:
- * everything it holds, once no order of its own is on its way. A size below zero is a short.
+ * What a run with limits in svc-trade asks, on this machine: what to hold now of a trader it follows. `worth`: what its account is worth now. `own`:
+ * what of it is its own to open something with. `held`: everything it holds, once no order of its own is on its way, and the dollars it was opened for.
+ * A size below zero is a short.
  */
 export const wantsAskedSchema = z.strictObject({
   followId,
   worth: amount,
+  own: amount,
+  /** The part of everything open that this money still carries, 1 for all of it. */
+  stays: amount,
   /** What new stops may still take before one of its limits, once all that are there are met. Left out: an order isn't made smaller for that. */
   left: amount.optional(),
-  held: z.array(z.strictObject({ market: z.string().min(1).max(40), size: amount })).max(200),
+  held: z.array(z.strictObject({ market: z.string().min(1).max(40), size: amount, opened: amount })).max(200),
+  /** The newest trade of theirs (the number in its `id`) in each market for which an opening left. Left out: whatever was wanted counts as opened. */
+  opened: z
+    .array(z.strictObject({ market: z.string().min(1).max(40), n: z.number().int().min(0) }))
+    .max(200)
+    .optional(),
 });
 export type WantsAsked = z.infer<typeof wantsAskedSchema>;
 /**
@@ -327,7 +352,8 @@ export type WantsAsked = z.infer<typeof wantsAskedSchema>;
  * alone decides with its own limits whether an order leaves. The rules for whoever takes it:
  * - `asOf`: everything the trader did up to then is in it. When it gets old, nothing opens any more.
  * - Every market that was asked about is in it. One that is missing is an unknown and never a zero.
- * - `id` names the trader's own trade behind it, and the same one always has the same `size`. One `id` opens at most one order.
+ * - `id` names the trader's own trade behind it, and the same one always has the same `size`. One `id` opens at most one order. Only when they
+ *   turned is it "0" first, until nothing of the old side is held.
  * - After `opensUntil` it only makes a position smaller.
  * - `over`: it can't go on. Everything is "0" then.
  */
@@ -352,7 +378,9 @@ export type Wants = z.infer<typeof wantsSchema>;
 export const followStandsSchema = z.object({
   is: z.enum(['may_run', 'not_theirs']),
   /** The answer they said yes to: its verdict, its first sentence and its terms. Null: it isn't theirs. */
-  shown: z.object({ verdict: answerSchema.shape.verdict, few: z.boolean(), says: z.string(), terms: takenTermsSchema }).nullable(),
+  shown: z
+    .object({ trader: z.string(), verdict: answerSchema.shape.verdict, few: z.boolean(), says: z.string(), terms: takenTermsSchema })
+    .nullable(),
 });
 export type FollowStands = z.infer<typeof followStandsSchema>;
 
@@ -386,7 +414,7 @@ export const followSchema = z.object({
 export type Follow = z.infer<typeof followSchema>;
 
 /** Why something was closed that no trade of theirs asked for. */
-export const ownNames = ['stop', 'limit', 'you', 'ended'] as const;
+export const ownNames = ['stop', 'limit', 'you', 'ended', 'forced'] as const;
 /** What a copy really did, as svc-trade tells it to its person. */
 export const besideAskedSchema = z.strictObject({
   /** What it began with. */
@@ -402,6 +430,8 @@ export const besideAskedSchema = z.strictObject({
         price: amount,
         /** All that was paid for it. */
         fee: amount,
+        /** What the exchange covered of the loss, above zero, or kept of the money behind it, below zero, when it closed it by force. */
+        settled: amount.optional(),
         at: instantSchema,
         why: z.enum(ownNames).nullable(),
       }),

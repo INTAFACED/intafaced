@@ -4,6 +4,7 @@
  */
 import { memo, useContext, useEffect, useRef, useState, type JSX, type RefObject } from 'react';
 import type { Visit } from '../../base/house.ts';
+import { COPY_PART } from '../../places.ts';
 import type { Message } from '../../plug/markets.ts';
 import type { Plug, Position } from '../../plug.ts';
 import { Face, HouseIs, day, hour, many, useKnown, usePlug } from '../columns/kit.tsx';
@@ -55,6 +56,7 @@ function pageOf(plug: Plug, m: Message): Page | null {
 /** The very thing in another room that a notice is about. It goes before the page of its coin. */
 function roomOf(plug: Plug, m: Message): Visit | null {
   if (plug.follow && m.look) return { room: 'follow', part: m.look };
+  if (plug.follow && m.copy) return { room: 'follow', part: COPY_PART + m.copy };
   return plug.alone && m.idea ? { room: 'lab', part: m.idea } : null;
 }
 

@@ -61,8 +61,12 @@ export async function signInThere(page, { email, password }) {
 /** Presses what the bar on top offers a visitor for signing in. The desk's empty account box offers the same once more. */
 export const goToSignIn = (page) => page.locator('header').getByRole('button', { name: 'Sign in', exact: true }).click({ timeout: 30_000 });
 
-/** The press that opens a wallet. The first time on a device it asks which one, unless we made them one. */
-export const walletPress = (within) => within.getByRole('button', { name: /^(Open|Choose) your wallet/ }).first();
+/**
+ * The press that opens a wallet. The first time on a device it asks which one, unless we made them one. In a second tab the wallet they chose
+ * hasn't let the page in yet: after a few seconds the same press names it, because it stands closed (#22073).
+ */
+const OPENS = `Open (?:your wallet|${TEST_WALLET.name})`;
+export const walletPress = (within) => within.getByRole('button', { name: new RegExp(`^(?:${OPENS}|Choose your wallet)`) }).first();
 export const CHOOSE = 'Choose your wallet';
 /** What the new front asks for before an order can go, each by the start of its button. The fee stands there with its number, by itself or in one step with another. */
 export const ASKS = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
@@ -123,8 +127,9 @@ export async function secondDesk(page, privateKey) {
   await installTestWallet(page, { chainId, privateKey });
   await page.goto('/trade/futures');
   await expectFront(page, 'next');
-  const connect = ticket(page).getByRole('button', { name: 'Open your wallet', exact: true });
+  const connect = ticket(page).getByRole('button', { name: new RegExp(`^${OPENS}$`) });
   await connect.click({ timeout: 30_000 });
+  await expect(connect, 'the wallet opened').toHaveCount(0, { timeout: 30_000 });
 }
 
 /**
@@ -315,8 +320,21 @@ export async function sizeIn(order, unit) {
   await order.getByRole('listbox', { name: 'Size in', exact: true }).locator(`[role=option][data-unit="${unit}"]`).click();
   await expect(now).toHaveAttribute('aria-expanded', 'false');
 }
-/** Fills the ticket for a trade of so many coins, with its stop. Nothing is reviewed yet. */
-export async function fillTicket(page, { market, side, size, price = null, stop, target }) {
+const follow = (place) => place.getByRole('checkbox', { name: 'Trailing', exact: true });
+/** Several targets: each its price and the percent of the trade it closes there. */
+async function fillTargets(place, targets) {
+  for (let more = 1; more < targets.length; more += 1) await place.getByRole('button', { name: '+ Another target', exact: true }).click();
+  for (const [i, { at, percent }] of targets.entries()) {
+    const row = place.locator('.targetRow').nth(i);
+    await field(row, `Take profit ${i + 1}`).fill(at);
+    await field(row, 'Closes').fill(percent);
+  }
+}
+/**
+ * Fills the ticket for a trade of so many coins, with its stop. Nothing is reviewed yet. `trail`: the stop follows the price at so many percent.
+ * `targets`: several, each for a part of the trade.
+ */
+export async function fillTicket(page, { market, side, size, price = null, stop, trail, target, targets }) {
   await atTheDesk(page);
   await windowsAway(page);
   // The group's own button stands before it, and on a narrower screen its words are hidden.
@@ -333,11 +351,16 @@ export async function fillTicket(page, { market, side, size, price = null, stop,
   await sizeIn(order, 'base');
   await field(order, 'Size').fill(size);
   if (price !== null) await field(order, 'Limit price').fill(price);
-  await field(order, 'Stop loss price').fill(stop);
-  if (target) {
+  if (trail) {
+    await follow(order).check();
+    await field(order, 'Stop loss distance').fill(trail);
+  } else await field(order, 'Stop loss price').fill(stop);
+  const first = target ?? targets?.[0].at;
+  if (first) {
     await order.getByRole('button', { name: '+ Take profit', exact: true }).click();
-    await order.getByRole('textbox', { name: 'Take profit price', exact: true }).fill(target);
+    await order.getByRole('textbox', { name: 'Take profit price', exact: true }).fill(first);
   }
+  if (targets) await fillTargets(order, targets);
 }
 const marginFace = (page) => page.getByRole('button', { name: 'Margin mode and leverage', exact: true });
 /** The panel under "Cross · 1×" in the head of the ticket, where the margin and the leverage of the next order are chosen. */
@@ -417,6 +440,22 @@ export async function anotherStop(page, market, stop, target) {
   if (target !== undefined) await windowOf(page).getByRole('textbox', { name: 'Take profit', exact: true }).fill(target);
   return act(page, windowOf(page).getByRole('button', { name: 'Review exits', exact: true }), { inWindow: true });
 }
+/** The stop of an open trade follows the price at so many percent from now on. */
+export async function anotherTrail(page, market, percent) {
+  await windowOfPosition(page, market);
+  await follow(windowOf(page)).check();
+  await field(windowOf(page), 'Stop loss distance').fill(percent);
+  return act(page, windowOf(page).getByRole('button', { name: 'Review exits', exact: true }), { inWindow: true });
+}
+/** A stop that follows the price gives way to one that stands at this price. */
+export async function standingStop(page, market, stop) {
+  await windowOfPosition(page, market);
+  await follow(windowOf(page)).uncheck();
+  await windowOf(page)
+    .getByRole('textbox', { name: /^Stop loss$/ })
+    .fill(stop);
+  return act(page, windowOf(page).getByRole('button', { name: 'Review exits', exact: true }), { inWindow: true });
+}
 export async function anotherPrice(page, from, to) {
   await windowsAway(page);
   await listOf(page, 'Open orders');
@@ -429,11 +468,11 @@ export async function anotherPrice(page, from, to) {
 export const cancel = (page, price) => act(page, order(page, price).getByRole('button', { name: /^Cancel / }), { list: 'Open orders' });
 
 const reviewOf = (page) => page.locator('dialog.review');
-/** The one button that sends. For a stop or a target it says what it does: "Set BTC stop to 45,200", "Remove BTC target". */
+/** The one button that sends. For a stop or a target it says what it does: "Set BTC stop to 45,200", "Let BTC stop follow by 5%", "Remove BTC target". */
 const yes = (page) =>
   reviewOf(page)
     .locator('.confirmFoot')
-    .getByRole('button', { name: /^(Confirm|Set|Remove) / });
+    .getByRole('button', { name: /^(Confirm|Set|Let|Remove) / });
 /**
  * Gives the permission for stops where the ticket asks for it instead of Review. A walk that watches what a review sends calls it first, because the wallet's
  * yes is sent too: that one signature, and no order with it.
@@ -482,6 +521,11 @@ export async function review({ page, button, list, refusal, stops, inWindow }) {
   // What will be sent: its one sentence and its figures, without what else the window says about the account.
   const said = sends ? reviewOf(page).locator('.statement, .facts') : reviewOf(page);
   return { sends, words: (await said.allInnerTexts()).join('\n') };
+}
+/** A stop further away than the one that stands risks more: the review sends it only after a yes to that. */
+export async function acceptWider(page) {
+  await expect(yes(page), 'a wider stop waits for its own yes').toBeDisabled();
+  await reviewOf(page).getByRole('checkbox', { name: 'Accept wider stop' }).check();
 }
 /** Sends what was reviewed, with an impatient second press. */
 export const send = ({ page }) => yes(page).dblclick();

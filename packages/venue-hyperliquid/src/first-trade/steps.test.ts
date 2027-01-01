@@ -34,7 +34,14 @@ const PLAN: FirstTradePlan = { run: 'test-1', symbol: 'BTC-PERP', usd: a('60'), 
 const run = async (venue: RunningVenue, plan: FirstTradePlan = PLAN) => {
   const lines: string[] = [];
   const chain = { holds: async () => 0n, mined: async () => true };
-  const ended = await firstTrade({ venue, owner: wallet, chain, plan, say: (line) => lines.push(line), tradingKey: made('trader') }).then(
+  const ended = await firstTrade({
+    venue,
+    owner: wallet,
+    chain,
+    plan,
+    say: (line) => lines.push(line),
+    tradingKey: made(`trader ${plan.run}`),
+  }).then(
     () => null,
     (error: unknown) => (error instanceof Error ? error.message : String(error)),
   );
@@ -63,20 +70,23 @@ describe('the first trade', () => {
     expect((await sim.fills(account, new Date(0))).value).toHaveLength(3);
   });
 
-  it('closes what it opened when a step goes wrong in between, and says so', async () => {
+  it('looks again when a look gets no answer, and closes what it opened when a figure is another one', async () => {
     const { sim, venue } = await exchange();
     let answers = 0;
-    const breaks: RunningVenue = {
-      ...venue,
-      // The order is in, and then the exchange can't be asked for its position once.
-      positions: async (...asked) => {
-        answers += 1;
-        if (answers === 2) throw new Error('the line broke');
-        return await venue.positions(...asked);
-      },
+    const once = (bad: RunningVenue['positions']): RunningVenue => {
+      answers = 0;
+      return { ...venue, positions: async (...asked) => await ((answers += 1) === 2 ? bad : venue.positions)(...asked) };
     };
-    const { lines, ended } = await run(breaks);
-    expect(ended).toBe('the line broke');
+    const broken = once(async () => {
+      throw new Error('the line broke');
+    });
+    expect((await run(broken, { ...PLAN, run: 'broken-line' })).ended).toBeNull();
+    const other = once(async (...asked) => {
+      const seen = await venue.positions(...asked);
+      return { ...seen, value: seen.value.map((one) => ({ ...one, size: a('0.002') })) };
+    });
+    const { lines, ended } = await run(other);
+    expect(ended).toBe('the position: we have 0.001, the exchange says 0.002');
     expect(lines.join('\n')).toMatch(/stopped with 0\.001 open: closing it[^]*nothing is open any more/);
     const account = { venueId: sim.venue.id, owner, subAccount: null };
     expect((await sim.positions(account)).value).toEqual([]);

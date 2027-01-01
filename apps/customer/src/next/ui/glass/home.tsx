@@ -106,7 +106,7 @@ const PLACE = {
   wallet: 'Dollars in your wallet',
   spending: 'In Spending',
   protected: 'Protected money',
-  ideas: 'Your ideas',
+  ideas: 'Ideas and copies',
   orders: 'Dollars for orders from your wallet',
   savings: 'Your savings',
 } as const;

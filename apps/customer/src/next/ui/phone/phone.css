@@ -1041,6 +1041,9 @@ body {
 }
 /* "DOGE auto-close 0.20812": the price it happens at is read whole, under the words where it has no room beside them. */
 .ph .coming .thin .ln b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   display: flex;
   flex-wrap: wrap;
   column-gap: 7px;
@@ -4701,7 +4704,7 @@ body {
   & .lossDetails[aria-expanded='true']::before {
     content: '▾ ';
   }
-  &[data-loss='simple'] > :is(.f-chips, .f-row, .f-ends, .f-chart, .facts, .f-when:not(:has(input))) {
+  &[data-loss='simple'] > :is(.f-chips.small, .f-row, .f-ends, .f-chart, .facts, .f-when:not(:has(input))) {
     display: none;
   }
   & + .f-go .f-note {

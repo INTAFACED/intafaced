@@ -77,7 +77,7 @@ export function createStands(): (whose: string, now: Answer<Seen>) => Answer<Hav
     if (last?.whose !== whose) last = null;
     if (!has(now)) return now;
     // who keeps the money is known once it was said, also while the exchange is silent
-    const said = now.value.exchange === null && last ? { ...now.value, exchange: last.seen.exchange } : now.value;
+    const said = now.value.exchange === null && last ? { ...now.value, exchange: last.seen.exchange, yours: last.seen.yours } : now.value;
     const seen = last ? filled(said, last.seen) : said;
     // A copy is everything by itself, whatever lies beside it.
     const passed = !now.value.copied && isOver(seen.savings);

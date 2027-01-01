@@ -83,7 +83,7 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
               }}
               waits={offer.waits}
             />
-            <NotCovered waits={offer.waits} />
+            <NotCovered waits={offer.waits} account={account} />
           </div>
         ) : !old ? (
           <Trying offer={offer} choice={choice} set={set} />

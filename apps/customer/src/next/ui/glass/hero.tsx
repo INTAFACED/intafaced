@@ -7,6 +7,7 @@ import { useCopiedAt } from '../first/reading.tsx';
 import { useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { isWithout } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
+import { kindOf } from '../../base/also.ts';
 import { ifClosed } from '../../base/at-price.ts';
 import { useBlank } from '../../base/blank.ts';
 import { add, sign, sub, toPixel } from '../../base/dec.ts';
@@ -563,7 +564,7 @@ function Told({
         }),
         ...i.stopped.map((x) =>
           line(
-            `Your idea’s ${x.coin} ${stopNoun(x.side)} ${priced(marketsBy(plug).get(`${x.coin}-PERP`) ?? null, x.at)}`,
+            `Your ${kindOf(x)}’s ${x.coin} ${stopNoun(x.side)} ${priced(marketsBy(plug).get(`${x.coin}-PERP`) ?? null, x.at)}`,
             sub('0', x.loss),
           ),
         ),

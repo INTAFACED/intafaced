@@ -1,4 +1,5 @@
 import {
+  VENUE_LANE_HEADER,
   decodeVenueWire,
   encodeVenueWire,
   readFillPages,
@@ -26,7 +27,9 @@ export interface RunningVenue extends UserVenueReads {
 export async function runningVenue(baseUrl: string): Promise<RunningVenue> {
   const read = async <T>(path: string, body?: Record<string, unknown>): Promise<T> => {
     const res = await fetch(new URL(path, baseUrl), {
-      ...(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(encodeVenueWire(body)) } : {}),
+      // Somebody waits for this with an open trade, so it never queues behind what the venue reads for itself.
+      headers: { [VENUE_LANE_HEADER]: 'order', ...(body ? { 'content-type': 'application/json' } : {}) },
+      ...(body ? { method: 'POST', body: JSON.stringify(encodeVenueWire(body)) } : {}),
       signal: AbortSignal.timeout(30_000),
     });
     const text = await res.text();

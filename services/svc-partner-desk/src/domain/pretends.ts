@@ -26,7 +26,7 @@ const LOOKS_LIKE: Readonly<Record<string, string>> = Object.fromEntries(
   }).flatMap(([is, others]) => [...others].map((other) => [other, is])),
 );
 /** What the eye reads: without case, accents, spaces and signs, and every look-alike as the letter it looks like. */
-const seen = (name: string): string =>
+export const seen = (name: string): string =>
   [...name.normalize('NFKD').replaceAll('Δ', 'a').replaceAll('Σ', 'e').toLowerCase()]
     .map((sign) => LOOKS_LIKE[sign] ?? sign)
     .join('')

@@ -33,6 +33,7 @@ export const USER_VENUE_READS = {
   prepare: { path: '/prepare', args: ['account', 'signer', 'intent', 'landBy'] },
   balances: { path: '/balances', args: ['account'] },
   balanceGlance: { path: '/balance-glance', args: ['account'] },
+  trailingStopPlaced: { path: '/trailing-stop-placed', args: ['account', 'stop', 'times'] },
   openOrders: { path: '/open-orders', args: ['account'] },
   orderByClientId: { path: '/order-by-client-id', args: ['account', 'venueClientOrderId'] },
   orderHistory: { path: '/order-history', args: ['account', 'opts'] },

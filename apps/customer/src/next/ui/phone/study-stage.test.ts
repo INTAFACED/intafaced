@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Candle, Known, Live, Market, Plug, Position, Quote } from '../../plug.ts';
+import type { Candle, Draft, Known, Live, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
 import type { Mark } from '../columns/chart.tsx';
 import type { Hands } from '../desk/parts.ts';
 import { reachOf, type Ears } from '../desk/chart/stage.ts';
+import type { Drawings } from '../desk/chart/drawings.ts';
 import type { Used } from '../desk/chart/studies.ts';
 import { PhoneStage } from './study-stage.ts';
 
@@ -13,7 +14,7 @@ const partial = <T>(some: Partial<T>): T => some as T,
     return { read: () => known, watch: () => () => {} };
   };
 type Said = { word: string; x: number; y: number };
-let said: Said[][], cleared: number[], older: number;
+let said: Said[][], cleared: number[], older: number, asked: Draft[], drawn: Drawings | null;
 const sheet = (i: number): HTMLCanvasElement => {
   const canvas = document.createElement('canvas'),
     ink: unknown = new Proxy(
@@ -64,10 +65,16 @@ const make = (studies: readonly Used[] = [], positions: readonly Position[] = []
       positions: live(positions),
       orders: live([]),
       fills: live([]),
+      preview: () => partial<Preview>({ problems: [] }),
     }),
     partial<Market>({ id: 'X-PERP', base: 'X', priceStep: () => '0.1', sizeStep: '1' }),
     { iv: '15m', style: 'candles', scale: 'linear', volume: true, mine: true, studies, vs: [] },
-    partial<Ears>({ hands: partial<Hands>({ held: live(null) }), still: true }),
+    partial<Ears>({
+      hands: partial<Hands>({ held: live(null), review: (draft) => void asked.push(draft) }),
+      drawn: (next) => void (drawn = next),
+      tool: () => {},
+      still: true,
+    }),
   );
 };
 const words = (i: number): string[] => said[i]!.map((x) => x.word);
@@ -75,6 +82,8 @@ beforeEach(() => {
   said = [[], [], []];
   cleared = [0, 0, 0];
   older = 0;
+  asked = [];
+  drawn = null;
   vi.stubGlobal(
     'Path2D',
     class {
@@ -176,4 +185,61 @@ it('asks for as much of the past as its indicators need', async () => {
   stage = make([one('ema', 200)]);
   stage.frame(16);
   expect(older).toBe(1);
+});
+
+const HELD = partial<Position>({
+  market: 'X-PERP',
+  side: 'long',
+  size: '2',
+  entry: '1001',
+  mark: '1002',
+  profit: '1',
+  liquidation: null,
+  target: null,
+  guardsRead: 'known',
+  stop: { orderId: 's', trigger: '995', result: null, open: null },
+});
+// Catches: a stop that moves because a finger slipped over the chart, or a pull that asks for another price than the one it was let go at.
+it('asks once for the price a line was let go at, and for nothing when the finger only slides or something else begins', () => {
+  stage = make([], [HELD]);
+  stage.hear([{ price: '995', kind: 'stop', word: 'Stop loss' }], null);
+  stage.frame(16);
+  stage.frame(32);
+  const y = stage.yAt(995),
+    edge = stage.plot + 20;
+  // On the line, and not on its price or its name: there the finger moves the candles.
+  expect(stage.hand(180, y)).toBeNull();
+  const slips = stage.hand(edge, y)!;
+  slips.go(edge, y + 30, false);
+  slips.drop();
+  const taps = stage.hand(edge, y)!;
+  expect(taps.end(edge, y, false)).toBe(true);
+  expect(asked).toEqual([]);
+  stage.frame(48);
+  const pulls = stage.hand(edge, stage.yAt(995))!;
+  pulls.go(edge, stage.yAt(997), false);
+  expect(pulls.end(edge, stage.yAt(997), true)).toBe(false);
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toMatchObject({ do: 'protect', market: 'X-PERP' });
+  expect(Number((asked[0] as Extract<Draft, { do: 'protect' }>).stop)).toBeCloseTo(997, 0);
+});
+// Catches: a shape that stands elsewhere than the finger said, and a half-drawn one that stays when two fingers zoom.
+it('draws in one pull or point by point, and leaves nothing behind when something else begins', () => {
+  stage = make();
+  stage.frame(16);
+  stage.take('line');
+  const at = (price: number, place: number): [number, number] => [xOf(place), stage.yAt(price)];
+  const gone = stage.hand(...at(1003, 180))!;
+  gone.go(...at(1005, 200), false);
+  gone.drop();
+  expect(drawn).toBeNull();
+  const pull = stage.hand(...at(1003, 180))!;
+  pull.go(...at(1005, 200), false);
+  pull.end(...at(1005, 200), true);
+  expect(drawn).toHaveLength(1);
+  expect(drawn![0]!.at.map((x) => x.t / 900_000)).toEqual([180, 200]);
+  stage.take('line');
+  for (const spot of [at(1003, 195), at(1006, 210)]) stage.hand(...spot)!.end(...spot, false);
+  expect(drawn).toHaveLength(2);
+  expect(drawn![1]!.at.map((x) => x.t / 900_000)).toEqual([195, 210]);
 });

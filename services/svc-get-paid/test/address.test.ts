@@ -250,6 +250,22 @@ describe('a place in a group from an exchange', () => {
     expect(await w.balance(maya)).toBe(usd(16));
   });
 
+  // Catches: "missed for good" about a month whose words, shown before the money came, can still be sent.
+  it('a later month that nobody signed is never over before the words for it that they were shown', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week', amount: '8' });
+    const [sam, id] = [await w.stranger(), randomUUID()];
+    const body = { id, wallet: sam.wallet.address, name: '@sam', later: true };
+    const { toSign } = await w.ok(sam, call.OPEN_BUYS_CREATE, { params: { code: offer.code }, body });
+    await w.sign(sam, id, toSign.slice(0, 1));
+    await sends(sam, 8);
+    await w.until('the door', sam, id, (p) => p.state === 'door');
+    const endsOf = (all: readonly call.ToSign[], one: string | undefined) =>
+      Number(all.find((s) => s.id === one)?.typedData.message['validBefore']);
+    const now = await w.ok(sam, call.OPEN_BUY_WORDS, { params: { id }, body: {} });
+    for (const { id: month } of toSign.slice(1, 3)) expect(endsOf(now.toSign, month)).toBeGreaterThanOrEqual(endsOf(toSign, month));
+  });
+
   it('free days need no money, and say from the first day what has to be there and when', async () => {
     const maya = await w.person('maya');
     const { offer } = await w.club(maya, { amount: '8', freeDays: 7 });
