@@ -1,0 +1,15 @@
+await page.setViewportSize({width:1710,height:980});
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=SOL-PERP');
+await kit.settlePage(page);
+await t.snap('desk');
+print(await t.long('SOL', 500, {stop: 140, send:false}));
+await t.snap('review');
+const yes = page.locator('dialog.review .confirmFoot').getByRole('button',{name:/^(Confirm|Set)/});
+const from = Date.now();
+await yes.click();
+await page.locator('dialog.review .receipt').waitFor();
+print('answer after ms', Date.now()-from);
+await t.snap('receipt');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(1500);
+await t.snap('desk-after');
