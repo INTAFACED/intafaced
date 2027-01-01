@@ -2,4 +2,15 @@ const {payOnceAddress,walletCardAddress,DEPLOYER}=await import(process.cwd()+'/p
 const {GATE_URL}=await import(process.cwd()+'/tooling/scripts/local-test-facts.mjs')
 const rpc=async(method,params)=>(await (await fetch(GATE_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json()).result
 const token='0x000000000000000000000000000000000000d011',pay=payOnceAddress(token),card=walletCardAddress(pay)
-return [await rpc('eth_blockNumber',[]),await Promise.all([DEPLOYER,token,pay,card].map(async addr=>(await rpc('eth_getCode',[addr,'latest']))?.length))]
+const {createPublicClient,http}=await import(process.cwd()+'/packages/personal-pay-vault/node_modules/viem/_esm/index.js')
+const {WALLET_CARD_ABI,walletCardId,WALLET_CARD_SLOT}=await import(process.cwd()+'/packages/personal-pay-vault/dist/index.js')
+const client=createPublicClient({transport:http(GATE_URL)})
+const b=await client.getBlock()
+const id=walletCardId(token,WALLET_CARD_SLOT)
+const q=await client.readContract({address:card,abi:WALLET_CARD_ABI,functionName:'read',args:[id],blockHash:b.hash}).then(r=>String(r.version)).catch(e=>e.shortMessage)
+const response=page.waitForResponse(r=>r.url().includes('people-pay/v1/overview'),{timeout:4000}).catch(()=>null)
+await t.go('/my/card')
+await page.getByRole('button',{name:'Wallet card',exact:true}).click({timeout:3000})
+await kit.wait(1400)
+const s=await (await response)?.json().then(x=>x.standing).catch(()=>null)
+return [q,s?.links,s?.seesNetwork,s?.service,(await page.locator('body').innerText()).slice(-350)]
