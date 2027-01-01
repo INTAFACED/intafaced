@@ -1,6 +1,5 @@
-await page.getByText('Home', {exact:true}).first().click(); await page.waitForTimeout(3000);
+const grab = async (pg) => (await pg.locator('body').innerText()).match(/[^\n]*[Ss]top loss to entry[^\n]*(\n[^\n]*){0,4}/gi);
 await t.snap('h-offer-home');
-const home_ = (await page.locator('body').innerText()).match(/[^\n]*[Ss]top loss to entry[^\n]*(\n[^\n]*){0,3}/gi);
+const lap = await grab(page);
 const p = await open('phone'); await p.page.waitForTimeout(3000); await p.snap('h-offer-home');
-const phone = (await p.page.locator('body').innerText()).match(/[^\n]*[Ss]top loss to entry[^\n]*(\n[^\n]*){0,3}/gi);
-return { home_, phone, book: String(await kit.bookLine(await kit.venueBook(t.user)).catch(e=>e.message)) };
+return { lap, phone: await grab(p.page), ph: (await p.page.locator('body').innerText()).slice(0,500) };
