@@ -1,2 +1,2 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n));
-const d = page.getByRole('dialog').last(); await d.getByRole('button',{name:'Confirm'}).click(); await t.draws(90); await s(12000); await t.draws(30); await t.snap('payday-set'); print((await d.innerText()).slice(0,1200)); print(await d.locator('button').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.innerText||'').slice(0,40)).join('; ')));
+const d = page.getByRole('dialog').last(); await d.getByRole('button',{name:/^Pay yourself \$130\.49/}).click(); await t.draws(90); await s(6000); await t.draws(30); await t.snap('payday-review'); const x = await page.locator('body').innerText(); print((await page.getByRole('dialog').last().innerText()).slice(0,1200)); print((await kit.pressable(page)).slice(-500));
