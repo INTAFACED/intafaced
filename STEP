@@ -1,5 +1,5 @@
-const hold = async (re) => { const b = page.getByRole('button', { name: re }).last(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); };
-await page.getByRole('button', { name: /^Freeze everything/ }).click(); await page.waitForTimeout(5000);
-await t.snap('freeze-review');
+t = await open('phone'); page = t.page;
+await page.goto(new URL(page.url()).origin + '/coin/BTC'); await page.waitForTimeout(9000);
+const b = await page.locator('body').innerText(); const i = b.indexOf('You own'); print(b.slice(i, i+400).replace(/\n+/g,' | '));
 print(String(await kit.pressable(page)).slice(-500));
-const b = await page.locator('body').innerText(); const i = b.lastIndexOf('Freeze'); print(b.slice(-1500).replace(/\n+/g,' | '));
+await t.snap('p-coin-after');
