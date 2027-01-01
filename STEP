@@ -1,6 +1,4 @@
-const pane = page.getByRole('region',{name:'Move, send, add',exact:true});
-await page.getByRole('button',{name:'Call it back',exact:true}).click().catch(e=>print(e.message.slice(0,100))); await t.draws(60); await new Promise(r=>setTimeout(r,4000)); await t.draws(30);
-print('CALLED BACK', (await page.locator('body').innerText()).includes('waits for your signature'));
-print('W5', await review('Your wallet','5'));
-await t.snap('stopped-wallet-review');
-t = await home('phone'); const p = t.page; await t.go('/money'); await t.draws(60); await new Promise(r=>setTimeout(r,4000)); await t.draws(30); await t.snap('money-stopped-phone'); print(await kit.pressable(p));
+const p = t.page;
+await t.go('/my/limits'); await t.draws(60); await new Promise(r=>setTimeout(r,4000)); await t.draws(30); await t.snap('wcl-stopped-phone');
+await p.getByRole('button',{name:'Let payments go again'}).click(); await t.draws(60); await new Promise(r=>setTimeout(r,3000)); await t.draws(30);
+print('AFTER LET', (await kit.pressable(p)).slice(-300));
