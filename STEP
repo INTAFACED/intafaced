@@ -1,9 +1,10 @@
-await page.locator('button[title="Change order"]:visible').click();
-await page.waitForTimeout(800);
-await t.snap('se-move');
-const ins=page.locator('input:focus');
-if(await ins.count()) { await ins.fill('60800'); } 
-const o=[await page.locator('body').innerText().then(x=>x.slice(x.indexOf('Open orders'),x.indexOf('Open orders')+600))];
-o.push(await page.locator('input:visible:not([type=checkbox])').evaluateAll(e=>e.map(x=>x.value).join(',')));
-await t.snap('se-move2');
-return o.join('\n');
+await page.locator('input:visible:not([type=checkbox])').last().fill('60800');
+await page.getByRole('button',{name:'Review change'}).click();
+await page.waitForTimeout(1500);
+await t.snap('se-move-review');
+const txt=await page.locator('body').innerText();
+await page.locator('button:visible',{hasText:/confirm/i}).first().dblclick();
+await page.waitForTimeout(4000);
+await t.snap('se-moved');
+const book=await kit.venueBook(user);
+return txt.slice(-1800)+'\n=====\n'+JSON.stringify(book.orders.map(o=>[o.amount,o.price,o.trigger?.price,o.status]));
