@@ -1,13 +1,5 @@
-await page.getByRole('button',{name:/^Pay \$7 now/}).click(); await page.waitForTimeout(6000);
-await t.snap('l-pay7-review');
-const rv = await page.locator('body').innerText();
-const h = page.getByRole('button',{name:/^Hold to/});
-if (await h.count()) { const b=h.first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); }
-await page.waitForTimeout(30000);
-await t.snap('l-pay7-done');
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,600);
-await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(10000);
-const acc = (await page.locator('body').innerText()).includes('You decide this');
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(9000);
-const m = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-return [a, acc, m.match(/Your wallet \| Only you have the key[^$]*\$[\d.,]+/)?.[0], m.match(/What moved lately.{0,300}/)?.[0]];
+const open1 = async (pg) => { await pg.goto('https://app.local-test.invalid/uc/account'); await pg.waitForTimeout(9000); await pg.getByRole('button',{name:/is protected/}).first().click(); await pg.waitForTimeout(6000); await pg.getByRole('button',{name:/^Withdraw \d/}).click(); await pg.waitForTimeout(3000); };
+const two = await page.context().newPage(); globalThis.two = two;
+await open1(page); await open1(two);
+await t.snap('l-withdraw-open');
+return [(await page.locator('body').ariaSnapshot()).split('Withdraw').slice(-4).join('Withdraw').slice(0,900).replace(/0x[0-9a-fA-F]{40}/g,'0x…'), await kit.pressable(page).then(x=>x.slice(-500))];
