@@ -5,7 +5,7 @@ import type { Page } from '../kinds.ts';
 
 /** Somebody with money in Trading and in their wallet: the same sum as on their own Pay page says what they can spend. */
 const HAS = { trading: 6000, wallet: 500, signed: 50 } as const,
-  CAN = spendable({ wallet: { balance: dec(String(HAS.wallet))!, promised: dec(String(HAS.signed))! } });
+  CAN = spendable({ spending: null, wallet: { balance: dec(String(HAS.wallet))!, promised: dec(String(HAS.signed))! } });
 const dollars = (n: number | string): string => usd(String(n), { places: 0 });
 const spends = (pocket: string): string => dollars(str(CAN.parts.find((one) => one.pocket === pocket)?.amount ?? 0n)),
   now = dollars(str(CAN.now!)),
