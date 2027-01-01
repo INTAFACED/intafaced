@@ -2,8 +2,10 @@ import { messageOf } from '@intafaced/feature-kit';
 import { allowCall, bringAllCall, bringBackCall, putInCall, stopCall } from '@intafaced/savings-pool';
 import type { App } from './app.js';
 import { count, countedTo } from './book.js';
+import { lastBefore } from './days.js';
 import { isOutdated, movesWhere, planOf, type MoveRow, type PersonRow, type PlanRow } from './db.js';
 import { carry, hold, letGo, level, promise, stillFor } from './moves.js';
+import { Midnights } from './midnights.js';
 import type { Head } from './network.js';
 import type { Practice } from './practice.js';
 import { inTurn, type Sender, type Still } from './sender.js';
@@ -27,13 +29,17 @@ export class Watch {
   private going = true;
   private round: Promise<void> = Promise.resolve();
   private tending: Promise<void> | undefined;
+  private noting: Promise<void> | undefined;
+  private readonly midnights: Midnights;
   private wake: () => void = () => undefined;
   private isAsked = false;
   constructor(
     private readonly app: App,
     private readonly runner: Sender,
     private readonly practice: Practice | null,
-  ) {}
+  ) {
+    this.midnights = new Midnights(app, lastBefore);
+  }
 
   start(): void {
     this.round = this.run();
@@ -43,6 +49,7 @@ export class Watch {
     this.wake();
     await this.round;
     await this.tending;
+    await this.noting;
   }
   /** Somebody waits for it. */
   readonly hurry = (): void => {
@@ -92,6 +99,10 @@ export class Watch {
       }
     });
     await inTurn(app, 'sending', (still) => this.send(head, still));
+    this.noting ??= this.midnights
+      .keep(head)
+      .catch((err: unknown) => app.log.warn({ err: messageOf(err) }, 'the last midnight could not be written down'))
+      .finally(() => (this.noting = undefined));
     if (this.practice !== null) {
       const { practice } = this;
       this.tending ??= inTurn(app, 'practice', () => practice.tend())
