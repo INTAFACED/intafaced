@@ -1,4 +1,2 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-const close = page.getByRole('button', { name: 'Close' }); if (await close.count()) await close.last().click().catch(()=>{});
-await page.getByText('Activity', { exact: true }).first().click(); await page.waitForTimeout(6000); await t.snap('a4-activity');
-print((await page.locator('body').innerText()).slice(0,1800));
+await page.getByText('BTC sold').first().click(); await page.waitForTimeout(3000); await t.snap('a5-win-open');
+print((await page.locator('body').innerText()).split('\n').filter(l=>/pay|move|win/i.test(l)).join(' | ').slice(0,1200));
