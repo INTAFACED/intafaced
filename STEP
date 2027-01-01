@@ -1,2 +1,2 @@
-await page.getByRole('button', { name: /^BitcoinBTC .*Buy$/ }).click(); await page.waitForTimeout(2000); await t.snap('03-buy-btc');
-return [(await page.locator('body').innerText()).slice(0,1500), await kit.pressable(page)];
+await page.getByRole('textbox', { name: /You pay/ }).fill('2000'); await page.waitForTimeout(1500); await t.snap('04-buy-typed');
+return await kit.pressable(page);
