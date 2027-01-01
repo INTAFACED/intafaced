@@ -1,12 +1,2 @@
-const p = await open('phone');
-await p.ask('borrow'); await p.page.waitForTimeout(2500);
-await p.page.getByRole('option',{name:/^Borrow Borrow dollars against/}).click(); await p.page.waitForTimeout(6000);
-await p.page.getByRole('textbox',{name:'Borrow against BTC $'}).fill('300');
-await page.getByRole('textbox',{name:'Borrow against BTC $'}).fill('300'); await page.waitForTimeout(3000);
-for (const pg of [page, p.page]) await pg.evaluate(()=>{ window.__atPress=null; document.addEventListener('click',()=>{ const s=document.body.innerText; window.__atPress=[s.match(/[\d.]+ BTC as collateral/)?.[0], s.match(/below \$[\d,]+/)?.[0]]; },{capture:true, once:true}); });
-await page.getByRole('button',{name:'Borrow $300'}).click(); await page.waitForTimeout(8000);
-print('laptop at press', await page.evaluate(()=>window.__atPress));
-let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('Amount owed'), x.indexOf('Amount owed')+200));
-await p.page.getByRole('button',{name:'Borrow $300'}).click({timeout:8000}).catch(e=>print('phone press failed', String(e.message).slice(0,150))); await p.page.waitForTimeout(8000);
-print('phone at press', await p.page.evaluate(()=>window.__atPress));
-await p.snap('borrow-second-device'); x=await p.page.locator('body').innerText(); print('--phone', x.slice(x.indexOf('Borrow against your coins')).slice(0,1200));
+const p = await open('phone'); const x=await p.page.locator('body').innerText(); print(x.slice(0,1800));
+let y=await page.locator('body').innerText(); print('--laptop', y.slice(y.indexOf('Amount owed'), y.indexOf('Amount owed')+120));
