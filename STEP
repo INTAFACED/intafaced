@@ -1,7 +1,10 @@
-const say = (x, n = 700) => (x || 'NONE').replace(/\n+/g, ' | ').slice(0, n);
+const say = (x, n = 900) => (x || 'NONE').replace(/\n+/g, ' | ').slice(0, n);
 const go = async (name, f) => { try { await f(); print('OK', name); } catch (e) { print('FAIL', name, String(e).slice(0, 350)); } };
 t = await home('phone'); const p = t.page || page; p.setDefaultTimeout(6000);
-const names = () => p.evaluate(() => [...document.querySelectorAll('button, a')].map((b) => (b.innerText || b.ariaLabel || '').replace(/\n/g, ' ')).filter(Boolean).slice(0, 60).join(' ; '));
-await p.waitForTimeout(2500); print('PHONE HOME', say(await names()));
-await go('open trade', async () => { await p.getByRole('button', { name: /BTC.*Long|Bitcoin.*Long|Long 5/i }).or(p.getByRole('link', { name: /BTC|Bitcoin/ })).first().click(); await p.waitForTimeout(1800); await t.snap('ph-trade'); print('TRADE', say(await p.evaluate(() => document.body.innerText), 900)); });
-await go('stop', async () => { await p.getByRole('button', { name: /Move stop loss|Set stop loss|^Stop loss/ }).first().click(); await p.waitForTimeout(1500); await t.snap('ph-stop'); print('STOP', say(await p.evaluate(() => (document.querySelector('.ph .sheet, [role=dialog]') || document.body).innerText), 900)); });
+const body = () => p.evaluate(() => document.body.innerText);
+const last = async (n) => { const x = (await body()).replace(/\n+/g, ' | '); return x.slice(-n); };
+await p.goto('/trade/futures/BTC'); await p.waitForTimeout(5000);
+await go('move stop', async () => { await p.getByRole('button', { name: 'Move stop loss' }).click(); await p.waitForTimeout(1500); await t.snap('ph-stop'); print('FORM', await last(700)); });
+await go('trailing', async () => { await p.getByText('Trailing', { exact: true }).first().click(); await p.waitForTimeout(1000); await t.snap('ph-trail'); print('TRAIL', await last(700)); });
+await go('leverage', async () => { await p.goto('/trade/futures/ETH'); await p.waitForTimeout(5000); await p.getByRole('button', { name: /^Long/ }).first().click(); await p.waitForTimeout(1500); await t.snap('ph-long'); print('LONG', await last(800)); await p.getByRole('button', { name: /Leverage/ }).or(p.getByText('Leverage', { exact: true })).first().click(); await p.waitForTimeout(1200); await t.snap('ph-lev'); print('LEV', await last(500)); });
+for (const w of ['what can i spend', 'what is a trailing stop', 'what can hurt me']) await go(w, async () => { await p.goto('/home'); await p.waitForTimeout(4000); await t.ask(w); await p.waitForTimeout(1500); await t.snap('ph-' + w.replace(/ /g, '-')); print('ASK', w, say(await p.evaluate(() => document.querySelector('.ans')?.innerText))); const m = p.getByRole('button', { name: 'Read more' }); if (await m.count()) { await m.first().click(); await p.waitForTimeout(1200); print('READ', say(await p.evaluate(() => document.querySelector('.mn, [class*=mn-sheet], [class*=manual]')?.innerText), 150)); await t.snap('ph-read-more'); } });
