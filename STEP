@@ -1,6 +1,4 @@
-const pg = ph.page;
-const b = pg.getByRole('button',{name:'Hold to deposit'}); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox();
-await pg.mouse.move(r.x+r.width/2, r.y+r.height/2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up();
-await pg.waitForTimeout(25000);
-await ph.snap('p-deposited');
-return [(await pg.locator('body').innerText()).split('Protected money').pop().replace(/\n+/g,' | ').slice(0,700)];
+await page.bringToFront();
+await page.goto('https://app.local-test.invalid/my/limits'); await page.waitForTimeout(7000);
+await t.snap('l-limits-after-deposit');
+return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(80,1600);
