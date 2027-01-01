@@ -1,6 +1,8 @@
 t = await open('phone'); const ph=t.page; const posts=[]; const on=r=>{ if(r.method()!=='GET' && !/preview/.test(r.url())) posts.push(new URL(r.url()).pathname); }; ph.on('request',on);
 const top=async()=>{const d=ph.locator('[role=dialog], dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | ').slice(-450):'(none)'};
-const f=ph.getByRole('textbox',{name:'Put into this trade'}); await f.fill('2'); await ph.getByRole('button',{name:'Review',exact:true}).click(); await ph.waitForTimeout(2500);
-print('review: '+await top()); await t.snap('margin-review');
-print('buttons '+(await ph.locator('[role=dialog] button:visible, dialog[open] button:visible').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0,300));
+await ph.getByRole('button',{name:'Allow trading'}).click(); await ph.waitForTimeout(4000);
+print('allowed: '+await top()); await t.snap('margin-review'); posts.length=0;
+const c=ph.getByRole('button',{name:/^Add margin$|^Confirm|^Add \$/}).last(); print('confirm label '+await c.innerText().catch(e=>'-'));
+await c.dblclick(); await ph.waitForTimeout(4000);
+print('after: '+await top()); print('posts '+JSON.stringify(posts)); await t.snap('margin-done');
 ph.off('request',on);
