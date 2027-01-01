@@ -27,6 +27,7 @@ export default {
     'A stop past the forced close protects nothing.',
     'Moving it never leaves the trade bare in between.',
     'One that our server holds is never told as none or full cover.',
+    'Several stops lose what each loses at its own price, never all of it at the first one.',
   ],
   note: 'The exchange fires it by the mark price, not the last trade. Several exits can share one trade.',
   reads: ['position', 'price', 'permission'],
@@ -38,6 +39,7 @@ export default {
     'apps/customer/src/next/live/orders/guards.ts',
     'apps/customer/src/next/live/orders/rules.ts#judgeProtect',
     'apps/customer/src/next/ui/columns/guard.tsx',
+    'apps/customer/src/next/base/held.ts#splitStops',
     'apps/customer/src/next/ui/phone/forms.tsx#ExitForm',
     'services/svc-trade/src/venue/entry-exits.ts',
   ],
@@ -45,6 +47,7 @@ export default {
   proof: [
     'apps/customer/src/next/live/orders/ends.test.ts',
     'apps/customer/src/next/live/server-stop.test.ts',
+    'apps/customer/src/next/ui/columns/following-stop.test.tsx',
     'apps/customer/src/next/live/orders/both-sides.test.ts',
     'services/svc-trade/src/venue/entry-with-exits.test.ts',
     'apps/customer/tests/real-app/next-exits-venue.pw.mjs',

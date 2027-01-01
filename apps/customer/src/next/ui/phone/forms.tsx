@@ -53,7 +53,7 @@ import { atItsEnd } from '../../base/at-price.ts';
 import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { aheadAt, atStop, losesAt, reviewStop, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
-import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
+import { aheadSays, asItStands, exitChange, endAhead, endAt, endMakes, splitSays, splitStops } from '../../base/held.ts';
 import { FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { ALERT_SAVING, ALERT_SET, PRICE_ALERT, SAVE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
@@ -1717,27 +1717,33 @@ export function ExitForm({
     value = trail ? trail.away : (text ?? first ?? p?.[what]?.trigger ?? offer),
     price = trail ? follows.at : several ? (several.target === 'none' ? null : several.target) : good(value),
     typed = useTyped(value, trail ? (x) => follows.away(x) : set, trail ? undefined : nearer(mark));
-  const draft: Draft | null = trail
-      ? follows.draft(market)
-      : several
-        ? p && targets.fields.every((one) => good(one.at) && good(one.percent))
-          ? { do: 'protect', market, stop: 'keep', ...several }
-          : null
-        : price && p
-          ? endAt(p, what, price)
-          : null,
-    v = draft ? plug.preview(draft) : null,
-    /** The engine counts targets that stand already and says so: here the button says it. */
-    trouble = standing && v?.targets && JSON.stringify(targets.fields) === JSON.stringify(standing) ? undefined : worst(v?.problems);
-  const was = exitChange(p, what, price),
-    { now, part } = was,
+  const was = exitChange(p, what, price, text !== null || !!first || follows.changed),
+    { now, part, split } = was,
     changed = trail
       ? follows.changed || !!part
       : several || standing
         ? JSON.stringify(targets.fields) !== JSON.stringify(standing ?? [])
         : was.changed || (follows.changed && !!price),
     action = changed ? 'Review' : trail ? `Your ${stopNoun(p?.side)} follows like this` : standing ? 'Take-profit orders' : was.action,
-    ready = !!draft && changed && trouble?.weight !== 'stops',
+    /** Its stops stand at several prices, and nobody named another one yet. */ stays = !!split && !changed && !!price,
+    /** They follow by distances of their own, so neither one price nor one distance says how they stand. */ mixed =
+      stays && !trail && split.some((g) => g.trail);
+  const draft: Draft | null = trail
+      ? follows.draft(market)
+      : several
+        ? p && targets.fields.every((one) => good(one.at) && good(one.percent))
+          ? { do: 'protect', market, stop: 'keep', ...several }
+          : null
+        : stays
+          ? asItStands(market)
+          : price && p
+            ? endAt(p, what, price)
+            : null,
+    v = draft ? plug.preview(draft) : null,
+    /** The engine counts targets that stand already and says so: here the button says it. */
+    trouble =
+      stays || (standing && v?.targets && JSON.stringify(targets.fields) === JSON.stringify(standing)) ? undefined : worst(v?.problems);
+  const ready = !!draft && changed && trouble?.weight !== 'stops',
     brings = p ? endMakes(p, what, v) : null,
     ahead = p ? endAhead(p, what, v) : null,
     past = p && !p.coin ? sinceAt(v, what) : null,
@@ -1747,9 +1753,11 @@ export function ExitForm({
   const lines = useMemo<readonly Mark[]>(() => {
     const moves = { moves: !!now },
       // Of several each speaks for itself: one that stands never reads as new because another is edited.
-      nearest = targets.fields.find((one) => one.at === price);
+      nearest = targets.fields.find((one) => one.at === price),
+      each = (stops && p && splitStops({ side: p.side, stop: p.stop, guards: p.guards })) || [];
     return [
       ...all.filter((x) => x.kind !== what || x.of !== market),
+      ...each.flatMap((g) => (g.trigger === price ? [] : [{ price: g.trigger, word: stopCap(p?.side), kind: 'stop' as const }])),
       ...targets.fields.flatMap((one) =>
         one.at !== price && good(one.at)
           ? [{ price: one.at, word: onLine(what, holds(standing, one) ? null : moves, null, false), kind: 'target' as const }]
@@ -1759,13 +1767,16 @@ export function ExitForm({
         ? [
             {
               price,
-              word: onLine(what, (nearest ? !holds(standing, nearest) : changed) ? moves : null, null, false, p?.coin ? 'coin' : p?.side),
+              word:
+                each.length && !changed
+                  ? `First ${stopNoun(p?.side)}`
+                  : onLine(what, (nearest ? !holds(standing, nearest) : changed) ? moves : null, null, false, p?.coin ? 'coin' : p?.side),
               kind: 'new' as const,
             },
           ]
         : []),
     ];
-  }, [all, targets.fields, standing, price, what, market, changed, now, p?.coin, p?.side]);
+  }, [all, targets.fields, standing, price, what, stops, market, changed, now, p?.coin, p?.side, p?.stop, p?.guards]);
   if (!p)
     return m?.kind === 'spot' ? (
       <div className="sh-body">
@@ -1822,8 +1833,11 @@ export function ExitForm({
                 <button
                   key={way}
                   type="button"
-                  aria-pressed={(way === 'follows') === !!trail}
-                  onClick={() => follows.follow(way === 'follows')}
+                  aria-pressed={(way === 'follows') === !!trail && !mixed}
+                  onClick={() => {
+                    follows.follow(way === 'follows');
+                    if (mixed && way === 'price') set(first ?? p.stop!.trigger);
+                  }}
                 >
                   {words}
                 </button>
@@ -1835,7 +1849,7 @@ export function ExitForm({
           <TargetList targets={targets} parts={v?.targets} on={{ standing }} />
         ) : (
           <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
-            <span>{trail ? trailLabel(p.side) : endLabel(what, up, !p.coin)}</span>
+            <span>{trail ? trailLabel(p.side) : stays ? `First of ${split.length} stop losses` : endLabel(what, up, !p.coin)}</span>
             <input
               value={typed.value}
               inputMode="decimal"
@@ -1860,7 +1874,7 @@ export function ExitForm({
                 ? TRAILS.map((x) => [`${x}%`, x] as const)
                 : (stops ? stopsAway(weighs) : [0.05, 0.1, 0.15, 0.25]).map((x) => [percent(x), away(mark, m, Number(x), down)] as const)
             }
-            on={trail?.by === 'price' ? '' : value}
+            on={trail?.by === 'price' || (stays && !trail) ? '' : value}
             set={trail ? (x) => follows.away(x, 'percent') : set}
             near
           />
@@ -1905,8 +1919,18 @@ export function ExitForm({
           ) : null}
           {p.coin && v?.arrives ? <Fact name="You get about, after fees">{cash(v.arrives.amount)}</Fact> : null}
           <Fact name={`From the ${p.coin ? '' : 'mark '}price now`}>{far(price, mark)}</Fact>
-          {now && trail && !changed ? <Fact name="It stands at">{priced(m, now)}</Fact> : null}
-          {now && !(trail && !changed) ? (
+          {split?.map((g, i) => (
+            <Fact key={g.orderId} name={`${stopCap(p.side)} ${i + 1} of ${split.length}${changed ? ' until now' : ''}`}>
+              {splitSays(
+                g,
+                a?.symbol ?? id,
+                (x) => many(x, 8),
+                (x) => priced(m, x),
+              )}
+            </Fact>
+          ))}
+          {now && trail && !changed && !split ? <Fact name="It stands at">{priced(m, now)}</Fact> : null}
+          {now && !split && !(trail && !changed) ? (
             <Fact
               name={
                 stops
