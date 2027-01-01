@@ -465,6 +465,10 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
           if (to.room === 'follow') followLook.set(to.part);
           return visit(to.room, to.part);
         }
+        // What this page holds itself: the house would only change the address, and nothing here would move.
+        const page = elsewhere?.(to) ? null : pageAt(to);
+        if (page) return open(page, all.current.filter((x) => !x.out).length - 1);
+        if (to.room === 'home' || to.room === 'markets' || to.room === 'money' || to.room === 'activity') return visit(to.room);
         if (to.room !== 'desk' || !to.part || !recordedOnPhone()) return leave?.(to);
         hour.current = to.part;
         visit('ten');
@@ -473,7 +477,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       ...(href ? { href } : {}),
       finds: { use: () => ({}) as never, pick: () => {}, say: () => {} },
     }),
-    [plug, open, times, leave, out, href, visit],
+    [plug, open, times, leave, elsewhere, out, href, visit],
   );
 
   // ---- the dock draws together when the page is pushed up, and opens when it comes down. No page is drawn again for it.
