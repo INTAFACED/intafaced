@@ -1,1 +1,1 @@
-const ph = Q; await at2(ph.page, '/uc/account', 2500); print('HAPPENED', (await sq(ph.page, 6000)).match(/What happened All.{0,420}/)?.[0]); await at2(ph.page, '/money/activity', 3000); print('ACTIVITY', (await sq(ph.page, 2200)).slice(60)); await ph.snap('liq');
+print(1)
