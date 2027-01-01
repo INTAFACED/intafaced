@@ -20,6 +20,7 @@ import { redactedConfigRules } from './redacted-config-rule.js';
 import { serviceSentenceRules } from './service-sentence-rule.js';
 import { staleReadRules } from './stale-read-rule.js';
 import { tradingWalletRules } from './trading-wallet-rule.js';
+import { unheardSendRules } from './unheard-send-rule.js';
 import { unlockedReadRules } from './unlocked-read-rule.js';
 import { unreadReadRules } from './unread-read-rule.js';
 import { useSharedHelper } from './duplicate-rules.js';
@@ -224,6 +225,7 @@ export default {
     ...redactedConfigRules,
     ...serviceSentenceRules,
     ...staleReadRules,
+    ...unheardSendRules,
     ...unlockedReadRules,
     ...unreadReadRules,
     ...venueNumberRules,

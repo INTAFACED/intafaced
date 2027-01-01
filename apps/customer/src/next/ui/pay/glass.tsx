@@ -17,6 +17,7 @@ import {
   agreesTo,
   COLLECTS,
   DOES,
+  ASKED_ONCE,
   factsOf,
   holds,
   GOING,
@@ -28,6 +29,7 @@ import {
   useLack,
   usePayItem,
   useSurePay,
+  noWord,
 } from './acts.ts';
 import { LINK_DAYS, MOST_TIMES, usePayForm, type PayAsked, type PayForm as Form } from './form.ts';
 import type { PayWay } from '../../base/pay-said.ts';
@@ -117,16 +119,19 @@ export function GlassPay({
     once.current = true;
     wait(true);
     refuse(null);
-    void plug.pay!.ask(f.request).then((o) => {
-      once.current = false;
-      wait(false);
-      if (o.result === 'accepted') open('done', { k: 'paid', id: o.item }, true);
-      else {
-        refuse(o.words);
-        // Who has the name now stands in the form before anybody is asked.
-        if (o.result === 'refused' && o.code === NAME_CHANGED) void f.lookAnew();
-      }
-    });
+    void plug
+      .pay!.ask(f.request)
+      .catch(noWord(ASKED_ONCE))
+      .then((o) => {
+        once.current = false;
+        wait(false);
+        if (o.result === 'accepted') open('done', { k: 'paid', id: o.item }, true);
+        else {
+          refuse(o.words);
+          // Who has the name now stands in the form before anybody is asked.
+          if (o.result === 'refused' && o.code === NAME_CHANGED) void f.lookAnew();
+        }
+      });
   };
   const stops = f.bad?.weight === 'stops',
     off = asking || (f.way === 'pay' ? !f.draft : !f.request),
