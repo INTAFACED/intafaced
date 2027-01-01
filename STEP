@@ -1,6 +1,0 @@
-await page.unroute(/strategyRuns\.start/).catch(()=>{});
-const hits=[];const seen=async r=>{if(/strategyRuns\.start|assistant\.decide/.test(r.url()))hits.push(r.status()+' '+r.url().split('/').pop().slice(0,40)+' '+(await r.text().catch(()=>'')).slice(0,160));};
-page.on('response',seen);await page.waitForTimeout(6000);
-await page.reload();await page.waitForTimeout(6000);page.off('response',seen);print(hits.join('\n'));
-print('laptop:',(await page.locator('.ai').innerText()).replace(/\n+/g,' | ').slice(0,60),(await page.locator('.ai button').allTextContents()));
-print('book',kit.bookLine(await kit.venueBook(user)));
