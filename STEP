@@ -1,0 +1,37 @@
+const { execFileSync } = await import('node:child_process');
+const port = kit.here.door.split(':')[1];
+const rule = (a) => {
+  for (const d of ['--dport', '--sport']) execFileSync('sudo', ['-n', 'iptables', a, 'INPUT', '-i', 'lo', '-p', 'tcp', d, port, '-j', 'DROP']);
+};
+await t.go('/trade/futures');
+await page.waitForTimeout(12000);
+print('protocol', await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.includes('/api/')).at(-1)?.nextHopProtocol));
+const old = async () => ((await page.locator('body').innerText()).match(/Prices of \d\d:\d\d|No connection[^\n]*|Reading prices…/) ?? [null])[0];
+let got = [];
+page.on('response', (r) => r.url().includes('/api/') && got.push(Date.now()));
+print('before', await old());
+for (const cut of [90, 20]) {
+  rule('-A');
+  const from = Date.now();
+  let shown = null;
+  try {
+    while (Date.now() - from < cut * 1000) {
+      await page.waitForTimeout(1000);
+      const o = await old();
+      if (o && !shown) { shown = o; print(`cut of ${cut} s: after ${Math.round((Date.now() - from) / 1000)} s the desk says "${o}"`); }
+    }
+    await t.snap(`silent-${cut}`);
+  } finally {
+    rule('-D');
+  }
+  const back = Date.now();
+  got = [];
+  let live = null;
+  while (Date.now() - back < 90000 && (live === null || got.length === 0)) {
+    await page.waitForTimeout(200);
+    if (live === null && got.length && !(await old())) live = Date.now() - back;
+  }
+  print(`cut of ${cut} s: first answer after ${got.length ? ((got[0] - back) / 1000).toFixed(1) : 'none'} s, live again after ${live === null ? 'never in 90 s' : (live / 1000).toFixed(1) + ' s'}`);
+  await t.snap(`live-${cut}`);
+  await page.waitForTimeout(8000);
+}
