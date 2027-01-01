@@ -1,0 +1,23 @@
+await t.out(500);
+const count = async (where, ms = 20000) => {
+  const asked = {};
+  const hear = (r) => {
+    const url = new URL(r.url());
+    const all = url.pathname === '/api/v1/together' ? url.searchParams.getAll('ask') : [url.pathname];
+    for (const one of all) {
+      const name = /embeddedWallet\.(read\w*)/.exec(one)?.[1];
+      if (name) asked[name] = (asked[name] ?? 0) + 1;
+      asked.all = (asked.all ?? 0) + (/^\/api\//.test(one) ? 1 : 0);
+    }
+  };
+  page.on('request', hear);
+  await page.goto(new URL(where, page.url()).href);
+  await page.waitForTimeout(ms);
+  page.off('request', hear);
+  print(`${where} in ${ms / 1000} s: ${JSON.stringify(asked)}`);
+};
+await count('/');
+await count('/money');
+await t.both('/');
+await t.both('/money');
+print((await page.locator('main').first().innerText()).replace(/\s+/g, ' ').slice(0, 900));
