@@ -1,17 +1,7 @@
 t = await open('phone'); const p = t.page;
-globalThis.stopPage = async (coin, name) => {
-  await p.keyboard.press('Escape'); await t.draws(20); await p.keyboard.press('Escape'); await t.draws(20);
-  await p.getByRole('button',{name:'Close this page'}).first().click({timeout:1500}).catch(()=>{});
-  await p.keyboard.press('Escape');
-  await p.getByRole('tab',{name:'Home'}).or(p.getByRole('button',{name:'Home',exact:true})).first().click({timeout:4000}).catch(()=>{});
-  await t.draws(30);
-  await p.getByRole('button',{name:new RegExp(coin+'1× Long')}).first().click(); await t.draws(60);
-  await p.getByRole('button',{name:'Stop loss',exact:true}).or(p.getByRole('button',{name:/^Stop loss (first at|\d)/})).first().click(); await t.draws(60); await p.waitForTimeout(3000);
-  await t.snap(name);
-  return (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
-};
-const book = await t.book();
-const b = await stopPage('BTC','p6-btc-stop');
+await t.snap('p6-btc-page');
+await p.getByRole('button',{name:'Move stop loss'}).click(); await t.draws(60); await p.waitForTimeout(3000);
+await t.snap('p6-btc-stop');
 await p.getByRole('button',{name:'3%',exact:true}).click(); await t.draws(60);
 await t.snap('p7-btc-changed');
-return [book,b,(await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500)]
+return [await t.book(), (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500)]
