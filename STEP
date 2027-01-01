@@ -1,6 +1,4 @@
-const r = await t.out(500);
-await page.waitForTimeout(5000);
-await t.go('/money');
-const m = (await page.evaluate(() => document.body.innerText));
-await t.snap('after-out-laptop');
-return { r, m: m.slice(0, 1700), book: await kit.venueBook?.(t.user ?? undefined).catch(e => String(e.message)) };
+const r = await t.out(100, { send: false });
+const btns = (await page.getByRole('button').allInnerTexts()).filter(Boolean);
+await t.snap('review-out-laptop');
+return { r: String(r).slice(0,900), btns: btns.slice(-14) };
