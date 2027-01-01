@@ -1,6 +1,6 @@
 # One trader's day
 
-One person, one account, one day. Every row uses the money, the trades and the words of the rows before it, so a change in one place shows in five. This is what we are building towards. How far the code is, `node tooling/features/feature.mjs "<name>"` says.
+One person, one account, one day. Every row uses the money, the trades and the words of the rows before it, so a change in one place shows in five. This is what we are building towards, not what is there.
 
 | | What they get | What makes it great |
 |---|---|---|

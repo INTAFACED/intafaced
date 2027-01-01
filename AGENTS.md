@@ -8,28 +8,28 @@
 
 **One fact, one source.** Protection, spendable money, leverage, results and the cents of an amount are each worked out in one place, and every screen asks it. One repair in four existed because a screen worked out a shared fact itself. If you are about to, stop and share it.
 
-Three more pages come with this one. Read them if they aren't in front of you: [one trader's day](docs/agents/day.md), [look and words](docs/agents/look.md), [how it is built and proven](docs/agents/build.md). `node tooling/features/feature.mjs "<name or file>"` says what exists, what must never change and what else a change reaches. Everything else is reference, for when you need it.
+Three more pages come with this one. Read them if they aren't in front of you: [one trader's day](docs/agents/day.md), [look and words](docs/agents/look.md), [how it is built and proven](docs/agents/build.md). `node tooling/features/feature.mjs "<name or file>"` says what exists, what must never change and what else a change reaches. The rest is reference.
 
 **When sources disagree:** the code says what exists, so correct the page. The owner says what it should become, so correct the code. Warnings from other agents, old notes and your own earlier plan are things to check, not rules.
 
 ## The floor
 
-Only the owner changes these eight. Code holds them where it can, and says so when it refuses. Everything else in these pages is a good default: depart from it when the result is better, and say why in the pull request.
+Only the owner changes these eight. Everything else in these pages is a good default: depart from it when the result is better, and say why in the pull request.
 
 1. **Our money moves only through the recipes in `packages/ledger-client`, in one ledger (`svc-ledger`).** No balance kept elsewhere, no second book, no order book of our own, no npm `ccxt`. Customers' money stays at their exchange, wallet or bank: we reach it through adapters, it moves only when they say so, and what that place says about it wins. We hold none of it, and the custodial layer stays off. Before a money change: [the launch money model](docs/adr/2026-11-10-launch-money-model.md).
 2. **Money is never a `number`.** Decimal strings between services, scaled bigint in memory, and every rounding says which way.
 3. **Nothing is sent twice.** The key of an order or payment is what it is for (`deposit:crypto-native:0xabc`), never random. An answer that got lost is settled before anything is sent again. A money path tests its failures and has an invariant test. Ask: if this crashes exactly here, whose money is stranded?
 4. **Each piece of state has one owner,** and nobody reads or changes what belongs to another person. Check on the server, for every object named.
-5. **`main` stays protected and green.** Nobody pushes to it, goes around a check or touches its rules. Whoever breaks it repairs it at once.
+5. **`main` stays protected and green.** Nobody pushes to it, goes around a check or touches its rules. Whoever breaks it repairs it at once. From the launch, only a version that passed everything goes out.
 6. **No test or safeguard is skipped, weakened or deleted to get a green light.** Repair a test that is wrong, and show why. A step about money that failed and then passed still counts as failed.
-7. **The owner alone decides** on live releases, real funds, real keys and secrets (test ones too), purchases and contact with outsiders. Test money needs no question. A test stack or the beta never reaches real money, a real account or a real person's data. This repository is public: no private detail, no secret and no security hole goes into a file, pull request, issue or walk. Those go to INTAFACED/project-state.
-8. **The product is honest.** Unknown is said and never shown as zero. No invented price, balance, limit or claim, no "coming soon", no "audited" before it is. A setting nobody has filled in refuses; it doesn't guess. Only a test stack may hold a made-up value, marked TEST in its settings, and no customer sees that word.
+7. **The owner alone decides** on live releases, real funds, real keys and secrets (test ones too), purchases and contact with outsiders. Until the launch test money needs no question, and launch hardening passes before real money moves. A test stack or the beta never reaches real money, a real account or a real person's data. This repository is public: no private detail, no secret and no security hole goes into a file, pull request, issue or walk. Those go to INTAFACED/project-state.
+8. **The product is honest.** Unknown is said and never shown as zero. No invented price, balance, limit or claim, no "coming soon", no "audited" before it is. A setting the owner hasn't filled in (a price, limit, fee, sanctions list, provider) stays blank, and the app refuses with a typed error. Only a test stack may hold a made-up value, marked TEST in its settings, and no customer sees that word. A claim in a pull request comes with the output that shows it.
 
 ## How a change goes in
 
 1. Work in your own checkout, on a branch from `main`. One pull request may carry a whole journey across app and services if it can be undone.
 2. `pnpm check` once before you push: it judges what you changed. Nothing wider runs on our machines, GitHub runs the rest.
-3. Try it like a person, in a browser, before it goes in (another repair in four existed because nobody had): `node tooling/walk/walk.mjs start <folder> --branch <pushed branch>` opens the whole app with your change on GitHub's machine, signed in, with money to trade. Its steps are public.
+3. Before it goes in, try it like a person (another repair in four existed because nobody had): `node tooling/walk/walk.mjs start <folder> --branch <pushed branch>` opens the whole app with your change in a browser, signed in, with money to trade. Its steps are public.
 4. Open the pull request ready, with squash auto-merge on. One automatic review reads it. It lands by itself when that and the checks pass.
 5. Look at it where it runs, then say what you saw and what you didn't.
 
