@@ -1,12 +1,4 @@
 const tx = async (p = page) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
-const b = page.getByRole('button', { name: /What your wins can pay for/ }).last(); await b.scrollIntoViewIfNeeded({ timeout: 4000 }); await b.click({ timeout: 4000 }); await page.waitForTimeout(2500);
-const d = page.locator('dialog[open], .pd-sheet').last();
-await d.getByText('Choose my Friday').first().click({ timeout: 4000 }); await page.waitForTimeout(600);
-await d.locator('input:visible').first().fill('50'); await page.waitForTimeout(400);
-await d.getByRole('button', { name: 'Set my Friday' }).click({ timeout: 4000 }); await page.waitForTimeout(900);
-await d.getByRole('button', { name: 'Confirm' }).last().click({ timeout: 4000 }); await page.waitForTimeout(6000);
-print((await d.innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 700)); await t.snap('set');
-await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-print(await t.long('ETH', 2000, { leverage: 2 }).catch((e) => 'long ' + e.message.slice(0, 300)));
-await kit.price('ETH', 3300); await page.waitForTimeout(2500);
-print(await t.close('ETH').catch((e) => 'close ' + e.message.slice(0, 300)));
+await kit.clock('2027-01-15T00:10:00Z'); await page.waitForTimeout(3000); await page.reload(); await page.waitForTimeout(4000); await t.go('/money');
+for (let i = 0; i < 9; i++) { await page.waitForTimeout(5000); const a = await tx(); const m = a.match(/[^|]*(is ready|for this week|Move \$)[^|]*/g); if (m) { print(i + ' ' + m.join(' || ')); break; } if (i === 8) print(a.slice(0, 900)); }
+await t.snap('ready');
