@@ -1,5 +1,4 @@
-const plain = (p) => p.evaluate(() => [...document.querySelectorAll('span.coin.letters')].filter((e) => !(e.nextElementSibling?.tagName === 'IMG')).map((e) => (e.closest('button,a,li,tr,.row')?.innerText ?? e.textContent).replace(/\s+/g, ' ').slice(0, 60)));
-await t.page.setViewportSize({ width: 1710, height: 980 });
-await t.page.goto(kit.PUBLIC + '/markets'); await t.settle(); await t.snap('markets-1710');
-print('markets', await plain(t.page), await t.page.evaluate(() => document.querySelectorAll('.coin').length));
-print((await t.page.locator('main, #root').first().innerText()).replace(/\n+/g, ' | ').slice(0, 2500));
+globalThis.plain = (p) => p.evaluate(() => [...document.querySelectorAll('span.coin.letters')].filter((e) => !(e.nextElementSibling?.tagName === 'IMG')).map((e) => (e.closest('button,a,li,tr,.row')?.innerText ?? e.textContent).replace(/\s+/g, ' ').slice(0, 60)));
+await t.page.getByRole('link', { name: 'Markets', exact: true }).or(t.page.getByRole('button', { name: 'Markets', exact: true })).first().click(); await t.settle(); await t.snap('markets-1710');
+print(t.page.url(), 'markets letters', await plain(t.page), await t.page.evaluate(() => document.querySelectorAll('.coin').length));
+print((await t.page.locator('main').last().innerText()).replace(/\n+/g, ' | ').slice(0, 3000));
