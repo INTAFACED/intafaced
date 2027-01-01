@@ -202,8 +202,9 @@ export function partsOf(one: Moved, price: PastIn['price'], only?: PastIn['only'
     if (value === null) return null;
     put = add(put, value);
   }
+  // What went to another wallet of theirs is as much theirs as before.
   // $6.56 for the fees of their own main key stood under "Went out", beside payments of $50.14 (the beta, 2 Jan 2027)
-  if (one.kind === 'apart' || one.toOwnKey) return { ...parts, apart: put };
+  if (one.kind === 'apart' || one.toOwnKey || one.crosses !== undefined) return { ...parts, apart: put };
   return put >= ZERO ? { ...parts, deposits: put } : { ...parts, withdrawals: put };
 }
 
