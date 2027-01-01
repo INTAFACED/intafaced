@@ -10,12 +10,15 @@ import { div, dollarsOrCoins, mul, num, ONE, parse, text, toStep, type Look } fr
 
 const ORDERS = String.raw`(?:limit\s+)?(?:orders?|buys?|sells?|bids?|asks?|entries|steps?|parts?|rungs?|limits)`,
   N = String.raw`\$?\d[\d.,]*k?`;
-/** The spread of a market and the scale of a chart are other things. */
+const WORDS: Readonly<Record<string, number>> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+/**
+ * The spread of a market and the scale of a chart are other things. Without a word for it, a number of orders and two prices say it too: "buy sol $600 in
+ * 3 steps from 59 to 57". Not with "sell" or "my": that may be a trade they want to get out of.
+ */
 export const LADDER = new RegExp(
-  String.raw`^(?:please\s+)?(?:(?:long|short|buy|sell)\s+)?(?:ladder\b|(?:scale|layer)\s+in(?:to)?\b|(?:scale|layer|dca|average|spread)\b.*\d\s+${ORDERS}\b)`,
+  String.raw`^(?:please\s+)?(?:(?:(?:long|short|buy|sell)\s+)?(?:ladder\b|(?:scale|layer)\s+in(?:to)?\b|(?:scale|layer|dca|average|spread)\b.*\d\s+${ORDERS}\b)|(?:long|short|buy)\b(?!.*\bmy\b)(?=.*\s(?:\d{1,2}|${Object.keys(WORDS).join('|')})\s+${ORDERS}\b)(?=.*\s(?:from|between)\s+${N}\s+(?:to|and|down to|up to)\s+${N}(?:\s|$)))`,
   'i',
 );
-const WORDS: Readonly<Record<string, number>> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const FILLER =
   /^(?:please|scale|ladder|layer|dca|average|spread|in|into|out|up|down|a|an|the|my|me|of|with|using|over|across|on|long|short|buy|sell|worth|usdc?|dollars?|bucks|and|for|it|at|orders?|limit)$/i;
 
