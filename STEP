@@ -1,5 +1,0 @@
-const g = await home(); await g.page.waitForTimeout(3000);
-await g.page.locator('button:visible', {hasText:'What if I’d done it differently?'}).first().click(); await g.page.waitForTimeout(6000); await g.snap('m6-replay-laptop'); print(g.page.url());
-await g.page.goBack(); await g.page.waitForTimeout(4000);
-print('HOME after own press', g.page.url(), await g.page.locator('button:visible', {hasText:'differently'}).count());
-const ph = await home('phone'); await ph.page.waitForTimeout(5000); print('PHONE later', (await ph.page.locator('body').innerText()).includes('differently'));
