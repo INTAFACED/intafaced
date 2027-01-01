@@ -1,0 +1,20 @@
+const charts = async () => page.evaluate(() => [...document.querySelectorAll('[data-box^="chart"]')].map(e => e.dataset.box + ':' + (e.innerText.match(/\b(BTC|ETH|SOL|LINK|ADA|XRP|DOGE|BNB|AVAX|SUI|LTC)\b/)||[])[0]+' '+(e.innerText.match(/\b(1m|5m|15m|1h|4h|1D)\b/)||[])[0]).join(', '));
+const size = page.getByRole('form', { name: /^Order for / }).first().getByRole('textbox',{name:'Size'});
+const where = ()=>page.evaluate(()=>document.activeElement.tagName+' '+(document.activeElement.labels?.[0]?.innerText||document.activeElement.ariaLabel||''));
+const said = () => page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert]')].filter(e=>e.checkVisibility()).map(e=>e.innerText.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | '));
+const lines = async () => page.evaluate(async()=>{ const a=await (await fetch('/api/trade/trpc/facts.hourlyRsi?input=%7B%7D')).json(); const b=await (await fetch('/api/trade/trpc/facts.dayLines?input='+encodeURIComponent(JSON.stringify({every:'1h'})))).json(); const m=a.result.data.markets, l=b.result.data.lines; return ['BTC','ETH','SOL','LINK','ADA','XRP'].map(s=>s+' '+(m[s+'-PERP']?.rsi)+' read '+l[s+'-PERP']?.readAt.slice(11,19)+' v '+l[s+'-PERP']?.volume.slice(-3).join('/')).join('\n')+'\nrsi known '+Object.keys(m).length; });
+await page.setViewportSize({width:1710,height:980});
+await t.go('/trade/futures'); await t.settle(); await kit.wait(4000);
+print(await t.long('BTC', 600, { stop: 58000 }));
+await page.getByRole('button',{name:/^How many charts/}).click(); await page.getByRole('button',{name:'5 charts',exact:true}).click(); await t.settle(); await kit.wait(1500);
+await size.fill('137'); print('before', await charts(), '| size', await size.inputValue()); await t.snap('a-before');
+print(await lines());
+await page.keyboard.press('Control+k'); const box = page.getByRole('combobox').filter({visible:true}).last(); await box.pressSequentially('btc leaders charts and notify'); await kit.wait(2500); const r=(await kit.squash(page.locator('.found, .inkbody').filter({visible:true}).last())).slice(0,220); print(new Date().toISOString(), r); await t.snap('a2-preview');
+if (/No confirmed/.test(r)) { await page.keyboard.press('Escape'); return; }
+await page.keyboard.press('Enter'); await kit.wait(2500);
+print('after', await charts(), '| size', await size.inputValue(), '| focus', await where(), '|', await said()); await t.snap('b-after');
+await page.keyboard.press('Alt+z'); await kit.wait(1500);
+print('Alt+Z from Size', await charts(), '| size', await size.inputValue(), '| focus', await where()); await t.snap('c-undone');
+await page.keyboard.press('Alt+Shift+z'); await kit.wait(1500);
+print('redo', await charts(), '| size', await size.inputValue()); await t.snap('d-redo');
+print('book', await t.book());
