@@ -1,9 +1,7 @@
-const { b } = globalThis.fz; const pg = b.page;
-await pg.getByRole('button', { name: 'Go on' }).click(); await pg.waitForTimeout(3000);
-await b.go('/money'); await pg.waitForTimeout(5000); await b.snap('fr-money');
-const a1 = (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300);
-const out = ['MONEY '+a1];
-await pg.getByRole('button', { name: 'Pay', exact: true }).first().click().catch(e=>out.push('no Pay')); await pg.waitForTimeout(3000); await b.snap('fr-pay');
-out.push('PAY ' + (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,400));
+const { b } = globalThis.fz; const pg = b.page; const out=[];
+await b.go('/money'); await pg.waitForTimeout(3000);
+const toAddr = pg.getByText('To an address', { exact: true }).first(); 
+await toAddr.click(); await pg.waitForTimeout(3000); await b.snap('fr-send');
+out.push('SEND ' + (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
 out.push(JSON.stringify(await kit.pressable(pg)).slice(0,600));
 return out.join('\n');
