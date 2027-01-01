@@ -1,4 +1,3 @@
-globalThis.F = (await page.evaluate(() => window.foxy)).toLowerCase();
-await page.getByRole('button', { name: /Use another wallet/ }).click(); await kit.wait(1500);
-print('CARD', page.url(), (await words(page)).slice(0, 700)); await t.snap('own-3-card');
+await page.getByRole('button', { name: /Foxy/ }).first().click(); await kit.wait(2500);
+print('AFTER', page.url(), (await words(page)).slice(0, 900)); await t.snap('own-4-after');
 print('BTN', (await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).filter(Boolean).join(' | ').slice(0, 1200));
