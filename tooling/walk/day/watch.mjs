@@ -1,6 +1,6 @@
 // Open, Find, Study, Walk away and Come back: one account from the morning look to what the night did.
 import * as kit from '../kit.mjs';
-import { dollars, holds, signed, STOP, until, visit } from '../day.mjs';
+import { dollars, drawsLevel, holds, levels, signed, STOP, until, visit } from '../day.mjs';
 
 const { fail, settlePage, units } = kit;
 const AWAY = 'Can I walk away?';
@@ -20,8 +20,7 @@ export default {
     await part('What happens by itself next', () => both('/home', ['140.00']));
     await part('The trade without a stop gets one from Home', async () => {
       await proof(ph, '/home');
-      await ph.page.getByRole('button', { name: /^BTC/ }).first().tap();
-      await ph.page.getByRole('button', { name: 'Set stop loss', exact: true }).last().tap();
+      await ph.page.getByRole('button', { name: 'Set stop loss', exact: true }).tap();
       const sheet = ph.page.getByRole('dialog').last();
       const review = sheet.getByRole('button', { name: 'Review', exact: true });
       const hold = ph.page.getByRole('button', { name: /^Hold to / }).last();
@@ -58,7 +57,9 @@ export default {
     });
     await part('The same coin on the phone', async () => {
       await visit(ph, '/home');
-      await ph.ask('coins up today');
+      const answer = await ph.ask('coins up more than 5%');
+      const less = (answer.match(/\+[\d.]+%/g) ?? []).filter((one) => units(one.slice(1, -1)) <= units('5'));
+      if (less.length) fail(`it also names what rose ${less.join(' ')}`);
       await proof(ph);
       await ph.page
         .getByRole('button', { name: /^Open / })
@@ -79,38 +80,47 @@ export default {
   },
   /** Charts, their own levels, and the order they were writing. */
   async Study({ lt, ph, at, part, proof, shows }) {
-    const kept = () =>
-      lt.page.evaluate(() => {
-        const key = Object.keys(localStorage).find((k) => k.endsWith('desk:drawings:BTC-PERP'));
-        return JSON.parse(localStorage.getItem(key) ?? '[]').flatMap((one) => (one.shape === 'level' ? one.at.map(({ p }) => p) : []));
-      });
     await part('Their own level is still there after a reload', async () => {
       await visit(lt, '/trade/futures?symbol=BTC-PERP');
-      const box = lt.page.locator('[data-box="chart1"]');
-      await box.getByRole('button', { name: 'Draw', exact: true }).click();
-      await box.getByRole('button', { name: 'Level', exact: true }).click();
-      const at = await box.locator('canvas[role="application"]').first().boundingBox();
-      await lt.page.mouse.click(at.x + at.width / 2, at.y + at.height / 3);
-      await until('the level is kept', async () => (await kept()).length === 1 || JSON.stringify(await kept()));
-      const [drawn] = await kept();
+      const drawn = await drawsLevel(lt, 'BTC');
       await lt.page.reload();
       await settlePage(lt.page);
-      const now = await kept();
+      const now = await levels(lt, 'BTC');
       if (now.length !== 1 || now[0] !== drawn) fail(`drawn at ${drawn}, and after the reload ${JSON.stringify(now)}`);
       await proof(lt);
     });
-    await part('A half-written order waits while they look elsewhere', async () => {
+    await part('A half-written order waits while they look elsewhere, and through a reload', async () => {
       const form = lt.page.getByRole('form', { name: /^Order for / }).first();
       const written = { Size: '777', 'Stop loss price': '57777' };
       const box = (name) => form.getByRole('textbox', { name, exact: true });
+      const stands = async (when) => {
+        for (const [name, value] of Object.entries(written))
+          await until(`${name} is there ${when}`, async () => (await box(name).inputValue()) === value || 'not yet');
+      };
       for (const [name, value] of Object.entries(written)) await box(name).fill(value);
       await lt.go('/home');
       await lt.go('/trade/futures');
-      for (const [name, value] of Object.entries(written)) {
-        const now = await box(name).inputValue();
-        if (now !== value) fail(`${name} was ${value}, and is ${now || 'empty'}`);
+      await stands('after Home');
+      await lt.page.reload();
+      await stands('after a reload');
+      await form.getByRole('button', { name: 'Start again' }).click();
+    });
+    await part('On the phone it waits behind its closed sheet, and through a reload', async () => {
+      const amount = () => ph.page.getByRole('dialog').last().locator('input').first();
+      const opens = async () => {
+        await visit(ph, '/coin/LINK');
+        await ph.page.getByRole('button', { name: 'Long', exact: true }).last().tap();
+        await amount().waitFor();
+      };
+      await opens();
+      await amount().fill('77');
+      await ph.page.getByRole('dialog').last().getByRole('button', { name: /close/i }).first().tap();
+      await ph.page.getByRole('button', { name: 'Long', exact: true }).last().tap();
+      for (const when of ['after its sheet was closed', 'after a reload']) {
+        await until(`77 is there ${when}`, async () => (await amount().inputValue()) === '77' || 'not yet');
+        if (when !== 'after a reload') await opens();
       }
-      for (const name of Object.keys(written)) await box(name).fill('');
+      await ph.page.getByRole('button', { name: 'Start again' }).last().tap();
     });
     await part('Their trade and its stop on the chart in their hand', async () => {
       const [stop] = await at.exits('BTC', STOP);
@@ -130,7 +140,9 @@ export default {
         'both give the same figures',
         async () => {
           const [a, b] = [await asked(lt), await asked(ph)];
-          return (figures(a) && figures(a) === figures(b) && [a, b].every((x) => x.includes('ETH'))) || `${a} ## ${b}`;
+          const [laptop, phone] = [figures(a), figures(b)];
+          if (laptop && laptop === phone && [a, b].every((x) => x.includes('ETH'))) return true;
+          return `laptop ${laptop}, phone ${phone}. ${a} ## ${b}`;
         },
         20_000,
       );
