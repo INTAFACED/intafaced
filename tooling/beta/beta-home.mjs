@@ -131,7 +131,12 @@ export async function bringHome({ file, user, wallet, free, ask, paid, now = () 
   // They spent some of it meanwhile. The partner made nothing under this name, whether the bank has written the wish down or not.
   if (said.status === 409 && said.json?.error === 'bank.own_move_above_free') return (note({ dropped: now() }), null);
   if (said.status !== 200 || said.json?.status !== 'sent')
-    throw new Error(`the bank didn't send it home: ${said.status} ${said.json?.error ?? ''}`);
+    throw Object.assign(
+      new Error(`the bank didn't send it home: ${said.status} ${said.json?.error ?? ''} ${said.status >= 500 ? said.json?.message : ''}`),
+      {
+        later: !(said.status < 500),
+      },
+    );
   const sent = note({ sentAt: now(), tx: said.json.deliveryTx });
   await paid(sent);
   return sent;
@@ -141,12 +146,12 @@ export async function bringHome({ file, user, wallet, free, ask, paid, now = () 
 export async function homeChain(stateDir) {
   const { rpcUrl, tokens } = JSON.parse(fs.readFileSync(path.join(stateDir, 'test-chain.json'), 'utf8'));
   if (!['127.0.0.1', 'localhost'].includes(new URL(rpcUrl).hostname)) throw new Error('refused: only a TEST chain on this machine');
-  const rpc = async (method, params = []) => {
+  const rpc = async (method, params = [], within = 15_000) => {
     const answer = await fetch(rpcUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(within),
     });
     const { result, error } = await answer.json();
     if (error) throw new Error(`the TEST chain refused ${method}: ${error.message}`);
@@ -200,6 +205,7 @@ export async function homeChain(stateDir) {
       }
     },
     head: () => rpc('eth_blockNumber'),
+    longAsk: (method, params) => rpc(method, params, 120_000),
   };
 }
 
@@ -277,11 +283,17 @@ export async function payForgotten(url) {
   return said.again;
 }
 
-async function stack(root, checkout) {
+export async function stack(root, checkout) {
   const load = (file) => import(pathToFileURL(path.join(checkout, 'tooling', file)).href);
-  const [gates, { partnerToolDoor }] = await Promise.all([load('scripts/local-test-gates.mjs'), load('beta/beta-invited.mjs')]);
+  const [gates, invited, { chainKeptPath, keepChain }, { CHAIN_HOST, CHAIN_PORTS }] = await Promise.all([
+    load('scripts/local-test-gates.mjs'),
+    load('beta/beta-invited.mjs'),
+    load('scripts/local-test-chain-kept.mjs'),
+    load('scripts/local-test-facts.mjs'),
+  ]);
+  const { stateDir } = gates.gatePaths();
   const secrets = JSON.parse(fs.readFileSync(gates.gatePaths().secrets, 'utf8'));
-  const chain = await homeChain(gates.gatePaths().stateDir);
+  const chain = await homeChain(stateDir);
   const read = () => ({
     book: gates.spendingBook(secrets),
     wallets: gates.walletsOf(secrets),
@@ -290,15 +302,45 @@ async function stack(root, checkout) {
   });
   const inBook = () => gates.paidIntoSpending(secrets);
   let door = null;
-  const ask = async (...call) => (door ??= partnerToolDoor(await gates.makeContext({ log: () => {} })))(...call);
-  return { file: homeFile(root), chain, read, inBook, ask, stateDir: gates.gatePaths().stateDir };
+  const ask = async (...call) => (door ??= invited.partnerToolDoor(await gates.makeContext({ log: () => {} })))(...call);
+  /** Everybody who isn't one of our own testers goes after them: what goes wrong is seen before it reaches a person. */
+  const guests = () => {
+    const tokens = invited.readInvited(invited.invitedPaths(root).invited);
+    const ours = ({ email }) => /@local-test\.invalid$/i.test(email) && invited.agentsInvite(invited.invitedOwner(email, tokens));
+    return new Set(
+      gates
+        .listAccountsAndTiers(secrets)
+        .users.filter((u) => !ours(u))
+        .map((u) => u.id),
+    );
+  };
+  /** What a payment is called on the chain now. The chain may have made it again after a crash, and makes it again here if it has forgotten it. */
+  const called = async ({ id, wallet, amount }) => {
+    const res = await fetch(`http://${CHAIN_HOST}:${CHAIN_PORTS.relay}/payin-deliver`, {
+      method: 'POST',
+      redirect: 'error',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ to: wallet, asset: 'USDC', amount, key: `bank.transfer.own-move:${id}:1` }),
+      signal: AbortSignal.timeout(60_000),
+    });
+    const said = await res.json().catch(() => ({}));
+    if (res.status !== 200) throw new Error(`the TEST chain doesn't know it: ${res.status} ${said.error ?? ''}`);
+    return said.hash;
+  };
+  /** The chain's copy is minutes old, on a full machine up to a quarter of an hour. So one is made now: then no crash takes back what was just done. */
+  const keepNow = async () => {
+    const at = Date.now(),
+      { block } = await keepChain({ ask: chain.longAsk, file: chainKeptPath(stateDir) });
+    console.log(`the TEST chain is kept as it is at block ${block} (${Math.round((Date.now() - at) / 100) / 10} s)`);
+  };
+  return { file: homeFile(root), chain, read, inBook, ask, guests, called, keepNow };
 }
 
 const sumOf = (rows, of) => rows.reduce((all, one) => all + of(one), 0n);
 const whole = (one) => one.spending + one.aside + one.wallet;
 
-async function plan({ root, checkout }) {
-  const { chain, read, file } = await stack(root, checkout);
+export async function plan({ root, checkout, open = stack }) {
+  const { chain, read, file } = await open(root, checkout);
   const now = read(),
     rows = await planHome({ ...now, holds: chain.holds });
   const at = new Date().toISOString();
@@ -325,6 +367,9 @@ async function plan({ root, checkout }) {
     `  $${dollars(sumOf(pots, (r) => r.before.aside))} set aside by ${pots.length} for a payment on its way stays there until that is done`,
   );
   if (saves.length) console.log(`  ${saves.length} of them have savings that fill by themselves from the wallet: they go last`);
+  const filled = filledIn(root),
+    byHand = rows.filter((r) => !r.stays && filled.has(r.user));
+  if (byHand.length) console.log(`  ${byHand.length} of them were filled by hand: they go only with --filled`);
   for (const [words, list] of why)
     console.log(`  ${list.length} stay: ${words} ($${dollars(sumOf(list, (r) => r.before.spending + r.before.aside))} there)`);
   console.log(
@@ -333,24 +378,39 @@ async function plan({ root, checkout }) {
   console.log(`every account: ${to}`);
 }
 
-/** Whose savings fill by themselves go last, and after them those whom somebody filled by hand: another tool looks after what lies there. */
-const last = (root, savers, stateOf) => {
+/** Whom somebody filled by hand: another tool looks after what lies there, so they go only when `--filled` says so. */
+const filledIn = (root) => {
   const file = path.join(root, 'state', 'active-account-kept.json');
-  const filled = fs.existsSync(file)
-    ? new Set(Object.values(JSON.parse(fs.readFileSync(file, 'utf8'))).map((kept) => kept.user))
-    : new Set();
-  const rank = (r) => (filled.has(r.user) ? 3 : savers.has(r.user) ? 2 : stateOf(r));
+  return new Set(fs.existsSync(file) ? Object.values(JSON.parse(fs.readFileSync(file, 'utf8'))).map((kept) => kept.user) : []);
+};
+/** Whose savings fill by themselves go after the others, then the filled ones, and at the very end our guests. */
+const last = (savers, filled, guests) => {
+  const rank = (r) => (guests.has(r.user) ? 4 : filled.has(r.user) ? 3 : savers.has(r.user) ? 2 : r.goes === 1_000_000_000n ? 0 : 1);
   return (a, b) => rank(a) - rank(b);
 };
 
-async function move({ root, checkout, many }) {
+/** While the TEST chain writes itself out it answers nobody, for ten seconds or so. The same move under the same name is asked for again after that. */
+async function patient(ask, { tries = 6, pause = 5_000 } = {}) {
+  for (let i = 1; ; i++)
+    try {
+      return await ask();
+    } catch (err) {
+      if (!err.later || i === tries) throw err;
+      await new Promise((done) => setTimeout(done, pause));
+    }
+}
+
+export async function move({ root, checkout, many, only, withFilled, open = stack }) {
   if (!atHome()) throw new Error('LOCAL_STACK_DOLLARS_AT_HOME is not on: here dollars stay in Spending');
-  const { chain, read, ask, file } = await stack(root, checkout);
+  const { chain, read, ask, file, guests, keepNow } = await open(root, checkout);
   const first = read(),
+    filled = filledIn(root),
     rows = await planHome({ ...first, holds: chain.holds });
+  const isHalfway = (user) => !!readHome(file).people[user]?.moves.some(isOpen);
   const next = rows
-    .filter((r) => !r.stays && !readHome(file).people[r.user])
-    .sort(last(root, first.savers, (r) => (r.goes === 1_000_000_000n ? 0 : 1)))
+    .filter((r) => (!only || r.user === only) && (withFilled || !filled.has(r.user)))
+    .filter((r) => isHalfway(r.user) || (!r.stays && !readHome(file).people[r.user]))
+    .sort(last(first.savers, filled, guests()))
     .slice(0, many);
   let [sent, went] = [0n, 0];
   for (const [i, { user }] of next.entries()) {
@@ -358,28 +418,31 @@ async function move({ root, checkout, many }) {
     const now = read(),
       { free } = now.book.get(user),
       wallet = now.wallets.get(user);
-    if (staysFor({ free, wallet, monthly: now.monthly.has(user) })) continue;
+    // One that broke off halfway is finished under its own name. Part of it may be on its way, so it has no total to compare.
+    const halfway = isHalfway(user);
+    if (!halfway && staysFor({ free, wallet, monthly: now.monthly.has(user) })) continue;
     const all = async ({ free: lies, aside }) => lies + aside + (await chain.holds(wallet));
     const before = await all(now.book.get(user));
-    const made = await bringHome({ file, user, wallet, free, ask, paid: chain.paid });
+    const made = await patient(() => bringHome({ file, user, wallet, free, ask, paid: chain.paid }));
     if (!made) continue;
     went += 1;
     sent += unitsOf(made.amount);
     const after = await all(read().book.get(user));
-    if (after !== before)
+    if (after !== before && !halfway)
       throw new Error(
         `account ${i + 1} of this round had $${dollars(before)} and has $${dollars(after)}. Stopped: look at it before the next one`,
       );
   }
+  if (went) await keepNow();
   console.log(
     `${went} went home with $${dollars(sent)}. Each one's total was read before and after, in the bank's book and on the chain: the same`,
   );
 }
 
-async function check({ root, checkout }) {
-  const { chain, read, file } = await stack(root, checkout);
+export async function check({ root, checkout, open: opens = stack }) {
+  const { chain, read, file, called } = await opens(root, checkout);
   const { book } = read();
-  let [people, sum, open, left] = [0, 0n, 0, 0n];
+  let [people, sum, open, left, again] = [0, 0n, 0, 0n, 0];
   for (const [user, one] of Object.entries(readHome(file).people)) {
     people += 1;
     for (const m of one.moves.filter((each) => isOpen(each) || isSent(each))) {
@@ -387,7 +450,17 @@ async function check({ root, checkout }) {
         open += 1;
         continue;
       }
-      await chain.paid(m);
+      await chain.paid(m).catch(async () => {
+        const tx = await called(m);
+        await chain.paid({ ...m, tx });
+        change(file, user, (it) =>
+          Object.assign(
+            it.moves.find((each) => each.id === m.id),
+            { tx },
+          ),
+        );
+        again += 1;
+      });
       sum += unitsOf(m.amount);
     }
     if (!one.stays) left += book.get(user)?.free ?? 0n;
@@ -395,41 +468,34 @@ async function check({ root, checkout }) {
   console.log(
     `${people} are home. Every payment is on the chain: $${dollars(sum)}. ${open} still open. $${dollars(left)} of theirs lies in Spending`,
   );
+  if (again) console.log(`${again} of them stand on the chain under another transaction, because it made them again after a stop`);
   if (open) process.exitCode = 1;
 }
 
-/** The chain's copy is minutes old, on a full machine up to a quarter of an hour. What went back counts only once it stands in one: then no crash can take it back again. */
-async function untilKept(stateDir, since) {
-  const file = path.join(stateDir, 'test-chain-kept.json');
-  for (const until = Date.now() + 30 * 60_000; Date.now() < until; await new Promise((done) => setTimeout(done, 2_000))) {
-    const fd = fs.openSync(file, 'r'),
-      head = Buffer.alloc(100);
-    fs.readSync(fd, head, 0, 100, 0);
-    fs.closeSync(fd);
-    if (Number(/"savedAt":(\d+)/.exec(head)?.[1]) > since) return;
-  }
-  throw new Error('the TEST chain has not been kept since: look before anything else is done');
-}
-
-async function back({ root, checkout, many }) {
-  const { chain, file, ask, inBook, stateDir } = await stack(root, checkout);
+export async function back({ root, checkout, many, open = stack }) {
+  const { chain, file, ask, inBook, keepNow } = await open(root, checkout);
   const went = Object.entries(readHome(file).people)
     .filter(([, one]) => !one.back?.thereAt && one.moves.some(isSent))
     .sort(([, a], [, b]) => String(b.since).localeCompare(String(a.since)))
     .slice(0, many);
-  for (const [user] of went) {
+  for (const [user, { back: before }] of went) {
+    // The chain stopped after this one was sent, and neither it nor the bank has it: then it is sent again.
+    const gone =
+      before?.tx &&
+      !inBook().has(before.tx) &&
+      !(await chain.paid({ ...before, wallet: spendingOf(user) }).then(
+        () => true,
+        () => false,
+      ));
+    if (gone) change(file, user, (it) => void Object.assign(it.back, { tx: undefined, sentAt: undefined }));
     const done = await bringBack({ file, user, chain });
     console.log(
       `one is back with $${done.amount}${unitsOf(done.short) > 0n ? `, $${done.short} less than went home: they have spent it` : ''}`,
     );
   }
+  // Kept before the bank is asked to take them in: from then on the same dollars can't come out of an older copy once more.
+  await keepNow();
   await untilThere({ file, users: went.map(([user]) => user), ask, inBook });
-  await untilKept(stateDir, Date.now());
-  const { people } = readHome(file);
-  for (const [user] of went) {
-    const { tx, amount } = people[user].back;
-    if (tx) await chain.paid({ tx, wallet: spendingOf(user), amount });
-  }
   console.log(`${went.length} went back. Each payment stands in the bank's book and in the chain's kept copy`);
 }
 
@@ -443,13 +509,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
     return i > 0 && process.argv[i + 1] ? path.resolve(process.argv[i + 1]) : or;
   };
   if (!run || (counts && !(many > 0))) {
-    console.error('usage: beta-home.mjs plan | move <n|all> | check | back <n|all> [--root <dir>] [--checkout <dir>]');
+    console.error(
+      'usage: beta-home.mjs plan | move <n|all> | check | back <n|all> [--user <id>] [--filled] [--root <dir>] [--checkout <dir>]',
+    );
     process.exit(2);
   }
   run({
     root: named('--root', path.join(os.homedir(), '.intafaced', 'beta')),
     checkout: named('--checkout', path.resolve(path.dirname(SELF), '..', '..')),
     many,
+    withFilled: process.argv.includes('--filled'),
+    only: process.argv.includes('--user') ? process.argv[process.argv.indexOf('--user') + 1] : null,
   }).catch((err) => {
     console.error(`beta-home: ${err.message}`);
     process.exit(1);
