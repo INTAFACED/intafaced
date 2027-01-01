@@ -83,6 +83,10 @@ export function Bad({ now }: { now: CardsNow }): JSX.Element | null {
   ) : null;
 }
 
+/** Beside the wallet card: what else they have, each with its number. Where all are closed, the one whose purchases can still be read. */
+export function Others({ now, engine, to }: { now: CardsNow; engine: CardPart; to(at: string): void }): JSX.Element {
+  return <Pile now={now.open.length ? now : { ...now, open: now.card ? [now.card] : [] }} engine={engine} to={to} making />;
+}
 /** All their cards, a line each: what it is for and what it may do. The open one is lit. */
 export function Pile({ now, engine, to, making }: { now: CardsNow; engine: CardPart; to(at: string): void; making: boolean }): JSX.Element {
   return (
@@ -97,7 +101,9 @@ export function Pile({ now, engine, to, making }: { now: CardsNow; engine: CardP
                 ? 'Frozen'
                 : one.status === 'inactive'
                   ? 'Inactive'
-                  : `${whereWords(one, engine.categories)} · ${brief(one.perAuthorizationLimit)} per purchase`}
+                  : one.status === 'closed'
+                    ? 'Closed'
+                    : `${whereWords(one, engine.categories)} · ${brief(one.perAuthorizationLimit)} per purchase`}
             </small>
           </span>
           <i>{one.panTail}</i>

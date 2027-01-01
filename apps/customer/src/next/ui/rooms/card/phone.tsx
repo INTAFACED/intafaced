@@ -17,6 +17,7 @@ import {
   Make,
   May,
   NoneYet,
+  Others,
   Pile,
   Places,
   Purchases,
@@ -46,8 +47,16 @@ export function CardPhone(props: ScreenProps<CardPart>): JSX.Element {
 const FEW = 6;
 /** The card from their own wallet. The way to their other cards is there only for somebody who has one. */
 function OwnWallet({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
-  const { card } = useCards(engine, at, to);
-  return <WalletRoom engine={engine} Pane={Pane} phone back={card || !engine.walletCard?.first ? () => to(card?.id ?? '') : undefined} />;
+  const now = useCards(engine, at, to);
+  return (
+    <WalletRoom
+      engine={engine}
+      Pane={Pane}
+      phone
+      others={now.card ? <Others now={now} engine={engine} to={to} /> : undefined}
+      back={engine.walletCard?.first ? undefined : () => to('')}
+    />
+  );
 }
 function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
   const now = useCards(engine, at, to),
@@ -68,7 +77,8 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
         </Pane>
       </div>
     );
-  if (onWallet) return <WalletRoom engine={engine} Pane={Pane} phone back={now.card ? () => to(now.card!.id) : undefined} />;
+  if (onWallet)
+    return <WalletRoom engine={engine} Pane={Pane} phone others={now.card ? <Others now={now} engine={engine} to={to} /> : undefined} />;
   if (!now.card)
     return (
       <First
