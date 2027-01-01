@@ -12490,7 +12490,7 @@ live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 1
 live/money/stands.ts → 10 | 1
-live/money/then.ts → 128 | 36
+live/money/then.ts → 129 | 36
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 8
 live/moves/coin-ask.ts → 3 | 4
