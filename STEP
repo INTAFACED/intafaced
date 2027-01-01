@@ -1,3 +1,5 @@
-for (let i=0;i<10;i++){ await page.waitForTimeout(25000); const ph=await kit.phone(); if (ph.filter(x=>/alert|rsi|price/i.test(x.kind)&&!/verify/.test(x.kind)).length>=1 && i>=3) break; }
+await page.waitForTimeout(150000);
+await t.go('/'); await page.waitForTimeout(3000); await t.snap('48-home-later');
+const txt = await page.locator('body').innerText(); const i = txt.indexOf('Upcoming');
 const ph = await kit.phone();
-return ph.slice(4).map(x=>[x.kind,x.title,x.body.slice(75),x.quiet&&x.quiet.body,x.href].join(' | '));
+return [new Date().toISOString(), txt.slice(i-400, i+400), ph.map(x=>x.kind)];
