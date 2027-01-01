@@ -1,24 +1,6 @@
-const s = await kit.webShop(); const id = 19;
-const ctx = await globalThis.own.newContext({ viewport: { width: 1280, height: 800 } });
-let b = await ctx.newPage();
-const rec = (await s.order(id)).record; await b.goto(rec.url); const pay = b.url();
-await b.getByRole('button', { name: /^Use a new wallet/ }).click({ timeout: 20000 });
-await b.locator('button.m-go').first().waitFor({ timeout: 30000 });
-const posts = []; let n = 0, second; const two = new Promise((r) => (second = r));
-b.on('request', (r) => { if (r.method() === 'POST' && /get-paid/.test(r.url())) { posts.push(new URL(r.url()).pathname.replace(/[\w-]{12,}/g, '…')); if (++n === 2) second(); } });
-await b.locator('button.m-go').first().click();
-await Promise.race([two, b.waitForTimeout(6000)]); await b.close();
-print('closed after', posts.join(', '));
-const began = Date.now(); let last = '';
-b = await ctx.newPage(); await b.goto(pay); await b.waitForTimeout(3500);
-await b.screenshot({ path: kit.here.out + '/30-opened-again.png' });
-print('opened again:', (await b.locator('body').innerText()).replace(/\s+/g, ' ').slice(150, 620));
-// Meanwhile the seller's till.
-await page.getByRole('button', { name: /← Get paid/ }).click(); await page.waitForTimeout(1000);
-if (!/get-paid\/?$/.test(page.url())) { await page.getByRole('button', { name: /← Get paid|← / }).first().click().catch(() => {}); await page.waitForTimeout(800); }
+await page.getByRole('button', { name: /^Take a payment/ }).first().click(); await page.waitForTimeout(1200);
 print(page.url(), await kit.pressable(page));
-while (Date.now() - began < 70000) {
-  const o = await s.order(id); const now = JSON.stringify([o.status, o.total, o.record?.state ?? o.record, o.paymentComplete]);
-  if (now !== last) print(Math.round((Date.now() - began) / 1000) + ' s', now); last = now;
-  if (o.status === 'processing') break; await b.waitForTimeout(1500);
-}
+const inp = page.locator('.gr input').first();
+if (await inp.count()) await inp.fill('12.34'); else for (const k of ['1', '2', '.', '3', '4']) await page.getByRole('button', { name: k, exact: true }).click();
+await page.waitForTimeout(600); print((await page.locator('.gr').innerText()).slice(0, 600)); print(await kit.pressable(page));
+await t.snap('40-till');
