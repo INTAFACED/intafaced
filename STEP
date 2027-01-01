@@ -1,4 +1,9 @@
-const v = (await (await fetch(kit.here.exchange+'/venue')).json()).venue.id;
-const acc={venueId:v,owner:user,subAccount:null}; const q=async(r,m={})=>(await (await fetch(kit.here.exchange+r,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:acc,...m})})).json());
-print(JSON.stringify(await q('/funding-payments',{since:'2026-12-01T00:00:00.000Z'}))); print((await q('/account-summary')).value.equity);
-await page.goto(kit.PUBLIC+'/money/activity'); await t.settle(); print((await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(50,420));
+const { execFileSync } = await import('node:child_process');
+const src = `const { stackEnv } = await import(process.cwd()+'/tooling/beta/beta-host.mjs');
+for (const k of Object.keys(process.env)) if (k.startsWith('LOCAL_STACK_')) delete process.env[k];
+Object.assign(process.env, stackEnv({ state: process.argv[1] }, {}, false, null));
+const { localTestServiceEnvs } = await import(process.cwd()+'/tooling/scripts/local-test-stack.mjs');
+const env = localTestServiceEnvs().find((d) => d.name === 'bank').env;
+console.log(JSON.stringify(Object.fromEntries(Object.entries(env).filter(([k]) => /^RAIL_|WEEKLY|MONTHLY/.test(k)))));
+const l = await import(process.cwd()+'/tooling/beta/beta-rooms-list.mjs'); console.log(l.onBeta().map(r=>r.name).join());`;
+try { print(execFileSync(process.execPath, ['--input-type=module','-e',src,'/tmp/nowhere'],{encoding:'utf8'})); } catch(e){ print(String(e.stderr).slice(-1500)); }
