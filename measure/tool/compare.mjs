@@ -1683,8 +1683,18 @@ async function ordersInPieces(record, metaRaw, perpDexs) {
     check('twapSide', one.side, was.side === 'B' ? 'buy' : 'sell', x);
     check('twapSize', text(one.amount), text(parseDec(was.sz)), x);
     check('twapClosesOnly', one.reduceOnly, was.reduceOnly === true, x);
-    check('twapStarted', one.startedAt?.getTime(), was.timestamp, x);
-    check('twapEnds', one.endsAt?.getTime(), was.timestamp + was.minutes * 60000, x);
+    // External: one that waits for a price stands in the live line with the time it was placed. Its history says `waitingForTrigger` (newest first) until
+    // that price is reached: until then it has neither begun nor an end, and the price is what there is to say.
+    const waits =
+      t.history.find((row) => String(row.twapId) === id)?.status?.status === 'waitingForTrigger' && parseDec(was.executedSz) === 0n;
+    check('twapStarted', one.startedAt?.getTime(), waits ? undefined : was.timestamp, x);
+    check('twapEnds', one.endsAt?.getTime(), waits ? undefined : was.timestamp + was.minutes * 60000, x);
+    check(
+      'twapWaitsFor',
+      one.startsAt ? `${one.startsAt.above} ${text(one.startsAt.price)}` : null,
+      waits ? `${was.trigger?.above === true} ${text(parseDec(was.trigger?.px))}` : null,
+      x,
+    );
     if (one.filled === null) {
       inc(counts, 'twapDoneNotKnown');
       continue;
