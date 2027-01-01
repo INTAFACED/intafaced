@@ -111,7 +111,9 @@ export class Sender {
     } catch (err) {
       if (err instanceof TurnLost) throw err;
       this.app.log.warn({ err: messageOf(err).slice(0, 400) }, 'something could not be sent yet');
-      await fail(/revert/i.test(messageOf(err)) ? 'refused' : 'network').catch(() => undefined);
+      const why = /revert/i.test(messageOf(err)) ? 'refused' : 'network';
+      if (why === 'refused') this.places.letGo(what);
+      await fail(why).catch(() => undefined);
     }
   }
 }
