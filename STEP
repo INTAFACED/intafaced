@@ -1,5 +1,5 @@
-await t.go('/money'); await page.waitForTimeout(8000);
-await page.getByText('Pay yourself',{exact:true}).last().click(); await page.waitForTimeout(8000);
-await t.snap('l-payday-second');
-const d = page.getByRole('dialog').last();
-return (await d.innerText())+'\nBUTTONS '+(await d.getByRole('button').allInnerTexts()).join(' | ');
+await kit.clock('2027-01-08T00:05:00Z'); await page.waitForTimeout(15000);
+await t.go('/money'); await page.waitForTimeout(12000);
+await t.snap('l-friday-jan8');
+const b = await page.locator('body').innerText();
+return page.url()+'\n'+b.slice(0,300)+'\n...'+JSON.stringify(b.match(/[^\n]*(is ready|payday|Friday|Sign in|Weekly calls|\$15)[^\n]*/gi));
