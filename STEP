@@ -1,6 +1,6 @@
 const p = await open('phone');
 for (let i=0;i<3;i++) { const x = p.page.getByRole('button', { name: 'Close this page' }); if (await x.count()) await x.last().click().catch(()=>{}); await p.page.waitForTimeout(800); }
-await p.page.getByRole('tab', { name: 'Money' }).click();
+await p.page.getByRole('button', { name: 'Money', exact: true }).last().click().catch(()=>{});
 await p.page.waitForTimeout(2500);
 await p.page.getByRole('button', { name: /^Tax reports/ }).first().click().catch(async()=>p.page.getByText('Tax reports').first().click());
 await p.page.waitForTimeout(3000);
