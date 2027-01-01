@@ -1,3 +1,2 @@
-await page.locator('.tellme button').filter({ hasText: 'I saw it' }).first().click({ timeout: 4000 }).catch(() => 0);
-const n = kit.phone().length; print(String(await t.close('BTC').catch((e) => String(e).slice(0, 300))).slice(0, 300)); await page.waitForTimeout(6000);
-print('after one fill: ' + JSON.stringify(kit.phone().slice(n).map((x) => [x.kind, x.title, x.quiet?.body, x.tag])));
+await page.goto(page.url().replace(/^(https?:\/\/[^/]+).*/, '$1/you/telling')); await page.waitForTimeout(5000); print(page.url());
+print((await page.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ').slice(0, 1500)); await t.snap('y2-settings');
