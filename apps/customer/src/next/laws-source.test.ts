@@ -13149,18 +13149,20 @@ ui/rooms/till/dollars.tsx
   USDC##. ## → amount
   …USDC##. ## → most
 ui/rooms/till/sale.tsx
-  .amount → amount ×6 | back | backComing | left | sub#0:left | sub#1:part | noBetter#0:amount
-  .card → amount
+  .amount → amount ×7 | back | backComing | left | sub#0:left | sub#1:part | noBetter#0:amount
   .wallet → amount
+  =after → amount
   =amount → left
   =asking → lost
   =came → amount
   =cents → plain#0:amount
+  =confirmation → amount
   =fits → left
   =gone → value
   =lies → amount
   =off → short
-  =offered → amount ×2
+  =offered → amount
+  =options → amount ×2
   =page → value
   =paid → value.buys | value
   =part → amount
@@ -14268,7 +14270,8 @@ ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 2 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
-ui/rooms/till/sale.tsx → 22 | 14
+ui/rooms/till/sale.tsx → 22 | 15
+ui/rooms/till/tap.tsx → 0 | 2
 ui/rooms/till/they-read.tsx → 0 | 2
 ui/rooms/till/today.tsx → 1 | 1
 ui/safe/picture.tsx → 1 | 7
