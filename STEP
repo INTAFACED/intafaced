@@ -1,10 +1,26 @@
-await page.getByRole('textbox', { name: 'New price' }).fill('60');
-await page.getByRole('button', { name: 'Save price' }).click(); await page.waitForTimeout(12000);
-const saved = (await page.locator('body').innerText()).slice(0, 500);
 const room = async (name) => { await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(500);
   const e = page.getByRole('button', { name: /Everything you can do/ }); if (await e.count()) { await e.first().click(); await page.waitForTimeout(500); }
   await page.getByRole('button', { name }).first().click(); await page.waitForTimeout(4000); };
+await room(/^Get paid Payment/);
+await page.locator('button:visible', { hasText: '5 members' }).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Change price' }).click(); await page.waitForTimeout(1500);
+await page.getByRole('textbox', { name: 'New price' }).fill('50');
+await page.getByRole('button', { name: 'Save price' }).click(); await page.waitForTimeout(12000);
+const saved = (await page.locator('body').innerText()).match(/Example group\n(\$\d+)/)?.[1];
 await room(/^Your AI/);
 await page.getByRole('button', { name: 'View group' }).click(); await page.waitForTimeout(9000);
-await t.snap('view-changed');
-return JSON.stringify({ saved, after: (await page.locator('body').innerText()).slice(0, 900), url: page.url() }, null, 1);
+await t.snap('view-back');
+const back = (await page.locator('body').innerText()).slice(0, 500); const url = page.url();
+// a slow answer
+await page.goBack(); await page.waitForTimeout(4000);
+if (!(await page.getByRole('button', { name: 'View group' }).count())) await room(/^Your AI/);
+let slowed = 0;
+await page.route('**/api/get-paid/**', async (r) => { slowed++; await new Promise(x => setTimeout(x, 12000)); await r.continue().catch(()=>{}); });
+await page.getByRole('button', { name: 'View group' }).click(); await page.waitForTimeout(8000);
+const at8 = (await page.locator('body').innerText()); const url8 = page.url();
+await page.waitForTimeout(10000);
+await t.snap('view-slow');
+const at18 = await page.locator('body').innerText(); const url18 = page.url();
+await page.unroute('**/api/get-paid/**');
+const pick = (x) => x.slice(x.indexOf('View group'), x.indexOf('View group') + 200);
+return JSON.stringify({ saved, back, url, slowed, at8: pick(at8), url8, at18: pick(at18), url18 }, null, 1);
