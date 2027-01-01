@@ -1,9 +1,10 @@
 const q=ph.page; const out=[];
-await q.getByRole('button',{name:'50%, close'}).click(); await ph.draws(5);
-await q.getByRole('button',{name:'Limit',exact:true}).click(); await ph.draws(8);
-await q.getByRole('textbox',{name:/Limit price/}).fill('58500'); await ph.draws(5);
-await ph.snap('f10-partlimit');
-await q.getByRole('button',{name:'Review'}).click(); await ph.draws(15);
-await ph.snap('f11-partreview'); out.push(JSON.stringify(await kit.pressable(q)).slice(0,600));
-const b=await q.locator('body').innerText(); const i=b.lastIndexOf('Review order'); out.push(b.slice(i-150,i+700));
+const hold=async(name)=>{const b=q.getByRole('button',{name}); await b.scrollIntoViewIfNeeded(); await b.hover(); await q.mouse.down(); for(let i=0;i<22;i++){await ph.draws(5); await new Promise(r=>setTimeout(r,120));} await q.mouse.up(); await ph.draws(30); await new Promise(r=>setTimeout(r,3000)); await ph.draws(20);};
+await hold('Hold to close half of BTC');
+const book=async()=>{const k=await kit.venueBook(ph.user); return JSON.stringify((k.orders||[]).map(o=>[o.side,o.type,o.timeInForce,o.price,o.amount,o.status,o.reduceOnly]))+' pos '+JSON.stringify((k.positions||[]).map(p=>[p.symbol,p.side,p.size??p.amount]))};
+out.push(await book());
+await q.getByRole('button',{name:'Done'}).first().click({timeout:1500}).catch(()=>{});
+await kit.price('BTC', 58600); await new Promise(r=>setTimeout(r,6000)); await ph.draws(40);
+out.push(await book());
+await ph.snap('f12-half'); 
 return out.join('\n');
