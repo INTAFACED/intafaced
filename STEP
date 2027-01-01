@@ -1,6 +1,8 @@
-await P.page.getByRole('button', { name: 'Review', exact: true }).last().click();
-await P.page.waitForTimeout(5000);
-await P.snap('over-review');
+const s = await P.ctx.newCDPSession(P.page);
+await s.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Makassar' });
+globalThis.tz = s;
+await hold(P, 'Hold to request withdrawal');
+await P.page.waitForTimeout(25000);
+await P.snap('requested');
 const b = await P.page.locator('body').innerText();
-const btns = await P.page.getByRole('button', { name: /Hold/ }).allInnerTexts();
-return { s: b.split('Protected money\n').slice(-1)[0].slice(0, 900).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), btns, n: kit.phone().length };
+return { s: b.split('Protected money\n').slice(-1)[0].slice(0, 900).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), msgs: kit.phone().slice(2), now: new Date().toISOString() };
