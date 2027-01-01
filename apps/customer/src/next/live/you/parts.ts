@@ -3,6 +3,7 @@ import { IDENTITY_STEP_UP_BEGIN, IDENTITY_STEP_UP_COMPLETE } from '@intafaced/co
 import { refusalCopy } from '../../../data/refusals';
 import { confirmWithStepUp, type StepUpBegin } from '../../../features/account/plain';
 import { wentNowhere, type ApiClient, type ApiResult } from '../../../shared/api';
+import { lockWords } from '../../base/sign-in-lock';
 import type { Answer, Proof, Secret } from '../../plug/person';
 import { noAnswer, said } from '../orders/words';
 
@@ -66,7 +67,10 @@ const WORDS: Readonly<Record<string, string>> = {
   'auth.password_unchanged': 'That is the password you have already.',
   'auth.account_frozen': 'This account is closed or frozen by us. Support can say why.',
   'identity.account_frozen_self': 'Your account is frozen. Open it again first.',
-  'identity.security_locked': 'Every change to signing in is locked on this account. Write to us to unlock it.',
+  'identity.security_locked': 'Sign-in changes are locked, so nothing changed.',
+  'identity.security_lock_by_support': lockWords('support', null),
+  'identity.security_lock_nothing_to_prove': lockWords('no proof', null),
+  'identity.security_lock_unlock_wait_unset': 'We haven’t set how long the wait is, so the lock can’t be ended here.',
   'identity.second_factor_required': 'This needs a passkey or an authenticator, and your account has none.',
   'identity.step_up_required': 'First show that it’s you.',
   'identity.step_up_expired': 'That took too long. Start again.',

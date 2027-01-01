@@ -3,7 +3,7 @@ import { IDENTITY_ASSISTANT_DECIDE, type AssistantDecision, type AssistantReply 
 import type { Known, Live } from '../../plug';
 import type { ApiClient } from '../../../shared/api';
 import { all, derive, has, live, map, type Answer, type Get, type Store } from '../store';
-import { allowed, devices, endedAt, happened, hiddenMail, reach, security, standing } from './facts';
+import { allowed, devices, endedAt, happened, hiddenMail, lockOf, reach, security, standing } from './facts';
 import { createLetters } from './letters';
 import { createReads, type MakeOwn } from './reads';
 import { createTraders, type Trading } from './traders';
@@ -81,7 +81,10 @@ export function createPerson(deps: {
       }));
     }),
     standing: open,
-    security: mine((get) => map(get(facts), security)),
+    security: mine((get) => {
+      const lock = lockOf(get(reads.lock.now));
+      return map(get(facts), (f) => security(f, lock));
+    }),
     reach: mine((get) => all([get(facts), get(reads.freeze.now)] as const, (f, { frozen }) => reach(f, frozen))),
     devices: mine((get) => all([get(reads.sessions.now), get(reads.trusted.now)] as const, devices)),
     happened: mine((get) => map(get(reads.log.now), happened)),

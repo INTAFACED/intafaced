@@ -40,7 +40,7 @@ function makeForm(actAsked: Parameters<typeof AccountForm>[0]['act']) {
       mailWord: null,
       asksForPasskey: false,
       knowsDevices: false,
-      lock: { on: false, until: null },
+      lock: { is: 'open' },
       idle: { seconds: 1800, range: { from: 300, to: 3600 } },
       reset: null,
       open: [],

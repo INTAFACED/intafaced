@@ -315,6 +315,11 @@ export interface WayIn {
   /** What it is good for. `second step` also confirms changes and money out. */
   for: readonly ('sign in' | 'second step')[];
 }
+/**
+ * Whether every change to signing in is refused. `by`: whose lock it is, `us` for Support and null where nobody could say. `until`: when it ends by itself,
+ * once its owner asked for that. `unread` is never the same as `open`.
+ */
+export type SignInLock = { is: 'open' | 'loading' | 'unread' } | { is: 'locked'; by: 'you' | 'us' | null; until: Time | null };
 export interface Security {
   ways: readonly WayIn[];
   /** Null: no authenticator, so there are none. */
@@ -325,8 +330,7 @@ export interface Security {
   asksForPasskey: boolean;
   /** On: a device that was never here has to answer a mailed code first. Not every place has it on, so never say it without reading it. */
   knowsDevices: boolean;
-  /** On: nothing about sign-in can change. Ends at `until` once an unlock was asked for. */
-  lock: { on: boolean; until: Time | null };
+  lock: SignInLock;
   /** Signed out after this many seconds without use. `range` is what may be chosen. */
   idle: { seconds: number | null; range: { from: number; to: number } };
   /** A second step is being reset. If it wasn't you, stop it. */

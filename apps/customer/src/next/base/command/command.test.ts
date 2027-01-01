@@ -721,9 +721,7 @@ function withWallet(wallet: string) {
     me: unread,
     standing: unread,
     devices: unread,
-    security: live(
-      partial<Security>({ ways, lock: { on: false, until: null }, idle: { seconds: null, range: { from: 5, to: 60 } }, open: [] }),
-    ),
+    security: live(partial<Security>({ ways, lock: { is: 'open' }, idle: { seconds: null, range: { from: 5, to: 60 } }, open: [] })),
   });
 }
 

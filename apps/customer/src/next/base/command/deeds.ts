@@ -17,6 +17,7 @@ import { goesSays } from '../alerts.ts';
 import { firstLook, pageNow } from '../first-look.ts';
 import { price } from '../format.ts';
 import { moment } from '../reviews.ts';
+import { lockWay } from '../sign-in-lock.ts';
 import { askTrades, forgetIt, lineOf, takeBack } from './copied.ts';
 import { USING } from './lines.ts';
 import { type Shelf, label } from './markets.ts';
@@ -903,8 +904,10 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           : { field: 'minutes', words: 'That isn’t a number of minutes.' };
       },
     );
-    if (safe?.lock.on) o('unlock', 'Allow changes to sign-in again', 'unlock security', { do: 'ask to unlock' });
-    else o('lock', 'Lock every change to sign-in', 'security freeze protect', { do: 'lock changes' });
+    const proof = safe ? safe.ways.some((w) => w.for.includes('second step')) : null;
+    if (lockWay(safe?.lock, proof, st ? st.is === 'frozen' : null) === 'unlock')
+      o('unlock', 'Unlock sign-in changes', 'allow security lock passkey authenticator password', { do: 'ask to unlock' });
+    else if (safe?.lock.is === 'open') o('lock', 'Lock every change to sign-in', 'security freeze protect', { do: 'lock changes' });
     if (safe?.reset)
       o('stop reset', 'Stop the reset of my second step', 'security not me', { do: 'stop the reset' }, 'if it wasn’t you', false, {
         first: true,

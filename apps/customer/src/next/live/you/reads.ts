@@ -10,6 +10,7 @@ import { IDENTITY_LIST_PASSKEYS } from '@intafaced/contracts/identity-list-passk
 import { IDENTITY_LIST_SESSIONS } from '@intafaced/contracts/identity-list-sessions-procedures';
 import { IDENTITY_MFA_RESET_STATUS } from '@intafaced/contracts/identity-mfa-reset-procedures';
 import { IDENTITY_SECURITY_LOG } from '@intafaced/contracts/identity-security-log-procedures';
+import { IDENTITY_SECURITY_LOCK_READ } from '@intafaced/contracts/identity-security-lock-procedures';
 import { IDENTITY_SELF_FREEZE_MANAGE_WAIT } from '@intafaced/contracts/identity-self-freeze-manage-procedures';
 import { IDENTITY_SESSION_SETTINGS } from '@intafaced/contracts/identity-session-settings-procedures';
 import { IDENTITY_SIGNIN_METHODS } from '@intafaced/contracts/identity-signin-methods-procedures';
@@ -41,6 +42,12 @@ export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => st
     totp: own('totp', (signal) => api().call(IDENTITY_TOTP_MANAGE_STATUS, undefined, { signal }), SLOW_MS, why('Your authenticator')),
     idle: own('idle', (signal) => api().call(IDENTITY_SESSION_SETTINGS, {}, { signal }), SLOW_MS, why('When you are signed out')),
     reset: own('reset', (signal) => api().call(IDENTITY_MFA_RESET_STATUS, undefined, { signal }), SLOW_MS, why('Your second step')),
+    lock: own(
+      'sign-in-lock',
+      (signal) => api().call(IDENTITY_SECURITY_LOCK_READ, undefined, { signal }),
+      SLOW_MS,
+      why('Whether sign-in changes are locked'),
+    ),
     log: own(
       'log',
       (signal) => api().call(IDENTITY_SECURITY_LOG, { limit: LOG }, { signal }),
