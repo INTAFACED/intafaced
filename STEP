@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["type","282602"]);
+await globalThis.nc.do(print, ["press","390","670"]);
