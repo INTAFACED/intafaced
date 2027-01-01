@@ -1,5 +1,11 @@
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Buy/}).first().click(); await page.waitForTimeout(1500);
-print(page.url(), await page.locator('.m-hand').innerText().catch(e=>'none'));
-print(await page.locator('.m-hand input, .stage input, .m-hand button, .stage button').evaluateAll(x=>x.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.name))));
-await t.snap('buy');
+await page.locator('.money button').filter({hasText:/Bitcoin.*BTC[\s\S]*Buy/}).first().click({timeout:8000});
+await page.waitForTimeout(2500);
+print(page.url());
+const typed = page.getByRole('textbox', { name: /^You pay/ });
+if (!(await typed.isVisible())) await page.getByRole('navigation',{name:'What you can do'}).getByRole('button',{name:'Buy',exact:true}).click({timeout:5000});
+await typed.fill('500');
+await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^Review\b/, disabled: false }).click({timeout:8000});
+await page.getByRole('button', { name: /^Hold to buy/i }).click({ delay: 1500, timeout: 8000 });
+await page.waitForTimeout(4000);
+await t.snap('bought');
