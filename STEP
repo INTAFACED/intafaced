@@ -1,11 +1,4 @@
 t = await open('phone')
 const page = t.page
-await page.getByRole('button',{name:'Bring its $1,000 back'}).dblclick()
-await page.waitForTimeout(8000)
-await t.snap('28-back')
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600)
-await t.go('/money')
-await page.waitForTimeout(4000)
-await t.snap('29-money')
 const m = (await page.locator('body').innerText()).replace(/\n+/g,' | ')
-return a + '\n--- MONEY\n' + m.slice(0,700) + ' ... ' + m.slice(m.indexOf('What moved lately'), m.indexOf('What moved lately')+700)
+return m.slice(700,2200)
