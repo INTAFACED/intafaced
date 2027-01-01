@@ -9492,6 +9492,7 @@ ui/glass/asked.tsx
   =pool → abs#0:v ×2
   =right → enough
   =safe → safeMoney
+  =source → leaving
   =v → amount
   =waiting → waits
   =waits → rest
