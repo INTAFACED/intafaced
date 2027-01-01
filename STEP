@@ -1,0 +1,4 @@
+await t.go('/money'); await page.waitForTimeout(4000);
+print(await kit.squash(page.locator('body')));
+print(await kit.pressable(page));
+await t.snap('l-money0');
