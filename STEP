@@ -1,14 +1,1 @@
-const { A, B } = kit.here;
-const lit = async (p) => (await p.locator('button.on').allInnerTexts()).filter((x) => /^\d+[mhD]$/.test(x)).join(',');
-const kept = (p) => p.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.endsWith('.desk:boxes')); return JSON.parse(localStorage.getItem(k)).all.find((s) => s.id === 'open').at.laptop.boxes.chart1.chosen.step; });
-await A.page.waitForTimeout(7000);
-await A.page.evaluate(() => window.dispatchEvent(new Event('focus')));
-await A.page.waitForTimeout(2500);
-print('A comes back:', await lit(A.page), 'kept', await kept(A.page));
-await A.snap('a-live');
-await B.page.getByRole('button', { name: '1h', exact: true }).first().click();
-await B.page.waitForTimeout(65000);
-print('A left alone for a minute, kept:', await kept(A.page), 'shown:', await lit(A.page));
-await A.page.getByRole('button', { name: 'Chart focus', exact: true }).click();
-await A.page.waitForTimeout(3000);
-print('A after its own press:', await kept(A.page), 'B:', await kept(B.page));
+const all = await kit.day('money', { home, elsewhere, user: () => user, print }); for (const one of all) print(one.row, one.seconds, one.pictures.join(' '))
