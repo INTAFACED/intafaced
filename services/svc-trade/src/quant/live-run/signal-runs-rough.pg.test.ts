@@ -405,6 +405,25 @@ describe('a strategy while the exchange or the database has a bad moment', () =>
     expect(new Set(lanes.slice(2))).toEqual(new Set(['price: exit', 'place_order: exit']));
   });
 
+  // Catches: an order as large as an old limit allowed, sent after its person made that limit tighter.
+  it.each(['its own', 'the day of its person'] as const)('sends nothing that was judged by a limit changed since: %s', async (which) => {
+    const w = world();
+    const run = await w.start();
+    await w.signal(run, 'long');
+    const held = (await w.first.store.limits(run, w.now()))?.limits;
+    if (!held) throw new Error('no limits');
+    const ask = w.venue.prepare.bind(w.venue);
+    vi.spyOn(w.venue, 'prepare').mockImplementation(async (...args) => {
+      if (which === 'its own') await w.first.store.changeLimits(run, { ...held, maxOrder: a('100') }, w.now());
+      else await w.setPersonLimit('5');
+      return ask(...args);
+    });
+    await looks(w, 2);
+    expect(opened(w)).toBe(0);
+    expect((await w.first.store.latestSignal(run))?.outcome).toContain('a limit was changed right before it was sent');
+    expect(await w.first.store.unsettled(run)).toEqual([]);
+  });
+
   // Catches: any one question to the database that fails once, and after it a second order, a position without its stop, or one that nobody closes.
   it.each(['before', 'after'] as const)(
     'trades once, protected and exact, whichever step fails %s it was written',
