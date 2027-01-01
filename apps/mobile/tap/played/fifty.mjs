@@ -1,24 +1,26 @@
 // Fifty payments in a row between the two phones, most of them with something going wrong. Each has to be paid once.
 import { setTimeout as wait } from 'node:timers/promises';
-import { ORIGIN, Page, hold, until } from './phones.mjs';
+import { ORIGIN, hold, until } from './phones.mjs';
 import { billOf, sell } from './together.mjs';
 
 /** What happens in a payment. Every ten payments each comes once. */
 export const KINDS = [
   'nothing goes wrong',
   'the phones come apart while they talk',
-  'held again before paying, and both bills pressed at the same time',
+  'held three times before paying, and the yes arrives twice at once',
   'the payment arrives, and its answer gets lost',
   'the payment never arrives',
   'the customer’s phone loses its network after the hold',
   'the till loses its network while the customer pays',
   'the paying app isn’t in front',
   'the first bill is replaced by another',
-  'the same bill is opened again after it was paid',
+  'the yes is sent again after it was paid, and the old bill opened again',
 ];
 const SIGN = /\/get-paid\/v1\/(open\/)?buys\/[^/]+\/sign$/;
 const inApp = (link) => link.replace(`${ORIGIN}/pay/`, `${ORIGIN}/my/till/pay/`);
 const receipt = (text) => /Receipt (…\S+)/.exec(text)?.[1] ?? null;
+/** What Android does with a till's link while another app is in front. */
+const heldBy = (link) => `am start -a android.nfc.action.NDEF_DISCOVERED -d '${link}' app.intafaced.pay`;
 const offline = (phone, is) => phone.shell(`cmd connectivity airplane-mode ${is ? 'enable' : 'disable'}`);
 /** Between $0.01 and $9.97, never the same twice. */
 export const priceOf = (i) => ((1 + i * 199) % 997) / 100;
@@ -36,16 +38,16 @@ export async function payment(W, i, snap = async () => {}) {
   let bad = null;
   W.door.cut = (req) => {
     if (req.method !== 'POST' || !SIGN.test(req.url.split('?')[0])) return null;
-    const what = bad?.();
-    if (what !== 'before') arrived += 1;
-    return what ?? null;
+    const what = bad?.() ?? null;
+    if (what !== 'before') arrived += what === 'twice' ? 2 : 1;
+    return what;
   };
-  if (i > 0) await W.counter.press('Take another payment');
+  if (!(await W.counter.text()).includes('What for?')) await W.counter.press('Take another payment');
   let link = await sell(W, amount, `Sale ${i + 1}`);
   await snap('1-amount');
   if (kind === 8) {
     const first = link;
-    await W.counter.press('Take another payment');
+    await W.counter.press('← Back');
     link = await sell(W, amount, `Sale ${i + 1} again`);
     if (first === link) throw new Error('two sales have one link');
   }
@@ -58,20 +60,26 @@ export async function payment(W, i, snap = async () => {}) {
   }
   if (kind === 7) {
     await W.pay.shell('input keyevent HOME');
-    await W.pay.shell(`am start -a android.nfc.action.NDEF_DISCOVERED -d '${link}' app.intafaced.pay`);
+    await W.pay.shell(heldBy(link));
   } else {
     const { did } = await touch();
     if (did !== inApp(link)) throw new Error(`the touch opened ${did}`);
   }
-  const bills = [await billOf(W, link)];
-  await bills[0].says(button);
+  let bill = await billOf(W, link);
+  await bill.says(button);
   if (kind === 2) {
+    // The phones still lie together: the bill that lies open stays.
+    await W.pay.shell(heldBy(link));
+    await wait(1_500);
+    if ((await tabs(W, link)).length !== 1) throw new Error('the same bill opened twice');
+    // Back in the app and held once more: the bill opens anew.
+    bill.close();
     await touch();
-    const second = await until('the second bill', async () => (await tabs(W, link)).find((one) => one.id !== bills[0].id));
-    bills.push(await Page.open(W.browser, (_, id) => id === second.id));
-    await bills[1].says(button);
+    bill = await billOf(W, link, bill.id);
+    await bill.says(button);
+    bad = () => 'twice';
   }
-  const read = await bills[0].text();
+  const read = await bill.text();
   if (!read.includes(`@${W.name}`) || !read.includes(`$${amount}`)) throw new Error(`the bill says ${read.slice(0, 300)}`);
   await snap('2-bill');
   if (kind === 3 || kind === 4) {
@@ -80,14 +88,15 @@ export async function payment(W, i, snap = async () => {}) {
   }
   if (kind === 6) await offline(W.till, true);
   const at = Date.now();
-  await Promise.all(bills.map((one) => one.press(button, 1300)));
+  if (kind === 9) bad = () => 'kept';
+  await bill.press(button, 1300);
   if (kind === 5) {
     await offline(W.pay, true);
     await wait(2_500);
     await offline(W.pay, false);
   }
   if (kind === 6) {
-    await bills[0].says('Receipt', 60_000);
+    await bill.says('Receipt', 60_000);
     await offline(W.till, false);
   }
   // As long as the page offers the button again, a person holds it again.
@@ -95,11 +104,11 @@ export async function payment(W, i, snap = async () => {}) {
   const done = await until(
     'the receipt',
     async () => {
-      const said = await bills[0].text();
+      const said = await bill.text();
       if (receipt(said)) return said;
       if (said.includes(button) && Date.now() - at > 4_000 * (again + 1)) {
         again += 1;
-        await bills[0].press(button, 1300).catch(() => {});
+        await bill.press(button, 1300).catch(() => {});
       }
       return null;
     },
@@ -114,20 +123,17 @@ export async function payment(W, i, snap = async () => {}) {
   // A paid sale is held out no more.
   const after = await touch();
   if (after.did !== 'other') throw new Error(`a paid sale still opens ${after.did}`);
-  if (kind === 2) {
-    await bills[1].says(theirs);
-    notes.push('two bills, one payment');
-  }
-  for (const one of bills) await one.shut();
+  await bill.shut();
   if (kind === 9) {
     // As long as the phones may still lie together, the paying app opens the same bill only once.
     await wait(8_500);
-    await W.pay.shell(`am start -a android.nfc.action.NDEF_DISCOVERED -d '${link}' app.intafaced.pay`);
+    await W.pay.shell(heldBy(link));
     await until('the old bill', async () => (await tabs(W, link)).length);
     const old = await billOf(W, link);
     await old.says(theirs);
     if (await old.run(() => /Hold to pay/.test(document.body.innerText))) throw new Error('a paid bill offers to pay again');
     await old.shut();
+    notes.push(`sent again: ${await W.door.again()} and ${await W.door.again()}`);
     notes.push('the old bill only shows its receipt');
   }
   if (again) notes.push(`held ${again + 1} times`);

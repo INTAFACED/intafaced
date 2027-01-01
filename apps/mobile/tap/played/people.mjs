@@ -50,21 +50,9 @@ export async function signInOn(page, who, { code, to = '/home' }) {
   await page.fill('Email, phone or handle', who.email);
   await page.fill('Password', who.password);
   await page.run(() => document.activeElement?.blur());
-  // On a slow phone the keyboard is still going away, and the first press can miss. Then a person presses again.
-  let pressed = 0;
-  const at = await until(
-    'an answer to the password',
-    async () => {
-      const is = await page.run(() =>
-        /^\/login/.test(location.pathname) ? /Verify this browser/.test(document.body.innerText) && 'asks' : 'in',
-      );
-      if (!is && Date.now() - pressed > 6_000) {
-        await page.press('Sign in').catch(() => {});
-        pressed = Date.now();
-      }
-      return is;
-    },
-    60_000,
+  await page.press('Sign in');
+  const at = await until('an answer to the password', () =>
+    page.run(() => (/^\/login/.test(location.pathname) ? /Verify this browser/.test(document.body.innerText) && 'asks' : 'in')),
   );
   if (at === 'asks') await page.fill('6-digit code', await code(who.email, 'new-device-code', before));
   await until('to be in', () => page.run(() => !/^\/login/.test(location.pathname)));

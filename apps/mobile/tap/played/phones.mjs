@@ -33,7 +33,8 @@ export const until = async (what, ask, ms = 30_000) => {
 
 /**
  * Stands on this computer where the beta's front door stands, under its name. The phones are told that the name leads here. `cut` is set by whoever
- * plays a bad line: for a request it says 'before' (it never arrives) or 'after' (it arrives, and its answer gets lost), or nothing.
+ * plays a bad line: for a request it says 'before' (it never arrives), 'after' (it arrives, and its answer gets
+ * lost), 'twice' (it arrives two times at once) or 'kept' (`again()` sends it once more), or nothing.
  */
 export async function door(upstream) {
   mkdirSync(DIR, { recursive: true });
@@ -47,17 +48,25 @@ export async function door(upstream) {
   const server = https.createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
     const cut = it.cut(req);
     if (cut === 'before') return void req.socket.destroy();
-    const up = http.request(
-      { host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers: headers(req, false) },
-      (from) => {
-        if (cut === 'after') return void from.resume().on('end', () => res.destroy());
-        res.writeHead(from.statusCode, from.headers);
-        from.pipe(res);
-      },
-    );
+    const ask = { host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers: headers(req, false) };
+    const up = http.request(ask, (from) => {
+      if (cut === 'after') return void from.resume().on('end', () => res.destroy());
+      res.writeHead(from.statusCode, from.headers);
+      from.pipe(res);
+    });
     up.on('error', () => (res.headersSent ? res.destroy() : res.writeHead(502).end()));
     res.on('close', () => up.destroy());
     req.pipe(up);
+    if (!cut) return;
+    // The same words, to the letter, that somebody who listened in could send again.
+    const body = [];
+    req.on('data', (part) => body.push(part));
+    it.again = () =>
+      new Promise((yes, no) => {
+        const twin = http.request(ask, (from) => from.resume().on('end', () => yes(from.statusCode)));
+        twin.on('error', no).end(Buffer.concat(body));
+      });
+    if (cut === 'twice') req.on('end', () => it.again().catch(() => {}));
   });
   server.on('upgrade', (req, socket, head) => {
     const up = net.connect(upstream, '127.0.0.1', () => {
@@ -198,22 +207,40 @@ export class Page {
           const box = one.getBoundingClientRect();
           const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
           const top = document.elementFromPoint(at.x, at.y);
-          if (top && (one.contains(top) || top.contains(one))) return at;
+          if (top && (one.contains(top) || top.contains(one))) {
+            window.aim = one;
+            return at;
+          }
         }
         return null;
       }, name),
     );
   }
   async press(name, ms = 60) {
-    // As long as it still moves, as with a keyboard that goes away, nobody presses it.
-    let at = await this.at(name);
-    for (let before = null; before?.x !== at.x || before.y !== at.y; at = await this.at(name)) {
-      before = at;
-      await wait(250);
+    for (let tries = 1; ; tries += 1) {
+      // As long as it still moves, as with a keyboard that goes away, nobody presses it.
+      let at = await this.at(name);
+      for (let before = null; before?.x !== at.x || before.y !== at.y; at = await this.at(name)) {
+        before = at;
+        await wait(250);
+      }
+      // A finger that came down beside it is put down again. One that met it never is.
+      await this.run(
+        (kind) => {
+          window.met = false;
+          const aim = window.aim;
+          addEventListener(kind, (e) => (window.met ||= aim.contains(e.target)), { capture: true, once: true });
+        },
+        ms > 500 ? 'pointerdown' : 'click',
+      );
+      await this.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+      await wait(ms);
+      await this.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      // A page that has gone on no longer knows, and it went on because it was pressed.
+      const met = () => this.run(() => window.met !== false).catch(() => true);
+      if (await until('a press', met, 3_000).catch(() => false)) return;
+      if (tries === 5) throw new Error(`"${name}" stands there, and no press meets it`);
     }
-    await this.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
-    await wait(ms);
-    await this.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   }
   async fill(name, value) {
     await this.at(name);

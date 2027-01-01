@@ -28,10 +28,15 @@ try {
   await step(`globalThis.W = await (${from('together')}).open({ kit, mailed: (...m) => t.mailedCode(...m) });
 W.before = { guest: await W.dollars(W.guest.wallet), shop: await W.dollars(W.shop.wallet) }; W.done = []; print('both are signed in');`);
   // A step has nine minutes.
-  for (let i = 0; i < 50; i += 10)
-    await step(`const F = ${from('fifty')};
+  for (let paid = 0; paid < 50;) {
+    const said = await step(`const F = ${from('fifty')};
 const snap = (n) => async (name) => { for (const one of [W.till, W.pay]) await one.snap(kit.here.out + '/' + String(n + 1).padStart(2, '0') + '-' + name + '-' + one.name + '.png'); };
-for (let i = ${i}; i < ${i + 10}; i++) { const r = await F.payment(W, i, i < 10 ? snap(i) : undefined); W.done.push(r); print('PAID ' + JSON.stringify(r)); }`);
+const end = Date.now() + 6 * 60_000;
+for (let i = W.done.length; i < 50 && Date.now() < end; i++) { const r = await F.payment(W, i, i < 10 ? snap(i) : undefined); W.done.push(r); print('PAID ' + JSON.stringify(r)); }`);
+    const now = said.match(/PAID /g)?.length ?? 0;
+    if (!now) throw new Error('no payment in six minutes');
+    paid += now;
+  }
   const said = await step(`print('TALLY ' + JSON.stringify(await (${from('fifty')}).tally(W, W.done, W.before)));`);
   const sum = JSON.parse(/TALLY (\{.*\})/.exec(said)[1]);
   writeFileSync(path.join(out, 'tally.json'), `${JSON.stringify(sum, null, 2)}\n`);

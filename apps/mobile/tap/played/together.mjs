@@ -107,13 +107,6 @@ export async function sell({ counter }, amount, title) {
   await counter.says('Hold their phone to the back of this one');
   return counter.run(() => `${location.origin}/pay/${location.pathname.split('/').at(-1)}`);
 }
-/** The bill that the tap has opened in the customer's browser. */
-export const billOf = ({ browser }, link) => Page.open(browser, (url) => url === link.replace(`${ORIGIN}/pay/`, `${ORIGIN}/my/till/pay/`));
-/** Everything a person does with a bill that lies open: reads it, and holds the button. Gives back what stood there. */
-export async function payBill(bill, amount) {
-  const button = `Hold to pay ${shown(amount)}`;
-  await bill.says(button);
-  const read = await bill.text();
-  await bill.press(button, 1300);
-  return read;
-}
+/** The bill that the tap has opened in the customer's browser, and not the one of an earlier tap. */
+export const billOf = ({ browser }, link, before) =>
+  Page.open(browser, (url, id) => url === link.replace(`${ORIGIN}/pay/`, `${ORIGIN}/my/till/pay/`) && id !== before);
