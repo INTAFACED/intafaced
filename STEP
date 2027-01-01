@@ -1,1 +1,2 @@
-const ph = PH, p = ph.page; await act(ph,'Allow stops',true); await kit.wait(2000); print('ALLOW', await sq(p,1200)); print((await kit.pressable(p)).slice(0,700)); await ph.snap('allow-stops');
+const ph = PH, p = ph.page; await act(ph,'Review',true); await kit.wait(1500); print('REVIEW', await sq(p,1400)); await ph.snap('ladder-review'); print((await kit.pressable(p)).slice(0,500)); await hold(ph,/^Hold/,1700).catch(e=>print(kit.why(e))); await kit.wait(5000); print('SENT', await sq(p,900)); print(JSON.stringify(await ph.book()));
+await kit.price('ETH','3030'); await kit.wait(9000); print('ONE FILLED', JSON.stringify(await ph.book())); await at2(p,'/home',3000); print('HOME',(await sq(p,1100)).slice(30)); await ph.snap('ladder-1');
