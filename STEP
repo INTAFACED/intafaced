@@ -1,5 +1,4 @@
-await page.getByRole('textbox', { name: /^In the link/ }).fill('80');
-await page.waitForTimeout(800);
-const press = (await kit.pressable(page)).match(/button "[^"]*"( \(off\))?/g).filter(s=>/review|send|make|create|link|\$80/i.test(s));
-await t.snap('link-80');
-return JSON.stringify(press);
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(4000);
+await t.snap('link-review');
+const r = (await page.locator('body').innerText()).slice(0, 900);
+return JSON.stringify({ r, press: (await kit.pressable(page)).slice(-1500) }, null, 1);
