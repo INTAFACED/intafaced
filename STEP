@@ -1,11 +1,6 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-const box = page.getByRole('combobox',{name:'Search or say what to do'}).first();
-await box.click(); await box.fill('cancel all orders'); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-const hold = page.getByRole('button',{name:/Hold to|Cancel order|Cancel all|Confirm/}).filter({visible:true}).first();
-if (await hold.count()) { await hold.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(5000); }
-await t.snap('zp-cancelled');
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(12000);
-const ph = await box.getAttribute('placeholder');
-await box.click(); await page.waitForTimeout(1000);
-const opts = await page.getByRole('option').allInnerTexts();
-return { ph, opts: opts.filter(x=>x.trim()) };
+await page.getByRole('option',{name:'Same morning as last time'}).click(); await page.waitForTimeout(1500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
+await t.snap('zq-same-morning');
+const a = (await page.locator('body').innerText()).split('Your morning').pop().slice(0,700);
+const p = await open('phone'), pg = p.page; await pg.reload(); await pg.waitForTimeout(8000);
+return { a, phonePh: await pg.getByRole('combobox',{name:'Search or say what to do'}).first().getAttribute('placeholder') };
