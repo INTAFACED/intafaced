@@ -1,16 +1,4 @@
-const hold = async (p, name) => { const b = p.getByRole('button', { name }).first(); await b.hover(); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(6000); };
-const coin = async (o, name, sym) => { const p = o.page; await o.go('/money'); await p.waitForTimeout(3000);
-  await p.getByRole('button', { name: new RegExp('^' + name) }).first().click(); await p.waitForTimeout(3000);
-  await p.getByRole('button', { name: '$500', exact: true }).click(); await p.waitForTimeout(1000);
-  await p.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(2500); await hold(p, new RegExp('Hold to buy ' + sym));
-  await o.go('/money'); await p.waitForTimeout(3000);
-  await p.getByRole('button', { name: new RegExp('^' + name) }).last().click(); await p.waitForTimeout(2500);
-  await p.getByRole('button', { name: /Set stop loss/ }).first().click(); await p.waitForTimeout(3000);
-  const allow = p.getByRole('button', { name: /^Allow stops/ }); if (await allow.count()) { await allow.click(); await p.waitForTimeout(6000); }
-  await p.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(2500); await hold(p, /^Hold to set stop/);
-  return (await p.locator('body').innerText()).split('Stop loss placed').pop().slice(0,260); };
-const o = globalThis.froz; if (!o) return 'no froz';
-try { await o.page.getByRole('textbox', { name: /Your password/ }).fill(o.who.password); } catch { return 'could not fill the password field'; }
-await hold(o.page, /^Hold to freeze/); await o.page.waitForTimeout(6000);
-await o.snap('frozen-l');
+const o = globalThis.froz;
+try { await kit.signIn(o, o.who); } catch (e) { return 'signIn: ' + e.message.split('\n')[0].replace(o.who.password, '[hidden]').replace(o.who.email, '[hidden]').slice(0,200) + ' @ ' + new URL(o.page.url()).pathname + '\n' + (await o.page.locator('body').innerText()).slice(0,1500); }
+await o.page.waitForTimeout(8000); await o.snap('frozen-signed-in-l');
 return (await o.page.locator('body').innerText()).slice(0,2500) + '\nURL ' + new URL(o.page.url()).pathname;
