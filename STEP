@@ -1,9 +1,3 @@
-print(await t.long('BTC', 1000));
-const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-const act = await front.anotherTrail(page, 'BTC-PERP', '2');
-const r = await front.review(act); print(r.words);
-await front.send(act); print(JSON.stringify(await front.answer(act)));
-await front.windowsAway(page);
-await page.goto('https://app.local-test.invalid/coin/BTC'); await page.waitForTimeout(3000);
-print(page.url(), (await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
-await t.snap('coin');
+const box = page.getByRole('textbox', { name: 'Accept wider stop' });
+print(await page.locator('dialog.review').innerText());
+print(await box.evaluate(e => e.outerHTML + e.closest('label,div')?.innerText));
