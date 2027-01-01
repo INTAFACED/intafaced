@@ -1,7 +1,0 @@
-const box = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter(e=>e.getClientRects().length).map(e=>{const r=e.getBoundingClientRect();return [s,Math.round(r.left),Math.round(r.right)].join(' ')}), sel);
-await page.goto('/money').catch(async()=>{await page.goto(new URL('/money',page.url()).href)}); await page.waitForSelector('.m-spend .manualMark');
-await t.ask('what is my spending').catch(()=>{}); await page.keyboard.press('Escape');
-await t.ask('what is a wallet'); const more=page.locator('button',{hasText:'Read more'}).first(); await more.click({timeout:5000}); await page.waitForSelector('.mn-sheet h1'); await page.waitForTimeout(400);
-print('from search', await page.locator('.mn-sheet').getAttribute('class'), JSON.stringify([await box('.hand'),await box('.mn-sheet')])); await t.snap('new-search'); await page.locator('.mn-x').click();
-await page.setViewportSize({width:1000,height:800}); await page.goto(new URL('/money',page.url()).href); await page.waitForSelector('.m-spend .manualMark'); await page.waitForTimeout(2500); await t.snap('narrow-fresh');
-print('narrow', JSON.stringify(await page.evaluate(()=>{const r=document.querySelector('.m-hand').getBoundingClientRect();return [r.height,r.width]})));
