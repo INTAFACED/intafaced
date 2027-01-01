@@ -1,4 +1,2 @@
-await t.go('/money'); await page.waitForTimeout(2000);
-await t.snap('p-money-now');
-const names = await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')).filter(n=>/ETH|argin/.test(n)));
-return JSON.stringify(page.viewportSize()) + JSON.stringify(names);
+const p = await home('phone');
+return Object.keys(p).join(',') + ' | ' + (p.page ? JSON.stringify(p.page.viewportSize()) : 'nopage') + ' | pages ' + page.context().pages().map(x=>JSON.stringify(x.viewportSize())).join(' ');
