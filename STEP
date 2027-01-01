@@ -1,0 +1,18 @@
+const mm = (globalThis.mm = await kit.metamask()); const p = mm.t.page, a = mm.t;
+mm.text = async () => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+mm.home = async () => (await p.locator('.wallet-shut').first().innerText().catch(() => 'no line')).replace(/\s+/g, ' ');
+await kit.signUp(a, kit.freshTester()); await kit.wait(2000);
+await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500);
+await p.getByRole('button', { name: /^Your wallet/ }).last().click();
+const card = p.getByRole('dialog', { name: 'Your wallet' });
+await card.getByRole('button', { name: /^MetaMask/ }).click();
+print('1 connect:', String(await mm.yes()).slice(0, 60)); await kit.wait(2000);
+await a.go('/home'); await kit.wait(2000); print('before:', await mm.home()); await a.snap('before');
+const press = async () => { await p.getByRole('button', { name: 'Allow trading' }).first().click(); await kit.wait(1000); };
+const shut = async () => { if (await kit.vis(card)) { print('   card was open'); await card.getByRole('button', { name: 'Close' }).click(); await kit.wait(600); } };
+await press(); print('2 network, no:', String(await mm.no()).slice(0, 50)); await kit.wait(2000); await shut();
+print('   home:', await mm.home()); await a.snap('no-network');
+await press(); print('3 network, yes:', String(await mm.yes()).slice(0, 40), '| connect:', String(await mm.yes()).slice(0, 40)); print('   signature, no:', String(await mm.no()).slice(0, 50)); await kit.wait(2000); await shut();
+print('   home:', await mm.home()); await a.snap('no-signature');
+await p.setViewportSize({ width: 1024, height: 800 }); await kit.wait(600); await a.snap('no-signature-narrow'); await p.setViewportSize(kit.SIZES.laptop.viewport);
+await press(); print('4 signature, yes:', String(await mm.yes()).slice(0, 50)); await kit.wait(4000); print('   home:', await mm.home()); await a.snap('yes');
