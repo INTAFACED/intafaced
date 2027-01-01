@@ -89,8 +89,7 @@ async function page(t) {
       for (let n = 0; n < seconds; n++) {
         now += 1_000;
         if (n % 2 && recorders.at(-1)?.state === 'recording') recorders.at(-1).piece();
-        for (const [id, one] of [...waiting]) {
-          if (one.at > now) continue;
+        for (const [id, one] of [...waiting].filter(([, due]) => due.at <= now)) {
           if (one.every) one.at = now + one.every;
           else waiting.delete(id);
           one.f();
