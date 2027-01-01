@@ -466,7 +466,7 @@ it('only an order that was left out on the trade’s own coin could be its stop'
   expect(guards({ leftInAll: 1 })).toEqual(['unknown', 'unknown']);
 });
 
-// Catches: "Your BTC long has no auto-sell" about an account with more than a hundred orders, whose stop is among those nobody was told of (#19580).
+// Catches: "Your BTC long has no stop loss" about an account with more than a hundred orders, whose stop is among those nobody was told of (#19580).
 it('of an account whose orders were named only in part, no trade is said to have no stop, and the page says why', async () => {
   const about = { side: 'long', entry: '100', size: '10', value: '1000', leverage: 2, isolated: false } as const;
   const waiting = { symbol: 'BTC-PERP', side: 'buy', kind: 'limit', trigger: null, price: '50', limit: true, size: '1' } as const;
@@ -493,9 +493,9 @@ it('of an account whose orders were named only in part, no trade is said to have
   };
   expect(await told({ ...whole, ordersCut: true })).toEqual({
     why: expect.stringContaining('at most 100 waiting orders'),
-    words: ['BTC: its auto-sell couldn’t be read.'],
+    words: ['BTC: its stop loss couldn’t be read.'],
   });
-  expect(await told(whole)).toEqual({ why: null, words: ['BTC has no auto-sell.'] });
+  expect(await told(whole)).toEqual({ why: null, words: ['BTC has no stop loss.'] });
 });
 
 // An account with a sale resting above the mark keeps only the move up to its sale price for the part sold.

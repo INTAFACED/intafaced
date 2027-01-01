@@ -633,7 +633,7 @@ function plugOf(): Plug {
         free: '400',
         positions: positions.map((p) => ({ market: p.market, profit: '5' })),
       }) as never,
-    leaving: live({ words: 'ETH has no auto-close.', stays: { stops: 1, targets: 1, orders: 4 }, ends: 0, bare: ['ETH-PERP'], fix: null }),
+    leaving: live({ words: 'ETH has no stop loss.', stays: { stops: 1, targets: 1, orders: 4 }, ends: 0, bare: ['ETH-PERP'], fix: null }),
     preview: (d: Draft) =>
       ({
         problems: [],
@@ -2761,10 +2761,10 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Long( Long)?$/, is('trade', { side: 'long' })],
   [/^Short( Short)?$/, is('trade', { side: 'short' })],
   [
-    /^([A-Z] [A-Z]+ )?((Move|Set|no) )?auto-(sell|close|buy)\b/i,
+    /^([A-Z] [A-Z]+ )?((Edit|Move|Set|no) )?(stop loss|auto-buy)\b/i,
     any(is('exit', { what: 'stop' }), (d) => !!edited(d) || !!d.price || d.draft?.do === 'protect'),
   ],
-  [/^([A-Z] [A-Z]+ )?((Move|Set|no) )?(a )?target\b/i, any(is('exit', { what: 'target' }), (d) => !!d.price)],
+  [/^([A-Z] [A-Z]+ )?((Edit|Move|Set|no) )?(a )?(target|take profit)\b/i, any(is('exit', { what: 'target' }), (d) => !!d.price)],
   [/^(Alert|Tell me at a price\b.*)$/, is('alert')],
   [/^(Half|Half Close half\b.*|Close half.*)$/, (d) => d.draft?.do === 'close' && d.draft.share === '0.5'],
   [/^(Close|Close Close|Close Click to review\b.*)$/, (d) => d === ('shut' as never) || (d.draft?.do === 'close' && d.draft.share === '1')],
@@ -2832,7 +2832,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^[A-Z] The [A-Z]+ /, any(is('coin'), is('deal'), is('order'), is('exit'), is('swap', { way: 'buy' }))],
   [/^Tells you(?!:)/, is('alert')],
   [/^Close this page$/, (d) => d === ('shut' as never)],
-  [/\b(long|short) ([\d.,]+ −|no auto-close)|\byou own, auto-sell\b/, is('exit', { what: 'stop' })],
+  [/\b(long|short) ([\d.,]+ −|no stop loss)|\byou own, stop loss\b/, is('exit', { what: 'stop' })],
   [/\b(long|short) ([\d.,]+ \+|no target)/, is('exit', { what: 'target' })],
   [/^(Buy|Sell) [\d.,]+ [\d.,]+ /, is('order')],
   [/\bPlay back\b/, (d) => d['room'] === 'desk'],
@@ -3049,7 +3049,7 @@ const rowKinds = new Map<string, string>();
 const DATE = /\b(\w+day|Today|(Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sep|Oct|Nov|Dec)[a-z]*)\b/g;
 const kindOfRow = (k: string): string => rowKinds.get(k) ?? rowKinds.set(k, plainly(k.replace(/\|\d+$/, '').replace(DATE, ''))).get(k)!;
 /** What waits for something else than a word or an amount. */
-const ASLEEP = /^(Later weeks|Choose who gets it|(It|Your auto-sell) stands here|U Dollars|Hold to |–$)/;
+const ASLEEP = /^(Later weeks|Choose who gets it|(It|Your stop loss) stands here|U Dollars|Hold to |–$)/;
 /** Of an account that is frozen or only looked at nothing can be changed. */
 const LOOKED = /somebody else$|borrowed|frozen/;
 /** What was pressed on each screen. */
@@ -4149,7 +4149,7 @@ const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
 // ---- the laws
 /** What may wait although everything is known: for something typed or chosen first, or at the end of a way. */
 const WAITS =
-  /^View positions$|^(Reset defaults|Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Review · (long|short) \w+ Enter$|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
+  /^View positions$|^(Reset defaults|Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your stop loss) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Review · (long|short) \w+ Enter$|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
 /** What says itself why it waits, what would send something, and the picture that nobody can draw here. */
 const NEVER =
   /stands here|\|Saved\||U Dollars|\|UDollars|\|(Undo|Redo)Alt|\|Review leverage\||Type how much|Choose who|It is set|\|–\||Hold to |active\|Review Enter|\|Confirm (cancel|close|sell|buy)\b|\|Copy\|/;
@@ -5731,7 +5731,7 @@ it.each(PRODUCTS)('%s: what opens over an open page goes alone, and what lay und
     const page = lies()!,
       was = inSight(),
       at = way.at,
-      inner = ['Long', 'auto-sell', 'Ether', 'Send'].map((w) => find(page, w)).find(Boolean);
+      inner = ['Long', 'stop loss', 'Ether', 'Send'].map((w) => find(page, w)).find(Boolean);
     if (!inner) {
       wrong.push(`nothing to open on “${words}”`);
       break;
@@ -6630,7 +6630,7 @@ it('the line through time: left is the past, right is “if”, and whatever is 
 
 /** The desk has rooms where the others have pages, a list can offer the page or the form, and “Review” is one step of every form. */
 const TWO =
-  /^(Sign in|Set auto-sell|Go on Enter|Send|Withdraw|Buy|Sell|Markets|Review( Enter| · .*)?)$|^… (▲ Long|▼ Short)|^… (… #|long [+−])|-PERP\b/;
+  /^(Sign in|Set stop loss|Go on Enter|Send|Withdraw|Buy|Sell|Markets|Review( Enter| · .*)?)$|^… (▲ Long|▼ Short)|^… (… #|long [+−])|-PERP\b/;
 // Catches: a button that opens another page, form, side or room than the same words on every other screen; each screen has its own code for them, and no other test looks at two screens at once.
 it('the same words lead to the same place, on whatever screen they stand', () => {
   const wrong: string[] = [];
