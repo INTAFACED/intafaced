@@ -1,0 +1,6 @@
+const text = async () => (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000);
+const near = (s, re, n = 160) => [...s.matchAll(re)].map((m) => s.slice(Math.max(0, m.index - 30), m.index + n)).slice(0, 4);
+print('home', near(await text(), /In the last 24 hours/g));
+try { const h = await t.holdBack('events'); await page.reload(); await page.waitForTimeout(6000); print('held', near(await text(), /In the last 24 hours/g)); await t.snap('home-held'); print(await h.letGo()); } catch (e) { print(String(e).slice(0, 1500)); }
+await t.ask('my worst trade this week'); await page.waitForTimeout(1500); print(near(await text(), /worst trade|No trade|no trade/gi)); await t.snap('worst');
