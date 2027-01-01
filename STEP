@@ -1,7 +1,9 @@
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000); await t.draws(30);
-await t.close('ETH'); await page.waitForTimeout(3000);
-await page.addInitScript(() => { const off = -5*60*1000, R = Date; const D = class extends R { constructor(...a) { if (a.length === 0) super(R.now() + off); else super(...a); } static now() { return R.now() + off; } }; window.Date = D; });
-await page.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href); await page.waitForTimeout(6000); await t.draws(40);
-const skew = await page.evaluate(() => Date.now()) - Date.now();
-await t.snap('l-slow-desk');
-return [skew, page.url(), (await kit.pressable(page)).split(', ').filter(x=>/Note|Review|Size|Take profit/i.test(x))];
+const posts = []; page.on('request', r => { if (r.method()==='POST' && /note/i.test(r.url())) posts.push((r.postData()||'').slice(0,250)); });
+const resp = []; page.on('response', async r => { if (r.request().method()==='POST' && /notes\.write/i.test(r.url())) resp.push((await r.text().catch(()=>'')).slice(0,250)); });
+await page.getByText('+ Note').click(); await t.draws(15);
+await page.keyboard.type('Slow clock: second ETH trade'); await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await t.draws(20);
+await t.snap('l-slow-note');
+const a = await t.long('ETH', 300).catch(e=>String(e).slice(0,600));
+await page.waitForTimeout(4000); await t.draws(30);
+await t.snap('l-slow-sent');
+return [posts, resp, String(JSON.stringify(a)).slice(0,400)];
