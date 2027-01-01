@@ -1,4 +1,5 @@
 /** What the Borrow room says, worked out from what the exchange said. Nothing here is a promise: right before it is signed all of it is asked again. */
+import { noBetter, noLess } from '../../../base/cents.ts';
 import { add, cmp, div, max, min, mul, round, sign, sub } from '../../../base/dec.ts';
 import { price } from '../../../base/format.ts';
 import type { Dec } from '../../../plug.ts';
@@ -71,9 +72,8 @@ export function rateSays({ yearly, owed }: BorrowNow): string {
   return `${share(yearly, 2)} a year, ${about}. It is counted every hour, and the rate can change.`;
 }
 /** The interest so far. Something that costs never reads as nothing. */
-export const costSays = ({ cost }: BorrowNow): string =>
-  sign(cost) > 0 && cmp(cost, '0.01') < 0 ? 'less than $0.01' : cash(round(cost, 2, 'ceil'));
-const cents = (value: Dec): string => (cmp(value, '0.01') < 0 ? 'less than $0.01' : `about ${cash(round(value, 2, 'ceil'))}`);
+export const costSays = ({ cost }: BorrowNow): string => (sign(cost) > 0 && cmp(cost, '0.01') < 0 ? 'less than $0.01' : cash(noLess(cost)));
+const cents = (value: Dec): string => (cmp(value, '0.01') < 0 ? 'less than $0.01' : `about ${cash(noLess(value))}`);
 
 export function sellsSays(now: BorrowNow): string | null {
   const { sells } = now;
@@ -96,7 +96,7 @@ export function stops(now: BorrowNow, coin: BorrowCoin, amount: Dec): string | n
   if (cmp(coin.room, now.least) < 0)
     return `Your free ${coin.coin} isn’t enough for ${cash(now.least).replace(/\.00$/, '')}, the least there is.`;
   if (cmp(amount, now.least) < 0) return `At least ${cash(now.least).replace(/\.00$/, '')}.`;
-  if (cmp(amount, coin.room) > 0) return `You can borrow up to ${cash(round(coin.room, 2, 'floor'))} on your ${coin.coin}.`;
+  if (cmp(amount, coin.room) > 0) return `You can borrow up to ${cash(noBetter(coin.room))} on your ${coin.coin}.`;
   return null;
 }
 /** When the exchange would sell once so much is borrowed, in the words that stand there afterwards. */
@@ -119,6 +119,6 @@ export function backStops(now: BorrowNow, amount: Dec): string | null {
   if (sign(amount) <= 0) return 'Say how much.';
   const pays = min(amount, now.owed);
   if (now.mayLeave !== null && cmp(pays, now.mayLeave) > 0)
-    return `Only ${cash(round(max(now.mayLeave, '0'), 2, 'floor'))} is free in your trading account. Move dollars there first, or pay back less.`;
+    return `Only ${cash(noBetter(max(now.mayLeave, '0')))} is free in your trading account. Move dollars there first, or pay back less.`;
   return null;
 }

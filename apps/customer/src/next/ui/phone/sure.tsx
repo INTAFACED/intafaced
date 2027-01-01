@@ -313,7 +313,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
               <div className="fct head">
                 <span>Your money</span>
                 <small>now</small>
-                <small>after</small>
+                <small>{'when' in draft && draft.when ? 'once it fills' : 'after'}</small>
               </div>
               {(
                 [

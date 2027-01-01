@@ -3,6 +3,7 @@
  * last look before it leaves all use these sums, so they can't disagree. An amount nobody knows stops the move and is never a zero.
  */
 import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../../data/decimal';
+import { CENT } from '../../../base/cents.ts';
 import type { WithdrawWay } from '../../../../features/money/move/move-flow';
 import { PAR_ASSETS } from '../../../../features/money/screen/standing';
 import { canonicalAmount, networkLabel, type VenueDepositRoute } from '../../../../features/protocol/plain';
@@ -25,7 +26,6 @@ export const keeperOf = (
 
 /** The exchange and the networks know dollars to a millionth. */
 const PLACES = 6;
-const CENT = dec('0.01')!;
 export const many = (amount: Dec, coin: string): string => `${shown(amount)} ${coin}`;
 /** Cut off after the last digit that the coin has: never more than there is. */
 export const cut = (value: Scaled, places: number = PLACES): Scaled =>

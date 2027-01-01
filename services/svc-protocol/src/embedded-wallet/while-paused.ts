@@ -38,6 +38,7 @@ export interface Ticket {
  * everywhere. `sign in again`: this one thing goes only right after a sign-in.
  */
 export type StaysHere = Held | NotWith | Stopped | 'old ticket' | 'signed out' | 'sign in again';
+export type MayLeave = (userId: string, act: Act, ticket: Ticket | null) => Promise<StaysHere | null>;
 /** So long after signing in the key can be taken out. */
 export const FRESH_MS = 10 * 60_000;
 
@@ -83,7 +84,7 @@ export function whilePaused(deps: {
   readonly keptBack: (userId: string, call: { chainId: number; from: string; data: string }) => Promise<Held | NotWith | null>;
   /** What its person has said about payments, and their limit for a day. Asked last, because the answer counts it. What pays nobody it tells at once. */
   readonly pays: (userId: string, act: Act) => Promise<Stopped | null>;
-}) {
+}): MayLeave {
   const toKeeper = (act: Transaction): boolean =>
     isNothing(act.value) && act.to.toLowerCase() === deps.keeperOn(act.chainId)?.toLowerCase();
 

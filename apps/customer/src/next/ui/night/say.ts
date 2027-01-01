@@ -1,11 +1,11 @@
 /** How this room writes figures. What it adds up itself is only drawn. */
 import { dayDate, dayHeading } from '../../../shared/time';
+import { CENT } from '../../base/cents.ts';
 import { noStopStatus } from '../../base/stop-words.ts';
 import type { Missing } from '../../night/answer';
 import { HOUR, ONE, abs, parse, type Amount, type Dec, type Time } from '../../night/sums';
 import { clockOf, num, pct } from '../../night/words';
 
-const CENT = parse('0.01');
 const HUNDRED = parse('100');
 /** Always so many places: a figure that moves keeps its width. */
 function fixed(a: Amount, places: number): string {

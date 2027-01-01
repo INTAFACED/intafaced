@@ -88,6 +88,12 @@ export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
       WHERE user_id = ${userId}`;
     return this.find(userId);
   }
+
+  async paidFor(): Promise<number> {
+    const [row] = await this.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM protocol.embedded_wallets WHERE NOT test`;
+    if (!row) throw new Error('protocol.embedded_wallets could not be counted');
+    return row.n;
+  }
 }
 
 type SecondRow = Pick<Row, 'user_id' | 'provider_wallet_id' | 'address' | 'created_at'>;

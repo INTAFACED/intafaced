@@ -3,7 +3,7 @@
  * The price at which it would close the trade by force follows from the one it gives now: only the money behind the trade changes.
  */
 import { keys, type VenueIsolatedMargin, type VenuePosition } from '../../../features/trade/plain';
-import { roundScaled } from '../../../data/decimal';
+import { centsDown, centsUp } from '../../base/cents.ts';
 import type { Draft, Preview } from '../../plug';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import { backed, behindAt, endAt, endNow, type End } from './end';
@@ -23,11 +23,7 @@ export interface MarginOrder {
 }
 
 /** In whole cents, never more than comes out or less than has to stay. */
-const toCent = (value: string, way: 'down' | 'up'): string => {
-  const amount = dec(value) ?? ZERO,
-    down = roundScaled(amount, 2, 'down');
-  return shown(str(way === 'up' && down < amount ? add(down, CENT) : down));
-};
+const toCent = (value: string, way: 'down' | 'up'): string => shown(str((way === 'up' ? centsUp : centsDown)(dec(value) ?? ZERO)));
 
 /** Where the exchange closes the trade by force once this much more is behind it, or less. */
 export function endWith(now: VenueIsolatedMargin, f: Pick<Facts, 'market'>, change: Margin['change'], amount: string): End {
@@ -41,7 +37,6 @@ export function endWith(now: VenueIsolatedMargin, f: Pick<Facts, 'market'>, chan
   return endAt(trade, change === 'add' ? add(cash, by) : sub(cash, by), f);
 }
 
-const CENT = dec('0.01')!;
 /**
  * How much has to go in, or can come out, for the exchange to close the trade at this price and no other. In whole cents, and never so that it
  * would close it earlier. Null: it is there already, or it can't be told.
@@ -53,7 +48,7 @@ export function marginTo(f: Facts, price: string): { readonly change: Margin['ch
   const to = dec(price);
   if (typeof end !== 'object' || !trade || to === null || to < ZERO) return null;
   const more = sub(behindAt(trade, to), behindAt(trade, dec(end.at)!));
-  const amount = more > ZERO ? ((more + CENT - 1n) / CENT) * CENT : (-more / CENT) * CENT;
+  const amount = more > ZERO ? centsUp(more) : centsDown(-more);
   return amount === ZERO ? null : { change: more > ZERO ? 'add' : 'take', amount: str(amount) };
 }
 

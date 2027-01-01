@@ -3,12 +3,13 @@
  * say when one of them is met. Every engine takes these sentences from here, so that the same line in ⌘K can't promise one thing in one
  * place and another in the next. It is arithmetic and words only: what is true is read by the engine that asks.
  */
+import { noBetter } from './cents.ts';
 import { waitingSize } from './distance.ts';
 import { coverOf } from './cover.ts';
 import type { Dec, Draft, Order, Position, Preview, Time } from '../plug';
 import type { AloneRun } from '../plug/alone';
 import type { RestOrder, Rules } from '../plug/rest';
-import { abs, add, cmp, div, isDec, mul, places, plain, round, sign, sub } from './dec';
+import { abs, add, cmp, div, isDec, mul, places, plain, sign, sub } from './dec';
 import { money, price } from './format';
 import { HOUR, lasting, MINUTE, moment, said } from './moment.ts';
 
@@ -84,28 +85,31 @@ export function entries(orders: readonly Order[], positions: readonly Position[]
 /** "buy 0.1 BTC at 44,310" */
 export function orderWords(o: Pick<Order, 'market' | 'side' | 'size' | 'filled' | 'price' | 'trigger'>, names: Names): string {
   const m = names(o.market);
-  const p = o.price ?? o.trigger;
+  const p = o.trigger ?? o.price;
   return `${o.side} ${coins(waitingSize(o))} ${m.base}${p ? ` at ${at(m, p)}` : ''}`;
 }
 /** What stays open. A position without a whole stop is always named: that is what somebody has to know before they leave. */
 function staysOpen(all: readonly Position[], names: Names): string {
   const called = (p: Position): string => `${names(p.market).base} ${p.side}`;
   const one = all.length === 1;
-  const dark = (p: Position): boolean => p.guardsRead === 'unknown' || (p.guardsRead === 'old' && !p.stop && !p.fired);
+  const dark = (p: Position): boolean => coverOf(p).is === 'unread';
   const unread = all.filter(dark);
   const known = all.filter((p) => !dark(p));
-  const fired = known.filter((p) => !p.stop && p.fired);
-  const bare = known.filter((p) => !p.stop && !p.fired);
+  const fired = known.filter((p) => coverOf(p).is === 'fired');
+  const bare = known.filter((p) => coverOf(p).is === 'none');
   const part = known.filter((p) => /part|late/.test(coverOf(p).is));
+  const unsure = known.filter((p) => coverOf(p).is === 'unsure');
   const who = all.length <= 3 ? list(all.map(called), 3) : `${all.length} positions`;
   const stays = `${who} ${one ? 'stays' : 'stay'} open`;
-  if (!unread.length && !part.length && !bare.length && !fired.length) return `${stays}, ${one ? 'with its stop' : 'each with its stop'}.`;
+  if (!unread.length && !part.length && !unsure.length && !bare.length && !fired.length)
+    return `${stays}, ${one ? 'with its stop' : 'each with its stop'}.`;
   if (bare.length === all.length) return `${stays}, ${one ? 'without a stop' : 'none of them with a stop'}.`;
   return said([
     `${stays}.`,
     bare.length && `Without a stop: ${list(bare.map(called), 6)}.`,
     fired.length && `Its stop fired and isn’t done: ${list(fired.map(called), 6)}.`,
     part.length && `With a stop for only a part: ${list(part.map(called), 6)}.`,
+    unsure.length && `With a stop that may not hold: ${list(unsure.map(called), 6)}.`,
     unread.length && `Stop can’t be read: ${list(unread.map(called), 6)}.`,
   ]);
 }
@@ -203,7 +207,7 @@ function nowSays(runs: readonly Trades[]): string {
     held = runs.flatMap((one) => one.holds ?? []),
     holds = held.map((one) => `${coins(one.size)} ${one.coin}${one.side === 'short' ? ' sold short' : ''}`),
     made = runs.reduce<Dec | null>((all, one) => (all === null || one.inAll === null ? null : add(all, one.inAll)), '0'),
-    cents = made === null ? null : round(made, 2, 'floor'),
+    cents = made === null ? null : noBetter(made),
     result =
       cents === null
         ? `What ${alone ? 'it' : 'they'} made can’t be read right now.`

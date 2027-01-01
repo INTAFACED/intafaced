@@ -653,7 +653,7 @@ describe('with the trade that is being drafted', () => {
     expect(platBill?.status).toBe('danger');
     expect(platBill?.billsInDanger.some((b) => b.id === 'b1')).toBe(true);
 
-    // 5. Stop entry (when defined) returns honest unknown with zero false bill alarm
+    // 5. A stop entry counts as the trade it becomes: once it stands nobody is asked again
     const stopEntry = assessLiveDraft(
       {
         account: now,
@@ -669,8 +669,8 @@ describe('with the trade that is being drafted', () => {
       { ...then, size: '0.2', value: '18200', margin: '910', price: '91000', fee: '8.19' },
       { leverageBps: 200_000, marginMode: 'cross' },
     );
-    expect(stopEntry?.status).toBe('unknown');
-    expect(stopEntry?.billsInDanger).toHaveLength(0);
+    expect(stopEntry?.status).toBe('danger');
+    expect(stopEntry?.billsInDanger.map(({ id }) => id)).toEqual(['rent']);
 
     // 6. Known -> unknown projection (portfolio margin) must NOT erase ETH's existing pre-draft warning
     const pmNow = own(

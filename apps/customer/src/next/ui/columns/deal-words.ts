@@ -6,6 +6,8 @@ import type { Deal, DealAsk, DealExit, DealOrder, DealStep } from '../../plug/de
 import { booked, cut, digitsOf } from './cents.ts';
 import { cash, day, hour, long, many, plain, priced } from './kit.tsx';
 
+export const PENDING_CONFIRMATION = 'Awaiting exchange confirmation. Don’t resubmit. We’ll check the status without sending it again.';
+
 export interface Said {
   /** The step's own id, for the list. */
   id: string;

@@ -5,7 +5,7 @@ import { withOf } from '../pay/words.ts';
 import { nameOf as walletName, waitsWell } from '../from-wallet/name.ts';
 import { coinAtStops } from '../../base/if-moved.ts';
 import { stopRisk } from '../../base/held.ts';
-import { coverOf, several, shareCovered } from '../../base/cover.ts';
+import { coverOf, forAll, several, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
@@ -246,14 +246,14 @@ export function soon(plug: Plug): Soon[] {
         near: far(x.market, x.stop.trigger),
         market: x.market,
         face: face(x.market),
-        name: `${x.asset} you own, ${x.stop.covers != null && cmp(x.stop.covers, '1') < 0 ? 'partial stop loss' : 'stop loss'}`,
+        name: `${x.asset} you own, ${forAll(x.stop) ? 'stop loss' : 'partial stop loss'}`,
         page: { k: 'exit', id: idOf(plug, x.market), market: x.market, what: 'stop' },
         at: x.stop.trigger,
         brings: coins?.is === 'known' ? coinAhead(x) : null,
       });
   for (const o of orders)
     if (o.role !== 'stop' && o.role !== 'target') {
-      const at = o.price ?? o.trigger;
+      const at = o.trigger ?? o.price;
       if (at)
         out.push({
           id: `order:${o.id}`,

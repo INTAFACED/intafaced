@@ -2121,6 +2121,9 @@ importers:
       '@intafaced/money-contract':
         specifier: workspace:*
         version: link:../../packages/money-contract
+      '@intafaced/onchain-desk-contract':
+        specifier: workspace:*
+        version: link:../../packages/onchain-desk-contract
       '@intafaced/savings-pool':
         specifier: workspace:*
         version: link:../../packages/savings-pool
@@ -2152,12 +2155,12 @@ importers:
       '@intafaced/ledger-client':
         specifier: workspace:*
         version: link:../../packages/ledger-client
-      '@intafaced/onchain-desk-contract':
-        specifier: workspace:*
-        version: link:../../packages/onchain-desk-contract
       '@intafaced/venue-contracts':
         specifier: workspace:*
         version: link:../../packages/venue-contracts
+      '@intafaced/venue-hyperliquid':
+        specifier: workspace:*
+        version: link:../../packages/venue-hyperliquid
       '@intafaced/venue-practice':
         specifier: workspace:*
         version: link:../../packages/venue-practice

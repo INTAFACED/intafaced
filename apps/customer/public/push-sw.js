@@ -59,7 +59,7 @@ async function isLookedAt() {
  */
 function nameOf(notice, href) {
   if (typeof notice.tag !== 'string') return {};
-  if (notice.tag !== 'forced' && notice.tag !== 'unprotected') return { tag: notice.tag };
+  if (!/^(?:forced(?::[23])?|unprotected)$/.test(notice.tag)) return { tag: notice.tag };
   const market = new URL(href).searchParams.get('symbol');
   return market ? { tag: `trade:${market}:${notice.tag}` } : {};
 }

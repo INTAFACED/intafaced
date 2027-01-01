@@ -1,6 +1,7 @@
 /** Every year as a tax form asks for it, each with its file: the same figures on a wide screen's card, on this page and in the answer to "taxes". */
+import { nearest } from '../../base/cents.ts';
 import { useState, type JSX } from 'react';
-import { add, isZero, round, sub } from '../../base/dec.ts';
+import { add, isZero, sub } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Year } from '../../plug/money.ts';
 import { Fact, Head, Part, Row, Sign, Words, cash, tone, useKnown, usePlug } from './kit.tsx';
@@ -11,14 +12,13 @@ export const YEAR_FILE = 'Every trade as a file';
 export const NO_YEAR = 'No trade has ended yet.';
 /** Each part of a year as its file rounds to, then the sum. What the roundings leave over has a line of its own: hidden in a part, that one would differ from the file. */
 export function yearLines(y: Year): readonly (readonly [string, Dec])[] {
-  const cents = (v: Dec): Dec => round(v, 2, 'half-up'),
-    parts: readonly (readonly [string, Dec])[] = [
-      ['Trades', cents(sub(y.closed, y.sold ?? '0'))],
-      ...(y.sold ? [['Coins you sold', cents(y.sold)] as const] : []),
-      ['Funding', cents(y.funding)],
-      ['Fees', cents(y.fees)],
+  const parts: readonly (readonly [string, Dec])[] = [
+      ['Trades', nearest(sub(y.closed, y.sold ?? '0'))],
+      ...(y.sold ? [['Coins you sold', nearest(y.sold)] as const] : []),
+      ['Funding', nearest(y.funding)],
+      ['Fees', nearest(y.fees)],
     ],
-    whole = cents(y.booked),
+    whole = nearest(y.booked),
     rest = sub(whole, add('0', ...parts.map(([, v]) => v)));
   return [...parts, ...(isZero(rest) ? [] : [['Rounding', rest] as const]), [y.running ? 'So far' : 'Together', whole]];
 }

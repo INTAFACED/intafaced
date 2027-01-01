@@ -1,3 +1,4 @@
+import { noBetter } from '../../base/cents.ts';
 import { NOT_YET } from '../../base/known';
 import { dayOf } from '../../base/day';
 import { DaySpan } from '../../base/day-words';
@@ -14,7 +15,7 @@ import {
 } from 'react';
 import type { Candle, Dec, Live, Market, Side } from '../../plug';
 import type { Moved } from '../../plug/markets';
-import { add, cmp, div, sub, mul, round, min, toPixel } from '../../base/dec';
+import { add, cmp, div, sub, mul, min, toPixel } from '../../base/dec';
 import { dollars } from '../../base/dollars';
 import { useLink, useProposal } from './Link';
 import {
@@ -550,7 +551,7 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
       />
     );
   if (side === 'several') return <div className="pending">Show a single {m.base} ticket to compare order sizes.</div>;
-  const amount = min('500', round(div(mul(money, '99', 'floor'), '100', 'floor'), 2, 'floor'));
+  const amount = min('500', noBetter(div(mul(money, '99', 'floor'), '100', 'floor')));
   return (
     <div className="study fits">
       <div className="studyHead">

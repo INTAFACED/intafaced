@@ -1,4 +1,5 @@
 /** The money behind one trade: what its form asks of the engine, the same on the Mac and the phone. The amount is what is typed; how far away the liquidation then is, is only another way to say it. */
+import { noBetter } from '../../base/cents.ts';
 import { useState } from 'react';
 import { abs, cmp, div, mul, sub, toStep } from '../../base/dec.ts';
 import type { Held } from '../../base/held.ts';
@@ -100,7 +101,7 @@ export function useMarginForm(market: MarketId, first: { way?: Way | undefined; 
       x = plug.marginFor?.(market, there);
     return x && x.change === way && cmp(x.amount, own.most) <= 0 ? x.amount : '';
   };
-  const most = own && cmp(own.most, '0') > 0 ? toStep(own.most, '0.01', 'floor') : '';
+  const most = own && cmp(own.most, '0') > 0 ? noBetter(own.most) : '';
   // Only Most follows the limit. Keep the last amount while the limit is unread or nothing can come out.
   if (following && good(most) && most !== text) write(most);
   const picks: (readonly [string, string])[] = FAR[way].map((x) => [`${Math.round(x * 100)}%`, to(x)] as const).filter(([, x]) => x);
