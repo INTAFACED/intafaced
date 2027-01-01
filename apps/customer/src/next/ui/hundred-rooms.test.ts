@@ -408,3 +408,48 @@ it('makes no price out of an indicator', () => {
     expect(first(false, typed)).toMatch(/^Do: Tell me when (?:ETH: RSI 14 is below 30|· Percent an hour\?)/);
   }
 });
+
+// Catches a trade counted twice, ranking by absolute move, or a filtered answer opening unrelated activity.
+it('shows the same closed trades net of costs on Home and phone, with the matching time and no order', () => {
+  const day = 86_400_000,
+    now = Date.now();
+  const one = (i: number, market: string, side: 'long' | 'short', result: string, days = 1) =>
+    partial<Trade>({
+      id: `t${i}`,
+      market,
+      side,
+      result,
+      closedAt: now - days * day,
+      costs: { fees: '-0.125', funding: '0.01' },
+    });
+  const trades = live([
+    ...Array.from({ length: 18 }, (_, i) => one(i, 'BTC-PERP', 'long', '0.005')),
+    one(18, 'SOL-PERP', 'short', '5'),
+    one(19, 'ETH-PERP', 'short', '-20.50'),
+    one(20, 'BTC-PERP', 'long', '200', 31),
+  ]);
+  const mine = { ...plug, money: { ...plug.money!, trades } };
+  for (const phone of [true, false]) {
+    const ask = (s: string) => first(phone, s, mine);
+    expect(ask('what do I earn by?')).toContain(
+      'Net PnL −15.41 USDC · last 30 days · 20 closed trades · Best SOL +5.00 USDC (1) · Worst ETH −20.50 USDC (1)',
+    );
+    expect(ask('my worst coin')).toMatch(/^Answer: Worst ETH −20.50 USDC/);
+    expect(ask('which coin makes me money')).toMatch(/^Answer: Best SOL \+5.00 USDC/);
+    expect(ask('am I better long or short')).toMatch(/^Answer: Long \+0.09 USDC \(18\) · Short −15.50 USDC \(2\)/);
+    expect(ask('what costs me the most')).toMatch(/^Answer: Fees −2.50 USDC · Funding \+0.20 USDC/);
+    expect(ask('pnl by coin last 90 days')).toMatch(/^Answer: Best BTC \+200.09 USDC/);
+    expect(ask('win rate last 30 days')).toMatch(/^Answer: 95% · Win rate last 30 days · 19 of 20 won/);
+    expect(ask('pnl by coin today')).toMatch(/^Answer: No closed trades/);
+    expect(ask('pnl by coin last quarter')).not.toContain('Net PnL');
+    const visit = vi.fn(),
+      { c } = createRoomCommand({ plug: mine, here: () => null, go: () => {}, visit, onColours: () => {}, phone });
+    c.open();
+    c.type('win rate this month');
+    const row = c.read().rows[0]!;
+    expect(row.acts?.[0]?.title).toBe('View closed trades');
+    c.run(row);
+    expect(visit).toHaveBeenCalledWith({ room: 'activity', part: 'closed:This month::' }, expect.any(Function), false);
+    c.close();
+  }
+});

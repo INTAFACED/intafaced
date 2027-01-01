@@ -1816,18 +1816,14 @@ live/money/reads.ts
   mayLeaveOf() → withdrawable
   nodeOf() → value
 live/money/rooms.ts
-  .copied → value
+  .because → value
   .dollar → value
   .gaps → value
   .into → value ×2
   .label → value
   .leaves → value ×2 | value.leaves
-  .likely → value
-  .past → value
   .profit → unrealisedPnl
-  .silent → value ×2
   .watch → add#0:onChange
-  .why → value ×3
   =all → value
   =coming → value ×2
   =crossed → from | to
@@ -1835,6 +1831,8 @@ live/money/rooms.ts
   =drawn → value
   =fees → perpetual.takerFeeBps | perpetual.makerFeeBps
   =flies → value
+  =gaps → value
+  =isCopied → value
   =main → up
   =out → value ×5
   =price → value.moved | value
@@ -1842,18 +1840,15 @@ live/money/rooms.ts
   =said → value
   =since → min#0:first | min#1:t | min#1:value
   =terms → value
-  =told → value
+  =told → value ×2
   =volume → volume.value | account.volume
-  =waits → corrected
   =why → value
   =years → value
-  Older trades are still being read → value
   file() yearFile#1 → value
   file() yearFile#2 → value
   file() → value
   ratesOf() mine#0 → takerFeeBps | makerFeeBps
   ratesOf() mine#1 → takerFeeBps | makerFeeBps
-  standingNow() → value
 live/money/settled.ts
   .watch → add#0:onChange
   =more → from ×2
@@ -4680,6 +4675,14 @@ ui/columns/chart.tsx
 ui/columns/close-half.tsx
   Close half → amount
   aria-description=Close half → amount
+ui/columns/closed-list.ts
+  .amount → result | total ×2
+  .total → total
+  =cut → money.cut
+  =of → money.cut
+  =own → value
+  Fees .amount → fees
+  Funding .amount → funding
 ui/columns/coin.tsx
   # a day → carry
   # done → filled
@@ -4940,6 +4943,7 @@ ui/columns/lists.tsx
   =funded → carry | abs#0:carry ×2
   =mark → mark
   =shown → max·40
+  =sum → v
   AwayIs() → moved | told
   Entry price → entry
   Exit price → exit
@@ -4956,17 +4960,19 @@ ui/columns/lists.tsx
   Worth → usd
   at # → p
   b=<Fact → brings
-  b=<Row → carry.day | carry
+  b=<Row → carry.day | carry | amount ×2
   className=<b → result
   className=<span → sums.earned | brings | carry
   figure=<Head → what
   figure=Activity → sums.earned
+  figure=Closed trades → total
   from=<SinceMoved → from
   move .id → move
   name=# # ## Buy Sell → size
   name=<Head → plain#0:words
   of # → size
   of=<Did → effect
+  to=<Row → to
 ui/columns/made.ts
   . Final close # after closing fees → alone
   .alone → brings
@@ -5297,15 +5303,17 @@ ui/columns/trade-line.ts
 ui/columns/trail.ts
   .act → part
   .cost → cost ×2
-  =known → value
+  =asksNow → waits
   =money → needs
   =none → part
   =own → value ×3
+  =selection → part
+  =toldLines → whole
   =what → needs
   coin .id → part
   deal .id → part
   exit .at → stop
-  pageAt() → part
+  pageAt() → part ×2
 ui/columns/waiting.ts
   =at → price | trigger
   Cancel the # order#Cancel these # orders# .words → many·8
@@ -8530,7 +8538,7 @@ ui/glass/money.tsx
   …not counted , → amount
 ui/glass/palette.tsx
   .open → open
-  .visit → part ×2 | room
+  .visit → part ×3 | room ×2
   =end → value
   =found → open
   Palette() setSelectionRange#0 → value
@@ -8802,6 +8810,7 @@ ui/glass/stage-lines.ts
   =key → price
 ui/glass/stage-lists.tsx
   .d → toFixed·1 ×2
+  .to → to
   .width → max·0.8
   =OwnDay → v
   =away → exit | entry | daily.away
@@ -8811,24 +8820,24 @@ ui/glass/stage-lists.tsx
   =mine → value ×2
   =most → max·1
   =others → from | to
-  =sum → v
+  =sum → v ×2
   =today → value
   =v → value
   =wide → abs#0:n
   At # → did.price | did
   At ## → did.size | did
   AwayIs() cash#0 → put
+  Can be paid by name now, free → needs
+  Entry price → entry | pct·1
   Everything() cash#0 → everything | made
+  Exit price → exit
   Fee Fee inside it → fee
   Fees → fees
   Funding → funding
-  Entry price → entry | pct·1
   It didn’t happen → plain#0:words
   Planned PnL at ## → said.amount
-  Exit price → exit
-  Past() cash#0 → toFixed·2
   Price → price
-  Allocation → cents | each
+  What it is made of → cents | each
   What we told you → told
   Why() cash#0 → v
   Worth → usd
@@ -8837,14 +8846,16 @@ ui/glass/stage-lists.tsx
   You took out → withdrawals
   Your trades → trading
   a=<Line → value | amount | result | carry.day | carry | made | rest
-  b=<Line → pct·1 | share
+  b=<Line → pct·1 | share | amount ×2
   className=<span → result | carry | share
   className=<strong → result | made
   d=<path → from
   in 24h, → amount
   more=<Group → amount
   more=<Line → free
+  more=Can be paid by name now, free → amount
   more=Dollars → amount
+  more=Net PnL → total
   move .id → move
   name=<Line → plain#0:words
   of=<Did → effect
@@ -8854,7 +8865,7 @@ ui/glass/stage-lists.tsx
   title=<OrderSlip → plain#0:words
   title=<Slip → plain#0:words
   …It is still yours → today
-  …all costs inside → result
+  …after fees and funding → result
   …in 24h, It is still yours → value
   …not known → plain#0:words | what | plain#0:more
   …you took out added isn’t in it in all → made
@@ -9220,13 +9231,14 @@ ui/glass/stage-told.ts
 ui/glass/stage.tsx
   .price → price ×2
   24 hours → lo | hi
+  24h volume → volume
   3 months → pct·1 | quarter ×2
+  =coin → was
   =hi → high24h
   =lo → low24h
   From high → pct·0 | top.below
-  Month → pct·1 | month ×2
-  24h volume → volume
   Median daily move → pct·1 | usual
+  Month → pct·1 | month ×2
   Week → pct·1 | week ×2
   ask=<ReviewSale → ask
   coinIn() asset#0 → ask
@@ -11575,7 +11587,7 @@ live/money/once.ts → 11 | 0
 live/money/past.ts → 5 | 4
 live/money/reads.ts → 31 | 14
 live/money/recalled.ts → 1 | 0
-live/money/rooms.ts → 58 | 22
+live/money/rooms.ts → 59 | 18
 live/money/settled.ts → 4 | 1
 live/money/stands.ts → 10 | 1
 live/money/then.ts → 123 | 34
@@ -11709,6 +11721,7 @@ ui/columns/below.tsx → 4 | 2
 ui/columns/can.ts → 0 | 5
 ui/columns/chart.tsx → 2 | 2
 ui/columns/close-half.tsx → 0 | 3
+ui/columns/closed-list.ts → 2 | 1
 ui/columns/coin.tsx → 32 | 13
 ui/columns/danger.tsx → 6 | 3
 ui/columns/deal-words.ts → 7 | 4
@@ -11723,7 +11736,7 @@ ui/columns/last-home.ts → 0 | 1
 ui/columns/last-trades.ts → 1 | 2
 ui/columns/leaves.ts → 1 | 4
 ui/columns/left.ts → 1 | 0
-ui/columns/lists.tsx → 0 | 7
+ui/columns/lists.tsx → 0 | 8
 ui/columns/made.ts → 2 | 0
 ui/columns/margin.ts → 0 | 1
 ui/columns/mine.tsx → 3 | 1
@@ -11846,7 +11859,7 @@ ui/glass/activity-list.tsx → 1 | 3
 ui/glass/activity-look.ts → 0 | 1
 ui/glass/activity-story.tsx → 0 | 3
 ui/glass/activity.tsx → 1 | 1
-ui/glass/asked.tsx → 13 | 13
+ui/glass/asked.tsx → 13 | 14
 ui/glass/candles.tsx → 3 | 1
 ui/glass/cost-rows.ts → 3 | 0
 ui/glass/deal-chart.tsx → 1 | 3
@@ -11873,7 +11886,7 @@ ui/glass/since.ts → 17 | 4
 ui/glass/stage-ask.ts → 33 | 14
 ui/glass/stage-deal.tsx → 1 | 3
 ui/glass/stage-forms.tsx → 17 | 13
-ui/glass/stage-lists.tsx → 3 | 18
+ui/glass/stage-lists.tsx → 3 | 19
 ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
 ui/glass/stage-sure.tsx → 0 | 21

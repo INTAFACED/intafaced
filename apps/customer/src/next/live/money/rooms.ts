@@ -85,7 +85,12 @@ const unread = (words: string) => ({ missing: 'unread', why: `${words}.` }) as c
 // months of trades and funding: each list is made again only when something in it is new, and not at every new price
 const counted = kept(({ fills, funding }: Pick<Listed, 'fills' | 'funding'>) => {
   const { ended, untold, unshared } = walked(fills, funding);
-  return { ended, trades: ended.map((one) => one.trade), untold, unshared };
+  return {
+    ended,
+    trades: ended.map(({ trade, fees, funding }) => ({ ...trade, costs: { fees: str(-fees), funding: str(funding) } })),
+    untold,
+    unshared,
+  };
 });
 /** What their picture of now still counts as on its way. */
 const flies = (get: Get): readonly string[] => {
