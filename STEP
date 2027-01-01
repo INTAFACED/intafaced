@@ -1,0 +1,6 @@
+await t.go('/money');
+await page.waitForTimeout(3000);
+print(page.url());
+print(await page.locator('body').innerText().then(x=>x.slice(0,3000)));
+print(await page.getByRole('button').filter({visible:true}).evaluateAll(b=>b.map(x=>x.textContent.slice(0,50)).join(' | ')));
+await t.snap('money');
