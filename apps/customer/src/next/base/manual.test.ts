@@ -155,3 +155,19 @@ it('finds the page about safe money by that name, and still answers whether it i
   expect(questionOf('is my money safe')?.intent).toBe('safety');
   expect(questionOf('is my safe money ok')?.intent).toBe('safety');
 });
+
+// Catches: "What is your money doing?" answered with the week's result, and "how do I borrow" without the page that says how.
+it.each([false, true])('opens a page by its whole title, and puts it under how to do the same thing (phone: %s)', async (phone) => {
+  const { c } = box(phone);
+  await bringManual();
+  c.open();
+  const wrong: string[] = [];
+  for (const { id, title, asked } of manual.heads()) {
+    c.type(title);
+    const rows = c.read().rows.map((one) => one.id);
+    if (asked.includes(title.toLowerCase()) ? !rows.includes(`place:manual-${id}`) : rows[0] !== `place:manual-${id}`) wrong.push(title);
+  }
+  expect(wrong).toEqual([]);
+  c.type('how do I borrow');
+  expect(c.read().rows.at(-1)?.id).toBe('place:manual-borrow');
+});

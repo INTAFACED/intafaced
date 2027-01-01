@@ -46,7 +46,7 @@ import { lastPress } from '../last-press.ts';
 import { asksWatch, newWithTrail, trails } from './newer-lines.ts';
 import { newWithTargets, readTargets, severalTargets } from './several-targets.ts';
 import { term } from './terms.ts';
-import { manualFits, manualNamed, manualPlaces, pageAsked, pageHow } from '../manual.ts';
+import { manualFits, manualNamed, manualPlaces, manualTitled, pageAsked, pageHow } from '../manual.ts';
 import { OPEN_PLACES } from '../open-pages.ts';
 import { addsTo, changesOrder } from './what-is-there.ts';
 import { asksAfford, ordinary } from './ordinary.ts';
@@ -58,7 +58,7 @@ import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
 import { examplesOf, isPersonalWord, type Mine, type Word } from './mine.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, unclearDollars } from './numbers.ts';
-import { asksHow, inOurWords } from './our-words.ts';
+import { asksHow, asksToDo, inOurWords } from './our-words.ts';
 import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves, questionOf } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
 import { STOP_ENTRY, typedRow, typedToo, WHAT_IF } from './typed.ts';
@@ -1141,7 +1141,28 @@ function scansCalled(s: Seen, text: string, atMost: Tier): Hit[] {
     })
     .sort((a, b) => a.tier - b.tier || b.weight - a.weight);
 }
+/** What is named by these very words stands first. What they could also be stays under it, but no sentence read as a trade or answered as a question. */
+function namedFirst(s: Seen, place: Place, title: string, rest: readonly Group[]): readonly Group[] {
+  const first = { ...placeRow(s, place), named: true as const },
+    also = new Set<string>([TITLES.now, TITLES.yours, TITLES.do, TITLES.go, TITLES.scans, TITLES.help]);
+  return [
+    { title, rows: [first] },
+    ...rest.flatMap((g): Group[] => {
+      const rows = also.has(g.title) ? g.rows.filter((r) => r.id !== first.id && !r.typed) : [];
+      return rows.length ? [{ title: g.title, rows }] : [];
+    }),
+  ];
+}
 export function find(s: Seen, words: string): readonly Group[] {
+  const found = findAll(s, words),
+    id = manualTitled(words),
+    page = id === null ? undefined : s.places().find((p) => p.id === id);
+  // The whole title of a page opens it: "What is your money doing?" is no question about a result. What does something by that very name stays first.
+  return !page || found.some((g) => g.rows.some((r) => r.id !== `place:${id}` && wholly(r.title) === wholly(words)))
+    ? found
+    : namedFirst(s, page, TITLES.help, found);
+}
+function findAll(s: Seen, words: string): readonly Group[] {
   // Somebody tells us something: no word of it may become an order.
   const felt = feltRow(s, words);
   if (felt) return [{ title: 'To us', rows: [felt] }];
@@ -1164,7 +1185,8 @@ export function find(s: Seen, words: string): readonly Group[] {
     // A name can also be a question or several markets, which have the list to themselves. Typed whole, the scan stands there too.
     left = scansCalled(s, text, EXACT).filter((h) => !there.has(h.row.id)),
     // "How do I close my trade" shows the closing itself, and with nothing to close that alone would teach nobody how.
-    how = asksHow(text) ? `manual-${pageHow(text)?.id}` : null,
+    // "How do I borrow" opens the room, and its page says how.
+    how = asksHow(text) || asksToDo(text) ? `manual-${pageHow(text)?.id}` : null,
     page = how && !there.has(`place:${how}`) ? s.places().find((p) => p.id === how) : undefined;
   return [
     ...found,
@@ -1179,16 +1201,7 @@ function search(s: Seen, words: string): readonly Group[] {
     const missing = unavailableKept(s.plug, said);
     return missing ? [{ title: 'Answer', rows: [missing] }] : searchAll(s, words);
   }
-  const first = { ...placeRow(s, place), named: true as const },
-    /** What the same words could also be stays under it, but no sentence read as a trade or answered as a question. */
-    also = new Set<string>([TITLES.now, TITLES.yours, TITLES.do, TITLES.go, TITLES.scans, TITLES.help]);
-  return [
-    { title: TITLES.go, rows: [first] },
-    ...searchAll(s, words).flatMap((g): Group[] => {
-      const rows = also.has(g.title) ? g.rows.filter((r) => r.id !== first.id && !r.typed) : [];
-      return rows.length ? [{ title: g.title, rows }] : [];
-    }),
-  ];
+  return namedFirst(s, place, TITLES.go, searchAll(s, words));
 }
 /** A number that can't be read, or that can be two amounts. Nothing else is offered for such words. */
 const check = (s: Seen, why: string): readonly Group[] => [

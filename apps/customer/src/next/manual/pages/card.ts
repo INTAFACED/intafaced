@@ -49,6 +49,10 @@ export default {
       ],
     },
     {
+      title: 'A card for somebody else',
+      has: ['**Share a card** lets one person pay out of your wallet, up to a limit for a day. [How to share and end one](share-a-card).'],
+    },
+    {
       title: 'Something is wrong',
       has: [
         'Press **Freeze**. The card pays nothing until you press **Unfreeze**. Did somebody take your phone too? Then freeze [the whole account](sign-in), because a frozen card doesn’t sign anybody out.',
@@ -71,5 +75,5 @@ export default {
     },
   ],
   act: { words: 'Open Card', desktop: { room: 'more', part: 'card' }, phone: { room: 'more', part: 'card' } },
-  next: ['money', 'pay-a-shop', 'what-can-leave'],
+  next: ['share-a-card', 'pay-a-shop', 'what-can-leave'],
 } satisfies Page;
