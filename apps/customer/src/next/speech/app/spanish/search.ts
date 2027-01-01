@@ -220,6 +220,7 @@ export default {
   'One coin{a}': 'Una moneda{a}',
   'Sending from {from}': 'Enviando desde {from}',
   'An address': 'Una dirección',
+  'New address': 'Dirección nueva',
   'Withdraw to an address': 'Retirar a una dirección',
   'Pays network fees': 'Paga las comisiones de red',
   '{coin} pays your wallet’s network fees': '{coin} paga las comisiones de red de tu billetera',

@@ -452,7 +452,7 @@ export function People({ asset, amount, from = 'wallet' }: { asset?: string; amo
             c={p.lastSent ? when(p.lastSent) : ''}
           />
         ))}
-        <Part name="Somebody new" />
+        <Part name={from === 'trading' ? 'New address' : 'Somebody new'} />
         <Field label="To" wide value={to} set={set} placeholder="0x…" go={go} />
         {name ? <Words warn>{PASTE}</Words> : null}
         <Go kind="quiet" press={go} off={!ok}>
