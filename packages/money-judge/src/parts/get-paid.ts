@@ -67,6 +67,8 @@ interface Buy extends Asker {
 const DAY = 86_400n;
 /** So long after its first day a later month can still be taken, whatever its signature says. */
 const GRACE: Readonly<Record<string, bigint>> = { week: DAY, month: 3n * DAY };
+/** Whoever is let in before the first payment came, and then has too little for so many seconds, is out. */
+const TRUST_S = 180;
 
 /** Money that a seller gives back. */
 interface Back {
@@ -714,9 +716,12 @@ export class GetPaid implements Part {
           this.mustWait.delete(d);
           this.kept.delete(d);
         }
+      // Whoever signs it once more after the freeze wants it, unless they are told that they have to say so.
+      const waited = who.frozen.now ? [] : deals.filter((d) => this.mustWait.delete(d));
       const wereKept = deals.filter((d) => this.kept.has(d));
       const done = (heard: Heard): void => {
         for (const d of deals) d.handing--;
+        if (heard.is === 'no') for (const d of waited) this.mustWait.add(d);
         if (heard.is === 'no') this.noIsRight(deals, { code: heard.code, from, first: asked, costs, payNow });
         if (heard.is === 'no') for (const d of deals) if (!d.yes && d.handing === 0) d.no = heard.code;
         // Whoever keeps the promises hasn't answered yet, so each payment says for itself whether it is agreed to.
@@ -1261,6 +1266,8 @@ export class GetPaid implements Part {
       why: 'its month was over before',
     };
     if (buy.byExchange && every !== null && n > 1 && book.isOver(deal, late)) return late;
+    const short: Ending = { by: 'short', seconds: TRUST_S, why: 'their wallet was short when the first payment was due' };
+    if (n === 1 && buy.offer.kind === 'member' && !buy.byExchange && book.isOver(deal, short)) return short;
     if (buy.offer.isEnded) return { by: 'stop', to: buy.offer.endedAt, why: 'its seller ended it' };
     // Whoever has missed a month, or got it back, is out, and is never charged for a later one.
     return [...buy.parts.values()]

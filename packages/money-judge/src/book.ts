@@ -78,6 +78,7 @@ export type Ending = { readonly why: string } & (
       readonly deal: Deal;
       readonly backs: readonly Deal[];
     }
+  | { /** So many seconds without the money, once it was due, and they are out. */ readonly by: 'short'; readonly seconds: number }
   | { /** Nobody had to take it any more from this second on. */ readonly by: 'time'; readonly second: bigint }
 );
 
@@ -452,6 +453,25 @@ export class Book {
     for (const d of deals) [d.signed, d.no, d.handing] = [true, null, d.handing + 1];
     return fresh;
   }
+  /** How many seconds on end the wallet had less than this costs, once it was due and until the faults were over, by the blocks alone. */
+  private wasShort(deal: Deal): number {
+    const { chain } = this.world;
+    const least = lowest(deal.amounts) ?? deal.units;
+    const end = Math.min(Number(this.calmAt), Number(deal.validBefore));
+    let [most, since]: [number, number | null] = [0, null];
+    for (let n = 0; n <= chain.top; n++) {
+      const block = chain.get(n);
+      if (block === undefined) continue;
+      const until = Math.min(end, n < chain.top ? secondOf(chain.get(n + 1) ?? block) : end);
+      if (until <= Number(deal.validAfter)) continue;
+      if (this.usdc.units(deal.who.address, block) >= least) since = null;
+      else {
+        since ??= Math.max(secondOf(block), Number(deal.validAfter));
+        most = Math.max(most, until - since);
+      }
+    }
+    return most;
+  }
   /** Whether it is so that this one was over, whoever says it. */
   isOver(deal: Deal, ending: Ending): boolean {
     const [from, to] = [deal.pressed?.from ?? 0, Date.now()];
@@ -467,6 +487,8 @@ export class Book {
         const back = ending.backs.reduce((sum, d) => sum + (this.paidBy(d) ?? 0n), 0n);
         return this.moved(ending.deal).length === 0 || back >= (this.paidBy(ending.deal) ?? 1n);
       }
+      case 'short':
+        return this.wasShort(deal) >= ending.seconds;
       case 'time':
         return ending.second <= this.calmAt;
     }

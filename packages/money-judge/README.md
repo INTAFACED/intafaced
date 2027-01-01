@@ -39,7 +39,7 @@ On the network (`src/book.ts`):
 7. When the faults are over, nothing stays unclear.
 8. Whoever was told that nothing moved can rely on it.
 
-**What may stay although a service took it (7).** In the end everybody has the money, so whatever was taken has to leave. A payment stays rightly only for one of five reasons, and the book checks each by itself (`isOver`): somebody heard that they stopped it or that its seller ended it, its giver had turned everything off, a freeze came between, a month before it never came or went back whole, or its own time was over before the faults were. A stop that nobody heard an answer to excuses nothing: they press it again. What a service says is no reason.
+**What may stay although a service took it (7).** In the end everybody has the money, so whatever was taken has to leave. A payment stays rightly only for one of six reasons, and the book checks each by itself (`isOver`): somebody heard that they stopped it or that its seller ended it, its giver had turned everything off, a freeze came between, a month before it never came or went back whole, the wallet had too little for three minutes when a first month was due, or its own time was over before the faults were. A stop that nobody heard an answer to excuses nothing: they press it again. What a service says is no reason.
 
 **What counts for a day (5).** What is there for good counts at the second when it left. Everything else that was taken counts for as long as it can still leave, however long ago it was agreed to, and also when it only begins later. No 24 hours in which the new one can leave may hold more than they said. The limit is the one that was in force when they pressed. A higher one counts only if its day had gone by before they heard the yes.
 
