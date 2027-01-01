@@ -517,6 +517,14 @@ function offeredBefore(one: VenuePosition | undefined, was: Extract<Draft, { do:
   return before > ZERO && before * 4n >= then * 3n && before * 3n <= then * 4n ? was.stop : null;
 }
 
+/** The judge knows a market by its rules, and calls one without them unknown. One that is listed is known: then a part of its rules wasn't read. */
+function unreadOf(own: Own, doubt: Judged['answer']['doubts'][number] | undefined): string | null {
+  const one = own.markets.find((market) => doubt?.id === `unlisted:${nameOf(market)}`);
+  if (!one) return null;
+  const name = coinOf(one.symbol);
+  return one.takerFeeBps.known ? `I couldn’t read the margin rules of ${name}.` : `I couldn’t read your fee on ${name}.`;
+}
+
 /** `was`: what the last look at this account offered. */
 export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>> | null, was: Draft | null = null): Walk {
   const coins = new Map(own.markets.map((one) => [one.symbol, nameOf(one)]));
@@ -657,7 +665,10 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
     const others = answer.why.filter(({ what }) => what !== 'no stop');
     return { ...told(answer.why), bare, ...(others.length > 0 ? { other: told(others) } : {}) };
   }
-  if (answer.is !== 'go' && answer.is !== 'empty') return say('cant tell', answer.doubts[0]?.words ?? 'I can’t see the account now.');
+  if (answer.is !== 'go' && answer.is !== 'empty') {
+    const [doubt] = answer.doubts;
+    return say('cant tell', unreadOf(own, doubt) ?? doubt?.words ?? 'I can’t see the account now.');
+  }
   const waiting = [...coins.keys(), ...own.positions.map((one) => one.symbol)].find((market) => own.silent(market));
   if (waiting !== undefined) return say('cant tell', `Your last ${coinOf(waiting)} order isn’t confirmed yet.`);
   if (own.sliced === null) return say('cant tell', 'I couldn’t read whether an order is still being worked off piece by piece.');

@@ -438,7 +438,7 @@ describe('can I walk away', () => {
     const own = { ...all, markets: all.markets.map((one) => ({ ...one, marginAccount: { known: false } as const })) };
     const open = [{ symbol: `${id}-PERP`, openInterest: { known: true, value: { size: '1', capSize: null } } }] as const;
     expect(walkOf({ ...own, ...untold(true, open, '0') }).is).toBe('go');
-    expect(walkOf(own)).toMatchObject({ is: 'cant tell', line: expect.stringContaining('isn’t a market I know') });
+    expect(walkOf(own)).toMatchObject({ is: 'cant tell', line: 'I couldn’t read the margin rules of NVDA.' });
   });
 
   // Catches: a losing account on play money judged by its balance, which leaves the loss out there, so it reads as safer than it is. Both are
@@ -507,7 +507,7 @@ describe('can I walk away', () => {
     ['the full markets weren’t read', { full: null }, /markets are full/],
     ['the orders worked off in pieces weren’t read', { sliced: null }, /piece by piece/],
     ['the last order has no answer', { silent: () => true }, /last BTC order isn’t confirmed/],
-    ['its rules aren’t known', { markets: [] }, /isn’t a market I know/],
+    ['it isn’t listed', { markets: [] }, /isn’t a market I know/],
   ])('can’t tell when %s', (_name, more, words) => {
     const safe = long([stop(95)]);
     expect(walkOf(ownOf(safe)).is).toBe('go');
@@ -517,6 +517,16 @@ describe('can I walk away', () => {
       line: expect.stringMatching(words),
       fix: null,
     });
+  });
+
+  // Catches: "BTC isn’t a market I know" on Home beside an open BTC trade, because the person's own fee hadn't come (issue #22515).
+  it.each([
+    ['takerFeeBps', 'I couldn’t read your fee on BTC.'],
+    ['marginTiers', 'I couldn’t read the margin rules of BTC.'],
+  ] as const)('never calls a market unknown that is listed: %s is unread', (part, line) => {
+    const own = ownOf(long([stop(95)]));
+    const markets = own.markets.map((one) => ({ ...one, [part]: { known: false } as const }));
+    expect(walkOf({ ...own, markets })).toMatchObject({ is: 'cant tell', line });
   });
 
   it('knows the programs INTAFACED holds for this person', () => {
@@ -707,6 +717,41 @@ describe('our own reading of it', () => {
       says.set(ownListing, { missing, why: 'TEST' });
       expect(reading(get, about), missing).toBeNull();
     }
+  });
+
+  // Catches: the trade judged before the person's own fee came, which named BTC as unknown after each reload of Home (issue #22515).
+  it('waits for the person’s own fee where a market they hold hangs on it, and goes on once it can’t be read', async () => {
+    const { read, owner } = await import('../services');
+    const { ownListing } = await import('../account');
+    const { reading } = await import('./own');
+    const { overTime } = await import('../orders/over-time');
+    const none = async () => ({ ok: false, reason: 'error', message: 'TEST' }) as const;
+    const good = (value: unknown) => ({ data: { value }, failure: null, at: NOW });
+    const listed = (known: boolean) => ({ value: [{ symbol: 'BTC-PERP', takerFeeBps: { known, value: '4.5' } }], at: NOW });
+    const says = new Map<Store<unknown>, unknown>([
+      [owner, { address: ME, unknown: false }],
+      [ownListing, listed(false)],
+      [overTime, { is: 'known', value: [], at: NOW }],
+    ]);
+    const put = (key: string, answer: unknown) => says.set(read(key, none, 1e9), answer);
+    for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-our-programs', 'next-sub-accounts-used'])
+      put(`${one}:${ME}`, good([]));
+    put(`risk-mode:${ME}`, good({ mode: 'standard' }));
+    put(`perps-account-summary:${ME}`, good({ crossAvailable: { known: true, value: '19' }, maintenanceMargin: '1' }));
+    put(`p:${ME}:true`, good([{ symbol: 'BTC-PERP', side: 'long', size: '1' }]));
+    put('next-held-book:BTC-PERP', good({ bids: [{ price: '100', amount: '5' }], asks: [] }));
+    const get = (<T>(one: Store<T>) => (says.has(one) ? says.get(one) : one.read())) as Parameters<typeof reading>[0];
+    const now = () => reading(get, { closed: () => null, silent: () => false, now: NOW });
+    const fee = (answer: unknown) => put(`next-fee-tier:${ME}`, answer);
+
+    fee({ data: null, failure: null, at: 0 });
+    expect(now()).toBeNull();
+    // a market that says its fee itself waits for nothing
+    says.set(ownListing, listed(true));
+    expect(now()).not.toBeNull();
+    says.set(ownListing, listed(false));
+    fee({ data: null, failure: { ok: false, reason: 'error', message: 'TEST' }, at: 0 });
+    expect(now()).not.toBeNull();
   });
 
   // Catches: "I haven’t seen the order book of BTC yet." of a long of 50 BTC with its stop, while the nearest lines held 30 and the market behind them
