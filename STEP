@@ -1,5 +1,5 @@
-const p = await home('phone'); await p.page.getByRole('button',{name:'Activity', exact:true}).click(); await p.page.waitForTimeout(4000);
-await p.page.getByText('Why did my cash change today?').click(); await p.page.waitForTimeout(6000);
-await p.page.locator('details.cash-day').scrollIntoViewIfNeeded();
-await p.snap('why-cash-phone');
-print('--phone', await p.page.locator('details.cash-day').innerText());
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByRole('button', {name:/^Pay yourself/}).click(); await page.waitForTimeout(3000);
+await page.getByRole('button', {name:'Choose my Friday'}).click(); await page.waitForTimeout(3000);
+await t.snap('friday-setup');
+let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Pay yourself')));
