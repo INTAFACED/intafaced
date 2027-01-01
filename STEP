@@ -1,2 +1,2 @@
-const r = await page.evaluate(() => new Promise((done) => { const out = []; let last = null; const t0 = performance.now(); const f = () => { const e = document.querySelector('details.pd-win'); const now = e ? (e.getBoundingClientRect().width > 0 ? 'shown' : 'there, no size') : 'none'; if (now !== last) { out.push(Math.round(performance.now() - t0) + 'ms ' + now); last = now; } if (performance.now() - t0 > 42000) done(out); else setTimeout(f, 50); }; f(); }));
-print(r.join(' ; '));
+const vis = (p) => p.evaluate(() => [...document.querySelectorAll('details.pd-win')].map((e) => Math.round(e.getBoundingClientRect().width) + ' in ' + (e.closest('section,main')?.getAttribute('aria-label') ?? '?')).join(' ; '));
+for (const r of ['/home', '/money', '/activity', '/money']) { await t.go(r); await page.waitForTimeout(r === '/home' ? 1500 : 7000); print(r + ' ' + page.url() + ' -> ' + (await vis(page))); await t.snap('at' + r.slice(1)); }
