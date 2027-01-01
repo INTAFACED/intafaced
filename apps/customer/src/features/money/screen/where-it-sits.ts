@@ -85,12 +85,12 @@ export async function readWallet(
       ? { method: 'eth_getBalance' as const, params: [address, at] }
       : { method: 'eth_call' as const, params: [{ to: token.address, data: balanceOfData(address) }, at] },
   );
-  const answers = await readAll(asks).catch((): unknown[] => []);
+  const answers = await readAll(asks).catch(() => null);
   const rows: WalletRow[] = [];
   const unread: string[] = [];
   const missed: (string | null)[] = [];
   tokens.forEach((token, i) => {
-    const units = word(answers[i]);
+    const units = word(answers?.[i]);
     if (units === null) {
       unread.push(token.symbol);
       missed.push(token.address);
