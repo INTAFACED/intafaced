@@ -23,6 +23,12 @@ class BankRefusal extends Error {
 class Unheard extends BankRefusal {
   readonly unheard = true;
 }
+/** A no that this file has no words for. `code`: the bank's own name of it, or none where nobody answered. */
+class Unconfirmed extends Error {
+  constructor(readonly code: string | undefined) {
+    super('The bank hasn’t confirmed this. Check your transfers before trying again.');
+  }
+}
 /** The service says that there are no bank payments here, which is an answer. One that can't be reached says nothing. */
 class NoBankHere extends Error {
   override name = 'NoBankHere';
@@ -83,7 +89,7 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
       throw new BankRefusal('A similar payment is already listed. Check the earlier one before you send another.');
     if (!answer.ok && answer.reason === 'not_supported' && answer.code === 'NOT_IMPLEMENTED')
       throw new NoBankHere('Bank payments aren’t open here yet.');
-    if (!answer.ok) throw new Error('The bank hasn’t confirmed this. Check your transfers before trying again.');
+    if (!answer.ok) throw new Unconfirmed(answer.code);
     return answer.data;
   }
   async function cancel(choice: { id: string } | { monthlyPlan: string; skip: string }) {
@@ -125,6 +131,12 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
       const goes = () => request(() => api().call(BANK_PAY_SCHEDULE, { ...plan, from: 'wallet' }));
       const { stage } = await goes().catch((error: unknown) => {
         if (error instanceof BankRefusal || signed.has(plan.id)) throw error;
+        // The bank answered, and the wallet signed nothing yet, so this is a sure no. Only its own partner that didn't answer it is no answer.
+        const code = error instanceof Unconfirmed ? error.code : undefined;
+        if (bill && code === 'bank.validation_failed')
+          throw new BankRefusal('Check the account, name, amount and date. No new transfer was started.');
+        if (code?.startsWith('bank.') && code !== 'bank.partner_unavailable')
+          throw new BankRefusal('The bank refused this payment. Nothing was sent.');
         throw new Unheard('The bank couldn’t be reached. Nothing was sent. Try again.');
       });
       if (stage !== 'waiting') return;
