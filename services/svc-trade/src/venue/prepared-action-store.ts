@@ -107,7 +107,12 @@ export interface PreparedActionStore {
   /** What one person signed for one of their accounts in one market, the newest first, each with the time it was signed. */
   signedInMarket(ask: SignedInMarket): Promise<readonly StoredVenueAction[]>;
   routedOrders(until: Date, limit: number): Promise<readonly RoutedOrder[]>;
-  builderFeeOrders(venueId: string, venueClientOrderIds: readonly string[]): Promise<ReadonlyMap<string, Amount>>;
+  /** With `account`, only what that account signed: two accounts can place under the same client order id. */
+  builderFeeOrders(
+    venueId: string,
+    venueClientOrderIds: readonly string[],
+    account?: { readonly owner: string; readonly subAccount: string | null },
+  ): Promise<ReadonlyMap<string, Amount>>;
   sentBuilderFeeOrders(
     venueId: string,
     account: { readonly owner: string; readonly subAccount: string | null },
@@ -346,19 +351,17 @@ const tookOrder = (row: StoredVenueAction, venueClientOrderId: string) =>
 
 const sameAddress = (a: string | null, b: string | null) => (a === null || b === null ? a === b : a.toLowerCase() === b.toLowerCase());
 
+const isOnAccount = (
+  { prepared: p }: StoredVenueAction,
+  account: { readonly owner: string; readonly subAccount: string | null },
+): boolean => sameAddress(p.account.owner, account.owner) && sameAddress(p.account.subAccount ?? null, account.subAccount);
+
 function sentWithOurFee(
   row: StoredVenueAction,
   venueId: string,
   account: { owner: string; subAccount: string | null },
 ): readonly SentOrder[] {
-  const p = row.prepared;
-  if (
-    !row.signature ||
-    p.venueId !== venueId ||
-    !sameAddress(p.account.owner, account.owner) ||
-    !sameAddress(p.account.subAccount ?? null, account.subAccount)
-  )
-    return [];
+  if (!row.signature || row.prepared.venueId !== venueId || !isOnAccount(row, account)) return [];
   return ordersOf(row).filter((o) => o.feeBps !== null);
 }
 
@@ -731,11 +734,15 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     return rows.find((r) => tookOrder(r, id)) ?? rows[0] ?? null;
   }
 
-  async builderFeeOrders(venueId: string, venueClientOrderIds: readonly string[]) {
+  async builderFeeOrders(
+    venueId: string,
+    venueClientOrderIds: readonly string[],
+    account?: { readonly owner: string; readonly subAccount: string | null },
+  ) {
     const wanted = new Set(venueClientOrderIds);
     const out = new Map<string, Amount>();
     for (const row of this.rows.values()) {
-      if (row.prepared.venueId !== venueId) continue;
+      if (row.prepared.venueId !== venueId || (account && !isOnAccount(row, account))) continue;
       for (const [id, rate] of builderFeeRates(row)) if (wanted.has(id) && !out.has(id)) out.set(id, rate);
     }
     return out;
@@ -1336,7 +1343,11 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return placed.find((r) => tookOrder(r, id)) ?? placed[0] ?? null;
   }
 
-  async builderFeeOrders(venueId: string, venueClientOrderIds: readonly string[]) {
+  async builderFeeOrders(
+    venueId: string,
+    venueClientOrderIds: readonly string[],
+    account?: { readonly owner: string; readonly subAccount: string | null },
+  ) {
     const out = new Map<string, Amount>();
     if (venueClientOrderIds.length === 0) return out;
     const rows = await this.sql<Row[]>`
@@ -1344,9 +1355,10 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       WHERE venue_id = ${venueId} AND signature IS NOT NULL
         AND ((kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${[...venueClientOrderIds]}))
           OR kind IN ('place_orders', 'replace_order'))
+        AND (${account === undefined} OR lower(prepared->'account'->>'owner') = lower(${account?.owner ?? ''}))
       ORDER BY created_at, user_id, business_key`;
     const wanted = new Set(venueClientOrderIds);
-    for (const row of rows.map(fromRow))
+    for (const row of rows.map(fromRow).filter((one) => !account || isOnAccount(one, account)))
       for (const [id, rate] of builderFeeRates(row)) if (wanted.has(id) && !out.has(id)) out.set(id, rate);
     return out;
   }
