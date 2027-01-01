@@ -242,6 +242,32 @@ test('whatever moves and whatever starts again, a wallet and its Spending hold t
   assert.equal(seen.size, 9);
 });
 
+// Catches: $1,000 that went from Spending into the wallet, twice there on a chain that starts from nothing: once in what the wallet held, once from the list.
+test('what went home is in a filled wallet once, also on a chain that starts from nothing', async (t) => {
+  const w = await world(t),
+    paid = new WeakSet();
+  const forgotten = async () => {
+    if (paid.has(w.chain)) return;
+    paid.add(w.chain);
+    w.chain.mine((next) => next.set(slotOf(WALLET), w.chain.at(slotOf(WALLET)) + 1_000_000_000n));
+  };
+  remember(w.state, WALLET, { user: w.user, usd: 500_000_000n, spending: 1_000_000_000n });
+  await w.pass({ forgotten });
+  paid.add(w.chain);
+  assert.ok(w.bank.payOut(randomUUID(), 1_000_000_000n));
+  await w.pass({ forgotten });
+  w.chain = new Chain();
+  w.startBank();
+  for (let i = 0; i < 2; i++) {
+    await w.pass({ forgotten });
+    await forgotten();
+    assert.equal(await w.all(), 1_500_000_000n);
+  }
+  w.chain = new Chain();
+  await w.pass({ forgotten: async () => Promise.reject(new Error('the chain is not there yet')) }).catch(() => {});
+  assert.equal(w.chain.at(slotOf(WALLET)), 0n, 'while the list cannot be paid the wallet waits');
+});
+
 test('a loop that broke off right after it gave the money back gives it once', async (t) => {
   const w = await world(t);
   remember(w.state, WALLET, { user: w.user, usd: 1_000_000_000n, spending: 500_000_000n });

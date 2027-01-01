@@ -56,6 +56,8 @@ export interface AbroadPaid {
   readonly amount: string;
   /** Our part of it. Null: it can't be read. */
   readonly ours: string | null;
+  /** What of it came out of savings. Left out: nothing did. */
+  readonly savings?: string;
   readonly refunded: string;
   readonly shop: string;
   /** What the shop gets, as it is written: "THB 462.00". */
@@ -76,7 +78,7 @@ export interface AbroadPart {
   shop(code: string): Promise<AbroadShop | null>;
   price(said: AbroadSaid): Promise<AbroadPrice>;
   /** Signs exactly this price, once. It throws only where it is certain that nothing left. */
-  pay(id: string, said: AbroadSaid & { readonly shop: string }, price: AbroadPrice): Promise<void>;
+  pay(id: string, said: AbroadSaid & { readonly shop: string; /** What they read comes out of savings. */ readonly savings?: string | undefined }, price: AbroadPrice): Promise<void>;
   /** Null: there is no such payment. */
   look(id: string): Promise<AbroadPaid | null>;
   /** All that went out, the newest first. */

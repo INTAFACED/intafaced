@@ -143,7 +143,8 @@ test('send dollars to the checked address once and reconcile both wallets on the
   await expect(receipt.getByRole('heading', { name: `${friend.slice(0, 6)}…${friend.slice(-4)} received` })).toBeVisible({
     timeout: 60_000,
   });
-  await expect(receipt.getByText('Arrived', { exact: true }).locator('..').locator('strong')).toHaveText('$4.27');
+  // "Received" while the network could still undo it, "Paid" once it can't.
+  await expect(receipt.getByText('Paid', { exact: true }).locator('..').locator('strong')).toHaveText('$4.27', { timeout: 60_000 });
   await page.reload();
   await expectFront(page, 'next');
   expect(await balance(owner)).toBe(before - 4_270_000n);

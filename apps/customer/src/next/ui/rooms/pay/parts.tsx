@@ -250,7 +250,12 @@ export function Line({
             type(lines);
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) take(meant);
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              // Some keyboards put in what was copied without a word about it, so an invoice in one line is read here as well.
+              const lines = meant.is === 'unknown' ? linesOf(text) : text;
+              if (lines !== text && meantBy(lines, engine).is === 'invoice') type(lines);
+              else take(meant);
+            }
             if (e.key === 'Escape' && text) {
               e.stopPropagation();
               type('');

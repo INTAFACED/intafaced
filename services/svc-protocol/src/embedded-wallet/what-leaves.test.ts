@@ -576,7 +576,7 @@ it('holds their part of the savings pool like the dollars in it', async () => {
       { permitted: { token: POOL, amount: '5' }, spender: SHOP },
       { chainId: 84_532, verifyingContract: OTHER_COIN },
     ),
-    typed('Order', { sellToken: POOL, receiver: SHOP }),
+    ...[SHOP, TOGETHER, SAVINGS].map((receiver) => typed('Order', { sellToken: POOL, receiver })),
     typed('SavingsPlan', { runner: RUNNER, pool: SHOP }),
     typed('SavingsPlan', { runner: RUNNER, pool: ANOTHERS_POOL }),
     // What pays out of savings and wallet together takes no dollars by a right, nothing out of another pool, and is one contract alone.
