@@ -2352,7 +2352,7 @@ const TRUE_NOW = `
 #, # of # @ glass home → 50% 1 2
 #, amount → 25% | 50% | 75%
 #, close → 25% | 50% | 75%
-#, risk → 0.5% | 1% | 2%
+#, risk → 0.5% | 1% | 2% | $61.72 | $123.45 | $246.91
 #, loss at the stop loss → 0.5% | 1% | 2% | 3%
 #, put into this trade → 15% | 20% | 30% | 50%
 #, worth → 25% | 50% | 75%
@@ -3150,6 +3150,9 @@ In this trade now → $513.72
 In trading @ asked how → $12,345.67
 In trading @ phone coin → 6.25 | $945.00 | −2.95%
 In trading @ phone home → 6.25 | $945.00 | −2.95%
+In your account at Hyperliquid. Only you can take it out → +$71.52
+In your account at Hyperliquid. Only you can take it out @ column wide → $13,290.67 | +$71.52
+In your account at Hyperliquid. Only you can take it out @ phone place → $13,290.67 | +$71.52
 In your wallet @ asked how → $717.17
 In your wallet @ phone coin → 0.0321 | $100.39 | +2.00%
 In your wallet, coins and dollars @ column wide → $817.56
@@ -3183,8 +3186,6 @@ It was @ column wide → $10,855.56 | $10,745.63
 It was @ column worth → $10,803.71 | $10,855.56 | $10,745.63
 It was @ phone worth → $10,803.71
 Kept back → $3,628.54 | 25.6%
-Kept by Hyperliquid, → +$71.52
-Kept by: Hyperliquid → $13,290.67 | +$71.52
 Kept by: Only you → $817.56
 L → 50,250
 LINK @ glass home → 14.62 | −3.18% | 1.1 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
@@ -3264,7 +3265,7 @@ Long ETH with # orders → $899.86
 Longs pay shorts → +0.0017% | 1
 Loss @ desk a → 10% | 25% | 50%
 Loss @ desk ticket → 10% | 25% | 50%
-Loss @ phone trade → 25% | 50% | 75% | 0.5% | 1% | 2%
+Loss @ phone trade → 25% | 50% | 75% | 0.5% | 1% | 2% | $61.72 | $123.45 | $246.91
 Risk amount → 0.5% | 1% | 2% | 3%
 Low @ desk book → 149.90 | 3,021.9
 Low @ desk whole → 48,620
@@ -5144,6 +5145,8 @@ In coins. Only dollars can leave the trading account → $1,202.34
 In this trade @ glass margin → $513.72 | $497.13
 In this trade @ phone margin → $513.72 | $512.52
 In trading @ asked how → $11,801.00
+In your account at Hyperliquid. Only you can take it out @ glass money → $1.20 | $13,003.34 | $250.00
+In your account at Hyperliquid. Only you can take it out @ phone place → $13,003.34
 In your wallet @ phone home → 0.0321 | $100.39 | +2.00%
 Isolated · # → 5×
 It brings @ glass if → +$82.17
@@ -5157,8 +5160,6 @@ It cost so far @ glass trade → −$2.82 | −$1.89
 It made → −$51.48
 It was under the smallest amount and doesn’t come back → +$3.20
 Kept back → $2,818.39 | 20.3%
-Kept by Hyperliquid → $1.20 | $13,003.34 | $250.00
-Kept by: Hyperliquid → $13,003.34
 LINK @ glass place → $51.17
 LINK @ phone place → $51.17
 LTC @ column room → 0.2%
@@ -6045,6 +6046,7 @@ Entry price @ glass trade → 49,800
 In coins. Only dollars can leave the trading account → $136.08
 In trading @ asked how → $5,261.40
 In trading @ phone coin → 0.9 | $136.08 | −2.95%
+In your account at Hyperliquid. Only you can take it out @ phone place → $5,397.48
 In your wallet @ asked how → $250.75
 In your wallet, coins and dollars @ column worth → $250.75
 In your wallet, coins and dollars @ phone worth → $250.75
@@ -6056,7 +6058,6 @@ It cost so far @ glass exit → −$0.45
 It cost so far @ glass trade → −$0.45
 It cost you # each. → 140.77
 It made → −$42.42
-Kept by: Hyperliquid → $5,397.48
 Kept by: Only you → $250.75
 Leaves → $250.00
 Leverage → 4 | 8 | 1
@@ -6583,6 +6584,9 @@ If the stop loss fires, # → −0.2% | −$3.80 | +1.9% | −$22.53 | +2.6% | �
 If the stop loss only fills at # → 2,979.9 | −$37.10 | 2,772.0 | −$61.74
 If you get in at # → 3,127.5 | −$26.92
 In the last ~ → $0.00
+In your account at Hyperliquid. Only you can take it out @ glass home → $0.00
+In your account at Hyperliquid. Only you can take it out @ glass money → $0.00
+In your account at Hyperliquid. Only you can take it out @ phone place → $0.00
 In your wallet, coins and dollars @ column worth → $0.00
 In your wallet, coins and dollars @ phone worth → $0.00
 In ~ @ asked how → +2.53% | −3.07% | +2.00%
@@ -6591,8 +6595,6 @@ It is → $0.00
 It was @ column worth → $0.00
 It was @ phone worth → $0.00
 Jan → 2 | 3
-Kept by Hyperliquid → $0.00
-Kept by: Hyperliquid → $0.00
 Kept by: Only you → $0.00
 Leaves → $250.00
 Leverage → 4 | 8
@@ -7020,7 +7022,7 @@ phone margin SOL SOL-PERP add 50: Free to use → $7,011.11
 phone margin SOL SOL-PERP take 10: Free to use → $7,011.11
 phone money: Can leave now → $4,256.40
 phone own home: Long → 47,100 | 55,500
-phone place trading: Kept by: Hyperliquid → $0.00
+phone place trading: In your account at Hyperliquid. Only you can take it out → $0.00
 phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100: # ETH → 0.0321
 phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01: # ETH → 0.0321
 phone sure ladder: Equity → $12,345.67
