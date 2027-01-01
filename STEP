@@ -1,0 +1,4 @@
+print(await t.long('SOL', 3000, { stop: 120 }));
+await kit.price('SOL', 147);
+await kit.wait(2000);
+print(await t.close('SOL'));
