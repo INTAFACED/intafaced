@@ -1,4 +1,8 @@
-await page.keyboard.press('Enter');
-await t.draws?.(8);
-await t.snap('n-rent-review2');
-return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
+// ask a phrase, return the answer panel
+const ask = async (q) => { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await t.ask(q); await t.draws?.(4);
+  return await page.evaluate(()=>{ const i=[...document.querySelectorAll('input')].find(i=>/Search or say/.test(i.getAttribute('aria-label')||i.placeholder||'')&&i.offsetParent!==null) || document.activeElement;
+    let e=i; const base=()=>e.innerText||''; while(e.parentElement && (e.innerText||'').trim().length<15) e=e.parentElement;
+    return (e.innerText||'').replace(/\n+/g,' | ').slice(0,750); }); };
+const a = await ask('long btc 5000 stop 2%');
+await t.snap('n-card-5000');
+return a;
