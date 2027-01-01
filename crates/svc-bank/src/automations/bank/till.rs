@@ -361,6 +361,7 @@ impl Bank {
         let sales = rows.iter().map(|row| sale(row, &refunds)).collect();
         Ok(Json::obj([
             ("checked", Json::Bool(checked)),
+            ("nowMs", Json::str(d.now().0.to_string())),
             ("me", at.name.as_ref().map_or(Json::Null, Json::str)),
             ("link", at.staff.as_ref().map_or(Json::Null, Json::str)),
             ("staff", staff),

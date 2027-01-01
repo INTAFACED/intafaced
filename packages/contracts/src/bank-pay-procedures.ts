@@ -235,6 +235,7 @@ export const BANK_PAY_TILL_SALES = defineProcedure({
   // `shop` null: they haven't named it yet, and sell nothing before that. `me`: a cashier on shift, who reads what they sold themselves.
   output: z.object({
     checked: z.boolean(),
+    nowMs: z.string().optional(),
     me: z.string().nullable(),
     // The end of that cashier's own address: opened again during the shift, it leads straight back to the till.
     link: id.nullish(),

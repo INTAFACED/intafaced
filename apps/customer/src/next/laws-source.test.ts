@@ -11942,8 +11942,7 @@ ui/rooms/savings/words.ts
   nextSays() cash#0 → amount
   nextSays() parse#0 → from
 ui/rooms/shop/arrivals.ts
-  () → here ×2 | add#0:id | last ×2 | add#0:receipt
-  =live → last ×3
+  () → here ×2 | add#0:id | add#0:receipt
 ui/rooms/shop/book.tsx
   =diff → ours | theirs
   =refund → ours | theirs

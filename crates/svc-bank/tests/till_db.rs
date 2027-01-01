@@ -31,6 +31,7 @@ pub fn joins(k: &Kit, user: &str, name: &str, city: &str) -> Answer {
 }
 pub fn sales(k: &Kit, user: &str) -> (bool, Vec<Json>) {
     let said = call(k, user, CUSTOMER, "bankPay.tillSales", &Json::Null).ok();
+    assert!(text(&said, "nowMs").parse::<i64>().unwrap() > 0);
     let listed = match said.get("sales") {
         Some(Json::Array(sales)) => sales.clone(),
         _ => Vec::new(),
