@@ -54,7 +54,7 @@ const LINES: readonly (readonly [line: string, note: string, words: string])[] =
   ['long {coin} ', 'A whole trade in one line', 'long buy bid enter entry order market limit dip'],
   ['short {coin} ', 'A whole trade in one line', 'short sell fade enter entry order hedge'],
   ['stop on everything 5%', 'A stop for every open trade', 'stop stops protect protection sl all every tighten'],
-  ['alert {coin} ', 'Tells you when the price is there', 'alert alarm notify ping remind price reaches touches'],
+  ['alert {coin} ', 'Set a price alert', 'alert alarm notify ping remind price reaches touches tell me at a price'],
   ['what if everything falls 10%', 'What it would do to your account', 'what if crash dump falls drop scenario stress worst black swan'],
   ['scale into {coin} 3 orders', 'Several limit orders over a range', 'scale ladder dca layer spread several orders split average in'],
   ['fees this month', 'What you paid', 'fees fee cost costs commission paid'],

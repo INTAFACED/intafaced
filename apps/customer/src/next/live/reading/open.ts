@@ -150,7 +150,7 @@ function noStop({ trades, coins, whatIf, borrowed }: Open, said: Said | null): F
   const lost = cost === null ? [] : [usd(say.costName({ ...about, fills: there?.fills ?? 0 }), str(cost), one.market)];
   const sideKind = none.every((p) => p.side === 'long') ? 'long' : none.every((p) => p.side === 'short') ? 'short' : 'mixed';
   const counted: Figure = {
-    name: `Without an ${sideKind === 'short' ? 'auto-close' : sideKind === 'mixed' ? 'auto-exit' : 'auto-sell'}`,
+    name: `Without a stop loss`,
     amount: String(none.length),
     in: 'trades',
   };
@@ -199,7 +199,7 @@ function partStop({ trades, borrowed }: Open, said: Said | null): Finding | null
       words: say.partStopWords({ coin, side: one.side, covered: cover.covered, size: one.size, at: cover.at }, borrowed),
       how: say.HOW.stops,
       figures: [
-        { name: `Without an ${stopNoun(one.side)}`, amount: str(top.open), in: 'USDC', market: one.market },
+        { name: `Without a ${stopNoun(one.side)}`, amount: str(top.open), in: 'USDC', market: one.market },
         { name: `The ${stopNoun(one.side)}`, amount: cover.at, in: 'price', market: one.market },
       ],
       ask: 'can i walk away',

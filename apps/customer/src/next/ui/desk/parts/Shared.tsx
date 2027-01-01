@@ -160,7 +160,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
             {t.result !== null && <small>{t.afterFees ? ' after fees' : ' before fees'}</small>}
           </Pair>
         )}
-        <Pair name="Stop / target">
+        <Pair name="SL / TP">
           {t.stop ? price(t.stop.price, m) : 'None shown'} / {t.target ? price(t.target, m) : 'None shown'}
         </Pair>
         {t.since && (
@@ -396,7 +396,7 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
         <Pair name={t.at ? stamp(t.at) : 'Entry'}>
           {units(t.size)} {m.base} at {price(t.entry, m)}
         </Pair>
-        <Pair name="Stop / target">
+        <Pair name="SL / TP">
           {t.stop ? price(t.stop, m) : 'None'} / {t.target ? price(t.target, m) : 'None'}
         </Pair>
         <Pair name="Mark at share">{price(t.mark, m)}</Pair>

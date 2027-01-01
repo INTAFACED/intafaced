@@ -48,6 +48,8 @@ export interface Case {
   readonly seatAt: bigint | null;
   /** Until when it costs nothing. */
   readonly freeUntil: bigint;
+  /** Those days were a gift to somebody new. False: they had paid their leader for them before they came here. */
+  readonly isTrial: boolean;
   readonly stopAsked: boolean;
   /** In order. */
   readonly payments: readonly Paying[];
@@ -144,8 +146,10 @@ export function judge(c: Case): Verdict {
   const over = c.offer === 'ended';
 
   const stays: bigint[] = [];
-  if (paidUntil !== null && paidUntil + (c.stopAsked || over ? 0n : c.grace) > now)
-    stays.push(paidUntil + (c.stopAsked || over ? 0n : c.grace));
+  // The grace is for whoever has paid before. After free days an empty wallet gets no more time than without them.
+  const isUnpaid = c.isTrial && had.length === 0 && first !== undefined && first.shortSince !== null && !first.skipped;
+  const grace = c.stopAsked || over || isUnpaid ? 0n : c.grace;
+  if (paidUntil !== null && paidUntil + grace > now) stays.push(paidUntil + grace);
   if (promise && !cheated && !over && !c.stopAsked)
     stays.push(promise.shortSince === null ? promise.validBefore : promise.shortSince + c.trust);
   const inUntil = member && stays.length > 0 ? stays.reduce((a, b) => (a > b ? a : b)) : null;

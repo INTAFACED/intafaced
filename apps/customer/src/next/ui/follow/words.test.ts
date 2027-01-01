@@ -417,7 +417,7 @@ it('Bitcoin, other beginnings, the deepest fall and luck stand beside every answ
   expect(factsOf(scalper)).toEqual([
     { name: 'In Bitcoin instead', value: '$1,287.19', more: 'bought once and left alone', heed: true },
     { name: 'Begun on another day', value: '0 of 12', more: 'days surely ended above $1,000', heed: true },
-    { name: 'Deepest fall on the way', value: '−17.6%', more: 'from your highest point' },
+    { name: 'Max drawdown on the way', value: '−17.6%', more: 'from your highest point' },
     expect.objectContaining({ name: 'Finished trades', heed: false }),
   ]);
   expect(factsOf({ ...holder, few: true, orders: { ...holder.orders!, closed: 4 } }).at(-1)).toMatchObject({

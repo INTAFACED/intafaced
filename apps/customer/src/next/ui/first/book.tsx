@@ -857,18 +857,18 @@ export function Finding({ phone = false }: { phone?: boolean }) {
           <h2>
             {focus && !every ? (
               cover?.is === 'part' ? (
-                `Only ${many(cover.covered)} of ${borrowed ? 'the' : 'your'} ${many(focus.size)} ${symbol} ${focus.side} have an ${stopNoun(focus.side)}${cover.one ? ' at ' + priced(m, cover.at) : ''}. `
+                `Only ${many(cover.covered)} of ${borrowed ? 'the' : 'your'} ${many(focus.size)} ${symbol} ${focus.side} have a ${stopNoun(focus.side)}${cover.one ? ' at ' + priced(m, cover.at) : ''}. `
               ) : (
                 <>
                   {borrowed ? 'The' : 'Your'} {symbol} {focus.side}
                   {exposed
                     ? ` has no ${stopNoun(focus.side)}. `
                     : cover?.is === 'whole'
-                      ? ` has an ${stopNoun(focus.side)} at ` + priced(m, cover.at) + '. '
+                      ? ` has a ${stopNoun(focus.side)} at ` + priced(m, cover.at) + '. '
                       : cover?.is === 'late'
-                        ? ` has an ${stopNoun(focus.side)} at ` + priced(m, cover.at) + ', after its liquidation. '
+                        ? ` has a ${stopNoun(focus.side)} at ` + priced(m, cover.at) + ', after its liquidation. '
                         : cover?.is === 'fired'
-                          ? ` has an ${stopNoun(focus.side)} still filling. `
+                          ? ` has a ${stopNoun(focus.side)} still filling. `
                           : ' is open. '}
                 </>
               )
@@ -1020,7 +1020,7 @@ function Follow({ phone }: { phone: boolean }) {
             edit(!editing);
           }}
         >
-          <span>{editing ? `An ${stopNoun(focus.side)} on ` + symbol : `Try an ${stopNoun(focus.side)} on ` + symbol}</span>
+          <span>{editing ? `A ${stopNoun(focus.side)} on ` + symbol : `Try a ${stopNoun(focus.side)} on ` + symbol}</span>
           <b>{editing ? 'Hide' : '↗'}</b>
         </button>
         {editing ? <Stop key={focus.market} source={original} trade={focus} updating={!ready} phone={phone} /> : null}
@@ -1075,10 +1075,10 @@ function Follow({ phone }: { phone: boolean }) {
         {walk
           ? bare.length === 1
             ? `One open trade has no ${stopNoun(bare[0]?.side)}.`
-            : `${bare.length} open trades have no ${bare.every((p) => p.side === 'long') ? 'auto-sell' : bare.every((p) => p.side === 'short') ? 'auto-close' : 'auto-sell or auto-close'}.`
+            : `${bare.length} open trades have no stop loss.`
           : (detail?.words ?? (
               <>
-                You entered at <b>{priced(market, focus.entry)}</b>. Open P&L{' '}
+                You entered at <b>{priced(market, focus.entry)}</b>. Unrealized PnL{' '}
                 <b className={tone(focus.profit)}>{cash(focus.profit, true)}</b>.
               </>
             ))}

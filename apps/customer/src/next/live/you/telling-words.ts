@@ -4,7 +4,7 @@ import { channelState, type ChannelState } from '../../../features/notifications
 import { browserHost, readPermission, type PushHost } from '../../../features/notifications/screen/push-device';
 import { BRAVE_RESTART_NOTE, isIosNonStandalone, pushDeviceGuidance } from '../../../features/notifications/screen/push-guidance';
 import type { Telling, Way } from '../../plug/person';
-import { endpointFromAddress, readLocalPushBrave, readLocalPushEndpoint, type Told } from './telling';
+import { hearers, readLocalPushBrave, readLocalPushEndpoint, type Told } from './telling';
 
 /**
  * Plain one-step instruction when this browser cannot enable Web Push directly (such as iPhone Safari before
@@ -25,17 +25,17 @@ export function pushDeviceStep(host?: PushHost): string | null {
 const ABOUT: Readonly<Record<CategoryId, string>> = {
   security: 'Sign-ins, protection and devices',
   orders: 'Orders, stops and low margin',
-  price_alerts: 'Prices you set an alert for',
+  price_alerts: 'Price alerts',
   promotions: 'Offers and rewards',
-  news: 'What is new in the app',
+  news: 'App updates',
   status: 'Repairs and outages',
 };
 const STATE: Readonly<Record<Exclude<ChannelState, 'always'>, readonly [Telling['ways'][number]['state'], string]>> = {
-  platformOff: ['off', 'We can’t send this way.'],
+  platformOff: ['off', 'Channel unavailable.'],
   noTarget: ['not set up', 'No address yet.'],
-  unverified: ['asked', 'Waits for the code we sent there.'],
+  unverified: ['asked', 'Enter the verification code.'],
   muted: ['not set up', 'You turned it off.'],
-  on: ['on', 'Reaches you.'],
+  on: ['on', 'On.'],
 };
 const WAYS = ['email', 'push', 'sms'] as const;
 const PUSHED: ReadonlySet<CategoryId> = new Set(['orders', 'price_alerts']);
@@ -50,18 +50,30 @@ export function tellingOf(
   const ways: Telling['ways'] = [
     { way: 'app', state: 'on', to: null, words: 'Always, in What happened.' },
     ...WAYS.map((way) => {
-      const { facts, address } = t.channels[way],
+      const { facts, address, devices } = t.channels[way],
         [state, words] = STATE[channelState(way, facts) as Exclude<ChannelState, 'always'>];
       if (way === 'push') {
-        const here = Boolean(thisDeviceEndpoint && endpointFromAddress(address) === thisDeviceEndpoint);
+        const hear = hearers(address, devices);
+        const here = Boolean(thisDeviceEndpoint && hear.includes(thisDeviceEndpoint));
+        const others = state === 'on' ? hear.length - (here ? 1 : 0) : 0;
         const step = state !== 'off' && !here ? pushDeviceStep(host) : null;
         const note = state !== 'off' && brave ? BRAVE_RESTART_NOTE : null;
-        return { way, state, to: address, words, here, ...(step ? { step } : {}), ...(note ? { note } : {}) };
+        return {
+          way,
+          state,
+          to: address,
+          words,
+          here,
+          others,
+          ...(devices ? { devices } : {}),
+          ...(step ? { step } : {}),
+          ...(note ? { note } : {}),
+        };
       }
       return { way, state, to: address, words };
     }),
     t.telegram.state === 'off' || t.telegram.test
-      ? { way: 'telegram', state: 'off', to: null, words: 'We can’t send this way.' }
+      ? { way: 'telegram', state: 'off', to: null, words: 'Channel unavailable.' }
       : t.telegram.state === 'linked'
         ? { way: 'telegram', state: 'on', to: t.telegram.handle, words: 'Fills, margin use and your profit target.' }
         : { way: 'telegram', state: 'not set up', to: null, words: 'Not linked yet.' },

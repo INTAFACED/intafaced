@@ -50,7 +50,7 @@
       "step": 4,
       "stage": "signIn",
       "action": "click_text",
-      "text": "Send me a code",
+      "text": "Send code",
       "index": 0,
       "doubleClick": false,
       "screenChanged": true,

@@ -9,7 +9,7 @@ import { localPushBrave, localPushEndpoint, readNotifyChannels, type Told } from
 import { tellingOf } from './telling-words';
 
 const SLOW_MS = 60_000;
-const WHY = 'What we tell you can’t be read right now.';
+const WHY = 'Notification settings can’t be read right now.';
 
 export function createTold(own: MakeOwn, api: () => ApiClient): Own<Told> {
   const channels = own('alert-ways', (signal) => readNotifyChannels(api(), signal), SLOW_MS, WHY);

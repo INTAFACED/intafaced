@@ -532,11 +532,7 @@ function Told({
           (q) => isWithout(q) && (q.side === 'long') === at.move < 0 && Math.abs(at.move) > 0.0005,
         ),
         bare = bareRows.map((q) => name(q.market)),
-        bareWord = bareRows.every((q) => q.side === 'long')
-          ? 'auto-sell'
-          : bareRows.every((q) => q.side === 'short')
-            ? 'auto-close'
-            : 'auto-sell or auto-close';
+        bareWord = 'stop loss';
       return [
         [`${pct(at.move.toFixed(4), 1)}`, `${dollars(i.change, 0, true)}`, '', tone(String(i.change))].join('~'),
         ...hit.slice(0, 5).map((e) => {
@@ -557,8 +553,8 @@ function Told({
           const m = c.market ? (marketsBy(plug).get(c.market) ?? null) : null,
             last = c.met.at(-1)!;
           return c.ends
-            ? [line(`${c.asset} you own, ${c.ends === 'stop' ? 'auto-sell' : c.ends} ${priced(m, last.price)}`, c.change)]
-            : c.met.slice(0, 2).map((x) => `${c.asset} coin, ${x.what === 'stop' ? 'auto-sell' : x.what} ${priced(m, x.price)} fills~~~`);
+            ? [line(`${c.asset} you own, ${c.ends === 'stop' ? 'stop loss' : c.ends} ${priced(m, last.price)}`, c.change)]
+            : c.met.slice(0, 2).map((x) => `${c.asset} coin, ${x.what === 'stop' ? 'stop loss' : x.what} ${priced(m, x.price)} fills~~~`);
         }),
         ...i.stopped.map((x) =>
           line(

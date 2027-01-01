@@ -5,8 +5,8 @@ import type { Answer } from '../../plug/person';
 import { done } from './parts';
 import { disconnectPushForSignOut } from './telling';
 
-export async function leave(api: ApiClient, userId: string): Promise<Answer> {
-  await disconnectPushForSignOut(api, userId);
+export async function leave(api: ApiClient): Promise<Answer> {
+  await disconnectPushForSignOut(api);
   await signOut();
   return done('Signed out.');
 }
