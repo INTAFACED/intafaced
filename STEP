@@ -1,2 +1,4 @@
-await page.mouse.click(460,107); await page.waitForTimeout(1000); await t.snap('44-pencil');
-return (await kit.pressable(page)).slice(-600);
+await page.mouse.click(497,188); await page.waitForTimeout(800);
+await page.mouse.click(400,461); await page.waitForTimeout(1500); await t.snap('45-level-drawn');
+await page.mouse.click(420,461, { button: 'right' }); await page.waitForTimeout(1500); await t.snap('46-level-menu');
+return '';
