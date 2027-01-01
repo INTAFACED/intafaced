@@ -1,0 +1,6 @@
+const p = await home('phone');
+await p.go('/trade').catch(e=>print('go', e.message.slice(0,300)));
+await p.page.waitForTimeout(1500);
+print(p.page.url());
+print(await p.snap('phone-trade'));
+print(await kit.pressable(p.page));
