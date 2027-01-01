@@ -528,7 +528,7 @@ export const venueHistoryPageSchema = z.object({
   venueId: z.string().optional(),
   account: accountRead,
   venueName: z.string().optional(),
-  orders: z.array(z.object({ order: venueOrderSchema, placedAt: isoTime })),
+  orders: z.array(z.object({ order: venueOrderSchema, placedAt: isoTime, endedAt: isoTime.optional() })),
   next: z.string().nullable(),
   asOf: isoTime,
 });

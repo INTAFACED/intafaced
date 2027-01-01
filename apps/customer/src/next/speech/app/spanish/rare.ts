@@ -798,6 +798,28 @@ export default {
   'The exchange’s margin rules aren’t loaded yet': 'Las reglas de margen del exchange aún no están cargadas',
   'Other trades and bills can’t be checked right now: the exchange’s margin rules aren’t loaded yet.':
     'Otras operaciones y facturas no se pueden comprobar ahora: las reglas de margen del exchange aún no están cargadas.',
+  'Other trades and bills can’t be checked right now: portfolio margin accounts can’t be checked here yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: aquí aún no se pueden comprobar las cuentas con margen de cartera.',
+  'Other trades and bills can’t be checked right now: trigger orders only take margin once their trigger price is reached.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: las órdenes condicionales solo usan margen cuando se alcanza su precio de activación.',
+  'Other trades and bills can’t be checked right now: the margin mode for this market hasn’t loaded yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: el modo de margen de este mercado aún no está cargado.',
+  'Other trades and bills can’t be checked right now: your open orders haven’t loaded yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: tus órdenes abiertas aún no están cargadas.',
+  'Other trades and bills can’t be checked right now: funding rates aren’t loaded yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: las tasas de funding aún no están cargadas.',
+  'Other trades and bills can’t be checked right now: your safe money and bills aren’t loaded yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: tu dinero a salvo y tus facturas aún no están cargados.',
+  'Other trades and bills can’t be checked right now: your available cash isn’t fully loaded yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: tu dinero disponible aún no está cargado del todo.',
+  'Other trades and bills can’t be checked right now: the order book isn’t loaded yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: el libro de órdenes aún no está cargado.',
+  'Other trades and bills can’t be checked right now: live prices aren’t fully loaded yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: los precios en vivo aún no están cargados del todo.',
+  'Other trades and bills can’t be checked right now: one of your saved bills can’t be read.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: no se puede leer una de tus facturas guardadas.',
+  'Other trades and bills can’t be checked right now: some account figures aren’t loaded yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: algunas cifras de la cuenta aún no están cargadas.',
   'Your shorts lost {cash}, your longs made {cash2}.': 'Tus shorts perdieron {cash}, tus longs ganaron {cash2}.',
   'Your longs lost {cash}, your shorts made {cash2}.': 'Tus longs perdieron {cash}, tus shorts ganaron {cash2}.',
   '1 trade began before that list or paid a fee that isn’t in dollars, so it isn’t counted':

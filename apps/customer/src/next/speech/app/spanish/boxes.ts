@@ -186,6 +186,7 @@ export default {
   'Started in another app': 'Iniciada en otra app',
   'Stays open': 'Sigue abierta',
   'Still long': 'Todavía long',
+  'Open after fill': 'Abierto tras la ejecución',
   'Stop everything and close': 'Detener todo y cerrar',
   'Stop everything, keep open trades': 'Detener todo, mantener las operaciones abiertas',
   'Stop loss by distance': 'Stop loss por distancia',

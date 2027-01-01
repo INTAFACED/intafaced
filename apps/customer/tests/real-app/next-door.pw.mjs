@@ -80,7 +80,7 @@ test('J-identity-03 #4 a new password gets back in and every device with the old
       await save('short');
       await expect(page.getByRole('alert')).toContainText('12 characters');
       await save('TEST-breached-password-0001');
-      await expect(page.getByRole('alert')).toContainText('stolen', wait);
+      await expect(page.getByRole('alert')).toContainText('data breach', wait);
       await save(fresh);
       await expectSignedIn(page, who);
     } finally {

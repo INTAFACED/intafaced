@@ -32,7 +32,7 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
             </button>
           </header>
           <div className="gr-sum">
-            <h2>{o.title}</h2>
+            <h2 translate="no">{o.title}</h2>
             <Sum>{sum(o.amount)}</Sum>
             <p className="rk-note">
               {bill ? `Invoice ${bill.number} for ${bill.to}` : o.every ? `${PER[o.every]} per member` : 'One-time payment'}

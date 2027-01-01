@@ -22,7 +22,7 @@ export interface Seen {
   past: readonly Past[];
   events: readonly Event[];
   fills: readonly Fill[];
-  /** What filled of each order, and when. The exchange dates an order that is over by when it was placed, which may be long before they left. */
+  /** What filled of each order, and when. Not every exchange says when an order ended, and it may have been placed long before they left. */
   records: readonly OrderRecord[];
   orders: readonly Order[];
   positions: readonly Position[];
@@ -63,9 +63,9 @@ export function missed(s: Seen): Missed[] {
       });
     }
   const went = new Map(s.records.map((r) => [r.id, r]));
-  for (const { order: o, ended, at: placed } of s.past) {
+  for (const { order: o, ended, at: placed, endedAt } of s.past) {
     const filled = ended === 'filled' ? went.get(o.id) : undefined,
-      at = filled?.at ?? placed;
+      at = filled?.at ?? endedAt ?? placed;
     if (within(at) && o.role !== 'stop' && o.role !== 'target') {
       if (ended === 'filled' && (o.kind === 'limit' || o.trigger)) {
         const fill = s.fills.find((f) => f.market === o.market && f.side === o.side && Math.abs(f.at - at) < 2_000);

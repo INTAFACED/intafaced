@@ -604,7 +604,7 @@ function OfferRow({ offer: o, came, press }: { offer: Offer; came: Morning['came
     <button type="button" className="gr-row" onClick={press}>
       <Letter of={bill?.to ?? o.title} dim={off} />
       <span>
-        <b>{o.title}</b>
+        <b translate="no">{o.title}</b>
         <small>
           {o.state === 'ended'
             ? 'Ended'

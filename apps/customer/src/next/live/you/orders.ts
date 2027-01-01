@@ -872,6 +872,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
           takes.push(
             'INTAFACED places no orders for you. Only a stop loss on a coin set or moved more than a day ago stays active. It sells that coin into your trading account.',
           );
+          takes.push('Copies and ideas that trade for you stop for good. What they hold stays open, with the stop loss it has.');
           takes.push('Your money stays in your own wallet and in your trading account.');
           if (order.do !== 'freeze' || order.why !== 'a break') takes.push(...(stopsToo?.says() ?? []));
           if (f && f.passkeys.count === 0 && !f.authenticator.on)

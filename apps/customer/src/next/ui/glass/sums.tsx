@@ -4,7 +4,7 @@ import { Affords } from '../columns/afford.tsx';
 import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { inOurWords } from '../../base/command/our-words.ts';
-import { add, neg, round, sign, sub } from '../../base/dec.ts';
+import { add, cmp, neg, round, sign, sub } from '../../base/dec.ts';
 import { goesItself } from '../../base/distance.ts';
 import { AHEAD_FOOT, STOP_SAYS, reviewStop, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { draftExitSide } from '../../base/stop-words.ts';
@@ -41,17 +41,22 @@ const AT: Record<Where, string> = {
   orders: 'in your wallet for orders',
 };
 /**
- * What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. Null while that place is
- * still being read, or where it couldn't be: a sum of what nobody read is no zero.
+ * What is left of it once so much has gone. Null: less lies there, so nothing can be said before the rest is. How much savings put in then, only their
+ * service says: with what is missing comes what stays ready in the wallet.
  */
-export function lies(plug: Plug, asset: string, where: Where, by: Dec): { name: string; before: Dec; after: Dec } | null {
+export const leftOf = (before: Dec, goes: Dec): Dec | null => (cmp(goes, before) > 0 ? null : sub(before, goes));
+/**
+ * What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. Null while that place is
+ * still being read, or where it couldn't be: a sum of what nobody read is no zero. `after` null: more is to leave the wallet than lies there.
+ */
+export function lies(plug: Plug, asset: string, where: Where, by: Dec): { name: string; before: Dec; after: Dec | null } | null {
   const read = known(plug.holdings.read());
   if (!read || isUnread(plug, where, asset)) return null;
   const all = read.filter((h) => h.asset === asset && h.where === where && !h.onItsWay);
   if (!all.length && by.startsWith('-')) return null;
   const before = all.reduce<Dec>((n, h) => add(n, h.amount, h.borrowed?.amount ?? '0'), '0'),
-    after = by.startsWith('-') ? sub(before, neg(by)) : add(before, by);
-  return { name: `${asset === 'USDC' ? 'Dollars' : asset} ${AT[where]}`, before, after: after.startsWith('-') ? '0' : after };
+    left = by.startsWith('-') ? leftOf(before, neg(by)) : add(before, by);
+  return { name: `${asset === 'USDC' ? 'Dollars' : asset} ${AT[where]}`, before, after: left ?? (where === 'wallet' ? null : '0') };
 }
 
 /** The label of a price, until that isn't of now: then it says of when it is, in the words of the room's top line (#20800). `id`: its market, or null for the whole list. */
@@ -245,7 +250,7 @@ export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'sur
           {sum(v.arrives)}
         </Pair>
         {v.takes ? <Pair name="Takes about">{v.takes < 90 ? `${v.takes} s` : `${Math.round(v.takes / 60)} min`}</Pair> : null}
-        {rest ? <Pair name={`${rest.name} then`}>{sum(rest.after)}</Pair> : null}
+        {rest?.after ? <Pair name={`${rest.name} then`}>{sum(rest.after)}</Pair> : null}
       </dl>
     </>
   );

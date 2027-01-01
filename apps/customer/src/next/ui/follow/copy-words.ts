@@ -85,16 +85,18 @@ export function copyHead(c: FollowCopy): {
   if (!c.made) return { begins: 'PnL', lit: 'can’t be read right now', tone: '', ends: '.' };
   // Cut toward less, as the money it brings back is: a loss never reads smaller than it is, and the two add up to what it got.
   const total = noBetter(c.made.total),
-    is = sign(total);
+    is = sign(total),
+    // What is still open there goes on making and losing money, whoever closes it.
+    begins = c.state === 'over' && c.holds?.length === 0 ? 'Final PnL' : 'PnL to date';
   if (is === 0)
     return {
-      begins: c.state === 'over' ? 'Final PnL' : 'PnL to date',
+      begins,
       lit: dollars(total),
       tone: '',
       ends: ` on ${dollars(c.terms.money)}.`,
     };
   return {
-    begins: c.state === 'over' ? 'Final PnL' : 'PnL to date',
+    begins,
     lit: `${is > 0 ? '+' : '−'}${dollars(abs(total))}`,
     tone: is > 0 ? 'up' : 'down',
     ends: ` on ${dollars(c.terms.money)}.`,

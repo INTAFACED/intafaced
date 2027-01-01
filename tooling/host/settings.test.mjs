@@ -132,6 +132,8 @@ test("the owner's word wins over what we would take, and a room is told to those
   assert.equal(env.PERSONAL_PAY_URL, 'http://svc-personal-pay:4038');
   assert.equal(own['svc-trade'].TRADE_PERSONAL_PAY_URL, env.PERSONAL_PAY_URL);
   assert.equal(own['svc-identity'].IDENTITY_PAY_URL, env.PERSONAL_PAY_URL);
+  // Without it a leader's link leads nowhere, although the desks run.
+  assert.equal(own['svc-trade'].TRADE_PARTNER_DESK_URL, 'http://svc-partner-desk:4030');
   assert.ok(own['svc-personal-pay'].S2S_SIGNING_KEY, 'it shows the others who it is');
   // The desks and the app share one address at the exchange, so what one takes the other leaves.
   assert.deepEqual([own['svc-partner-desk'].VENUE_WEIGHT_PER_MINUTE, env.HL_OTHERS_WEIGHT_PER_MINUTE], ['200', '200']);

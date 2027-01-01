@@ -281,8 +281,8 @@ const holding = (asset: string, where: Holding['where'], value: string): Holding
 });
 const holdings = [
   holding('USDC', 'trading', '1000'),
-  holding('ETH', 'trading', '3000'),
-  holding('SOL', 'trading', '150'),
+  { ...holding('ETH', 'trading', '3000'), free: '1' },
+  { ...holding('SOL', 'trading', '150'), free: '1' },
   holding('BTC', 'wallet', '60000'),
   holding('DOGE', 'wallet', '20'),
   { ...holding('USDC', 'wallet', '70'), aside: true as const },
@@ -1990,7 +1990,7 @@ const twice = but((p) => {
     ...plug,
     holdings: live([
       ...(all.is === 'known' ? all.value : []),
-      ...(all.is === 'known' ? all.value.filter((h) => h.asset === 'DOGE').map((h) => ({ ...h, where: 'trading' })) : []),
+      ...(all.is === 'known' ? all.value.filter((h) => h.asset === 'DOGE').map((h) => ({ ...h, where: 'trading', free: h.amount })) : []),
     ] as never),
   };
 });
