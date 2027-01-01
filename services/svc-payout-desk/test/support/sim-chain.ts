@@ -50,6 +50,7 @@ interface Waiting {
   nonce: bigint;
   data: Hex | null;
   fee: bigint;
+  tip: bigint;
 }
 const FEE = 1_000_000_000n;
 export const FINAL_AFTER = 20;
@@ -434,10 +435,13 @@ export class SimChain {
       const same = this.waiting.findIndex((x) => x.nonce === nonce);
       if (same >= 0) {
         if (this.waiting[same]!.hash === hash) throw new Error('already known');
-        if (this.waiting[same]!.fee >= (t.maxFeePerGas ?? 0n)) throw new Error('replacement transaction underpriced');
+        // As nodes do it: a tenth more, of both.
+        const old = this.waiting[same]!;
+        if ((t.maxFeePerGas ?? 0n) * 10n < old.fee * 11n || (t.maxPriorityFeePerGas ?? 0n) * 10n < old.tip * 11n)
+          throw new Error('replacement transaction underpriced');
         this.waiting.splice(same, 1);
       }
-      this.waiting.push({ hash, nonce, data: t.data ?? null, fee: t.maxFeePerGas ?? 0n });
+      this.waiting.push({ hash, nonce, data: t.data ?? null, fee: t.maxFeePerGas ?? 0n, tip: t.maxPriorityFeePerGas ?? 0n });
       if (this.automine) this.mine();
       return hash;
     },

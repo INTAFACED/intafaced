@@ -1,0 +1,24 @@
+/** All of it. A text that stands in two of these files says the same in both (`spanish.test.tsx`). */
+import account from './account.ts';
+import desk from './desk.ts';
+import door from './door.ts';
+import laptop from './laptop.ts';
+import orders from './orders.ts';
+import path from './path.ts';
+import phone from './phone.ts';
+import search from './search.ts';
+import sent from './sent.ts';
+import shared from './shared.ts';
+
+export const ALL: Readonly<Record<string, string>> = {
+  ...account,
+  ...desk,
+  ...door,
+  ...laptop,
+  ...orders,
+  ...path,
+  ...phone,
+  ...search,
+  ...sent,
+  ...shared,
+};

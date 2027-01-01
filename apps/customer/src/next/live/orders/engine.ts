@@ -397,11 +397,11 @@ const BY_WALLET = 'Your wallet signs this close itself, and the dollars stay in 
 const ONLY_NOW = refusal('next.frozen_only_now', 'Your account is frozen, so a trade closes only at the market. Nothing was sent.');
 const ONLY_CLOSES = refusal(
   'next.frozen_only_closes',
-  'Your account is frozen, so its stop and target stay where they are. You can still close all or a part of it. Nothing was sent.',
+  'Your account is frozen, so its stop loss and take profit can’t be changed. You can still close all or part of the trade. Nothing was sent.',
 );
 const EXITS_STAY = refusal(
   'next.frozen_exits_stay',
-  'Your account is frozen, so the stop and target of an open trade stay. You can still close the trade, and take back orders that wait. Nothing was sent.',
+  'Your account is frozen, so the stop loss and take profit of an open trade can’t be cancelled. You can still close the trade and cancel open orders. Nothing was sent.',
 );
 const REVIEW_OLD: Refusal = { refused: 'next.review_old', words: 'This review is too old. Nothing was sent. Review it again.' };
 
@@ -807,13 +807,6 @@ export function createOrders(deps: OrdersDeps) {
       : facts;
   };
 
-  function depthFor(draft: Draft, market: string) {
-    // A live Loss order must wait for its book. Other units use depth for display only.
-    if (depth && draft.do === 'open' && draft.kind === 'market' && draft.size.in === 'risk' && draft.size.atReach === false)
-      return depth(market, true) ?? { bids: [], asks: [] };
-    return depth?.(market);
-  }
-
   /** The last step before a screen: the parts of several targets come to the figure for all of them, also once they were brought to dollars. */
   const inCents = (then: Preview): Preview => (then.targets ? { ...then, targets: partsInCents(then.targets) } : then);
   /** What a draft would do, as a person reads it: every amount in dollars. */
@@ -891,7 +884,7 @@ export function createOrders(deps: OrdersDeps) {
       }
       return judged(draft, withMargin(facts));
     }
-    return atMost(draft, judged(draft, summed, depthFor(draft, market)));
+    return atMost(draft, judged(draft, summed, depth?.(market)));
   }
 
   function judged(asked: Draft, read: Facts, seen?: Depth | null): Preview {
@@ -1061,7 +1054,7 @@ export function createOrders(deps: OrdersDeps) {
     const planned = planOf(
       draft,
       isBare ? { ...facts, status: { ...facts.status, severalTargets: false } } : takesBack ? { ...facts, setsNone: true } : facts,
-      depthFor(draft, market),
+      depth?.(market),
     );
     if (!planned.ok) return no(planned.refusal, facts);
     let { plan } = planned;
@@ -2359,7 +2352,7 @@ export function createOrders(deps: OrdersDeps) {
       if (intent.trigger && !intent.reduceOnly && answer.kind === 'outcome' && answer.outcome.accepted && answer.outcome.order) {
         const guard = stopNoun(intent.side === 'buy' ? 'long' : 'short');
         const sets = (intent.exitsOnFill ?? []).map(({ role, price }) =>
-          part(`The ${role === 'stop_loss' ? guard : 'target'} at ${shown(price)} is set the moment it fills.`, 'done'),
+          part(`INTAFACED places the ${role === 'stop_loss' ? guard : 'take profit'} at ${shown(price)} once it fills.`, 'done'),
         );
         return { ...entry, parts: [part(words, 'done'), ...sets] };
       }
@@ -2370,7 +2363,7 @@ export function createOrders(deps: OrdersDeps) {
       return less && answer.outcome.order ? { ...entry, parts: [part(some, 'done')] } : entry;
     }
     const guard = stopNoun(intent.side === 'buy' ? 'long' : 'short');
-    const named = (kind: ExitLeg[0]) => (kind === 'stop_loss' ? guard : 'target');
+    const named = (kind: ExitLeg[0]) => (kind === 'stop_loss' ? guard : 'take profit');
     const exits = await readExitsNow({ sent: withExits, answer: result, sentAt }, (id) => venue().orderByClientId(owner, id));
     if (exits.is === 'nothing') return turnedDown(NOT_FILLED);
     if (exits.is === 'unread') return { is: 'unanswered' };
@@ -2570,7 +2563,7 @@ export function createOrders(deps: OrdersDeps) {
       const found = await Promise.all(those.map((one) => by(one.id)));
       if (found.some((one) => one !== null && one !== 'unread' && exitStands(one))) continue;
       if (!settled && found.some((one) => one === null || one === 'unread')) return null;
-      const name = `Its ${kind} at ${shown(trigger)}`;
+      const name = `Its ${kind === 'stop' ? 'stop loss' : 'take profit'} at ${shown(trigger)}`;
       if (found.includes('unread')) {
         lines.push(`${name} can't be read right now. Check the protection of your ${coinOf(held.market)} yourself.`);
         continue;

@@ -239,7 +239,7 @@ export function together(
         }),
       );
   const atStops = guards && total(guards.map((one) => one.makes));
-  const exitsText = { a: 'a stop loss', each: 'stop loss', plural: 'stop losses', withTargets: 'stop losses and targets' };
+  const exitsText = { a: 'a stop loss', each: 'stop loss', plural: 'stop losses', withTargets: 'stop losses and take profits' };
   const words = guards
     ? [
         `Set ${exitsText.a} on ${guards.length === 1 ? 'one open trade' : `${guards.length} open trades`}: ${list(guards.map((one) => `${coinOf(one.market)} ${one.side} at ${shown(one.stop)}`))}, each for all of it.`,

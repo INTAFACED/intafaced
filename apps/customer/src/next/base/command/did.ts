@@ -34,7 +34,7 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
     // A stop that couldn't be read was perhaps there: then nobody offers to take it away again.
     if (!p || (d.stop !== 'keep' && p.read === 'unknown')) return null;
     return {
-      words: `the change to your ${base} ${d.stop !== 'keep' ? 'stop' : 'target'}`,
+      words: `the change to your ${base} ${d.stop !== 'keep' ? 'stop loss' : 'take profit'}`,
       do: {
         to: 'review',
         draft: {

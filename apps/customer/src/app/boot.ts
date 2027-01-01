@@ -90,6 +90,7 @@ export const bootScript = (
   around: readonly string[] = [],
   aroundPhone?: string,
   keys = '',
+  spanish: readonly string[] = [],
 ) => `(function () {
   try {${askEarly}
   } catch (e) {}
@@ -142,7 +143,9 @@ export const bootScript = (
     } catch (e) {}
     var W = innerWidth / z, H = innerHeight / z, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Of a desk nobody knows here, only its outside: a box in a wrong place would jump. Of another room nothing but the words.
-    var boxes = !desk ? [] : theirs && !narrow ? [[4, 39, W - 8, H - 62]] : (${STILL})(signedIn ? 'open' : desk, narrow, W, H);
+    // An ultrawide begins on the Pro desk (\`next/ui/desk/boxes/desks.ts\`), whose many boxes aren't written here.
+    if (signedIn && desk) desk = 'open';
+    var boxes = !desk ? [] : !narrow && (theirs || (desk === 'open' && W >= 3008)) ? [[4, 39, W - 8, H - 62]] : (${STILL})(desk, narrow, W, H);
     var main = boxes[0] || [0, 0, W, H], what = !desk ? 'This page' : narrow ? 'Bitcoin' : 'The desk';
     var under = document.createElement('div'), line = document.querySelector('.opening'), size = 'calc(' + 1200 / innerWidth + ' * var(--vw, 1vw))';
     var rects = function (some, look) {
@@ -252,6 +255,19 @@ export const bootScript = (
     hint.setAttribute('href', href);
     document.head.append(hint);
   }
+  // What stands there before the app does is said in the language of the app (\`next/speech/lang.ts\`), and English asks for nothing (\`next/speech/app/spanish/ahead.ts\`).
+  try {
+    var spoken = localStorage.getItem('if.speech');
+    if (!/^(en|es)$/.test(spoken)) spoken = (navigator.languages || []).map(function (one) { return one.slice(0, 2).toLowerCase(); }).find(function (one) { return /^(en|es)$/.test(one); });
+    if (spoken === 'es') ${JSON.stringify(spanish)}.forEach(function (href, i) {
+      var says = document.createElement(i ? 'link' : 'script');
+      if (i) says.rel = 'modulepreload';
+      else says.type = 'module';
+      says.crossOrigin = '';
+      says.setAttribute(i ? 'href' : 'src', href);
+      document.head.append(says);
+    });
+  } catch (e) {}
   if (!held) (${watchFiles})(!!window.__ifcFrame || isNew);
 })();
 `;
@@ -275,6 +291,8 @@ const LAST = /\/src\/next\/frame\/last-run\.ts$/;
 /** The welcome to somebody new. Nobody else ever loads it. */
 const AROUND = /\/src\/next\/ui\/around\/first-run\.ts$/;
 const AROUND_PHONE = /\/src\/next\/ui\/phone-around\/run\.ts$/;
+/** What says those in Spanish. Only whoever chose it loads this file. */
+const SPANISH = /\/src\/next\/speech\/app\/spanish\/ahead\.ts$/;
 
 /** The letters each page writes with. Until they are there it shows no figure, and by itself a browser asks for them only once the first word is laid out. */
 const LETTERS: Readonly<Record<NextPage, readonly string[]>> = {
@@ -488,6 +506,10 @@ export function pageBoot(
       const phones = filesOf(bundle, AROUND_PHONE).scripts;
       if (phones.length > 1)
         return this.error(`page-boot: the way around on a phone needs ${phones.join(', ')}, so it would come a step later`);
+      const spanish = filesOf(bundle, SPANISH).scripts;
+      const waits = spanish.find((name) => start.includes(base + name));
+      if (waits)
+        return this.error(`page-boot: the Spanish of the first picture needs ${waits}, so it would come no sooner than the app itself`);
       // In the order in which the desk loads them: those of every page first.
       const sheets = [...start, ...pages.desk].filter((name) => name.endsWith('.css'));
       const source = small(
@@ -500,6 +522,7 @@ export function pageBoot(
           firsts.map((name) => base + name),
           phones[0] && base + phones[0],
           await keys(),
+          spanish.map((name) => base + name),
         ),
       );
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;

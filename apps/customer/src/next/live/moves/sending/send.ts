@@ -129,6 +129,8 @@ export type Waits = (owner: string, chainId: number, taking: number | null) => P
 export type Became = (call: Pick<Call, 'chainId' | 'to' | 'value' | 'data'>, owner: string, asked: Asked) => Promise<Fate>;
 /** The same of one that somebody else sent, by its hash alone. */
 export type Landed = (owner: string, chainId: number, hash: string) => Promise<Fate>;
+/** Whether that one is in a block that nothing takes back any more. False also where nobody can say. */
+export type Stays = (owner: string, chainId: number, hash: string) => Promise<boolean>;
 /** A payment out of the wallet, as a list of that network tells it. */
 export interface Passed {
   readonly hash: string;
@@ -175,6 +177,7 @@ export interface SendingDeps {
   readonly next: Next;
   readonly became: Became;
   readonly landed: Landed;
+  readonly stays: Stays;
   /** Whether it is the wallet we made for them. One they brought is asked for the plain payment and nothing else. */
   readonly ours: (owner: string) => boolean;
   readonly hides: (chainId: number) => boolean;
@@ -365,7 +368,7 @@ export function gone(
         one.kind !== 'payout' &&
         one.door?.chainId === from.chainId &&
         one.door.token === (from.token && low(from.token)) &&
-        (open(one) || (one.is === 'left' && one.endedAt === null && (one.kind !== 'fill' || one.passed === null))) &&
+        (open(one) || (one.is === 'left' && one.endedAt === null && (one.kind === 'deposit' || one.passed === null))) &&
         now - (one.sentAt ?? one.at) < UNSEEN_MS,
   );
   const others = from === 'trading' ? strangers(rows, list) : [];
@@ -769,7 +772,12 @@ export function createSending(deps: SendingDeps) {
     const limit = to === null && !till ? null : await deps.limit(till ? 'to spending' : 'trading', signed);
     if (limit !== null) return no('next.limit', limit);
     const payday = draft.do === 'move' ? draft.payday : undefined;
-    if (payday && (!till || !payday.startsWith('pay-yourself:rule:') || !deps.payday?.allowed(payday, owner, view.amount!)))
+    if (
+      payday &&
+      (to !== null ||
+        !payday.startsWith('pay-yourself:rule:') ||
+        !deps.payday?.allowed(payday, owner, view.amount!, till ? 'spending' : 'wallet'))
+    )
       return no('next.payday', 'Check this payday and what can leave trading now.');
     const entry: Entry = {
       ...blank('withdraw', owner, view, to),
@@ -1233,7 +1241,9 @@ export function createSending(deps: SendingDeps) {
   }
 
   async function withdraw(kept: Book, one: Entry): Promise<Refusal | null> {
-    const safe = () => !one.key.startsWith('pay-yourself:rule:') || deps.payday?.allowed(one.key, one.owner, one.amount) === true;
+    const safe = () =>
+      !one.key.startsWith('pay-yourself:rule:') ||
+      (one.to === null && deps.payday?.allowed(one.key, one.owner, one.amount, one.into === null ? 'wallet' : 'spending') === true);
     if (!safe()) return ends(kept, one.id, no('next.payday', 'Check this payday and what can leave trading now.'));
     const told = await outNow(one.owner);
     if (isRefusal(told)) return waits(kept, one.id, told);
@@ -1558,7 +1568,7 @@ export function createSending(deps: SendingDeps) {
     if ((dec(one.amount) ?? ZERO) > facts.may) return ends(kept, one.id, no('next.not_enough', STOPS.not_enough));
     if (one.by !== null) {
       const by = await deps.byUs?.load();
-      if (by) return by({ now, end, handed, moved }).pays(kept, one);
+      if (by) return by({ now, end, handed, moved, stays: deps.stays }).pays(kept, one);
       return waits(kept, one.id, no('next.pay_away', 'This page couldn’t load what sends it. Nothing left. Try again.'));
     }
     const call = { chainId, ...callOf({ token, address }, toTokenUnits(one.signed, decimals)!) };
@@ -1701,7 +1711,7 @@ export function createSending(deps: SendingDeps) {
     for (const one of rows) if (one.kind === 'payout' && one.is === 'left' && out(one)) await inWallet(kept, one);
     for (const one of rows)
       if (one.by !== null && out(one) && one.is !== 'going')
-        await (await deps.byUs?.load())?.({ now, end, handed, moved }).looks(kept, one);
+        await (await deps.byUs?.load())?.({ now, end, handed, moved, stays: deps.stays }).looks(kept, one);
       else if ((one.kind === 'send' || one.kind === 'fill') && out(one) && one.is !== 'going')
         if (one.is === 'asking') await findPaid(kept, one);
         else if (one.kind === 'send') await mined(kept, one, []);
@@ -1888,7 +1898,15 @@ export function createSending(deps: SendingDeps) {
     counted(kept, one, fate);
     if (await dearer.looks(kept, one, fate)) moved();
     const why = await slow(one, fate);
-    if (fate.is === 'done') kept.change(one.id, { tx: hash, endedAt: now() }, 'left');
+    // To somebody it has arrived only once nothing takes its block back any more. A deposit is called so by the exchange.
+    const isShallow =
+      one.kind === 'send' && fate.is === 'done' && !(hash !== null && (await deps.stays(one.owner, one.door!.chainId, hash)));
+    if (isShallow && one.passed !== null && hash === one.tx) return;
+    if (isShallow) kept.change(one.id, { tx: hash, passed: { at: now(), tx: hash ?? '' } }, 'left');
+    else if (fate.is === 'done') kept.change(one.id, { tx: hash, endedAt: now() }, 'left');
+    // Only the network's own word that it is in no block any more. No answer changes nothing.
+    else if (one.kind === 'send' && one.passed !== null && fate.is === 'waits' && (fate.again || fate.isDown || fate.nonce !== undefined))
+      kept.change(one.id, { tx: hash, passed: null }, 'left');
     else if (why !== null) kept.change(one.id, { is: 'asking', why }, 'left');
     else if (hash !== one.tx) kept.change(one.id, { tx: hash }, 'left');
     else if (one.call !== null && one.count === null && !('nonce' in fate) && now() - (one.sentAt ?? one.at) >= UNSEEN_MS)

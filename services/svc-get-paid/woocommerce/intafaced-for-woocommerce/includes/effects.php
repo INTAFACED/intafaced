@@ -30,7 +30,7 @@ final class Effects {
 			// The customer changed to another way to pay. That one decides about the order.
 			if ( $money && $changed ) {
 				/* translators: %s: amount */
-				$order->add_order_note( sprintf( __( '$%s arrived for this order, but the customer had changed to another way to pay. Check whether it was paid twice, and refund it in INTAFACED if so.', 'intafaced-for-woocommerce' ), $now['received'] ) );
+				$order->add_order_note( sprintf( __( '$%s arrived for this order, but the customer had changed to another way to pay. Check whether it was paid twice, and refund it in INTAFACED if so.', 'intafaced-for-woocommerce' ), Amount::dollars( $now['received'] ) ) );
 			}
 			return self::remember( $record, $now );
 		}
@@ -75,7 +75,7 @@ final class Effects {
 			return $record;
 		}
 		/* translators: 1: reference, 2: amount asked for, 3: amount arrived, 4: amount refunded */
-		$note = sprintf( __( 'An earlier payment request for this order (%1$s, over $%2$s): $%3$s arrived, $%4$s was refunded.', 'intafaced-for-woocommerce' ), $now['reference'], $now['amount'], $now['received'], $now['returned'] ) . ' ';
+		$note = sprintf( __( 'An earlier payment request for this order (%1$s, over $%2$s): $%3$s arrived, $%4$s was refunded.', 'intafaced-for-woocommerce' ), $now['reference'], Amount::dollars( $now['amount'] ), Amount::dollars( $now['received'] ), Amount::dollars( $now['returned'] ) ) . ' ';
 		if ( Amount::compare( $now['returned'], $now['received'] ) >= 0 ) {
 			$order->add_order_note( $note . __( 'Nothing of it is left. WooCommerce books no refund for it by itself.', 'intafaced-for-woocommerce' ) );
 		} elseif ( null !== $order->get_date_paid() ) {
@@ -113,7 +113,7 @@ final class Effects {
 		if ( Amount::compare( $now['returned'], $now['received'] ) >= 0 ) {
 			if ( $order->has_status( array( 'pending', 'failed', 'on-hold' ) ) ) {
 				/* translators: %s: amount */
-				self::status( $order, 'cancelled', sprintf( __( 'All of the $%s that arrived was refunded, so this order is over.', 'intafaced-for-woocommerce' ), $now['received'] ) );
+				self::status( $order, 'cancelled', sprintf( __( 'All of the $%s that arrived was refunded, so this order is over.', 'intafaced-for-woocommerce' ), Amount::dollars( $now['received'] ) ) );
 			}
 			return $record;
 		}
@@ -129,7 +129,7 @@ final class Effects {
 		if ( '' !== $why || $record['asked'] ) {
 			if ( ! $record['asked'] ) {
 				/* translators: %s: amount */
-				self::hold( $order, $why . ' ' . sprintf( __( '$%s is in your wallet. Decide: deliver and set this order to "Processing", or refund it in INTAFACED.', 'intafaced-for-woocommerce' ), $now['received'] ) );
+				self::hold( $order, $why . ' ' . sprintf( __( '$%s is in your wallet. Decide: deliver and set this order to "Processing", or refund it in INTAFACED.', 'intafaced-for-woocommerce' ), Amount::dollars( $now['received'] ) ) );
 			}
 			$record['asked'] = true;
 			return $record;
@@ -158,9 +158,9 @@ final class Effects {
 	private static function arrived( array $now ): string {
 		return 'paid' === $now['state']
 			/* translators: %s: amount */
-			? sprintf( __( 'The payment of $%s is there for good.', 'intafaced-for-woocommerce' ), $now['received'] )
+			? sprintf( __( 'The payment of $%s is there for good.', 'intafaced-for-woocommerce' ), Amount::dollars( $now['received'] ) )
 			/* translators: %s: amount */
-			: sprintf( __( 'A payment of $%s has arrived. The network still has to confirm it. Don’t deliver yet: this order goes on by itself.', 'intafaced-for-woocommerce' ), $now['received'] );
+			: sprintf( __( 'A payment of $%s has arrived. The network still has to confirm it. Don’t deliver yet: this order goes on by itself.', 'intafaced-for-woocommerce' ), Amount::dollars( $now['received'] ) );
 	}
 
 	/**
@@ -170,7 +170,7 @@ final class Effects {
 	private static function book_refund( \WC_Order $order, array $record, array $now ): void {
 		if ( Amount::compare( $now['returned'], $record['returned'] ) < 0 ) {
 			/* translators: %s: amount */
-			$order->add_order_note( sprintf( __( 'The network reversed a refund that had already counted: $%s is with the customer now. WooCommerce may show more as refunded. It usually comes again within minutes.', 'intafaced-for-woocommerce' ), $now['returned'] ) );
+			$order->add_order_note( sprintf( __( 'The network reversed a refund that had already counted: $%s is with the customer now. WooCommerce may show more as refunded. It usually comes again within minutes.', 'intafaced-for-woocommerce' ), Amount::dollars( $now['returned'] ) ) );
 			return;
 		}
 		$total = Amount::clean( (string) $order->get_total( 'edit' ) );
@@ -192,7 +192,7 @@ final class Effects {
 				'order_id'       => $order->get_id(),
 				'amount'         => $missing,
 				/* translators: %s: amount */
-				'reason'         => sprintf( __( 'Refunded in INTAFACED, $%s in all so far.', 'intafaced-for-woocommerce' ), $now['returned'] ),
+				'reason'         => sprintf( __( 'Refunded in INTAFACED, $%s in all so far.', 'intafaced-for-woocommerce' ), Amount::dollars( $now['returned'] ) ),
 				// The money has already moved. This only writes it down.
 				'refund_payment' => false,
 				'restock_items'  => false,

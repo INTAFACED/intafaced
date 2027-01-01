@@ -683,7 +683,9 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
       if (!f.orders) return unknown;
       const n = f.orders.filter((o) => o.role !== 'stop' && o.role !== 'target' && (!q.limits || o.kind === 'limit')).length;
       const kind = q.limits ? say('limit orders', 'Limitaufträge') : say('orders', 'Aufträge');
-      return reply(say(`You have ${n} open ${kind} excluding stops and targets`, `Du hast ${n} offene ${kind} ohne Stopps und Kursziele`));
+      return reply(
+        say(`You have ${n} open ${kind} excluding stop losses and take profits`, `Du hast ${n} offene ${kind} ohne Stopps und Kursziele`),
+      );
     }
     case 'transfers': {
       if (!f.moves) return unknown;

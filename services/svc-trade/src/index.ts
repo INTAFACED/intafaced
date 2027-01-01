@@ -10,7 +10,6 @@ import { createIdentityOperationDecisionClient } from '@intafaced/contracts/oper
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { createStepUpCheck } from '@intafaced/contracts/step-up-check';
-import { loadBotVerificationPolicy } from './algo/bots-verification.js';
 import { TradingControls } from './controls/trading-controls.js';
 import { createLiveTradingOperator } from './controls/identity-port.js';
 import { JetStreamEventBus, type Subscription } from '@intafaced/events';
@@ -33,7 +32,7 @@ import { OwnAgentPlans } from './venue/own-agent-plans.js';
 import { OwnRuleWatch } from './venue/own-rule-watch.js';
 import type { OwnAgentsDoor } from './venue/own-agents-router.js';
 import { identityApprovalBook } from './admin/identity-approval.js';
-import { createLiveTierClient } from './recurring/live-tier.js';
+import { createLiveTierClient } from './live-tier.js';
 import { PlatformPauseDesk, sameSymbol } from './controls/platform-pauses.js';
 import { bindTradingRestrictApprovals, currentTradingRestrictApprovals } from './admin/trading-restrict.js';
 import { wireTradeOpsAdmin } from './admin/wire.js';
@@ -105,6 +104,7 @@ import { busRiskAlertNotices, VenueRiskAlerts } from './venue/risk-alerts.js';
 import { MarginUseLevelsUnsetError, MarginUseWatch, marginUseLevels } from './venue/margin-use-watch.js';
 import { SqlMarginUseStore } from './venue/margin-use-store.js';
 import { registerNewOrdersStop, SqlNewOrdersStop } from './venue/new-orders-stop.js';
+import { busUncoveredNotices } from './venue/uncovered-notice.js';
 import { UrgentNoticeWatch } from './venue/urgent-notice-watch.js';
 import { SqlUrgentNoticeStore } from './venue/urgent-notice-store.js';
 import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
@@ -132,10 +132,6 @@ import { writeOperatorAudit } from './admin/common.js';
 import { FEED_WATCH_INTERVAL_MS, runFeedWatchTick } from './admin/feed-health.js';
 import { startFeeTierJobs } from './spot/fee-tier-jobs.js';
 import { closeWhenAnswered, openWrites, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
-import { RecurringBuys } from './recurring/recurring-buys.js';
-import { loadRecurringTopUpCap } from './recurring/policy.js';
-import { busRecurringNotices } from './recurring/notices.js';
-import { SqlRecurringStore, ageRecurringBuy } from './recurring/store.js';
 import { stillWorking } from './venue/still-working.js';
 import { createJobHost } from './futures/job-host.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore, assertNoLocalTestLifecycleRows } from './market-lifecycle.js';
@@ -222,10 +218,6 @@ installAgentKeyConfinement(app, {
   confined: (principal) => isConfinedAgentKey(agentConnectionStore, principal),
 });
 retainRawBody(app);
-const botVerification = loadBotVerificationPolicy({
-  TRADE_BOTS_VERIFICATION: env.TRADE_BOTS_VERIFICATION,
-  TRADE_BOTS_VERIFICATION_LEVEL: env.TRADE_BOTS_VERIFICATION_LEVEL,
-});
 const trade = new TradeService(sql, {
   accountAdmission: tradingControls,
   marketLifecycle,
@@ -345,6 +337,7 @@ const venueProtections: VenueProtections | null =
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         liveTier: (userId) => protectionTier.tierOf(userId),
         freeze: protectionFreeze,
+        notices: busUncoveredNotices(bus),
         now: () => new Date(),
       })
     : null;
@@ -361,6 +354,7 @@ const venueSpotConditionals: VenueSpotConditionals | null = userVenue
       keySeed: env.TRADE_AGENT_KEY_SEED,
       liveTier: (userId) => protectionTier.tierOf(userId),
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
+      notices: busUncoveredNotices(bus),
       now: () => new Date(),
     })
   : null;
@@ -669,22 +663,6 @@ await userVenueWiring.startAtBoot();
 const builderFeeWiring = wireBuilderFees({ sql, ledger, userVenue, userVenueDoors, log: app.log });
 const { builderFees } = builderFeeWiring;
 const readPlatformPauses = () => platformPauses.snapshot();
-const recurringTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const recurringBuys = userVenue
-  ? new RecurringBuys({
-      door: userVenue,
-      store: new SqlRecurringStore(sql),
-      keys: serverAgentKeys,
-      verification: () => botVerification,
-      keySeed: env.TRADE_AGENT_KEY_SEED,
-      liveTier: (userId) => recurringTier.tierOf(userId),
-      freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
-      notices: busRecurringNotices(bus, (message, fields) => app.log.warn(fields, message)),
-      platformPauses: readPlatformPauses,
-      topUpCap: loadRecurringTopUpCap(process.env),
-      now: () => new Date(),
-    })
-  : null;
 const tradeOpsApprovals = currentTradingRestrictApprovals() ?? identityApprovalBook(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const ownAgentsDoor: OwnAgentsDoor | null =
   userVenue && ownAgentTrading && ownAgentRebalance
@@ -722,7 +700,6 @@ const strategyDoor =
           byItself: userVenue.byItself,
           runs: liveRuns,
           others: otherSenders({
-            buys: recurringBuys,
             parts: venueAlgo,
             plans: ownAgentsDoor?.plans ?? null,
             assistants: agentOrders,
@@ -770,7 +747,6 @@ export const appRouter = createTradeRouter(
   { venue: userVenue ? () => userVenue.venue() : null, store: new SqlPreparedActionStore(sql) },
   agentDesk,
   quantHalts,
-  recurringBuys,
   {
     audit: (row, at) => writeOperatorAudit(sql, row, at),
     venue: userVenue ? () => userVenue.venue() : null,
@@ -826,7 +802,6 @@ export const appRouter = createTradeRouter(
         working: stillWorking({
           uses: [venueSpotConditionals, venueProtections],
           waitingFor: (userId, owner) => venueEntryExits?.waitingFor(userId, owner) ?? Promise.resolve(0),
-          recurring: new SqlRecurringStore(sql),
           liveRuns: new SqlLiveRunStore(sql),
           plans: ownAgentPlanStore,
         }),
@@ -855,7 +830,6 @@ const freezeConsumers = {
   liveRuns,
   agentOrders,
   ownAgentTrading,
-  recurringBuys,
   venueProtections,
   venueSpotConditionals,
   venueAlgo,
@@ -890,8 +864,6 @@ const feeTierJobs = startFeeTierJobs({
 });
 const ownAgentPlans = ownAgentsDoor?.plans;
 const planJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'plan tick failed') });
-if (env.TRADE_ALGO_JOBS_ENABLED && recurringBuys)
-  planJobs.every('trade.recurring_buy_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => recurringBuys.tickAll());
 if (env.TRADE_ALGO_JOBS_ENABLED && ownAgentPlans)
   planJobs.every('trade.own_agent_plan_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => ownAgentPlans.tick());
 app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
@@ -967,7 +939,6 @@ registerTestAgeDoor(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
   subjects: {
-    'recurring-buy': ageRecurringBuy(sql),
     'daily-loss-limit': ageDailyLossLimit(sql),
     'cool-down': ageCoolDown(sql),
     'trade-limit': ageTradeLimit(sql),
@@ -1006,7 +977,6 @@ registerPrivateRest(app, {
     (await sql`SELECT 1 FROM trade.positions WHERE user_id = ${principal.userId} AND status IN ('open', 'closing') LIMIT 1`).length > 0,
   userBalances: (userId) => ledger.balances('user', userId),
   subAccountBalances: (subAccountId) => ledger.balances('subaccount', subAccountId),
-  recurring: recurringBuys,
   userVenue: userVenueRouter,
   groups: userVenueWiring.groups,
   agentAccounts,

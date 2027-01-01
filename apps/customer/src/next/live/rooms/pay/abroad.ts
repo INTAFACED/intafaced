@@ -1,0 +1,87 @@
+/** Paying a shop in another country: our service reads the code and says the price, and the wallet signs that price and no other. */
+import {
+  ABROAD_CODES,
+  ABROAD_PAY,
+  ABROAD_PRICE,
+  ABROAD_SHOP,
+  SPENDS_LIST,
+  type AbroadPrice,
+  type Spend,
+} from '@intafaced/personal-pay-contract';
+import { hundredths, readAgreed, totalOf, wrongIn } from '@intafaced/rail-kit';
+import type { ApiResult } from '../../../../shared/api';
+import type { AbroadPaid, AbroadPart, AbroadSaid } from '../../../plug/rooms/pay.ts';
+import { asksPay, createSpends, type SpendDeps } from '../../pay/spend.ts';
+import { ofUnits, units } from '../../pay/may-sign.ts';
+
+const WHY: Readonly<Record<string, string>> = {
+  shops_closed: 'Shops abroad can’t be paid right now. Nothing was paid. Pay another way.',
+  shop_unknown: 'This shop can’t be paid here. Nothing was paid.',
+  amount_wrong: 'This code can’t be paid with that amount. Nothing was paid.',
+  rate_closed: 'There is no rate we can rely on right now. Nothing was paid. Pay another way.',
+  price_over: 'The price has changed. Look at the new one. Nothing was paid.',
+  bill_paid: 'This bill has already been paid. Nothing was sent.',
+  spends_unset: 'Shops abroad can’t be paid right now. Nothing was paid. Pay another way.',
+};
+/** A sure no, in words for whoever pays. */
+export class AbroadNo extends Error {
+  override name = 'AbroadNo';
+}
+const sure = <T>(r: ApiResult<T>): T => {
+  if (r.ok) return r.data;
+  const why = WHY[/^personal_pay\.(.+)$/.exec(r.code ?? '')?.[1] ?? ''];
+  throw new AbroadNo(why ?? 'This can’t be reached right now. Nothing was paid. Try again in a moment.');
+};
+/** Whether the text that is signed is the price they read: for this code, with their tip, at the rate that is in it, and with every figure worked out again. */
+const agrees =
+  ({ code, tip }: AbroadSaid, price: AbroadPrice) =>
+  (text: string): boolean => {
+    const is = readAgreed(text);
+    return (
+      is !== null &&
+      is.code === code &&
+      totalOf(is.parts) === hundredths(price.total) &&
+      is.parts.tip === (hundredths(tip ?? '') ?? 0n) &&
+      is.price.amount === units(price.amount) &&
+      is.price.ours === units(price.ours) &&
+      is.rate.at === price.rateAt &&
+      wrongIn(is, Date.now()) === null
+    );
+  };
+const paidOf = ({ way, state, final, amount, agreed, refunded, payee, title, createdAt }: Spend): AbroadPaid => {
+  const said = readAgreed(agreed);
+  return {
+    ...{ way, state, final, amount, refunded, shop: payee, total: title, at: Date.parse(createdAt) },
+    ours: said && ofUnits(said.price.ours),
+  };
+};
+export function abroadPay(deps: SpendDeps): AbroadPart {
+  const ask = asksPay(deps.api),
+    spends = createSpends(deps, ask);
+  return {
+    shop: async (code) => sure(await ask(ABROAD_SHOP, {}, { code })).shop,
+    price: async ({ code, amount, tip }) => sure(await ask(ABROAD_PRICE, {}, { code, amount, tip })),
+    async pay(id, { shop, ...said }, price) {
+      const { code, amount, tip } = said;
+      sure(await ask(ABROAD_PAY, {}, { id, code, amount, tip, dollars: price.amount, rateAt: price.rateAt }));
+      const done = await spends.sign(id, { amount: price.amount, ours: price.ours, payee: shop, fits: agrees(said, price) });
+      if ('refused' in done) throw new AbroadNo(done.words);
+    },
+    async look(id) {
+      const is = await spends.read(id);
+      if (!is.ok && is.code === 'personal_pay.not_found') return null;
+      if (!is.ok) throw new Error('No answer from the payments.');
+      return paidOf(is.data);
+    },
+    async lately() {
+      const { spends } = sure(await ask(SPENDS_LIST));
+      // A rupiah shop has its own receipt at the bank that paid it.
+      return spends
+        .filter(({ way, state }) => way.startsWith('shop-') && state !== 'to_sign' && state !== 'missed')
+        .slice(0, 3)
+        .map((one) => ({ id: one.id, ...paidOf(one) }));
+    },
+    // None is an answer too: then nothing of this is shown.
+    codes: async () => sure(await ask(ABROAD_CODES)).codes,
+  };
+}

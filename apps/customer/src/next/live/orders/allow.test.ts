@@ -522,7 +522,7 @@ describe('in a frozen account', () => {
     const tab = tabOf(x);
     const seen = await tab.review({ do: 'cancel', orders: [id] });
     if ('refused' in seen) throw new Error(seen.words);
-    expect(seen.words).toContain('no new one can be set for the part that filled');
+    expect(seen.words).toContain('the filled part can’t get a new one');
     expect(seen.words).not.toContain('put back');
     const placed = x.took.length;
     const said = await tab.send(seen);

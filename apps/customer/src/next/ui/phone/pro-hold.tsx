@@ -175,8 +175,8 @@ export function HoldSwitch({ m }: { m: Market }): JSX.Element | null {
       {asks && !on ? (
         <>
           <p>
-            Holding the order button sends a limit order up to {upTo({ market: false, most: AT_ONCE_MOST })} straight to the exchange,
-            without its review. Price, stop and target stand over the button. Every other order still opens its review.
+            Hold the order button to send a limit order up to {upTo({ market: false, most: AT_ONCE_MOST })} straight to the exchange,
+            without a review. Price, stop loss and take profit show above the button. Every other order still opens a review.
           </p>
           <div>
             <button type="button" className="press" onClick={() => ask(false)}>

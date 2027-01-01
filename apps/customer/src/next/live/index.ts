@@ -338,11 +338,12 @@ const {
 } = createMoves({
   slips: slipsNow,
   payday: {
-    allowed(key, owner, amount) {
+    allowed(key, owner, amount, into) {
       return paydayAllowed(plug, payPlan.read(), {
         key,
         owner,
         amount,
+        into,
         practice: access.status()?.venue.practice === true,
         signedIn: !!safeMoneyUser.read(),
       });
@@ -1231,13 +1232,14 @@ const person = later(() =>
   ),
 );
 const acts = later(async () => {
-  const [{ createActs }, now] = await Promise.all([import('./you/acts'), person.get()]);
+  const [{ createActs }, { stopsToo }, now] = await Promise.all([import('./you/acts'), import('./protected/stop-all'), person.get()]);
   return createActs({
     api: () => api.read(),
     userId,
     changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
     settings: settings.set,
     freezesHere,
+    stopsToo: stopsToo(protectedMoney),
     person: now,
   });
 });

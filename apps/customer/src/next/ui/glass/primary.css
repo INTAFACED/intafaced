@@ -14,7 +14,7 @@
   initial-value: 0;
 }
 .surfaceControls
-  :is(button, em):is(
+  :is(button, em, a:where(.press)):is(
     .press:not(.quiet, em),
     .main-do,
     .m-go,

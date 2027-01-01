@@ -642,6 +642,54 @@ it('counts no coins that go from the wallet into their own protected account, an
   }
 });
 
+// Catches: a deposit into their own protected account that uses up the day because it goes by one signature, and a way round the limit by calling one that.
+it('says of a payment by signature into their own protected account that it stays theirs, and counts every other one', async () => {
+  const own_ = `0x${'5a'.repeat(20)}`;
+  const isOwn = vi.fn(
+    async (userId: string, at: { chainId: number; to: string }) => userId === ME && at.chainId === 84_532 && at.to === own_,
+  );
+  const to = whatLeaves({ door: { ask }, dollars, own, ownAccount: isOwn });
+  const inSeconds = (seconds: number) => String(Math.floor(Date.now() / 1000) + seconds);
+  const soon = { validBefore: inSeconds(600) };
+  const [mine, another] = [handedIn({ to: own_, ...soon }), handedIn({ to: SHOP, ...soon })];
+  const isCounted = (who = ME) =>
+    expect(ask).toHaveBeenLastCalledWith({
+      userId: who,
+      send: expect.not.objectContaining({ staysTheirs: expect.anything() }),
+    });
+  expect(await to(ME, mine)).toBeNull();
+  expect(ask).toHaveBeenLastCalledWith({
+    userId: ME,
+    send: expect.objectContaining({ from: 'signature', coin: dollars, to: own_, amount: '5', staysTheirs: true }),
+  });
+  // While payments are stopped it waits like them, and without an answer nothing is signed.
+  ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
+  expect(await to(ME, mine)).toBe('off');
+  ask.mockRejectedValueOnce(new Error('no answer'));
+  expect(await to(ME, mine)).toBe('limit unanswered');
+  const OTHERS = ME.replace(/4/g, '5');
+  for (const [who, act] of [
+    [ME, another],
+    [OTHERS, mine],
+    // It can be handed in on a later day, or for longer than anybody can say whose the account is.
+    [ME, handedIn({ to: own_, validBefore: inSeconds(86_400) })],
+    [ME, handedIn({ to: own_, ...soon, validAfter: inSeconds(60) })],
+    // Nobody can say which coin it is, or on which network.
+    [ME, handedIn({ to: own_, ...soon }, undefined, {})],
+    [ME, handedIn({ to: own_, ...soon }, undefined, { chainId: ELSEWHERE.chainId, verifyingContract: ELSEWHERE.token })],
+  ] as const) {
+    ask.mockClear();
+    await to(who, act);
+    expect(ask).toHaveBeenCalledTimes(1);
+    isCounted(who);
+    expect(ask).toHaveBeenLastCalledWith({ userId: who, send: expect.objectContaining({ from: 'signature', amount: '5' }) });
+  }
+  // Not theirs, not for a day yet, or nobody can say whose it is now.
+  isOwn.mockResolvedValueOnce(false);
+  await to(ME, mine);
+  isCounted();
+});
+
 // Catches: a way round "stop payments" through protected money, and a stop there that waits for an answer.
 it('holds what protected money pays somebody else while payments are stopped, and never what protects it', async () => {
   const { abi } = loadArtifact('AccountKeeper');

@@ -6,7 +6,7 @@ import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze } from '../../../base/frozen.ts';
 import { hoursSay } from '../../../base/offer-hours.ts';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
-import type { BankOrder, TillShop } from '../../../plug/rooms/bank.ts';
+import type { BankOrder, BankPlan, TillShop } from '../../../plug/rooms/bank.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Move } from '../../../plug/money.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -19,7 +19,10 @@ import { TestMoney } from '../test-money.tsx';
 import { Code } from '../till/ticket.tsx';
 import { topUpPage, useTopUp, type More } from './bring.tsx';
 import { Camera } from './camera.tsx';
+import { PayFrom, useOwnWallet, type From } from './pay-from.tsx';
 import { useSpending } from './invoice.tsx';
+import { Abroad, AbroadLately, AbroadReceipt, AbroadTries, isAbroad, isPaidHere, receiptOf } from './abroad.tsx';
+import { Top } from './shop-top.tsx';
 import './shop-pay.css';
 
 /** The code that was scanned. It stays out of the address: an address can be opened again tomorrow, and a bill can't. */
@@ -31,7 +34,7 @@ const NOT_NOW = 'Shops can’t be paid right now. Nothing was sent. Pay another 
 type Bank = PayPart['bank'];
 /** A part of nothing is none. */
 const taken = (ours: string | undefined): boolean => !!ours && ours !== '0';
-type HoldOf = (p: { off: boolean; go(): void; words: string }) => ReactNode;
+export type HoldOf = (p: { off: boolean; go(): void; words: string }) => ReactNode;
 interface Props {
   readonly engine: PayPart;
   /** The number of a payment that was sent. None: a code is being read. */ readonly id: string | undefined;
@@ -40,7 +43,8 @@ interface Props {
   /** Money that has to come over first, over this bill. Null: it came, so back to the bill. */ readonly bring: (page: Page | null) => void;
 }
 export function ShopPay({ engine, id, to, hold, bring }: Props): JSX.Element {
-  const [code, read] = useState(scanned),
+  const away = receiptOf(id),
+    [code, read] = useState(scanned),
     take = (next: string | null): void => {
       scanned = next;
       read(next);
@@ -49,30 +53,32 @@ export function ShopPay({ engine, id, to, hold, bring }: Props): JSX.Element {
   return (
     <div className="py-bill py-till">
       <TestMoney />
-      {id ? (
+      {away ? (
+        <AbroadReceipt abroad={engine.abroad} id={away} done={() => take(null)} />
+      ) : id ? (
         <Paid bank={engine.bank} id={id} done={() => take(null)} />
+      ) : code && isAbroad(engine.scan(code)) ? (
+        <Abroad key={code} engine={engine} code={code} to={to} hold={hold} bring={bring} back={() => take(null)} />
       ) : code ? (
         <Bill key={code} engine={engine} code={code} to={to} hold={hold} bring={bring} back={() => take(null)} />
       ) : (
-        <Scan engine={engine} read={take} back={() => to('')} />
+        <Scan engine={engine} read={take} to={to} back={() => to('')} />
       )}
     </div>
   );
 }
 
-const Top = ({ title, city, press, words }: { title: string; city?: string; press(): void; words: string }): JSX.Element => (
-  <header>
-    <Letter of={title} />
-    <h2>
-      {title}
-      {city ? <span>{city}</span> : null}
-    </h2>
-    <button type="button" className="m-copy" onClick={press}>
-      {words}
-    </button>
-  </header>
-);
-function Scan({ engine, read, back }: { engine: PayPart; read(code: string): void; back(): void }): JSX.Element {
+function Scan({
+  engine,
+  read,
+  to,
+  back,
+}: {
+  engine: PayPart;
+  read(code: string): void;
+  to: (where: string) => void;
+  back(): void;
+}): JSX.Element {
   const { bank } = engine,
     [camera, look] = useState(false),
     [pasted, paste] = useState(''),
@@ -88,6 +94,11 @@ function Scan({ engine, read, back }: { engine: PayPart; read(code: string): voi
       useCallback(() => bank.shopOffers(), [bank]),
       30_000,
     ).is,
+    others =
+      useAsked(
+        useCallback(() => engine.abroad.codes(), [engine]),
+        null,
+      ).is ?? [],
     [shown, show] = useState<string | null>(null),
     hear = useRef(read),
     seen = useCallback((code: string) => hear.current(code.trim()), []);
@@ -97,7 +108,11 @@ function Scan({ engine, read, back }: { engine: PayPart; read(code: string): voi
   return (
     <>
       <Top title="Pay a shop" press={back} words="Cancel" />
-      <p className="rk-note">Scan the QRIS code at the till. You see the price in rupiah and dollars before you pay.</p>
+      <p className="rk-note">
+        {others.length
+          ? 'Scan the code at the till. You see the price in the shop’s money and in dollars before you pay.'
+          : 'Scan the QRIS code at the till. You see the price in rupiah and dollars before you pay.'}
+      </p>
       {isOpen === false ? (
         <p className="rk-warn" role="status">
           {NOT_NOW}
@@ -105,7 +120,7 @@ function Scan({ engine, read, back }: { engine: PayPart; read(code: string): voi
       ) : null}
       {camera ? <Camera read={seen} /> : null}
       <button type="button" className="press" onClick={() => look(!camera)}>
-        {camera ? 'Close camera' : 'Scan QRIS code'}
+        {camera ? 'Close camera' : others.length ? 'Scan code' : 'Scan QRIS code'}
       </button>
       <label className="py-paste">
         <span>No camera? Paste the code</span>
@@ -118,14 +133,14 @@ function Scan({ engine, read, back }: { engine: PayPart; read(code: string): voi
           spellCheck={false}
           onChange={(e) => {
             const code = e.target.value.trim();
-            if (engine.scan(code)?.scheme === 'QRIS') read(code);
+            if (isPaidHere(engine.scan(code))) read(code);
             else paste(e.target.value);
           }}
         />
       </label>
       {pasted.trim() ? (
         <p className="rk-note" role="status">
-          This isn’t a whole QRIS code yet.
+          {others.length ? 'This isn’t a whole code of a shop yet.' : 'This isn’t a whole QRIS code yet.'}
         </p>
       ) : null}
       {offers?.length ? (
@@ -175,6 +190,8 @@ function Scan({ engine, read, back }: { engine: PayPart; read(code: string): voi
           ))}
         </section>
       ) : null}
+      {others.length ? <AbroadLately abroad={engine.abroad} to={to} /> : null}
+      {others.length ? <AbroadTries codes={others} read={read} /> : null}
     </>
   );
 }
@@ -257,12 +274,13 @@ function Bill({ engine, code, to, hold, bring, back }: BillProps): JSX.Element {
 function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engine'> & { bank: Bank; shop: TillShop }): JSX.Element {
   const [typed, type] = useState(''),
     // One number for this scan. A second press, or one after a lost answer, asks for the same payment again.
-    [id] = useState(() => crypto.randomUUID()),
+    [id, renew] = useState(() => crypto.randomUUID()),
     { busy, bad, run, hush } = useOne(),
     [sure, be] = useState(false),
     { leave } = useContext(HouseIs),
     frozen = useFreeze(usePlug()),
     [more, tip] = useState(''),
+    [chosen, choose] = useState<From | null>(null),
     bill = shop.minor ?? wholeRupiah(typed),
     extra = /^0*$/.test(more.trim()) ? '0' : wholeRupiah(more),
     minor = bill && extra ? String(BigInt(bill) + BigInt(extra)) : null,
@@ -283,10 +301,16 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     over = !!preview && !!costs && (cmp(costs, preview.nowLeft) > 0 || !!preview.leavesMs),
     notNow = !!preview?.notNow,
     first = preview?.back,
+    own = useOwnWallet(),
+    partner = preview?.wallet,
+    ownNo = costs ? own.no(costs) : null,
+    // The wallet, as long as it can pay this. Spending where only that can. What they chose themselves stays.
+    from: From = !partner ? 'spending' : (chosen ?? (ownNo === null || !has || short ? 'wallet' : 'spending')),
+    isOwn = from === 'wallet',
     // The bank has the money already, and the list of what is there is read a moment later: until then it isn't called short.
     still = !!preview && !short && !!costs && !!has && cmp(has, costs) < 0,
     // Nobody moves money for a bill that can't be paid afterwards either.
-    lacks = short && !over && !notNow && !frozen ? missing : null,
+    lacks = short && !isOwn && !over && !notNow && !frozen ? missing : null,
     began = useRef(false),
     {
       coming,
@@ -304,21 +328,26 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       began.current = true;
       bring(page);
     },
-    ready = !!price && !!preview && !busy && frozen === false && asked.lost === null && !short && !over && !notNow;
+    ready =
+      !!price && !!preview && !busy && frozen === false && asked.lost === null && !notNow && (isOwn ? ownNo === null : !short && !over);
   const pay = (): void =>
     void run('pay', async () => {
       if (!ready || !price) return;
       const { payee, debit, currency, fee } = price;
+      const plan: BankPlan = {
+        ...{ payee, debit, currency, fee, minor: price.minor, id },
+        ...{ source: 'new', cadence: 'once', times: '1', firstMs: 'now', shopCode: code },
+        ...(shop.usual ? { warned: shop.usual } : {}),
+        ...(first ? { back: first.cents } : {}),
+      };
       try {
-        await bank.schedule({
-          ...{ payee, debit, currency, fee, minor: price.minor, id },
-          ...{ source: 'new', cadence: 'once', times: '1', firstMs: 'now', shopCode: code },
-          ...(shop.usual ? { warned: shop.usual } : {}),
-          ...(first ? { back: first.cents } : {}),
-        });
+        if (isOwn && partner) await bank.fromWallet(plan, { shop: shop.name, ours: preview.ours ?? '0', partner });
+        else await bank.schedule(plan);
       } catch (error) {
         // Only a clear no leaves this bill open here. After any other answer it may have been paid, so the payment itself is looked up.
         if (error instanceof Error && error.name === 'BankRefusal') {
+          // Their wallet never signs that one any more. The next hold is another payment, from wherever they choose then.
+          if (isOwn) renew(crypto.randomUUID());
           void asked.again();
           throw error;
         }
@@ -415,9 +444,17 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
             <dd>{preview ? (taken(preview.ours) ? `${cash(fromMinor(preview.ours!))} of it, at most 2%` : 'None') : '…'}</dd>
           </div>
           <div>
-            <dt>From Spending</dt>
+            <dt>{isOwn ? 'From your wallet' : 'From Spending'}</dt>
             <dd>
-              {missing && costs ? canUse(sub(costs, missing)) : costs ? afterSays(still ? undefined : has, costs).words : canUse(has)}
+              {isOwn
+                ? costs && !ownNo
+                  ? afterSays(own.has, costs).words
+                  : canUse(own.has)
+                : missing && costs
+                  ? canUse(sub(costs, missing))
+                  : costs
+                    ? afterSays(still ? undefined : has, costs).words
+                    : canUse(has)}
             </dd>
           </div>
           {first ? (
@@ -430,6 +467,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           ) : null}
         </dl>
       ) : null}
+      {partner ? <PayFrom is={from} set={choose} off={!!busy} has={[own.has, has]} /> : null}
       {first ? <p className="rk-note">Your first bill at this shop. It is yours after seven days, if the bill isn’t given back.</p> : null}
       {preview ? <Terms {...preview} /> : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
@@ -440,7 +478,12 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           {coming ? comingSays(coming) : `Spending is ${cash(lacks)} short.`}
         </p>
       ) : null}
-      {over ? (
+      {isOwn && ownNo ? (
+        <p className="rk-warn" role="status">
+          {ownNo}
+        </p>
+      ) : null}
+      {over && !isOwn ? (
         <p className="rk-warn">
           {preview.leavesMs
             ? 'That’s more than can go to a new shop today.'
@@ -497,41 +540,59 @@ const OVER = ['cancelled', 'stopped', 'returned'];
 // Once paid, the shop can still give some or all of it back while the receipt is open.
 function checkAgain(order: BankOrder | null): number | null {
   if (order?.stage === 'arrived') return order.backCents === order.debit ? null : 5_000;
-  return order && OVER.includes(order.stage) ? null : 2_000;
+  return order && OVER.includes(order.stage) ? null : order?.fromWallet ? 1_000 : 2_000;
 }
 /** What became of it, for whoever paid. While nobody knows, it says so and offers no second payment. */
 function says(order: BankOrder): { readonly state: string; readonly means: string } {
   const costs = cash(fromMinor(order.debit)),
-    back = order.backCents ? cash(fromMinor(order.backCents)) : null;
+    back = order.backCents ? cash(fromMinor(order.backCents)) : null,
+    from = order.fromWallet ? 'your wallet' : 'Spending',
+    into = order.fromWallet ? 'your wallet' : 'your Spending';
   if (order.stage === 'arrived') {
     if (back === null)
       return {
         state: 'Paid',
         means: order.inDoubt
-          ? `${costs} left Spending. Paid another way too? Then you get it back.`
+          ? `${costs} left ${from}. Paid another way too? Then you get it back.`
           : taken(order.ours)
-            ? `${costs} left Spending, ${cash(fromMinor(order.ours!))} of it for us.`
-            : `${costs} left Spending. No fee.`,
+            ? `${costs} left ${from}, ${cash(fromMinor(order.ours!))} of it for us.`
+            : `${costs} left ${from}. No fee.`,
       };
     return order.elsewhere
-      ? { state: 'Money back', means: `This reached the shop after you paid another way. ${back} is back in your Spending.` }
-      : { state: 'Paid', means: `${costs} left Spending. The shop gave back ${back}, and it is in your Spending.` };
+      ? { state: 'Money back', means: `This reached the shop after you paid another way. ${back} is back in ${into}.` }
+      : { state: 'Paid', means: `${costs} left ${from}. The shop gave back ${back}, and it is in ${into}.` };
   }
-  if (order.stage === 'cancelled') return { state: 'Not paid', means: `This payment was stopped. ${costs} is in your Spending.` };
+  if (order.stage === 'cancelled')
+    return {
+      state: 'Not paid',
+      means: order.fromWallet ? 'Nothing left your wallet.' : `This payment was stopped. ${costs} is in your Spending.`,
+    };
   if (order.stage === 'stopped' || order.stage === 'returned')
-    return { state: 'Not paid', means: `The shop couldn’t be paid. ${costs} is back in your Spending.` };
+    return { state: 'Not paid', means: `The shop couldn’t be paid. ${costs} is back in ${into}.` };
   if (order.elsewhere) return { state: 'Checking', means: `If this went through too, you get ${costs} back. You don’t have to stay here.` };
   if (order.inDoubt) return { state: 'Checking', means: 'Pay another way. If this went through, you get it back.' };
+  if (order.fromWallet)
+    return {
+      state: 'Paying',
+      means:
+        order.stage === 'cancelling'
+          ? `The shop wasn’t paid. ${costs} is on its way back to your wallet.`
+          : order.stage === 'on_way'
+            ? 'The shop has its rupiah. This is being written down.'
+            : order.stage === 'waiting'
+              ? 'Your wallet hasn’t sent it yet. Don’t pay this again.'
+              : `${costs} is set aside for the shop. Don’t pay this again.`,
+    };
   return { state: 'Checking', means: 'Don’t pay this again. The result shows here by itself.' };
 }
 /** What the shop gives them for their first bill there. */
-function backSays({ cents, state, atMs }: NonNullable<BankOrder['newGuest']>): string {
+function backSays({ cents, state, atMs }: NonNullable<BankOrder['newGuest']>, into: string): string {
   if (state === 'none') return 'Nothing comes back for your first bill, because the shop gave this one back.';
-  if (state === 'owed') return `Your first bill here: the shop still owes you ${cash(fromMinor(cents))}. It isn’t in your Spending yet.`;
+  if (state === 'owed') return `Your first bill here: the shop still owes you ${cash(fromMinor(cents))}. It isn’t in ${into} yet.`;
   const day = atMs ? ` on ${dayDate(Number(atMs))}` : '';
   return state === 'came'
-    ? `Your first bill here: ${cash(fromMinor(cents))} came back to your Spending${day}.`
-    : `Your first bill here: ${cash(fromMinor(cents))} comes back to your Spending${day}.`;
+    ? `Your first bill here: ${cash(fromMinor(cents))} came back to ${into}${day}.`
+    : `Your first bill here: ${cash(fromMinor(cents))} comes back to ${into}${day}.`;
 }
 function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX.Element {
   const [since] = useState(Date.now),
@@ -575,7 +636,9 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
         {here ? <span>{`${dayDate(at)}, ${clockTime(at)}`}</span> : null}
       </p>
       <p className="rk-note">{means}</p>
-      {order.newGuest && here ? <p className="rk-note">{backSays(order.newGuest)}</p> : null}
+      {order.newGuest && here ? (
+        <p className="rk-note">{backSays(order.newGuest, order.fromWallet ? 'your wallet' : 'your Spending')}</p>
+      ) : null}
       {order.inDoubt ? (
         <button
           type="button"

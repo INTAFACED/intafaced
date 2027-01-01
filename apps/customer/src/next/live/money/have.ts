@@ -119,7 +119,7 @@ export interface Seen {
   readonly ideas?: Answer<InIdeas> | null;
   /** In their wallet, on a network of its own where orders from it trade. Null or left out: nothing that isn't counted in the wallet. */
   readonly orders?: Answer<InOrders> | null;
-  readonly between: Answer<readonly Between[]> & { readonly flying?: readonly string[] };
+  readonly between: Answer<readonly Between[]> & { readonly flying?: readonly string[]; readonly unknown?: readonly Between[] };
   readonly price: (asset: string, where: Where) => Dec | null;
   readonly change: (asset: string, where: Where) => Dec | null;
   readonly name: (asset: string) => string | null;
@@ -622,6 +622,8 @@ export function haveOf(seen: Seen, now: number): Have {
         true,
       );
   else if (seen.between.missing === 'unread') gap('between', null, 'What is on its way between your places couldn’t be read');
+  for (const { asset, amount } of seen.between.unknown ?? [])
+    gap('between', null, `Whether ${amount} ${asset} is in your wallet yet couldn’t be read`, asset, amount);
 
   const [counted, from] = [holdings.filter((one) => !one.aside), places.filter((one) => !one.aside)];
   const sum = sumOf(counted.flatMap((one) => dec(one.value) ?? []));

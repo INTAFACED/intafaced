@@ -281,17 +281,19 @@ export function useFigures(
 export const notYet = (d: Draft): string | null => {
   if (d.do !== 'protect') return null;
   const puts = (['stop', 'target'] as const).filter((what) => d[what] !== 'keep' && d[what] !== 'none');
-  return puts.length ? `This ${puts.join(' and ')} ${puts.length > 1 ? 'aren’t' : 'isn’t'} set yet.` : null;
+  const names = puts.map((what) => (what === 'stop' ? 'Stop loss' : puts.length > 1 ? 'take profit' : 'Take profit'));
+  return puts.length ? `${names.join(' and ')} not set yet.` : null;
 };
 /** What a press does to a stop and a target, on its button and on the receipt. One that is taken away is never "set", and never "stands". */
 export function guarded({ stop, target, targets }: Extract<Draft, { do: 'protect' }>): { does: string; done: string } {
-  if (targets && stop === 'keep') return { does: 'Set the targets', done: 'Your targets stand' };
+  if (targets && stop === 'keep') return { does: 'Set take profits', done: 'Take profits placed' };
   const both = stop !== 'keep' && target !== 'keep',
-    what = both ? 'stop and the target' : stop !== 'keep' ? 'stop' : 'target';
-  if (both && (stop === 'none') !== (target === 'none')) return { does: `Change the ${what}`, done: `Your ${what} are changed` };
+    what = both ? 'stop loss and take profit' : stop !== 'keep' ? 'stop loss' : 'take profit',
+    What = `${what[0]!.toUpperCase()}${what.slice(1)}`;
+  if (both && (stop === 'none') !== (target === 'none')) return { does: `Change ${what}`, done: `${What} changed` };
   return (stop !== 'keep' ? stop : target) === 'none'
-    ? { does: `Take the ${what} away`, done: `The ${what} ${both ? 'are' : 'is'} gone` }
-    : { does: `Set the ${what}`, done: `Your ${what} ${both ? 'stand' : 'stands'}` };
+    ? { does: `Remove ${what}`, done: `${What} removed` }
+    : { does: `Set ${what}`, done: `${What} placed` };
 }
 /** What a close of several trades is called, on its button too: never "everything" while one of them stays. */
 export function closesWhat({ only, except, share }: Extract<Draft, { do: 'close all' }>, name: (market: MarketId) => string): string {
@@ -956,7 +958,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
           ? next('alert', 'bell', 'Set price alert', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
           : null}
         {next('next', 'clock', 'Upcoming', { k: 'next' })}
-        {!need && now.stands && waiting.none && safe.clear && (market ? clear : every) ? <Words>No action pending.</Words> : null}
+        {!need && now.stands && waiting.none && safe.clear && (market ? clear : every) ? <Words>No action needed.</Words> : null}
         <Soonest most={rows - 14} ended={became === 'closed' ? market : null} />
       </div>
     </>

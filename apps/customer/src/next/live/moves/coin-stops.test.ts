@@ -176,7 +176,11 @@ describe('a stop on a coin', () => {
     ['without a price', () => ((w.state.bid = null), stop('70')), /no price for SOL/],
     ['while the stops can’t be read', () => ((w.state.readable = false), stop('70')), /can’t be read/],
     ['when none is there to take away', () => stop('none'), /no stop on your SOL/],
-    ['when today’s desk tied it to a target', () => (w.rows.push(w.row('pair', '60', '2', { kind: 'oco' })), stop('70')), /tied together/],
+    [
+      'when today’s desk tied it to a target',
+      () => (w.rows.push(w.row('pair', '60', '2', { kind: 'oco' })), stop('70')),
+      /linked stop loss and take profit/,
+    ],
   ] as const)('refuses one %s, and nothing is asked', async (_, make, words) => {
     const review = await w.tab().review(make());
     expect('words' in review && 'refused' in review ? review.words : '').toMatch(words);

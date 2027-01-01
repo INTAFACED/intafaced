@@ -1,0 +1,224 @@
+#!/usr/bin/env node
+/**
+ * Which texts of the screens have no Spanish yet: `node scripts/spanish-left.mjs [part of a path ...] [--count]`. It only tells. A new English sentence stays
+ * English for everybody until somebody writes its Spanish in `src/next/speech/app/spanish/`, and no check turns red for it.
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseSync } from 'vite';
+
+const SRC = fileURLToPath(new URL('../src/next/', import.meta.url));
+const { ALL } = await import('../src/next/speech/app/spanish/all.ts');
+const { childrenSaid, saidBy } = await import('../src/next/speech/app/says.ts');
+const { NAMES } = await import('../src/next/live/markets/words.ts');
+
+/** What these get is no text. */
+const MUTE =
+  /^(className|class|key|id|d|type|role|style|href|to|src|name|face|of|k|is|rel|target|method|viewBox|points|transform|fill|stroke|autoComplete|inputMode|enterKeyHint|autoCapitalize|htmlFor|form|lang|data-.*|aria-(live|controls|describedby|labelledby|current|haspopup|atomic|relevant|orientation))$/;
+const TAKES_NO_TEXT =
+  /^(querySelector(All)?|closest|matches|matchMedia|getItem|setItem|removeItem|addEventListener|removeEventListener|includes|startsWith|endsWith|indexOf|split|replace|replaceAll|test|exec|RegExp|Error|TypeError|URL|fetch|dispatchEvent|Event|CustomEvent|getAttribute|setAttribute|toggleAttribute|hasAttribute|getPropertyValue|setProperty|createElement|createElementNS|getContext|lazy|require|log|warn|error|has|load)$/;
+const TEXT = /\p{L}{2}/u;
+const isNode = (it) => typeof it?.type === 'string';
+const nameOf = (it) =>
+  !it
+    ? ''
+    : (it.name?.name ??
+      (typeof it.name === 'string'
+        ? it.name
+        : it.type === 'MemberExpression'
+          ? nameOf(it.property)
+          : it.type === 'CallExpression'
+            ? nameOf(it.callee)
+            : typeof it.value === 'string'
+              ? it.value
+              : ''));
+const bare = (it) => {
+  while (it && /^(Parenthesized|TSNonNull|TSAs|TSSatisfies|Chain)Expression$/.test(it.type)) it = it.expression;
+  return it;
+};
+const gap = (it) => `{${nameOf(it).replace(/\W/g, '') || 'x'}}`;
+const MOST = 24;
+const join2 = (a, b) => a.flatMap((x) => b.map((y) => x + y)).slice(0, MOST);
+/** Every way a piece of code can read, with a {gap} for what only the running app knows. Null: it is no text. */
+function ways(from) {
+  const it = bare(from);
+  if (!it) return [''];
+  if (it.type === 'Literal') return [typeof it.value === 'string' ? it.value : typeof it.value === 'number' ? String(it.value) : ''];
+  if (it.type === 'TemplateLiteral')
+    return it.quasis.reduce(
+      (all, q, i) => join2(join2(all, [q.value.cooked ?? '']), it.expressions[i] ? ways(it.expressions[i]) : ['']),
+      [''],
+    );
+  if (it.type === 'ConditionalExpression') return [...new Set([...ways(it.consequent), ...ways(it.alternate)])];
+  if (it.type === 'LogicalExpression') return [...new Set([...(it.operator === '&&' ? [''] : ways(it.left)), ...ways(it.right)])];
+  if (it.type === 'BinaryExpression' && it.operator === '+') return join2(ways(it.left), ways(it.right));
+  if (it.type === 'Identifier' && it.name === 'undefined') return [''];
+  return [gap(it)];
+}
+const isStringy = (it) => {
+  const at = bare(it);
+  return (
+    !!at &&
+    ((at.type === 'Literal' && typeof at.value === 'string') ||
+      at.type === 'TemplateLiteral' ||
+      (at.type === 'BinaryExpression' && at.operator === '+' && (isStringy(at.left) || isStringy(at.right))) ||
+      (at.type === 'ConditionalExpression' && (isStringy(at.consequent) || isStringy(at.alternate))))
+  );
+};
+const jsxText = (raw) =>
+  raw
+    .split(/\r?\n/)
+    .map((line, i) => (i ? line.trimStart() : line))
+    .map((line, i, all) => (i < all.length - 1 ? line.trimEnd() : line))
+    .filter(Boolean)
+    .join(' ');
+/** The code of a refusal, which no page shows. */
+const CODE = /^[a-z_]+(\.[a-z_{}]+)+$/;
+const looksLikeText = (s) => {
+  if (CODE.test(s)) return false;
+  const t = s.replace(/\{\w*\}/g, '').trim();
+  return (
+    TEXT.test(t) &&
+    /[a-z]/.test(t) &&
+    (/^[“"]?\p{Lu}[\p{L}’]*$/u.test(t) || /\p{L}{2,}[ ,.’]+\p{L}|\p{L}{2,}[.…?!]$/u.test(t) || /^\{\w*\} \p{L}+/u.test(s)) &&
+    !/^(M\d|\/|#|\.|--|https?:|[a-z-]+:|data-|var\(|rgb)|=>|;$|^\w+\(|\[[a-z-]+/.test(t)
+  );
+};
+
+export function textsOf(code, file) {
+  const { program } = parseSync(file, code);
+  const found = [];
+  const line = (it) => code.slice(0, it.start).split('\n').length;
+  /** In a place that is drawn a single small word is a text too. */
+  const take = (all, it, drawn = false) => {
+    for (const one of new Set(all)) {
+      const text = one.replace(/\s+/g, ' ').trim();
+      if (TEXT.test(text.replace(/\{\w*\}/g, '')) && (drawn || looksLikeText(text))) found.push({ text, line: line(it), drawn });
+    }
+  };
+  const walk = (it) => {
+    if (!isNode(it)) return;
+    if (
+      /^(Import|ExportAll|TS(Type|Interface|Union|Literal|Array|Function|Enum|Module))/.test(it.type) ||
+      /^TS.*(Type|Keyword|Annotation|Declaration)$/.test(it.type)
+    )
+      return;
+    if (it.type === 'JSXElement' || it.type === 'JSXFragment') {
+      let n = 0;
+      const kids = it.children.map((c) =>
+        c.type === 'JSXText'
+          ? [jsxText(c.value)]
+          : c.type === 'JSXExpressionContainer'
+            ? c.expression.type === 'JSXEmptyExpression'
+              ? ['']
+              : drawnWays(c.expression, () => `{#${n++}}`)
+            : [`{#${n++}}`],
+      );
+      if (kids.length) take(kids.reduce(join2, ['']), it, true);
+      if (it.openingElement) for (const a of it.openingElement.attributes) walk(a);
+      for (const c of it.children) {
+        if (c.type === 'JSXText') continue;
+        if (c.type === 'JSXExpressionContainer') inner(c.expression);
+        else walk(c);
+      }
+      return;
+    }
+    if (it.type === 'JSXAttribute') {
+      if (MUTE.test(nameOf(it.name))) return;
+      const v = it.value?.type === 'JSXExpressionContainer' ? it.value.expression : it.value;
+      if (isStringy(v)) take(ways(v), it, !/^(side|mode|way|size|at|as|look|tone|kind|by|edge|what|part|room|unit)$/.test(nameOf(it.name)));
+      else walk(v);
+      return;
+    }
+    if (isStringy(it)) {
+      take(ways(it), it);
+      return inner(it);
+    }
+    if (it.type === 'CallExpression' || it.type === 'NewExpression') {
+      if (TAKES_NO_TEXT.test(nameOf(it.callee))) return walk(it.callee);
+    }
+    if (it.type === 'BinaryExpression' && /^[=!<>]/.test(it.operator)) return;
+    if (it.type === 'SwitchCase') return it.consequent.forEach((c) => walk(c));
+    if (it.type === 'Property') return walk(it.value);
+    for (const field in it) {
+      if (
+        field === 'type' ||
+        field === 'typeAnnotation' ||
+        field === 'typeArguments' ||
+        field === 'typeParameters' ||
+        field === 'returnType'
+      )
+        continue;
+      const v = it[field];
+      if (Array.isArray(v)) v.forEach((x) => walk(x));
+      else if (isNode(v)) walk(v);
+    }
+  };
+  /** What was read as a whole already, but for the elements and the calls in it. */
+  const inner = (from) => {
+    const it = bare(from);
+    if (!it) return;
+    if (it.type === 'Literal') return;
+    if (it.type === 'TemplateLiteral') return it.expressions.forEach(inner);
+    if (it.type === 'ConditionalExpression') return [it.consequent, it.alternate].forEach(inner);
+    if (it.type === 'LogicalExpression') return [it.left, it.right].forEach(inner);
+    if (it.type === 'BinaryExpression') return /^[=!<>]/.test(it.operator) ? undefined : [it.left, it.right].forEach(inner);
+    walk(it);
+  };
+  const drawnWays = (from, element) => {
+    const it = bare(from);
+    if (it?.type === 'JSXElement' || it?.type === 'JSXFragment') return [element()];
+    if (it?.type === 'ConditionalExpression')
+      return [...new Set([...drawnWays(it.consequent, element), ...drawnWays(it.alternate, element)])];
+    if (it?.type === 'LogicalExpression' && it.operator === '&&') return [...new Set(['', ...drawnWays(it.right, element)])];
+    if (it?.type === 'CallExpression' && /^(map|flatMap)$/.test(nameOf(it.callee))) return [element()];
+    return ways(it);
+  };
+  walk(program);
+  return found;
+}
+
+/** The same question the running app asks. */
+export function isSaid(text, said) {
+  let n = 0;
+  const all = text
+    .split(/(\{#\d+\})/)
+    .filter(Boolean)
+    .map((part) =>
+      /^\{#/.test(part) ? { element: n++ } : part.replace(/\{(\w*)\}/g, (_, name) => (/clock|hour|time/i.test(name) ? '14:05' : '7')),
+    );
+  const next = childrenSaid(all, said);
+  if (ALL[text] !== undefined) return true;
+  const left = next.filter((it, i) => typeof it === 'string' && it === all[i] && TEXT.test(it));
+  return left.length === 0;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const only = process.argv.slice(2).filter((one) => !one.startsWith('--')),
+    count = process.argv.includes('--count'),
+    said = saidBy(ALL, Object.values(NAMES)),
+    left = new Map();
+  let all = 0;
+  const files = readdirSync(SRC, { recursive: true }).filter(
+    (f) => /\.tsx?$/.test(f) && !/\.(test|feature)\.|test-util|testkit|\.d\.ts$|^(testing|manual|speech|public|pay-page)\//.test(f),
+  );
+  for (const file of files.sort()) {
+    if (only.length && !only.some((part) => file.includes(part))) continue;
+    for (const { text, line } of textsOf(readFileSync(join(SRC, file), 'utf8'), file)) {
+      all++;
+      if (!isSaid(text, said) && !left.has(text)) left.set(text, `${file}:${line}`);
+    }
+  }
+  if (!count) {
+    let last = '';
+    for (const [text, at] of left) {
+      const [file, line] = at.split(':');
+      if (file !== last) console.log(`\n# ${(last = file)}`);
+      console.log(`${line}\t${text}`);
+    }
+  }
+  console.log(
+    `\n${left.size} texts without Spanish, of ${all} places with a text (${relative(process.cwd(), SRC)}${only.length ? `, only ${only.join(', ')}` : ''}).`,
+  );
+}

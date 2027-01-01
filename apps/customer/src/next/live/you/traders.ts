@@ -114,7 +114,7 @@ export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Ge
       const { id } = order,
         [work, words] =
           id === 'stops'
-            ? [trading.end('stops'), 'The permission for stop loss and targets has ended.']
+            ? [trading.end('stops'), 'The permission for stop losses and take profits has ended.']
             : id === 'app'
               ? [trading.end('trading'), 'This device can’t send orders any more.']
               : [trading.end('trading', id), `That ${id.startsWith('0x') ? 'program' : 'device'} can’t send orders any more.`];

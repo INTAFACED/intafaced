@@ -37,15 +37,14 @@ export const ONLY_OPEN_FRIEND =
 /** While they have frozen everything: what our service holds back until they open it again, and what works all the same. */
 export const FROZEN_HOLDS =
   'You froze everything. Until you open it again, our app takes nothing out of your protected money and loosens nothing.';
-export const FROZEN_WORKS = 'You can still stop something, switch the everyday wallet off and get back in with your friends.';
-/** A freeze is ours and the network knows nothing of it, so nobody may count on more. */
-const AROUND_US =
-  'Whoever has your main key and goes to the network without our app isn’t stopped by this: they can take your limit a day, and more after the wait if you don’t stop it.';
-/** `isHeld`: the wallet we made opens with their sign-in, so it asks our service before it signs. */
+export const FROZEN_WORKS = 'You can still stop everything here, which holds on the network too, and get back in with your friends.';
+/** A freeze is ours and the network knows nothing of it, so nobody may count on more. `isHeld`: the wallet we made opens with their sign-in, so it asks our service before it signs. */
 export const frozenReach = (isHeld: boolean): string =>
-  isHeld
-    ? `The wallet we made for you gives nothing away meanwhile. ${AROUND_US} The same goes for a wallet that you brought, or whose key you took out. If somebody may have that one, switch it off as well.`
-    : `${AROUND_US} The same goes for a wallet that opens with a passkey, one that you brought, or one whose key you took out. If somebody may have that one, switch it off as well.`;
+  `A freeze doesn’t stop whoever goes to the network without our app. With your main key they can take your limit a day, and more after the wait if you don’t stop it. ${
+    isHeld
+      ? 'The wallet we made for you gives nothing away meanwhile, but one that you brought, or whose key you took out, can.'
+      : 'The same goes for a wallet that opens with a passkey, one that you brought, or one whose key you took out.'
+  } “Stop everything” holds there too.`;
 /** Its keeper obeys its passkey and not us, so a freeze holds only what our own pages ask of it. */
 export const passkeyReach = (frozen: boolean): string =>
   `A freeze doesn’t lock it: whoever can use its passkey can still send from it without our app. If that may be somebody else, ${frozen ? 'unfreeze your account and send your money to another wallet' : 'send your money to another wallet first'}.`;
@@ -125,3 +124,15 @@ export function restsWords(
     ? `Nothing leaves now. The new key can take the account over from ${at(next.from)}. If it doesn’t, ${lapses}.`
     : `Nothing leaves until the new key takes the account over. It can now. If it doesn’t, ${lapses}.`;
 }
+
+/** Something is in it, and somebody else than its owner's key can take it out now, or soon. That is what the one stop ends on the network. */
+export const toStop = ({ inside, everyday, waiting, next }: Pick<Account, 'inside' | 'everyday' | 'waiting' | 'next'>): boolean =>
+  (inside === null || cmp(inside, '0.01') >= 0) && (everyday !== null || waiting.length > 0 || next?.by === 'main key');
+/** What this device can stop it with: the key that owns it, or the everyday wallet itself. Null: with nothing. `onlySigns`: the wallet here can't send. */
+export function stopsWith(one: Pick<Account, 'key' | 'everydayHere'>, onlySigns: boolean): 'main key' | 'wallet' | null {
+  if (one.key === 'main') return 'main key';
+  return (one.key === 'wallet' || one.everydayHere) && !onlySigns ? 'wallet' : null;
+}
+/** Only the key that owns it ends with its stop what friends began. From the everyday wallet their claim goes on. */
+export const endsClaim = ({ key, next }: Pick<Account, 'key' | 'next'>): boolean =>
+  (key === 'main' || key === 'wallet') && next?.by === 'guardians' && !next.overrules;

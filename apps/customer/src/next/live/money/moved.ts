@@ -252,15 +252,20 @@ export const namedIn = (moved: readonly Moved[], names: ReadonlyMap<string, stri
 export type Between = Readonly<Record<string, string | Sold>>;
 /** What was sold or bought by a link of Get paid, and with whom. Null: they said no name. */
 export interface Sold {
-  readonly did: 'sold' | 'bought' | 'gave_back' | 'got_back';
+  readonly did: 'sold' | 'bought' | 'gave_back' | 'got_back' | 'paid' | 'came_back';
   readonly who: string | null;
   readonly for: string;
+  /** What stands under it instead of who it went to. */
+  readonly under?: string;
 }
 const DID: Readonly<Record<Sold['did'], string>> = {
   sold: 'Got paid for',
   bought: 'Paid for',
   gave_back: 'Gave back for',
   got_back: 'Got back for',
+  /** Through a partner who paid them: `for` is whoever was paid. */
+  paid: 'Paid',
+  came_back: 'Came back from',
 };
 /**
  * The same moves, those between people saying who it was: whoever pays by name never saw an address. `between`: by the transaction. A link's money goes
@@ -278,7 +283,7 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
       const { did, who } = name;
       return {
         ...one,
-        ...(who === null ? {} : { name: who, more: `${one.kind === 'in' ? 'From' : 'To'} ${who}` }),
+        ...(who === null ? {} : { name: who, more: name.under ?? `${one.kind === 'in' ? 'From' : 'To'} ${who}` }),
         between: true,
         words: `${DID[did]} ${name.for}`,
       };

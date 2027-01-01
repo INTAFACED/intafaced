@@ -654,7 +654,15 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
   const what = (t: (typeof trades)[number]): JSX.Element => (
     <>
       {t.side === 'long' ? 'Long' : 'Short'} {many(t.size, 4)}
-      <small>{t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'liquidation' ? 'liquidated' : `by its ${t.ended}`}</small>
+      <small>
+        {t.ended === 'by hand' || t.ended === 'unknown'
+          ? ''
+          : t.ended === 'liquidation'
+            ? 'liquidated'
+            : t.ended === 'stop'
+              ? 'at stop loss'
+              : 'at take profit'}
+      </small>
     </>
   );
   return (

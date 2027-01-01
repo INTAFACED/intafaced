@@ -726,8 +726,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '5dc07ee3b4f5cb075a823f8aff916cbcea5eeaae28bcf5042eed27ae997e8267';
-const EXPECTED_INPUTS_SHA256 = 'cbb2eefa53c475b9e3795a337767a53c5004b83e0e412fa72bf6458afcd8cd6f';
+const EXPECTED_CALLERS_SHA256 = '4b6982bd98c6a406b3c57e5bf72e8ef8098a0c52671167529d85c1631ce8574e';
+const EXPECTED_INPUTS_SHA256 = '85194309a803abd03a7298e83250ff877bab090e8d97a0350e127039ca3526ad';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'GET /internal/agents/navigator-session/:sessionId': 'c5e11984aa93cfce15a9344dd0dec0eae85d0ebe88193d6f28d3afad9d014972',
   'GET /internal/api-keys/:keyId': 'a9f3712254bd8aaf17650e54dd7af1aa808fca08fe7a7d39b98f1fe192e29e0b',
@@ -986,7 +986,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   revokeSession: '0e068a3ccf6ea811faf9e06060bd43fbc72a0918a14b6c0fb57414bd422dd3e1',
   revokeSessionFamily: 'f639b9f2cf5861992c406ba04aa4d5d9d3bb959fa02f2a3f914fbd8451e273f0',
   'securityLock.read': '11c19a415a37d41bb3879277d1179f7366bfec96e668016cc2edede26f861f4a',
-  'securityLock.requestUnlock': '18e46b6d9cb0cefdc8b8c7f3e0b04ecd5c03bc71fabbd802509b7d42bcdf843a',
+  'securityLock.requestUnlock': '4a52666b2d3655e011773445fc0367e38c4f8322c60e3c3e48d74cf8ce857613',
   'securityLock.set': 'f728ab32bf3191c7b00da5d98311c2f88124de5925512fe873a4922fa20d5f22',
   securityLog: 'fcc2d2b5238914d93e118df26f48a0ab2708145169d473c5c53d4593d6784ba6',
   'selfFreezeManage.ask': '2d92a29e8b49395840e6fded80ea9247092fc2003bf3da5942185e971808bfb6',
@@ -1018,7 +1018,9 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'subAccounts.update': '585664ef5b70cb323d80f29d3ce1abdb40747353564d218bde8bcfd79035fb23',
   'supportRecovery.cancel': '307c2cfe36e316abfe30138e17f1ca4f9b8181687808b9de9a81ceebdc3529cc',
   'supportRecovery.case': '8e9c170b6b8675ea1705aabe6c3a8ac57428b6c476ac3b82ef30425f0a575dcf',
+  'supportRecovery.endLock': 'b600410acf8cc178ffe564102a94009c54aab9ded5967194e158053b8d687f35',
   'supportRecovery.open': '9ffe015478aadd663d0943d447574a52ed97bc52922cf1ad66faec2a0cfc6d1e',
+  'supportRecovery.readLock': '1ee1c08276b93b0a05c21a5fb20be8dd2d85af52e2096c8c30f826c0a9aea15a',
   'supportRecovery.redeem': 'fbb31472cbd367ef7955a667b4151c4f3aef77b0dbcd9cc9d840b6b459d1842f',
   'supportRecovery.sendLink': 'e7f49333516964caa9e6e0ff9b4c3595cc2681c20a26c531cf57103fccbacfaa',
   'totp.confirm': '013122f8162c754c57d9d37a5ba4ebf2a94489ac8753eaf777a1b7ea4284986c',
