@@ -1,2 +1,8 @@
-await t.snap('desk-three2');
-return (await page.locator('body').innerText()).slice(-1800);
+await t.ask('long SOL 10%');
+await t.draws?.(5);
+await page.waitForTimeout(1500);
+await t.snap('search-10pct');
+const a = await page.locator('body').innerText();
+const av = a.match(/Available[\s\S]{0,40}/g);
+const i = a.search(/Review|10%/);
+return {av, around: a.slice(-1500)};
