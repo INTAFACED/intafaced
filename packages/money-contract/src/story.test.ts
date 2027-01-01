@@ -17,7 +17,7 @@ function dice(seed: number): (below: number) => number {
 }
 
 it('whatever happens in whatever order, every yes can be paid, once, and nothing is left over or missing', async () => {
-  const seen = { yes: 0, no: 0, paid: 0 };
+  const seen = { yes: 0, no: 0, paid: 0, together: 0 };
   for (let seed = 1; seed <= 60; seed++) {
     const world = new MemoryMoney();
     const roll = dice(seed);
@@ -36,10 +36,13 @@ it('whatever happens in whatever order, every yes can be paid, once, and nothing
       const room = roll(2) ? ('people-pay' as const) : ('get-paid' as const);
       if (what < 5) {
         const key = `payment:${step}`;
+        const units = BigInt(1 + roll(8_000_000));
+        // A part of some comes out of savings in the same transaction.
+        const beside = roll(3) ? 0n : (units * BigInt(1 + roll(100))) / 100n;
         const begins = roll(3) ? null : toInstant(toSeconds(world.now) + BigInt(30 + roll(900)));
         const one: Terms = {
           key,
-          amount: toAmount(BigInt(1 + roll(8_000_000))),
+          amount: toAmount(units),
           to: hex(0xb000 + step, 20),
           toUser: null,
           nonce: hex(step + 1, 32),
@@ -47,6 +50,7 @@ it('whatever happens in whatever order, every yes can be paid, once, and nothing
           diesAt: toInstant(toSeconds(world.now) + BigInt(1_000 + roll(4_000))),
           what: { kind: 'person', title: '', payee: 'sam' },
           refunds: null,
+          ...(beside > 0n && { beside: toAmount(beside) }),
         };
         const said = await world.door(room).take({ userId: NINA, wallet: MINE, takes: [one] });
         seen[said.ok ? 'yes' : 'no']++;
@@ -58,7 +62,13 @@ it('whatever happens in whatever order, every yes can be paid, once, and nothing
           const said = world.pay(MINE, next[1]);
           // A yes means the dollars are there. Only time can end it.
           expect(['paid', 'late'], `story ${seed}, step ${step}`).toContain(said);
-          if (said === 'paid') paid.add(next[0]);
+          if (said === 'paid') {
+            paid.add(next[0]);
+            if (next[1].beside !== undefined) {
+              given += toUnits(next[1].beside);
+              seen.together++;
+            }
+          }
           seen.paid++;
           expect(world.pay(MINE, next[1])).not.toBe('paid');
         }
@@ -72,5 +82,5 @@ it('whatever happens in whatever order, every yes can be paid, once, and nothing
     // All that is still open and in time can go, one after the other, to the last cent.
     for (const [key, one] of signed) if (!paid.has(key)) expect(['paid', 'late']).toContain(world.pay(MINE, one));
   }
-  expect(Math.min(seen.yes, seen.no, seen.paid)).toBeGreaterThan(100);
+  expect(Math.min(seen.yes, seen.no, seen.paid, seen.together)).toBeGreaterThan(100);
 });
