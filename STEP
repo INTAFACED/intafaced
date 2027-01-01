@@ -1,4 +1,9 @@
-await at2(page, '/uc/account'); const es = page.getByRole('button', { name: /Idioma|Language/ }); if (/Español/.test(await es.first().innerText())) { await es.first().click(); await kit.wait(900); } print((await sq(page, 200)));
-await act(t, 'Notifications in the app'); await kit.wait(1500); print('NOTICES', await side(page, 2500)); print((await kit.pressable(page)).slice(-900)); await t.snap('notices');
-await at2(page, '/uc/account'); await act(t, 'Keys and your AI'); await kit.wait(1500); print('KEYS', await side(page, 2000)); print((await kit.pressable(page)).slice(-600)); await t.snap('keys');
-await at2(page, '/uc/account'); await act(t, /^Write to us/); await kit.wait(1500); print('SUPPORT', await side(page, 1500)); print((await kit.pressable(page)).slice(-500)); await t.snap('support');
+const { execSync } = await import('node:child_process'); const P = await import(process.cwd() + '/apps/mobile/tap/played/phones.mjs'); const People = await import(process.cwd() + '/apps/mobile/tap/played/people.mjs');
+const adb = process.env.ANDROID_HOME + '/platform-tools/adb'; const l = execSync(adb + ' forward --list', { encoding: 'utf8' });
+const c = globalThis.C = await P.Page.open(/tcp:(\d+) localabstract:webview/.exec(l)[1], (u) => u.includes('beta'));
+await c.send('Network.enable'); const seen = []; const old = c.socket.onmessage; c.socket.onmessage = (m) => { const d = JSON.parse(m.data); if (d.method === 'Network.responseReceived' && /auth|login|session/.test(d.params.response.url)) seen.push(d.params.response.status + ' ' + d.params.response.url.slice(28, 110)); if (d.id) old(m); };
+const say = async (n) => print(n, (await c.text()).slice(60, 420));
+await c.go(P.ORIGIN + '/login?redirect=%2Fmy%2Ftill'); await kit.wait(3000); await say('0');
+await c.press('Password'); await kit.wait(700); await say('1');
+await c.fill('Email, phone or handle', 'nobody-there@walker.invalid'); await c.fill('Password', 'Not-the-password-1'); await c.run(() => document.activeElement?.blur()); await kit.wait(700); await say('2');
+await c.press('Sign in'); await kit.wait(6000); await say('3'); print(seen.join('\n'));
