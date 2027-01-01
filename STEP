@@ -1,8 +1,1 @@
-t = await open('phone'); const p = t.page;
-await t.go('/home'); await p.waitForTimeout(1500);
-const skip = p.getByRole('button', { name: 'Skip' }); if (await skip.count()) await skip.first().click();
-await p.waitForTimeout(1500);
-const b = p.getByRole('button', { name: /^Pay$/ });
-const n = await b.count();
-if (n) { await b.first().click(); await p.waitForTimeout(3000); await t.snap('home-pay'); }
-return { n, url: p.url(), buttons: (await p.getByRole('button').allInnerTexts()).slice(0,25) }
+await (await kit.webShop()).walk({ t, page, home, print });
