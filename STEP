@@ -1,2 +1,12 @@
-await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
-for (const q of ['buy $50 of btc','how to close a trade','how do i buy a coin','what is a wallet','borrow','card','how does copy trading work']) { await page.keyboard.press('Control+a'); await page.keyboard.type(q); await page.waitForTimeout(1500); print('Q '+q+' => '+(await txt(900))); await t.snap('q'+q.slice(0,8).replace(/\W/g,'')); }
+globalThis.settle = async (most=20)=>{ let was=''; for(let i=0;i<most;i++){ await page.waitForTimeout(500); const now=await page.evaluate(()=>document.body.innerText); if(now.length>60&&now===was) return; was=now; } };
+globalThis.lines = async ()=> (await page.evaluate(()=>{const vals=[...document.querySelectorAll('input,textarea')].filter(e=>e.offsetParent).map(e=>`[${e.getAttribute('aria-label')||e.placeholder||e.name||e.type}=${e.type==='checkbox'?e.checked:e.value}]`);return document.body.innerText.split(/\n+/).concat(vals)})).map(x=>x.trim()).filter(Boolean);
+globalThis.was = [];
+globalThis.diff = async (n=3000)=>{ await settle(); const now=await lines(); const old=new Set(was); was=now; return now.filter(x=>!old.has(x)).join(' | ').slice(0,n); };
+globalThis.at = async (p,n)=>{ await page.goto('https://app.local-test.invalid'+p); return 'AT '+p+': '+await diff(n); };
+globalThis.b = (name,i=-1)=>{ const l=page.getByRole('button',{name}).filter({visible:true}); return i<0?l.last():l.nth(i); };
+globalThis.press = async (name,i)=>{ const x=b(name,i); await (page.viewportSize().width<600?x.tap({timeout:6000}):x.click({timeout:6000})); return 'PRESSED '+name+': '+await diff(); };
+globalThis.ask = async (q)=>{ await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.press('Control+a'); await page.keyboard.type(q); await page.waitForTimeout(900); const r='Q '+q+': '+await diff(900); return r; };
+globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0]); } };
+await page.goto('https://app.local-test.invalid/coin/ETH'); await settle(); await diff();
+await go1(()=>press('Buy')); await t.snap('buyform');
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-40).join(' ¦ '));
