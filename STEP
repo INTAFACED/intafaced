@@ -7,12 +7,9 @@ globalThis.side = async (p, n = 900) => { for (const s of ['.y-form', '.y-say'])
 globalThis.act = async (t, name, exact = false) => { const b = t.page.getByRole('button', { name, exact }).filter({ visible: true }).last(); await (t.size === 'phone' ? b.tap({ timeout: 8000 }) : b.click({ timeout: 8000 })); await kit.wait(1500); };
 globalThis.hold = async (t, name, ms = 1500) => { const b = t.page.getByRole('button', { name }).filter({ visible: true }).last(); await b.click({ delay: ms, timeout: 8000 }); await kit.wait(2500); };
 globalThis.pic = (t, n) => t.snap(n);
-await at2(t.page, '/uc/account', 1500);
-globalThis.letter = async (topic, words) => { const p = t.page; await p.getByRole('button', { name: /^Write to us/ }).filter({ visible: true }).last().click(); await kit.wait(1200); await p.getByRole('radio', { name: topic }).click(); await p.getByLabel('What happened').fill(words); await act(t, 'Send it', true); await kit.wait(2500); return side(p, 700); };
-print('1', await letter('My account', 'TEST one: my stop is gone'));
-await act(t, 'Mark as resolved', true); await kit.wait(2500);
-print('2', await side(t.page, 700)); await pic(t, 'closed-asks');
-await act(t, 'Yes', true); await kit.wait(2500);
-print('3', await side(t.page, 700)); await pic(t, 'rated');
-await t.page.reload(); await kit.wait(4000);
-print('4', await side(t.page, 700), t.page.url());
+globalThis.A = await import(process.cwd() + '/apps/customer/tests/real-app/admin.mjs');
+await act(t, 'Write a new one', true); await t.page.getByRole('radio', { name: 'My account' }).click(); await t.page.getByLabel('What happened').fill('TEST two: please look'); await act(t, 'Send it', true); await kit.wait(2000); print('SENT', await side(t.page, 300));
+const cp = await import('node:child_process'), cr = await import('node:crypto'), fs = await import('node:fs'); const S = await import(process.cwd() + '/apps/customer/tests/real-app/stack.mjs'); const Gt = await import(process.cwd() + '/tooling/scripts/local-test-gates.mjs');
+const ctx = await Gt.makeContext({ log: () => {}, keepSignIns: true }); const tr = await Gt.consoleTreasuryToken(ctx, { ttlSeconds: 86400 }); const claims = JSON.parse(Buffer.from(tr.token.split('.')[1], 'base64url')); const sid = claims.sid ?? claims.sessionId, uid = claims.sub ?? claims.userId; const op = (await ctx.tokens.issueAccessToken({ userId: uid, sessionId: sid, scopes: ['admin:read', 'admin:write'], tier: 'none', mfa: true }, { secret: ctx.secrets.jwt, issuer: 'intafaced', audience: 'intafaced.api', accessTtlSeconds: 86400 })).token;
+const out = fs.openSync('/tmp/admin-out.log', 'a'); const c = cp.spawn('pnpm', ['exec', 'next', 'dev', '--port', '6100', '--hostname', '127.0.0.1'], { cwd: 'apps/admin', env: { ...process.env, APP_ENV: 'dev', EDGE_URL: S.EDGE, ADMIN_ORIGIN: A.ADMIN, ADMIN_TREASURY_TOKEN: tr.token, ADMIN_OPERATOR_TOKEN: op, ADMIN_SESSION_SECRET: cr.randomBytes(32).toString('base64url') }, stdio: ['ignore', out, out], detached: true }); c.unref(); let r; for (let i = 0; i < 90; i++) { r = await fetch(A.ADMIN + '/login').then((x) => x.status, (e) => String(e.cause?.code ?? e)); if (r === 200) break; await kit.wait(1000); } print('CONSOLE', r);
+globalThis.c1 = await kit.openTester({ shotName: (x) => `founderA-${x}.webp` }); await A.founderSignIn(c1.page, 'a', { fresh: true }); await c1.page.goto(A.ADMIN + '/support'); await kit.wait(6000); print('DESK', (await sq(c1.page, 3500)).replace(/^.*?Sign out/, '')); print((await kit.pressable(c1.page)).slice(0, 1500)); await c1.snap('support');
