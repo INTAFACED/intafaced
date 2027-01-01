@@ -1,8 +1,8 @@
 const r = [];
+await page.getByRole('button', { name: 'Confirm this device' }).click().catch(e => r.push('ERR ' + e.message.slice(0,500)));
+await page.waitForTimeout(6000);
+await t.snap('lap-confirm-device');
+let b = await page.locator('body').innerText(); r.push(b.slice(b.indexOf('On this device')-200, b.indexOf('On this device')+900));
 r.push('PHONE ' + JSON.stringify(kit.phone().map(p=>[p.kind,p.body])));
-await t.snap('lap-inbox-page');
-await page.getByText('Notifications', { exact: true }).last().click().catch(e => r.push('ERR ' + e.message.slice(0,500)));
-await page.waitForTimeout(3000);
-await t.snap('lap-notif-settings');
-const b = await page.locator('body').innerText(); r.push(b.slice(-2500));
+r.push(await page.evaluate(() => [...document.querySelectorAll('input')].map(e => e.placeholder + '/' + e.getAttribute('aria-label') + '/' + e.type).join(' | ')));
 return r.join('\n===\n');
