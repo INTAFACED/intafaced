@@ -1,19 +1,12 @@
 const s = await kit.webShop();
-await page.getByLabel('Shop name', { exact: true }).fill('Kopi Corner');
-await page.getByLabel('Shop address', { exact: true }).fill(s.url);
-await page.getByRole('button', { name: 'Connect', exact: true }).click();
-await page.locator('.gr-keys code').first().waitFor({ timeout: 30000 }).catch(() => {});
 const vals = await page.locator('.gr-keys code').allInnerTexts();
-print('values', vals.length, vals[0], /^0x[0-9a-fA-F]{40}$/.test(vals[1] ?? ''), /^gpk_/.test(vals[2] ?? ''), vals[2]?.length);
-if (vals.length !== 3) { print((await page.locator('.gr').innerText()).slice(0, 1200)); await t.snap('03-no-key'); return; }
-// The picture never shows the key.
-const key = page.locator('.gr-keys code').nth(2);
-await key.evaluate((e) => { e.dataset.was = e.textContent; e.style.filter = 'blur(5px)'; });
-await t.snap('03-values');
-const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+const own = await page.context().browser().browserType().launch({ args: [`--host-resolver-rules=MAP *.local-test.invalid:443 ${kit.here.door}`, `--ignore-certificate-errors-spki-list=${kit.here.spki}`, '--font-render-hinting=none'] });
+globalThis.own = own;
+const ctx = await own.newContext({ viewport: { width: 1440, height: 900 } });
 const w = await ctx.newPage();
 await w.goto(s.url + '/wp-login.php');
 await w.fill('#user_login', 'owner'); await w.fill('#user_pass', s.password); await w.click('#wp-submit');
+await w.waitForURL(/wp-admin/);
 await w.goto(s.url + '/wp-admin/admin.php?page=wc-settings&tab=checkout&section=intafaced');
 const f = (n) => w.locator(`[name="woocommerce_intafaced_${n}"]`);
 await f('address').fill(vals[0]); await f('wallet').fill(vals[1]); await f('key').fill(vals[2]);
