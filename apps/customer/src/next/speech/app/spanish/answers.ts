@@ -637,7 +637,6 @@ export default {
   'You collected it. It is in your wallet.': 'Lo cobraste. Está en tu billetera.',
   'It is on its way to your wallet.': 'Va en camino a tu billetera.',
   'Not ready yet. This page updates once it is.': 'Aún no está listo. Esta página lo dice cuando lo esté.',
-  'No longer available: it was collected or went back.': 'Ya no se puede cobrar: alguien lo tiene, o volvió.',
   'You stopped payments from your wallet. Nothing was sent. “What can leave” turns them on again.':
     'Detuviste los pagos desde tu billetera. No se envió nada. «Lo que puede salir» los activa de nuevo.',
   'The signature request doesn’t match what you reviewed. Nothing was signed.':

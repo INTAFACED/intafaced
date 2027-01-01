@@ -4986,7 +4986,7 @@ live/rooms/get-paid/index.ts
   .network → value ×5 | done
   .read → done
   .says → done.says | done
-  .to → leader ×2 | to
+  .to → leader.wallet ×2 | leader ×2 | to
   .toSign → done | max·1 | max#1:months
   .value → value
   =backFor → done
@@ -5001,6 +5001,7 @@ live/rooms/get-paid/index.ts
   =renew → done
   =signOffer → done
   =stop → done
+  =to → wallet
   =withWallet → done
 live/rooms/get-paid/web.ts
   .connect → done
@@ -5015,6 +5016,15 @@ live/rooms/index.ts
   group .goes → waits
   passes .goes → left
   savings .title → savings
+live/rooms/limits/index.ts
+  .amount → fact.amount | amount ×3
+  .from → next.from
+  .left → left
+  .most → most
+  .payee → to ×3
+  .refunded → refunded
+  .wentOut → used
+  =its → amount ×2
 live/rooms/passes/index.ts
   # left on → add#1:left
   # left. Show its code at t → left
@@ -5431,16 +5441,22 @@ live/usual.ts
   .entry → price
 live/waits/index.ts
   .price → price
-  .targetPrice → price | targetPrice
+  .stop → stop
+  .target → target
+  .watch → add#0:one
   .words → price
   =answer → add#0:id | by
   =ask → value
+  =asked → ask
+  =it → value
+  =nameOf → stop | target
   =out → by
+  =row → value
   =valueOf → value
-  =wait → ask
-  =when → targetPrice
   Its time is over. From # to → unread.from
-  to # nobody could read the pr → unread.to
+  make() → add#0:id
+  to # nobody could → unread.to
+  whenOfRow() whenOf#1 → targetPrice
 live/waits/keep.ts
   .held → size
   .price → stop | price
@@ -5468,16 +5484,21 @@ live/waits/read.ts
   # is far from the price of → price
   , or by #? → price
   .leverage → lev ×2
+  .one → hundredths·half-up
   =a → earns.amount
-  =at → index | ownIfStop | ifStop
+  =at → index | ownIfStop ×2 | ifStop
   =away → mul#0:mark | mul#1:price | price
   =by → far | price
   =done → price
+  =front → says
   =i → long
+  =kept → away
   =length → other
   =loose → far
   =plain → a
   =price → toStep#1:price
+  =set → usual
+  =share → div#1:of
   =what → size
   To #, or by → price
   at # comes first and closes i → x
@@ -5767,6 +5788,8 @@ ui/columns/alone.ts
   =walk → value
   useBeside() map#0 → stop
   useBeside() stringify#0 → ideas
+ui/columns/ask-review.ts
+  .words → waits
 ui/columns/below.tsx
   =all → max·4 | max#1:most
   =at → stop | trigger
@@ -6033,6 +6056,7 @@ ui/columns/deal.tsx
 ui/columns/doors.tsx
   =here → protected.here
   =later → more.goes
+  =running → ideas
   useDoors() door#1 → sign
 ui/columns/ended-idea.tsx
   # is still in its account. → lies
@@ -6772,7 +6796,6 @@ ui/desk/Guards.tsx
   name=<Pair → was | stop
   …· Set → stop
 ui/desk/Laddered.tsx
-   placed is at the exchange. Nothing else goes out by itself. → stop
   .amount → add#0:size
   =alike → price ×2 | size ×2
   =amounts → add#0:value | price ×2 | size | sub#0:size | sub#1:step
@@ -6780,6 +6803,7 @@ ui/desk/Laddered.tsx
   =quiet → filled
   =stopOf → stop | cover.stop
   Average if all fill → average
+  ers are at the exchange. Nothing else is sent automatically. → stop
   n ordersA # or a take profit is missing · Check open orders# → words
   …· With each order Not with every order · Check open ordersA  → words
 ui/desk/LateNews.tsx
@@ -9257,9 +9281,8 @@ ui/follow/words.ts
   Your result .to → sub#0:left | sub#1:money
   about # → max·1 | round#0:most
   at most # in each market → money
-  days ended above # → money
-  days surely ended above #. → money
-  ended above # → money
+  days ended above # → money ×2
+  days ended above #. → money
   for a moment perhaps # → neg#0:fall.atMost | neg#0:fall
   later was # on average. → worse
   may be luck. Your # would have become → money
@@ -13563,7 +13586,9 @@ ui/rooms/get-paid/says.ts
 ui/rooms/get-paid/web.tsx
   , refunded #. → refunded
   OrderRow() cash#0 → amount
+  Pays into → wallet ×2
   Saved. Received #, refunded → got
+  of=Your wallet → shop.wallet
   onChange=Shop address → target.value | target
   onChange=Shop name → target.value | target
 ui/rooms/group/parts.tsx
@@ -14043,6 +14068,10 @@ ui/rooms/pays-to.tsx
   onChange=<input → target.value | target
 ui/rooms/receipt-file.tsx
   =saved → done
+ui/rooms/referral.tsx
+  AskReferral() → value
+  Name INTAFACED as your referral: the exchange takes → pct·0 | takesOff
+  off its fees for you, and pays us → pct·0 | bringsUs
 ui/rooms/savings/parts.tsx
   .most → offers.most
   .now → value
@@ -14302,7 +14331,7 @@ ui/rooms/your-ai/room.tsx
   =r → state.result | value
   =result → result
   =rows → alone
-  Accounts() filter#0 → entry | left | worth
+  Accounts() filter#0 → entry | leaving | left | worth
   Accounts() hasCents#0 → worth
   Stops() liesWords#0 → worth
   alone=<RunSaid → alone
@@ -14478,6 +14507,7 @@ ui/wallet/index.tsx
   .good → result
   .key → result
   =busy → waits
+  =inUse → used
   =top → ours
   aria-busy=<button → waits
   of=<Left → left
@@ -14866,7 +14896,7 @@ live/act.ts → 5 | 2
 live/alert-reads.ts → 0 | 5
 live/alert-refresh.ts → 2 | 0
 live/alerts.feature.ts → 0 | 1
-live/alerts.ts → 9 | 21
+live/alerts.ts → 9 | 22
 live/alone/ideas-alone.feature.ts → 0 | 1
 live/alone/index.ts → 18 | 10
 live/alone/said.ts → 0 | 6
@@ -15072,6 +15102,7 @@ live/rooms/get-paid/get-paid.feature.ts → 0 | 2
 live/rooms/get-paid/index.ts → 14 | 14
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/index.ts → 10 | 5
+live/rooms/limits/index.ts → 7 | 8
 live/rooms/limits/limits.feature.ts → 0 | 1
 live/rooms/passes/closed.ts → 2 | 0
 live/rooms/passes/index.ts → 5 | 8
@@ -15092,6 +15123,7 @@ live/say/seen-now.ts → 12 | 3
 live/say/seen.ts → 1 | 0
 live/say/spoken.ts → 47 | 4
 live/say/whole.ts → 0 | 1
+live/scan-alerts-later.ts → 0 | 4
 live/services.ts → 21 | 8
 live/setup/parts.ts → 1 | 0
 live/shared-link.ts → 0 | 2
@@ -15104,10 +15136,10 @@ live/store.ts → 13 | 9
 live/trades-of.ts → 1 | 2
 live/waits/drop.ts → 2 | 4
 live/waits/happens.ts → 1 | 0
-live/waits/index.ts → 17 | 14
+live/waits/index.ts → 17 | 15
 live/waits/keep.ts → 5 | 2
 live/waits/plan.ts → 2 | 2
-live/waits/read.ts → 1 | 0
+live/waits/read.ts → 1 | 2
 live/waits/words.ts → 4 | 0
 live/wallet-shut.ts → 0 | 1
 live/wallet.ts → 5 | 5
@@ -15149,6 +15181,7 @@ ui/columns/afford.tsx → 7 | 2
 ui/columns/again.ts → 1 | 0
 ui/columns/all-ends.tsx → 3 | 5
 ui/columns/alone.ts → 12 | 3
+ui/columns/ask-review.ts → 0 | 3
 ui/columns/asks-trading.tsx → 0 | 1
 ui/columns/below.tsx → 4 | 3
 ui/columns/can.ts → 10 | 13
@@ -15468,7 +15501,7 @@ ui/rooms/pay/laptop.tsx → 0 | 1
 ui/rooms/pay/parts.tsx → 34 | 19
 ui/rooms/pay/pay-from.tsx → 1 | 3
 ui/rooms/pay/phone.tsx → 2 | 3
-ui/rooms/pay/received-invoice.ts → 1 | 2
+ui/rooms/pay/received-invoice.ts → 1 | 3
 ui/rooms/pay/shop-pay.tsx → 0 | 16
 ui/rooms/pay/shops-paid.ts → 1 | 0
 ui/rooms/pay/state.ts → 8 | 13
@@ -15484,12 +15517,13 @@ ui/rooms/payday/win-pays.ts → 4 | 0
 ui/rooms/payday/win-row.tsx → 2 | 0
 ui/rooms/pays-to.tsx → 0 | 3
 ui/rooms/receipt-file.tsx → 0 | 2
+ui/rooms/referral.tsx → 5 | 1
 ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
 ui/rooms/savings/words.ts → 0 | 4
 ui/rooms/shop/arrivals.ts → 1 | 0
-ui/rooms/shop/book.tsx → 0 | 3
+ui/rooms/shop/book.tsx → 0 | 5
 ui/rooms/shop/cash.tsx → 1 | 1
 ui/rooms/shop/guests.tsx → 0 | 2
 ui/rooms/shop/money.tsx → 1 | 0
