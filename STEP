@@ -3,8 +3,7 @@ const eth=async(side)=>{await closeAll(); await t.go('/money'); await page.waitF
 const sent=[]; const on=(r)=>{const m=r.url().match(/embeddedWallet\.(send|open|close|again)/g); if(m) sent.push(...m);}; page.on('request',on);
 const hold=async()=>{const b=page.getByRole('button',{name:/^Hold/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(22000);};
 const tail=async()=>{const x=await page.locator('body').innerText(); const a=x.indexOf('It lands in'); return x.slice(a, x.indexOf('How it moves', a))};
-await page.getByRole('textbox',{name:'To',exact:true}).last().fill('0x000000000000000000000000000000000000dEaD'); await page.waitForTimeout(1000);
-await page.getByRole('textbox',{name:/Amount/}).last().fill('3.21'); await page.waitForTimeout(5000);
-await t.snap('l-addr-filled');
-const x=await page.locator('body').innerText(); const a=x.indexOf('To an address'); print(x.slice(a,a+700));
-print((await page.getByRole('button').allInnerTexts()).filter(s=>/Review|Wallet|Trading|Pay|Send|Choose/i.test(s)).join('|').slice(0,500));
+await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(5000);
+await t.snap('l-addr-review');
+const d=page.getByRole('dialog'); print((await d.count())?(await d.last().innerText()).slice(0,1200):(await page.locator('body').innerText()).split('To an address').pop().slice(0,800));
+print((await page.getByRole('button').allInnerTexts()).filter(s=>/Hold|Confirm|Change|Send/i.test(s)).join('|'));
