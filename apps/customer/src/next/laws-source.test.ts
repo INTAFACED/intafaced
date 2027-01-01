@@ -3481,7 +3481,7 @@ live/orders/plan.ts
   =even → exits.stop
   =exit → trigger.price | trigger ×3
   =follows → cover.taken
-  =itemized → effect ×2 | stop | ifStop | stopReach.makes
+  =itemized → stop | effect | ownAt.stop | ownIfStop | ifStop | stopReach.makes
   =leftovers → trigger ×2
   =leverage → leverage
   =leverageBps → leverage
