@@ -91,17 +91,17 @@ function page(size: string | null = '1', somebody = person) {
 }
 const BAR = '.c-bar > :not(.dots)';
 
-// Catches: "Sell" coming to the bar once the holdings are read and taking the place of "Long", or a trade's own buttons taking all three (#19870).
+// Catches: "Sell" coming to the bar once the holdings are read and taking the place of "Long", or a trade’s own buttons taking all three (#19870).
 it('gives no button of the phone’s bar a place that another one had while the page was read', async () => {
   for (const [owns, then] of [
-    [true, ['Buy', 'Sell', 'Long']],
+    [true, ['Buy', 'Sell', 'Long', 'Short']],
     [false, ['Buy', 'Long', 'Short']],
   ] as const) {
     const p = page();
     await p.draw('phone');
-    expect(p.words(BAR)).toEqual(['reading…', 'reading…', 'reading…']);
+    expect(p.words(BAR)).toEqual(['reading…', 'reading…', 'reading…', 'reading…']);
     await act(async () => p.positions.set(known([])));
-    expect(p.words(BAR)).toEqual(['Buy', 'reading…', 'reading…']);
+    expect(p.words(BAR)).toEqual(['Buy', 'reading…', 'reading…', 'reading…']);
     // What isn't in the bar yet is behind the dots, and stays where it is there.
     await act(async () => p.box.querySelector<HTMLButtonElement>('.dots')!.click());
     expect(p.words('.c-more button')).toEqual(['Long', 'Short', 'Alert']);
