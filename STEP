@@ -1,5 +1,0 @@
-const p = await open('phone');
-const s = p.page.getByRole('dialog', { name: /^(Long|Short) / }).last(); const d = s.getByRole('button', { name: /Details$/, expanded: false });
-print(await d.count()); await d.tap(); await p.page.waitForTimeout(600);
-print(await s.locator('.sh-body').getAttribute('data-loss'), await s.getByRole('button', { name: 'Market', exact: true }).filter({ visible: true }).count(), await d.count());
-print(await p.snap('details'));
