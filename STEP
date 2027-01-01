@@ -1,4 +1,5 @@
-await page.reload(); await page.waitForTimeout(6000);
-await t.go('/money'); await page.getByRole('button', { name: 'Get paid', exact: true }).first().click(); await page.waitForTimeout(5000); await t.snap('getpaid-0');
-let s=(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500);
-return s + '\n' + JSON.stringify(await kit.pressable(page)).slice(0,1500);
+await page.getByRole('button', { name: /^Take a payment/ }).click(); await page.waitForTimeout(3000); await t.snap('till-0');
+let s=(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900);
+const p = JSON.stringify(await kit.pressable(page)).slice(0,1200);
+const amount = page.getByRole('textbox').nth(0);
+return s + '\n' + p + '\n' + await page.getByRole('textbox').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder||e.closest('label')?.innerText).join(' ; '));
