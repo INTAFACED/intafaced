@@ -1,14 +1,12 @@
 const { w } = mm;
-// Names of buttons only: no text of a screen that could hold the recovery words.
-mm.ids = async (p) => { const out = []; for (const one of await p.locator('button:visible, input:visible').all()) out.push((await one.getAttribute('data-testid').catch(() => null)) ?? 'unnamed'); return p.url().split('#')[1] + ' | ' + out.join(','); };
-await w.getByTestId('onboarding-create-with-srp-button').click();
-await kit.wait(1500);
+await w.getByTestId('passkey-maybe-later-button').click();
+await kit.wait(2500);
 print(await mm.ids(w));
-await w.getByTestId('create-password-new-input').fill(mm.pass);
-await w.getByTestId('create-password-confirm-input').fill(mm.pass);
-const terms = w.getByTestId('create-password-terms');
-await terms.click().catch((e) => print('terms', kit.why(e)));
-await kit.wait(500);
-await w.getByTestId('create-password-submit').click();
-await kit.wait(4000);
-print(await mm.ids(w));
+// "Remind me later": the recovery words stay hidden.
+for (let i = 0; i < 6; i++) {
+  const next = w.locator('[data-testid="recovery-phrase-remind-later"]:visible, [data-testid="skip-srp-backup-checkbox"]:visible, [data-testid="metametrics-data-collection-checkbox"]:visible').first();
+  if (!(await kit.vis(next))) break;
+  await next.click(); await kit.wait(1500);
+  print(await mm.ids(w));
+  if (!/recovery|review/.test(w.url())) break;
+}
