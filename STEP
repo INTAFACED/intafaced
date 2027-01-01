@@ -1,3 +1,0 @@
-const p0 = await home('phone'); await p0.page.close().catch(()=>{});
-const p = await home('phone'); 
-return String(p.page.isClosed())+' '+(p.page===p0.page);
