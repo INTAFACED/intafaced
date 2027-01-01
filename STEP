@@ -1,7 +1,6 @@
-await page.getByRole('textbox', { name: /Borrow against BTC/ }).fill('500');
-await page.waitForTimeout(1000);
-await t.snap('09-borrow-500');
-await page.getByRole('button', { name: 'Borrow', exact: true }).click();
-await page.waitForTimeout(1500);
-await t.snap('10-borrow-review');
+const hold = page.getByRole('button', { name: /^Hold/ }).last();
+const holdIt = async (l) => { const b = await l.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(1800); await page.mouse.up(); };
+if (await hold.count()) await holdIt(hold); else await page.getByRole('button', { name: /Confirm|Yes|Borrow/ }).last().click();
+await page.waitForTimeout(9000);
+await t.snap('11-borrowed');
 return [(await page.locator('body').innerText()).slice(-1500), await kit.pressable(page)];
