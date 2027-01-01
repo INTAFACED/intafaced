@@ -1,0 +1,8 @@
+globalThis.words = (p) => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ')); globalThis.until = async (p, re, n = 50) => { for (let i = 0; i < n && !re.test(await words(p)); i++) await kit.wait(400); return re.test(await words(p)); };
+globalThis.copied = (p) => p.evaluate(async () => { let text = ''; navigator.clipboard.writeText = async (x) => { text = x; }; [...document.querySelectorAll('button')].find((x) => /^Cop/.test(x.textContent)).click(); await new Promise((r) => setTimeout(r, 300)); return text; });
+await page.goto(new URL('/my/shop', page.url()).href); await until(page, /Open your shop/);
+await page.getByLabel('Shop name').fill('Kopi Satu'); await page.getByLabel('Town').fill('Ubud'); await page.getByRole('button', { name: 'Open the shop' }).click(); print('TILL', await until(page, /Amount/)); await kit.wait(500); await t.snap('1-till');
+await page.getByRole('button', { name: 'Cashiers' }).click(); await until(page, /Add cashier/); await page.getByLabel('Name').fill('Made'); await page.getByLabel('PIN').fill('482913'); await kit.wait(300); await t.snap('2-add');
+await page.getByRole('button', { name: 'Add cashier' }).click(); print('ADDED', await until(page, /on their own phone/), (await words(page)).slice(0, 400)); await kit.wait(400); await t.snap('3-link'); globalThis.link = await copied(page); print('LINK', link);
+globalThis.two = kit.freshTester(); globalThis.b = await kit.openTester({ size: 'phone', shotName: (x) => `cashier-${x}.webp` });
+await b.page.goto(link); await kit.wait(4000); print('OUT', b.page.url(), (await words(b.page)).slice(0, 300)); await b.snap('4-signed-out');
