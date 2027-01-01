@@ -806,3 +806,48 @@ fn a_bill_that_isnt_paid_or_comes_back_ends_in_the_wallet_to_the_cent() {
         1
     );
 }
+
+// Catches: bills that were paid long ago stand first in line for ever, and nobody's new payment goes on.
+#[test]
+fn old_bills_never_hold_up_a_new_one() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    let first = uuid();
+    let bill = invoice(&k, "Test Cottage", "00000001", "10000");
+    holds_to(&k, HOLDER, &first, &bill).ok();
+    wallet.is(&first, "held");
+    tick(&k);
+    goes_on(&k, &bank, "31000");
+    assert_eq!(text(&order(&k, &first), "stage"), "arrived");
+    let mut next = invoice(&k, "Test Return", "00000002", "1000");
+    next.retain(|one| one.0 != "reference");
+    next.push(("reference", "INV-8".into()));
+    let id = uuid();
+    holds_to(&k, HOLDER, &id, &next).ok();
+    wallet.is(&id, "held");
+    // The first one and 39 more like it, all older than the 30 days a bank can take to send one back.
+    k.db.client()
+        .batch_execute(&format!(
+            "UPDATE bank.bank_orders SET arrived_ms=arrived_ms-31*86400000::int8,retry_ms=0 WHERE plan='{first}';
+             UPDATE bank.bank_orders SET retry_ms=1 WHERE plan='{id}';
+             CREATE TEMP TABLE old AS SELECT gen_random_uuid() AS id FROM generate_series(1,39);
+             INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source)
+               SELECT old.id,user_id,payee,minor,debit,cadence,times,first_ms,source FROM bank.bank_plans p,old WHERE p.id='{first}';
+             INSERT INTO bank.bank_orders(id,plan,occurrence,due_ms,retry_ms,wallet,offer,stage,left_ms,arrived_ms)
+               SELECT old.id,old.id,0,due_ms,0,true,offer,stage,left_ms,arrived_ms FROM bank.bank_orders o,old WHERE o.plan='{first}';"
+        ))
+        .unwrap();
+    for _ in 0..2 {
+        k.door.run_bank_orders().unwrap();
+    }
+    assert_eq!(text(&order(&k, &id), "stage"), "submitting");
+    assert_eq!(
+        count(
+            &k,
+            "SELECT count(*) FROM bank.bank_orders WHERE stage='arrived' AND retry_ms=9223372036854775807"
+        ),
+        40
+    );
+}

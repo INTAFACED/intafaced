@@ -262,7 +262,14 @@ pub(super) fn run(bank: &Bank, d: &Deps<'_>) -> Result<(), Refusal> {
     // One that can't go on holds up no other.
     let mut all = Ok(());
     for row in rows {
-        all = all.and(advance(bank, d, &Order::row(&row), false).map(|_| ()));
+        let order = Order::row(&row);
+        // Nothing comes after this one. Left here it would be first in line for ever, and enough of them would stop every other payment.
+        let goes = if order.is_over(d.now().0, false) {
+            order.rests(d, i64::MAX)
+        } else {
+            advance(bank, d, &order, false).map(|_| ())
+        };
+        all = all.and(goes);
     }
     all
 }
