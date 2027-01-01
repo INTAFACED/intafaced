@@ -1,5 +1,4 @@
-await page.getByPlaceholder('Per purchase · $').fill('40').catch(async()=>page.getByLabel(/Per purchase/).fill('40'));
-await page.getByPlaceholder('Per day · $').fill('60').catch(async()=>page.getByLabel(/Per day/).fill('60'));
-await page.getByRole('button',{name:'Create wallet card'}).click(); await page.waitForTimeout(12000); await t.snap('l-card-made');
-const s=await page.locator('body').innerText(); print(s.slice(s.indexOf('Activity')+8, s.indexOf('Activity')+1500));
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.trim().replace(/\n/g,' ')+(b.disabled?'(off)':'')).filter(Boolean).join(' | ').slice(0,600)));
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Get paid/}).click(); await page.waitForTimeout(3500); await t.snap('l-gp');
+const s=await page.locator('body').innerText(); print(page.url().replace(/0x[0-9a-fA-F]{40}/g,'[a]')); print(s.slice(s.indexOf('Activity')+8, s.indexOf('Activity')+1500));
+print(await page.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(b=>(b.getAttribute('aria-label')||b.placeholder||b.type)).join(' | ')));
