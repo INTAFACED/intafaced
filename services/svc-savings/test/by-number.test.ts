@@ -38,7 +38,9 @@ const became = (who: Human, id: string) =>
 const isSent = async (who: Human): Promise<void> => {
   await w.lastMove(who, 'it to be written down', (move) => move.sent_tx !== null);
   const hash = (await w.moves(who)).at(-1)?.sent_tx;
-  await until('it to be with the network', () => w.chain.read.getTransaction({ hash: hash as Hex }).catch(() => null), { good: (tx) => tx !== null });
+  await until('it to be with the network', () => w.chain.read.getTransaction({ hash: hash as Hex }).catch(() => null), {
+    good: (tx) => tx !== null,
+  });
 };
 const outs = async (who: Human) =>
   (await w.see(who)).moves.filter((move) => move.way === 'out' && move.state !== 'not_done').map(({ amount }) => units(amount));
