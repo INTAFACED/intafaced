@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","View","order"]);
+await globalThis.nc.do(print, ["say","20","Wait, how much can I lose? It says -99.99 at the stop, then -81.13 'if filled at 49,520', the chart says -76, and then -471.62 if the stop only fills at 43,677?? I set risk 100. Why could it be 471? That scares me a bit. Est. loss if stopped out 99.99, okay I'll trust that one. Nothing is sent yet, so press Review."]);
