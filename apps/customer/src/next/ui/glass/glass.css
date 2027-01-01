@@ -1090,16 +1090,21 @@ body {
   flex: 1 1 0;
 }
 .home .coming.short {
-  flex: none;
+  flex: 0 1 auto;
+}
+/* Keep the next rows measurable when the window grows, out of sight and out of the tab order. */
+.home .coming .list {
+  flex: 1 1 auto;
+  overflow: clip;
+  mask: none;
+}
+.home .coming .soon.beyond {
+  visibility: hidden;
 }
 /* All its lines with what moves most under them. Where the cards above take more than usual it gives way, down to what it can show whole. */
 @media (min-width: 1021px) {
-  .home .coming.many {
-    flex: 0 1 calc(52px + 30px * var(--rows));
-    min-height: 0;
-    & ~ .movers {
-      min-height: 142px;
-    }
+  .home .coming.many ~ .movers {
+    min-height: 142px;
   }
 }
 .home .while {
