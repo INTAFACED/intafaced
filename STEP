@@ -1,8 +1,11 @@
-const x = mm.t, p = x.page; p.setDefaultTimeout(6000); await p.bringToFront();
-await p.goto(kit.PUBLIC + '/home'); await kit.wait(1500); await p.goto(kit.PUBLIC + '/uc/account'); await kit.wait(4000);
-const w = p.locator('button').filter({ hasText: /0x\w+…/ }).filter({ visible: true });
-print(p.url(), await w.allInnerTexts());
-if (await w.count()) { await w.first().click(); await kit.wait(2000); }
-print('1', await kit.pressable(p)); await x.snap('w1');
-const c = p.getByRole('button', { name: /MetaMask/ }).filter({ visible: true });
-print('C', await c.allInnerTexts());
+const x = mm.t, p = x.page;
+await p.getByRole('button', { name: /MetaMask/ }).filter({ visible: true }).first().click(); await kit.wait(2500);
+for (let i = 0; i < 3; i++) { const s = await mm.yes(); print('MM', s && s.slice(0, 120)); if (!s) break; }
+await p.bringToFront(); await kit.wait(2000);
+const say = async (name) => { await p.bringToFront(); await kit.shows(p.locator('.wallet-shut').first(), 7000); await kit.wait(1500);
+  print(name, 'WAYS', await p.locator('.wallet-shut').allInnerTexts());
+  print(name, 'TOP', (await p.locator('.m-total, .lead-in').allInnerTexts()).join(' || ').replace(/\s+/g, ' ').slice(0, 500));
+  print(name, 'PLACES', (await p.locator('.places').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 500)); await x.snap(name); };
+await p.goto(kit.PUBLIC + '/home'); await say('home');
+await p.goto(kit.PUBLIC + '/money'); await say('money');
+await p.setViewportSize({ width: 390, height: 844 }); await p.reload(); await say('money-390');
