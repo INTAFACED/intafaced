@@ -1,3 +1,6 @@
-await page.getByRole('textbox', { name: /They get/ }).fill('24'); await page.getByRole('button', { name: 'Every week' }).or(page.getByRole('tab', { name: 'Every week' })).or(page.getByRole('radio', { name: 'Every week' })).first().click(); await page.waitForTimeout(3000);
-const x = await page.locator('body').innerText(); print(x.slice(x.indexOf('To an address'), x.indexOf('Pending payments')));
-print(JSON.stringify((await page.getByRole('button').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').slice(0, 40)).filter(Boolean)).slice(0, 400));
+const h = await t.holdBack('sign', { fail: 503 }); globalThis.__held = h;
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(6000);
+let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('You can send'), x.indexOf('Pending payments')));
+const b = page.getByRole('button', { name: /^Hold to/ }).first(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
+await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up(); await page.waitForTimeout(10000);
+x = await page.locator('body').innerText(); print('AFTER', x.slice(x.indexOf('You can send'), x.indexOf('Recent payments')).slice(0, 700));
