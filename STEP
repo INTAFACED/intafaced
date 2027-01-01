@@ -1,0 +1,11 @@
+globalThis.words = (p) => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
+await page.goto(new URL('/my/till', page.url()).href);
+for (let i = 0; i < 40 && !/Rupiah/.test(await words(page)); i++) await kit.wait(500);
+print('START', (await words(page)).slice(0, 600)); await t.snap('1-till-dollars');
+await page.getByRole('radio', { name: 'Rupiah' }).click();
+await page.getByLabel('Amount in rupiah').fill('45.000');
+await page.getByPlaceholder('Coffee and a pastry').fill('Kopi susu');
+await kit.wait(800); print('TYPED', (await words(page)).slice(0, 700)); await t.snap('2-till-rupiah');
+await page.getByRole('button', { name: /^Show code for/ }).click();
+for (let i = 0; i < 40 && !/Waiting for payment/.test(await words(page)); i++) await kit.wait(500);
+await kit.wait(800); print('CODE', page.url(), (await words(page)).slice(0, 600)); await t.snap('3-till-code');
