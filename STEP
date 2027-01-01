@@ -1,4 +1,12 @@
-for (const q of ['symbol=BTC-PERP&interval=5m&limit=720&before=2026-12-29T01%3A30%3A00.000Z','symbol=BTC-PERP&interval=1m&limit=720'])
- print(await page.evaluate(async(q)=>{const r=await fetch('/api/v1/venue/candles?'+q);return r.status+' '+(await r.text()).slice(0,340)},q));
-await page.waitForTimeout(25000);
+const got=[];
+page.on('response', async r=>{ if(/candle/i.test(r.url())) { try{ const b=await r.text(); if(b.length<500||r.status()>=300) got.push([r.status(),r.url().slice(40,200),b]) }catch{} } });
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=SOL-PERP'); await page.waitForTimeout(9000);
 print(await page.locator('.legend').first().innerText());
+print(JSON.stringify(got));
+await page.getByRole('button',{name:'Draw',exact:true}).first().click(); await page.waitForTimeout(200);
+await page.locator('button:visible',{hasText:/^Volume profile$/}).first().click();
+await page.mouse.move(380,500); await page.mouse.down(); await page.mouse.move(430,420,{steps:6}); await page.mouse.move(480,400,{steps:6}); await page.mouse.up();
+await page.waitForTimeout(5000); await t.snap('drawn');
+const kept=()=>page.evaluate(()=>Object.entries(localStorage).filter(([k,v])=>/"profile"/.test(v)).map(([k,v])=>k.slice(0,80)+' '+v.slice(0,500)));
+print('kept', JSON.stringify(await kept()));
+await page.reload(); await page.waitForTimeout(9000); await t.snap('reload');
