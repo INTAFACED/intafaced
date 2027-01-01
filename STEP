@@ -1,4 +1,5 @@
-const reply=page.waitForResponse(r=>r.url().includes('/v1/card'),{timeout:4500}).catch(()=>null)
-await page.getByRole('button',{name:'Check again'}).click({timeout:2500})
+const reply=page.waitForResponse(r=>r.url().includes('/v1/overview'),{timeout:5000}).catch(()=>null)
+await t.go('/money')
 const res=await reply
-return [res?.status(),await res?.json().then(x=>[x?.code,x?.error?.code,Object.keys(x)]).catch(()=>null),(await page.locator('body').innerText()).slice(-410)]
+const s=await res?.json().then(x=>x.standing).catch(()=>null)
+return [res?.status(),s?.seesNetwork,s?.links,s?.service,s?.chainId, (await page.locator('body').innerText()).slice(-470)]
