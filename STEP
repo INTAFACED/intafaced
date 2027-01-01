@@ -1,5 +1,4 @@
-await page.getByRole('button', { name: 'Good' }).click(); await page.waitForTimeout(2000); await t.draws(20);
-await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(6000); await t.draws(30);
-await t.snap('l-home');
+await page.getByRole('button', { name: /^T To @trader_bb5212355ba5 Not paid/ }).click(); await page.waitForTimeout(6000); await t.draws(30);
+await t.snap('l-missed');
 const s = await page.locator('body').innerText();
-return { body: s.slice(0,1200), c: (await kit.pressable(page)).slice(0,1200) };
+return { body: s.slice(-900), c: (await kit.pressable(page)).slice(-600) };
