@@ -7,7 +7,7 @@ const { Window } = createRequire(new URL('../../apps/customer/package.json', imp
 const PAGE = fs.readFileSync(new URL('./beta-tell-page.js', import.meta.url), 'utf8');
 
 /** The button's own page script in a page of its own, with a clock, a microphone and a line that the test holds. */
-async function page(t) {
+async function page(t, letters = []) {
   const window = new Window({
     url: 'https://beta.example.test/desk',
     settings: { enableJavaScriptEvaluation: true, suppressInsecureJavaScriptEnvironmentWarning: true },
@@ -56,7 +56,7 @@ async function page(t) {
     clearTimeout: (id) => waiting.delete(id),
     clearInterval: (id) => waiting.delete(id),
     fetch: async (url, init) => {
-      if (init?.method !== 'POST') return { ok: true, status: 200, json: async () => ({ me: 'ann', letters: [] }) };
+      if (init?.method !== 'POST') return { ok: true, status: 200, json: async () => ({ me: 'ann', letters }) };
       if (url.endsWith('/send')) sent.push(JSON.parse(init.body));
       return { ok: true, status: 200 };
     },
@@ -172,6 +172,39 @@ test('Enter sends and the bubble stays; what was not sent stands in the next one
   await p.open();
   assert.equal(p.$('textarea').value, '');
   assert.equal(p.sent.length, 3);
+});
+
+// Catches: an answer that was begun, called kept, and never shown again once its question had been seen or was gone.
+test('an answer that was not sent comes back with its question, and without it once the question is gone', async (t) => {
+  const letters = [{ id: '0123abcd-1', at: 1, words: 'Which chart?', asks: true, seen: false }],
+    p = await page(t, letters);
+  const again = async (way) => {
+    await way();
+    assert.match(p.$('.line').textContent, /kept for next time/);
+    await p.open();
+    return [p.$('.ours').textContent, p.$('textarea').value];
+  };
+  await p.open();
+  await p.type('The big one');
+  assert.deepEqual(await again(() => p.key('Escape')), ['Which chart?', 'The big one']);
+  assert.deepEqual(await again(() => p.fire(p.window.document.getElementById('buy'), 'pointerdown')), ['Which chart?', 'The big one']);
+  // Another question has a bubble of its own, and what was written waits for the next one.
+  letters[0].seen = true;
+  letters.push({ id: '0123abcd-2', at: 2, words: 'Is it back?', asks: true, seen: false });
+  await p.goBy(61);
+  assert.deepEqual(await again(() => p.key('Escape')), ['Is it back?', '']);
+  await p.key('Escape');
+  await p.open();
+  assert.deepEqual([p.$('.ours').textContent, p.$('textarea').value], ['Which chart?', 'The big one']);
+  letters.length = 0;
+  await p.goBy(61);
+  assert.deepEqual(await again(() => p.key('Escape')), ['', 'The big one']);
+  await p.key('Enter');
+  await p.goBy(12);
+  assert.deepEqual(
+    p.sent.map(({ typed, answers }) => [typed, answers]),
+    [['The big one', null]],
+  );
 });
 
 // Catches: a clock that counts what is being said twice, and a microphone that ends at half of the ten minutes it promises.
