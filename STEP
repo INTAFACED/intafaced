@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","20","Now it wants me to join this Night Shift group and agree to a fee. I just want to trade. Do I have to join? There is only a Back button and Join. The person who sent me the link said to use it, so I suppose I join. 0.025 percent... and 0.0625 dollars... I don't really follow the numbers but it says without the group I pay the same."]);
+await globalThis.nc.do(print, ["press","Join","Night","Shift"]);
