@@ -1,5 +1,6 @@
-const T = async (pg) => (await pg.locator('body').innerText()).replace(/\n+/g,' | ');
-await s.page.getByRole('button', { name: 'Cancel membership' }).click(); await s.page.waitForTimeout(2500); await s.snap('cancel1');
-const a = (await T(s.page)).slice(0,1000); const p = (await kit.pressable(s.page)).slice(-300);
-const b = s.page.getByRole('button', { name: /cancel/i }).last(); const label = await b.innerText(); await b.click(); await s.page.waitForTimeout(8000); await s.snap('cancel2');
-return { a, p, label, b: (await T(s.page)).slice(0,1000) };
+t = await home('phone'); const p = t.page || page;
+await p.goto('https://app.local-test.invalid/pay/p1uWApQMp80DAHwU'); await p.waitForTimeout(5000); await t.snap('ph-paypage');
+const a = (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1000);
+await p.goto('https://app.local-test.invalid/my/get-paid'); await p.waitForTimeout(4000); await p.getByRole('button',{name:'Close this page'}).click({timeout:1500}).catch(()=>{}); await t.snap('ph-getpaid2');
+const b = (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900);
+return { a, b };
