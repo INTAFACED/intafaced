@@ -193,15 +193,11 @@ fn list(of: &Json) -> Vec<Json> {
         _ => Vec::new(),
     }
 }
-fn staff(k: &Kit, user: &str, path: &str, fields: &[(&'static str, &str)]) -> Answer {
-    let input = fields.iter().map(|(key, value)| (*key, Json::str(*value)));
-    call(
-        k,
-        user,
-        CUSTOMER,
-        path,
-        &Json::obj(input.collect::<Vec<_>>()),
-    )
+fn staff(k: &Kit, user: &str, path: &str, fields: &[(&str, &str)]) -> Answer {
+    let input = fields
+        .iter()
+        .map(|(key, value)| ((*key).to_owned(), Json::str(*value)));
+    call(k, user, CUSTOMER, path, &Json::Object(input.collect()))
 }
 fn day(k: &Kit, user: &str) -> Json {
     call(k, user, CUSTOMER, "bankPay.tillSales", &Json::Null).ok()
