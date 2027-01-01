@@ -1201,7 +1201,7 @@ describe('failed stop or target notice (#16490)', () => {
       ['/trade/spot/BTC-USDC', '600'],
     ]);
     // Catches: "set a new one" said while our own stop still sells. Somebody who does that sells twice.
-    const words = items.map(({ bodyKey }) => en[bodyKey as keyof typeof en]);
+    const words = items.map(({ bodyKey }): string => en[bodyKey as keyof typeof en]);
     expect(words.filter((body) => body.includes('We keep trying, so place no second order.'))).toHaveLength(1);
     expect(words.filter((body) => body.includes('close the position or set a new one'))).toHaveLength(1);
   });

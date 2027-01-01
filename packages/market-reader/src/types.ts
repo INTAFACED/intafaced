@@ -17,6 +17,8 @@ export interface RealBook {
   readonly timeMs: number;
   readonly bids: readonly { px: string; sz: string }[];
   readonly asks: readonly { px: string; sz: string }[];
+  /** It has exactly the time of the newest one before it, as the first book after a cut can: the same offers once more, and no new ones. */
+  readonly again?: true;
 }
 
 /** Three of the ways the exchange joins a book: fewer leading figures in a price are wider steps, and the same levels reach further. */
