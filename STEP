@@ -1,4 +1,5 @@
-await page.evaluate(() => { localStorage.setItem('venue-reads-through-us', '1'); });
-await page.reload(); await page.waitForTimeout(12000);
-const say = await t.close('BTC', { send: false }).catch((e) => 'x ' + e.message);
-print('close:', say); await t.snap('close');
+const p = await home('phone');
+print('unpatched phone:', await p.close('BTC', { half: true, send: false }).catch((e) => 'x ' + e.message));
+// which part of the venue's own status matters on the desk
+const got = await page.evaluate(async () => { const r = await fetch('/api/v1/venue/status'); return r.json(); });
+print(JSON.stringify(got).slice(0, 1400));
