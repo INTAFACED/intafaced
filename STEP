@@ -1,0 +1,6 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+print(await t.long('BTC', 1000, {}));
+await page.waitForTimeout(4000);
+print(await t.snap('desk'));
+print(page.url(), await page.evaluate(() => [innerWidth, innerHeight, document.querySelectorAll('canvas').length]));
+print(await page.evaluate(() => [...document.querySelectorAll('button')].map(b => b.getAttribute('aria-label') || b.innerText).filter(Boolean).join(' | ')));
