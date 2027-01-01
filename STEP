@@ -1,7 +1,15 @@
-page.setDefaultTimeout(10000);
+page.setDefaultTimeout(8000);
 const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
 await front.windowsAway(page);
-await front.ticketLeverage(page, 5);
+print('search:', await t.ask('set ETH leverage to 5x isolated'));
+await page.keyboard.press('Enter');
+await kit.wait(1500);
+const box = page.locator('dialog.review');
+print('window:', (await box.allInnerTexts()).join(' | '));
+const yes = box.locator('.confirmFoot').getByRole('button', { name: /^(Confirm|Set|Let|Remove) / });
+if (await yes.isVisible().catch(() => false)) { await yes.click(); await kit.wait(2500); print('after:', (await page.getByRole('dialog').allInnerTexts()).join(' | ')); }
+await t.snap('2a-leverage');
+await front.windowsAway(page);
 await front.fillTicket(page, { market: 'ETH-PERP', side: 'long', size: '0.15', stop: '2700' });
 const act = front.theTrade(page);
 const r = await front.review(act);
