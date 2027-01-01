@@ -1,10 +1,13 @@
-await t.go('/home');
-const line = page.getByText(/Buy BTC spread/i).filter({visible:true}).first();
-await line.waitFor({timeout:20000});
-print(await line.innerText());
-await t.snap('laptop-filled');
-print((await t.ask('my orders')).slice(0,260));
-await t.snap('laptop-filled-answer');
+for (const size of ['laptop','phone']) {
+  const view = await home(size);
+  const upcoming = view.page.getByRole('button',{name:/^Upcoming/}).first();
+  if (await upcoming.isVisible()) await upcoming.click();
+  await view.page.waitForTimeout(1500);
+  print([size,(await view.page.locator('body').innerText()).split('\n').filter(x=>/spread|left|stop loss|time|filled|upcoming|BTC bought/i.test(x))]);
+  const line = view.page.getByText(/Buy BTC spread/i).filter({visible:true}).first();
+  if (await line.isVisible()) await line.scrollIntoViewIfNeeded();
+  await view.snap(size+'-upcoming');
+}
 const front = await import(process.cwd()+'/apps/customer/tests/real-app/next-front.mjs');
 await t.go('/trade/futures?symbol=BTC-PERP');
 const stop = await front.anotherStop(page,'BTC-PERP','55000');
