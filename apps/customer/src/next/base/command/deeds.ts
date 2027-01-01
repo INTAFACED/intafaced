@@ -998,6 +998,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       o('close', 'Close my account', 'delete leave remove', { do: 'close account' }, '', true, {
         about: ['close account', 'delete account', 'leave account', 'remove account'],
       });
+    if (p.data)
+      one('data', 'Download my data', 'gdpr export copy of everything you keep about me personal data file', room(s, 'account', 'data'));
     // Keys
     by('make key', 'key', 'Make an API key', 'program bot keys', 'keys');
     for (const k of keys?.list ?? [])
