@@ -10114,7 +10114,7 @@ ui/glass/stage-told.ts
   iHave() price#1 → a
   iHave() say#0 → many·5
   iHave() says#1 → many·5
-  iHave() usd#0 → value ×3 | amount ×2 | total | last
+  iHave() usd#0 → value ×3 | amount ×2 | borrowed | neg#0:borrowed.cents | neg#0:borrowed | total | last
   in at # → entry
   lastIn() gain#1 → result
   liquidation() pct#0 → room
