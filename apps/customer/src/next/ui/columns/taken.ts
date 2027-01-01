@@ -209,11 +209,7 @@ export function useGiven(market: MarketId): Given {
     target,
     none: blind ? 'Unknown' : 'Not shared',
     url,
-    why: url
-      ? null
-      : blind
-        ? `Exit orders unavailable. Sharing is paused until we can verify your ${guard} and take profit.`
-        : 'Link unavailable for this position.',
+    why: url ? null : blind ? `Couldn’t verify your ${guard} and take profit. Sharing is paused.` : 'Link unavailable for this position.',
     note: !url
       ? null
       : stop && cmp(stop, entry) * (long ? 1 : -1) >= 0
