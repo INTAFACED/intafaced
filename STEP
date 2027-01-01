@@ -1,6 +1,9 @@
-const b = await t.page.locator('canvas').first().boundingBox(); print(JSON.stringify(b));
-const x = b.x + b.width * 0.5, y = b.y + b.height * 0.3;
-print('under', await t.page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e.tagName + '.' + e.className + ' < ' + e.parentElement.className; }, [x, y]));
-await t.page.mouse.move(x - 60, y); await t.page.waitForTimeout(200); await t.page.mouse.move(x, y, { steps: 5 }); await t.page.waitForTimeout(600);
-print((await t.page.locator('.atPointer').allInnerTexts()).join(' || ').replace(/\n/g, ' | '));
-await t.page.mouse.move(x + 2, y + 1); await t.page.waitForTimeout(600); print((await t.page.locator('.atPointer').allInnerTexts()).join(' || ').replace(/\n/g, ' | ')); await t.snap('cross');
+globalThis.hover = async () => { const b = await t.page.locator('canvas').first().boundingBox(); const x = b.x + b.width * 0.5, y = b.y + b.height * 0.3; await t.page.mouse.move(x - 60, y); await t.page.waitForTimeout(200); await t.page.mouse.move(x, y, { steps: 5 }); await t.page.waitForTimeout(700); return (await t.page.locator('.atPointer').allInnerTexts()).join(' || ').replace(/\n/g, ' | ').slice(0, 90); };
+const row = t.page.locator('tr,[role=row]').filter({ hasText: 'BTC' }).filter({ hasText: /Half/ }).first();
+print('a', await hover());
+await row.focus(); await t.page.keyboard.press('s'); await t.page.keyboard.press('ArrowDown'); await t.page.waitForTimeout(300);
+await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(400); print('after S, Esc', await hover());
+await row.focus(); await t.page.keyboard.press('s'); await t.page.keyboard.press('ArrowDown'); await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(1200);
+print('open', await t.page.getByRole('dialog').count()); await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(600); print('dialogs', await t.page.getByRole('dialog').count(), 'after review, Esc', await hover());
+await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(600); print('Esc again', await hover());
+await t.page.waitForTimeout(31000); print('31 s later', await hover()); await t.snap('after-esc');
