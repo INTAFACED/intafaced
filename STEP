@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Long"]);
+await globalThis.nc.do(print, ["say","15","Risk, Worth, Loss? I just want a small long with a stop 3% under. Where do I put the stop? It asks how much I want to lose. The 3.3% line, is that my stop already? Confusing. I'll press 50 dollars, small."]);
