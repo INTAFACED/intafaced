@@ -1,8 +1,10 @@
 const p = globalThis.p2;
 await p.bringToFront();
-await p.getByRole('button', { name: 'Deposit' }).evaluate(b => b.click());
-await p.waitForTimeout(4000);
-const inp = p.locator('input');
-const ph = await inp.evaluateAll(a=>a.map((i,n)=>n+':'+(i.placeholder||i.getAttribute('aria-label')||i.type)+':'+!!i.offsetParent));
+const f = p.getByPlaceholder(/Amount/);
+await f.fill('1500');
+await p.waitForTimeout(1500);
+await p.getByRole('button', { name: 'Review' }).evaluate(b => b.click());
+await p.waitForTimeout(5000);
 const txt = (await p.locator('body').innerText());
-return { ph, tail: txt.slice(txt.indexOf('Tax reports')+60).slice(0,1200), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-8) };
+const i = txt.indexOf('Tax reports');
+return { tail: txt.slice(i+60).slice(0,1200), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-14) };
