@@ -1,0 +1,16 @@
+for (const size of ['laptop', 'phone']) {
+  const o = await open(size);
+  await o.go('/my/pay');
+  await o.settle();
+  const card = o.page.getByRole('region', { name: 'Receive money', exact: true });
+  await card.getByText(/Others can.t find/).waitFor();
+  const inset = () => card.evaluate((c) => {
+    const left = c.getBoundingClientRect().left, right = c.getBoundingClientRect().right, bottom = c.getBoundingClientRect().bottom;
+    const words = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+    const line = c.querySelector('.pay-me');
+    return { title: words(c.querySelector('h2')).left - left, line: words(line).left - left, link: words(line.querySelector('button')).left - left, linkEnds: right - words(line.querySelector('button')).right, under: bottom - words(line).bottom, size: getComputedStyle(line).fontSize };
+  });
+  print(size, o.page.url().replace(/^https?:\/\/[^/]+/, ''), await inset());
+  await o.snap('receive');
+  await card.screenshot({ path: kit.here.out + '/' + size + '-card.png' });
+}
