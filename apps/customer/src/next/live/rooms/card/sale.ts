@@ -12,7 +12,7 @@ function minor(amount: string) {
   return (whole + fraction.padEnd(2, '0')).replace(/^0+/, '');
 }
 
-export function saleCards(deps: CheckoutDeps & Pick<RoomDeps, 'running'>): TillCards {
+export function saleCards(deps: CheckoutDeps & Pick<RoomDeps, 'running'> & Partial<Pick<RoomDeps, 'sign'>>): TillCards {
   const { api, userId } = deps;
   const cards = createCard(deps);
   const open = () => {
@@ -25,8 +25,17 @@ export function saleCards(deps: CheckoutDeps & Pick<RoomDeps, 'running'>): TillC
     const answer = await api().call(BANK_CARDS_TILL_READY, undefined);
     return userId.read() === owner && open() && answer.ok && answer.data.ready && answer.data.checkout ? owner : null;
   };
+  const { sign } = deps;
   return {
+    ...(sign && {
+      payWalletCard: async (page, choice, confirmed) =>
+        (await import('./checkout.ts')).payWithCard({ ...deps, sign }, page, choice, confirmed),
+    }),
     async offer(amount, shop) {
+      if (sign && userId.read() && deps.address.read()) {
+        const choice = await import('./checkout.ts').then((m) => m.walletChoice(deps, amount)).catch(() => null);
+        if (choice) return choice;
+      }
       try {
         minor(amount);
         const owner = await check();

@@ -326,11 +326,16 @@ function Pay({
       return one ? one.amount : '0';
     },
     [picked, pick] = useState<How | null>(null),
+    [confirmed, confirm] = useState<string | null>(null),
     /** The card may have paid, and nobody has said so yet: until somebody does, the wallet can't pay it as well. */ [unsure, wonder] =
       useState(false),
     card = offered.is ?? null,
     asking = !!sales.cards && offered.is === undefined && offered.lost === null,
-    of = { card: afterSays(lies('spending'), page.amount, speech), wallet: afterSays(lies('wallet'), page.amount, speech) };
+    confirmation = card?.wallet && card.confirm ? [page.code, card.id, card.version, page.amount].join('/') : null,
+    of = {
+      card: afterSays(lies(card?.wallet ? 'wallet' : 'spending'), page.amount, speech),
+      wallet: afterSays(lies('wallet'), page.amount, speech),
+    };
   // Settled once, so that no other way slips under a finger that already holds: a card that goes away is said, never swapped.
   if (!picked && !asking && !reading) pick(card && (!of.card.short || of.wallet.short) ? 'card' : 'wallet');
   const off = !!busy || again || !picked || of[picked].short || (picked === 'card' && !card);
@@ -346,7 +351,13 @@ function Pay({
             <span>
               <b>{card ? say('Card •• {tail}', { tail: card.tail }) : say('Card')}</b>
               <small>
-                {card ? `Spending · ${of.card.words}` : say(asking ? 'Reading your card' : 'This card can’t pay this right now')}
+                {card
+                  ? card.wallet
+                    ? card.frozen
+                      ? say('Wallet card frozen')
+                      : `Wallet · ${of.card.words}`
+                    : `Spending · ${of.card.words}`
+                  : say(asking ? 'Reading your card' : 'This card can’t pay this right now')}
               </small>
             </span>
           </button>
@@ -361,6 +372,11 @@ function Pay({
           </span>
         </button>
       </div>
+      {picked === 'card' && confirmation && !card?.frozen ? (
+        <p className="rk-note">
+          {confirmed === confirmation ? say('Confirmed. Hold again to pay.') : say('Your wallet card needs a second confirmation.')}
+        </p>
+      ) : null}
       <Hold
         off={off}
         go={() =>
@@ -368,7 +384,14 @@ function Pay({
             if (Date.now() >= until) throw new Error(say('This code has expired.'));
             if (picked === 'card') {
               if (!card || !sales.cards) throw new Error(say('This card can’t pay this right now'));
-              const came = await sales.cards.send(card.id, page.code, page.amount, 'pay');
+              if (confirmation && confirmed !== confirmation && !card.frozen) {
+                confirm(confirmation);
+                return;
+              }
+              if (card.wallet && !sales.cards.payWalletCard) throw new Error(say('This card can’t pay this right now'));
+              const came = card.wallet
+                ? await sales.cards.payWalletCard!(page, card, !!confirmation && confirmation === confirmed)
+                : await sales.cards.send(card.id, page.code, page.amount, 'pay');
               if (came === 'unanswered') {
                 wonder(true);
                 throw new Error(say('No answer yet. Don’t pay another way. Hold again to check: your card pays only once.'));
@@ -388,7 +411,9 @@ function Pay({
           ? picked !== 'card' && doing
             ? speech.heard(doing, 'One moment…')
             : say('Checking…')
-          : say('Hold to pay {amount}', { amount: money(cash(page.amount)) })}
+          : picked === 'card' && confirmation && !card?.frozen && confirmed !== confirmation
+            ? say('Hold to confirm {amount}', { amount: money(cash(page.amount)) })
+            : say('Hold to pay {amount}', { amount: money(cash(page.amount)) })}
       </Hold>
       {bad ? <p role="alert">{bad}</p> : null}
     </>

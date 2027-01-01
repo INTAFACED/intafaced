@@ -7,6 +7,7 @@ import {
   backSchema,
   backToSignSchema,
   cardSaleSchema,
+  walletCardSaleSchema,
   centsSchema,
   arrivedSchema,
   chatSchema,
@@ -814,3 +815,20 @@ export const PRACTICE_CHAT = defineProcedure({
 function buyerAccount() {
   return z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'not an account');
 }
+
+/** Reserves the till's one sale for a wallet card. A repeat reads the same reservation. */
+export const WALLET_CARD_BUY = defineProcedure({
+  ...base,
+  name: 'get_paid.cards.buy',
+  method: 'POST',
+  path: '/v1/sales/:code/wallet-card',
+  params: byCode,
+  access: signedIn,
+  refusals: { ...WHO, ...NAMES, ...BUY, ...FREEZE, ...OVER },
+  input: z.object({ amount: amountSchema, partner: addressSchema, version: z.string().regex(/^[1-9]\d{0,18}$/) }).strict(),
+  output: walletCardSaleSchema,
+  samples: [
+    { verdict: 'accept', input: { amount: '1.23', partner: WALLET, version: '1' } },
+    { verdict: 'refuse', input: { amount: '1.23', partner: WALLET, version: '0' } },
+  ],
+});
