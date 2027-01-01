@@ -121,11 +121,13 @@ export class PeoplePay implements Part {
     const { book } = this;
     const now = BigInt(book.world.seconds);
     for (const d of book.deals) {
-      if (d.part !== PART || d.who !== who || book.everUsed(d)) continue;
+      if (d.part !== PART || d.who !== who) continue;
       const isDue = d.validAfter + 60n < now;
       // It writes down that it hands one in before it does. If it loses its power right then, nobody can know any more whether it did.
       const mayBeOut = this.handed.has(d) || (d.signed && d.validAfter <= now + 60n);
       if (mayBeOut) this.wentBefore.add(d);
+      // It had arrived. Only when its block is replaced is it out again, and then it had left before.
+      if (book.everUsed(d)) continue;
       if (!is && mayBeOut && this.handed.has(d) && d.kind !== 'link' && !d.stopping) this.leftAlone.add(d);
       if (!d.yes) continue;
       if (!is && isDue && d.handing === 0 && !this.handed.has(d) && !d.stopping) this.mustWait.add(d);

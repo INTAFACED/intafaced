@@ -23,17 +23,16 @@ JNYDwEN6Jl83
 PEM
 cd packages/money-judge
 P=get-paid,wallet-promises
-B=${B:-120}
-day() { timeout 400 node dist/play.js --part $1 --from $2 --days 1 --steps $3 --out "$O/d" >> "$O/known.txt" 2>&1; }
-play() { timeout ${T:-1500} node dist/play.js --part $1 --from $2 --days 100000 --at-once $3 --steps ${4:-50} --out "$O/d" > "$O/days.txt" 2>&1; }
-three() { while [ $# -gt 0 ]; do for s in ${@:1:3}; do day $WHO $s $ST & done; wait; shift $(($#<3?$#:3)); done; }
+day() { timeout 400 node dist/play.js --part $1 --from $2 --days 1 --steps $3 --out "$O/$4" >> "$O/known.txt" 2>&1; }
+three() { n=0; while [ $# -gt 0 ]; do n=$((n+1)); for s in ${@:1:3}; do day $WHO $s $ST r$n-$s & done; wait; shift $(($#<3?$#:3)); done; }
+play() { timeout ${T:-1300} node dist/play.js --part $1 --from $2 --days 100000 --at-once $3 --steps ${4:-50} --out "$O/d" > "$O/days.txt" 2>&1; }
 case $MACHINE in
-1) WHO=$P,people-pay ST=60; three 94020 85045 93001 104004 51006 81130 1104030 1104047 1104062; WHO=get-paid ST=50; three 105014 82065 85036 1105006 1105032 1105061 1105066 1105086 103018; WHO=$P; three 1103023 103063 102032; WHO=people-pay,wallet-promises; three 106058 106082 106109 113017 113126 1106014;;
-2) (timeout 1500 node dist/plants.js --of people-pay --only "needn" --days 200 --at-once 3 --out "$O/p" || true) > "$O/plants.txt" 2>&1; cat "$O/plants.txt" > /dev/null; T=600 play people-pay ${B}7000 3;;
-3) play $P ${B}3000 4;;
-4) play $P,people-pay ${B}4000 3 60;;
-5) play get-paid ${B}5000 4;;
-6) play people-pay,wallet-promises ${B}6000 4;;
+1) WHO=people-pay,wallet-promises ST=50; three 1206204 1206204 1206204 1206204 1206204 1206204; WHO=people-pay; three 1207017 1207051 1207051 1207017 1207051 1207051 1207017 1207051 1207051;;
+2) WHO=$P ST=50; three 1203003 1203012 1203016 1203027 1203077 1203097 1203103 1203108 1203030 1203117 1203046 1203110;;
+3) WHO=$P,people-pay ST=60; three 1104047 1204037 1204046 1204056 1204077 1204037; WHO=get-paid ST=50; three 1205034 1205039 1205075 1205034 1205039 1205075;;
+4) play $P 1213000 4;;
+5) play people-pay,wallet-promises 1216000 4;;
+6) play people-pay 1217000 4;;
 esac
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

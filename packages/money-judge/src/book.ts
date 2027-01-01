@@ -214,7 +214,8 @@ export class Book {
     const times = this.deals
       // What was promised for somebody who then never signed it stays promised until its time is over.
       .filter((d) => (d.signed && d.no === null) || this.maybePromised(d))
-      .filter((d) => d.over === null && !this.everUsed(d))
+      // One whose block was replaced is open again, and what it waits for is its own time.
+      .filter((d) => d.over === null && d.numbers.every((n) => this.usdc.fate(d.who.address, n) === null))
       .flatMap((d) => [d.validAfter + 1n, d.validBefore]);
     const next = [...times, ...this.moments].filter((t) => t > now).sort((a, b) => (a < b ? -1 : 1))[0];
     return next === undefined ? null : Number(next);

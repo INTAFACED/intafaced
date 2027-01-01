@@ -73,16 +73,22 @@ const at = (name: string) => Object.assign(new URL(some), { pathname: `/${name}`
 const admin = postgres(at('postgres'), { max: 1, onnotice: () => undefined });
 
 /** What the service itself had written down about each payment: after a red day that says sooner than anything else why one never left. */
+const BOOKS = ['payments', 'promises', 'sends', 'refunds', 'elsewhere', 'payers'];
 const written = async (database: string): Promise<string[]> => {
   const sql = postgres(database, { max: 1, onnotice: () => undefined });
   try {
-    const [its] = await sql<{ of: string }[]>`SELECT table_schema AS of FROM information_schema.tables WHERE table_name = 'payments'`;
-    if (its === undefined) return [];
-    const rows = await sql<{ row: Record<string, unknown> }[]>`SELECT to_jsonb(p) AS row FROM ${sql(its.of)}.payments p`;
-    return rows.map(({ row }) => {
-      const some = Object.entries(row).filter(([, one]) => one !== null && !(typeof one === 'string' && one.length > 70));
-      return `written: ${some.map(([name, one]) => `${name}=${String(one)}`).join(' ')}`;
-    });
+    const tables = await sql<{ of: string; name: string }[]>`
+      SELECT table_schema AS of, table_name AS name FROM information_schema.tables WHERE table_name IN ${sql(BOOKS)}`;
+    const all = await Promise.all(
+      tables.map(async ({ of, name }) => {
+        const rows = await sql<{ row: Record<string, unknown> }[]>`SELECT to_jsonb(p) AS row FROM ${sql(of)}.${sql(name)} p`;
+        return rows.map(({ row }) => {
+          const some = Object.entries(row).filter(([, one]) => one !== null && !(typeof one === 'string' && one.length > 70));
+          return `written in ${of}.${name}: ${some.map(([key, one]) => `${key}=${typeof one === 'object' ? JSON.stringify(one) : String(one)}`).join(' ')}`;
+        });
+      }),
+    );
+    return all.flat();
   } finally {
     await sql.end();
   }
