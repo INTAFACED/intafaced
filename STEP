@@ -1,4 +1,10 @@
+await t.out(1500);
+await page.waitForTimeout(4000);
 await t.go('/money');
-await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0,3000));
-print(await kit.pressable(page));
+await page.waitForTimeout(2000);
+const txt = await page.locator('body').innerText();
+print(txt.slice(0,1500));
+await t.snap('moved');
+// names a screen reader hears in the money bar (21750)
+const names = await page.locator('button').evaluateAll(els => els.map(e => e.getAttribute('aria-label') || e.innerText.replace(/\s+/g,' ')).filter(x => /Free|Trade|Behind|wallet|Spend|Saving/i.test(x)));
+print(names);
