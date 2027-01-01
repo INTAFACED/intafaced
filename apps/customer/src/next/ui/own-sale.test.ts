@@ -206,6 +206,34 @@ describe('a sale of what somebody has is never a short', () => {
         }
   });
 
+  it('offers them also where the trades are read after the words were typed, and one that is opened meanwhile', () => {
+    for (const screen of SCREENS) {
+      const heard = new Set<() => void>(),
+        of = (coins: readonly string[]) =>
+          coins.map((b): Position => ({ ...one, market: `${b}-PERP`, side: 'long', size: '1', value: '100' }));
+      let now: ReturnType<Plug['positions']['read']> = { is: 'loading' };
+      const positions: Plug['positions'] = { read: () => now, watch: (f) => (heard.add(f), () => void heard.delete(f)) },
+        plug = { ...PEOPLE['a long'], positions, say: createSay({ ...deps, positions } as typeof deps) },
+        c =
+          screen === 'desk'
+            ? new Command(plug, { here: () => null, open: () => undefined })
+            : createRoomCommand({ plug, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone: screen === 'phone' })
+                .c,
+        offered = () => c.read().rows.flatMap((r) => (r.thing.is === 'more' ? [r.thing.line] : []));
+      c.open();
+      c.type('sell my position');
+      for (const coins of [
+        ['BTC', 'ETH'],
+        ['BTC', 'ETH', 'SOL'],
+      ]) {
+        now = { is: 'known', value: of(coins), at: 0 };
+        for (const f of [...heard]) f();
+        expect([screen, offered()]).toEqual([screen, coins.map((b) => `close ${b}-PERP`)]);
+      }
+      c.close();
+    }
+  });
+
   it('sells the coin, closes the long, and asks which where they have both', () => {
     const read = (who: keyof typeof PEOPLE, line: string, here: string | null = null) => {
       const { draft, problems, next } = PEOPLE[who].say(line, here, {});
