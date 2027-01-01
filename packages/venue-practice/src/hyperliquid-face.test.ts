@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { subAccountTransferAssetOf } from '@intafaced/venue-contracts';
 import { hyperliquidFace, numberOf } from './hyperliquid-face.js';
 import { a, BTC, exit, market, order, person, send, world, type World } from './practice.testkit.js';
 
@@ -77,6 +78,30 @@ describe('the same books in Hyperliquid’s words', () => {
     const { ask } = await open();
     await send(w, member, market('buy', { symbol: 'BTC-USDC', amount: '0.01', price: '50100' }));
     expect(((await ask('userFills')) as { coin: string }[]).map((f) => f.coin)).toEqual(['BTC-USDC']);
+  });
+
+  // Catches: what a member's strategy trades on an account beside their main one, which pays the leader and stands in no statement.
+  it('an account beside the main one answers at its own address', async () => {
+    const { ask } = await open();
+    const made = await send(w, member, { kind: 'create_sub_account', name: 'run one', subAccountKey: 'test:beside:1' });
+    const id = made.definite && made.accepted ? made.venueRef! : '';
+    const run = { ...member, account: { ...member.account, subAccount: id } };
+    await send(w, member, {
+      kind: 'sub_account_transfer',
+      subAccount: id,
+      direction: 'into_sub_account',
+      asset: subAccountTransferAssetOf({}, 'USDC'),
+      amount: a('1000'),
+      moveKey: 'test:beside:2',
+    });
+    await send(w, run, buy('0.01'));
+    const at = { user: id.toUpperCase().replace('0X', '0x') };
+    const [fill, ...more] = (await ask('userFillsByTime', { startTime: 0, ...at })) as { oid: number; builderFee: string }[];
+    expect(more).toEqual([]);
+    expect(fill).toMatchObject({ builderFee: '0.025' });
+    expect(await ask('orderStatus', { oid: fill!.oid, ...at })).toMatchObject({ order: { status: 'filled' } });
+    expect(await ask('clearinghouseState', at)).toMatchObject({ assetPositions: [{ position: { szi: '0.01' } }] });
+    expect(await ask('userFillsByTime', { startTime: 0 })).toEqual([]);
   });
 
   // Catches: an order that filled in part told as ended, so that whatever it trades later never reaches the leader's pay.

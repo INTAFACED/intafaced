@@ -468,6 +468,12 @@ export class PracticeStore {
     this.forgetLists(no);
   }
 
+  /** The main account that this one stands beside. Null: it stands beside none. */
+  mainOf(id: string): number | null {
+    const [row] = this.rows('SELECT main FROM sub_accounts WHERE id = ?', id);
+    return row ? whole(row, 'main') : null;
+  }
+
   /** The accounts beside this one, the first opened first. */
   subAccounts(main: number): SubAccount[] {
     return this.rows('SELECT id, account, name FROM sub_accounts WHERE main = ? ORDER BY account', main).map((r) => ({

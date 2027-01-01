@@ -83,11 +83,6 @@ const fillRow = (f: UserVenueFill, oid: number): Json => ({
 const NOT_ASKED_HERE = Symbol('not asked here');
 
 export function hyperliquidFace(venue: PracticeVenue): (question: unknown) => Promise<unknown> {
-  const accountOf = (address: unknown): UserVenueAccount => ({
-    venueId: venue.venue.id,
-    owner: String(address),
-    subAccount: null,
-  });
   const rowsOf = async (account: UserVenueAccount, since: number): Promise<Json[]> => {
     const numbers = new Map<string, number>();
     const books = venue.placed(account);
@@ -119,13 +114,12 @@ export function hyperliquidFace(venue: PracticeVenue): (question: unknown) => Pr
   const open = (account: UserVenueAccount): Json[] =>
     venue
       .placed(account)
-      .newest(ORDERS_KEPT)
-      .filter(isLive)
+      .waiting()
       .map((o) => orderRow(o, orderNumber(o)));
 
   return async (question) => {
     const q: Json = typeof question === 'object' && question !== null ? { ...question } : {};
-    const account = accountOf(q.user);
+    const account = venue.accountAt(String(q.user));
     switch (q.type) {
       // The one question of ours: which books these are. Books begun anew have another name, and whoever keeps figures beside them begins anew too.
       case 'practiceBooks':
@@ -167,7 +161,9 @@ export function hyperliquidFace(venue: PracticeVenue): (question: unknown) => Pr
       case 'orderStatus': {
         const books = venue.placed(account);
         const order =
-          typeof q.oid === 'number' ? books.newest(ORDERS_KEPT).find((o) => orderNumber(o) === q.oid) : books.byClientId(String(q.oid));
+          typeof q.oid === 'number'
+            ? [...books.waiting(), ...books.newest(ORDERS_KEPT)].find((o) => orderNumber(o) === q.oid)
+            : books.byClientId(String(q.oid));
         return order ? { status: 'order', order: withStatus(order) } : { status: 'unknownOid' };
       }
       case 'historicalOrders':
