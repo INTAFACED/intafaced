@@ -1,6 +1,9 @@
-for (const size of ['large', 'most']) {
-  await t.letters(size); await kit.wait(9000); t.device.again();
-  for (const room of ['Home', 'Markets', 'Money']) { await t.tap(room); await kit.wait(3000); print(t.snap(`30-${size}-${room}`), JSON.stringify(await t.state())); }
-  await t.go('/trade/BTC-PERP').catch((e) => print(e.message)); await kit.wait(2500); print(t.snap(`31-${size}-coin`), (await t.names()).slice(0, 500));
-}
-await t.letters('usual'); await kit.wait(6000);
+// The coin's page and its order form lying sideways; the app on the home screen.
+await t.tap('Markets'); await kit.wait(1500); await t.tap(/^Bitcoin BTC/); await kit.wait(3000);
+print(t.snap('40-coin'), (await t.names()).slice(0, 700));
+await t.turn('sideways'); await kit.wait(2500); print(t.snap('41-coin-side'), JSON.stringify(await t.state()));
+await t.turn('upright'); await kit.wait(1500);
+print('manifest', await t.js(() => document.querySelector('link[rel=manifest]')?.href ?? 'none'));
+print('passkey', await t.js(() => typeof PublicKeyCredential));
+await t.native.tap('Customize and control Google Chrome'); await kit.wait(1500);
+print(t.snap('42-menu'), (await t.native.says(1500)));
