@@ -14,6 +14,10 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const ph = globalThis.esp, p = ph.page, names = globalThis.esnames;
-const hold = async (b) => { const box = await b.boundingBox(); const c = await p.context().newCDPSession(p); const at = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }]; await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at }); await p.waitForTimeout(1900); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
-await p.goto('https://app.local-test.invalid/coin/ETH'); await ph.settle(); await p.waitForTimeout(1500); print('COIN ' + JSON.stringify(await names(p)));
-await p.getByRole('button', { name: 'Short', exact: true }).last().tap(); await p.waitForTimeout(1500); await ph.snap('short'); await left(p, 'phone short'); print('SHORT ' + JSON.stringify(await names(p)));
+const hold = async (b) => { const box = await b.boundingBox(); const c = await p.context().newCDPSession(p); await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] }); await p.waitForTimeout(1900); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+await p.getByRole('button', { name: /^\$50\.00/ }).last().tap(); await p.waitForTimeout(700);
+await p.getByRole('button', { name: 'Revisar', exact: true }).last().tap(); await p.waitForTimeout(2500); await ph.snap('short-review'); await left(p, 'phone short review');
+await hold(p.getByRole('button', { name: /^Mantén pulsado/ }).last()); await p.waitForTimeout(5000); await ph.snap('short-sent'); await left(p, 'phone short sent');
+await p.goto('https://app.local-test.invalid/home'); await ph.settle(); await p.waitForTimeout(2500); await ph.snap('two'); await left(p, 'phone two trades');
+await p.goto('https://app.local-test.invalid/money'); await ph.settle(); await p.waitForTimeout(1200);
+await p.getByRole('button', { name: /^Retirar/ }).first().tap(); await p.waitForTimeout(1800); await ph.snap('withdraw'); await left(p, 'phone withdraw'); print('OUT ' + JSON.stringify((await names(p)).slice(-22)));
