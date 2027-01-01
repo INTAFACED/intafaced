@@ -1,7 +1,6 @@
-await page.getByRole('button',{name:/^Review/}).first().click();
-await page.waitForTimeout(3000);
-await t.snap('z-ladder-review');
-const d = page.locator('[role=dialog]:visible');
-print(await d.count());
-print((await kit.squash(d.last())).slice(0,2500));
+await page.getByRole('button',{name:/Allow stops/}).click();
+await page.waitForTimeout(9000);
+const d = page.locator('[role=dialog]:visible').last();
+print((await kit.squash(d)).slice(0,1500));
 print(await kit.pressable(page));
+await t.snap('z-ladder-allowed');
