@@ -372,10 +372,8 @@ export const screensOf = (world, f) => [...LISTS.flatMap((l) => f[l] ?? []), ...
 
 /** Words that say nothing about which feature is meant. */
 const EMPTY = new Set('a an the my of on in to for and or with new add at by it is how do all'.split(' '));
-const stems = (text) =>
-  plain(text)
-    .split(' ')
-    .map((w) => (w.length > 3 ? w.replace(/(?<!s)s$/, '') : w));
+const stem = (w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+const stems = (text) => plain(text).split(' ').map(stem);
 const meant = (text) => stems(text).filter((w) => w && !EMPTY.has(w));
 
 /** Its name or another name of it; else every word in one of its names; else every word somewhere in the record. */
@@ -531,6 +529,41 @@ const wayWords = (world, name, way) =>
     ...(way.with ? [] : ['  its own <name>.feature.ts']),
   ].join('\n');
 
+/** A record describes the feature, but can miss the file where a detail lives. Look in the app itself.
+ * BM25: repeated words count less each time, a rare word more, and long files don't win by being long. */
+function relatedSource({ files, read }, asked) {
+  const wanted = new Set(subject(asked).filter((w) => w.length >= 3));
+  if (wanted.size < 2) return [];
+  const frequency = new Map(),
+    candidates = [];
+  let total = 0,
+    count = 0;
+  for (const path of files) {
+    if (!path.startsWith(`${NEXT}/`) || !/\.tsx?$/.test(path) || path.endsWith('.feature.ts') || path === `${NEXT}/laws-source.test.ts`)
+      continue;
+    const text = read(path).replace(/([a-z])(?=[A-Z])/g, '$1 ');
+    const words = text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+    const hits = new Map();
+    for (const word of words) {
+      const key = stem(word);
+      if (wanted.has(key)) hits.set(key, (hits.get(key) ?? 0) + 1);
+    }
+    for (const key of hits.keys()) frequency.set(key, (frequency.get(key) ?? 0) + 1);
+    total += words.length;
+    count++;
+    if (hits.size >= 2) candidates.push({ path, hits, length: words.length });
+  }
+  return candidates
+    .map(({ path, hits, length }) => {
+      const weight = 1.2 * (0.25 + (0.75 * length * count) / total);
+      let score = 0;
+      for (const [word, n] of hits) score += (Math.log((count + 1) / (frequency.get(word) + 0.5)) * n) / (n + weight);
+      return { path, score, words: [...hits.keys()] };
+    })
+    .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
+    .slice(0, 3);
+}
+
 export function none(world, asked) {
   const { grep } = world,
     close = nearest(world, asked),
@@ -539,7 +572,8 @@ export function none(world, asked) {
       .split(' ')
       .filter((w) => w.length > 2),
     near = [words.join('_'), words.join('-'), words.join(' '), words.map((w, i) => (i ? w[0].toUpperCase() + w.slice(1) : w)).join('')],
-    hits = near[0] ? [...new Set(grep([...new Set(near)], ['-i']).map(([path]) => path))] : [];
+    hits = near[0] ? [...new Set(grep([...new Set(near)], ['-i']).map(([path]) => path))] : [],
+    related = hits.length ? [] : relatedSource(world, asked);
   return [
     `No record is called "${asked}". That does not mean it isn’t built.`,
     ...(close.length
@@ -554,7 +588,12 @@ export function none(world, asked) {
       : []),
     ...(hits.length
       ? [`These files hold the words:`, ...hits.slice(0, 25).map((x) => `  ${short(x)}`)]
-      : ['No file holds the words together. Try another name for it.']),
+      : related.length
+        ? [
+            'No exact phrase. These app files share some words (possible leads only):',
+            ...related.map(({ path, words }) => `  ${path} (${words.join(', ')})`),
+          ]
+        : ['No file holds the words together. Try another name for it.']),
     `All records: pnpm feature`,
   ].join('\n');
 }
