@@ -1,7 +1,9 @@
-await page.getByRole('textbox', { name: 'Bill name' }).fill('Rent');
-await page.getByRole('textbox', { name: 'Bill in dollars' }).fill('80');
-const d = new Date(); d.setUTCDate(d.getUTCDate()+2);
-await page.getByRole('textbox', { name: 'Due date (UTC)' }).fill(d.toISOString().slice(0,10));
-await page.getByRole('button', { name: 'Review bill' }).click(); await page.waitForTimeout(3000); await t.snap('bill-review');
-const txt = (await page.locator('[role=dialog], dialog').last().innerText()).slice(0,1500);
-return txt + '\n' + JSON.stringify(await kit.pressable(page)).slice(0,800);
+const d = page.locator('[role=dialog], dialog').last(); await page.getByRole('button', { name: 'Close' }).first().click().catch(()=>{});
+await page.waitForTimeout(1000);
+await t.long('BTC', 100, { stop: false });
+const p = await open('phone');
+await p.go('/money'); await p.page.waitForTimeout(3000);
+await p.page.getByRole('button', { name: 'Send', exact: true }).first().click().catch(()=>{}); 
+await p.page.waitForTimeout(2000); await p.snap('ph-before-freeze');
+await page.getByRole('button', { name: 'Your account' }).click(); await page.waitForTimeout(3000); await t.snap('account');
+return JSON.stringify(await kit.pressable(page)).slice(0,2500) + '\n' + (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300);
