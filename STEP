@@ -1,0 +1,4 @@
+print(await t.out(160));
+await t.go('/money');
+await t.snap('money');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
