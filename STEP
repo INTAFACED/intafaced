@@ -1,5 +1,6 @@
-await page.getByRole('textbox', { name: 'Amount in dollars' }).fill('18.93');
-await page.getByRole('textbox', { name: 'What for?' }).fill('Test lunch');
-await page.getByRole('button', { name: 'Show code' }).click(); await page.waitForTimeout(4000); await t.snap('till-code');
-const links = await page.locator('a[href], [data-link], code').evaluateAll(e=>e.map(x=>x.getAttribute('href')||x.textContent).filter(x=>/pay/i.test(x||'')));
-return { links, p: (await kit.pressable(page)).slice(0,1500), s: (await kit.squash(page.locator('body'))).slice(0,900) };
+await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+await page.getByRole('button', { name: 'Copy link' }).click(); await page.waitForTimeout(800);
+const link = await page.evaluate(() => navigator.clipboard.readText());
+t = await home('phone');
+await t.page.goto(link); await t.page.waitForTimeout(6000); await t.snap('guest0');
+return { link: link.replace(/#.*$/, '#…'), s: (await kit.squash(t.page.locator('body'))).slice(0,900), p: (await kit.pressable(t.page)).slice(0,1500) };
