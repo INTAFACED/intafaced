@@ -1,4 +1,3 @@
-const S = kit.wait; const v = Q.page; const pw = t.who?.password ?? globalThis.who?.password; print('password known ' + !!pw + ' ' + Object.keys(t).join(' ').slice(0, 300));
-const b = await X.text(v, 20000); print('PHONE ' + v.url() + ' ' + b.slice(-120));
-// to an address, while payments go, then while stopped
-await t.go('/money'); await S(1200); await page.getByRole('button', { name: /^Dollars \$1/ }).last().click().catch(() => print('no dollars row')); await S(1500); print((await X.btn(page)).slice(-700)); await t.snap('dollars');
+const S = kit.wait; await page.goto('https://app.local-test.invalid/money'); await S(3000);
+await page.getByRole('button', { name: /^Move$/ }).last().click().catch(() => print('no Move')); await S(1200);
+await page.getByRole('button', { name: /^Your wallet/ }).first().click().catch(() => print('no wallet row')); await S(1500); print((await X.btn(page)).slice(0, 1800)); await t.snap('wallet-page');
