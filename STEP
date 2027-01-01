@@ -1,8 +1,5 @@
-const ph = await open('phone'); t = ph; const p=ph.page;
-await p.getByRole('button',{name:/Send by link/}).click(); await p.waitForTimeout(3000);
-const lap = await open('laptop'); const q=lap.page;
-await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(8000);
-await q.getByRole('tab',{name:'People'}).or(q.getByRole('button',{name:'People',exact:true})).first().click(); await q.waitForTimeout(2000);
-await q.getByRole('button',{name:'By link'}).click(); await q.waitForTimeout(2000);
-await lap.snap('g-bylink'); await ph.snap('g-ph-bylink');
-return [(await q.locator('body').innerText()).slice(-900), await q.evaluate(()=>[...document.querySelectorAll('input')].map(e=>(e.getAttribute('aria-label')||'')+'|'+e.placeholder).join('; ')), '=== PHONE', (await p.locator('body').innerText()).slice(-600), await p.evaluate(()=>[...document.querySelectorAll('input')].map(e=>(e.getAttribute('aria-label')||'')+'|'+e.placeholder).join('; '))].join('\n');
+const ph = await open('phone'); t = ph; const p=ph.page; const lap = await open('laptop'); const q=lap.page;
+await q.locator('input[placeholder="0"]').last().fill('600'); await q.waitForTimeout(3000);
+await p.locator('input[placeholder="0"]').last().fill('300'); await p.waitForTimeout(2000);
+const btns=async(x)=>x.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).filter(s=>/pay|review|link|hold|send|create|say/i.test(s)).join(' | '));
+return [await btns(q), await btns(p)];
