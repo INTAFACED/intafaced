@@ -1,5 +1,7 @@
 const { page } = t;
-await t.go('/more/pay').catch((e) => print(String(e).slice(0, 200)));
-await page.waitForTimeout(5000);
-print(page.url());
-print((await page.locator('body').innerText()).slice(0, 3000));
+print(page.url(), (await page.locator('nav').allInnerTexts()).join(' | ').slice(0, 400));
+await page.goto(page.url().replace(/(invalid).*/, '$1/more/pay'));
+await page.waitForTimeout(9000);
+print(page.url(), await page.locator('.py').count(), await page.locator('.py-left, .py-main').count());
+print((await page.locator('.py').first().innerText().catch((e) => String(e).slice(0, 100))).slice(0, 2500));
+await t.snap('pay-room');
