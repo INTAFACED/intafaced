@@ -1729,15 +1729,19 @@ live/money/index.ts
 live/money/lists.ts
   .amount → fee | decimals ×2 | amount ×2 | token.decimals
   .credits → value
-  .door → value
   .fresh → value ×2
+  .note → value
+  .ordered → value
+  .unread → value
   .with → from ×2 | to ×2
   = → min#0:at | min#1:at
+  =asked → value.from | now.value
+  =door → value
   =home → value
   =newer → value ×2
   =passed → value
   =take → value
-  =up → value
+  =up → value ×2
 live/money/months-kept.ts
   .months → value
 live/money/months.ts
@@ -1783,7 +1787,7 @@ live/money/moved.ts
   =known → value
   =lands → gross ×2 | amount
   =legs → amount
-  =less → fee
+  =less → sub#0:amount | sub#1:amount | fee
   =links → other
   =list → value
   =name → other
@@ -1863,6 +1867,10 @@ live/money/orders-wallet.ts
   inOrders() lies#1 → value
   inOrders() → value ×2
   ordersTraded() → value
+live/money/over-circle.ts
+  .amount → amount
+  .fee → fee
+  =it → sub#1:amount
 live/money/past.ts
   .apart → add#0:apart | add#1:apart
   .deposits → add#0:deposits | add#1:deposits
@@ -2166,6 +2174,8 @@ live/money/unlisted.ts
   =there → value.moved | value
   =worth → size | markPrice
 live/money/ways.ts
+  .fee → circle.fee
+  .feeWords → circle.fee
   .most → amount ×2
   .off → coin | most ×2 | asset
   .takes → into.takes
@@ -2175,7 +2185,7 @@ live/money/ways.ts
   =least → add#1:CENT ×2 | add#0:fee
   =most → amount ×2
   =why → asset | amount | least
-  =whyNot → dollar | may | least
+  =words → dollar | may | least
   costOf() of#0 → add#0:networkFee.value | add#1:fee.value | add#1:fee
   to # and → exchange
   to # → exchange ×2
@@ -2387,18 +2397,20 @@ live/moves/sending/book.ts
   .owner → min·1
   .watch → add#0:onChange
 live/moves/sending/index.ts
+  .amount → amount
   .decimals → decimals ×3
-  .fee → fee
+  .fee → fee ×2
   .flying → to
   .frozen → value
   .has → amount ×2
   .may → sub#0:may
   .places → value
   .price → mark
-  .value → value ×2
+  .value → value ×3
   .verified → value
   .watch → add#0:onChange
   =behind → to ×2
+  =door → up
   =facts → value ×2
   =flies → value
   =handedIn → value
@@ -2447,9 +2459,10 @@ live/moves/sending/rows.ts
   at # → to
   · # fee → fee | coin
 live/moves/sending/send.ts
+  # arrives → arrives | coin
   . # arrives there → arrives | coin
   . # takes → exchange
-  . The network takes about # → amount ×3
+  . The network takes about # → amount ×2
   .amount → amount ×8
   .decimals → decimals
   .fee → fee | amount ×4
@@ -2460,7 +2473,7 @@ live/moves/sending/send.ts
   .takes → takes
   .terms → data.value
   .to → to
-  .words → takes ×2
+  .words → takes ×3
   : # before, → was | coin
   =elsewhere → decimals
   =facts → data.value ×2 | amount
@@ -2472,8 +2485,10 @@ live/moves/sending/send.ts
   =may → withdrawable | sub#0:token.amount | sub#1:waits
   =other → amount ×2
   =paid → owner
+  =payday → payday
   =price → asset
   =purse → amount ×2
+  =safe → payday | amount
   =sameWay → amount ×2
   =shares → size
   =signed → sub#0:amount | sub#1:beside
@@ -2482,28 +2497,32 @@ live/moves/sending/send.ts
   =trades → data.value
   =units → amount ×4
   =what → amount | coin
+  Circle carries it over and keeps # → fee | coin
+  Circle keeps # now. → circle.fee | coin
   It arrives at # as soon as the network c → to
   It goes through your wallet, and arrives#. → takes
   Move # from trading to Spending → amount | coin
   Move # from your wallet to Spen → amount | coin
   Move # from your wallet to Spending. It can be spent#.# once .shown → amount
   Move # from your wallet to trad → amount | coin
-  Move # from your wallet to trading. It’s there#.# once the e .shown → amount
+  Move # from your wallet to trading. ##.## arrives# It’s ther .shown → amount
   Once more: # → amount | coin
   Send # from trading to → amount | coin
   Send # from your wallet to # on #.# .shown → amount
   Send # from your wallet to → arrives | coin
   Take # out of trading. → amount | coin
   The fee is # now, and you saw → coin
+  The network takes about # → amount
   The network’s fee went up to about # → amount
+  You sent # this way at → amount | coin
   Your wallet signs for #. → signed | coin
+  Your wallet signs that Circle may take #, once → amount | coin
   at # → to
   before, # now → is | coin
   can be spent#. → takes
   deposit() no#1 → stop
   from Spending to your wallet. # arrives there on → arrives | coin
   from trading to Spending. # can be spent → arrives | coin
-  from your wallet to trading. It’s there#. → takes
   goes() → add#0:id
   gone() dec#0 → amount | add#0:amount | add#1:fee.value | add#1:fee
   leave() → done
@@ -2518,15 +2537,20 @@ live/moves/sending/send.ts
   outNow() listed#0 → owner
   outNow() → data.value
   payout() → add#0:id
+  rememberPayday() recorded#2 → amount
+  rememberPayday() → payday
   reply() → done
+  reviewFill() limit#1 → amount
   reviewIn() no#1 → stop
+  reviewTo() limit#1 → arrives
   takes # beside it → coin
   wroteArrival() → add#0:id
   your wallet to Spending. It can be spent#. → takes
 live/moves/sending/ways.ts
   # may leave → asset
+  # to Circle, which carries → circle.fee | coin
   # to → fee | coin
-  .fee → fee
+  .fee → circle.fee ×2 | fee
   .from → from
   .least → add#0:networkFee | add#1:beside | add#1:CENT ×2
   .most → cut#0:may ×4 | cut#1:decimals
@@ -12728,7 +12752,7 @@ live/money/files.ts → 0 | 8
 live/money/have.ts → 20 | 22
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 81 | 15
-live/money/lists.ts → 22 | 6
+live/money/lists.ts → 38 | 12
 live/money/months-kept.ts → 1 | 4
 live/money/months.ts → 1 | 2
 live/money/moved.ts → 15 | 0
@@ -12737,6 +12761,7 @@ live/money/named.ts → 3 | 2
 live/money/names.ts → 2 | 3
 live/money/once.ts → 11 | 0
 live/money/orders-wallet.ts → 23 | 7
+live/money/over-circle.ts → 2 | 0
 live/money/past.ts → 6 | 5
 live/money/reads.ts → 34 | 15
 live/money/recalled.ts → 1 | 0
@@ -12757,15 +12782,15 @@ live/moves/left-behind.ts → 0 | 1
 live/moves/listed.ts → 9 | 1
 live/moves/owned.ts → 11 | 6
 live/moves/rule-engine.ts → 1 | 0
-live/moves/sending/book.ts → 5 | 1
-live/moves/sending/index.ts → 30 | 5
+live/moves/sending/book.ts → 5 | 2
+live/moves/sending/index.ts → 31 | 5
 live/moves/sending/own.ts → 2 | 0
 live/moves/sending/pace.ts → 1 | 0
 live/moves/sending/pay.ts → 0 | 1
 live/moves/sending/person.ts → 0 | 4
 live/moves/sending/rows.ts → 32 | 3
 live/moves/sending/send.feature.ts → 0 | 1
-live/moves/sending/send.ts → 49 | 17
+live/moves/sending/send.ts → 62 | 24
 live/moves/sending/ways.ts → 1 | 5
 live/next-door.ts → 0 | 1
 live/notes.feature.ts → 0 | 1
@@ -13214,6 +13239,9 @@ ui/you/words.ts → 6 | 1
 const RIGHT: readonly string[] = [
   // A name that stands for something else there: a fee in a coin, a size typed in dollars, a result as a share, a level of the chart, a price in dollars.
   'live/moves/sending/rows.ts many(one.fee, one.coin) — dollars, written as a size',
+  'live/moves/sending/send.ts many(route.circle.fee, one.coin) — dollars, written as a size',
+  'live/moves/sending/send.ts many(view.fee!, coin) — dollars, written as a size',
+  'live/moves/sending/ways.ts many(route.circle.fee, coin) — dollars, written as a size',
   'ui/desk/PriceFrom.tsx cash(t.size) — a size, written as dollars',
   'ui/desk/after/SaidWas.tsx add(said.price, said.fees) — a price with dollars',
   'ui/desk/chart/Chart.tsx price(k.value) — dollars, written as a price',
