@@ -1,7 +1,7 @@
 const r=[];
-await page.getByRole('button',{name:'Not now'}).click().catch(()=>{});
-await page.getByRole('button',{name:'Add a box'}).click().catch(e=>r.push('ERR '+e.message.slice(0,300)));
-await page.waitForTimeout(1500);
-await t.snap('lap-add-box');
-r.push(await page.evaluate(() => [...document.querySelectorAll('[role=menu] *, [role=menuitem], [role=dialog] button')].map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim()).filter(x=>x&&x.length<60).slice(0,60).join(' | ')));
-return r.join('\n')||'none';
+await page.getByRole('menuitem',{name:/Alerts/}).click().catch(async e=>{ await page.getByText('Prices, indicators, lines').click(); });
+await page.waitForTimeout(3000);
+await t.snap('lap-alerts-box2');
+const txt = await page.locator('body').innerText(); const i=txt.indexOf('New alert'); r.push(txt.slice(Math.max(0,i-900), i+600));
+r.push(JSON.stringify(kit.phone().slice(3).map(p=>[p.kind,p.title,p.body,p.quiet?.body,p.href])));
+return r.join('\n');
