@@ -1,4 +1,5 @@
-const S = kit.wait, s = X.s;
-await X.hold(page, /^Hold to pay/); await S(6000); print('SENT ' + page.url() + ' ' + (await X.text(page, 2500)).slice(60)); await t.snap('a11-sent');
-await page.goto(kit.PUBLIC + '/my/till/dollars'); await S(3000); print('LIST ' + (await X.text(page, 1500)).slice(60)); await t.snap('a12-list');
-await s.page.goto(kit.PUBLIC + '/money'); await S(3000); await s.page.getByRole('tab', { name: 'People', exact: true }).last().click(); await S(2000); print('SUPPLIER ' + (await X.text(s.page, 9000)).match(/.{0,200}7\.25.{0,200}/)); await s.snap('c1-got');
+const S = kit.wait;
+X.ph = await home('phone'); const p = X.ph.page; p.setDefaultTimeout(9000);
+await p.goto(kit.PUBLIC + '/my/till'); await S(3000); await X.ph.snap('p1-till');
+await p.getByRole('button', { name: /Your dollars and suppliers/ }).click(); await S(2500); print('P DOLLARS ' + (await X.text(p, 1200))); await X.ph.snap('p2-dollars');
+await p.getByRole('button', { name: 'Pay a supplier', exact: true }).click(); await S(2000); print('P FORM ' + (await X.btn(p))); print(JSON.stringify(await p.locator('input:visible').evaluateAll((a) => a.map((x) => [x.placeholder, x.getAttribute('aria-label')])))); await X.ph.snap('p3-form');
