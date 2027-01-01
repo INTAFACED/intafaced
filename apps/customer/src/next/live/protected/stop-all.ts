@@ -9,18 +9,11 @@ import { cmp } from '../../base/dec';
 import { running, stopsWith, toStop } from '../../base/protected-said';
 import type { Known, Live } from '../../plug';
 import type { Account, Protected, ProtectedOrder } from '../../plug/protected';
+import { MOST_MS, type StopsToo } from '../you/every-stop';
 
-/** So long the freeze waits for somebody's face and for the network, and not a moment longer. */
-export const MOST_MS = 12_000;
 /** So long an answer from before the stop may still stand here. Only a later one says whether anybody was named since. */
 const JUST_MS = 60_000;
 
-export interface StopsToo {
-  /** What the press does there, before it. */
-  says(): readonly string[];
-  /** Does it. What came of it, for a person. Null: there was nothing to stop. */
-  run(): Promise<string | null>;
-}
 type Part = Pick<Protected, 'here' | 'offer' | 'accounts' | 'again' | 'review' | 'send' | 'out'>;
 /** Which accounts there are. `loading` and `unread`: nobody knows yet, or nobody could say, and neither is "none". */
 type Read = readonly Account[] | 'loading' | 'unread';
@@ -120,6 +113,7 @@ export function stopsToo(part: Part, most = MOST_MS): StopsToo {
     return true;
   }
   return {
+    unsure: NOT_STOPPED,
     says() {
       const now = read();
       if (now === 'loading') return ['If you have protected money, this stops it on the network too, where this device has a key for it.'];

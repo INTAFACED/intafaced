@@ -28,7 +28,7 @@ export function stepsOf(s: Statement, low = false): readonly Step[] {
     ...(s.savings ? [['Your savings', s.savings] as const] : []),
     ['Funding', s.funding],
     ['Fees', s.fees],
-    ...(s.apart ? [['Not counted here', s.apart] as const] : []),
+    ...(s.apart ? [['Other transfers', s.apart] as const] : []),
     ...(s.rounding ? [['Rounding', s.rounding] as const] : []),
     ...(s.corrected ? [['Correction', s.corrected] as const] : []),
     ...(s.unlisted ? [['Not listed yet', s.unlisted] as const] : []),
@@ -53,7 +53,7 @@ export function MonthLines({ s, low = false }: { s: Statement; low?: boolean }):
   return (
     <>
       <dl className="month-lines">
-        <div className="ends">
+        <div className="month-end">
           <dt>
             Opening balance
             <small>{everywhere(s.from)}</small>
@@ -67,7 +67,7 @@ export function MonthLines({ s, low = false }: { s: Statement; low?: boolean }):
             <dd>{isZero(x.v) ? '–' : cash(x.v, true)}</dd>
           </div>
         ))}
-        <div className="ends">
+        <div className="month-end">
           <dt>
             {s.running ? 'You have now' : 'It ended with'}
             {s.running ? null : <small>{everywhere(s.to)}</small>}

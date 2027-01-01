@@ -98,6 +98,37 @@ it('a lost answer is asked for again and the shop is paid once; one that can’t
   expect(await w.app.sql`SELECT count(*)::int AS n FROM practice_partner WHERE made AND code LIKE '%Ran Song%'`).toEqual([{ n: 1 }]);
 });
 
+// Catches: payments that nobody answers for, in front of everybody else's.
+it('twenty payments without an answer, and a partner who hangs, keep nobody else waiting', async () => {
+  const hal = await w.person('hal', { dollars: 20 });
+  const shops = w.running?.abroad?.partner;
+  if (!shops) throw new Error('nobody pays shops abroad');
+  const pay = shops.pay.bind(shops);
+  const mute = codeOf('Chai Do');
+  const asked = new Set<string>();
+  // Of these no answer comes at all, not even a no.
+  shops.pay = (order) => (order.agreed.includes(mute) ? (asked.add(order.id), new Promise(() => undefined)) : pay(order));
+  try {
+    for (let i = 0; i < 21; i++) await signs(hal, await looks(hal, mute, { amount: '10' }));
+    await until('all of them to wait', () => w.app.sql`SELECT 1 FROM spends WHERE owner = ${hal.id} AND seen = 'held'`, {
+      good: (rows) => rows.length === 21,
+    });
+    const ivy = await w.person('ivy', { dollars: 20 });
+    await is(ivy, await signs(ivy, await looks(ivy, codeOf('Chai Do'), { amount: '20' })), 'held');
+    // Somebody who pays another shop, behind all of them.
+    const jon = await w.person('jon', { dollars: 20 });
+    await is(jon, await signs(jon, await looks(jon, codeOf('Padaria Um'))), 'paid');
+    await until('everybody to have had a turn', async () => asked.size, { good: (n) => n === 22 });
+  } finally {
+    shops.pay = pay;
+  }
+  // Once the partner answers again, each is paid, and once.
+  await until('all of them to be paid', () => w.app.sql`SELECT 1 FROM spends WHERE owner = ${hal.id} AND seen = 'paid'`, {
+    good: (rows) => rows.length === 21,
+  });
+  expect(await w.balance(hal)).toBe(usd(20) - 21n * 113_402n);
+}, 120_000);
+
 // Catches: one bill paid by two people, and money that the second one never sees again.
 it('two people with one bill: one pays it, the other has their dollars back', async () => {
   const [dan, eve] = [await w.person('dan', { dollars: 20 }), await w.person('eve', { dollars: 20 })];

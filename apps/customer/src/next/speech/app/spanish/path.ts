@@ -1641,7 +1641,7 @@ export default {
   'Your months': 'Tus meses',
   'Came in': 'Entró',
   'Went out': 'Salió',
-  'Not counted here': 'No se cuenta aquí',
+  'Other transfers': 'Otras transferencias',
   Correction: 'Corrección',
   'It ended with': 'Terminó con',
   'Save it as a file': 'Guardarlo como archivo',
