@@ -315,6 +315,7 @@ export function createPay(deps: PayDeps): Pay {
       who: w.who === null ? null : { handle: w.who, was: null, lastPaid: null },
       amount: w.amount,
       note: w.note,
+      ...(w.made?.body['supplier'] === true ? { supplier: true as const } : {}),
       at: w.sentAt,
       state: left
         ? w.kind === 'links'
@@ -741,6 +742,7 @@ export function createPay(deps: PayDeps): Pay {
           d.note ?? '',
           ...(d.do === 'link' ? [d.days] : [d.to.handle.toLowerCase()]),
           ...(d.do === 'repeat' ? [d.every, d.times] : []),
+          ...(d.do === 'pay' && d.supplier ? ['supplier'] : []),
         );
   /** Makes it. Nothing leaves for it before it is signed. */
   async function make(user: string, d: PayDraft, saw: string | undefined): Promise<ApiResult<Made>> {
@@ -761,7 +763,9 @@ export function createPay(deps: PayDeps): Pay {
       return makeAt('/v1/links', { ...base, claimKey: key.address, openForDays: d.days });
     }
     const to = { ...base, to: d.to.handle, ...(saw ? { sawChange: saw } : {}) };
-    return d.do === 'pay' ? makeAt('/v1/sends', to) : makeAt('/v1/repeats', { ...to, every: d.every, times: d.times });
+    return d.do === 'pay'
+      ? makeAt('/v1/sends', { ...to, ...(d.supplier ? { supplier: true } : {}) })
+      : makeAt('/v1/repeats', { ...to, every: d.every, times: d.times });
   }
   /** The same call again gives the same answer. */
   async function makeAt(path: string, body: Readonly<Record<string, unknown>>): Promise<ApiResult<Made>> {

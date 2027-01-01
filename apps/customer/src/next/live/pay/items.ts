@@ -53,6 +53,7 @@ export function ofPayment(p: Payment): PayItem | null {
     ...onceOf(fromMe ? p.to : p.from),
     amount: p.amount,
     note: p.note || p.bill?.title || null,
+    ...(p.supplier ? { supplier: true as const } : {}),
     at: time(((p.heldBack || p.paidLate) && p.startsAt) || p.createdAt),
     state: p.state !== 'to_sign' ? PAYMENT[p.state] : asked ? 'asked' : 'not paid',
     final: p.final,

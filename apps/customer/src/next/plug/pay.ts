@@ -26,7 +26,8 @@ export interface Payee {
 export type Every = 'day' | 'week' | 'month';
 /** What moves money, now or by itself later. `amount` is what they get. `opened`: when its form was opened, so one form is one payment. */
 export type PayDraft =
-  | { do: 'pay'; assistantJob?: string; to: Payee; amount: Dec; note?: string; opened: Time }
+  /** `supplier`: a shop pays for an invoice, and its till lists it. */
+  | { do: 'pay'; assistantJob?: string; to: Payee; amount: Dec; note?: string; supplier?: true; opened: Time }
   | { do: 'repeat'; to: Payee; amount: Dec; note?: string; every: Every; times: number; opened: Time }
   | { do: 'link'; amount: Dec; note?: string; days: number; opened: Time }
   /** Pays what somebody asked for. */
@@ -134,6 +135,8 @@ export interface PayItem {
   /** For a bill: all of it. For a repeat: each time. */
   amount: Dec;
   note: string | null;
+  /** They paid a supplier of their shop with it. */
+  supplier?: true;
   at: Time;
   /** For a collected link: when it was. Not known: it isn't there. */
   collectedAt?: Time;

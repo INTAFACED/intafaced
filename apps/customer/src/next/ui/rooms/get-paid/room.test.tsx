@@ -157,11 +157,16 @@ it('whoever was brought along reads the day of their first payment before they s
   close();
 });
 it('somebody without a place pays what everybody pays, and can come here from the page of the link', async () => {
-  const { host, buy, place, close } = draw(inOurApp(CODE).replace('/my/get-paid/', ''));
+  const { host, buy, place, close } = draw(inOurApp(page).replace('/my/get-paid/', ''));
   await act(async () => host.querySelector<HTMLButtonElement>('.hold')?.click());
   expect(place).not.toHaveBeenCalled();
   expect(buy.mock.calls).toEqual([[page, { months: 3, opened: expect.any(Number) }]]);
   close();
+});
+// Catches: whoever pays a till's code with their account lands on a page without the shop's receipt and without the word that the money is simulated.
+it('what a shop sells at its till is paid on the page that a scan in Pay opens', () => {
+  expect(inOurApp({ code: CODE, kind: 'sale' })).toBe(`/my/till/pay/${CODE}`);
+  expect(inOurApp({ code: CODE, kind: 'once' })).toBe(`/my/get-paid/buy-${CODE}`);
 });
 // Catches: a leader who can't get somebody out who came by a link that was meant for another person.
 it('a leader makes a new link for a member when somebody else signed with the old one', async () => {

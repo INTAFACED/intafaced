@@ -46,6 +46,14 @@ export function price(typed: string): string | null {
   const amount = typed.trim().replace(',', '.');
   return /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(amount) && cmp(amount, '0') > 0 ? plain(amount) : null;
 }
+/** What the shop has stands behind a press: whoever stands at the counter reads the price and nothing else. */
+function ToDollars({ to, plug }: Pick<StartProps, 'to' | 'plug'>): JSX.Element | null {
+  return useKnown(plug.pay?.here) ? (
+    <button type="button" className="till-back" onClick={() => to('dollars')}>
+      Your dollars and suppliers
+    </button>
+  ) : null;
+}
 /** Whoever wants rupiah has a shop of their own, where nothing else is spoken of. */
 function ToShop(): JSX.Element | null {
   const { leave } = useContext(HouseIs);
@@ -68,7 +76,7 @@ function Start({ sales, to, typing, plug }: StartProps): JSX.Element {
     <>
       <header>
         <h2>Take a payment</h2>
-        <p>Your buyer scans one code. You get USDC.</p>
+        <p>Your buyer scans one code. The dollars (USDC) land in your wallet.</p>
       </header>
       <form
         className="till-form"
@@ -130,6 +138,7 @@ function Start({ sales, to, typing, plug }: StartProps): JSX.Element {
           {busy ? 'Making code…' : amount ? 'Show code for ' + cash(amount) : 'Show code'}
         </button>
       </form>
+      <ToDollars to={to} plug={plug} />
       {hasShop ? <ToShop /> : null}
     </>
   );
