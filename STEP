@@ -1,1 +1,2 @@
-const p = ap; await p.goto(U + '/uc/account?kept=protect'); await p.waitForTimeout(9000); print('KEPT', await say(p, 1500)); await p.screenshot({path: kit.here.out + '/kept-after.png'});
+const p = ap; await p.goto(U + '/uc/account'); await p.waitForTimeout(8000); print((await p.locator('.y-left-over').first().innerText().catch((e)=>String(e).slice(0,80))).replace(/\n+/g,' / ')); await p.screenshot({path: kit.here.out + '/left.png'});
+const q = t.page; await q.goto(U + '/uc/account?kept=protect'); await q.waitForTimeout(9000); print(q.url(), (await k(q).innerText()).replace(/\n+/g,' / ').slice(0,700), JSON.stringify(await q.getByRole('button',{name:/Stop everything/}).count()));
