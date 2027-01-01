@@ -1,4 +1,5 @@
-const P=page; await P.evaluate(()=>getSelection().removeAllRanges());
-const k=P.locator('.markKeys button'); for (const b of await k.all()) print('k '+await b.getAttribute('aria-label'));
-print(await P.evaluate(()=>{const e=document.elementFromPoint(694,160);return e.tagName+' '+e.className+' / '+e.parentElement.className+' '+getComputedStyle(e).cursor}));
-await P.mouse.move(690,162); await P.mouse.move(694,160); await P.waitForTimeout(700); await t.snap('d9'); print(await P.evaluate(()=>getComputedStyle(document.elementFromPoint(694,160)).cursor));
+const P=page; await P.reload(); await P.waitForTimeout(8000);
+const cur=(x,y)=>P.evaluate(([x,y])=>{const e=document.elementFromPoint(x,y);return e.tagName+' '+getComputedStyle(e).cursor+' '+getComputedStyle(e.parentElement).cursor},[x,y]);
+await P.mouse.move(440,200); await P.mouse.move(450,169,{steps:4}); await P.waitForTimeout(700); print(await cur(450,169)); await t.snap('d9');
+await P.mouse.down(); await P.mouse.move(450,150,{steps:5}); await P.mouse.move(450,140,{steps:4}); await P.waitForTimeout(300); await t.snap('d10'); await P.mouse.up(); await P.waitForTimeout(3000); await t.snap('d11');
+print((await P.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,80}Change your BTC.{0,500}/)?.[0]??'no review');
