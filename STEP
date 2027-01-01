@@ -1,1 +1,1 @@
-const j = await t.journey(print); await j.invited(); await j.signUp(); await j.join();
+print((await t.heard()).join('\n')); print(t.snap('h1')); await t.tap('Create an account to join'); await kit.wait(6000); print(t.snap('h2'), await t.names()); print((await t.heard()).join('\n'));
