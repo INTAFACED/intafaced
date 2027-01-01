@@ -13,6 +13,5 @@ const left = async (p, name) => {
   const big = all.filter((a) => !all.some((b) => b !== a && b.includes(a)));
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
-const nu = sololaptop, p = nu.page; const box = (n) => p.getByRole('textbox', { name: n, exact: true }).last();
-await box('En este precio o más $').fill('1800'); await box('Precio del stop loss').fill('1900'); await box('Precio del take profit').fill('1500'); await p.waitForTimeout(900); await nu.snap('short-limit-full'); await left(p, 'short at a price, full'); print((await esnames(p)).slice(-4));
-await p.getByRole('button', { name: /^(Revisar|Permitir)/ }).last().click(); await p.waitForTimeout(2500); await nu.snap('short-limit-review'); await left(p, 'short at a price, review'); print(await p.evaluate(() => document.body.innerText.slice(-1400))); print((await esnames(p)).slice(-5));
+const nu = sololaptop, p = nu.page;
+await p.getByRole('button', { name: /^(Revisar|Permitir)/ }).last().click(); await p.waitForTimeout(3000); await nu.snap('short-limit-review'); await left(p, 'short at a price, review'); print(await p.evaluate(() => document.body.innerText.slice(-1300))); print((await esnames(p)).slice(-5));
