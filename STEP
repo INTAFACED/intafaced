@@ -1,8 +1,12 @@
 const T=Date.now(); const s=(x)=>print(Math.round((Date.now()-T)/1000)+'s '+x);
-const v = await (await fetch(kit.here.exchange+'/venue')).json(); print(JSON.stringify(v).slice(0,1500));
-await t.long('BTC', 6000, {stop:false}); await kit.price('BTC', 62000); await t.close('BTC'); s('won');
-s(await t.out(600));
-await t.snap('money-after');
-globalThis.other = await kit.another(); s('other '+other.who.handle);
-await page.goto(kit.PUBLIC+'/my/pay'); await t.settle(); await t.snap('pay-room');
-print(await kit.pressable(page));
+const o = globalThis.other; const handle = await o.page.evaluate(()=>0) ?? 0;
+const me = await open('laptop');
+// their name
+await o.page.goto(kit.PUBLIC+'/my/pay'); await o.settle(); await o.snap('friend-pay');
+print((await o.page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(0,900));
+const line = page.getByRole('textbox',{name:'Who or what you pay'});
+await line.fill(o.who.handle+' 25 dinner'); await kit.wait(1500); await t.snap('line');
+await line.press('Enter'); await kit.wait(2000); await t.snap('form'); print(await kit.pressable(page));
+const ph = await home('phone'); await ph.page.goto(kit.PUBLIC+'/my/pay'); await ph.settle(); await ph.snap('pay-room'); print(await kit.pressable(ph.page));
+const l2 = ph.page.getByRole('textbox',{name:'Who or what you pay'});
+await l2.fill('ask '+o.who.handle+' for 24 taxi'); await l2.press('Enter'); await kit.wait(2000); await ph.snap('ask-form'); print(await kit.pressable(ph.page));
