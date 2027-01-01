@@ -62,7 +62,7 @@ K.try = async ({ name, act, moment, how = 'rollback', press, also, pg = page, mo
   const [st] = await K.sql`SELECT string_agg(what, ' > ' ORDER BY n) AS s FROM walk.trace WHERE n > ${n0}`;
   let up = null; if (killed) { K.again(); for (const end = Date.now() + 40000; Date.now() < end && !up; await kit.wait(40)) if (await K.health()) up = at(); }
   let pressed2 = ''; if (press) pressed2 = await press(at).catch((e) => 'PRESS ' + e.message.slice(0, 200));
-  const settled = () => pg.evaluate(() => /^(Receipt|Declined)$/.test(document.querySelector('dialog.review')?.ariaLabel ?? '') ).catch(() => false);
+  const settled = () => pg.evaluate(() => /^(Receipt|Declined|Exchange answered|Didn.t go through)$/.test(document.querySelector('dialog.review')?.ariaLabel ?? '') ).catch(() => false);
   let yesAt = null; for (const end = t0 + most; Date.now() < end && !yesAt; await kit.wait(60)) if (await settled()) yesAt = at();
   const other = await more; await kit.wait(1500); if (shot) await t.snap(shot);
   const seen = await w.stop(); const after = await K.history(); const old = new Set(before.map((o) => o.venueOrderId)); const fresh = after.filter((o) => !old.has(o.venueOrderId));
@@ -74,5 +74,5 @@ K.try = async ({ name, act, moment, how = 'rollback', press, also, pg = page, mo
   K.print('   ' + kit.bookLine(await kit.venueBook(K.user)));
 };
 print('healthy ' + (await K.health()), 'cmd ' + K.trade.argv.map((a) => a.split('/').slice(-3).join('/')).join(' '), 'history ' + (await K.history()).length);
-; await t.long('BTC', 1000, { stop: 45000 }); await t.long('BTC', 500, { stop: 45000, send: false }); await page.keyboard.press('Escape'); const f = await K.front();
-await K.try({ name: '4 market+stop, killed with the answer in hand (exchange has it, nothing written)', act: f.theTrade(page), moment: 'answer', shot: 'k4' });
+; const f = await K.front(); await page.keyboard.press('Escape');
+await K.try({ name: '6 stop moved, killed with the answer in hand', act: await f.anotherStop(page, 'BTC-PERP', '44000'), moment: 'answer', shot: 'k6' });
