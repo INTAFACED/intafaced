@@ -225,9 +225,8 @@ pub fn answer(store: &Store, posting: &Posting, input: &Value) -> (u16, Json) {
     };
     // Reversing a reversal would book the original again, as often as somebody likes.
     if reverses == Some(true) {
-        return errors::http_error(&invalid(
-            "A reversal is final; what it took back is booked again by its own recipe",
-        ));
+        let message = "A reversal is final; what it took back is booked again by its own recipe";
+        return (400, Json::Object(body(message, errors::INVALID_ENTRY)));
     }
     if let Some((first, first_key)) = first
         && first_key != key
