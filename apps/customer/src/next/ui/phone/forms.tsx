@@ -64,7 +64,7 @@ import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.
 import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Mark } from '../columns/chart.tsx';
 import { buysWith } from '../../base/free-in.ts';
-import { placesOf, youCanUse } from '../columns/can.ts';
+import { outToAddress, placesOf, sendUnread, shutOut, youCanUse } from '../columns/can.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useTrouble } from '../columns/trouble.ts';
 import { useMarks } from '../columns/coin.tsx';
@@ -2565,7 +2565,9 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
     v = draft ? money.preview(draft) : null,
     bad = worst(v?.problems),
     ready = !!draft && bad?.weight !== 'stops',
-    safeOn = oneLineOn() && Boolean(plug.safeMoney);
+    safeOn = oneLineOn() && Boolean(plug.safeMoney),
+    /** Both ways out stand here: the other one is found by whoever presses Withdraw. */
+    both = outToAddress(plug, from);
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
   const safeDip = safeOn && draft && ready ? plug.safeMoney!.checkMove(draft) : null;
   const isDip = safeDip?.is === 'dip' && safeDip.line !== null;
@@ -2587,27 +2589,40 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
       <div className="sh-body">
         <Top
           face={<Sign of="between" />}
-          name={to === 'wallet' ? 'Withdraw to your wallet' : `Move to ${PLACE[to]}`}
+          name={both && to === 'wallet' ? 'Withdraw' : to === 'wallet' ? 'Withdraw to your wallet' : `Move to ${PLACE[to]}`}
           sub={`From ${PLACE[from]}`}
         />
-        {ends.length > 2
+        {ends.length > 2 || both
           ? (
               [
                 ['From', from, (x: Where) => lead(x, x === to ? from : to)],
                 ['To', to, (x: Where) => lead(x === from ? to : from, x)],
               ] as const
-            ).map(([name, on, press]) => (
-              <div key={name} className="f-row f-fromto" role="group" aria-label={name}>
-                <span>{name}</span>
-                <div className="f-chips small">
-                  {ends.map((x) => (
-                    <button key={x} type="button" aria-pressed={on === x} onClick={() => press(x)}>
-                      {END[x]}
-                    </button>
-                  ))}
+            )
+              .filter(([name]) => ends.length > 2 || name === 'To')
+              .map(([name, on, press]) => (
+                <div key={name} className="f-row f-fromto" role="group" aria-label={name}>
+                  <span>{name}</span>
+                  <div className="f-chips small">
+                    {ends
+                      .filter((x) => name === 'From' || !both || x !== 'trading')
+                      .map((x) => (
+                        <button key={x} type="button" aria-pressed={on === x} onClick={() => press(x)}>
+                          {both && name === 'To' && x === 'wallet' ? 'Your wallet' : END[x]}
+                        </button>
+                      ))}
+                    {both && name === 'To' ? (
+                      <button
+                        type="button"
+                        aria-pressed={false}
+                        onClick={() => open({ k: 'people', from: 'trading', ...(amount && amount !== 'all' ? { amount } : {}) }, at)}
+                      >
+                        An address
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-            ))
+              ))
           : null}
         <Amount
           label="Amount"
@@ -2685,6 +2700,7 @@ export function SendForm({
   asset: first,
   amount,
   said,
+  leaves = 'wallet',
   at,
 }: {
   to: string;
@@ -2693,6 +2709,8 @@ export function SendForm({
   amount?: string;
   /** What it is for, where a form before this one said it. */
   said?: string;
+  /** Where it leaves, as chosen before this form. */
+  leaves?: Where;
   at: number;
 }): JSX.Element {
   const plug = usePlug(),
@@ -2701,7 +2719,9 @@ export function SendForm({
     open = useOpens(),
     frozen = useFrozen(plug),
     name = nameAt(useKnown(money.people), to, was),
-    ways = (useKnown(money.ways) ?? []).filter((w) => w.to === 'somebody' && Number(w.most) > 0),
+    /** What was begun as a withdrawal from trading stays one: it never takes the wallet's money instead. */
+    out = leaves === 'trading',
+    ways = (useKnown(money.ways) ?? []).filter((w) => w.to === 'somebody' && Number(w.most) > 0 && (!out || w.from === 'trading')),
     [text, set] = useState(amount ?? ''),
     [share, pick] = useState<string | null>(null),
     [note, write] = useState(said ?? '');
@@ -2712,7 +2732,7 @@ export function SendForm({
       .filter((w) => w.asset === asset)
       .map((w) => w.from as Where)
       .sort((x) => (x === 'wallet' ? -1 : 1)),
-    from = froms[0] ?? 'wallet',
+    from = out ? leaves : (froms[0] ?? 'wallet'),
     way = ways.find((w) => w.asset === asset && w.from === from),
     usd = asset === 'USDC';
   const n = good(text),
@@ -2723,7 +2743,8 @@ export function SendForm({
       : null,
     v = draft ? money.preview(draft) : null,
     bad = worst(v?.problems),
-    ready = !!draft && bad?.weight !== 'stops';
+    ready = !!draft && bad?.weight !== 'stops' && (!out || !!way),
+    shut = out && !way ? shutOut(plug) : undefined;
   return (
     <>
       <div className="sh-body">
@@ -2735,7 +2756,7 @@ export function SendForm({
         {/* All of it, to hold against what somebody sent them. */}
         {name ? null : <p className="f-address">{to}</p>}
         <Called address={to} className="f-amount note" wrong={(words) => <p className="f-say warn">{words}</p>} />
-        {coins.length > 1 ? (
+        {[asset, ...coins].some((c) => c !== 'USDC') ? (
           <Chips
             row={coins.length > 5}
             of={coins.map((c) => [c === 'USDC' ? 'Dollars' : c, c] as const)}
@@ -2779,6 +2800,7 @@ export function SendForm({
         </label>
         <MoneyFacts v={v} usd={usd} asset={asset} from={from} to={null} />
         <Say of={bad} />
+        <Say of={shut && bad?.weight !== 'stops' ? { words: shut, weight: 'stops' } : undefined} />
         <Say of={v?.keeps ? { words: v.keeps, weight: 'calm' } : undefined} />
         {/* each danger comes as a warning too, and the first of them stands above */}
         {way?.dangers
@@ -2799,6 +2821,8 @@ export function SendForm({
             <>
               {usd ? `${gets(way.most)} USDC` : `${many(way.most)} ${asset}`} {frozen ? 'frozen' : 'available'} in {PLACE[from]}
             </>
+          ) : out && sendUnread(plug, from) ? (
+            `${END[from]}: not read`
           ) : undefined
         }
         answer={

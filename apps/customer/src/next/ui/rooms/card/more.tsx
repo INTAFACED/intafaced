@@ -155,8 +155,8 @@ function Yours({
       ) : null}
       {over.length ? (
         <>
-          <h3>Over</h3>
-          <div className="cd-pile" role="group" aria-label="Cards that are over">
+          <h3>Closed cards</h3>
+          <div className="cd-pile" role="group" aria-label="Closed cards">
             {over.map(line)}
           </div>
         </>

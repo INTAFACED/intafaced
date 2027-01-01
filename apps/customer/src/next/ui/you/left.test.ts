@@ -1,5 +1,5 @@
 import { overviews } from '@intafaced/savings-contract/examples';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Position } from '../../plug.ts';
 import type { AloneNow } from '../../plug/alone.ts';
 import type { WalletOrder } from '../../plug/from-wallet.ts';
@@ -13,6 +13,9 @@ import type { UnderWay } from '../../plug/rooms/pay.ts';
 import type { SavingsNow } from '../../plug/rooms/savings.ts';
 import { leftOf, loanOf, listed, type Left, type LeftFrom } from './left.ts';
 
+// The rent below falls due on 2 January 2027, and this is the day before it. Once it is due the app rightly says other words.
+beforeAll(() => void vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 0, 1, 12) }));
+afterAll(() => void vi.useRealTimers());
 const known = <T>(value: T): { is: 'known'; value: T; at: number } => ({ is: 'known', value, at: 1 }),
   paid = (more: Partial<PayItem>): PayItem => ({
     id: 'p1',
@@ -371,6 +374,15 @@ describe('what a freeze leaves', () => {
         more: 'It stays open. Its stop loss at 49,883 lies at the exchange and still closes it.',
       }),
     ]);
+    // Catches: "its stop loss lies at the exchange, but waits on our server and not at the exchange", right where somebody decides on a freeze.
+    const ours = known([trade('BTC-PERP', { stop: { ...trade('BTC-PERP').stop!, unsure: 'server' } })]);
+    expect(leftOf({ trades: ours }, false).runs[0]).toMatchObject({
+      face: 'alarm',
+      more: 'It stays open. Its stop loss at 49,883 waits on our server. A freeze tries to move it to the exchange. If that fails, it ends and nothing closes the trade. You can close it.',
+    });
+    expect(leftOf({ trades: ours }, true).decide[0]!.more).toBe(
+      'It stays open. Its stop loss at 49,883 isn’t confirmed at the exchange. You can close it.',
+    );
     const all = [
         trade('BTC-PERP'),
         trade('ETH-PERP', { stop: null, side: 'short', size: '2' }),

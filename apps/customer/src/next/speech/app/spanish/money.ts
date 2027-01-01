@@ -1081,6 +1081,7 @@ export default {
   'Save this link to see your purchase again.': 'Guarda este enlace para volver a ver tu compra.',
   'Save this month': 'Guardar este mes',
   'Saved. Checking the bank for the latest amounts.': 'Guardado. Comprobando con el banco los últimos importes.',
+  'Saved in Downloads.': 'Guardado en Descargas.',
   'Savings balance': 'Saldo de ahorros',
   'Savings is off. No more deposits. Your balance is withdrawn automatically.':
     'Los ahorros están desactivados. No hay más depósitos. Tu saldo se retira automáticamente.',
@@ -1282,6 +1283,7 @@ export default {
     'El precio bajó a {cash}. Autorízalo para reemplazar el precio más alto, que entonces nunca se cobra. No se añaden pagos.',
   'The price has changed.': 'El precio ha cambiado.',
   'The price just changed. Review it again. Nothing was signed.': 'El precio acaba de cambiar. Revísalo de nuevo. No se firmó nada.',
+  'The receipt couldn’t be saved on this phone. Try again.': 'No se pudo guardar el recibo en este teléfono. Inténtalo de nuevo.',
   'The rest is filled in from it': 'El resto se completa a partir de ahí',
   'The shop cancelled this code. Nothing left your account. Ask for a new one.':
     'La tienda canceló este código. No salió nada de tu cuenta. Pide uno nuevo.',
@@ -1315,6 +1317,8 @@ export default {
     'Te llegan solo mientras la app está abierta, hasta que conectes aquí una vez la clave principal.',
   'They take payments and see their own sales. Nothing else in your account opens for them.':
     'Aceptan pagos y ven sus propias ventas. No se les abre nada más de tu cuenta.',
+  'This app can’t save files. Open INTAFACED in your browser to save the receipt.':
+    'Esta app no puede guardar archivos. Abre INTAFACED en tu navegador para guardar el recibo.',
   'This bill has already been paid. Nothing left your account.': 'Esta factura ya se pagó. No salió nada de tu cuenta.',
   'This bill is above your extra-checks allowance. Review your limits before trying again.':
     'Esta factura supera lo que pasa sin comprobaciones extra. Revisa tus límites antes de intentarlo de nuevo.',

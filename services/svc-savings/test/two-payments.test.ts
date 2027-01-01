@@ -8,6 +8,8 @@ import { until, usd, World, type Human, type Order } from './support/world.js';
 
 /** Each payment has its own share of what comes out of savings, and "it is there" is said about all that it needs. */
 let w: World, line: Line;
+/** Longer than the service waits before it looks again. */
+const LOOK_MS = 400;
 beforeAll(async () => {
   w = await World.create();
   line = await Line.to(w.chain.url);
@@ -27,12 +29,24 @@ const asks = async (who: Human, need: string, pays?: Order): Promise<string> => 
 /** So many payments, each with a number of its own, as the app has them before it asks for the money. */
 const orders = async <const T extends readonly unknown[]>(...of: T): Promise<{ [I in keyof T]: Order }> =>
   (await Promise.all(of.map(() => w.order()))) as { [I in keyof T]: Order };
-/** Until the service has asked the network a second time what has come for this payment, so it waits. Or until it has its answer. */
-async function looksTwice(its: Promise<unknown>): Promise<void> {
+/**
+ * Until the service has asked the network a second time what has come for this payment, so it waits. Or until it has its answer. `round`: where the rounds
+ * are made by hand, they go on as they do in life. Without one the service never hears of a block that came after the last of them, and only says again.
+ */
+async function looksTwice(its: Promise<unknown>, round?: () => Promise<void>): Promise<void> {
   for (let i = 0; i < 2; i++) {
     const look = line.stopAt('eth_call', beginOf('broughtBack'));
-    await Promise.race([look.here, its]);
+    const looked = Promise.race([look.here, its]).then(() => true);
+    let [going, asked] = [Promise.resolve(), 0];
+    const hasLooked = async (): Promise<boolean> => {
+      // One that looks at the network itself may be held up here too. So nobody waits for it before that is let go.
+      if (asked++ > 0) going = going.then(round);
+      return Promise.race([looked, going.then(() => false)]);
+    };
+    if (round === undefined) await looked;
+    else await until('it to look again', hasLooked, { good: (has) => has, everyMs: LOOK_MS });
     look.goOn();
+    await going;
   }
 }
 /** As `asks`. A machine can take longer for the rounds than an answer waits. Then it hears "try again in a moment", and asks again under the same id. */
@@ -268,7 +282,7 @@ it('paid, and the block that its money came in is taken back: the next two need 
     await round();
     await round();
     const second = keepsAsking(kim, '590', c);
-    await looksTwice(second);
+    await looksTwice(second, round);
     await w.sendsAgainIn(kim, -60);
     await round();
     await round();

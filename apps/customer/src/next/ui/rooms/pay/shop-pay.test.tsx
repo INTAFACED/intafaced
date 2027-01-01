@@ -356,6 +356,8 @@ it('asks nobody to pay a shop it can’t pay, or a bill that is paid', async () 
   }
 });
 it('says when it was paid, each fact once, and offers no second payment while nobody knows', async () => {
+  // In another year than the payment's the app names the year too.
+  vi.setSystemTime(Date.UTC(2027, 0, 2, 12));
   for (const [stage, words, paid] of [
     ['arrived', 'Paid', true],
     ['submitting', 'Don’t pay this again', false],
@@ -370,6 +372,7 @@ it('says when it was paid, each fact once, and offers no second payment while no
     expect(page.holds()).toBeNull();
     page.end();
   }
+  vi.useRealTimers();
 });
 it('says before anybody scans that shops can’t be paid right now', async () => {
   scan(null);

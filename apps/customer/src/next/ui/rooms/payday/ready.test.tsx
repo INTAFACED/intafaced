@@ -39,6 +39,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => root.unmount());
+  vi.useRealTimers();
   el.remove();
 });
 async function draws({
@@ -157,6 +158,8 @@ it('lets an answer that got lost be looked up and never sends again by itself', 
   expect(buttons()).toEqual([]);
 });
 it('counts the bills that nothing is set aside for, after what can be spent already', () => {
+  // In another year the app names the year of that Friday too.
+  vi.setSystemTime(Date.UTC(2027, 0, 2, 12));
   expect(afterBills('412', '100', [rent])).toBe('$212.00 left after Rent, $300.00, due Fri 8 Jan.');
   expect(afterBills('412', '300', [rent])).toBeNull();
   expect(afterBills('100', '0', [rent, { ...rent, id: 's' }])).toBe('$500.00 short for 2 bills, $600.00.');

@@ -117,8 +117,9 @@ export type Page =
   | { k: 'deal'; market: MarketId; id: string | null }
   | { k: 'account'; act?: Act }
   | { k: 'add' }
-  | { k: 'people'; asset?: string; amount?: string }
-  | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string; note?: string }
+  /** `from`: where it leaves, for who chose that already, as in a withdrawal to an address. */
+  | { k: 'people'; asset?: string; amount?: string; from?: Where }
+  | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string; note?: string; from?: Where }
   /** Paying people, asking them and sharing a bill are one form; then its review, and the page of what became of it. */
   | ({ k: 'pay' } & PayAsked)
   | { k: 'surepay'; draft: PayDraft; simulated?: true }

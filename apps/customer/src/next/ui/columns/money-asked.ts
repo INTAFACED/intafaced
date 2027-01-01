@@ -1,6 +1,8 @@
 /** The review of a move of money, from its first moment on: the amount that was asked for, and one real way to ask again while nobody answers. */
+import { useState } from 'react';
 import type { Dec } from '../../plug.ts';
 import type { Money, MoneyDraft, MoneyPreview, MoneyReviewed } from '../../plug/money.ts';
+import type { SavingsPart } from '../../plug/rooms/savings.ts';
 import { firstFor } from './can.ts';
 import { useKnown, usePlug, type Step } from './kit.tsx';
 import { useKept } from './kept.ts';
@@ -22,13 +24,49 @@ export function useAsked(money: Pick<Money, 'preview'>, draft: MoneyDraft, r: Mo
 /** The amount, or in words that it is all of it while nobody can say how much that is. */
 export const amountIs = (x: Dec | null, says: (x: Dec) => string, all = 'all of it'): string => (x === null ? all : says(x));
 
-/** What comes first before this can go to somebody (`firstFor`), also where the ways and the moves are read only after the page opened. */
-export function useFirst(d: MoneyDraft | null, held: boolean): ReturnType<typeof firstFor> {
-  const plug = usePlug();
+/** So long the wallet is read again after savings came in, until the form sees them. */
+const SEEN_MS = 15_000;
+/**
+ * What comes first before this can go to somebody (`firstFor`), also where the ways and the moves are read only after the page opened. `step`: the press that
+ * takes what is missing out of savings. It pays nothing, so it needs no review: their own money comes into their own wallet. `then`: once it is there.
+ */
+export function useFirst(
+  d: MoneyDraft | null,
+  held: boolean,
+  then?: () => void,
+): (NonNullable<ReturnType<typeof firstFor>> & { readonly step?: Step }) | null {
+  const plug = usePlug(),
+    [at, put] = useState<{ need: Dec; no: string | null } | null>(null);
+  useKnown(plug.spend?.now);
   useKnown(plug.money?.ways);
   useKnown(plug.money?.moves);
   useKnown(plug.money?.gaps);
-  return held ? firstFor(plug, d) : null;
+  const first = held ? firstFor(plug, d) : null;
+  if (!d || !first || first.move || !first.need) return first;
+  const { need } = first,
+    mine = at?.need === need ? at : null,
+    busy = !!mine && mine.no === null;
+  const start = async (): Promise<void> => {
+    if (busy) return;
+    put({ need, no: null });
+    let no: string | null = null;
+    try {
+      const answer = await ((await plug.more!.part('savings')) as SavingsPart).bring(need);
+      no = answer?.words ?? null;
+      const until = Date.now() + SEEN_MS;
+      while (!no && Date.now() < until && plug.money!.preview(d).problems.some((p) => p.weight === 'stops'))
+        await new Promise((done) => setTimeout(done, 300));
+    } catch {
+      no = 'Your savings can’t be reached right now. Try again in a moment.';
+    }
+    put(no === null ? null : { need, no });
+    if (no === null) then?.();
+  };
+  return {
+    ...first,
+    words: mine?.no ?? first.words,
+    step: { words: busy ? 'Taking it out of savings…' : 'Take it out of savings first', start },
+  };
 }
 
 /** What stands in the place of the review's sentence, and the press that asks anew. `retry` null: there is nothing to ask again. */
