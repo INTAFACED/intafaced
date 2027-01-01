@@ -1,8 +1,5 @@
-const m = page.locator('input[type=number]:visible').first();
-await m.fill('5');
-await page.waitForTimeout(1500);
-await t.snap('38-spread-ticket-5');
-await page.getByRole('button',{name:/Review/}).first().click();
-await page.waitForTimeout(3000);
-await t.snap('39-spread-review');
-return (await page.getByRole('dialog').last().innerText().catch(()=>'')).slice(0,1200);
+await page.getByRole('dialog').last().getByRole('button',{name:/Confirm/}).click();
+await page.waitForTimeout(12000);
+await t.snap('40-spread-running');
+const a=await page.locator('body').innerText(); const j=a.indexOf('Positions');
+return JSON.stringify(await t.book().catch(e=>String(e.message)))+'\n'+a.slice(j,j+700)+'\n'+(await page.getByRole('dialog').last().innerText().catch(()=>'')).slice(0,400);
