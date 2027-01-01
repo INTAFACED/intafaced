@@ -1,4 +1,12 @@
-await t.go('/money'); await page.waitForTimeout(1500);
-print(await page.getByRole('button').filter({ visible: true }).allInnerTexts());
-print((await page.locator('body').innerText()).slice(0, 1800));
-await t.snap('money');
+await t.go('/money');
+const pane = page.getByRole('region', { name: 'Move, send, add', exact: true });
+await page.getByRole('tab', { name: /^(Move|Withdraw)$/ }).click();
+await page.getByRole('radiogroup', { name: 'From', exact: true }).getByRole('radio', { name: 'Trading', exact: true }).click();
+await page.getByRole('radiogroup', { name: 'To', exact: true }).getByRole('radio', { name: 'Spending', exact: true }).click();
+await pane.getByRole('textbox', { name: /^Amount/ }).fill('92.48');
+await pane.getByRole('button', { name: /^Review\b/ }).click();
+const hold = page.getByRole('button', { name: /^Hold to move/ }).last();
+await hold.waitFor(); await hold.click({ delay: 1800 });
+await page.waitForTimeout(25000);
+await t.snap('funded');
+print((await page.locator('body').innerText()).slice(0, 400));
