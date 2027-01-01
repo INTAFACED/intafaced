@@ -1,5 +1,5 @@
-await t.go('/money'); 
-await page.getByRole('button',{name:/Bitcoin ?BTC .*Buy/}).first().click(); await page.waitForTimeout(3000); await t.snap('coin-buy');
-const tx=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-const btns = await page.locator('button:visible, input:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean));
-return {url:page.url(), tx:tx.slice(0,1500), btns:[...new Set(btns)].join(' | ')};
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.getByRole('button',{name:'$1,000'}).first().click(); await page.waitForTimeout(3000);
+await t.snap('coin-buy-filled');
+const btns = await page.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean));
+return [...new Set(btns)].join(' | ').slice(-900);
