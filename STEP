@@ -1,0 +1,6 @@
+const out={}; const b=async()=>(await page.locator('body').innerText());
+await page.setViewportSize({width:1710,height:980});
+await page.goto(new URL('/uc/account?kept=kept+money',page.url()).href); await page.waitForTimeout(6000); await t.snap('kept-laptop'); out.kept=(await b()).slice(0,3000); out.url=page.url();
+await page.goto(new URL('/uc/account?kept=protect',page.url()).href); await page.waitForTimeout(6000); await t.snap('protect-laptop'); out.protect=(await b()).slice(0,3500);
+await page.goto(new URL('/uc/account',page.url()).href); await page.waitForTimeout(6000); await t.snap('account-laptop'); out.acct=(await b()).slice(0,4500);
+return out;
