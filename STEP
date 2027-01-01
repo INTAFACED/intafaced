@@ -1,3 +1,6 @@
-await page.getByRole('button',{name:'Create link'}).click(); await page.waitForTimeout(8000);
-await t.snap('free-link'); let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('Desk')+4).slice(0,1500)); print(JSON.stringify(await kit.pressable(page)).slice(-1000));
-print(await page.getByRole('link',{name:'Open payment page'}).first().getAttribute('href').then(h=>h?.split('#')[0]));
+const [pay] = await Promise.all([page.context().waitForEvent('page',{timeout:15000}).catch(()=>null), page.getByRole('link',{name:'Open payment page'}).click()]);
+const q = pay ?? page; await q.waitForTimeout(8000);
+await q.screenshot({path:'/tmp/look-5988/gh/pay-page.png'}); print((await q.locator('body').innerText()).slice(0,1500)); print(await q.getByRole('button').allInnerTexts());
+const anon = await page.context().browser().newContext(); const a = await anon.newPage();
+const url = await page.evaluate(()=>location.origin);
+print('origin', url.replace(/\/\/[^.]+/, '//x'), pay? 'popup':'same tab');
