@@ -1,7 +1,10 @@
 const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
 const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
-await t.go('/money');
-await page.getByRole('button', { name: /^(Transfer from Trading)/ }).first().click();
-await page.waitForTimeout(2000);
-await t.snap('l-transfer');
-return await buttons() + '\n----\n' + (await page.locator('[role=dialog]').allInnerTexts()).join('\n').slice(0,1500);
+await page.getByRole('button', { name: '$500', exact: true }).first().click();
+await page.getByRole('button', { name: /^Review/ }).first().click();
+await page.waitForTimeout(1500);
+await t.snap('l-transfer-review');
+const a = await text(1200);
+const yes = page.getByRole('button', { name: /Confirm|Hold|Transfer|Move/ });
+const names = await yes.allInnerTexts();
+return a + '\n---- ' + names.join('|');
