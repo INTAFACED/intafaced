@@ -309,7 +309,7 @@ test('a payment that the network leaves waiting is offered more for, and arrives
     expect(await count('pending')).toBe(1);
   });
   await expect.poll(() => chainUsd(friend), wait).toBe(4_270_000n);
-  await expect(page.getByText(/Arrived/).first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible({ timeout: 60_000 });
   await picture(page, 'raise-4-arrived');
   expect([await count('latest'), await chainUsd(friend), await chainUsd(address)]).toEqual([1, 4_270_000n, before - 4_270_000n]);
   await gone();

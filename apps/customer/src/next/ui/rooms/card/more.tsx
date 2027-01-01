@@ -109,7 +109,7 @@ function Yours({
       <button type="button" aria-expanded={at === one.id} onClick={() => look(at === one.id ? null : one.id)}>
         <Small engine={engine} cold={one.state !== 'ready'} />
         <span>
-          <b>{one.name}</b>
+          <b translate="no">{one.name}</b>
           <small>{saysOf(one)}</small>
         </span>
         <i>{one.id.slice(-4).toUpperCase()}</i>

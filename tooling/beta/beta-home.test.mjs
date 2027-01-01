@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { bringBack, bringHome, dollars, homeFile, moveId, planHome, readHome, unitsOf } from './beta-home.mjs';
+import { bringBack, bringHome, dollars, homeFile, moveId, planHome, readHome, unitsOf, untilThere } from './beta-home.mjs';
 import { bringFirst, invitedPaths, planPartner } from './beta-invited.mjs';
 
 const ANN = '11111111-1111-4111-8111-111111111111',
@@ -153,6 +153,29 @@ test('the way back brings the same dollars once, never more than the wallet has,
   assert.deepEqual([back.amount, back.short, dollars(sent)], ['999.500000', '0.500000', '999.500000']);
   bank.free = sent;
   assert.equal(await bringHome({ file, user: ANN, wallet: WALLET, free: bank.free, ask: bank.ask, paid: async () => {} }), null);
+});
+
+// Catches: "went back" said about dollars that lay at the bank's door, because it had started anew and nobody had asked it about them (the trial on a copy).
+test('whoever went back is done only when the bank has their dollars, and the next call goes on with the rest', async (t) => {
+  const file = homeFile(folder(t)),
+    bank = world('1000');
+  await bringHome({ file, user: ANN, wallet: WALLET, free: bank.free, ask: bank.ask, paid: async () => {} });
+  const chain = { holds: async () => unitsOf('1000'), head: async () => '0x10', back: async () => '0xback' };
+  await bringBack({ file, user: ANN, chain });
+  const asked = [];
+  const there = (ready) => ({
+    file,
+    users: [ANN],
+    pause: 0,
+    tries: 3,
+    ask: async (...call) => void asked.push(call),
+    inBook: () => new Set(ready && asked.length ? ['0xback'] : []),
+  });
+  await assert.rejects(untilThere(there(false)), /1 who went back/);
+  assert.equal(readHome(file).people[ANN].back.thereAt, undefined);
+  await untilThere(there(true));
+  assert.ok(readHome(file).people[ANN].back.thereAt);
+  assert.deepEqual(asked[0], ['/standing', { owner: ANN }]);
 });
 
 // Catches: a new person who gets their first dollars twice, in two places, or in a wallet they connected afterwards.

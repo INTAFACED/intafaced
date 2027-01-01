@@ -2723,8 +2723,8 @@ Bitcoin is up # in ~. The reason isn’t known here → 2.53%
 Bitcoin long # → 5× | 50,250 | +2.53%
 Bitcoin stands # under its highest price → 29%
 Bitcoin, future → 50,250 | +2.53%
-Booked since ~ @ asked how → −$70.40 | −$2.21 | +$83.94
-Booked since ~ @ asked what → −$2.21 | +$83.94
+Booked since ~ @ asked how → −$70.40 | −$1.61 | +$83.94
+Booked since ~ @ asked what → −$1.61 | +$83.94
 Bought → 6.25
 Bought # SOL → 1.98
 Bought at # → 140.00 | +$69.40
@@ -3437,7 +3437,7 @@ SOL short #, at # @ asked when → 7× 167.86
 SOL short, # → $3,479.90 | 7×
 SOL short, # so far · SOL short, # so far → −$48.30 −$48.30
 SOL sold → $3,431.60
-SOL trades → −$2.21
+SOL trades → −$1.61
 SOL you own, stop loss → 133.70 | −$109.84 | 11.6%
 SOL you own, to its stop loss → −$109.84
 SOL ±#, ETH ±# → 2.8% 2.8%
@@ -3839,7 +3839,7 @@ Your BTC trades made # in all → $193.10
 Your ETH trades made # in all → $83.94
 Your ETH trades made # this week, costs inside → $83.94
 Your SOL short has no stop loss. A # rise costs about #. → 5% $174
-Your SOL trades lost # in all → $50.51
+Your SOL trades lost # in all → $49.91
 Your stop loss until now @ phone exit → 47,100 | 133.70
 Your stop loss until now @ phone home → 47,100
 Your best trade this month: ETH long, # → +$83.94
@@ -4889,8 +4889,8 @@ Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +3.81% | +2.5%
 Bitcoin @ phone own → 50,250 | +2.53%
 Bitcoin never fell # or more from the daily open in the last ~. → 6.7%
-Booked since ~ @ asked how → −$346.00 | −$53.97 | +$468.22
-Booked since ~ @ asked what → −$53.97 | −$346.00 | +$468.22
+Booked since ~ @ asked how → −$346.00 | −$53.37 | +$468.22
+Booked since ~ @ asked what → −$53.37 | −$346.00 | +$468.22
 PnL after fees and funding → +$83.94
 Buy # @ glass coin → 2.35 | 141.70 | 6.3% | 0.6 | 2,951.3 | 5.6%
 Buy # @ glass home → 2.35 | 141.70 | 6.3%
@@ -5306,7 +5306,7 @@ SOL long, # so far · SOL long, # so far → +$331.50 +$331.50
 SOL long, stop loss at # → $144.2
 SOL short #, ending not known → −$51.48
 SOL short, ~ → −$51.48
-SOL trades → −$53.97
+SOL trades → −$53.37
 SOL · Amount → −$1.89 | −$49.87 | −$0.07 | −$1.54
 SOL · Distance → 24.2%
 SOL · Entry → 140.25
@@ -5520,7 +5520,7 @@ Your BTC trades lost # this month, costs inside → $346.00
 Your ETH long has no stop loss. A # fall costs about #. → 5% $297
 Your ETH trades made # in all → $137.43
 Your ETH trades made # this week, costs inside → $81.12
-Your SOL trades made # in all → $277.53
+Your SOL trades made # in all → $278.13
 Your stop loss until now @ phone exit → 144.20 | 133.70
 Your best trade: ETH long, # → +$137.80
 Your buy at # fills on the way. → 2,951.3
@@ -5718,9 +5718,9 @@ const TRUE_CALM = `
 # each @ phone activity → −$42.42 | +$17.62
 # each @ phone home → −$42.42 | +$17.62
 # ended, # won @ phone coin → −$42.42 | +$17.62
-# ended, ~ @ glass coin → +$5.62 | +$17.62
-# ended, ~ @ glass home → +$5.62
-# ended, ~ @ glass markets → +$5.62
+# ended, ~ @ glass coin → +$5.71 | +$17.62
+# ended, ~ @ glass home → +$5.71
+# ended, ~ @ glass markets → +$5.71
 # fee @ glass home → $0.22 | $0.23 | $0.80 | $0.69
 # fee @ phone activity → $0.22 | $0.23 | $0.80 | $0.69
 # fee @ phone home → $0.22 | $0.23 | $0.80 | $0.69 | $5,648
@@ -5879,8 +5879,8 @@ Bid @ desk ticket → 151.29
 Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +3.81% | +2.5%
 Bitcoin long # → 1× | 50,250 | +2.53%
-Booked since ~ @ asked how → −$0.45 | −$36.80 | +$17.62
-Booked since ~ @ asked what → −$36.80 | +$17.62
+Booked since ~ @ asked how → −$0.45 | −$36.71 | +$17.62
+Booked since ~ @ asked what → −$36.71 | +$17.62
 Bought → 0.5 | 1
 Bought at # → 140.67 | +$9.39
 Buy # BTC @ asked open → 0.02
@@ -6164,11 +6164,11 @@ SOL @ glass home → 0
 SOL @ glass place → $136.08
 SOL @ phone place → $136.08
 SOL bought # at #, ~, ~ → 0.5 143.2
-SOL cost you most: # → −$36.80
+SOL cost you most: # → −$36.71
 SOL short #, ending not known → −$42.42
 SOL short, ~ → −$42.42
 SOL sold → +$5.88
-SOL trades → −$36.80
+SOL trades → −$36.71
 SOL · Amount → +$5.88 | −$41.62 | −$0.80
 SOL · At stop → −$10.52
 SOL · Distance → 97.5%
@@ -6269,7 +6269,7 @@ What fits · → $4,256.40 | $500.00 | 1
 What happened, newest first @ column room → $0.00
 What it changed in all you have → −$42.50
 What its price made you, after this fee → +$5.77
-Spot PnL after fees → +$5.62
+Spot PnL after fees → +$5.71
 With this order @ desk a → +$206.99 | −5%
 With this order @ desk ticket → +$2.43 | −5%
 Withdrawn → −$42.50
@@ -6325,7 +6325,7 @@ Your BTC position went from long # to long #. → 0.17 0.02
 Your BTC trades lost # this month, costs inside → $0.45
 Your BTC trades made # in all → $8.55
 Your ETH trades made # in all → $17.62
-Your SOL trades lost # in all → $36.80
+Your SOL trades lost # in all → $36.71
 Your best trade this month: SOL short, # → −$42.42
 Your best trade: ETH long, # → +$17.62
 Your buy at # fills on the way. → 49,050
@@ -6405,7 +6405,7 @@ of @ glass home → 1 | −$42.42 | +$17.62
 of what you trade with → −$52.61
 on the SOL you sold, fees inside → −$42.42
 only you hold it → $250.75 | 4%
-open trades, fees @ glass home → −$1.45
+open trades, fees @ glass home → −$1.54
 perpetual @ glass coin → 151.30 | −3.07% | 3,127.4 | +2.00%
 perpetual @ glass done → 50,250 | +2.53%
 perpetual @ glass home → 151.30 | −3.07%
@@ -6415,7 +6415,7 @@ rose @ phone markets → 0
 rose and @ glass markets → 1
 short @ glass place → −$42.42
 short @ phone place → −$42.42
-sold → +$5.62
+sold → +$5.71
 trade → +$9.00
 up to # → $1,005.00
 worth @ glass trade → $1,005.00
@@ -6822,8 +6822,8 @@ const TRUE_PART = `
 # below now @ glass markets → 6.3%
 # below the mark price now → 1% | 2% | 3% | 5% | 8%
 # below the price now → 2% | 3% | 5% | 8% | 12%
-# ended, # won @ glass coin → −$51.48 | +$471.04 | +$5.62 | +$17.62 | +$83.94
-# ended, # won @ glass markets → −$51.48 | +$5.62
+# ended, # won @ glass coin → −$51.48 | +$471.04 | +$5.71 | +$17.62 | +$83.94
+# ended, # won @ glass markets → −$51.48 | +$5.71
 # ended, # won @ phone coin → −$51.48 | +$471.04 | −$42.42 | +$17.62
 # of everything you have @ glass coin → 6.25 | 0.0321
 # of everything you have @ glass markets → 6.25
@@ -6969,7 +6969,7 @@ What # could do @ glass trade → $900
 What could be read → $13,793.91 | $13,793 | $945.00 | 6.25 | $100.39 | 0.0321 | −$28.75 | −2.95% | +$1.97 | +2.00% | 91
 What could be read: # → $13,793.91
 What it changed in all you have → −$1.89 | −$49.87 | −$2.82 | −$0.22 | −$0.23
-Spot PnL after fees → +$5.62
+Spot PnL after fees → +$5.71
 With this order @ desk whole → −$293.58
 Year @ glass worth → $13,793.91
 You earn when it falls → 50,250 | +2.53% | 151.30 | −3.07%

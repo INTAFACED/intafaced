@@ -2,14 +2,15 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { messageOf } from '@intafaced/feature-kit';
+import { pretendFrontDoor } from '@intafaced/feature-test-kit';
 import { Dice } from '@intafaced/pretend-chain';
 import postgres from 'postgres';
 import { Look } from './look.js';
 import { A_DAY, GONE, leftToday, most } from './allowance.js';
 import { aDayOlder } from './around.js';
-import { dollars, type Card, type Dated, type Somebody, type Wire } from './people.js';
+import { dollars, strangers, type Card, type Dated, type Somebody, type Wire } from './people.js';
 import { Paydays } from './paydays.js';
-import { SCENES } from './scenes.js';
+import { SCENES, CROWDS } from './scenes.js';
 import { DAY_MS, pause, Story, type Wrong } from './story.js';
 import { BankTown } from './town.js';
 import { Wallets } from './wallets.js';
@@ -52,7 +53,18 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
   const began = Date.now();
   const { seed, steps } = options;
   const dice = new Dice(`bank day ${seed}`);
-  const story = new Story(seed, dice);
+  const crowd = options.scene === undefined ? undefined : CROWDS[options.scene];
+  const story = new Story(
+    seed,
+    dice,
+    crowd === undefined
+      ? undefined
+      : strangers(
+          seed,
+          Array.from({ length: crowd }, (_, i) => `p${i + 1}`),
+          pretendFrontDoor(),
+        ),
+  );
   story.live = options.live ?? null;
   const look = new Look(story);
   const folder = mkdtempSync(join(tmpdir(), 'money-judge-bank-'));
@@ -345,8 +357,7 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
   try {
     await town.issuer.start();
     await town.rail?.start();
-    await book`INSERT INTO bank.personal_transfer_terms (asset_id, per_transfer_limit, daily_limit, fee)
-      VALUES ('USDC', 100000000, 100000000, 0) ON CONFLICT (asset_id) DO UPDATE SET per_transfer_limit = 100000000, daily_limit = 100000000, fee = 0`;
+    await opensTransfers(book);
     await town.wallets?.begins(story.people);
     await town.bank.start();
     for (const who of story.people) {
@@ -409,10 +420,7 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
     town.wallets?.station.plan(null);
     await story.starts();
     await paydays.settles(story.stays);
-    await settles(story, { look, night }, async (notice) => {
-      const rows = await book`SELECT reason FROM bank.card_notices WHERE purchase = ${notice} ORDER BY seq LIMIT 1`.catch(() => null);
-      return rows === null ? 'nobody could read why' : String(rows[0]?.['reason'] ?? 'no reason');
-    });
+    await settles(story, { look, night }, saysWhy(book));
   } catch (err) {
     failure = err;
     story.wrong('6 settles', `the day ended with ${messageOf(err).slice(0, 400)}`, 'end');
@@ -438,6 +446,18 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
   };
 }
 
+/** What one person may send another, which each bank decides for itself. */
+export async function opensTransfers(book: postgres.Sql): Promise<void> {
+  await book`INSERT INTO bank.personal_transfer_terms (asset_id, per_transfer_limit, daily_limit, fee)
+    VALUES ('USDC', 100000000, 100000000, 0) ON CONFLICT (asset_id) DO UPDATE SET per_transfer_limit = 100000000, daily_limit = 100000000, fee = 0`;
+}
+/** What the bank wrote down when it said no to a purchase. */
+export const saysWhy =
+  (book: postgres.Sql) =>
+  async (notice: string): Promise<string> => {
+    const rows = await book`SELECT reason FROM bank.card_notices WHERE purchase = ${notice} ORDER BY seq LIMIT 1`.catch(() => null);
+    return rows === null ? 'nobody could read why' : String(rows[0]?.['reason'] ?? 'no reason');
+  };
 /** Every transfer to another bank comes to its end, and the other bank has each of them once or not at all. */
 async function outside(
   story: Story,
@@ -448,6 +468,8 @@ async function outside(
   const ENDS: Readonly<Record<Wire['payee']['token'], string>> = { us: 'arrived', returned: 'returned', stopped: 'stopped' };
   for (const who of story.people)
     for (const wire of who.wires) {
+      // A bill at a shop is paid or not while they stand there.
+      if (wire.sale !== undefined) continue;
       if (wire.wantsOff && !GONE.includes(wire.stage) && wire.stage !== 'refused') await story.stopsWire(wire);
       if (wire.stage === null) await story.listsWires(who);
       const isAhead = wire.firstMs > Date.now();
@@ -474,7 +496,7 @@ async function outside(
           await story.listsWires(who);
           return wire.stage === ENDS[wire.payee.token] || wire.stage === 'cancelled';
         },
-        110_000,
+        300_000,
       );
     }
   // Its day can have come just now, and then it is on its way over there while this looks.
@@ -490,7 +512,7 @@ async function outside(
     const wire = all.find((one) => one.id === row['ref']);
     if (wire === undefined)
       story.wrong('2 once', `the other bank has a transfer that nobody asked for: ${JSON.stringify(row).slice(0, 200)}`);
-    else if (String(row['minor']) !== wire.minor.toString() || String(row['debit']) !== wire.cents.toString())
+    else if (String(row['minor']) !== wire.minor.toString() || String(row['debit']) !== (wire.cents - (wire.ours ?? 0n)).toString())
       story.wrong('1 every cent', `${wire.name} is ${JSON.stringify(row).slice(0, 200)} at the other bank`, wire.id);
     else if (['cancelled', 'refused'].includes(wire.stage ?? ''))
       story.wrong('4 as it is', `${wire.name} is called off, and the other bank has it`, `rail ${wire.id}`);
@@ -501,7 +523,7 @@ async function outside(
 }
 
 /** Everybody hears an answer, the shops finish, eight days go by for what no shop ever took, and then all of it has to be right to the cent. */
-async function settles(
+export async function settles(
   story: Story,
   { look, night }: { look: Look; night: () => Promise<void> },
   why: (notice: string) => Promise<string>,

@@ -24,7 +24,7 @@ export class Money {
     database: string,
     network: { url: string; token: string },
     front: Readonly<Record<string, string>>,
-    everyMs = 40,
+    { everyMs = 40, more = {} }: { everyMs?: number; more?: Readonly<Record<string, string>> } = {},
   ): Promise<Money> {
     const admin = postgres(database, { max: 1, onnotice: () => undefined });
     await admin`CREATE ROLE svc_money LOGIN PASSWORD 'test' CONNECTION LIMIT 6`;
@@ -54,6 +54,7 @@ export class Money {
       IDENTITY_URL: whoFroze.url,
       INTERNAL_SERVICE_BODY_BIND: 'require',
       ...front,
+      ...more,
     });
     await money.start();
     // The other part of the app that pays from the same wallets, and had promised nothing before.

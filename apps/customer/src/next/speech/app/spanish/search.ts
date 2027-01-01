@@ -398,10 +398,6 @@ export default {
   'Your trades are worth {replace} times what lies in trading': 'Tus operaciones valen {replace} veces lo que hay en trading',
   'What you closed and sold, with funding and fees. What you still hold isn’t in it.':
     'Lo que cerraste y vendiste, con funding y comisiones. Lo que aún tienes no está incluido.',
-  'What you closed and sold, with funding and fees. The fee of buying your {symbol} is in both figures.':
-    'Lo que cerraste y vendiste, con funding y comisiones. La comisión de comprar tu {symbol} está en las dos cifras.',
-  'What you closed and sold, with funding and fees, also the fee of buying the {symbol} you still hold.':
-    'Lo que cerraste y vendiste, con funding y comisiones, también la comisión de comprar el {symbol} que aún tienes.',
   'Trades that ended': 'Operaciones que terminaron',
   'Closed, whole or in part': 'Cerradas, enteras o en parte',
   'What you made on the {join} you sold': 'Lo que ganaste con {join} al vender',
@@ -436,6 +432,8 @@ export default {
   'Fees and what else was booked': 'Comisiones y lo demás que se registró',
   'Your {symbol} trades {made} {words}, costs inside': 'Tus operaciones de {symbol} {made} {words}, costes incluidos',
   'Nothing was booked on {symbol} {words}': 'No se registró nada en {symbol} {words}',
+  'You bought {symbol} {words} and sold none': 'Compraste {symbol} {words} y no vendiste nada',
+  'You bought {symbol} and have sold none': 'Compraste {symbol} y no has vendido nada',
   'The days before': 'Los días anteriores',
   'Your {side}, still open': 'Tu {side}, aún abierto',
   'Your {symbol} {side} has brought you {usd} so far': 'Tu {side} de {symbol} te ha dado {usd} hasta ahora',
@@ -447,8 +445,6 @@ export default {
   'No {symbol} trade of yours is booked': 'No hay ninguna operación tuya de {symbol} registrada',
   'No {symbol} trade of yours is booked, and you own none': 'No hay ninguna operación tuya de {symbol} registrada, y no tienes nada',
   'Your {symbol} trades {made} in all': 'Tus operaciones de {symbol} {made} en total',
-  'Fees and funding inside. Coins you own stand apart, but the fee of buying them is in both.':
-    'Comisiones y funding incluidos. Las monedas que tienes van aparte, pero la comisión de comprarlas está en los dos.',
   'Fees and funding inside. Coins you own are counted by themselves.':
     'Comisiones y funding incluidos. Las monedas que tienes se cuentan por separado.',
   'Your last trade: {baseOf} {sided}, {usd}': 'Tu última operación: {baseOf} {sided}, {usd}',

@@ -154,7 +154,7 @@ test('the blocks of what ended come to the figure above them, coins that were so
         soFar: booked,
         won: 4,
         lost: 2,
-        markets: [{ market: 'HYPE/USDC', booked: '-0.677', sold: true }],
+        markets: [{ market: 'HYPE/USDC', booked: '-0.677', made: '-0.677', sold: true }],
       });
   // Room for so many blocks.
   const wide = (blocks: number) => vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(blocks * 78);
