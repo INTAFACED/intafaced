@@ -1,7 +1,6 @@
-t = await open('phone'); const p = t.page || page;
-await t.snap('k-ph-now');
-await p.getByRole('button',{name:/^SOL stop loss 142\.50/}).first().click(); await p.waitForTimeout(2500);
-await t.snap('k-ph-stoppage');
+t = await open('phone'); const p = t.page;
+await p.waitForTimeout(8000);
+await t.snap('k-ph-stoppage-late');
 const b = await p.locator('body').innerText();
-const i = b.indexOf('At a price');
-return String(!!t.page) + ' ' + b.slice(Math.max(0,i), i+800).replace(/\n+/g,' | ');
+const i = b.indexOf('If it fires');
+return b.slice(Math.max(0,i), i+400).replace(/\n+/g,' | ');
