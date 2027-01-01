@@ -1,2 +1,11 @@
-await t.go('/desk'); await page.waitForTimeout(1500);
-print((await page.locator('body').innerText()).slice(0,1500));
+print(new Date().toISOString());
+await page.waitForTimeout(61000);
+await kit.price('SOL', 147.9);
+await page.waitForTimeout(6000);
+await page.goto('about:blank');
+await kit.clock(new Date(Date.now()+9*3600e3).toISOString());
+await page.waitForTimeout(4000);
+await page.goto('https://app.intafaced.com/').catch(e=>print(e.message));
+await page.waitForTimeout(7000);
+await t.snap('m2-morning-home');
+print((await page.locator('body').innerText()).slice(0,1200));
