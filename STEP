@@ -1,20 +1,25 @@
 for (const size of ['laptop','phone']) {
-  const tester = await home(size);
+  const tester = await open(size);
   const p = tester.page;
   const phone = size === 'phone';
-  const row = p.getByText(/Buy BTC spread.*left/).filter({visible:true}).first();
-  await row.waitFor({timeout:20000});
-  await row.scrollIntoViewIfNeeded();
-  print([size, 'Upcoming',await row.innerText()]);
-  print(await tester.snap('upcoming'));
-  if (!phone) await p.keyboard.press('Control+k');
-  const input=p.getByRole('combobox').filter({visible:true}).last();
-  const answer=p.locator('.found, .inkbody').filter({visible:true}).last();
-  for (const query of ['my orders','what do i have open']) {
-    await input.fill(query);
-    await answer.getByText(/Buy BTC spread/).first().waitFor({timeout:15000});
-    await kit.wait(500);
-    print([size, query,await answer.innerText()]);
-    print(await tester.snap(query.replaceAll(' ','-')));
+  const button = (name) => p.getByRole('button',{ name, exact:true }).filter({visible:true}).last();
+  const { origin } = new URL(p.url());
+  for (const action of ['stop','half','close']) {
+    await p.goto(origin + (phone ? '/coin/BTC' : '/trade/futures?symbol=BTC-PERP'));
+    if (action === 'stop') {
+      if (phone) {
+        await button('Set stop loss').click();
+        await button('3%').click();
+        await button('Review').click();
+      } else {
+        await button(/^Edit .* exits$/).click();
+        await p.getByRole('textbox',{name:'Stop loss',exact:true}).fill('51000');
+        await button('Review exits').click();
+      }
+    } else await button(action === 'close' ? 'Close' : phone ? 'Close half' : /^Close half of /).click();
+    const dialog = p.getByRole('dialog').last();
+    await dialog.getByText(/spread/i).first().waitFor({timeout:12000});
+    print([size, action,await dialog.innerText()]);
+    print(await tester.snap(action));
   }
 }
