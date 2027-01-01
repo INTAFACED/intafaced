@@ -1,2 +1,38 @@
 const ticket = page.locator('section.ticket').first();
-return { n: await page.locator('section.ticket').count(), html: (await ticket.innerHTML()).slice(0,3500), dialogs: await page.getByRole('dialog').count(), focus: await page.evaluate(()=>document.activeElement.outerHTML.slice(0,200)) };
+const state = async (name) => ({ step: name,
+  focus: await page.evaluate(() => { const a = document.activeElement; return { tag: a.tagName, field: a.closest('[data-label]')?.getAttribute('data-label') ?? null, value: a.value ?? null }; }),
+  note: await ticket.locator('.orderAction small').innerText().catch(() => null),
+  key: await ticket.locator('.orderAction .cta').innerText(),
+  disabled: await ticket.locator('.orderAction .cta').isDisabled(),
+  dialogs: await page.getByRole('dialog').count() });
+const out = [];
+const cta = ticket.locator('.orderAction .cta');
+await cta.click(); await page.waitForTimeout(700);
+out.push(await state('risk empty, click Review'));
+await t.snap('05-empty-risk');
+await page.keyboard.press('Enter'); await page.waitForTimeout(700);
+out.push(await state('risk empty, Enter'));
+await ticket.getByText('limit', { exact: true }).click();
+await page.waitForTimeout(700);
+const field = (l) => ticket.locator(`[data-label="${l}"] input`);
+const labels = await ticket.locator('[data-label]').evaluateAll(a => a.map(x => x.getAttribute('data-label')));
+out.push({ labels });
+const amount = field(labels.find(l => /risk|size|lose/i.test(l)));
+await amount.fill('50');
+await field('Limit price').fill('');
+await field('Limit price').blur();
+await cta.click(); await page.waitForTimeout(700);
+out.push(await state('limit price emptied, click Review'));
+await t.snap('06-empty-limit');
+await ticket.getByText('stop entry', { exact: true }).click();
+await page.waitForTimeout(700);
+await field('Trigger price').fill(''); await field('Trigger price').blur();
+await cta.click(); await page.waitForTimeout(700);
+out.push(await state('trigger emptied, click Review'));
+await t.snap('07-empty-trigger');
+await ticket.getByText('market', { exact: true }).click();
+await page.waitForTimeout(500);
+await amount.fill(''); await amount.blur();
+await cta.click(); await page.waitForTimeout(700);
+out.push(await state('market, emptied, click Review'));
+return out;
