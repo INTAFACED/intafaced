@@ -771,9 +771,15 @@ export const REFUSED = {
   ],
   'get_paid.practice_only': ['This is only for trying things out.', 'Esto es solo para probar.'],
   'get_paid.service_only': ['Only whoever keeps the cards can ask this.', 'Esto solo lo puede pedir quien maneja las tarjetas.'],
-  'get_paid.site_wrong': 'Esa dirección no es la de la tienda.',
-  'get_paid.hook_refused': 'No mandamos mensajes a esa dirección. La tienda puede consultarnos igual.',
-  'get_paid.shop_key_wrong': 'Esta clave no abre ninguna tienda. Creá una nueva.',
+  'get_paid.site_wrong': ['That address isn’t the shop’s.', 'Esa dirección no es la de la tienda.'],
+  'get_paid.hook_refused': [
+    'We don’t send messages to this address. Your shop can still ask us itself.',
+    'No mandamos mensajes a esa dirección. La tienda puede consultarnos igual.',
+  ],
+  'get_paid.shop_key_wrong': [
+    'This key opens no shop here. Make a new one in Get paid.',
+    'Esta clave no abre ninguna tienda. Creá una nueva en Cobrar.',
+  ],
   'get_paid.shut': ['This link takes no payments right now.', 'Este enlace no recibe pagos ahora.'],
   'get_paid.sign_in': ['Sign in first.', 'Primero iniciá sesión.'],
   'get_paid.signature_wrong': ['The signature doesn’t fit. Nothing was sent.', 'La firma no coincide. No se envió nada.'],
