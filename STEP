@@ -1,19 +1,5 @@
-const q = page.getByRole('combobox',{name:'Search, trade or do anything'})
-for (let i=0;i<3 && await q.isVisible().catch(()=>false);i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(500) }
-await page.keyboard.press('Control+k'); await page.waitForTimeout(400)
-await page.keyboard.press('Control+a'); await page.keyboard.type('btc leaders charts and notify'); await page.waitForTimeout(3000)
-await t.snap('l18-btc-leaders')
-const leaders = (await page.getByRole('option').allInnerTexts()).slice(-6).join(' || ').replace(/\n/g,' | ').slice(0,600)
-for (let i=0;i<3 && await q.isVisible().catch(()=>false);i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(500) }
-await page.getByRole('button',{name:'Home',exact:true}).or(page.getByRole('link',{name:'Home',exact:true})).first().click()
-await page.waitForTimeout(4000)
-await t.snap('l19-home')
-await page.keyboard.press('Control+k'); await page.waitForTimeout(400)
-await page.keyboard.type('open charts'); await page.waitForTimeout(1500)
-await page.keyboard.press('Enter'); await page.waitForTimeout(5000)
-await t.snap('l20-back')
-const back = { url: page.url(), size: await page.locator('input').evaluateAll(a=>a.map(x=>x.value).filter(v=>v)) }
-await page.reload(); await page.waitForTimeout(9000)
-await t.snap('l21-reload')
-const re = { url: page.url(), size: await page.locator('input').evaluateAll(a=>a.map(x=>x.value).filter(v=>v)) }
-return { leaders, back, re }
+t = await home('phone')
+await page.waitForTimeout(2000)
+await t.snap('p1-home')
+const names = await page.getByRole('button').evaluateAll(a=>a.map(b=>(b.getAttribute('aria-label')||b.innerText).replace(/\n/g,' ').slice(0,40)).filter(Boolean).slice(0,30))
+return { url: page.url(), names }
