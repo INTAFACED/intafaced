@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Email"]);
+await globalThis.nc.do(print, ["type","h5-nextday@local-test.invalid"]);
