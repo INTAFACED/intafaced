@@ -1,8 +1,10 @@
-await t.go('/money');
-await page.waitForTimeout(2000);
-await page.getByRole('button', { name: /Protected money.*Set up/ }).first().click();
-await page.waitForTimeout(5000);
-await t.snap('43-protected-while-stopped');
-const txt = await page.locator('body').innerText();
-const b = await page.getByRole('button').evaluateAll(e=>e.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(Boolean));
-return JSON.stringify(b.slice(7,30)) + '\n' + txt.slice(0,2200);
+const ph = await open('phone');
+await ph.go('/money');
+await ph.page.waitForTimeout(2000);
+await ph.snap('44-phone-money');
+await ph.page.getByRole('button', { name: /Protected money/ }).first().click();
+await ph.page.waitForTimeout(5000);
+await ph.snap('45-phone-protected');
+const txt = await ph.page.locator('body').innerText();
+const b = await ph.page.getByRole('button').evaluateAll(e=>e.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(Boolean));
+return JSON.stringify(b) + '\n' + txt.slice(0,2500);
