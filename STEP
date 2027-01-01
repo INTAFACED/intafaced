@@ -1,7 +1,7 @@
 const seen=[]; const on=r=>{ if(/owner=/.test(r.url())) seen.push({u:r.url().replace(/^https?:\/\/[^/]+/,''), a:r.headers().authorization}); };
 page.on('request',on); await page.waitForTimeout(100); await t.draws(30); await page.waitForTimeout(5000); page.off('request',on);
 const s=seen[0]; const owner=new URL('http://x'+s.u).searchParams.get('owner');
-const out=await page.evaluate(async ({owner,a})=>{ const r=await fetch('/api/trade/api/v1/venue/protections',{method:'POST',headers:{authorization:a,'content-type':'application/json'},body:JSON.stringify({owner,clientOrderId:'look-stop-1',kind:'stop_market',side:'sell',symbol:'BTC-PERP',amount:'0.02033',triggerPrice:'47000',triggerSource:'index'})}); return [r.status,(await r.text()).slice(0,300)]; },{owner,a:s.a});
+const out=await page.evaluate(async ({owner,a})=>{ const r=await fetch('/api/trade/api/v1/venue/protections',{method:'POST',headers:{authorization:a,'content-type':'application/json'},body:JSON.stringify({owner,clientOrderId:'look-stop-2',kind:'stop_market',side:'sell',symbol:'BTC-PERP',quantity:'0.02033',triggerPrice:'47000',triggerSource:'index'})}); return [r.status,(await r.text()).slice(0,300)]; },{owner,a:s.a});
 await page.waitForTimeout(6000);
 await t.snap('b-server-stop');
 return out;
