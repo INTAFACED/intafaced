@@ -13,6 +13,8 @@ interface Plant extends Change {
   readonly name: string;
   /** Not in the service's own `dist`, but in the one of a package that it stands on. */
   readonly in?: string;
+  /** It is played in this scene of its part, and not on random days. */
+  readonly scene?: string;
   /** It shows only where svc-money is asked too. */
   readonly beside?: true;
 }
@@ -388,6 +390,20 @@ const GET_PAID: readonly Plant[] = [
     from: '.reduce((a, b) => (b < a ? b : a), BigInt(offer.units))',
     by: '.reduce((a, b) => (b < a ? a : a), BigInt(offer.units))',
   },
+  {
+    name: 'nobody is shown the lower price',
+    file: 'rows.js',
+    from: 'isSkipped(p) || isDearer(p, price))',
+    by: 'isSkipped(p))',
+    scene: 'a lower price is signed, and the days go by',
+  },
+  {
+    name: 'what was signed for less waits for the price of before',
+    file: 'rows.js',
+    from: '        n: p.n,\n        units: BigInt(p.units),',
+    by: '        n: p.n,\n        units: BigInt(p.was_units[0] ?? p.units),',
+    scene: 'a lower price is signed, and the days go by',
+  },
   { name: 'the higher price is taken after all', file: 'judge.js', from: 'if (p.units > c.units)', by: 'if (false)' },
   {
     name: 'now and then to another wallet',
@@ -474,8 +490,8 @@ const GET_PAID: readonly Plant[] = [
   {
     name: 'what goes back is still called theirs',
     file: 'views.js',
-    from: 'left: toAmount(cameUnits(p) - back - coming)',
-    by: 'left: toAmount(cameUnits(p) - coming)',
+    from: 'left: toAmount(cameUnits(p) - back - coming - kept)',
+    by: 'left: toAmount(cameUnits(p) - coming - kept)',
   },
   {
     name: 'the sum on top forgets what went back',
@@ -661,8 +677,7 @@ for (const [i, plant] of plants.entries()) {
       v.of,
       '--from',
       v.from,
-      '--days',
-      v.days,
+      ...(plant.scene === undefined ? ['--days', v.days] : ['--scenes', plant.scene]),
       '--at-once',
       v['at-once'],
       '--service',

@@ -133,7 +133,9 @@ it('the pool loses something: before the yes it is asked anew, and after it noth
   // Read anew, it goes. Right before it is sent the pool loses something more.
   const two = await press(ben, id, '25');
   let asked = 0;
-  w.freezeAsked = async (who) => void (who === ben.id && asked++ === 1 && (await savings.loses(ben)));
+  let loss: Promise<void> | undefined;
+  // Nobody waits longer than 3 seconds for that answer, so a later question waits for the same loss.
+  w.freezeAsked = async (who) => void (who === ben.id && asked++ >= 1 && (await (loss ??= savings.loses(ben))));
   await w.ok(ben, call.SPEND_SIGN, two);
   await until('the network to refuse it', async () => asked, { good: (times) => times > 3 });
   w.freezeAsked = null;

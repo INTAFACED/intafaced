@@ -509,7 +509,7 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
   }
 }
 
-const stepAt = (market: UserVenueMarket, price: Amount): Amount =>
+export const stepAt = (market: UserVenueMarket, price: Amount): Amount =>
   parseAmount(
     priceStepOf(
       { tickSize: formatAmount(market.tickSize), priceSignificantFigures: market.priceSignificantFigures ?? null },
@@ -517,7 +517,7 @@ const stepAt = (market: UserVenueMarket, price: Amount): Amount =>
     ),
   );
 /** That far under a price, on a step the exchange takes. */
-function worse(market: UserVenueMarket, price: Amount, bps: number): Amount {
+export function worse(market: UserVenueMarket, price: Amount, bps: number): Amount {
   const under = sub(price, mulBps(price, bps, 'floor'));
   return down(under, stepAt(market, under));
 }

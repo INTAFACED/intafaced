@@ -19,6 +19,7 @@ cd packages/money-judge
 node dist/play.js --from 1 --days 20                                  # svc-money and svc-personal-pay
 node dist/play.js --part get-paid,people-pay,wallet-promises --days 20 # all that pay out of one wallet
 node dist/play.js --part wallet-promises --from 7 --days 1 --log      # one day of one service, told step by step
+node dist/play.js --part get-paid --scenes all                        # what random days meet once in hundreds, built on purpose
 node dist/bank/play.js --program ../../target/debug/svc-bank --days 5 # the bank (cargo build -p svc-bank, and a nats-server)
 node dist/bank/play.js --program ../../target/debug/svc-bank --scenes all
 node dist/bank/play.js --program ../../target/debug/svc-bank --money ../../services/svc-money --days 5 # one limit over Spending and the wallet
@@ -39,7 +40,7 @@ On the network (`src/book.ts`):
 7. When the faults are over, nothing stays unclear.
 8. Whoever was told that nothing moved can rely on it.
 
-**What may stay although a service took it (7).** In the end everybody has the money, so whatever was taken has to leave. A payment stays rightly only for one of six reasons, and the book checks each by itself (`isOver`): somebody heard that they stopped it or that its seller ended it, its giver had turned everything off, a freeze came between, a month before it never came or went back whole, the wallet had too little for three minutes when a first month was due, or its own time was over before the faults were. A stop that nobody heard an answer to excuses nothing: they press it again. What a service says is no reason.
+**What may stay although a service took it (7).** In the end everybody has the money, so whatever was taken has to leave. A payment stays rightly only for one of seven reasons, and the book checks each by itself (`isOver`): somebody heard that they stopped it or that its seller ended it, its giver had turned everything off, a freeze came between, a month before it never came or went back whole, the wallet had too little for three minutes when a first month was due, a first month cost less than they had signed for until its time was over and they never signed the lower price, or its own time was over before the faults were. A stop that nobody heard an answer to excuses nothing: they press it again. A lower price excuses nothing where they signed it, or asked what there is to sign and weren't shown it. What a service says is no reason.
 
 **What counts for a day (5).** What is there for good counts at the second when it left. Everything else that was taken counts for as long as it can still leave, however long ago it was agreed to, and also when it only begins later. No 24 hours in which the new one can leave may hold more than they said. Each press is held against the limit that was in force when that very press got to the service, and no other one's. A higher one is in force only a day after they said it, so it never counts for a press that got there before, whatever the day is by the time the answer comes.
 
@@ -66,6 +67,8 @@ A green day says something only if something happened in it. Where hardly any pa
 ```sh
 node dist/plants.js --of wallet-promises
 ```
+
+A mistake that random days hardly ever meet names the scene that shows it.
 
 `src/bank/scenes.ts` plays what once went wrong at the bank, without any dice. They were red on the bank that had those faults.
 

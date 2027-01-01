@@ -30,6 +30,8 @@ export interface Coin {
   readonly token?: string | null;
   /** What one of it counts, where whoever keeps it says so. Left out: its market says it. */
   readonly each?: Dec;
+  /** What of it can be sold where it lies (`Holding.free`). Left out: nothing that was said, and in no sum. */
+  readonly free?: Dec;
 }
 /** What the exchange keeps a part of the dollars back for. */
 export interface Kept {
@@ -185,7 +187,9 @@ function together(coins: readonly Coin[]): Coin[] {
   for (const { amount, ...one } of coins) {
     const key = `${one.sure}:${one.asset}`;
     const was = sums.get(key);
-    sums.set(key, { ...one, amount: add(was?.amount ?? ZERO, dec(amount) ?? ZERO) });
+    // What is lent or owed beside it says nothing of what is free, and takes nothing from it.
+    const free = one.free ?? was?.free;
+    sums.set(key, { ...one, ...(free === undefined ? {} : { free }), amount: add(was?.amount ?? ZERO, dec(amount) ?? ZERO) });
   }
   return [...sums.values()].filter((one) => one.amount !== ZERO).map((one) => ({ ...one, amount: str(one.amount) }));
 }
@@ -284,6 +288,7 @@ export function haveOf(seen: Seen, now: number): Have {
         value: value === null ? null : str(value),
         change24h: sure ? seen.change(asset, where) : null,
         where,
+        ...(coin.free === undefined ? {} : { free: coin.free }),
         ...(onItsWay ? { onItsWay } : {}),
         ...aside(where, onItsWay),
       });

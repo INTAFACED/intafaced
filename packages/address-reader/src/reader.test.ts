@@ -40,6 +40,23 @@ it('takes the entry and the liquidation price of a position as the exchange prin
   expect(await at({})).not.toHaveProperty('liquidation');
 });
 
+it('reads what an account lent and owes, each with its interest', async () => {
+  const { exchange, reader } = reading();
+  const side = (value: string) => ({ basis: '1.0', value });
+  exchange.answers.borrowLendUserState = {
+    tokenToState: [
+      [0, { borrow: side('741.21360735'), supply: side('0.0') }],
+      [197, { borrow: side('0.0'), supply: side('0.0242645075') }],
+      [360, { borrow: side('0.0'), supply: side('0.0') }],
+    ],
+  };
+  const loans = await reader.loans(ADDRESS);
+  expect(loans.map(({ token, total }) => [token, formatAmount(total)])).toEqual([
+    [0, '-741.21360735'],
+    [197, '0.0242645075'],
+  ]);
+});
+
 it('asks how an account keeps its money only when the live line does not say it', async () => {
   const { exchange, reader } = reading({ coins: [usdc('5.0')] });
   exchange.money = null;
