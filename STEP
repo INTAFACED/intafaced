@@ -1,2 +1,2 @@
-await page.reload(); await page.waitForTimeout(8000);
-await t.snap('now'); print(await page.locator('.fo-side button').allInnerTexts()); print((await page.locator('.fo-hero').innerText()).slice(0,900));
+for (let i=0;i<11;i++){ await page.waitForTimeout(5000); if (!(await page.locator('.fo-hero').innerText()).includes('You can leave')) break; }
+const x = await page.locator('.fo-hero').innerText(); print((x.includes('You can leave') ? 'STILL ' : 'DONE ') + x.match(/\d+%/)?.[0] + JSON.stringify(await page.locator('.fo-hero button').allInnerTexts())+ x.slice(0,700));
