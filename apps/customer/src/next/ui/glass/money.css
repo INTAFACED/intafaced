@@ -2855,7 +2855,8 @@
   }
 }
 /* Here the months need more width than what moved lately: in two columns with their names whole, and the note and the buttons under them. */
-@media (min-width: 1161px) and (max-width: 1660px) and (max-height: 800px), (min-width: 1161px) and (max-width: 1400px) and (max-height: 900px) {
+@media (min-width: 1161px) and (max-width: 1660px) and (max-height: 800px),
+  (min-width: 1161px) and (max-width: 1400px) and (max-height: 900px) {
   .money {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.14fr) 372px;
   }
