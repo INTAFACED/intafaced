@@ -1,0 +1,5 @@
+await t.go('/money'); await t.draws(30).catch(()=>{});
+await page.waitForTimeout(3000);
+await t.snap('money-start');
+print((await page.locator('body').innerText()).slice(0,3000));
+print(JSON.stringify(await kit.pressable(page)).slice(0,2500));
