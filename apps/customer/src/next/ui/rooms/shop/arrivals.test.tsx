@@ -41,48 +41,72 @@ it('speaks the whole rupiah on the code, including the largest twelve-digit amou
 });
 
 const paid = { id: 'first', minor: '45000', arrivedMs: '1100', receipt: 'number' } as ShopSale;
-const day = (sales: ShopSale[], checked = true): ShopDay => ({ sales, checked, shop: null, staff: [], me: null });
-it('only announces locally issued sales with confirmed receipts, once even if seen after reconnect or reload', () => {
+const day = (sales: ShopSale[], now: number, checked = true): ShopDay => ({
+  sales,
+  checked,
+  nowMs: String(now),
+  shop: null,
+  staff: [],
+  me: null,
+});
+it('announces a local receipt once after a short drop, never another till’s or after reload', () => {
   const seen = new Arrivals(),
     say = vi.fn();
-  seen.read(day([]), 1000, say);
   seen.issued('first');
   seen.read(
-    day([
-      { ...paid, receipt: null },
-      { ...paid, id: 'other till' },
-    ]),
-    1200,
+    day(
+      [
+        { ...paid, receipt: null },
+        { ...paid, id: 'other till' },
+      ],
+      1100,
+    ),
     say,
   );
   expect(say).not.toHaveBeenCalled();
-  seen.read(day([paid]), 1500, say);
+  seen.read(day([paid], 4100), say);
   expect(say).toHaveBeenCalledWith('Empat puluh lima ribu rupiah diterima');
-  seen.read(day([paid]), 1800, say);
+  seen.read(day([paid], 4300), say);
   seen.issued('other');
-  seen.read(day([{ ...paid, id: 'other' }]), 1900, say);
-  seen.resetBaseline();
-  seen.read(day([paid]), 2000, say);
-  const reloaded = new Arrivals();
-  reloaded.read(day([]), 2000, say);
-  reloaded.read(day([paid]), 2100, say);
+  seen.read(day([{ ...paid, id: 'other' }], 4500), say);
+  new Arrivals().read(day([paid], 4600), say);
   expect(say).toHaveBeenCalledTimes(1);
 });
-it('does not catch up on old payments after a nap, a missing answer or a hidden tab', () => {
-  for (const stop of ['sleep', 'offline', 'checking']) {
+it('waits for a checked book with a server clock, then announces a recent receipt even after a long sleep', () => {
+  const seen = new Arrivals(),
+    say = vi.fn(),
+    recent = { ...paid, arrivedMs: '100000' };
+  seen.read(day([], 1000), say);
+  seen.issued('first');
+  seen.read(day([recent], 100100, false), say);
+  seen.read({ ...day([recent], 100200), nowMs: undefined }, say);
+  expect(say).not.toHaveBeenCalled();
+  seen.read(day([recent], 159999), say);
+  expect(say).toHaveBeenCalledOnce();
+});
+it('leaves arrivals a minute old or older silent on reconnect', () => {
+  for (const age of [60000, 80000]) {
     const seen = new Arrivals(),
       say = vi.fn();
-    seen.read(day([]), 1000, say);
     seen.issued('first');
-    if (stop === 'offline') seen.resetBaseline();
-    if (stop === 'checking') seen.read(day([], false), 1200, say);
-    seen.read(day([paid]), stop === 'sleep' ? 80000 : 1400, say);
-    seen.read(day([paid]), 81000, say);
+    seen.read(day([paid], 1100 + age), say);
+    seen.read(day([paid], 1100 + age + 2000), say);
     expect(say).not.toHaveBeenCalled();
-    seen.issued('new');
-    seen.read(day([{ ...paid, id: 'new', receipt: 'new' }]), 82000, say);
-    expect(say).toHaveBeenCalledTimes(1);
   }
+});
+it('rings only for the newest arrival in a batch, even when codes were issued in another order', () => {
+  const seen = new Arrivals(),
+    say = vi.fn(),
+    sales = [
+      paid,
+      { ...paid, id: 'second', receipt: 'b', arrivedMs: '3100', minor: '1000' },
+      { ...paid, id: 'third', receipt: 'c', arrivedMs: '2100' },
+    ];
+  for (const sale of sales) seen.issued(sale.id);
+  seen.read(day(sales, 4100), say);
+  seen.read(day(sales, 5100), say);
+  expect(say).toHaveBeenCalledOnce();
+  expect(say).toHaveBeenCalledWith('Seribu rupiah diterima');
 });
 const plug = { kept: keeper({ read: () => 'shop', watch: () => () => {} }) };
 function Player() {
@@ -156,6 +180,25 @@ it('keeps the screen awake, rings without a local voice, and speaks only through
   const next = await draw();
   expect(next.host.textContent).toContain('Sound off');
   await next.close();
+});
+it('tries to resume previously opened audio when a locked phone returns', async () => {
+  const resume = vi.fn(async () => {});
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      state = 'suspended';
+      resume = resume;
+      async close() {}
+    },
+  );
+  const page = await draw();
+  await page.press('Open');
+  expect(resume).toHaveBeenCalledOnce();
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  expect(resume).toHaveBeenCalledTimes(2);
+  await page.close();
 });
 it('offers one press to recover audio blocked by the browser', async () => {
   vi.stubGlobal(

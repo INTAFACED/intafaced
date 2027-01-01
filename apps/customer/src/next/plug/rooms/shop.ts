@@ -97,6 +97,8 @@ export interface Cashier {
 export interface ShopDay {
  /** False: nobody could say what came in. */
  checked:boolean;
+ /** Server time of this reading. Without it a till can show receipts but cannot tell which to announce. */
+ nowMs?:string|undefined;
  /** Null: it has no name yet, and sells nothing before that. */
  shop:Shop|null;
  /** The cashier this account works as now, who reads only what they sold. Null: whoever reads it is the owner. */

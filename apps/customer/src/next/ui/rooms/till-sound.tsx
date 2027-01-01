@@ -69,6 +69,10 @@ export function useTillSound(active: boolean, plug: Pick<Plug, 'kept'>) {
   useEffect(() => {
     const quiet = () => {
       if (document.hidden) stop();
+      else {
+        const a = audio.current;
+        if (a && a.state !== 'running' && a.state !== 'closed') void a.resume().catch(() => {});
+      }
     };
     document.addEventListener('visibilitychange', quiet);
     return () => {
@@ -133,6 +137,8 @@ export function useTillSound(active: boolean, plug: Pick<Plug, 'kept'>) {
   };
   return {
     play,
+    // Consume muted receipts, but let the next fresh book retry after a phone wakes.
+    ready: () => !on || audio.current?.state === 'running',
     unlock: on ? unlock : undefined,
     controls: (
       <p>
