@@ -152,7 +152,7 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
         asks: true,
       });
     case 'renew password':
-      return one('Change password', 'Send me a code', (v) => ({ do: 'renew password', next: v['password'] ?? '' }), {
+      return one('Change password', 'Send code', (v) => ({ do: 'renew password', next: v['password'] ?? '' }), {
         lead: 'Confirm the change with the code we email you. Your old password won’t restore access.',
         fields: [{ id: 'password', label: 'New password', kind: 'password new', hint: '12 characters or more' }],
         leaves: 'sign in',
