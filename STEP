@@ -1,7 +1,6 @@
-t = await open('phone'); page = t.page;
-const u = new URL(page.url()); await page.goto(u.origin + '/my/borrow'); await page.waitForTimeout(9000);
-await t.snap('p-borrow');
-await page.getByRole('textbox', { name: /Repay/ }).fill('50.25'); await page.waitForTimeout(1200);
-await page.getByRole('button', { name: /^Repay \$50\.25/ }).click(); await page.waitForTimeout(6000);
-await t.snap('p-repaid-part');
-let b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Amount owed'), b.indexOf('Amount owed')+900).replace(/\n+/g,' | '));
+await page.goto(new URL(page.url()).origin + '/money'); await page.waitForTimeout(7000);
+await page.getByRole('button', { name: /^Bitcoin 0\.0|^BitcoinBTC 0\.0|Bitcoin.*0\.00/ }).first().click().catch(e=>print('no own row'));
+await page.waitForTimeout(3000);
+await t.snap('coin-page');
+print(String(await kit.pressable(page)).slice(-900));
+const b = await page.locator('body').innerText(); print(b.slice(-900).replace(/\n+/g,' | '));
