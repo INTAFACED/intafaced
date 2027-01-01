@@ -1,4 +1,7 @@
-await page.getByRole('button',{name:/^Protect your money/}).or(page.getByRole('link',{name:/^Protect your money/})).first().click();
-await page.waitForTimeout(3500);
-await t.snap('l-limits');
-return [page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,2600), await kit.pressable(page)];
+await t.go('/money'); await page.waitForTimeout(3000);
+const b = page.getByRole('button',{name:/can leave|leaves now|can still/i});
+const names = await b.evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.innerText));
+await b.first().click(); await page.waitForTimeout(3000);
+await t.snap('l-canleave');
+const a = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+return [names, page.url(), a.slice(60,2200), await kit.pressable(page)];
