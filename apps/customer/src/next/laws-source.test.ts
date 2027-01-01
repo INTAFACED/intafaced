@@ -9937,8 +9937,9 @@ ui/glass/money-form.tsx
   .to → to ×6 | from ×2
   .words → amount
   =Keeps → keeps
+  =Out → wallet
   =Trouble → plain#0:children
-  =after → sub#0:before | sub#1:moved | add#0:before | add#1:moved
+  =after → add#0:before | add#1:moved
   =before → add#0:a | add#1:amount
   =both → from
   =brings → move
@@ -9991,10 +9992,12 @@ ui/glass/money-form.tsx
   Send to ## this addressMove to ## → plain#0:words | changed | to
   Takes about → takes
   Transfer() useKnown#0 → safeMoney
+  aria-label=<button → wallet
   autoFocus=<input → out
   isEmpty() isZero#0 → value
   most=<Amount → most ×2
   move .id → move
+  of=<Sign → wallet
   on=<Out → to
   onBlur=<input → left
   onChange=<input → target.value | target ×2
@@ -10003,6 +10006,7 @@ ui/glass/money-form.tsx
   onKeyDown=How much of it → add#0:ratio | add#1:s
   shift .from → from
   shift .to → to
+  title=<button → wallet
   to # → to
   to → to
   useTill() leaves#0 → from ×2
@@ -10889,13 +10893,14 @@ ui/glass/sums.tsx
   # min → round#0:takes
   # then# → after
   =Makes → of
-  =after → sub#0:before | neg#0:by | add#0:before | add#1:by
   =all → round·0·half-up | round#0:change
   =at → price
   =bare → value
   =before → add#0:n | add#1:amount | add#2:borrowed.amount | add#2:borrowed
   =byIdeas → round·0·half-up | round#0:byIdeas
   =coins → sub#0:all | sub#1:trades | sub#1:byIdeas
+  =left → neg#0:by | add#0:before | add#1:by
+  =leftOf → sub#0:before | sub#1:goes
   =leverage → leverage ×2
   =rest → from | neg#0:amount
   =sum → x ×2 | many·5 | cash·0 | v

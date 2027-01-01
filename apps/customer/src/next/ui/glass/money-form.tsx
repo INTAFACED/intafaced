@@ -7,7 +7,7 @@ import { noBetter } from '../../base/cents.ts';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { carried } from '../../base/carried.ts';
 import { did, type Did } from '../../base/command/did.ts';
-import { add, cmp, div, isDec, isZero, min, mul, plain as plainDec, sub, toPixel, toStep } from '../../base/dec.ts';
+import { add, cmp, div, isDec, isZero, min, mul, plain as plainDec, toPixel, toStep } from '../../base/dec.ts';
 import { useFrozen } from '../../base/frozen.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -65,6 +65,7 @@ import { GlassPay } from '../pay/glass.tsx';
 import { secs } from './cost-rows.ts';
 import { Hold } from './hold.tsx';
 import { Dot, Lens } from './parts.tsx';
+import { leftOf } from './sums.tsx';
 import { sign } from './signs.ts';
 import { entered, useGoing } from './stage-parts.tsx';
 import { useOn, useStill } from '../columns/kept.ts';
@@ -286,7 +287,7 @@ function Lands({
     const lies = all.filter((h) => h.asset === d.asset && h.where === where && !h.onItsWay),
       before = lies.reduce<Dec>((a, h) => add(a, h.amount), '0'),
       moved = side === 'from' ? v?.amount : v?.arrives,
-      after = moved ? (side === 'from' ? sub(before, moved) : add(before, moved)) : null;
+      after = moved ? (side === 'from' ? leftOf(before, moved) : add(before, moved)) : null;
     return (
       <Fact
         key={side}
