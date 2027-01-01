@@ -1,6 +1,4 @@
-const seen=[]; const on=async r=>{ if(/\/api\//.test(r.url()) && !/outcomes|overview|spends|candles|prices|ticker/.test(r.url()) && r.request().method()!=='OPTIONS'){ let b=''; try{ b=(await r.text()).slice(0,160).replace(/0x[0-9a-fA-F]{8,}/g,'0x…'); }catch{} if(/3bef|handle|resolve|lookup|find/i.test(r.url()+b+(r.request().postData()||''))) seen.push([r.request().method(), decodeURIComponent(r.url().replace(/^https?:\/\/[^/]+/,'')).slice(0,120), r.status(), b]); } };
-page.on('response',on);
-await page.getByRole('button',{name:'trader_3bef784a0b07',exact:true}).first().click(); await page.waitForTimeout(8000);
-await t.snap('z3c-picked');
-page.off('response',on);
-return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/They get.{0,400}/)?.[0], seen.slice(-8)];
+const seen=[]; const on=async r=>{ if(/handle\.get/.test(r.url())){ try{ seen.push((await r.text()).slice(0,200)); }catch{} } };
+mm.t.page.on('response',on); await mm.t.page.reload(); await mm.t.page.waitForTimeout(8000); mm.t.page.off('response',on);
+await mm.t.snap('z5-other-state');
+return seen.slice(-1);
