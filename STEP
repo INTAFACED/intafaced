@@ -1,4 +1,0 @@
-const { friend, buys } = globalThis.all;
-await buys('7.25', 'Vegetables', 'Hold to pay');
-const read = async (s, who) => { await s.page.goto('/money/activity'); await kit.wait(8000); const x = await kit.squash(s.page.locator('body')); print(who, x.slice(Math.max(0, x.search(/Everything that happened/)), x.search(/Save this list/))); };
-await read(t, 'owner'); await read(friend, 'friend'); print(await friend.snap('v5-activity-friend'));
