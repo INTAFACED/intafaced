@@ -6,7 +6,7 @@ import type { Draft, Known, Market, Outcome, Preview, Refused, Reviewed, Side } 
 import type { Wait } from '../../plug/waits';
 import { dec, str, times } from '../../../data/decimal';
 import { exchange } from '../orders/exchange.testkit';
-import { whileAway } from '../../base/waits';
+import { waitScope, whileAway } from '../../base/waits';
 import { mul, ONE, parse } from '../say/seen';
 import type { Answer, Store } from '../store';
 import { createWaits, type WaitsDeps } from './index';
@@ -259,13 +259,26 @@ beforeEach(() => {
 });
 
 describe('what the service is asked to keep', () => {
+  it('distinguishes the order size from the position result and partial stop coverage', () => {
+    const added = { effect: 'adds' as const, stops: { covers: '0.9371', of: '0.9371' } };
+    expect(waitScope(added, 'ETH', 'stop')).toBe('Whole ETH position');
+    expect(waitScope(added, 'ETH', 'target')).toBe('Whole ETH position');
+    expect(waitScope({ ...added, stops: { covers: '0.6247', of: '0.9371' } }, 'ETH', 'stop')).toBe('Covered ETH size');
+    expect(waitScope({ effect: 'opens' }, 'ETH', 'stop')).toBe('');
+    const { page } = world();
+    const previewAt = () => ({ problems: [], effect: 'adds', size: '0.1', price: '47000', ownIfStop: null, ifStop: '-531.6' }) as never;
+    expect(page({ previewAt }).waits.look('if btc rises to 47k, long btc 0.1 stop 46500', 'BTC-PERP')?.effect).toBe(
+      '0.1 BTC at 47,000. Loss at stop unknown.',
+    );
+  });
+
   // Catches: the loss of the whole position said as if it were that of an order that brings no stop.
   it('says of an order without a stop that it has none, also when the position it adds to has one', () => {
     const previewAt = () =>
       ({ problems: [], size: '0.1', price: '47000', ifStop: '-531.6', stops: { covers: '0.25', of: '0.35' } }) as never;
     const { page } = world();
     expect(page({ previewAt }).waits.look('if btc rises to 47k, long btc 0.1 no stop', 'BTC-PERP')?.effect).toBe(
-      '0.1 BTC at 47,000. No stop.',
+      '0.1 BTC at 47,000. No stop loss.',
     );
   });
 
@@ -278,12 +291,12 @@ describe('what the service is asked to keep', () => {
     expect(says(open)).toContain('Currently 5× cross.');
     expect(says('if btc drops to 44k, close half')).not.toContain('leverage');
     state.held = [];
-    expect(says(open)).toContain('The order uses the leverage on your ticket when sent. Currently 20× isolated.');
+    expect(says(open)).toContain('Ticket leverage applies at submission. Currently 20× isolated.');
     // A fresh market is set to its highest at the exchange, and the ticket beside it says 1×: that is what goes out.
     state.usual = { lev: ONE, mode: 'cross' };
     expect(says(open)).toContain('Currently 1× cross.');
     state.usual = undefined;
-    expect(says(open)).toContain('nothing is sent without your yes');
+    expect(says(open)).toContain('Orders require your confirmation.');
     state.old = true;
     expect(says(open)).toContain('Current leverage unavailable.');
     state.old = false;

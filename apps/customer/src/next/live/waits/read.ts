@@ -622,12 +622,12 @@ function effectOf(d: Draft, p: Preview, m: Market): string {
   }
   if (d.do === 'open' && p.size) {
     // Without a stop of its own, what `ifStop` holds is the position it adds to, and this line is about the order.
-    const at = d.stop === 'none' ? null : (p.ownIfStop ?? p.ifStop);
+    const at = d.stop === 'none' ? null : p.effect === 'adds' ? p.ownIfStop : (p.ownIfStop ?? p.ifStop);
     const stop = at
-      ? ` ≈${usd(abs(parse(at)))} ${parse(at) < ZERO ? 'loss' : 'gain'} if filled at the stop.`
+      ? ` ≈${usd(abs(parse(at)))} ${parse(at) < ZERO ? 'loss' : 'gain'} at the stop loss.`
       : d.stop === 'none'
-        ? ' No stop.'
-        : '';
+        ? ' No stop loss.'
+        : ' Loss at stop unknown.';
     return `${num(parse(p.size))} ${m.base}${p.price ? ` at ${num(parse(p.price))}` : ''}.${stop}`;
   }
   return '';
