@@ -137,7 +137,7 @@ it('names the wallet and its limit to somebody with nothing in Spending', async 
       ...{ payee, minor, fee: '0', debit: minor, currency: 'USD' },
       preview: { atMs: String(Date.now()), perDollar: '100', nowLeft: '90', dayLeft: '90', wallet: PARTNER },
     }),
-    page = await open('200', { quote }, {}, { today: { left: '90' } });
+    page = await open('200', { quote }, {}, { today: { left: '90', more: null } });
   expect(page.host.querySelector('[role=radio][aria-checked=true]')?.textContent).toMatch(/^Your wallet/);
   expect(page.host.textContent).toContain('Your limit lets $90.00 go now.');
   expect(page.host.textContent).not.toContain('can leave Spending');
