@@ -626,7 +626,7 @@ test('one press sends one order, also when it is pressed twice and when its answ
 // Catches: "sending" for good, or "Not ordered", over an order whose press ended without an answer.
 test.each([
   ['the phone', () => <PhoneSureWallet ask={STOP} at={0} />],
-  ['the Mac', () => <GlassSureWallet ask={STOP} />],
+  ['the Mac', () => <SureWallet ask={STOP} back={() => undefined} />],
 ] as const)('a press that ends without an answer says so on %s, and never that nothing was ordered', async (_face, sure) => {
   const send = vi.fn(() => Promise.reject(new Error('TEST')));
   await show(plugOf(wallet({ review: async (ask) => reviewed(ask), send })), sure());
@@ -636,6 +636,7 @@ test.each([
   expect(send).toHaveBeenCalledTimes(1);
   expect(box.textContent).toContain('It may be there already');
   expect(box.textContent).not.toContain('Not ordered');
+  await act(async () => void window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, isPrimary: true, pointerId: 1 })));
 });
 
 // Catches: the same order placed a second time, because nobody said that the first one still has no answer.
