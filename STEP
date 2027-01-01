@@ -1,0 +1,26 @@
+for (let i = 0; i < 7; i++) {
+const v = await kit.openTester({ size: 'laptop', shotName: (x) => `visitor-${x}.webp` });
+const q = v.page;
+await q.goto(new URL('/', page.url()).href);
+await q.waitForTimeout(5000);
+await q.getByRole('button', { name: 'Skip', exact: true }).first().click();
+await q.waitForTimeout(2500);
+await q.getByRole('button', { name: 'Home', exact: true }).first().click();
+await q.waitForTimeout(4000);
+await q.getByRole('button', { name: /^View a public account/ }).click();
+await q.waitForTimeout(10000);
+await q.getByRole('button', { name: 'Open the desk' }).first().click();
+await q.waitForTimeout(8000);
+await q.getByText(/^Open orders/).first().click().catch(() => {});
+await q.waitForTimeout(1500);
+const rows = await q.locator('table.openOrders tbody tr').allInnerTexts();
+const row = rows.find((r) => /Take profit/.test(r));
+print(i, rows.length, Boolean(row));
+if (!row) { await v.ctx.close(); continue; }
+const coin = row.trim().split(/\s/)[0];
+await q.locator('table.openOrders').getByRole('button', { name: coin, exact: true }).first().click();
+await q.waitForTimeout(6000);
+print('PANEL', (await q.locator('.publicPosition').innerText()).slice(0, 500));
+print(await v.snap('panel-orders'));
+break;
+}
