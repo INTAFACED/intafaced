@@ -1,8 +1,4 @@
-const hold = page.getByRole('button',{name:'Hold to buy BTC'});
-await hold.click({delay:2500}); await page.waitForTimeout(8000); await t.snap('coin-bought2');
+await t.ask('borrow'); await page.keyboard.press('Enter'); await page.waitForTimeout(4000); await t.snap('borrow-room');
 const tx=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-await page.getByRole('button',{name:'Close',exact:true}).click().catch(()=>{}); 
-await page.waitForTimeout(1500);
-await t.go('/money');
-const m=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-return {panel: tx.slice(-900), money: m.slice(0,1100)};
+const btns = await page.locator('button:visible, input:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean));
+return {tx:tx.slice(0,1500), btns:[...new Set(btns)].join(' | ').slice(-700)};
