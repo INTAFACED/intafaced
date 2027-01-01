@@ -1,1 +1,0 @@
-print((await import('node:fs')).readFileSync('/tmp/plants.log','utf8'));
