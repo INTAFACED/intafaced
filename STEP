@@ -1,10 +1,11 @@
 const p = mm.t.page, a = mm.t;
-await a.go('/trade/futures'); await kit.wait(2500);
+await a.go('/home'); await kit.wait(1500);
+print('home later:', ((await mm.text()).match(/not connected to your account/g) ?? []).length, 'places still say so');
+await a.go('/trade/futures'); await kit.wait(2000);
 const ask = p.getByRole('form', { name: /^Order for / }).getByRole('button', { name: /^(Allow|Agree)/ });
-for (let i = 0; i < 4 && (await kit.vis(ask)); i++) { await ask.click(); const said = await mm.yes(); print('5 asks:', said?.match(/Kind: \w+|sign in with/)?.[0]); await kit.wait(2500); }
+if (await kit.shows(ask, 4000)) { await ask.click(); print('5 asks:', (await mm.yes())?.match(/Kind: \w+/)?.[0]); await kit.wait(3000); }
 print('6 trade:', await a.long('BTC', 1000)); await a.snap('trade');
-// Money to MetaMask: first a no, then a yes.
-const out = (n) => a.out(n).then((x) => 'done ' + x, (e) => 'failed: ' + kit.why(e));
-let went = out(150); await kit.wait(5000); print('7 withdrawal, no:', String(await mm.no()).match(/Payload: .{0,60}/)?.[0]); await kit.wait(1500);
+const went = a.out(150).then((x) => 'done ' + x, (e) => 'failed: ' + kit.why(e)); await kit.wait(4500);
+print('7 withdrawal, no:', String(await mm.no()).match(/Payload: .{0,50}/)?.[0]); await kit.wait(1200);
 print('  page:', (await mm.text()).match(/[^.]{0,80}(said no|declined|Nothing (left|was|changed|moved))[^.]{0,80}\./i)?.[0]); await a.snap('withdraw-no');
-print('  ', await Promise.race([went, kit.wait(22000).then(() => 'waits')]));
+print('  ', await Promise.race([went, kit.wait(8000).then(() => 'the ready step still waits for its success')]));
