@@ -95,7 +95,7 @@ test('what a trade had stops being announced the moment its receipt says that it
   expect(text()).not.toMatch(/SOL (stop|target)|64\.67|54\.67/);
   // What is still open keeps its own.
   told({ side: 'short', size: '1' });
-  expect(text()).toContain('SOL is smaller now');
+  expect(text()).toContain('SOL position reduced');
   expect(text()).toContain('64.67');
 });
 
