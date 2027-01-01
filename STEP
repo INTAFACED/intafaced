@@ -1,7 +1,10 @@
-await page.goto('/desk/ETH').catch(() => {});
-await page.waitForTimeout(3000);
-print(page.url());
+print(await t.long('ETH', 500, { stop: false }));
+globalThis.ethAt = Date.now();
+await page.goto(new URL('/coin/ETH', page.url()).href);
+await page.getByRole('heading', { name: /^Your long/ }).first().waitFor({ timeout: 20000 });
+await page.getByRole('button', { name: /^Auto-sell/ }).first().click();
+await page.waitForTimeout(1500);
 const s = await page.locator('body').ariaSnapshot();
-const i = s.search(/stop/i);
-print(s.split('\n').filter((l) => /stop|auto-sell|textbox|size|History|Closed trades|Results/i.test(l)).slice(0, 60).join('\n'));
-await t.snap('ticket');
+print(page.url());
+print(s.slice(-3500));
+await t.snap('eth-stop-sheet');
