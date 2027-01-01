@@ -1,5 +1,1 @@
-const seen=[]; page.on('response', async r=>{ if(/payday|automations|pay-yourself|bank/i.test(r.url())) { let b=''; try{b=(await r.text()).slice(0,400)}catch{} seen.push(r.status()+' '+r.url().slice(0,140)+' '+b); }});
-await page.goto('/money'); await page.waitForTimeout(6000);
-print(seen.slice(0,14).join('\n'));
-print(await page.evaluate(()=>document.body.innerText.replace(/\n+/g,' | ').slice(0,1800)));
-await t.snap('money');
+print(await page.evaluate(async()=>{const r=await fetch('/api/bank/trpc/payYourself.summary');const j=await r.json();const d=j.result?.data??j;return JSON.stringify(Object.fromEntries(Object.entries(d).map(([k,v])=>[k,typeof v==='object'?JSON.stringify(v).slice(0,150):v])))}));
