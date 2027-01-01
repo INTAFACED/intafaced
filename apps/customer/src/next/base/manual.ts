@@ -3,6 +3,7 @@
  * them. The pages (`manual/pages/`) come as a file of their own, the first time somebody asks for one or opens Search.
  */
 import type { Place } from './command/rows.ts';
+import type { Visit } from './house.ts';
 
 export const MANUAL = '/manual';
 /** The address of a page; without one, of the list of them all. */
@@ -27,6 +28,8 @@ export interface OpenAt {
   /** The side it lies on: away from what was pressed. */ readonly side: 'left' | 'right';
 }
 
+/** How the product on screen goes to a room of its own: the house alone would only change the address. Null: the desk, which the house moves. */
+let way: ((to: Visit) => void) | null = null;
 let now: OpenAt | null = null,
   heads: readonly Head[] = [];
 const all = new Set<() => void>();
@@ -39,6 +42,14 @@ export const manual = {
   watch(one: () => void): () => void {
     all.add(one);
     return () => void all.delete(one);
+  },
+  way: (): typeof way => way,
+  /** A product says so while it stands on screen, and takes it back with what it gets. */
+  leads(go: (to: Visit) => void): () => void {
+    way = go;
+    return () => {
+      if (way === go) way = null;
+    };
   },
   open(id = '', side: OpenAt['side'] = now?.side ?? 'left'): void {
     now = { id, side };

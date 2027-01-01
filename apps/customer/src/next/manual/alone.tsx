@@ -10,7 +10,9 @@ import { pageOf } from './index.ts';
 
 function Alone(): JSX.Element {
   const [id, turn] = useState(() => manualAt(location.pathname) ?? ''),
-    page = pageOf(id);
+    page = pageOf(id),
+    act = page?.act,
+    room = innerWidth < 600 ? act?.phone : act?.desktop;
   const to = useCallback((next: string) => {
     history.pushState(null, '', manualHref(next));
     turn(next);
@@ -46,9 +48,10 @@ function Alone(): JSX.Element {
             page={page}
             to={to}
             act={
-              page.act ? (
-                <a className="mn-act" href={hrefOf((innerWidth < 600 && page.act.phone) || page.act.desktop)}>
-                  {page.act.words}
+              // What only the desk has is no way on for a phone.
+              act && room ? (
+                <a className="mn-act" href={hrefOf(room)}>
+                  {act.words}
                 </a>
               ) : undefined
             }

@@ -121,6 +121,6 @@ export default {
       ],
     },
   ],
-  act: { words: 'Set one in Search', desktop: { room: 'desk', deskSearch: 'stop ' }, phone: { room: 'home' } },
+  act: { words: 'Set one in Search', desktop: { room: 'desk', deskSearch: 'stop ' } },
   next: ['leverage', 'money'],
 } satisfies Page;

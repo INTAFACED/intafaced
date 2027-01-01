@@ -15,6 +15,7 @@ import {
   type JSX,
 } from 'react';
 import type { ProductProps, Visit } from '../../base/house.ts';
+import { manual } from '../../base/manual.ts';
 import { askMoney } from '../../base/ask-ahead.ts';
 import { phoneAround } from '../../base/phone-around.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
@@ -479,6 +480,8 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     }),
     [plug, open, times, leave, elsewhere, out, href, visit],
   );
+  // "Open Money" on a page of the manual that lies over this room.
+  useEffect(() => (under ? undefined : manual.leads((to) => house.leave?.(to))), [house, under]);
 
   // ---- the dock draws together when the page is pushed up, and opens when it comes down. No page is drawn again for it.
   const was = useRef({ top: 0, run: 0 });

@@ -88,8 +88,11 @@ export default function Sheet({
                   type="button"
                   className="mn-act"
                   onClick={() => {
-                    if (phone) manual.close();
-                    leave(to);
+                    const go = (): void => (manual.way() ?? leave)(to);
+                    if (!phone) return go();
+                    // The sheet takes back its own step first. One pushed before that would be the one that goes.
+                    addEventListener('popstate', () => setTimeout(go), { once: true });
+                    manual.close();
                   }}
                 >
                   {act.words}
