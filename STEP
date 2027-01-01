@@ -1,10 +1,6 @@
-const body = async () => (await page.locator('body').innerText()).replace(/\s+/g, ' ');
-if (await page.getByRole('button', { name: 'Choose a name', exact: true }).isVisible().catch(() => false)) {
-  await page.getByRole('button', { name: 'Choose a name', exact: true }).click();
-  await page.getByLabel('Customers see', { exact: true }).fill('cafe_' + user.slice(-8));
-  await page.getByRole('button', { name: 'Take it', exact: true }).click();
-  await page.getByRole('button', { name: 'Good', exact: true }).click();
-}
-print((await body()).slice(0, 700));
+globalThis.first = await T.sell(t, shop, '12.34', 'Flat white and a croissant');
+const said = []; globalThis.ndef = await T.held(shop.tag, said);
+print(first); print(said.map((s) => s.join(' → ')).join('\n')); print('read by a phone:', shop.reads);
+print((await page.locator('[role=status]').allInnerTexts()).join(' | '));
+await t.snap('till-bill');
 print('phone', globalThis.bootedAfter ?? 'starting', globalThis.bootNo ?? '', Math.round((Date.now() - began) / 1000));
-await t.snap('till-2');
