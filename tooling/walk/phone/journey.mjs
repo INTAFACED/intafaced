@@ -57,7 +57,11 @@ export function journey(t, print) {
       await t.there(/^Join /, { most: 60_000 });
       say('they have an account:', await still('06-account'));
       // iOS asks over the page whether to keep the password.
-      if (t.kind === 'iphone' && (await t.native.find('Not Now')).length) await t.native.tap('Not Now');
+      const keeps = t.kind === 'iphone' ? (await t.native.says(9000)).match(/Save Password[^]{0,300}/)?.[0] : null;
+      if (keeps) {
+        say('iOS asks:', keeps);
+        await t.native.tap('Not Now');
+      }
     },
     async join() {
       await t.tap(/^Join /);
