@@ -567,7 +567,14 @@ test('a close shows what the trade made after fees, and never its size in that p
     out = { result: 'accepted', filled: '0.99', price: '60.367', orders: ['0x1'], protected: false } as Outcome,
     figure = (): string => box.querySelector('.slip > strong')?.textContent ?? '';
   const trades = cell<readonly Trade[]>([
-    partial<Trade>({ market: 'SOL-PERP', closingFillId: 'another', entry: '70.123', openedAt: SENT - 60_000, closedAt: SENT }),
+    partial<Trade>({
+      market: 'SOL-PERP',
+      closingFillId: 'another',
+      entry: '70.123',
+      result: '-9.81',
+      openedAt: SENT - 60_000,
+      closedAt: SENT,
+    }),
   ]);
   show(draft, out, {
     records,
@@ -594,7 +601,16 @@ test('a close shows what the trade made after fees, and never its size in that p
   expect(figure()).toBe('−$0.15');
   expect(box.textContent).not.toContain('70.123');
   act(() =>
-    trades.set([partial<Trade>({ market: 'SOL-PERP', closingFillId: 'a', entry: '60.327', openedAt: SENT - 900_000, closedAt: SENT })]),
+    trades.set([
+      partial<Trade>({
+        market: 'SOL-PERP',
+        closingFillId: 'a',
+        entry: '60.327',
+        result: '-0.151776',
+        openedAt: SENT - 900_000,
+        closedAt: SENT,
+      }),
+    ]),
   );
   expect(box.textContent).toContain('Entry60.327');
   expect(box.textContent).toContain('Time held15 min');
