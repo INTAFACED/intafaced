@@ -1,8 +1,6 @@
-await t.go('/home');
-print(await t.ask('remind me to pay rent 9500 on friday'));
-await page.keyboard.press('Enter');
-await wait2(2500);
-await t.snap('bill-form');
-print((await page.getByRole('region',{name:'Safe money',exact:true}).innerText()));
-print((await page.getByRole('region',{name:'Safe money',exact:true}).getByRole('button').allInnerTexts()).join('|'));
-async function wait2(ms){ return new Promise(r=>setTimeout(r,ms)); }
+const r=page.getByRole('region',{name:'Safe money',exact:true});
+print(await r.locator('input').evaluateAll(x=>x.map(i=>i.value)));
+await r.getByRole('button',{name:'Save reminder'}).click();
+await new Promise(r=>setTimeout(r,2500));
+print(await r.innerText());
+await t.snap('bill-saved');
