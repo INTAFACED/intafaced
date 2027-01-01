@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","10","Ticket opened. Long Bitcoin, good. It already says stop loss 48,084 – nice, that's what I want. But 'Worth' and 'Loss'? On Bybit I type how much I buy. Loss is selected, so I pick how much I lose if the stop hits? I'll take the small one, ."]);
+await globalThis.nc.do(print, ["press",".00"]);
