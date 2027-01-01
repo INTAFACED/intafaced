@@ -1,22 +1,2 @@
-const { spawn } = await import('node:child_process');
 const fs = await import('node:fs');
-const env = { ...process.env, ANVIL: `${process.env.RUNNER_TEMP}/anvil` };
-fs.writeFileSync('/tmp/s2.sh', String.raw`cd /home/runner/work/intafaced/intafaced
-git fetch -q origin savings/never-twice-behind-a-stuck-one && git checkout -q FETCH_HEAD && git log --oneline -1
-pnpm --filter @intafaced/feature-kit build 2>&1 | tail -2
-(cd packages/feature-kit && pnpm typecheck 2>&1 | tail -4)
-(cd services/svc-personal-pay && pnpm typecheck 2>&1 | tail -4)
-cd services/svc-savings
-try() { echo "== $1"; git diff --stat | tail -1; npx vitest run test/fee.test.ts 2>&1 | grep -E "^ +(✓|×)|Tests " ; git checkout -q . ; }
-sed -i 's/run: move.run, amount: units/run: ("0x" + (BigInt(move.run) ^ BigInt(Date.now())).toString(16).padStart(64, "0")) as typeof move.run, amount: units/' src/watch.ts; try "a new run for each try"
-sed -i 's/there?.number ?? client.getTransactionCount/client.getTransactionCount/' src/sender.ts; try "the raised one goes behind"
-sed -i 's/if (its?.gives === false) {/if (false) {/' src/sender.ts; try "what offers enough is sent again"
-sed -i 's/await runner.makeWay(.*$/void 0;/' src/watch.ts; try "nobody makes way"
-sed -i 's/if (row?.over != null) await letGo/if (row !== undefined) await letGo/' src/moves.ts; try "its dollars are free at once"
-sed -i "s/blockTag: 'latest' }),/blockTag: 'pending' }),/" src/sender.ts; try "gas by the pending state"
-echo DONE MUTANTS
-npx vitest run 2>&1 | grep -E "✓|×|Tests|Test Files|Error" | tail -60
-echo DONE
-`);
-spawn('bash', ['-c', 'bash /tmp/s2.sh > /tmp/fee.log 2>&1'], { env, detached: true, stdio: 'ignore' }).unref();
-print('started');
+print(fs.readFileSync('/tmp/fee.log', 'utf8').replace(/\x1b\[[0-9;]*m/g, '').slice(-6000));
