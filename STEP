@@ -1,4 +1,6 @@
-await t.ask('what can leave'); await page.waitForTimeout(1500);
-await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
-await t.snap('l-canleave');
-return [page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,2200), await kit.pressable(page)];
+globalThis.laptop = page;
+const p = await home('phone');
+const pg = p.page ?? page;
+await pg.waitForTimeout(3000);
+await p.go?.('/money');
+return [pg.url(), (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900), Object.keys(p)];
