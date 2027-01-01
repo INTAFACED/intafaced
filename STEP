@@ -1,0 +1,14 @@
+const T0=Date.now(); const step=async(n,f)=>{try{print('OK '+((Date.now()-T0)/1000|0)+'s '+n, String((await f())??'').replace(/\s*\n\s*/g,' | ').slice(0,1600));}catch(e){print('BAD '+n,String(e?.message??e).slice(0,400));}};
+const B='https://app.local-test.invalid'; const ph=await home('phone'); const lt=await home('laptop'); ph.page.setDefaultTimeout(6000); lt.page.setDefaultTimeout(6000);
+const text=(t)=>t.page.evaluate(()=>document.body.innerText); const open=async(t,r)=>{await t.page.goto(B+r);await kit.settlePage(t.page);};
+const dlg=(t)=>t.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x)=>x.innerText).map((x)=>x.innerText).join(' || '));
+await step('win',async()=>{await lt.long('ETH',2000,{stop:2900});await kit.price('ETH',3100);await lt.close('ETH');return lt.long('BTC',500,{stop:58000});});
+await step('ph money',async()=>{await open(ph,'/money');await ph.page.waitForTimeout(1500);return kit.pressable(ph.page);}); await ph.snap('money');
+await step('lt money',async()=>{await open(lt,'/money');await lt.page.waitForTimeout(1500);return (await text(lt));}); await lt.snap('money');
+await step('ph out',()=>ph.out(50));
+await step('friend',async()=>{const f=await another('phone','friend');globalThis.friend=f;return JSON.stringify({...f.who,password:0,email:0})+f.user;});
+await step('pay room',async()=>{await open(ph,'/my/pay');await ph.page.waitForTimeout(1500);return (await text(ph))+' ## '+(await kit.pressable(ph.page));}); await ph.snap('pay');
+await step('lt pay',async()=>{await open(lt,'/my/pay');await lt.page.waitForTimeout(1500);return (await text(lt))+' ## '+(await kit.pressable(lt.page));}); await lt.snap('pay');
+await step('ask request',()=>lt.ask('request $20')); await lt.snap('req');
+await step('ask pay addr',()=>lt.ask('pay '+friend.user+' 20')); await lt.snap('payaddr');
+await step('bill',async()=>{await open(lt,'/my');return text(lt);});
