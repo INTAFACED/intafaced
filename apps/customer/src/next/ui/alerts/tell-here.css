@@ -158,9 +158,9 @@
     animation: none;
   }
 }
-/* What rang goes before the question, which still stands there once it is closed. */
-.tellme-rang {
-  z-index: 2;
+/* What rang goes before the question, which comes back once it is closed. */
+.tellme-bar:has(~ .tellme-rang) {
+  visibility: hidden;
 }
 /* On the phone it stands over the search and the bar with the rooms, and the finger that holds the phone reaches it. */
 .ph ~ .tellme-bar {

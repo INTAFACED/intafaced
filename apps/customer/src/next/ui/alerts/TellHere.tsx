@@ -356,25 +356,27 @@ function Rang({ plug, go }: { plug: Plug; go(to: Visit): void }): JSX.Element | 
     over = (): void => say((all) => all.slice(1));
   return (
     <aside className="tellme tellme-bar tellme-rang" role="alert">
-      <p>
-        <Icon of="bell" />
-        {rangSays(one, name, m ? price(one.price, m.priceStep(one.price)) : one.price)}
-        {one.rang ? ` · ${timeWords(one.rang.at, { hour: '2-digit', minute: '2-digit' })}` : ''}
-      </p>
-      <div className="tellme-do">
-        <button
-          type="button"
-          className="tellme-go"
-          onClick={() => {
-            over();
-            go({ room: 'coin', part: one.market });
-          }}
-        >
-          Show {name}
-        </button>
-        <button type="button" onClick={over}>
-          Close
-        </button>
+      <div className="tellme-said">
+        <p>
+          <Icon of="bell" />
+          {rangSays(one, name, m ? price(one.price, m.priceStep(one.price)) : one.price)}
+          {one.rang ? ` · ${timeWords(one.rang.at, { hour: '2-digit', minute: '2-digit' })}` : ''}
+        </p>
+        <div className="tellme-do">
+          <button
+            type="button"
+            className="tellme-go"
+            onClick={() => {
+              over();
+              go({ room: 'coin', part: one.market });
+            }}
+          >
+            Show {name}
+          </button>
+          <button type="button" onClick={over}>
+            Close
+          </button>
+        </div>
       </div>
     </aside>
   );
