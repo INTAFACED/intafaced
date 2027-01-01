@@ -134,8 +134,7 @@ export function afford(f: AffordFacts): Afford | null {
   }
   const [next] = bills;
   if (!next) {
-    if (v.riskSummary && !others.length && !adds)
-      return say(`Est. balance after stop loss · ${part ? 'at least ' : ''}${dollars(left, 'floor')}`);
+    if (v.riskSummary?.market && !others.length && !adds && !part && !missing) return null;
     return say(`${ends}.`);
   }
   // The other trades keep money back that no bill can have, so without that reading nothing is called covered.

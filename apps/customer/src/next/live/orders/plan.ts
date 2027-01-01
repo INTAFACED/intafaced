@@ -439,18 +439,37 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       !made.stopReach.forced &&
       !(draft.size.in === 'risk' && draft.size.atReach === true);
     const brief = 'Estimates include fees. A stop loss can fill at a worse price or fail to fill.';
-    return {
-      preview: itemized ? { ...made, riskSummary: { full, brief } } : made,
-      words: [
-        ...before,
-        entry,
-        stop ? (spread ? 'At full size, ' : '') + full : spread ? '' : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
-        ...(made.cover?.why ? [made.cover.why] : []),
-        ...targets,
-        ...sharesSaid(made, order.side, market.quoteAsset),
-        ...sets,
-      ].join(' '),
-    };
+    const words = [
+      ...before,
+      entry,
+      stop ? (spread ? 'At full size, ' : '') + full : spread ? '' : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
+      ...(made.cover?.why ? [made.cover.why] : []),
+      ...targets,
+      ...sharesSaid(made, order.side, market.quoteAsset),
+      ...sets,
+    ].join(' ');
+    if (!itemized) return { preview: made, words };
+    // Only replace the routine terms when all of them appear in the price rows. Keep changes to existing orders and positions in full.
+    const leverage = wanted.leverage;
+    const marketTerms =
+      order.type === 'market' &&
+      !positionIn(f) &&
+      leverage &&
+      made.price &&
+      made.worst &&
+      !before.length &&
+      !keeps.length &&
+      !targets.length &&
+      !made.shares &&
+      !made.stops &&
+      !made.problems?.length
+        ? {
+            terms: words,
+            title: `${buys} ${shown(order.size)} ${coin} · Market`,
+            leverage: `${leverage.leverageBps / 10_000}× ${leverage.marginMode === 'cross' ? 'Cross' : 'Isolated'}`,
+          }
+        : undefined;
+    return { preview: { ...made, riskSummary: { full, brief, ...(marketTerms ? { market: marketTerms } : {}) } }, words };
   };
   const { cover: _asked, ...asked } = draft;
   /** What was reviewed: the size and the stop don't follow the account on the way out. */

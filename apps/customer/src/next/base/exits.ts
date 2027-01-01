@@ -13,6 +13,12 @@ export function reviewLine({ words, preview }: Pick<Reviewed, 'words' | 'preview
   return summary?.full ? words.replace(summary.full, () => summary.brief) : words;
 }
 
+export function marketReview({ words, preview }: Pick<Reviewed, 'words' | 'preview'>) {
+  const market = preview.riskSummary?.market;
+  return market && words === market.terms ? market : null;
+}
+export const STOP_WARNING = 'Estimates include fees. A stop can fill at a worse price or fail to fill.';
+
 export const atExit = (e: Exit | null | undefined): Dec | null => e?.ahead ?? e?.rest ?? e?.result ?? null;
 export const atStop = (v: Preview | null | undefined): Dec | null => v?.aheadIfStop ?? entryAt(v, 'stop');
 export const atTarget = (v: Preview | null | undefined): Dec | null => v?.aheadIfTarget ?? entryAt(v, 'target');
@@ -74,8 +80,10 @@ export function stopOf(v: Preview | null | undefined): {
  * Loss sizes from the current book. Lead with that estimate in Review and keep
  * the adverse entry beside its own price. Other units still lead with the limit.
  */
-export function reviewStop(draft: Draft, v: Preview | null | undefined) {
+export function reviewStop(draft: Draft, v: Preview | null | undefined, itemized = false) {
   const { near, ...stop } = stopOf(v);
+  if (itemized && v?.riskSummary?.market && near && v.worst)
+    return { ...stop, makes: near, other: { price: v.worst, makes: stop.makes, label: (price: string) => `Loss at worst entry ${price}` } };
   if (draft.do === 'open' && draft.kind === 'market' && draft.size.in === 'risk' && draft.size.atReach === false && near && v?.worst)
     return { ...stop, makes: near, other: { price: v.worst, makes: stop.makes, label: STOP_SAYS.limit } };
   return { ...stop, other: near ? { price: v?.price, makes: near, label: STOP_SAYS.opened } : null };
@@ -116,7 +124,7 @@ export const STOP_SAYS = {
     `${what === 'stop' ? (side ? stopCap(side) : 'Auto-exit') : 'Target'} at ${price}, estimated from now`,
   since: 'From your entry',
   limit: (price: string): string => `At the entry limit of ${price}`,
-  opened: (price: string): string => `At entry ${price}`,
+  opened: (price: string): string => `Loss if filled at ${price}`,
   reach: ({ forced, whole }: NonNullable<Preview['stopReach']>, price: string, side?: ExitSide | null): string =>
     forced
       ? `At worst, ${whole ? 'the whole trade ' : ''}closed by the exchange near ${price}`
