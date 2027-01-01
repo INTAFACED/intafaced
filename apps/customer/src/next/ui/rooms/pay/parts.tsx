@@ -401,7 +401,9 @@ export function Ways({
   const plug = usePlug(),
     frozen = useFrozen(plug),
     links = useKnown(plug.pay?.now)?.links,
-    hasTill = useKnown(plug.more?.rooms)?.some((one) => one.name === 'till'),
+    rooms = useKnown(plug.more?.rooms),
+    hasTill = rooms?.some((one) => one.name === 'till'),
+    hasPasses = rooms?.some((one) => one.name === 'passes' && !one.closed),
     { leave } = useContext(HouseIs),
     all: readonly (readonly [string, string, string, PayAsked])[] = [
       ['in', 'Request money', 'The recipient can pay or decline.', { way: 'ask' }],
@@ -450,6 +452,11 @@ export function Ways({
         <Go press={() => begins.shop(null)} face={mark('wallet')} title="Scan a shop’s code">
           {abroad ? 'Indonesia, Singapore, Thailand, Malaysia, Brazil and India. ' : 'QRIS in Indonesia. '}You pay in dollars, the shop gets{' '}
           {abroad ? 'its own money' : 'rupiah'}.
+        </Go>
+      ) : null}
+      {hasPasses && leave ? (
+        <Go press={() => leave({ room: 'more', part: 'passes' })} face={mark('wallet')} title="Shop pass">
+          For a shop that doesn’t take us. You get a code for its till.
         </Go>
       ) : null}
       {hasTill && leave ? (

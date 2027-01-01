@@ -177,6 +177,7 @@ describe('what a person calls somebody', () => {
       }),
       spentIn([
         {
+          ...{ id: 'one', way: 'shop-th' as const },
           payee: 'Ran Song',
           title: 'THB 462.00',
           moved: [
@@ -184,12 +185,20 @@ describe('what a person calls somebody', () => {
             { hash: hash('b'), way: 'back' },
           ],
         },
-        { payee: 'Not gone yet', title: 'THB 1.00' },
+        { id: 'two', way: 'shop-th', payee: 'Not gone yet', title: 'THB 1.00' },
       ]),
     );
     expect(moved.map((one) => `${one.words}|${one.more}`).sort()).toEqual([
       'Came back from Ran Song|THB 462.00',
       'Paid Ran Song|THB 462.00',
     ]);
+  });
+  // Catches: a pass whose code is found only by whoever remembers the room it lies in.
+  it('leads from what a pass cost to the pass', () => {
+    const moved = betweenIn(
+      movedOf({ ...none, passed: [passed('out', 'USDC', '25', 4, hash('a'), { with: ANNA })] }),
+      spentIn([{ id: 'one', way: 'pass', payee: 'Grocer One', title: 'Shop pass $25.00', moved: [{ hash: hash('a'), way: 'out' }] }]),
+    );
+    expect(moved.map(({ words, more, opens }) => [words, more, opens])).toEqual([['Paid Grocer One', 'Shop pass $25.00', 'passes/one']]);
   });
 });

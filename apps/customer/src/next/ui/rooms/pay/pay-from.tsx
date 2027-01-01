@@ -25,7 +25,9 @@ export function useOwnWallet(way: Extract<WayId, 'shop' | 'pass'> = 'shop'): Own
       if (has === null || has === undefined) return 'Your wallet can’t be read right now.';
       const { most } = WAYS[way];
       if (cmp(costs, most) > 0)
-        return way === 'pass' ? `One pass can be ${cash(most)} at most.` : `One payment from your wallet to a shop can be ${cash(most)} at most.`;
+        return way === 'pass'
+          ? `One pass can be ${cash(most)} at most.`
+          : `One payment from your wallet to a shop can be ${cash(most)} at most.`;
       if (cmp(costs, has) > 0)
         return `Your wallet is ${cash(sub(costs, has))} short.${now.saved && !isZero(now.saved) ? ` ${canUse(now.saved)} more is in Savings.` : ''}`;
       const left = now.today?.left;

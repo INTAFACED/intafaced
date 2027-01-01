@@ -77,6 +77,8 @@ export interface Moved {
   readonly creditedAt?: Time | null;
   /** Paid by name or over a link, or for their own key's fees: `other` is an address that nobody chose, and nobody is offered it to send to. */
   readonly between?: true;
+  /** What it bought stands on a page of its own: its place after `/my/`, "passes/<number>". */
+  readonly opens?: string;
   /** The row of the service that knows how far it is. */
   readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own } | { readonly spent: Move };
   readonly proof?: NonNullable<Move['proof']>;
@@ -257,6 +259,8 @@ export interface Sold {
   readonly for: string;
   /** What stands under it instead of who it went to. */
   readonly under?: string;
+  /** `Moved.opens` */
+  readonly opens?: string;
 }
 const DID: Readonly<Record<Sold['did'], string>> = {
   sold: 'Got paid for',
@@ -285,6 +289,7 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
         ...one,
         ...(who === null ? {} : { name: who, more: name.under ?? `${one.kind === 'in' ? 'From' : 'To'} ${who}` }),
         between: true,
+        ...(name.opens === undefined ? {} : { opens: name.opens }),
         words: `${DID[did]} ${name.for}`,
       };
     }

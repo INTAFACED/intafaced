@@ -5,11 +5,17 @@ import { api, read, userId } from '../services';
 import { live, LOADING } from '../store';
 
 const EVERY_MS = 10_000;
-export function spentIn(spends: readonly Pick<Spend, 'payee' | 'title' | 'moved'>[]): Between {
+export function spentIn(spends: readonly Pick<Spend, 'id' | 'way' | 'payee' | 'title' | 'moved'>[]): Between {
   const by: Record<string, Sold> = {};
-  for (const { payee, title, moved = [] } of spends)
+  for (const { id, way: kind, payee, title, moved = [] } of spends)
     for (const { hash, way } of moved)
-      by[hash.toLowerCase()] = { did: way === 'out' ? 'paid' : 'came_back', who: payee, for: payee, under: title };
+      by[hash.toLowerCase()] = {
+        did: way === 'out' ? 'paid' : 'came_back',
+        who: payee,
+        for: payee,
+        under: title,
+        ...(kind === 'pass' ? { opens: `passes/${id}` } : {}),
+      };
   return by;
 }
 let last: { readonly said: string; readonly by: Between } | null = null;

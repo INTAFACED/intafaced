@@ -58,7 +58,9 @@ export const isPass =
   };
 export const leftSays = (all: readonly Pass[]): string | null => {
   const has = all.filter((one) => !isZero(one.left));
-  return has.length ? `${usd(add('0', ...has.map((one) => one.left)))} left on ${has.length} shop pass${has.length === 1 ? '' : 'es'}.` : null;
+  return has.length
+    ? `${usd(add('0', ...has.map((one) => one.left)))} left on ${has.length} shop pass${has.length === 1 ? '' : 'es'}.`
+    : null;
 };
 /** One for each pass, by its shop: "Grocer One pass". */
 export const heldOf = (all: readonly Pass[]): readonly Held[] =>
@@ -138,7 +140,10 @@ export function createPasses(deps: SpendDeps & Pick<RoomDeps, 'read' | 'again'>)
       const { shop, price, face } = asked,
         { createSpends } = await pays.get(),
         asks = await ask();
-      sure(await asks(PASS_BUY, {}, { id, shop: shop.id, price, face }), 'This can’t be reached right now. Nothing was paid. Try again in a moment.');
+      sure(
+        await asks(PASS_BUY, {}, { id, shop: shop.id, price, face }),
+        'This can’t be reached right now. Nothing was paid. Try again in a moment.',
+      );
       const done = await createSpends(deps, asks).sign(id, { amount: face, ours: '0', payee: shop.name, fits: isPass(asked) });
       if ('refused' in done) throw new PassNo(done.words);
       reread();

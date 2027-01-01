@@ -565,6 +565,7 @@ export function MoneyRoom(): JSX.Element {
   useLines(plug);
   useLook();
   const { leave } = useContext(HouseIs),
+    passes = useKnown(plug.more?.goes)?.find((one) => one.room.name === 'passes'),
     { places, gaps, byPlace } = usePlaces(),
     on = useCountedOn(),
     people = useKnown(plug.money?.people) ?? [],
@@ -752,6 +753,15 @@ export function MoneyRoom(): JSX.Element {
             d={p.read === 'unknown' ? '' : <span className="dim">{p.aside ? 'not counted' : (byPlace.get(p.where) ?? '–')}</span>}
           />
         ))}
+        {passes && leave ? (
+          <Line
+            press={() => leave({ room: 'more', part: 'passes' })}
+            face={<Sign of="card" />}
+            name="Shop passes"
+            sub={passes.now}
+            b={<span className="dim">Open</span>}
+          />
+        ) : null}
         {unkept ? (
           <Line
             to={KEPT_ROW.to}
