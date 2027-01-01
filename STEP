@@ -1,8 +1,6 @@
-await mm.t.page.waitForTimeout(15000);
-const money = (await mm.t.page.locator('body').innerText()).slice(0,600);
-await mm.t.snap('m05-money-later');
-await mm.t.page.getByRole('button', { name: /Open the desk|^Desk$/ }).first().click(); await mm.t.page.waitForTimeout(6000);
-const a = await mm.asks(); if (a) await mm.no();
-await mm.t.snap('m06-desk');
-const desk = (await mm.t.page.locator('body').innerText()).slice(0,500);
-return [money, String(JSON.stringify(a)).slice(0,300), desk, await kit.pressable(mm.t.page).then(x=>String(x).slice(0,700))]
+await mm.t.page.getByRole('button', { name: 'Home', exact: true }).first().click(); await mm.t.page.waitForTimeout(5000);
+await mm.t.snap('m07-home');
+const home = (await mm.t.page.locator('body').innerText()).slice(0,500);
+await mm.t.go('/money'); await mm.t.page.waitForTimeout(8000);
+await mm.t.snap('m08-money-again');
+return [home, (await mm.t.page.locator('body').innerText()).slice(0,500), await kit.pressable(mm.t.page).then(x=>/Allow trading/.test(String(x)))]
