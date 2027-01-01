@@ -1,11 +1,6 @@
 const p = t.page;
-await p.getByRole('button',{name:'Close all'}).first().click(); await p.waitForTimeout(3000);
-await t.snap('k-closeall-review');
-const d = await p.getByRole('dialog').last().innerText().catch(e=>e.message);
-await p.getByRole('dialog').last().getByRole('button',{name:/Confirm|Close all/}).last().click({timeout:5000}).catch(()=>{}); await p.waitForTimeout(8000);
-await t.snap('k-closeall-after');
-const r = await p.getByRole('dialog').last().innerText({timeout:3000}).catch(()=> 'no dialog');
-await p.getByRole('button',{name:'Done'}).first().click({timeout:3000}).catch(()=>{});
-await p.waitForTimeout(2000);
+await p.getByRole('button',{name:'← Activity'}).first().click({timeout:5000}).catch(()=>{}); await p.waitForTimeout(2000);
+await t.go('/'); await p.waitForTimeout(3000);
+await t.snap('k-back-home');
 const b = await p.locator('body').innerText();
-return d.replace(/\n+/g,' | ').slice(0,900) + '\nAFTER ' + r.replace(/\n+/g,' | ').slice(0,600) + '\n' + b.slice(b.indexOf('Positions'), b.indexOf('Positions')+200).replace(/\n+/g,' | ');
+return b.slice(b.indexOf('Open positions'), b.indexOf('Open positions')+500).replace(/\n+/g,' | ') + ' || UPCOMING ' + b.slice(b.indexOf('Upcoming'), b.indexOf('Moving most')).replace(/\n+/g,' | ');
