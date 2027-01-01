@@ -1,8 +1,0 @@
-globalThis.P = print;
-{
-const h = HEIR.page; while (Date.now()-tS < 108000) await h.waitForTimeout(2000);
-await h.goto(U+'/uc/account?kept=helped'); await h.waitForTimeout(8000); print('TAKE', await fs(HEIR,700)); 
-const i = () => h.locator('input[aria-label^="A friend"]'); for (const a of [O.address, F1.address, F2.address]) { await i().fill(a); await h.locator('.k-set').last().getByRole('button',{name:'Add'}).first().click(); await h.waitForTimeout(1200); }
-await h.locator('.k-set').last().getByRole('button',{name:'Look at it once more'}).last().click(); await h.waitForTimeout(8000); print('LOOK', (await fs(HEIR,4000)).slice(-700)); await tick(h.locator('.k-set').last()); await hold(h, h, /^Hold/); await h.waitForTimeout(16000); await mine(h); print('HEIR HAS IT', await say(h,600)); await HEIR.snap('z23-heir-has');
-await mine(N.page); print('OWNER', await say(N.page,300));
-}
