@@ -1,0 +1,19 @@
+// The tester's browser can't subscribe to a real push service, so its device is registered with the app's own call and a made-up address.
+let auth = null;
+page.on('request', (r) => { if (r.url().includes('/api/notify/trpc/')) auth = r.headers().authorization ?? auth; });
+await page.reload(); await kit.settlePage(page);
+const call = (name, input) => page.evaluate(async ([name, input, auth]) => {
+  const r = await fetch(`/api/notify/trpc/${name}`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: auth }, body: JSON.stringify(input) });
+  return (await r.text()).slice(0, 400);
+}, [name, input, auth]);
+const address = JSON.stringify({ endpoint: 'https://fcm.googleapis.com/fcm/send/walk-test-device', keys: { p256dh: 'B' + 'A'.repeat(86), auth: 'A'.repeat(22) } });
+print('register:', await call('notify.registerTarget', { channel: 'push', address }));
+await new Promise((r) => setTimeout(r, 2000));
+const code = /\b(\d{6})\b/.exec(kit.phone().at(-1)?.body ?? '')?.[1];
+print('verify:', code ? await call('notify.verifyTarget', { channel: 'push', code }) : `no code: ${kit.phone().map((m) => m.kind)}`);
+const has = kit.phone().length;
+print(await t.long('BTC', 120000, { stop: false, leverage: 20 }).catch((e) => 'long: ' + kit.why(e)));
+for (let i = 0; i < 40 && kit.phone().length === has; i++) await new Promise((r) => setTimeout(r, 1000));
+print('phone got:', kit.phone().slice(has));
+await t.snap('order');
+await t.go('/alerts').catch(() => {}); await kit.settlePage(page); await t.snap('inbox');
