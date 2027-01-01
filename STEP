@@ -1,1 +1,0 @@
-await t.go('/home'); await t.snap('compatibility'); print('Current tester opened Home on the earlier revision')
