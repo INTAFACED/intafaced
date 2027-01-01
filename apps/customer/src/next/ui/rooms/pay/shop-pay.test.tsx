@@ -663,7 +663,7 @@ it('takes what the wallet lacks out of savings in the same step, says both befor
   // Both together haven't got it, by a cent.
   scan('QRIS too little in both');
   const less = await draw(bank, undefined, wallet('2.42', { saved: '1.42', beside: true }));
-  expect(less.text()).toContain('Your wallet is $1.43 short. $1.42 more is in Savings.');
+  expect(less.text()).toContain('Your wallet and savings are $0.01 short.');
   expect(less.holds()?.disabled ?? true).toBe(true);
   less.end();
 });

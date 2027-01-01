@@ -458,6 +458,7 @@ export default {
   'No order was sent.': 'No se envió ninguna orden.',
   'No order is sent.': 'No se envía ninguna orden.',
   'It waits for the last four characters.': 'Espera los últimos cuatro caracteres.',
+  'Those aren’t the last four characters of the address.': 'Esos no son los últimos cuatro caracteres de la dirección.',
   'It waits for {open} ticks above.': 'Espera {open} casillas de arriba.',
   'It waits for the tick above.': 'Espera la casilla de arriba.',
   'Without a {guard} you can lose all of it: {cash}.': 'Sin un {guard} puedes perderlo todo: {cash}.',

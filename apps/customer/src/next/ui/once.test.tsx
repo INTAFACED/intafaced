@@ -735,7 +735,7 @@ test.each(PAGES)('%s: a review that waits for a permission says so once, beside 
 });
 
 // Catches: confirming a new recipient twice, or no explanation of what still needs confirming (#18114).
-const firstSend: MoneyDraft = { do: 'send', from: 'wallet', to: 'TEST-1234', amount: '25', asset: 'USDC' };
+const firstSend: MoneyDraft = { do: 'send', from: 'wallet', to: `0x${'5'.repeat(36)}1234`, amount: '25', asset: 'USDC' };
 test.each<[string, JSX.Element]>([
   ['the Mac', <MacMoney draft={firstSend} />],
   ['the phone', <PhoneSureMoney draft={firstSend} at={0} />],
@@ -760,10 +760,20 @@ test.each<[string, JSX.Element]>([
 
   const four = box.querySelector<HTMLInputElement>('input[maxlength="4"]')!,
     warning = () => box.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-  act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(four, '1234');
-    four.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  const type = (text: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(four, text);
+      four.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  // Catches: a wrong fourth character lights the button up, and holding it does nothing without a word.
+  type('1235');
+  act(() => warning().click());
+  expect(box.textContent).toContain('Those aren’t the last four characters of the address.');
+  expect(button()!.getAttribute('aria-disabled')).toBe('true');
+  await hold();
+  expect(submit).not.toHaveBeenCalled();
+  act(() => warning().click());
+  type('1234');
   expect(box.textContent).toContain('It waits for the tick above.');
   expect(box.textContent).toContain('We couldn’t check whether this address is a contract.');
   act(() => warning().click());
