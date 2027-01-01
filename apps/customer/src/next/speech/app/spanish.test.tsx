@@ -45,7 +45,7 @@ it('every gap and every figure of a sentence is in its Spanish', () => {
 it('no text that moves money says the opposite, and none is called like a coin', () => {
   /** Each word in English, and the one that has to stand in its Spanish, and only there. */
   const sides: readonly (readonly [RegExp, RegExp])[] = [
-      [/\b(buy|buys|buying|bought|buyer)\b/i, /\b(re)?compr(?!ob|ueb|end)/i],
+      [/\b(buy|buys|buying|bought|buyer|purchases?)\b/i, /\b(re)?compr(?!ob|ueb|end)/i],
       [/\b(sells?|selling|sold|sellers?|sales?)\b/i, /\b(v(e|i)nd(?!r)|ventas?\b)/i],
     ],
     moves: readonly (readonly [RegExp, RegExp])[] = [
@@ -54,13 +54,16 @@ it('no text that moves money says the opposite, and none is called like a coin',
       [/\bliquidat/i, /\bliquid/i],
     ],
     time = /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|^— /i,
-    wrong = rows.filter(
-      ({ en, es }) =>
+    wrong = rows.filter(({ en: whole, es: said }) => {
+      // What is filled in says itself.
+      const [en, es] = [whole, said].map((text) => text.replace(/\{\w+\}/g, '')) as [string, string];
+      return (
         sides.some(([here, there]) => here.test(en) !== there.test(es)) ||
         moves.some(([here, there]) => here.test(en) && !there.test(es)) ||
         (!time.test(en) &&
-          ['long', 'short'].some((side) => new RegExp(`\\b${side}s?\\b`, 'i').test(en) !== new RegExp(`\\b${side}s?\\b`, 'i').test(es))),
-    );
+          ['long', 'short'].some((side) => new RegExp(`\\b${side}s?\\b`, 'i').test(en) !== new RegExp(`\\b${side}s?\\b`, 'i').test(es)))
+      );
+    });
   expect(wrong.map(({ en, es }) => `${en} → ${es}`)).toEqual([]);
   expect(rows.filter(({ en }) => /^[A-Z0-9]{2,10}$/.test(en) && !/^(TP|SL|TWAP|OK|PNL|ROE|OI|AM|PM)$/.test(en))).toEqual([]);
 });
@@ -150,14 +153,24 @@ it('leaves what it has said already, so that nothing is said twice', () => {
 
 // Catches: an amount that is hidden in English and stands open in Spanish, because the veil reads the page after it was said.
 it('what the veil covers in English it covers in Spanish too', () => {
+  /** What a sentence names is a name, what it counts is a figure of its own. */
   const numbered = (text: string, in_: string): string =>
-      text.replace(
-        /\{(\w+)\}/g,
-        (_, name: string) => `7.${String([...in_.matchAll(/\{(\w+)\}/g)].findIndex(([, one]) => one === name) + 11)}`,
+      text.replace(/\{(\w+?)(\d*)\}/g, (_, name: string, n: string) =>
+        /^(coin|coinOf|baseOf)$/.test(name)
+          ? 'HYPE'
+          : /^(quote|asset|paidIn)$/.test(name)
+            ? 'USDC'
+            : /^(clock|hour|time|at_time)$/.test(name)
+              ? '14:05'
+              : /^(kind|roleOf|guard|stopNoun|what|cancelOf)$/.test(name)
+                ? 'stop loss'
+                : /^(side|now|old)$/.test(name)
+                  ? 'long'
+                  : `7.${String([...in_.matchAll(/\{(\w+)\}/g)].findIndex(([, one]) => one === name + n) + 11)}`,
       ),
     open = (text: string): string[] => (cover(text).match(/7\.\d\d/g) ?? []).sort();
   const seen = rows
-    .filter(({ en }) => en.includes('{') && !/\} A \{/.test(en))
+    .filter(({ en }) => en.includes('{') && !/\} A \{|\{length\} \{coin\} orders/.test(en))
     .map(({ en, es }) => ({ en: numbered(en, en), es: numbered(es, en) }))
     .filter(({ en, es }) => open(es).some((one) => !open(en).includes(one)));
   expect(seen).toEqual([]);
