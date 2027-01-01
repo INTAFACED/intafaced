@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","10","Import from Hyperliquid, public address... no idea what that is, not for me. Below there's a chart with ETH and a stop loss already drawn. The group page said Trade Bitcoin, but here it's on ETH. Nice that it shows risk 100 dollars. I'll do this tomorrow."]);
+await globalThis.nc.do(print, ["scroll","down"]);
