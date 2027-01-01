@@ -1,8 +1,11 @@
 // Written by `procedures:write` (scripts/procedure-registry.mjs) from every `defineProcedure` in src/. Do not edit by hand.
+import * as m_abroad from './abroad.js';
 import * as m_procedures from './procedures.js';
 import * as m_spends from './spends.js';
 
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
+
+const part_abroad: readonly ProcedureRecord[] = [m_abroad.ABROAD_SHOP, m_abroad.ABROAD_PRICE, m_abroad.ABROAD_PAY, m_abroad.ABROAD_CODES];
 
 const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.PEOPLE_LOOKUP,
@@ -35,11 +38,14 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.REVIEW_LEAVE,
   m_procedures.REVIEW_PRESSED,
   m_procedures.OVERVIEW_READ,
+  m_procedures.WALLET_CARD_READ,
+  m_procedures.WALLET_CARD_CHANGE,
 ];
 
 const part_spends: readonly ProcedureRecord[] = [
   m_spends.SPEND_OFFER,
   m_spends.SPEND_SEEN,
+  m_spends.SPEND_OFF,
   m_spends.SPEND_SAID,
   m_spends.SPEND_REFUND,
   m_spends.SPEND_REFUND_SIGNED,
@@ -50,4 +56,4 @@ const part_spends: readonly ProcedureRecord[] = [
 ];
 
 /** Every call recorded in this package. */
-export const PERSONAL_PAY_PROCEDURES: readonly ProcedureRecord[] = [...part_procedures, ...part_spends];
+export const PERSONAL_PAY_PROCEDURES: readonly ProcedureRecord[] = [...part_abroad, ...part_procedures, ...part_spends];

@@ -31,7 +31,7 @@ import {
   cameUnits,
   dueAfter,
   groupBy,
-  isByCard,
+  canStopHere,
   isDearer,
   isGone,
   isIn,
@@ -214,6 +214,13 @@ async function tradingOf({ trading, practice }: App, { kind, code, owner }: Offe
   if (trading === null || kind === 'invoice' || kind === 'sale') return null;
   return practice !== null && practice.example === code ? EXAMPLE_TRADING : trading.of(owner);
 }
+/** Until when a signature keeps what is sold once for whoever gave it. After that the token takes it no more. */
+async function keptUntil({ sql }: App, { id }: OfferRow): Promise<string | null> {
+  const [row] = await sql<{ until: bigint | null }[]>`
+    SELECT max(valid_before) AS until FROM payments
+    WHERE offer_id = ${id} AND kind = 'pay' AND own_send AND signature IS NOT NULL AND dead_at IS NULL AND outcome IS NULL AND seen IS NULL`;
+  return row?.until == null ? null : new Date(Number(row.until) * 1000).toISOString();
+}
 export async function pageOf(
   app: App,
   offer: OfferRow,
@@ -235,6 +242,7 @@ export async function pageOf(
     dueAt: offer.due_at?.toISOString() ?? null,
     backTo,
     shut,
+    busyUntil: shut === 'busy' ? await keptUntil(app, offer) : null,
     sends: theySend(app, offer) ? 'buyer' : 'us',
     signed: offer.signed,
     network: networkOf(app),
@@ -308,7 +316,7 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
       const wants = due ? BigInt(due.units) : (next?.units ?? 0n);
       const can: Purchase['can'] = [];
       if (state === 'to_sign') can.push('sign');
-      if (running && !isByCard(w)) can.push('stop');
+      if (running && canStopHere(w)) can.push('stop');
       if (running && now !== null && payments.some((p) => isToSend(p) && p.valid_before > now)) can.push('send');
       if (skipped || cheaper || again) can.push('renew');
       if (running && member.seat === 'left') can.push('stay');
@@ -424,6 +432,7 @@ export async function offerViews(app: App, offers: readonly OfferRow[], known?: 
       shop: o.shop,
       dueAt: o.due_at?.toISOString() ?? null,
       paid: isOnlyOnce(o) && came.length > 0,
+      wallet: o.to_wallet,
       signed: o.signed !== null,
       members: o.kind === 'member' ? mine.filter((w) => isMember(app, w)).length : mine.filter((w) => w.payments.some(isSold)).length,
       got: toAmount(sumOf(came.map(cameUnits)) - sumOf(back.map(cameUnits))),
@@ -451,6 +460,7 @@ export const cameOf = (app: App, { w, p, at, back, coming, backAt }: Line): Came
   ref: p.ref,
   for: w.offer.title,
   kind: w.offer.kind,
+  web: w.offer.web === true,
   code: w.offer.code,
   amount: toAmount(cameUnits(p)),
   back: toAmount(back),

@@ -147,14 +147,14 @@ const names: Record<Draft['do'], string> = {
 /** What it does to the stop, the target or both: "Set BTC stop to 45,200", and "Remove BTC stop, set target" where it takes one of them away. */
 function exitsOf({ market, stop, target, trail, targets }: Extract<Draft, { do: 'protect' }>) {
   const coin = base(market);
-  if (targets && stop === 'keep') return `Set ${coin} targets`;
-  if (trail && target === 'keep') return `Let ${coin} stop follow by ${trailShown(trail)}`;
+  if (targets && stop === 'keep') return `Set ${coin} take profits`;
+  if (trail && target === 'keep') return `Set ${coin} trailing stop ${trailShown(trail)}`;
   const at = (to: string) => (to === 'entry' ? 'entry' : price(to)),
     one = (name: string, to: string) => (to === 'none' ? `Remove ${coin} ${name}` : `Set ${coin} ${name} to ${at(to)}`);
   if (target === 'keep') return one('stop', stop);
-  if (stop === 'keep') return one('target', target);
-  if ((stop === 'none') === (target === 'none')) return `${stop === 'none' ? 'Remove' : 'Set'} ${coin} stop and target`;
-  return stop === 'none' ? `Remove ${coin} stop, set target` : `Remove ${coin} target, set stop`;
+  if (stop === 'keep') return one('take profit', target);
+  if ((stop === 'none') === (target === 'none')) return `${stop === 'none' ? 'Remove' : 'Set'} ${coin} stop loss and take profit`;
+  return stop === 'none' ? `Remove ${coin} stop loss, set take profit` : `Remove ${coin} take profit, set stop loss`;
 }
 /** Keep the instrument type in both the heading and the last action, even when the ticker is identical. */
 const sortOf = (d: Draft, markets: readonly Market[] | undefined): string => {
@@ -1392,7 +1392,7 @@ function Receipt({
             </p>
           )}
           {pos && d.do === 'open' && d.targets && severalOf(pos, 'target') === d.targets.length && (
-            <Pair name="Targets">
+            <Pair name="Take profits">
               <span className="pos">{d.targets.length} · Active</span>
             </Pair>
           )}
@@ -2256,6 +2256,14 @@ export function PastReceipt({ kept, close }: { kept: Kept; close: () => void }) 
     </Window>
   );
 }
+/** An Enter that came before the figures: it opens the review of exactly that amount as soon as they stand, and a refusal ends it. */
+function Early({ answer, open, forget }: { answer: 'stands' | 'refused' | null; open: () => void; forget: () => void }) {
+  const end = useEffectEvent(() => (answer === 'stands' ? open() : forget()));
+  useEffect(() => {
+    if (answer) end();
+  }, [answer]);
+  return null;
+}
 export function EditMargin({ r }: { r: Position }) {
   const p = usePlug(),
     { review } = useShell(),
@@ -2264,7 +2272,9 @@ export function EditMargin({ r }: { r: Position }) {
     current = currentPosition(positions, r.market);
   const [change, setChange] = useState<'add' | 'take'>('add'),
     [amount, write] = useState(''),
-    [max, follow] = useState(false);
+    [max, follow] = useState(false),
+    /** The change and amount that an Enter asked for while its figures were still on their way. */
+    [early, press] = useState<string | null>(null);
   const setAmount = (value: string, useMax = false) => {
     follow(useMax);
     write(value);
@@ -2299,6 +2309,8 @@ export function EditMargin({ r }: { r: Position }) {
     shares = adding ? ['0.25'] : ['0.25', '0.5'],
     maxText = own && usd(noBetter(own.most));
   if (max && own && valid(own.most) && own.most !== amount) write(own.most);
+  const asked = change + ' ' + amount,
+    refused = v.problems.some((problem) => problem.weight === 'stops' && !problem.reading);
   const chip = (label: string, pick: string, title = cash(pick)) => (
     <button type="button" key={label} disabled={!valid(pick)} title={title} onClick={() => setAmount(pick, label === 'Max')}>
       {label}
@@ -2311,11 +2323,24 @@ export function EditMargin({ r }: { r: Position }) {
         className="marginEdit"
         // Even a decimal point that leaves the amount unchanged ends Max.
         onInput={() => follow(false)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.repeat && !after && !refused && amount && e.target instanceof HTMLInputElement) press(asked);
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           if (after) review(draft);
         }}
       >
+        {early === asked && (
+          <Early
+            answer={after ? 'stands' : refused ? 'refused' : null}
+            open={() => {
+              press(null);
+              review(draft);
+            }}
+            forget={() => press(null)}
+          />
+        )}
         <Tabs
           label="Margin change"
           kind="segment"
@@ -2522,7 +2547,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
               onPointerEnter={TargetRow.near}
               onClick={() => targets.more(target)}
             >
-              + Another target
+              + Add take profit
             </button>
             {targets.fields.length > 0 && <TargetsLeft targets={targets} />}
           </div>

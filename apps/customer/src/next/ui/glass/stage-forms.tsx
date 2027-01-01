@@ -546,6 +546,12 @@ export function TradeForm({
             {aside && sub(aside, '0') !== '0' && !aside.startsWith('-') ? (
               <>
                 You set <b>{cash(aside)}</b> aside.{' '}
+                {/* A buy at market is counted from the worst price it may get (`sizingPrice`), so it takes a little less than was typed. */}
+                {side === 'long' && !limit && amount && v?.worst ? (
+                  <>
+                    Sized at the worst fill, to stay within <b>{cash(amount)}</b>.{' '}
+                  </>
+                ) : null}
               </>
             ) : (
               <>{lever === 1 ? 'Only your own money' : `${lever} times your own money`}. </>
@@ -609,7 +615,7 @@ export function TradeForm({
       {unread ? (
         <Say warn>
           {targets.fields.length > 0 && unread === 'target'
-            ? 'Give each target a price and how much it closes.'
+            ? 'Enter a price and a size for each take profit.'
             : `This ${unread} can’t be read as a price.`}
         </Say>
       ) : null}
@@ -1512,12 +1518,10 @@ function Behind({
         </>
       ) : null}
       <div className="f-if">
-        <span>{ends.after ? 'The exchange then closes it by force at' : 'The exchange closes it by force at'}</span>
+        <span>{ends.after ? 'New liquidation price' : 'Liquidation price'}</span>
         <strong>{(ends.after ?? ends.now).safe ? 'No price' : priced(m, (ends.after ?? ends.now).at)}</strong>
         <small>
-          {ends.after
-            ? `Until now ${ends.now.safe ? 'no price' : priced(m, ends.now.at)}, ${farOf(ends.now)}.`
-            : `That is ${farOf(ends.now)}.`}
+          {ends.after ? `Now ${ends.now.safe ? 'no price' : priced(m, ends.now.at)}, ${farOf(ends.now)}.` : `${farOf(ends.now)}.`}
         </small>
       </div>
       {own ? (
@@ -1533,7 +1537,7 @@ function Behind({
           <Tell name="Free to use" was={gets(own.before.free)}>
             {gets((own.after ?? own.before).free)}
           </Tell>
-          {adds ? null : <Tell name="The exchange wants kept">{cash(own.keeps)}</Tell>}
+          {adds ? null : <Tell name="Minimum margin">{cash(own.keeps)}</Tell>}
         </div>
       ) : null}
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
@@ -1847,7 +1851,7 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
     );
   return (
     <Form asked={!!asked} review={asked ? <Review draft={asked} back={back} /> : null}>
-      <Head more={<small>{o.closesOnly ? 'It can only make your trade smaller' : breaks ? 'Stop entry' : 'It waits for its price'}</small>}>
+      <Head more={<small>{o.closesOnly ? 'Reduce only' : breaks ? 'Stop entry' : 'It waits for its price'}</small>}>
         <b>{name}</b>
       </Head>
       <Big

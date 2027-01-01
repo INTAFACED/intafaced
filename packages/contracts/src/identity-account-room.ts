@@ -1,47 +1,10 @@
 import { z } from 'zod';
-
-const isoDate = z.string().datetime({ offset: true });
-
-export const totpStatusSchema = z.object({
-  enabled: z.boolean(),
-  label: z.string().nullable(),
-  enrolledAt: z.string().nullable(),
-  recoveryCodesLeft: z.number().int().min(0),
-});
-export const stepUpBegunSchema = z.object({ challengeId: z.string().guid() }).passthrough();
-export const stepUpDoneSchema = z.object({ stepUpApprovalId: z.string().min(1) }).passthrough();
-export const stepUpTokenSchema = z.object({ accessToken: z.string().min(1), expiresAt: z.string().min(1), scopes: z.array(z.string()) });
-export const totpDisabledSchema = z.object({ disabled: z.literal(true), recoveryCodeSpent: z.boolean() });
-export const totpReplaceStartedSchema = z.object({ secret: z.string().regex(/^[A-Z2-7]{16,}$/), uri: z.string() });
 export const totpReplacedSchema = z.object({
   replaced: z.literal(true),
   recoveryCodeSpent: z.boolean(),
   recoveryCodes: z.array(z.string()).min(1),
   sessionsEnded: z.number().int().min(0),
 });
-export const totpSetupSchema = z
-  .object({
-    secret: z.string().regex(/^[A-Z2-7]{16,}$/),
-    uri: z.string(),
-    recoveryCodes: z.array(z.string().regex(/^[A-F0-9]{5}-[A-F0-9]{5}$/)).length(10),
-  })
-  .refine((value) => {
-    try {
-      const uri = new URL(value.uri);
-      return (
-        uri.protocol === 'otpauth:' &&
-        uri.hostname === 'totp' &&
-        uri.searchParams.get('secret') === value.secret &&
-        uri.searchParams.get('issuer') === 'INTAFACED' &&
-        uri.searchParams.get('algorithm') === 'SHA1' &&
-        uri.searchParams.get('digits') === '6' &&
-        uri.searchParams.get('period') === '30' &&
-        new Set(value.recoveryCodes).size === value.recoveryCodes.length
-      );
-    } catch {
-      return false;
-    }
-  });
 export const totpConfirmedSchema = z.object({ ok: z.literal(true) });
 
 export const securityInstantSchema = z
@@ -78,13 +41,7 @@ export const credentialIdSchema = z
       return false;
     }
   });
-export const passkeySchema = z.object({
-  credentialId: credentialIdSchema,
-  createdAt: securityInstantSchema,
-  transports: z.array(z.string()).optional(),
-});
 export const passkeyRegisteredSchema = z.object({ credentialId: credentialIdSchema });
-export const passkeyRemovedSchema = z.object({ removed: z.boolean() });
 export const loggedOutEverywhereSchema = z.object({ revoked: z.number().int().safe().nonnegative() });
 
 export const deviceListSchema = z.object({
@@ -103,24 +60,3 @@ export const deviceListSchema = z.object({
   ),
   nextCursor: z.string().nullable(),
 });
-export const familyEndedSchema = z.object({ familyId: z.string().guid(), revoked: z.boolean() });
-export const othersEndedSchema = z.object({ revokedFamilies: z.number().int().min(0) });
-
-export const trustedDevicesSchema = z.object({
-  check: z.enum(['on', 'off']),
-  devices: z.array(
-    z.object({
-      id: z.string().guid(),
-      label: z.string(),
-      firstSeenAt: isoDate,
-      lastSeenAt: isoDate,
-      trustedUntil: isoDate.nullable(),
-      current: z.boolean(),
-      newSignIn: z.boolean(),
-    }),
-  ),
-  waiting: z.array(z.object({ flowId: z.string().guid(), label: z.string(), createdAt: isoDate, expiresAt: isoDate })),
-});
-export const trustedDeviceRemovedSchema = z.object({ removed: z.boolean(), sessionsEnded: z.number().int().nonnegative() });
-export const trustedDeviceApprovedSchema = z.object({ approved: z.literal(true) });
-export const signInConfirmedSchema = z.object({ confirmed: z.number().int().nonnegative() });

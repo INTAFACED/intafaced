@@ -85,14 +85,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
     TRADE_CHART_FEED_FALLBACK_SOURCES:
       process.env.LOCAL_STACK_TRADE_CHART_FALLBACK === 'blank' ? '' : testValue('TRADE_CHART_FEED_FALLBACK_SOURCES'),
     TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT: testValue('TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT'),
-    // LOCAL TEST, not an owner decision: the lowest tier that may create a bot. Blank refuses every bot
-    // (trade.bots_verification_level_not_set, algo/bots-verification.ts), which a unit test keeps proving.
-    // `LOCAL_STACK_TRADE_BOTS_LEVEL=blank` on a restart leaves it blank, so J-copy-bots-otc-14 #2 sees every bot refused.
-    TRADE_BOTS_VERIFICATION_LEVEL: process.env.LOCAL_STACK_TRADE_BOTS_LEVEL === 'blank' ? '' : testValue('TRADE_BOTS_VERIFICATION_LEVEL'),
-    // LOCAL TEST, not an owner decision: the cap on what one recurring buy may invest in all once topped up by API (owner
-    // setting trade.recurring_topup_cap). Blank refuses every top-up (trade.recurring_topup_cap_unset, recurring/policy.ts);
-    // production stays blank until the owner sets it.
-    TRADE_RECURRING_TOPUP_CAP: testValue('TRADE_RECURRING_TOPUP_CAP'),
     // LOCAL TEST, not an owner decision: the jobs that move a recurring buy and a person's own agent plan
     // run on TEST money. Production leaves them off until an operator turns them on.
     // LOCAL_STACK_TRADE_ALGO_JOBS=off restarts trade with them off.
@@ -126,7 +118,12 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
                 TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: '8',
                 TRADE_PROFIT_LOCK_READ_EVERY_MS: '300000',
               }
-            : {}),
+            : // A venue that plays on this machine has no limit, so a walk waits for nothing.
+              {
+                TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: '1000',
+                TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: '120',
+                TRADE_PROFIT_LOCK_READ_EVERY_MS: '0',
+              }),
           TRADE_AGENT_MAX_ORDER_NOTIONAL: testValue('TRADE_AGENT_MAX_ORDER_NOTIONAL'),
           TRADE_AGENT_WORST_PRICE_BPS: testValue('TRADE_AGENT_WORST_PRICE_BPS'),
           TRADE_AGENT_MARKETS: [testValue('TRADE_AGENT_MARKETS'), process.env.LOCAL_STACK_AGENT_MARKETS_ADD?.trim()]
@@ -161,7 +158,11 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
                 TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE: '2',
                 TRADE_BUILDER_FEE_RECON_INTERVAL_MS: '3600000',
               }
-            : {}),
+            : {
+                TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE: '100000',
+                TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE: '100000',
+                TRADE_BUILDER_FEE_RECON_INTERVAL_MS: '300000',
+              }),
           TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS: '2000',
           TRADE_BUILDER_MODE_CHECK_INTERVAL_MS: '2000',
           TRADE_BUILDER_MODE_ALERT_CONTACT: testValue('TRADE_BUILDER_MODE_ALERT_CONTACT'),

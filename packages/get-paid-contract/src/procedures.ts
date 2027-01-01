@@ -7,6 +7,8 @@ import {
   backSchema,
   backToSignSchema,
   cardSaleSchema,
+  counterSaleSchema,
+  walletCardSaleSchema,
   centsSchema,
   arrivedSchema,
   chatSchema,
@@ -344,6 +346,7 @@ export const BACKS_CREATE = defineProcedure({
     ...NETWORK,
     ...OVER,
     'get_paid.more_than_came': 'CONFLICT',
+    'get_paid.back_cents': 'BAD_REQUEST',
     'get_paid.not_enough': 'CONFLICT',
   },
   input: z.object({ id: idSchema, amount: amountSchema, left: amountSchema }).strict(),
@@ -517,6 +520,26 @@ const [readMine, readTheirs] = both(
 export const BUY_READ = defineProcedure(readMine);
 export const OPEN_BUY_READ = defineProcedure(readTheirs);
 
+/** One file for both sides: whoever asks, and whenever, gets the same bytes. Only once the payment is final. */
+const RECEIPT = { method: 'GET', output: z.object({ name: z.string(), pdf: z.string() }) } as const;
+const [receiptMine, receiptTheirs] = both(
+  { name: 'receipt', path: '/receipt' },
+  { ...RECEIPT, access: signedIn, refusals: { ...WHO, ...NOT_FOUND, ...OVER } },
+  { ...RECEIPT, access: open, refusals: { ...KEY, ...NOT_FOUND, ...OVER } },
+);
+export const BUY_RECEIPT = defineProcedure(receiptMine);
+export const OPEN_BUY_RECEIPT = defineProcedure(receiptTheirs);
+/** The same file for whoever was paid, by the number of the payment. */
+export const CAME_RECEIPT = defineProcedure({
+  ...base,
+  ...RECEIPT,
+  name: 'get_paid.came.receipt',
+  path: '/v1/came/:id/receipt',
+  params: byId,
+  access: signedIn,
+  refusals: { ...WHO, ...NOT_FOUND, ...OVER },
+});
+
 const SIGNING = { method: 'POST', input: yes, output: purchaseSchema, samples: signaturesSamples } as const;
 const [signMine, signTheirs] = both(
   { name: 'sign', path: '/sign' },
@@ -688,6 +711,57 @@ export const CARD_BACK = defineProcedure({
   ],
 });
 
+// Sales of a shop whose cashiers, drawer and days `svc-bank` keeps. It says whose till it is, and no front door leads here either.
+
+const counter = { ...base, method: 'POST', access: { caller: 'service', callers: ['svc-bank'] } } as const;
+/** The same `id` again is the same sale with the same code. */
+export const COUNTER_SELL = defineProcedure({
+  ...counter,
+  name: 'get_paid.counter.sell',
+  path: '/s2s/v1/counter/sell',
+  refusals: {
+    ...CARDS,
+    'get_paid.amount_zero': 'BAD_REQUEST',
+    'get_paid.id_used': 'CONFLICT',
+    'get_paid.no_wallet': 'PRECONDITION_FAILED',
+    'get_paid.account_unseen': 'SERVICE_UNAVAILABLE',
+  },
+  input: z
+    .object({ owner: idSchema, id: idSchema, title: titleSchema, amount: centsSchema, shop: z.string().trim().min(1).max(64) })
+    .strict(),
+  output: counterSaleSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: ID, id: ID, title: 'Flat white', amount: '4.50', shop: 'Corner Café' } },
+    { verdict: 'refuse', input: { owner: ID, id: ID, title: 'Flat white', amount: '4.505', shop: 'Corner Café' } },
+  ],
+});
+/** Calls it off. If somebody was quicker, it says so and stays. */
+export const COUNTER_END = defineProcedure({
+  ...counter,
+  name: 'get_paid.counter.end',
+  path: '/s2s/v1/counter/end',
+  refusals: CARDS,
+  input: z.object({ owner: idSchema, id: idSchema }).strict(),
+  output: counterSaleSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: ID, id: ID } },
+    { verdict: 'refuse', input: { owner: ID } },
+  ],
+});
+/** What isn't this seller's is left out. `backSince`: every other sale of theirs too, of which something has gone back since then. */
+export const COUNTER_READ = defineProcedure({
+  ...counter,
+  name: 'get_paid.counter.read',
+  path: '/s2s/v1/counter/read',
+  refusals: CARDS,
+  input: z.object({ owner: idSchema, ids: z.array(idSchema).max(200), backSince: instantSchema.optional() }).strict(),
+  output: z.object({ sales: z.array(counterSaleSchema) }),
+  samples: [
+    { verdict: 'accept', input: { owner: ID, ids: [ID] } },
+    { verdict: 'refuse', input: { owner: ID, ids: ['x'] } },
+  ],
+});
+
 /** Right before a wallet sends what it signed: one more look at whether it is still to be paid, and what it hands to the token. Null: it is there. */
 export const OPEN_BUY_SEND = defineProcedure({
   ...base,
@@ -815,3 +889,20 @@ export const PRACTICE_CHAT = defineProcedure({
 function buyerAccount() {
   return z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'not an account');
 }
+
+/** Reserves the till's one sale for a wallet card. A repeat reads the same reservation. */
+export const WALLET_CARD_BUY = defineProcedure({
+  ...base,
+  name: 'get_paid.cards.buy',
+  method: 'POST',
+  path: '/v1/sales/:code/wallet-card',
+  params: byCode,
+  access: signedIn,
+  refusals: { ...WHO, ...NAMES, ...BUY, ...FREEZE, ...OVER },
+  input: z.object({ amount: amountSchema, partner: addressSchema, version: z.string().regex(/^[1-9]\d{0,18}$/) }).strict(),
+  output: walletCardSaleSchema,
+  samples: [
+    { verdict: 'accept', input: { amount: '1.23', partner: WALLET, version: '1' } },
+    { verdict: 'refuse', input: { amount: '1.23', partner: WALLET, version: '0' } },
+  ],
+});

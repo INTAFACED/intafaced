@@ -21,7 +21,7 @@ export const Picture = memo(function Picture({ nights: n, rows, day, pick, later
   const guard = 'stop loss';
   const sideOf = (market: string) => rows.find((r) => r.market === market)?.side;
   const words = (e: NightEvent) => {
-    const what = e.what === 'stop' ? `${stopNoun(sideOf(e.market))} at` : e.what === 'target' ? 'target at' : 'forced close at';
+    const what = e.what === 'stop' ? `${stopNoun(sideOf(e.market))} at` : e.what === 'target' ? 'take profit at' : 'liquidation at';
     return `${shortName(e.market)} ${what} ${price(e.price)}`;
   };
   const [detail, show] = useState<'date' | 'how' | null>(null);
@@ -77,7 +77,7 @@ export const Picture = memo(function Picture({ nights: n, rows, day, pick, later
           <b>{n.stopped}</b> with a {guard} hit
         </span>
         <span className={n.forced ? 'dn' : ''}>
-          <b>{n.forced}</b> with a forced close
+          <b>{n.forced}</b> with a liquidation
         </span>
         {n.without.length > 0 && (
           <button type="button" className="amber" onClick={() => show('how')}>
@@ -139,7 +139,7 @@ export const Picture = memo(function Picture({ nights: n, rows, day, pick, later
               {hourOf(chosen.day + e.hour * HOUR)} · {words(e)}
             </p>
           ))}
-          {!chosen.events.length && <p>No {guard}es, targets or forced closes.</p>}
+          {!chosen.events.length && <p>No {guard}es, take profits or liquidations.</p>}
           <p>
             Deepest · {hourOf(chosen.day + chosen.low.hour * HOUR)} · {cash(chosen.low.value, true)}
           </p>
@@ -161,11 +161,11 @@ export const Picture = memo(function Picture({ nights: n, rows, day, pick, later
             {later && 'For a long absence, the replay uses the last eight hours.'}
           </p>
           <p>
-            The replay includes {guard}es, profit targets, funding at today’s rate and forced closes. Hits count {noun}s with a {guard},
-            target or forced close.
+            The replay includes {guard}es, take profits, liquidations and funding at today’s rate. Hits count {noun}s with a {guard}, take
+            profit or liquidation.
           </p>
           <p>
-            Each bar shows one {noun}. A forced close takes priority over a {guard} hit, then a target. Select the date for every event.
+            Each bar shows one {noun}. Liquidation takes priority over a {guard}, then a take profit. Select the date for every event.
           </p>
           <p>The deepest point combines the worst prices of an hour. They may have come at different times.</p>
           {n.without.length > 0 && (

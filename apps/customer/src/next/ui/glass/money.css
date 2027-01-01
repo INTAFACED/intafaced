@@ -7,6 +7,13 @@
   grid-template: minmax(0, 1fr) 262px / minmax(0, 1.32fr) minmax(0, 1fr) 404px;
   grid-template-areas: 'flow flow hand' 'lately months hand';
 }
+/* How tall the lower row is in a low window. A long month that has something to explain gets room for its note, so that its last lines stay in sight. */
+.money {
+  --under: 212px;
+  &:has(.mo-foot.low .words:not(:empty)):has(.mo-line:nth-child(9)) {
+    --under: 240px;
+  }
+}
 .money .flow {
   grid-area: flow;
 }
@@ -160,6 +167,8 @@
   container-type: inline-size;
   /* Ten pixels for each part, so that 10em in a question to this box are a hundred pixels for each. Nothing here is written in this size. */
   font-size: calc(var(--parts, 1) * 10px);
+  /* Chrome asks the 10em question again only when the box changes its size, not its letters: without this hair a fourth part that comes later never gets its rows. */
+  padding-inline-end: calc(var(--parts, 1) * 0.05px);
 }
 .money .m-keys em {
   font-style: normal;
@@ -277,6 +286,12 @@
 /* So many share the line by the length of their names: in equal parts the longest would be cut. */
 .money .m-keys:is(.many, .most) button {
   flex: 1 1 auto;
+}
+/* So does any number of them in a narrow box: an equal part is too small there for "Protected money". */
+@container (max-width: 500px) {
+  .money .m-keys button {
+    flex: 1 1 auto;
+  }
 }
 /* Four parts or more that have less than a hundred pixels each stand in rows: the name, and under it the sum with what can be done with it. The bar over them shows the shares. */
 @container (max-width: 10em) {
@@ -2282,6 +2297,10 @@
     & :is(.name, .n) {
       line-height: 12px;
     }
+    /* A row this low is shorter than its letters: cut off a long name at its end, never the tail of a g. */
+    & .name {
+      overflow: clip visible;
+    }
   }
 }
 /* Under the last line, so the button never lies over a figure. */
@@ -2296,14 +2315,21 @@
     min-width: 0;
     padding: 0;
   }
-  /* Two lines beside the buttons. A longer note is read under the pointer, and in the file. */
+  /* Over the buttons, with the whole width: beside them a note of a few words was cut off. What is longer than five lines scrolls. */
+  &.low {
+    flex-wrap: wrap;
+    justify-content: end;
+    row-gap: 4px;
+  }
   &.low .words {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    flex: 1 0 100%;
+    max-height: 65px;
+    overflow-y: auto;
+    scrollbar-width: thin;
     line-height: 13px;
-    overflow: hidden;
+    &:empty {
+      display: none;
+    }
   }
   & button {
     flex: none;
@@ -2594,7 +2620,7 @@
 }
 @media (max-height: 900px) {
   .money {
-    grid-template-rows: minmax(0, 1fr) 212px;
+    grid-template-rows: minmax(0, 1fr) var(--under);
   }
   .money .v-in .list :is(.v-coin, .v-row) {
     min-height: 21px;
@@ -2728,7 +2754,7 @@
 /* One line of people, whole, and not a second one cut in half. The heading leads to all of them. */
 @media (max-height: 840px) {
   .money {
-    grid-template-rows: minmax(474px, 1fr) minmax(0, 212px);
+    grid-template-rows: minmax(474px, 1fr) minmax(0, var(--under));
   }
   .money .p-one:nth-child(n + 2):not(:last-child) {
     display: none;
@@ -3273,7 +3299,7 @@
     & .flow {
       display: block;
     }
-    & .flow > :not(.m-total) {
+    & .flow > :is(div, section, svg):not(.m-total) {
       display: none;
     }
   }

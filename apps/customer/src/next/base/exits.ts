@@ -111,7 +111,7 @@ export function stopOf(v: Preview | null | undefined): {
 export function reviewStop(draft: Draft | null | undefined, v: Preview | null | undefined, itemized = false) {
   const { near, ...stop } = stopOf(v);
   const market = draft?.do === 'open' && draft.kind === 'market';
-  const byRisk = market && draft.size.in === 'risk' && draft.size.atReach !== false;
+  const byRisk = market && draft.size.in === 'risk';
   if (near && v?.worst && ((itemized && v.riskSummary?.market) || (market && !byRisk)))
     return { ...stop, makes: near, other: { price: v.worst, makes: stop.makes, label: (price: string) => `Loss at worst entry ${price}` } };
   return { ...stop, other: near ? { price: v?.price, makes: near, label: STOP_SAYS.opened } : null };
@@ -157,7 +157,7 @@ export const STOP_SAYS = {
     `${what === 'stop' ? (side ? stopCap(side) : 'Stop loss') : 'Take profit'} at ${price}, estimated from now`,
   since: 'From your entry',
   limit: (price: string): string => `At the entry limit of ${price}`,
-  opened: (price: string): string => `Loss if filled at ${price}`,
+  opened: (price: string): string => `Loss at the stop loss if filled at ${price}`,
   reach: ({ forced, whole }: NonNullable<Preview['stopReach']>, price: string, side?: ExitSide | null): string =>
     forced
       ? `At worst, ${whole ? 'the whole trade ' : ''}closed by the exchange near ${price}`

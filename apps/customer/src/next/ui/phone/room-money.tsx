@@ -1,5 +1,5 @@
 import { Win } from '../rooms/payday/win.tsx';
-import { Payday, useBillsInPayday } from '../rooms/payday/index.tsx';
+import { Payday, PaydayReady, useBillsInPayday } from '../rooms/payday/index.tsx';
 /** Phone Money room: where balances lie, what moves, and who you send to. */
 import { Suspense, useContext, useState, type JSX } from 'react';
 import { add, cmp, isDec, round, sub } from '../../base/dec.ts';
@@ -265,7 +265,7 @@ function PhoneBills(): JSX.Element | null {
   ) : list.length === 0 ? (
     <p className="words">
       {safeEnabled
-        ? 'Rent or another bill coming up? Add it and it counts as safe money until it’s paid.'
+        ? 'Add a bill and its amount counts as safe money until it’s paid.'
         : 'Add bills due in the next 45 days so orders warn before putting them short.'}
     </p>
   ) : (
@@ -370,7 +370,7 @@ function PhoneBills(): JSX.Element | null {
           }}
         >
           <label className="ph-b-field">
-            <span>Choose how much money to keep separate from trading.</span>
+            <span>Amount to keep out of trading</span>
             <span className="ph-s-input">
               <em aria-hidden="true">$</em>
               <input type="text" inputMode="decimal" value={safeInput} placeholder="" onChange={(e) => setSafeInput(e.target.value)} />
@@ -413,7 +413,7 @@ function PhoneBills(): JSX.Element | null {
           ) : null}
           {safeStatus?.outsideSafe === null ? (
             <p className="ph-s-status" role="status">
-              {safeStatus.unknownReason ?? 'We can’t check how much of your safe money is outside trading right now.'}
+              {safeStatus.unknownReason ?? 'The safe money outside trading is unknown right now.'}
             </p>
           ) : safeStatus?.covered ? (
             <p className="ph-s-status" role="status">
@@ -648,6 +648,7 @@ export function MoneyRoom(): JSX.Element {
       <BecauseOf of={places.find((p) => p.where === 'trading' && !p.aside)?.because} few={2} />
       <KeepUsual plug={plug} />
       <Presses people={!!pay} />
+      <PaydayReady on={Pane} />
       <AskReferral plug={plug} on={Pane} />
       {waits.length ? (
         <Pane className="warm" needs label="Needs you">

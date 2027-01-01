@@ -132,8 +132,11 @@ test.each([
   ['the service is away', null, 'No podemos cargar esta página'],
   ['already paid', page({ shut: 'paid' }), 'Ya está pagado'],
   ['somebody else pays', page({ shut: 'busy' }), 'Pago en curso'],
+  ['somebody signed it', page({ shut: 'busy', busyUntil: AT }), '¿Fuiste vos?'],
   ['too late', page({ shut: 'overdue' }), 'El enlace de pago venció'],
   ['ended', page({ shut: 'ended' }), 'Este enlace ya terminó'],
+  ['their own wallet sends it', page({ sends: 'buyer' }), 'menos de un centavo'],
+  ['somebody else signed it', page({ sends: 'buyer', signed: `0x${'11'.repeat(65)}` }), 'No pagues acá'],
   ['paused', page({ shut: 'service' }), 'Los pagos están en pausa'],
 ] as const)('leaves no English on the customer’s page: %s', async (what, says, words) => {
   await open(says);
@@ -198,15 +201,44 @@ test('names dollars and the whole price, and a button that says the same', async
 });
 test.each([
   ['going', { state: 'sending', final: false, paidAt: null }, { state: 'going' }],
+  [
+    'signed, and not sent',
+    { state: 'held', why: 'yours', final: false, paidAt: null, payBefore: new Date(Date.now() + 600_000).toISOString() },
+    { state: 'going', can: ['send'] },
+  ],
   ['there, and not for good yet', { state: 'arrived', final: false }, {}],
   ['there for good', {}, {}],
   ['too little in the wallet', { state: 'held', why: 'money', final: false, paidAt: null }, { state: 'to_fund' }],
+  ['came twice', { why: 'stray' }, { state: 'over' }],
+  ['came twice and is back', { why: 'stray', back: '1730.5', backAt: AT }, { state: 'over' }],
   ['a part went back', { back: '200', backAt: AT }, {}],
+  ['all of it went back', { back: '1730.5', backAt: AT }, {}],
   ['the network took it back', { state: 'sending', undone: true, final: false }, { state: 'going' }],
   ['not charged', { state: 'missed', paidAt: null }, { state: 'over' }],
 ] as const)('leaves no English in what they bought: %s', async (what, pay, more) => {
   await open(page({ shut: 'paid' }), purchase(pay as Partial<Payment>, more as Partial<Purchase>));
   isSpanish(what);
+});
+// Catches: whoever paid what somebody else had paid, and reads only that nothing more is due.
+test('whoever paid a second time reads that it bought nothing, and who can send it back', async () => {
+  await open(page({ shut: 'paid' }), purchase({ why: 'stray' }, { state: 'over' }));
+  expect(at.textContent).toContain('Llegó dos veces');
+  expect(at.textContent).toContain('@frio lo ve y puede devolverlo a tu billetera');
+});
+// Catches: somebody whose money came without a purchase, and who then can't buy what is still for sale.
+test.each(['over', 'to_sign'] as const)('whoever sent it without a purchase can still buy here: %s', async (state) => {
+  await open(page(), purchase({ why: 'stray' }, { state }));
+  expect(at.textContent).toContain('llegó, pero no compró nada');
+  expect(at.textContent).not.toContain('Llegó dos veces');
+  expect(at.querySelector('.gp-wallets button')).not.toBeNull();
+});
+// Catches: "Paid" above a purchase that has gone back whole, or "Refunded" above one of which only a part has.
+test.each([
+  ['1730.5', '‹Devuelto›'],
+  ['1730.499999', '‹Pagado›'],
+])('whoever got %s of 1730.5 back reads %s', async (back, title) => {
+  await open(page({ shut: 'paid' }), purchase({ back, backAt: AT }));
+  expect(at.querySelector('h2')?.textContent).toBe(title);
 });
 // Catches: a membership that is half in Spanish. Only the shop's page is translated.
 test('leaves a membership in English, whatever this device speaks', async () => {

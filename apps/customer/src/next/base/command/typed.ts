@@ -46,6 +46,8 @@ import { amountOf, cap, cash } from './words.ts';
 
 /** The row of an order that the exchange holds until the price breaks through. */
 export const STOP_ENTRY = 'stop-entry';
+/** The line under the answer to "can I sleep": the same question for an account that isn't here. Every screen that shows one answer shows this beside it. */
+export const ANY_ACCOUNT = 'step:sleep';
 
 type Tone = 'up' | 'down';
 interface Said {
@@ -674,7 +676,7 @@ const MINE: readonly [RegExp, (p: Plug) => Figure | undefined, string, boolean?]
   [
     /^(withdrawable|can (i )?withdraw|may leave)$/,
     (p) => (p.money ? p.money.mayLeave.read() : figure(p.account.read(), (a) => floored(accountAmount(a, 'withdrawable')))),
-    'What may leave now',
+    'Withdrawable now',
   ],
   // Only times that end now and are counted back from it. "This week" is Monday until now, and `rest.told` answers it: another sum under the same
   // words would contradict what the findings and the page around the box say.

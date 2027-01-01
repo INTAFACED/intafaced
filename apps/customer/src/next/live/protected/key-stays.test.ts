@@ -1008,6 +1008,46 @@ describe('one press is one transaction', () => {
     expect([sent.length, paid().length]).toEqual([2, 1]);
   });
 
+  // Catches: everything stopped on the page, while the stolen everyday wallet or an allowance pays on through the network.
+  it('ends everything on the network with the main key, and with the everyday wallet where that key isn’t', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 5n}` };
+    await alone();
+    const order = { do: 'stop all', account: SAFE } satisfies ProtectedOrder,
+      data = callData({ do: 'stop all', safe: SAFE });
+    const reviewed = await plug.review(order);
+    if ('refused' in reviewed) throw new Error(reviewed.words);
+    expect(reviewed).toMatchObject({ signs: 'main key', waits: null });
+    const sending = plug.send(reviewed);
+    expect(await plug.out(reviewed)).toBe(true);
+    expect(await sending).toMatchObject({ result: 'done' });
+    expect(parseTransaction(sent[0] as `0x02${string}`).data).toBe(data);
+    await owns(friends[0]!.address);
+    expect(await press(order)).toMatchObject({ result: 'done' });
+    expect(walletSent.at(-1)).toMatchObject({ data, urgent: true });
+    // One that the network turned away never counts as out.
+    walletSays = { is: 'no', refused: 'x', words: 'TEST' };
+    const again = await plug.review(order);
+    if ('refused' in again) throw new Error(again.words);
+    void plug.send(again);
+    expect(await plug.out(again)).toBe(false);
+  });
+  // Catches: "the network has the stop" when our service never answered, and the freeze behind it signs this device out.
+  it('says that a stop is out only once our service took it', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 5n}` };
+    await alone();
+    landed = 'unseen';
+    const outOf = async (): Promise<boolean> => {
+      const reviewed = await plug.review({ do: 'stop all', account: SAFE });
+      if ('refused' in reviewed) throw new Error(reviewed.words);
+      void plug.send(reviewed);
+      return plug.out(reviewed);
+    };
+    holds = { from: 1, code: 'protocol.test_no_answer' };
+    expect(await outOf()).toBe(false);
+    holds = null;
+    expect(await outOf()).toBe(true);
+  });
+
   // Catches: "confirm it with your face" and then "the wallet can't send this", for whoever has a wallet that only signs (31 Dec 2026).
   it('says before anybody signs that the wallet only signs, and asks nothing of it', async () => {
     fillsTo = undefined;

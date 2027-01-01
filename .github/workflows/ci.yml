@@ -292,6 +292,9 @@ jobs:
         name: Postgres, while the rest gets ready
         run: bash tooling/ci/services.sh start intafaced_test
       - uses: ./.github/actions/node
+      # Its tests start the pretend bank, whose word on a payment is a wallet's signature.
+      - if: startsWith(matrix.part, 'svc-bank')
+        uses: ./.github/actions/node-modules
       - uses: ./.github/actions/rust
       - name: Which crates
         id: scope

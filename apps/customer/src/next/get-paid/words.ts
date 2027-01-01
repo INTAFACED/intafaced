@@ -73,7 +73,7 @@ export function paymentSays({ state, why }: Pick<Payment, 'state' | 'why'>, { sa
     held: 'On hold',
     planned: 'Scheduled',
     sending: 'Sending',
-    arrived: 'Paid',
+    arrived: 'Received',
     paid: 'Paid',
     stopping: 'Canceling',
     stopped: 'Canceled, not charged',
@@ -119,6 +119,12 @@ export function boughtBefore({ amount, payments }: Pick<Purchase, 'amount' | 'pa
   const at = payments.find(({ paidAt }) => paidAt !== null)?.paidAt ?? null;
   return at === null ? `Your payment of ${sum(amount)} for this is still open.` : `You already paid for this: ${sum(amount)}, ${when(at)}.`;
 }
+/** It came for a sale that somebody else had paid, for one that was over, or without a yes here: it bought nothing, and its seller can give it back. */
+export const extraOf = ({ state, payments }: Pick<Purchase, 'state' | 'payments'>): Payment | undefined =>
+  state === 'over' || state === 'to_sign' ? payments.find(({ why }) => why === 'stray') : undefined;
+/** All of what they paid once is back in their wallet. */
+export const isAllBack = ({ kind, payments: [one] }: Pick<Purchase, 'kind' | 'payments'>): boolean =>
+  kind !== 'member' && one !== undefined && one.amount === one.back;
 /** One sentence on where somebody stands with what they bought. */
 export function standing(p: Purchase, speech: Speech = ENGLISH): string {
   const { every, seat } = p,
@@ -129,6 +135,14 @@ export function standing(p: Purchase, speech: Speech = ENGLISH): string {
     undone =
       p.kind !== 'member' && ['going', 'over'].includes(p.state) ? p.payments.find((one) => one.undone && one.state !== 'held') : undefined;
   if (undone) return say(undoneSays(isAgain(undone)));
+  const extra = extraOf(p);
+  if (extra)
+    return extra.back === '0'
+      ? say('{amount} arrived, but it bought nothing. {name} sees it and can send it back to your wallet.', {
+          amount: money(sum(extra.amount)),
+          name: p.leader.handle === null ? say('The seller') : who(p.leader.handle),
+        })
+      : say('{amount} is back in the wallet you paid with.', { amount: money(sum(extra.back)) });
   // Only a membership lasts, so none of its words are said of anything else.
   if (p.kind === 'sale' && ['short', 'ends', 'door', 'to_fund'].includes(p.state)) return say('This payment isn’t paid yet.');
   // What a freeze keeps back isn't on its way.
@@ -150,6 +164,8 @@ export function standing(p: Purchase, speech: Speech = ENGLISH): string {
         return `Membership active. The price dropped to ${sum(p.amount)}. Authorize it before ${when(p.next.at, every)}, or your membership ends after that day.`;
       if (p.kind === 'member' && !hasPaid(p) && p.next !== null)
         return `Membership active. The first payment is on ${when(p.next.at, every)}, and nothing before it.`;
+      if (isAllBack(p))
+        return say('{amount} is back in the wallet you paid with.', { amount: money(sum(p.payments[0]?.back ?? p.amount)) });
       return p.kind === 'member'
         ? `Membership active. Paid until ${until}${p.payments.some(({ state, final }) => state === 'arrived' && !final) ? `. ${MAY_BE_UNDONE}` : '.'}`
         : say('{name} received it.', { name: p.leader.handle === null ? say('The seller') : who(p.leader.handle) }) +
@@ -181,8 +197,6 @@ export function standing(p: Purchase, speech: Speech = ENGLISH): string {
         ? `Canceled. You have access until ${until}. Nothing more is charged.`
         : `Canceled. You have access until ${until}. ${sent} Nothing after it is charged.`;
     case 'over': {
-      if (p.payments.some(({ why }) => why === 'stray'))
-        return say('This payment was sent without a purchase. Ask {name} for a refund.', { name: who(p.leader.handle, speech) });
       if (sent !== null) return `${say('Canceled')}. ${sent} ${say('Nothing after it is charged.')}`;
       if (!hasPaid(p) && p.payments.some(({ why }) => why === 'frozen'))
         return p.address

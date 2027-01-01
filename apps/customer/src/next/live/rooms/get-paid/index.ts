@@ -7,6 +7,8 @@ import {
   BACKS_CREATE,
   BACK_SIGN,
   BUYS_CREATE,
+  BUY_RECEIPT,
+  CAME_RECEIPT,
   BUY_DOOR,
   BUY_SIGN,
   BUY_STAY,
@@ -18,6 +20,8 @@ import {
   MORNING_READ,
   MEMBERS_BRING,
   OFFERS_CREATE,
+  OFFER_SIGN,
+  offerData,
   MEMBERS_READ,
   MEMBER_INVITE,
   OFFER_CHANGE,
@@ -45,6 +49,7 @@ import type { ZodType } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { ApiResult } from '../../../../shared/api';
 import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToStop, type Read } from '../../../get-paid/may-sign';
+import { asksSix, isSwapped, isTheirs, linkWith, scannedWith } from '../../../get-paid/whose';
 import { freeUsed, INVITE_USED, isAhead, isBought } from '../../../get-paid/words';
 import type { Live, Refused } from '../../../plug';
 import type { Done, GetPaidPart } from '../../../plug/rooms/get-paid';
@@ -54,6 +59,7 @@ import { said } from '../../orders/words';
 import type { Reading } from '../../services';
 import { live, LOADING, perKey, type Answer, type Get, type Store } from '../../store';
 import type { RoomDeps } from '../index';
+import { webOf } from './web';
 
 const MODULE = 'get-paid',
   AWAY = 'Get paid can’t be reached right now.',
@@ -241,9 +247,19 @@ export function createGetPaid(
         return 'done' in made ? { done: made.done.purchase } : made;
       }),
     );
-  const buy: GetPaidPart['buy'] = (page, { months, opened, ...kept }) =>
+  const buy: GetPaidPart['buy'] = (page, { months, opened, six = '', ...kept }) =>
     act('Preparing', (user) =>
       withWallet(async (wallet) => {
+        if (await isSwapped(page, scannedWith(page.code)))
+          return no(
+            'next.swapped',
+            'This page names another address than the seller gave. Nothing was signed. Ask the seller for a new code.',
+          );
+        if (asksSix(page) && !isTheirs(page.leader.wallet, six))
+          return no(
+            'next.six',
+            'Those aren’t the last 6 characters of the address this pays. Don’t pay before the seller has read them to you.',
+          );
         const { invite } = kept,
           made = await create(user, page, { opened, invite });
         if (!('done' in made)) return made;
@@ -350,8 +366,28 @@ export function createGetPaid(
       const id = await idOf(user, 'offer', opened, offer),
         done = await sure(OFFERS_CREATE, {}, { id, ...rest, ...(dueAt === undefined ? {} : { dueAt: new Date(dueAt).toISOString() }) });
       look();
-      return done;
+      return 'done' in done && wantsSigning(done.done) ? { done: await signOffer(user, done.done) } : done;
     });
+  /** At a till the buyer stands in front of the code, so a small sale asks the seller for nothing. Months go by another way, and nobody signs those. */
+  const wantsSigning = ({ kind, amount }: Offer): boolean =>
+    kind !== 'member' && (kind !== 'sale' || asksSix({ kind, amount, sends: 'buyer' }));
+  /** Their wallet says where the money goes, how much and for what. Without it the link works all the same, so a no changes nothing. */
+  const signOffer = async (user: string, offer: Offer): Promise<Offer> => {
+    const wallet = deps.address.read();
+    if (offer.signed === true || wallet === null || offer.wallet?.toLowerCase() !== wallet.toLowerCase()) return offer;
+    const page = await freshPage(offer.code);
+    if (!('done' in page)) return offer;
+    const { code, title, amount } = offer,
+      signatures = await signAll(
+        [{ id: offer.id, typedData: offerData({ wallet, code, title, amount, network: page.done.network }) }],
+        user,
+        wallet,
+      );
+    if ('refused' in signatures) return offer;
+    const done = await sure(OFFER_SIGN, { id: offer.id }, { signature: signatures[0]?.signature });
+    look();
+    return 'done' in done ? done.done : offer;
+  };
   const change: GetPaidPart['change'] = (offer, to) =>
     act('Saving', async () => {
       const done = await sure(OFFER_CHANGE, { id: offer }, to);
@@ -472,8 +508,12 @@ export function createGetPaid(
     sale: saleOf,
     page: pageOf,
     freshPage,
+    web: webOf({ theirs, sure, act, idOf, look, no, origin, morning }),
     doing,
-    urlOf: (code, invite) => `${origin()}/pay/${code}${invite ? `?for=${encodeURIComponent(invite)}` : ''}`,
+    urlOf: ({ code, wallet }, invite) => {
+      const open = deps.address.read();
+      return `${origin()}/pay/${code}${invite ? `?for=${encodeURIComponent(invite)}` : ''}${open !== null && wallet?.toLowerCase() === open.toLowerCase() ? linkWith(open) : ''}`;
+    },
     make,
     change,
     connect,
@@ -483,6 +523,7 @@ export function createGetPaid(
     showTrading,
     hideTrading,
     giveBack,
+    receipt: (of) => ('sold' in of ? sure(CAME_RECEIPT, { id: of.sold }) : sure(BUY_RECEIPT, { id: of.bought })),
     place,
     buy,
     renew,

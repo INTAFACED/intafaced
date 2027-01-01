@@ -3,6 +3,7 @@ import { ADDRESS_WATCHES_NAMESPACE, type AddressWatchesValue } from '@intafaced/
 import type { Answer, Store } from '../store';
 import { ago, hash, iso, month, none, NOW, passed } from './month.testkit';
 import { YOUR_LINK } from '../../base/pay-link-names';
+import { spentIn } from '../pay/spends-moved';
 import { soldIn } from '../rooms/get-paid/moved';
 import { betweenIn, movedOf, namedIn, type Left } from './moved';
 import { movesOf, peopleOf } from './moves';
@@ -93,7 +94,7 @@ describe('what a person calls somebody', () => {
     const moved = namedIn(movedOf({ ...none, left: [left] }), names);
     expect(moved).toMatchObject([{ words: 'USDC sent to Anna', more: `To ${ANNA.slice(0, 6)}…${ANNA.slice(-4)}`, other: ANNA }]);
     expect(movesOf(moved, NOW)).toMatchObject([
-      { to: { address: ANNA, name: 'Anna' }, now: { words: 'It arrived at Anna’s address.' }, steps: [{}, { words: 'Reached Anna' }] },
+      { to: { address: ANNA, name: 'Anna' }, now: { words: 'Arrived at Anna’s address.' }, steps: [{}, { words: 'Reached Anna' }] },
     ]);
     expect(peopleOf(moved, names)).toMatchObject([
       { name: 'Anna', address: ANNA, times: 1 },
@@ -165,5 +166,30 @@ describe('what a person calls somebody', () => {
       `USDC received|From ${of}`,
     ]);
     expect(movesOf(moved, NOW).filter((one) => one.kind === 'receive')).toHaveLength(2);
+  });
+
+  // Catches: "USDC sent to 0x…" for a shop they paid, and money that came back from it counted as somebody paying them.
+  it('names a shop that a partner paid, and what came back from it', () => {
+    const moved = betweenIn(
+      movedOf({
+        ...none,
+        passed: [passed('out', 'USDC', '14.95', 4, hash('a'), { with: ANNA }), passed('in', 'USDC', '14.95', 3, hash('b'), { with: ANNA })],
+      }),
+      spentIn([
+        {
+          payee: 'Ran Song',
+          title: 'THB 462.00',
+          moved: [
+            { hash: hash('a'), way: 'out' },
+            { hash: hash('b'), way: 'back' },
+          ],
+        },
+        { payee: 'Not gone yet', title: 'THB 1.00' },
+      ]),
+    );
+    expect(moved.map((one) => `${one.words}|${one.more}`).sort()).toEqual([
+      'Came back from Ran Song|THB 462.00',
+      'Paid Ran Song|THB 462.00',
+    ]);
   });
 });

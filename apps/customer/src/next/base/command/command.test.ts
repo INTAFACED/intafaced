@@ -898,7 +898,7 @@ it('reads decimal commas and US thousands the same way in pasted ideas and amoun
   });
   expect(idea('LONG $BTC/USDT entry: 88,000 SL 86,500 TP1 92,000 TP2 95,000 (10x)')).toEqual({
     line: 'long btc at 88000 stop 86500 target 92000',
-    left: ['only the first target is used', '10× leverage'],
+    left: ['only the first take profit is used', '10× leverage'],
   });
   // Catches: spaced target indices ("TP 1 - 85,000", "Target 1 85000", "TP 1) 85000") read as target $1,
   // or a greedy index skipping the leading digit of "SL 86,500" into "6500".

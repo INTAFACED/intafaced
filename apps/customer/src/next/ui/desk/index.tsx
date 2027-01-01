@@ -77,6 +77,7 @@ import {
 import { useWatchSession, type WatchSession } from './parts/watch-session';
 import { searchChart, chartInFocus } from './chart-focus';
 import { DeskKeys } from './DeskKeys';
+import { useKeyOf } from './key-of';
 import { Bench, Bolder, Desk } from './boxes/Boxes';
 import { Inside as BoxMenus } from './boxes/BoxMenu';
 import { Menus as ChartMenus } from './chart/Chart';
@@ -273,6 +274,7 @@ function AccountBox() {
     { go, popup, connected, out } = useShell(),
     name = val(useFeed(p.who))?.name,
     visits = useVisits(),
+    keyOf = useKeyOf(),
     shut = useShut(p);
   const { look, busy, message } = useLook(),
     [address, type] = useState('');
@@ -312,11 +314,11 @@ function AccountBox() {
             Money and activity
           </button>
           <div className="moneyLines">
-            <button className="spread" onClick={() => go('money', undefined, 'withdraw')}>
+            <button className="spread" title={'Withdraw' + keyOf('Withdraw')} onClick={() => go('money', undefined, 'withdraw')}>
               Withdraw
               <Icon name="arrow" size={13} />
             </button>
-            <button className="spread" onClick={() => go('money', undefined, 'send')}>
+            <button className="spread" title={'Send' + keyOf('Send')} onClick={() => go('money', undefined, 'send')}>
               Send
               <Icon name="arrow" size={13} />
             </button>
@@ -686,6 +688,7 @@ function ticketOpener(on: Element | null) {
 function purpose(intent: Intent) {
   if (intent.example) return 'for the example order';
   if (intent.action === 'Focus size') return 'to focus Size';
+  if (intent.action === 'Leverage and margin') return 'to set its leverage';
   if (intent.action.startsWith('Size ')) return 'to set Size to ' + intent.action.slice(5);
   return 'for ' + intent.action;
 }
@@ -1330,6 +1333,7 @@ function WorkspaceApp({
           <Bolder on={!!bolder} />
           <div
             className="summit"
+            data-covered={modal || under ? '' : undefined}
             data-finish={finish.read()}
             style={{ '--px': 1 / sharp + 'px', '--one': Math.max(1, Math.round(sharp)) / sharp + 'px' } as CSSProperties}
           >

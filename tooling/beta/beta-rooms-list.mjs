@@ -328,15 +328,18 @@ const EVERY_ROOM = [
     reaches: [],
     settings: {
       GET_PAID_PRACTICE: 'on',
+      // Whoever pays a link once without an account sends it from their own wallet.
+      GET_PAID_SENDS: 'buyer',
       GET_PAID_COIN: 'USDC',
       GET_PAID_MONEY_URL: here(4062),
+      GET_PAID_PERSONAL_PAY_URL: here(4038),
       // What a leader made with the wallet they trade with, for whoever looks at their page.
       GET_PAID_RECORD_URL: here(6230),
       IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
     },
     // Whether a dollar is promised already by another part of the app. Without it the service doesn't start.
-    asks: { GET_PAID_MONEY_URL: 'money', GET_PAID_RECORD_URL: 'record' },
+    asks: { GET_PAID_MONEY_URL: 'money', GET_PAID_RECORD_URL: 'record', GET_PAID_PERSONAL_PAY_URL: 'people-pay' },
     needs: ['money'],
     // svc-identity says for this word whether somebody has frozen everything of theirs.
     shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
@@ -526,6 +529,8 @@ export const PARTS = Object.freeze([
   },
   // The test bank prepares Friday paydays and dated bills. Monthly orders also need the test transfer bank (project-state decision PR #6078).
   { name: 'payday', is: 'Friday payday and dated bills', service: 'svc-bank', switch: 'LOCAL_STACK_WEEKLY_PAYDAY' },
+  // One press brings the payday into the person's own wallet. Switched off, it goes to Spending as before (project-state#6140).
+  { name: 'payday-wallet', is: 'Payday into the own wallet', service: 'svc-bank', switch: 'LOCAL_STACK_PAYDAY_TO_WALLET' },
   { name: 'monthly-bills', is: 'Monthly bills', service: 'svc-bank', switch: 'LOCAL_STACK_MONTHLY_BILLS' },
   {
     name: 'borrowing',

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** The Mac's money room: the review of a withdrawal, the card that follows it, what the form begins with, and a month. TEST figures. */
+import { readFileSync } from 'node:fs';
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
@@ -149,7 +150,7 @@ test('adding money distinguishes a slow route list, an unreadable list and no ro
     expect(show({ read: () => unread, watch: () => () => {} })).toMatch(/can’t be read/);
     const old = { is: 'old', value: [], at: 1 } as const;
     expect(show({ read: () => old, watch: () => () => {} })).toMatch(/Checking the ways to add money/);
-    expect(show(live([]))).toMatch(/No way to add money from outside/);
+    expect(show(live([]))).toMatch(/No deposit method is available/);
   } finally {
     act(() => root.unmount());
   }
@@ -254,6 +255,19 @@ test('pasting a complete address moves Send to Amount and the stranger can still
         </HouseIs.Provider>,
       ),
     );
+    // Pasted before a field was touched: a whole address is who gets it, anything else is nothing.
+    const drop = (text: string) =>
+      act(() => {
+        const e = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { getData: () => text } });
+        (document.activeElement ?? document.body).dispatchEvent(e);
+      });
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    drop(address.slice(0, -1));
+    expect(to()).not.toBeNull();
+    drop(` ${address} `);
+    expect(to()).toBeNull();
+    act(() => box.querySelector<HTMLButtonElement>('.m-people button[aria-pressed="true"]')!.click());
+    expect(to()?.value).toBe(address);
     act(() => to()!.focus());
     paste(`${address.slice(0, -1)}g`);
     expect(document.activeElement).toBe(to());
@@ -392,7 +406,7 @@ test('a send from an empty wallet offers the move that is missing, and only wher
 
   for (const [amount, how, words] of [
     ['5', { dry: 'ETH' }, 'Your wallet needs $5.00 and a little ETH on Test first.'],
-    ['5', { coming: true }, 'Money is on its way to your wallet.'],
+    ['5', { coming: true }, 'A transfer to your wallet is pending.'],
     ['100', {}, empty],
   ] as const) {
     const held = await show(amount, how);
@@ -460,11 +474,20 @@ test('the file of a month has a row of its own under the figures', () => {
   );
   expect(box.querySelectorAll('.mo-line')).toHaveLength(9);
   // Catches: a month that doesn't say when it begins, and a correction that is counted and not told.
-  expect(box.querySelector('.mo-line')?.textContent).toBe('It began with1 Dec, 00:00 UTC$100.00');
+  expect(box.querySelector('.mo-line')?.textContent).toBe('Opening balance1 Dec, 00:00 UTC$100.00');
   expect([...box.querySelectorAll('.mo-line')].map((one) => one.textContent)).toContain('Correction+$0.17');
   expect(box.querySelector('.mo-line button')).toBeNull();
   expect(box.querySelector('.mo-foot button')?.textContent).toBe('Save it as a file');
   act(() => root.unmount());
+});
+
+// Catches: "… and was found only…", the note under a month with a correction cut after two lines at 1440 × 900 (#22351).
+test('the note of a month is never cut off in a low box', () => {
+  const rules = readFileSync('src/next/ui/glass/money.css', 'utf8').replace(/\s+/g, ' ');
+  const words = /&\.low \.words \{([^}]*)/.exec(rules)?.[1];
+  expect(words).toContain('flex: 1 0 100%;');
+  expect(words).toContain('overflow-y: auto;');
+  expect(words).not.toMatch(/line-clamp|overflow: hidden/);
 });
 
 // Catches: rejecting a wallet signature or leaving a move at `needs.what === 'signature'` immediately re-prompting the wallet via `sign()`.

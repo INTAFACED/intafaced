@@ -40,7 +40,7 @@ const gap = (id: string, where: Gap['where'], words: string): Gap => ({ id, wher
 const TRADING = gap('trading', 'trading', 'Your trading account couldn’t be read'),
   WALLET = gap('wallet-8453', 'wallet', 'Your wallet on Base couldn’t be read');
 
-// Catches: "You have no SOL in trading any more." to somebody whose SOL lies in a trading account that didn't answer.
+// Catches: "No SOL left in trading." to somebody whose SOL lies in a trading account that didn't answer.
 it.each([
   ['computer', <GlassExit id="SOL" market="SOL-USDC" what="stop" />],
   ['phone', <PhoneExit id="SOL" market="SOL-USDC" what="stop" at={0} />],
@@ -63,11 +63,11 @@ it.each([
         }),
         form,
       );
-  expect(says([TRADING])).toContain('isn’t known now. Your trading account couldn’t be read.');
+  expect(says([TRADING])).toContain('is unknown right now. Your trading account couldn’t be read.');
   expect(says([TRADING])).not.toContain('You have no SOL');
-  expect(says([])).toContain('You have no SOL in trading any more.');
+  expect(says([])).toContain('No SOL left in trading.');
   // a wallet that is silent takes nothing from what trading said
-  expect(says([WALLET])).toContain('You have no SOL in trading any more.');
+  expect(says([WALLET])).toContain('No SOL left in trading.');
 });
 
 /** A feed that can fall silent while something stands there. */
@@ -223,7 +223,7 @@ test('what may leave and what a trade loses are told again the moment they go ol
   act(() => root.unmount());
 });
 
-// Catches: "Nothing has happened yet." right above "Still reading one more list."
+// Catches: "Nothing has happened yet." right above "Loading one more list."
 it.each([
   ['column', <Activity />, 'Nothing has happened yet'],
   ['phone', <ActivityRoom />, 'Nothing yet'],
@@ -254,7 +254,7 @@ it.each([
   const waits = says(['Funding couldn’t be read']);
   expect(waits).not.toContain(nothing);
   expect(waits).not.toContain('0 lines');
-  expect(waits).toContain('Still reading one more list.');
+  expect(waits).toContain('Loading one more list.');
   expect(says()).toContain(nothing);
 });
 

@@ -87,8 +87,18 @@ export const ROOMS: readonly RoomOf[] = [
     under: 'pay',
     needs: ['get-paid'],
     engine: async (deps) => {
-      const [{ createGetPaid }, { saleCards }] = await Promise.all([import('./get-paid'), import('./card/sale.ts')]);
-      return { owner: deps.userId, sales: { ...createGetPaid(deps), cards: saleCards(deps) } };
+      const [{ createGetPaid }, { saleCards }, { createShop }] = await Promise.all([
+          import('./get-paid'),
+          import('./card/sale.ts'),
+          import('./shop'),
+        ]),
+        runs = deps.running.read();
+      return {
+        owner: deps.userId,
+        sales: { ...createGetPaid(deps), cards: saleCards(deps) },
+        // Cashiers, the drawer and the days are kept by the bank's service. Without it the till is the simple one.
+        shop: 'value' in runs && runs.value.some((one) => one.name === 'bank') ? createShop(deps, 'usd') : undefined,
+      };
     },
   }),
   roomOf<ShopPart>({

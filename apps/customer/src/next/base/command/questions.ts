@@ -512,7 +512,7 @@ function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): R
           'yes',
           de
             ? 'der Check auf Zwangsschließungen ist bestanden, Verluste sind trotzdem möglich'
-            : 'the forced-close check passed, though losses are still possible',
+            : 'the liquidation check passed, though losses are still possible',
         )
       : reply(stake, 'yes', de ? 'ein plötzlicher Sprung kann mehr kosten' : 'a sudden jump can cost more');
   }
@@ -655,11 +655,11 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
         return reply(
           f.also && !holdsNone(f.also)
             ? say(
-                'No open trade of your own has a forced-close price at its current size',
+                'No open trade of your own has a liquidation price at its current size',
                 'Bei der aktuellen Größe hat keiner deiner eigenen Trades einen Zwangsschließungskurs',
               )
             : say(
-                'No open trade has a forced-close price at its current size',
+                'No open trade has a liquidation price at its current size',
                 'Bei der aktuellen Größe hat kein Trade einen Zwangsschließungskurs',
               ),
         );
@@ -670,7 +670,7 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
         distance = grouped(round(room, cmp(room, '1') < 0 ? 2 : 1, 'floor'), de ? '.' : ',', de ? ',' : '.');
       return reply(
         say(
-          `${name} is closest to a forced close at ${price}, ${distance}% away`,
+          `${name} is closest to liquidation at ${price}, ${distance}% away`,
           `${name} ist der Zwangsschließung bei ${price} am nächsten, mit ${distance} % Abstand`,
         ),
         'answer',
@@ -683,7 +683,9 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
       if (!f.orders) return unknown;
       const n = f.orders.filter((o) => o.role !== 'stop' && o.role !== 'target' && (!q.limits || o.kind === 'limit')).length;
       const kind = q.limits ? say('limit orders', 'Limitaufträge') : say('orders', 'Aufträge');
-      return reply(say(`You have ${n} open ${kind} excluding stops and targets`, `Du hast ${n} offene ${kind} ohne Stopps und Kursziele`));
+      return reply(
+        say(`You have ${n} open ${kind} excluding stop losses and take profits`, `Du hast ${n} offene ${kind} ohne Stopps und Kursziele`),
+      );
     }
     case 'transfers': {
       if (!f.moves) return unknown;

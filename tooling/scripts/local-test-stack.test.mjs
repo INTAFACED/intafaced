@@ -396,7 +396,7 @@ console.log('local-test-stack: 6 refusal checks passed');
       }
       if (venue === 'practice') assert.equal(trade.TRADE_VENUE_DAY_LINES_PACE_MS, '1000', 'practice paces day lines');
       if (venue === 'on') {
-        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, undefined, 'simulator keeps fast balance watch');
+        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, '1000', 'simulator keeps fast balance watch');
       }
     }
   } finally {
@@ -648,6 +648,12 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
       opened ? [address, PLAN_SECRETS.moneyRooms] : [undefined, undefined],
       'on the beta it opens with its room',
     );
+    // A shop is paid from somebody's own wallet only where that wallet's payments run, and only with the count.
+    const { sharedDay } = await import('./local-stack-services/bank.mjs');
+    const pays = 'http://127.0.0.1:4038';
+    assert.equal(localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'bank').env.BANK_WALLET_URL, opened ? pays : undefined);
+    assert.deepEqual(sharedDay(PLAN_SECRETS, { PERSONAL_PAY_URL: pays }), {});
+    assert.equal(sharedDay(PLAN_SECRETS, { MONEY_URL: address }).BANK_WALLET_URL, undefined);
     // A test chain runs only beside a started stack, so here the wallet has no dollars to count, and asks nobody.
     const wallet = localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'protocol').env;
     assert.equal(wallet.PROTOCOL_MONEY_URL, undefined);

@@ -8,6 +8,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'free',
   'freeIsolated',
   'heldMore',
+  'ordersHold',
   'locked',
   'total',
   'settled',

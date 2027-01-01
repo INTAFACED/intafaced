@@ -28,8 +28,6 @@ export interface PartnerFeeRate {
   readonly bps?: number | null;
 }
 
-export const PARTNER_FEE_RATE_UNSET: PartnerFeeRate = Object.freeze({ bps: null });
-
 function requireId(name: string, value: unknown): string {
   if (typeof value !== 'string' || !ID.test(value)) throw new InvalidEntryError(`${name} must be a lower-case id with no ':' or '.'`);
   return value;

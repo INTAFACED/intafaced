@@ -323,7 +323,7 @@ export async function sizeIn(order, unit) {
 const follow = (place) => place.getByRole('checkbox', { name: 'Trailing', exact: true });
 /** Several targets: each its price and the percent of the trade it closes there. */
 async function fillTargets(place, targets) {
-  for (let more = 1; more < targets.length; more += 1) await place.getByRole('button', { name: '+ Another target', exact: true }).click();
+  for (let more = 1; more < targets.length; more += 1) await place.getByRole('button', { name: '+ Add take profit', exact: true }).click();
   for (const [i, { at, percent }] of targets.entries()) {
     const row = place.locator('.targetRow').nth(i);
     await field(row, `Take profit ${i + 1}`).fill(at);
@@ -507,8 +507,8 @@ export async function allowStops({ page, button, stops }) {
   page.off('request', watch);
   expect(sent, 'the permission for stops sends itself and no order').toEqual(['submit']);
 }
-/** Presses it and waits for the review or the refusal: `{ sends, words }`. Nothing has left the browser then. */
-export async function review({ page, button, list, refusal, stops, inWindow }) {
+/** Presses it and waits for the review or the refusal: `{ sends, words }`. Nothing has left the browser then. `patient`: "Trying again…" is no refusal yet. */
+export async function review({ page, button, list, refusal, stops, inWindow, patient = false }) {
   if (!inWindow) await windowsAway(page);
   if (list) await listOf(page, list);
   if (stops) await allowStops({ page, button, stops });
@@ -524,7 +524,9 @@ export async function review({ page, button, list, refusal, stops, inWindow }) {
   )
     return { sends: false, words: await refusal.innerText() };
   await button.click();
-  const no = reviewOf(page).locator('.statement[role="alert"]');
+  const alert = reviewOf(page).locator('.statement[role="alert"]');
+  // The exchange didn't answer in time once, and the review asks again by itself.
+  const no = patient ? alert.filter({ hasNotText: 'Trying again…' }) : alert;
   await expect(yes(page).or(no), 'a review, or why there is none').toBeVisible({ timeout: 30_000 });
   const sends = await yes(page).isVisible();
   // What will be sent: its one sentence and its figures, without what else the window says about the account.

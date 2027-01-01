@@ -56,18 +56,9 @@ export function roundStepFloor(v: bigint, step: bigint): bigint {
   return divFloor(v, step) * step;
 }
 
-export function roundStepCeil(v: bigint, step: bigint): bigint {
-  return divCeil(v, step) * step;
-}
-
 export function roundDecimalsFloor(v: bigint, decimals: number): bigint {
   const step = 10n ** BigInt(18 - Math.max(0, Math.min(18, decimals)));
   return roundStepFloor(v, step);
-}
-
-export function roundDecimalsCeil(v: bigint, decimals: number): bigint {
-  const step = 10n ** BigInt(18 - Math.max(0, Math.min(18, decimals)));
-  return roundStepCeil(v, step);
 }
 
 export const minBig = (a: bigint, b: bigint): bigint => (a < b ? a : b);
@@ -424,7 +415,7 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
 
     // Any short on shared:USDC ALWAYS has a finite liquidation price that moves nearer on any equity reduction.
     if (p.side === 'short') {
-      return { known: true, max: 0n, why: `Withdrawing would bring your ${p.symbol} short closer to a forced close.` };
+      return { known: true, max: 0n, why: `Withdrawing would bring your ${p.symbol} short closer to liquidation.` };
     }
     const mark = parseExactDec(p.markPrice ?? m.mark, true);
     const tickSize = parseExactDec(m.tickSize, true);
@@ -441,7 +432,7 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
     }
     // If exchange reports a finite liquidation price (not 'none'), withdrawing reduces equity and brings it nearer.
     if (p.liquidationPrice.known) {
-      return { known: true, max: 0n, why: `Withdrawing would bring your ${p.symbol} forced close nearer.` };
+      return { known: true, max: 0n, why: `Withdrawing would bring your ${p.symbol} liquidation price closer.` };
     }
     if (!p.liquidationPrice.none) {
       return { known: false, max: null, why: `Liquidation price for ${p.symbol} couldn’t be read.` };
@@ -533,7 +524,7 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
     }
     const excess = poolEq - totalLongNotional - totalFundingReserve - MIN_CROSS_BUFFER;
     if (excess <= 0n) {
-      return { known: true, max: 0n, why: 'Withdrawing would move your cross positions closer to a forced close.' };
+      return { known: true, max: 0n, why: 'Withdrawing would bring your cross positions closer to liquidation.' };
     }
     cap = minBig(cap, excess);
     const floored = roundDecimalsFloor(cap, 6);
@@ -544,7 +535,7 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
       const before = singleMarketLiqPrice(p.tiers, p.signedSize, p.mark, p.tickSize, poolEq, totalMM);
       const after = singleMarketLiqPrice(p.tiers, p.signedSize, p.mark, p.tickSize, poolEq - floored - totalFundingReserve, totalMM);
       if (before.is !== 'none' || after.is !== 'none') {
-        return { known: true, max: 0n, why: `Withdrawing would create a forced-close price for ${p.pos.symbol}.` };
+        return { known: true, max: 0n, why: `Withdrawing would give your ${p.pos.symbol} position a liquidation price.` };
       }
     }
     return { known: true, max: floored, why: null };

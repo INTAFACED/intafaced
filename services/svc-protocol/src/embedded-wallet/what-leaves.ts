@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { lowerHex } from '@intafaced/feature-kit';
 import { leavesDoor, toAmount, toInstant, type Leaves, type LeavesDoor } from '@intafaced/money-contract';
+import { NETWORK } from '@intafaced/onchain-desk-contract';
 import { practiceKey, practicePoolPlace, practiceRunner, savingsPlace } from '@intafaced/savings-pool';
 import { decodeFunctionData, erc20Abi, parseAbi, zeroAddress, type Abi } from 'viem';
 import { privateKeyToAddress } from 'viem/accounts';
@@ -42,6 +43,8 @@ interface Payment {
   readonly amount: string | bigint;
   /** Another limit holds it, so only “off” does here. */
   readonly uncounted?: true;
+  /** The signature doesn't say which coin it is of, so it was taken for dollars. */
+  readonly unnamed?: true;
 }
 /**
  * Somebody else can fetch money with it, now or later. `lets fetch`: whoever that is counts it, or it is a coin that nobody counts, so only "off" holds it.
@@ -274,15 +277,19 @@ function signedOf({ primaryType, types, message }: Typed): Readonly<Record<strin
 
 /** A whole number in any of the ways that it can be signed in. It throws where it is none, and then nothing is signed. */
 const whole = (it: unknown): bigint => BigInt(z.union([z.string().min(1), z.number().int(), z.bigint()]).parse(it));
-/** The coin whose own contract reads this signature. Where nobody can tell, it is taken for dollars. */
-function coinOf({ domain }: Typed, dollars: Dollars | null): Dollars | null {
+/** The coin whose own contract reads this signature. Null: nobody can tell. */
+function namedBy({ domain }: Typed): Dollars | null {
   const token = text(domain.verifyingContract).toLowerCase();
   try {
     return { chainId: Number(whole(domain.chainId)), token: z.string().min(1).parse(token) };
   } catch {
-    return dollars;
+    return null;
   }
 }
+/** Where nobody can tell, it is taken for dollars. */
+const coinOf = (act: Typed, dollars: Dollars | null): Dollars | null => namedBy(act) ?? dollars;
+/** A signature that can be handed in for longer may outlive what was true of its address when it was signed. Ours last for ten minutes. */
+const OWN_LASTS_MS = 3_600_000;
 
 function paidBySignature(act: Typed, { keeper, known }: { keeper: string | undefined; known: Known }): Pays | null {
   const { primaryType, from } = act;
@@ -300,7 +307,8 @@ function paidBySignature(act: Typed, { keeper, known }: { keeper: string | undef
       validFrom: after === 0n ? null : instant(after),
       diesAt: instant(before),
     } as const;
-    return amount === 0n ? null : { wallet, by, to: text(message.to).toLowerCase(), coin, amount };
+    const pays = { wallet, by, to: text(message.to).toLowerCase(), coin, amount };
+    return amount === 0n ? null : namedBy(act) === null ? { ...pays, unnamed: true } : pays;
   }
   if (primaryType.startsWith('Permit')) {
     const coin = coinOf(act, dollars);
@@ -352,6 +360,15 @@ function paidBySignature(act: Typed, { keeper, known }: { keeper: string | undef
   return WITHIN_PRACTICE.test(kind) || (kind === 'vault_transfer' && direction === 'withdraw') ? null : 'lets fetch';
 }
 
+/** Trading takes in dollars, on each of its networks, so whatever it takes in counts as dollars wherever else it goes. */
+export function dollarsIn({ dollars, own }: { readonly dollars: Dollars | null; readonly own: OwnPlaces }): readonly Dollars[] {
+  return dollars === null ? [] : [dollars, ...own.trading.map(({ chainId, token }) => ({ chainId, token }))];
+}
+/** Every coin that the app trades or counts, from the same lists. */
+export function coinsIn(at: Parameters<typeof dollarsIn>[0]) {
+  const all = [...dollarsIn(at), ...NETWORK.tokens.map(({ address }) => ({ chainId: NETWORK.chainId, token: address.toLowerCase() }))];
+  return (coin: Dollars): boolean => all.some((one) => isSame(one, coin));
+}
 /**
  * Asked of svc-money right before a wallet that we made signs. Decided by what is signed: a plain transfer to an address, a payment that others hand in,
  * what trading pays out to somebody else, and whatever lets others fetch money. While payments are stopped nothing else is signed than what is known to
@@ -370,8 +387,7 @@ export function whatLeaves(deps: {
   readonly tightens?: (call: { readonly chainId: number; readonly data: string }) => Promise<boolean>;
 }) {
   const { door, dollars, own, keeperOn, ownAccount, tightens } = deps;
-  // Trading takes in dollars, on each of its networks, so whatever it takes in counts as dollars wherever else it goes.
-  const all = dollars === null ? [] : [dollars, ...own.trading.map(({ chainId, token }) => ({ chainId, token }))];
+  const all = dollarsIn({ dollars, own });
   const isDollars = (coin: Payment['coin']) => coin === 'usd' || all.some((one) => isSame(one, coin));
   const knownOf = (userId: string): Known => {
     const shares = own.savings && dollars && { chainId: dollars.chainId, token: own.savings.poolOf(userId.toLowerCase()).toLowerCase() };
@@ -386,9 +402,10 @@ export function whatLeaves(deps: {
   /** No limit counts it, and a card or the bank pays others out of it, so "off" holds it. */
   const intoSpending = (userId: string, { to, coin }: Payment): boolean =>
     (coin === 'usd' || isSame(dollars, coin)) && to === own.spending?.(userId);
-  /** Out of the wallet alone: only there it is certain on which network it arrives. */
-  const protects = async (userId: string, { by, to, coin }: Payment): Promise<boolean> =>
-    by.from === 'wallet' &&
+  /** Out of the wallet alone, sent by itself or by a signature that names its coin and goes at once: only there it is certain on which network it arrives. */
+  const protects = async (userId: string, { by, to, coin, unnamed }: Payment): Promise<boolean> =>
+    (by.from === 'wallet' ||
+      (by.from === 'signature' && unnamed !== true && by.validFrom === null && Date.parse(by.diesAt) <= Date.now() + OWN_LASTS_MS)) &&
     coin !== null &&
     coin !== 'usd' &&
     coin.token !== null &&
@@ -410,6 +427,14 @@ export function whatLeaves(deps: {
     if (amount === null || its === null) throw new Error('only dollars are counted by their signature');
     return { ...by, coin: its, wallet, to, amount };
   };
+  /** What svc-money is told of it. Null: nothing of it is counted, and nobody else would count it. */
+  const countedOf = async (userId: string, pays: Pays): Promise<Leaves['send']> => {
+    if (typeof pays === 'string' || 'setsAt' in pays || pays.uncounted || intoSpending(userId, pays)) return null;
+    if (!(await protects(userId, pays))) return sendOf(pays);
+    const send = sendOf(pays);
+    // A part of the app promises the same payment there by its number, so it has to hear that this one stays theirs.
+    return send?.from === 'signature' ? { ...send, staysTheirs: true } : null;
+  };
   /** Another owner, friends or heir, another wallet for every day, a higher limit and an account that is protected no more let somebody else at the money later, so "off" holds those too. */
   const asksNobody = async (userId: string, pays: Pays): Promise<boolean> => {
     if (typeof pays === 'string') return false;
@@ -422,9 +447,7 @@ export function whatLeaves(deps: {
       const pays = paidBy(act, knownOf(userId));
       if (pays === null || (await asksNobody(userId, pays))) return null;
       // What goes into their own protected account or their Spending counts for nothing, and waits while payments are stopped.
-      const isUncounted =
-        typeof pays === 'string' || 'setsAt' in pays || pays.uncounted || intoSpending(userId, pays) || (await protects(userId, pays));
-      const { no } = await door.ask({ userId: userId.toLowerCase(), send: isUncounted ? null : sendOf(pays) });
+      const { no } = await door.ask({ userId: userId.toLowerCase(), send: await countedOf(userId, pays) });
       if (no === null) return pays === 'lets anybody fetch' ? 'over day' : null;
       return no === 'over_day' ? 'over day' : no;
     } catch {

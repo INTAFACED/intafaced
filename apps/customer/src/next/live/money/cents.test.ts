@@ -289,7 +289,7 @@ describe('what the exchange or a partner keeps back', () => {
     ).places.find((one) => one.where === where)!;
   const lines = (place: Place) => place.stuck.map(({ words, amount }) => [words, amount]);
 
-  // Catches: "The exchange keeps it back $0.01" that comes and goes while nothing is kept back (the beta, 29 Dec 2026). What may leave is cut to six
+  // Catches: "Held back by the exchange $0.01" that comes and goes while nothing is kept back (the beta, 29 Dec 2026). What may leave is cut to six
   // decimals, so a millionth is left over, and it was given the cent that the other lines' rounding misses. The sums were right, so no test saw it.
   it('is no line while it reads as $0.00, and the cent goes to an amount that is there', () => {
     const trading = placeOf('trading', '16518.708001', '14548.554', '1970.154');
@@ -352,9 +352,9 @@ describe('what the exchange or a partner keeps back', () => {
   it('stays a line from a cent on, and a debt stays a debt', () => {
     expect(lines(placeOf('trading', '150.0205', '100.0052', '50.0051'))).toEqual([
       ['Behind your open positions', '50.01'],
-      ['The exchange keeps it back', '0.01'],
+      ['Held back by the exchange', '0.01'],
     ]);
-    expect(lines(placeOf('trading', '-0.01', '0'))).toEqual([['You owe it to the exchange', '-0.01']]);
+    expect(lines(placeOf('trading', '-0.01', '0'))).toEqual([['Owed to the exchange', '-0.01']]);
   });
   it('is never a line of nothing, in any account', () => {
     const half = dec('0.005')!;

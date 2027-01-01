@@ -99,7 +99,7 @@ import { later, Waits } from '../columns/later.tsx';
 import { Tiles } from './tiles.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { useFreshLeverage, useWould, type TradeThen } from './would.ts';
-import { useKept } from '../columns/kept.ts';
+import { useKept, useOnLayout } from '../columns/kept.ts';
 
 const PLACE = {
   trading: 'Dollars in trading',
@@ -786,25 +786,42 @@ function Coming({
   /** From when they are, while the newest are read. */ from: string | undefined;
 }): JSX.Element {
   const plug = usePlug();
-  const [box, { h }] = useSize<HTMLDivElement>('observed', 'coming'),
+  const box = useRef<HTMLDivElement>(null),
     open = useOpen(),
-    fit = short && all.length < 5 ? all.length : Math.max(3, Math.floor(h / 30));
+    [fit, setFit] = useState<number>();
+  // Even a single-line item is at least 30px tall. Bound the work, then measure the actual wrapped rows.
+  const rows = all.slice(0, Math.ceil(innerHeight / 30));
+  useOnLayout(
+    rows.map((x) => x.id),
+    () => {
+      const list = box.current;
+      if (!list) return;
+      const items = [...list.querySelectorAll(':scope > .soon')];
+      const measure = () => {
+        const bottom = list.getBoundingClientRect().bottom;
+        const cut = items.findIndex((row) => row.getBoundingClientRect().bottom > bottom);
+        setFit(cut < 0 ? items.length : cut);
+      };
+      measure();
+      const changes = new ResizeObserver(measure);
+      changes.observe(list);
+      for (const item of items) changes.observe(item);
+      return () => changes.disconnect();
+    },
+  );
+  const count = fit !== undefined && fit < all.length ? (fit ? `the next ${fit} of ${all.length}` : `${all.length} upcoming`) : '';
   return (
-    <Pane
-      className={`coming${short ? ' short' : ''}${short && all.length > 4 ? ' many' : ''}`}
-      label="Upcoming"
-      style={{ '--rows': all.length } as CSSProperties}
-    >
+    <Pane className={`coming${short ? ' short' : ''}${short && all.length > 4 ? ' many' : ''}`} label="Upcoming">
       <Title
         opens="next"
         press={() => open('', { k: 'next' })}
-        more={<span className="dim">{from ?? (h && all.length > fit ? `the next ${fit} of ${all.length}` : 'Change from now')}</span>}
+        more={<span className="dim">{[from, count].filter(Boolean).join(' · ') || 'Change from now'}</span>}
       >
         Upcoming
       </Title>
       <div className="list" ref={box} data-ahead="coming">
-        {all.slice(0, fit).map((x) => (
-          <Item key={x.id} to={x.page} className={`soon${x.until ? ' timed' : ''}`}>
+        {rows.map((x, i) => (
+          <Item key={x.id} to={x.page} className={`soon${x.until ? ' timed' : ''}${fit !== undefined && i >= fit ? ' beyond' : ''}`}>
             {x.face}
             <span className="name">
               <span>{x.name}</span>
@@ -1360,7 +1377,7 @@ export function Offers({
         </Item>
       ))}
       {list.length ? null : (
-        <Why what="The coins" of={[plug.daily?.assets]} none={`There is no ${has.length ? 'other ' : ''}coin to buy here right now.`} />
+        <Why what="The coins" of={[plug.daily?.assets]} none={`No ${has.length ? 'other ' : ''}coin to buy here right now.`} />
       )}
     </div>
   );

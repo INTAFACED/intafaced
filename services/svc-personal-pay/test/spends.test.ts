@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { hexOf } from '@intafaced/feature-kit';
+import { MONEY_DAY, MONEY_RECEIPTS } from '@intafaced/money-contract';
 import * as call from '@intafaced/personal-pay-contract';
 import { spendDoor, type SpendDoor } from '@intafaced/personal-pay-contract/spend-door';
 import { notPaidTypedData, paidCall, paidTypedData, PRACTICE_HOUSE, PAY_ONCE_ABI, type TypedData } from '@intafaced/personal-pay-vault';
@@ -94,6 +95,10 @@ it('a shop is paid: held first, then the partner’s word, then each has what is
   await bank.said({ id: one.id, said: 'made', signature: await word(payment, 'made') });
   await is(one.id, 'paid');
   expect([await at(partner.address), await at(w.app.network.pay)]).toEqual([before + usd(2.43), usd(0.04)]);
+  // What took it out of the wallet is still known after the next step, which is another transaction.
+  const later = (await w.ok(ada, call.SPEND_READ, one.press)) ?? null;
+  expect(later.moved).toEqual([{ hash: now.spend.transaction?.hash, way: 'out' }]);
+  expect(later.transaction?.hash).not.toBe(now.spend.transaction?.hash);
   // Their later "no" changes nothing.
   await expect(bank.said({ id: one.id, said: 'not_made', signature: await word(payment, 'not_made') })).rejects.toThrow('not_waiting');
 
@@ -163,6 +168,28 @@ it('where the service names the wallet, its number and its end stand at once, an
   expect([await w.balance(fay), await w.balance(gus)]).toEqual([usd(50), usd(50)]);
 });
 
+// Catches: a bill that stays taken because nobody ever signs for it, and one that was called off and is signed in the same moment.
+it('called off it can’t be signed any more, whether its person had looked at it or not, and a signed one goes on', async () => {
+  const kim = await w.person('kim', { dollars: 20 });
+  const unseen = offer(kim);
+  await bank.offer(unseen);
+  const seen = await pays(kim, { amount: '3' });
+  for (const { id } of [unseen, seen, unseen]) expect((await bank.off({ id })).spend.state).toBe('missed');
+  expect((await w.ok(kim, call.SPEND_WORDS, { at: { id: unseen.id } })).toSign).toEqual([]);
+  expect(await w.no(kim, call.SPEND_SIGN, seen.press)).toBe('409 personal_pay.over');
+  const gone = await held(kim, { amount: '4' });
+  expect((await bank.off({ id: gone.id })).spend.state).toBe('held');
+  const both = await pays(kim, { amount: '5' });
+  const [off] = await Promise.all([bank.off({ id: both.id }), w.ok(kim, call.SPEND_SIGN, both.press).catch(() => null)]);
+  await is(both.id, off.spend.state === 'missed' ? 'missed' : 'held');
+  await w.rounds(3);
+  expect(await w.balance(kim)).toBe(usd(off.spend.state === 'missed' ? 16 : 11));
+  const listed = (await w.ok(kim, call.SPENDS_LIST)).spends.map((s) => s.id);
+  expect(listed).toContain(gone.id);
+  expect(listed).not.toContain(unseen.id);
+  await expect(bank.off({ id: randomUUID() })).rejects.toThrow('not_found');
+});
+
 // Catches: dollars that stay away from their owner because nobody says anything, and a late "paid" that takes them after they went back.
 it('not made, or nobody says a thing: it comes back once, and a late "paid" changes nothing', async () => {
   const [dan, eve] = [await w.person('dan', { dollars: 10 }), await w.person('eve', { dollars: 10 })];
@@ -184,6 +211,40 @@ it('not made, or nobody says a thing: it comes back once, and a late "paid" chan
   await until('it to be over', () => bank.seen({ id: silent.id }), { good: (s) => s.spend.final });
   await w.rounds(3);
   expect([await w.balance(dan), await w.balance(eve), await at(partner.address)]).toEqual([usd(10), usd(10), before]);
+});
+
+// Catches: a shop that was never paid and still reads "paid" in the receipts, and two tries at one that says nothing using up somebody's whole day.
+it('svc-money hears what came back: the receipt says so, and the day has room for it again', async () => {
+  const jan = await w.person('jan', { dollars: 30 });
+  const receipts = async () => (await w.ok(jan, MONEY_RECEIPTS, { by: money.url })).receipts;
+  await w.ok(jan, MONEY_DAY, { by: money.url, body: { day: '10' } });
+  const first = await held(jan, { amount: '9' });
+  const second = await pays(jan, { amount: '9' });
+  expect(await w.no(jan, call.SPEND_SIGN, second.press)).toBe('409 personal_pay.over_day');
+  await bank.said({ id: first.id, said: 'not_made', signature: await word(first.payment, 'not_made') });
+  await is(first.id, 'returned');
+  const [said] = await until('the receipt to say it', receipts, { good: ([one]) => one?.refunded === '9' });
+  expect([said?.what.payee, said?.refundedBy.length]).toEqual(['Warung Ibu Sari', 1]);
+  // The network could still take that back, so the day goes on counting it until it is for good.
+  expect((await purse(jan)).day).toMatchObject({ left: '1' });
+  await w.chain.finish();
+  await until('the day to have room again', () => purse(jan), { good: (p) => p.day.left === '10' });
+
+  // A part of a payment that was made: only that part.
+  const third = await held(jan, { amount: '9' });
+  await bank.said({ id: third.id, said: 'made', signature: await word(third.payment, 'made') });
+  await is(third.id, 'paid');
+  const refund = randomUUID();
+  const { toSign } = await bank.refund({ id: third.id, refund, amount: '4' });
+  if (toSign === null) throw new Error('nothing to sign');
+  await bank.refundSigned({ refund, signature: await signWith(partner, toSign.typedData) });
+  await until('it to arrive', () => bank.seen({ id: third.id }), { good: (s) => s.spend.refunded === '4' });
+  await w.chain.finish();
+  await until('the day to count only what stayed away', () => purse(jan), { good: (p) => p.day.left === '5' });
+  expect((await receipts()).map((one) => [one.fact?.amount, one.refunded])).toEqual([
+    ['9', '4'],
+    ['9', '9'],
+  ]);
 });
 
 // Catches: a dollar promised to a shop and sent somewhere else, and one that is sent though svc-money's yes got lost and its owner was told no.

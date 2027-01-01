@@ -338,11 +338,12 @@ const {
 } = createMoves({
   slips: slipsNow,
   payday: {
-    allowed(key, owner, amount) {
+    allowed(key, owner, amount, into) {
       return paydayAllowed(plug, payPlan.read(), {
         key,
         owner,
         amount,
+        into,
         practice: access.status()?.venue.practice === true,
         signedIn: !!safeMoneyUser.read(),
       });
@@ -433,15 +434,16 @@ const who: Live<Who> = derive((get): Known<Who> => {
   const { missing, unsure } = allowed.value;
   const what = askedNext(missing, 'value' in asked && asked.value.waiting ? (asked.value.what ?? null) : null);
   if (!what) return unsure ? checking : now;
+  const no = 'value' in asked ? turnedDown(what) : null;
   // No balance can be read until it is allowed, so the way on stands where the balance would.
   const sum = what === 'fee' ? null : account.summary(get),
-    shut = sum && 'missing' in sum && sum.missing === 'unread' && sum.unconnected ? neverConnected(get) : null;
+    shut = sum && 'missing' in sum && sum.missing === 'unread' && sum.unconnected ? neverConnected(get, no) : null;
   const words = what === 'trading and fee' ? bothFirst(access.status(), asksThem()).words : missing.find((one) => one.what === what)!.words;
   return {
     ...now,
     value: {
       ...now.value,
-      blocked: ('value' in asked ? turnedDown(what) : null) ?? words + get(roomSaid(what)),
+      blocked: no ?? words + get(roomSaid(what)),
       next: { ...offer(what), ...(what === 'fee' ? {} : { allows: true as const }), ...(shut ? { shut } : {}) },
     },
   };
@@ -1231,13 +1233,14 @@ const person = later(() =>
   ),
 );
 const acts = later(async () => {
-  const [{ createActs }, now] = await Promise.all([import('./you/acts'), person.get()]);
+  const [{ createActs }, { stopsToo }, now] = await Promise.all([import('./you/acts'), import('./protected/stop-all'), person.get()]);
   return createActs({
     api: () => api.read(),
     userId,
     changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
     settings: settings.set,
     freezesHere,
+    stopsToo: stopsToo(protectedMoney),
     person: now,
   });
 });

@@ -125,6 +125,17 @@ export function rememberBought(code: string, own: Own | null): void {
   else all[code] = own;
   keep(BOUGHT, JSON.stringify(all));
 }
+/**
+ * When their wallet said that it has sent this payment. Until the network shows it nobody is asked to send it again: the second one would move nothing, and
+ * cost them the fee.
+ */
+const SENT = 'if.getpaid.sent',
+  SEEN_BY_MS = 60_000;
+export const rememberSent = (payment: string): void => keep(SENT, `${payment} ${Date.now()}`);
+export function isOut(payment: string): boolean {
+  const [id, at] = (kept(SENT) ?? '').split(' ');
+  return id === payment && Date.now() - Number(at) < SEEN_BY_MS;
+}
 export const madeKey = { read: () => kept(MADE), keep: (key: string) => keep(MADE, key) };
 
 export type Answer<T> =

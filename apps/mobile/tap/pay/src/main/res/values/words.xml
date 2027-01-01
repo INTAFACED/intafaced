@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">INTAFACED Pay</string>
+    <string name="hold">Hold your phone to the till</string>
+    <string name="scan">Scan the code on the till</string>
+    <string name="next">The bill opens with its price and the shop’s name. You pay it there.</string>
+    <string name="soon">Too quick. Hold it there a moment longer.</string>
+    <string name="other">That isn’t an INTAFACED bill.</string>
+    <string name="off">NFC is off on this phone.</string>
+    <string name="on">Switch on NFC</string>
+    <string name="none">This phone has no NFC. Its camera opens the same bill.</string>
+    <string name="no_browser">This phone has no browser to open the bill.</string>
+    <string name="open">Open INTAFACED</string>
+</resources>

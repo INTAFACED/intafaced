@@ -109,7 +109,8 @@ export type PaymentState = z.infer<typeof paymentStateSchema>;
  * Why it isn't on its way although it is signed.
  *
  * - `money`, `service`: it goes on by itself once that is over, until `payBefore`.
- * - `frozen`: nothing of it has gone out, and whoever pays has frozen their account. What is due before they are back doesn't go (`heldBack`).
+ * - `frozen`: nothing of it has gone out, and whoever pays has frozen their account. What is due before they are back doesn't go (`heldBack`). Of an open
+ *   link: nobody can collect it until they are back, and its sender can still take it back.
  * - `left_before_freeze`: they froze it after it had been handed to the network. It can't be called back and can still arrive.
  */
 export const waitsForSchema = z.enum(['money', 'service', 'frozen', 'left_before_freeze']);
@@ -318,3 +319,36 @@ export const overviewSchema = z.object({
     .nullish(),
 });
 export type Overview = z.infer<typeof overviewSchema>;
+
+/** A single virtual card belongs to the wallet returned by the account directory. */
+const cardVersion = z.string().regex(/^(0|[1-9]\d{0,18})$/);
+export const walletCardSettingsSchema = z.object({
+  perPayment: amountSchema,
+  perDay: amountSchema,
+  frozen: z.boolean(),
+  version: cardVersion,
+});
+export const walletCardSchema = z.object({
+  owner: addressSchema,
+  chainId: z.number().int().positive(),
+  token: addressSchema,
+  guard: addressSchema,
+  cardId: hashSchema,
+  time: cardVersion,
+  pending: z.boolean(),
+  current: walletCardSettingsSchema
+    .extend({
+      spent: amountSchema,
+      sinceConfirmation: amountSchema,
+      withoutPin: z.number().int().nonnegative(),
+    })
+    .nullable(),
+});
+export const walletCardChangeSchema = walletCardSettingsSchema
+  .extend({
+    deadline: cardVersion,
+    signature: signatureSchema,
+  })
+  .strict();
+export type WalletCardView = z.infer<typeof walletCardSchema>;
+export type WalletCardChange = z.infer<typeof walletCardChangeSchema>;

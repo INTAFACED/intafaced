@@ -10,7 +10,7 @@ import { Lately } from './money-lately.tsx';
 
 const partial = <T,>(some: Partial<T>): T => some as T;
 
-// Catches: the total over "What moved lately" gone for up to 20 seconds without a word, while a payment was still being read (#19916).
+// Catches: the total over "Recent transfers" gone for up to 20 seconds without a word, while a payment was still being read (#19916).
 it('says why the total over the list is gone while a payment is still being read', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const box = document.body.appendChild(document.createElement('div')),
@@ -31,14 +31,14 @@ it('says why the total over the list is gone while a payment is still being read
       );
       return box.querySelector('header')!.textContent;
     };
-  const why = 'What came in or went out just now is still being read';
+  const why = 'Your latest transfers are still loading';
   try {
     expect(head({ coming: [why] })).toContain(why);
-    expect(head({ coming: ['Your funding at the exchange couldn’t be read'] })).toContain('Still reading one more list');
-    expect(head({ sums: partial<Sums>({ in: '68000', out: '0', fees: '0', lines: 1 }) })).toBe('What moved lately$68,000.00 came in');
+    expect(head({ coming: ['Your funding at the exchange couldn’t be read'] })).toContain('Loading one more list');
+    expect(head({ sums: partial<Sums>({ in: '68000', out: '0', fees: '0', lines: 1 }) })).toBe('Recent transfers$68,000.00 came in');
     // Without a line the list says it, and once is enough.
-    expect(head({ lines: [], coming: [why] })).toBe('What moved lately');
-    expect(box.textContent).toContain('Still reading what moved…');
+    expect(head({ lines: [], coming: [why] })).toBe('Recent transfers');
+    expect(box.textContent).toContain('Loading transfers…');
   } finally {
     act(() => root.unmount());
     box.remove();

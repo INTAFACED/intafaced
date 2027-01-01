@@ -728,9 +728,9 @@ test.each([false, true])('"what comes next" is answered with the lines of the ca
     type(words);
     expect(told().title, words).toContain('3 things come by themselves');
     expect(told().lines, words).toEqual([
-      'Money arrives: late, +$50.00',
+      'Deposit arrives: late, +$50.00',
       'BTC stop loss: at 51,000, 2.0% away',
-      'BTC target: at 48,000, +$2,000.00',
+      'BTC take profit: at 48,000, +$2,000.00',
     ]);
   }
   act(() => orders.set(known([waits('a', '49500'), waits('b', '40000'), waits('c', '30000')])));
@@ -768,7 +768,7 @@ test('"what comes next" says that more may come where a part wasn’t read', () 
   expect(told().title).toContain('Upcoming activity can’t be read right now. There may be more.');
   act(() => orders.set(known([])));
   act(() => positions.set(known([guarded, partial<Position>({ market: other.id, side: 'long', size: '1', guardsRead: 'unknown' })])));
-  expect(told().title).toContain('aren’t known right now. There may be more.');
+  expect(told().title).toContain('can’t be read right now. There may be more.');
 });
 // Catches: what a target brings and how much is bought, readable over a shoulder in the answer while Home hides it.
 test('"what comes next" hides its amounts with the others, and keeps the prices', async () => {
@@ -780,7 +780,7 @@ test('"what comes next" hides its amounts with the others, and keeps the prices'
   const off = openVeil({ read: () => true, watch: () => () => undefined });
   try {
     await act(async () => undefined);
-    expect(told().lines.join()).toMatch(/BTC target: at 48,000, \+\$••••/);
+    expect(told().lines.join()).toMatch(/BTC take profit: at 48,000, \+\$••••/);
     expect(told().lines.join()).toMatch(/Buy •••• BTC: at 49,500/);
     expect(told().title).not.toContain('2,000');
   } finally {

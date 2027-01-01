@@ -10,10 +10,8 @@ export const spineIdSchema = z
     (value) => value.trim() === value && !CONTROL_CHARACTER.test(value),
     'identifier must be trimmed and contain no control characters',
   );
-export type SpineId = z.infer<typeof spineIdSchema>;
 
 export const spineVersionSchema = spineIdSchema;
-export type SpineVersion = z.infer<typeof spineVersionSchema>;
 
 export const authorityOriginSchema = z.enum(['HUMAN_SESSION', 'API_CREDENTIAL', 'SERVICE', 'OPERATOR']);
 

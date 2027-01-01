@@ -12,7 +12,7 @@ import {
   type SpendRefund,
   type SpendTerms,
 } from '@intafaced/personal-pay-vault';
-import type { Offered, SPEND_OFFER, SPEND_REFUND, SPEND_SAID, Spend, ToSign } from '@intafaced/personal-pay-contract';
+import type { Offered, SPEND_OFFER, SPEND_REFUND, SPEND_SAID, Spend, SpendTermsSaid, ToSign } from '@intafaced/personal-pay-contract';
 import type { TakeNo } from '@intafaced/money-contract';
 import type { Address, Hex } from 'viem';
 import type { z } from 'zod';
@@ -64,6 +64,8 @@ export interface SpendRow {
   readonly said_signature: Hex | null;
   readonly seen: 'held' | 'paid' | 'returned' | null;
   readonly seen_tx: Hex | null;
+  /** In which its dollars left the wallet. */
+  readonly left_tx: Hex | null;
   readonly seen_block: bigint | null;
   readonly seen_block_hash: Hex | null;
   readonly outcome: 'paid' | 'returned' | 'missed' | null;
@@ -185,6 +187,11 @@ function spendOf(app: App, s: SpendRow, refunds: readonly RefundRow[]): Spend {
     refunded: toAmount(back),
     refunds: refunds.map(refundSeen),
     transaction: linkTo(app, s.seen_tx),
+    moved: [
+      ...(s.left_tx === null ? [] : [{ hash: s.left_tx, way: 'out' as const }]),
+      ...(s.left_tx !== null && s.seen === 'returned' && s.seen_tx !== null ? [{ hash: s.seen_tx, way: 'back' as const }] : []),
+      ...refunds.flatMap((r) => (refundState(r) === 'arrived' && r.seen_tx !== null ? [{ hash: r.seen_tx, way: 'back' as const }] : [])),
+    ],
     createdAt: s.created_at.toISOString(),
   };
 }
@@ -236,6 +243,12 @@ export async function seen(app: App, { id, not }: { id: string; not?: State | un
     if (not === undefined || now.spend.state !== not || Date.now() >= end) return now;
     await app.nextRound(end - Date.now());
   }
+}
+
+/** Whoever should have signed it said no, or it took too long. Signing it, which writes the same row, then finds it over. */
+export async function callOff(app: App, id: string): Promise<Offered> {
+  await app.sql`UPDATE spends SET held_at = now() WHERE id = ${id} AND NOT is_signed AND seen IS NULL AND outcome IS NULL AND held_at IS NULL`;
+  return seenBy(app, id);
 }
 
 /**
@@ -318,7 +331,7 @@ export async function refundSigned(app: App, { refund: id, signature }: { refund
 export async function mySpends(app: App, who: Who): Promise<{ spends: Spend[] }> {
   const { sql } = app;
   const rows = await sql<SpendRow[]>`
-    SELECT * FROM spends WHERE owner = ${who.id} AND (is_signed OR seen IS NOT NULL OR held_at IS NOT NULL OR said_no IS NOT NULL)
+    SELECT * FROM spends WHERE owner = ${who.id} AND (is_signed OR seen IS NOT NULL OR said_no IS NOT NULL OR (held_at IS NOT NULL AND promised_at IS NOT NULL))
     ORDER BY created_at DESC LIMIT 200`;
   const refunds =
     rows.length === 0
@@ -363,17 +376,25 @@ async function fix(app: App, row: SpendRow, wallet: Address): Promise<void> {
  * Its number is fixed the first time they look at it, by the network's clock and with the wallet they have then. Nobody has signed anything before that, so
  * where they have another wallet by now, or only looked and came back too late, it is fixed anew.
  */
-export async function spendWords(app: App, who: Who, id: string): Promise<{ spend: Spend; toSign: ToSign[] }> {
+export async function spendWords(
+  app: App,
+  who: Who,
+  id: string,
+): Promise<{ spend: Spend; toSign: ToSign[]; terms: SpendTermsSaid | null }> {
   const row = await ownSpend(app, who, id);
   if (row.is_signed || row.seen !== null || row.outcome !== null || row.held_at !== null)
-    return { spend: await readSpend(app, who, id), toSign: [] };
+    return { spend: await readSpend(app, who, id), toSign: [], terms: null };
   const { wallet } = await walletOf(app, who);
   // Made for the wallet they had then. It runs out by itself, and the service offers another.
   if (row.only_wallet !== null && row.only_wallet !== wallet) throw tooLate();
   if (row.from_wallet !== wallet) await fix(app, row, wallet);
   const now = await ownSpend(app, who, id);
   const open = isFixed(now) && !now.is_signed && now.outcome === null && now.put_in_before > seenNow(app).time;
-  return { spend: await readSpend(app, who, id), toSign: open && isFixed(now) ? [words(app, now)] : [] };
+  const spend = await readSpend(app, who, id);
+  if (!open || !isFixed(now)) return { spend, toSign: [], terms: null };
+  const { chainId, token } = app.network.at;
+  const { partner, guard, ours, until } = spendTermsOf(now);
+  return { spend, toSign: [words(app, now)], terms: { chainId, token, partner, guard, ours: toAmount(ours), until: String(until) } };
 }
 
 /** The question that svc-money hasn't answered yet. */

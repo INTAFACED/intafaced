@@ -153,7 +153,7 @@ it('a part of what isn’t known is no size, and it says so', () => {
   const said = say(unknown, look, listed, line, null, {});
   expect(said.draft).toBeNull();
   expect(said.problems).toMatchObject([
-    { field: 'size', words: 'What you can use isn’t known right now, so a part of it can’t be worked out.', weight: 'stops' },
+    { field: 'size', words: 'Your available balance is unknown right now, so a percentage of it can’t be calculated.', weight: 'stops' },
   ]);
   // The size of the loss is a part of what the account is worth, and that is known.
   expect(say(unknown, look, listed, 'long btc risk 1% stop 44000', null, {}).draft).toMatchObject({ size: { in: 'risk' } });
@@ -1488,6 +1488,6 @@ it('never puts the coin on the screen, or all of them, in the place of the one t
 // Catches: "buy eth 500 stop 2%" answered with a purchase of $500 without a word about the stop.
 it('never drops a stop that was said for a coin', () => {
   expect(offered('buy ETH-USDC $500 no wait $300 stop 2%')).toMatch(
-    /A coin gets its stop once it is yours\. Buy it without, or go long with it\? \[buy ETH-USDC \$300 \| long ETH-PERP \$300 stop 2%\]/,
+    /A coin gets its stop loss once it is yours\. Buy it without, or go long with it\? \[buy ETH-USDC \$300 \| long ETH-PERP \$300 stop 2%\]/,
   );
 });

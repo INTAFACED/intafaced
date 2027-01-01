@@ -365,7 +365,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
       </strong>
       <small>
         {c?.is === 'late' ? (
-          <b className="warn">closes by force first</b>
+          <b className="warn">liquidates first</b>
         ) : c?.is === 'unsure' ? (
           <b className="warn">may not hold</b>
         ) : e ? (
@@ -654,7 +654,15 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
   const what = (t: (typeof trades)[number]): JSX.Element => (
     <>
       {t.side === 'long' ? 'Long' : 'Short'} {many(t.size, 4)}
-      <small>{t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'liquidation' ? 'liquidated' : `by its ${t.ended}`}</small>
+      <small>
+        {t.ended === 'by hand' || t.ended === 'unknown'
+          ? ''
+          : t.ended === 'liquidation'
+            ? 'liquidated'
+            : t.ended === 'stop'
+              ? 'at stop loss'
+              : 'at take profit'}
+      </small>
     </>
   );
   return (

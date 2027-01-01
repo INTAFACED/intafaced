@@ -270,7 +270,8 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       return lean(a) + (lean(Math.min(40, a + 1)) - lean(a)) * (i - a);
     };
   // One step for each percent, and one on both sides of every stop and target: there the line bends, and nowhere else.
-  const sure = w > 0 && total !== null && counted === 'all',
+  // It doesn't wait for its size: a Home that is built behind the desk then has its sums before anybody goes there.
+  const sure = total !== null && counted === 'all',
     right = useAhead(
       { plug, only, on: sure, now: m.is === 'if' },
       [base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
@@ -544,7 +545,7 @@ function Told({
         ...hit.slice(0, 5).map((e) => {
           const p = n.positions.get(e.market),
             at_ = e.ends === 'stop' ? p?.stop?.trigger : e.ends === 'target' ? p?.target?.trigger : e.price,
-            endWord = e.ends === 'liquidation' ? 'closed by force' : e.ends === 'stop' ? stopNoun(p?.side) : e.ends;
+            endWord = e.ends === 'liquidation' ? 'liquidated' : e.ends === 'stop' ? stopNoun(p?.side) : e.ends;
           return line(`${name(e.market)} ${endWord} ${at_ ? priced(marketsBy(plug).get(e.market) ?? null, at_) : ''}`, ifClosed(e));
         }),
         ...i.opened.map((o) =>
@@ -569,7 +570,7 @@ function Told({
           ),
         ),
         ...(hit.length > 5 ? [[`${hit.length - 5} more end`, '', '', 'dim'].join('~')] : []),
-        ...(i.unsure ? [['A forced close can’t be ruled out', '', '', ''].join('~')] : []),
+        ...(i.unsure ? [['Liquidation can’t be ruled out', '', '', ''].join('~')] : []),
         ...(i.worst != null ? [['At worst', dollars(i.worst, 0, true), '', tone(String(i.worst))].join('~')] : []),
         ...(bare.length ? [[`${words(bare)} ${bare.length > 1 ? 'have' : 'has'} no ${bareWord}`, '', '', 'dim'].join('~')] : []),
       ].join('|');

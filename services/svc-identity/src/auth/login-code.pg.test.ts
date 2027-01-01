@@ -73,7 +73,7 @@ if (!available) {
   const router = createIdentityRouter(auth, rank, { registrationOpen: true, actionApprovals: stubActionApprovals() });
   const anon = () => router.createCaller(anonContext);
 
-  const sent: Array<{ email: string; code: string; purpose?: string }> = [];
+  const sent: Array<{ email: string; code: string; purpose?: string; lang?: string }> = [];
   let nowMs = T0;
   let counter = 0;
   const account = async () => {
@@ -114,6 +114,15 @@ if (!available) {
   });
 
   describe('sign-in by a mailed code', () => {
+    it('mails in the language the app was read in, and again with the next code', async () => {
+      const who = await account();
+      const { flowId } = await anon().auth.loginCodeRequest({ identifier: who.handle, lang: 'es' });
+      nowMs += 61_000;
+      await anon().auth.loginCodeResend({ flowId, lang: 'es' });
+      nowMs += 61_000;
+      await anon().auth.loginCodeResend({ flowId });
+      expect(sent.filter((mail) => mail.email === who.email).map((mail) => mail.lang)).toEqual(['es', 'es', undefined]);
+    });
     it('mails a six-digit code to the account, which opens one session once; the code is never stored in the clear', async () => {
       const who = await account();
       const before = await sessionsOf(who.userId);

@@ -330,7 +330,7 @@ it('never offers a close or market order under stop, target or alert phrases eve
   box.type('eth half off');
   expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Close half');
   box.type('remove target eth');
-  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the target away');
+  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Remove take profit');
   box.type('cancel stop eth');
   expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the stop loss away');
 });
@@ -646,7 +646,7 @@ it('says how far the nearest liquidation is in a figure somebody can read, and n
     box.close();
     return title;
   };
-  expect(says('1.305634761904761905')).toBe('ETH is closest to a forced close at $1,350, 130.5% away.');
+  expect(says('1.305634761904761905')).toBe('ETH is closest to liquidation at $1,350, 130.5% away.');
   expect(says('0.0999')).toContain('9.9% away');
   expect(says('0.00456')).toContain('0.45% away');
 });
@@ -2825,4 +2825,22 @@ it('keeps the age of the price beside a scenario with a current position', () =>
     }),
   });
   expect(row?.note).toMatch(/price .+ old/);
+});
+
+// Catches: "can I sleep" answering only for the account here, so that nobody finds the page that answers it for any other.
+it('offers the page for any address under the answer to "can I sleep", and only there', () => {
+  const opened = vi.fn();
+  vi.stubGlobal('window', { open: opened });
+  const says = (on: boolean, text: string) => {
+    const lines = partial<NonNullable<Plug['lines']>>({ on, now: live(null) });
+    const box = new Command(basePlug({ positions: live([ethPos]), lines }), { here: () => ETH.id, open: () => undefined });
+    box.open(text);
+    const { rows } = box.read();
+    if (rows.at(-1)?.id === 'step:sleep') box.run(rows.at(-1)!);
+    return rows.map(({ id }) => id);
+  };
+  expect(says(true, 'can i sleep')).toEqual(['question', 'step:sleep']);
+  expect(says(false, 'Can I sleep tonight?')).toEqual(['step:sleep']);
+  expect(says(true, 'am i safe')).toEqual(['question']);
+  expect(opened.mock.calls).toEqual([1, 2].map(() => ['/walk-away', '_blank', 'noopener,noreferrer']));
 });

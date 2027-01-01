@@ -14,7 +14,7 @@ import { cameOf, cameTo, groupOf, memberOf, offerViews, undoneOf } from './views
 const MOST_OFFERS = 200;
 const MOST_GROUPS = 20;
 /** TEST: so long a sale at a till can be paid, and so many can wait for it at once. */
-const SALE_LASTS_MS = 15 * 60_000;
+export const SALE_LASTS_MS = 15 * 60_000;
 const MOST_SALES = 100;
 export const notFound = () => new Refusal('get_paid.not_found', 'There is nothing of yours here.');
 const over = (why: string) => new Refusal('get_paid.over', why);

@@ -4,7 +4,7 @@
  */
 import { TestMoney } from '../rooms/test-money.tsx';
 import { noBetter } from '../../base/cents.ts';
-import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { carried } from '../../base/carried.ts';
 import { did, type Did } from '../../base/command/did.ts';
 import { add, cmp, div, isDec, isZero, min, mul, plain as plainDec, sub, toPixel, toStep } from '../../base/dec.ts';
@@ -46,7 +46,8 @@ import { Anew, useReview } from '../columns/sure.tsx';
 import { afterFee, dueWords, endWords, feeAhead, moveAmounts, outcomeOf, short, sumIn } from '../columns/outcome.ts';
 import { keyOf, known, paysOf, type Page, type Paying } from '../columns/trail.ts';
 import { askedOf, type PayAsked } from '../pay/form.ts';
-import { usePay } from '../pay/here.ts';
+import { handleIn, putAs } from '../pay/elsewhere.ts';
+import { usePay, useTellsRoom } from '../pay/here.ts';
 import { GlassPay } from '../pay/glass.tsx';
 import { Hold } from './hold.tsx';
 import { Dot, Lens } from './parts.tsx';
@@ -158,9 +159,10 @@ export function useTill(page: Page | undefined, empty: boolean | null = null): [
         who: { address: page.to, name: page.name },
         asset: page.asset ?? 'USDC',
         text: page.amount ?? '',
+        note: page.note ?? '',
       });
     // The other form takes the place of this one only now, so the hand comes to rest after that.
-    if (page?.k === 'send') toAmount();
+    if (page?.k === 'send' || page?.k === 'shift') toAmount();
   });
   useOn([page, t, empty], () => {
     if (page || t !== START) begun.current = true;
@@ -519,7 +521,14 @@ export function Form({
             key={JSON.stringify(t.asked)}
             asked={t.asked ?? {}}
             flows={(paying) => set({ paying })}
-            address={() => set({ outside: true, paying: null })}
+            address={(one) => {
+              set({
+                outside: true,
+                paying: null,
+                ...(one ? { who: { address: one.to, name: null }, asset: 'USDC', text: one.amount ?? '', note: one.note ?? '' } : {}),
+              });
+              if (one) toAmount();
+            }}
           />
         ) : t.mode === 'send' ? (
           <SendForm t={t} set={set} go={go} />
@@ -657,13 +666,15 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
 }
 /** Whether a code is needed is known only once our service answers, so it is said as what may come. */
 const asksFor = (needs: readonly string[]): string => `your signature${needs.includes('code') ? ', and a code if you’re asked' : ''}`;
-function Costs({ way, v }: { way: Way | undefined; v: MoneyPreview | null }): JSX.Element | null {
+/** The way this very amount goes says more than the way as it is listed, and it is what the review says. */
+function Costs({ way: listed, v }: { way: Way | undefined; v: MoneyPreview | null }): JSX.Element | null {
+  const way = v?.way ?? listed;
   if (!way) return null;
   const fee = v?.fee ?? way.fee;
   return (
     <>
       <Fact name="Fee" title={way.feeWords}>
-        {fee === null ? way.feeWords : feeAhead({ fee, way })}
+        {fee === null ? way.feeWords : feeAhead({ fee, way, ...(v?.gas ? { gas: v.gas } : {}) })}
       </Fact>
       {v?.arrives ? (
         <Fact name="Arrives">
@@ -677,6 +688,7 @@ function Costs({ way, v }: { way: Way | undefined; v: MoneyPreview | null }): JS
     </>
   );
 }
+const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 function SendForm({ t, set, go }: Forms): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
@@ -699,6 +711,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
     [to, type] = useState(''),
     stranger = !!t.who && !personAt(people.slice(0, 5), t.who.address),
     [fresh, show] = useState(false),
+    line = useTellsRoom(),
     name = !looksUpNames(plug) && !!to.trim() && !/^0(x|$)/i.test(to.trim()),
     stays = staysHome(plug);
   const accept = (address: string): void => {
@@ -707,8 +720,34 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
     toAmount();
   };
   const take = (): void => {
-    if (to.trim().length > 10 && !name) accept(to.trim());
+    const handle = pay && handleIn(to);
+    if (handle)
+      set({
+        outside: false,
+        who: null,
+        text: '',
+        asked: {
+          names: [handle],
+          ...(isDec(t.text) && usd(t.asset) ? { amount: t.text } : {}),
+          ...(t.note.trim() ? { note: t.note.trim() } : {}),
+        },
+      });
+    else if (pay && line && putAs(to)?.is === 'line') line(to.trim());
+    else if (to.trim().length > 10 && !name) accept(to.trim());
   };
+  // While nobody is chosen, an address pasted before any field was touched, or over the amount, is who gets it. Its review still shows all of it.
+  const pasted = useEffectEvent((e: ClipboardEvent): void => {
+    const on = document.activeElement,
+      address = e.clipboardData?.getData('text').trim() ?? '';
+    if (t.who || !ADDRESS.test(address) || (on && on !== document.body && !on.closest('.m-amount'))) return;
+    e.preventDefault();
+    accept(address);
+  });
+  useEffect(() => {
+    const hear = (e: ClipboardEvent): void => pasted(e);
+    document.addEventListener('paste', hear);
+    return () => document.removeEventListener('paste', hear);
+  }, []);
   return (
     <>
       {pay ? (
@@ -768,7 +807,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
               const raw = e.target.value;
               type(raw);
               const trimmed = raw.trim();
-              if (/^0x[0-9a-fA-F]{40}$/.test(trimmed)) accept(trimmed);
+              if (ADDRESS.test(trimmed)) accept(trimmed);
             }}
             onBlur={take}
             onKeyDown={(e) => {
@@ -777,7 +816,15 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
           />
         </label>
       ) : null}
-      {name && !t.who ? <Trouble>{PASTE}</Trouble> : null}
+      {name && !t.who ? (
+        pay && handleIn(to) ? (
+          <p className="m-note">{`Press Enter to pay @${handleIn(to)} by name.`}</p>
+        ) : pay && line && putAs(to)?.is === 'line' ? null : (
+          <Trouble>{PASTE}</Trouble>
+        )
+      ) : null}
+      {/* All of it, to hold against what somebody sent them. */}
+      {t.who && !nameAt(people, t.who.address, t.who.name) ? <p className="m-address">{t.who.address}</p> : null}
       {t.who ? (
         <Called key={t.who.address} address={t.who.address} className="m-line" wrong={(words) => <Trouble>{words}</Trouble>} />
       ) : null}
@@ -941,7 +988,7 @@ function AddForm({ set }: { set: Set }): JSX.Element {
       <button type="button" className="m-also" onClick={() => set({ mode: 'move', from: 'wallet', to: 'trading', text: '' })}>
         <Sign of="between" />
         <span>
-          <b>You have it already?</b>
+          <b>Already hold dollars?</b>
           <small>Move it from your wallet to trading</small>
         </span>
         <em>{own?.most ? gets(own.most) : ''}</em>
@@ -1049,7 +1096,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
       },
       () => {
         turn('sent');
-        fail('No answer yet. It may have gone out, so it isn’t sent again. Look under Activity.');
+        fail('Unconfirmed. It may have been sent, so it won’t be sent again. Check Activity.');
       },
     );
   };
@@ -1081,7 +1128,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
         </button>
       ) : null}
       {r?.changed?.map((x) => (
-        <Trouble key={x}>{heard(x, 'An amount changed since you looked. Look again.')}</Trouble>
+        <Trouble key={x}>{heard(x, 'An amount changed since your review. Review it again.')}</Trouble>
       ))}
       {v?.problems.map((p) => (
         <Trouble key={p.words}>{heard(p.words)}</Trouble>
@@ -1206,7 +1253,7 @@ const backOf = (money: Money, id: string, d: MoneyDraft): Pick<Did, 'undo' | 'wh
     },
   },
   // Also when no answer came, or when it was called back somewhere else.
-  why: 'It can’t be called back from here right now. Activity says where the money is.',
+  why: 'It can’t be called back from here right now. Check Activity for its status.',
 });
 type Reply = Parameters<Money['reply']>[1];
 function useReply(id: string): { busy: boolean; bad: string | null; reply(x: Reply): Promise<boolean> } {

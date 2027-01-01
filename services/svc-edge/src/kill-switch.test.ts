@@ -187,12 +187,12 @@ it('lets what an order at the exchange is be judged by svc-trade while trading i
     [false, 'exits-only'],
     [false, 'exits-only'],
   ]);
-  expect(
-    [said('/api/v1/orders'), said('/api/v1/venuesubmit'), said('/api/trade/trpc/recurringBuys.create')].every((one) => one.refused),
-  ).toBe(true);
+  expect([said('/api/v1/orders'), said('/api/v1/venuesubmit'), said('/api/trade/trpc/dailyLoss.off')].every((one) => one.refused)).toBe(
+    true,
+  );
 });
 
-// Catches: a strategy, an order in parts or a regular buy that nobody can end while trading is off, and a start that comes in beside it.
+// Catches: a strategy or an order in parts that nobody can end while trading is off, and a start that comes in beside it.
 it('lets what trades by itself be ended while trading is off, marked as a way out, and lets none of it start, go on or grow', () => {
   const state = new KillSwitchState();
   state.set('trade', true, 'TEST operator', 'a test of the switch');
@@ -205,7 +205,6 @@ it('lets what trades by itself be ended while trading is off, marked as a way ou
     'POST /api/v1/quant/live-runs/r1/liquidate',
     'POST /api/v1/algo/a1/cancel',
     'DELETE /api/v1/algo/orders/a1',
-    'POST /api/v1/recurring/b1/stop',
   ];
   const opens = [
     'POST /api/v1/quant/live-runs',
@@ -217,9 +216,6 @@ it('lets what trades by itself be ended while trading is off, marked as a way ou
     'POST /api/v1/algo',
     'POST /api/v1/algo/orders',
     'PATCH /api/v1/algo/orders/a1',
-    'POST /api/v1/recurring',
-    'PATCH /api/v1/recurring/b1',
-    'POST /api/v1/recurring/b1/top-up',
   ];
   expect(ends.map(said)).toEqual(ends.map(() => 'exits-only'));
   expect(opens.map(said)).toEqual(opens.map(() => 'module-killed'));

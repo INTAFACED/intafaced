@@ -303,7 +303,7 @@ function One({
                 ) : why.is === 'far' ? (
                   <Times id={id} />
                 ) : (
-                  'You follow it'
+                  'In your watchlist'
                 )}
               </small>
             </>

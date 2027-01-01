@@ -486,7 +486,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
       {first && !first.move ? <p className="note warn">{first.words}</p> : null}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
-          {heard(x, 'An amount changed since you looked. Look again.')}
+          {heard(x, 'An amount changed since your review. Review it again.')}
         </p>
       ))}
       {v?.problems.map((p) => (

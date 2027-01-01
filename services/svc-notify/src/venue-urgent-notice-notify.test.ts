@@ -1186,6 +1186,25 @@ describe('failed stop or target notice (#16490)', () => {
     const body = en[`notify.trade.exit_failed.${kind}.body`];
     for (const p of ['{symbol}', '{price}', '{amount}']) expect(body).toContain(p);
   });
+
+  it('opens the coin it is about, and not the futures desk', async () => {
+    const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
+    const bus = new MemoryEventBus('svc-trade');
+    await subscribeNotificationEvents(bus, notify);
+    const exitKey = 'coin-stop:0d8d6c1e-1111-4111-8111-111111111111:open';
+    const left = { exitKey, userId: PERSON, symbol: 'BTC-USDC', kind: 'stop_loss' as const, triggerPrice: '95', unprotected: '600' };
+    await bus.publish('venueExitFailed', { ...left, stillTrying: 'to_close' });
+    await bus.publish('venueExitFailed', { ...left, exitKey: exitKey.replace('open', 'ended') });
+    const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false });
+    expect(items.map(({ href, params }) => [href, params?.amount])).toEqual([
+      ['/trade/spot/BTC-USDC', '600'],
+      ['/trade/spot/BTC-USDC', '600'],
+    ]);
+    // Catches: "set a new one" said while our own stop still sells. Somebody who does that sells twice.
+    const words = items.map(({ bodyKey }) => String(en[bodyKey as keyof typeof en]));
+    expect(words.filter((body) => body.includes('We keep trying, so place no second order.'))).toHaveLength(1);
+    expect(words.filter((body) => body.includes('close the position or set a new one'))).toHaveLength(1);
+  });
 });
 
 const PERSON = '44444444-4444-4444-8444-4444444444c7';

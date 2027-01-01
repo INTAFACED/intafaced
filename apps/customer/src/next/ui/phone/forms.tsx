@@ -52,7 +52,7 @@ import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
 import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
-import { aheadAt, atStop, losesAt, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
+import { aheadAt, atStop, losesAt, reviewStop, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { NOT_YET } from '../../base/known.ts';
@@ -644,7 +644,9 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
   function changeStop() {
     expand(true);
     requestAnimationFrame(() => {
-      const input = body.current?.querySelector<HTMLInputElement>('[aria-label="Stop loss, a price"], [aria-label="Stop, a price"]');
+      const input = body.current?.querySelector<HTMLInputElement>(
+        ['Stop loss, a price', 'Stop, a price'].map((name) => `[aria-label="${name}"], [data-en="${name}"]`).join(),
+      );
       input?.focus();
       input?.select();
     });
@@ -831,7 +833,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
     };
   const size: Size | null = byRisk
     ? risk
-      ? { in: 'risk', amount: risk, ...(byLoss ? { atReach: false } : {}) }
+      ? { in: 'risk', amount: risk }
       : null
     : amount
       ? { in: coins ? 'base' : 'quote', amount }
@@ -896,14 +898,14 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       access ??
       blocked ??
       // Nothing waits for the exchange while nobody has said an amount.
-      (byLoss && text === '' && !share ? LOSS_EMPTY : null) ??
+      (byLoss && text === '' && !share ? (account && free ? `${LOSS_EMPTY} ${youCanUse(account, free)}.` : LOSS_EMPTY) : null) ??
       waiting ??
       (byLoss && text !== '' && !risk ? 'Enter a loss above zero.' : null) ??
       (byLoss && risk && kind === 'at' && !limit ? 'Enter a limit price above zero.' : null) ??
       (kind === 'stop entry' && !breaks ? 'Set the price it waits for, above zero.' : null) ??
       (byLoss && risk && stop === null && !stopAt ? NO_RANGE : null) ??
       (unread ? `This ${unread} can’t be read as a price.` : trouble?.weight === 'stops' ? plain(trouble.words) : null);
-  const loss = v?.filled?.ifStop ?? (v?.ownIfStop === undefined ? v?.ifStop : v.ownIfStop);
+  const loss = reviewStop(proposed, v).makes;
   const lossLine =
     byLoss && !trouble && m && v?.size && loss && stopAt ? (
       <LossLine side={side} size={many(v.size, 8)} coin={m.base} at={priced(m, stopAt)} cost={cash(noLess(abs(loss)))} edit={changeStop} />
@@ -998,7 +1000,13 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
             </button>
           </p>
         )}
-        {byLoss && <div className="lossQuestion">{LOSS_QUESTION}</div>}
+        {/* The stop it counts to stands here from the first look: without it the amounts below read as what is bought. */}
+        {byLoss && (
+          <div className="lossQuestion">
+            Loss at the {stopNoun(side)}
+            {m && stopAt && stopAt !== 'none' ? `, ${priced(m, stopAt)}` : null}
+          </div>
+        )}
         <Amount
           label={byLoss ? LOSS_QUESTION : byRisk ? `Loss at the ${stopNoun(side)}` : coins ? 'Size' : 'Worth'}
           unit={coins ? (m?.base ?? '') : '$'}
@@ -1347,7 +1355,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
               ) : null}
               {t ? (
                 <>
-                  {stopAt === 'none' || s ? ', at' : 'At'} the target <i className={tone(t)}>{makes(t)}</i>
+                  {stopAt === 'none' || s ? ', at' : 'At'} take profit <i className={tone(t)}>{makes(t)}</i>
                 </>
               ) : null}
             </>
@@ -1902,8 +1910,8 @@ export function ExitForm({
                 stops
                   ? `Your ${stopNoun(p.coin ? 'coin' : p.side)} ${heldByUs(p) ? 'on our server, stays' : 'until now'}`
                   : standing
-                    ? 'Your first target until now'
-                    : 'Your target until now'
+                    ? 'First take profit now'
+                    : 'Take profit now'
               }
             >
               {priced(m, now)}
@@ -2059,7 +2067,7 @@ export function MarginForm({
                 {gets(own.before.free)}
                 {own.after ? ` → ${gets(own.after.free)}` : ''}
               </Fact>
-              {adds ? null : <Fact name="The exchange wants kept">{cash(own.keeps)}</Fact>}
+              {adds ? null : <Fact name="Minimum margin">{cash(own.keeps)}</Fact>}
             </>
           ) : null}
         </div>
@@ -2356,12 +2364,14 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
   useEffect(() => plug.book(market).watch(() => {}), [plug, market]);
   // What was typed is closed to its last digit: a share that is rounded down would leave a crumb of it open.
   const typed = share ? null : good(text),
+    /** More than is open: the figures below are those of all of it, and it waits until somebody says so. */
+    over = !!typed && !!p && cmp(typed, p.size) > 0,
     part: Dec | null = share ?? (typed && p ? min(div(typed, p.size, 'ceil'), '1') : null);
   const how = kind === 'now' ? { kind: 'market' as const } : limit ? { kind: 'limit' as const, price: limit } : null;
   const draft: Draft | null = part && p && how && cmp(part, '0') > 0 ? { do: 'close', market, share: part, ...how } : null,
     v = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems as readonly Problem[] | undefined),
-    ready = !!draft && trouble?.weight !== 'stops';
+    ready = !!draft && !over && trouble?.weight !== 'stops';
   if (!p)
     return (
       <div className="sh-body">
@@ -2392,7 +2402,13 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
             ['All', '1'],
           ]}
           means={v?.size ? many(v.size) : null}
-          wrong={trouble?.weight === 'stops' && trouble.field === 'size' ? plain(trouble.words) : null}
+          wrong={
+            over
+              ? `Your position is only ${many(p.size, 8)} ${a?.symbol ?? ''}`
+              : trouble?.weight === 'stops' && trouble.field === 'size'
+                ? plain(trouble.words)
+                : null
+          }
           have={p.size}
         />
         <Slider
@@ -2655,12 +2671,15 @@ export function SendForm({
   name: was,
   asset: first,
   amount,
+  said,
   at,
 }: {
   to: string;
   name: string | null;
   asset?: string;
   amount?: string;
+  /** What it is for, where a form before this one said it. */
+  said?: string;
   at: number;
 }): JSX.Element {
   const plug = usePlug(),
@@ -2672,7 +2691,7 @@ export function SendForm({
     ways = (useKnown(money.ways) ?? []).filter((w) => w.to === 'somebody' && Number(w.most) > 0),
     [text, set] = useState(amount ?? ''),
     [share, pick] = useState<string | null>(null),
-    [note, write] = useState('');
+    [note, write] = useState(said ?? '');
   useLive(plug.holdings);
   const coins = [...new Set(ways.map((w) => w.asset))],
     [asset, swap] = useState(first ?? 'USDC'),
@@ -2695,7 +2714,13 @@ export function SendForm({
   return (
     <>
       <div className="sh-body">
-        <Top face={<Sign of="person" />} name={`Send to ${name ?? 'this address'}`} sub={`${to.slice(0, 10)}…${to.slice(-6)}`} />
+        <Top
+          face={<Sign of="person" />}
+          name={`Send to ${name ?? 'this address'}`}
+          sub={name ? `${to.slice(0, 10)}…${to.slice(-6)}` : 'A wallet address'}
+        />
+        {/* All of it, to hold against what somebody sent them. */}
+        {name ? null : <p className="f-address">{to}</p>}
         <Called address={to} className="f-amount note" wrong={(words) => <p className="f-say warn">{words}</p>} />
         {coins.length > 1 ? (
           <Chips

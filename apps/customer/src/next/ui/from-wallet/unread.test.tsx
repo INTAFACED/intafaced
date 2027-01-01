@@ -98,7 +98,7 @@ async function page(first: WalletNow, what: JSX.Element) {
     turn: (to: WalletNow) => act(async () => now.set(known(to))),
   };
 }
-const NOT_KNOWN = 'How much you have of it isn’t known now. What your own wallet holds couldn’t be read.';
+const NOT_KNOWN = 'Your balance of it is unknown right now. Your own wallet balance couldn’t be read.';
 
 // Catches: "You have no Ethereum" and no "Sell" for somebody whose wallet holds 5 ETH, after one failed read of that wallet.
 it('never says none, and keeps "Sell", while their own wallet couldn’t be read', async () => {
@@ -152,7 +152,7 @@ it('answers no question with none before their own wallet was read', async () =>
   for (const to of [UNREAD, { ...UNREAD, wallet: 'unproven' as const }, { ...UNREAD, reading: true as const }]) {
     await turn(to);
     for (const one of said()) {
-      expect(one).toMatch(/isn’t known now/);
+      expect(one).toMatch(/is unknown right now/);
       expect(one).not.toMatch(/You own no|You have no|You have 0/);
     }
   }

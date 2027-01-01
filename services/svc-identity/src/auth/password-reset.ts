@@ -22,6 +22,8 @@ import {
 
 const MAX_TTL_SECONDS = 86_400;
 
+export type MailLang = 'en' | 'es';
+
 export interface PasswordResetMail {
   send(message: {
     readonly email: string;
@@ -34,6 +36,8 @@ export interface PasswordResetMail {
     readonly antiPhishingCode?: string;
     readonly detail?: string;
     readonly freezeToken?: string;
+    /** Left out: English. */
+    readonly lang?: MailLang;
   }): Promise<void>;
 }
 
@@ -296,7 +300,11 @@ const SECURITY_NOTICES = new Set([
   'factor-changed',
   'support-recovery-used',
   'self-freeze-lift-asked',
+  'email-change-notice',
 ]);
+
+/** Goes with a notice to an address nobody had confirmed: whoever reads it may not be the owner, so the mail carries nothing that acts on the account. */
+export const UNPROVED_ADDRESS = 'unproved';
 
 export async function relayMailOutbox(
   deps: PasswordResetDeps,
@@ -312,6 +320,7 @@ export async function relayMailOutbox(
       expires_at: Date;
       user_id: string | null;
       detail: string | null;
+      lang: string | null;
     }>
   >`
     WITH due AS (
@@ -323,7 +332,7 @@ export async function relayMailOutbox(
     SET status = ${deps.mail ? 'unknown' : 'undeliverable'}, code = NULL, handle = NULL
     FROM due
     WHERE m.id = due.id
-    RETURNING m.id, m.purpose, m.recipient, due.code, due.handle, m.expires_at, m.user_id, m.detail
+    RETURNING m.id, m.purpose, m.recipient, due.code, due.handle, m.expires_at, m.user_id, m.detail, m.lang
   `;
   const out = { sent: 0, undeliverable: 0, unknown: 0 };
   const mail = deps.mail;
@@ -343,8 +352,9 @@ export async function relayMailOutbox(
         expiresAt: job.expires_at instanceof Date ? job.expires_at : new Date(job.expires_at),
         purpose: job.purpose as MailPurpose,
         ...(job.handle ? { handle: job.handle } : {}),
-        ...(job.user_id ? { userId: job.user_id } : {}),
+        ...(job.user_id && job.detail !== UNPROVED_ADDRESS ? { userId: job.user_id } : {}),
         ...(job.detail ? { detail: job.detail } : {}),
+        ...(job.lang === 'es' ? { lang: job.lang } : {}),
       });
       await deps.sql`UPDATE mail_outbox SET status = 'sent', sent_at = ${deps.now()} WHERE id = ${job.id}`;
       out.sent += 1;

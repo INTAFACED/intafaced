@@ -8,26 +8,28 @@ import { coinFullName } from '../../../shared/coin-names';
 import type { Account, Dec, Holding, Known, Live, Quote, Time } from '../../plug';
 import type { Because, Gap, Place, Where } from '../../plug/money';
 import * as account from '../account';
+import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import { quotes } from '../market';
 import { its } from '../moves/sending/own';
 import { keepers } from '../orders/aside';
 import { stays } from '../moves/sending/ways';
-import { owner, venueStatus } from '../services';
+import { owner, venueSays, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, perObject, reached, type Answer, type Get, type Store } from '../store';
 import { createBehind, SOON_MS, WAIT_MS } from './behind';
 import { behindOf, written } from './cents';
 import { AS_NOW, boughtOf, cameUnseen, dayOf, soldInADay, unexplained } from './coins';
 import { COPY_UNREAD, copyStands } from './copied';
 import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
-import { coinsReadAt, landedIn, listed, passages } from './lists';
+import { askPassages, coinsReadAt, departsOn, landedIn, leftWallet, listed, passages } from './lists';
 import type { Moved } from './moved';
 import { type InIdeas, inIdeas, waysOfIdeas } from './ideas';
+import { doorIn } from '../../../features/protocol/plain';
 import { createOnce, type Lying, type Way } from './once';
 import { inOrders, type InOrders } from './orders-wallet';
 import { cameIn, isDollar } from './past';
 import { inSavings, waysOfSavings, type InSavings } from './savings';
 import { type InProtected, inProtected, outOfProtected, protectedMoves } from './protected';
-import { credits, depositRoute, intoSpending, spending, wallet } from './reads';
+import { askWallet, credits, depositRoute, intoSpending, spending, wallet } from './reads';
 import { whichOne } from './settled';
 import { createStands } from './stands';
 
@@ -165,6 +167,8 @@ const ownEnd = (address: string | null, to: string | null) => to !== null && to.
 
 /** So long a payment that left trading and that Spending hasn't seen yet can still be on its way there: it looks at the network every few seconds. */
 const UNSEEN_MS = 2 * 60_000;
+/** With more blocks than this to wait for, the exchange hasn't credited a deposit by the time that the account itself is read. */
+const SOON_BLOCKS = 2;
 /** A transaction has its number before any list tells of it, so a move keeps that one. Of several in one transaction only the first goes by it. */
 const nameOf = <T extends { readonly txHash: string }>(rows: readonly T[], other: (one: T) => string) => {
   const first = new Map<string, T>();
@@ -181,6 +185,7 @@ function between(get: Get): Answer<readonly Way[]> {
   const route: ReturnType<typeof depositRoute> = waits ? depositRoute(get) : { value: null, at: Date.now() };
   const none = { value: null, at: Date.now() };
   const bank = spending(get) !== null;
+  const says = get(venueSays);
   const into = bank ? intoSpending(get) : none;
   const filling: ReturnType<typeof credits> = bank ? credits(get) : { value: [], at: none.at };
   return all([coming, account.withdrawals(get), route, into, filling], (landing, going, by, till, filled): Way[] => {
@@ -212,12 +217,63 @@ function between(get: Get): Answer<readonly Way[]> {
       used.add(match.id);
       return { debit: { id: `wallet-${chain}`, block: match.block } };
     };
-    // asked for only while one is under way: the list of a wallet can be long
-    const slow = going.some((one) => one.status === 'pending' && !one.unanswered && ownEnd(address, one.destination));
+    const arrivedAt = (one: (typeof going)[number]) => (one.arrivedAt ? Date.parse(one.arrivedAt) : undefined);
+    // asked for only while one is under way, or came a moment ago: the list of a wallet can be long
+    const slow = going.some(
+      (one) =>
+        ownEnd(address, one.destination) &&
+        !one.unanswered &&
+        (one.status === 'pending' || (one.status === 'done' && Date.now() - (arrivedAt(one) ?? Date.parse(one.askedAt)) < UNSEEN_MS)),
+    );
     const landedThere = slow ? landedIn(get, going) : null;
     const [landed, credited] = [nameOf(landing, (one) => one.depositRef), nameOf(filled, (one) => one.key)];
+    const told = account.withdrawals(get);
+    const heardAt = has(told) ? Math.min(told.at, has(filling) ? filling.at : told.at) : undefined;
     const listed = new Set([...going.map((one) => one.nonce), ...[...landing, ...filled].map((one) => one.txHash.toLowerCase())]);
+    const gone = leftWallet(get);
+    /** What the wallet's own list has of a transaction: the block it left with. */
+    const leaves = (tx: string) => {
+      const row = gone.find((one) => one.hash === tx);
+      return row?.block === undefined ? {} : { debit: { id: `wallet-${row.chainId}`, block: row.block } };
+    };
+    const isSent = new Set(sent.flatMap((one) => (one.tx ? [one.tx.toLowerCase()] : [])));
+    const own = has(says) ? doorIn(says.value) : null;
+    /** Paid in at the exchange's own address, in the coin it takes there. */
+    const isTaken = (one: (typeof gone)[number]) =>
+      !!own &&
+      own.credits !== 'account' &&
+      own.chainId === one.chainId &&
+      ownEnd(own.address.toLowerCase(), one.with) &&
+      own.token.toLowerCase() === one.token &&
+      coinName(own.asset) === one.asset;
     return [
+      // The wallet's own list tells it first, also of what another device sent: until the other place tells it too, it would be in no sum.
+      ...gone.flatMap((one): Way[] => {
+        if (!one.sure || !one.block || listed.has(one.hash) || isSent.has(one.hash) || Date.now() - one.at > UNSEEN_MS) return [];
+        const to = isProtected(one.with)
+          ? 'protected'
+          : till && ownEnd(till.address, one.with)
+            ? 'spending'
+            : isTaken(one)
+              ? 'trading'
+              : null;
+        if (to === null) return [];
+        return [
+          {
+            id: one.hash,
+            from: 'wallet',
+            to,
+            asset: one.asset,
+            amount: one.amount,
+            takes: one.amount,
+            leftAt: one.at,
+            ...leaves(one.hash),
+            // one transaction takes it out of one and puts it into the other
+            ...(to === 'protected' ? { there: true, cameAt: one.at } : {}),
+            ...(to === 'trading' && has(coming) ? { heardAt: coming.at } : {}),
+          },
+        ];
+      }),
       // this browser sent it a moment ago, and no list tells it yet
       ...sent.flatMap((one): Way[] => {
         const id = one.kind === 'withdraw' ? one.nonce : one.kind === 'deposit' || one.kind === 'fill' ? one.tx?.toLowerCase() : null;
@@ -240,16 +296,24 @@ function between(get: Get): Answer<readonly Way[]> {
             amount: str(sub(dec(one.amount) ?? ZERO, dec(one.fee) ?? ZERO)),
             takes: one.amount,
             unsaid: true,
+            leftAt: one.sentAt,
+            ...(one.kind !== 'withdraw' && one.door ? { ...leaves(id), departs: departsOn(get, one.door.chainId, one.coin) } : {}),
+            ...(one.kind === 'deposit' && has(coming) ? { heardAt: coming.at } : {}),
           },
         ];
       }),
       // From the wallet to a protected account only this browser says it, also once it is there: the two places are read apart.
       ...sent.flatMap((one): Way[] => {
-        const over = one.is === 'over' || (one.endedAt !== null && Date.now() - one.endedAt > UNSEEN_MS);
+        // The wallet's balance counts what is in a block, also while that one isn't final.
+        const inBlock = one.passed?.at ?? one.endedAt;
+        const over = one.is === 'over' || (inBlock !== null && Date.now() - inBlock > UNSEEN_MS);
         if (one.kind !== 'send' || !one.tx || over || !isProtected(one.to)) return [];
-        const end = one.endedAt === null ? { unsaid: true as const } : { there: true as const };
+        const end = inBlock === null ? { unsaid: true as const } : { there: true as const };
+        const id = one.tx.toLowerCase();
+        const departs = one.door ? { ...leaves(id), departs: departsOn(get, one.door.chainId, one.coin) } : {};
+        const when = { ...(one.sentAt === null ? {} : { leftAt: one.sentAt }), ...(inBlock === null ? {} : { cameAt: inBlock }) };
         return [
-          { id: one.tx.toLowerCase(), from: 'wallet', to: 'protected', asset: one.coin, amount: one.amount, takes: one.amount, ...end },
+          { id, from: 'wallet', to: 'protected', asset: one.coin, amount: one.amount, takes: one.amount, ...departs, ...when, ...end },
         ];
       }),
       ...outOfProtected(get, address),
@@ -265,6 +329,9 @@ function between(get: Get): Answer<readonly Way[]> {
           asset: coinName(one.asset),
           amount: one.amount,
           takes: one.amount,
+          leftAt: Date.parse(one.seenAt),
+          ...((one.required ?? Infinity) - (one.confirmations ?? 0) > SOON_BLOCKS ? { far: true as const } : {}),
+          ...(has(coming) ? { heardAt: coming.at } : {}),
           ...(one.status === 'credited' ? { there: true as const } : {}),
         })),
       // one without an answer may still lie in the trading account, so counting it here could count it twice
@@ -281,8 +348,9 @@ function between(get: Get): Answer<readonly Way[]> {
         // Spending has seen it, and it is the same money: it stands there once more in its own list
         if (credit) paidOut.add(credit);
         const flies =
-          (one.status === 'pending' && !landedThere?.has.has(one.nonce)) ||
+          (one.status === 'pending' && !landedThere?.cameAt.has(one.nonce)) ||
           (to === 'spending' && (credit ? credit.status === 'pending' : unseen(one)));
+        const came = to === 'wallet' ? (landedThere?.cameAt.get(one.nonce) ?? arrivedAt(one)) : undefined;
         const lands = sub(asked, one.networkFee.known ? (dec(one.networkFee.value) ?? ZERO) : ZERO);
         return [
           {
@@ -292,7 +360,11 @@ function between(get: Get): Answer<readonly Way[]> {
             asset: coinName(one.asset),
             amount: credit?.amount ?? str(lands > ZERO ? lands : ZERO),
             takes: str(add(asked, one.fee.known ? (dec(one.fee.value) ?? ZERO) : ZERO)),
-            ...(flies ? (to === 'wallet' && landedThere?.asks ? { asks: true } : {}) : { there: true }),
+            ...(flies ? {} : { there: true }),
+            leftAt: Date.parse(one.askedAt),
+            ...(came === undefined ? {} : { cameAt: came }),
+            ...(heardAt === undefined ? {} : { heardAt }),
+            ...(to === 'wallet' && landedThere ? { arrival: landedThere.arrivalOf(one.nonce, coinName(one.asset)) } : {}),
           },
         ];
       }),
@@ -394,6 +466,21 @@ function pricesOf(prices: Answer<Readonly<Record<string, Quote>>>): Pick<Seen, '
 }
 
 const once = createOnce();
+/** While nobody can tell whether something has arrived yet, the lists and places that tell are asked again, and not at their next turn. */
+const ASKS_EVERY_MS = 2_500;
+let askedAt = 0;
+function asksAgain(get: Get) {
+  if (Date.now() - askedAt >= ASKS_EVERY_MS) {
+    askedAt = Date.now();
+    const whose = owner.read().address;
+    queueMicrotask(() => {
+      askPassages();
+      askWallet();
+      if (whose !== null) reloadVenueReads(`next-withdrawals:${whose}`, `next-deposits:${whose}`);
+    });
+  }
+  get(reached(askedAt + ASKS_EVERY_MS));
+}
 let whole: { readonly whose: string; readonly seen: Answer<Seen> } | null = null;
 /** While only one of trading's two reads has a move, the sum of the moment before stands: it was right, and in a second or two it is again. */
 function seenNow(get: Get): Answer<Seen> {
@@ -408,6 +495,7 @@ function seenNow(get: Get): Answer<Seen> {
     coins.map((one) => one.chainId),
   );
   const moving = once(whose, lyingNow(get, coins, bank, { behind, ideas, savings }), between(get));
+  if (moving.asks) asksAgain(get);
   const seen = seenOf(get, coins, bank, { behind, ideas, savings, orders }, moving);
   if (moving.apart && has(seen)) {
     if (whole?.whose === whose && has(whole.seen)) return whole.seen;
@@ -565,7 +653,7 @@ export const gaps: Live<readonly Gap[]> = part((now) => now.gaps);
 /** The moves that the picture above still counts as on their way, by the number or the transaction of each: none of them is told as arrived. */
 export const flying: Live<Have['flying']> = part((now) => now.flying);
 
-const UNSAID = 'What may leave can’t be read right now.';
+const UNSAID = 'The withdrawable amount is unknown right now.';
 /** All that may leave now of the total above it: beside a borrowed account the person's own wallet is in neither. Where one place didn't say, nobody knows the sum. */
 export const mayLeave: Live<Dec> = live(account.whose, (get) => {
   const now = asAnswer(get(have));

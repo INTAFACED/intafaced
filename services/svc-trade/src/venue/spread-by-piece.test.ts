@@ -172,6 +172,56 @@ it.each(['at once', 'after its fill is known', 'after a close that could not lea
   },
 );
 
+/** Every stop is refused, and each close meets the next of these: the exchange takes only so much of it, or refuses it. After them it takes all. */
+const closesMeet = (...met: (string | 'refused')[]) => {
+  const closes: string[] = [];
+  const send = agent.sendAsAgent.bind(agent);
+  vi.spyOn(agent, 'sendAsAgent').mockImplementation(async (one, intent, opts) => {
+    if (intent.kind === 'place_order') {
+      closes.push(formatAmount(intent.amount));
+      const how = met.shift();
+      // The exchange itself refuses to close more than there is.
+      return send(one, how === undefined ? intent : { ...intent, amount: a(how === 'refused' ? '1' : how) }, opts);
+    }
+    const answer = await send(one, intent, opts);
+    if (intent.kind !== 'place_orders' || answer.kind !== 'done') return answer;
+    kit.stands({ kind: 'cancel_order', symbol: ETH, clientOrderKey: keysOf(0).stop });
+    return { ...answer, order: null, bare: 'TEST the price is already past this stop' };
+  });
+  return closes;
+};
+
+// Catches: an order that ends as settled while some of its last piece is still open with nothing behind it, and a rest that is closed twice.
+it('goes on closing what a close left open, and ends only then', async () => {
+  const id = await start();
+  const closes = closesMeet('0.004', 'refused');
+  await later(0);
+  expect([await held(), (await row(id))?.status]).toEqual(['0.006', 'sending']);
+  await later(1_000);
+  await later(1_000);
+  expect([await held(), (await row(id))?.status, closes]).toEqual(['0.006', 'sending', ['0.01', '0.006']]);
+  await later(15_000);
+  expect([await held(), await stops(), closes]).toEqual(['0', [], ['0.01', '0.006', '0.006']]);
+  await later();
+  expect(closes).toHaveLength(3);
+  expect(await row(id)).toMatchObject({ status: 'failed', nextSlice: 1, failure: 'TEST the price is already past this stop' });
+});
+
+// Catches: a close that goes on for a piece that somebody closed themselves, or for one that the exchange will never close.
+it.each(['closed by hand', 'never taken'] as const)('stops closing what is left once it was %s', async (how) => {
+  const id = await start();
+  const closes = closesMeet(...Array(100).fill('refused'));
+  await later(0);
+  if (how === 'closed by hand')
+    await kit.send(
+      door,
+      ethPerp('close:mine', { side: 'sell', type: 'market', timeInForce: 'IOC', amount: a('0.01'), price: a('2990'), reduceOnly: true }),
+    );
+  for (let n = 0; n < 45; n += 1) await later(15_000);
+  expect([await held(), (await row(id))?.status]).toEqual(how === 'closed by hand' ? ['0', 'cancelled'] : ['0.01', 'failed']);
+  expect(closes.length).toBe(how === 'closed by hand' ? 1 : 41);
+});
+
 // Catches: a piece that stays open with nothing behind it, because the exchange took its stop first and refused it a moment later.
 it('closes the newest piece again when its stop turns out to be refused', async () => {
   const id = await start();
