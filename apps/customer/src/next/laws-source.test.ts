@@ -853,7 +853,8 @@ live/index.ts
   .price → mark ×2 | value ×4
   .safeMoneyTarget → value.target | value
   .said → value
-  .send → size.amount | size
+  .sale → sale
+  .send → sale | size.amount | size
   .signs → here
   .soFar → value
   .toAsk → keep
@@ -2491,28 +2492,42 @@ live/orders/aside.ts
 live/orders/change.ts
   # of it has filled already → filled ×2
   .after → after
+  .at → trigger.price | trigger
   .coin → add#0:coin | add#1:locked
   .dollars → add#0:dollars | add#1:locked
   .entryAt → price
   .free → sub#0:is | sub#1:was | sub#0:free | sub#1:locked
   .marginUsed → add#0:others | add#1:keeps | add#0:aside | add#1:locked
+  .price → add#0:price | add#1:moved
+  .share → amount ×2
+  .trigger → trigger
   .words → remaining
-  =at → trigger.price | trigger ×2 | triggerPrice
+  =at → trigger.price | trigger | triggerPrice
   =before → before ×3
+  =exits → owed ×2
+  =fired → trigger ×2
   =had → sub#0:free | sub#1:keeps
   =kind → trigger
   =left → remaining | sub#0:size | sub#1:filled
+  =legOf → trigger
+  =mine → trigger ×2
   =moved → price ×2 | amount
+  =next → mark.value | market.mark
+  =part → remaining | size
   =price → price ×2
   =samePrice → price
   =size → size
+  =stopAt → ownAt.stop | exits.stop
+  =targets → trigger
   =to → price
+  =was → trigger.price | trigger
   =withDollars → before.free | before | after.free | after
   The old order at # is cancelled. → price
   You have # → size
-  from # to → price | amount
+  from # to → price | amount ×2
   judge() dec#0 → before.free | before ×2 | before.marginUsed
   judgeOwned() dec#0 → before.free | before ×2 | before.marginUsed
+  moveEntry() canonical#0 → price | size | amount
   planChange() dec#0 → filled | amount
 live/orders/coin.ts
   , and you have # → dollars
@@ -8756,22 +8771,21 @@ ui/glass/money-lately.tsx
   =twice → from ×2 | to ×2
   =whose → trading
   Bought Sold at on its way → usd | what | amount
-  Coins you sold → sold
   Correction → corrected
-  Fees → fees ×2
-  Tax reports → v
+  Fees → fees
   From $# → next.volume
-  Funding → funding ×2
+  Funding → funding
   Futures, from # → next.volume
   It began with → from | start | v
   Not counted here → apart
-  Net result so far Net result → booked
+  Not listed yet → unlisted
+  Rounding → rounding
+  Tax reports → v
+  Tax reports, ## → v
   Traded in 14 days → volume | next.waits
-  Closed futures trades → sub#0:closed | sub#1:sold
   Went out → out
   What moved lately → many·5 | size | plain#0:more
   You have now It ended with → to | end
-  Rounding → rounding
   Your trades → trading
   move .id → move
   not known network’s free → takes
@@ -8779,8 +8793,8 @@ ui/glass/money-lately.tsx
   to on → fee
   to → to
   waits=<Rate → waits
-  …Coins you kept and trades still open aren’t in it. → v
-  …Traded in 14 days → trading
+  …Futures, post only less → trading
+  …less → pct·3 | postOnly
   …to → from
 ui/glass/money-lines.ts
   .w → max·0
@@ -12530,6 +12544,7 @@ live/moves/sending/ways.ts → 1 | 5
 live/next-door.ts → 0 | 1
 live/notes.feature.ts → 0 | 1
 live/orders/as-it-stands.ts → 7 | 1
+live/orders/change.ts → 0 | 2
 live/orders/coin.ts → 0 | 7
 live/orders/end.ts → 0 | 4
 live/orders/engine.ts → 77 | 28
@@ -12805,7 +12820,7 @@ ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 12
 ui/glass/money-form.tsx → 2 | 18
-ui/glass/money-lately.tsx → 0 | 4
+ui/glass/money-lately.tsx → 0 | 5
 ui/glass/money-picture.tsx → 0 | 11
 ui/glass/money-routes.tsx → 4 | 1
 ui/glass/money.tsx → 16 | 5
