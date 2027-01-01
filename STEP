@@ -1,5 +1,0 @@
-await page.setViewportSize({width:1710,height:980});
-await page.goto('/',{waitUntil:'domcontentloaded'});
-const ph=await home('phone');
-await page.waitForTimeout(40000);
-await t.snap('home'); await ph.snap('phone');
