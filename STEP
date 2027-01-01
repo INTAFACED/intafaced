@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["key","Escape"]);
+await globalThis.nc.do(print, ["press","96","699"]);
