@@ -1,6 +1,0 @@
-await t.go('/money');
-await t.ask('Pay someone');
-await page.keyboard.press('Enter');
-await new Promise((r) => setTimeout(r, 7000));
-await t.snap('pay');
-print(page.url(), 'invoice:', await page.getByText('Pay an invoice').count(), 'shop:', await page.getByText('Pay a shop').count(), 'away:', await page.getByText(/bank is unavailable|Checking the bank/i).count());
