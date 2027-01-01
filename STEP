@@ -76,7 +76,7 @@ K.try = async ({ name, act, moment, how = 'rollback', press, also, pg = page, mo
   K.print('   ' + kit.bookLine(await kit.venueBook(K.user)));
 };
 print('healthy ' + (await K.health()), 'cmd ' + K.trade.argv.map((a) => a.split('/').slice(-3).join('/')).join(' '), 'history ' + (await K.history()).length);
-; const f = await K.front(); await page.keyboard.press('Escape');
-await t.short('HYPE', 300, { limit: 75, stop: 80, send: false }); await page.keyboard.press('Escape');
-await K.try({ name: '12 limit+stop on the way, and an impatient second try from the same window', act: f.theTrade(page), moment: 'out', how: 'freeze', shot: 'k18', most: 30000,
-  press: async (at) => { const s = []; await page.keyboard.press('Escape'); s.push(`Esc at ${at()}`); const form = page.getByRole('form', { name: /^Order for / }); for (let i = 0; i < 3; i++) { s.push(`${at()} button: ${(await form.locator('.orderAction').innerText()).replace(/\s+/g, ' ').slice(-120)}`); const b = form.locator('button[type="submit"]'); if (await b.isEnabled().catch(() => false)) await b.click({ timeout: 800 }).catch((e) => s.push('no click')); await kit.wait(500); const c = page.locator('dialog.review .confirmFoot').getByRole('button', { name: /^Confirm / }); if (await kit.vis(c)) { await c.click({ timeout: 1500 }).catch(() => {}); s.push(`${at()} CONFIRMED AGAIN`); await kit.wait(1500); } s.push(`${at()} says: ${(await kit.squash(page.locator('dialog.review'))).slice(0, 260)}`); } return ' | again: ' + s.join(' / '); } });
+; print('after Esc, now: ' + (await page.locator('body').innerText()).split('\n').filter((l) => /exchange|unconfirmed|HYPE.*(wait|sent)|no answer/i.test(l)).slice(0, 6).join(' | ')); await t.snap('k18later');
+const f = await K.front(); await page.keyboard.press('Escape'); await f.windowsAway(page);
+await t.short('ETH', 300, { stop: 1700, send: false }); await page.keyboard.press('Escape');
+await K.try({ name: '13 ETH market+stop, killed 160 ms after the press, no staged pause', act: f.theTrade(page), moment: 160, shot: 'k19', most: 15000 });
