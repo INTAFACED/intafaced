@@ -1,8 +1,2 @@
-const x = page.locator('[data-goes="account"]').filter({visible:true}); if (await x.count()) await x.first().click().catch(()=>{});
-await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(12000);
-await t.snap('m-desk-later');
-const el = page.getByText(/BTC RSI 14 went below 30/).first();
-const clip = await el.count() ? await el.evaluate(e=>{const s=getComputedStyle(e); return {text:e.textContent, sw:e.scrollWidth, cw:e.clientWidth, to:s.textOverflow, ov:s.overflow, title:e.title||e.parentElement.title}}) : null;
-const b = await page.locator('body').innerText(); const i = b.indexOf('Scanner');
-return { clip, scan: b.slice(i, i+500), msgs: kit.phone().slice(n4).map(m=>[m.title, m.body.replace(/^TEST[^.]*\. /,'').slice(0,80)]) }
+await page.waitForTimeout(420000);
+return { msgs: kit.phone().slice(n4).map(m=>[m.kind, m.title, m.body.replace(/^TEST[^.]*\. /,'').slice(0,100)]) }
