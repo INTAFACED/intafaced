@@ -31,7 +31,7 @@ import type { ApiClient, ApiResult } from '../../../shared/api';
 import { ANY_COINS } from '../../base/total';
 import type { Aside, Coin, Network, Spending } from './have';
 import { withPlace } from './place-dollars';
-import { goesThroughUs } from '../moves/sending/hands-in';
+import { goesThroughUs, handsIn } from '../moves/sending/hands-in';
 import { answered, api, madeWallet, owner, probably, read, userId, venueSays, walletNow } from '../services';
 import { has, LOADING, perKey, type Answer, type Get } from '../store';
 
@@ -270,15 +270,18 @@ export function wallet(get: Get): Network[] {
   const read = walletReads(get);
   if (read === null) return [];
   const { up, chains } = read;
+  const hands = get(handsIn);
   return chains.map(({ chainId, state, sure, listed }): Network => {
     const { name } = networkLabel(chainId);
     const gas = nativeCurrency(chainId);
+    const byUs = has(hands) && hands.value?.brought && hands.value.chainId === chainId ? hands.value.token : null;
     const none = (coins: Network['coins']): Network => ({
       chainId,
       name,
       coins,
       unread: [],
       gas: gas?.symbol ?? null,
+      ...(byUs ? { byUs } : {}),
       ...(up?.venue.practice ? { play: true } : {}),
     });
     if (!has(state) || sure === null) return none(state as Network['coins']);

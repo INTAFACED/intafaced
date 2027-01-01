@@ -2071,6 +2071,7 @@ live/money/reads.ts
   .value → value ×3
   =aside → value
   =block → value
+  =byUs → value
   =coins → value
   =day → value
   =held → value
@@ -14062,7 +14063,7 @@ live/money/orders-wallet.ts → 23 | 7
 live/money/over-circle.ts → 2 | 0
 live/money/past.ts → 6 | 5
 live/money/protected.ts → 15 | 5
-live/money/reads.ts → 34 | 17
+live/money/reads.ts → 35 | 17
 live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 63 | 20
 live/money/savings.ts → 16 | 3
