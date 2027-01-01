@@ -1,7 +1,12 @@
 const p = globalThis.nc.t.page;
-print(JSON.stringify(await p.evaluate(() => {
-  const sheet = document.querySelector('.stage.sheet'), c = sheet?.querySelector(':scope>canvas.ghost');
-  const gls = [...document.querySelectorAll('canvas')].map((x) => { let gl = null; try { gl = x.getContext('webgl2') ?? x.getContext('webgl'); } catch {} return gl ? { w: x.width, h: x.height, lost: gl.isContextLost(), cls: x.className } : null; }).filter(Boolean);
-  let px = null; if (c) { const g = c.getContext('2d'); const d = g.getImageData(0, 0, c.width, c.height).data; let a = 0; for (let i = 3; i < d.length; i += 4) a += d[i]; px = { w: c.width, h: c.height, meanAlpha: a / (d.length / 4), lost: g.isContextLost?.() }; }
-  return { cls: sheet?.className, style: sheet?.getAttribute('style'), px, gls, bg: sheet && getComputedStyle(sheet).backdropFilter };
-})));
+for (let i = 0; i < 4; i++) {
+  print(JSON.stringify(await p.evaluate(() => {
+    const c = document.querySelector('.stage.sheet>canvas.ghost'), q = document.querySelector('canvas.pool');
+    const mean = (x) => { const k = document.createElement('canvas'); k.width = x.width; k.height = x.height; const g = k.getContext('2d'); g.drawImage(x, 0, 0); const d = g.getImageData(0, 0, k.width, k.height).data; let a = 0; for (let i = 3; i < d.length; i += 4) a += d[i]; return a / (d.length / 4); };
+    window.__n ??= (() => { const n = { lost: 0, back: 0, frames: 0 }; c.addEventListener('contextlost', () => n.lost++); c.addEventListener('contextrestored', () => n.back++); return n; })();
+    return { ghost: mean(c), pools: [...document.querySelectorAll('canvas.pool')].length, n: window.__n, vis: document.visibilityState, connected: c.isConnected };
+  })));
+  await kit.wait(2000);
+}
+await p.mouse.move(700, 400); await p.mouse.move(900, 500); await kit.wait(1500);
+print(JSON.stringify(await p.evaluate(() => { const c = document.querySelector('.stage.sheet>canvas.ghost'); const g = c.getContext('2d'); const d = g.getImageData(0,0,c.width,c.height).data; let a=0; for (let i=3;i<d.length;i+=4) a+=d[i]; return a/(d.length/4); })));
