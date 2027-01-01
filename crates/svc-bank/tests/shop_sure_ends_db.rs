@@ -47,7 +47,7 @@ fn pays(k: &Kit, name: &str, minor: &str, debit: &str) -> String {
     let _unsure = pay(k, HOLDER, &shop, &bill);
     id
 }
-fn waited(k: &Kit, id: &str) {
+pub fn waited(k: &Kit, id: &str) {
     k.db.client()
         .execute(
             "UPDATE bank.bank_orders SET due_ms=due_ms-21000 WHERE id=$1::text::uuid",

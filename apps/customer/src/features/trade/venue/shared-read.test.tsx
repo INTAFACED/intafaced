@@ -12,6 +12,7 @@ import {
   READ_STALE,
   clockOf,
   forgetLastAnswers,
+  keepsReadingUnseen,
   onLookAgain,
   readAhead,
   reconcileCanceledOrders,
@@ -1338,6 +1339,22 @@ describe('visibility pause and account reads', () => {
     await flush();
     expect(load).toHaveBeenCalledTimes(2);
     expect(seen.get('p')?.data).toBe(2);
+  });
+
+  // Catches: an alert that nobody hears because the tab behind another one stopped asking, and one that goes on asking when its sound is off.
+  it('reads on while hidden what an alert rings by, and only until nobody listens', async () => {
+    const load = vi.fn(() => Promise.resolve({ ok: true as const, data: 1 }));
+    await act(async () => root.render(<Panel name="alerts" load={load} readKey="next-watched:somebody" />));
+    const end = keepsReadingUnseen('next-watched:somebody');
+    act(() => setHidden(true));
+    load.mockClear();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3 * VENUE_POLL_MS)));
+    expect(load.mock.calls.length).toBeGreaterThan(1);
+    end();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2 * VENUE_POLL_MS)));
+    load.mockClear();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5 * VENUE_POLL_MS)));
+    expect(load).not.toHaveBeenCalled();
   });
 
   it('coalesces visibilitychange, woke, and online after 1h asleep into one single fetch without aborting it', async () => {

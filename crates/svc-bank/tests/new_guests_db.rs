@@ -9,13 +9,13 @@ use service_kit::json::Json;
 
 const DAY: i64 = 86_400_000;
 
-fn ask(k: &Kit, user: &str, path: &str, fields: &[(&str, &str)]) -> Answer {
+pub fn ask(k: &Kit, user: &str, path: &str, fields: &[(&str, &str)]) -> Answer {
     let input = fields
         .iter()
         .map(|(key, value)| ((*key).to_owned(), Json::str(*value)));
     call(k, user, CUSTOMER, path, &Json::Object(input.collect()))
 }
-fn offer(k: &Kit, owner: &str, on: bool, most: &str, (from, to): (&str, &str)) -> Answer {
+pub fn offer(k: &Kit, owner: &str, on: bool, most: &str, (from, to): (&str, &str)) -> Answer {
     let input = Json::obj([
         ("on", Json::Bool(on)),
         ("from", Json::str(from)),
@@ -25,23 +25,23 @@ fn offer(k: &Kit, owner: &str, on: bool, most: &str, (from, to): (&str, &str)) -
     ]);
     call(k, owner, CUSTOMER, "bankPay.tillOffer", &input)
 }
-const ALL_DAY: (&str, &str) = ("00:00", "00:00");
+pub const ALL_DAY: (&str, &str) = ("00:00", "00:00");
 fn list(of: &Json) -> Vec<Json> {
     match of {
         Json::Array(all) => all.clone(),
         _ => Vec::new(),
     }
 }
-struct Bill {
-    sale: String,
-    code: String,
-    minor: String,
-    payee: String,
-    debit: String,
+pub struct Bill {
+    pub sale: String,
+    pub code: String,
+    pub minor: String,
+    pub payee: String,
+    pub debit: String,
     /// What the guest reads would come back.
-    back: Option<String>,
+    pub back: Option<String>,
 }
-fn bill(k: &Kit, owner: &str, guest: &str, minor: &str) -> Bill {
+pub fn bill(k: &Kit, owner: &str, guest: &str, minor: &str) -> Bill {
     let sale = uuid();
     let code = text(&till(k, owner, &sale, minor).ok(), "code");
     let payee = text(&scan(k, guest, &code), "payee");
@@ -61,7 +61,7 @@ fn reads(k: &Kit, guest: &str, payee: &str, minor: &str, code: &str) -> (String,
     let back = said.get("preview").unwrap().get("back");
     (text(&said, "debit"), back.map(|one| text(one, "cents")))
 }
-fn pays(k: &Kit, guest: &str, id: &str, bill: &Bill, back: Option<&str>) -> Answer {
+pub fn pays(k: &Kit, guest: &str, id: &str, bill: &Bill, back: Option<&str>) -> Answer {
     let mut fields = vec![
         ("id", id),
         ("payee", &*bill.payee),
@@ -80,7 +80,7 @@ fn pays(k: &Kit, guest: &str, id: &str, bill: &Bill, back: Option<&str>) -> Answ
     }
     ask(k, guest, "bankPay.schedule", &fields)
 }
-fn days_later(k: &Kit, days: i64) {
+pub fn days_later(k: &Kit, days: i64) {
     let ms = days * DAY;
     k.db.client()
         .batch_execute(&format!(

@@ -4,7 +4,7 @@ import { SpreadRows } from '../columns/spread';
 import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
-import { several, shareCovered } from '../../base/cover.ts';
+import { lateSays, several, shareCovered } from '../../base/cover.ts';
 import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
@@ -622,7 +622,7 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
   const end = (what: 'stop' | 'target', name: string, e: Exit | null): JSX.Element => (
     <button type="button" onClick={() => go({ k: 'exit', id: a.id, market, what })}>
       {what === 'stop' && c.is === 'late' ? (
-        <b className="warn">{stopCap(p.side)} after liquidation</b>
+        <b className="warn">{lateSays(p)}</b>
       ) : what === 'stop' && c.is === 'unsure' ? (
         <b className="warn">{stopCap(p.side)} may not hold</b>
       ) : what === 'stop' && c.is === 'fired' ? (

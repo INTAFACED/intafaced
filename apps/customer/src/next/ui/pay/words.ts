@@ -1,4 +1,5 @@
 /** What is said of a payment, an ask, a bill, a link: the same words on the phone and on the Mac. Never "sent" for what nobody saw arrive. */
+import { FROZEN } from '../../base/stopped.ts';
 import { add, sub } from '../../base/dec.ts';
 import { dateWords, timeWords } from '../../base/locale.ts';
 import type { Dec } from '../../plug.ts';
@@ -9,7 +10,7 @@ import { exact } from '../columns/cents.ts';
 /** The service won't ask or pay under a name that is somebody else's than the last time, until that was seen. */
 export const NAME_CHANGED = 'personal_pay.name_changed';
 /** While the account is frozen: instead of what there is, and of what their limit still lets go. */
-export const FROZEN = 'Your account is frozen, so nothing goes out.';
+export { FROZEN };
 export const at = (p: Pick<Payee, 'handle'> | null, { say }: Speech = ENGLISH): string => (p ? `@${p.handle}` : say('Somebody'));
 /** Whom it is with. Somebody else can have their name by now, and then the name alone would be the wrong person. */
 export const withOf = (x: Pick<PayItem, 'who' | 'once'>, speech: Speech = ENGLISH): string =>
@@ -262,19 +263,21 @@ export function meansOf(x: PayItem, speech: Speech = ENGLISH): string | null {
         : null;
     case 'collecting':
       return x.way === 'in'
-        ? 'It is yours once the network has it. Until then it could still go back.'
+        ? say('It is yours once the network has it. Until then it could still go back.')
         : say('It can’t be taken back any more.');
     case 'ended':
-      return x.kind === 'link' ? `It can’t be collected any more: somebody else has it, or it went back to ${withOf(x)}.` : null;
+      return x.kind === 'link'
+        ? say('It can’t be collected any more: somebody else has it, or it went back to {name}.', { name: withOf(x, speech) })
+        : null;
     default:
       return null;
   }
 }
 /** Under their own link, when they open it themselves: that it is theirs, and what became of it. */
-export function ownLinkSays(x: PayItem): string {
-  const when = x.state === 'collected' && x.collectedAt ? ` ${dayOf(x.collectedAt)}` : '',
-    means = meansOf(x);
-  return `This is your own link. ${stateOf(x)[0]}${when}.${means ? ` ${means}` : ''}`;
+export function ownLinkSays(x: PayItem, speech: Speech = ENGLISH): string {
+  const when = x.state === 'collected' && x.collectedAt ? ` ${speech.date(dayOf(x.collectedAt), x.collectedAt)}` : '',
+    means = meansOf(x, speech);
+  return `${speech.say('This is your own link.')} ${stateOf(x, speech)[0]}${when}.${means ? ` ${means}` : ''}`;
 }
 /** Of a bill: who paid. A payment that is still on its way hasn't. */
 export const hasPaid = (x: Pick<PayItem, 'state'>): boolean => x.state === 'arrived';
@@ -328,9 +331,9 @@ export function saysOf(x: PayItem, speech: Speech = ENGLISH): Said {
       return {
         title:
           x.way === 'in'
-            ? `A link from ${who}`
+            ? say('A link from {name}', { name: who })
             : x.who
-              ? `${who} ${x.state === 'collected' ? 'collected' : 'collects'} your link`
+              ? say(x.state === 'collected' ? '{name} collected your link' : '{name} collects your link', { name: who })
               : say('Your link'),
         under:
           x.state === 'waits' && x.ends
@@ -347,6 +350,8 @@ export const goesOn = (x: PayItem): boolean =>
   x.kind === 'bill'
     ? (x.parts ?? []).some(isOpen)
     : isOpen(x) || ['stopping', 'waits', 'collecting', 'going back', 'runs'].includes(x.state);
+/** What a shop paid its supplier, and a link, which somebody may open who never saw this app: both are read in the language of the device. */
+export const spokenThere = (x: PayItem | null | undefined): boolean => !!x?.supplier || x?.kind === 'link';
 /** A label for a face that has no picture. */
 export const moneyOf = (x: PayItem): string =>
   x.kind === 'bill' && x.got !== undefined

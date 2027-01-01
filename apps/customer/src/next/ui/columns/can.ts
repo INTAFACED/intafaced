@@ -78,11 +78,11 @@ export const isUnread = (plug: Plug, where: Where, asset: string): boolean =>
   );
 
 /** The places that hold some of a coin and lead to somebody, the wallet before trading. */
-export const payers = (plug: Plug, asset: string): Where[] =>
-  waysOf(plug)
-    .filter((w) => w.to === 'somebody' && w.asset === asset && !!w.most && isDec(w.most) && cmp(w.most, '0') > 0)
-    .map((w) => w.from as Where)
-    .sort((a) => (a === 'wallet' ? -1 : 1));
+export const payers = (plug: Plug, asset: string): Where[] => {
+  const pays = waysOf(plug).filter((w) => w.to === 'somebody' && w.asset === asset && !!w.most && isDec(w.most) && cmp(w.most, '0') > 0);
+  // One place can have more than one way to somebody, and it is still one place.
+  return [...new Set(pays.map((w) => w.from as Where))].sort((a) => (a === 'wallet' ? -1 : 1));
+};
 /** Where it leaves from: as the person chose, where that place can pay. */
 export const payFrom = (plug: Plug, asset: string, wish: Where = 'wallet'): Where => {
   const all = payers(plug, asset);

@@ -63,7 +63,7 @@ export default {
             ['Liquidation is near:', 'less than 10% away, and again below 5% and 2%.'],
             [
               'A trade isn’t covered:',
-              'the stop covers only a part, it comes after the liquidation, or there is none and a bad day could liquidate the trade.',
+              'the stop covers only a part, it doesn’t clear the liquidation (past it, or within 0.1% of it), or there is none and a bad day could liquidate the trade.',
             ],
             [
               'You get no warning about a trade without a stop',
@@ -85,6 +85,7 @@ export default {
           ],
         },
         'Press **Set the alert**. It rings once. With the app closed it reaches only the devices you allowed above. All of them stand under Alerts, where you can take one off.',
+        'On the desk it makes a sound too, also in a tab behind others. How loud, or silent, you choose under Alerts. After a reload the browser keeps it quiet until you click the page once.',
       ],
     },
     {

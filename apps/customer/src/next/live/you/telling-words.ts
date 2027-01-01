@@ -75,7 +75,7 @@ export function tellingOf(
     t.telegram.state === 'off' || t.telegram.test
       ? { way: 'telegram', state: 'off', to: null, words: 'Channel unavailable.' }
       : t.telegram.state === 'linked'
-        ? { way: 'telegram', state: 'on', to: t.telegram.handle, words: 'Fills, margin use and your profit target.' }
+        ? { way: 'telegram', state: 'on', to: t.telegram.handle, words: 'Alerts, fills, margin use and your profit target.' }
         : { way: 'telegram', state: 'not set up', to: null, words: 'Not linked yet.' },
   ];
   const reach = new Set(ways.filter((w) => w.state === 'on').map((w) => w.way));

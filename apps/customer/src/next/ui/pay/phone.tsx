@@ -2,16 +2,19 @@
  * Paying people on the phone. One form for a payment, a request and a shared bill: how much, who, what for. What moves money goes through its review
  * and is held; asking moves nothing, so its button is the press. Everything between people has one page, from the first second to the last.
  */
-import { lazy, Suspense, useContext, useEffect, useId, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayDraft, PayItem } from '../../plug/pay.ts';
 import { HouseIs, Sign, useCol, useKnown, usePlug, useStep } from '../columns/kit.tsx';
 import { useSpokenField } from '../../speech/field.ts';
+import { InShop } from '../../speech/in-shop.tsx';
 import { Meant } from '../../speech/meant.tsx';
 import { useSpeech, type Speech } from '../../speech/speech.ts';
+import { SpeechSwitch } from '../../speech/switch.tsx';
 import { plainly } from '../columns/number.ts';
 import { Anew } from '../columns/sure.tsx';
+import type { Page } from '../columns/trail.ts';
 import { Hold } from '../glass/hold.tsx';
 import { Amount, Fact, GoBar } from '../phone/forms.tsx';
 import { Title } from '../phone/home.tsx';
@@ -42,6 +45,7 @@ import {
   stateOf,
   runsSay,
   short,
+  spokenThere,
   sum,
   whoSees,
   withOf,
@@ -85,17 +89,13 @@ const Tick = (): JSX.Element => (
   </svg>
 );
 
-/** Only a shop that pays a supplier speaks Spanish, and its sheets open outside the till. */
-const Speaks = lazy(() => import('../../speech/speaks.tsx').then((m) => ({ default: m.Speaks })));
-const InShop = ({ is, children }: { is: boolean; children: ReactNode }): JSX.Element =>
-  is ? (
-    <Suspense fallback={null}>
-      <Speaks>{children}</Speaks>
-    </Suspense>
-  ) : (
-    <>{children}</>
-  );
-
+/** The till has no form for the money that is missing: how much was worked out already, its fee included, so its review comes next, in the till's language. */
+function broughtAs(page: Page, shop: unknown): Page {
+  if (!shop) return page;
+  if (page.k === 'shift' && page.amount)
+    return { k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount: page.amount, from: page.from, to: page.to }, shop: true };
+  return page.k === 'move' ? { ...page, shop: true } : page;
+}
 // ---------------------------------------------------------------- the form
 export function PhonePay({ asked, at }: { asked: PayAsked; at: number }): JSX.Element {
   const plug = usePlug();
@@ -117,7 +117,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
     wallet = useStep('wallet'),
     lack = useLack(f.short),
     onItsWay = useOnItsWay(lack),
-    bring = useBring(lack, (page) => open(page, at)),
+    bring = useBring(lack, (page) => open(broughtAs(page, asked.supplier), at)),
     [asking, wait] = useState(false),
     [refused, refuse] = useState<string | null>(null),
     once = useRef(false);
@@ -523,6 +523,7 @@ function Often({ f }: { f: Form }): JSX.Element {
 /** Money that comes over for a payment: the payment waits filled in under this sheet, and here is the way back to it. */
 export function GoOnPaying({ id, at }: { id: string; at: number }): JSX.Element | null {
   const { from } = useCol(),
+    { say } = useSpeech(),
     open = useOpens(),
     moved = useKnown(usePlug().money?.moves)?.find((m) => m.id === id);
   if (from !== 'surepay' && from !== 'pay') return null;
@@ -530,7 +531,7 @@ export function GoOnPaying({ id, at }: { id: string; at: number }): JSX.Element 
   return (
     <div className="pay-on nodrag">
       <button type="button" className={here ? 'go' : 'go quiet'} onClick={() => open(null, at - 1)}>
-        {here ? 'Go on with your payment' : 'Back to your payment'}
+        {say(here ? 'Go on with your payment' : 'Back to your payment')}
       </button>
     </div>
   );
@@ -539,19 +540,20 @@ export function GoOnPaying({ id, at }: { id: string; at: number }): JSX.Element 
 // ---------------------------------------------------------------- the review
 export const PhoneSurePay = (p: { draft: PayDraft; at: number; simulated?: true | undefined }): JSX.Element => (
   <Anew>
-    <InShop is={!!p.simulated || ('supplier' in p.draft && !!p.draft.supplier)}>
+    <InShop is={!!p.simulated || p.draft.do === 'link' || ('supplier' in p.draft && !!p.draft.supplier)}>
       <Sure {...p} />
     </InShop>
   </Anew>
 );
 function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated?: true | undefined }): JSX.Element {
-  const open = useOpens(),
+  const shop = simulated || ('supplier' in draft && draft.supplier),
+    open = useOpens(),
     speech = useSpeech(),
     { say } = speech,
     s = useSurePay(
       draft,
       (id) => afterLift(() => open({ k: 'paid', id }, at)),
-      (page) => open(page, at),
+      (page) => open(broughtAs(page, shop), at),
     ),
     { r } = s;
   return (
@@ -628,11 +630,14 @@ function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated
 }
 
 // ---------------------------------------------------------------- one thing between people
-export const PhonePaid = (p: { id: string; at: number }): JSX.Element => (
-  <InShop is={!!usePayItem(p.id)?.supplier}>
-    <Paid {...p} />
-  </InShop>
-);
+export function PhonePaid(p: { id: string; at: number }): JSX.Element {
+  const x = usePayItem(p.id);
+  return (
+    <InShop is={spokenThere(x)}>
+      <Paid {...p} />
+    </InShop>
+  );
+}
 function Paid({ id, at }: { id: string; at: number }): JSX.Element {
   const x = usePayItem(id),
     open = useOpens(),
@@ -826,21 +831,28 @@ function LinkOf({ x }: { x: PayItem }): JSX.Element {
 }
 
 // ---------------------------------------------------------------- a link that came
-export function PhoneCollect({ at }: { at: number }): JSX.Element {
-  const open = useOpens(),
+export const PhoneCollect = (p: { at: number }): JSX.Element => (
+  <InShop is>
+    <Collect {...p} />
+  </InShop>
+);
+function Collect({ at }: { at: number }): JSX.Element {
+  const { say, money } = useSpeech(),
+    open = useOpens(),
     c = useCollect((id) => afterLift(() => open({ k: 'paid', id }, at)));
   return (
     <div className="sure pay-item">
+      <SpeechSwitch />
       <div className="s-head">
         {c.who ? <Face of={c.who} /> : <Sign of="link" />}
         <span>
           <b>{c.title}</b>
-          <small>{c.x?.note ?? 'By link'}</small>
+          <small>{c.x?.note ?? say('By link')}</small>
         </span>
       </div>
       {c.x ? (
         <div className="pay-sum">
-          <b>{sum(c.x.amount)}</b>
+          <b>{money(sum(c.x.amount))}</b>
         </div>
       ) : null}
       {c.says ? (
@@ -848,7 +860,7 @@ export function PhoneCollect({ at }: { at: number }): JSX.Element {
           {c.says}
         </p>
       ) : (
-        <p className="note">{COLLECTS}</p>
+        <p className="note">{say(COLLECTS)}</p>
       )}
       {c.press ? (
         <div className="pay-acts nodrag">

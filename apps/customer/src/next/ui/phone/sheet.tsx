@@ -24,6 +24,7 @@ import { MarketsList } from './room-markets.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { usePro } from './pro-way.ts';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
+import { InShop } from '../../speech/in-shop.tsx';
 import { ShareTrade, TakenForm } from './taken.tsx';
 import { PhoneSureWallet, PhoneSwap, PhoneWalletOrder, PhoneWalletPlace } from '../from-wallet/phone.tsx';
 import { GoOnPaying, PhoneCollect, PhonePaid, PhonePay, PhoneSurePay } from '../pay/phone.tsx';
@@ -616,7 +617,9 @@ function body(p: Any, at: number): JSX.Element {
     case 'suremoney':
       return (
         <div className="sh-body">
-          <PhoneSureMoney draft={p.draft} at={at} />
+          <InShop is={!!p.shop}>
+            <PhoneSureMoney draft={p.draft} at={at} shop={p.shop} />
+          </InShop>
         </div>
       );
     case 'suresell':
@@ -688,8 +691,10 @@ function body(p: Any, at: number): JSX.Element {
     case 'move':
       return (
         <div className="sh-body">
-          <PageOf page={p} />
-          <GoOnPaying id={p.id} at={at} />
+          <InShop is={!!p.shop}>
+            <PageOf page={p} />
+            <GoOnPaying id={p.id} at={at} />
+          </InShop>
           <div className="sh-end" />
         </div>
       );

@@ -172,7 +172,12 @@ export function usePayForm(asked: PayAsked) {
           else if (!x && near.length === 1 && asked.way !== 'pay') over(near[0]!);
           else if (is || near.length) stays({ is: 'which', of: is ? [...near, is] : near, words: 'Who do you mean?' });
           else if (x && isRefused(x)) stays({ is: 'failed', of: [], words: x.words });
-          else stays({ is: 'nobody', of: [], words: 'Nobody here has that handle.' });
+          else
+            stays({
+              is: 'nobody',
+              of: [],
+              words: 'Nobody can be found by that handle. They switch it on in their account, or you send them a link.',
+            });
         });
     }
   });
@@ -214,7 +219,7 @@ export function usePayForm(asked: PayAsked) {
                   ? mine.words
                   : speech.no(mine.refused, mine.words)
                 : mine === null
-                  ? say('Nobody here is called {name}.', { name: `@${q}` })
+                  ? say('Nobody can be found as {name}. They switch it on in their account, or you send them a link.', { name: `@${q}` })
                   : say('Already in it.');
 
   const typed = isDec(text) && cmp(text, '0') > 0 ? text : null,

@@ -98,7 +98,7 @@ import {
 import { edgePrincipalPublicKeyFromPrivate, edgeTrust } from './edge-public-key.mjs';
 import { agentStart, cloudSession, memoryShort, onGithub, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { buildCommand } from './build-scope.mjs';
-import { buildMarks, partsToSwitch, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
+import { buildMarks, partsToSwitch, schemasBehind, shutDoor, sqlFiles, switchParts } from './stack-switch.mjs';
 import { keepOlderFiles } from './older-files.mjs';
 import { garbledRead } from './read-again.mjs';
 import { packScripts } from './static-encoding.mjs';
@@ -3758,7 +3758,7 @@ async function cmdSwitch(flags) {
         host: beside && { ...beside, enter: () => stopHost().then(beside.enter) },
         keep: (part, rec) => keepProc(part.name, rec),
         pause: async () => {
-          writePrivate(pauseFile, `${new Date().toISOString()}\n`);
+          shutDoor(pauseFile);
           await sleep(300);
         },
         gone,

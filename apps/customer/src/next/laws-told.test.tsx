@@ -725,6 +725,9 @@ say('fees', [`next-builder-fee:${ME}`, 'ask:fee'], '1');
 say('fees', `next-fee-tier:${ME}`, FEES);
 say('rules', `next-journal:${ME}`, []);
 say('spending', 'next-money-spaces:ann', null);
+// "You can spend" is nothing in a frozen account, so it is said once this is read.
+say('spending', 'next-freeze:ann', { frozen: false, reason: null, since: null });
+say('spending', 'next-broken:ann', { case: null });
 say('rules', 'next-money-pools:ann', null);
 say('spending', 'next-protected-where:ann', { places: [] }, true);
 say('spending', 'alone:ann:money', { runs: [] }, true);
@@ -3781,6 +3784,8 @@ Yesterday, #, # of # won → +$80.05 1 1
 You add to your short → 151.30 | −3.07%
 You added → +$2,814.40
 You are up # in ~ → $73.49
+You can spend → $717.17
+You can spend # → $717.17
 You can use # @ glass swap → $7,011.11 | $25 | $100 | $500 | $1,000 | $5,000
 You can use # @ glass trade → $4,896.56 | $100 | $500 | $1,000 | $5,000 | $7,011.11 | $7,313.18
 You can use # @ phone swap → $7,011.11
@@ -6261,6 +6266,7 @@ You can use # @ phone pro → $4,256.40
 You can use # @ phone swap → $4,256.40
 You can use # @ phone trade → $4,256.40 | $4,550.70
 You can spend → $0.00
+You can spend # → $0.00
 You can use # in trading → $4,256.40
 You earn when it falls → 151.30 | −3.07%
 You get @ glass swap → $249.85
@@ -6597,6 +6603,7 @@ Up to # @ phone pro → 40× | 50,250 | +2.53% | 25× | 3,127.4 | +2.00%
 Worst price @ phone pro → 49,998 | 3,111.7
 You can spend → $0.00
 You need # more in your trading account for this size. @ phone pro → $11.51 | $11.84
+You can spend # → $0.00
 Your trades and fees since ~ → $0.00
 Margin + fee @ desk whole → $11.56 | $0.01
 Margin used @ desk account → $0.00
@@ -7026,7 +7033,7 @@ phone worth: at the end → $0.00
 `;
 const UNREAD_SIGNS = `
 glass stories of trades → 0 0 0 1 3 3 3 1 0 0 0 0 0 3 0 1 0 0 0
-glass if close half → 15 15 6 4 2 4 6 1 6 5 5 7 6 9 9 5 7 5 7
+glass if close half → 15 15 6 4 2 4 6 1 6 4 5 7 6 9 9 5 7 5 7
 glass if close, stop to entry → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
 glass if close at a price → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
 glass if protect → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
@@ -7072,10 +7079,10 @@ phone close BTC → 1 1 1 1 0 0 0 0 1 1 1 1 1 1 0 0 1 1 1
 phone close SOL → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 0 1 1
 desk last → 0 0 0 0 0 0 0 0 0 3 0 0 0 5 0 5 0 0 0
 desk whole → 1 6 9 5 12 12 6 1 3 2 3 2 3 2 7 3 6 2 2
-glass home → 25 25 17 17 20 17 19 15 6 4 5 6 5 60 9 4 7 4 6
+glass home → 25 25 17 17 20 17 19 15 5 4 5 6 5 60 9 4 7 4 6
 phone home → 5 6 8 5 8 2 2 1 3 4 2 5 4 7 7 3 4 4 4
-glass own home → 14 14 5 3 2 5 6 2 5 4 4 6 5 9 8 4 6 4 6
-phone own home → 2 3 3 0 2 6 7 1 3 4 3 5 4 6 7 3 4 4 4
+glass own home → 14 14 5 3 2 5 6 2 5 3 4 6 5 9 8 4 6 4 6
+phone own home → 2 3 2 0 2 6 7 1 3 4 2 5 4 6 7 3 4 4 4
 phone there BTC 52000 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0
 phone there BTC 46900 → 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 1 1 0 0
 phone there SOL 160 → 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
@@ -7108,9 +7115,9 @@ phone order o-lim → 1 1 1 0 0 0 0 0 1 1 1 1 1 1 1 0 1 0 1
 glass order c-part → 1 1 1 0 1 1 0 0 1 0 1 1 1 1 1 0 1 0 1
 glass line f3 → 1 1 1 0 0 0 0 0 1 1 1 1 1 0 0 0 1 1 1
 phone line f3 → 1 1 1 0 0 0 0 0 1 1 1 1 1 0 0 0 1 1 1
-glass swap SOL sell 2 → 2 2 2 2 0 0 2 1 2 2 2 2 1 2 2 0 2 0 0
-phone swap SOL sell 2 → 1 1 2 2 0 1 2 1 2 2 2 2 1 3 2 1 2 1 1
-glass swap SOL buy 100 → 1 1 1 1 1 0 2 1 2 2 2 2 1 2 2 0 2 0 0
+glass swap SOL sell 2 → 2 2 2 2 0 0 2 1 1 2 2 2 1 2 2 0 2 0 0
+phone swap SOL sell 2 → 1 1 2 2 0 1 2 1 1 2 2 2 1 3 2 1 2 1 1
+glass swap SOL buy 100 → 1 1 1 1 1 0 2 1 1 2 2 2 1 2 2 0 2 0 0
 phone swap SOL buy 100 → 0 0 1 1 1 0 1 0 1 1 1 1 1 1 1 1 1 1 1
 glass trade ETH ETH-PERP long 500 → 1 1 1 2 1 1 1 0 1 1 1 1 1 0 0 1 0 0 0
 phone trade ETH ETH-PERP long 500 → 0 0 1 1 1 1 1 0 1 1 1 1 1 1 1 1 1 1 1
@@ -7131,10 +7138,10 @@ glass trade BTC BTC-PERP short 900 5 51200 48000 → 2 2 1 0 0 0 0 0 0 0 0 0 0 0
 phone trade BTC BTC-PERP short 900 5 51200 48000 → 1 1 1 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0
 glass trade SOL SOL-PERP short 40 153 157 → 1 1 0 0 0 1 1 0 1 1 1 0 0 0 0 0 0 0 0
 phone trade SOL SOL-PERP short 40 153 157 → 1 1 1 1 1 1 1 0 1 1 1 1 1 1 0 0 0 0 0
-glass swap ETH sell 0.01 → 2 2 2 1 0 0 1 1 1 1 1 1 0 1 1 0 1 0 0
-phone swap ETH sell 0.01 → 1 1 2 1 0 0 1 1 1 1 1 1 0 1 1 0 1 0 0
-glass swap SOL sell 3 160 → 2 2 2 2 1 1 2 1 2 2 2 2 1 3 2 1 2 1 1
-phone swap SOL sell 3 160 → 1 1 2 2 1 1 2 1 2 2 2 2 1 3 2 1 2 1 1
+glass swap ETH sell 0.01 → 2 2 2 1 0 0 1 1 0 1 1 1 0 1 1 0 1 0 0
+phone swap ETH sell 0.01 → 1 1 2 1 0 0 1 1 0 1 1 1 0 1 1 0 1 0 0
+glass swap SOL sell 3 160 → 2 2 2 2 1 1 2 1 1 2 2 2 1 3 2 1 2 1 1
+phone swap SOL sell 3 160 → 1 1 2 2 1 1 2 1 1 2 2 2 1 3 2 1 2 1 1
 glass exit BTC BTC-PERP stop 49500 → 2 2 1 1 1 1 1 0 1 1 1 1 1 1 0 0 3 1 1
 phone exit BTC BTC-PERP stop 49500 → 1 1 1 1 1 1 1 0 1 1 1 1 1 1 0 0 2 1 1
 glass exit SOL SOL-USDC stop 140 → 2 2 1 1 0 2 1 0 1 1 1 1 1 1 1 0 1 1 1
@@ -7202,7 +7209,7 @@ asked how much sol do i have → 0 0 2 2 2 0 0 2 0 0 2 0 0 0 0 0 0 0 0
 asked how much eth do i own → 0 0 2 2 0 0 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked how much money is in trading → 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0
 asked what is in my wallet → 0 0 0 2 1 0 0 2 0 0 0 0 0 0 0 2 0 0 0
-asked how much can i spend → 1 1 1 1 0 0 1 0 0 1 0 0 1 0 1 0 0 1 0
+asked how much can i spend → 1 1 1 0 0 0 0 0 0 1 0 0 2 0 1 0 0 2 0
 asked what did i make today → 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0
 asked what did i pay in fees this month → 1 1 1 0 0 0 0 0 0 1 0 0 1 0 1 0 0 2 0
 asked what did i pay in fees → 1 1 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0

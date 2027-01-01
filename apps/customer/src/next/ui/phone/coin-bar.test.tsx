@@ -194,7 +194,7 @@ it('gives no button the place of another one when the holdings are read after a 
       await fail(row);
       expect(row.words('.s-do > :not(.bell)')).toEqual(['Buy', 'not read', 'Long', 'Short']);
       await read(row);
-      expect(row.words('.s-do > :not(.bell)')).toEqual(['Buy', owns ? 'Sell' : '', 'Long', 'Short']);
+      expect(row.words('.s-do > :not(.bell)')).toEqual(['Buy', owns ? 'Sell' : 'none to sell', 'Long', 'Short']);
       await row.end();
     }
 });
