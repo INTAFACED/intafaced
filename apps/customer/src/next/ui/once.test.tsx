@@ -327,6 +327,65 @@ const PAGES: readonly [string, (draft: Draft, source?: Plug) => JSX.Element][] =
   ['beside another page', (draft, source) => inHouse(<Sure draft={draft} />, source)],
   ['the phone', (draft, source) => inHouse(<PhoneSure draft={draft} at={0} />, source)],
 ];
+// Catches a stop entry presented as a market fill while permission to trade is still pending.
+for (const [terms, title, lead, label] of [
+  [
+    { side: 'long', kind: 'market', when: '3000.0' },
+    'Buy ETH futures · Stop entry',
+    'Triggers at or above 3,000.0 (mark price). No buy before then.',
+    'Trigger price',
+  ],
+  [
+    { side: 'short', kind: 'market', when: '3000' },
+    'Sell ETH futures · Stop entry',
+    'Triggers at or below 3,000.0 (mark price). No sell before then.',
+    'Trigger price',
+  ],
+  [
+    { side: 'long', kind: 'limit', when: '2950', price: '3000' },
+    'Buy ETH futures · Stop entry',
+    'Triggers at or above 2,950.0 (mark price). No buy before then. Limit price 3,000.0.',
+    'Limit price',
+  ],
+  [{ side: 'long', kind: 'limit', price: '3000' }, 'Buy ETH futures · Limit order', 'Buy at 3,000.0 or lower.', 'Limit price'],
+  [{ side: 'short', kind: 'limit', price: '2950' }, 'Sell ETH futures · Limit order', 'Sell at 2,950.0 or higher.', 'Est. fill'],
+  [
+    { side: 'long', kind: 'market', spread: { minutes: 30, vary: false } },
+    'Buy ETH futures · Spread order',
+    'Split into smaller orders over 30 min.',
+    'Current estimate',
+  ],
+] as const) {
+  test.each(PAGES)('%s shows the order terms before confirmation: ' + lead, async (_, page) => {
+    const market = partial<Market>({
+        id: 'ETH-PERP',
+        base: 'ETH',
+        quote: 'USDC',
+        name: 'Ethereum',
+        kind: 'perp',
+        open: true,
+        sizeStep: '0.01',
+        minValue: '10',
+        priceStep: () => '0.1',
+      }),
+      draft: Draft = { do: 'open', market: 'ETH-PERP', size: { in: 'base', amount: '0.5' }, stop: 'none', target: 'none', ...terms },
+      preview = { ...order, effect: 'opens', worst: terms.kind === 'limit' ? null : order.worst },
+      source = partial<Plug>({
+        ...plug,
+        markets: live([market]),
+        preview: () => preview as never,
+        review: async (d) => review({ draft: d, preview }) as never,
+      });
+    await act(async () => root.render(page(draft, source)));
+    await pass(700);
+    const text = box.textContent!;
+    expect(text).toContain(title);
+    expect(text).toContain(lead);
+    expect(text).toContain(label);
+    if (label === 'Trigger price') expect(text).not.toContain('Est. fill');
+    expect(sent).toHaveLength(0);
+  });
+}
 /** The button that sends it, whatever it says now. */
 const button = () => box.querySelector<HTMLButtonElement>('button.hold, button.go');
 const hold = async () => {
