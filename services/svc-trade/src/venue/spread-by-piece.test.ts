@@ -1,7 +1,7 @@
 /** A large order over time on an exchange that holds a stop for each piece, as on Hyperliquid: our real engine and its real key, over the line. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import { venueClientOrderId, type UserVenueAccount, type UserVenueOrder } from '@intafaced/venue-contracts';
+import { VenueRefusalError, venueClientOrderId, type UserVenueAccount, type UserVenueOrder } from '@intafaced/venue-contracts';
 import { NO_PAUSES } from '../controls/platform-pauses.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryServerAgentKeyStore } from './server-agent-keys.js';
@@ -11,6 +11,7 @@ import { pieceKeys } from './spread.js';
 import { ethPerp, TestVenueDoor } from './test-venue-door.testkit.js';
 import { InMemoryVenueAlgoStore } from './venue-algo-store.js';
 import { VenueAlgoOrders } from './venue-algo.js';
+import { requestLane } from './venue-lane.js';
 import type { UserVenueDoor } from './user-venue-door.js';
 
 const a = parseAmount;
@@ -105,6 +106,32 @@ it('brings a stop with every piece, sends one whose answer was lost only once, a
   expect(fills.map((one) => one.builderFee > 0n)).toEqual(Array(10).fill(true));
   kit.sim.setMark(ETH, a('2849'));
   expect([await held(), await stops()]).toEqual(['0', []]);
+});
+
+// Catches: a large order that ends after one piece because the exchange couldn't be asked for a moment, or the same piece sent twice after that.
+it('goes on with a piece that could not leave, once, and ends at the whole size', async () => {
+  const id = await start();
+  await later(0);
+  const prepare = door.prepare.bind(door);
+  const away = vi.spyOn(door, 'prepare').mockImplementation(async () => {
+    throw new VenueRefusalError({ venueId: kit.sim.venue.id, code: 'venue_down', detail: "TEST the box's share is spent" });
+  });
+  await later();
+  await later(1_000);
+  expect([await held(), (await row(id))?.status, away.mock.calls.length]).toEqual(['0.01', 'sending', 2]);
+  const lanes: unknown[] = [];
+  away.mockImplementation((...asked) => {
+    lanes.push(requestLane());
+    return prepare(...asked);
+  });
+  await later(1_000);
+  expect([await held(), await stops()]).toEqual(['0.02', [PIECE, PIECE]]);
+  for (let piece = 3; piece <= 10; piece += 1) await later();
+  await later();
+  expect([await held(), await stops()]).toEqual(['0.1', Array(10).fill(PIECE)]);
+  expect(await row(id)).toMatchObject({ status: 'completed', nextSlice: 10, failure: null });
+  // Without a lane a piece waits behind our own background work, and that is what held it back on the test network.
+  expect(lanes).toEqual(Array(9).fill('order'));
 });
 
 // Catches: pieces that go on buying after the stop got somebody out, or after they took it off themselves.

@@ -833,7 +833,12 @@ export class VenueAlgoOrders {
     };
   }
 
-  private async sendSlice(claimed: VenueAlgoOrder): Promise<boolean> {
+  /** It is an order of theirs like any other: it takes the room kept for orders, not what our own work leaves over. */
+  private sendSlice(claimed: VenueAlgoOrder): Promise<boolean> {
+    return inOrderLane(() => this.sendsSlice(claimed));
+  }
+
+  private async sendsSlice(claimed: VenueAlgoOrder): Promise<boolean> {
     const index = claimed.nextSlice;
     const practice = claimed.venueId === PRACTICE_VENUE_ID;
     const intent: PlaceUserOrderIntent = {
@@ -877,7 +882,8 @@ export class VenueAlgoOrders {
           return { kind: 'refused' as const, detail: err.code };
         throw err;
       });
-    if (result.kind === 'pending') return false;
+    // Nothing of it left, or nobody knows yet: the next look goes on with the same piece under the same key.
+    if (result.kind === 'pending' || result.kind === 'not_sent') return false;
     const bare = result.kind === 'done' ? result.bare : undefined;
     if (bare !== undefined && !(await this.closeBare(claimed, index))) return false;
     const at = this.deps.now();
@@ -885,7 +891,7 @@ export class VenueAlgoOrders {
       await this.deps.store.update(claimed, { status: 'cancelled', nextSlice: index + 1 }, at);
       return true;
     }
-    if (result.kind === 'refused' || result.kind === 'not_sent') {
+    if (result.kind === 'refused') {
       const saved = await this.deps.store.update(claimed, { status: 'failed', nextSlice: index + 1, failure: result.detail }, at);
       if (!saved) await this.finishIfCancelling(claimed, index + 1, at);
       return true;
