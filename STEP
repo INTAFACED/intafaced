@@ -1,12 +1,5 @@
-await page.unrouteAll({ behavior: 'ignoreErrors' });
-let seen = 'none';
-await page.route(/keptMonths\.list/, async (route) => {
-  const r = await route.fetch(); const j = await r.json(); const d = (Array.isArray(j)?j[0]:j).result.data;
-  seen = JSON.stringify(d);
-  if (d.opening) d.opening.value = (Number(d.opening.value) - 5).toFixed(2);
-  await route.fulfill({ response: r, json: j });
-});
-await page.goto('/money'); await t.settle(); await new Promise((d)=>setTimeout(d,5000));
-print(seen);
+await new Promise((d)=>setTimeout(d,8000));
 print(await page.evaluate(()=>document.querySelector('.mo-in')?.innerText));
-print(await t.snap('before'));
+const m = await page.evaluate(() => { const g=(s)=>{const e=document.querySelector(s); if(!e) return null; const b=e.getBoundingClientRect(); return {y:b.y,w:b.width,h:b.height,sh:e.scrollHeight,ch:e.clientHeight,c:e.className}}; return {pane:g('.months'),box:g('.mo-in'),lines:g('.mo-lines'),foot:g('.mo-foot'),words:g('.mo-foot .words')}; });
+print(JSON.stringify(m));
+print(await t.snap('before2'));
