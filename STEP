@@ -1,36 +1,22 @@
 const { execSync } = await import('node:child_process');
 const sh = (c) => { try { return execSync(c, { encoding: 'utf8' }); } catch (e) { return String(e.stdout || e.message); } };
 let auth = '';
-const own = { all: 0, bad: [] };
-const PARTS = /\/api\/(people-pay|savings|onchain|get-paid|money)\b/;
-page.on('request', (r) => { if (PARTS.test(r.url())) auth = r.headers().authorization || auth; });
-page.on('response', (r) => { if (PARTS.test(r.url())) { own.all++; if (r.status() >= 400) own.bad.push(r.status() + ' ' + new URL(r.url()).pathname); } });
-page.on('requestfailed', (r) => { if (PARTS.test(r.url())) own.bad.push('failed ' + new URL(r.url()).pathname + ' ' + r.failure()?.errorText); });
-await page.reload(); await t.go('/money'); await t.draws(30);
-print('has a sign-in', auth.length > 20);
-const site = new URL(page.url()).origin;
-const urls = ['/api/people-pay/v1/overview', '/api/savings/v1/overview', '/api/onchain/v1/wallets', '/api/get-paid/v1/moved'];
-const out = {}; const waits = []; let going = true;
-const asks = (async () => {
-  while (going) {
-    for (const u of urls) waits.push((async () => { const s = Date.now(); let got; try { const r = await page.context().request.get(site + u, { headers: { authorization: auth }, timeout: 20_000 }); got = String(r.status()); } catch { got = 'threw'; }
-      const o = (out[u] ??= { n: 0, answers: {}, slowestMs: 0, over1s: 0 }); const ms = Date.now() - s; o.n++; o.answers[got] = (o.answers[got] ?? 0) + 1; o.slowestMs = Math.max(o.slowestMs, ms); if (ms > 1000) o.over1s++; })());
-    await new Promise((r) => setTimeout(r, 500));
+page.on('request', (r) => { if (/\/api\/(people-pay|savings|onchain|get-paid)\//.test(r.url())) auth = r.headers().authorization || auth; });
+await page.reload(); await t.go('/money'); await t.draws(40);
+const asks = page.evaluate(async (authorization) => {
+  const urls = ['/api/people-pay/v1/overview', '/api/savings/v1/overview', '/api/onchain/v1/wallets', '/api/get-paid/v1/moved'];
+  const out = {}; const began = performance.now(); const waits = [];
+  while (performance.now() - began < 32_000) {
+    for (const u of urls) waits.push((async () => { const s = performance.now(); let got; try { const r = await fetch(u, { headers: { authorization } }); await r.text(); got = r.status; } catch { got = 'threw'; }
+      const o = (out[u] ??= { n: 0, answers: {}, slowestMs: 0, over1s: 0 }); const ms = performance.now() - s; o.n++; o.answers[got] = (o.answers[got] ?? 0) + 1; o.slowestMs = Math.max(o.slowestMs, Math.round(ms)); if (ms > 1000) o.over1s++; })());
+    await new Promise((r) => setTimeout(r, 400));
   }
   await Promise.all(waits); return out;
-})();
-const ports = { money: 4062, 'people-pay': 4038, savings: 4067, 'get-paid': 4064, onchain: 4039 };
+}, auth);
 const pid = (p) => sh(`ss -ltnpH 'sport = :${p}' | grep -oE 'pid=[0-9]+' | cut -d= -f2`).trim();
-const turns = [];
-for (const [name, port] of Object.entries(ports)) {
+for (const [name, port] of Object.entries({ money: 4062, 'people-pay': 4038, savings: 4067, 'get-paid': 4064, onchain: 4039 })) {
   const old = pid(port); const s = Date.now(); process.kill(Number(old), 'SIGTERM');
-  if (name === 'people-pay') await t.go('/').catch(() => undefined);
-  if (name === 'savings') await t.go('/money').catch(() => undefined);
-  let now = ''; while (Date.now() - s < 25_000 && (!(now = pid(port)) || now === old)) await new Promise((r) => setTimeout(r, 100));
-  turns.push(name + ': new process after ' + (Date.now() - s) + ' ms');
+  let now = ''; while (Date.now() - s < 15_000 && (!(now = pid(port)) || now === old)) await new Promise((r) => setTimeout(r, 100));
+  print(name + ': new process after ' + (Date.now() - s) + ' ms');
 }
-print(turns.join('\n'));
-await new Promise((r) => setTimeout(r, 1500)); going = false;
 print(await asks);
-print('the page itself', own);
-await t.snap('after-switches');
