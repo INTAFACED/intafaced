@@ -1,5 +1,7 @@
 const p = await home('phone');
-await p.ask('alerts');
-await p.page.waitForTimeout(1500);
-print('phone ask', (await p.page.locator('body').innerText()).split('\n').filter((l) => /alert|goes|funding/i.test(l)).slice(0, 20).join(' | '));
-await p.snap('phone-ask');
+const ph = p.page, lines = async () => (await ph.locator('body').innerText()).split('\n').filter((l) => /alert|goes|funding|RSI/i.test(l)).slice(0, 20).join(' | ');
+await ph.getByText('BTC alert: funding goes below', { exact: false }).filter({ visible: true }).first().tap();
+await ph.waitForTimeout(1500);
+print('opened', ph.url(), await lines());
+await p.snap('phone-open');
+print('buttons', JSON.stringify(await ph.getByRole('button').evaluateAll((b) => b.filter((x) => x.offsetParent).map((x) => (x.getAttribute('aria-label') || x.innerText.trim()).slice(0, 40)).slice(0, 60))));
