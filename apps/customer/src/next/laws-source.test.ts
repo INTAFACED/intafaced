@@ -5527,7 +5527,7 @@ ui/columns/below.tsx
   =x → brings
   a=<Row → at
   b=<Row → brings | noBetter#0:cost | what | amount
-  b=If every # fires# If every target is reached → v
+  b=If every # fires# If every take profit is reached → v
   className=<span → amount
   warn=<Row → needs
 ui/columns/beside.tsx
@@ -5647,7 +5647,7 @@ ui/columns/coin.tsx
   Yours() slice#1 → max·0
   a=# ## Buy Sell → trigger | price
   a=<Row → trigger | stop.trigger | stop | many·8 | x
-  a=No ## → coinIs ×2 | trigger | stop.trigger | stop
+  a=No take profit → coinIs ×2 | trigger | stop.trigger | stop
   a=On its wayIn ## → amount
   a=Take profit## No take profit Take profit not read → target.trigger | target
   at=Entry → entry
@@ -5659,10 +5659,10 @@ ui/columns/coin.tsx
   b=Fees · Funding → add#0:paid.fees | add#1:paid.funding
   b=Highest ever, # ## → top.price
   b=Liquidation Liquidation, in all Liquidation, from entry → makes
-  b=Long Short stop target liquidated → result
+  b=Long Short stop take profit liquidated → result
   b=Made you in 24h in ## Made you in 24h → day
   b=Next funding → carry.amount | carry
-  b=No ## → brings
+  b=No take profit → brings
   b=Size · Value → value
   b=Spot PnL after fees → sold
   b=Take profit## No take profit Take profit not read → target
@@ -5676,7 +5676,7 @@ ui/columns/coin.tsx
   name=# ## Buy Sell → size
   name=<Row → says
   name=A usual day. #: #×# The last 24h A usual day → toFixed·1
-  name=Long Short stop target liquidated → many·4 | size
+  name=Long Short stop take profit liquidated → many·4 | size
   name=Position × → leverage
   press=# more, further away# → open
   to=<Away → trigger ×3 | target.trigger | target | price ×2
@@ -6488,7 +6488,7 @@ ui/desk/PriceFrom.tsx
   sizeWords() units#0 → size
   sizeWords() → size
   stop # → stop
-  target # → target
+  take profit # → target
 ui/desk/Review.tsx
    goes to the exchange. The one on our server stays as it is. → trigger ×3
    still waits. The rest is still open. Remainder unconfirmed. → preview.effect
@@ -6567,7 +6567,7 @@ ui/desk/Review.tsx
   About # → size
   Amount → amount
   Attached stop → stop
-  Attached target → target
+  Attached take profit → target
   Available once it fills Available → before.free | before | freeAfter
   Available → before.free | before | free
   Average if all fill → average
@@ -7343,9 +7343,9 @@ ui/desk/chart/stage.ts
   =zero → entry
   Last .at → last | c
   Mark .at → mark
-  New stop New target . → drag.mark
-  New stop New target .value → drag.to
-  New stop New target .y → drag.to
+  New stop New take profit . → drag.mark
+  New stop New take profit .value → drag.to
+  New stop New take profit .y → drag.to
   Stop · if hit .value → pickedStop
   VAH → high
   VAL → low

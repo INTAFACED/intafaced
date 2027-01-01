@@ -31,7 +31,7 @@ import { Feed } from './feed.ts';
 import { type Drawn, Slot, rest, wake } from './loop.ts';
 import type { Wait, WaitLook } from '../../../plug/waits.ts';
 import { typedWait } from '../waits/typed.ts';
-import { type Mark, asks, exitAt, marksOf } from './marks.ts';
+import { type Mark, asks, exitAt, marksOf, tagName } from './marks.ts';
 import { FineCandles, type Profile, drawProfile, pricesOf, profileOf } from './profile.ts';
 import { type Word, drawShape, drawWord, makeRoom } from './shapes.ts';
 import { aged } from '../protection.ts';
@@ -1936,7 +1936,7 @@ export class Stage implements Drawn {
         ...this.drag.mark,
         key: 'new',
         kind: as,
-        name: as === 'stop' ? 'New stop' : 'New target',
+        name: as === 'stop' ? 'New stop' : 'New take profit',
         extra: undefined,
         value: this.drag.to,
         ink: as === 'stop' ? 'warn' : 'up',
@@ -1953,7 +1953,7 @@ export class Stage implements Drawn {
         ...mark,
         key: 'asked',
         kind: as,
-        name: as === 'stop' ? 'New stop' : as === 'target' ? 'New target' : mark.name,
+        name: as === 'stop' ? 'New stop' : as === 'target' ? 'New take profit' : mark.name,
         extra: undefined,
         value: to,
         ink: mark.kind === 'entry' ? (as === 'stop' ? 'warn' : 'up') : mark.ink,
@@ -2053,20 +2053,12 @@ export class Stage implements Drawn {
       const nameFont = face(leads ? 650 : 490),
         figureFont = face(590),
         fw = this.width(figures, figureFont);
-      let name = l.name;
       const away = pinned && last && !lastOne ? `${Math.abs((Number(l.value) / last - 1) * 100).toFixed(1)}%` : '';
       const extra = pinned && l.kind !== 'entry' && !l.key.startsWith('more') ? away : l.extra;
       const arrow = pinned ? (l.y < this.top ? '↑ ' : '↓ ') : '';
       const room = this.gutter + (this.w >= 1000 ? 24 : 0) - 12;
-      if (tiny || this.brief) name = arrow.trim();
-      else {
-        name = arrow + name;
-        if (extra && fw + this.width(`${name} ${extra}`, nameFont) + 29 <= room) name = `${name} ${extra}`;
-        while ((name.length > 6 || name.includes(' ')) && fw + this.width(name, nameFont) + 29 > room)
-          name = name.includes(' ') ? name.slice(0, name.lastIndexOf(' ')) : name.slice(0, -1);
-        // Too narrow for "↑ 79 more": the number stays, because the arrow alone reads as one order at that price.
-        if (l.key.startsWith('more') && !/\d/.test(name)) name = arrow + l.name.split(' ')[0];
-      }
+      const name =
+        tiny || this.brief ? arrow.trim() : tagName(l.name, arrow, extra, (label) => fw + this.width(label, nameFont) + 29 <= room);
       const close = l.thumb ? 14 : hot && l.gone && !this.drag ? 15 : 0;
       const wide = Math.ceil(fw + (name ? this.width(name, nameFont) + (this.brief ? 18 : 29) : 14)) + close,
         x0 = this.crisp(edge - wide);
