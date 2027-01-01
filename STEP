@@ -1,12 +1,9 @@
-await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await page.waitForTimeout(2500);
-const w = page.getByText('From my wallet',{exact:true}).first();
-print('wallet', await w.count()); await w.click().catch(e=>print(String(e).slice(0,200)));
-await page.waitForTimeout(3000); await t.snap('from-wallet');
-const b = async()=>(await page.locator('button:visible').allInnerTexts()).filter(x=>/wallet|Put|show|yours|Buy/i.test(x));
-print(await b());
-const own = page.locator('button:visible').filter({hasText:/show|yours/i}).last();
-if (await own.count()) { await own.click().catch(e=>print(String(e).slice(0,200))); await page.waitForTimeout(8000); }
-await t.snap('owned'); print(await b());
-const put = page.locator('button:visible').filter({hasText:/^Put .* in it/}).first();
-if (await put.count()) { await put.click(); await page.waitForTimeout(15000); }
-await t.snap('put'); print(await b());
+await t.go('/money'); await page.waitForTimeout(9000);
+const m = page.getByText('Month by month').last(); await m.scrollIntoViewIfNeeded().catch(()=>{}); await page.waitForTimeout(1500);
+await t.snap('month-laptop');
+const txt = await page.locator('body').innerText(); const i = txt.indexOf('Month by month'); print(txt.slice(i, i+1200));
+const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(9000);
+const row = p.page.getByRole('button',{name:/Month by month/}).last(); print('row', await row.count());
+await row.scrollIntoViewIfNeeded().catch(()=>{}); await p.snap('phone-money');
+await row.click().catch(e=>print(String(e).slice(0,200))); await p.page.waitForTimeout(3000); await p.snap('month-phone');
+const q = await p.page.locator('body').innerText(); const j=q.lastIndexOf('Month by month'); print(q.slice(j,j+900));
