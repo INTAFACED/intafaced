@@ -1,5 +1,6 @@
-const to = page.getByRole('textbox', { name: 'Para' }).last(); await to.fill(supplier); await kit.wait(2500);
-await page.keyboard.press('Enter'); await kit.wait(700);
-await page.getByRole('textbox', { name: 'Factura' }).last().fill('INV-204'); await kit.wait(600); print((await words(page)).slice(230, 800)); await t.snap('es-10-supplier');
-await page.getByRole('button', { name: /^Revisar/ }).last().click(); print('REVIEW', await until(page, /Mantené apretado para pagar/)); await kit.wait(500); print((await words(page)).slice(230, 1000)); await t.snap('es-11-review');
-await holdIt(page, /^Mantené apretado para pagar/); print('SENT', await until(page, /En camino|Llegó/, 60)); await until(page, /Llegó/, 60); await kit.wait(600); print((await words(page)).slice(100, 900)); await t.snap('es-12-supplier-paid');
+globalThis.ph = await home('phone'); print(await spanish(ph)); const q = ph.page;
+await q.goto(new URL('/my/till', page.url()).href); await until(q, /Cobrar|comercio/); await kit.wait(600); const later = q.getByRole('button', { name: 'Ahora no' }); if (await later.count()) await later.click(); await kit.wait(500);
+await q.getByLabel('Importe en dólares').fill('1,500'); await kit.wait(500); print((await words(q)).slice(0, 500)); await ph.snap('es-1-which');
+await q.getByLabel('Importe en dólares').fill('1.500,50'); await kit.wait(400); await ph.snap('es-2-form');
+await q.getByRole('button', { name: 'Tus dólares y proveedores' }).click(); await until(q, /Proveedores pagados/); await kit.wait(600); print((await words(q)).slice(0, 400)); await ph.snap('es-3-dollars');
+await q.getByRole('button', { name: 'Pagar a un proveedor' }).click(); print(await until(q, /Recibe/)); await kit.wait(700); await q.getByLabel('Recibe').last().fill('1.020'); await kit.wait(500); print((await words(q)).slice(0, 700)); await ph.snap('es-4-supplier'); print(await kit.pressable(q));
