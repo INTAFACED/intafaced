@@ -1,6 +1,0 @@
-const z = (ms) => new Promise((r) => setTimeout(r, ms));
-const flat = (s) => s.replace(/\s+/g, ' ');
-t = await home(); page = t.page; await page.setViewportSize({ width: 1710, height: 980 });
-await page.keyboard.press('Escape'); await z(800); await page.goto('https://app.local-test.invalid/home'); 
-for (let i = 0; i < 12; i++) { await z(2500); const s = flat(await page.locator('body').innerText()); const k = s.search(/Before you leave/); if (k >= 0) { print('CARD', s.slice(k, k + 330)); break; } if (i === 11) print('no card', s.slice(0, 500)); }
-await t.snap('laptop-card');
