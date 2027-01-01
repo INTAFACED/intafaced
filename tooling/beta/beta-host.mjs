@@ -17,7 +17,7 @@ import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { ghDeps } from './beta-reports.mjs';
-import { RETENTION_MS, REWIND_SETTINGS, hostRecords, keptBuilds, pruneExpired } from './beta-rewind-store.mjs';
+import { RETENTION_MS, REWIND_SETTINGS, hostRecords, hourKeyOf, keptBuilds, pruneExpired } from './beta-rewind-store.mjs';
 import { isMainRun } from '../ci/journey-verdict.mjs';
 import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
@@ -1232,22 +1232,25 @@ export function restartsNothing(gitWith, checkout, from, to) {
   return diff.status === 0 && files.every((file) => NOT_SERVED.test(file) || SITES.test(file));
 }
 
-/** The hours (UTC) at which the services take what main gathered, so that whoever trades on the beta isn't interrupted by every merge. */
-export const UPDATE_HOURS = [4, 9, 14, 23];
-const HOUR_MS = 60 * 60_000;
-/** The first of those hours that comes an hour or more after a restart. */
-export function nextUpdate(restartedAt) {
-  const from = new Date(Date.parse(restartedAt) + HOUR_MS);
-  if (Number.isNaN(from.getTime())) return null;
-  const at = (day, hour) => Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate() + day, hour);
-  return [0, 1].flatMap((day) => UPDATE_HOURS.map((hour) => at(day, hour))).find((time) => time >= from.getTime());
+/** So long after somebody's last move in the app nobody is in the middle of something, and the services may restart. */
+export const HANDS_OFF_MS = 3 * 60_000;
+/** When the services may restart: three minutes after the last move a person made on the beta (our own walks leave no recording); null when they may now. */
+export function handsOff(paths, now = Date.now()) {
+  const rewind = path.join(paths.root, 'rewind');
+  let last = 0;
+  for (const hour of [now - 60 * 60_000, now].map(hourKeyOf)) {
+    let rows = '';
+    try {
+      rows = fs.readFileSync(path.join(rewind, hour, 'index.ndjson'), 'utf8');
+    } catch {
+      continue; // nobody was on in that hour
+    }
+    for (const [, ms] of rows.matchAll(/"endMs":(\d+)/g)) if (Number(ms) <= now) last = Math.max(last, Number(ms));
+  }
+  return last + HANDS_OFF_MS > now ? last + HANDS_OFF_MS : null;
 }
-/** When the services may restart again, after a move that shut the door on whoever was clicking; null when they may now. */
-const restsUntil = (paths, now) => {
-  const until = nextUpdate(readJson(paths.served, {})?.restartedAt);
-  return readJson(paths.status, {})?.state === 'up' && until > now ? until : null;
-};
-/** Whether the beta may leave `from` for a version now. Services restart at the next of those hours, unless somebody asked. */
+const restsUntil = (paths, now) => (readJson(paths.status, {})?.state === 'up' ? handsOff(paths, now) : null);
+/** Whether the beta may leave `from` for a version now. The newest always goes at once; only a restart waits until nobody is in the middle of something, unless somebody asked. */
 export function mayTake(paths, from, { gitWith = git, now = Date.now(), asked = fs.existsSync(paths.moveNow) } = {}) {
   if (asked || !restsUntil(paths, now)) return () => true;
   const wanted = readJson(paths.wanted, null)?.sha;
@@ -1461,7 +1464,6 @@ export async function round(paths = betaPaths(), io = {}) {
   const prev = readJson(paths.status, {});
   const screening = fs.existsSync(paths.screening);
   const served = readJson(paths.served, {}) ?? {};
-  let restartedAt = served.restartedAt ?? null;
   let good = served.good ?? (prev.state === 'up' ? prev.sha : null) ?? null;
   const pinned = readHold(paths);
   // Of a held version that didn't come up only a new `hold` makes another try, not every step of main.
@@ -1524,7 +1526,7 @@ export async function round(paths = betaPaths(), io = {}) {
   const record = () =>
     fs.writeFileSync(
       paths.served,
-      `${JSON.stringify({ good, refused, ...(restartedAt ? { restartedAt } : {}), ...(hurt ? { held } : {}), ...(handover ? { handover } : {}) }, null, 2)}\n`,
+      `${JSON.stringify({ good, refused, ...(hurt ? { held } : {}), ...(handover ? { handover } : {}) }, null, 2)}\n`,
     );
   let underway = null;
   const end = async (ended) => {
@@ -1545,8 +1547,8 @@ export async function round(paths = betaPaths(), io = {}) {
     record();
     const wanted = readJson(paths.wanted, null)?.sha;
     if (wanted && good && git(paths.checkout, 'merge-base', '--is-ancestor', wanted, good).status === 0) fs.rmSync(paths.wanted);
-    const until =
-      restartedAt && proven.waits && !held && proven.waits !== refused?.sha ? new Date(nextUpdate(restartedAt)).toISOString() : null;
+    const rest = proven.waits && !held && proven.waits !== refused?.sha ? (handsOff(paths, now()) ?? now()) : null;
+    const until = rest === null ? null : new Date(rest).toISOString();
     const started = underway ? Date.parse(underway.since) : NaN;
     const took = status.state === 'up' && Number.isFinite(started) ? Math.max(1, Math.round((now() - started) / 1000)) : prev.took;
     return finish(paths, {
@@ -1663,7 +1665,6 @@ export async function round(paths = betaPaths(), io = {}) {
         switched = true;
         // The switch writes that file when it shuts the door, and leaves it alone when nothing restarts.
         doorShut = fs.existsSync(paths.pause);
-        if (doorShut) restartedAt = new Date(now()).toISOString();
         const { ok, lines } = await checkWith(paths.state, BETA_LINK);
         switchCheck = { ok, lines };
         if (!ok) {
@@ -1685,7 +1686,6 @@ export async function round(paths = betaPaths(), io = {}) {
       if (pushAfterSettle?.line) log(paths, pushAfterSettle.line);
       Object.assign(buildEnv, pushGatewayEnv(paths));
     }
-    if (!switched && !warm) restartedAt = new Date(now()).toISOString();
     let check;
     if (switched && !doorShut && builtBeside && !whole && switchCheck?.ok) {
       // Nothing restarted and settings/chain are unchanged: skip the ~30s `verify launch` re-probe of the untouched stack.
