@@ -1,3 +1,5 @@
-const who = kit.freshTester(); const d = await kit.openTester({ shotName: (x) => `desk-${x}.webp` }); await kit.signUp(d, who); globalThis.desk = d; globalThis.person = who;
-await t.letters('usual'); await t.go('/login'); await kit.wait(3000); await t.tap('Password'); await kit.wait(1200); print(JSON.stringify(await t.names()).slice(0, 400));
-await t.type('Email, phone or handle', who.email); await t.type(/^Password/, who.password); await t.hideKeys(); await kit.wait(600); print(await t.snap('d-login')); print(JSON.stringify(await t.names()).slice(0, 400));
+const fill = async (want, text) => { for (let i = 0; i < 4; i++) { const v = (await t.see(want, { box: true })).value; if ((v ?? '').replace(/\D/g, '') === text.replace(/\D/g, '') && v) return; if (i) print(want, 'again, was', JSON.stringify((v ?? '').length)); await t.type(want, text); await kit.wait(900); } };
+await t.letters('usual'); const j = await t.journey(print); await j.invited();
+await t.tap('Create an account to join'); await kit.wait(1500); await t.type('Email', t.who.email); await t.tap('Send code');
+const code = await t.mailedCode?.(t.who.email, 'signup-code') ?? await kit.mailedCode(t.who.email, 'signup-code'); await t.there('6-digit code', { box: true });
+await fill('6-digit code', code).catch(() => {}); await kit.wait(2500); print(JSON.stringify(await t.names()).slice(0, 300));
