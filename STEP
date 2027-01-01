@@ -1,2 +1,4 @@
-const { everyday } = await import(process.cwd() + '/tooling/walk/steps.mjs'); const w = N.madeWallet(); const made = everyday(N, w.address.toLowerCase()); Object.assign(N, made ?? {}); print('steps', Object.keys(made ?? {}).join()); print('out', await N.out(300));
-globalThis.M = await kit.sameAt('phone', N, N.who, { shotName: (x) => 'm-' + x + '.webp' }); print('phone', M.page.url());
+const { everyday } = await import(process.cwd() + '/tooling/walk/steps.mjs'); const a = N.madeWallet().address.toLowerCase(); Object.assign(N, everyday(N, () => a)); print('out', await N.out(300));
+globalThis.M = await kit.sameAt('phone', N, N.who, { shotName: (x) => 'm-' + x + '.webp' }); await M.page.goto(ats('/home')); globalThis.np = N.page; globalThis.mp = M.page;
+await np.goto(ats('/my/pay/shop')); await till(np, /Show all/, 15000); await np.waitForTimeout(400); await np.getByRole('button', { name: /Show all/ }).click(); await np.getByRole('button', { name: /Ran Song/ }).first().click(); print('bill', await till(np, /Hold to pay/, 15000));
+await mp.getByRole('button', { name: 'Your account' }).first().evaluate((e) => e.click()); await mp.waitForTimeout(1500); await mp.getByRole('button', { name: /^Freeze everything/ }).last().evaluate((e) => e.click()); await mp.locator('input[type=password]').last().fill(N.who.password); print('ready');
