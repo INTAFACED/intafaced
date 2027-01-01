@@ -1,0 +1,78 @@
+# Throw-away: repeats tests that failed by chance, old and new, on a branch of its own. Never merged.
+name: Repeat
+on:
+  push:
+    branches: [chance/refund]
+permissions:
+  contents: read
+jobs:
+  repeat:
+    name: ${{ matrix.leg }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        leg:
+          [
+            refund-old,
+            refund-new-1,
+            refund-new-2,
+            keeper-old,
+            keeper-new,
+            keeper-many-1,
+            keeper-many-2,
+            keeper-many-3,
+            orders-seed,
+            types,
+          ]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash tooling/ci/prepull-images.sh
+      - uses: ./.github/actions/node-modules
+      - name: Build
+        env:
+          LEG: ${{ matrix.leg }}
+        run: |
+          case "$LEG" in
+            refund*) f=('--filter=@intafaced/svc-personal-pay^...' --filter=@intafaced/svc-money);;
+            keeper*|types) f=('--filter=@intafaced/customer^...' '--filter=@intafaced/svc-protocol^...' '--filter=@intafaced/svc-personal-pay^...');;
+            orders*) f=('--filter=@intafaced/customer^...');;
+          esac
+          node_modules/.bin/turbo run build "${f[@]}"
+      - name: A chain to throw away
+        if: startsWith(matrix.leg, 'keeper')
+        run: |
+          docker run -d -p 127.0.0.1:8545:8545 ghcr.io/foundry-rs/foundry:v1.5.1 \
+            "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent"
+          timeout 60 bash -c 'until curl -sf -X POST -H "content-type: application/json" --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_chainId\"}" http://127.0.0.1:8545; do sleep 0.2; done'
+      - name: Play
+        env:
+          LEG: ${{ matrix.leg }}
+        run: |
+          set +e
+          bad=0
+          times() {
+            local rounds=$1 beside=$2; shift 2
+            for r in $(seq "$rounds"); do
+              for b in $(seq "$beside"); do (npx vitest run "$@" > /tmp/$r-$b.txt 2>&1; echo $? > /tmp/code-$r-$b) & done
+              wait
+              for b in $(seq "$beside"); do
+                c=$(cat /tmp/code-$r-$b); echo "ROUND $r.$b exit $c"; sed -i 's/\x1b\[[0-9;]*m//g' /tmp/$r-$b.txt; grep -E "^ +Tests " /tmp/$r-$b.txt
+                if [ "$c" != 0 ]; then bad=$((bad + 1)); grep -E -A14 " FAIL |Error: " /tmp/$r-$b.txt | head -60 | cut -c1-600; fi
+              done
+            done
+          }
+          case "$LEG" in
+            refund-old) cp .repeat/spends.ts .repeat/watch.ts services/svc-personal-pay/src/; cd services/svc-personal-pay; times 3 3 test/spends.test.ts -t 'own word makes a refund arrive';;
+            refund-new*) cd services/svc-personal-pay; times 4 3 test/spends.test.ts;;
+            keeper-old) cp .repeat/random.test.ts services/svc-protocol/src/keeper/; cd services/svc-protocol; export SEED=3300148 RUNS=1 REQUIRE_EVM_CHAIN=1 PROTOCOL_RPC_URL=http://127.0.0.1:8545; times 4 1 src/keeper/random.test.ts -t 'only what somebody confirmed';;
+            keeper-new) cd services/svc-protocol; export SEED=3300148 RUNS=1 REQUIRE_EVM_CHAIN=1 PROTOCOL_RPC_URL=http://127.0.0.1:8545; times 4 1 src/keeper/random.test.ts -t 'only what somebody confirmed';;
+            keeper-many-*) cd services/svc-protocol; export SEED=$((7700000 + ${LEG##*-} * 1000)) RUNS=70 REQUIRE_EVM_CHAIN=1 PROTOCOL_RPC_URL=http://127.0.0.1:8545; times 1 1 src/keeper/random.test.ts;;
+            orders-seed) cd apps/customer; export SEED=548362360 STORIES=1 TELL=/tmp/told.txt; times 2 1 src/next/live/from-wallet/order-stories.test.ts; cut -c1-500 /tmp/told.txt | head -60;;
+            types) for s in svc-personal-pay svc-protocol customer; do pnpm --filter "@intafaced/$s" typecheck || bad=$((bad + 1)); done;;
+          esac
+          echo "VERDICT $LEG: $bad bad"
+          [ "$bad" = 0 ]

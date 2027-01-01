@@ -1,0 +1,476 @@
+import { hexOf, lowerHex, Refusal } from '@intafaced/feature-kit';
+import { isWay, WAYS, type WayId } from '@intafaced/money-contract/ways';
+import {
+  NO_GUARD,
+  notPaidTypedData,
+  paidTypedData,
+  purposeOf,
+  refundId,
+  refundTypedData,
+  spendId,
+  spendTypedData,
+  type SpendRefund,
+  type SpendTerms,
+} from '@intafaced/personal-pay-vault';
+import type { Offered, SPEND_OFFER, SPEND_REFUND, SPEND_SAID, Spend, SpendTermsSaid, ToSign } from '@intafaced/personal-pay-contract';
+import type { TakeNo } from '@intafaced/money-contract';
+import type { Address, Hex } from 'viem';
+import type { z } from 'zod';
+import type { App } from './app.js';
+import { sees } from './app.js';
+import { transact, type Db } from './db.js';
+import { awake } from './freeze.js';
+import { cardOver, mayPayWith } from './held-cards.js';
+import { hashOf } from './ids.js';
+import { toAmount, toUnits } from './money.js';
+import { signedBy } from './network.js';
+import { wrongSignature } from './payments.js';
+import { walletOf, type Who } from './people.js';
+import { saidNo, unseen } from './promises.js';
+import { seenNow, withMoney } from './purse.js';
+
+/** How long the partner's signature for a refund is good. Nobody waits for a person here. */
+const REFUND_SECONDS = 3_600n;
+
+export interface SpendRow {
+  readonly id: string;
+  readonly owner: string;
+  readonly way: string;
+  readonly payee: string;
+  readonly title: string;
+  readonly partner: Address;
+  readonly guard: Address;
+  /** One of `held_cards`. Null: none, or the everyday one. */
+  readonly card: Hex | null;
+  readonly units: string;
+  readonly ours: string;
+  readonly agreed: string;
+  readonly sign_within: number;
+  readonly open_for: number;
+  readonly request_hash: string;
+  readonly only_wallet: Address | null;
+  readonly last_moment: bigint | null;
+  readonly from_wallet: Address | null;
+  readonly spend_id: Hex | null;
+  readonly put_in_before: bigint | null;
+  /** 0: nothing waits, whoever is paid has it at once. */
+  readonly until: bigint | null;
+  readonly proof: Hex;
+  readonly signature: Hex | null;
+  readonly asked_signature: Hex | null;
+  readonly take_no: bigint | null;
+  readonly is_signed: boolean;
+  readonly said_no: TakeNo | null;
+  readonly signed_at: Date | null;
+  readonly held_at: Date | null;
+  readonly said: 'made' | 'not_made' | null;
+  readonly said_signature: Hex | null;
+  readonly seen: 'held' | 'paid' | 'returned' | null;
+  readonly seen_tx: Hex | null;
+  /** In which its dollars left the wallet. */
+  readonly left_tx: Hex | null;
+  readonly seen_block: bigint | null;
+  readonly seen_block_hash: Hex | null;
+  readonly outcome: 'paid' | 'returned' | 'missed' | null;
+  readonly sent_tx: Hex | null;
+  readonly before_tx: Hex | null;
+  readonly sent_at: Date | null;
+  readonly problem: string | null;
+  readonly created_at: Date;
+}
+/** One that its person has looked at, so that its number is fixed. */
+export type Fixed = SpendRow & {
+  readonly from_wallet: Address;
+  readonly spend_id: Hex;
+  readonly put_in_before: bigint;
+  readonly until: bigint;
+};
+export const isFixed = (row: SpendRow): row is Fixed => row.spend_id !== null;
+export interface RefundRow {
+  readonly id: string;
+  readonly spend: string;
+  readonly before: string;
+  readonly units: string;
+  readonly refund_id: Hex;
+  readonly valid_before: bigint;
+  readonly signature: Hex | null;
+  readonly signed_at: Date | null;
+  readonly seen: 'arrived' | null;
+  readonly seen_tx: Hex | null;
+  readonly seen_block_hash: Hex | null;
+  readonly outcome: 'arrived' | 'missed' | null;
+  readonly sent_tx: Hex | null;
+  readonly before_tx: Hex | null;
+  readonly sent_at: Date | null;
+  readonly problem: string | null;
+}
+
+export const spendTermsOf = (s: Fixed): SpendTerms => ({
+  payer: s.from_wallet,
+  partner: s.partner,
+  guard: s.guard,
+  amount: BigInt(s.units),
+  ours: BigInt(s.ours),
+  purpose: purposeOf(s.id, s.agreed),
+  until: s.until,
+});
+export const spendRefundOf = (s: Fixed, r: Pick<RefundRow, 'before' | 'units'>): SpendRefund => ({
+  id: s.spend_id,
+  partner: s.partner,
+  amount: BigInt(s.units),
+  ours: BigInt(s.ours),
+  before: BigInt(r.before),
+  back: BigInt(r.units),
+});
+const place = (app: App) => ({ chainId: app.network.at.chainId, pay: app.network.pay });
+const notFound = () => new Refusal('personal_pay.not_found', 'There is nothing of yours here.');
+const wrongAmount = (why: string) => new Refusal('personal_pay.amount_wrong', why);
+const tooLate = () => new Refusal('personal_pay.over', 'It is too late for this one. Nothing was sent.');
+const iso = (seconds: bigint): string => new Date(Number(seconds) * 1000).toISOString();
+
+export async function spendById(db: Db, id: string): Promise<SpendRow> {
+  const [row] = await db<SpendRow[]>`SELECT * FROM spends WHERE id::text = ${id}`;
+  if (!row) throw notFound();
+  return row;
+}
+async function ownSpend(app: App, who: Who, id: string): Promise<SpendRow> {
+  const row = await spendById(app.sql, id);
+  if (row.owner !== who.id) throw notFound();
+  return row;
+}
+const refundsOf = (db: Db, id: string) => db<RefundRow[]>`SELECT * FROM spend_refunds WHERE spend = ${id} ORDER BY created_at, id`;
+
+type State = Spend['state'];
+/**
+ * Only the network says that it is held, paid or back. `held` is what a partner acts on, so it is said only with so many blocks on top as the settings want. One
+ * that a freeze kept back, or that svc-money refused, never goes.
+ */
+export function stateOfSpend(app: App, s: SpendRow): State {
+  if (s.outcome !== null) return s.outcome;
+  if (s.held_at !== null && !s.is_signed && s.seen === null) return 'missed';
+  if (!s.is_signed && s.seen === null) return 'to_sign';
+  if (!sees(app) || app.head === null) return 'unclear';
+  if (s.seen === null) return 'sending';
+  const { PERSONAL_PAY_BLOCKS_ON_TOP: wanted, PERSONAL_PAY_PRACTICE: practice } = app.settings;
+  // Another copy of this service can have seen a block that this one hasn't looked at yet. Then nothing lies on top of it, and never less than nothing.
+  const block = s.seen_block ?? app.head.block;
+  const onTop = app.head.block > block ? app.head.block - block : 0n;
+  if (onTop >= (wanted ?? (practice === 'on' ? 0 : 2))) return s.seen;
+  // Its last step is too new to say. Until then it is where it was: waiting, unless nothing ever waited.
+  return s.seen === 'held' || s.until === 0n ? 'sending' : 'held';
+}
+function wayOf(name: string): WayId {
+  if (!isWay(name)) throw new Error(`a way to pay that nobody has described: ${name}`);
+  return name;
+}
+const refundState = (r: RefundRow): Spend['refunds'][number]['state'] =>
+  r.outcome ?? r.seen ?? (r.signature === null ? 'to_sign' : 'sending');
+const refundSeen = (r: RefundRow): Spend['refunds'][number] => ({
+  id: r.id,
+  amount: toAmount(BigInt(r.units)),
+  state: refundState(r),
+  final: r.outcome !== null,
+});
+function linkTo(app: App, tx: Hex | null): Spend['transaction'] {
+  const { explorer } = app.network.at;
+  return tx === null ? null : { hash: tx, url: explorer === null ? null : `${explorer.replace(/\/$/, '')}/tx/${tx}` };
+}
+function spendOf(app: App, s: SpendRow, refunds: readonly RefundRow[]): Spend {
+  const no = s.said_no === null || s.is_signed || s.seen !== null ? null : saidNo(s.said_no);
+  const back = refunds.filter((r) => refundState(r) === 'arrived').reduce((sum, r) => sum + BigInt(r.units), 0n);
+  return {
+    id: s.id,
+    way: wayOf(s.way),
+    state: stateOfSpend(app, s),
+    final: s.outcome !== null,
+    amount: toAmount(BigInt(s.units)),
+    payee: s.payee,
+    title: s.title,
+    agreed: s.agreed,
+    no: no instanceof Refusal ? { code: no.code, words: no.message } : null,
+    signBefore: s.put_in_before === null ? null : iso(s.put_in_before),
+    until: !s.until ? null : iso(s.until),
+    refunded: toAmount(back),
+    refunds: refunds.map(refundSeen),
+    transaction: linkTo(app, s.seen_tx),
+    moved: [
+      ...(s.left_tx === null ? [] : [{ hash: s.left_tx, way: 'out' as const }]),
+      ...(s.left_tx !== null && s.seen === 'returned' && s.seen_tx !== null ? [{ hash: s.seen_tx, way: 'back' as const }] : []),
+      ...refunds.flatMap((r) => (refundState(r) === 'arrived' && r.seen_tx !== null ? [{ hash: r.seen_tx, way: 'back' as const }] : [])),
+    ],
+    createdAt: s.created_at.toISOString(),
+  };
+}
+const offeredOf = (app: App, s: SpendRow, refunds: readonly RefundRow[]): Offered => ({
+  spend: spendOf(app, s, refunds),
+  payment: s.spend_id,
+  contract: app.network.pay,
+  chainId: app.network.at.chainId,
+  payer: s.from_wallet,
+  partner: s.partner,
+  ours: toAmount(BigInt(s.ours)),
+  // The last third of its time is kept for the partner's word to get there, also on a bad day.
+  askBefore: !s.until ? null : iso(s.until - BigInt(Math.ceil(s.open_for / 3))),
+  said: s.said,
+});
+async function seenBy(app: App, id: string): Promise<Offered> {
+  const row = await spendById(app.sql, id);
+  return offeredOf(app, row, await refundsOf(app.sql, row.id));
+}
+
+/* What our own services ask. */
+
+export async function offer(app: App, input: z.output<(typeof SPEND_OFFER)['input']>): Promise<Offered> {
+  const way = WAYS[input.way];
+  const [units, ours] = [toUnits(input.amount), toUnits(input.ours)];
+  if (units <= 0n || ours >= units) throw wrongAmount('It has to be more than nothing, and more than our part of it.');
+  if (units > toUnits(way.most)) throw wrongAmount(`At most $${way.most} at a time this way.`);
+  const openFor = input.openFor ?? way.waits;
+  if (openFor > way.waits) throw wrongAmount('It can’t wait for so long this way.');
+  const payer = input.payer === undefined ? null : lowerHex(input.payer);
+  const last = input.signBefore === undefined ? null : BigInt(Math.floor(Date.parse(input.signBefore) / 1000));
+  const hash = hashOf(['spend', { ...input, openFor }]);
+  if (input.card !== undefined) {
+    if (lowerHex(input.guard ?? NO_GUARD) !== lowerHex(app.network.moreCards)) throw cardOver();
+    // One that is offered already goes on as it is: this can be the second try of an answer that got lost.
+    const [there] = await app.sql`SELECT 1 FROM spends WHERE id = ${input.id}`;
+    if (!there) await mayPayWith(app.sql, { card: input.card, holder: input.userId, units });
+  }
+  await app.sql`
+    INSERT INTO spends (id, owner, way, payee, title, partner, guard, units, ours, agreed, sign_within, open_for, only_wallet, last_moment, card, request_hash)
+    VALUES (${input.id}, ${input.userId}, ${input.way}, ${input.payee}, ${input.title}, ${lowerHex(input.partner)}, ${lowerHex(input.guard ?? NO_GUARD)},
+      ${units.toString()}, ${ours.toString()}, ${input.agreed}, ${input.signWithin ?? 600}, ${openFor}, ${payer}, ${last}, ${input.card ?? null}, ${hash}) ON CONFLICT (id) DO NOTHING`;
+  const row = await spendById(app.sql, input.id);
+  if (row.request_hash !== hash) throw new Refusal('personal_pay.id_used', 'This id stands for something else already.');
+  if (payer !== null && row.from_wallet === null) await fix(app, row, payer);
+  return seenBy(app, row.id);
+}
+
+const WAITS_MS = 10_000;
+/** With `not` the answer comes as soon as there is another one, so that nobody at a counter waits for the next question. */
+export async function seen(app: App, { id, not }: { id: string; not?: State | undefined }): Promise<Offered> {
+  const end = Date.now() + WAITS_MS;
+  for (;;) {
+    const now = await seenBy(app, id);
+    if (not === undefined || now.spend.state !== not || Date.now() >= end) return now;
+    await app.nextRound(end - Date.now());
+  }
+}
+
+/** Whoever should have signed it said no, or it took too long. Signing it, which writes the same row, then finds it over. */
+export async function callOff(app: App, id: string): Promise<Offered> {
+  await app.sql`UPDATE spends SET held_at = now() WHERE id = ${id} AND NOT is_signed AND seen IS NULL AND outcome IS NULL AND held_at IS NULL`;
+  return seenBy(app, id);
+}
+
+/**
+ * The partner's word is believed by their signature alone, whoever brings it, and the contract believes nobody else either. The first word counts. One that
+ * comes after the dollars went back is refused here and there.
+ */
+export async function said(app: App, input: z.output<(typeof SPEND_SAID)['input']>): Promise<Offered> {
+  const row = await spendById(app.sql, input.id);
+  if (row.said !== input.said) {
+    const waiting = new Refusal('personal_pay.not_waiting', 'It doesn’t wait for its partner.');
+    if (!isFixed(row) || row.said !== null || row.seen !== 'held' || row.outcome !== null) throw waiting;
+    const data = (input.said === 'made' ? paidTypedData : notPaidTypedData)(place(app), row.spend_id);
+    const signature = hexOf(input.signature);
+    if (!(await signedBy(row.partner, data, signature))) throw wrongSignature();
+    const { time } = seenNow(app);
+    if (time >= row.until) throw waiting;
+    const [done] = await app.sql`
+      UPDATE spends SET said = ${input.said}, said_signature = ${signature}, sent_at = NULL, sent_tx = NULL, before_tx = NULL, problem = NULL
+      WHERE id = ${row.id} AND said IS NULL AND seen = 'held' AND outcome IS NULL RETURNING id`;
+    if (!done && (await spendById(app.sql, row.id)).said !== input.said) throw waiting;
+    app.wake();
+  }
+  return seenBy(app, row.id);
+}
+
+/**
+ * What our contract says has come back of a payment, asked before anything is locked. Somebody can have handed it a refund without us. The watch writes that
+ * down; where it has looked through all those blocks and doesn't have it, the network had shown it too little, and it looks through them again.
+ */
+async function cameBack(app: App, { id, refund: number }: { id: string; refund: string }): Promise<bigint> {
+  const row = await spendById(app.sql, id);
+  const all = await refundsOf(app.sql, id);
+  if (!isFixed(row) || all.some((r) => r.id === number || r.outcome === null)) return 0n;
+  const { finalBlock } = seenNow(app);
+  // Before the payment was there, nothing of it can have come back.
+  const isOld = row.seen_block !== null && row.seen_block <= finalBlock;
+  const [now, final] = await Promise.all([
+    app.network.refundedOf(row.spend_id),
+    isOld ? app.network.refundedOf(row.spend_id, finalBlock) : 0n,
+  ]).catch(() => {
+    throw unseen();
+  });
+  const sum = all.filter((r) => r.outcome === 'arrived').reduce((of, r) => of + BigInt(r.units), 0n);
+  if (isOld && final > sum) await app.sql`UPDATE refunds_read SET block = ${row.seen_block - 1n} WHERE block >= ${finalBlock}`;
+  return now;
+}
+/** Made once under its id. Another one of the same payment waits until this one has arrived, or its time ran out: each number follows from the one before. */
+export async function refund(app: App, input: z.output<(typeof SPEND_REFUND)['input']>) {
+  const units = toUnits(input.amount);
+  const there = await cameBack(app, input);
+  const made = await transact(app.sql, async (tx) => {
+    const [row] = await tx<SpendRow[]>`SELECT * FROM spends WHERE id = ${input.id} FOR UPDATE`;
+    if (!row) throw notFound();
+    const [known] = await tx<RefundRow[]>`SELECT * FROM spend_refunds WHERE id = ${input.refund}`;
+    if (known !== undefined) {
+      if (known.spend !== row.id || BigInt(known.units) !== units)
+        throw new Refusal('personal_pay.id_used', 'This id stands for something else already.');
+      return { row, its: known };
+    }
+    const all = await refundsOf(tx, row.id);
+    const cannot = (why: string) => new Refusal('personal_pay.not_refundable', why);
+    if (!isFixed(row) || (row.seen !== 'paid' && row.outcome !== 'paid')) throw cannot('It isn’t paid, so nothing of it can come back.');
+    if (all.some((r) => r.outcome === null && r.seen === null)) throw cannot('Another refund of it is on its way.');
+    // One that arrived in a block that isn't final counts already. Should the network take that block back, its number comes back with it, and so does ours.
+    if (all.some((r) => r.outcome === null)) throw cannot('The refund before this one isn’t settled yet.');
+    const before = all.filter((r) => r.outcome === 'arrived').reduce((sum, r) => sum + BigInt(r.units), 0n);
+    if (before !== there) throw cannot('Something else of it came back a moment ago, and that isn’t settled yet.');
+    if (units <= 0n || before + units > BigInt(row.units)) throw wrongAmount('Nothing, or more than is left of it.');
+    const number = refundId({ id: row.spend_id, before, back: units });
+    const [its] = await tx<RefundRow[]>`
+      INSERT INTO spend_refunds (id, spend, before, units, refund_id, valid_before)
+      VALUES (${input.refund}, ${row.id}, ${before.toString()}, ${units.toString()}, ${number}, ${seenNow(app).time + REFUND_SECONDS}) RETURNING *`;
+    if (its === undefined) throw new Error('a refund that was made is gone');
+    return { row, its };
+  });
+  const { row, its } = made;
+  const toSign: ToSign | null =
+    isFixed(row) && its.signature === null && its.outcome === null ? { id: its.id, typedData: refundWords(app, row, its) } : null;
+  return { offered: await seenBy(app, row.id), refund: refundSeen(its), toSign };
+}
+const refundWords = (app: App, s: Fixed, r: RefundRow) =>
+  refundTypedData(app.network.domain, app.network.pay, spendRefundOf(s, r), r.valid_before);
+export async function refundSigned(app: App, { refund: id, signature }: { refund: string; signature: string }) {
+  const one = async () => {
+    const [row] = await app.sql<RefundRow[]>`SELECT * FROM spend_refunds WHERE id = ${id}`;
+    if (!row) throw notFound();
+    return row;
+  };
+  const row = await one();
+  if (row.signature === null) {
+    const spend = await spendById(app.sql, row.spend);
+    if (!isFixed(spend) || row.outcome !== null) throw tooLate();
+    const given = hexOf(signature);
+    if (!(await signedBy(spend.partner, refundWords(app, spend, row), given))) throw wrongSignature();
+    await app.sql`UPDATE spend_refunds SET signature = ${given}, signed_at = now() WHERE id = ${id} AND signature IS NULL AND outcome IS NULL`;
+    app.wake();
+  }
+  return refundSeen(await one());
+}
+
+/* What its person does. */
+
+export async function mySpends(app: App, who: Who): Promise<{ spends: Spend[] }> {
+  const { sql } = app;
+  const rows = await sql<SpendRow[]>`
+    SELECT * FROM spends WHERE owner = ${who.id} AND (is_signed OR seen IS NOT NULL OR said_no IS NOT NULL OR (held_at IS NOT NULL AND promised_at IS NOT NULL))
+    ORDER BY created_at DESC LIMIT 200`;
+  const refunds =
+    rows.length === 0
+      ? []
+      : await sql<RefundRow[]>`
+    SELECT * FROM spend_refunds WHERE spend IN ${sql(rows.map((r) => r.id))} ORDER BY created_at, id`;
+  return {
+    spends: rows.map((row) =>
+      spendOf(
+        app,
+        row,
+        refunds.filter((r) => r.spend === row.id),
+      ),
+    ),
+  };
+}
+export async function readSpend(app: App, who: Who, id: string): Promise<Spend> {
+  const row = await ownSpend(app, who, id);
+  return spendOf(app, row, await refundsOf(app.sql, row.id));
+}
+
+const words = (app: App, s: Fixed) => ({
+  id: s.id,
+  typedData: spendTypedData(app.network.domain, app.network.pay, { terms: spendTermsOf(s), validBefore: s.put_in_before }),
+});
+/** From here on it has its number and its end. */
+async function fix(app: App, row: SpendRow, wallet: Address): Promise<void> {
+  if (!app.spends) throw new Refusal('personal_pay.spends_unset', 'This can’t be paid from your wallet right now.');
+  if (wallet === row.partner) throw new Refusal('personal_pay.yourself', 'This is your own wallet.');
+  const { time } = seenNow(app);
+  const until = row.open_for === 0 ? 0n : time + BigInt(row.open_for);
+  const ends = [until === 0n ? null : until, row.last_moment];
+  const before = ends.reduce<bigint>((first, end) => (end !== null && end < first ? end : first), time + BigInt(row.sign_within));
+  if (before <= time) throw tooLate();
+  const terms = { payer: wallet, partner: row.partner, guard: row.guard, amount: BigInt(row.units), ours: BigInt(row.ours) };
+  const number = spendId(place(app), { ...terms, purpose: purposeOf(row.id, row.agreed), until });
+  await app.sql`
+    UPDATE spends SET from_wallet = ${wallet}, spend_id = ${number}, put_in_before = ${before}, until = ${until}
+    WHERE id = ${row.id} AND from_wallet IS NOT DISTINCT FROM ${row.from_wallet} AND NOT is_signed AND seen IS NULL AND outcome IS NULL`;
+}
+/**
+ * Its number is fixed the first time they look at it, by the network's clock and with the wallet they have then. Nobody has signed anything before that, so
+ * where they have another wallet by now, or only looked and came back too late, it is fixed anew.
+ */
+export async function spendWords(
+  app: App,
+  who: Who,
+  id: string,
+): Promise<{ spend: Spend; toSign: ToSign[]; terms: SpendTermsSaid | null }> {
+  const row = await ownSpend(app, who, id);
+  if (row.is_signed || row.seen !== null || row.outcome !== null || row.held_at !== null)
+    return { spend: await readSpend(app, who, id), toSign: [], terms: null };
+  const { wallet } = await walletOf(app, who);
+  // Made for the wallet they had then. It runs out by itself, and the service offers another.
+  if (row.only_wallet !== null && row.only_wallet !== wallet) throw tooLate();
+  if (row.from_wallet !== wallet) await fix(app, row, wallet);
+  const now = await ownSpend(app, who, id);
+  const open = isFixed(now) && !now.is_signed && now.outcome === null && now.put_in_before > seenNow(app).time;
+  const spend = await readSpend(app, who, id);
+  if (!open || !isFixed(now)) return { spend, toSign: [], terms: null };
+  const { chainId, token } = app.network.at;
+  const { partner, guard, ours, until } = spendTermsOf(now);
+  return { spend, toSign: [words(app, now)], terms: { chainId, token, partner, guard, ours: toAmount(ours), until: String(until) } };
+}
+
+/** The question that svc-money hasn't answered yet. */
+const waitsAs = (s: SpendRow): bigint | null => (s.asked_signature === null ? null : s.take_no);
+/** As with every payment here: written down first, promised by svc-money, and then sent by the watch. */
+export async function signSpend(
+  app: App,
+  who: Who,
+  { id, signature, proof }: { id: string; signature: string; proof?: string | undefined },
+): Promise<Spend> {
+  const row = await ownSpend(app, who, id);
+  const no = row.is_signed
+    ? waitsAs(row)
+    : await writeDown(app, who, { row, given: hexOf(signature), proof: hexOf(proof ?? '0x') }).catch(async (err: unknown) => {
+        // The press before this one can have written it down in the meantime. Then it goes on, whatever this one met.
+        if (!(err instanceof Refusal)) throw err;
+        const now = await ownSpend(app, who, id);
+        if (!now.is_signed) throw err;
+        return waitsAs(now);
+      });
+  if (no !== null) await app.promises?.take(no);
+  app.wake();
+  return readSpend(app, who, id);
+}
+async function writeDown(app: App, who: Who, { row, given, proof }: { row: SpendRow; given: Hex; proof: Hex }): Promise<bigint | null> {
+  if (!isFixed(row) || row.outcome !== null || row.held_at !== null || row.put_in_before <= seenNow(app).time) throw tooLate();
+  if (!(await signedBy(row.from_wallet, words(app, row).typedData, given))) throw wrongSignature();
+  await awake(app, who.id);
+  const { promises } = app;
+  return withMoney(app, { id: who.id, wallet: row.from_wallet }, async (tx, enough) => {
+    const now = await spendById(tx, row.id);
+    // Fixed anew while the signature was looked at.
+    if (now.spend_id !== row.spend_id) throw tooLate();
+    if (now.is_signed) return waitsAs(now);
+    if (row.card !== null) await mayPayWith(tx, { card: row.card, holder: who.id, units: BigInt(row.units) }, row.id);
+    await enough(BigInt(row.units));
+    const ours = promises === null ? null : await promises.next(tx);
+    const [done] = await tx`
+      UPDATE spends SET ${ours === null ? tx`signature = ${given}` : tx`asked_signature = ${given}, take_no = ${ours}`}, proof = ${proof}, signed_at = now(), said_no = NULL
+      WHERE id = ${row.id} AND spend_id = ${row.spend_id} AND NOT is_signed AND outcome IS NULL AND held_at IS NULL RETURNING id`;
+    if (!done) throw tooLate();
+    return ours;
+  });
+}
