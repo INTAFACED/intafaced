@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","5","Account made. Now Join Night Shift, with an app fee. The friend sent me this link, so I'll join. Still no sign of my money or a wallet though."]);
+await globalThis.nc.do(print, ["press","Join","Night","Shift"]);
