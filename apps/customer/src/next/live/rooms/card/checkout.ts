@@ -5,16 +5,19 @@ import {
   CARD_CONFIRM_TOTAL,
   cardConfirmationTypedData,
   cardPaymentTypedData,
+  heldCardPaymentTypedData,
+  heldCardProof,
   payOnceAddress,
   purposeOf,
   spendId,
   spendTypedData,
   walletCardProof,
 } from '@intafaced/personal-pay-vault';
-import { getAddress, parseUnits } from 'viem';
+import { getAddress, parseUnits, type Address, type Hex } from 'viem';
 import type { WalletCardView } from '../../../plug/rooms/card.ts';
-import type { TillCards, TillChoice } from '../../../plug/rooms/till.ts';
+import type { TillChoice } from '../../../plug/rooms/till.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
+import { checkCards, readCards } from './more.ts';
 import { byOwner, cardSignature, checkCard, readWalletCard, type CardDeps } from './wallet.ts';
 
 const units = (amount: string) => parseUnits(amountSchema.parse(amount), 6);
@@ -43,38 +46,73 @@ export async function walletChoice(deps: CheckoutDeps, amount: string) {
   };
 }
 
-type WalletChoice = NonNullable<Awaited<ReturnType<TillCards['offer']>>>;
 type Outcome = 'taken' | 'declined' | 'unanswered';
+
+interface Card {
+  readonly owner: Address;
+  readonly chainId: number;
+  readonly guard: Address;
+  readonly token: string;
+  readonly time: string;
+  readonly version: string;
+  /** What the till is told besides: one of the cards beside the everyday one. */
+  readonly card?: string;
+  proof(pays: { paymentId: Hex; to: Address; amount: bigint; deadline: bigint }): Promise<Hex>;
+}
+async function everyday(deps: CardDeps, check: () => Address, choice: TillChoice, amount: bigint, confirmed: boolean): Promise<Card> {
+  const view = await readWalletCard(deps);
+  const { owner, chainId, guard } = checkCard(view, check());
+  const card = view.current;
+  if (!card || view.pending || view.cardId !== choice.id) throw changed();
+  if (card.frozen) throw new Error('Your wallet card is frozen. Unfreeze it in Card before paying.');
+  if (card.version !== choice.version) throw changed();
+  const limit = overLimit(card, amount);
+  if (limit) throw new Error(limit);
+  if (needsOwner(card, amount) && !confirmed) throw new Error('Confirm this purchase again before paying.');
+  const at = { chainId, guard };
+  return {
+    ...{ owner, chainId, guard, token: view.token, time: view.time, version: card.version },
+    async proof(pays) {
+      const instruction = { cardId: view.cardId as Hex, version: BigInt(card.version), ...pays };
+      const signed = await cardSignature(deps, check, cardPaymentTypedData(at, instruction));
+      const second = confirmed ? await cardSignature(deps, check, cardConfirmationTypedData(at, instruction)) : undefined;
+      return walletCardProof(instruction, signed, second);
+    },
+  };
+}
+async function forOnePurchase(deps: CardDeps, check: () => Address, choice: TillChoice, amount: bigint): Promise<Card> {
+  const view = await readCards(deps);
+  const { owner, chainId, guard } = checkCards(view, check());
+  const card = view.cards.find((one) => one.id === choice.id);
+  // One that has just paid this sale is asked about at the till, which knows its own reservation. It never pays another one.
+  if (!card || card.state === 'making' || amount > units(card.limit)) throw changed();
+  if (card.state === 'ending' || card.state === 'ended' || card.state === 'missed')
+    throw new Error('This card is over. Choose another way to pay.');
+  return {
+    ...{ owner, chainId, guard, token: view.token, time: view.time, version: '1', card: card.id },
+    async proof(pays) {
+      const instruction = { cardId: card.id as Hex, ...pays };
+      return heldCardProof(instruction, await cardSignature(deps, check, heldCardPaymentTypedData({ chainId, guard }, instruction)));
+    },
+  };
+}
 
 /** Build what the token signs here, from the reviewed sale. Even the merchant is checked
  * against the page that was open when the person pressed. Never sign server-supplied bytes. */
-export async function payWithCard(deps: CardDeps, page: Page, choice: WalletChoice, confirmed: boolean): Promise<Outcome> {
+export async function payWithCard(deps: CardDeps, page: Page, choice: TillChoice, confirmed: boolean): Promise<Outcome> {
   const check = byOwner(deps);
   const result = await deps.alone(check().toLowerCase(), async (): Promise<Outcome> => {
-    const view = await readWalletCard(deps);
-    const { owner, chainId, guard } = checkCard(view, check());
-    const card = view.current;
-    if (
-      !card ||
-      view.pending ||
-      view.cardId !== choice.id ||
-      page.kind !== 'sale' ||
-      page.network.chainId !== chainId ||
-      getAddress(page.network.token) !== getAddress(view.token)
-    )
-      throw changed();
-    if (card.frozen) throw new Error('Your wallet card is frozen. Unfreeze it in Card before paying.');
-    if (card.version !== choice.version) throw changed();
     const amount = units(page.amount);
-    const limit = overLimit(card, amount);
-    if (limit) throw new Error(limit);
-    if (needsOwner(card, amount) && !confirmed) throw new Error('Confirm this purchase again before paying.');
+    const card = await (choice.once ? forOnePurchase(deps, check, choice, amount) : everyday(deps, check, choice, amount, confirmed));
+    const { owner, chainId, guard } = card;
+    if (page.kind !== 'sale' || page.network.chainId !== chainId || getAddress(page.network.token) !== getAddress(card.token))
+      throw changed();
     const partner = getAddress(page.leader.wallet);
     const sale = await deps
       .api()
       .scopedRest('get-paid', WALLET_CARD_BUY.path.replace(':code', encodeURIComponent(page.code)), WALLET_CARD_BUY.output, {
         method: 'POST',
-        body: { amount: page.amount, partner, version: card.version },
+        body: { amount: page.amount, partner, version: card.version, ...(card.card ? { card: card.card } : {}) },
       });
     check();
     if (!sale.ok) {
@@ -106,12 +144,12 @@ export async function payWithCard(deps: CardDeps, page: Page, choice: WalletChoi
       throw changed();
     const deadline = BigInt(Math.floor(Date.parse(spend.signBefore) / 1000));
     if (
-      deadline <= BigInt(view.time) ||
-      deadline > BigInt(view.time) + 240n ||
+      deadline <= BigInt(card.time) ||
+      deadline > BigInt(card.time) + 240n ||
       (page.dueAt && Date.parse(spend.signBefore) > Date.parse(page.dueAt))
     )
       throw changed();
-    const token = getAddress(view.token);
+    const token = getAddress(card.token);
     const pay = payOnceAddress(token);
     const terms = { payer: owner, partner, guard, amount, ours: 0n, purpose: purposeOf(id, agreed), until: 0n };
     const paymentId = spendId({ chainId, pay }, terms);
@@ -123,11 +161,7 @@ export async function payWithCard(deps: CardDeps, page: Page, choice: WalletChoi
       data.message.value !== String(amount)
     )
       throw changed();
-    const instruction = { cardId: view.cardId as `0x${string}`, version: BigInt(card.version), paymentId, to: partner, amount, deadline };
-    const at = { chainId, guard };
-    const signed = await cardSignature(deps, check, cardPaymentTypedData(at, instruction));
-    const second = confirmed ? await cardSignature(deps, check, cardConfirmationTypedData(at, instruction)) : undefined;
-    const proof = walletCardProof(instruction, signed, second);
+    const proof = await card.proof({ paymentId, to: partner, amount, deadline });
     const signature = await cardSignature(
       deps,
       check,
@@ -142,7 +176,13 @@ export async function payWithCard(deps: CardDeps, page: Page, choice: WalletChoi
     if (!paid?.ok) {
       if (
         paid &&
-        ['personal_pay.frozen', 'personal_pay.over_day', 'personal_pay.not_enough', 'personal_pay.wallet_off'].includes(paid.code ?? '')
+        [
+          'personal_pay.frozen',
+          'personal_pay.over_day',
+          'personal_pay.not_enough',
+          'personal_pay.wallet_off',
+          'personal_pay.card_over',
+        ].includes(paid.code ?? '')
       )
         throw new Error(paid.message);
       return 'unanswered';

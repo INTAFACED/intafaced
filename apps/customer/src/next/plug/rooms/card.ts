@@ -82,8 +82,18 @@ export interface WalletCard {
   read(): Promise<WalletCardView>;
   change(view: WalletCardView, settings: {perPayment: string; perDay: string; frozen: boolean}): Promise<WalletCardView>;
 }
+export type HeldCards = import('@intafaced/personal-pay-contract').HeldCards;
+export type HeldCard = HeldCards['cards'][number];
+/** Cards beside the everyday one that pay from the same wallet. */
+export interface MoreCards {
+  read(): Promise<HeldCards>;
+  /** For one purchase. The same `slot` again is the same card, also after an answer that never came. */
+  once(card: {slot: string; name: string; limit: string}): Promise<HeldCards>;
+  end(id: string): Promise<HeldCards>;
+}
 export interface CardPart {
   walletCard?: WalletCard;
+  moreCards?: MoreCards;
   readonly approved: import('../../plug').Live<readonly { id: string; to: string; amount: string; since: string }[]>;
   passPrice?():string;
   shopPass?(cardId:string,action:'open'|'pay'|'back'|'read'):Promise<import('./pay.ts').TillBill>;
