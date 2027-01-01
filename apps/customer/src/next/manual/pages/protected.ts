@@ -29,11 +29,17 @@ export default {
       has: [
         {
           steps: [
-            'Type `freeze` in Search. Freezing needs no proof, so it is quick.',
-            'If you think a stranger is in, type `somebody got in`. That signs out every device too, and goes through what they could have changed.',
-            'Opening the account again needs proof that it is you.',
+            'Type `freeze` in Search, and press Enter. If it asks for your password, type it.',
+            'Hold **Hold to freeze**. Every device is signed out, this one too.',
+            'If you think a stranger was in, type `somebody got in` instead. That also goes through what they could have changed.',
           ],
         },
+      ],
+    },
+    {
+      title: 'Do this today',
+      has: [
+        'Open your account and press **Add a passkey**. You need it, or an authenticator, to open a frozen account again by yourself. Without one, only support can do it.',
       ],
     },
     {

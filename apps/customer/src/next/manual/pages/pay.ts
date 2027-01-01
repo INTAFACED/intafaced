@@ -39,7 +39,7 @@ export default {
     {
       title: 'Somebody who isn’t here yet',
       has: [
-        'Choose **Send by link** and send them the link. Whoever opens it can collect the money, so send it only to that person. You can take it back until somebody has collected it.',
+        'Choose **Send by link** and send them the link. Whoever opens it can collect the money, so send it only to that person. You can take it back until somebody has collected it, and after a week it comes back by itself.',
       ],
     },
     {
@@ -63,7 +63,7 @@ export default {
           steps: [
             'Type `get paid` in Search.',
             'Say what you sell and for how much: once, every week or every month.',
-            'You get a link. Send it, or put it on your page.',
+            'Press **Create link**. Send it, or put it on your page.',
             'Whoever opens it pays into your wallet, with or without an account here.',
           ],
         },
