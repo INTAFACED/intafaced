@@ -9,7 +9,8 @@ import { wayOf } from '../setup/parts';
 import { createUnsent, UNSENT_MS } from './unsent';
 
 const partial = <T>(some: Partial<T>): T => some as T;
-const ONE = { market: 'BTC-PERP', typed: { size: '777' } };
+/** No run of digits that the time beside it can hold too. */
+const ONE = { market: 'BTC-PERP', typed: { size: '7.77' } };
 const OPEN = partial<Draft>({ do: 'open', market: 'BTC-PERP' });
 /** One page on this browser, for the account `of`. */
 function page(of: string | null = 'sam:0x12:exchange:own') {
@@ -73,13 +74,13 @@ it('a refusal brings nothing back over what was typed since, nor to another acco
     here.keep('phone/long/BTC-PERP', { ...ONE, typed: { size: '5' } });
     return no;
   });
-  expect(inBrowser()).not.toContain('777');
+  expect(inBrowser()).not.toContain('7.77');
   here.keep('phone/long/BTC-PERP', ONE);
   await here.sends(OPEN, async () => {
     here.turnsTo('kim:0x12:exchange:own');
     return no;
   });
-  expect(inBrowser()).not.toContain('777');
+  expect(inBrowser()).not.toContain('7.77');
 });
 it('keeps one of another market that another tab wrote meanwhile, and nothing from long ago', () => {
   const [one, two] = [page(), page()];

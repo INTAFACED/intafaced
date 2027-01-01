@@ -136,10 +136,15 @@ export function extractPushEndpoint(address: string): string | null {
 /** What a push device is known by. New keys on the same endpoint are still the same device. */
 export const deviceOf = (address: string): string => extractPushEndpoint(address) ?? address;
 
-/** What somebody is told of push: the address asked last, and who hears us. Once that one is gone, the newest device stands for the rest. */
+/**
+ * What somebody is told of push: the address asked last, and who hears us. Once that one is gone, the newest device stands for the rest. A device that
+ * hasn't said which sign-in it is in hears nothing, so it isn't named.
+ */
 function withDevices(asked: readonly ChannelTarget[], confirmed: readonly ChannelTarget[]): ChannelTarget[] {
-  const devices = confirmed.map((one) => deviceOf(one.address));
-  const push = asked.find((one) => one.channel === 'push') ?? confirmed[0];
+  const hear = confirmed.filter((one) => one.signIn);
+  const devices = hear.map((one) => deviceOf(one.address));
+  const push =
+    asked.find((one) => one.channel === 'push' && (one.verifiedAt === null || devices.includes(deviceOf(one.address)))) ?? hear[0];
   return [...asked.filter((one) => one.channel !== 'push'), ...(push ? [{ ...push, devices }] : [])].sort((a, b) =>
     a.channel.localeCompare(b.channel),
   );

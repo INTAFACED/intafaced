@@ -361,6 +361,22 @@ describe('device push setup and cross-user isolation', () => {
     hasSub = true;
     await reconcilePushOwner('user-b', { ...phone, devices: [PHONE] }, host);
     expect(unsub).toHaveBeenCalledTimes(5);
+
+    // Catches: a device of theirs the service doesn't name yet, thrown out of its own browser, and a stranger's leftover kept because nobody answered.
+    await reconcilePushOwner(null, null, host);
+    const asks = (answer: unknown) => {
+      hasSub = true;
+      unsub.mockClear();
+      return reconcilePushOwner('user-b', { ...phone, devices: [PHONE] }, host, fakeApi({ [NOTIFY_KEEP_DEVICE.name]: () => answer }));
+    };
+    expect(await asks({ ok: false, code: 'unavailable', message: '' })).toBe(false);
+    expect(unsub).not.toHaveBeenCalled();
+    expect(await asks({ ok: true, data: { kept: true } })).toBe(true);
+    expect(unsub).not.toHaveBeenCalled();
+    expect(readPushOwner()).toBe('user-b');
+    await reconcilePushOwner(null, null, host);
+    expect(await asks({ ok: true, data: { kept: false } })).toBe(false);
+    expect(unsub).toHaveBeenCalledTimes(1);
   });
 
   it('says for each device whether it hears, and how many others do', () => {

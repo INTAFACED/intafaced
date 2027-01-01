@@ -253,6 +253,7 @@ describe.skipIf(!available)('PostgresTargetStore — verified and unverified are
         channel: 'push',
         address: sub(n),
         locale: 'en',
+        signIn: 'here',
         verifyTokenHash: String(n).padStart(64, 'f'),
         verifyExpiresAt: new Date('2099-01-01T00:00:00.000Z'),
       });

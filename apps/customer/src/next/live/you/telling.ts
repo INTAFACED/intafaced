@@ -138,12 +138,15 @@ export async function disconnectPushForSignOut(api: ApiClient, host: PushHost = 
 
 /** Who has told the service this already, since the page opened. A failed call is made again with the next news. */
 let kept: string | null = null;
-async function keepHearing(api: ApiClient, user: string, endpoint: string): Promise<void> {
+/** Whether the service knows this device as theirs. */
+async function keepHearing(api: ApiClient, user: string, endpoint: string): Promise<'kept' | 'kept before' | 'not theirs' | 'no answer'> {
   const name = `${user} ${endpoint}`;
-  if (kept === name) return;
+  if (kept === name) return 'kept before';
   kept = name;
   const answer = await keepDevice(api, endpoint).catch(() => null);
-  if (!answer?.ok && kept === name) kept = null;
+  if (answer?.ok) return answer.data.kept ? 'kept' : 'not theirs';
+  if (kept === name) kept = null;
+  return 'no answer';
 }
 
 /**
@@ -153,6 +156,7 @@ async function keepHearing(api: ApiClient, user: string, endpoint: string): Prom
  *   points to a different device: immediately unsubscribes the stale browser subscription.
  * - Preserves the browser subscription when the platform is temporarily `off` or when `push` is muted (in both cases
  *   the server still holds the user's matching verified endpoint).
+ * True: the service didn't name this device as one that hears, and does from now on, so what it said is to be read again.
  */
 export async function reconcilePushOwner(
   currentUserId: string | null,
@@ -163,7 +167,7 @@ export async function reconcilePushOwner(
   } | null,
   host: PushHost = browserHost(),
   api: ApiClient | null = null,
-): Promise<void> {
+): Promise<boolean> {
   const owner = readPushOwner();
   const localEndpoint = await refreshLocalPushEndpoint(host);
   if (currentUserId === null) {
@@ -173,29 +177,36 @@ export async function reconcilePushOwner(
       clearPushOwner();
       setLocalPushEndpoint(null);
     }
-    return;
+    return false;
   }
-  if (enablingFor?.user === currentUserId && Date.now() < enablingFor.until) return;
+  if (enablingFor?.user === currentUserId && Date.now() < enablingFor.until) return false;
   if (owner !== null && owner !== currentUserId) {
     await unsubscribeDevice(host);
     clearPushOwner();
     setLocalPushEndpoint(null);
-    return;
+    return false;
   }
-  if (!serverPush || serverPush.state === 'asked' || serverPush.state === 'off') return;
+  if (!serverPush || serverPush.state === 'asked' || serverPush.state === 'off') return false;
   if (!localEndpoint) {
     if (owner === currentUserId) clearPushOwner();
-    return;
+    return false;
   }
   // One of theirs, whether it is active (`on`), muted (`not set up`, and the service still has it) or still waits for its code: keep it.
   if (endpointFromAddress(serverPush.to) === localEndpoint || serverPush.devices?.includes(localEndpoint)) {
     writePushOwner(currentUserId);
     // The service ends a device with its sign-in, so this one says which one it is in.
     if (api) await keepHearing(api, currentUserId, localEndpoint);
-    return;
+    return false;
+  }
+  // Not named: it may be one of theirs that hasn't said yet which sign-in it is in. Only the service knows.
+  if (api) {
+    const is = await keepHearing(api, currentUserId, localEndpoint);
+    if (is === 'kept') writePushOwner(currentUserId);
+    if (is === 'kept' || is === 'no answer') return is === 'kept';
   }
   // This browser holds a leftover PushSubscription that does not match the signed-in user's server push target.
   await unsubscribeDevice(host);
   clearPushOwner();
   setLocalPushEndpoint(null);
+  return false;
 }

@@ -219,9 +219,11 @@ describe('every device that said yes', () => {
     await verifyTarget(targets, { userId: ALICE, channel: 'push', address: PHONE, signIn: null });
     await bus.publish('venueUrgentNotice', makeUrgent({ alertKey: 'urgent:unnamed:1' }));
     expect(heard(push)).toEqual([]);
-    expect((await notify.listTargets(ALICE)).map((t) => t.devices)).toEqual([[deviceOf(PHONE)]]);
+    // It isn't shown as one that hears either.
+    expect(await notify.listTargets(ALICE)).toEqual([]);
     expect(await notify.keepDevice(BOB, deviceOf(PHONE), HERE)).toBe(false);
     expect(await notify.keepDevice(ALICE, deviceOf(PHONE), HERE)).toBe(true);
+    expect((await notify.listTargets(ALICE)).map((t) => t.devices)).toEqual([[deviceOf(PHONE)]]);
     await bus.publish('venueUrgentNotice', makeUrgent({ alertKey: 'urgent:unnamed:2' }));
     expect(heard(push)).toEqual(['phone']);
   });

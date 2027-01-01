@@ -17,6 +17,8 @@ import type { Notification } from './store.js';
 import { withNotifySpan } from './tracing.js';
 import { EMPTY_MUTE_PREFS, isChannelMuted, type ChannelMutePrefs, type MuteableChannel, type NotifySeverity } from './preferences/mute.js';
 
+const LIST_WAITS_MS = 1_000;
+
 const MAILED_KINDS: ReadonlySet<string> = new Set(['support.rate_request']);
 
 export interface DispatchOptions {
@@ -51,6 +53,8 @@ export interface ChannelOutcome {
   readonly code: RefusalCode | null;
   readonly detail: string | null;
   readonly retryable: boolean;
+  /** Nothing was sent and no delivery row says so, because nobody could say who hears. Whoever tries again by the rows has to look here too. */
+  readonly untold?: true;
 }
 
 export interface DispatchReport {
@@ -221,7 +225,14 @@ export class NotificationDispatcher {
           }
 
           if (unsure) {
-            outcomes.push({ channel, status: 'failed', code: null, detail: 'nobody could say which sign-ins are live', retryable: true });
+            outcomes.push({
+              channel,
+              status: 'failed',
+              code: null,
+              detail: 'nobody could say which sign-ins are live',
+              retryable: true,
+              untold: true,
+            });
             continue;
           }
 
@@ -379,10 +390,11 @@ export class NotificationDispatcher {
 
   /** Ends the devices whose sign-in has ended, so that a list of them names only who hears. */
   async endSilentDevices(userId: string): Promise<void> {
-    await this.hearing(
-      userId,
-      (await this.targets.verified(userId)).filter((one) => one.channel === 'push'),
-    );
+    const devices = (await this.targets.verified(userId)).filter((one) => one.channel === 'push');
+    let late: ReturnType<typeof setTimeout> | undefined;
+    // The list is part of the app's start, so a slow answer doesn't hold it up. Nobody is told anything by it.
+    await Promise.race([this.hearing(userId, devices), new Promise((resolve) => (late = setTimeout(resolve, LIST_WAITS_MS)))]);
+    clearTimeout(late);
   }
 
   /** One more device of theirs. The gateway sends nothing twice under one key, so another round reaches only whoever heard nothing. True: ask it again. */
