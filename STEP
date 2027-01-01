@@ -1,5 +1,11 @@
-print(await t.long('BTC', 1000, { stop: false }));
-await t.go('/trade');
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href);
-await t.snap('l-desk');
-print(await page.locator('button:visible, [role=tab]:visible, label:visible').allInnerTexts().then(a => a.map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ')));
+await page.getByRole('button',{name:'Market',exact:true}).filter({visible:true}).first().click();
+await page.getByText('Spread over time').filter({visible:true}).first().click();
+await page.getByRole('textbox',{name:/Size/}).filter({visible:true}).first().fill('800');
+await t.snap('l-ticket-spread');
+const b = page.getByRole('button',{name:/^Review/}).filter({visible:true}).last();
+print(await b.innerText()); await b.click();
+await page.getByRole('dialog').last().waitFor();
+await page.waitForTimeout(1500);
+print(await page.getByRole('dialog').last().innerText());
+await t.snap('l-spread-review');
+print(await page.getByRole('dialog').last().getByRole('button').allInnerTexts());
