@@ -1,5 +1,14 @@
-const act=()=>page.evaluate(()=>{const a=document.activeElement; return a.tagName+' '+(a.getAttribute('aria-label')||a.closest('label')?.innerText||a.textContent.slice(0,40))+' = '+(a.value??'')});
-await page.keyboard.press('Escape');
-await page.getByRole('button',{name:/desk/i}).last().click(); await page.waitForTimeout(2000); await page.evaluate(()=>document.activeElement?.blur());
-print('url '+page.url().replace(/.*invalid/,''));
-await page.keyboard.press('Shift+W'); await page.waitForTimeout(4000); print('⇧W second time: '+page.url().replace(/.*invalid/,'')+' focus '+await act()+' toFields='+await page.locator('.m-form .m-line input').count()); await t.snap('send-key-2');
+const win=async()=>{const d=page.locator('.summit dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | '):'(no window)'};
+await page.getByRole('button',{name:/desk/i}).last().click().catch(()=>{}); await page.waitForTimeout(2000); await page.evaluate(()=>document.activeElement?.blur());
+await page.getByRole('row',{name:/^BTC/}).first().click(); await page.waitForTimeout(800); await page.evaluate(()=>document.activeElement?.blur());
+await page.keyboard.press('Shift+M'); await page.keyboard.press('5'); await page.waitForTimeout(600); print('digit after refused ⇧M, size="'+await page.locator('.ticket label:has-text("Size") input').first().inputValue().catch(e=>'?')+'"');
+await page.getByText(/^Open orders/).first().click(); await page.waitForTimeout(700);
+for (const re of [/^Cancel BTC$/,/^Cancel all$/]) print('title '+await page.getByRole('button',{name:re}).first().getAttribute('title'));
+await page.getByText(/^Positions/).first().click(); await page.waitForTimeout(500);
+print('margin title '+await page.getByRole('button',{name:'Edit SOL margin'}).getAttribute('title'));
+await page.getByRole('button',{name:/Trading account/}).first().click(); await page.waitForTimeout(700);
+print('acct titles '+JSON.stringify(await page.locator('.moneyLines button').evaluateAll(b=>b.map(x=>x.title)))); await t.snap('account-titles');
+await page.keyboard.press('Escape'); await page.waitForTimeout(400); await page.evaluate(()=>document.activeElement?.blur());
+await page.keyboard.press('Control+/'); await page.waitForTimeout(900);
+if ((await win())==='(no window)') { await page.getByRole('button',{name:/shortcut|\?/i}).last().click(); await page.waitForTimeout(900); }
+print('list: '+(await win()).slice(0,1800)); await t.snap('key-list');
