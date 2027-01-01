@@ -1,4 +1,0 @@
-const tp = await open('phone'); const ph = tp.page;
-await ph.reload(); await ph.waitForTimeout(12000);
-await tp.ask('what happened while I was away'); await ph.waitForTimeout(6000);
-await tp.snap('p-search-fine');
