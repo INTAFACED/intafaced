@@ -1,7 +1,5 @@
 const r = [];
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await t.go('/money'); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: /^Buy$/ }).first().click(); await page.waitForTimeout(2500);
+await page.getByRole('button', { name: /BitcoinBTC .* Buy/ }).first().click(); await page.waitForTimeout(3000);
 r.push((await kit.pressable(page)).slice(0,900));
-r.push((await page.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,700));
+r.push((await page.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,900));
 return r;
