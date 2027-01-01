@@ -121,7 +121,9 @@ export function journey(t, print) {
     async closes(what, name) {
       await t.go('/home');
       await t.says('Open positions', 40_000);
-      await wait(2500);
+      // A row that still shows the last visit has no quick actions yet.
+      for (const end = performance.now() + 120_000; !(await t.see(what)).there && performance.now() < end;) await wait(500);
+      await wait(1500);
       // What is read later can move the row a little, so the finger may need a second go, as anybody's does.
       for (let go = 1; go <= 3; go++) {
         const { at, view } = await t.there(/^BTC ?1×/);
