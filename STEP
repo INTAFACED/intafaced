@@ -1,1 +1,4 @@
-return [page.url(), await page.locator('body').innerText()].join('\n').slice(0, 2500);
+await page.getByText('Try an example').click();
+await page.waitForTimeout(3000);
+await t.snap('gp-example');
+return (await page.locator('body').innerText()).slice(0, 2000) + '\n---\n' + JSON.stringify(await kit.pressable(page)).slice(0,1500);
