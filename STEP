@@ -1,8 +1,7 @@
-const txt=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.getByText('Home',{exact:true}).first().click();
-await page.waitForTimeout(4000);
-print('Home after OK:', (await txt()).match(/.{0,80}held back.{0,200}/)?.[0] || '(no held-back sentence)');
-print('record', await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.includes('held-back')||k.includes('line')).map(([k,v])=>k.split(':').pop()+'='+v.slice(0,200)).join('\n')));
-await t.ask('one click trading');
+for(let i=0;i<2;i++){await page.keyboard.press('Escape'); await page.waitForTimeout(400);}
+await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click();
+await page.waitForTimeout(3000);
+print(await t.ask('one click trading'));
 await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
 await t.snap('b1-oneclick');
+const d=page.getByRole('dialog'); print('dialog', (await d.count()) ? (await d.first().innerText()).replace(/\n+/g,' | ').slice(0,700) : 'none');
