@@ -16,6 +16,7 @@ import type {
   Needs,
   Offer,
   Page,
+  PaidInto,
   Payment,
   PracticeChat,
   Purchase,
@@ -29,6 +30,7 @@ import type {
 import type { Dec, Live, Refused } from '../../plug';
 
 export type {
+  PaidInto,
   Ahead,
   Arrived,
   Back,
@@ -142,6 +144,10 @@ export interface GetPaidPart {
   /** Everybody who opens a link of theirs sees what they made or lost with the wallet that is open here. It signs that it is theirs. */
   showTrading(): Promise<Done<MyTrading>>;
   hideTrading(): Promise<Done<MyTrading>>;
+  /** What they sell is paid into the wallet that is open here. It signs that it is theirs, and older links say that they are old. */
+  payInto(): Promise<Done<PaidInto>>;
+  /** Into the wallet that the app gave them again. */
+  payIntoOurs(): Promise<Done<PaidInto>>;
   /** Never more than `Came.left`. The same amount of what was left goes back once, on however many devices it is pressed. */
   giveBack(payment: Came, amount: Dec): Promise<Done<Back>>;
   /** One that they signed and their own wallet hasn't sent yet (`Came.toSend`). However often it is pressed, it goes back once. */

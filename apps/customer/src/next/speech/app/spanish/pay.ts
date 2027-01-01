@@ -572,6 +572,33 @@ export default {
   'One payment, straight to your wallet. The invoice number is added when you create it.':
     'Un solo pago, directo a tu billetera. El número de factura se añade al crearla.',
   'The link can’t be paid again.': 'El enlace no se puede pagar otra vez.',
+  'You’re paid into another wallet now, so this link can’t be paid any more, and it says so. Create a new one and send that.':
+    'Ahora cobras en otra billetera, así que este enlace ya no se puede pagar, y lo dice. Crea uno nuevo y envía ese.',
+  'Pays your old wallet. Create a new link': 'Paga a tu billetera anterior. Crea un enlace nuevo',
+  'Paid into': 'Dónde cobras',
+  'Choose a wallet': 'Elige una billetera',
+  'Your own wallet': 'Tu propia billetera',
+  'Your own wallet, {wallet}': 'Tu propia billetera, {wallet}',
+  'Your INTAFACED wallet': 'Tu billetera de INTAFACED',
+  'Your INTAFACED wallet, {wallet}': 'Tu billetera de INTAFACED, {wallet}',
+  'No wallet yet.': 'Aún no tienes billetera.',
+  'New links pay the new wallet.': 'Los enlaces nuevos pagan a la billetera nueva.',
+  'Your open link stops working and says so. New links pay the new wallet.':
+    'Tu enlace abierto deja de funcionar y lo dice. Los enlaces nuevos pagan a la billetera nueva.',
+  'Your {n} open links stop working and say so. New links pay the new wallet.':
+    'Tus {n} enlaces abiertos dejan de funcionar y lo dicen. Los enlaces nuevos pagan a la billetera nueva.',
+  'Connect your online shop again, and give cashiers a new link. Members keep the payments they signed, into the old wallet.':
+    'Conecta de nuevo tu tienda en línea y da un enlace nuevo a los cajeros. Los miembros mantienen los pagos que firmaron, a la billetera anterior.',
+  'Keep this one': 'Dejar esta',
+  'Use my INTAFACED wallet': 'Usar mi billetera de INTAFACED',
+  'Use {wallet}': 'Usar {wallet}',
+  'Use {wallet} instead': 'Usar {wallet} en su lugar',
+  'To be paid into another wallet, such as MetaMask, open it here first.':
+    'Para cobrar en otra billetera, como MetaMask, ábrela aquí primero.',
+  'Refunds leave the wallet that was paid. A contract wallet, such as Safe, can’t be used.':
+    'Los reembolsos salen de la billetera que cobró. Una billetera de contrato, como Safe, no sirve.',
+  'Paid into your wallet {wallet}. Open that one and press again. Nothing was sent.':
+    'Se cobró en tu billetera {wallet}. Abre esa y pulsa de nuevo. No se envió nada.',
   Qty: 'Cant.',
   'The due date has passed, so this link can’t be paid any more. Create a new invoice to ask again.':
     'La fecha de vencimiento ya pasó, así que este enlace ya no se puede pagar. Crea una factura nueva para volver a cobrar.',

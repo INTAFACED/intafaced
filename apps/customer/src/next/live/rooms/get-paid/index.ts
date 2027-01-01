@@ -35,6 +35,9 @@ import {
   TRADING_HIDE,
   TRADING_SHOW,
   tradingData,
+  paidIntoData,
+  PAID_INTO_OURS,
+  PAID_INTO_SET,
   type Back,
   type Came,
   type Member,
@@ -53,6 +56,7 @@ import type { ApiResult } from '../../../../shared/api';
 import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToSend, wrongToStop, type Read } from '../../../get-paid/may-sign';
 import { add } from '../../../base/dec';
 import { asksSix, isLarge, isSwapped, isTheirs, linkWith, scannedWith } from '../../../get-paid/whose';
+import { shortOf } from '../../../get-paid/trading-says';
 import { freeUsed, INVITE_USED, isAhead, isBought } from '../../../get-paid/words';
 import type { Live, Refused } from '../../../plug';
 import type { Done, GetPaidPart } from '../../../plug/rooms/get-paid';
@@ -481,6 +485,30 @@ export function createGetPaid(
       look();
       return done;
     });
+  const payInto: GetPaidPart['payInto'] = () =>
+    act('Preparing', (user) =>
+      withWallet(async (wallet) => {
+        const now = morning.read(),
+          seller = 'value' in now ? now.value.paidInto?.seller : null;
+        if (!('value' in now) || !seller) return no('next.unread', AWAY);
+        const at = Math.floor(Date.now() / 1000),
+          signatures = await signAll(
+            [{ id: 'paid-into', typedData: paidIntoData({ wallet, seller, at, network: now.value.network }) }],
+            user,
+            wallet,
+          );
+        if ('refused' in signatures) return signatures;
+        const done = await sure(PAID_INTO_SET, {}, { wallet, at, signature: signatures[0]?.signature });
+        look();
+        return done;
+      }),
+    );
+  const payIntoOurs: GetPaidPart['payIntoOurs'] = () =>
+    act('Saving', async () => {
+      const done = await sure(PAID_INTO_OURS, {});
+      look();
+      return done;
+    });
   /** One that nobody signed in time is over, and the next one of the same amount has the next number. On two devices it is the same one. */
   const backFor = async (user: string, { id: payment, left, backComing }: Came, amount: string) => {
     for (let again = 0; ; again++) {
@@ -548,6 +576,9 @@ export function createGetPaid(
         if (!('value' in now)) return no('next.unread', AWAY);
         const own = { back: back.id, to, amount, network: now.value.network };
         if (toSign.length === 0) return handOver({ user, wallet }, own);
+        const paid = String(toSign[0]?.typedData.message['from']).toLowerCase();
+        if (paid !== wallet.toLowerCase())
+          return no('next.other_wallet', `Paid into your wallet ${shortOf(paid)}. Open that one and press again. Nothing was sent.`);
         const wrong = await wrongToGiveBack(toSign, { wallet: to }, { wallet, amount, network: now.value.network });
         if (wrong !== null) return no('next.differs', wrong);
         const kept = await ward(null);
@@ -600,6 +631,8 @@ export function createGetPaid(
     inviteAgain,
     showTrading,
     hideTrading,
+    payInto,
+    payIntoOurs,
     giveBack,
     sendBack,
     receipt: (of) => ('sold' in of ? sure(CAME_RECEIPT, { id: of.sold }) : sure(BUY_RECEIPT, { id: of.bought })),

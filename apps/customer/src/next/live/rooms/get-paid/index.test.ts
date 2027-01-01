@@ -538,3 +538,34 @@ it('a trading wallet signs its own address and its leader’s name, and only the
   expect(await no.part.showTrading()).toMatchObject({ refused: 'next.wallet_rejected' });
   expect(no.asked).toEqual([]);
 });
+
+// Catches: a wallet that signs to be paid for somebody else, and links that go on naming the old one without a word.
+it('the wallet that is open here signs its own address and the seller’s name, and only then are they paid into it', async () => {
+  const fields: Partial<Morning> = { network, paidInto: { wallet: OTHER, own: false, seller: 'maya' } },
+    morning = fields as Morning,
+    mine = { wallet: ME, own: true, seller: 'maya' };
+  const { part, asked, signed } = room(() => ok(mine), { morning });
+  expect(await part.payInto()).toEqual({ done: mine });
+  const [is] = signed;
+  expect(is?.kind === 'typedData' ? is.typedData : null).toMatchObject({
+    primaryType: 'PayInto',
+    message: { wallet: ME, seller: '@maya', what: expect.stringContaining('This moves no money.') },
+  });
+  expect(asked).toEqual([{ path: '/v1/paid-into', body: { wallet: ME, at: expect.any(Number), signature: '0x11' } }]);
+  const no = room(() => ok(mine), { morning, signs: { status: 'rejected' } as SignResult });
+  expect(await no.part.payInto()).toMatchObject({ refused: 'next.wallet_rejected' });
+  expect(no.asked).toEqual([]);
+});
+it('a refund of what another wallet was paid names that wallet, and signs nothing with this one', async () => {
+  const { toSign } = await sale({ to: OTHER });
+  const words = toSign.slice(0, 1).map((one) => {
+    const message = { ...one.typedData.message, from: LEADER };
+    return { ...one, typedData: { ...one.typedData, message } };
+  });
+  const { part, signed } = room(() => ok({ back: { id: 'b' }, toSign: words }), { morning: { network } as Morning });
+  expect(await part.giveBack({ id: IDS[0], wallet: OTHER, left: '50' } as never, '50')).toMatchObject({
+    refused: 'next.other_wallet',
+    words: expect.stringContaining('0x2222…2222'),
+  });
+  expect(signed).toEqual([]);
+});

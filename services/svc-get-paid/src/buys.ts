@@ -51,6 +51,7 @@ export const SHUT: Record<NonNullable<ReturnType<typeof shutOf>>, string> = {
   overdue: 'The time to pay this has passed. Ask for a new one.',
   door: 'The group can’t let anybody in right now. Nothing was charged.',
   service: 'Payments can’t go out right now. Nothing was charged.',
+  moved: 'The seller is paid into another wallet now. Ask for a new link. Nothing was sent.',
 };
 /** So many seconds somebody has to send what they signed from their own wallet. Meanwhile it keeps the sale for them. */
 const THEIR_TIME = 600n;
@@ -323,9 +324,14 @@ export async function words(app: App, buyer: Buyer, id: string): Promise<{ purch
     }
   }
   const rows = member(now) && !isTooLate(now, nowOf(app) ?? 0n) ? toSignOf(now) : [];
+  if (rows.length > 0) notMoved(now);
   for (const p of rows) await app.gate.check({ id: p.id, seller: now.offer.to_wallet, units: BigInt(p.units) });
   // Somebody who has stopped, or been put out, gets nothing more to sign for this one.
   return { purchase: await purchaseOf(app, now), toSign: rows.map((p) => ({ id: p.id, typedData: app.network.payData(termsOf(p)) })) };
+}
+/** What is signed from now on would go to a wallet that the seller has left. */
+export function notMoved({ offer }: Whole): void {
+  if (offer.moved_at !== null) throw over(SHUT.moved);
 }
 const member = ({ member: m, offer }: Whole): boolean => m.stop_asked_at === null && offer.state !== 'ended';
 
@@ -428,6 +434,7 @@ async function signOnce(app: App, buyer: Buyer, { id, signatures, payNow = false
     if (!now || now.member.wallet !== wallet || now.member.buyer !== before.member.buyer || now.member.given !== before.member.given)
       throw notFound();
     if (!member(now)) throw over('This one is over. Nothing was signed away.');
+    notMoved(now);
     // The price changed while they were signing: what they read isn't what it costs now, so they read it again.
     if (priceOf(now) !== priceOf(before)) throw over('The price has just changed. Look at it again.');
     const left = toSignOf(now).filter((p) => good.has(p.id));
