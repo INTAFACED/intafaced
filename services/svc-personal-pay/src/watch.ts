@@ -411,6 +411,7 @@ export class Watch {
       SELECT sent_tx, before_tx FROM payments WHERE outcome IS NULL AND seen IS NULL AND sent_tx IS NOT NULL
       UNION ALL SELECT sent_tx, before_tx FROM card_changes WHERE sent_tx IS NOT NULL
       UNION ALL SELECT sent_tx, before_tx FROM held_cards WHERE NOT settled AND sent_tx IS NOT NULL
+      UNION ALL SELECT sent_tx, before_tx FROM card_leaves WHERE NOT settled AND sent_tx IS NOT NULL
       UNION ALL SELECT sent_tx, before_tx FROM links WHERE outcome IS NULL AND sent_tx IS NOT NULL AND ${needsCall(sql, head)}
       UNION ALL SELECT sent_tx, before_tx FROM spends WHERE outcome IS NULL AND sent_tx IS NOT NULL AND ${needsStep(sql, head)}
       UNION ALL SELECT sent_tx, before_tx FROM spend_refunds WHERE outcome IS NULL AND seen IS NULL AND sent_tx IS NOT NULL LIMIT 500`;
@@ -570,8 +571,8 @@ export class Watch {
     // Control calls are owner-signed and versioned. They share this relayer's nonce queue.
     // A missed card read leaves its instruction in the outbox. It must not delay a refund.
     for (const read of [cardChanges, ...(app.moreCards ? [heldCardChanges] : [])]) {
-      const changes = await read(app, head).catch(() => {
-        app.log.warn('Card changes could not be read. Trying again next round.');
+      const changes = await read(app, head).catch((err: unknown) => {
+        app.log.warn({ err: messageOf(err) }, 'Card changes could not be read. Trying again next round.');
         return null;
       });
       if (!changes) continue;

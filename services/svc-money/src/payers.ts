@@ -281,10 +281,12 @@ const ward = async (db: Db, app: App, userId: string): Promise<Ward> => {
  * What was signed and can still go, and stands in no line of a promise: there is none for its number, or one that is for less, for somebody else, for later
  * or for a shorter time. What nobody can hand in any more isn't here, as the network's last final block says it and not our own clock.
  */
-async function signedAlone(db: Db, userId: string): Promise<SignedAlone[]> {
+async function signedAlone(db: Db, { network }: App, userId: string): Promise<SignedAlone[]> {
+  // A card that they shared is no payment. What somebody pays with it stands here by itself.
+  const { cards } = network;
   const rows = await db<SignatureRow[]>`
     SELECT s.* FROM signatures s
-    WHERE NOT EXISTS (SELECT 1 FROM promises c WHERE c.by = s.wallet AND c.nonce = s.nonce) AND s.user_id = ${userId} AND s.went IS NULL AND NOT s.seen AND s.over_at IS NULL AND s.dies_at > COALESCE((SELECT final_time FROM network), 0)
+    WHERE s.pay_to <> ${cards} AND NOT EXISTS (SELECT 1 FROM promises c WHERE c.by = s.wallet AND c.nonce = s.nonce) AND s.user_id = ${userId} AND s.went IS NULL AND NOT s.seen AND s.over_at IS NULL AND s.dies_at > COALESCE((SELECT final_time FROM network), 0)
       AND NOT EXISTS (
         SELECT 1 FROM promises p WHERE p.wallet = s.wallet AND p.nonce = s.nonce AND p.room <> 'save' AND (
           p.ended = 'final' OR (
@@ -333,7 +335,7 @@ const opened = async (db: Db, app: App, userId: string): Promise<OpenPayments> =
       SELECT *, ${withBack(db)} FROM promises WHERE user_id = ${userId} AND ended IS NULL AND (let_go_at IS NULL OR seen IS NOT NULL)
       ORDER BY GREATEST(valid_from, extract(epoch FROM now())), id DESC`,
   ),
-  signed: await signedAlone(db, userId),
+  signed: await signedAlone(db, app, userId),
   sending: await sending(db, userId),
 });
 export const open = (app: App, userId: string): Promise<OpenPayments> => opened(app.sql, app, userId);

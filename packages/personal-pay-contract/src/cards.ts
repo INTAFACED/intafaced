@@ -221,7 +221,7 @@ export const SHARED_CARDS_END = defineProcedure({
   name: 'personal_pay.cards.end_shared',
   method: 'POST',
   path: '/v1/cards/end-shared',
-  refusals: { 'personal_pay.sign_in': 'UNAUTHORIZED' },
+  refusals: { 'personal_pay.sign_in': 'UNAUTHORIZED', 'personal_pay.input_invalid': 'BAD_REQUEST' },
   /** How many were still open. */
   output: z.object({ ended: z.number().int().nonnegative() }),
 });

@@ -82,6 +82,8 @@ const MOST_PAGES = 400;
 export class Network {
   /** The only contracts that put money into savings, the newest first: each address follows from its code and these dollars. */
   readonly savings: readonly Address[];
+  /** The contract of the cards that their owner shares. */
+  readonly cards: Address;
   private readonly blocks: Blocks;
   private constructor(
     private readonly client: PublicClient,
@@ -89,6 +91,7 @@ export class Network {
     private readonly token: Address,
   ) {
     this.savings = [savingsPlace(token), firstSavingsPlace(token)].map(({ address }) => lowerHex(address));
+    this.cards = lowerHex(moreCardsAddress(payOnceAddress(token)));
     const header = async (which: { blockNumber: bigint } | { blockHash: Hex }): Promise<Header> => this.client.getBlock(which);
     this.blocks = new Blocks({ byNumber: (blockNumber) => header({ blockNumber }), byHash: (blockHash) => header({ blockHash }) });
   }
@@ -251,7 +254,7 @@ export class Network {
     if (paid.cardId === null) return its;
     // Somebody else can hold this card, and then the dollars were its owner's. The contract says whose it is, and that never changes.
     const { owner } = await this.client.readContract({
-      address: moreCardsAddress(payOnceAddress(this.token)),
+      address: this.cards,
       abi: MORE_CARDS_ABI,
       functionName: 'read',
       args: [paid.cardId],

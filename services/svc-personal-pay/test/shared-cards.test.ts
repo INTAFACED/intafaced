@@ -68,7 +68,8 @@ async function shared(owner: Human, holder: Human, limit: string, { by = owner }
     limit,
     deadline: String(deadline),
     signature: await sign(heldCardTypedData(at(), terms)),
-    with: holder.handle,
+    // The world calls them by their name and a number.
+    with: holder.key.replace(/-\d+$/, ''),
     wallet: holder.wallet.address,
     end: await sign(endCardTypedData(at(), walletCardId(owner.wallet.address, slot))),
     ...(now.leave && {
@@ -83,9 +84,17 @@ async function shared(owner: Human, holder: Human, limit: string, { by = owner }
 const ready = (who: Human, id: string) =>
   until('the card to pay', () => list(who), { good: (all) => all.cards.some((c) => c.id === id && c.state === 'ready') });
 async function card(owner: Human, holder: Human, limit: string): Promise<string> {
-  const body = await shared(owner, holder, limit);
-  await w.ok(owner, HELD_CARD_SHARE, { body });
-  const id = walletCardId(owner.wallet.address, body.slot);
+  // Right after the last one is over the network takes a moment to take the leave back, and the answer says so.
+  const { slot } = await until(
+    'the card to be made',
+    async () => {
+      const body = await shared(owner, holder, limit);
+      const { status } = await w.ask(owner, HELD_CARD_SHARE, { body });
+      return { slot: body.slot, status };
+    },
+    { good: ({ status }) => status === 200 },
+  );
+  const id = walletCardId(owner.wallet.address, slot);
   await ready(owner, id);
   return id;
 }

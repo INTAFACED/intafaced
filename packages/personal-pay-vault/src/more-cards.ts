@@ -7,6 +7,7 @@ import {
   keccak256,
   maxUint256,
   parseAbi,
+  parseSignature,
   toHex,
   type Address,
   type Hex,
@@ -146,15 +147,19 @@ export const endCardCall = (owner: Address, slot: Hex, signature: Hex): Hex =>
 export const sharedPayCall = (t: SpendTerms, { validBefore, signature, proof }: { validBefore: bigint; signature: Hex; proof: Hex }): Hex =>
   encodeFunctionData({ ...call, functionName: 'pay', args: [t, validBefore, signature, proof] });
 
-const TOKEN = parseAbi([
+export const LEAVE_ABI = parseAbi([
   'function allowance(address owner, address spender) view returns (uint256)',
   'function nonces(address owner) view returns (uint256)',
-  'function permit(address owner, address spender, uint256 value, uint256 deadline, bytes signature)',
+  'function permit(address owner, address spender, uint256 value, uint256 deadline, uint8 v, bytes32 r, bytes32 s)',
 ]);
-export const LEAVE_ABI = TOKEN;
-/** Hands the owner's word to the dollars themselves that nobody of these cards takes any more. It has no end of its own, and can do nothing else. */
-export const leaveOffCall = (owner: Address, guard: Address, signature: Hex): Hex =>
-  encodeFunctionData({ abi: TOKEN, functionName: 'permit', args: [owner, guard, 0n, maxUint256, signature] });
+/** Hands the owner's word to the dollars themselves. Any USDC reads it in these three parts, also the test ones. */
+export function leaveCall(
+  { owner, guard, value, deadline }: { owner: Address; guard: Address; value: bigint; deadline: bigint },
+  signature: Hex,
+): Hex {
+  const { r, s, yParity } = parseSignature(signature);
+  return encodeFunctionData({ abi: LEAVE_ABI, functionName: 'permit', args: [owner, guard, value, deadline, 27 + yParity, r, s] });
+}
 
 const PROOF = [
   {

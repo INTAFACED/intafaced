@@ -20,15 +20,20 @@ ALTER TABLE personal_pay.spends ADD CONSTRAINT spends_shared CHECK (
 CREATE INDEX spends_asks_owner ON personal_pay.spends (card_owner, ask_at DESC) WHERE ask_at IS NOT NULL;
 CREATE INDEX spends_card_owner ON personal_pay.spends (card_owner) WHERE card_owner IS NOT NULL AND outcome IS NULL;
 
--- The owner let the contract of the shared cards take dollars. Here is their own word that takes that back, for when the last shared card is over.
+-- The owner's own two words in the dollars themselves: that the contract of the shared cards may take them, and the one right after it that it may not any
+-- more, for when the last shared card is over.
 CREATE TABLE personal_pay.card_leaves (
   wallet text NOT NULL CHECK (wallet ~ '^0x[0-9a-f]{40}$'),
   guard text NOT NULL CHECK (guard ~ '^0x[0-9a-f]{40}$'),
   PRIMARY KEY (wallet, guard),
+  on_call text NOT NULL,
   off_call text NOT NULL,
+  -- The number of `off_call` among the owner's words. The other one has the number before it.
   off_number numeric(78, 0) NOT NULL,
   settled boolean NOT NULL DEFAULT false,
   sent_at timestamptz,
+  -- Which of the two was sent last.
+  sent_off boolean NOT NULL DEFAULT false,
   sent_tx text,
   before_tx text
 );

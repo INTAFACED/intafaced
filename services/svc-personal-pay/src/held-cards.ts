@@ -7,11 +7,10 @@ import {
   endCardCall,
   endCardTypedData,
   heldCardTypedData,
-  leaveOffCall,
+  leaveCall,
   leaveTypedData,
   readCardProof,
   setCardCall,
-  shareCardCall,
   walletCardId,
   type HeldCard,
 } from '@intafaced/personal-pay-vault';
@@ -270,15 +269,21 @@ async function make(
       if (others.length === 0 || leave.allowed < SHARED_LEAVE / 2n)
         throw new Refusal('personal_pay.leave_needed', 'Your wallet has to allow shared cards first. Nothing was made. Try again.');
     }
-    if (given !== null)
+    if (given !== null) {
+      // The word that takes the last leave back is on its way and uses up the number that these two were signed for. It is over in a moment.
+      const [going] = await tx`
+        SELECT 1 FROM card_leaves WHERE wallet = ${wallet} AND guard = ${lowerHex(guard)} AND sent_off AND NOT settled AND off_number >= ${(given.number - 1n).toString()}
+        FOR UPDATE`;
+      if (going) throw unseen();
       await tx`
-        INSERT INTO card_leaves (wallet, guard, off_call, off_number) VALUES (${wallet}, ${lowerHex(guard)}, ${given.off}, ${given.number.toString()})
-        ON CONFLICT (wallet, guard) DO UPDATE SET off_call = excluded.off_call, off_number = excluded.off_number, settled = false,
-          sent_at = NULL, sent_tx = NULL, before_tx = NULL`;
+        INSERT INTO card_leaves (wallet, guard, on_call, off_call, off_number) VALUES (${wallet}, ${lowerHex(guard)}, ${given.on}, ${given.off}, ${given.number.toString()})
+        ON CONFLICT (wallet, guard) DO UPDATE SET on_call = excluded.on_call, off_call = excluded.off_call, off_number = excluded.off_number, settled = false,
+          sent_at = NULL, sent_off = false, sent_tx = NULL, before_tx = NULL`;
+    }
     await tx`
       INSERT INTO held_cards (id, guard, owner, owner_wallet, holder, holder_wallet, slot, name, units, deadline, request_hash, make_call, owner_handle, holder_handle, end_ready)
       VALUES (${id}, ${lowerHex(guard)}, ${who.id}, ${wallet}, ${lent?.holder ?? who.id}, ${lent?.wallet ?? wallet}, ${slot}, ${input.name}, ${terms.limit.toString()},
-        ${terms.deadline}, ${hash}, ${given === null ? setCardCall(terms, signature) : shareCardCall(terms, signature, given.leave)},
+        ${terms.deadline}, ${hash}, ${setCardCall(terms, signature)},
         ${lent?.names.owner ?? null}, ${lent?.names.holder ?? null}, ${lent ? endCardCall(wallet, slot, lent.end) : null})`;
   });
   app.wake();
@@ -295,7 +300,12 @@ async function leaveSigned(app: App, owner: Address, asked: { signature: string;
     signedBy(owner, word(0n, asked.number + 1n, maxUint256), off),
   ]);
   if (both.includes(false)) throw wrongSignature();
-  return { leave: { value: SHARED_LEAVE, until, signature }, off: leaveOffCall(owner, network.moreCards, off), number: asked.number + 1n };
+  const at = { owner, guard: network.moreCards };
+  return {
+    on: leaveCall({ ...at, value: SHARED_LEAVE, deadline: until }, signature),
+    off: leaveCall({ ...at, value: 0n, deadline: maxUint256 }, off),
+    number: asked.number + 1n,
+  };
 }
 
 /** A stop waits for nobody: neither for a frozen account, nor for a payment that is on its way. */
@@ -319,7 +329,7 @@ async function end(app: App, which: ReturnType<Db>): Promise<number> {
     WHERE ${which} AND end_asked_at IS NULL AND end_ready IS NOT NULL RETURNING id`;
   const cards = ended.map(({ id }) => id);
   if (cards.length > 0)
-    await app.sql`UPDATE spends SET held_at = now() WHERE card IN ${app.sql(cards)} AND NOT is_signed AND seen IS NULL AND outcome IS NULL AND held_at IS NULL`;
+    await app.sql`UPDATE spends SET held_at = now() WHERE card IN ${app.sql(cards)} AND ask_at IS NOT NULL AND NOT is_signed AND seen IS NULL AND outcome IS NULL AND held_at IS NULL`;
   app.wake();
   return ended.length;
 }
@@ -386,6 +396,8 @@ export async function heldCardChanges(app: App, head: Head) {
       await later();
       continue;
     }
+    // Before its owner's dollars may be taken it could pay nothing. That word goes first, and the next round looks again.
+    if (!ends && isShared(row) && (await leaveAt(app, row.owner_wallet, head.hash)).allowed < BigInt(row.units)) continue;
     const may = async () => {
       if (ends) return true;
       const pause = await pauseNow(app, row.owner);
@@ -412,47 +424,72 @@ export async function heldCardChanges(app: App, head: Head) {
       },
     });
   }
-  return [...ready, ...(await leavesOver(app, head))];
+  return [...(await leavesDue(app, head)), ...ready];
 }
-/** Nobody of theirs pays with a shared card any more, so the contract's leave in their dollars goes too. Their word for it lies here since they gave it. */
-async function leavesOver(app: App, head: Head) {
+interface LeaveRow {
+  readonly wallet: Address;
+  readonly owner: string | null;
+  readonly on_call: Hex;
+  readonly off_call: Hex;
+  readonly off_number: string;
+  readonly sent_off: boolean;
+  readonly sent_tx: Hex | null;
+  readonly before_tx: Hex | null;
+}
+/**
+ * The owner's word in the dollars that shared cards may take them, before the first one is made. And the one that takes it back, as soon as nobody pays with
+ * a shared card of theirs any more: it lies here since they gave the first.
+ */
+async function leavesDue(app: App, head: Head) {
   const { sql, network } = app;
-  const rows = await sql<{ wallet: Address; off_call: Hex; off_number: string; sent_tx: Hex | null; before_tx: Hex | null }[]>`
-    SELECT * FROM card_leaves l WHERE guard = ${lowerHex(network.moreCards)} AND NOT settled
-      AND (sent_at IS NULL OR sent_at < now() - ${app.settings.PERSONAL_PAY_RETRY_SECONDS} * interval '1 second')
-      AND NOT EXISTS (SELECT 1 FROM held_cards c WHERE c.owner_wallet = l.wallet AND c.guard = l.guard AND c.holder <> c.owner
-        AND (NOT c.settled OR (c.end_asked_at IS NULL AND NOT c.missed)))
-    ORDER BY sent_at NULLS FIRST LIMIT 25`;
+  const rows = await sql<LeaveRow[]>`
+    SELECT l.*, (SELECT c.owner FROM held_cards c WHERE c.owner_wallet = l.wallet AND c.guard = l.guard AND c.holder <> c.owner
+        AND (NOT c.settled OR (c.end_asked_at IS NULL AND NOT c.missed)) LIMIT 1) AS owner
+    FROM card_leaves l WHERE guard = ${lowerHex(network.moreCards)} AND NOT settled
+      AND (sent_at IS NULL OR sent_at < now() - ${app.settings.PERSONAL_PAY_RETRY_SECONDS} * interval '1 second' OR NOT sent_off)
+    ORDER BY sent_at NULLS FIRST LIMIT 100`;
   const ready = [];
   for (const row of rows) {
+    const { owner } = row;
     const same = sql`wallet = ${row.wallet} AND guard = ${lowerHex(network.moreCards)} AND off_number = ${row.off_number}`;
     const later = () => sql`UPDATE card_leaves SET sent_at = now() WHERE ${same}`;
-    const number = BigInt(row.off_number);
-    // Taken back for good, or their wallet has used that number for another word, and then this one can't go any more.
-    const final = await leaveAt(app, row.wallet, head.finalHash);
-    if (final.number > number || (final.number === number && final.allowed === 0n)) {
-      await sql`UPDATE card_leaves SET settled = true WHERE ${same}`;
-      continue;
+    const off = BigInt(row.off_number);
+    const now = await leaveAt(app, row.wallet, head.hash);
+    // While one of their cards is open, all that is due is the first word, until it stands.
+    if (owner !== null && now.number !== off - 1n) continue;
+    if (owner === null) {
+      // Taken back for good, or their wallet has used that number for another word, and then this one can't go any more.
+      const final = await leaveAt(app, row.wallet, head.finalHash);
+      if (final.number > off || (final.number >= off - 1n && final.allowed === 0n && now.allowed === 0n)) {
+        await sql`UPDATE card_leaves SET settled = true WHERE ${same}`;
+        continue;
+      }
+      if (now.number !== off) continue;
     }
-    if ((await leaveAt(app, row.wallet, head.hash)).number !== number) {
+    const isOff = owner === null;
+    const may = async () => {
+      // Taking it back can only take away, so a frozen account doesn't hold that up.
+      if (owner === null) return true;
+      const pause = await pauseNow(app, owner);
+      if (pause && !pause.now) return true;
       await later();
-      continue;
-    }
-    // It can only take away what they gave, so a frozen account doesn't hold it up.
-    const may = () => Promise.resolve(true);
+      return false;
+    };
+    const before = row.sent_off === isOff ? row : { sent_tx: null, before_tx: null };
     ready.push({
-      row,
-      call: { to: network.at.token, data: row.off_call },
+      row: { sent_tx: before.sent_tx, before_tx: before.before_tx },
+      call: { to: network.at.token, data: isOff ? row.off_call : row.on_call },
       steps: {
         may,
         goes: may,
         waits: later,
         sent: later,
-        write: async (tx: Hex, before: Hex | null) =>
-          (await sql`UPDATE card_leaves SET sent_tx = ${tx}, before_tx = ${before}, sent_at = now() WHERE ${same} RETURNING wallet`)
-            .length === 1,
+        write: async (tx: Hex, prior: Hex | null) =>
+          (
+            await sql`UPDATE card_leaves SET sent_tx = ${tx}, before_tx = ${prior}, sent_off = ${isOff}, sent_at = now() WHERE ${same} RETURNING wallet`
+          ).length === 1,
         unwrite: (tx: Hex) =>
-          sql`UPDATE card_leaves SET sent_tx = ${row.sent_tx}, before_tx = ${row.before_tx} WHERE ${same} AND sent_tx = ${tx}`,
+          sql`UPDATE card_leaves SET sent_tx = ${before.sent_tx}, before_tx = ${before.before_tx} WHERE ${same} AND sent_tx = ${tx}`,
         fail: async () => {
           await later();
         },

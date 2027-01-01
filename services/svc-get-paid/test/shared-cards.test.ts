@@ -1,0 +1,179 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import * as call from '@intafaced/get-paid-contract';
+import { MONEY_RECEIPTS } from '@intafaced/money-contract';
+import {
+  DEPLOYER,
+  LEAVE_ABI,
+  SHARED_LEAVE,
+  approveCardTypedData,
+  heldCardPaymentTypedData,
+  heldCardProof,
+  heldCardTypedData,
+  leaveCall,
+  leaveTypedData,
+  moreCardsAddress,
+  moreCardsDeployment,
+  payOnceAddress,
+  payOnceDeployment,
+  purposeOf,
+  setCardCall,
+  sharedPayCall,
+  spendId,
+  spendTypedData,
+  walletCardDeployment,
+  walletCardId,
+} from '@intafaced/personal-pay-vault';
+import type { SpendDoor } from '@intafaced/personal-pay-contract/spend-door';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { getAddress, parseUnits, type Hex } from 'viem';
+import { USD } from './support/chain.js';
+import type { Money } from './support/money.js';
+import { until, World, type Human } from './support/world.js';
+import { signWith } from './practice-town/people.js';
+
+/** A sale that somebody pays with a card of somebody else, and that goes back: the real token, contracts, till and svc-money. */
+let w: World;
+let money: Money;
+const pay = payOnceAddress(USD);
+const guard = moreCardsAddress(pay);
+type Offered = Parameters<SpendDoor['offer']>[0];
+const asked = new Map<string, Offered>();
+const termsOf = (r: Offered) => ({
+  payer: getAddress(r.payer ?? ''),
+  partner: getAddress(r.partner),
+  guard: getAddress(r.guard ?? ''),
+  amount: parseUnits(r.amount, 6),
+  ours: 0n,
+  purpose: purposeOf(r.id, r.agreed),
+  until: 0n,
+});
+const at = () => ({ chainId: w.app.network.at.chainId, guard });
+beforeAll(async () => {
+  w = await World.create({ town: false });
+  money = await w.withMoney();
+  await w.start();
+  for (const data of [payOnceDeployment(USD), walletCardDeployment(pay), moreCardsDeployment(pay)]) await w.chain.stranger(DEPLOYER, data);
+  await w.finish();
+  // Stands in only for the handoff to the payments service.
+  Object.assign(w.app, {
+    spends: {
+      offer: async (r: Offered) => {
+        asked.set(r.id, r);
+        return {
+          payer: r.payer,
+          partner: r.partner.toLowerCase(),
+          payment: spendId({ chainId: at().chainId, pay }, termsOf(r)),
+          chainId: at().chainId,
+          contract: pay,
+          spend: { amount: r.amount, signBefore: r.signBefore, agreed: r.agreed },
+        };
+      },
+    },
+  });
+});
+afterAll(async () => w?.stop());
+
+/** `limit` a day, out of the owner's wallet. */
+async function shared(owner: Human, holder: Human, limit: bigint): Promise<Hex> {
+  const slot: Hex = `0x${randomBytes(32).toString('hex')}`;
+  const deadline = (await w.chain.read.getBlock()).timestamp + 300n;
+  const from = owner.wallet.address;
+  const nonce = await w.chain.read.readContract({ address: USD, abi: LEAVE_ABI, functionName: 'nonces', args: [from] });
+  const leave = { owner: from, guard, value: SHARED_LEAVE, nonce, deadline };
+  await w.chain.stranger(USD, leaveCall(leave, await signWith(owner.wallet, leaveTypedData(w.app.network.domain, leave))));
+  const terms = { owner: from, slot, holder: holder.wallet.address, limit, version: 0n, deadline };
+  await w.chain.stranger(guard, setCardCall(terms, await signWith(owner.wallet, heldCardTypedData(at(), terms))));
+  await w.rounds();
+  return walletCardId(from, slot);
+}
+
+it('a sale paid with a shared card goes back to the card’s owner, and never to who held it', async () => {
+  const [seller, owner, holder] = [await w.person('shop', 5), await w.person('owner', 600), await w.person('holder', 10)];
+  const partner = seller.wallet.address;
+  const card = await shared(owner, holder, 20_000_000n);
+  const till = async (amount: string) => {
+    const { code } = await w.offer(seller, { kind: 'sale', title: 'Camera', amount });
+    return (who: Human, more: { ask?: true } = {}) =>
+      [who, call.WALLET_CARD_BUY, { params: { code }, body: { amount, partner, version: '1', card, ...more } }] as const;
+  };
+  const buy = await till('500');
+  // Its owner doesn't pay with it, and the holder asks first.
+  expect(await w.no(...buy(owner))).toBe('409 get_paid.shut');
+  expect(await w.no(...buy(holder))).toBe('409 get_paid.shut');
+  const held = await w.ok(...buy(holder, { ask: true }));
+  expect(await w.ok(...buy(holder, { ask: true }))).toEqual(held);
+  // For one purchase only one till holds a card. A shared one pays at several.
+  expect((await w.ok(...(await till('3'))(holder))).state).toBe('ready');
+
+  // The holder signs, the owner says yes, and svc-money promises the owner's dollars.
+  const r = asked.get(held.id);
+  if (!r) throw new Error('never offered');
+  const terms = termsOf(r);
+  const before = BigInt(Date.parse(r.signBefore ?? '') / 1000);
+  const payment = {
+    cardId: card,
+    paymentId: spendId({ chainId: at().chainId, pay }, terms),
+    to: terms.partner,
+    amount: terms.amount,
+    deadline: before,
+  };
+  const [card1, yes, signature] = [
+    await signWith(holder.wallet, heldCardPaymentTypedData(at(), payment)),
+    await signWith(owner.wallet, approveCardTypedData(at(), payment)),
+    await signWith(holder.wallet, spendTypedData(w.app.network.domain, pay, { terms, validBefore: before })),
+  ];
+  const whose = { userId: owner.id, wallet: owner.wallet.address.toLowerCase() };
+  const taken = await money.people.take({
+    ...whose,
+    takes: [
+      {
+        key: `spend:${held.id}:1`,
+        amount: '500',
+        to: pay.toLowerCase(),
+        toUser: null,
+        nonce: payment.paymentId,
+        validFrom: null,
+        diesAt: new Date(Number(before) * 1000).toISOString(),
+        what: { kind: 'purchase', title: 'Camera', payee: 'shop' },
+        refunds: null,
+        by: holder.wallet.address.toLowerCase(),
+      },
+    ],
+  });
+  expect(taken.ok).toBe(true);
+  expect(await money.people.purse(whose)).toMatchObject({ has: '600', promised: '500', free: '100' });
+  await w.chain.stranger(guard, sharedPayCall(terms, { validBefore: before, signature, proof: heldCardProof(payment, card1, yes) }));
+  await w.finish();
+  expect([await w.balance(owner), await w.balance(holder), await w.balance(seller)]).toEqual([100_000_000n, 10_000_000n, 505_000_000n]);
+  const { code } = buy(holder)[2].params;
+  const sale = await until('the till to see it', () => w.ok(seller, call.SALE_READ, { params: { code } }), {
+    good: (s) => s.came.some((c) => c.final),
+  });
+  await until('the owner’s purse to see it', () => money.people.purse(whose), { good: (p) => p.has === '100' && p.promised === '0' });
+
+  // All of it back: to whoever paid, and no limit of the seller's counts it.
+  const [came] = sale.came;
+  expect(came?.wallet).toBe(owner.wallet.address.toLowerCase());
+  const back = randomUUID();
+  const made = await w.ok(seller, call.BACKS_CREATE, { params: { id: came?.id ?? '' }, body: { id: back, amount: '500', left: '500' } });
+  await w.ok(seller, call.BACK_SIGN, { params: { id: back }, body: await w.signed(seller.wallet, made.toSign) });
+  await until('the refund to arrive', () => w.balance(owner), { good: (now) => now === 600_000_000n });
+  await w.finish();
+  expect([await w.balance(holder), await w.balance(seller)]).toEqual([10_000_000n, 5_000_000n]);
+  const sellers = { userId: seller.id, wallet: partner.toLowerCase() };
+  expect((await money.people.purse(sellers)).day.frees).toEqual([]);
+  // A second one is refused: nothing is left of it.
+  expect(
+    await w.no(seller, call.BACKS_CREATE, { params: { id: came?.id ?? '' }, body: { id: randomUUID(), amount: '1', left: '500' } }),
+  ).toBe('409 get_paid.more_than_came');
+  const url = `${money.url}${MONEY_RECEIPTS.path}`;
+  const receipts = await until(
+    'the receipt to say it',
+    () =>
+      fetch(url, { headers: w.door.says(owner.key) }).then(
+        (a) => a.json() as Promise<{ receipts: { amount: string; refunded: string }[] }>,
+      ),
+    { good: (all) => all.receipts?.[0]?.refunded === '500' },
+  );
+  expect(receipts.receipts).toMatchObject([{ amount: '500', refunded: '500' }]);
+});
