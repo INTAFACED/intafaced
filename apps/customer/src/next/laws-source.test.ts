@@ -488,6 +488,59 @@ live/alerts.ts
   createAlerts() watch#0 → open
   editOf() → targetPrice
   lookAt() → sub#1:mark
+live/alone/index.ts
+  .builder → fee.to | fee
+  .fee → fee
+  .free → value
+  .maxOpen → limits.open
+  .maxOrder → each
+  .mostBps → fee.mostBps | fee
+  .next → add#0:actionKey
+  .orderValue → each ×2
+  .runs → began ×2
+  .says → says
+  .stopPercent → stop
+  .totalLoss → limits.total
+  .value → value ×2
+  =allowed → fee
+  =asks → value
+  =beside → beside ×2
+  =by → typedData ×2 | allowed ×2
+  =does → elsewhere
+  =ended → size
+  =of → open
+  =signedBy → by
+  clearEnded() → add#0:id
+live/alone/later.ts
+  .free → free
+live/alone/shape.ts
+  .amount → amount ×2
+  .arrives → left.arrives | left
+  .ask → quote.ask
+  .at → made
+  .bid → quote.bid
+  .elsewhere → elsewhere
+  .from → from ×2
+  .holds → open ×2
+  .leaving → left
+  .lost → lost
+  .made → made
+  .net → net
+  .off → size
+  .percent → net | size | openPrice
+  .permission → left
+  .settled → settled
+  .size → size
+  .stop → stop
+  .to → to ×2
+  .today → made.today | made
+  .unexplained → unexplained
+  .until → to
+  .wants → target
+  =count → elsewhere
+  =runOf → left
+  Your wallet # → wallet
+  nowOf() → add#0:ours ×2 | add#0:wallets | elsewhere
 live/around-later.ts
   .away → daily.away
 live/around.ts
@@ -1593,6 +1646,24 @@ live/money/have.ts
   parts() compare#0 → value
   parts() compare#1 → value
   together() filter#0 → amount
+live/money/ideas.ts
+  .made → value ×2
+  .net → net
+  .takes → amount
+  .value → value
+  .watch → add#0:tell
+  =asksItsTrades → made
+  =isMissing → value ×2
+  =left → sub#0:total | sub#1:net
+  =madeInAll → made.total | made | net
+  =midnight → max#0:began
+  =readsIdeas → value
+  =today → made.today | made
+  =worthOf → made.worth | made | worth
+  =worths → value
+  madeBy() dec#0 → net
+  madeBy() row#2 → sub#0:total | sub#1:today
+  madeBy() row#3 → fees
 live/money/index.ts
   .all → total
   .amount → total | sub#0:amount | sub#1:fee | amount ×5 | worth ×2
@@ -9859,7 +9930,7 @@ ui/lab/alone/parts.tsx
   =left → asRun.open
   =lies → worth ×2
   =lost → noBetter#0:of
-  =made → inAll | net
+  =made → inAll
   =ms → max·0 | max#1:from
   =one → each
   =own → elsewhere
@@ -12585,6 +12656,10 @@ live/act.ts → 5 | 2
 live/alert-refresh.ts → 2 | 0
 live/alerts.feature.ts → 0 | 1
 live/alerts.ts → 9 | 21
+live/alone/ideas-alone.feature.ts → 0 | 1
+live/alone/index.ts → 19 | 9
+live/alone/said.ts → 0 | 8
+live/alone/shape.ts → 15 | 1
 live/around-later.ts → 0 | 2
 live/cell.ts → 0 | 1
 live/copy/before.ts → 0 | 4
@@ -12647,6 +12722,7 @@ live/money/coins.ts → 2 | 0
 live/money/copied.ts → 8 | 4
 live/money/files.ts → 0 | 8
 live/money/have.ts → 20 | 22
+live/money/ideas.ts → 13 | 6
 live/money/index.ts → 81 | 15
 live/money/lists.ts → 22 | 6
 live/money/months-kept.ts → 1 | 4
@@ -12995,7 +13071,7 @@ ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9
 ui/glass/way-back.ts → 5 | 0
 ui/glass/would.ts → 4 | 0
-ui/lab/alone/parts.tsx → 14 | 27
+ui/lab/alone/parts.tsx → 13 | 27
 ui/lab/alone/words.ts → 15 | 11
 ui/lab/index.tsx → 6 | 2
 ui/lab/parts.tsx → 6 | 14
