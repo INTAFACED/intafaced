@@ -1,7 +1,8 @@
-const p = c1.page, q = c2.page; const phrase = 'UNFREEZE ACCOUNT ' + cid.slice(0, 8);
-const conf = p.getByLabel(/^Type unfreeze/i).first(); await conf.fill(phrase); await p.getByRole('button', { name: /^Ask a second founder to approve lifting/i }).click({ timeout: 5000 }); await kit.wait(3000);
-const packet = await p.evaluate(() => [...document.querySelectorAll('textarea, input')].map((e) => e.value).find((v) => v.length > 120)); print('packet', packet?.length, (await sq(p, 9000)).slice(1500, 2600));
-globalThis.packet = packet;
-// the same founder tries to approve it
-const box = (x) => x.getByLabel('Request packet', { exact: true }).first(); await box(p).fill(packet); await kit.wait(800); const ap = (x) => x.getByRole('button', { name: /^Approve/i }).first(); print('OWN APPROVE enabled?', await ap(p).isEnabled().catch((e) => kit.why(e))); await ap(p).click({ timeout: 4000 }).catch((e) => print(kit.why(e))); await kit.wait(2500); print('OWN', (await sq(p, 9000)).slice(1900, 3200));
-await q.goto(A.ADMIN + '/accounts'); await kit.wait(2000); await q.getByLabel('Platform user ID').fill(cid); await q.getByRole('button', { name: 'Inspect account', exact: true }).click(); await kit.wait(2500); await box(q).fill(packet); await kit.wait(1000); print('B READS', (await sq(q, 9000)).slice(1700, 2900)); print((await kit.pressable(q)).slice(500, 1500)); await c2.snap('b-reads');
+const p = c1.page, q = c2.page, phrase = 'UNFREEZE ACCOUNT ' + cid.slice(0, 8);
+const go = async (x, name) => { await x.getByLabel(/^Type UNFREEZE ACCOUNT .* to approve or run/i).first().fill(phrase); await x.getByRole('button', { name }).first().click({ timeout: 5000 }).catch((e) => print(kit.why(e))); await kit.wait(3000); const s = await sq(x, 9000); return s.slice(s.search(/Approval id/i), s.search(/Close or reopen/i)).slice(0, 1200); };
+print('RUN TOO EARLY', await go(p, /^Run the approved/i));
+print('B APPROVES', await go(q, /^Approve this request/i)); await c2.snap('b-approved');
+print('RUN', await go(p, /^Run the approved/i)); await c1.snap('ran');
+print('RUN AGAIN', await go(p, /^Run the approved/i));
+await kit.signIn(cust, cust.who).catch((e) => print('SIGNIN', kit.why(e))); print('CUSTOMER', cust.page.url().replace(kit.PUBLIC, ''), await sq(cust.page, 500)); print('BOOK', await cust.book()); print('MAILS', purposes(cust.who.email));
+print('CLOSE', await cust.close('BTC').catch((e) => kit.why(e)));
