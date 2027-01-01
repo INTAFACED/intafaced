@@ -1,7 +1,11 @@
-const S = kit.wait; const q = Q, v = q.page; 
-X.prf = async (one) => { const { credentials } = await one.keep(); const c = await one.page.context().newCDPSession(one.page); await c.send('WebAuthn.disable').catch((e) => print('off ' + e.message.slice(0, 80))); await c.send('WebAuthn.enable');
-  const { authenticatorId } = await c.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } });
-  for (const credential of credentials) await c.send('WebAuthn.addCredential', { authenticatorId, credential }); return credentials.length; };
-print('passkeys moved ' + await X.prf(q));
-const mk = v.getByRole('button', { name: 'Make my main key' }); await mk.click(); await S(7000);
-await q.snap('p-key2'); print((await X.text(v, 900)));
+const S = kit.wait; const q = Q, v = q.page;
+X.hold = async (p, n, ms = 2500) => { const e = p.getByRole('button', { name: n }).last(); await e.scrollIntoViewIfNeeded(); const x = await e.boundingBox(); await p.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await p.mouse.down(); await p.waitForTimeout(ms); await p.mouse.up(); };
+for (const a of ['0x1111111111111111111111111111111111111111', '0x2222222222222222222222222222222222222222', '0x3333333333333333333333333333333333333333']) {
+  await v.getByLabel(/^A friend/).first().fill(a); await S(600);
+  const n = v.getByLabel('What you call them').first(); if (await n.count()) await n.fill('Friend ' + a[2]);
+  await v.locator('.k-set').getByRole('button', { name: 'Add', exact: true }).first().click(); await S(1500);
+  for (const again of await v.locator('.k-set').getByRole('button', { name: /anyway|Yes|Use it/ }).all()) { await again.click(); await S(800); }
+}
+print((await X.text(v, 1100)));
+await v.getByRole('button', { name: 'Look at it once more' }).last().click(); await S(3500); print('REVIEW ' + await X.text(v, 900)); await q.snap('p-review');
+if (await v.getByRole('button', { name: /Hold to protect/ }).count()) { await X.hold(v, /Hold to protect/); await S(12000); print('AFTER ' + await X.text(v, 1300)); await q.snap('p-made'); }
