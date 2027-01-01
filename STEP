@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","4","Cross margin 5x, ok, it says it. Hold to buy, fine."]);
+await globalThis.nc.do(print, ["hold","Hold","to","long","BTC"]);
