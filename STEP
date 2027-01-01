@@ -1,0 +1,26 @@
+const p = await open('phone');
+await p.page.addInitScript(() => {
+  if (window.__log) return;
+  window.__log = [];
+  let last = '';
+  const look = () => {
+    const body = document.querySelector('.sh-body.you.phone');
+    if (!body) return;
+    const top = body.getBoundingClientRect().top;
+    const rows = [...body.children].map((c) => [
+      (c.querySelector('h1,h2')?.textContent ?? c.textContent).slice(0, 26), Math.round(c.getBoundingClientRect().height),
+      c.querySelectorAll('.y-row').length, (c.querySelector('p')?.textContent ?? '').slice(0, 40)]);
+    const w = [...body.querySelectorAll('button')].find((b) => /^Your wallet/.test(b.textContent));
+    const s = JSON.stringify([w ? Math.round(w.getBoundingClientRect().top - top) : null, rows]);
+    if (s !== last) { last = s; window.__log.push([Math.round(performance.now()), s]); }
+  };
+  setInterval(look, 8);
+});
+for (let i = 0; i < 4; i++) {
+  await p.page.goto(new URL('/uc/account', p.page.url()).href);
+  await p.page.waitForTimeout(4500);
+  print('== load', i);
+  for (const [at, s] of await p.page.evaluate(() => window.__log)) print(at, s);
+}
+await p.snap('account');
+print(await p.page.evaluate(() => document.querySelector('.sh-body.you.phone').innerText));
