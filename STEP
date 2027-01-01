@@ -1,1 +1,4 @@
-print('alive ' + page.url())
+const pg = p.page;
+print('laptop push=' + await page.evaluate(() => sessionStorage.getItem('walk-push')) + ' phone push=' + await pg.evaluate(() => sessionStorage.getItem('walk-push')) + ' phone at ' + pg.url());
+print((await pg.evaluate(() => [...document.querySelectorAll('button,a')].filter((b) => /sign ?out/i.test(b.innerText + (b.getAttribute('aria-label') ?? ''))).map((b) => b.tagName + ' "' + b.innerText.replace(/\n/g, ' ') + '" aria=' + b.getAttribute('aria-label') + ' vis=' + !!b.offsetParent + ' in: ' + b.closest('li,section,form,div')?.innerText.replace(/\n/g, ' ').slice(0, 120)))).join('\n') || 'no sign-out button');
+await p.snap('w1-phone');
