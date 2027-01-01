@@ -1,13 +1,2 @@
-await page.goto(page.url()); await page.waitForTimeout(5000);
-for (const line of ['limit buy sol $500 at 55 stop 50', 'if sol drops to 55 buy $500 stop 50']) {
- await t.ask(line); await page.waitForTimeout(2500);
- print('>>', line, '=>', (await kit.squash(page.locator('body'))).slice(0,420));
- await t.snap('z-limit-'+line.slice(0,2));
- await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-}
-t = await home('phone');
-await page.waitForTimeout(3000);
-await t.ask('buy sol $600 in 3 steps from 59 to 57 stop 54'); await page.waitForTimeout(3000);
-print('PHONE', (await kit.squash(page.locator('body'))).slice(0,900));
-await t.snap('z-ph-ladder');
-print(await kit.pressable(page).then(x=>x.slice(0,500)));
+t = open('phone');
+print(Object.keys(t).join(' '));
