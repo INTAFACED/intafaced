@@ -6449,7 +6449,7 @@ ui/desk/PriceFrom.tsx
   sizeWords() units#0 → size
   sizeWords() → size
   stop # → stop
-  target # → target
+  take profit # → target
 ui/desk/Review.tsx
    goes to the exchange. The one on our server stays as it is. → trigger ×3
    still waits. The rest is still open. Remainder unconfirmed. → preview.effect
@@ -6528,7 +6528,7 @@ ui/desk/Review.tsx
   About # → size
   Amount → amount
   Attached stop → stop
-  Attached target → target
+  Attached take profit → target
   Available once it fills Available → before.free | before | freeAfter
   Available → before.free | before | free
   Average if all fill → average
@@ -7304,9 +7304,9 @@ ui/desk/chart/stage.ts
   =zero → entry
   Last .at → last | c
   Mark .at → mark
-  New stop New target . → drag.mark
-  New stop New target .value → drag.to
-  New stop New target .y → drag.to
+  New stop New take profit . → drag.mark
+  New stop New take profit .value → drag.to
+  New stop New take profit .y → drag.to
   Stop · if hit .value → pickedStop
   VAH → high
   VAL → low

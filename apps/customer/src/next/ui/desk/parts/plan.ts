@@ -618,11 +618,11 @@ export function usePlan(m: Market, seat: Seat = '') {
                       ? NO_RANGE
                       : 'Enter a stop price'
                     : !selected && targets.fields.some((one) => !valid(one.at))
-                      ? 'Enter a price for each target'
+                      ? 'Enter a price for each take profit'
                       : !selected && targets.fields.some((one) => !valid(one.percent))
-                        ? 'Enter how much each target closes'
+                        ? 'Enter how much each take profit closes'
                         : !selected && !targets.draft && targetValue && !valid(targetValue)
-                          ? 'Enter a target price'
+                          ? 'Enter a take profit price'
                           : timed && !(until > Date.now())
                             ? 'Choose a future expiry'
                             : sizeIn === 'base' && cmp(toStep(sizeValue, m.sizeStep, 'floor'), sizeValue) !== 0

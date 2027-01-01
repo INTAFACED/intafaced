@@ -75,7 +75,7 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
     ['long btc 5000 with a 2% trailing stop', /^Trade: Long BTC, \$5,000 .*stop 98\.00, follows 2% behind/],
     [
       'long btc 5000 stop 2%, take half at 110 and the rest at 120',
-      /^Trade: Long BTC, \$5,000 .*stop 98\.00 · targets 50% at 110\.00, 50% at 120\.00/,
+      /^Trade: Long BTC, \$5,000 .*stop 98\.00 · take profits 50% at 110\.00, 50% at 120\.00/,
     ],
     ['add $500 to my eth long', /^Trade: long eth \$500 .*Where is the stop\?/],
     ['double my position', /^Trade: long eth 10 eth .*Where is the stop\?/],
@@ -91,7 +91,7 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
     ['breakeven', /^Trade: Protect ETH · stop to entry · only open position/],
     ['trailing stop 2%', /^Do: ETH.*the stop follows the price · 2% .*98\.00/],
     ['trail my eth stop', /^Do: Let the stop follow the price · How far behind the price\?/],
-    ['take profit eth 120', /^Trade: Protect ETH · target 120\.00/],
+    ['take profit eth 120', /^Trade: Protect ETH · take profit 120\.00/],
     ['take half at 120 and the rest at 140', /^Do: ETH.*take profit in 2 parts · 50% at 120\.00, 50% at 140\.00/],
     ['take 60% at 120 and 60% at 140 on eth', /^Do: Take profit in parts · Together that is more than the whole trade\./],
     ['targets 120 and 140', /^Do: Take profit in parts · How much closes at each\?/],

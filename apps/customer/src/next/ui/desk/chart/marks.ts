@@ -38,6 +38,14 @@ export interface Mark {
   closes?: string;
   id?: string;
 }
+// Use the whole trading term or its short form. A state, price direction or rung number must survive a narrow chart.
+export function tagName(name: string, arrow: string, extra: string | undefined, fits: (label: string) => boolean): string {
+  const full = arrow + name;
+  if (extra && fits(`${full} ${extra}`)) return `${full} ${extra}`;
+  if (fits(full)) return full;
+  return full.replace(/\b[Tt]ake profit\b/, 'TP').replace(/^(↑ |↓ )?(\d+) more$/, '$1$2');
+}
+
 export interface Mine {
   position?: Position;
   /** The positions are old or couldn't be read. */
