@@ -1,0 +1,23 @@
+# Tries the sealing on GitHub's own machine. Never merged.
+name: Seal try
+on:
+  push:
+    branches: [local/5649-night-log-try]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"; s="$GITHUB_WORKSPACE/tooling/ci/sealed.sh"
+          mkdir -p days; head -c 900000 /dev/urandom | base64 > days/day-1.txt; echo all > days/all.txt
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -out own 2>/dev/null; openssl pkey -in own -pubout -out own.pub
+          SEAL_PUB=own.pub "$s" seal days a.sealed; SEAL_KEY=own "$s" open a.sealed back; diff -r days back; echo "came back the same"
+          "$s" seal days b.sealed; ls -l b.sealed
+          if SEAL_KEY=own "$s" open b.sealed other; then exit 1; fi; echo "only the box opens the real one"
