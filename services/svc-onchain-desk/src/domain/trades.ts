@@ -22,12 +22,12 @@ interface Row {
 
 /**
  * Everything that traded for this wallet, out of our own tables, so a network that is slow holds nothing up. Of its order account only what belongs to an
- * order of ours: such a one pays the wallet, and what another app made there may pay anybody.
+ * order of ours: such a one pays the wallet, and what another app made there may pay anybody. What our practice network gave the wallet, it says itself.
  */
 export async function tradesOf(app: App, wallet: Address): Promise<TradesView> {
   // Read first: a trade that comes in between is then called open to change, and never the other way round.
   const cursor = await readCursor(app.sql);
-  const account = await storedAccount(app, wallet);
+  const [account, given] = await Promise.all([storedAccount(app, wallet), app.practice?.past(wallet)]);
   const rows = await app.sql<Row[]>`
     SELECT f.uid, f.sell_token, f.buy_token, f.sold::text AS sold, f.bought::text AS bought, f.block_number, f.block_time, f.tx_hash FROM fills f
     WHERE EXISTS (SELECT 1 FROM signed_orders o WHERE o.uid = f.uid AND o.wallet = ${wallet})
@@ -56,5 +56,6 @@ export async function tradesOf(app: App, wallet: Address): Promise<TradesView> {
       ];
     }),
     more: rows.length > MOST,
+    ...(given === undefined ? {} : { given }),
   };
 }
