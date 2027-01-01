@@ -508,7 +508,7 @@ describe('a loan on coins', () => {
       h.advance(ACTIVE_POS_AGAIN_MS + 1_000);
       const before = h.sold.length;
       await h.watch.tick();
-      return h.sold.slice(before).map((one) => [one.userId, one.sold, one.paid, one.owed]);
+      return h.sold.slice(before).map((one) => [one.userId, one.sold, one.paid, one.before, one.owed]);
     };
     const move = (no: number, asset: string, amount: string, debt: string): UserVenueOwnMove =>
       partial<UserVenueOwnMove>({
@@ -530,7 +530,7 @@ describe('a loan on coins', () => {
     state.failSoldNotice = true;
     expect(await look()).toEqual([]);
     state.failSoldNotice = false;
-    expect(await look()).toEqual([[ALICE, [{ coin: 'BTC', amount: '0.00898701' }], '119.32', '477.27']]);
+    expect(await look()).toEqual([[ALICE, [{ coin: 'BTC', amount: '0.00898701' }], '119.32', '596.58', '477.27']]);
     expect(h.soldKeys).toEqual([h.soldKeys[0], h.soldKeys[0]]);
     expect(await look()).toEqual([]);
     // A crash takes all of it, of two coins in one go. Nothing is owed any more.
@@ -540,9 +540,20 @@ describe('a loan on coins', () => {
       { coin: 'BTC', amount: '0.04' },
       { coin: 'HYPE', amount: '2' },
     ];
-    expect(await look()).toEqual([[ALICE, both, '477.26', '0.00']]);
+    expect(await look()).toEqual([[ALICE, both, '477.26', '477.27', '0.00']]);
     expect(await look()).toEqual([]);
     expect(h.soldKeys.at(-1)).not.toBe(h.soldKeys[0]);
+    // Two sales between two looks, and a part paid back after them: each says what was owed at its own time, and the second starts where the first ended.
+    state.moves[WALLET_B] = [move(4, 'BTC', '0.00898701', '-119.316')];
+    h.advance(1_000);
+    state.moves[WALLET_B].push(move(5, 'BTC', '0.0072', '-95.4528'));
+    h.advance(1_000);
+    state.moves[WALLET_B].push(move(6, 'USDC', '100', '-100'));
+    state.loans[WALLET_B] = makeLoan('0.3', '281.8112', 6);
+    expect((await look()).map(([, , , ...owed]) => owed)).toEqual([
+      ['596.58', '477.27'],
+      ['477.27', '381.82'],
+    ]);
   });
 
   // Catches: a warning that got lost on its way, and one that rings twice because it was sent again under another name.

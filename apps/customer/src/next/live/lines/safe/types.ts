@@ -126,6 +126,8 @@ export interface SafeOutsideCashResult {
   readonly status: 'known' | 'unknown';
   /** Settled usable par-USD cash strictly outside trading (`wallet` + `spending`). `null` when `status === 'unknown'`. */
   readonly amount: bigint | null;
+  /** `amount` in the cents that Home writes for those places (`Holding.cents`), and where only a part of one is free, rounded down. Left out: not known. */
+  readonly cents?: bigint;
   /** Settled par-USD currently in transit from trading to wallet/spending (NOT included in `amount`). */
   readonly inTransitToSafe: bigint;
   readonly reason: string | null;

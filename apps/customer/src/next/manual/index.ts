@@ -28,6 +28,7 @@ import protectedMoney from './pages/protected.ts';
 import readAMarket from './pages/read-a-market.ts';
 import results from './pages/results.ts';
 import savings from './pages/savings.ts';
+import shareACard from './pages/share-a-card.ts';
 import sell from './pages/sell.ts';
 import settings from './pages/settings.ts';
 import shareAndReplay from './pages/share-and-replay.ts';
@@ -78,6 +79,7 @@ export const PAGES: readonly Page[] = [
   payAShop,
   shopPass,
   card,
+  shareACard,
   payYourself,
   sell,
   leaders,

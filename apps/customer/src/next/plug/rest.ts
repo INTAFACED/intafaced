@@ -13,7 +13,7 @@
  * | What may a key do, who used it? | `person.keys` and `person.keyUse`. An outside agent only names its key |
  * | What do I pay? | Before a trade: `Preview.fee`. In general: `money.fees` |
  * | Is something broken? | `rest.status` |
- * | Who can help me? | `rest.find`, then `rest.talks` |
+ * | Who can help me? | `rest.find`, then `person.letters` |
  *
  * Orders work as in `person.ts`: `before` says what an order takes away or risks, `do` gives an `Answer`. When that is
  * `asks`, draw the same sheet as everywhere and answer with `person.prove`.
@@ -179,27 +179,6 @@ export interface Topic {
 }
 /** What a question is about. The person picks it, or the screen they come from says it: then nobody has to copy numbers. */
 export type About = { kind: 'trade' | 'order' | 'move' | 'key' | 'something else'; id: string | null };
-/** One conversation with a person of ours, whether it goes back and forth now or over days. */
-export interface Talk {
-  id: string;
-  title: string;
-  about: About;
-  state: 'waits for us' | 'waits for you' | 'solved' | 'closed';
-  lines: readonly {
-    id: string;
-    at: Time;
-    by: 'you' | 'us' | 'system';
-    name: string | null;
-    words: string;
-    state: 'sent' | 'sending' | 'unanswered';
-  }[];
-  /** Until when our people may look at the account for this, and what they looked at. Nobody can without a yes. */
-  look: { until: Time | null; seen: readonly { at: Time; words: string }[] };
-  /** When somebody will answer, if we have promised that. Null: we haven't, so nobody says a time. */
-  answer: { words: string } | null;
-  /** It was solved and may be rated once. */
-  rate: 'open' | 'done' | null;
-}
 /** One fee, whatever it was paid for. */
 export interface Paid {
   at: Time;
@@ -247,13 +226,7 @@ export type RestOrder =
    * No new trades until then, at most 24 hours from now. It counts at once and can't be made shorter. The orders that wait to open
    * something are cancelled, and the answer says what became of each that didn't go. Stops, targets and every way out stay.
    */
-  | { do: 'done'; until: Time }
-  // help
-  | { do: 'ask a person'; words: string; about: About }
-  | { do: 'write'; talk: string; words: string }
-  | { do: 'let them look'; talk: string; hours: number | null }
-  | { do: 'close talk'; talk: string }
-  | { do: 'rate'; talk: string; good: boolean; words?: string };
+  | { do: 'done'; until: Time };
 
 // ---------------------------------------------------------------- the part of the plug
 
@@ -281,8 +254,6 @@ export interface Rest extends Story {
   /** What this person would probably ask now, from what is true about them, the most pressing first. */
   asks: Live<readonly string[]>;
 
-  /** `unknown` for a visitor: help is open to everybody, a conversation needs an address to answer to. */
-  talks: Live<readonly Talk[]>;
   /** The pages outside the app, for people and for programs. Null: not there yet, so no screen shows a link. */
   pages: { docs: string | null; terms: string | null };
 

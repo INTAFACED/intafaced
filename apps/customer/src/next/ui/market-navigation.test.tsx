@@ -573,10 +573,26 @@ test.each([
   }
 });
 
-/** Somebody who promised what a trade may cost them, and asks in the search to take it back. */
-const takesBack = () => {
-  const set = vi.fn(async () => ({ from: 'now' as const }));
-  return { set, promise: partial<NonNullable<Plug['promise']>>({ now: cell(known({ trade: '50', times: 3, asked: null })), set }) };
+/** Somebody who can't be found yet and asks in the search to change that. What it means for them is said first, as long as `takes` says something. */
+const findable = (takes: () => readonly string[] = () => ['Anybody finds you by @nia now.']) => {
+  const change = vi.fn(async () => ({ result: 'done' as const, words: 'Others find you now.' })),
+    unread = cell<never>();
+  return {
+    change,
+    person: partial<NonNullable<Plug['person']>>({
+      can: (what) => what === 'be findable',
+      me: cell(known(partial<Me>({ handle: 'nia', findable: false, handleChanges: null }))),
+      before: () => ({ takes: takes(), refused: null }),
+      do: change,
+      standing: unread,
+      security: unread,
+      devices: unread,
+      keys: unread,
+      traders: unread,
+      telling: unread,
+      settings: unread,
+    }),
+  };
 };
 // Catches: a second Enter on the phone confirming what can't be taken back, because its search confirmed every question the same way.
 test.each([
@@ -585,21 +601,21 @@ test.each([
 ])('what loses something is not confirmed by a plain Enter on %s', async (_, laptop) => {
   vi.useFakeTimers({ toFake: ['Date'] });
   try {
-    const { set, promise } = takesBack(),
-      { type, key } = search(laptop, false, null, { promise }),
+    const { change, person } = findable(),
+      { type, key } = search(laptop, false, null, { person }),
       later = () => vi.setSystemTime(Date.now() + 2_000);
-    type('take the promise back');
+    type('find me by my handle');
     later();
     key('Enter');
-    expect(box.textContent).toContain('You are asked again in the morning.');
+    expect(box.textContent).toContain('Anybody finds you by @nia now.');
     later();
     key('Enter');
     await act(async () => {});
-    expect(set).not.toHaveBeenCalled();
-    const button = [...box.querySelectorAll('button')].find((b) => b.textContent!.startsWith('Take the promise back'))!;
+    expect(change).not.toHaveBeenCalled();
+    const button = [...box.querySelectorAll('button')].find((b) => b.textContent!.startsWith('Let others find me'))!;
     act(() => button.click());
     await act(async () => {});
-    expect(set).toHaveBeenCalledOnce();
+    expect(change).toHaveBeenCalledOnce();
   } finally {
     vi.useRealTimers();
   }
@@ -608,9 +624,9 @@ test.each([
 test('Enter on Back is left to that button, which goes back and does nothing else', () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   try {
-    const { set, promise } = takesBack(),
-      { type, key } = search(true, false, null, { promise });
-    type('take the promise back');
+    const { change, person } = findable(),
+      { type, key } = search(true, false, null, { person });
+    type('find me by my handle');
     vi.setSystemTime(Date.now() + 2_000);
     key('Enter');
     const back = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Back')!,
@@ -622,37 +638,23 @@ test('Enter on Back is left to that button, which goes back and does nothing els
     // The browser presses the button by itself, as long as nobody takes the key away from it.
     expect(press.defaultPrevented).toBe(false);
     act(() => back.click());
-    expect(box.textContent).not.toContain('You are asked again in the morning.');
-    expect(set).not.toHaveBeenCalled();
+    expect(box.textContent).not.toContain('Anybody finds you by @nia now.');
+    expect(change).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
   }
 });
 // Catches: "Review" on a button that does it at once, and "Open" on one that asks first.
 test('the button says whether a press asks first or does it at once', () => {
-  const { promise } = takesBack(),
-    unread = cell<never>(),
-    { type } = search(true, false, null, {
-      promise,
-      rest: partial<NonNullable<Plug['rest']>>({ find: () => [], asks: cell(known([])) }),
-      person: partial<NonNullable<Plug['person']>>({
-        can: (what) => what === 'be findable',
-        me: cell(known(partial<Me>({ handle: 'nia', findable: false, handleChanges: null }))),
-        before: () => ({ takes: [], refused: null }),
-        standing: unread,
-        security: unread,
-        devices: unread,
-        keys: unread,
-        traders: unread,
-        telling: unread,
-        settings: unread,
-      }),
-    }),
+  let takes = ['Anybody finds you by @nia now.'];
+  const { person } = findable(() => takes),
+    { type } = search(true, false, null, { person }),
     word = () => box.querySelector('.main-do')?.textContent ?? '';
-  type('back the promise');
-  console.log('BOX', box.textContent);
-  expect(word()).toMatch(/^Review/);
   type('find me by my handle');
+  expect(box.textContent).toContain('Let others find me by my handle');
+  expect(word()).toMatch(/^Review/);
+  takes = [];
+  type('find me by handle');
   expect(box.textContent).toContain('Let others find me by my handle');
   expect(word()).toMatch(/^Do it/);
 });

@@ -862,6 +862,15 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       },
       at: NOW,
     });
+    // Catches: a wallet of $3,676.51 on Home and another cent in "has left the exchange", because safe money rounds it once more (#22952).
+    const before = have.read() as { value: Have };
+    const own = {
+      places: [place('trading', '1000.004'), place('wallet', '3676.504')],
+      holdings: [holding('trading', 'USDC', '1000.004'), holding('wallet', 'USDC', '3676.504')],
+    };
+    have.set({ is: 'known', value: { ...before.value, ...own }, at: NOW });
+    expect(part.status.read()).toMatchObject({ value: { outsideSafe: '3676.504', outsideCents: '3676.51' } });
+    have.set({ is: 'known', value: before.value, at: NOW });
     const firstLine = part.line.read();
     expect(firstLine.is === 'known' && firstLine.value?.moment).toBe('win');
 

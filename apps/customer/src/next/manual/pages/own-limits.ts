@@ -8,6 +8,7 @@ export default {
     'day limit',
     'daily loss limit',
     'loss limit',
+    'held back',
     'risk limit',
     'limits',
     'own rules',
@@ -22,7 +23,7 @@ export default {
     'morning',
     'morning routine',
   ],
-  about: ['Own rules', 'Safe money', 'Your morning'],
+  about: ['Own rules', 'Held back by your limit', 'Safe money', 'Your morning'],
   opens:
     'Decide on a calm day how much a bad day may cost. Once you have lost that much, no new trade opens until the next day, and you can always close.',
   parts: [
