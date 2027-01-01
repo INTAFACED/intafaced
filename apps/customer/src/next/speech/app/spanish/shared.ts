@@ -241,7 +241,7 @@ export default {
   '{cash} margin put in': '{cash} de margen añadido',
   '{words}: turned down': '{words}: rechazado',
   '{words}: no answer yet': '{words}: sin respuesta todavía',
-  '{b} order': 'orden de {b}',
+  '{coin} order': 'orden de {coin}',
   'Sent, and there is no answer yet': 'Enviada, y todavía no hay respuesta',
   'Sent, and what filled is being read': 'Enviada, y se está leyendo lo que se ejecutó',
   'It waits for its price': 'Espera su precio',

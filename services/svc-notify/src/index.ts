@@ -512,6 +512,7 @@ const ready = () => ({
   deliveryReap: { lastRetired: lastReapRetired, lastAt: lastReapAt },
   alerts: {
     ...alerts.evaluationStatus(),
+    venue: alerts.venueEvaluationStatus(),
     unpublishedKinds: UNPUBLISHED_ALERT_KINDS,
     unpublishedCode: ALERT_KIND_UNPUBLISHED,
     sweep: { lastAt: lastAlertSweepAt, ...(lastAlertSweep ?? { markets: 0, fired: 0, held: 0, refused: 0, refusals: {} }) },
