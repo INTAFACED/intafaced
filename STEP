@@ -1,2 +1,3 @@
 const { execSync } = await import('node:child_process');
-print(execSync(`ls -la ${kit.here.state}; ls ${kit.here.state}/logs 2>/dev/null`).toString().slice(0,2500));
+for (const s of ['BTC','ADA','XRP']) { const r = await (await fetch(kit.here.exchange+'/candles',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({symbol:s+'-PERP',interval:'30m',limit:4,soFar:true})})).json(); print(s, new Date().toISOString(), JSON.stringify(r).slice(0,900)); }
+print(execSync(`grep -iv '"level":"info"' ${kit.here.state}/logs/trade.log | tail -8 | cut -c1-400; echo; tail -5 ${kit.here.state}/logs/test-venue.log | cut -c1-500; grep -ic "day" ${kit.here.state}/logs/trade.log; grep -i "line" ${kit.here.state}/logs/trade.log | tail -4 | cut -c1-500`).toString());
