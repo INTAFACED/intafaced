@@ -1,6 +1,7 @@
 const p = globalThis.t2.page;
-await p.getByRole('button', { name: 'Your account' }).click();
 await p.getByRole('button', { name: 'Sign out', exact: true }).last().click();
-await p.waitForTimeout(4000);
-await globalThis.t2.snap('19-signed-out');
+await p.waitForTimeout(5000);
+await kit.signUp(globalThis.t2, globalThis.who);
+await p.waitForTimeout(6000);
+await globalThis.t2.snap('20-who-in');
 return await kit.pressable(p);
