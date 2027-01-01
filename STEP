@@ -1,2 +1,7 @@
-await t.go('/money'); await page.waitForTimeout(6000); await t.snap('10-money-after-borrow');
-return (await page.locator('body').innerText()).slice(0,1700);
+await t.go('/'); await page.waitForTimeout(3000); await t.snap('11-home-after-borrow');
+const h = (await page.locator('body').innerText()).slice(0,500);
+t = await home('phone'); await page.waitForTimeout(4000); await t.snap('12-home');
+const a = (await page.locator('body').innerText()).slice(0,600);
+await t.go('/money'); await page.waitForTimeout(3000); await t.snap('13-money');
+const b = (await page.locator('body').innerText()).slice(0,1200);
+return [h,a,b, await kit.pressable(page)];
