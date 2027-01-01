@@ -1,0 +1,9 @@
+for (const size of ['laptop', 'phone']) {
+  const t = await home(size);
+  print(size, await t.ask('buy sol $600 in 3 steps from 140 to 130 stop 120'));
+  await t.snap('card');
+  await t.page.getByRole('button', { name: /^Review/ }).filter({ visible: true }).last().click();
+  await kit.wait(3000);
+  print(size, 'review', (await t.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 900));
+  await t.snap('review');
+}
