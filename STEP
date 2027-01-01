@@ -1,8 +1,0 @@
-t = await home(); page = t.page;
-const p = t.page; const all = async () => (await p.locator('body').innerText()).replace(/\n+/g,' | ').replace(/^.*?Desk \| /,'');
-const ready = async () => { await p.getByText('Opening…').first().waitFor({state:'detached',timeout:25000}).catch(()=>{}); await p.waitForTimeout(1200); };
-const show = async (n, len=900) => { await ready(); print(n, p.url().replace(/.*\/my/,'/my'), (await all()).slice(0,len)); };
-const tap = async (re) => { await p.getByRole('button',{name:re}).filter({visible:true}).first().click({timeout:8000}); await p.waitForTimeout(1500); };
-const ui = async () => { print('BTN', JSON.stringify(await p.locator('button:visible').evaluateAll(a=>a.slice(9).map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\n/g,' / ').slice(0,50)+(x.disabled?' (off)':''))))); print('IN', JSON.stringify(await p.locator('input:visible').evaluateAll(a=>a.slice(1).map(x=>(x.getAttribute('aria-label')||x.placeholder||x.closest('label')?.innerText)+'='+x.value)))); };
-await p.goto(new URL('/my/till', p.url()).href); await ready(); await tap(/^Not now$/).catch(()=>{}); await p.waitForTimeout(6000); await show('TILL', 700); await ui();
-await p.goto(new URL('/my/till/name', p.url()).href); await p.waitForTimeout(5000); await show('NAME', 500);
