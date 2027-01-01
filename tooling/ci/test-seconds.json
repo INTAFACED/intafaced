@@ -27,6 +27,7 @@
     "@intafaced/payout-desk-contract": 1,
     "@intafaced/get-paid-contract": 1,
     "@intafaced/personal-pay-contract": 1,
+    "@intafaced/real-money-lock": 2,
     "@intafaced/savings-contract": 1,
     "@intafaced/personal-pay-vault": 6,
     "@intafaced/pretend-chain": 1,

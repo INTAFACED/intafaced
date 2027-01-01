@@ -448,6 +448,62 @@ describe('createLines live engine', () => {
       expect(said(lines)?.id).toBe(ID);
     });
 
+    // Catches: whoever put a trade without a stop off is never told that it is about to be closed by force.
+    it('names a trade again under 10% and under 5% from liquidation, once each, and anew only after it was well away', () => {
+      const at = (room: string | null, over: Partial<Position> = {}): Position => ({ ...BARE_SOL, room, ...over });
+      const { deps, positions } = makeDeps({ positions: [at('0.12', { mark: '93000', liquidation: '81840', value: '18600' })] });
+      const { lines } = createLines({
+        ...deps,
+        worstDay: cell(known({ 'SOL-PERP': { down: '0.2', up: '0.2' } })),
+      });
+      const go = (room: string | null) => positions.set(known([at(room)]));
+      const later = () => lines.ignore(said(lines)!);
+      expect(said(lines)?.id).toBe(ID);
+      go('0.09');
+      expect(said(lines)?.id).toBe(ID); // not put off yet: the same sentence stays
+      go('0.12');
+      later();
+      expect(said(lines)).toBeNull();
+      go('0.1');
+      expect(said(lines)).toBeNull();
+      go('0.0999');
+      const near = said(lines)!;
+      expect(near).toMatchObject({ id: `${ID}:near-0.1`, button: 'Set stop loss', urgency: 'unprotected', market: 'SOL-PERP' });
+      expect(near.words).toMatch(/^SOL is under 10% from liquidation, with no stop loss\. That would cost up to \$[\d,.]+\.$/);
+      later();
+      expect(said(lines)).toBeNull();
+      // It hovers at the step, and for a moment nobody knows how far it is.
+      for (const room of ['0.11', null, '0.08', '0.149', '0.06']) {
+        go(room);
+        expect(said(lines)).toBeNull();
+      }
+      go('0.0499');
+      expect(said(lines)?.words).toContain('SOL is under 5% from liquidation');
+      later();
+      for (const room of ['0.019', '0.07']) {
+        go(room);
+        expect(said(lines)).toBeNull();
+      }
+      go('0.15');
+      expect(said(lines)).toBeNull();
+      go('0.09');
+      expect(said(lines)?.id).toBe(`${ID}:near-0.1`);
+    });
+
+    it('is not answered with a nearer step that the trade is past already, and rings no alert twice', () => {
+      const near: Position = { ...BARE_SOL, room: '0.04' };
+      const { deps, positions, deliver } = makeDeps({ positions: [near], hidden: true });
+      const { lines, start } = createLines(deps);
+      const stop = start();
+      expect(deliver).toHaveBeenCalledTimes(1);
+      lines.ignore(said(lines)!);
+      expect(said(lines)).toBeNull();
+      positions.set(known([{ ...near, room: '0.03' }]));
+      expect(said(lines)).toBeNull();
+      expect(deliver).toHaveBeenCalledTimes(1);
+      stop();
+    });
+
     it('starts at zero over a count that is stored under the bare id, and only that count speaks while nobody knows when it was opened', () => {
       const { deps, positions } = makeDeps({ positions: [{ ...BARE_SOL, openedAt: null }] });
       deps.silence.set({ ignored: { [ID]: 3 } });

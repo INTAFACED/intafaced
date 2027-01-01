@@ -9,7 +9,7 @@ import { oneLineOn } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
-import { useEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { nearest } from '../../base/cents.ts';
 import { goesItself, stopEntry } from '../../base/distance.ts';
@@ -29,7 +29,7 @@ import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { SaleAsk } from '../../plug/money.ts';
 import { mostLost, withoutStop } from '../columns/no-stop.ts';
-import { standingAims } from '../../base/targets.ts';
+import { holds, standingAims } from '../../base/targets.ts';
 import { standingFields, useTargets } from '../../base/use-targets.ts';
 import { MoreTargets, TargetList } from '../columns/target-list.tsx';
 import { OrderNote } from '../columns/note.tsx';
@@ -110,9 +110,9 @@ export const Head = ({ children, more }: { children: ReactNode; more?: ReactNode
 
 // ---------------------------------------------------------------- long and short
 /** One of several targets on the chart, with what its own part makes. */
-const partWord = (v: Preview | null | undefined, at: Dec, i: number): string => {
+const partWord = (v: Preview | null | undefined, at: Dec, i: number, yet = false): string => {
   const one = v?.targets?.find((x) => cmp(x.at, at) === 0);
-  return `Take profit ${i + 1}${one?.makes ? ` ${makes(one.makes)}${one.ahead ? ' from now' : ''}` : ''}`;
+  return `Take profit ${i + 1}${yet ? ', not set yet' : ''}${one?.makes ? `${yet ? ':' : ''} ${makes(one.makes)}${one.ahead ? ' from now' : ''}` : ''}`;
 };
 /** One end of a trade: what it brings when it gets there, where that is, and how to move it. The same line lies on the chart. */
 function End({
@@ -1151,6 +1151,7 @@ function One({
       offered: trails && stops && !!p && !p.coin,
       side: p?.side,
       stop: p?.stop,
+      stands: exitChange(p, 'stop', null).part ? null : p?.stop?.trigger,
       mark,
       step: (x) => m?.priceStep(x) ?? '1',
       pulled: stops ? at : undefined,
@@ -1160,7 +1161,10 @@ function One({
   const from = at ?? p?.[what]?.trigger ?? offer,
     [text, set] = useState<string | null>(null),
     value = trail ? trail.away : (text ?? from),
-    standing = stops || p?.coin ? undefined : standingFields(standingAims(p?.size ?? '0', p?.guards)),
+    standing = useMemo(
+      () => (stops || p?.coin ? undefined : standingFields(standingAims(p?.size ?? '0', p?.guards))),
+      [stops, p?.coin, p?.size, p?.guards],
+    ),
     targets = useTargets({
       offered: manyTargets && !stops && !!p && !p.coin,
       side: p?.side ?? 'long',
@@ -1206,6 +1210,8 @@ function One({
     positions = useKnown(plug.positions),
     usual = useKnown(plug.daily?.board)?.rows[id]?.usual,
     days = share && usual && Number(usual) ? Number(share) / Number(usual) : null;
+  // Of several each speaks for itself: one that stands never reads as new because another is edited.
+  const met = targets.fields.findIndex((one) => one.at === price);
   useShown({
     lines: [
       ...others(all, what),
@@ -1216,8 +1222,8 @@ function One({
               id: 'new:one',
               price,
               word:
-                what === 'target' && v?.targets
-                  ? partWord(v, price, 0)
+                met >= 0
+                  ? partWord(v, price, met, !holds(standing, targets.fields[met]!))
                   : onLine(what, changed ? { moves: !!now } : null, brings && makes(brings), !!ahead, p.coin ? 'coin' : p.side),
               kind: what,
               bright: true,
@@ -1227,7 +1233,15 @@ function One({
         : []),
       ...targets.fields.flatMap((one, i) =>
         one.at !== price && good(one.at)
-          ? [{ id: `new:target:${i}`, price: one.at, word: partWord(v, one.at, i), kind: 'target' as const, bright: true }]
+          ? [
+              {
+                id: `new:target:${i}`,
+                price: one.at,
+                word: partWord(v, one.at, i, !holds(standing, one)),
+                kind: 'target' as const,
+                bright: true,
+              },
+            ]
           : [],
       ),
     ],
@@ -1280,7 +1294,7 @@ function One({
         />
       ) : null}
       {several ? (
-        <TargetList targets={targets} parts={v?.targets} />
+        <TargetList targets={targets} parts={v?.targets} on={{ standing }} />
       ) : (
         <Big
           key={trail ? 'follows' : 'price'}

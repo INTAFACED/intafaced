@@ -693,6 +693,33 @@ describe('one unsent order for each market', () => {
     await click(button('Start again'));
     expect(orders).toEqual({});
   });
+
+  // Catches: a half-written order that stays away although the browser holds it, because it was read in the moment the ticket was drawn (#22030).
+  it.each(['with the desk', 'behind another tab'])('comes back after a reload when whose it is was known already: %s', async (way) => {
+    let orders: Readonly<Record<string, Unsent>> = {};
+    const again = async () => {
+      await act(async () => root.unmount());
+      root = createRoot(document.getElementById('root')!);
+      await render({
+        ...makePlug(),
+        unsent: {
+          all: cell(known({ of: 'TEST', orders })),
+          keep: (place, one) =>
+            void (orders = Object.fromEntries([
+              ...Object.entries(orders).filter(([at]) => at !== place),
+              ...(one ? [[place, { ...one, at: 1 }]] : []),
+            ])),
+        },
+      });
+      await turn();
+    };
+    await again();
+    await halfWritten();
+    if (way !== 'with the desk') await act(async () => desk.set({ hidden: true }));
+    await again();
+    await act(async () => desk.set({ hidden: false }));
+    expectHalfWritten();
+  });
 });
 
 describe('two tickets that go to another market together', () => {
