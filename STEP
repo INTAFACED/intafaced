@@ -1,13 +1,2 @@
-const look = async (w)=> print(w+': '+kit.bookLine(await kit.venueBook(user)));
-const P=page; const row=P.getByRole('row',{name:/Stop Entry/i}).first(); await row.hover();
-for (const b of await row.getByRole('button').all()) print('b '+(await b.getAttribute('aria-label'))+' '+(await b.innerText()).slice(0,30));
-await row.getByRole('button',{name:/cancel/i}).first().click(); await P.waitForTimeout(1500);
-print(((await P.locator('body').innerText()).replace(/\n+/g,' | ').match(/Cancel your order.{0,250}/)??['no review'])[0]); await t.snap('d13');
-await P.keyboard.press('Enter'); await P.waitForTimeout(4000); await look('cancelled'); await P.keyboard.press('Enter');
-// two windows
-const Q=await P.context().newPage(); await Q.goto(P.url()); await Q.waitForTimeout(6000);
-const q='sell stop btc 60000 $500 stop 61000';
-for (const W of [P,Q]) { await W.bringToFront(); await W.keyboard.press('Control+k'); await W.waitForTimeout(600); await W.getByRole('combobox',{name:'Search, trade or do anything'}).fill('buy stop eth 3050 $500 stop 2%'); await W.waitForTimeout(1500); await W.keyboard.press('Enter'); await W.waitForTimeout(2500); }
-await Promise.all([P.keyboard.press('Enter'),Q.keyboard.press('Enter')]); await Q.waitForTimeout(6000); await look('two windows');
-for (const W of [P,Q]) print('W '+((await W.locator('body').innerText()).replace(/\n+/g,' | ').match(/(Receipt|Review|Nothing was sent).{0,400}/)??['?'])[0]);
-await Q.close();
+const P=page; await P.bringToFront(); const inp=P.getByRole('combobox',{name:'Search, trade or do anything'});
+for (const q of ['freeze my trading','daily loss limit 50','what happens if everything falls 10%','how many orders are waiting']) { await P.keyboard.press('Escape'); await P.keyboard.press('Control+k'); await P.waitForTimeout(500); await inp.fill(q); await P.waitForTimeout(2000); const d=P.locator('dialog[open]').last(); print(q+' => '+(await d.innerText().catch(()=>'?')).replace(/\n+/g,' | ').slice(0,420)); }
