@@ -1,0 +1,7 @@
+await t.both('/uc/account', 'account');
+const p = await open('phone');
+await p.page.goto(new URL('/uc/account', p.page.url()).href);
+await p.page.getByRole('button', { name: /^Your wallet/ }).first().click();
+await p.page.getByRole('dialog', { name: /wallet$/ }).first().waitFor();
+await p.snap('wallet');
+print('pressed right after opening: the card is there');
