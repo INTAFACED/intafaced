@@ -941,7 +941,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
     : (lossLine ??
       (!amount && !share && stopAt && stopAt !== 'none' && m ? (
         <>
-          {stopCap(side)} {priced(m, stopAt)}. {youCanUse(account, free)}
+          {stopCap(side)} {priced(m, stopAt)}. {youCanUse(account, free)}.
         </>
       ) : null));
   const lines = useMemo<readonly Mark[]>(
