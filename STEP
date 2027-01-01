@@ -15,9 +15,4 @@ const go2 = async (act, name) => { const r = await F.review(act); if (name) awai
 const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); return b.positions.map((p) => `${p.side} ${p.size} ${p.symbol} @${p.entryPrice} ${p.marginMode} ${p.leverageBps / 10000}x upnl ${p.unrealisedPnl}`).join('; ') + ' || ' + b.orders.map((o) => `${o.side} ${o.remaining}/${o.amount} ${o.symbol} ${o.type} ${o.trigger?.role ?? ''}${o.trigger?.price ?? ''} px ${o.price}${o.reduceOnly ? ' RO' : ''}${o.waitsForEntry ? ' waits' : ''}`).join('; ') + ' || free ' + Number(await kit.venueMoney(w.user ?? user)) / 1e18; };
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
-await off(); await P.getByRole('button', { name: 'Desks', exact: true }).first().click(); await P.getByText('Chart focus', { exact: true }).last().click(); await P.waitForTimeout(2000);
-await t.snap('before'); 
-const go3 = async (name, steps, ms) => err(name, async () => { const pos = await P.evaluate(() => 1); await P.mouse.move(1330, 178); await P.waitForTimeout(200); await P.mouse.down(); for (const y of steps) { await P.mouse.move(1330, y); await P.waitForTimeout(ms); } await P.mouse.up(); await P.waitForTimeout(2500); const x = await top(); await t.snap('go3' + name); await off(); await P.waitForTimeout(800); return x; });
-await go3('a', [180, 182, 184, 186, 188, 190], 60);
-await go3('b', [180, 182, 184, 186, 188, 190], 60);
-await go3('c', [185, 195], 300);
+print(1)
