@@ -1,5 +1,9 @@
 const ph = await open('phone');
+const cdp = await ph.page.context().newCDPSession(ph.page);
+await cdp.send('WebAuthn.enable').catch(()=>{});
+let note='';
+await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,hasPrf:true,hasLargeBlob:true,automaticPresenceSimulation:true}}).catch(e=>note=e.message);
 await ph.page.getByRole('button',{name:/Protect your money/}).first().click(); await ph.page.waitForTimeout(4000);
-await ph.page.getByRole('button',{name:'Create main key'}).click(); await ph.page.waitForTimeout(10000);
+await ph.page.getByRole('button',{name:'Create main key'}).click(); await ph.page.waitForTimeout(15000);
 await ph.snap('phone-protect-key');
-return (await ph.page.locator('body').innerText()).slice(-1500)+'\nBUTTONS '+(await ph.page.getByRole('button').allInnerTexts()).slice(-12).join(' | ').slice(0,600)+'\nINPUTS '+JSON.stringify(await ph.page.locator('input:visible,textarea:visible').evaluateAll(els=>els.map(e=>[e.type,e.getAttribute('aria-label'),e.placeholder,e.value])));
+return note+' | '+(await ph.page.locator('[role=dialog]').last().innerText().catch(()=>'no dialog')).slice(0,900)+'\nINPUTS '+JSON.stringify(await ph.page.locator('input:visible,textarea:visible').evaluateAll(els=>els.map(e=>[e.type,e.getAttribute('aria-label'),e.placeholder,e.value])));
