@@ -1,6 +1,5 @@
-const S = kit.wait; const X = globalThis.X = { text: async (p, n = 3000) => (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, n) };
-page.setDefaultTimeout(9000);
-await page.goto(kit.PUBLIC + '/my/till'); await S(3500); await page.getByRole('button', { name: 'Choose a name' }).last().click(); await S(2500); print('LEAD ' + (await page.locator('.y-act').innerText()).replace(/\s+/g, ' ')); await t.snap('name-final');
-await page.locator('input[name=handle]').fill('corner' + Date.now().toString().slice(-6)); await page.getByRole('button', { name: 'Take it' }).click(); await S(3000); print('DONE ' + (await page.locator('.y-done').allInnerTexts()));
-await page.getByRole('button', { name: 'Good' }).click(); await S(2500); print('AFTER ' + page.url() + ' ' + (await X.text(page, 300)));
-await page.goto(kit.PUBLIC + '/uc/account'); await S(3000); await page.getByRole('button', { name: /the name others see/ }).click(); await S(2000); print('AGAIN ' + (await page.locator('.y-act').innerText()).replace(/\s+/g, ' ') + ' ' + (await page.locator('input[name=handle]').inputValue()));
+print(JSON.stringify(await t.long('BTC', 1000)));
+print(JSON.stringify(await t.long('ETH', 500, { limit: 1000, stop: false })));
+print(JSON.stringify(await t.close('BTC', { half: true })));
+print(JSON.stringify(await t.close('BTC')));
+print(JSON.stringify(await t.out(100)));
