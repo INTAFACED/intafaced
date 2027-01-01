@@ -30,6 +30,7 @@ import {
   type ReadOptions,
   type RealAccount,
   type RealCoin,
+  type RealLoan,
   type RealCoins,
   type RealFill,
   type RealFunding,
@@ -218,6 +219,11 @@ export class AddressReader {
   /** Point-in-time spot balances (including shared USDC on unified accounts) over HTTP (weight 2). */
   spot(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<readonly RealCoin[]> {
     return this.parsed(this.ask({ of: 'spot', address }, turn, opts), read.spotOf);
+  }
+
+  /** What it lent and owes at the exchange. With portfolio margin (`with loans`) its coins count both already. */
+  loans(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<readonly RealLoan[]> {
+    return this.parsed(this.ask({ of: 'loans', address }, turn, opts), read.loansOf);
   }
 
   role(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<RealRole> {
