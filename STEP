@@ -1,6 +1,8 @@
-const t = await open('laptop'), browser = t.page.context().browser();
+globalThis.fresh = async () => { const { createRequire } = await import('node:module'); const { chromium } = createRequire('/home/runner/work/intafaced/intafaced/package.json')('@playwright/test'); const fs = await import('node:fs');
+  const args = [...new Set((await import('node:child_process')).execSync("ps -eo args | grep '[c]hrome-headless-shell' | grep -v -- '--type=' | head -1", { encoding: 'utf8' }).split(/ (?=--)/).map((x) => x.trim()).filter((x) => /host-resolver|ignore-certificate|font-render/.test(x)))];
+  return chromium.launch({ args }); };
+const t = await open('laptop'); const b = await fresh();
 const s=(p)=>p.evaluate(()=>new Promise(r=>{let n=0;const t=performance.now();const f=()=>{n++; if(performance.now()-t<1000)requestAnimationFrame(f);};requestAnimationFrame(f);setTimeout(()=>r([n,document.visibilityState]),1100)}));
-print('t.page', await s(t.page), browser.contexts().length, browser.contexts().map(c=>c.pages().map(p=>p.url())));
-const c=await browser.newContext(); const q=await c.newPage(); await q.goto('data:text/html,<p>hi'); print('plain new', await s(q)); await c.close();
-const { execSync }=await import('node:child_process'); print(execSync('uptime; free -m | head -2; ps aux --sort=-%cpu | head -8 | cut -c1-160; ps aux | grep -c "[c]hrom"').toString());
-print(browser.version(), Object.keys(kit).join(' '));
+for (const stub of [0,1]) { const c=await b.newContext({ storageState: { cookies: await t.page.context().cookies() , origins: []}, viewport: { width: 1710, height: 980 }, ignoreHTTPSErrors: true }); const p=await c.newPage();
+ if (stub) await p.addInitScript(() => { for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {}; });
+ await p.goto(kit.PUBLIC+'/home'); await kit.wait(6000); print(stub, await s(p), (await p.evaluate(()=>document.body.innerText)).length); await t.page.context().addCookies(await c.cookies()); await c.close(); } await b.close();
