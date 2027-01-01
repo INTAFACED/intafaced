@@ -192,6 +192,7 @@ function Offer({
             <Icon of="add" />
             <span>
               Press <b>Add to Home Screen</b>
+              <small>On newer ones it is under View More</small>
               <small>Then open INTAFACED from there and sign in</small>
             </span>
           </li>

@@ -1708,6 +1708,7 @@ export default {
   'Remove stop loss · {coin} {side}': 'Quitar stop loss · {coin} {side}',
   'Remove take profit · {coin} {side}': 'Quitar take profit · {coin} {side}',
   'You have no order that waits.': 'No tienes ninguna orden en espera.',
+  'You have no {coin} order that waits.': 'No tienes ninguna orden de {coin} en espera.',
   'You have no open position.': 'No tienes ninguna posición abierta.',
   'A {TWAP} that starts {start} {what}': 'Un {TWAP} que empieza {start} {what}',
   'A {TWAP} still {what} until {clock}': 'Un {TWAP} todavía {what} hasta {clock}',

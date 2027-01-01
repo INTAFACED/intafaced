@@ -1,5 +1,5 @@
 /** Paying at a shop's till in Singapore, Thailand, Malaysia, Brazil or India: the price in its money and in dollars, one hold, and what became of it. */
-import { useCallback, useContext, useState, type JSX, type ReactNode } from 'react';
+import { useCallback, useContext, useRef, useState, type JSX, type ReactNode } from 'react';
 import { saysOf, WAYS, type SpendState } from '@intafaced/money-contract/ways';
 import type { AbroadPrice, AbroadShop } from '@intafaced/personal-pay-contract';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
@@ -20,7 +20,7 @@ import { Bring, useTopUp } from './bring.tsx';
 import { localAmount } from './local-amount.ts';
 import { PASSES } from './passes-in.ts';
 import type { HoldOf } from './shop-pay.tsx';
-import { BACK_TO_WALLET, bringFor, FromBoth, partsOf, savingsFirst, shortOf, shortSays } from './pay-from.tsx';
+import { BACK_TO_WALLET, bringFor, FromBoth, partsOf, savingsFirst, shortOf, shortSays, thenSays } from './pay-from.tsx';
 import { Top } from './shop-top.tsx';
 import { codeSays } from './state.ts';
 
@@ -140,6 +140,7 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     { leave } = useContext(HouseIs),
     plug = usePlug(),
     frozen = useFreeze(plug),
+    began = useRef(false),
     wallet = useLive(plug.pay?.now ?? NOT_YET),
     now = known(wallet) ?? undefined,
     amount = shop.amount === null ? localAmount(typed, currency) : undefined,
@@ -169,7 +170,15 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     brings = bringFor(now, lacks),
     isShort = !!lacks && !stops && !over && !today,
     // Trading goes before a loan, so that one is offered only where Trading hasn't enough either.
-    { less } = useTopUp(isShort ? brings : null, wallet.is === 'known' ? wallet.at : null, 'wallet', () => undefined);
+    { less } = useTopUp(isShort ? brings : null, wallet.is === 'known' ? wallet.at : null, 'wallet', (arrived) => {
+      // The transfer's page lies over this one on the phone. Once the money is here, the payment is next.
+      if (began.current && arrived) bring(null);
+      began.current = false;
+    }),
+    goBring = (page: Page | null): void => {
+      began.current = true;
+      bring(page);
+    };
   const pay = (): void =>
     void run('pay', async () => {
       if (!ready || !is) return;
@@ -214,6 +223,7 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
           )}
         </dl>
       ) : null}
+      {both && thenSays(now ?? undefined, both) ? <p className="rk-note">{thenSays(now ?? undefined, both)}</p> : null}
       {both ? <p className="rk-note">{BACK_TO_WALLET}</p> : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {stops ? <p className="rk-warn">{stops}</p> : null}
@@ -233,10 +243,10 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
           </p>
           {less && !savingsFirst(now) ? (
             <LoanFor lacks={less}>
-              <Bring goes={bring} needs={brings ?? lacks} />
+              <Bring goes={goBring} needs={brings ?? lacks} />
             </LoanFor>
           ) : (
-            <Bring goes={bring} needs={brings ?? lacks} />
+            <Bring goes={goBring} needs={brings ?? lacks} />
           )}
           <button type="button" className="press quiet" onClick={() => leave?.({ room: 'money', part: 'add' })}>
             Add money
