@@ -308,8 +308,10 @@ export class TelegramDesk {
 
 const short = (owner: string) => (owner.length > 12 ? `${owner.slice(0, 6)}…${owner.slice(-4)}` : owner);
 
+const utc = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+
 function positionsText(desk: TradeDeskSnapshot): string {
-  const lines = [`Positions as of ${desk.asOf}`];
+  const lines = [`Positions, ${utc(desk.asOf)}`];
   let any = false;
   for (const a of desk.accounts) {
     const use = a.marginUse === null ? 'margin use not reported' : `margin use ${a.marginUse}%`;
@@ -327,9 +329,9 @@ function positionsText(desk: TradeDeskSnapshot): string {
 function pnlText(desk: TradeDeskSnapshot): string {
   const { week, today } = desk;
   return [
-    `P&L as of ${desk.asOf}`,
-    `Today from ${desk.dayStart}: realised ${today.realisedPnl}, fees ${today.fees}, profit ${today.profit} ${today.asset}`,
-    `This week from ${desk.weekStart}: realised ${week.realisedPnl}, fees ${week.fees}, profit ${week.profit} ${week.asset}`,
+    `P&L, ${utc(desk.asOf)}`,
+    `Today: realised ${today.realisedPnl}, fees ${today.fees}, profit ${today.profit} ${today.asset}`,
+    `This week, from ${desk.weekStart.slice(0, 10)}: realised ${week.realisedPnl}, fees ${week.fees}, profit ${week.profit} ${week.asset}`,
     ...desk.accounts.map((a) => `Account ${short(a.owner)} open positions: unrealised ${a.unrealisedPnl} ${week.asset}`),
   ].join('\n');
 }

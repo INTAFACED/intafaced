@@ -46,7 +46,7 @@ export async function pretendTelegram(port = 0) {
     const press = (act, name, hidden = '') =>
       `<form method="post" action="/${BOT}?as=${id}">${hidden}<button name="act" value="${act}">${name}</button></form>`;
     return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Pretend Telegram</title>
-<style>body{font:15px system-ui;max-width:34em;margin:2em auto;padding:0 1em}p{white-space:pre-wrap;padding:.6em .9em;border-radius:1em;background:#eee}
+<style>body{font:15px system-ui;max-width:34em;margin:2em auto;padding:0 1em}p{white-space:pre-wrap;overflow-wrap:anywhere;padding:.6em .9em;border-radius:1em;background:#eee}
 .you{background:#d6ecff;margin-left:20%}.bot{margin-right:20%}form{display:inline-block;margin:.3em}input,button{font:inherit;padding:.5em}</style>
 <h1>@${BOT}</h1><main>${lines}</main>
 ${start ? press('write', 'Start', `<input type="hidden" name="words" value="/start ${text(start)}">`) : ''}
