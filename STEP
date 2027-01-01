@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:'Back'}).last().click(); await page.waitForTimeout(1000);
-await page.getByRole('textbox',{name:/Amount \$|They get \$/}).first().fill('500'); await page.waitForTimeout(8000);
-await t.snap('p-b500-form');
+await page.getByRole('button',{name:/Take it out of savings first/}).click(); await page.waitForTimeout(25000);
+await t.snap('p-b500-taken');
 const txt = await page.locator('body').innerText();
-return (txt.match(/0x3333[\s\S]{0,700}/)?.[0] ?? txt.slice(-900));
+return (txt.match(/Savings\n\$[\d,.]+/)?.[0]) + '\n' + (txt.match(/0x3333[\s\S]{0,700}/)?.[0] ?? txt.slice(-900)) + '\n----\n' + (txt.match(/Recent transfers[\s\S]{0,300}/)?.[0]);
