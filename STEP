@@ -1,0 +1,6 @@
+print(await t.long('ETH', 1500, { stop: undefined }));
+print(await t.long('SOL', 800, { limit: 40, stop: false }));
+await t.snap('desk');
+await t.go('/money');
+await t.snap('money');
+print(await page.locator('main').innerText());
