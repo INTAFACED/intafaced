@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { add, dec, ZERO } from '../../../data/decimal';
 import { chartValue } from '../../../shared/chart-value';
 import type { Holding, Position, Trade, WhatIf } from '../../plug';
@@ -17,6 +17,9 @@ import { costsWords, everythingWords } from './words';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const NOW = new Date(2026, 11, 24, 18).getTime();
+/** Everything here is from 2026, and a date from another year is written with its year. */
+beforeEach(() => void vi.setSystemTime(NOW));
+afterEach(() => void vi.useRealTimers());
 const on = (day: number, hour = 12) => new Date(2026, 11, day, hour).getTime();
 const ended = (id: string, at: number, result: string): Ended => {
   const trade = partial<Trade>({ id, market: 'XRP-PERP', side: 'long', openedAt: at - 60_000, closedAt: at, result, ended: 'by hand' });
