@@ -1,2 +1,7 @@
-await page.getByRole('textbox', { name: 'Product and price' }).fill('Guide 3'); await page.waitForTimeout(3000); await t.snap('d2-typed');
+await page.getByRole('button', { name: '$3 one-time Guide' }).click(); await page.waitForTimeout(3000);
+print((await kit.pressable(page)).slice(-500));
+const b = page.getByRole('button', { name: /Create|Make|Get (the )?link|Hold/i }).first(); if (await b.count()) { await b.hover(); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up(); }
+await page.waitForTimeout(8000); await t.snap('d3-link');
+const s = await page.locator('body').innerText(); print(s.split('\n').filter(Boolean).slice(-30).join(' | ').slice(0,900));
+print((await page.locator('a[href*="/pay"], input[value*="/pay"], [data-link]').evaluateAll(els=>els.map(e=>e.href||e.value||e.dataset.link))).join(' ').replace(/0x[0-9a-fA-F]{40}/g,'[a]'));
 print((await kit.pressable(page)).slice(-600));
