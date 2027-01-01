@@ -1,5 +1,5 @@
 await page.goto(kit.PUBLIC + '/'); await kit.settlePage(page);
-await page.getByRole('button', { name: 'Activity', exact: true }).first().click(); await kit.wait(3000);
+await page.getByRole('tab', { name: 'Activity', exact: true }).first().click(); await kit.wait(3000);
 const all = page.getByText('Paid Grocer One'); print('lines', await all.count());
 for (let i = 0; i < await all.count(); i++) if (await all.nth(i).isVisible()) { await all.nth(i).click(); break; }
 await kit.wait(2500); await t.snap('activity-open');
