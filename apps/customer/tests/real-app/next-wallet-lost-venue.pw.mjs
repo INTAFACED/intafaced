@@ -42,10 +42,10 @@ test.afterAll(async () => {
   await host?.close();
 });
 
-/** Somebody's device: a browser of its own that has never been here, with a place for passkeys that is its alone. */
-async function someDevice(browser, more = {}) {
+/** Somebody's device: a browser of its own with a place for passkeys that is its alone. `isNew`: nobody has signed in on it before. */
+async function someDevice(browser, more = {}, isNew = true) {
   const context = await browser.newContext({ baseURL: PASSKEY_ORIGIN, ...more });
-  await context.clearCookies();
+  if (isNew) await context.clearCookies();
   await context.route('https://api.turnkey.com/**', async (route) => {
     const asked = route.request();
     const answer = await route.fetch({ url: asked.url().replace('https://api.turnkey.com', host.url) });
@@ -112,7 +112,7 @@ test('a phone with the only passkey is lost, and a laptop trades on with the sam
   const handle = 'wl' + randomBytes(7).toString('hex');
   const who = { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(12).toString('hex')}-9a` };
 
-  const first = await someDevice(browser, phone());
+  const first = await someDevice(browser, phone(), false);
   await signUpInBrowser(first.page, who);
   await expectFront(first.page, 'next');
   let box = await openCard(first.page);

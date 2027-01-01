@@ -219,12 +219,15 @@
       transition: none;
     }
   }
+  /* Whole, on a line of its own: an address that is cut off can't be agreed to. */
   & .name {
-    white-space: nowrap;
+    padding-block: 6px;
+    white-space: normal;
     color: var(--w1);
     font-weight: 500;
     & small {
-      margin-inline-start: 8px;
+      display: block;
+      overflow-wrap: anywhere;
       font-size: 11.5px;
       font-weight: 460;
       color: var(--w3);
