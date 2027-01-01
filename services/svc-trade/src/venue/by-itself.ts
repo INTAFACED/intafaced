@@ -1,7 +1,7 @@
 import type { PreparedActionStore } from './prepared-action-store.js';
 
 /** Everything that opens something for a person without them. A new one gets its name here, or the door sends nothing of it. */
-export const SENDERS = ['strategy', 'recurring_buy', 'order_in_parts', 'agent_plan', 'assistant', 'armed_entry'] as const;
+export const SENDERS = ['strategy', 'order_in_parts', 'agent_plan', 'assistant', 'armed_entry'] as const;
 export type Sender = (typeof SENDERS)[number];
 
 /** One of them: this run, this plan, this key. */

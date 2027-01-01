@@ -186,7 +186,7 @@ const LEFT: Partial<Record<BankOrder['stage'], string>> = {
 };
 /** One that goes from their own wallet: its dollars wait in the payment contract, and Spending never has them. */
 const FROM_WALLET: Partial<Record<BankOrder['stage'], string>> = {
-  waiting: 'Your wallet hasn’t sent it yet. If it doesn’t leave within about 10 minutes, it ends by itself.',
+  waiting: 'It hasn’t left your wallet yet. After about 10 minutes it ends by itself.',
   on_way: 'The bank has paid it. This is being written down.',
   arrived: 'Arrived in their account.',
   cancelling: 'Not paid. The money is on its way back to your wallet.',

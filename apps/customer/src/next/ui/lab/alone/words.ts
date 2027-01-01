@@ -676,7 +676,6 @@ export function didOf(run: Pick<AloneRun, 'signals' | 'log' | 'began'>, money: D
 
 const KIND: Readonly<Record<AloneActs['kind'], readonly [one: string, more: string]>> = {
   strategy: ['idea', 'ideas'],
-  recurring_buy: ['repeated buy', 'repeated buys'],
   order_in_parts: ['order in parts', 'orders in parts'],
   agent_plan: ['plan of an agent', 'plans of your agents'],
   assistant: ['assistant', 'assistants'],

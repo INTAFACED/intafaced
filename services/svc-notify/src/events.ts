@@ -9,7 +9,6 @@ import {
   coreOpsReconciliationAlertOpened,
   coreOpsReconciliationAlertResolved,
   coreOpsReconciliationAlertUpdated,
-  recurringBuySuspended,
   followLookCompleted,
   supportTicketResolved,
   fillSettled,
@@ -483,24 +482,6 @@ export async function subscribeNotificationEvents(
   );
 
   pendingAttachments.push(
-    attach(bus, 'recurringBuySuspended', recurringBuySuspended.subject, 'notify-recurring-buy-suspended', async (payload) => {
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.userId,
-          kind: 'trade.recurring_buy.suspended',
-          titleKey: 'notify.trade.recurring_buy_suspended.title',
-          bodyKey: 'notify.trade.recurring_buy_suspended.body',
-          params: { ruleId: payload.ruleId, asset: payload.asset, amount: payload.amount, free: payload.free },
-          href: '/wallet/venue',
-          severity: 'action',
-          sourceSubject: recurringBuySuspended.subject,
-          sourceIdempotencyKey: `${payload.ruleId}:${payload.slot}`,
-        }),
-      );
-    }),
-  );
-
-  pendingAttachments.push(
     attach(bus, 'followLookCompleted', followLookCompleted.subject, 'notify-follow-look-completed', async (payload) => {
       nakIfRetryable(
         await notify.create({
@@ -801,9 +782,18 @@ export async function subscribeNotificationEvents(
         await notify.create({
           userId: payload.userId,
           kind: `trade.exit_failed.${payload.kind}`,
-          titleKey: `notify.trade.exit_failed.${payload.kind}.title`,
-          bodyKey: `notify.trade.exit_failed.${payload.kind}.body`,
-          params: { symbol: payload.symbol, price: payload.triggerPrice, amount: payload.unprotected },
+          titleKey: payload.stillTrying
+            ? `notify.trade.exit_open.${payload.stillTrying}.title`
+            : `notify.trade.exit_failed.${payload.kind}.title`,
+          bodyKey: payload.stillTrying
+            ? `notify.trade.exit_open.${payload.stillTrying}.body`
+            : `notify.trade.exit_failed.${payload.kind}.body`,
+          params: {
+            symbol: payload.symbol,
+            price: payload.triggerPrice,
+            amount: payload.unprotected,
+            ...(payload.stillTrying ? { trying: payload.stillTrying } : {}),
+          },
           href: payload.symbol.endsWith('-PERP') ? '/trade/futures' : `/trade/spot/${encodeURIComponent(payload.symbol)}`,
           severity: 'action',
           sourceSubject: venueExitFailed.subject,

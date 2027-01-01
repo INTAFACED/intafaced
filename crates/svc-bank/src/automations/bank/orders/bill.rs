@@ -7,7 +7,7 @@ use service_kit::{money::Amount, time::Instant};
 
 /// What they don't sign in this time never goes.
 const SIGNS_S: u32 = 300;
-const SIGNS_MS: i64 = 600_000;
+pub(super) const SIGNS_MS: i64 = 600_000;
 
 /// What the account gets, as the person reads it. Whole units where that money has no smaller ones.
 fn sum(currency: &str, minor: i64) -> String {

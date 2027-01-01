@@ -149,6 +149,23 @@ export const supportRecoveryCaseSchema = z
   })
   .strict();
 export type SupportRecoveryCase = z.infer<typeof supportRecoveryCaseSchema>;
+/** A security lock as support reads it, and what a second person has to approve to end it. Null: nothing holds. */
+export const supportLockSchema = z
+  .object({
+    lock: securityLockSchema,
+    approvalProposal: z
+      .object({
+        actionType: z.literal('identity.security_lock_end'),
+        targetService: z.literal('svc-identity'),
+        targetId: z.string().guid(),
+        expectedVersion: z.string().guid(),
+        payloadHash: z.string(),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type SupportLock = z.infer<typeof supportLockSchema>;
 export const supportRecoveryRedeemSchema = z.object({ recovered: z.literal(true) }).strict();
 export const freezeLinkRedeemSchema = z
   .object({ frozen: z.literal(true), since: z.string(), firstUse: z.boolean(), frozenNow: z.boolean() })

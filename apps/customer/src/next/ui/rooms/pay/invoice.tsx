@@ -319,14 +319,15 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
       plan = { ...checked.terms, ...(similar ? { previousPayment: similar.id } : {}), firstMs: 'now' };
     try {
       await bank.fromWallet(plan, { shop: name, ours: '0', partner, bill: { country, tail: clean(account).slice(-4) } });
+      // The receipt is read before this page turns to it.
+      await latest.again();
       save(plan);
     } catch (error) {
       // Only a clear no leaves this bill open here. After any other answer it may have been paid, so the payment itself is looked up.
       if (!(error instanceof Error && error.name === 'BankRefusal')) save(plan);
-      // This one is called off and the bill is read afresh, so that the next press is a new payment. Where that fails, it is the same one again.
+      // That one was called off, so the bill is read afresh and the next press is a new payment. Where nobody heard of it, it is the same one again.
       else
         try {
-          await bank.cancel(plan.id);
           const now = await bank.home();
           if (now) review(await checkInvoice(bank, inspect(fields, now)));
         } catch {

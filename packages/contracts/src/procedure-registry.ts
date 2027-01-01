@@ -160,7 +160,6 @@ import * as m_trade_own_agents_procedures from './trade-own-agents-procedures.js
 import * as m_trade_past_prices_procedures from './trade-past-prices-procedures.js';
 import * as m_trade_practice_runs_procedures from './trade-practice-runs-procedures.js';
 import * as m_trade_profit_lock_procedures from './trade-profit-lock-procedures.js';
-import * as m_trade_recurring_procedures from './trade-recurring-procedures.js';
 import * as m_trade_replay_procedures from './trade-replay-procedures.js';
 import * as m_trade_rfq_procedures from './trade-rfq-procedures.js';
 import * as m_trade_risk_alerts_procedures from './trade-risk-alerts-procedures.js';
@@ -1254,17 +1253,6 @@ const part_trade_profit_lock_procedures: readonly ProcedureRecord[] = [
   m_trade_profit_lock_procedures.PROFIT_LOCK_DECLINE,
 ];
 
-const part_trade_recurring_procedures: readonly ProcedureRecord[] = [
-  m_trade_recurring_procedures.RECURRING_CREATE,
-  m_trade_recurring_procedures.RECURRING_SUBMIT_PERMISSION,
-  m_trade_recurring_procedures.RECURRING_GET,
-  m_trade_recurring_procedures.RECURRING_LIST,
-  m_trade_recurring_procedures.RECURRING_UPDATE,
-  m_trade_recurring_procedures.RECURRING_TERMINATE,
-  m_trade_recurring_procedures.RECURRING_PAUSE,
-  m_trade_recurring_procedures.RECURRING_RESUME,
-];
-
 const part_trade_replay_procedures: readonly ProcedureRecord[] = [
   m_trade_replay_procedures.REPLAY_SCENARIOS,
   m_trade_replay_procedures.REPLAY_SCENARIO,
@@ -1494,7 +1482,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_past_prices_procedures,
   ...part_trade_practice_runs_procedures,
   ...part_trade_profit_lock_procedures,
-  ...part_trade_recurring_procedures,
   ...part_trade_replay_procedures,
   ...part_trade_rfq_procedures,
   ...part_trade_risk_alerts_procedures,

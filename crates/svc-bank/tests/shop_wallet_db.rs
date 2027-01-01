@@ -262,8 +262,8 @@ fn start(bank: &PretendBank) -> Option<(Kit, Wallet)> {
     ));
     // They don't trade here, so a part of what they pay is ours.
     wiring.pay_yourself = pay_yourself::Wiring {
-        to_wallet: false,
         realised: Some(Box::new(Trades::say(false))),
+        to_wallet: false,
     };
     let wired = identity(&k, false);
     k.door = k.door.with_transfers(wired).with_automations(wiring);
@@ -763,10 +763,17 @@ fn a_bill_that_isnt_paid_or_comes_back_ends_in_the_wallet_to_the_cent() {
     let bill = invoice(&k, "Test Return", "00000002", "1001");
     let id = uuid();
     holds_to(&k, HOLDER, &id, &bill).ok();
-    // Never signed: nothing left, and the same invoice can be paid after all.
-    wallet.is(&id, "missed");
-    tick(&k);
-    assert_eq!(text(&order(&k, &id), "stage"), "cancelled");
+    // Nobody signs it: after ten minutes it is over, nothing left, and the same invoice can be paid after all.
+    for (ago, stage) in [(590_000_i64, "waiting"), (11_000, "cancelled")] {
+        k.db.client()
+            .execute(
+                "UPDATE bank.bank_orders SET due_ms=due_ms-$2,retry_ms=0 WHERE plan=$1::text::uuid",
+                &[&id, &ago],
+            )
+            .unwrap();
+        tick(&k);
+        assert_eq!(text(&order(&k, &id), "stage"), stage);
+    }
     let mut again = invoice(&k, "Test Return", "00000002", "1001");
     again.retain(|one| one.0 != "previousInvoice");
     again.push(("previousInvoice", id));

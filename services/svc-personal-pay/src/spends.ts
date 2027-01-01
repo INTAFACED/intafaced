@@ -64,6 +64,8 @@ export interface SpendRow {
   readonly said_signature: Hex | null;
   readonly seen: 'held' | 'paid' | 'returned' | null;
   readonly seen_tx: Hex | null;
+  /** In which its dollars left the wallet. */
+  readonly left_tx: Hex | null;
   readonly seen_block: bigint | null;
   readonly seen_block_hash: Hex | null;
   readonly outcome: 'paid' | 'returned' | 'missed' | null;
@@ -185,6 +187,11 @@ function spendOf(app: App, s: SpendRow, refunds: readonly RefundRow[]): Spend {
     refunded: toAmount(back),
     refunds: refunds.map(refundSeen),
     transaction: linkTo(app, s.seen_tx),
+    moved: [
+      ...(s.left_tx === null ? [] : [{ hash: s.left_tx, way: 'out' as const }]),
+      ...(s.left_tx !== null && s.seen === 'returned' && s.seen_tx !== null ? [{ hash: s.seen_tx, way: 'back' as const }] : []),
+      ...refunds.flatMap((r) => (refundState(r) === 'arrived' && r.seen_tx !== null ? [{ hash: r.seen_tx, way: 'back' as const }] : [])),
+    ],
     createdAt: s.created_at.toISOString(),
   };
 }

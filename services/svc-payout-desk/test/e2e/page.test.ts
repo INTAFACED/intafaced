@@ -336,6 +336,39 @@ it('whoever has a desk in this browser is welcomed back by its name after the br
   await elsewhere.sees('This wallet has a desk already: Quiet Works.', 'body');
 });
 
+// Catches: a button that says it ended a key or a webhook and didn't, or that ended another one than the one in its row.
+it('a key that is shut opens nothing from then on, the other one goes on, and a webhook that is removed is gone', async ({ firm }) => {
+  const { page } = await firm('Keyring');
+  await page.press('Settings');
+  const made = async (words: string): Promise<string> => {
+    const before = page.text('.once code');
+    await page.press(words);
+    return page.until('the key', () => page.text('.once code') !== before && page.text('.once code'));
+  };
+  const keys = [await made('New key'), await made('New key that may only add lists')];
+  const rowOf = (words: string) => page.all('.mine .kv').find((row) => row.textContent.includes(words));
+  const endingOf = (key: string) => `…${key.slice(-4)}`;
+  const answers = async () => Promise.all(keys.map(async (key) => (await w.call('GET', '/v1/payouts', { key })).status));
+  expect(await answers()).toEqual([200, 200]);
+  const button = (words: string, which: string) => page.until(`"${which}" at ${words}`, () => rowOf(words)?.querySelector('button'));
+  (await button(endingOf(keys[0]!), 'Shut')).click();
+  await page.until('its row to go', () => !rowOf(endingOf(keys[0]!)));
+  expect(await answers()).toEqual([401, 200]);
+  expect(rowOf(endingOf(keys[1]!))).toBeTruthy();
+
+  const url = `http://${w.firmServer.host}/keyring`;
+  await page.fill('[aria-label="Address of your server"]', url);
+  await page.press('Send messages to my server');
+  const session = JSON.parse(page.window.sessionStorage.getItem('payout-desk:session') ?? 'null');
+  const hooks = async () =>
+    (await w.ok<{ webhooks: { url: string }[] }>('GET', '/v1/webhooks', { key: session })).webhooks.map((x) => x.url);
+  const remove = await button(url, 'Remove');
+  expect(await hooks()).toEqual([url]);
+  remove.click();
+  await page.until('its row to go', () => !rowOf(url));
+  expect(await hooks()).toEqual([]);
+});
+
 it('the list was changed while somebody read it: that page signs nothing', async ({ firm, open }) => {
   const { page, wallets } = await firm('Harbor');
   const first = w.people(2);

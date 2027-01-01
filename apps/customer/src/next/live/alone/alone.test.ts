@@ -303,8 +303,8 @@ it('names a payment that repeats and what is still being closed, and says off to
         ] as const,
     ),
     [
-      { ...OFF, isOff: false, others: [{ kind: 'recurring_buy', id: 'b', trades: false, isOnItsWay: true }] },
-      { off: false, tradesNothing: false, acts: [{ kind: 'recurring_buy', state: 'leaving' }] },
+      { ...OFF, isOff: false, others: [{ kind: 'order_in_parts', id: 'b', trades: false, isOnItsWay: true }] },
+      { off: false, tradesNothing: false, acts: [{ kind: 'order_in_parts', state: 'leaving' }] },
     ],
     [
       { ...OFF, isOff: false, tradesNothing: false, unread: ['wallet_orders'] },

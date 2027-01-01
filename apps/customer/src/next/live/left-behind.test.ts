@@ -103,7 +103,7 @@ const WRITERS: Readonly<Record<string, string>> = {
   'live/rooms/borrow/index.ts': 'stays with its wallet until it is answered: a loan or a payment back that was signed can’t be done twice',
   'live/setup/index.ts': 'every name that follows them to another computer, each of which is in STAYS, and `setup`',
   'pay-page/calls.ts': 'stays: whoever pays by a link has no account to sign out of, and without it they couldn’t stop it',
-  'speech/lang.ts': 'nobody’s: which language the shop speaks on this device',
+  'speech/chosen.ts': 'nobody’s: which language the app and the shop speak on this device',
   'ui/columns/left.ts': 'stays under a name that says nobody: which advice was put away',
   'ui/desk/core.tsx': 'only without a plug that keeps',
   'ui/glass/tone.ts': 'nobody’s',
