@@ -1,0 +1,4 @@
+print(await t.out(200));
+await t.go('/money'); await page.waitForTimeout(1500); await t.snap('money');
+await page.goto(new URL('/money/pay/shop', page.url()).href); await page.waitForTimeout(4000);
+await t.snap('shop'); print(page.url(), (await page.locator('body').innerText()).slice(0, 2500));
