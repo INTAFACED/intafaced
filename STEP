@@ -1,6 +1,6 @@
 const x = F.H, pg = x.page;
-await pg.locator('input[type=password]:visible').last().fill(x.who.password);
-await pg.getByText('Your wallet’s permissions stay').last().scrollIntoViewIfNeeded().catch(() => {});
-await hold(x, 'Hold to freeze'); await pg.waitForTimeout(30000);
-await x.snap('laptop-frozen');
-return { url: pg.url().replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), s: (await text(x)).slice(-1500) };
+await pg.getByRole('button', { name: 'Sign in again' }).or(pg.getByRole('link', { name: 'Sign in again' })).last().click(); await pg.waitForTimeout(4000);
+try { await kit.comeIn(x, x.who); } catch (e) { return { err: e.message.slice(0, 300).replace(x.who.password, '') }; }
+await pg.goto(APP + '/uc/account?kept=protect'); await pg.waitForTimeout(10000);
+await x.snap('laptop-after-freeze');
+return { s: (await text(x)).split('Your account\n').slice(-1)[0].slice(0, 900) };
