@@ -264,6 +264,38 @@ describe('a forced close that gets nearer', () => {
     expect(new Set(h.published.map((one) => one.alertKey)).size).toBe(4);
   });
 
+  // Catches: somebody else told that a trade gets nearer to its forced close, or that an account can't be read: both say that the other one has a trade.
+  it('tells nobody but the owner of the trade, at every step and when the exchange fails', async () => {
+    const owners = [
+      { userId: ALICE, owner: WALLET_A, subAccount: null },
+      { userId: BOB, owner: WALLET_B, subAccount: null },
+    ];
+    const state = {
+      accounts: owners,
+      positions: { [WALLET_A]: [away('46000')], [WALLET_B]: [] as UserVenuePosition[] },
+      orders: { [WALLET_A]: [makeStop({ price: parseAmount('49900') })], [WALLET_B]: [] },
+      failPositions: false,
+    };
+    const h = makeHarness(state);
+    await h.watch.tick();
+    for (const price of ['47600', '49200']) {
+      state.positions[WALLET_A] = [away(price)];
+      h.advance(NEAR_POS_AGAIN_MS + 1_000);
+      await h.watch.tick();
+    }
+    state.failPositions = true;
+    for (let i = 0; i < 20; i++) {
+      h.advance(60_000);
+      await h.watch.tick();
+    }
+    expect(h.published.map((one) => [one.userId, one.worse])).toEqual([
+      [ALICE, undefined],
+      [ALICE, 2],
+      [ALICE, 3],
+    ]);
+    expect(h.unwatched.map((one) => one.userId)).toEqual([ALICE]);
+  });
+
   it('looks for a cancelled stop sooner the fewer accounts are open, and never asks more than the exchange allows', () => {
     expect([1, 15, 30, 90, 1_000].map((open) => ordersAgainMs(open) / 60_000)).toEqual([5, 5, 10, 30, 30]);
   });
