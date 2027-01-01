@@ -83,7 +83,6 @@ fn moved(bank: &PretendBank, amount: &'static str, minor: &str, rest: &str) -> O
         c.k.money().fund(HOLDER, None, "USDC", part);
     }
     CLOCK.set(at("2027-01-01T04:21:43Z"));
-    c.decide("reserve", "").unwrap();
     let mut plan = change(
         &change(&rent(&c.id, &c.payee, minor), "cadence", "once"),
         "times",
