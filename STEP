@@ -1,13 +1,10 @@
 const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
 const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
+const log = [];
+await page.unroute('**/api/v1/venue/status*').catch(()=>{});
 await page.route('**/api/v1/venue/status*', async (route) => {
-  try { const res = await route.fetch(); const j = await res.json(); j.venue.practice = false; return await route.fulfill({ response: res, json: j }); } catch (e) { return route.fallback(); }
+  try { const res = await route.fetch(); const j = await res.json(); log.push('hit ' + j.venue.practice); j.venue.practice = false; return await route.fulfill({ json: j }); } catch (e) { log.push('err ' + e.message.slice(0,200)); return route.fallback(); }
 });
-await page.route(/\/api\/v1\/venue\/.*over-?time/, async (route) => {
-  const started = Date.now() - 11*60_000;
-  return route.fulfill({ json: { venueId: 'intafaced-practice', asOf: new Date().toISOString(), value: [ { venueOrderId: '7', symbol: 'BTC-PERP', side: 'buy', amount: '0.5', filled: '0.1825', reduceOnly: false, startedAt: new Date(started).toISOString(), endsAt: new Date(started + 30*60_000).toISOString(), startsAt: null } ] } });
-});
-await page.reload(); await page.waitForTimeout(15000);
-const lines = (await text(20000)).split('\n').filter(l=>/TWAP|Open orders|Spread orders|spread may|filled|Positions/i.test(l)).join(' / ');
-await t.snap('l-twap-state');
-return lines;
+page.on('request', r => { if (/venue\/status/.test(r.url())) log.push('req ' + r.url().slice(-40) + ' sw=' + !!r.serviceWorker()); });
+await page.reload(); await page.waitForTimeout(12000);
+return log.join('\n') || 'nothing';
