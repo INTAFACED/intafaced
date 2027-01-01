@@ -1,2 +1,6 @@
-console.log('hello', page.url());
-return { url: page.url() };
+const n = await page.getByRole('button',{name:/feedback/i}).count();
+await page.keyboard.press('Alt+t'); await page.waitForTimeout(600);
+await t.snap('l-altT');
+const desk = n;
+const p = await home('phone'); await p.page.waitForTimeout(1500); await p.snap('p-first');
+return { laptopFeedbackButtons: desk, phoneFeedbackButtons: await p.page.getByRole('button',{name:/feedback/i}).count() };
