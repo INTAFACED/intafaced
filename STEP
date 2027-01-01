@@ -1,0 +1,10 @@
+const t = await home('laptop'); const base = new URL(t.page.url()).origin;
+for (const [name, size] of [['laptop', { width: 1710, height: 980 }], ['phone', { width: 390, height: 844 }]]) {
+  const ctx = await t.browser.newContext({ viewport: size, ...(name === 'phone' ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
+  const p = await ctx.newPage(); await p.goto(base + '/fees'); await kit.wait(9000);
+  print(name, p.url(), (await kit.squash(p.locator('body'))).slice(0, 1800));
+  const cdp = await ctx.newCDPSession(p); 
+  const shot = await Promise.race([cdp.send('HeadlessExperimental.beginFrame', { screenshot: { format: 'webp', quality: 85 } }), kit.wait(8000)]).catch((e) => String(e).slice(0, 200));
+  print(typeof shot === 'object' ? (shot?.screenshotData?.length ?? 'none') : shot); if (shot?.screenshotData) globalThis['shot_' + name] = shot.screenshotData;
+}
+await page.goto('/fees'); await kit.wait(5000); print('own', (await kit.squash(page.locator('body'))).slice(60, 1500)); await t.snap('own-fees');
