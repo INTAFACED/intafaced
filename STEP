@@ -7,23 +7,23 @@ globalThis.hold = async (p, name) => {
   await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up();
 };
 const out = [];
-for (const [amt, note] of [['5.00','rent'], ['6.66','club']]) {
+for (const [amt, note] of [['11.11','nobody'], ['12.34','gift'], ['13.13','waits']]) {
   await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000);
   await page.getByRole('button', { name: /Pay somebody/ }).first().evaluate(e => e.click());
   await page.waitForTimeout(2500);
   await page.getByLabel(/They get/).first().fill(amt);
-  await page.getByLabel('To', { exact: true }).first().fill('@trader_1d308b4fae8f');
+  await page.getByRole('button', { name: 'By link' }).first().evaluate(e => e.click());
   await page.getByLabel('For', { exact: true }).first().fill(note);
-  await page.getByText('Every week', { exact: true }).first().click();
-  await page.waitForTimeout(3000);
+  await page.waitForTimeout(2500);
   await page.getByRole('button', { name: /^Review/ }).first().evaluate(e => e.click());
   await page.waitForTimeout(6000);
-  await t.snap('weekly-review-' + note);
-  const names = (await page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(x=>/hold|back/i.test(x));
+  if (note === 'nobody') await t.snap('link-review');
   await hold(page, /Hold to/);
   await page.waitForTimeout(30000);
   const txt = await page.locator('body').innerText();
-  out.push({ note, names, after: txt.slice(0,300), panel: txt.slice(txt.indexOf('Between you and others')-500, txt.indexOf('Between you and others')+500) });
+  const url = (txt.match(/https?:\/\/\S+/g)||[]);
+  const a = txt.indexOf('Back\n');
+  out.push({ note, url, after: txt.slice(0,200), panel: txt.slice(a, a+600), names: (await page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(x=>/back|copy|link|share|done/i.test(x)) });
+  await t.snap('link-made-' + note);
 }
-await t.snap('weekly-set');
 return out;
