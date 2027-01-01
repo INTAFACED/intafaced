@@ -1,12 +1,6 @@
-const B = globalThis.b, bp = B.page;
-await globalThis.hold.call(null, bp).catch(async () => { const b = bp.getByRole('button', { name: 'Hold to pay $12.05' }); const box = await b.boundingBox(); await bp.mouse.move(box.x+box.width/2, box.y+box.height/2); await bp.mouse.down(); await bp.waitForTimeout(2200); await bp.mouse.up(); });
-await bp.waitForTimeout(30000);
-await B.snap('b-pay-done');
-const s = await bp.locator('body').innerText();
-await page.bringToFront(); await page.reload(); await page.waitForTimeout(8000);
-await t.snap('a-getpaid-paid');
+await page.bringToFront();
+await page.getByRole('button', { name: '← Get paid' }).click().catch(()=>{}); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^Take a payment/ }).first().click(); await page.waitForTimeout(3000);
+await t.snap('a-till');
 const a = await page.locator('body').innerText();
-await bp.bringToFront(); await bp.goto('https://app.local-test.invalid/money'); await bp.waitForTimeout(6000);
-await B.snap('b-money-after-pay');
-const m = await bp.locator('body').innerText();
-return { b: s.slice(s.indexOf('Activity'), 900), a: a.slice(60,700), bm: m.split('What moved lately')[1]?.slice(0,200), bw: m.match(/Your wallet\nOnly you have the key\n[^\n]*\nDollars\n[^\n]*/)?.[0] };
+return { url: page.url(), s: a.slice(60,900), btns: (await page.getByRole('button').allInnerTexts()).slice(0,40) };
