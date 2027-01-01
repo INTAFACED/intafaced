@@ -17,7 +17,12 @@ function ends(one: OverTime, at: number): string {
 
 /** The orders the exchange itself works off over time. They were started in another app, and only there can they be stopped. */
 export function OverTimeRows({ now, markets }: { now: Known<readonly OverTime[]>; markets?: readonly string[] | undefined }) {
-  if (!('value' in now)) return now.is === 'unknown' ? <p className="spreadLine">{UNREAD_OVER_TIME}</p> : null;
+  if (!('value' in now))
+    return now.is === 'unknown' ? (
+      <div className="spreadRows">
+        <p className="spreadLine">{UNREAD_OVER_TIME}. One may be running.</p>
+      </div>
+    ) : null;
   const rows = now.value.filter((one) => !markets || markets.includes(one.market));
   if (!rows.length) return null;
   return (
@@ -35,7 +40,7 @@ export function OverTimeRows({ now, markets }: { now: Known<readonly OverTime[]>
             {now.is === 'old' ? 'Last read · ' : ''}
             {ends(one, now.at)}
           </span>
-          <span>Started in another app. Stop it there.</span>
+          <span>Started in another app</span>
         </div>
       ))}
     </div>

@@ -75,9 +75,9 @@ test('the desk, the phone and Home say market, side, size in all, how much is do
 test('where it can’t be read every list says so, and none of them says that there is none', async () => {
   const plug = account(UNREAD);
   const desk = await shown(plug, <Ledger type="Open orders" />);
-  expect(desk).toContain('TWAP orders can’t be read right now');
+  expect(desk).toContain('TWAP orders couldn’t be read. One may be running.');
   expect(document.querySelector('.tally')?.textContent).toBe('');
-  expect(soon(plug).map((x) => x.name)).toEqual(['TWAP orders can’t be read right now. One may be running.']);
+  expect(soon(plug).map((x) => x.name)).toEqual(['TWAP orders couldn’t be read']);
 });
 // Catches: the own order of whoever looks at somebody else's account, drawn among that one's.
 test('an account that is only looked at shows none of the person’s own', async () => {
