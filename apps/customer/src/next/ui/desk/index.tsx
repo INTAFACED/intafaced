@@ -97,7 +97,6 @@ import { recordedOn } from '../../base/recorded';
 import { useOverdue } from './overdue';
 import { ticketDraft } from './waits/typed';
 import { DraftKeeper, makeDrafts } from './drafts';
-import { useWake } from '../glass/wake.ts';
 import './desk.css';
 import './search.css';
 import './after/after.css';
@@ -115,6 +114,7 @@ import { clockTime, dayDate } from '../../base/shared';
 import { prices, TRADES_LATE, usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
+import { Feedback } from '../../base/feedback';
 import { DeskEntry, DeskSeat, DeskSize, isSearchKey, type SearchSelection } from '../../base/desk-entry';
 
 function modalLater<P extends object>(load: () => Promise<ComponentType<P>>) {
@@ -288,7 +288,7 @@ function AccountBox() {
               ))}
               <Pair name="Available">{gets(wholeOf(a).free)}</Pair>
               <Pair name="Margin used">{cash(wholeOf(a).marginUsed)}</Pair>
-              <Pair name="Open P&L">{cash(a.openProfit, true)}</Pair>
+              <Pair name="Unrealized PnL">{cash(a.openProfit, true)}</Pair>
               {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{gets(a.withdrawable)}</Pair>}
               {wholeMissingSays(a, cash) && <p className="warn">{wholeMissingSays(a, cash)}</p>}
             </>
@@ -482,6 +482,7 @@ function Top() {
         <kbd>K</kbd>
       </button>
       <div className="status">
+        <Feedback />
         {p.borrowed ? <Whose /> : <Mode />}
         {/* The words beside it say whose account this is. */}
         <button
@@ -602,12 +603,6 @@ function Footer() {
       >
         {keys('mod K')} Search
       </button>
-      {/* felt-here.ts says what this mark on the page means. Its own file would be one more for the first picture. */}
-      {document.documentElement.dataset['felt'] && (
-        <button data-goes="search" onClick={() => popup('search', 'weird: ')}>
-          That was weird
-        </button>
-      )}
       <DeskKeys />
       <button aria-label="Desk keys" onFocus={ShortcutsModal.near} onPointerEnter={ShortcutsModal.near} onClick={() => popup('keyGuide')}>
         ?
@@ -627,10 +622,10 @@ function WithHands({ children }: { children: ReactNode }) {
   now.current = shell;
   const hands = useMemo<Hands>(() => {
     return {
-      press: (market, price, side) => {
+      press: (market, price, side, breaks) => {
         const stop = !side && link.stops.get(market);
         if (stop) stop(price);
-        else now.current.at(price, market, side);
+        else now.current.at(price, market, side, breaks);
       },
       review: (draft) => now.current.review(draft),
       open: (what) => now.current.popup({ edit: what }),
@@ -924,7 +919,7 @@ function WorkspaceApp({
     heard.current.at = told.at;
     if (!reviewing) tell(told.words, told.reached);
   }, [told, reviewing, tell, noticeAccount]);
-  const drafts = useMemo(() => (void p, makeDrafts()), [p]);
+  const drafts = useMemo(() => makeDrafts(p.mode === 'watching' ? undefined : p.unsent), [p]);
   // A new choice, account, copy or run ends any question about a ticket.
   const forgetQuestion = useCallback(() => say((now) => (now.asks ? { account: now.account, words: '', good: false } : now)), []);
   useEffect(() => drafts.watch(forgetQuestion), [drafts, forgetQuestion]);
@@ -1008,11 +1003,11 @@ function WorkspaceApp({
     else tell(`Open the ${called(pressed.market)} ticket to edit this order.`, false, 'ticket');
   }, [pressed, drafts, tell, askTicket]);
   const take = useCallback(
-    (price: string, market: string, side?: 'long' | 'short') => {
+    (price: string, market: string, side?: 'long' | 'short', breaks?: boolean) => {
       forgetQuestion();
       instruct(null);
       limitTo(null);
-      press({ market, price, side });
+      press({ market, price, side, breaks });
     },
     [forgetQuestion],
   );
@@ -1149,14 +1144,14 @@ function WorkspaceApp({
       accepted: null,
       instruction: null,
       prepare,
-      at: (price: string, market: string, side?: 'long' | 'short') => {
+      at: (price: string, market: string, side?: 'long' | 'short', breaks?: boolean) => {
         if (p.mode === 'watching') {
           tell(p.borrowed ? lookOnlyWords(p.borrowed.address) : 'View only · Leave view to trade.');
           return;
         }
-        if (market === place.market || drafts.has(market)) take(price, market, side);
+        if (market === place.market || drafts.has(market)) take(price, market, side, breaks);
         else {
-          popup({ pressed: { price, market, side }, from: place.market });
+          popup({ pressed: { price, market, side, breaks }, from: place.market });
           // It may have been pressed in a window of its own, and the question stands here.
           if (!document.hasFocus()) window.focus();
         }
@@ -1386,7 +1381,7 @@ function WorkspaceApp({
                     take: () => {
                       show(null);
                       setPlace({ page: 'desk', market: modal.pressed.market });
-                      take(modal.pressed.price, modal.pressed.market, modal.pressed.side);
+                      take(modal.pressed.price, modal.pressed.market, modal.pressed.side, modal.pressed.breaks);
                     },
                   }}
                 />
@@ -1451,7 +1446,6 @@ function AccountScope({
 }
 /** The desk. Alone it opens as `out/desk.html`; inside the desktop it is one of its rooms. */
 function Desktop({ plug, version, ...rest }: ProductProps & { version: FinishId; bolder?: boolean }) {
-  useWake();
   useLayoutEffect(() => {
     finish.set(version);
   }, [version]);

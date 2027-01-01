@@ -58,15 +58,16 @@ import { requestOwnerPasskey } from '../../../features/session/plain';
 import { callAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import { passwordIssue } from '../../../shared/password';
 import { dayIn, monthLong, weekdayLong } from '../../base/shared';
+import { PUSH_NEEDS_CODE } from '../../plug/person';
 import type { Answer, Ask, Before, Person, PersonOrder, Proof, Settings, Standing } from '../../plug/person';
 import { has, type Answer as Reading } from '../store';
 import { endedAt, hiddenMail, secondStep, type Facts } from './facts';
 import { CAN } from './can';
 import { addPasskey, alone, settle, startAuthenticator, type Approved, type OrProof } from './lock';
-import { approval, badCode, done, failed, mayHaveHappened, notYet, refused, secret, UNANSWERED, wordsOf } from './parts';
+import { approval, badCode, done, failed, mayHaveHappened, notYet, SIGN_IN_COPY, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
 import { leave } from './leave';
-import { disablePushDevice, enablePushDevice, tellAbout, verifyPushCode } from './telling-sends';
+import { disableOtherDevices, disablePushDevice, enablePushDevice, tellAbout, verifyPushCode } from './telling-sends';
 
 type Of<K extends PersonOrder['do']> = Extract<PersonOrder, { do: K }>;
 type Given = { with: Proof; code?: string; also?: string };
@@ -89,10 +90,10 @@ const RECOVERS: ReadonlySet<string> = new Set(['identity.step_up.totp_replace', 
 /** The service knows the person, and refuses the password they chose. */
 const NOT_GOOD: ReadonlySet<string> = new Set(['auth.password_policy', 'auth.password_breached', 'auth.password_unchanged']);
 const PASSWORD = {
-  tooShort: 'Take 12 characters or more.',
-  tooLong: 'That is too long. 72 letters are the most.',
-  repeated: 'That is one letter again and again. Take something harder.',
-  mismatch: 'The two are not the same.',
+  tooShort: SIGN_IN_COPY.minimum,
+  tooLong: 'Password too long. Use up to 72 bytes. Some characters count as several bytes.',
+  repeated: 'Use more than one distinct character.',
+  mismatch: 'Passwords don’t match.',
 } as const;
 
 export interface OrdersDeps {
@@ -213,6 +214,14 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
   }
   const told = <T>(answer: ApiResult<T>, words: string | ((data: T) => string), field?: Parameters<typeof failed>[1]): Answer =>
     answer.ok ? done(typeof words === 'string' ? words : words(answer.data)) : failed(answer, field);
+
+  /** Whoever holds a phone that was lost shouldn't go on reading on its lock screen what happens in the account. */
+  const silenceOthers = async (): Promise<boolean> => {
+    const quiet = await disableOtherDevices(api()).catch(() => null);
+    reads.told.again();
+    return quiet?.result === 'done';
+  };
+  const STILL_TOLD = 'Your other devices may still hear our messages: turn that off in What we tell you.';
 
   // ---------------------------------------------------------------- the ways in
 
@@ -507,6 +516,11 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
         reads.told.again();
         return answer;
       }
+      if (to === 'others-off') {
+        const answer = await disableOtherDevices(api());
+        reads.told.again();
+        return answer;
+      }
       if (/^\d{6}$/.test(to.trim())) {
         const answer = await verifyPushCode(api(), to);
         reads.told.again();
@@ -515,7 +529,8 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       const res = await enablePushDevice(api(), owner());
       reads.told.again();
       if (res.kind === 'answer') return res.answer;
-      return refused('push_needs_code', res.words, { field: 'code' });
+      // The page, the search and the offer all ask for the digits by this one name, so it stands here as they read it.
+      return { result: 'refused', code: PUSH_NEEDS_CODE, words: res.words, field: 'code' };
     },
     'tell me about': async ({ id: what, way, on }) => {
       const answer = await tellAbout(api(), now('told'), what, way, on);
@@ -529,6 +544,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       const answer = await api().call(IDENTITY_AUTH_CHANGE_PASSWORD, { currentPassword: current, newPassword: next });
       again('sessions', 'broken');
       const field = !answer.ok && answer.code === 'auth.invalid_credentials' ? 'now' : 'password';
+      if (answer.ok && !(await silenceOthers())) return done(`Your new password works from now on. ${STILL_TOLD}`);
       return told(answer, 'Your new password works from now on. Your other devices were signed out.', field);
     },
     'renew password': async ({ next }) => {
@@ -542,7 +558,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       };
       const no = await send();
       if (no) return no;
-      const words = 'Take a new password';
+      const words = 'Change password';
       const renew = async (code: string, newPassword: string): Promise<Answer> => {
         const answer = await api().call(
           IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
@@ -640,7 +656,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
         seconds === null ? 'You stay signed in until you leave.' : `You are signed out after ${waits(seconds * 1000)} without use.`,
       );
     },
-    'sign out': () => leave(api(), owner()),
+    'sign out': () => leave(api()),
     'sign out device': async ({ id: familyId }) => {
       const answer = await api().call(IDENTITY_REVOKE_SESSION_FAMILY, { familyId });
       again('sessions', 'trusted');
@@ -658,6 +674,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     'sign out the others': async () => {
       const answer = await api().call(IDENTITY_REVOKE_OTHER_SESSIONS, {});
       again('sessions', 'trusted');
+      if (answer.ok && !(await silenceOthers())) return refused('still_told', `They are signed out. ${STILL_TOLD}`);
       return told(answer, ({ revokedFamilies: n }) =>
         n === 0 ? 'Nobody else was signed in.' : n === 1 ? 'The other device is signed out.' : `${n} other devices are signed out.`,
       );
@@ -688,7 +705,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     'ask to unfreeze': askToOpen,
     unfreeze,
     'someone got in': () =>
-      owned('Somebody got into my account', async (proof) => {
+      owned('Unauthorized account access', async (proof) => {
         freezesHere(true);
         const answer = await api().call(IDENTITY_ACCOUNT_COMPROMISED_START, proof);
         if (!answer.ok && !mayHaveHappened(answer)) freezesHere(false);
@@ -767,7 +784,10 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
           takes.push(
             'Every key ends, and we take no order from any device, except to close a trade or take an order back. What your wallet allowed stands until you end it.',
           );
-          takes.push('INTAFACED places no order for you. Your money stays in your own wallet and in your trading account.');
+          takes.push(
+            'INTAFACED places no order for you. Only a stop loss on a coin that you set or moved more than a day ago goes on: it sells that coin into your trading account.',
+          );
+          takes.push('Your money stays in your own wallet and in your trading account.');
           if (f && f.passkeys.count === 0 && !f.authenticator.on)
             takes.push('You have no passkey and no authenticator. Without one you can’t open it again yourself: support has to.');
           break;

@@ -55,20 +55,20 @@ it('asks for the money back with everything about the purchase, says that it arr
   const write = vi.fn().mockResolvedValueOnce({ result: 'refused', words: 'Not now.' }).mockResolvedValue({ result: 'done', id: 'l' }),
     x = draw({ letters: partial<Letters>({ write }) });
   x.show(<MoneyBack one={one} now={x.now} />);
-  await x.press('Get my money back');
+  await x.press('Request a refund');
   expect(x.host.textContent).toContain('Ask Corner café first.');
   const box = x.host.querySelector('textarea')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'It never came.');
     box.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await x.press('Send it to us');
+  await x.press('Send request');
   expect(x.host.querySelector('[role=alert]')?.textContent).toBe('Not now.');
   expect(x.host.querySelector('textarea')!.value).toBe('It never came.');
-  await x.press('Send it to us');
+  await x.press('Send request');
   expect(write).toHaveBeenLastCalledWith('money', letterOf(one, '4821', 'It never came.'));
   expect(letterOf(one, '4821', 'It never came.')).toMatch(/Corner café, \$4\.50, .*\nCard •• 4821\. Purchase p-1\.\nIt never came\.$/);
-  expect(x.host.textContent).toContain('We have it.');
+  expect(x.host.textContent).toContain('Request sent.');
   x.show(<MoneyBack one={{ ...one, until: null }} now={x.now} />);
   expect(x.host.textContent).toBe('');
   x.close();

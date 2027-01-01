@@ -11,12 +11,17 @@ import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { useEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
+import { nearest } from '../../base/cents.ts';
+import { goesItself, stopEntry } from '../../base/distance.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
-import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
+import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
+import { LOSS_LEVERAGE } from '../../base/loss.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
+import { ALERT_SAVING, ALERT_SET, PRICE_ALERT, SAVE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
+import { marginStore, readMargin, ticketOptions, ticketTerms } from '../../base/ticket-terms.ts';
 import { useLive } from '../../base/use-live.ts';
 import { beginReview } from '../../base/warm-review.ts';
 import type { Bill, Book, Dec, Draft, Live, MarketId, Preview, Problem, Quote } from '../../plug.ts';
@@ -64,7 +69,7 @@ import { costs, gets, makes } from '../columns/cents.ts';
 import { plainly } from '../columns/number.ts';
 import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
 import { baseOf, known } from '../columns/trail.ts';
-import { Condition, KINDS } from '../alerts/later.ts';
+import { Condition, KINDS, TellInside } from '../alerts/later.ts';
 import { Lens } from './parts.tsx';
 import { others, useShown } from './stage-lines.ts';
 import { Could, TradeCard, Usual } from './stage-own.tsx';
@@ -107,7 +112,7 @@ export const Head = ({ children, more }: { children: ReactNode; more?: ReactNode
 /** One of several targets on the chart, with what its own part makes. */
 const partWord = (v: Preview | null | undefined, at: Dec, i: number): string => {
   const one = v?.targets?.find((x) => cmp(x.at, at) === 0);
-  return `Target ${i + 1}${one?.makes ? ` ${makes(one.makes)}${one.ahead ? ' from now' : ''}` : ''}`;
+  return `Take profit ${i + 1}${one?.makes ? ` ${makes(one.makes)}${one.ahead ? ' from now' : ''}` : ''}`;
 };
 /** One end of a trade: what it brings when it gets there, where that is, and how to move it. The same line lies on the chart. */
 function End({
@@ -122,7 +127,7 @@ function End({
   go,
   wrong,
 }: {
-  what: 'Stop' | 'Target';
+  what: 'Stop' | 'Take profit';
   label?: string;
   brings: Dec | null;
   price: string;
@@ -161,11 +166,11 @@ function End({
   );
 }
 /** To the cent, as every sum of dollars is said here. */
-const toCent = (x: Dec, way: 'floor' | 'half-up'): Dec => toStep(x, '0.01', way);
 /** Now, or when the price gets there. */
 const WHEN = [
   ['now', 'Now'],
   ['at', 'At a price'],
+  ['stop entry', 'Stop entry'],
 ] as const;
 type When = (typeof WHEN)[number][0];
 const NO_BILLS: Live<readonly Bill[]> = still<readonly Bill[]>({ is: 'known', value: [], at: 0 });
@@ -210,6 +215,8 @@ export function TradeForm({
       (Boolean(plug.bills) && billsFeed.is !== 'known') || (safeOn && Boolean(plug.safeMoney) && safeSettingFeed.is !== 'known'),
     quote = known(useLive(plug.quote(market))),
     mark = quote?.mark,
+    picks = useKnown(marginStore(plug)),
+    options = useKnown(ticketOptions(plug)),
     all = useMarks(a);
   useKnown(plug.previewChanges);
   useKnown(hasBills || hasSafeTarget ? plug.money?.places : undefined);
@@ -221,6 +228,7 @@ export function TradeForm({
     [target, aim] = useState<string>(goal ?? ''),
     up = side === 'long',
     manyTargets = useKnown(plug.manyTargets) === true,
+    canBreak = useKnown(plug.stopEntries) === true,
     [asked, ask, back] = useAsk<Draft>();
   // The market's rules and its book are read while the form opens, so that the first digit is answered at once. Looking ahead never acts.
   useEffect(() => {
@@ -236,10 +244,9 @@ export function TradeForm({
     });
     return plug.book(market).watch(() => {});
   }, [plug, market]);
-  const [when, wait] = useState<When>(waits ? 'at' : 'now'),
+  const [chosen, wait] = useState<When>(waits ? 'at' : 'now'),
     [rest, lay] = useState<string>(waits ?? ''),
-    /** What it waits for. */ limit = when === 'at' ? good(rest) : null,
-    /** What its stop and its target are counted from. */ from = limit ? startsAt(side, limit, quote) : mark,
+    limit = chosen === 'at' ? good(rest) : null,
     {
       same,
       against,
@@ -254,17 +261,26 @@ export function TradeForm({
       previous,
     } = useTradeAmount(market, side, said ?? '', limit, m?.sizeStep),
     less = !!against,
+    /** A stop entry opens or adds. While the other side is open this form only makes that one smaller. */
+    when = less && chosen === 'stop entry' ? 'now' : chosen,
+    breaks = when === 'stop entry' ? good(rest) : null,
+    /** What it waits for, either way. */ waitsFor = limit ?? breaks,
+    /** What its stop and its target are counted from. */ from = limit ? startsAt(side, limit, quote) : (breaks ?? mark),
     set = (v: string): void => {
       pick(null);
       write(v);
     },
-    lever = pulled ?? Math.min(most, same ? Number(same.leverage) : 5),
+    /** What stands on the desk's ticket for this market stands here too. */
+    onTicket = m
+      ? ticketTerms(m, same ?? undefined, readMargin(picks?.[market]), options?.leverage ?? LOSS_LEVERAGE, null).leverage
+      : LOSS_LEVERAGE,
+    lever = pulled ?? Number(onTicket),
     free = useFreeIn(account, m, same, String(lever), side);
-  const targets = useTargets({ offered: manyTargets && !against, side, from, step: (x) => m?.priceStep(x) ?? '1', one: aim });
+  const targets = useTargets({ offered: manyTargets && !against && !breaks, side, from, step: (x) => m?.priceStep(x) ?? '1', one: aim });
   const at = (part: number): Dec =>
       from && m ? toStep(mul(from, String(1 + (up ? -part : part)), 'half-up'), m.priceStep(from), 'half-up') : '',
     weighs = { value: amount && same ? add(same.value, amount) : amount, equity: account?.equity },
-    offer = useKept([text, side, limit, m?.id, !!mark, !!account], () => (from && m ? at(Number(stopAway('0.03', weighs))) : null)),
+    offer = useKept([text, side, waitsFor, m?.id, !!mark, !!account], () => (from && m ? at(Number(stopAway('0.03', weighs))) : null)),
     typedStop = typedNumber(stop),
     typedTarget = typedNumber(target),
     /** Something stands there that is no price: nothing else is put in its place. */ unread = less
@@ -278,7 +294,8 @@ export function TradeForm({
           : typedTarget === null
             ? 'target'
             : null,
-    stopAt = less || stop === 'none' ? 'none' : typedStop === undefined ? (stopFor(same?.stop?.trigger, side, limit) ?? offer) : typedStop,
+    stopAt =
+      less || stop === 'none' ? 'none' : typedStop === undefined ? (stopFor(same?.stop?.trigger, side, waitsFor) ?? offer) : typedStop,
     targetAt = less
       ? null
       : targets.draft
@@ -291,7 +308,7 @@ export function TradeForm({
   // While it only makes that one smaller it can do nothing else: a price that dips a moment later never turns it into a trade of its own, without a stop.
   const how = limit ? { kind: 'limit' as const, price: limit } : { kind: 'market' as const },
     draft: Draft | null =
-      blocked || (when === 'at' && !limit)
+      blocked || (when !== 'now' && !waitsFor)
         ? null
         : less
           ? part
@@ -304,6 +321,7 @@ export function TradeForm({
                 side,
                 size: { in: 'quote', amount },
                 ...how,
+                ...(breaks ? { when: breaks } : {}),
                 leverage: String(lever),
                 stop: stopAt,
                 target: targetAt ?? 'none',
@@ -319,7 +337,7 @@ export function TradeForm({
     // What is open in this market already can go with it: a new order adds to that.
     besides = positions?.filter((p) => p.market !== market),
     hasContext = !!besides?.length || hasBills || hasSafeTarget || safeOrBillsUnread,
-    sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
+    sizingPx = waitsFor ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
     impactNotice =
       !less && !blocked && !unread && trouble?.weight !== 'stops'
         ? impactLine(v?.impact, {
@@ -341,8 +359,10 @@ export function TradeForm({
       // Further than ten times the price nobody reads the figure any more, and it would run out of its box.
       return cmp(way, '10') > 0 ? 'over 1,000% away' : `${pct(way, 1, false)} away`;
     },
-    near = (s: 'long' | 'short'): Dec =>
-      mark && m ? toStep(mul(mark, s === 'long' ? '0.98' : '1.02', 'half-up'), m.priceStep(mark), 'half-up') : '',
+    near = (s: 'long' | 'short', w: When = when): Dec => {
+      const by = w === 'stop entry' ? (s === 'long' ? '1.01' : '0.99') : s === 'long' ? '0.98' : '1.02';
+      return mark && m ? toStep(mul(mark, by, 'half-up'), m.priceStep(mark), 'half-up') : '';
+    },
     brings = atStop(v),
     wins = targetAt ? winsAt(v) : null,
     spot = !asked,
@@ -359,18 +379,18 @@ export function TradeForm({
     market,
     press: spot
       ? (p) => {
-          wait('at');
+          if (when === 'now') wait('at');
           lay(p);
         }
       : undefined,
     lines: [
       ...stand,
-      ...(limit
+      ...(waitsFor
         ? [
             {
               id: 'new:at',
-              price: limit,
-              word: less ? 'Close here' : `${up ? 'Long' : 'Short'} here`,
+              price: waitsFor,
+              word: less ? 'Close here' : breaks ? (up ? 'Buy above' : 'Sell below') : `${up ? 'Long' : 'Short'} here`,
               kind: 'new' as const,
               bright: true,
               drag: spot ? lay : undefined,
@@ -394,7 +414,7 @@ export function TradeForm({
             {
               id: 'new:target',
               price: targetAt,
-              word: v?.targets ? partWord(v, targetAt, 0) : wins ? `Target ${makes(wins)}` : 'Target',
+              word: v?.targets ? partWord(v, targetAt, 0) : wins ? `Take profit ${makes(wins)}` : 'Take profit',
               kind: 'target' as const,
               bright: true,
               drag: spot ? (targets.fields.length > 0 ? targets.pull : aim) : undefined,
@@ -408,8 +428,8 @@ export function TradeForm({
       ),
     ],
     bands: [
-      ...(stopAt && stopAt !== 'none' ? [{ to: stopAt, good: false, from: limit ?? undefined }] : []),
-      ...(targetAt ? [{ to: targetAt, good: true, from: limit ?? undefined }] : []),
+      ...(stopAt && stopAt !== 'none' ? [{ to: stopAt, good: false, from: waitsFor ?? undefined }] : []),
+      ...(targetAt ? [{ to: targetAt, good: true, from: waitsFor ?? undefined }] : []),
     ],
   });
   const turnTo = (s: 'long' | 'short'): void => {
@@ -419,11 +439,12 @@ export function TradeForm({
       put('');
       aim('');
       targets.clear();
-      lay(when === 'at' ? near(s) : '');
+      lay(when === 'now' ? '' : near(s));
     },
     start = (w: When): void => {
       wait(w);
-      if (w === 'at' && !rest) lay(near(side));
+      if (w === 'stop entry') targets.clear();
+      if (w !== 'now' && (w !== when || !rest)) lay(near(side, w));
     },
     there = !!limit && !!mark && (up ? cmp(limit, mark) >= 0 : cmp(limit, mark) <= 0),
     liq = v?.liquidation.after ?? null;
@@ -455,7 +476,7 @@ export function TradeForm({
       <Big
         label="Worth"
         dollars
-        value={share && v?.value ? toCent(v.value, 'half-up').replace(/\.\d$/, (x) => `${x}0`) : text}
+        value={share && v?.value ? nearest(v.value).replace(/\.\d$/, (x) => `${x}0`) : text}
         set={set}
         go={go}
         wrong={trouble?.field === 'size' && trouble.weight === 'stops'}
@@ -489,9 +510,16 @@ export function TradeForm({
         }
       />
       <div className="f-when">
-        <Lens<When> label="When" of={WHEN} on={when} set={start} />
-        {when === 'at' ? (
-          <Small label={up ? 'At or below' : 'At or above'} dollars value={rest} set={lay} go={go} placeholder={m ? priced(m, mark) : ''} />
+        <Lens<When> label="When" of={canBreak && !less ? WHEN : WHEN.slice(0, 2)} on={when} set={start} />
+        {when !== 'now' ? (
+          <Small
+            label={when === 'stop entry' ? 'Trigger price' : up ? 'At or below' : 'At or above'}
+            dollars
+            value={rest}
+            set={lay}
+            go={go}
+            placeholder={m ? priced(m, mark) : ''}
+          />
         ) : (
           <small>
             {mark ? (
@@ -503,6 +531,7 @@ export function TradeForm({
         )}
       </div>
       {there ? <Say>The price is there already, so this goes out at once.</Say> : null}
+      {breaks ? <Say>{goesItself(up)}</Say> : null}
       {less ? (
         <div className="lever-box">
           <p>
@@ -555,7 +584,7 @@ export function TradeForm({
           />
           {targets.fields.length === 0 ? (
             <End
-              what="Target"
+              what="Take profit"
               brings={wins}
               price={target || (targetAt ?? '')}
               away={far(targetAt)}
@@ -1149,13 +1178,7 @@ function One({
       : several || standing
         ? JSON.stringify(targets.fields) !== JSON.stringify(standing ?? [])
         : was.changed || (follows.changed && !!price),
-    action = changed
-      ? 'Review'
-      : trail
-        ? `Your ${stopNoun(p?.side)} follows like this`
-        : standing
-          ? 'Your targets stand like this'
-          : was.action;
+    action = changed ? 'Review' : trail ? `Your ${stopNoun(p?.side)} follows like this` : standing ? 'Take-profit orders' : was.action;
   const draft: Draft | null = trail
       ? follows.draft(market)
       : several
@@ -1239,10 +1262,10 @@ function One({
         }
       >
         <Lens<'stop' | 'target'>
-          label="Which end"
+          label="Edit exit"
           of={[
-            ['stop', stopFormLabel(p.coin ? 'coin' : p.side)],
-            ['target', 'Target'],
+            ['stop', 'Edit stop loss'],
+            ['target', 'Take profit'],
           ]}
           on={what}
           set={turn}
@@ -1306,7 +1329,7 @@ function One({
                 : stops
                   ? `If it fires, ${it} makes`
                   : several
-                    ? `At all targets, ${it} makes`
+                    ? `At all take profits, ${it} makes`
                     : `If it gets there, ${it} makes`}
             </span>
             <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>
@@ -1320,7 +1343,7 @@ function One({
         {p.coin && v?.arrives ? <small>You get about {cash(v.arrives.amount)}, after fees.</small> : null}
         {brings && !ahead && price && mark ? (
           <>
-            <small>From now: {cash(toCent(mul(sub(up ? price : mark, up ? mark : price), p.size, 'half-up'), 'half-up'), true)}.</small>
+            <small>From now: {cash(nearest(mul(sub(up ? price : mark, up ? mark : price), p.size, 'half-up')), true)}.</small>
             <small>{p.coin ? `It cost you ${priced(m, p.entry)} each.` : `The first is from your entry, ${priced(m, p.entry)}.`}</small>
           </>
         ) : null}
@@ -1341,7 +1364,7 @@ function One({
           {p.fired
             ? `Its ${stopNoun(p.coin ? 'coin' : p.side)} fired, and ${stillGoes({ side: p.side, fired: p.fired }, a?.symbol ?? id, (x) => many(x, 8))}. A new ${stopNoun(p.coin ? 'coin' : p.side)} is for what is left by then.`
             : isWithout({ stop: p.stop, fired: p.fired, guardsRead: p.read })
-              ? `${withoutStop(dangers, { market, value: p.value, coin: p.coin, side: p.side })} ${p.coin ? 'We watch the price for you' : `An ${stopNoun(p.side)} stays at the exchange`}, even with this page closed.`
+              ? `${withoutStop(dangers, { market, value: p.value, coin: p.coin, side: p.side })} ${p.coin ? 'We watch the price for you' : `A ${stopNoun(p.side)} stays at the exchange`}, even with this page closed.`
               : `Its ${stopNoun(p.coin ? 'coin' : p.side)} can’t be read right now, so it may have one already.`}
         </Say>
       ) : null}
@@ -1515,7 +1538,12 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     mark = known(useLive(plug.quote(market)))?.mark,
     [text, set] = useState<string | null>(at ?? null),
     [note, write] = useState(''),
-    [said, tell] = useState<{ words: string; good: boolean } | null>(null),
+    [said, tell] = useState<{
+      words: string;
+      good: boolean;
+      /** An alert stands: how it reaches them is said behind it. */ alert?: true;
+    } | null>(null),
+    opened = useWhileOpen(plug),
     [took, gone] = useState(false),
     [saves, save] = useState(false),
     [kind, choose] = useState('price'),
@@ -1538,7 +1566,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     lines: [
       ...others(all),
       ...(kind === 'price' && price && !stands && !saves
-        ? [{ id: 'new:alert', price, word: 'Tell me', kind: 'new' as const, bright: true, drag: put }]
+        ? [{ id: 'new:alert', price, word: 'Price alert', kind: 'new' as const, bright: true, drag: put }]
         : []),
     ],
   });
@@ -1573,13 +1601,14 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
       'refused' in r
         ? { words: r.words, good: false }
         : {
-            words: `Set. You hear from us when ${a?.name ?? id} ${r.way === 'up' ? 'rises' : 'falls'} to ${priced(m, r.price)}.`,
+            words: `${ALERT_SET} · ${alertCondition(a?.name ?? id, r.way, priced(m, r.price))}`,
             good: true,
+            alert: true,
           },
     );
   };
   const drop = async (x: Alert): Promise<void> => {
-    // "You hear from us" doesn't stay beside an alert that is being taken away.
+    // Clear the confirmation when the alert is removed.
     tell(null);
     const { alerts } = plug.daily!,
       r = await alerts.remove(x.id),
@@ -1618,12 +1647,12 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     );
   return (
     <div className="form">
-      <Head more={<small>{kind === 'more' ? 'Nothing is sent without your yes' : 'It only tells you, it trades nothing'}</small>}>
-        <b>Tell me</b>
+      <Head more={<small>{kind === 'more' ? 'Orders require confirmation' : 'Alerts don’t place orders'}</small>}>
+        <b>{kind === 'more' ? 'Alert condition' : PRICE_ALERT}</b>
       </Head>
       {m && plug.daily && !door ? (
         <Picks
-          label="What it follows"
+          label="Alert type"
           on={kind}
           of={KINDS}
           set={(x) => {
@@ -1637,7 +1666,9 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
           <div role="status" className="alert-said">
             <Say warn={!said.good} lead={said.good}>
               {said.words}
+              {said.alert ? `${opened}.` : null}
             </Say>
+            {said.alert ? <TellInside plug={plug} market={market} /> : null}
           </div>
           <Press press={() => tell(null)}>Set another</Press>
         </>
@@ -1652,7 +1683,11 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
           }}
           done={(x) => {
             gone(false);
-            tell({ words: `Set. You hear from us: ${a?.name ?? id}, ${x.on?.says ?? `at ${priced(m, x.price)}`}.`, good: true });
+            tell({
+              words: `${ALERT_SET} · ${a?.name ?? id}, ${x.on?.says ?? `at ${priced(m, x.price)}`}`,
+              good: true,
+              alert: true,
+            });
           }}
         />
       ) : null}
@@ -1681,23 +1716,27 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
             of={[-0.1, -0.05, -0.02, 0.02, 0.05, 0.1].map((x) => [`${x < 0 ? '−' : '+'}${Math.abs(x * 100)}%`, by(x)] as const)}
             set={put}
           />
-          <Small label="Your own words" wide value={note} set={write} placeholder="Take half off here" go={() => void go()} />
+          <Small label="Alert note" wide value={note} set={write} placeholder="Optional" go={() => void go()} />
           {look?.problem && !said ? <Say warn>{look.problem}</Say> : null}
           {door ? (
-            <Say>Sign in first. An alert is kept with your account.</Say>
+            <Say>Sign in to save alerts to your account.</Say>
           ) : (
             <div role="status" className="alert-said">
               {saves ? (
-                <Say>Being saved. It doesn’t watch yet.</Say>
+                <Say>{ALERT_SAVING}</Say>
               ) : said ? (
-                <Say warn={!said.good} lead={said.good}>
-                  {said.words}
-                </Say>
+                <>
+                  <Say warn={!said.good} lead={said.good}>
+                    {said.words}
+                    {said.alert ? `${opened}.` : null}
+                  </Say>
+                  {said.alert ? <TellInside plug={plug} market={market} /> : null}
+                </>
               ) : null}
             </div>
           )}
           <Press press={() => void go()} off={!price || !!look?.problem || stands || saves} step={door}>
-            {saves ? 'Being saved…' : stands ? 'It is set' : 'Set it'}
+            {saves ? 'Saving…' : stands ? ALERT_SET : SAVE_ALERT}
           </Press>
         </>
       ) : null}
@@ -1742,7 +1781,9 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
     [asked, ask, back] = useAsk<Draft>(),
     b = o ? baseOf(plug, o.market) : '';
   if (there) last.current = there;
-  const at = o?.price ?? o?.trigger ?? '',
+  /** It goes once the price breaks through its trigger, which is what moves. Every other order waits for its own price or a better one. */
+  const breaks = !!o && stopEntry(o),
+    at = o?.trigger ?? o?.price ?? '',
     value = text ?? at,
     price = good(value),
     changed = !!price && price !== at,
@@ -1751,7 +1792,7 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
     },
     by = (x: number): string => (mark && m ? toStep(mul(mark, String(1 + x), 'half-up'), m.priceStep(mark), 'half-up') : ''),
     name = o ? `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)} ${b}` : '',
-    mineAt = o ? all.findIndex((x) => x.price === o.price && x.kind === o.side) : -1;
+    mineAt = o ? all.findIndex((x) => x.price === (o.trigger ?? o.price) && x.kind === o.side) : -1;
   useShown({
     lines: [
       ...others(all).filter((l) => l.id !== `${o?.side}:${mineAt}`),
@@ -1760,7 +1801,7 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
             {
               id: 'new:order',
               price,
-              word: o.side === 'buy' ? 'Buy here' : 'Sell here',
+              word: breaks ? (o.side === 'buy' ? 'Buy above' : 'Sell below') : o.side === 'buy' ? 'Buy here' : 'Sell here',
               kind: o.side,
               bright: true,
               drag: asked ? undefined : set,
@@ -1790,11 +1831,11 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
     );
   return (
     <Form asked={!!asked} review={asked ? <Review draft={asked} back={back} /> : null}>
-      <Head more={<small>{o.closesOnly ? 'It can only make your trade smaller' : 'It waits for its price'}</small>}>
+      <Head more={<small>{o.closesOnly ? 'It can only make your trade smaller' : breaks ? 'Stop entry' : 'It waits for its price'}</small>}>
         <b>{name}</b>
       </Head>
       <Big
-        label={o.side === 'buy' ? 'At or below' : 'At or above'}
+        label={breaks ? 'Trigger price' : o.side === 'buy' ? 'At or below' : 'At or above'}
         dollars
         value={value}
         set={set}
@@ -1825,6 +1866,8 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
         of={[-0.05, -0.02, -0.01, 0.01, 0.02, 0.05].map((x) => [`${x < 0 ? '−' : '+'}${Math.abs(x * 100)}%`, by(x)] as const)}
         set={set}
       />
+      {breaks ? <Say>{goesItself(o.side === 'buy')}</Say> : null}
+      {breaks && o.price ? <Say>Its limit, {priced(m, o.price)}, moves with it.</Say> : null}
       <Press press={go} off={!changed}>
         {changed ? 'Review the new price' : 'It stands here'}
       </Press>

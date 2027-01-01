@@ -81,7 +81,7 @@ async function opens(page = 0) {
   root = createRoot(at);
   await act(async () => root!.render(<Around />));
   await passes(100);
-  for (let i = 0; i < page; i++) await press(i ? 'Continue' : 'Get started');
+  for (let i = 0; i < page; i++) await press(i ? 'Continue' : 'Watch the tour');
 }
 const live = (what: string) => [...document.querySelectorAll<HTMLElement>(`.ar ${what}`)].filter((one) => !one.closest('[inert]'));
 async function press(name: string) {
@@ -170,7 +170,7 @@ it('says on every page with a film that the account is an example, and never on 
   const says = () => [...document.querySelectorAll('.ar .on')].some((one) => one.textContent === 'Example account');
   await opens();
   expect(says()).toBe(false);
-  await press('Get started');
+  await press('Watch the tour');
   for (const page of PAGES) {
     expect(says(), page.id).toBe(true);
     if (page !== PAGES.at(-1)) await press('Continue');
@@ -180,7 +180,7 @@ it('says on every page with a film that the account is an example, and never on 
 it('leads through every page and back again, and ends at the desk', async () => {
   await opens();
   expect(headline()).toEqual(['Welcome to INTAFACED']);
-  await press('Get started');
+  await press('Watch the tour');
   for (const [i, page] of PAGES.entries()) {
     expect(headline()).toEqual([page.headline]);
     if (page.film.files.length) expect(played.at(-1)).toBe(page.shows);
@@ -357,7 +357,7 @@ it('opens by one clock: everything on the pane is at the same moment as the pane
   all.length = 0;
   vi.stubGlobal('requestAnimationFrame', (next: FrameRequestCallback) => draws.push(next));
   vi.stubGlobal('cancelAnimationFrame', () => undefined);
-  await press('Get started');
+  await press('Watch the tour');
   const start = performance.now(),
     moves = all.filter((one) => vi.mocked(one.pause).mock.calls.length);
   expect(moves.length).toBeGreaterThan(5);
@@ -536,7 +536,7 @@ it('says that their real desk stands there, leads back to the examples, and open
   await opens(page);
   await key('g');
   await passes(300);
-  expect(line()).toContain('Your real desk');
+  expect(line()).toContain('Your active desk');
   await press('Try another');
   await passes(400);
   expect(line()).toContain(PAGES[page - 1]!.after);

@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as shown from '../../frame/last';
 import { asOld, nameOf, OPEN, pressesOf, stands, waits, wordsOf } from './last-picture';
 
 const AT = Date.UTC(2026, 11, 27, 6, 2);
+// The day it was left: a picture from another year says its year too.
+beforeEach(() => void vi.setSystemTime(AT + 3_600_000));
+afterEach(() => void vi.useRealTimers());
 const desk = (inside = '', foot = 'foot') => {
   const one = document.createElement('div');
   one.className = 'summit';

@@ -33,6 +33,8 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     PERSONAL_PAY_RELAYER_KEY_FILE: blankable(z.string().optional()),
     /** `on`: the network is Anvil on this machine, so the coins for its fees come from it, and no key is kept. NO DEFAULT: blank is off. */
     PERSONAL_PAY_PRACTICE: blankable(z.enum(['on']).optional()),
+    /** `on`: a wallet can be paid by its address, and not only a person by name. NO DEFAULT: blank is off. */
+    PERSONAL_PAY_ADDRESSES: blankable(z.enum(['on']).optional()),
     PERSONAL_PAY_POLL_MS: blankable(z.coerce.number().int().min(20).max(60_000).default(2_000)),
     /** After this long without a trace, what we sent goes out again. The token takes it once. */
     PERSONAL_PAY_RETRY_SECONDS: blankable(z.coerce.number().int().min(1).max(3_600).default(30)),

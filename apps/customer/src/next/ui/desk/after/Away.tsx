@@ -15,12 +15,25 @@ import { usePlayed } from './SaidWas';
 /** All that happened to the account between two moments, the worst first: the line over the positions and the search tell the same. */
 export function useMissed(from: number, to: number): readonly Missed[] {
   const p = usePlug();
-  const trades = val(useFeed<readonly Trade[] | null>(p.trades ?? nothing)),
-    past = val(useFeed<readonly Past[] | null>(p.past ?? nothing));
-  const events = val(useFeed(p.events)),
-    fills = val(useFeed(p.fills)),
-    orders = val(useFeed(p.orders)),
-    positions = val(useFeed(p.positions));
+  const feeds = {
+    trades: useFeed<readonly Trade[] | null>(p.trades ?? nothing),
+    past: useFeed<readonly Past[] | null>(p.past ?? nothing),
+    fills: useFeed(p.fills),
+    orders: useFeed(p.orders),
+    positions: useFeed(p.positions),
+  };
+  const trades = val(feeds.trades),
+    past = val(feeds.past),
+    fills = val(feeds.fills),
+    orders = val(feeds.orders),
+    positions = val(feeds.positions);
+  const events = val(useFeed(p.events));
+  // What was read before they left knows nothing of what came after.
+  const unread = (['trades', 'fills', 'orders', 'positions'] as const).filter((name) =>
+    (name === 'orders' ? [feeds.orders, feeds.past] : [feeds[name]]).some(
+      (one) => one.is === 'unknown' || (one.is === 'old' && one.at < from),
+    ),
+  );
   const away = val(useFeed<Away | null>(p.daily?.away ?? nothing));
   const paid = val(useFeed<Activity | null>(useMemo(() => p.money?.activity({ from, to, what: 'funding' }) ?? nothing, [p, from, to])));
   const spoke = useRef<string | null>(null);
@@ -35,6 +48,7 @@ export function useMissed(from: number, to: number): readonly Missed[] {
     positions: positions ?? [],
     away: away && Math.abs(away.since - from) < 30 * 60_000 ? away : null,
     funding: paid?.sums?.funding ?? null,
+    unread,
     ...(spoke.current ? { spoke: spoke.current } : {}),
   });
   spoke.current = list.find((x) => x.id === 'move')?.words ?? spoke.current;

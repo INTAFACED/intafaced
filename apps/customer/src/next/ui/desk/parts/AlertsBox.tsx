@@ -4,7 +4,9 @@ import type { Market, MarketId } from '../../../plug';
 import type { Alert } from '../../../plug/markets';
 import { alertStateLabel, followsName, isOpen } from '../../../base/alerts';
 import type { WatchedScan } from '../../../plug/scans';
+import { useWhileOpen } from '../../../base/tell-here';
 import { Condition } from '../../alerts/Condition';
+import { TellInside } from '../../alerts/later';
 import { ofAlert, whenOf } from '../../alerts/draft';
 import { base, Buffered, clock, Icon, price, Tool, useFeed, useMarket, usePlug, useShell, val } from '../core';
 import { Head } from '../look';
@@ -62,10 +64,12 @@ export function AlertsBox({ market, show }: BoxProps) {
   );
 }
 function All({ opened, open, show }: { opened: string | null; open: (id: string | null) => void; show: (market: MarketId) => void }) {
-  const { alerts } = usePlug().daily!,
+  const plug = usePlug(),
+    { alerts } = plug.daily!,
     said = useFeed(alerts),
     all = val(said),
     names = val(useFeed(usePlug().markets)),
+    onlyOpen = useWhileOpen(plug),
     scans = useWatchedScans(usePlug()) ?? [];
   if (!all) return <Buffered of={said}>{null}</Buffered>;
   if (!all.list.length && !scans.length)
@@ -78,23 +82,31 @@ function All({ opened, open, show }: { opened: string | null; open: (id: string 
       </div>
     );
   return (
-    <ul>
-      {[...all.list]
-        .sort((a, b) => RANK[a.state] - RANK[b.state])
-        .map((a) => (
-          <One
-            key={a.id}
-            a={a}
-            m={names?.find((m) => m.id === a.market)}
-            opened={opened === a.id}
-            open={(yes) => open(yes ? a.id : null)}
-            show={() => show(a.market)}
-          />
+    <>
+      {onlyOpen ? (
+        <div className="alertsOpen">
+          <span>They ring only while the app is open.</span>
+          <TellInside plug={plug} small />
+        </div>
+      ) : null}
+      <ul>
+        {[...all.list]
+          .sort((a, b) => RANK[a.state] - RANK[b.state])
+          .map((a) => (
+            <One
+              key={a.id}
+              a={a}
+              m={names?.find((m) => m.id === a.market)}
+              opened={opened === a.id}
+              open={(yes) => open(yes ? a.id : null)}
+              show={() => show(a.market)}
+            />
+          ))}
+        {scans.map((one) => (
+          <Scanned key={one.id} one={one} show={show} />
         ))}
-      {scans.map((one) => (
-        <Scanned key={one.id} one={one} show={show} />
-      ))}
-    </ul>
+      </ul>
+    </>
   );
 }
 function One({

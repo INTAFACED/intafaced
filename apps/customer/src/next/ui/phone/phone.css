@@ -713,7 +713,7 @@ body {
     flex: 1;
     text-align: center;
   }
-  /* Too narrow for "No auto-close" and "No target" side by side: what is missing to protect it stands there, and that it has no target is on its own page. */
+  /* Too narrow for "No auto-close" and "No take profit" side by side: what is missing to protect it stands there, and that it has no target is on its own page. */
   container-type: inline-size;
   @container (max-width: 134px) {
     & small.warn + small.none {
@@ -1166,6 +1166,30 @@ body {
 @media (max-width: 389px) {
   .ph .home .one-line-pane {
     min-height: 176px;
+  }
+}
+/* The stop a trade lacks stands at the end of the quiet line, so nothing under it moves when the verdict comes. */
+.ph .quiet-row {
+  display: flex;
+  align-items: center;
+  & .quiet-line {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.ph .quiet-act {
+  flex: none;
+  position: relative;
+  min-height: 28px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 560;
+  line-height: 18px;
+  color: var(--w1);
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
   }
 }
 /* Nothing needs them: one line on the liquid, without a card, and as high while it is still being read. */
@@ -2257,10 +2281,10 @@ body {
   }
 }
 /* what would change stands in light, and the rest steps back for that moment */
-.ph .home :is(.ln-row, .presses, .tiles, .needs, .quiet-line, .coming, .while) {
+.ph .home :is(.ln-row, .presses, .tiles, .needs, .quiet-row, .coming, .while) {
   transition: opacity 0.28s;
 }
-.ph.asks .home :is(.presses, .tiles, .needs, .quiet-line, .coming, .while) {
+.ph.asks .home :is(.presses, .tiles, .needs, .quiet-row, .coming, .while) {
   opacity: 0.34;
 }
 .ph.asks .home :is(.trades, .coins) .ln-row:not(.would) {
@@ -2523,6 +2547,38 @@ body {
       text-align: end;
     }
   }
+}
+/* The beta's own button: in the first line of Home, beside the name of a room, and beside the cross of a page. */
+.ph .feedback {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--w1);
+  border: var(--hl) solid rgba(var(--t3), 0.3);
+  border-radius: var(--r);
+  touch-action: manipulation;
+  /* A finger gets more than it sees. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -8px -5px;
+  }
+}
+.ph .top .feedback {
+  margin-left: auto;
+  & + * {
+    margin-left: 0;
+  }
+}
+.ph .lead-in .feedback {
+  position: absolute;
+  right: 10px;
+  top: 28px;
+}
+.ph .sh-head .feedback {
+  position: absolute;
+  right: 52px;
+  top: 17px;
 }
 .ph .sh-x {
   position: absolute;
@@ -3138,16 +3194,6 @@ body {
     flex: 1;
     text-align: center;
   }
-  & .c-tell {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    margin-left: 8px;
-    border-radius: var(--r);
-    color: var(--w2);
-    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.2);
-  }
 }
 .ph .cells {
   display: grid;
@@ -3629,6 +3675,16 @@ body {
     flex: 1;
     min-width: 0;
   }
+  /* Three ways leave no room for a whole price beside them: it gets a line of its own. */
+  &:has(.f-tabs button:nth-child(3)) {
+    flex-wrap: wrap;
+    & .f-tabs {
+      flex: 1 0 100%;
+    }
+    & .f-tabs button {
+      flex: 1;
+    }
+  }
 }
 .ph .f-ends {
   display: grid;
@@ -3851,6 +3907,11 @@ body {
   text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-color: rgba(var(--t3), 0.6);
+}
+/* What they had begun to write is back, and one press gives them an empty form. */
+.ph .f-say.f-unsent {
+  padding-bottom: 4px;
+  text-align: center;
 }
 .ph .ph-bills {
   & .ph-b-add {

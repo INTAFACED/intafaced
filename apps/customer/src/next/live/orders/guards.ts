@@ -1,4 +1,5 @@
-import { compare, dec, str, sub, ZERO, type Scaled } from './amounts';
+import { closedBy } from '@intafaced/venue-contracts';
+import { compare, dec, str, ZERO, type Scaled } from './amounts';
 import { stopPastLiquidation, type Asked, type VenueOrder, type VenuePosition } from '../../../features/trade/plain';
 import type { Guard, Order } from '../../plug';
 import { closes, kindOf } from './fired-of';
@@ -16,10 +17,17 @@ export interface OwedExit {
   readonly triggerPrice: string;
   readonly status: 'waiting' | 'failed';
   readonly unprotected: string;
+  /** The exchange's name for the entry they are for. */
+  readonly entryId?: string | undefined;
 }
 
 /** A stop or a target, also one whose entry hasn't filled. Every other order is one that rests: to get in or to get out. */
 export const isExit = (o: Pick<VenueOrder, 'reduceOnly' | 'trigger'>): boolean => o.reduceOnly && !!o.trigger;
+/** An entry that waits at the exchange for its price. Once that came it is an order like any other. */
+export const waitsToEnter = (o: Pick<VenueOrder, 'reduceOnly' | 'trigger'>): boolean => !o.reduceOnly && o.trigger?.state === 'waiting';
+/** The stop and the target our service sets once such an entry fills. */
+export const exitsOnceIn = (owed: readonly OwedExit[], id: string): OwedExit[] =>
+  owed.filter((one) => one.status === 'waiting' && one.entryId?.toLowerCase() === id.toLowerCase());
 /** An attached exit can already protect a partial fill while the rest of the entry waits. */
 export const attachedExits = ({ orders }: { readonly orders: readonly VenueOrder[] }, id: string): VenueOrder[] =>
   orders.filter((o) => o.trigger && o.parentClientOrderId?.toLowerCase() === id.toLowerCase());
@@ -90,23 +98,13 @@ export function metFirst<T extends Closing>(
   kind: Guard['kind'],
   end: string | null,
 ): { readonly parts: readonly Met<T>[]; readonly bare: Scaled } {
-  const falls = (side === 'long') === (kind === 'stop');
   const late = (stop: string) =>
     kind === 'stop' && stopPastLiquidation({ side: side === 'long' ? 'buy' : 'sell', stop, liquidation: end, reduceOnly: false });
   const inTime = exits.flatMap((order) => {
     const at = order.trigger?.price ?? null;
-    const price = dec(at);
-    return at === null || price === null || late(at) ? [] : [{ order, at, price }];
+    const trigger = dec(at);
+    return at === null || trigger === null || late(at) ? [] : [{ order, at, trigger, size: dec(order.remaining) ?? ZERO, limit: false }];
   });
-  let bare = dec(size) ?? ZERO;
-  const parts: Met<T>[] = [];
-  for (const { order, at } of inTime.sort((a, b) => (falls ? compare(b.price, a.price) : compare(a.price, b.price)))) {
-    const asks = dec(order.remaining) ?? ZERO;
-    // An exchange writes an exit for the whole position, whatever its size becomes, with size 0.
-    const closes = asks > ZERO && asks < bare ? asks : bare;
-    if (closes <= ZERO) break;
-    parts.push({ order, at, size: str(closes) });
-    bare = sub(bare, closes);
-  }
-  return { parts, bare };
+  const { parts, bare } = closedBy({ side, size: dec(size) ?? ZERO }, kind, inTime);
+  return { parts: parts.map(({ exit: { order, at }, size: closes }) => ({ order, at, size: str(closes) })), bare };
 }

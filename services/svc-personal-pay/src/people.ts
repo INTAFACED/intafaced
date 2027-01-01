@@ -118,7 +118,7 @@ export interface Found {
   readonly asked: boolean;
 }
 /** They paid somebody else under a name that this person has. `others`: which names, and whom. */
-export function otherPerson(person: string, others: readonly (readonly [string, string])[]): Change | null {
+export function otherPerson(person: string | null, others: readonly (readonly [string, string])[]): Change | null {
   const [first] = others;
   return first === undefined ? null : { what: 'other_person', typed: first[0], sawChange: hashOf(['other_person', person, others]) };
 }

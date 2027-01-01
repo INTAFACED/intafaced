@@ -7,6 +7,7 @@ export default {
   never: ['A remembered balance never says what is free now.'],
   reads: ['balance', 'position', 'result'],
   panels: ['account'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/Equity.tsx', phone: 'apps/customer/src/next/ui/phone/room-money.tsx' },
   code: [
     'apps/customer/src/next/ui/desk/parts/Markets.tsx',
     'apps/customer/src/next/ui/desk/parts/Equity.tsx',

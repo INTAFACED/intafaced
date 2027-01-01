@@ -12,7 +12,8 @@ export interface PaymentRow {
   readonly kind: 'send' | 'ask' | 'share' | 'repeat';
   readonly creator: string;
   readonly from_user: string;
-  readonly to_user: string;
+  /** Null: it goes to an address, and `to_handle` is empty. */
+  readonly to_user: string | null;
   readonly from_wallet: Address;
   readonly to_wallet: Address;
   readonly from_handle: string;

@@ -1,16 +1,21 @@
 import type { Feature } from '../../feature';
 export default {
   name: 'Spread orders',
-  called: ['TWAP', 'spread over time', 'order in pieces'],
-  for: 'Choose Spread over time under Details, follow fills and pause or stop.',
+  called: ['TWAP', 'spread over time', 'spread an order over time', 'order in pieces', 'algo', 'algo order', 'large order'],
+  for: 'Works a large order in small parts so that it moves the market less.',
   never: [
-    'Full market exits stop the spread. Partial exits keep it running.',
-    'One review creates one schedule. Every piece has its own permanent key. Only exchange fills count.',
-    'Stopping leaves fills and their stop open. A protected piece cannot fill without its stop, even after a restart.',
+    'The parts together never come to more than was confirmed.',
+    'A part without an answer is found out before the next one goes.',
+    'A full exit stops the spread, a partial one doesn’t. Stopping leaves fills and their stop.',
+    'No protected part fills without its stop.',
   ],
-  note: 'Execution continues with the browser closed. Each price limit starts from that piece’s own quote.',
-  reads: ['price', 'permission', 'protection'],
+  note: 'It goes on with the browser closed. Each part has its own key and its own price limit.',
+  reads: ['price', 'balance', 'permission', 'protection'],
   changes: ['position', 'order'],
+  on: {
+    desktop: 'apps/customer/src/next/ui/desk/parts/Ticket.tsx#SpreadField',
+    phone: 'apps/customer/src/next/ui/phone/forms.tsx#SpreadField',
+  },
   code: [
     'apps/customer/src/next/base/SpreadOrder.tsx#SpreadField',
     'apps/customer/src/next/live/orders/spreads.ts#spreads',
@@ -18,10 +23,11 @@ export default {
     'services/svc-trade/src/venue/spread.ts#spreadPlan',
     'packages/venue-practice/src/venue.ts#spreadPiece',
   ],
-  marks: ['spreadSize', 'TRADE_SPREAD_START', 'SpreadRows', 'startSpread'],
+  marks: ['spreadSize', 'TRADE_SPREAD_START', 'SpreadRows', 'startSpread', 'VenueAlgo'],
   proof: [
     'apps/customer/src/next/live/orders/spread.test.ts',
     'services/svc-trade/src/venue/spread.test.ts',
+    'services/svc-trade/src/venue/venue-algo.test.ts',
     'packages/venue-practice/src/spread-stop.test.ts',
   ],
 } satisfies Feature;

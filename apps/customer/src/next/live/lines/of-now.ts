@@ -3,8 +3,7 @@
  * button that names an amount would stand there as if it were of now. The sentence stays, under its own `id`: whoever put it away has put it away, and
  * once the account is read again the whole one is back in its place.
  */
-import { cmp, round } from '../../base/dec.ts';
-import { money } from '../../base/format.ts';
+import { usd } from '../../base/cents.ts';
 import { oldSince, readAt } from '../../base/old.ts';
 import { opensAt } from '../../base/reviews.ts';
 import { still } from '../../base/still.ts';
@@ -39,10 +38,9 @@ function ofDay(line: Line, facts: Facts): Line | null {
   if (since(facts.rules, offers ? facts.account : undefined) === null) return line;
   const limit = facts.rules && 'value' in facts.rules ? facts.rules.value.dayLoss.now : null;
   if (offers || !limit) return null;
-  const whole = cmp(round(limit.most, 0, 'floor'), limit.most) === 0;
   return {
     ...line,
-    words: `Reached the $${money(limit.most, { places: whole ? 0 : 2 })} limit you set today. ${limit.hard && line.until !== null ? `No new trades until ${opensAt(line.until, facts.now)}.` : 'Closing still works.'}`,
+    words: `Reached the ${usd(limit.most, { bare: true })} limit you set today. ${limit.hard && line.until !== null ? `No new trades until ${opensAt(line.until, facts.now)}.` : 'Closing still works.'}`,
     stake: limit.most,
     figures: [{ name: 'day_limit', amount: limit.most, unit: 'USDC' }],
   };

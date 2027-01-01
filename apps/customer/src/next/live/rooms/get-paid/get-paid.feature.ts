@@ -2,7 +2,19 @@ import type { Feature } from '../../../feature';
 
 export default {
   name: 'Get paid',
-  called: ['subscription', 'monthly payment', 'invoice', 'payment request', 'checkout', 'membership', 'paid group', 'sell access', 'sell'],
+  called: [
+    'subscription',
+    'monthly payment',
+    'invoice',
+    'payment request',
+    'checkout',
+    'membership',
+    'paid group',
+    'sell access',
+    'sell',
+    'share a payment link',
+    'seller',
+  ],
   for: 'Asks for money with a link: once, by an invoice, or every month for a place in a group.',
   never: [
     'The payer signs exactly the amounts and days they read.',
@@ -13,6 +25,7 @@ export default {
   rooms: ['my/get-paid'],
   reads: ['account', 'transfer'],
   changes: ['transfer', 'message'],
+  on: { desktop: 'apps/customer/src/next/ui/rooms/get-paid/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/get-paid/phone.tsx' },
   code: [
     'apps/customer/src/next/live/rooms/get-paid/index.ts',
     'apps/customer/src/next/plug/rooms/get-paid.ts',

@@ -13,7 +13,7 @@ export function TheySee({ typed }: { typed: Typed | null }): JSX.Element {
   const { Box } = useHere(),
     { title, amount, every, freeDays } = typed ?? IDEA;
   return (
-    <Box title="What they see" className="gr-they">
+    <Box title="What customers see" className="gr-they">
       <div className={typed ? 'gr-page' : 'gr-page idea'}>
         <div className="gr-sum">
           <h2>{title || 'What you sell'}</h2>
@@ -26,8 +26,8 @@ export function TheySee({ typed }: { typed: Typed | null }): JSX.Element {
       </div>
       <p className="rk-note">
         {every === null
-          ? 'They hold once, and it lands in your wallet.'
-          : `They choose how long: ${counted[every](1)}, ${counted[every](3)} or more. Each payment leaves on its day, and they can stop before it.`}
+          ? 'One payment, straight to your wallet.'
+          : `They choose ${counted[every](1)}, ${counted[every](3)} or more. Each payment is charged on its date, and they can cancel before it.`}
       </p>
     </Box>
   );

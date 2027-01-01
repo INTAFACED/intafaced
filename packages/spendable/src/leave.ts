@@ -73,7 +73,7 @@ export interface Kept {
   readonly market: MarketId;
   /** The most it may lose. */
   readonly amount: Amount;
-  /** "Your BTC trade has no auto-sell, so up to $596.54 stays behind it." */
+  /** "Your BTC trade has no stop loss, so up to $596.54 stays behind it." */
   readonly words: string;
 }
 
@@ -119,8 +119,8 @@ const holds = (sight: Sight, out: Amount): boolean => nothingMissing(factsOf({ .
 const TWICE = 2n;
 const BARE: Readonly<Partial<Record<Missing, (guard: string) => string>>> = {
   'no stop': (guard) => `has no ${guard}`,
-  'small stop': (guard) => `has an ${guard} for only a part of it`,
-  'limit stop': (guard) => `has an ${guard} that may never fill`,
+  'small stop': (guard) => `has a ${guard} for only a part of it`,
+  'limit stop': (guard) => `has a ${guard} that may never fill`,
   'unsure stop': (guard) => `can lose its ${guard} when a target fills`,
 };
 const cents = (a: Amount): Amount => ((a + CENT - 1n) / CENT) * CENT;
@@ -207,7 +207,7 @@ function readied(sight: Sight, { answer }: Judged, facts: Facts): Readied {
       what: 'trade',
       market,
       amount: cents(amount),
-      words: `Your ${coin} trade ${words(long ? 'auto-sell' : 'auto-close')}, so up to ${usd(cents(amount))} stays behind it${long ? '' : ' in case the price doubles'}.`,
+      words: `Your ${coin} trade ${words('stop loss')}, so up to ${usd(cents(amount))} stays behind it${long ? '' : ' in case the price doubles'}.`,
     });
   }
 

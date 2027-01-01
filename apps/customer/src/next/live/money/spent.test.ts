@@ -2,7 +2,7 @@ import type { SpendingRow } from '@intafaced/contracts/bank-spending-procedures'
 import { describe, expect, it } from 'vitest';
 import { dec, str } from '../../../data/decimal';
 import { dayDate } from '../../../shared/time';
-import { outcomeOf } from '../../ui/columns/outcome';
+import { moveAmounts, outcomeOf } from '../../ui/columns/outcome';
 import { movedOf, type Lists } from './moved';
 import { moveOf, movesOf } from './moves';
 import { NOTHING, partsOf } from './past';
@@ -44,6 +44,31 @@ const line = (more: Partial<SpendingRow>) => {
 };
 
 describe('what was paid from Spending', () => {
+  it.each([
+    ['GBP', '200', '£2.00'],
+    ['EUR', '225', '€2.25'],
+    ['IDR', '40000', 'Rp 40000'],
+    ['USD', '250', '$2.50'],
+  ] as const)('keeps the %s delivery distinct from the debit in Spending', (currency, minor, received) => {
+    const bank = { kind: 'bank', name: 'Cottage', cents: '250', gone: '250', currency, minor } as const;
+    const { move, one } = line(bank);
+    expect(one.amount).toBe('-2.5');
+    expect(outcomeOf(move)).toMatchObject({ line: `Cottage received ${received}`, figure: received, under: 'You paid $2.50, no fee' });
+    expect(moveAmounts(move)).toEqual([
+      ['Left', '$2.50'],
+      ['Fee', 'None'],
+      ['Arrived', received, true],
+    ]);
+    expect(outcomeOf(line({ ...bank, stage: 'on_way' }).move).line).toBe(`${received} to Cottage`);
+    expect(outcomeOf(line({ ...bank, stage: 'returned', gone: '0' }).move).line).toBe('$2.50 back from Cottage');
+  });
+
+  it('does not describe the dollar debit as the delivery when the bank supplied no currency', () => {
+    const { move } = line({ kind: 'bank', name: 'Cottage', cents: '250', gone: '250' });
+    expect(outcomeOf(move).lead).toBe('Left Spending');
+    expect(moveAmounts(move)).toContainEqual(['Arrived', null, true]);
+  });
+
   it.each([
     [
       { stage: 'held', gone: '0', waits: '450' },

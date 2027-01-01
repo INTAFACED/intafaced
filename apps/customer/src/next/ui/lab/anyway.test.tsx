@@ -91,16 +91,16 @@ it('says what another idea loses before the press, and repeats exactly what was 
       : no({ loses: [{ id: 'older', name: 'the older idea', idea: OLDER }], costsNothing: { from: 0, until: Date.UTC(2026, 9, 29) } });
   };
   await room({ confirm, read: async () => ({ ok: true, value: DRAFT }) });
-  await press('Read it back to me');
-  await press('Yes, test this');
-  await press('Test these days without a final check');
+  await press('Review strategy');
+  await press('Run backtest');
+  await press('Backtest without a final check');
   expect(box.querySelector('.lab-keeper')?.textContent).toContain('the older idea');
   expect(box.textContent).toContain('that idea loses its final check for good');
   expect(box.textContent).toContain('29 Oct to 28 Dec 2026');
   // The same yes would only be refused again.
-  expect(named('Yes, test this')?.disabled).toBe(true);
+  expect(named('Run backtest')?.disabled).toBe(true);
   expect(asked).toEqual([{}, { nothingKept: true }]);
-  await press('Test it anyway');
+  await press('Run backtest anyway');
   expect(asked.at(-1)).toEqual({ nothingKept: true, givesUp: ['older'] });
 });
 
@@ -121,13 +121,13 @@ it('shows what was understood when only the stop is missing, and adds the one th
         : { ok: true, value: DRAFT };
     },
   });
-  await press('Read it back to me');
+  await press('Review strategy');
   expect(box.textContent).toContain('Your idea is clear. Only its stop is missing.');
   expect(box.textContent).toContain('Buy (go long) when it fell.');
   expect(box.textContent).not.toContain('None is exactly what you wrote');
   await press('10%');
   expect(read).toEqual([WORDS, `${WORDS}. Stop at 10%.`]);
-  expect(named('Yes, test this')).toBeDefined();
+  expect(named('Run backtest')).toBeDefined();
 });
 
 // Catches: an idea tried on another coin that stands in the list under the words of the first coin, told apart by its picture alone.
@@ -159,14 +159,14 @@ for (const size of ['laptop', 'phone'] as const)
 it('says what the test begins with, and how to change it where nobody named it', async () => {
   let draft: LabDraft = { ...DRAFT, money: '10000.5', isMoneyNamed: true };
   await room({ read: async () => ({ ok: true, value: draft }) });
-  await press('Read it back to me');
+  await press('Review strategy');
   expect(box.querySelector('.lab-facts')?.textContent).toContain('Money it begins with$10,000.50');
   expect(box.textContent).not.toContain('You named no money');
   await act(async () => root.unmount());
   root = createRoot(box);
   draft = DRAFT;
   await room({ read: async () => ({ ok: true, value: draft }) });
-  await press('Read it back to me');
+  await press('Review strategy');
   expect(box.querySelector('.lab-facts')?.textContent).toContain('Money it begins with$1,000');
   expect(box.textContent).toContain('add “start with” and the amount to your words');
 });

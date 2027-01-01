@@ -26,6 +26,7 @@
     "@intafaced/events": "workspace:*",
     "@intafaced/feature-kit": "workspace:*",
     "@intafaced/money-contract": "workspace:*",
+    "@intafaced/onchain-desk-contract": "workspace:*",
     "@intafaced/savings-pool": "workspace:*",
     "@intafaced/telemetry": "workspace:*",
     "@opentelemetry/api": "^1.10.0",
@@ -38,8 +39,9 @@
   },
   "devDependencies": {
     "@intafaced/ledger-client": "workspace:*",
-    "@intafaced/onchain-desk-contract": "workspace:*",
     "@intafaced/venue-contracts": "workspace:*",
+    "@intafaced/venue-hyperliquid": "workspace:*",
+    "@intafaced/venue-practice": "workspace:*",
     "@intafaced/venue-sim": "workspace:*",
     "@noble/post-quantum": "0.8.0",
     "@types/node": "^22.20.8",

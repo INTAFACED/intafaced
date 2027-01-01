@@ -35,7 +35,7 @@ process.env.TMPDIR = ownTemp();
 const OLD = 'a'.repeat(40);
 const CEILING = 400;
 const settingsFor = (ceiling) =>
-  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_VENUE_LISTINGS=traded LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_HOSTS=off LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS=off LOCAL_STACK_SUPPORT_MULE_POLICY=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS=600 LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS=test BETA_PUSH_GATEWAY=on LOCAL_STACK_ROOMS=on LOCAL_STACK_STRATEGY_RUNS=on`;
+  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_VENUE_LISTINGS=traded LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_HOSTS=off LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS=off LOCAL_STACK_SUPPORT_MULE_POLICY=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS=600 LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS=test BETA_PUSH_GATEWAY=on LOCAL_STACK_ROOMS=on LOCAL_STACK_PROTECTED_ACCOUNT=on LOCAL_STACK_STRATEGY_RUNS=on LOCAL_STACK_WEEKLY_PAYDAY=on LOCAL_STACK_MONTHLY_BILLS=on PRACTICE_VENUE_LENDS=on`;
 const SETTINGS = settingsFor(CEILING);
 const NEW = 'b'.repeat(40);
 const THIRD = 'c'.repeat(40);
@@ -682,42 +682,33 @@ test('until the launch a version is ready once its short walks and fast checks p
 // Catches: a renamed job, after which the beta would wait for a name that never comes, and a short walk that can't end red.
 test('the jobs the beta waits for exist, and the short walk runs on main on the build the beta takes', () => {
   const read = (file) => parse(fs.readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), 'utf8')).jobs;
-  const { build, fronts, short, 'try-short': tryShort, 'short-proof': proof, journeys } = read('real-app-journeys.yml');
-  const walks = short.strategy.matrix.walk.map(({ on }) => short.name.replace('${{ matrix.walk.on }}', on));
-  // Only the job downstream of both runners may report the name the beta requires.
+  const { build, fronts, short, day, 'short-proof': proof, journeys } = read('real-app-journeys.yml');
+  const jobsOfParts = (job) => job.strategy.matrix.part.map((part) => job.name.replace('${{ matrix.part }}', part));
+  const walks = jobsOfParts(short);
+  // Only the job downstream of the walk may report the name the beta requires.
   assert.equal(proof.name, host.SHORT_WALK);
   assert.ok(!walks.includes(host.SHORT_WALK));
-  assert.deepEqual(proof.needs, ['short', 'try-short']);
-  assert.ok([proof, ...proof.steps].every((s) => s['continue-on-error'] === undefined));
-  assert.match(
-    proof.steps[0].run,
-    /github\.ref == 'refs\/heads\/main' && needs\.short\.result \|\| needs\.try-short\.result .* = success$/,
-  );
+  assert.equal(proof.needs, 'short');
+  assert.match(proof.steps[0].run, /^test "\$\{\{ needs\.short\.result \}\}" = success$/);
+  assert.ok([proof, ...proof.steps, short, ...short.steps].every((s) => s['continue-on-error'] === undefined));
   assert.ok(
     walks.every((name) => name.startsWith('Short walk (')),
     'one with another name would hold nothing back',
   );
-  for (const { file } of short.strategy.matrix.walk)
-    assert.ok(fs.existsSync(new URL(`../../apps/customer/tests/real-app/${file}`, import.meta.url)), file);
-  // Catches: two green runners testing the same part of the money journey, and a test that none of them runs.
-  const walked = short.strategy.matrix.walk.filter(({ file }) => file === 'next-front-venue.pw.mjs');
-  const titles = fs
-    .readFileSync(new URL('../../apps/customer/tests/real-app/next-front-venue.pw.mjs', import.meta.url), 'utf8')
-    .matchAll(/^test\((['"`])(.*?)\1,/gm);
-  const runs = [...titles].map(([, , title]) => walked.filter((w) => new RegExp(w.tests).test(title) === (w.select === '--grep')).length);
-  assert.ok(runs.length >= 4 && runs.every((n) => n === 1), `machines that run each test: ${runs}`);
-  assert.deepEqual(walked.map(({ select }) => select).sort(), ['--grep', '--grep', '--grep-invert']);
-  const step = short.steps.find((s) => s.env?.JOURNEY_FILES);
-  assert.equal(step.env.SELECT, '${{ matrix.walk.select }}');
-  assert.equal(step.env.TESTS, '${{ matrix.walk.tests }}');
-  assert.match(step.run, /journey-shard\.sh journeys "\$SELECT" "\$TESTS"$/);
-  assert.equal(short.if, "github.ref == 'refs/heads/main'");
-  assert.ok([short, ...short.steps].every((s) => s['continue-on-error'] === undefined));
+  // Until the launch only the rows that trade hold a version back (project-state#6079).
+  assert.ok(short.strategy.matrix.part.includes('trade'));
+  assert.ok(jobsOfParts(day).every((name) => !name.startsWith('Short walk (')));
+  // Catches: a part of the day that no machine walks, or two walk, or that isn't there.
+  const parts = fs.readdirSync(new URL('../walk/day/', import.meta.url)).map((file) => file.replace(/\.mjs$/, ''));
+  assert.deepEqual([...short.strategy.matrix.part, ...day.strategy.matrix.part].sort(), parts.sort());
+  assert.deepEqual(day.steps, short.steps);
+  assert.match(short.if, /^github\.ref == 'refs\/heads\/main' \|\| /);
+  assert.ok(short.steps.some((s) => s.uses === './tooling/walk'));
   const shared = journeys.steps.find((s) => s.uses?.startsWith('actions/download-artifact@')).with.name;
   // Beta pages are built and uploaded directly inside `build`, with no separate serial `fronts` job blocking `short`.
   assert.equal(fronts, undefined, 'beta-fronts should be built inline in build, not in a separate serial fronts job');
   // Its machines get ready beside the build, wait for it, and end red when it ends without one.
-  assert.deepEqual([short.needs, tryShort.needs], [undefined, undefined]);
+  assert.deepEqual([short.needs, day.needs], [undefined, undefined]);
   for (const artifact of [shared, 'beta-fronts']) {
     const { run, env } = short.steps.find((s) => s.env?.ARTIFACT === artifact);
     assert.ok(short.steps.some((s) => String(s.run).includes(env.INTO.replace('${{ runner.temp }}', '$RUNNER_TEMP'))));

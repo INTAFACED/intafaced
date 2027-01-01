@@ -41,7 +41,9 @@ const STAYS = 4000;
 /** Beside a time there is room for a sum and no more: then only the whole sentence names the network. */
 const costs = (w: Road, byName: boolean): string =>
   byName
-    ? 'free by name'
+    ? w.weSend
+      ? 'free'
+      : 'free by name'
     : w.fee === null
       ? 'cost ?'
       : !isZero(w.fee)
@@ -56,7 +58,8 @@ const shut = (w: Road): boolean => !!w.off && w.most !== null && cmp(w.most, '0'
 function sentence(w: Road, byName: boolean): [string, string] {
   if (w.off) return ['', w.off.words];
   // Whoever is paid by their name gets all of it, and we pay the network. Only an address outside costs what the network takes.
-  if (byName) return ['Paying somebody by name', 'is free. To an address it costs only the network’s own fee'];
+  if (byName)
+    return ['Paying somebody by name', `is free.${w.weSend ? ' So is an address' : ' To an address it costs only the network’s own fee'}`];
   const what =
       w.from === 'outside'
         ? 'Bringing money in'
@@ -88,7 +91,7 @@ const left = (ms: number): string =>
         : ms < 48 * 3_600_000
           ? `in ${Math.round(ms / 3_600_000)} h`
           : `in ${Math.round(ms / 86_400_000)} days`;
-const ASKED: Record<string, string> = { code: 'your code', signature: 'sign it', 'go on': 'your yes' };
+const ASKED: Record<string, string> = { code: 'your code', signature: 'sign it', 'go on': 'confirmation needed' };
 const state = (m: Move): string =>
   m.needs
     ? ASKED[m.needs.what]!
@@ -459,7 +462,7 @@ function Words({
       {road ? (
         <button
           type="button"
-          className={`r-figs${t.upright ? ' upright' : ''}${m && t.upright ? ' two' : ''}${m && t.tight ? ' below' : ''}${runs ? ' soon' : ''}${cls}`}
+          className={`r-figs${t.upright ? ' upright' : ''}${m && t.upright ? ' two' : ''}${m && t.tight ? ' below' : ''}${t.stacked ? (m ? ' only' : ' stacked') : ''}${runs ? ' soon' : ''}${cls}`}
           style={at(t.over)}
           data-route={t.id}
           data-open

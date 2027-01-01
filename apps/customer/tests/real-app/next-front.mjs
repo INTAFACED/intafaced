@@ -75,7 +75,7 @@ export const asksFor = (name) =>
 export const givenBy = (name, words) => [name, ...(/agree to the fee/.test(words) ? ['Agree to the fee'] : [])];
 /** Says on the wallet card that they trade with the wallet in their own browser. */
 export async function chooseWallet(page, how = 'click') {
-  const card = page.getByRole('dialog', { name: /^(A wallet of your own|Your wallet)$/ });
+  const card = page.getByRole('dialog', { name: /^(Set up your wallet|Your wallet)$/ });
   await card.getByRole('button', { name: new RegExp(`^${TEST_WALLET.name}\\b`) })[how]({ timeout: 30_000 });
   await expect(card, 'the wallet opened').toHaveCount(0, { timeout: 30_000 });
 }
@@ -333,10 +333,10 @@ export async function fillTicket(page, { market, side, size, price = null, stop,
   await sizeIn(order, 'base');
   await field(order, 'Size').fill(size);
   if (price !== null) await field(order, 'Limit price').fill(price);
-  await field(order, side === 'long' ? 'Auto-sell price' : 'Auto-close price').fill(stop);
+  await field(order, 'Stop loss price').fill(stop);
   if (target) {
-    await order.getByRole('button', { name: '+ Target', exact: true }).click();
-    await order.getByRole('textbox', { name: 'Target price', exact: true }).fill(target);
+    await order.getByRole('button', { name: '+ Take profit', exact: true }).click();
+    await order.getByRole('textbox', { name: 'Take profit price', exact: true }).fill(target);
   }
 }
 const marginFace = (page) => page.getByRole('button', { name: 'Margin mode and leverage', exact: true });
@@ -412,7 +412,7 @@ export async function anotherLeverage(page, market, leverage) {
 export async function anotherStop(page, market, stop, target) {
   await windowOfPosition(page, market);
   await windowOf(page)
-    .getByRole('textbox', { name: /^Auto-(?:sell|close) \(stop loss\)$/ })
+    .getByRole('textbox', { name: /^Stop loss$/ })
     .fill(stop);
   if (target !== undefined) await windowOf(page).getByRole('textbox', { name: 'Take profit', exact: true }).fill(target);
   return act(page, windowOf(page).getByRole('button', { name: 'Review exits', exact: true }), { inWindow: true });

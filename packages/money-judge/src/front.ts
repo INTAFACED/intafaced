@@ -13,6 +13,8 @@ export interface Asked {
   readonly body?: unknown;
   /** What stands behind the question mark. */
   readonly query?: Readonly<Record<string, string>>;
+  /** Is told right before it gets to the service, which can be days after they pressed. Not at all if nobody is there. */
+  readonly goes?: () => void;
   /** Is told once the service has answered, whether the person hears it or not. */
   readonly done?: (heard: Heard) => void;
 }
@@ -66,7 +68,7 @@ export class Front<Who> {
     await Promise.all(this.late.splice(0, Math.min(most, this.late.length)).map((send) => send()));
   }
 
-  private async really(who: Who, record: ProcedureRecord, { at = {}, body, query = {} }: Asked): Promise<Heard> {
+  private async really(who: Who, record: ProcedureRecord, { at = {}, body, query = {}, goes }: Asked): Promise<Heard> {
     if (record.transport !== 'http') throw new Error('not an http call');
     const { dice, book } = this.town;
     const { prefix, stations, unsure = [] } = this.speaks;
@@ -78,6 +80,7 @@ export class Front<Who> {
     for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
     const sent = post ? JSON.stringify(body ?? {}) : '';
     const [began, second] = [performance.now(), book.world.seconds];
+    goes?.();
     let status: number, text: string;
     try {
       const answer = await fetch(url, {

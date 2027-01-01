@@ -20,12 +20,16 @@ import type { Row } from '../../base/command/index.ts';
 import { asksHow, asksTradeCost, inOurWords, asksRealMoney, asksRealPrices } from '../../base/command/our-words.ts';
 import { asksLeverage, asksNoPast, asksPastWithdrawal, asksTaxes, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
-import { add, cmp, toPixel } from '../../base/dec.ts';
+import { movedBy } from '../../base/command/moved-by.ts';
+import { add, cmp, mul, neg, toPixel } from '../../base/dec.ts';
 import { ageNow, useAge } from '../../base/prices.ts';
 import { useAll, useLive, usePart } from '../../base/use-live.ts';
 import type { Account, Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
 import type { Told } from '../../plug/rest.ts';
+import { asksSpend, spendLive } from '../../base/can-spend.ts';
+import { asksWord, manual } from '../../base/manual.ts';
+import '../../base/manual-mark.css';
 import { inCents } from '../../base/total.ts';
 import { unreadHere } from '../columns/can.ts';
 import { SOME } from '../columns/state.tsx';
@@ -38,7 +42,7 @@ import { asksNext, asksSafe, dealNamed, formsOf, lastNamed, namedIn } from './st
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
 import { notHere, notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
-import { asksOpen, asksRisk, asksToWalk, notKnown, toldOf } from './stage-told.ts';
+import { asksOpen, asksRisk, asksToWalk, notKnown, toldOf, wordIs } from './stage-told.ts';
 import { Dated, whatIf } from './sums.tsx';
 
 const ASKS =
@@ -58,6 +62,7 @@ export type Asked = Told & {
   /** Its lines come by themselves while the account is being read. */ reads?: true;
   /** The account behind the sentence, drawn. */ picture?: AccountPicture;
   /** Its title is written to the last digit already. */ exact?: true;
+  /** The page of the manual that says more. */ manual?: string;
 };
 /** What answers it isn't here yet: that it is being read, or that it didn't come and is asked for again. */
 function comes(plug: Plug): Asked | null {
@@ -139,17 +144,19 @@ export function useAskedTime(plug: Plug, text: string): object {
     ? plug.change(made, 'everything')
     : paid
       ? feesOver(plug, paid)
-      : asksToWalk(t)
-        ? (plug.walkAway ?? plug.leaving)
-        : /\bif\b/i.test(t)
-          ? plug.money?.gaps
-          : asksTaxes(t)
-            ? plug.money?.years
-            : /\balerts?\b/i.test(t)
-              ? plug.daily?.alerts
-              : /\borders?\b/i.test(t)
-                ? plug.orders
-                : undefined;
+      : asksSpend(t)
+        ? spendLive(plug)
+        : asksToWalk(t)
+          ? (plug.walkAway ?? plug.leaving)
+          : /\bif\b/i.test(t)
+            ? plug.money?.gaps
+            : asksTaxes(t)
+              ? plug.money?.years
+              : /\balerts?\b/i.test(t)
+                ? plug.daily?.alerts
+                : /\borders?\b/i.test(t)
+                  ? plug.orders
+                  : undefined;
   // A stop, a missing wallet or a fresh position can arrive without changing the search results.
   const time = useLive<unknown>(source ?? NEVER),
     comes = asksNext(t),
@@ -324,21 +331,25 @@ function whyMoved(plug: Plug, t: string): Asked | null {
 }
 /** "Which coin rose most today", of all that trade enough, or only of theirs. */
 function whichMoved(plug: Plug, t: string): Asked | null {
-  const m =
-    /^(?:which|what|whats|what['’]s|show(?: me)?|the|top|best|worst|biggest|strongest|weakest|hot(?:test)?|today['’]?s|my)?\b.*?\b(rose|risen|rising|rises|up|gain\w*|won|winn\w*|best|top|strongest|hot\w*|pump\w*|fell|fallen|falling|falls|down|los\w+|worst|weakest|drop\w*|dump\w*|mov\w+)\b/i
-      .exec(t)?.[1]
-      ?.toLowerCase();
+  const whole = movedBy(t, true),
+    far = whole ?? movedBy(t),
+    m =
+      /^(?:which|what|whats|what['’]s|show(?: me)?|the|top|best|worst|biggest|strongest|weakest|hot(?:test)?|today['’]?s|my)?\b.*?\b(rose|risen|rising|rises|up|gain\w*|won|winn\w*|best|top|strongest|hot\w*|pump\w*|fell|fallen|falling|falls|down|los\w+|worst|weakest|drop\w*|dump\w*|mov\w+)\b/i
+        .exec(t)?.[1]
+        ?.toLowerCase();
   if (
     !m ||
-    !/\b(coins?|crypto\w*|tokens?|shares?|stocks?|markets?|compan\w+|ind(?:ex|ices|exes)|metals?|commodit\w+|currenc\w+|everything|most|today|biggest|gainers?|losers?|winners?|movers?|hot|pump\w*|dump\w*)\b/i.test(
-      t,
-    ) ||
-    /\b(i|my trades?|me|trades?|positions?|days?)\b(?!.*\bown\b)/i.test(t) ||
+    (!whole &&
+      (!/\b(coins?|crypto\w*|tokens?|shares?|stocks?|markets?|compan\w+|ind(?:ex|ices|exes)|metals?|commodit\w+|currenc\w+|everything|most|today|biggest|gainers?|losers?|winners?|movers?|hot|pump\w*|dump\w*)\b/i.test(
+        t,
+      ) ||
+        /\b(i|my trades?|me|trades?|positions?|days?)\b(?!.*\bown\b)/i.test(t))) ||
     namedIn(plug, t).length
   )
     return null;
-  const way =
-      /^(fell|fall|down|los|worst|weak|drop|dump)/.test(m) || /\b(losers?|worst|fell|dropped|down)\b/i.test(t)
+  const way = far
+      ? far.way
+      : /^(fell|fall|down|los|worst|weak|drop|dump)/.test(m) || /\b(losers?|worst|fell|dropped|down)\b/i.test(t)
         ? -1
         : /^mov|\bmovers?\b/i.test(/\bmovers?\b/i.test(t) ? 'mov' : m)
           ? 0
@@ -370,11 +381,18 @@ function whichMoved(plug: Plug, t: string): Asked | null {
           (!only || a.group === only) &&
           !/ - /.test(a.name ?? '') &&
           !(only === 'stock' && /\b\d(\.\d)?x\b/i.test(a.name ?? ''))
-          ? [{ a, v: Number(v), closed }]
+          ? [
+              {
+                a,
+                v: Number(v),
+                closed,
+                enough: !far || cmp(far.way < 0 ? neg(v) : v, mul(far.than, '0.01', 'floor')) >= (far.more ? 1 : 0),
+              },
+            ]
           : [];
       })
       .sort((x, y) => (way ? (y.v - x.v) * way : Math.abs(y.v) - Math.abs(x.v))),
-    right = pool.filter((x) => !way || x.v * way > 0),
+    right = pool.filter((x) => (!way || x.v * way > 0) && x.enough),
     none = !right.length,
     list = (none ? pool : right).slice(0, 6),
     first = list[0];
@@ -387,7 +405,7 @@ function whichMoved(plug: Plug, t: string): Asked | null {
   return {
     ...NOTHING,
     title: none
-      ? `Nothing ${part ? 'that could be read ' : mine ? 'of yours ' : ''}${way < 0 ? 'fell' : 'rose'} ${when}`
+      ? `Nothing ${part ? 'that could be read ' : mine ? 'of yours ' : ''}${way < 0 ? 'fell' : 'rose'} ${far ? `${far.more ? 'more than' : 'at least'} ${far.than}% ` : ''}${when}`
       : `${name(first.a)} ${way < 0 ? 'fell' : way ? 'rose' : 'moved'} most ${when}${part ? ', of what could be read' : mine ? ', of what you own' : ''}`,
     go: null,
     page: [`Open ${name(first.a)}`, { k: 'coin', id: first.a.id }],
@@ -413,6 +431,8 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
       foot: '',
       ...(row.picture && { picture: row.picture }),
     };
+  const word = asksWord(text) ? wordIs(text.trim().toLowerCase()) : null;
+  if (word) return word;
   // Those are read from an address, and none of them is a trade of this account.
   if (plug.real && asksRealTrades(text)) return null;
   // The rows say that it isn't here. An answer to half of the words would be one to another question.
@@ -502,12 +522,12 @@ const easy = (w: string): string =>
     .replace('Trading P&L before costs', 'Your trades, before that')
     .replace('Net P&L', 'It made')
     .replace('No declined orders found', 'No order of yours was refused')
-    .replace(/ · Est\. at stop$/, ', at its auto-sell or auto-close')
+    .replace(/ · Est\. at stop$/, ', at its stop loss')
     .replace(/withdrawable$/, 'can leave now')
     .replace(/, with its coins$/, ' and its coins')
     .replace(
       /^Check stops · (.+)$/,
-      (_, w: string) => `${w.replace(/, ([^,]+)$/, ' and $1')} ${w.includes(',') ? 'have' : 'has'} no auto-sell or auto-close`,
+      (_, w: string) => `${w.replace(/, ([^,]+)$/, ' and $1')} ${w.includes(',') ? 'have' : 'has'} no stop loss`,
     )
     .replace(/^(−?)(\$[\d.,]+) in 24 hours$/, (_, m: string, v: string) => `You are ${m ? 'down' : 'up'} ${v} in 24 hours`);
 
@@ -545,7 +565,17 @@ function Yours({ of }: { of: string }): JSX.Element | null {
   );
 }
 export function ToldSum({ x }: { x: Asked }): JSX.Element {
-  return x.reads ? <ReadSum /> : x.picture ? <Drawn of={x.picture} /> : <Lines x={x} />;
+  const { manual: page } = x;
+  return (
+    <>
+      {x.reads ? <ReadSum /> : x.picture ? <Drawn of={x.picture} /> : <Lines x={x} />}
+      {page ? (
+        <button type="button" className="manual-more" onPointerDown={(e) => e.preventDefault()} onClick={() => manual.open(page)}>
+          Read more
+        </button>
+      ) : null}
+    </>
+  );
 }
 /** The account of an answer, in the writing of Home and the phone. */
 export function Drawn({ of }: { of: AccountPicture }): JSX.Element {

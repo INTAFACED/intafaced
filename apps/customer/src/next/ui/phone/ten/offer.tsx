@@ -74,7 +74,7 @@ export function Offer({ ten }: { ten: Ten | null }): JSX.Element {
         </div>
       )}
       <div className="tn-now">
-        <span>Open P&amp;L</span>
+        <span>Unrealized PnL</span>
         {ten ? <b className={tone(ten.hour.openProfit)}>{cash(ten.hour.openProfit, true)}</b> : <b aria-hidden>&nbsp;</b>}
       </div>
       <button type="button" className="press tn-take" onClick={() => take(house, ten?.hour.id ?? FIRST)}>

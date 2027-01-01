@@ -1,6 +1,6 @@
 import type { Change } from './changed.js';
 import type { Dice, Usdc, World } from '@intafaced/pretend-chain';
-import type { Book, Deal } from './book.js';
+import type { Book, Deal, Ending } from './book.js';
 import type { Front } from './front.js';
 import type { People } from './people.js';
 import type { Station } from './power.js';
@@ -21,6 +21,8 @@ export interface Town {
   power(service: string): { readonly on: boolean; readonly starts: number };
   /** Every service that runs has looked at the whole network twice since now. False: it took too long. */
   rounds(): Promise<boolean>;
+  /** Some blocks, and every part of the app that sends something by itself has had its turn. */
+  turn(): Promise<void>;
 }
 export interface Act {
   /** How often it happens beside the others. */
@@ -43,10 +45,11 @@ export interface Part {
   /** Nothing goes wrong any more and everybody has the money: they do what somebody would who wants what they bought. */
   catchesUp?(): Promise<void>;
   /**
-   * What somebody did that ended something they had signed, if anything did: they stopped, the seller ended it, or a month before it never came. A part that says
-   * so also sees that whoever paid is told it is over for good. What was signed for more than it costs isn't one of them: that has to leave, at the lower price.
+   * What ended something that was taken, if anything did: they stopped, the seller ended it, a freeze came between, or a month before it never came. The book
+   * looks for itself whether that is so, and the part sees that whoever paid is told it is over for good. What was signed for more than it costs isn't one of
+   * them: that has to leave, at the lower price.
    */
-  endedBy?(deal: Deal): string | undefined;
+  endedBy?(deal: Deal): Ending | undefined;
   /** One of its services hands this to the network at this moment. */
   handsIn?(deal: Deal): void;
   /** All is over, and what it says now has to be all of what happened. */

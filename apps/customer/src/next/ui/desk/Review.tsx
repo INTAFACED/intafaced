@@ -1,3 +1,4 @@
+import { noBetter, usd } from '../../base/cents.ts';
 import { orderEditProblem } from '../../base/order-edit.ts';
 import { moveTitle } from '../../base/command/words.ts';
 import { aboutSize } from '../../base/about-size.ts';
@@ -6,7 +7,19 @@ import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
-import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewStop, targetOf } from '../../base/exits.ts';
+import {
+  aheadAt,
+  atStop,
+  atTarget,
+  sinceAt,
+  STOP_SAYS,
+  STOP_WARNING,
+  marketReview,
+  reviewLine,
+  orderSummary,
+  reviewStop,
+  targetOf,
+} from '../../base/exits.ts';
 import { draftExitSide, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits/cards';
@@ -76,10 +89,9 @@ import { toldOf, type Told } from './told';
 import { useHeard } from '../columns/left.ts';
 import { Field, Leverage } from './look';
 import { missingSays, worthName } from '../../base/aside';
-import { add, cmp, min, mul, round, sub, toPixel } from '../../base/dec';
+import { add, cmp, min, mul, sub, toPixel } from '../../base/dec';
 import { whatGoes } from '../../base/reviews';
 import { dollars, noLess, shownOpenSums, shownShort, type ShownOpenSums } from '../../base/dollars';
-import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { goodUntil } from '../../base/good-until.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
@@ -107,7 +119,7 @@ import { TargetResults, TargetRow, TargetsLeft } from './parts/Targets';
 import { TrailField, TrailPicks } from './parts/TrailField';
 import { ONE_TARGET, standingAims } from '../../base/targets';
 import { standingFields, useTargets } from '../../base/use-targets';
-import { HoldingCost, memory, TradeReceipt } from './after';
+import { HoldingCost, memory, PayMyself, TradeReceipt } from './after';
 import './after/receipt.css';
 import { isTrade, type Kept } from './after/receipt';
 import { ENTER } from '../../base/keys.ts';
@@ -144,7 +156,7 @@ function exitsOf({ market, stop, target, trail, targets }: Extract<Draft, { do: 
 /** Keep the instrument type in both the heading and the last action, even when the ticker is identical. */
 const sortOf = (d: Draft, markets: readonly Market[] | undefined): string => {
   const kind = d.do === 'open' ? markets?.find((m) => m.id === d.market)?.kind : undefined;
-  return kind === 'perp' ? ' futures' : kind === 'spot' ? ' spot' : '';
+  return (kind === 'perp' ? ' futures' : kind === 'spot' ? ' spot' : '') + (d.do === 'open' && d.when ? ' stop entry' : '');
 };
 function headline(d: Draft, markets?: readonly Market[]) {
   if (d.do === 'move orders' && markets) {
@@ -206,7 +218,7 @@ const Liquidation = ({ v }: { v: Preview }) => (
   </Pair>
 );
 const SetAside = ({ v, sums }: { v: Preview; sums: ShownOpenSums }) => (
-  <Pair name="Set aside">
+  <Pair name="Reserved">
     {cash(shownShort(v.before).marginUsed)} → {cash(sums.marginUsedAfter)}
   </Pair>
 );
@@ -237,7 +249,7 @@ function Details({ sealed, sums }: { sealed: Reviewed; sums: ShownOpenSums }) {
       {childExits.length > 0 && (
         <Pair name={childExits.length > 1 ? 'Waiting exits' : 'Waiting exit'}>
           {childExits
-            .map((e) => `${e.role === 'target' ? 'Target' : 'Stop'} ${price(e.trigger ?? e.price)} (${e.venueId ?? e.id})`)
+            .map((e) => `${e.role === 'target' ? 'Take profit' : 'Stop'} ${price(e.trigger ?? e.price)} (${e.venueId ?? e.id})`)
             .join(', ')}
         </Pair>
       )}
@@ -246,7 +258,7 @@ function Details({ sealed, sums }: { sealed: Reviewed; sums: ShownOpenSums }) {
           <Pair name={d.kind === 'limit' ? 'Limit' : 'Market'}>
             {d.price && price(d.price)} {d.leverage && d.leverage + '×'} {d.marginMode}
           </Pair>
-          {d.when && <Pair name="Trigger">{price(d.when)}</Pair>}
+          {d.when && <Pair name="Trigger price">{price(d.when)}</Pair>}
           {d.lasts && (
             <Pair name="Fill">
               {typeof d.lasts === 'object'
@@ -498,7 +510,9 @@ function Confirm({
   // An order that adds with a stop of its own: beside that price stands what this order makes there, and the whole position gets its own line.
   const adds = !!opens && v.ownIfStop != null,
     part = v.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null;
-  const { makes: stopResult, other, reach } = reviewStop(d, v);
+  const summary = marketReview(sealed);
+  const details = orderSummary(sealed);
+  const { makes: stopResult, other, reach } = reviewStop(d, v, !!summary);
   const aim = targetOf(v);
   const several = severalOf(current) > 1;
   // One key turns the stop of what is added off or on: it is asked again as a whole, so what is confirmed is always what was read.
@@ -559,9 +573,9 @@ function Confirm({
     );
   };
   const reviewSide = draftExitSide(d, current?.side, m?.kind === 'spot');
-  const reviewGuard = reviewSide ? stopNoun(reviewSide) : 'auto-exit';
-  const reviewGuardCap = reviewSide ? stopCap(reviewSide) : 'Auto-exit';
-  const reviewNoStop = reviewSide ? noStopStatus(reviewSide) : 'No auto-exit';
+  const reviewGuard = reviewSide ? stopNoun(reviewSide) : 'stop loss';
+  const reviewGuardCap = reviewSide ? stopCap(reviewSide) : 'Stop loss';
+  const reviewNoStop = reviewSide ? noStopStatus(reviewSide) : 'No stop loss';
   return (
     <>
       {sealed.changed?.map((change, i) => (
@@ -570,13 +584,13 @@ function Confirm({
         </p>
       ))}
       <p className="statement" ref={said} tabIndex={-1}>
-        {dollars(sealed.words)}
+        {details?.title ?? summary?.title ?? dollars(reviewLine(sealed))}
       </p>
       {!(d.do === 'open' && d.spread) && swap && (
         <button type="button" className="offer" disabled={turning} onClick={swap}>
           <span>
             {cover!.taken
-              ? `Leave the added ${units(cover!.adds)} without an ${reviewGuard}`
+              ? `Leave the added ${units(cover!.adds)} without a ${reviewGuard}`
               : 'Cover the added ' + units(cover!.adds) + ' too'}
           </span>
           {letters && (
@@ -610,13 +624,25 @@ function Confirm({
             <SetAside v={v} sums={sums} />
           </>
         )}
+        {details?.rows.map(([name, value]) => (
+          <Pair key={name} name={name}>
+            {dollars(value)}
+          </Pair>
+        ))}
+        {details && d.do === 'close' && d.kind === 'market' && <Pair name="Est. fill">{price(v.price)}</Pair>}
+        {details && d.do === 'close' && v.earns && (
+          <Pair name={v.earns.whole ? 'Est. net PnL' : 'Est. PnL after close fee'}>
+            <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span>
+          </Pair>
+        )}
+        {summary && <Pair name="Est. fill">{price(v.price)}</Pair>}
         {d.do === 'protect all' && v.guards && <Guards list={v.guards} />}
         {(opening(d) || d.do === 'protect') && (
           <>
             {stays && (
               <Pair
                 name={
-                  (several ? `${reviewGuardCap}s` : `${reviewGuardCap} ${price(stays)}`) +
+                  (several ? `${reviewGuardCap}es` : `${reviewGuardCap} ${price(stays)}`) +
                   (part ? ' · what it covers' : told('stop', ' · est.'))
                 }
               >
@@ -630,7 +656,9 @@ function Confirm({
                     ? reviewGuardCap
                     : at === 'entry'
                       ? 'Break-even'
-                      : `${reviewGuardCap} ${price(at)}` + (adds ? those + ', about' : told('stop', ' · about'))
+                      : summary
+                        ? `Stop loss ${price(at)} · Est. loss`
+                        : `${reviewGuardCap} ${price(at)}` + (adds ? those + ', about' : told('stop', ' · about'))
                 }
               >
                 {at === 'none' ? (
@@ -651,12 +679,12 @@ function Confirm({
               </Pair>
             )}
             {reach && (
-              <Pair name={STOP_SAYS.reach(reach, price(reach.price), reviewSide)}>
+              <Pair name={summary ? `If SL fills at ${price(reach.price)}` : STOP_SAYS.reach(reach, price(reach.price), reviewSide)}>
                 <span className={tone(reach.makes)}>{makes(reach.makes)}</span>
               </Pair>
             )}
             {adds && !part && atStop(v) != null && (
-              <Pair name={several || !stands || cmp(stands, at!) !== 0 ? `Whole position at its ${reviewGuard}s` : 'Whole position'}>
+              <Pair name={several || !stands || cmp(stands, at!) !== 0 ? `Whole position at its ${reviewGuard}es` : 'Whole position'}>
                 <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
               </Pair>
             )}
@@ -672,8 +700,8 @@ function Confirm({
               <Pair
                 name={
                   d.target === 'none'
-                    ? 'Target'
-                    : 'Target ' + price(d.target) + (opens && v.ownIfTarget != null ? those : told('target', ' · est.'))
+                    ? 'Take profit'
+                    : 'Take profit ' + price(d.target) + (opens && v.ownIfTarget != null ? those : told('target', ' · est.'))
                 }
               >
                 {d.target === 'none' ? (
@@ -694,13 +722,13 @@ function Confirm({
             )}
           </>
         )}
-        {(d.do === 'flip' || (d.do === 'close' && d.kind === 'market')) && left && (
+        {((d.do === 'flip' && !details) || (d.do === 'close' && d.kind === 'market')) && left && (
           <>
             <Pair
               name={
                 left.stop
                   ? several && d.do === 'close'
-                    ? `${reviewGuardCap}s` + told('stop', ' · est.')
+                    ? `${reviewGuardCap}es` + told('stop', ' · est.')
                     : `${reviewGuardCap} ${price(left.stop)}` + told('stop', ' · est.')
                   : reviewGuardCap
               }
@@ -710,7 +738,7 @@ function Confirm({
             {left.stop && since('stop')}
             {v.targets && <TargetResults list={v.targets} m={m} />}
             {left.target && !v.targets && (
-              <Pair name={'Target ' + price(left.target) + told('target', ' · est.')}>
+              <Pair name={'Take profit ' + price(left.target) + told('target', ' · est.')}>
                 <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>
               </Pair>
             )}
@@ -719,19 +747,24 @@ function Confirm({
         {!left && d.do === 'close' && d.stopTo && (
           <Pair name="Stop on remainder">{d.stopTo === 'entry' ? 'Break-even' : price(d.stopTo)}</Pair>
         )}
-        {!left && d.do === 'close' && d.targetTo && <Pair name="Target on remainder">{price(d.targetTo)}</Pair>}
+        {!left && d.do === 'close' && d.targetTo && <Pair name="Take profit on remainder">{price(d.targetTo)}</Pair>}
         {d.do === 'close' && d.kind === 'limit' && <Pair name="Limit">{price(d.price)}</Pair>}
-        {(priced || v.fee != null) && (
-          <Pair name={v.worst ? 'Worst price · Est. fee' : 'Est. fee'}>
-            {v.worst && price(v.worst) + ' · '}
-            {fee}
-          </Pair>
+        {summary && <Pair name="Leverage">{summary.leverage}</Pair>}
+        {(summary && other) || (details && d.do === 'flip') ? (
+          <Pair name="Est. fee">{fee}</Pair>
+        ) : (
+          (priced || v.fee != null) && (
+            <Pair name={v.worst ? 'Worst price · Est. fee' : 'Est. fee'}>
+              {v.worst && price(v.worst) + ' · '}
+              {fee}
+            </Pair>
+          )
         )}
         {v.before.free === null || v.after.free === null ? (
           <Pair name="Available">{v.before.free === null ? 'Unknown' : 'Known once done'}</Pair>
         ) : (
           cmp(shownShort(v.before).free!, sums.freeAfter!) !== 0 && (
-            <Pair name="Available">
+            <Pair name={d.do === 'open' && d.when ? 'Available once it fills' : 'Available'}>
               {gets(v.before.free)} → <b>{cash(sums.freeAfter)}</b>
             </Pair>
           )
@@ -752,6 +785,10 @@ function Confirm({
         {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin && add(v.margin, v.waits ?? '0'), true)}</Pair>}
       </div>
       {missingSays(v, cash) && <p className="warn">{missingSays(v, cash)}</p>}
+      {details?.notes.map((line) => (
+        <p key={line}>{dollars(line)}</p>
+      ))}
+      {summary && <p>{STOP_WARNING}</p>}
       <Affords plug={p} draft={d} v={v} still={busy} beside={hurts} />
       {market && <Exposure id={market} draft={d} preview={v} busy={busy} />}
       <details>
@@ -1166,15 +1203,17 @@ function Receipt({
   const title = failed
     ? 'Check each result'
     : partial
-      ? 'Partly filled'
+      ? 'Partially filled'
       : d.do === 'open'
         ? filled
-          ? 'Trade filled'
+          ? 'Order filled'
           : rest
             ? d.when
-              ? 'Waiting for price'
-              : 'Limit order placed'
-            : 'No fill confirmed'
+              ? 'Stop entry placed · Waiting for trigger'
+              : 'Order placed · Waiting to fill'
+            : early
+              ? 'Checking fill…'
+              : 'Can’t confirm the fill yet. Check open orders.'
         : d.do === 'close'
           ? filled
             ? became === 'closed'
@@ -1298,8 +1337,10 @@ function Receipt({
             ) : waiting ? (
               d.stop === 'none' && !sealed.preview.cover?.taken ? (
                 'Not requested'
-              ) : waitingStop ? (
+              ) : waitingStop || (d.do === 'open' && d.when && rest) ? (
                 'Awaiting fill'
+              ) : early && !rest ? (
+                'Checking…'
               ) : (
                 'Unconfirmed'
               )
@@ -1355,7 +1396,7 @@ function Receipt({
       ) : d.do === 'open' && filled && !failed && out.parts ? (
         // All of it went, and what it came to stands above. Said once more it would only read like a second question.
         <details>
-          <summary>What was sent</summary>
+          <summary>Order details</summary>
           <div className="facts">
             {out.parts.map((r, i) => (
               <p key={i}>{dollars(r.words)}</p>
@@ -1397,9 +1438,10 @@ function Receipt({
 }
 /** How much of what is still open one of its exits ends. */
 function ends(pos: Position, kind: 'stop' | 'target'): ReactNode {
-  const { status, full, all, trigger, none } = coverage(pos, kind);
+  const { status, full, all, trigger, none, unsure } = coverage(pos, kind);
   if (UNREAD.test(status)) return 'Checking';
-  if (kind === 'stop' ? Boolean(none) : status === 'No target') return <span className={kind === 'stop' ? 'warn' : ''}>None</span>;
+  if (kind === 'stop' ? Boolean(none) : status === 'No take profit') return <span className={kind === 'stop' ? 'warn' : ''}>None</span>;
+  if (unsure) return <span className="warn">{trigger ? price(trigger) + ', ' : ''}may not hold</span>;
   if (full && trigger) return <span className="pos">{price(trigger)}, all of it</span>;
   if (all) return <span className="pos">{status}, all of it</span>;
   const part = /^Partial · (\S+)/.exec(status)?.[1];
@@ -1425,13 +1467,13 @@ function Rest({
   return (
     <div className="facts">
       {records && (made.reads || (made.record && closes(made.record))) ? (
-        <Pair name={'It made, ' + countsWords(made)}>
+        <Pair name={countsWords(made)}>
           {made.amount ? <span className={tone(made.amount)}>{cash(made.amount, true)}</span> : made.reads ? 'Checking' : 'Not known'}
         </Pair>
       ) : null}
       <Pair name={left ? 'Still ' + left.side : 'Still open'}>{left ? units(left.size) + ' ' + b : 'Checking'}</Pair>
       <Pair name={stopCap(left?.side ?? now?.side)}>{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
-      <Pair name="Target">{now && read ? ends(now, 'target') : 'Checking'}</Pair>
+      <Pair name="Take profit">{now && read ? ends(now, 'target') : 'Checking'}</Pair>
       {now?.room && <Pair name="To liquidation">{pct(now.room, 1, false)}</Pair>}
     </div>
   );
@@ -1513,13 +1555,19 @@ function Cleared({
       : { ...r, words: end.words, ended: true, gone };
   });
   const open = parts.filter((r) => r.state !== 'done'),
-    earned = out.earned ?? (parts.every((r) => r.result != null) ? add(...parts.map((r) => r.result!)) : null);
+    earned = out.earned ?? (parts.every((r) => r.result != null) ? add(...parts.map((r) => r.result!)) : null),
+    ended = trades?.filter((t) => t.closedAt >= since && parts.some((r) => r.market === t.market)),
+    // Only where the trades behind it are read, one for each close, and come to the sum that stands above.
+    paid =
+      !partial && !open.length && earned != null && ended?.length === parts.length && cmp(add(...ended.map((t) => t.result)), earned) === 0
+        ? ended
+        : null;
   return (
     <div className="receipt cleared" role={open.length ? 'alert' : 'status'}>
       {earned != null && (
         <>
           <h2 className={'earned ' + tone(earned)}>{cash(earned, true)}</h2>
-          <small>Whole trade P&L · After fees and funding</small>
+          <small>Net PnL · After fees and funding</small>
         </>
       )}
       <p className={open.length ? 'warn' : ''}>
@@ -1565,6 +1613,7 @@ function Cleared({
         })}
       </div>
       {waiting && <p className="warn">{waiting.words}</p>}
+      {paid && <PayMyself of={paid} as="receipt" />}
       <div className="confirmFoot">
         {waiting ? (
           <button
@@ -2214,14 +2263,14 @@ export function EditMargin({ r }: { r: Position }) {
     after = valid(amount) && !v.problems.some((problem) => problem.weight === 'stops') ? own?.after : null,
     adding = change === 'add',
     shares = adding ? ['0.25'] : ['0.25', '0.5'],
-    maxText = own && '$' + money(round(own.most, 2, 'floor'));
+    maxText = own && usd(noBetter(own.most));
   if (max && own && valid(own.most) && own.most !== amount) write(own.most);
   const chip = (label: string, pick: string, title = cash(pick)) => (
     <button type="button" key={label} disabled={!valid(pick)} title={title} onClick={() => setAmount(pick, label === 'Max')}>
       {label}
     </button>
   );
-  const quick = (label: string, value: string) => own && chip(label, round(min(own.most, value), 2, 'floor'));
+  const quick = (label: string, value: string) => own && chip(label, noBetter(min(own.most, value)));
   return (
     <Card typed title={title}>
       <form
@@ -2339,7 +2388,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       pulled: initialStop,
     }),
     { trail } = follows;
-  /** None stands, and the field above already holds a price for one: "No auto-sell" under it would deny what the field shows. */
+  /** None stands, and the field above already holds a price for one: "No stop loss" under it would deny what the field shows. */
   const shownStop = trail ? (follows.at ?? '') : stop,
     proposed = !!active.none && valid(shownStop);
   const stopChanged = follows.changed || (!trail && stop !== (active.trigger ?? '')),
@@ -2446,7 +2495,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
         <Pair
           key={g.orderId}
           name={
-            (g.kind === 'stop' ? 'Stop' : 'Target') +
+            (g.kind === 'stop' ? 'Stop' : 'Take profit') +
             ' · ' +
             { armed: 'Active', waiting: 'Waiting', asked: 'Sent', lost: 'Missing' }[g.state]
           }
@@ -2579,7 +2628,7 @@ function EditOrder({ r }: { r: Order }) {
           countIn={(by) => follow(trailIn(by, trail, r.side === 'sell' ? 'long' : 'short', val(quote)?.mark, r.trigger))}
         />
       ) : (
-        <Field label="Price" step={m?.priceStep(valid(value) ? value : (r.price ?? r.trigger ?? '1'))} value={value} change={edit} />
+        <Field label="Price" step={m?.priceStep(valid(value) ? value : (r.trigger ?? r.price ?? '1'))} value={value} change={edit} />
       )}
       {r.kind === 'limit' && <Field step={m?.sizeStep} label="Size" value={size} change={set} />}
       <button

@@ -21,6 +21,7 @@ export default {
     'person:looked over',
     'person:tell of stolen money',
   ],
+  on: { desktop: 'apps/customer/src/next/ui/you/left.tsx', phone: 'apps/customer/src/next/ui/you/left.tsx' },
   code: [
     'apps/customer/src/next/live/you/acts.ts',
     'apps/customer/src/next/live/you/left-standing.ts',

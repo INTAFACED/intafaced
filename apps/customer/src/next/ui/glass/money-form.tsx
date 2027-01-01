@@ -2,6 +2,7 @@
  * The hand of the money room: move, send, add, and the review that follows. It stands beside the picture all the time, and what is typed here is
  * poured there at once. What may be typed, what it costs and what a review asks for comes from the engine, as in every other form.
  */
+import { noBetter } from '../../base/cents.ts';
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { carried } from '../../base/carried.ts';
 import { did, type Did } from '../../base/command/did.ts';
@@ -388,7 +389,7 @@ const toAmount = (): void => {
   requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.m-form .m-amount input')?.focus({ preventScroll: true }));
 };
 /** Never more than there is, and no thousandths of a cent. */
-const cents = (x: Dec | null | undefined): Dec => (x ? toStep(x, '0.01', 'floor') : '0');
+const cents = (x: Dec | null | undefined): Dec => (x ? noBetter(x) : '0');
 const Chips = ({ of, on, set }: { of: readonly (readonly [string, string])[]; on: string; set(v: string): void }): JSX.Element => (
   <div className="m-chips">
     {of.map(([w, v]) => (
@@ -410,6 +411,9 @@ const Chips = ({ of, on, set }: { of: readonly (readonly [string, string])[]; on
 const Trouble = ({ children }: { children: ReactNode }): JSX.Element => (
   <p className="m-warn">{typeof children === 'string' ? plain(children) : children}</p>
 );
+/** What the open trades keep, where nothing is lost for them. */
+const Keeps = ({ v }: { v: MoneyPreview | null | undefined }): JSX.Element | null =>
+  v?.keeps ? <p className="m-keeps">{v.keeps}</p> : null;
 function Bright({
   off,
   press,
@@ -597,6 +601,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
         set={(text) => set({ text })}
       />
       {bad ? <Trouble>{bad.words}</Trouble> : null}
+      <Keeps v={v} />
       {way?.off && way.off.words !== bad?.words ? <Trouble>{way.off.words}</Trouble> : null}
       <div className="m-facts">
         <Lands d={{ asset: 'USDC', from: t.from, to: t.to }} v={v?.way ? v : null} />
@@ -810,6 +815,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
         />
       </label>
       {bad ? <Trouble>{bad.words}</Trouble> : null}
+      <Keeps v={v} />
       {first && !first.move ? <Trouble>{first.words}</Trouble> : null}
       <div className="m-facts">
         {froms.length > 1 ? (
@@ -1051,6 +1057,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
       {v?.problems.map((p) => (
         <Trouble key={p.words}>{p.words}</Trouble>
       ))}
+      <Keeps v={v} />
       {draft.do === 'send' ? <p className="m-address">{draft.to}</p> : null}
       {v ? (
         <div className="m-facts">

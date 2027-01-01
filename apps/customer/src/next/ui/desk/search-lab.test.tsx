@@ -229,10 +229,10 @@ it('navigates to Lab with the desk market and to Stop what trades by itself with
   const plug = makePlug({ lab, alone, nextDoor: live<readonly NextDoor[]>([{ name: 'lab' }]) }, { send });
   const before = aloneAsked.read();
 
-  // Lab keywords resolve to Test an idea and only expose Open + alias, never execution.
-  for (const words of ['strategy', 'backtest', 'idea', 'test an idea']) {
+  // Lab keywords resolve to Backtest an idea and only expose Open + alias, never execution.
+  for (const words of ['strategy', 'backtest', 'idea', 'test an idea', 'backtest an idea']) {
     await renderSearch(plug, words);
-    expect(optionTexts()[0], words).toContain('Test an idea');
+    expect(optionTexts()[0], words).toContain('Backtest an idea');
   }
   const labActs = await openActions();
   expect(labActs).toEqual(['Open', 'Give it a short word…']);
@@ -267,14 +267,14 @@ it('obeys availability absent states and keeps Stop what trades by itself reacha
   // No plug.lab: neither entry is offered even if plug.alone and nextDoor lab exist.
   const noLab = makePlug({ alone, nextDoor: live<readonly NextDoor[]>([{ name: 'lab' }]) });
   await renderSearch(noLab, 'strategy');
-  expect(optionTexts().some((t) => t.includes('Test an idea'))).toBe(false);
+  expect(optionTexts().some((t) => t.includes('Backtest an idea'))).toBe(false);
   await renderSearch(noLab, 'stop everything');
   expect(optionTexts().some((t) => t.includes('Stop what trades by itself'))).toBe(false);
 
   // No plug.alone: Lab is offered when running, stop view is absent.
   const noAlone = makePlug({ lab, nextDoor: live<readonly NextDoor[]>([{ name: 'lab' }]) });
   await renderSearch(noAlone, 'strategy');
-  expect(optionTexts()[0]).toContain('Test an idea');
+  expect(optionTexts()[0]).toContain('Backtest an idea');
   await renderSearch(noAlone, 'stop everything');
   expect(optionTexts().some((t) => t.includes('Stop what trades by itself'))).toBe(false);
 
@@ -290,7 +290,7 @@ it('obeys availability absent states and keeps Stop what trades by itself reacha
     const plug = makePlug({ lab, alone, ...(states[i] ? { nextDoor: states[i] } : {}) });
     await renderSearch(plug, 'strategy', { key: `absent-lab-${i}` });
     expect(
-      optionTexts().some((t) => t.includes('Test an idea')),
+      optionTexts().some((t) => t.includes('Backtest an idea')),
       `state ${i}`,
     ).toBe(false);
     await renderSearch(plug, 'stop everything', { key: `present-alone-${i}` });
@@ -304,11 +304,11 @@ it('refreshes live while Search is open when nextDoor resolves or drops lab', as
   const plug = makePlug({ lab, alone, nextDoor: nextDoor.live });
 
   const { go } = await renderSearch(plug, 'strategy', { key: 'refresh-live' });
-  expect(optionTexts().some((t) => t.includes('Test an idea'))).toBe(false);
+  expect(optionTexts().some((t) => t.includes('Backtest an idea'))).toBe(false);
 
   // Lab becomes available while Search is already open.
   await act(async () => nextDoor.set({ is: 'known', value: [{ name: 'lab' }], at: 1 }));
-  expect(optionTexts()[0]).toContain('Test an idea');
+  expect(optionTexts()[0]).toContain('Backtest an idea');
 
   // Lab drops out again: row becomes gone and Enter refuses to navigate.
   await act(async () => nextDoor.set({ is: 'known', value: [], at: 2 }));
@@ -340,7 +340,7 @@ it('blocks both entries when disconnected, borrowed, watching, or in replay', as
     for (const words of ['strategy', 'stop everything']) {
       const { go } = await renderSearch(one.plug, words, { connected: one.connected ?? true, key: `${one.name}:${words}` });
       expect(
-        optionTexts().some((t) => t.includes('Test an idea') || t.includes('Stop what trades by itself')),
+        optionTexts().some((t) => t.includes('Backtest an idea') || t.includes('Stop what trades by itself')),
         `${one.name}/${words}`,
       ).toBe(false);
       expect(go).not.toHaveBeenCalled();
@@ -355,7 +355,7 @@ it('matches room-command visitor and account behavior without executing anything
   const before = aloneAsked.read();
 
   const { go } = await renderSearch(visitor, 'strategy', { key: 'visitor-lab' });
-  expect(optionTexts()[0]).toContain('Test an idea');
+  expect(optionTexts()[0]).toContain('Backtest an idea');
   await pressEnter();
   expect(go).toHaveBeenCalledWith('lab', 'ETH-PERP', undefined);
 
@@ -368,7 +368,7 @@ it('matches room-command visitor and account behavior without executing anything
   // Switching to an account/plug without lab or alone clears both immediately.
   const without = makePlug({}, { as: 'person' });
   await renderSearch(without, 'strategy', { key: 'switched-lab' });
-  expect(optionTexts().some((t) => t.includes('Test an idea'))).toBe(false);
+  expect(optionTexts().some((t) => t.includes('Backtest an idea'))).toBe(false);
   await renderSearch(without, 'stop everything', { key: 'switched-alone' });
   expect(optionTexts().some((t) => t.includes('Stop what trades by itself'))).toBe(false);
 

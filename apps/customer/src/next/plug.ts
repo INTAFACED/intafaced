@@ -227,6 +227,8 @@ export interface Exit {
   ahead?: Dec;
   /** Only when it closes a part: "0.4" is 40 % of the position. "0": the liquidation comes before it, so it closes nothing. */
   covers?: Dec;
+  /** They would close all of it, and not every one can be counted on. `limit`: it is a limit order, which a fast move can jump over. `end`: nobody knows whether the liquidation comes first. */
+  unsure?: 'limit' | 'end';
   /** Only beside `covers`: how much of the position none of them closes, in the coin and to the last digit. What a screen says of both comes from `base/cover.ts`. */
   bare?: Dec;
 }
@@ -331,7 +333,7 @@ export interface Order {
   role?: 'entry' | 'stop' | 'target';
   /** The order this one waits for. */
   waitsFor?: string;
-  /** For a limit order: the stop and the target that start the moment any part of it fills. */
+  /** For an entry that waits for its price: the stop and the target that are set the moment any part of it fills. Null: it has none. Absent: not read. */
   stop?: Dec | null;
   target?: Dec | null;
 }
@@ -703,7 +705,7 @@ export interface Aim {
 export type Draft = /** `wait`: the waiting order it carries out. Once it went out, that one is over. */ { wait?: string } & (
   | {
       do: 'open';
-      spread?:SpreadTerms;
+      spread?: SpreadTerms;
       market: MarketId;
       side: Side;
       size: Size;
@@ -713,7 +715,7 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       leverage?: Dec;
       /**
        * Whether it shares the account's margin or stands on its own. Set before the order goes, together with `leverage`, and only while nothing is
-       * open in this market. Absent: as the market stands (`Plug.setting`).
+       * open in this market. A new trade that names neither goes at the ones on the ticket (`usualTerms`), and what adds to an open trade at the ones it has.
        */
       marginMode?: 'cross' | 'isolated';
       stop: Dec | 'none';
@@ -846,6 +848,9 @@ export interface Short {
 }
 /** What the draft would do, from what is known this moment. Cheap: ask on every key press and every move of the pointer. */
 export interface Preview {
+  /** For a review that already itemizes the stop outcomes. Keep any extra terms on the sealed order. */
+  orderSummary?: { terms: string; title: string; rows: readonly (readonly [string, string])[]; notes: readonly string[] };
+  riskSummary?: { full: string; brief: string; market?: { terms: string; title: string; leverage: string } };
   problems: readonly Problem[];
   /** What it does to the position that is there now. */
   effect?: 'opens' | 'adds' | 'shrinks' | 'closes' | 'turns';
@@ -1270,13 +1275,18 @@ export interface OwnWallet {
   address(): Promise<string | null>;
 }
 
-export interface SpreadTerms {minutes:number; vary:boolean}
-export type Spread=import('@intafaced/contracts/trade-spread-procedures').SpreadOrder;
+export interface SpreadTerms {
+  minutes: number;
+  vary: boolean;
+}
+export type Spread = import('@intafaced/contracts/trade-spread-procedures').SpreadOrder;
 export interface Plug {
   /** Schedules on this person's own account. Pausing or stopping leaves filled trades alone. */
-  spreads?:{orders:Live<readonly Spread[]>; change(row:Spread,action:'stop'|'pause'|'resume'):Promise<boolean>};
+  spreads?: { orders: Live<readonly Spread[]>; change(row: Spread, action: 'stop' | 'pause' | 'resume'): Promise<boolean> };
   payPlan?: Live<import('./plug/payday.ts').PaydayPlan>;
-  previewBill?(bill: Pick<import('./plug/payday.ts').DueBill, 'id'|'name'|'amount'|'dueAt'>): Promise<import('./plug/payday.ts').BillEstimate | null>;
+  previewBill?(
+    bill: Pick<import('./plug/payday.ts').DueBill, 'id' | 'name' | 'amount' | 'dueAt'>,
+  ): Promise<import('./plug/payday.ts').BillEstimate | null>;
   editPayday?(change: import('./plug/payday.ts').PaydayEdit): Promise<import('./plug/payday.ts').PaydayReply>;
   payFills?: Live<readonly Fill[]>;
   readPayHistory?(address: string, signal: AbortSignal): Promise<import('./plug/payday.ts').PastPay | null>;
@@ -1287,6 +1297,10 @@ export interface Plug {
   trails?: Live<boolean>;
   /** The exchange takes several targets, each for a part. Absent or false: no screen offers it. */
   manyTargets?: Live<boolean>;
+  /** The exchange holds an entry until the price breaks through, and its stop is set as it fills. Absent or false: no screen offers it. */
+  stopEntries?: Live<boolean> & {
+    /** What reads a typed one. It comes late, with the reader of every other line. */ reader?(): typeof import('./base/command/stop-entry.ts') | null;
+  };
 
   who: Live<Who>;
   markets: Live<readonly Market[]>;
@@ -1473,6 +1487,8 @@ export interface Plug {
    */
   toWatch?: Live<readonly Example[]>;
 
+  /** The orders they began to write and haven't sent, in this browser alone: `plug/unsent.ts`. Absent where nothing is kept. */
+  unsent?: import('./plug/unsent.ts').UnsentPart;
   /** What a person set up (layouts, keys, sizes, drawings). It belongs to their account and follows them to the next machine. */
   kept?<T>(name: string, first: T): Live<T> & { set(next: T): void };
   /**
@@ -1538,7 +1554,7 @@ export interface Plug {
   replayUntil?: Time;
   /** One short sentence with one button at the seven moments that matter, behind the `one-line` switch: `plug/lines.ts`. */
   lines?: import('./plug/lines.ts').Lines;
-  /** What the newest auto-sell of the last twelve hours sold, beside the price now. Read only while somebody asks, and it stays after "OK" on Home. */
+  /** What the newest stop loss of the last twelve hours sold, beside the price now. Read only while somebody asks, and it stays after "OK" on Home. */
   stopSold?: Live<import('./plug/lines.ts').StopSoldNow>;
   /** Safe-money protection unified with upcoming bills, behind the `one-line` switch: `plug/safe-money.ts`. */
   safeMoney?: import('./plug/safe-money.ts').SafeMoneyPart;

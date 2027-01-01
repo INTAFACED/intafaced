@@ -1,31 +1,26 @@
 /** What Pay, Card, Get paid and Your AI share, so that the four are one family: a figure, a mark with a letter, a choice, and an answer that is read again and again. */
+import { noBetter, noLess } from '../../base/cents.ts';
 import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { cmp, round, sub } from '../../base/dec.ts';
+import { cmp, sub } from '../../base/dec.ts';
 import { cash } from '../columns/kit.tsx';
 import type { Dec } from '../../plug.ts';
 import './family.css';
 
-/** Cents as the services send them: "1980" is 19.80. */
-export const fromMinor = (minor: string): Dec => {
-  const all = BigInt(minor).toString().padStart(3, '0');
-  return `${all.slice(0, -2)}.${all.slice(-2)}`;
-};
+export { fromMinor } from '../../base/bank-amount.ts';
 export const toMinor = (dollars: Dec): string => {
   const [whole = '0', cents = ''] = dollars.split('.');
   if (cents.length > 2) throw new Error('A purchase is in whole cents.');
   return BigInt(whole + cents.padEnd(2, '0')).toString();
 };
 /** What somebody can still use, to the cent below: a cent too many would be one that isn't there. */
-export const canUse = (of: Dec | null | undefined): string => (of ? cash(round(of, 2, 'floor')) : '–');
+export const canUse = (of: Dec | null | undefined): string => (of ? cash(noBetter(of)) : '–');
 /** What lies there now, and what stays once this is paid. What is short is told to the cent above. Null: it can't be read, and that is no zero. */
 export function afterSays(has: Dec | null | undefined, takes: Dec): { readonly words: string; readonly short: boolean } {
-  if (has === undefined) return { words: 'Reading what is in it', short: false };
-  if (has === null) return { words: 'What is in it can’t be read right now', short: false };
+  if (has === undefined) return { words: 'Loading balance', short: false };
+  if (has === null) return { words: 'Balance unavailable', short: false };
   const short = cmp(has, takes) < 0;
   return {
-    words: short
-      ? `${canUse(has)}, ${cash(round(sub(takes, has), 2, 'ceil'))} short`
-      : `${canUse(has)} now, ${canUse(sub(has, takes))} after`,
+    words: short ? `${canUse(has)}, ${cash(noLess(sub(takes, has)))} short` : `${canUse(has)} now, ${canUse(sub(has, takes))} after`,
     short,
   };
 }
@@ -142,7 +137,7 @@ export function useOne(): {
     busy,
     bad,
     hush: () => fail(null),
-    async run(name, work, otherwise = 'No answer yet. Look here again in a moment.') {
+    async run(name, work, otherwise = 'No confirmation yet. Check again in a moment.') {
       if (on.current) return false;
       on.current = true;
       wait(name);

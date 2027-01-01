@@ -242,6 +242,21 @@ describe('a day’s change', () => {
     expect(title(NVDA, 'which stock rose most today')).toBe(`NVIDIA rose most ${SINCE}`);
   });
 
+  // Catches: one that is up 4.55% in the answer to "coins up more than 5%".
+  it('names only what moved as far as they asked', () => {
+    const { plug } = world([
+        ['SEI', 'Sei', 'crypto', '0.1165'],
+        ['ADA', 'Cardano', 'crypto', '0.05'],
+        ['LDO', 'Lido', 'crypto', '0.0455'],
+        ['BTC', 'Bitcoin', 'crypto', '-0.1674'],
+      ]),
+      found = (text: string) => asked(plug, text, false)?.lines.map((one) => one.words);
+    expect(found('coins up more than 5%')).toEqual(['Sei']);
+    expect(found('up at least 5% today')).toEqual(['Sei', 'Cardano']);
+    expect(found('show me coins down more than 3%')).toEqual(['Bitcoin']);
+    expect(asked(plug, 'coins up more than 20%', false)?.title).toMatch(/^Nothing rose more than 20% /);
+  });
+
   // Catches: a share that fell since the close standing among those that rose, because the order went by another figure than the one beside it.
   it('orders what moved by the figure that is shown, and counts all of them over the same 24 hours', () => {
     const now = world([NVDA, DARK]).plug.daily!.moved().read();

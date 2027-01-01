@@ -24,6 +24,7 @@ export default {
   reads: ['result', 'order', 'position'],
   changes: ['rule', 'order'],
   does: ['rest:rule', 'rest:done'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/LeftToday.tsx', phone: 'apps/customer/src/next/ui/phone/home.tsx#day-limit' },
   code: [
     'apps/customer/src/next/live/rest/rules.ts#createRules',
     'apps/customer/src/next/ui/desk/LeftToday.tsx',

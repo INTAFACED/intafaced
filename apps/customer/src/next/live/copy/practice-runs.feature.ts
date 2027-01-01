@@ -11,6 +11,7 @@ export default {
   ],
   reads: ['transfer'],
   changes: ['balance', 'account'],
+  on: { desktop: 'apps/customer/src/next/ui/you/begin.tsx', phone: 'apps/customer/src/next/ui/you/begin.tsx' },
   code: [
     'apps/customer/src/next/ui/you/begin.tsx',
     'apps/customer/src/next/live/copy/runs.ts',

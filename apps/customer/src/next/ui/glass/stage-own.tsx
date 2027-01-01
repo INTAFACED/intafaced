@@ -8,6 +8,7 @@ import { leadsAtOnce } from '../../base/press.ts';
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { add, cmp, mul, neg, sub, toStep, toPixel } from '../../base/dec.ts';
 import { boughtGain, boughtInADay, dayGainOf, gainOf } from '../../base/made.ts';
+import { stopEntry } from '../../base/distance.ts';
 import { atExit } from '../../base/exits.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
@@ -129,8 +130,8 @@ export function Own({ id }: { id: string }): JSX.Element | null {
         <button
           type="button"
           className="bell"
-          aria-label="Tell me at a price"
-          title="Tell me at a price"
+          aria-label="Set price alert"
+          title="Set price alert"
           {...leadsAtOnce(() => go({ k: 'alert', id, market }))}
         >
           <Sign of="bell" />
@@ -305,7 +306,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
         </div>
       ) : null}
       {coin?.failed ? (
-        <Say warn>{`Your auto-sell at ${priced(m, coin.failed.stop)} was reached and it didn’t sell. ${plain(coin.failed.words)}`}</Say>
+        <Say warn>{`Your stop loss at ${priced(m, coin.failed.stop)} was reached and it didn’t sell. ${plain(coin.failed.words)}`}</Say>
       ) : null}
     </Group>
   );
@@ -326,7 +327,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
   return (
     <button type="button" className={`t-end${none ? ' none' : ''}`} onClick={() => go({ k: 'exit', id: a.id, market: h.market, what })}>
       <span>
-        {what === 'stop' ? stopCap(h.coin ? 'coin' : h.side) : 'Target'}
+        {what === 'stop' ? stopCap(h.coin ? 'coin' : h.side) : 'Take profit'}
         {e && !bare ? (
           <>
             {' '}
@@ -353,7 +354,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
           what === 'stop' ? (
             stopAction(false, h.coin ? 'coin' : h.side)
           ) : (
-            'Set a target'
+            'Set take profit'
           )
         ) : (
           'Not known'
@@ -362,6 +363,8 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
       <small>
         {c?.is === 'late' ? (
           <b className="warn">closes by force first</b>
+        ) : c?.is === 'unsure' ? (
+          <b className="warn">may not hold</b>
         ) : e ? (
           <>
             <Off id={h.market} to={e.trigger} />
@@ -444,7 +447,7 @@ export function TradeCard({
         </>
       )}
       <dl className="cells">
-        {cell('In at', priced(m, p.entry))}
+        {cell('Entry price', priced(m, p.entry))}
         {cell('Liquidation', p.liquidation ? priced(m, p.liquidation) : p.noLiquidation ? 'None at this size' : 'Not known')}
         {p.carry && !quiet
           ? cell(
@@ -458,9 +461,7 @@ export function TradeCard({
         {quiet || !p.carry ? null : cell('Funding comes', <Left to={p.carry.next} />)}
         {quiet || !p.openedAt ? null : cell('Open since', when(p.openedAt))}
       </dl>
-      {quiet || !plug.deal ? null : (
-        <Line to={{ k: 'deal', market, id: null }} face={<Sign of="chart" />} name="Everything that happened to it" />
-      )}
+      {quiet || !plug.deal ? null : <Line to={{ k: 'deal', market, id: null }} face={<Sign of="chart" />} name="Trade history" />}
       {quiet || p.marginMode !== 'isolated' ? null : <OwnMargin id={a.id} market={market} margin={p.margin} />}
     </Group>
   );
@@ -478,7 +479,7 @@ function Waits({ a }: { a: Asset }): JSX.Element | null {
     alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && hasPlace(x));
   const all: { id: string; at: Dec | null; el: JSX.Element }[] = [
     ...orders.map((o) => {
-      const at = o.price ?? o.trigger;
+      const at = o.trigger ?? o.price;
       return {
         id: o.id,
         at,
@@ -488,11 +489,13 @@ function Waits({ a }: { a: Asset }): JSX.Element | null {
             to={{ k: 'order', id: o.id }}
             face={<i className={`side-dot ${o.side === 'buy' ? 'up' : 'down'}`} />}
             name={`${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)}`}
-            {...(typeof o.filled !== 'string'
-              ? { more: `${many(o.filled.remaining)} left · Fill unknown` }
-              : cmp(o.filled, '0') > 0
-                ? { more: `${many(o.filled)} done` }
-                : {})}
+            {...(stopEntry(o)
+              ? { more: 'Stop entry' }
+              : typeof o.filled !== 'string'
+                ? { more: `${many(o.filled.remaining)} left · Fill unknown` }
+                : cmp(o.filled, '0') > 0
+                  ? { more: `${many(o.filled)} done` }
+                  : {})}
             a={priced(m, at)}
             b={at ? <Away id={o.market} to={at} /> : ''}
           />
@@ -507,7 +510,7 @@ function Waits({ a }: { a: Asset }): JSX.Element | null {
           key={x.id}
           to={{ k: 'alert', id: a.id, market: x.market }}
           face={<Sign of="bell" />}
-          name={x.on ? followsName(x.on) : (x.note ?? 'Tells you')}
+          name={x.on ? followsName(x.on) : (x.note ?? 'Price alert')}
           {...(isOpen(x) ? { more: alertStateLabel(x) } : {})}
           a={x.on ? '' : priced(m, x.price)}
           b={x.on ? '' : <Away id={x.market} to={x.price} />}
@@ -653,7 +656,7 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
   );
   return (
     <Group
-      name="What it made you"
+      name="Realized PnL"
       more={one ? `1 ended, ${when(one.closedAt)}` : did.trades ? `${did.trades} ended, ${did.won} won` : undefined}
       className="did"
     >

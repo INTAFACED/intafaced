@@ -302,7 +302,7 @@ export class NotifyService {
         verifyExpiresAt: expiresAt,
       });
 
-      const copy = renderVerification(locale, code, ttlMinutes);
+      const copy = renderVerification(locale, { code, minutes: ttlMinutes, push: input.channel === 'push' });
       const adapter = this.deps.channels.get(input.channel);
 
       try {
@@ -357,9 +357,9 @@ export class NotifyService {
     });
   }
 
-  removeTarget(userId: string, channel: OutOfAppChannel): Promise<boolean> {
+  removeTarget(userId: string, channel: OutOfAppChannel, device?: string): Promise<boolean> {
     return withNotifySpan('notify.removeTarget', { op: 'removeTarget' }, async () =>
-      this.deps ? this.deps.targets.remove(userId, channel) : false,
+      this.deps ? this.deps.targets.remove(userId, channel, device) : false,
     );
   }
 

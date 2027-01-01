@@ -10,6 +10,7 @@ export default {
     'Trades that share a margin are one sum.',
   ],
   reads: ['position', 'protection', 'order', 'price', 'balance'],
+  on: { desktop: 'apps/customer/src/next/ui/glass/home.tsx', phone: 'apps/customer/src/next/ui/phone/home.tsx' },
   code: [
     'apps/customer/src/next/live/risk/dangers.ts',
     'apps/customer/src/next/live/risk/margin.ts',

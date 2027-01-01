@@ -116,9 +116,9 @@ it('gives no button of the phone’s bar a place that another one had while the 
   const p = page();
   await p.draw('phone');
   await act(async () => p.positions.set(known([position])));
-  expect(p.words(BAR)).toEqual(['Set auto-sell', 'Close half', 'Close']);
+  expect(p.words(BAR)).toEqual(['Set stop loss', 'Close half', 'Close']);
   await act(async () => p.holdings.set(known([])));
-  expect(p.words(BAR)).toEqual(['Set auto-sell', 'Close half', 'Close']);
+  expect(p.words(BAR)).toEqual(['Set stop loss', 'Close half', 'Close']);
   await p.end();
 });
 

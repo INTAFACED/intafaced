@@ -44,7 +44,7 @@ const CODE = 'abcdefghijkl',
 const DAY = 86_400_000,
   begins = new Date(Date.now() + 9 * DAY).toISOString();
 beforeEach(() => localStorage.clear());
-function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = {}, members: readonly Member[] = []) {
+function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = {}, members: readonly Member[] = [], opens: Page = page) {
   const host = document.createElement('div'),
     root = createRoot(host),
     buy = vi.fn<GetPaidPart['buy']>(async () => ({ done: partial<Purchase>({ id: 'p1' }) })),
@@ -87,7 +87,7 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
       ),
       members: () => live(members),
       urlOf: (code) => `https://here.test/pay/${code}`,
-      page: () => live(page),
+      page: () => live(opens),
       doing: live(null),
       buy,
       place,
@@ -149,7 +149,7 @@ it('whoever was brought along reads the day of their first payment before they s
   expect(location.pathname).toBe(`/my/get-paid/buy-${CODE}..1`);
   await act(async () => undefined);
   expect(place).toHaveBeenCalledTimes(1);
-  expect(host.textContent).toMatch(/You have paid until .+\. The first \$50 leaves your wallet on that day, and nothing before it\./);
+  expect(host.textContent).toMatch(/Your membership is paid until .+\. The first \$50 is charged that day, and nothing before it\./);
   await act(async () => host.querySelector<HTMLButtonElement>('.hold')?.click());
   expect(buy.mock.calls).toEqual([[page, expect.objectContaining({ months: 1, invite: 'place_of-sam', begins: Date.parse(begins) })]]);
   expect(to).toHaveBeenCalledWith('mine-p1');
@@ -210,12 +210,12 @@ it('the sum on top is what they kept, and says what was given back and where the
     return said;
   };
   expect(head({ got: '12.35', back: '12.35', wallet: '0', spending: '0' }, '0')).toBe(
-    'Kept since yesterday$0$12.35 came in, and all of it was given back.',
+    'Net since yesterday$0Received $12.35, refunded $12.35.',
   );
   expect(head({ got: '42.5', back: '22.5', wallet: '15', spending: '5' }, '20')).toBe(
-    'Kept since yesterday$20$42.50 came in, and $22.50 was given back. $15 is in your wallet, $5 in Spending.',
+    'Net since yesterday$20Received $42.50, refunded $22.50. $15 in your wallet, $5 in Spending.',
   );
-  expect(head({ got: '8', back: '0', wallet: '0', spending: '8' }, '8')).toBe('Arrived since yesterday$8It is in Spending.');
+  expect(head({ got: '8', back: '0', wallet: '0', spending: '8' }, '8')).toBe('Received since yesterday$8In Spending.');
 });
 // Catches: a day that a leader typed, told back to them and to their member as the day after it.
 it('whoever is brought along has paid until the day that was typed', async () => {
@@ -232,13 +232,13 @@ it('whoever is brought along has paid until the day that was typed', async () =>
   const { host, bring, close } = draw('link-o1', 'maya', { offers: [{ ...offer, got: '0', createdAt: begins }] });
   const press = async (words: string) =>
     act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === words)?.click());
-  await press('Bring them');
+  await press('Import members');
   const box = host.querySelector('textarea');
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(box, '@tom 2027-01-14');
     box?.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  expect(host.textContent).toContain('Bring 1 member');
+  expect(host.textContent).toContain('Import 1 member');
   await act(async () => host.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
   const until = new Date(bring.mock.calls[0]?.[1][0]?.paidUntil ?? 0);
   expect([until.getFullYear(), until.getMonth(), until.getDate(), until.getHours()]).toEqual([2027, 0, 14, 23]);
@@ -271,21 +271,29 @@ it('a purchase says what is still on its way after a stop, and what a pause is',
   };
   const one = (more: Partial<Payment>) => partial<Payment>({ id: 'x', amount: '50', back: '0', startsAt: begins, why: null, ...more });
   const stopped = says({ state: 'over', payments: [one({ state: 'stopping', why: 'sent' })] });
-  expect(stopped).toContain('$50 went out just before you stopped, and can still arrive.');
+  expect(stopped).toContain('$50 was sent just before you canceled and may still arrive.');
   expect(stopped).not.toContain('Nothing more is charged');
   expect(says({ state: 'over', payments: [one({ state: 'stopped' })] })).toContain('Nothing more is charged.');
   const paused = says({ state: 'paused', payments: [one({ state: 'held', why: 'paused' })] });
-  expect(paused).toContain('We can’t check your account right now, so nothing leaves your wallet. Once we can, it goes by itself.');
-  expect(paused).not.toMatch(/isn’t enough|on its way/);
+  expect(paused).toContain(
+    'We can’t check your account right now, so nothing is charged. It may still be charged once we can, unless your account was frozen in the meantime.',
+  );
+  expect(paused).not.toMatch(/less than|Insufficient|Sending|on its way/);
+  // Catches: a payment that is promised for after the time their place ends, or for after a freeze. It goes in neither case.
+  const until = says({ state: 'paused', outAt: begins, payments: [one({ state: 'held', why: 'paused' })] });
+  expect(until).toMatch(
+    /You have access until .+\. The payment is charged only if we can check before then and your account wasn’t frozen in the meantime\./,
+  );
+  expect(until).not.toContain('It may still be charged once we can');
   // Catches: a month that a freeze kept back, and that reads as if it would still go by itself, or as an empty wallet.
   const kept = one({ state: 'to_sign', why: 'frozen' });
   const skipped = says({ state: 'short', asks: 'skipped', outAt: begins, payments: [kept] });
   expect(skipped).toContain(
-    'This month isn’t paid, because your account was frozen when it was due. It doesn’t go by itself any more. You stay in until',
+    'This month isn’t paid: your account was frozen when it was due. It won’t be charged automatically. You have access until',
   );
   expect(skipped).toContain('Pay $50 now');
   expect(skipped).toContain('Not paid: the account was frozen');
-  expect(says({ state: 'over', payments: [{ ...kept, state: 'stopping' }] })).toContain('It wasn’t paid, because your account was frozen.');
+  expect(says({ state: 'over', payments: [{ ...kept, state: 'stopping' }] })).toContain('Not paid: your account was frozen.');
 });
 // Catches: somebody led here for one month who signs for three.
 it('a time that was proposed is the one that is picked', async () => {
@@ -294,9 +302,40 @@ it('a time that was proposed is the one that is picked', async () => {
   expect(buy.mock.calls.map(([, how]) => [how.months, how.invite])).toEqual([[1, undefined]]);
   close();
 });
+// Catches: somebody who opens a link again and pays a second time, because nothing says that they have paid.
+it('whoever has bought it once reads that before they can pay again, and whoever never paid doesn’t', () => {
+  const once = partial<Page>({ ...page, kind: 'once', title: 'Chart review', amount: '3', every: null, months: 1 }),
+    bought = (more: Partial<Purchase>, paidAt: string | null = '2026-12-31T05:00:00.000Z') =>
+      partial<Purchase>({
+        id: 'p7',
+        code: CODE,
+        kind: 'once',
+        title: 'Chart review',
+        amount: '3',
+        leader: page.leader,
+        state: 'on',
+        payments: [partial<Payment>({ state: 'paid', paidAt })],
+        ...more,
+      }),
+    read = (...buys: Purchase[]) => {
+      const { host, to, close } = draw(`buy-${CODE}`, 'sam', { buys }, [], once),
+        see = [...host.querySelectorAll('button')].find((b) => b.textContent === 'See purchase');
+      act(() => see?.click());
+      const said = { all: host.textContent ?? '', hold: host.querySelector('.hold')?.textContent, to: to.mock.calls.flat() };
+      close();
+      return said;
+    };
+  const again = read(bought({}));
+  expect(again.all).toContain('You already paid for this: $3, 31 Dec');
+  expect(again.hold).toBe('Hold to pay $3 again');
+  expect(again.to).toEqual(['mine-p7']);
+  expect(read(bought({ state: 'going' }, null)).all).toContain('Your payment of $3 for this is still open.');
+  for (const none of [[], [bought({ state: 'to_sign' }, null)], [bought({ state: 'over' })], [bought({ code: 'another_link' })]])
+    expect(read(...none)).toMatchObject({ hold: 'Hold to pay $3', to: [] });
+});
 it('whoever wants to buy and isn’t signed in is asked to sign in, and not to sell', () => {
   const { host, close } = draw(`buy-${CODE}`, null);
-  expect(host.textContent).toContain('Sign in, and pay from your wallet here.');
+  expect(host.textContent).toContain('Sign in to pay from your wallet');
   close();
 });
 // Catches: a sum by day that isn't the sum on top, and somebody who left told as still paying.
@@ -318,7 +357,7 @@ it('the days ahead are put together by day, and whoever goes stands under them',
     ahead,
   });
   expect(host.textContent).toContain('$149.99');
-  expect(host.textContent).toContain('Leaves on');
+  expect(host.textContent).toContain('Canceled, access until');
   close();
 });
 // Catches: "Paid until" said about somebody who is in their free days and has paid nothing.
@@ -338,29 +377,29 @@ it('free days aren’t called paid, to nobody who reads about them', () => {
       }),
     member = (payments: Payment[], brought = false) =>
       partial<Member>({ state: 'on', seat: null, invite: null, brought, paidUntil: until, payments });
-  expect(standing(buys([signed]))).toMatch(/^You’re a member. The first payment goes on .*7.*, and nothing before it.$/);
+  expect(standing(buys([signed]))).toMatch(/^Membership active\. The first payment is on .*7.*, and nothing before it\.$/);
   expect(standing(buys([came, signed]))).toContain('Paid until');
   expect([stateOf(buys([signed])), stateOf(buys([came, signed]))]).toEqual([
     expect.stringContaining('First payment on'),
     expect.stringContaining('Paid until'),
   ]);
   expect([memberSays(member([]), 'month'), memberSays(member([came]), 'month'), memberSays(member([], true), 'month')]).toEqual([
-    expect.stringContaining('In their free days, until'),
+    expect.stringContaining('Free trial until'),
     expect.stringContaining('Paid until'),
     expect.stringContaining('Paid until'),
   ]);
 });
 // Catches: a seller who has given money back and spends those dollars before they leave, because nobody told them that they still lie there.
-it('says that what goes back stays in the wallet until the payment is certain, and to keep it there', () => {
+it('says that a refund stays in the wallet until the payment is confirmed, and to keep it there', () => {
   const came = { left: '50', final: false };
-  expect(leavesSays(came, '50')).toBe('It leaves your wallet once this payment is certain. Keep it there until then.');
+  expect(leavesSays(came, '50')).toBe('The refund leaves your wallet once this payment is confirmed. Keep the money there until then.');
   expect(leavesSays(came, '20')).toBe(
-    '$30 of it stays with you. The rest leaves your wallet once this payment is certain. Keep it there until then.',
+    'You keep $30. The refund leaves your wallet once this payment is confirmed. Keep the money there until then.',
   );
-  expect(leavesSays({ ...came, final: true }, '20')).toBe('$30 of it stays with you. The rest leaves your wallet at once.');
+  expect(leavesSays({ ...came, final: true }, '20')).toBe('You keep $30. The refund leaves your wallet right away.');
   const signed = { wallet: '0x42', backComing: '20', final: false };
-  expect(keepSays(signed)).toBe('It leaves once this payment is certain, in a few minutes. Keep $20 in your wallet until then.');
-  expect(keepSays({ ...signed, final: true })).toBe('It is about to leave. Keep $20 in your wallet until then.');
+  expect(keepSays(signed)).toBe('The refund leaves once this payment is confirmed, in a few minutes. Keep $20 in your wallet until then.');
+  expect(keepSays({ ...signed, final: true })).toBe('The refund is about to leave. Keep $20 in your wallet until then.');
   expect([keepSays({ ...signed, backComing: '0' }), keepSays({ ...signed, wallet: null })]).toEqual([null, null]);
 });
 // Catches: a made-up link offered to be sent out while there is a real one, or a link that takes nobody any more.
@@ -407,7 +446,7 @@ it.each(['2026-12-31T23:50:00', '2027-03-01T00:10:00', '2027-10-20T12:00:00'])('
 // Catches: an example of a group in which there is no group, so nobody gets in anywhere.
 it('the example has a group of its own, with the bot in it', async () => {
   const { host, make, chat, to, close } = draw('', 'maya');
-  await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('See it with an example'))?.click());
+  await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Try an example'))?.click());
   expect(chat).toHaveBeenCalledWith('https://chat.test/door', 'open');
   expect(make).toHaveBeenCalledWith(expect.objectContaining({ title: EXAMPLE, group: 'g1' }));
   expect(to).toHaveBeenCalledWith('link-o9');
@@ -430,7 +469,7 @@ it('made-up people are offered in the example alone', () => {
     const { host, close } = draw('link-o1', 'maya', { offers: [offer] });
     const said = host.textContent ?? '';
     close();
-    return said.includes('Let them in');
+    return said.includes('Add made-up people');
   };
   expect([of(EXAMPLE), of('Trading group')]).toEqual([true, false]);
 });
@@ -455,7 +494,7 @@ it('a leader chooses Discord for their group, and is told what the role opens', 
   first.close();
   const group = partial<Group>({ id: 'g1', chat: 'discord', title: 'The floor', state: 'ready', door: null, says: null });
   const { host, close } = draw('link-o1', 'maya', { offers: [{ ...shop, group }] });
-  expect(host.textContent).toContain('Whoever pays gets the role Members, which opens the room #members.');
+  expect(host.textContent).toContain('Paying members get the role Members, which opens the channel #members.');
   close();
 });
 // Catches: a bot that was put out, and no way for the leader to let it back in.
@@ -470,7 +509,7 @@ it('a leader whose bot was put out of the server adds it again from the same pla
   });
   const { host, close } = draw('link-o1', 'maya', { offers: [{ ...shop, group }] });
   expect(host.textContent).toContain('Our bot isn’t in the server any more. Nobody is charged meanwhile.');
-  expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toContain('Add the bot');
+  expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toContain('Add bot');
   close();
 });
 // Catches: a code that gives a server to whoever has the address.
@@ -529,17 +568,17 @@ it('a leader sees what their buyers see, a loss too, and takes it off with two p
     expect(host.querySelector('a')?.getAttribute('href')).toBe('https://record.example/#one');
   });
   vi.unstubAllGlobals();
-  expect(host.textContent).toContain('Lost $1,204.11 trading, after every fee');
+  expect(host.textContent).toContain('Lost $1,204.11 trading, after all fees');
   const press = (words: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === words)?.click());
-  await press('Take it off my page');
+  await press('Hide from my links');
   expect(hideTrading).not.toHaveBeenCalled();
-  await press('Take it off');
+  await press('Hide record');
   expect(hideTrading).toHaveBeenCalledTimes(1);
   close();
 });
 it('who shows nothing yet reads that all of it is shown before the wallet is asked', async () => {
   const { host, showTrading, close } = draw('trading', 'sam', { trading: { ...trading, state: 'none', address: null, shown: null } });
-  expect(host.textContent).toContain('All of it, the bad months too');
+  expect(host.textContent).toContain('It counts every trade, losing months too');
   await act(async () => host.querySelector<HTMLButtonElement>('.press:not(.quiet)')?.click());
   expect(showTrading).toHaveBeenCalledTimes(1);
   close();

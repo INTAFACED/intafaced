@@ -1,0 +1,65 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, it } from 'vitest';
+import { cell } from '../../live/cell.ts';
+import type { Holding, Known, Plug } from '../../plug.ts';
+import type { SpendNow, SpendPart } from '../../plug/spend.ts';
+import { HouseIs, type House } from './kit.tsx';
+import { useHomeDollars } from './home-dollars.ts';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+it('only free Spending can be spent, even when the owned total never changes', () => {
+  const fresh = <T,>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
+  const rows = [{ asset: 'USDC', where: 'spending', value: '951', cents: '951' }] as Holding[];
+  const held = cell(fresh(rows));
+  const pay = (amount: string | null): SpendNow => ({
+    now: '1021',
+    atShop: '25',
+    bills: null,
+    stillComing: '0',
+    parts: [
+      { pocket: 'wallet', amount: '870' },
+      { pocket: 'spending', amount },
+    ],
+  });
+  const now = cell(fresh(pay('151')));
+  const partial = <T,>(some: Partial<T>): T => some as T;
+  const plug = partial<Plug>({ holdings: held, spend: partial<SpendPart>({ now }) });
+  let shown: ReturnType<typeof useHomeDollars> = [];
+  function Probe() {
+    shown = useHomeDollars(plug, rows, true);
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={{ plug } as House}>
+        <Probe />
+      </HouseIs.Provider>,
+    ),
+  );
+  try {
+    const amounts = () => shown.map((row) => ('value' in row ? row.value : null));
+    expect(shown.map((row) => ('name' in row ? row.name : null))).toEqual(['Dollars to spend', 'Set aside']);
+    expect(amounts()).toEqual(['151', '800']);
+    act(() => now.set(fresh(pay('0'))));
+    expect(amounts()).toEqual(['0', '951']);
+    act(() => now.set(fresh(pay('950.99'))));
+    expect(amounts()).toEqual(['950.99', '0.01']);
+    act(() => now.set(fresh(pay('951'))));
+    expect(amounts()).toEqual(['951']);
+    for (const missing of [fresh(pay(null)), fresh(pay('952')), { is: 'old', value: pay('951'), at: 1 } as const]) {
+      act(() => now.set(missing));
+      expect(shown).toEqual([{ where: 'spending' }]);
+    }
+    act(() => {
+      now.set(fresh(pay('951')));
+      held.set({ is: 'old', value: rows, at: 1 });
+    });
+    expect(shown).toEqual([{ where: 'spending' }]);
+  } finally {
+    act(() => root.unmount());
+  }
+});

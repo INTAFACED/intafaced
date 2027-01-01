@@ -24,62 +24,68 @@ const directory: BankHome['directory'] = [
   { name: 'Test Apartment', account: '0000000001', country: 'US', bank: '000000000', currency: 'USD' },
 ];
 
-it.each(['directory', 'history'])('a direct invoice link waits for the bank %s and keeps receipts readable', async (missing) => {
-  const home: BankHome = {
-    directory: missing === 'directory' ? [] : directory,
-    invoices: missing === 'history' ? undefined : [],
-    payees: [],
-    receiving: null,
-    orders: [
-      {
-        id: 'transfer',
-        plan: 'old',
-        payee: 'apartment',
-        number: '1',
-        reference: 'WATER-9',
-        minor: '16000',
-        fee: '0',
-        debit: '16000',
-        currency: 'USD',
-        cadence: 'once',
-        times: '1',
-        dueMs: '1893456000000',
-        stage: 'arrived',
-      },
-    ],
-  };
-  const bank: Partial<BankPart> = { home: async () => home, save: vi.fn(), schedule: vi.fn() };
-  const host = document.body.appendChild(document.createElement('div'));
-  const root = createRoot(host);
-  const show = async (id: string) =>
-    act(async () =>
-      root.render(
-        <HouseIs.Provider value={{ plug: bare } as House}>
-          <Invoice id={id} engine={{ bank } as PayPart} back={() => undefined} />
-        </HouseIs.Provider>,
-      ),
-    );
-  try {
-    await show('new');
-    expect(host.textContent).toContain('Invoice payments are unavailable right now.');
-    expect(host.querySelector('textarea, input[type="file"]')).toBeNull();
-    expect(host.textContent).not.toContain('Check account with bank');
-    await show('old');
-    expect(host.textContent).toContain('Invoice WATER-9');
-    expect(host.textContent).not.toContain('Invoice payments are unavailable');
-    await show('new');
-    home.directory = directory;
-    home.invoices = [];
-    const retry = [...host.querySelectorAll('button')].find((node) => node.textContent === 'Check again');
-    await act(async () => retry!.click());
-    expect(host.querySelector('textarea')).not.toBeNull();
-    expect(bank.save).not.toHaveBeenCalled();
-    expect(bank.schedule).not.toHaveBeenCalled();
-  } finally {
-    act(() => root.unmount());
-    host.remove();
-  }
-});
+it.each(['directory', 'history', 'unavailable'])(
+  'a direct invoice link waits for the bank %s and keeps receipts readable',
+  async (missing) => {
+    const home: BankHome = {
+      directory: missing === 'directory' ? [] : directory,
+      unavailable: missing === 'unavailable',
+      invoices: missing === 'history' ? undefined : [],
+      payees: [],
+      receiving: null,
+      orders: [
+        {
+          id: 'transfer',
+          plan: 'old',
+          payee: 'apartment',
+          number: '1',
+          reference: 'WATER-9',
+          minor: '16000',
+          fee: '0',
+          debit: '16000',
+          currency: 'USD',
+          cadence: 'once',
+          times: '1',
+          dueMs: '1893456000000',
+          stage: 'arrived',
+        },
+      ],
+    };
+    const bank: Partial<BankPart> = { home: async () => home, save: vi.fn(), schedule: vi.fn() };
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    const show = async (id: string) =>
+      act(async () =>
+        root.render(
+          <HouseIs.Provider value={{ plug: bare } as House}>
+            <Invoice id={id} engine={{ bank } as PayPart} back={() => undefined} />
+          </HouseIs.Provider>,
+        ),
+      );
+    try {
+      await show('new');
+      expect(host.textContent).toContain('Invoice payments are unavailable right now.');
+      expect(host.querySelector('textarea, input[type="file"]')).toBeNull();
+      expect(host.textContent).not.toContain('Check account with bank');
+      await show('old');
+      expect(host.textContent).toContain('Invoice WATER-9');
+      if (home.unavailable) expect(host.textContent).toContain('The bank is unavailable');
+      expect(host.textContent).not.toContain('Invoice payments are unavailable');
+      await show('new');
+      home.unavailable = false;
+      home.directory = directory;
+      home.invoices = [];
+      const retry = [...host.querySelectorAll('button')].find((node) => node.textContent === 'Check again');
+      await act(async () => retry!.click());
+      expect(host.querySelector('textarea')).not.toBeNull();
+      expect(bank.save).not.toHaveBeenCalled();
+      expect(bank.schedule).not.toHaveBeenCalled();
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  },
+);
 
 it.each(['now', 'later'])('keeps the review after a refused invoice for %s without promising a transfer', async (when) => {
   const original = 'From: Test Apartment\nAccount: 0000000001\nTotal: USD 160.00\nDue: 2099-01-15\nReference: WATER-9';

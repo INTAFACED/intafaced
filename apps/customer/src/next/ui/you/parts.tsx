@@ -1,4 +1,5 @@
 /** The pieces of the account room, the same on the Mac and on the phone: how safe, how far a stranger gets, the ways in, who is in, and the way out of trouble. */
+import { PUBLIC_ACCOUNT } from '../../base/first-words.ts';
 import { useContext, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { Plug } from '../../plug.ts';
 import type { CopyPart } from '../../plug/copy.ts';
@@ -65,8 +66,8 @@ export function Safe({ go, children }: { go: Go; /** Under what is said of the a
     return (
       <div className="y-safe now">
         <h1>{waits.name} wants to come in</h1>
-        <p>Let it in only if you are holding it in your hand right now. Otherwise do nothing: it stays outside.</p>
-        <Press press={() => go({ do: 'let in', id: waits.id })}>Let it in</Press>
+        <p>Approve only if you have the device and started this sign-in. Otherwise, leave it unapproved.</p>
+        <Press press={() => go({ do: 'let in', id: waits.id })}>Approve sign-in</Press>
       </div>
     );
   return (
@@ -335,7 +336,7 @@ const useKeys = (): { list: readonly Key[] | null } => {
 /** Its name, what it does, and the same in few words. A device is called what "Signed in now" calls it, so that both lines are read as the same one. */
 function traderOf(t: Trader, devices: Devices | null): readonly [name: string, does: string, short: string] {
   if (t.id === 'stops')
-    return ['Your auto-sell and targets', 'INTAFACED sets them on each part of an order that fills in parts', 'INTAFACED sets them'];
+    return ['Your stop loss and targets', 'INTAFACED sets them on each part of an order that fills in parts', 'INTAFACED sets them'];
   if (t.id === 'app')
     return t.here
       ? ['This device', 'sends the orders you confirm', 'sends your orders']
@@ -403,11 +404,11 @@ function YourAI({ now }: { now: number }): JSX.Element | null {
         more={
           on === null
             ? all.is === 'loading'
-              ? 'Reading its connections'
-              : 'Its connections can’t be read right now'
+              ? 'Loading connections…'
+              : 'Connections unavailable'
             : on
-              ? `${on === 1 ? 'One is' : `${on} are`} connected. It writes ideas and payments down, and nothing starts or is paid without your yes`
-              : 'None is connected. It may write down an idea or a payment, and nothing starts or is paid without your yes'
+              ? `${on} connected. You approve strategies and payments.`
+              : 'No connections. Your AI can draft strategies and payments for your approval.'
         }
         end="Open"
         press={() => leave({ room: 'more', part: 'ai' })}
@@ -581,7 +582,7 @@ export function Trouble({ go }: { go: Go }): JSX.Element {
           <button type="button" className="press quiet" onClick={() => go({ do: 'unfreeze' })}>
             <Mark of="lock" />
             <span>
-              Open it again
+              Unfreeze account
               <small>Trading and moving money work again</small>
             </span>
           </button>
@@ -673,7 +674,7 @@ function Borrow({ borrow, home }: { borrow: NonNullable<CopyPart['borrow']>; hom
   return (
     <Row
       face="find"
-      name="Borrow a public account"
+      name={PUBLIC_ACCOUNT}
       more={<span role="status">{busy ? 'Reading it…' : (says ?? 'Look only, your own account stays as it is')}</span>}
       press={() => void press()}
     />
@@ -717,7 +718,7 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
           press={hidden.turn}
         />
       ) : null}
-      {telling ? <Row face="bell" name="What we tell you" end={toldOf(telling)} press={() => go({ do: 'telling' })} /> : null}
+      {telling ? <Row face="bell" name="Notifications" end={toldOf(telling)} press={() => go({ do: 'telling' })} /> : null}
       {p?.letters ? (
         <Row face="mail" name="Write to us" more="somebody here reads it" end={<Answered />} press={() => go({ do: 'letters' })} />
       ) : null}

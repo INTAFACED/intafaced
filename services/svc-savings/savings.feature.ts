@@ -12,6 +12,7 @@ export default {
   changes: ['balance', 'transfer'],
   rooms: ['my/savings'],
   marks: ['svc-savings', 'savingsFirst'],
+  on: { desktop: 'apps/customer/src/next/ui/rooms/savings/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/savings/phone.tsx' },
   code: [
     'services/svc-savings/src/moves.ts',
     'services/svc-savings/src/plans.ts',

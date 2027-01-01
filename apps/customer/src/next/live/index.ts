@@ -24,6 +24,7 @@ import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting
 import type { Way as NoticeWay } from '../plug/markets';
 import { toldAtTheDoor } from '../base/ended-by-freeze';
 import { oneLineOn } from '../base/one-line';
+import { defaults, usualTerms, type OPTIONS, type PICKED, type Picks } from '../base/ticket-terms';
 import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
 import { earlierAlerts } from './alert-refresh';
 import type { AlertsDeps } from './alerts';
@@ -38,6 +39,7 @@ import { runsLater } from './copy/runs-later';
 import { asks, later, UNSENT } from './later';
 import { followLater } from './follow-later';
 import type { AloneAsk, AlonePart } from '../plug/alone';
+import type { Unsent } from '../plug/unsent';
 import { aloneLater } from './alone/later';
 import type { LabGoing } from './lab';
 import { createAlso, ownIdeas, withAlso } from './also';
@@ -79,14 +81,15 @@ import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { withFailed } from './moves/owned';
-import { nodeFor, pay as payFrom, paysAhead, paysItself } from './moves/sending/pay';
+import { became, next as nextFrom, nodeFor, pay as payFrom, paysAhead, paysItself, waits as waitsFrom } from './moves/sending/pay';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
 import { alone } from './moves/sending/alone';
 import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
-import { bothFirst, coinOf, feeShare } from './orders/words';
+import { createUnsent } from './orders/unsent';
+import { bothFirst, coinOf, feeShare, roomWords } from './orders/words';
 import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
@@ -190,6 +193,7 @@ const orders = createOrders({
   feeFirst: () => lacks('fee'),
   feeAgreed: access.feeAgreed,
   asksThem,
+  makesRoom: () => roomSaid.read(),
   shownAt: (what, wallet) => shown.get(`${wallet} ${what}`) ?? null,
   lists: derive((get) => ({ open: account.openOrders(get), placed: account.placed(get) })),
   soFar: (one) => {
@@ -197,6 +201,22 @@ const orders = createOrders({
     return 'value' in now ? (now.value.get(one) ?? null) : null;
   },
   atMost: (draft, then) => risk.atMost(draft, then),
+  usual({ symbol, marginModes, maxLeverageBps }, set) {
+    // The ticket writes them through a reader of its own, so what the browser has by now is what counts.
+    ticketPicks.look();
+    ticketUsual.look();
+    const [picks, options] = [ticketPicks.read(), ticketUsual.read()];
+    return usualTerms(
+      {
+        id: symbol,
+        isolatedOnly: marginModes.length === 1 && marginModes[0] === 'isolated',
+        maxLeverage: maxLeverageBps && maxLeverageBps / 10_000,
+      },
+      'value' in picks ? picks.value : undefined,
+      'value' in options ? options.value.leverage : undefined,
+      set && { leverage: String(set.leverageBps / 10_000), marginMode: set.marginMode },
+    );
+  },
 });
 
 // ---------------------------------------------------------------- who, and the one step that comes next
@@ -303,13 +323,23 @@ const {
       await record(who, key, owner, amount, nonce);
     },
   },
+  feels: (out) => spend.here()?.behind(out) ?? null,
   access,
   asksThem,
+  makesRoom: () => roomSaid.read(),
   offer,
   turnedDown,
   changed: orders.lookAgain,
   waiting: orders.preview,
   holdings: then.holdings,
+});
+/** Which of their devices has to be allowed again once this one is. Their names are only asked for when one has to. */
+const roomSaid = derive((get): string => {
+  const now = get(access.now);
+  if (!('value' in now) || !now.value.makesRoom || !now.value.missing.some(({ what }) => what === 'trading')) return '';
+  const { device, used } = now.value.makesRoom;
+  const list = get(you.devices);
+  return roomWords(('value' in list && list.value.list.find(({ id }) => id === device)?.name) || null, used);
 });
 /** The next thing this person has to allow before an order can leave, asked for one at a time and once. */
 const who: Live<Who> = derive((get): Known<Who> => {
@@ -325,8 +355,8 @@ const who: Live<Who> = derive((get): Known<Who> => {
         ...now,
         value: {
           ...now.value,
-          blocked: wallets.length > 0 ? 'Say which wallet you trade with.' : 'You have no wallet yet.',
-          next: { words: wallets.length > 0 ? 'Choose your wallet' : 'Make your wallet', wallet: true, start: () => take(connect) },
+          blocked: wallets.length > 0 ? 'Choose a wallet for trading.' : 'You have no wallet yet.',
+          next: { words: wallets.length > 0 ? 'Choose your wallet' : 'Create a wallet', wallet: true, start: () => take(connect) },
         },
       };
     }
@@ -353,7 +383,7 @@ const who: Live<Who> = derive((get): Known<Who> => {
     ...now,
     value: {
       ...now.value,
-      blocked: ('value' in asked ? turnedDown(what) : null) ?? words,
+      blocked: ('value' in asked ? turnedDown(what) : null) ?? words + (what === 'fee' ? '' : get(roomSaid)),
       next: { ...offer(what), ...(what === 'fee' ? {} : { allows: true as const }) },
     },
   };
@@ -365,7 +395,11 @@ const opensFirst = <T extends { readonly problems: readonly Problem[] }>(said: T
 
 /** What they arranged, on every computer they sign in on. */
 const setup = setupSoon({ api: () => api.read(), userId }),
-  kept = keeper(userId, { follow: setup.follow });
+  kept = keeper(userId, { follow: setup.follow }),
+  /** What the ticket is set to, and what was picked in each market. */
+  // Written out, so that `left-behind` sees which names stay. They are the ticket's own.
+  ticketUsual = kept('desk:order-preferences' satisfies typeof OPTIONS, defaults),
+  ticketPicks = kept<Picks>('order-margins' satisfies typeof PICKED, {});
 if (typeof window !== 'undefined') setup.start();
 /** One of a person's own reads as it is now. `why` is said when nobody could read it. */
 function told<T>(one: Reading<T>, why: string): Answer<T> {
@@ -396,6 +430,16 @@ const typed: SayDeps = {
   watchlist,
   trades,
   setting: (id) => orders.leverage(id),
+  usual: (id) =>
+    orders.terms(id, {
+      do: 'open',
+      market: id,
+      side: 'long',
+      size: { in: 'quote', amount: '1' },
+      kind: 'market',
+      stop: 'none',
+      target: 'none',
+    }),
   practice: () => practice(),
   lastRisk: () => {
     const now = lastRisk.read();
@@ -524,6 +568,9 @@ const fromWallet = fromWalletLater(
         quiet: paysItself,
         sends: walletSends,
         pay: payFrom,
+        next: nextFrom,
+        waits: waitsFrom,
+        became,
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         again: reloadVenueReads,
         goings,
@@ -577,6 +624,9 @@ const protectedEngine = later(() =>
       node: nodeFor,
       sign,
       pay: payFrom,
+      next: nextFrom,
+      waits: waitsFrom,
+      became,
       async reach(address, chainId) {
         if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
         return nodeFor(address, chainId);
@@ -792,7 +842,7 @@ const waiting = createWaits({
     make: (ask) => theDay.alerts.make(ask),
     remove: (id) => theDay.alerts.remove(id),
   },
-  from: [orders.looks],
+  from: [orders.looks, ticketPicks, ticketUsual],
 });
 const ownRules = createRules({
   whose: account.whose,
@@ -908,6 +958,7 @@ const riskScope = accountScope({
   },
 });
 const lastRisk = keeper(riskScope, { visitor: false })<string | null>('last-risk', null);
+const unsent = createUnsent(riskScope, keeper(riskScope, { visitor: false })<Readonly<Record<string, Unsent>>>('unsent-orders', {}));
 const safeMoneyUser = derive((get): string | null => {
   const id = get(userId);
   if (id === null) return null;
@@ -1234,6 +1285,13 @@ const plug: Plug = {
   },
   who,
   trails: derive((get): Known<boolean> => ({ is: 'known', value: get(venueStatus).up?.trailsStops === true, at: 0 })),
+  stopEntries: {
+    ...derive((get): Known<boolean> => {
+      const up = get(venueStatus).up;
+      return { is: 'known', value: up?.entersOnTrigger === true && up.exitsOnTriggerEntry === true, at: 0 };
+    }),
+    reader: reader.stopEntry,
+  },
   manyTargets: derive((get): Known<boolean> => ({ is: 'known', value: get(venueStatus).up?.severalTargets === true, at: 0 })),
   markets: reader.tells(market.markets),
   quotes: market.quotes,
@@ -1329,6 +1387,7 @@ const plug: Plug = {
   warmLasts: lasting.shown,
   usualStop,
   usualSize,
+  unsent,
   reading: lazyLive(() =>
     import('./reading').then(({ createReading }) => createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined))),
   ),
@@ -1378,28 +1437,29 @@ const plug: Plug = {
       if (coins.isMine(draft)) return coins.review(draft);
       return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
     },
-    send(reviewed, underway) {
-      const [coinStop, coin] = [coinStops.made(reviewed), coins.made(reviewed)];
-      // One press without a review is for perpetuals alone (`REVIEW_FIRST` in `base/at-once.ts`, which the start file doesn't carry).
-      if (underway?.atOnce && (coinStop || coin))
-        return Promise.resolve({ result: 'refused', code: 'next.review_first', words: 'Nothing was sent.' });
-      if (coinStop) return lastPicture.sends(() => coinStops.send(reviewed, underway));
-      // A coin's own way out can't be stopped from here.
-      if (coin) underway?.left();
-      const sentFor = riskScope.read();
-      return (coin ? lastPicture.sends(() => coins.send(reviewed)) : waiting.send(reviewed, underway)).then((answer) => {
-        const { draft } = reviewed;
-        if (
-          answer.result === 'accepted' &&
-          draft.do === 'open' &&
-          draft.size.in === 'risk' &&
-          sentFor !== null &&
-          riskScope.read() === sentFor
-        )
-          lastRisk.set(draft.size.amount);
-        return answer;
-      });
-    },
+    send: (reviewed, underway) =>
+      unsent.sends(reviewed.draft, () => {
+        const [coinStop, coin] = [coinStops.made(reviewed), coins.made(reviewed)];
+        // One press without a review is for perpetuals alone (`REVIEW_FIRST` in `base/at-once.ts`, which the start file doesn't carry).
+        if (underway?.atOnce && (coinStop || coin))
+          return Promise.resolve({ result: 'refused', code: 'next.review_first', words: 'Nothing was sent.' });
+        if (coinStop) return lastPicture.sends(() => coinStops.send(reviewed, underway));
+        // A coin's own way out can't be stopped from here.
+        if (coin) underway?.left();
+        const sentFor = riskScope.read();
+        return (coin ? lastPicture.sends(() => coins.send(reviewed)) : waiting.send(reviewed, underway)).then((answer) => {
+          const { draft } = reviewed;
+          if (
+            answer.result === 'accepted' &&
+            draft.do === 'open' &&
+            draft.size.in === 'risk' &&
+            sentFor !== null &&
+            riskScope.read() === sentFor
+          )
+            lastRisk.set(draft.size.amount);
+          return answer;
+        });
+      }),
   }),
 };
 

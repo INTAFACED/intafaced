@@ -104,6 +104,7 @@ import {
   MOVE_UNFINISHED,
   STOPPED,
   TRADING_FIRST,
+  withRoom,
   clock,
   coinOf,
   notSent,
@@ -186,10 +187,17 @@ export interface OrdersDeps {
   readonly feeAgreed?: (owner: string) => boolean | null;
   /** Their wallet is one they brought, and asks them about each thing it signs. */
   readonly asksThem?: () => boolean;
+  /** Which device loses its permission when this one gets one, as a sentence (`roomWords`). Empty: none does. */
+  readonly makesRoom?: () => string;
   /** When the exchange showed what this wallet allowed on this page. A look from before that still says no, and would ask the wallet twice. */
   readonly shownAt?: (what: Allow, owner: string) => number | null;
   /** What rests at the exchange and what is over there, for whatever is told of an order after its answer. */
   readonly lists?: Store<Lists>;
+  /** The leverage and the margin on the ticket for a new trade there. Without it an order that names none goes at what the market is set to. */
+  readonly usual?: (
+    market: Facts['market'],
+    set: Facts['leverage'],
+  ) => { readonly leverage: string; readonly marginMode: 'cross' | 'isolated' | null };
   /** What the open trade in a market made or lost so far, as far as the account's own reads reach back. */
   readonly soFar?: (market: string) => SoFar | null;
   /** What goes at worst with a trade that ends before its stop can fill at the farthest: counted for the whole account, like the warning about a missing stop. */
@@ -425,9 +433,11 @@ export function createOrders(deps: OrdersDeps) {
     frozenNow,
     feeFirst: lacksFee,
     asksThem,
+    makesRoom,
     shownAt,
     feeAgreed,
     soFar,
+    usual,
     lists,
     watchActing,
     whole,
@@ -799,7 +809,20 @@ export function createOrders(deps: OrdersDeps) {
     doubts.delete(market);
     return previewOf(draft, market, facts);
   }
-  function previewOf(draft: Draft, market: string, facts: Facts): Preview {
+  /**
+   * A new trade that names no leverage goes at the one on the ticket, whichever screen or waiting order it comes from: a fresh market is set to its
+   * highest at the exchange, and nobody chose that. What adds to an open trade keeps the leverage of that trade.
+   */
+  function withUsual(draft: Draft, facts: Facts): Draft {
+    if ((draft.do !== 'open' && draft.do !== 'ladder') || draft.leverage !== undefined || (draft.do === 'open' && draft.closesOnly))
+      return draft;
+    if (!usual || positionIn(facts) || tradesCoins(facts.market.symbol)) return draft;
+    const { leverage, marginMode } = usual(facts.market, facts.leverage);
+    const mode = draft.marginMode ?? marginMode;
+    return { ...draft, leverage, ...(mode ? { marginMode: mode } : {}) };
+  }
+  function previewOf(asked: Draft, market: string, facts: Facts): Preview {
+    const draft = withUsual(asked, facts);
     const summed = withSums(facts);
     if (SUMMED.has(draft.do)) {
       const last = older.get(olderKey(facts));
@@ -886,18 +909,19 @@ export function createOrders(deps: OrdersDeps) {
     const now = preview(draft);
     const facts = known.get(market);
     if (marketOf(draft) !== market || !facts || facts.owner !== acting().owner) return now;
-    return judged(draft, withRule(withSums(shifted(facts, price))));
+    return judged(withUsual(draft, facts), withRule(withSums(shifted(facts, price))));
   }
 
   type Ready = { readonly ok: true; readonly made: Omit<Made, 'id' | 'left'>; readonly facts: Facts; readonly from: number | null };
 
   /** One market's part of a press: judged on what is true now, by our own rules, our service and the exchange. */
   async function prepare(
-    draft: Draft,
+    asked: Draft,
     market: string,
     reads?: Reads,
   ): Promise<Ready | { readonly ok: false; readonly refusal: Refusal; readonly quote?: string }> {
     const no = (why: Refusal, facts?: Facts) => ({ ok: false as const, refusal: why, quote: facts?.market.quoteAsset });
+    let draft = asked;
     const isBare = closesBare(draft);
     const cant = isBare ? bareCant(draft) : null;
     if (cant) return no(cant);
@@ -926,6 +950,7 @@ export function createOrders(deps: OrdersDeps) {
     const read = await readFor(draft.do === 'close', market, reads);
     if (!read.ok) return no(read.refusal);
     const { from } = read;
+    draft = withUsual(draft, read.facts);
     // A close whose account can't be read doesn't wait for another read, and one of several markets doesn't either.
     // Without them a figure is missing, never the order: they aren't waited for longer than that.
     const summed =
@@ -1181,7 +1206,8 @@ export function createOrders(deps: OrdersDeps) {
     // after somebody pressed to send. A preview stays free of it, because the figures of a trade that is only tried out are right without it.
     if (await mayNotTrade(asked)) {
       if (await frozenNow?.()) return NOTHING_NEW;
-      return offeredWith(lacksFee?.() && surelyWaitsForFee(draft) ? bothFirst(status(), asksThem?.() ?? false) : TRADING_FIRST);
+      const first = lacksFee?.() && surelyWaitsForFee(draft) ? bothFirst(status(), asksThem?.() ?? false) : TRADING_FIRST;
+      return offeredWith(withRoom(first, makesRoom?.() ?? ''));
     }
     if (isWide(draft)) return reviewWide(draft);
     let market = marketOf(draft);
@@ -2223,6 +2249,13 @@ export function createOrders(deps: OrdersDeps) {
     const market = facts.market.symbol;
     const part = (text: string, state: Part['state']): Part => ({ market, words: text, state });
     if (!withExits) {
+      if (intent.trigger && !intent.reduceOnly && answer.kind === 'outcome' && answer.outcome.accepted && answer.outcome.order) {
+        const guard = stopNoun(intent.side === 'buy' ? 'long' : 'short');
+        const sets = (intent.exitsOnFill ?? []).map(({ role, price }) =>
+          part(`The ${role === 'stop_loss' ? guard : 'target'} at ${shown(price)} is set the moment it fills.`, 'done'),
+        );
+        return { ...entry, parts: [part(words, 'done'), ...sets] };
+      }
       if (intent.timeInForce !== 'IOC' || answer.kind !== 'outcome' || !answer.outcome.accepted) return entry;
       if (didNothing(answer.outcome.order)) return turnedDown(NOT_FILLED);
       const less = compare(dec(entry.filled) ?? ZERO, dec(intent.amount) ?? ZERO) < 0;
@@ -2251,7 +2284,7 @@ export function createOrders(deps: OrdersDeps) {
       return {
         ...answered,
         protected: false,
-        parts: [part(words, 'done'), ...lines, part(`${away.words} It stays without an ${guard}.`, 'refused')],
+        parts: [part(words, 'done'), ...lines, part(`${away.words} It stays without a ${guard}.`, 'refused')],
       };
     if (waits) {
       // It rests without the stop that was asked for, and could fill at any moment: it is taken back.
@@ -2631,7 +2664,9 @@ export function createOrders(deps: OrdersDeps) {
     /** What this draft would use there, from what was read last: its own leverage and margin where it says them. */
     terms(market: string, draft: Draft): Facts['leverage'] | null {
       const facts = known.get(market);
-      return facts ? (draft.do === 'open' || draft.do === 'ladder' ? leverageFor(draft, facts).leverage : facts.leverage) : null;
+      if (!facts) return null;
+      const goes = withUsual(draft, facts);
+      return goes.do === 'open' || goes.do === 'ladder' ? leverageFor(goes, facts).leverage : facts.leverage;
     },
     /** The market in front of the person: its figures are the freshest. */
     front: (market: string) => void (fronts = market),

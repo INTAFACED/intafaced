@@ -11,6 +11,7 @@ export default {
   note: 'The ways around it: holding Close or Half on a position’s row, and one-click trading.',
   reads: ['ticket', 'price', 'permission', 'account', 'rule'],
   changes: ['order', 'position'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/Review.tsx', phone: 'apps/customer/src/next/ui/phone/sure.tsx' },
   code: [
     'apps/customer/src/next/ui/desk/Review.tsx',
     'apps/customer/src/next/ui/phone/sure.tsx',

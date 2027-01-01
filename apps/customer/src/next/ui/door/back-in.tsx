@@ -95,7 +95,7 @@ function Went({ title, words, turn }: { title: string; words: string; turn: Turn
       <p className="dr-said" role="status">
         {words}
       </p>
-      <Main>Back to signing in</Main>
+      <Main>Back to sign in</Main>
     </form>
   );
 }
@@ -106,16 +106,16 @@ const ToSignIn = ({ turn }: { turn: Turn }): JSX.Element => (
 );
 
 const WAYS: readonly { to: DoorPart; icon: 'password' | 'person' | 'phone' | 'frozen' | 'mail'; name: string; says: string }[] = [
-  { to: 'password', icon: 'password', name: 'My password', says: 'We mail you a reset link' },
-  { to: 'handle', icon: 'person', name: 'My handle', says: 'We mail it to you' },
-  { to: 'second step', icon: 'phone', name: 'My authenticator', says: 'And its recovery codes' },
+  { to: 'password', icon: 'password', name: 'My password', says: 'Get a reset link by email' },
+  { to: 'handle', icon: 'person', name: 'My handle', says: 'Get your handle by email' },
+  { to: 'second step', icon: 'phone', name: 'My authenticator', says: 'Lost access and recovery codes' },
   { to: 'frozen', icon: 'frozen', name: 'My account is frozen', says: 'Ask for a review' },
-  { to: 'write', icon: 'mail', name: 'Something else', says: 'A person answers by mail' },
+  { to: 'write', icon: 'mail', name: 'Something else', says: 'Contact support by email' },
 ];
 function Help({ turn }: Card): JSX.Element {
   return (
     <form>
-      <Head title="What did you lose?" back={() => turn()} />
+      <Head title="Sign-in help" back={() => turn()} />
       <ul className="dr-lost">
         {WAYS.map(({ to, icon, name, says }) => (
           <li key={to}>
@@ -129,7 +129,7 @@ function Help({ turn }: Card): JSX.Element {
       </ul>
       <footer>
         <button type="button" className="dr-text" onClick={() => turn(undefined, SAFE.gotIn)}>
-          Someone else got in?
+          Unauthorized access?
         </button>
         <ToSignIn turn={turn} />
       </footer>
@@ -143,8 +143,8 @@ function Forgot({ enter, turn }: Card): JSX.Element {
     busy = waits !== null;
   return (
     <form noValidate onSubmit={submit(() => void (busy || give({ do: 'forgot password', email })))}>
-      <Head title="A new password" back={() => turn('help')}>
-        We mail you a link to choose one. Every other device is signed out then, and your money stays where it is.
+      <Head title="Reset password" back={() => turn('help')}>
+        Use the link in your email to reset your password. This signs you out on all other devices.
       </Head>
       <Text
         label="Email"
@@ -160,9 +160,9 @@ function Forgot({ enter, turn }: Card): JSX.Element {
         busy={busy}
       />
       <Refusal no={no} />
-      <Main busy={busy}>{busy ? 'Sending…' : 'Mail me a link'}</Main>
+      <Main busy={busy}>{busy ? 'Sending…' : 'Send reset link'}</Main>
       <footer>
-        <span>A passkey or a mailed code works without it</span>
+        <span>You can also sign in with a passkey or email code</span>
         <ToSignIn turn={turn} />
       </footer>
     </form>
@@ -179,12 +179,12 @@ function NewPassword({ at, enter }: { at: At<'new password'>; enter: Enter }): J
   };
   return (
     <form noValidate onSubmit={submit(() => void (waits ?? give({ do: 'set a new password', code, password })))}>
-      <Head title="Look in your mail" back={() => void enter({ do: 'step back' })}>
-        If <b>{at.sentTo}</b> has an account, a link is on its way{at.until ? `, good until ${when(at.until)}` : ''}. Press it, or paste its
-        code here.
+      <Head title="Check your email" back={() => void enter({ do: 'step back' })}>
+        If <b>{at.sentTo}</b> has an account, we’ll email a reset link.{at.until ? ` It expires ${when(at.until)}.` : ''} Open the link or
+        paste the code here.
       </Head>
       <Text
-        label="Code from the mail"
+        label="Reset code"
         value={code}
         set={type(setCode)}
         wrong={no?.field === 'code'}
@@ -208,11 +208,11 @@ function Handle({ enter, turn }: Card): JSX.Element {
   const [email, set] = useState(''),
     { no, said, waits, give, clear } = useOrder(enter),
     busy = waits !== null;
-  if (said) return <Went title="Look in your mail" words={said} turn={turn} />;
+  if (said) return <Went title="Check your email" words={said} turn={turn} />;
   return (
     <form noValidate onSubmit={submit(() => void (busy || give({ do: 'forgot handle', email })))}>
       <Head title="Your handle" back={() => turn('help')}>
-        We mail it to the address on your account. You can also sign in with that address.
+        Enter your account email to get your handle. You can also sign in with that email.
       </Head>
       <Text
         label="Email"
@@ -228,9 +228,9 @@ function Handle({ enter, turn }: Card): JSX.Element {
         busy={busy}
       />
       <Refusal no={no} />
-      <Main busy={busy}>{busy ? 'Sending…' : 'Mail me my handle'}</Main>
+      <Main busy={busy}>{busy ? 'Sending…' : 'Email my handle'}</Main>
       <footer>
-        <span>We never say here whether an account exists</span>
+        <span>This page won’t show whether an account exists</span>
         <ToSignIn turn={turn} />
       </footer>
     </form>
@@ -265,23 +265,23 @@ function LostSecond({ enter, turn, removal }: Card & { removal: Person['removal'
   return (
     <form className="dr-tall" noValidate onSubmit={submit(() => void (busy || give({ do: 'lost my second step', name, password })))}>
       <Head title="Lost your authenticator?" back={() => turn('help')}>
-        And its recovery codes too? Prove that it’s you, and we remove both. Every device is signed out then.
+        If you also lost your recovery codes, verify your identity to remove both. Removal signs you out on all devices.
       </Head>
       <dl className="dr-what">
-        <dt>Stays</dt>
-        <dd>Your password, your passkeys and your money</dd>
-        <dt>When</dt>
+        <dt>Unchanged</dt>
+        <dd>Password, passkeys and balances</dd>
+        <dt>Waiting period</dt>
         <dd>
           {takes
-            ? `After ${takes}, counted from a code we mail you`
+            ? `${takes} after you enter the email code`
             : wait.is === 'known'
-              ? 'We haven’t set how long the wait is, so write to us instead'
-              : 'After a wait. You see how long before it begins'}
+              ? 'Unavailable. Contact support instead.'
+              : 'You’ll see the duration before you start'}
         </dd>
-        <dt>Hears of it</dt>
-        <dd>Every mail address you confirmed here</dd>
-        <dt>Can stop it</dt>
-        <dd>Any device that is signed in, until it is done</dd>
+        <dt>Notified</dt>
+        <dd>All verified email addresses</dd>
+        <dt>Cancel</dt>
+        <dd>On any signed-in device before removal</dd>
       </dl>
       <Text
         label="Email or handle"
@@ -295,7 +295,7 @@ function LostSecond({ enter, turn, removal }: Card & { removal: Person['removal'
       <Secret label="Password" value={password} set={type(setPassword)} wrong={no?.field === 'password'} busy={busy} />
       <Refusal no={no} />
       <Proof busy={busy} passkey={() => void give({ do: 'lost my second step', name })}>
-        {busy ? 'Looking…' : 'Mail me a code'}
+        {busy ? 'Looking…' : 'Send code'}
       </Proof>
       <footer>
         <button type="button" className="dr-text" onClick={() => turn('write')}>
@@ -315,12 +315,12 @@ function ResetCode({ at, enter }: { at: At<'second step reset'>; enter: Enter })
   };
   return (
     <form onSubmit={submit(() => void (code.length === 6 && !busy && send(code)))}>
-      <Head title="Is it you?" back={() => void enter({ do: 'step back' })}>
-        We sent 6 digits to <b>{at.sentTo}</b>. With them the wait begins, and your authenticator is removed{' '}
+      <Head title="Verify your email" back={() => void enter({ do: 'step back' })}>
+        We sent a code to <b>{at.sentTo}</b>. Enter it to start the waiting period. Your authenticator will be removed{' '}
         {at.waits ? `after ${at.waits}` : 'when it is over'}.
       </Head>
       <Digits
-        label="The 6 digits"
+        label="6-digit code"
         value={code}
         set={(v) => {
           clear();
@@ -333,12 +333,12 @@ function ResetCode({ at, enter }: { at: At<'second step reset'>; enter: Enter })
       />
       <Refusal no={no} />
       <Main busy={busy} off={code.length < 6}>
-        {busy ? 'Checking…' : 'Start the wait'}
+        {busy ? 'Checking…' : 'Start waiting period'}
       </Main>
       <footer>
-        <span>Good until {hour(at.until)}</span>
+        <span>Expires at {hour(at.until)}</span>
         <button type="button" className="dr-text" onClick={() => void enter({ do: 'step back' })}>
-          Another code
+          Request another code
         </button>
       </footer>
     </form>
@@ -351,14 +351,14 @@ function Waits({ at, enter, turn }: Card & { at: At<'second step waits'> }): JSX
   };
   return (
     <form onSubmit={submit(back)}>
-      <Head title="The wait has begun">
-        Your authenticator and its recovery codes are removed on <b>{`${when(at.until)}, ${hour(at.until)}`}</b>. Every device is signed out
-        then. Sign in with your password or a passkey, and set up a new one.
+      <Head title="Removal scheduled">
+        Your authenticator and recovery codes will be removed on <b>{`${when(at.until)}, ${hour(at.until)}`}</b>. This signs you out on all
+        devices. Sign in with your password or a passkey to set up a new authenticator.
       </Head>
       <p className="dr-said" role="status">
-        We mailed {at.told.join(', ')}. {at.words}
+        We emailed {at.told.join(', ')}. {at.words}
       </p>
-      <Main>Back to signing in</Main>
+      <Main>Back to sign in</Main>
     </form>
   );
 }
@@ -373,11 +373,11 @@ function Frozen({ enter, turn }: Card): JSX.Element {
     clear();
     set(v);
   };
-  if (said) return <Went title="We review it" words={said} turn={turn} />;
+  if (said) return <Went title="Review requested" words={said} turn={turn} />;
   return (
     <form className="dr-tall" noValidate onSubmit={submit(() => void (busy || give({ do: 'appeal', name, password, words })))}>
       <Head title="Your account is frozen" back={() => turn('help')}>
-        If we froze it and that is wrong, say why, and we review it. Your password shows that it’s you and doesn’t sign you in.
+        Explain why you think the freeze was a mistake. Your password verifies your identity without signing you in.
       </Head>
       <Text
         label="Email or handle"
@@ -412,11 +412,11 @@ function Write({ enter, turn }: Card): JSX.Element {
     clear();
     set(v);
   };
-  if (said) return <Went title="Look in your mail" words={said} turn={turn} />;
+  if (said) return <Went title="Check your email" words={said} turn={turn} />;
   return (
     <form noValidate onSubmit={submit(() => void (busy || give({ do: 'write to us', email, words })))}>
       <Head title="Write to us" back={() => turn('help')}>
-        A person answers by mail, and checks that it’s you before anything on your account changes.
+        Support replies by email and verifies your identity before changing your account.
       </Head>
       <Text
         label="Your email"
@@ -430,9 +430,9 @@ function Write({ enter, turn }: Card): JSX.Element {
       />
       <Words label="What happened" value={words} set={type(setWords)} wrong={no?.field === 'reason'} busy={busy} most={10_000} />
       <Refusal no={no} />
-      <Main busy={busy}>{busy ? 'Sending…' : 'Send it'}</Main>
+      <Main busy={busy}>{busy ? 'Sending…' : 'Send message'}</Main>
       <footer>
-        <span>Never write a password here</span>
+        <span>Never include a password or verification code</span>
         <ToSignIn turn={turn} />
       </footer>
     </form>
@@ -464,14 +464,14 @@ function FromMail({ at, enter, turn }: Card & { at: At<'link'> }): JSX.Element {
   if (at.dead)
     return (
       <form onSubmit={submit(anew)}>
-        <Head title="This link is over">{at.dead}</Head>
-        <Main>{fresh ? 'Mail me a new one' : 'Write to us'}</Main>
+        <Head title="Link unavailable">{at.dead}</Head>
+        <Main>{fresh ? 'Request another link' : 'Write to us'}</Main>
         {out}
       </form>
     );
   return (
     <form noValidate onSubmit={submit(() => void (busy || give({ do: 'use the link', ...(fresh ? { password } : {}) })))}>
-      <Head title={fresh ? 'Choose a new password' : 'Take your account back'}>{at.words}</Head>
+      <Head title={fresh ? 'Choose a new password' : 'Recover account'}>{at.words}</Head>
       {fresh ? (
         <Secret
           label="New password"
@@ -487,7 +487,7 @@ function FromMail({ at, enter, turn }: Card & { at: At<'link'> }): JSX.Element {
         />
       ) : null}
       <Refusal no={no} />
-      <Main busy={busy}>{busy ? 'Saving…' : fresh ? 'Save it' : 'Take it back'}</Main>
+      <Main busy={busy}>{busy ? 'Saving…' : fresh ? 'Save password' : 'Remove authenticator'}</Main>
       {out}
     </form>
   );

@@ -26,6 +26,7 @@ export function createRoomCommand({
   own,
   onColours,
   phone = false,
+  chart,
 }: {
   plug: Plug;
   here(): MarketId | null;
@@ -34,6 +35,8 @@ export function createRoomCommand({
   own?(): void;
   onColours(): void;
   phone?: boolean;
+  /** What a line does to the phone's own chart. */
+  chart?(text: string): { title: string; note: string; market: MarketId; off?: string; keep(): void } | null;
 }) {
   let caught: Page | null = null,
     looking = false;
@@ -70,13 +73,25 @@ export function createRoomCommand({
     { id: 'money', title: 'Money', kind: 'room', go: () => visit({ room: 'money' }, to, looking) },
   ];
   for (const [id, title, called, also, page] of [
-    ['worth', 'Everything you have', ['portfolio', 'balance', 'net worth'], 'total worth money', { k: 'worth' }],
-    ['next', 'What comes next', [], 'orders stops targets waiting', { k: 'next' }],
+    [
+      'worth',
+      'Everything you have',
+      ['portfolio', 'balance', 'balances', 'net worth', 'where it lies', 'allocation', 'what it is made of'],
+      'total worth money',
+      { k: 'worth' },
+    ],
+    ['next', 'Upcoming', ['What comes next', 'Comes next'], 'orders stops targets waiting', { k: 'next' }],
     ['activity', 'Activity', ['profit'], 'history trades orders journal results pnl loss what happened', { k: 'activity' }],
     ['markets', 'Markets', ['prices'], phone ? 'coins' : 'coins shares stocks', { k: 'markets' }],
-    ['taxes', 'For your taxes', ['tax', 'taxes', 'tax report', 'tax form'], 'year file csv export statement', { k: 'taxes' }],
+    [
+      'taxes',
+      'Tax reports',
+      ['tax', 'taxes', 'tax report', 'tax form', 'for your taxes'],
+      'year file csv export statement',
+      { k: 'taxes' },
+    ],
     ['add', 'Add money', ['deposit'], 'receive fund', { k: 'add' }],
-    ['people', 'Send money', ['transfer', 'pay'], '', { k: 'people' }],
+    ['people', 'Send money', ['transfer', 'pay', 'send to somebody'], '', { k: 'people' }],
     ['withdraw', 'Withdraw to your wallet', ['cash out'], 'take', { k: 'shift', from: 'trading', to: 'wallet' }],
     ['trading', 'Trading account', [], 'margin free', { k: 'place', where: 'trading' }],
     ['wallet', 'Your wallet', ['wallet'], 'coins', { k: 'place', where: 'wallet' }],
@@ -148,6 +163,23 @@ export function createRoomCommand({
       },
     };
   };
+  /** What the phone's own chart can do: "btc 15m", "add ema 200". It opens that coin with it. */
+  const onChart = (text: string): Place | null => {
+    const it = chart?.(text);
+    return it
+      ? {
+          id: 'chart',
+          title: it.title,
+          now: () => it.note,
+          kind: 'room',
+          ...(it.off ? { off: it.off } : {}),
+          go: () => {
+            if (!looking) it.keep();
+            to(coinOf(plug, it.market));
+          },
+        }
+      : null;
+  };
   const scans: Place = {
     id: 'my-scans',
     title: 'My scans',
@@ -184,7 +216,11 @@ export function createRoomCommand({
       ...placesNextDoor(plug.nextDoor),
     ],
     ...(phone
-      ? { says: real, elsewhere: (text: string) => (onDesk(text) ? 'That is on the desk, on a computer. Here' : null) }
+      ? {
+          saidAs: 'On your phone',
+          says: (text: string) => real(text) ?? onChart(text),
+          elsewhere: (text: string) => (onDesk(text) && !chart?.(text) ? 'That is on the desk, on a computer. Here' : null),
+        }
       : {
           says: (text: string) =>
             real(text) ??

@@ -22,6 +22,7 @@ export default {
   note: 'Large trades stand under the Scanner and Volume by price on Pro: the owner’s pick. No heat map.',
   reads: ['price', 'selection'],
   panels: ['depth', 'flow', 'blocks', 'profile'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/FlowTools.tsx', phone: 'not on the phone' },
   code: ['apps/customer/src/next/ui/desk/parts/FlowTools.tsx', 'apps/customer/src/next/ui/desk/parts/flow-tools.ts'],
   marks: ['flowOf', 'largestOf', 'volumeAtPrice'],
   proof: ['apps/customer/src/next/ui/desk/parts/flow-tools.test.tsx', 'apps/customer/tests/real-app/next-depth-venue.pw.mjs'],

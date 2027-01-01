@@ -13,7 +13,7 @@ export function Reading({ pending }: { pending: readonly Pending[] | null }) {
       </p>
     );
   return (
-    <section id="ledger" aria-label="Positions found, still checking auto-sell and auto-close">
+    <section id="ledger" aria-label="Positions found, still checking stop loss">
       <div className="section-head">
         <h3>Positions · {pending.length}</h3>First reading
       </div>

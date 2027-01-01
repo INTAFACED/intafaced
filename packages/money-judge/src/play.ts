@@ -72,6 +72,27 @@ for (const { home, template } of own) {
 const at = (name: string) => Object.assign(new URL(some), { pathname: `/${name}` }).href;
 const admin = postgres(at('postgres'), { max: 1, onnotice: () => undefined });
 
+/** What the service itself had written down about each payment: after a red day that says sooner than anything else why one never left. */
+const BOOKS = ['payments', 'promises', 'sends', 'refunds', 'elsewhere', 'payers'];
+const written = async (database: string): Promise<string[]> => {
+  const sql = postgres(database, { max: 1, onnotice: () => undefined });
+  try {
+    const tables = await sql<{ of: string; name: string }[]>`
+      SELECT table_schema AS of, table_name AS name FROM information_schema.tables WHERE table_name IN ${sql(BOOKS)}`;
+    const all = await Promise.all(
+      tables.map(async ({ of, name }) => {
+        const rows = await sql<{ row: Record<string, unknown> }[]>`SELECT to_jsonb(p) AS row FROM ${sql(of)}.${sql(name)} p`;
+        return rows.map(({ row }) => {
+          const some = Object.entries(row).filter(([, one]) => one !== null && !(typeof one === 'string' && one.length > 70));
+          return `written in ${of}.${name}: ${some.map(([key, one]) => `${key}=${typeof one === 'object' ? JSON.stringify(one) : String(one)}`).join(' ')}`;
+        });
+      }),
+    );
+    return all.flat();
+  } finally {
+    await sql.end();
+  }
+};
 const live = (line: string) => void process.stderr.write(`${(performance.now() / 1000).toFixed(1)} ${line}\n`);
 if (v.out !== undefined) mkdirSync(v.out, { recursive: true });
 const seeds = Array.from({ length: days }, (_, i) => from + i);
@@ -97,6 +118,7 @@ const worker = async (): Promise<void> => {
       ...(v.live ? { live } : {}),
     });
     clock.end();
+    const kept = day.complaints.length === 0 ? [] : await Promise.all(parts.map(({ name }) => written(at(name))));
     for (const { name } of parts) await admin.unsafe(`DROP DATABASE ${name} WITH (FORCE)`);
     sum.days++;
     for (const key of ['deals', 'moved', 'calls', 'starts', 'ms'] as const) sum[key] += day[key];
@@ -106,7 +128,7 @@ const worker = async (): Promise<void> => {
     }
     if (day.complaints.length > 0) wrong.push(day);
     if (day.complaints.length > 0 || v.log) {
-      const text = `${day.log.join('\n')}\n\n${day.told}\n`;
+      const text = [...day.log, '', day.told, ...kept.flat(), ''].join('\n');
       if (v.out !== undefined) writeFileSync(join(v.out, `day-${seed}.txt`), text);
       else process.stdout.write(text);
       for (const c of day.complaints) process.stdout.write(`day ${seed}, step ${c.step}, ${c.rule}: ${c.text}\n`);

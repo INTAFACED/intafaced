@@ -236,8 +236,8 @@ export function asksSavings(deps: SavingsDeps) {
     again();
     if (one.data.state === 'there') return null;
     return one.data.state === 'coming'
-      ? no('next.savings_slow', 'Your money is still on its way out of your savings. Nothing was paid. Try again in a moment.')
-      : no('next.savings_short', 'Your savings couldn’t pay it out just now. Nothing was paid, and nothing is lost. Try again.');
+      ? no('next.savings_slow', 'The withdrawal from Savings is still on its way. Nothing was paid. Try again in a moment.')
+      : no('next.savings_short', 'Withdrawal failed. No payment was made. Check available savings and try again.');
   }
   return { call, sure, ask, reading, said, again, heardAt, canCome, comingOut, notHere, spare, cameSince, bring, needOf };
 }

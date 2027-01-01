@@ -12,6 +12,7 @@ export default {
   reads: ['account', 'price', 'balance'],
   changes: ['idea', 'balance'],
   rooms: ['follow'],
+  on: { desktop: 'apps/customer/src/next/ui/follow/index.tsx', phone: 'apps/customer/src/next/ui/follow/phone.tsx' },
   code: [
     'apps/customer/src/next/live/follow/index.ts',
     'apps/customer/src/next/ui/follow/index.tsx',

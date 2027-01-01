@@ -162,7 +162,7 @@ describe('worst-day unprotected risk math', () => {
       worstDay: { down: '0.1402', up: '0.185' },
     });
     expect(withHistory.source).toBe('worst-day');
-    expect(withHistory.words).toBe('Your BTC trade has no auto-sell; this year’s worst drop would cost $2,050. Want one?');
+    expect(withHistory.words).toBe('Your BTC trade has no stop loss; this year’s worst drop would cost $2,050. Want one?');
     expect(withHistory.words).not.toContain('bad night');
 
     const withoutHistory = unprotectedLine({
@@ -175,7 +175,7 @@ describe('worst-day unprotected risk math', () => {
       worstDay: null,
     });
     expect(withoutHistory.source).toBe('fallback-10pct');
-    expect(withoutHistory.words).toBe('Your BTC trade has no auto-sell; a 10% drop would cost $1,462. Want one?');
+    expect(withoutHistory.words).toBe('Your BTC trade has no stop loss; a 10% drop would cost $1,462. Want one?');
     expect(withoutHistory.words).not.toContain('bad night');
   });
 
@@ -200,7 +200,7 @@ describe('worst-day unprotected risk math', () => {
       maxLoss: isoCap,
       worstDay: { down: '0.1402', up: '0.185' },
     });
-    expect(isoRes.words).toBe('Your BTC trade has no auto-sell; this year’s worst drop would cost up to $600. Want one?');
+    expect(isoRes.words).toBe('Your BTC trade has no stop loss; this year’s worst drop would cost up to $600. Want one?');
     expect(cmp(isoRes.cost!, isoCap!)).toBeLessThanOrEqual(0);
 
     // Cross short with non-whole equity $1,200.50 and huge 45% worst up-day -> NEVER rounds up to $1,201 and NEVER says "auto-sell"!
@@ -213,11 +213,11 @@ describe('worst-day unprotected risk math', () => {
       maxLoss: '1200.50',
       worstDay: { down: '0.20', up: '0.45' },
     });
-    expect(shortRes.words).toBe('Your SOL trade has no auto-close; this year’s worst rise would cost up to $1,200.50. Want one?');
+    expect(shortRes.words).toBe('Your SOL trade has no stop loss; this year’s worst rise would cost up to $1,200.50. Want one?');
     expect(shortRes.words).not.toContain('auto-sell');
     expect(cmp(shortRes.cost!, '1200.50')).toBeLessThanOrEqual(0);
 
-    // Short without history explicitly says "auto-close" and "a 10% rise".
+    // Short without history explicitly says "stop loss" and "a 10% rise".
     const shortFallback = unprotectedLine({
       coin: 'SOL',
       side: 'short',
@@ -227,7 +227,7 @@ describe('worst-day unprotected risk math', () => {
       maxLoss: '5000',
       worstDay: null,
     });
-    expect(shortFallback.words).toBe('Your SOL trade has no auto-close; a 10% rise would cost $1,000. Want one?');
+    expect(shortFallback.words).toBe('Your SOL trade has no stop loss; a 10% rise would cost $1,000. Want one?');
     expect(shortFallback.words).not.toContain('auto-sell');
   });
 
@@ -242,9 +242,9 @@ describe('worst-day unprotected risk math', () => {
     expect(said(null)).toMatchObject({ cost: null, words: expect.stringContaining('can’t be read right now') });
 
     expect(maxRealLossForPosition(pos, '100', '5000')).toBe('5000');
-    expect(said('5000').words).toBe('Your NVDA trade has no auto-sell; a 10% drop would cost $1,800. Want one?');
+    expect(said('5000').words).toBe('Your NVDA trade has no stop loss; a 10% drop would cost $1,800. Want one?');
     expect(maxRealLossForPosition(pos, '100', '1200')).toBe('1200');
-    expect(said('1200').words).toBe('Your NVDA trade has no auto-sell; a 10% drop would cost up to $1,200. Want one?');
+    expect(said('1200').words).toBe('Your NVDA trade has no stop loss; a 10% drop would cost up to $1,200. Want one?');
     // The exchange's own liquidation price counts what is behind the trade, so what can go there is an answer without it.
     expect(maxRealLossForPosition(pos, '100', null, '950')).toBe('950');
     // No price falls below 0.
@@ -311,10 +311,10 @@ describe('worst-day unprotected risk math', () => {
     const askWithLine = answerQuestion({ intent: 'safety', de: false, when: 'week', direct: true }, { now: NOW, line: homeDesk });
     expect(`${askWithLine.why}.`).toBe(homeDesk!.words);
     const askWithLineDe = answerQuestion({ intent: 'safety', de: true, when: 'week', direct: true }, { now: NOW, line: homeDesk });
-    expect(askWithLineDe.why).toBe('Dein BTC-Kauf hat keinen Auto-Verkauf bei Kursfall. Möchtest du einen?');
+    expect(askWithLineDe.why).toBe('Dein BTC-Kauf hat keinen Stop-Loss bei Kursfall. Möchtest du einen?');
 
     // When a bare trade's worst day would NOT liquidate it (26% room vs 14% worst day), Home/Desk stay quiet
-    // (`no_stop_prod_wd_liq`), while "Am I safe?" STILL says it has no auto-sell and what its worst day would cost!
+    // (`no_stop_prod_wd_liq`), while "Am I safe?" STILL says it has no stop loss and what its worst day would cost!
     const quietPos: Position = { ...pos, liquidation: '66600', room: '0.26' };
     const quietFacts: Facts = { ...facts, positions: { is: 'known', at: NOW, value: [quietPos] } };
     const quietLine = leave(quietFacts);
@@ -334,7 +334,7 @@ describe('worst-day unprotected risk math', () => {
       },
     );
     expect(askQuietBare.is).toBe('no');
-    expect(askQuietBare.why).toBe('Your BTC trade has no auto-sell; this year’s worst drop would cost $2,520. Want one?');
+    expect(askQuietBare.why).toBe('Your BTC trade has no stop loss; this year’s worst drop would cost $2,520. Want one?');
   });
 
   it('proposes min(0.5 × worst day, 0.85 × room) for long and short, and returns null when worst day cannot be read', () => {

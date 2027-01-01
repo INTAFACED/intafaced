@@ -1,4 +1,5 @@
 /** Several targets on one trade: what a screen begins with, and how those that stand are read back. The engine judges them; this holds no rule of its own. */
+import { hundredths, nearest } from './cents.ts';
 import type { Aim, Dec, Guard, Live, Order, Side } from '../plug.ts';
 import { still } from './still.ts';
 import { abs, add, cmp, div, fromAtoms, isDec, mul, round, sub, toStep } from './dec.ts';
@@ -14,6 +15,15 @@ export interface TargetField {
   /** The exact part of one that stands already. It goes when its percent is typed over. */
   readonly share?: Dec | undefined;
 }
+/** As they were kept. Null: one of them can't be read, and then none of them counts. */
+export const readTargets = (is: unknown): readonly TargetField[] | null =>
+  Array.isArray(is) &&
+  is.every(
+    (one: Partial<TargetField> | null) =>
+      typeof one?.at === 'string' && typeof one.percent === 'string' && /^(?:string|undefined)$/.test(typeof one.share),
+  )
+    ? (is as readonly TargetField[])
+    : null;
 /** "50" and "50", "34", "33" and "33": whole percents that come to 100. */
 export const evenly = (many: number): readonly string[] =>
   Array.from({ length: many }, (_, i) => String(Math.floor(100 / many) + (i < 100 % many ? 1 : 0)));
@@ -56,7 +66,7 @@ export const leftOver = (fields: readonly TargetField[]): Dec =>
   fields.reduce((left, one) => sub(left, one.share ? mul(one.share, '100', 'half-up') : good(one.percent) ? one.percent : '0'), '100');
 /** The same to read. A little that is left never reads as nothing. Null: all of it has a target. */
 export const leftWords = (left: Dec): string | null => {
-  const read = round(left, 2, 'half-up');
+  const read = nearest(left);
   return cmp(left, '0') <= 0 ? null : cmp(read, '0') === 0 ? 'Less than 0.01%' : `${read}%`;
 };
 /** Nobody chose who closes how much, so they go on sharing alike when one comes or goes. */
@@ -90,7 +100,7 @@ export function withoutOne(fields: readonly TargetField[], i: number): readonly 
 const readable = (percent: Dec): Dec => {
   const whole = round(percent, 0, 'half-up'),
     off = sub(percent, whole);
-  return cmp(whole, '0') > 0 && cmp(off, '0.05') < 0 && cmp(off, '-0.05') > 0 ? whole : round(percent, 2, 'half-up');
+  return cmp(whole, '0') > 0 && cmp(off, '0.05') < 0 && cmp(off, '-0.05') > 0 ? whole : hundredths(percent, 'half-up');
 };
 /** Those that stand, as fields. A percent is rounded to read, and the exact part goes with it. */
 export const fieldsOf = (aims: readonly Aim[]): readonly TargetField[] =>

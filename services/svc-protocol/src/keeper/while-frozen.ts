@@ -35,7 +35,7 @@ export interface Call {
   readonly data: Hex;
 }
 
-/** Without protected accounts nobody is asked. With them the service doesn't start unless it can ask, or everything would be held and nobody knew why. */
+/** `needed`: protected accounts are on, or made wallets send. Then the service doesn't start unless it can ask, or everything would be held and nobody knew why. */
 export function freezeFromSetting({
   needed,
   url,
@@ -51,7 +51,7 @@ export function freezeFromSetting({
   if (url && secret) return { ...freezeReader(at), ...signInReader(at) };
   if (needed)
     throw new Error(
-      'protocol.identity_unset: with PROTOCOL_ACCOUNT_KEEPERS set IDENTITY_URL and INTERNAL_SERVICE_SECRET too, or nobody could say whether an account is frozen',
+      'protocol.identity_unset: with PROTOCOL_ACCOUNT_KEEPERS or PROTOCOL_WALLET_NODE_URLS set IDENTITY_URL and INTERNAL_SERVICE_SECRET too, or nobody could say whether an account is frozen',
     );
   const nobody = () => Promise.reject(new FreezeUnanswered('svc-identity is not set'));
   return { frozen: nobody, paused: nobody, signInOf: nobody };

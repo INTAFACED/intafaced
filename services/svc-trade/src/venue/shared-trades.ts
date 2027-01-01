@@ -4,8 +4,11 @@ import { z } from 'zod';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import { SHARED_TRADE_READ, SHARED_TRADE_SHARE, type sharedTradeSchema } from '@intafaced/contracts/trade-shared-trades-procedures';
-import { formatAmount, isZero, sum, type Amount } from '@intafaced/ledger-client/money';
+import { formatAmount, isZero, sub, type Amount } from '@intafaced/ledger-client/money';
 import {
+  closedBy,
+  forcedFirst,
+  standsAsExit,
   tradeFiguresOf,
   tradeRunsOf,
   VenueRefusalError,
@@ -112,17 +115,21 @@ function exitsOf(position: UserVenuePosition, orders: readonly UserVenueOrder[])
   const long = position.side === 'long';
   const waiting = (role: 'stop_loss' | 'take_profit') =>
     orders
-      .filter((o) => o.symbol === position.symbol && o.side === (long ? 'sell' : 'buy') && o.reduceOnly && o.waitsForEntry !== true)
-      .flatMap((o) => (o.trigger?.role === role && o.trigger.state === 'waiting' ? [{ price: o.trigger.price, size: o.remaining }] : []));
+      .filter((o) => standsAsExit(position, o, role))
+      .flatMap((o) => (o.trigger ? [{ price: o.trigger.price, size: o.remaining }] : []));
   const nearest = (prices: Amount[], highest: boolean) => prices.sort((a, b) => (a < b === highest ? 1 : -1))[0];
   const stops = waiting('stop_loss');
   const end = position.liquidationPrice.known ? position.liquidationPrice.value : null;
-  const isLate = (price: Amount) => end !== null && (long ? price <= end : price >= end);
+  const isLate = (price: Amount) => forcedFirst({ side: position.side, end }, price) === true;
   const price = nearest(
     stops.map((s) => s.price),
     long,
   );
-  const covers = sum(stops.filter((s) => !isLate(s.price)).map((s) => s.size));
+  const { bare } = closedBy(
+    position,
+    'stop',
+    stops.filter((s) => !isLate(s.price)).map((s) => ({ trigger: s.price, size: s.size, limit: false })),
+  );
   const target = nearest(
     waiting('take_profit').map((s) => s.price),
     !long,
@@ -134,7 +141,8 @@ function exitsOf(position: UserVenuePosition, orders: readonly UserVenueOrder[])
         : {
             price: formatAmount(price),
             late: isLate(price),
-            part: !isLate(price) && covers < position.size ? { covers: formatAmount(covers), of: formatAmount(position.size) } : null,
+            part:
+              !isLate(price) && !isZero(bare) ? { covers: formatAmount(sub(position.size, bare)), of: formatAmount(position.size) } : null,
           },
     target: target === undefined ? null : formatAmount(target),
   };

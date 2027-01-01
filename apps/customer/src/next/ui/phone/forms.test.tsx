@@ -557,7 +557,81 @@ test.each(['trade', 'buy'] as const)('the safe size of a %s stands in the bar wi
   }
 });
 
-// Catches: a first order that can't be placed, because the auto-sell the form had suggested for a loss stayed where it was when the buying price went below it.
+// Catches: a breakout that is bought at once, waits on the wrong side, or has its stop loss counted from the price of now.
+test('a stop entry waits past the price of now, and its stop loss is counted from there', () => {
+  const partial = <T,>(some: Partial<T>): T => some as T,
+    live = <T,>(value: T): Live<T> => {
+      const now = { is: 'known', value, at: 1 } as const;
+      return { read: () => now, watch: () => () => undefined };
+    },
+    none = live([]),
+    asked: Draft[] = [],
+    asset = partial<Asset>({ id: 'BTC', symbol: 'BTC', name: 'Bitcoin', main: 'BTC-PERP', markets: ['BTC-PERP'], future: 'BTC-PERP' }),
+    market = partial<Market>({
+      id: 'BTC-PERP',
+      base: 'BTC',
+      quote: 'USDC',
+      kind: 'perp',
+      open: true,
+      maxLeverage: 40,
+      sizeStep: '0.001',
+      priceStep: () => '1',
+      minValue: '10',
+    }),
+    quote = live(partial<Quote>({ mark: '100000', bid: '99999', ask: '100000', high24h: '101000', low24h: '99000', change24h: '0' })),
+    plugOf = (offers: boolean) =>
+      partial<Plug>({
+        mode: 'test',
+        account: live(partial<Account>({ equity: '10000', free: '10000', marginUsed: '0' })),
+        positions: none,
+        orders: none,
+        holdings: none,
+        fills: none,
+        markets: live([market]),
+        stopEntries: live(offers),
+        quote: () => quote,
+        book: () => live({ bids: [], asks: [] }),
+        candles: () => Object.assign(live([]), { older: async () => false }),
+        kept: <T,>(_name: string, first: T) => ({ ...live(first), set: () => undefined }),
+        preview: (draft) => (asked.push(draft), partial<Preview>({ problems: [], liquidation: { before: null, after: null } })),
+        daily: partial<NonNullable<Plug['daily']>>({ asset: () => live(asset), assets: none }),
+      }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    named = (name: string) => [...box.querySelectorAll('button')].find((b) => b.textContent === name),
+    show = (side: 'long' | 'short', offers = true) =>
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug: plugOf(offers) })}>
+            <TradeForm key={`${side}${offers}`} page={{ k: 'trade', id: 'BTC', market: 'BTC-PERP', side, amount: '1000' }} at={0} />
+          </HouseIs.Provider>,
+        ),
+      ),
+    last = () => asked.at(-1) as Extract<Draft, { do: 'open' }>;
+  try {
+    show('long', false);
+    expect(named('Stop entry')).toBeUndefined();
+    show('long');
+    act(() => named('Stop entry')!.click());
+    expect(last()).toMatchObject({ do: 'open', kind: 'market', when: '101000' });
+    expect(Number(last().stop)).toBeLessThan(101_000);
+    expect(Number(last().stop)).toBeGreaterThan(95_000);
+    act(() => named('+3%')!.click());
+    expect(last().when).toBe('103000');
+    expect(box.textContent).toContain('The exchange buys by itself once the price rises there, also with the app closed.');
+    act(() => named('Now')!.click());
+    expect(last()).not.toHaveProperty('when');
+    show('short');
+    act(() => named('Stop entry')!.click());
+    expect(last()).toMatchObject({ side: 'short', when: '99000' });
+    expect(Number(last().stop)).toBeGreaterThan(99_000);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
+
+// Catches: a first order that can't be placed, because the stop loss the form had suggested for a loss stayed where it was when the buying price went below it.
 test.each([
   ['long', '−2%'],
   ['short', '+2%'],
@@ -605,7 +679,7 @@ test.each([
       if (!button) throw new Error(`No button ${name}`);
       act(() => button.click());
     },
-    field = () => box.querySelector<HTMLInputElement>(`[aria-label="Auto-${side === 'long' ? 'sell' : 'close'}, a price"]`)!,
+    field = () => box.querySelector<HTMLInputElement>(`[aria-label="Stop loss, a price"]`)!,
     write = (input: HTMLInputElement, value: string) =>
       act(() => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
@@ -742,7 +816,7 @@ test('while money is away from trading the usual size made smaller stands under 
 });
 
 type Bells = NonNullable<NonNullable<Plug['daily']>['alerts']>;
-// Catches: a refused removal of an alert whose words stay after the next one went through, and which keeps "Set it" off meanwhile (#19912).
+// Catches: a refused removal of an alert whose words stay after the next one went through, and which keeps "Save alert" off meanwhile (#19912).
 test('an alert that could not be taken away leaves the form usable, and its words go with the next try', async () => {
   const partial = <T,>(some: Partial<T>): T => some as T,
     live = <T,>(value: T): Live<T> => {
@@ -779,7 +853,7 @@ test('an alert that could not be taken away leaves the form usable, and its word
     }),
     box = document.body.appendChild(document.createElement('div')),
     root = createRoot(box),
-    set = () => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Set it')!,
+    set = () => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Save alert')!,
     off = () => set().getAttribute('aria-disabled') === 'true',
     cross = () => box.querySelector<HTMLButtonElement>('[aria-label="Take this alert away"]')!;
   try {

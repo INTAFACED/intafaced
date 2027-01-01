@@ -38,7 +38,7 @@ function planOf(draft: Draft, held: Held | null, away: Away): WaitPlan | Refused
       if (draft.stop === 'entry') return only('Name the price of the stop. “Entry” can’t wait here.');
       return { do: 'stop', symbol: draft.market, side: held.side, price: draft.stop };
     case 'open': {
-      if (draft.leverage !== undefined) return only('It goes out at the leverage this market has then. Leave the leverage out.');
+      if (draft.leverage !== undefined) return only('It goes out at the leverage on your ticket then. Leave the leverage out.');
       if (draft.targets) return only('A trade that waits takes one target. Set the others once it is open.');
       if (draft.trail) return only('A trade that waits takes a stop at a price. One that follows is set once it is open.');
       if (draft.when !== undefined || (draft.lasts ?? 'rests') !== 'rests' || draft.closesOnly || draft.slip !== undefined)

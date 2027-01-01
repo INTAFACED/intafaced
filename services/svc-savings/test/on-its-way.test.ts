@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/savings-contract';
 import { PRACTICE_POOL_ABI } from '@intafaced/savings-pool';
-import { getAbiItem, toFunctionSelector } from 'viem';
+import { encodeFunctionData, erc20Abi, getAbiItem, toFunctionSelector } from 'viem';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { count } from '../src/book.js';
 import type { PersonRow } from '../src/db.js';
-import { pictureOf } from '../src/holding.js';
+import { countedOnce, pictureOf, purseOf } from '../src/holding.js';
+import { USD } from './support/chain.js';
 import { Line } from './support/line.js';
 import { units, usd, World, type Human } from './support/world.js';
 
@@ -32,6 +33,22 @@ const lands = async (who: Human, round: () => Promise<void>): Promise<void> => {
   for (let i = 0; i < 20 && (await w.has(who)) === 0n; i++) await round();
   expect(await w.has(who)).toBe(usd(250));
 };
+
+// Catches: the lowest amount offered to everybody, because the network was asked about blocks that aren't there yet and said no. And thousands offered to
+// somebody who only moved their money to trading or into savings, so that none of it ever earns.
+it('offers to keep as cash what they paid in two weeks, in whole tens, and not what they moved', async () => {
+  const [spends, quiet, saved] = [await w.person({ dollars: 1_000 }), await w.person({ dollars: 1_000 }), await w.saver(1_000, '0')];
+  expect([await w.pay(spends, '200'), await w.pay(spends, '133.5')]).toEqual([true, true]);
+  const toTrading = encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [`0x${'7d'.repeat(20)}`, usd(500)] });
+  await w.chain.as(spends.wallet, USD, toTrading);
+  const paid = await w.chain.read.getBlockNumber();
+  const seen = await w.look(quiet, 'the payments to be seen', ({ asOf }) => asOf !== null && BigInt(asOf.block) >= paid);
+  expect([seen.offers.keep, (await w.see(spends)).offers.keep]).toEqual(['100', '340']);
+  // What went into savings was no payment either. It remembers for a while what it offered, and after a start it works it out again.
+  await w.pause();
+  await w.start();
+  expect((await w.switchOff(saved)).offers.keep).toBe('100');
+});
 
 // Catches: $250 told twice, once in the wallet and once as still to come, because the wallet is read at a newer block than our books.
 it('is on its way until it lies in the wallet, and never both', async () => {
@@ -86,6 +103,10 @@ it('is never told by books of two moments', async () => {
     const app = w.running?.app;
     if (app === undefined) throw new Error('nothing runs');
     const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${eva.id}`;
+    if (!row) throw new Error('no savings account');
+    const before = await purseOf(app, row);
+    if (!before) throw new Error('no wallet balance');
+    expect(before.has).toBe(0n);
     let times = 0;
     const movesOn = async (): Promise<void> => {
       times++;
@@ -102,6 +123,16 @@ it('is never told by books of two moments', async () => {
     expect(row && (await pictureOf({ ...app, sql }, row))).toBeNull();
     expect(times).toBe(3);
     expect(await told(eva)).toEqual({ free: '250', coming: '0', can: '250', isSending: false });
+
+    // Catches: the old wallet read and the block that recorded the withdrawal have the
+    // same timestamp. The first read must not hide the money once it is no longer pending.
+    const after = await pictureOf(app, row);
+    if (!after) throw new Error('no savings balance');
+    expect(after.has).toBe(usd(250));
+    expect(after.going).toHaveLength(0);
+    const sameSecond = { ...before, at: after.head.newest.time };
+    const counted = await countedOnce(app, after, sameSecond);
+    expect(counted).toMatchObject({ purse: { has: usd(250), free: usd(250) }, coming: 0n });
   });
 });
 it('adds up to the same in every answer while it comes out by itself', async () => {

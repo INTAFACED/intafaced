@@ -8,9 +8,12 @@ use crate::card_ops_kit::{CUSTOMER, HOLDER, OTHER, Opts, amt, call, text, uuid, 
 use service_kit::json::Json;
 use std::{
     collections::BTreeMap,
-    io::Write,
-    net::{SocketAddr, TcpListener, TcpStream},
-    os::unix::fs::OpenOptionsExt,
+    io::{BufRead, BufReader, Write},
+    net::SocketAddr,
+    os::{
+        fd::OwnedFd,
+        unix::{fs::OpenOptionsExt, net::UnixStream},
+    },
     path::{Path, PathBuf},
     process::{Child, Command},
     time::Duration,
@@ -24,9 +27,11 @@ pub struct PretendBank {
 }
 impl PretendBank {
     pub fn start() -> PretendBank {
-        let addr = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
+        // The child owns its port from the first bind. Only it can announce readiness.
+        let addr = SocketAddr::from(([127, 0, 0, 1], 0));
+        let (ready, report) = UnixStream::pair().unwrap();
+        ready
+            .set_read_timeout(Some(Duration::from_secs(5)))
             .unwrap();
         let dir = std::env::temp_dir().join(uuid());
         std::fs::create_dir(&dir).unwrap();
@@ -34,6 +39,7 @@ impl PretendBank {
         getrandom::fill(&mut key).unwrap();
         keep(&dir, "signing", &key);
         let server = Command::new("node")
+            .stdout(OwnedFd::from(report))
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap())
             .envs(settings(&dir, addr))
@@ -46,13 +52,15 @@ impl PretendBank {
             .spawn()
             .unwrap();
         let mut bank = PretendBank { server, dir, addr };
-        for _ in 0..200 {
-            if TcpStream::connect(addr).is_ok() {
-                break;
-            }
-            assert!(bank.server.try_wait().unwrap().is_none());
-            std::thread::sleep(Duration::from_millis(25));
-        }
+        let port = BufReader::new(ready)
+            .lines()
+            .next()
+            .expect("test bank exited before listening")
+            .expect("test bank did not report its port")
+            .parse::<u16>()
+            .expect("invalid test bank port");
+        assert_ne!(port, 0);
+        bank.addr.set_port(port);
         bank
     }
     pub fn settings(&self) -> BTreeMap<String, String> {
@@ -189,6 +197,8 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
             panic!("no rows")
         };
         assert_eq!(rows.len(), 1);
+        assert_eq!(text(&rows[0], "currency"), "GBP");
+        assert_eq!(text(&rows[0], "minor"), "1001");
         ["id", "kind", "cents", "gone", "waits", "stage"].map(|key| text(&rows[0], key))
     };
     let line = format!("bill:{id}");
@@ -1030,4 +1040,86 @@ fn pay_now_refuses_the_shortfall_without_leaving_an_instruction_while_a_later_in
     k.money().fund(HOLDER, None, "USDC", "9");
     k.door.run_bank_orders().unwrap();
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "160");
+}
+
+#[test]
+fn first_deposits_survive_restart_and_a_closed_account_does_not_stop_another_person() {
+    use crate::support::{partner_of, switch};
+    use service_kit::pg::Pool;
+    use svc_bank::partner::{journal::Postgres, router::Wiring as PartnerWiring};
+
+    let bank = PretendBank::start();
+    let Some(mut k) = with_settings(Opts::default(), bank.settings()) else {
+        return;
+    };
+    k.door = k.door.with_transfers(Wiring {
+        recipients: Box::<MemoryIdentity>::default(),
+        lock: Box::<MemoryIdentity>::default(),
+        extras: Box::<MemoryIdentity>::default(),
+        ..Wiring::none()
+    });
+    let file = bank.book();
+    let tell = |account: &Json, id: &str, kind: &str| {
+        let next = Command::new("node")
+            .arg("--input-type=module")
+            .arg("-e")
+            .arg(r#"
+              import {DatabaseSync} from 'node:sqlite';
+              import {bankBook} from '../../packages/pretend-rails/src/bank-book.mjs';
+              const [,file,kind,account,reference,ref]=process.argv;
+              const {incoming}=bankBook(new DatabaseSync(file),Date.now);
+              if (!incoming({kind,account,reference,ref,cents:'345'})) throw new Error('test payment');
+            "#)
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .arg(&file).arg(kind).arg(text(account,"account")).arg(text(account,"reference")).arg(id)
+            .status().unwrap();
+        assert!(next.success());
+    };
+    // Before the first version wrote the empty Spending account, the
+    // assignment alone survived. Recreate that with an in-memory book.
+    let older = call(&k, HOLDER, CUSTOMER, "bankPay.receive", &Json::Null).ok();
+    let reopen = |people: &[&str]| PartnerWiring {
+        partner: Some(partner_of(people).with_journal(Box::new(Postgres(Pool::new(&k.db.url, 1))))),
+        freeze: Box::new(k.posting.clone()),
+        cash_legs: None,
+        pay_in: None,
+    };
+    k.door = k.door.with_partner(reopen(&[OTHER]));
+    let newer = call(&k, OTHER, CUSTOMER, "bankPay.receive", &Json::Null).ok();
+    tell(&older, "first-older", "deposit");
+    tell(&newer, "first-newer", "deposit");
+    k.door = k.door.with_partner(reopen(&[]));
+    assert_eq!(
+        call(&k, OTHER, CUSTOMER, "bankPay.receive", &Json::Null).ok(),
+        newer
+    );
+    // Put a genuinely disabled owner first in the same batch.
+    switch(k.money().0, HOLDER, |s| "on".clone_into(&mut s.custody));
+    let due = || {
+        k.db.client().execute("UPDATE bank.receiving_accounts SET retry_ms=CASE WHEN user_id=$1 THEN 0 ELSE 1 END", &[&HOLDER]).unwrap();
+    };
+    due();
+    assert!(k.door.run_bank_orders().is_err());
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "0");
+    assert_eq!(k.money().holds(OTHER, None, "USDC"), "3.45");
+    tell(&newer, "first-newer", "recall");
+    due();
+    assert!(k.door.run_bank_orders().is_err());
+    assert_eq!(k.money().holds(OTHER, None, "USDC"), "0");
+    // A cold start with no explicit switch can recover the older assignment
+    // from the matching statement, even with no entry for that user on disk.
+    k.door = k.door.with_partner(reopen(&[]));
+    for _ in 0..2 {
+        due();
+        k.door.run_bank_orders().unwrap();
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "3.45");
+        assert_eq!(k.money().holds(OTHER, None, "USDC"), "0");
+        assert!(
+            call(&k, HOLDER, CUSTOMER, "bankPay.receive", &Json::Null)
+                .ok()
+                .compact()
+                .contains("credited")
+        );
+        k.door = k.door.with_partner(reopen(&[]));
+    }
 }

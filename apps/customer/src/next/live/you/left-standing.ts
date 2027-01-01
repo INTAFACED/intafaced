@@ -7,7 +7,7 @@ import type { LeftStanding } from '../../plug/person';
 export async function leftStanding(api: ApiClient): Promise<LeftStanding> {
   const answer = await api.call(VENUE_FREEZE_LEFT, {});
   if (!answer.ok) throw new Error('What a freeze left at the exchange can’t be read right now.');
-  const { stops, orders, unread } = answer.data;
+  const { stops, orders, keeps, unread } = answer.data;
   return {
     stops: stops.map(({ id, symbol, holds, size, price }) => ({ id, coin: coinName(symbol), holds, size, price })),
     orders: orders.map((one, i) => ({
@@ -18,6 +18,7 @@ export async function leftStanding(api: ApiClient): Promise<LeftStanding> {
       price: one.price,
       stopCannotFollow: one.stopCannotFollow,
     })),
+    keeps: keeps.map(({ id, symbol, size, price }) => ({ id, coin: coinName(symbol), size, price })),
     unread: unread.length > 0,
   };
 }

@@ -2,6 +2,7 @@
 import { dayGainOf, madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { byForce } from '../../base/activity-amounts.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
+import { drawn } from '../../base/cents.ts';
 import { toIdeaPage } from '../../base/lab-of.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { type CSSProperties, type JSX, type ReactNode, useContext, useId, useMemo, useRef, useState } from 'react';
@@ -151,7 +152,7 @@ function Past({ points, range, of }: { points: readonly Point[] | null; range: R
           <i className="dot" style={{ left: `${(all.x(p.t) / W) * 100}%`, top: `${all.y(p.v)}px` }} />
           <b className={p.t > (all.t0 + all.t1) / 2 ? 'left' : ''} style={{ left: `${(all.x(p.t) / W) * 100}%` }}>
             {range === '1D' ? hour(p.t) : range === '1W' ? `${day(p.t)}, ${hour(p.t)}` : day(p.t)}
-            <strong>{cash(p.v.toFixed(2))}</strong>
+            <strong>{cash(drawn(p.v))}</strong>
           </b>
         </>
       ) : null}
@@ -436,7 +437,7 @@ export function NextIs(): JSX.Element {
       .sort((a, b) => Math.abs(Number(b.carry!.day)) - Math.abs(Number(a.carry!.day)));
   return (
     <div className="lists">
-      <Head name="What comes next" more="By itself, whether you look or not" />
+      <Head name="Upcoming" more="Scheduled activity and price triggers" />
       {leaving ? <Say>{leaving.words}</Say> : null}
       {timed.length ? (
         <Group name="At a time" more="in">
@@ -446,7 +447,7 @@ export function NextIs(): JSX.Element {
         </Group>
       ) : null}
       {near.length ? (
-        <Group name="At a price, the nearest first" more="from now, and how far">
+        <Group name="Nearest price triggers" more="Change · Distance">
           {near.map((x) => (
             <Then key={x.id} x={x} />
           ))}
@@ -500,7 +501,7 @@ export function ToldIs({ words, good, title }: { words: string; good: boolean; t
         </div>
       )}
       {all.length ? (
-        <Group name="Comes next" more="from now, and how far">
+        <Group name="Upcoming" more="Change · Distance">
           {all.map((x) => (
             <Then key={x.id} x={x} />
           ))}
@@ -587,32 +588,28 @@ export function LineIs({ id }: { id: string }): JSX.Element {
         >
           <div className="g-lead">
             <strong className={tone(t.result)}>{cash(t.result, true)}</strong>
-            <span>all costs inside</span>
+            <span>after fees and funding</span>
           </div>
           <div className="l-trip">
             <span>
-              In at<b>{priced(m, t.entry)}</b>
+              Entry price<b>{priced(m, t.entry)}</b>
             </span>
             <i className={away < 0 ? 'down' : 'up'}>
               <em>{pct(String(away), 1)}</em>
             </i>
             <span>
-              Out at<b>{priced(m, t.exit)}</b>
+              Exit price<b>{priced(m, t.exit)}</b>
             </span>
           </div>
-          {t.said ? <Tell name={`Its ${stopNoun(t.side)} had promised`}>{cash(t.said.amount, true)}</Tell> : null}
+          {t.said ? <Tell name={`Planned PnL at ${stopNoun(t.side)}`}>{cash(t.said.amount, true)}</Tell> : null}
         </Group>
       ) : null}
       <div className="from-here">
         {plug.deal && made && trades(x.market) ? (
-          <Line
-            to={{ k: 'deal', market: x.market, id: made.record!.id }}
-            face={<Sign of="chart" />}
-            name="This trade, from its first order on"
-          />
+          <Line to={{ k: 'deal', market: x.market, id: made.record!.id }} face={<Sign of="chart" />} name="View trade history" />
         ) : null}
         {x.market ? (
-          <Line to={coinOf(plug, x.market)} face={<Face of={b!} share={m?.group === 'stock'} />} name={`Look at ${m?.name ?? b}`} />
+          <Line to={coinOf(plug, x.market)} face={<Face of={b!} share={m?.group === 'stock'} />} name={`Open market · ${m?.name ?? b}`} />
         ) : (
           <Line to={{ k: 'worth' }} face={<Sign of="wallet" />} name="Everything you have" />
         )}

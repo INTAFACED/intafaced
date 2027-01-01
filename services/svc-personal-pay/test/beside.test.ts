@@ -452,3 +452,22 @@ it('what a freeze kept back stays promised once, and "Pay now" can take the whol
   expect(await w.chain.transfers(lea.wallet.address, max.wallet.address)).toEqual([usd(10)]);
   await until('the purse to agree', () => purse(lea), { good: ({ has, promised }) => has === '0' && promised === '0' });
 });
+
+// Catches: a payment that never left and takes up their day for good.
+it('one to an address that got stuck holds its place in the day for ten minutes and no longer', async () => {
+  const [una, to] = [await w.person('una', { dollars: 50 }), `0x${'a3'.repeat(20)}`];
+  await say(una, 'day', { day: '9' });
+  await w.chain.automine(false);
+  const stuck = await made(una, { to, amount: '8' });
+  await w.ok(una, call.PAYMENT_SIGN, stuck);
+  await until('it to be on its way', () => w.payment(una, stuck.at.id), { good: (p) => p.state === 'sending' && p.waitsFor === null });
+  expect(await shop(una, '8')).toMatchObject({ ok: false, code: 'money.over_day' });
+  // What can still leave names where it goes.
+  const open = await fetch(`${money.url}/v1/open`, { headers: w.door.says(una.key) });
+  expect(await open.json()).toMatchObject({ open: [{ amount: '8', what: { kind: 'person', payee: '0xa3a3…a3a3' } }] });
+  await w.wait(601n);
+  await w.chain.automine(true);
+  await w.chain.finish();
+  await w.until('its time to be over', () => w.payment(una, stuck.at.id), 'missed');
+  await until('the day to be free again', () => shop(una, '8'), { good: (said) => said.ok, everyMs: 200 });
+});

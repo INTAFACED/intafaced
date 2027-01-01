@@ -18,7 +18,11 @@ export interface SelfFreezeConsumers {
   readonly venueAlgo?: Pick<VenueAlgoOrders, 'applySelfFreeze'> | null;
 }
 
-async function applySelfFreeze(consumers: SelfFreezeConsumers, { userId, since }: { userId: string; since: string }): Promise<void> {
+async function applySelfFreeze(
+  consumers: SelfFreezeConsumers,
+  { userId, since }: { userId: string; since: string },
+  by: 'owner' | 'us',
+): Promise<void> {
   const parts: Array<Promise<unknown> | undefined> = [
     consumers.liveRuns?.applySelfFreeze(userId, new Date(since)),
     consumers.agentOrders?.applySelfFreeze(userId),
@@ -29,7 +33,7 @@ async function applySelfFreeze(consumers: SelfFreezeConsumers, { userId, since }
   // one, so neither ends it before that.
   const protections = Promise.resolve(consumers.venueProtections?.applySelfFreeze(userId));
   const stopsAreOver = protections.catch(() => undefined);
-  const coins = stopsAreOver.then(() => consumers.venueSpotConditionals?.applySelfFreeze(userId));
+  const coins = stopsAreOver.then(() => consumers.venueSpotConditionals?.applySelfFreeze(userId, by === 'owner' ? new Date(since) : null));
   parts.push(protections, consumers.venueAlgo?.applySelfFreeze(userId, stopsAreOver), coins);
   const failed = (await Promise.allSettled(parts)).filter((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (failed.length > 0) {
@@ -48,7 +52,7 @@ export async function subscribeSelfFreeze(
 ): Promise<Subscription> {
   return bus.subscribe(
     'selfFreezeApplied',
-    idempotent(async (payload) => applySelfFreeze(consumers, payload), store, 'svc-trade'),
+    idempotent(async (payload) => applySelfFreeze(consumers, payload, 'owner'), store, 'svc-trade'),
     { durable: 'trade-self-freeze' },
   );
 }
@@ -60,7 +64,7 @@ export async function subscribeSupportAccountFreeze(
 ): Promise<Subscription> {
   return bus.subscribe(
     'supportAccountFrozen',
-    idempotent(async (payload) => applySelfFreeze(consumers, payload), store, 'svc-trade'),
+    idempotent(async (payload) => applySelfFreeze(consumers, payload, 'us'), store, 'svc-trade'),
     { durable: 'trade-support-account-freeze' },
   );
 }
@@ -72,7 +76,7 @@ export async function subscribeStaffAccountFreeze(
 ): Promise<Subscription> {
   return bus.subscribe(
     'staffAccountFrozen',
-    idempotent(async (payload) => applySelfFreeze(consumers, payload), store, 'svc-trade'),
+    idempotent(async (payload) => applySelfFreeze(consumers, payload, 'us'), store, 'svc-trade'),
     { durable: 'trade-staff-account-freeze' },
   );
 }

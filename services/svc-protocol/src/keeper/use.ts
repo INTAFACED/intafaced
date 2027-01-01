@@ -182,7 +182,7 @@ export function protectedAccountUse({
     /** Whether a call takes nothing out of protected money and loosens nothing. */
     tightens: ({ chainId, data }: On & { data: string }) => on(chainId, async (at) => whileFrozen.protects(at, hexOf(data))),
 
-    /** For a wallet of ours that signs and sends by itself: asked right before it does. */
+    /** For a wallet that we made: asked right before it hands anything in to this contract. */
     keptBack: (userId: string, { chainId, from, data }: On & { from: string; data: string }) =>
       on(chainId, async (at): Promise<Held | NotWith | null> => {
         const call = { by: userId, from: getAddress(from), data: hexOf(data) };

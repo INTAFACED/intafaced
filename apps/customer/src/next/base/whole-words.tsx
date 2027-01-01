@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 
-const WHOLE = /(auto-(?:sell|close)\b\.?)/;
-/** A sentence in which "auto-sell" stays on one line: a browser breaks a word at its hyphen, and a title ended with "no auto-". */
+const WHOLE = /(stop loss\b\.?)/i;
+/** A sentence in which "stop loss" stays on one line: keep the two words together. */
 export const WholeWords = ({ children }: { children: string }): JSX.Element => (
   <>
     {children.split(WHOLE).map((x, i) =>

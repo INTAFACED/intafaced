@@ -206,7 +206,7 @@ describe('the door', () => {
     expect(third.at().at).toBe('name');
   });
 
-  // Catches: "If sell everything has an account, 6 digits are on their way to it", said on the page for a new account.
+  // Catches: "If sell everything has an account, we sent a code to it", said on the page for a new account.
   it('sends no code to what can’t be an address, and takes a name only from whoever has an account', async () => {
     const one = door({ loginCodeRequest: CODE_SENT });
     await one.enter({ do: 'open', fresh: true });
@@ -337,7 +337,7 @@ describe('the door', () => {
     it('looks who this is when that answer was lost, and asks about them when it was a no', async () => {
       const lost = await proved(signedUp, () => LOST);
       expect(lost.look).toHaveBeenCalled();
-      expect(lost.at()).toMatchObject({ at: 'name', said: expect.stringContaining('Sign in with your address') });
+      expect(lost.at()).toMatchObject({ at: 'name', said: expect.stringContaining('Try signing in with your email') });
       const refused = await proved(signedUp, () => no('identity.age_rule_unset'));
       expect(refused.at()).toMatchObject({ at: 'about you', email: 'new@example.com' });
     });
@@ -373,7 +373,7 @@ describe('the door', () => {
       expect(one.at()).toMatchObject({ at: 'in', new: true });
       const two = await fresh(() => LOST);
       await two.enter(ME_NEW);
-      expect(two.at()).toMatchObject({ at: 'name', said: expect.stringContaining('Sign in with your address') });
+      expect(two.at()).toMatchObject({ at: 'name', said: expect.stringContaining('Try signing in with your email') });
       expect(two.finished()).toHaveLength(1);
     });
   });
@@ -444,7 +444,10 @@ describe('the door', () => {
       const one = door({ completePasswordReset: () => no('auth.reset_proof_invalid') }, undefined, mail);
       await one.enter({ do: 'open', help: true });
       await one.enter({ do: 'use the link', password: NEW });
-      expect(one.at()).toMatchObject({ at: 'link', dead: expect.stringContaining('doesn’t work any more') });
+      expect(one.at()).toMatchObject({
+        at: 'link',
+        dead: expect.stringContaining('has expired, was already used or was replaced by a newer link'),
+      });
       const cut = door({}, undefined, { for: 'get back in', token: '' });
       await cut.enter({ do: 'open', help: true });
       expect(cut.at()).toMatchObject({ at: 'link', dead: expect.any(String) });

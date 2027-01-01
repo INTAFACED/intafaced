@@ -3,6 +3,7 @@
  * calls an approval is a permission here, and it is said what it allows, until when, and how it ends. Nothing is called done before the network can't
  * take it back.
  */
+import { noBetter, noLess } from '../../base/cents.ts';
 import { cmp, mul, plain, round } from '../../base/dec.ts';
 import { dateWords, timeWords } from '../../base/locale.ts';
 import type { Dec } from '../../plug.ts';
@@ -22,7 +23,7 @@ export function about(x: Sum): string {
 function feeIn(x: Sum, one: Dec | null): string {
   const price = x.asset === 'USDC' ? '1' : x.asset === 'ETH' ? one : null;
   if (price) {
-    const dollars = round(mul(x.amount, price, 'ceil'), 2, 'ceil');
+    const dollars = noLess(mul(x.amount, price, 'ceil'));
     return cmp(dollars, '0.01') <= 0 ? 'about a cent' : `about ${exact(dollars)}`;
   }
   const zeros = /^0\.(0*)/.exec(x.amount)?.[1]?.length;
@@ -60,7 +61,7 @@ export const walletSays = (own: WalletHas, coin: string, buys = false): string |
         ? `How much ${coin} your own wallet holds isn’t known until you show that it’s yours.${buys ? ' Press Buy, then “From my wallet”.' : ''}`
         : null;
 /** What there is of it. Dollars in cents, rounded down: never more than there are. */
-export const thereIs = (x: Sum): string => sum(x.asset === 'USDC' ? { ...x, amount: round(x.amount, 2, 'floor') } : x);
+export const thereIs = (x: Sum): string => sum(x.asset === 'USDC' ? { ...x, amount: noBetter(x.amount) } : x);
 /** Their money is there, only on a network where nothing can be ordered from the wallet: without this, "no dollars" reads as if it were gone. */
 export const liesOn = (x: Sum & { on: readonly string[] }, network: string): string =>
   `${thereIs(x)} of yours lies on ${x.on.length > 2 ? `${x.on.length} other networks` : x.on.join(' and ')}. An order from your wallet can use only what is on ${network}.`;

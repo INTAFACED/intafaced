@@ -35,12 +35,13 @@ import {
   type VenueOrder,
   type VenuePosition,
 } from '../../../features/trade/plain';
+import { restingExits } from '../../../features/trade/screen/futures/exit-figures';
 import type { Draft, Preview, Problem, Short, Trail } from '../../plug';
 import type { Offered } from '../access';
 import { bareMargin, behindTrade, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
 import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
-import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, type Facts, type Frees } from './facts';
+import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, shifted, type Facts, type Frees } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
 import { aimsOf, allOf, inParts, partsOf, sharesWrong, standingShares, tooSmallFor, type Aimed } from './targets';
 import { beginTrail, legWith, sameTrail, trailOf } from './trail';
@@ -215,7 +216,6 @@ export const onlyCancelsWhy = (f: Facts, otherwise: string): [code: string, word
 
 /** What the contract can ask and this engine doesn't do yet is refused, never left out in silence. */
 function notYet(draft: Open): string | null {
-  if (draft.when !== undefined) return "An order that waits for a price isn't possible here.";
   if (draft.closesOnly) return 'To make a position smaller, close a part of it.';
   if (draft.lasts !== undefined && draft.lasts !== 'rests' && draft.lasts !== 'maker only')
     return 'An order rests here until it fills or you cancel it. Nothing else is possible here.';
@@ -379,6 +379,7 @@ function oldStop(
  * stand there, the order stays as it was written, and the reason is said. Where the old stop follows the price, the added part gets one that follows too.
  */
 export function judgeOpen(asked: Open, f: Facts, depth: Depth | null = null): Judged<OpenOrder> {
+  if (asked.when !== undefined) return judgeWhen(asked, f);
   if (asked.spread) {
     const bare = judgeAmount({ ...asked, cover: 'no' }, f, null);
     const extra = rarerNow();
@@ -401,8 +402,57 @@ export function judgeOpen(asked: Open, f: Facts, depth: Depth | null = null): Ju
   return { problems, order: null, preview: { ...judged.preview, problems } };
 }
 
+/** The price has gone through the one it was to wait for. */
+export const WHEN_PASSED = 'next.when_passed';
+/** Why an entry can't wait at the exchange for this price. External: a trigger entry is judged by the mark, and brings exits only through our service. */
+function whenWrong(asked: Open, { market, status }: Facts): Found | null {
+  const coin = coinOf(market.symbol);
+  const no = (field: Problem['field'], code: string, words: string): Found => ({ field, code, words, weight: 'stops' });
+  const [when, mark] = [asked.when!, market.mark.known ? market.mark.value : null];
+  if (status.entersOnTrigger !== true || market.kind !== 'perpetual')
+    return no('market', 'next.not_here', `Stop entries aren't possible in ${coin}. Use a limit order.`);
+  if (!above(when)) return no('price', 'next.when_missing', 'Set the price it waits for, above zero.');
+  if (!onStep(when, priceStepOf(market, when)))
+    return no('price', 'next.price_step', `Prices in ${coin} move in steps of ${shown(priceStepOf(market, when))}.`);
+  if (mark === null) return no('market', 'next.no_price', `The price of ${coin} isn't known right now, so this order can't be checked.`);
+  const long = asked.side === 'long';
+  if (long ? dec(when)! <= dec(mark)! : dec(when)! >= dec(mark)!)
+    return no(
+      'price',
+      WHEN_PASSED,
+      `${coin} is at ${shown(mark)}, already ${long ? 'above' : 'below'} ${shown(when)}. To ${long ? 'buy lower' : 'sell higher'}, use a limit order.`,
+    );
+  if (asked.spread) return no('market', 'next.not_here', "An order in pieces can't be a stop entry.");
+  if (asked.lasts !== undefined && asked.lasts !== 'rests')
+    return no('price', 'next.not_here', 'A stop entry stays until it fires or you cancel it.');
+  if (asked.trail)
+    return no('stop', 'next.when_stop_fixed', 'Set the stop as a price for now. It can follow the price once the order has filled.');
+  if (inParts(aimsOf(asked)))
+    return no('target', 'next.when_one_target', 'Set one target for all of it for now. You can split it once the order has filled.');
+  if ((asked.stop !== 'none' || aimsOf(asked).length > 0) && status.exitsOnTriggerEntry !== true)
+    return no('stop', 'next.stop_not_together', "Nobody could set this order's stop once it fills, so it isn't sent.");
+  return null;
+}
+
+/**
+ * An entry that waits at the exchange for a price on the far side of the market: buy above, sell below. It is judged as the order it becomes there, so its
+ * size, stop, fees and worst price come from that price. What the account will hold by then nobody knows, so the money is what it has now.
+ */
+function judgeWhen(asked: Open, f: Facts): Judged<OpenOrder> {
+  const wrong = whenWrong(asked, f);
+  if (wrong && wrong.field !== 'stop' && wrong.field !== 'target' && wrong.code !== WHEN_PASSED)
+    return { problems: [wrong], order: null, preview: { ...blank(f), problems: [wrong] } };
+  const { trail: _follows, targets: _parts, ...alone } = asked;
+  const judged = judgeStill(wrong ? alone : asked, shifted(f, canonical(asked.when!)), null);
+  if (!wrong) return judged;
+  const problems = [wrong, ...judged.problems];
+  return { problems, order: null, preview: { ...judged.preview, problems } };
+}
+
 function judgeStill(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrder> {
   return withOldStop(draft, f, {
+    // Our service sets the stop of an order that waits for a breakout as a price.
+    follows: draft.when === undefined,
     judge: (stop, trail) => {
       const { cover: _with, ...alone } = draft;
       return trail ? judgeOpen({ ...alone, stop, trail }, f, depth) : judgeAmount({ ...draft, stop }, f, depth);
@@ -664,9 +714,15 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
         `At ${shown(price)} it would trade at once, and post only means that it waits. Set a price ${side === 'buy' ? 'below' : 'above'} ${shown(meets!)}.`,
       );
   }
-  const passed = draft.kind === 'limit' && draft.lasts !== 'maker only' && price && meets ? passedWords(draft.side, price, meets) : null;
+  /** It goes later: at its own price, or once the market gets to the one it waits for. */
+  const later = rests || draft.when !== undefined;
+  const passed =
+    draft.when === undefined && draft.kind === 'limit' && draft.lasts !== 'maker only' && price && meets
+      ? passedWords(draft.side, price, meets)
+      : null;
   if (passed) problems.push({ field: 'price', code: PASSED, words: passed, weight: 'warns' });
-  const against = rests ? price : mark;
+  // One that waits for a breakout gets in anywhere between that price and its limit, so a target lies past both.
+  const reaching = draft.when !== undefined && draft.kind === 'limit' && price !== null && mark !== null && further(side, price, mark);
   const exits: ExitLeg[] = [];
   const aims = aimsOf(draft);
   const shares = sharesWrong(aims, status.severalTargets === true);
@@ -676,6 +732,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     ...aims.map((one) => ['take_profit', one.at, one.name] as const),
   ]) {
     const field = kind === 'stop_loss' ? 'stop' : 'target';
+    const against = rests || (reaching && kind === 'take_profit') ? price : mark;
     if (!above(at)) stops(field, `trade.exit.not_number`, `Set ${name} as a price above zero, or say you want none.`);
     else if (!onStep(at, priceStepOf(market, at)))
       stops(field, 'trade.exit.off_step', `Prices in ${coin} move in steps of ${shown(priceStepOf(market, at))}.`);
@@ -691,7 +748,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       exits.push(legWith(kind, at, kind === 'stop_loss' ? draft.trail : undefined));
     }
   }
-  if (exits.length > 0 && !signsExitsWithEntry({ status, market }, false, exits))
+  if (exits.length > 0 && draft.when === undefined && !signsExitsWithEntry({ status, market }, false, exits))
     stops(
       'stop',
       'next.stop_not_together',
@@ -707,8 +764,8 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       'next.stops_not_allowed',
       'Allow INTAFACED to place each piece while you are away. The same permission lets it set stops.',
     );
-  const asksStops = exits.length > 0 && rests && f.stopsAllowed === false;
-  if (exits.length > 0 && rests && f.stopsAllowed === null)
+  const asksStops = exits.length > 0 && later && f.stopsAllowed === false;
+  if (exits.length > 0 && later && f.stopsAllowed === null)
     stops(
       'stop',
       'next.stops_unread',
@@ -719,7 +776,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       'stop',
       f.feeAllowed === false ? 'stops and fee' : 'stops',
       'next.stops_not_allowed',
-      `A limit order can fill in parts. Allow INTAFACED to set your stop on each part first, or trade at market.${f.feeAllowed === false ? ` The same step agrees to our fee. ${feeWords(status)}` : ''}`,
+      `${draft.when === undefined ? 'A limit order can fill in parts. Allow INTAFACED to set your stop on each part first, or trade at market.' : 'It can fill while you are away. Allow INTAFACED to set your stop the moment it does.'}${f.feeAllowed === false ? ` The same step agrees to our fee. ${feeWords(status)}` : ''}`,
     );
   if (f.feeAllowed === null) problems.push(feeUnread(f));
   else if (!f.feeAllowed && !asksStops) asks('account', 'fee', 'next.fee_not_allowed', feeFirst(status).words);
@@ -864,7 +921,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     inAndOut: inAndOut(depth, size, taker === null ? null : sumDecimals([taker, builderBps ?? '0'])),
     ifTarget: held ? decOrNull(targets?.whole ?? null) : own(atTarget),
     ...(unpaid && (unpaid.stop ?? unpaid.target) !== null ? { bare: unpaid } : {}),
-    ...(held || rests ? { ownAt: { stop: exitAt('stop_loss'), target: exitAt('take_profit') } } : {}),
+    ...(held || later ? { ownAt: { stop: exitAt('stop_loss'), target: exitAt('take_profit') } } : {}),
     ...(held && atStop ? { ownIfStop: own(atStop) } : {}),
     ...(held && atTarget ? { ownIfTarget: own(atTarget) } : {}),
     // Counted from the same price as the sum of them: for a market order the likely one, else the limit.
@@ -895,7 +952,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       found.push({
         field: 'stop',
         code: 'next.part_without_stop',
-        words: coverWords(stops, coin, rests, 'it fills', held!.side),
+        words: coverWords(stops, coin, later, 'it fills', held!.side),
         weight: 'warns',
       });
     return {
@@ -905,7 +962,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       ...(none ? { noLiquidationAfter: true } : {}),
       ...reaches(side, reach, atReach, end),
       // An order that waits for its price changes nothing on the position yet, and without one there is nothing to guard yet.
-      exits: rests
+      exits: later
         ? held && standsOn(held, f)
         : held
           ? { stop: stops?.first ?? null, target: targets?.first ?? null }
@@ -921,7 +978,17 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     const at = leg[0] === 'take_profit' && several ? aimed.findIndex((one) => canonical(one.at) === leg[1]) : -1;
     return at < 0 || aimed[at]!.size === canonical(size!) ? leg : [leg[0], leg[1], undefined, aimed[at]!.size];
   });
-  const order: OpenOrder = { side, type: draft.kind, size, price, exits: legs, rests, atStop, ending, ...(lossEntry ? { lossEntry } : {}) };
+  const order: OpenOrder = {
+    side,
+    type: draft.kind,
+    size,
+    price,
+    exits: legs,
+    rests: later,
+    atStop,
+    ending,
+    ...(lossEntry ? { lossEntry } : {}),
+  };
   const found = known.problems as readonly Found[];
   return { problems: found, order: found.some((one) => one.weight === 'stops') ? null : order, preview: known };
 }
@@ -1051,7 +1118,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
     stops(
       'size',
       'next.whole_close_taken',
-      `Your stop and your target each close all of your ${coin} already, so a limit for all of it can't go next to them. ${rests ? 'Move the target instead, or close a part.' : 'Close at the market instead, or close a part.'}`,
+      `Your stop and your target each close all of your ${coin} already, so a limit for all of it can't go next to them. ${rests ? 'Move take profit instead, or close a part.' : 'Close at the market instead, or close a part.'}`,
     );
   const small = underSmallestOrder(market, { size, markPrice: limit ? price : position.markPrice });
   if (small && !(whole && !limit))
@@ -1315,17 +1382,7 @@ export interface ProtectOrder {
 
 /** The stops or the targets that guard a position now. One that waits for its entry guards nothing yet. */
 export function exitsOn(position: VenuePosition, orders: readonly VenueOrder[], role: ExitLeg[0]): VenueOrder[] {
-  const side = closingSide(position.side);
-  const is = role === 'stop_loss' ? /stop/ : /take_profit|target/;
-  return orders.filter(
-    (o) =>
-      o.symbol === position.symbol &&
-      o.side === side &&
-      o.reduceOnly &&
-      !o.waitsForEntry &&
-      o.trigger?.state === 'waiting' &&
-      is.test(o.trigger.role),
-  );
+  return restingExits(position, orders, role);
 }
 
 /** What our service calls it when a rule of the person's own turns an order down. */
@@ -1458,7 +1515,7 @@ export const coverWords = (
   side?: 'long' | 'short',
 ): string => {
   const noun = side ? stopNoun(side) : 'stop';
-  const stops = `${rests ? `Once ${fills}, the` : 'The'} ${noun}s cover`;
+  const stops = `${rests ? `Once ${fills}, the` : 'The'} ${noun}${side ? 'es' : 's'} cover`;
   return closes < of
     ? `${stops} ${shown(str(closes))} of ${shown(str(of))} ${coin}. The rest has no ${noun}.`
     : `${stops} all ${shown(str(of))} ${coin}.`;

@@ -131,13 +131,13 @@ it('says no liquidation price from a list of before', () => {
   expect(row?.title).toBe('Your ETH liquidation price can’t be confirmed');
   expect(JSON.stringify(row)).not.toMatch(/1,?234\.5/);
 });
-// Catches: "No. ETH has no auto-sell; … would cost $300" while the trades are of before: Home's line has no word for that and always looks like new, so
+// Catches: "No. ETH has no stop loss; … would cost $300" while the trades are of before: Home's line has no word for that and always looks like new, so
 // the loss of then stood as today's answer, with its button.
 it.each(['positions', 'orders', 'dangers'] as const)('takes no loss from Home’s line while the %s are of before', (part) => {
   const bare = { ...ethPos, stop: null },
     fix = { do: 'protect', market: ETH.id, stop: '1455', target: 'keep' } as const,
-    words = 'Your ETH trade has no auto-sell; this year’s worst drop would cost $300. Want one?',
-    line = { id: 'leave:ETH-PERP', moment: 'leave', words, button: 'Set auto-sell', press: fix, stake: '300', until: null, market: ETH.id },
+    words = 'Your ETH trade has no stop loss; this year’s worst drop would cost $300. Want one?',
+    line = { id: 'leave:ETH-PERP', moment: 'leave', words, button: 'Set stop loss', press: fix, stake: '300', until: null, market: ETH.id },
     feeds = { positions: [bare], orders: [], dangers: [{ kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: '300', fix }] };
   let is: 'known' | 'old' = 'known';
   const plug = basePlug({
@@ -328,7 +328,7 @@ it('never offers a close or market order under stop, target or alert phrases eve
   box.type('remove target eth');
   expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the target away');
   box.type('cancel stop eth');
-  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the auto-sell away');
+  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the stop loss away');
 });
 
 // Catches: the command box falling back to a runnable suggestion once the prefilled form refuses an explicit number.
@@ -685,8 +685,8 @@ it('offers the stop with its answer also when Home and the desk stay quiet about
   const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop });
   box.open('Am I safe?');
   const row = box.read().rows[0]!;
-  expect(row.title).toContain('No. Your ETH trade has no auto-sell');
-  expect(row.acts?.map((one) => one.title)).toEqual(['Set auto-sell']);
+  expect(row.title).toContain('No. Your ETH trade has no stop loss');
+  expect(row.acts?.map((one) => one.title)).toEqual(['Set stop loss']);
   box.run(row);
   expect(prepareStop.mock.calls[0]?.[0]).toMatchObject({ market: ETH.id, press: fix });
   box.close();
@@ -791,7 +791,7 @@ it('keeps the answer, its button and its Enter while the walk is still on its wa
   const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop }, { now: () => at });
   box.open('Am I safe?');
   const before = box.read().rows[0]!;
-  expect(before.title).toContain('No. ETH and BTC have no auto-sell; ');
+  expect(before.title).toContain('No. ETH and BTC have no stop loss; ');
   at = 5000;
   walk = live({ walk: { is: 'not yet', line: 'BTC has no stop.', fix: fix('BTC-PERP', '47530') } }).read() as typeof walk;
   expect(box.turned(before)).toBe(false);
@@ -994,7 +994,7 @@ it('says that there is nothing yet when a visitor asks what a move would do, and
     box.open(text);
     expect([text, box.read().rows.map((r) => r.title)]).toEqual([
       text,
-      ['You have no trades here yet. Borrow a public account on Home, or sign in.'],
+      ['You have no trades here yet. View a public account on Home, or sign in.'],
     ]);
   }
   box.run(box.read().rows[0]!);
@@ -1050,27 +1050,27 @@ it('answers for the account on screen while somebody only looks at it, says whos
   const both = (words: string) => [words, words];
   const ant = trade('ANT-PERP', '20000');
   const covered = { stop: ethPos.stop };
-  expect(says('Am I safe?', [trade('HYPE-PERP', '3400'), ant])).toEqual(both('This account: no. ANT and HYPE have no auto-sell.'));
-  expect(says('Am I safe?', [trade('HYPE-PERP', '3400', covered), ant], 'person')).toEqual(both('This account: no. ANT has no auto-sell.'));
-  expect(says('Bin ich sicher?', [ant])).toEqual(both('Dieses Konto: nein. ANT hat keinen Auto-Verkauf.'));
+  expect(says('Am I safe?', [trade('HYPE-PERP', '3400'), ant])).toEqual(both('This account: no. ANT and HYPE have no stop loss.'));
+  expect(says('Am I safe?', [trade('HYPE-PERP', '3400', covered), ant], 'person')).toEqual(both('This account: no. ANT has no stop loss.'));
+  expect(says('Bin ich sicher?', [ant])).toEqual(both('Dieses Konto: nein. ANT hat keinen Stop-Loss.'));
   const antShort = trade('ANT-PERP', '20000', { side: 'short' });
-  expect(says('Am I safe?', [antShort])).toEqual(both('This account: no. ANT has no auto-close.'));
-  expect(says('Bin ich sicher?', [antShort])).toEqual(both('Dieses Konto: nein. ANT hat keinen Auto-Ausstieg.'));
+  expect(says('Am I safe?', [antShort])).toEqual(both('This account: no. ANT has no stop loss.'));
+  expect(says('Bin ich sicher?', [antShort])).toEqual(both('Dieses Konto: nein. ANT hat keinen Stop-Loss.'));
   expect(says('Am I safe?', [ant, trade('A-PERP', '3'), trade('B-PERP', '2'), trade('C-PERP', '1')])).toEqual(
-    both('This account: no. ANT, A, B and C have no auto-sell.'),
+    both('This account: no. ANT, A, B and C have no stop loss.'),
   );
   // Asked the other way round, a "no" would say the opposite of the truth.
   for (const asked of ['Am I in trouble?', 'Am I at risk?', 'Should I worry?', 'Are any trades without a stop?'])
-    expect(says(asked, [ant]), asked).toEqual(both('This account: ANT has no auto-sell.'));
-  expect(says('Bin ich in Gefahr?', [ant])).toEqual(both('Dieses Konto: ANT hat keinen Auto-Verkauf.'));
+    expect(says(asked, [ant]), asked).toEqual(both('This account: ANT has no stop loss.'));
+  expect(says('Bin ich in Gefahr?', [ant])).toEqual(both('Dieses Konto: ANT hat keinen Stop-Loss.'));
   expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(
-    both('This account: every trade has an auto-sell for all of it. More can’t be checked from here.'),
+    both('This account: every trade has a stop loss for all of it. More can’t be checked from here.'),
   );
-  expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its auto-sells couldn’t be read.'));
+  expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its stop losses couldn’t be read.'));
   expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));
-  // Catches: "every trade has an auto-sell for all of it" still told after the connection was gone. One missing price isn't that.
+  // Catches: "every trade has a stop loss for all of it" still told after the connection was gone. One missing price isn't that.
   trades = 'old';
-  expect(says('Am I safe?', [{ ...ant, ...covered }])[0]).toContain('every trade has an auto-sell');
+  expect(says('Am I safe?', [{ ...ant, ...covered }])[0]).toContain('every trade has a stop loss');
   prices = 'old';
   expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(both('This account’s current risk can’t be confirmed.'));
   expect(says('How far am I from liquidation?', [])).toEqual(both('This account’s current risk can’t be confirmed.'));
@@ -1131,11 +1131,11 @@ describe('"Am I safe?" for somebody who owns the coin that they trade', () => {
   it('takes it along to the stop, and the sentence is then about the trade alone', () => {
     const row = asks('Am I safe?', btc('long', stopped('45000')), live([own('trading')]), safe('401.5'));
     expect(row.title).toBe(
-      'If your auto-sell is hit, your trade loses about $402 from here, not counting the BTC you own. A sudden jump can cost more.',
+      'If your stop loss is hit, your trade loses about $402 from here, not counting the BTC you own. A sudden jump can cost more.',
     );
-    expect(row.picture).toMatchObject({ change: '-801.5', after: '9198.5', says: 'If your auto-sell is hit' });
+    expect(row.picture).toMatchObject({ change: '-801.5', after: '9198.5', says: 'If your stop loss is hit' });
     expect(asks('Bin ich sicher?', btc('short', stopped('55000')), live([own('trading')]), safe('401.5')).title).toMatch(
-      /^Wenn dein Auto-Ausstieg greift, verliert dein Trade von jetzt an etwa 402 USD, deine eigenen BTC nicht mitgezählt\./,
+      /^Wenn dein Stop-Loss greift, verliert dein Trade von jetzt an etwa 402 USD, deine eigenen BTC nicht mitgezählt\./,
     );
   });
   it('says what of it isn’t in the figure, and has no figure while nobody knows', () => {
@@ -1618,7 +1618,7 @@ it('says what can still hurt, and not what today already cost', () => {
     gapBox.close();
   }
 
-  // A limit-price stop is flagged as kind:'no stop' danger, yet coverOf(pos) is 'whole': keep the danger's real reason, never claim no auto-sell.
+  // A limit-price stop is flagged as kind:'no stop' danger, yet coverOf(pos) is 'whole': keep the danger's real reason, never claim no stop loss.
   const limitStopPos = partial<Position>({
     market: 'BTC-PERP',
     side: 'long',
@@ -1655,7 +1655,7 @@ it('says what can still hurt, and not what today already cost', () => {
   const walk = partial<Walk>({ is: 'go', covered: true });
   const both = [partial<Position>({}), partial<Position>({})];
   expect(said({ line: offer, positions: both, orders: [], dangers: [stop('96057.28'), stop('71000')], walk })).toBe(
-    'If both auto-sells are hit, your account drops by about $167,058 from here. A sudden jump can cost more.',
+    'If both stop losses are hit, your account drops by about $167,058 from here. A sudden jump can cost more.',
   );
   const reached = { ...offer, words: 'You’ve lost $62,000 today, past your $61,900 limit.', button: 'OK', press: null };
   expect(said({ line: reached, positions: both, orders: [], walk })).toBe('No. You’ve lost $62,000 today, past your $61,900 limit.');
@@ -1707,10 +1707,10 @@ it('names the trade without a stop that would cost most, whatever the exchange l
   };
   const first = answerQuestion(questionOf('Am I safe?')!, facts);
   // 0.1865 × 3,900,000 + 0.2106 × 2,450,000
-  expect(sentence(first)).toBe('No. ETH and BTC have no auto-sell; each one’s worst day this year would cost $1,243,320 together.');
-  expect([first.market, first.todo]).toEqual(['ETH-PERP', 'Set auto-sell for ETH']);
+  expect(sentence(first)).toBe('No. ETH and BTC have no stop loss; each one’s worst day this year would cost $1,243,320 together.');
+  expect([first.market, first.todo]).toEqual(['ETH-PERP', 'Set stop loss for ETH']);
   expect(sentence(answerQuestion(questionOf('Bin ich sicher?')!, facts))).toContain(
-    'Dein ETH-Kauf hat keinen Auto-Verkauf bei Kursfall. Möchtest du einen?',
+    'Dein ETH-Kauf hat keinen Stop-Loss bei Kursfall. Möchtest du einen?',
   );
   // ETH's past is still on its way: the answer names it from the start and doesn't go from BTC to ETH under somebody's Enter.
   const { 'BTC-PERP': btcOnly } = facts.worstDay;
@@ -1762,7 +1762,7 @@ it('still reports a bare trade and its worst-day cost to "Am I safe?" when proac
     worstDay: { 'BTC-PERP': { down: '0.14', up: '0.12' } },
   });
   expect(reply.is).toBe('no');
-  expect(sentence(reply)).toBe('No. Your BTC trade has no auto-sell; this year’s worst drop would cost $2,520. Want one?');
+  expect(sentence(reply)).toBe('No. Your BTC trade has no stop loss; this year’s worst drop would cost $2,520. Want one?');
 
   const speakingReply = answerQuestion(safeDe, {
     now: 1,
@@ -1770,7 +1770,7 @@ it('still reports a bare trade and its worst-day cost to "Am I safe?" when proac
       moment: 'leave',
       market: 'BTC-PERP',
       words: 'BTC’s worst day this year would close your trade, costing $2,520.',
-      button: 'Set auto-sell',
+      button: 'Set stop loss',
       until: null,
     },
     positions: [bare],
@@ -1778,7 +1778,7 @@ it('still reports a bare trade and its worst-day cost to "Am I safe?" when proac
     dangers: [],
   });
   expect(speakingReply.is).toBe('no');
-  expect(sentence(speakingReply)).toBe('Nein. Dein BTC-Kauf hat keinen Auto-Verkauf bei Kursfall. Möchtest du einen?');
+  expect(sentence(speakingReply)).toBe('Nein. Dein BTC-Kauf hat keinen Stop-Loss bei Kursfall. Möchtest du einen?');
 });
 
 // Catches: command-line "Allow alerts on this device" opening a non-existent person form ("This can’t be done here.") instead of running tell-me-by directly and prompting on push_needs_code.
@@ -1887,9 +1887,9 @@ it('says what a trade too large for one order needs, and Enter shows it instead 
   box.open('Am I safe?');
   const [row] = box.read().rows;
   expect(row!.title).toMatch(
-    /^No\. Your BTC trade has no auto-close; this year’s worst rise would cost \$[\d,]+(\.\d\d)?\. It is too large/,
+    /^No\. Your BTC trade has no stop loss; this year’s worst rise would cost \$[\d,]+(\.\d\d)?\. It is too large/,
   );
-  expect(row!.title).toContain('It is too large for one order, so it needs 2 auto-closes of 461.3 BTC each.');
+  expect(row!.title).toContain('It is too large for one order, so it needs 2 stop losses of 461.3 BTC each.');
   expect(row!.acts?.[0]?.title).toBe('Show BTC');
   box.run(row);
   expect(open).toHaveBeenCalledWith('BTC-PERP');
@@ -1912,7 +1912,7 @@ it('names what a trade can cost and shows it where no stop can be offered', () =
   const box = new Command(plug, { here: () => ETH.id, open, prepareStop });
   box.open('Am I safe?');
   const [row] = box.read().rows;
-  expect(row!.title).toMatch(/^No\. Your BTC trade has no auto-close; this year’s worst rise would cost \$2,063,880\.$/);
+  expect(row!.title).toMatch(/^No\. Your BTC trade has no stop loss; this year’s worst rise would cost \$2,063,880\.$/);
   expect(row!.acts?.[0]?.title).toBe('Show BTC');
   box.run(row);
   expect(open).toHaveBeenCalledWith('BTC-PERP');
@@ -1953,7 +1953,7 @@ it('says whole sentences with both digits of the cents', () => {
 // Catches: a "No" about a stop that may fill too late, without what it can cost.
 it('says what a trade on money of its own can cost at worst, where nothing we offer makes it safe', () => {
   const line =
-    'In a crash the exchange can close the ETH trade before its auto-sell does. The auto-sell holds until 0.1% past its price. At worst you lose the $9.66 set aside for it.';
+    'In a crash the exchange can close the ETH trade before its stop loss does. The stop loss holds until 0.1% past its price. At worst you lose the $9.66 set aside for it.';
   const plug = basePlug({
     positions: live([
       { ...ethPos, stop: { orderId: 's', trigger: '1400', result: '-4', open: '-4', ahead: '-4' }, guardsRead: 'known' as const },
@@ -1965,7 +1965,7 @@ it('says what a trade on money of its own can cost at worst, where nothing we of
   const box = new Command(plug, { here: () => ETH.id, open: vi.fn(), prepareStop: vi.fn() });
   box.open('Am I safe?');
   expect(box.read().rows[0]!.title).toBe(
-    'No. In a crash the exchange can close the ETH trade before its auto-sell does. At worst you lose the $9.66 set aside for it.',
+    'No. In a crash the exchange can close the ETH trade before its stop loss does. At worst you lose the $9.66 set aside for it.',
   );
   box.close();
 });

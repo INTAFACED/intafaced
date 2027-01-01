@@ -34,11 +34,13 @@ import { withPlace } from '../../money/place-dollars';
 import { askTill, depositRoute, spending, till, wallet, walletReads, type WalletChainState } from '../../money/reads';
 import { refusedAs, type Refusal } from '../../orders/words';
 import { wardSays } from '../../pay/limit-says';
-import { answered, api, owner, read, userId, venueStatus, walletNow } from '../../services';
+import { nextDoor } from '../../next-door';
+import { answered, api, made, owner, read, userId, venueStatus, walletNow } from '../../services';
+import { sign } from '../../wallet';
 import type { Entry } from './book';
 import { books, its, mine } from './own';
 import { soonOf, type Soon } from './pace';
-import { nodeFor, pay, paysItself } from './pay';
+import { became, landed, next, nodeFor, pay, paysItself } from './pay';
 import type { Known, Purse } from './person';
 import { depositIn, rowOf, type Row } from './rows';
 import { createSending, gone, networkOf, outFacts, type Passed, type SendingDeps, type Why } from './send';
@@ -241,6 +243,33 @@ const level = derive((get): Answer<boolean> => {
   const user = get(userId);
   return user === null ? { missing: 'unread', why: 'Sign in first.' } : answered(get(levelOf(user)));
 });
+/**
+ * What our service hands in for a wallet that we made: which dollars, on which network. Null: nothing. Asked only where People pay runs, and kept for a minute,
+ * because whoever pays asks the service itself.
+ */
+const handsInOf = perKey((user) =>
+  read(
+    `next-hands-in:${user}`,
+    async (signal) => {
+      const { overviewSchema } = await import('@intafaced/personal-pay-contract');
+      const now = await api.read().scopedRest('people-pay', '/v1/overview', overviewSchema, { signal });
+      if (!now.ok) return now;
+      const { addresses, service, seesNetwork, chainId, token } = now.data.standing;
+      const coin = addresses && service === 'on' && seesNetwork ? { chainId, token: token.toLowerCase() } : null;
+      return { ok: true as const, data: { value: coin, asOf: new Date().toISOString() } };
+    },
+    60_000,
+  ),
+);
+const handsIn = derive((get): Answer<{ readonly chainId: number; readonly token: string; readonly owner: string } | null> => {
+  const [user, own, rooms] = [get(userId), get(made)?.wallet?.address, get(nextDoor)];
+  if (user === null || !own || rooms.is !== 'known' || !rooms.value.some((one) => one.name === 'people-pay')) return { value: null, at: 0 };
+  const now = answered(get(handsInOf(user)));
+  return has(now) ? { ...now, value: now.value && { ...now.value, owner: own.toLowerCase() } } : now;
+});
+type HandsIn = NonNullable<Extract<ReturnType<(typeof handsIn)['read']>, { value: unknown }>['value']>;
+const isHandedIn = (one: HandsIn | null, address: string, { chainId, token }: { chainId: number; token: string | null }): boolean =>
+  one !== null && one.owner === address.toLowerCase() && one.chainId === chainId && one.token === token?.toLowerCase();
 const people = derive((get): Answer<Known> => {
   const now = get(listed);
   if (!has(now)) return now;
@@ -304,6 +333,7 @@ async function limitNow(of: Parameters<SendingDeps['limit']>[0], much: Dec): Pro
 
 export interface SendingJoins {
   readonly payday?: import('../../../plug/payday.ts').PaydayGuard;
+  readonly feels?: NonNullable<SendingDeps['glance']['feels']>;
   readonly acting: () => Acting;
   readonly status: () => VenueUp | null;
   /** Reads what a screen rests on for as long as somebody keeps asking for it. */
@@ -366,11 +396,17 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
   return { value, at: Date.now() };
 });
 
-export function joinSending({ payday, acting, status, whileAsked }: SendingJoins) {
+export function joinSending({ payday, feels, acting, status, whileAsked }: SendingJoins) {
   const priced = whileAsked(
     derive((get) => {
       const now = get(quotes);
       return 'value' in now ? now.value : {};
+    }),
+  );
+  const handedIn = whileAsked(
+    derive((get) => {
+      const now = get(handsIn);
+      return has(now) ? now.value : null;
     }),
   );
   const { start, preview, review, send, reply } = createSending({
@@ -386,6 +422,17 @@ export function joinSending({ payday, acting, status, whileAsked }: SendingJoins
     node: nodeFor,
     elsewhere: (address, chainId) => isElsewhere((one) => one.read(), address, chainId),
     pay,
+    byUs: {
+      takes: async (address, coin) => isHandedIn(await soon(handsIn), address, coin),
+      load: () =>
+        import('./by-us').then(
+          ({ byUs, handsIn: rows }) => rows(byUs({ api: () => api.read(), sign })),
+          () => null,
+        ),
+    },
+    next,
+    became,
+    landed,
     ours: paysItself,
     hides,
     purses: pursesNow,
@@ -410,6 +457,7 @@ export function joinSending({ payday, acting, status, whileAsked }: SendingJoins
       return now.ok ? (now.data?.credits ?? null) : null;
     },
     glance: {
+      ...(feels ? { feels } : {}),
       out: whileAsked(outNow),
       in: whileAsked(inNow),
       till: whileAsked(tillGlance),
@@ -428,6 +476,7 @@ export function joinSending({ payday, acting, status, whileAsked }: SendingJoins
           return now && has(now) ? now.value : null;
         }),
       ),
+      byUs: (address, coin) => isHandedIn(handedIn(), address, coin),
       places: whileAsked(
         derive((get) => {
           const now = get(places);

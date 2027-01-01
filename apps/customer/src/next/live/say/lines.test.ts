@@ -1038,7 +1038,7 @@ describe('is right, and has to stay right', () => {
     do: 'open',
     market: 'BTC-PERP',
     side: 'long',
-    size: { in: 'quote', amount: '110.26' },
+    size: { in: 'quote', amount: '110.25' },
     kind: 'market',
     stop: '44100',
     target: 'none',

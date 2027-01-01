@@ -96,3 +96,19 @@
     gap: 10px;
   }
 }
+/* What the list promises, as long as nothing of it leaves the app. */
+.summit .alertsOpen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 8px;
+  color: var(--soft);
+  border-bottom: 1px solid var(--line);
+  & .tellme {
+    --tell-h: 24px;
+  }
+  & .tellme :is(p, button) {
+    font-size: var(--body);
+  }
+}

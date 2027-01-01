@@ -16,7 +16,7 @@ const APART: Record<Every, { least: number; most: number; open: number }> = {
   week: { least: 7 * DAY, most: 7 * DAY, open: DAY },
   minute: { least: MINUTE, most: FIRST_MINUTES * MINUTE, open: FIRST_MINUTES * MINUTE },
 };
-const OTHER_DAYS = 'What has to be signed can be taken at another time than you read. Nothing was signed.';
+const OTHER_DAYS = 'The payment date in the signing request isn’t the one shown. Nothing was signed.';
 
 export interface Read {
   readonly wallet: string;
@@ -143,5 +143,5 @@ export async function wrongToStop(
       domain.chainId === read.network.chainId &&
       same(domain.verifyingContract, read.network.token),
   );
-  return fits && (await theirNumbers(toSign)) ? null : 'What has to be signed isn’t a stop. Nothing was signed.';
+  return fits && (await theirNumbers(toSign)) ? null : 'The signing request isn’t a cancellation. Nothing was signed.';
 }

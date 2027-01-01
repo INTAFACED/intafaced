@@ -5,7 +5,11 @@ import { expect, it } from 'vitest';
 import { still } from '../../base/known.ts';
 import type { Account, Danger, Known, Order, Plug, Position } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
-import { known } from '../columns/trail.ts';
+import { isStanding, known, pressOf, type Need } from '../columns/trail.ts';
+import { cell } from '../../live/cell.ts';
+import { openVeil } from '../../base/veil.ts';
+import type { DueBill, PaydayPlan } from '../../plug/payday.ts';
+import type { PersonHere, Standing } from '../../plug/person.ts';
 import { useTradeNeeds } from './trade-risks.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -67,4 +71,58 @@ it('keeps Needs mounted when positions are unread, blocks calm on stale empty or
   expect(renderCalm({ positions: fresh([{ ...covered, guardsRead: 'old' }]) })).toBe(false);
   expect(renderCalm({ positions: old([covered]) })).toBe(false);
   expect(renderCalm({ positions: fresh([covered]), orders: { is: 'loading' } })).toBe(false);
+});
+
+it('only an open account with a current missed bill gets a standing link to Account, until the decision is made', () => {
+  const bill: DueBill = { id: 'one', name: 'Rent', amount: '800', dueAt: '2026-12-01', stage: 'reserved', pause: '123', receipt: null };
+  const plan: PaydayPlan = { rule: null, moves: [], bills: [bill, { ...bill, id: 'two', name: 'Water', pause: 'paused' }] };
+  const standing = cell(fresh(partial<Standing>({ is: 'frozen' })));
+  const payPlan = cell(fresh(plan));
+  const plug = partial<Plug>({
+    positions: still(fresh([])),
+    account: still(fresh(partial<Account>({}))),
+    orders: still(fresh([])),
+    dangers: still(fresh([])),
+    person: partial<PersonHere>({ standing }),
+    payPlan,
+  });
+  let rows: Need[] = [];
+  function Probe() {
+    rows = useTradeNeeds([], []).need;
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug })}>
+        <Probe />
+      </HouseIs.Provider>,
+    ),
+  );
+  try {
+    expect(rows).toEqual([]);
+    act(() => standing.set(fresh(partial<Standing>({ is: 'open' }))));
+    expect(rows).toMatchObject([{ words: 'Rent', says: 'Unpaid during the freeze', act: 'Review' }]);
+    expect(isStanding(rows[0]!)).toBe(true);
+    expect(pressOf(plug, rows[0]!)).toEqual({ k: 'account' });
+    let reveal = (): void => {};
+    act(() => {
+      reveal = openVeil({ read: () => true, watch: () => () => {} });
+    });
+    try {
+      expect(rows[0]?.words).toBe('Bill');
+    } finally {
+      act(reveal);
+    }
+    act(() => payPlan.set(old(plan)));
+    expect(rows).toEqual([]);
+    act(() => payPlan.set(fresh(plan)));
+    expect(rows).toHaveLength(1);
+    for (const stage of ['cancelling', 'cancelled', 'paid'] as const) {
+      act(() => payPlan.set(fresh({ ...plan, bills: [{ ...bill, stage }] })));
+      expect(rows).toEqual([]);
+    }
+  } finally {
+    act(() => root.unmount());
+  }
 });

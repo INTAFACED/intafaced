@@ -47,7 +47,7 @@ export function Picture({
   walked?: number | null;
 }): JSX.Element {
   const move = x.of === 'move',
-    stopCol = x.rows.some((r) => r.side === 'short') ? 'Auto-close' : 'Auto-sell';
+    stopCol = 'Stop loss';
   return (
     <div className="ap" data-of={x.of}>
       {x.now === null ? null : <Strip x={x} now={x.now} ink={ink} />}
@@ -302,7 +302,7 @@ function Stop({ r, ink, act }: { r: PictureRow; ink: Ink; act: string | null }):
           <small>{ink.far(r.away)}</small>
         )
       ) : (
-        <strong>{r.cover === 'part' ? 'for a part' : 'too late'}</strong>
+        <strong>{r.cover === 'part' ? 'for a part' : r.cover === 'unsure' ? 'may not hold' : 'too late'}</strong>
       )}
     </>
   );

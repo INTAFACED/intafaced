@@ -15,6 +15,7 @@ import {
   type JSX,
 } from 'react';
 import type { ProductProps, Visit } from '../../base/house.ts';
+import { manual } from '../../base/manual.ts';
 import { askMoney } from '../../base/ask-ahead.ts';
 import { phoneAround } from '../../base/phone-around.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
@@ -44,6 +45,7 @@ import { Pin } from './pin.tsx';
 import { Pool } from './pool.tsx';
 import type { Sheet, SheetProps } from './sheet.tsx';
 import { depthOf, rest } from './slide.ts';
+import { askStudy, readChoice } from './study-way.ts';
 import { TenRoom, type TenPart } from './ten/way.ts';
 import { byFinger, light, pressed, staysLit } from './touch.ts';
 import type { FollowPhoneProps } from '../follow/phone.tsx';
@@ -55,6 +57,7 @@ import './phone.css';
 // Under a name of its own: one file for the Mac and the phone would be loaded before the styles of both, and their resets would take every button away.
 import './press.css';
 import './feel.css';
+import './study.css';
 import './narrow.css';
 
 const MarketsRoom = later<object>(() => import('./room-markets.tsx').then((m) => m.MarketsRoom));
@@ -400,7 +403,10 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
         return;
       }
       Sheets.near();
-      if (page.k === 'coin') askChart(plug, known(plug.daily?.asset(page.id).read())?.main, '1D');
+      if (page.k === 'coin') {
+        const main = known(plug.daily?.asset(page.id).read())?.main;
+        if (!askStudy(plug, main)) askChart(plug, main, readChoice(plug).span);
+      }
       // A coin rises out of the line that was pressed.
       const line = page.k === 'coin' ? pressed() : null,
         // Read here: once the page under it rests, nothing on it has the focus any more.
@@ -465,6 +471,10 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
           if (to.room === 'follow') followLook.set(to.part);
           return visit(to.room, to.part);
         }
+        // What this page holds itself: the house would only change the address, and nothing here would move.
+        const page = elsewhere?.(to) ? null : pageAt(to);
+        if (page) return open(page, all.current.filter((x) => !x.out).length - 1);
+        if (to.room === 'home' || to.room === 'markets' || to.room === 'money' || to.room === 'activity') return visit(to.room);
         if (to.room !== 'desk' || !to.part || !recordedOnPhone()) return leave?.(to);
         hour.current = to.part;
         visit('ten');
@@ -473,8 +483,10 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       ...(href ? { href } : {}),
       finds: { use: () => ({}) as never, pick: () => {}, say: () => {} },
     }),
-    [plug, open, times, leave, out, href, visit],
+    [plug, open, times, leave, elsewhere, out, href, visit],
   );
+  // "Open Money" on a page of the manual that lies over this room.
+  useEffect(() => (under ? undefined : manual.leads((to) => house.leave?.(to))), [house, under]);
 
   // ---- the dock draws together when the page is pushed up, and opens when it comes down. No page is drawn again for it.
   const was = useRef({ top: 0, run: 0 });

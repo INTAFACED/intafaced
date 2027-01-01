@@ -8,6 +8,7 @@ import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { cell } from '../../live/cell.ts';
 import type { Account, Draft, Fill, Hold, Known, Market, Order, Plug, Position, Preview, Quote, Reviewed, Who } from '../../plug.ts';
 import type { RunsNow } from '../../plug/runs.ts';
+import type { Unsent } from '../../plug/unsent.ts';
 import { useShell } from './core.tsx';
 import { makeDrafts, type KeptDraft } from './drafts';
 import { useHands } from './parts.ts';
@@ -122,7 +123,6 @@ vi.mock('./after', () => ({ Pulse: () => null, AfterLine: () => null }));
 vi.mock('./Moved', () => ({ LeftToday: () => null }));
 vi.mock('./parts/ActivityNotice', () => ({ ActivityNotice: () => null }));
 vi.mock('../../base/command/use-suggestion.ts', () => ({ useSuggestion: () => null }));
-vi.mock('../glass/wake.ts', () => ({ useWake: () => {} }));
 
 import Desktop from './index.tsx';
 
@@ -239,7 +239,7 @@ async function halfWritten() {
   await click(button('Sell / Short', main()));
   await type('Limit price', '61000');
   await type('Size', '37');
-  await type('Auto-close price', '62500');
+  await type('Stop loss price', '62500');
   await click(tick('Post only'));
 }
 function expectHalfWritten() {
@@ -247,7 +247,7 @@ function expectHalfWritten() {
   expect(side()).toBe('Sell / Short');
   expect(field('Limit price')!.value).toBe('61000');
   expect(field('Size')!.value).toBe('37');
-  expect(field('Auto-close price')!.value).toBe('62500');
+  expect(field('Stop loss price')!.value).toBe('62500');
   expect(tick('Post only').checked).toBe(true);
 }
 /** The open desk has fetched the files of the question and of the review by the time that somebody presses. */
@@ -306,7 +306,7 @@ describe('a price of another market', () => {
     expect(field('Limit price')!.value).toBe('3050');
     expect(side()).toBe('Buy / Long');
     expect(field('Size')!.value).not.toBe('37');
-    expect(field('Auto-sell price')!.value).not.toBe('62500');
+    expect(field('Stop loss price')!.value).not.toBe('62500');
     expect(tick('Post only').checked).toBe(false);
     expect(document.activeElement).toBe(field('Size'));
     await list('BTC');
@@ -380,7 +380,7 @@ describe('the opening order beside a close', () => {
     await click(unit());
     await click(at('[data-unit="base"]'));
     await type('Size', '0.0123');
-    await type('Auto-sell price', '56100');
+    await type('Stop loss price', '56100');
     await click(tick('Post only'));
   });
 
@@ -400,7 +400,7 @@ describe('the opening order beside a close', () => {
     expect(field('Size')!.value).toBe('0.0123');
     expect(unit().textContent).toBe('BTC');
     expect(field('Limit price')!.value).toBe('58600');
-    expect(field('Auto-sell price')!.value).toBe('56100');
+    expect(field('Stop loss price')!.value).toBe('56100');
     expect(tick('Post only').checked).toBe(true);
     expect(at('[data-review]')).toBeNull();
   });
@@ -450,7 +450,7 @@ describe('the opening order beside a close', () => {
     expect(field('Size')!.value).not.toBe('0.0123');
     expect(field('Size')!.value).not.toBe('79');
     expect(field('Limit price')?.value).not.toBe('59000');
-    expect(field('Auto-sell price')?.value).not.toBe('56100');
+    expect(field('Stop loss price')?.value).not.toBe('56100');
     expect(at('[data-review]')).toBeNull();
   });
 });
@@ -658,10 +658,40 @@ describe('one unsent order for each market', () => {
     expect(field('Size')!.value).not.toBe('250');
   });
 
-  it('never reaches what the browser stores', async () => {
+  it('reaches the browser only through what keeps it for one account, and comes back from there after a reload', async () => {
     await halfWritten();
     await list('ETH');
     expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toMatch(/61000|62500/);
+    // The same with such a part, by another page that starts from nothing.
+    let orders: Readonly<Record<string, Unsent>> = {},
+      whose = cell<{ of: string; orders: typeof orders } | null>(known({ of: 'TEST', orders }));
+    const again = async () => {
+      await act(async () => root.unmount());
+      whose = cell<{ of: string; orders: typeof orders } | null>();
+      root = createRoot(document.getElementById('root')!);
+      await render({
+        ...makePlug(),
+        unsent: {
+          all: whose,
+          keep: (place, one) =>
+            void (orders = Object.fromEntries([
+              ...Object.entries(orders).filter(([at]) => at !== place),
+              ...(one ? [[place, { ...one, at: 1 }]] : []),
+            ])),
+        },
+      });
+      await turn();
+    };
+    await again();
+    await halfWritten();
+    await again();
+    expect(field('Size')!.value).not.toBe('37');
+    await act(async () => whose.set(known({ of: 'TEST', orders })));
+    expectHalfWritten();
+    expect(main().textContent).toContain('Unsent order from');
+    // A share of an open trade means something only beside that trade.
+    await click(button('Start again'));
+    expect(orders).toEqual({});
   });
 });
 
@@ -830,7 +860,7 @@ describe('two tickets that go to another market together', () => {
       await click(at('[data-key="example"]'));
       const words = question();
       await point(field('Size')!);
-      expect([side(), field('Size')!.value, field('Auto-close price')?.value]).toEqual(['Sell / Short', '131', '63000']);
+      expect([side(), field('Size')!.value, field('Stop loss price')?.value]).toEqual(['Sell / Short', '131', '63000']);
       expect(field('Size', twin())!.value).toBe('321');
       expect(words).toContain('example order');
     });

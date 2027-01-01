@@ -8,8 +8,8 @@ const refusal = (extra: Partial<Failed>): Failed => ({ ok: false, reason: 'error
 it('names each reason a password or its code is turned down, at the door and in the account', () => {
   const reasons: [string, RegExp, RegExp][] = [
     ['auth.reset_proof_invalid', /newest mail/, /newest mail/],
-    ['auth.password_policy', /12 (characters|letters) or more/, /12 (characters|letters) or more/],
-    ['auth.password_breached', /list of stolen ones/, /list of stolen ones/],
+    ['auth.password_policy', /at least 12 characters, up to 72 bytes/, /at least 12 characters, up to 72 bytes/],
+    ['auth.password_breached', /list of stolen passwords\. Choose another/, /list of stolen passwords\. Choose another/],
     ['auth.password_unchanged', /the password you have already/, /the password you have already/],
     ['identity.security_locked', /locked/, /locked/],
   ];

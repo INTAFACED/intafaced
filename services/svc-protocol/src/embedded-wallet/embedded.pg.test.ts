@@ -60,6 +60,21 @@ describe('embedded wallet store (Postgres)', () => {
     }
   });
 
+  it('keeps which passkey opens a wallet, for its owner alone, and knows of none for one made before that', async () => {
+    const store = new PostgresEmbeddedWalletStore(sql);
+    const [theirs, before] = [
+      { ...row(PERSON, 'sub-org/its-passkey', '0x00000000000000000000000000000000000000e1'), credentialId: 'Y3JlZA' },
+      row(OTHER, 'sub-org/before', '0x00000000000000000000000000000000000000e2'),
+    ];
+    await store.insert(theirs);
+    await store.insert(before);
+    expect(await store.find(PERSON)).toEqual(theirs);
+    // A second press with another passkey changes nothing: the wallet still opens with the first.
+    expect((await store.insert({ ...theirs, credentialId: 'b3RoZXI' })).row).toEqual(theirs);
+    expect(await store.find(OTHER)).toEqual(before);
+    await cleanup();
+  });
+
   it('keeps one second wallet for two presses at once, and never touches the first', async () => {
     const firsts = new PostgresEmbeddedWalletStore(sql),
       seconds = postgresSecondWallets(sql);

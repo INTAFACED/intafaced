@@ -59,6 +59,8 @@ export interface OutboundMessage {
   readonly quiet?: { readonly title: string; readonly body: string };
   /** Messages with one name are one on a phone: the next replaces the last without a sound. An order that fills in parts rings once. */
   readonly tag?: string;
+  /** When it happened. A phone that was off shows it once it's back, and then says since when it stands. */
+  readonly at?: Date;
   readonly href: string | null;
   readonly locale: string;
   readonly address: string;
@@ -79,6 +81,7 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
   'trade.urgent.no_stop': 'always',
   'trade.urgent.part_stop': 'always',
   'trade.urgent.late_stop': 'always',
+  'trade.urgent.unwatched': 'always',
   'trade.exit_failed.stop_loss': 'always',
   'trade.exit_failed.take_profit': 'always',
   'trade.position.liquidated': 'always',

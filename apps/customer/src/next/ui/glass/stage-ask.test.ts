@@ -6,7 +6,7 @@ import type { Money, MoneyPreview, Somebody, Way } from '../../plug/money.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
 import type { Row } from '../../base/command/index.ts';
 import { understood } from './asked.tsx';
-import { asksMuch } from '../phone/opens.ts';
+import { asksMuch, fills } from '../phone/opens.ts';
 import { dealNamed, formsOf, lastNamed } from './stage-ask.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -766,6 +766,11 @@ it('opens what was meant, never what was taken back, and says it when a stop sta
   expect(titles('buy ME')).toEqual(['Long Magic Eden']);
   expect(titles('buy me 50')).toEqual(['Buy a coin']);
   expect(titles('alert me when bitcoin is near 90000')).toEqual(['Tell me when Bitcoin reaches 90,000']);
+  // The phone used to reject “near” even after Home found the exact price for the editable form.
+  const priceAlert = formsOf(mine, 'alert me when bitcoin is near 90000')[0]!.page;
+  expect(priceAlert).toMatchObject({ k: 'alert', id: 'BTC', at: '90000' });
+  expect(fills(priceAlert)).toBe(true);
+  expect(fills({ k: 'alert', id: 'BTC', market: 'BTC-PERP' })).toBe(false);
   // A price is no amount, and a few hundred is none either.
   expect(titles('buy eth near 1400')).toEqual(['Buy Ethereum, at 1,400']);
   expect(titles('buy a couple hundred of eth')).toEqual(['Buy Ethereum']);

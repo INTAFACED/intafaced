@@ -25,6 +25,7 @@ export default {
   reads: ['spendable', 'balance', 'account'],
   changes: ['rule', 'transfer'],
   rooms: ['my/card'],
+  on: { desktop: 'apps/customer/src/next/ui/rooms/card/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/card/phone.tsx' },
   code: [
     'apps/customer/src/next/live/rooms/card/index.ts',
     'apps/customer/src/next/ui/rooms/card/laptop.tsx',

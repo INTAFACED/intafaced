@@ -63,6 +63,9 @@
  * amount, address or name in them (the page takes those out, and so does this front), and not whose they were.
  * beta-asked.mjs prints them as a list.
  *
+ * What people tell us: the app's top bar has a Feedback button on every page a person opens (beta-tell-page.js, by TELL_SCRIPT_PATH), and what they type, say or add goes to
+ * TELL_PATH and lies in a quiet inbox on this machine (beta-tell.mjs). "Weird: …" in Search ends in the same place. Nothing starts by itself.
+ *
  * The tour (#14350): a viewer who only wants to click through the beta turns it on for their own browser with
  * TOUR_ON_PATH (a first-party cookie, TOUR_COOKIE) and off with TOUR_OFF_PATH. With it on, the app's page also gets
  * TOUR_SCRIPT_PATH, which types into empty, visible fields what a tester would: one of the viewer's own TEST addresses,
@@ -83,7 +86,6 @@
  * takes as their sign-in. Every other use of the token here only reads it, so nothing else may sign anybody in. A token
  * that doesn't pass, a service token or a browser that asked for the full way (FULL_WAY_PATH) gets the ordinary sign-in.
  */
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import { createHash, createHmac, createPublicKey, verify } from 'node:crypto';
@@ -91,7 +93,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { brotliDecompressSync, createGzip, gunzipSync } from 'node:zlib';
 import { voiceSecurityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { outerLoginKey } from '../scripts/short-way-in.mjs';
@@ -102,6 +104,7 @@ import { actorHash, classifyHttpPath } from './beta-rewind-scrub.mjs';
 import { isRewindAllowed, loadOrCreateSalt, rewindOptedIn } from './beta-rewind-store.mjs';
 import { createRewindWorker } from './beta-rewind-worker.mjs';
 import { ROOMS } from './beta-rooms-list.mjs';
+import { startWork, TELL_PATH, TELL_SCRIPT, TELL_SCRIPT_PATH, tellDoor } from './beta-tell.mjs';
 
 export const PUBLIC_ORIGIN = 'https://beta.intafaced.com';
 const MAIL_PUBLIC_HOST = 'beta-mail.intafaced.com';
@@ -322,16 +325,14 @@ function namesOtherAddress(input, token, own) {
   });
 }
 
-const OWN_FIRST = 'the email you signed in to the beta with (its code is filled in for you)';
+const OWN_FIRST = 'your beta login email. The app fills in the code automatically.';
+const mailboxHelp = (token) =>
+  `For ${token}.1@${TEST_DOMAIN} or another alias, check ${MAILBOX_URL} for codes and links. Other addresses won’t work.`;
 const REFUSAL_COPY = {
-  'sign-up': (token) =>
-    `On the beta, sign up with ${OWN_FIRST}, or with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), whose code arrives in your mailbox, ${MAILBOX_URL}. No other address is taken.`,
-  code: (token) =>
-    `On the beta, sign in or sign up with ${OWN_FIRST}, or with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), whose code arrives in your mailbox, ${MAILBOX_URL}. No other address is taken.`,
-  'sign-in': (token) =>
-    `On the beta, sign in with ${OWN_FIRST}, your handle, or the address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), whose codes arrive in your mailbox, ${MAILBOX_URL}. No other address is taken.`,
-  other: (token) =>
-    `On the beta, use ${OWN_FIRST} or the address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), whose codes and links arrive in your mailbox, ${MAILBOX_URL}. No other address is taken.`,
+  'sign-up': (token) => `Sign up with ${OWN_FIRST} ${mailboxHelp(token)}`,
+  code: (token) => `Sign in or sign up with ${OWN_FIRST} ${mailboxHelp(token)}`,
+  'sign-in': (token) => `Sign in with your handle or your beta login email. ${mailboxHelp(token)}`,
+  other: (token) => `Use your beta login email. ${mailboxHelp(token)}`,
 };
 
 function addressRefusal(calls, text, token, own = null) {
@@ -436,7 +437,7 @@ export const OWN_CODE_PATH = '/__beta/code';
 const WATCH_PATH = '/__beta/watch.js';
 export const BEACON_PATH = '/__beta/error';
 export const ASKED_PATH = '/__beta/asked';
-/** One sentence somebody has to tell us, from the app's search. What becomes of it: beta-felt.mjs. */
+/** One sentence somebody has to tell us, from the app's search. It lands in the quiet inbox, as what they say behind the Feedback button does: beta-tell.mjs. */
 export const FELT_PATH = '/__beta/felt';
 const FELT_PER_MINUTE = 10;
 const ANSWER_PATH = '/__beta/answer';
@@ -727,13 +728,16 @@ function holdPage(kind, status = null) {
 
 /** What we keep of whoever comes in, said where it is switched on. The app has the same words at its own door (apps/customer/src/next/base/felt-here.ts). */
 export const TOLD =
-  'If something feels wrong, type “weird” into Search. So that we can look at that moment, we keep what you press and see here for seven days. Never a password or a code.';
+  'Something off, or an idea? Press “Feedback” at the top and tell us. So that we can look at that moment, we keep what you press and see here for seven days, and longer with what you send us. Never a password or a code.';
 export const WATCH_SCRIPT =
   `(()=>{let seen;const edits=new WeakSet();if(typeof addEventListener==='function')addEventListener('input',e=>edits.add(e.target),true);
 ` +
+  // Whoever is just telling us something is not reloaded away from it.
+  `const telling=()=>typeof document!=='undefined'&&document.getElementById?.('beta-tell')?.dataset.busy!==undefined;
+` +
   `const editing=()=>typeof document!=='undefined'&&Array.from(document.querySelectorAll('input,textarea,select,[contenteditable]')).some(el=>edits.has(el));
 ` +
-  `const look=async()=>{try{const s=await(await fetch('${STATE_PATH}',{cache:'no-store'})).json();if(s.hold){if(s.hold==='updating'&&(editing()||document.querySelector('[role=dialog]')))return;clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen&&!editing()){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
+  `const look=async()=>{try{const s=await(await fetch('${STATE_PATH}',{cache:'no-store'})).json();if(telling())return;if(s.hold){if(s.hold==='updating'&&(editing()||document.querySelector('[role=dialog]')))return;clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen&&!editing()){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
   `(()=>{if(typeof addEventListener!=='function')return;let sent=0;const report=(kind,message)=>{if(sent>=5)return;sent++;try{navigator.sendBeacon('${BEACON_PATH}',JSON.stringify({kind,message:String(message).slice(0,${WORDS_MAX}),where:location.pathname}))}catch{}};` +
   `addEventListener('error',(e)=>{const f=String(e.filename||'');if(f&&!f.startsWith(location.origin+'/'))return;if(/^ResizeObserver loop /.test(String(e.message)))return;report('error',e.message+(f?' ('+f.split('/').pop()+':'+e.lineno+':'+e.colno+')':''))});` +
   `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n` +
@@ -741,7 +745,7 @@ export const WATCH_SCRIPT =
   `(()=>{if(typeof addEventListener!=='function')return;addEventListener('intafaced:felt',(e)=>{const{answer,...d}=e.detail;fetch('${FELT_PATH}',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(d)}).then((r)=>answer(r.status===204),()=>answer(false))})})();\n` +
   // Whoever is recorded is told so once in this browser, beside whatever stands there. It goes by itself. Its name in their storage begins otherwise than the
   // app's own, or the app would take somebody new for somebody who has been here.
-  `(()=>{if(typeof document==='undefined'||document.documentElement?.dataset?.felt!=='seen')return;const K='beta-told-it-is-kept';try{if(localStorage.getItem(K))return}catch{return}` +
+  `(()=>{if(typeof document==='undefined'||document.documentElement?.dataset?.felt!=='seen')return;const K='beta-told-it-is-kept-3';try{if(localStorage.getItem(K))return}catch{return}` +
   `const show=()=>{const p=document.createElement('p'),x=document.createElement('button'),small=innerWidth<720;p.setAttribute('role','note');p.append(${JSON.stringify(TOLD)});x.type='button';x.textContent='OK';p.append(x);` +
   `Object.assign(p.style,{position:'fixed',left:'50%',transform:'translateX(-50%)',zIndex:'2147483000',boxSizing:'border-box',margin:'0',width:small?'calc(100vw - 20px)':'min(760px,92vw)',display:'flex',gap:'14px',alignItems:'center',padding:'10px 10px 10px 16px',fontFamily:'inherit',fontSize:'12.5px',lineHeight:'1.45',color:'#d5dcd9',background:'#151918',border:'1px solid #2c3331',borderRadius:'10px',boxShadow:'0 8px 30px #0008',[small?'top':'bottom']:small?'calc(env(safe-area-inset-top, 0px) + 8px)':'36px'});` +
   `Object.assign(x.style,{flex:'none',minWidth:'44px',minHeight:small?'44px':'30px',font:'inherit',color:'#fff',background:'#262d2b',border:'1px solid #3a4340',borderRadius:'7px',cursor:'pointer'});` +
@@ -754,16 +758,21 @@ export const WATCH_SCRIPT =
   `const to=el.name?typed:String(el.form?.querySelector('b')?.textContent??'').trim();if(!to.includes('@'))return;asking=true;const purpose=!el.name?'signup-code,login-code,new-device-code':el.name==='deviceCode'?'new-device-code':'signup-code,login-code';` +
   `fetch('${OWN_CODE_PATH}?for='+encodeURIComponent(to)+'&purpose='+purpose,{cache:'no-store',credentials:'same-origin'}).then((r)=>r.ok?r.json():null).then((m)=>{if(!m||!m.code||used.includes(m.code)||el.value!==''||el.disabled)return;used=[m.code,...used].slice(0,20);try{sessionStorage.setItem(K+'-used',JSON.stringify(used))}catch{}const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value');d.set.call(el,m.code);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));const f=el.name&&el.form;if(f&&typeof f.requestSubmit==='function')setTimeout(()=>f.requestSubmit(),0)}).catch(()=>{}).finally(()=>{asking=false})};setInterval(tick,1500)})();\n`;
 
-function withWatch(html, tour = false) {
+function withWatch(html, tour = false, tell = false) {
   const at = html.indexOf('</head>');
   const tourTag = tour ? `<script src="${TOUR_SCRIPT_PATH}" defer></script>` : '';
   // The app offers to tell us something only where the page says that somebody takes it, and tells people that they are recorded only where they are.
   return at < 0
     ? null
-    : `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${tourTag}${html.slice(at)}`.replace(
-        /<html(?=[\s>])/i,
-        `<html data-felt="${html.includes(REWIND_PROBE_PATH) ? 'seen' : 'on'}"`,
-      );
+    : `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${tourTag}${html.slice(at)}`
+        .replace(
+          /<html(?=[\s>])/i,
+          `<html data-felt="${html.includes(REWIND_PROBE_PATH) ? 'seen' : 'on'}"${tell ? ' data-feedback=""' : ''}`,
+        )
+        // Before the app's own script, so that no key pressed while somebody types to us is heard by the desk. What records or opens a preview comes first.
+        .replace(/<head[^>]*>(?:<script src="\/__beta\/[^"]*"><\/script>)*/i, (head) =>
+          tell ? `${head}<script src="${TELL_SCRIPT_PATH}" defer></script>` : head,
+        );
 }
 
 const TOUR_COOKIE = 'intafaced_tour';
@@ -1143,7 +1152,7 @@ export function frontApp({
   rewindEnabled = rewindOptedIn(),
   rewindWorker = undefined,
   rewindViewers = undefined,
-  onFelt = null,
+  onTold = () => {},
 } = {}) {
   refuseLiveFilesUnderTest({ statusFile, changedFile, invitedFile, eventsFile, answersFile, secretsFile });
   if (!rewindWorker) refuseLiveFilesUnderTest({ rewindDir });
@@ -1167,6 +1176,11 @@ export function frontApp({
   };
   const recordFelt = eventLogger(feltFile(path.dirname(eventsFile)));
   const felt = new Map();
+  /** The page hands over its last steps with a message. They are written down before the message is worked on. */
+  const tell = tellDoor({
+    root: path.dirname(eventsFile),
+    arrived: () => void setTimeout(() => void Promise.resolve(activeWorker?.flush?.()).then(onTold, onTold), 500),
+  });
   /** Whether it is one of our own testers. The list of what people asked leaves those out, and says of nobody else who it was. */
   const isOurs = async (who) => (await import('./beta-invited.mjs')).agentsInvite(who);
   const beacons = new Map();
@@ -1453,14 +1467,26 @@ export function frontApp({
         if (!again && theirs.filter((f) => now - f.at < 60_000).length >= FELT_PER_MINUTE) return refuse(res, 429, 'too many');
         if (!again) {
           // They read "Sent" only once it is on this machine's disk.
-          if (!recordFelt(event)) return refuse(res, 500, 'not kept');
+          if (!recordFelt(event) || !tell.felt(event, { email: viewerEmailFromAccess(req.headers), agent: req.headers['user-agent'] }))
+            return refuse(res, 500, 'not kept');
           felt.set(who, [...theirs, { at: now, words: event.words, where: event.where }]);
         }
         res.writeHead(204, { 'cache-control': 'no-store' });
         res.end();
-        if (again || !onFelt) return;
-        // The page hands over its last steps with the sentence. They are written down before the issue is.
-        setTimeout(() => void Promise.resolve(activeWorker?.flush?.()).then(onFelt, onFelt), 500);
+      });
+    }
+    if (pathname === TELL_SCRIPT_PATH) {
+      req.resume();
+      return send(res, 200, 'text/javascript; charset=utf-8', TELL_SCRIPT, { 'cache-control': 'public, max-age=31536000, immutable' });
+    }
+    if (pathname === TELL_PATH || pathname.startsWith(`${TELL_PATH}/`)) {
+      if (!who || who === SERVICE_VIEWER) return void (req.resume(), refuse(res, 403, 'no viewer'));
+      return void tell.handle(req, res, {
+        viewer: who,
+        email: viewerEmailFromAccess(req.headers),
+        version: servedCommitOf(),
+        tried: tried?.name ?? null,
+        origins: [PUBLIC_ORIGIN, ...LOOPBACK_ORIGINS, `http://localhost:${APP.listen}`, `http://127.0.0.1:${APP.listen}`],
       });
     }
     if (pathname === ANSWER_PATH) {
@@ -1708,7 +1734,9 @@ export function frontApp({
             !tried && rewindActiveFor(who, { tried, tour, html: text }) && text.includes('data-money-mode="test"')
               ? withRewindProbe(text, true)
               : text;
-          const body = Buffer.from(withWatch(withProbe, tour && Boolean(who)) ?? withProbe, 'utf8');
+          // /walk-away keeps its own strict policy, which lets a page reach the exchange and nothing else: the button could neither be drawn nor send there.
+          const tells = Boolean(who) && who !== SERVICE_VIEWER && !pathname.startsWith('/walk-away');
+          const body = Buffer.from(withWatch(withProbe, tour && Boolean(who), tells) ?? withProbe, 'utf8');
           if (req.method !== 'HEAD') out['content-length'] = String(body.length);
           res.writeHead(200, out);
           res.end(req.method === 'HEAD' ? undefined : body);
@@ -1919,16 +1947,7 @@ export function frontRoom(
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  // It files in a process of its own, so that nobody's page waits for GitHub.
-  const app = frontApp({
-    onFelt: () => {
-      const filer = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'beta-felt.mjs'), 'file'], {
-        stdio: 'inherit',
-      });
-      filer.on('error', (e) => console.error(`felt: ${e.message}`));
-      filer.unref();
-    },
-  });
+  const app = frontApp({ onTold: () => startWork() });
   const mail = frontMail();
   const join = frontJoin();
   for (const [s, name] of [

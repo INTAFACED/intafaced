@@ -389,6 +389,15 @@ export const BETA_ROUND_HOSTS = Object.freeze(
 export function outsideAddresses(entries, allow = NO_HOSTS) {
   const out = [];
   for (const [key, value] of entries) {
+    // A proxy can be just host:port, with or without credentials. Never
+    // echo any part of the setting. NO_PROXY only excludes destinations.
+    // The stack's two inbound trust settings name its local peer; the services'
+    // host carries them under its own prefix (encodeHostSpawnEnv).
+    const localPeer = /^(?:INTAFACED_HOST_ENV__(?:EDGE|WS)__)?(?:EDGE|WS)_TRUST_PROXY$/.test(key) && value === '127.0.0.1';
+    if (!localPeer && /^(?:.*_)?proxy$/i.test(key) && !/^no_proxy$/i.test(key) && String(value).trim()) {
+      out.push({ key, scheme: 'proxy', host: 'configured' });
+      continue;
+    }
     for (const m of String(value).matchAll(/\b([a-z][a-z0-9+.-]*):\/\/(?:[^/\s@"',;]*@)?(\[[^\]]+\]|[^/\s:,;"'?#]+)/gi)) {
       const host = m[2].toLowerCase();
       if (!LOOPBACK.has(host) && !reservedHost(host) && !allow.has(host)) out.push({ key, scheme: m[1].toLowerCase(), host });
@@ -661,9 +670,16 @@ function signUpLead(viewer, link) {
   const address = `${String(viewer).replace(/[^a-z0-9-]/g, '')}.1@local-test.invalid`;
   return `<section class="lead"><p class="big">Sign up with <code id="signup-address">${esc(address)}</code></p>
 <p><button type="button" id="copy-address">Copy</button> <a href="${esc(link)}">Back to the beta</a></p>
-<p>Use it on the beta's Sign up page; its code appears below. Or sign up with the email you signed in to the beta with: its code is filled in for you, and never shows here.</p></section>
+<p>Enter this address under Create your account. The code appears below. If you use your beta login email, the app fills in the code automatically. It won’t appear here.</p></section>
 <script>document.getElementById('copy-address').onclick=function(){navigator.clipboard.writeText(${JSON.stringify(address)}).then(()=>{this.textContent='Copied'})}</script>`;
 }
+
+// A person sees these labels. The local walk helpers read the original purpose in the first cell without a viewer.
+const CODE_TITLES = new Map([
+  ['signup-code', 'Sign-up code'],
+  ['login-code', 'Sign-in code'],
+  ['new-device-code', 'New device'],
+]);
 
 export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = null, letters = [] } = {}) {
   const actions = letters
@@ -676,12 +692,12 @@ export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = nu
     ? rows
         .map(
           (r) =>
-            `<tr><td>${esc(r.purpose)}</td><td>${esc(r.email)}</td><td class="code">${r.code ? esc(r.code) : r.link ? `<a href="${esc(new URL(r.link.replace(/^\//, ''), link))}">open the link</a>` : ''}</td><td>${esc(r.expires)}</td></tr>`,
+            `<tr><td>${esc(viewer ? (CODE_TITLES.get(r.purpose) ?? r.purpose) : r.purpose)}</td><td>${esc(r.email)}</td><td class="code">${r.code ? esc(r.code) : r.link ? `<a href="${esc(new URL(r.link.replace(/^\//, ''), link))}">Open link</a>` : ''}</td><td>${esc(r.expires)}</td></tr>`,
         )
         .join('\n')
     : letters.length
       ? ''
-      : '<tr><td colspan="4">No mail yet. Sign up in the app, then reload this page.</td></tr>';
+      : '<tr><td colspan="4">No mail yet. Request a code in the app. This page updates automatically.</td></tr>';
   const state = status
     ? `<p>Beta: ${esc(status.state)}${status.sha ? ` on main ${esc(status.sha.slice(0, 9))}` : ''}${status.mainAt && status.sha && status.mainAt !== status.sha ? ` (main is at ${esc(status.mainAt.slice(0, 9))}${status.why ? '' : '; the beta moves to it in its next round'})` : ''}${status.why ? `: ${esc(status.why)}` : ''}${status.reason ? `: ${esc(status.reason)}` : ''}</p>`
     : '';
@@ -691,8 +707,8 @@ export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = nu
 .test{background:#F5A915;color:#0b0b0b;font-weight:600;padding:.3rem .6rem;display:inline-block}table{border-collapse:collapse;width:100%}
 td,th{border-bottom:1px solid #333;padding:.4rem;text-align:start;word-break:break-all}.code{font:600 1.3rem ui-monospace,monospace}a{color:#9cf}.lead{border:1px solid #F5A915;padding:.6rem 1rem;margin:1rem 0}.big{font-size:1.2rem}.lead code{font:600 1.1rem ui-monospace,monospace;word-break:break-all}button{font:inherit;padding:.3rem .9rem;margin-inline-end:1rem}</style></head>
 <body><p class="test">TEST MAILBOX: test accounts only, not real mail</p>
-${viewer ? signUpLead(viewer, link) : ''}<h1>Codes and links the beta app sent</h1>${state}
-${viewer ? `<p>You see only mail to TEST addresses that start with <b>${esc(viewer)}</b>: that one, or it, a dot and anything, at local-test.invalid. Mail to any other address, your own email included, never arrives here.</p>` : ''}
+${viewer ? signUpLead(viewer, link) : ''}<h1>Verification codes and links</h1>${state}
+${viewer ? `<p>Only mail for <b>${esc(viewer)}@local-test.invalid</b> and its aliases appears here. To create an alias, add a dot and a name before @.</p>` : ''}
 <p><a href="${esc(link)}">Open the beta app</a>. This page reloads every 10 seconds.</p>
 ${actions ? `<table><thead><tr><th>Support and status</th><th>To</th><th>Sent</th></tr></thead><tbody>${actions}</tbody></table>` : ''}
 ${body ? `<table><thead><tr><th>What</th><th>To</th><th>Code</th><th>Expires</th></tr></thead><tbody>${body}</tbody></table>` : ''}</body></html>`;
@@ -1925,6 +1941,11 @@ function reportsLoop(paths, { script = path.join(paths.checkout, 'tooling', 'bet
   return passLoop(paths, { script, args: ['pass', '--root', paths.root], every: REPORTS_EVERY_MS });
 }
 
+/** The page of the trader's day, from what main's walks left on GitHub (beta-day.mjs). */
+function dayLoop(paths, { script = path.join(paths.checkout, 'tooling', 'beta', 'beta-day.mjs') } = {}) {
+  return passLoop(paths, { script, args: ['pass', '--root', paths.root], every: 2 * 60_000 });
+}
+
 function passLoop(paths, { script, args, every, wakeDelay = INVITED_WAKE_MS }) {
   let running = false;
   let nextAt = 0;
@@ -2223,6 +2244,7 @@ async function serve(paths) {
   const invited = invitedLoop(paths);
   serveMailbox(paths, MAILBOX_PORT, { onViewer: invited.wake });
   reportsLoop(paths);
+  dayLoop(paths);
   downLoop(paths);
   // A version that has to wait doesn't wake the beta: the round after the services' rest takes it, or a newer one.
   const proven = provenLook(ghConditional, () => {
@@ -2368,6 +2390,9 @@ export const FRONT_FILES = Object.freeze([
   'beta-rewind-store.mjs',
   'beta-rewind-worker.mjs',
   'beta-rooms-list.mjs',
+  'beta-tell-film.mjs',
+  'beta-tell-page.js',
+  'beta-tell.mjs',
 ]);
 
 const FRONT_DEP_FILES = Object.freeze([

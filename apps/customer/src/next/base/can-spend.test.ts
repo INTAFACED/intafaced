@@ -1,0 +1,52 @@
+import { expect, it } from 'vitest';
+import { asksSpend, canSpend } from './can-spend.ts';
+import type { Known, Live, Plug } from '../plug.ts';
+import type { Standing } from '../plug/person.ts';
+import type { SpendNow } from '../plug/spend.ts';
+
+const partial = <T>(one: Partial<T>): T => one as T;
+const AT = 1_000_000;
+const of = <T>(now: Known<T>): Live<T> => ({ read: () => now, watch: () => () => undefined });
+const known = <T>(value: T): Known<T> => ({ is: 'known', value, at: AT });
+const HAS: SpendNow = {
+  now: '1516.4',
+  atShop: '312.4',
+  stillComing: '0',
+  bills: null,
+  parts: [
+    { pocket: 'spending', amount: '312.4' },
+    { pocket: 'wallet', amount: '1204' },
+  ],
+};
+const says = (now: Known<SpendNow | null>, is: Standing['is'] = 'open') =>
+  canSpend(
+    partial<Plug>({
+      spend: partial<NonNullable<Plug['spend']>>({ now: of(now) }),
+      person: partial<NonNullable<Plug['person']>>({ standing: of(known(partial<Standing>({ is }))) }),
+    }),
+    (v) => `$${v}`,
+    AT,
+  );
+
+// Catches: a sum promised to somebody whose account is frozen, whose limit keeps most of it, or whose reading is old or missing.
+it('says what can be spent now, and no sum that can’t', () => {
+  expect(says(known(HAS))).toEqual({
+    title: 'You can spend $1516.4',
+    words: '$312.4 in Spending, $1204 in your wallet.',
+    sum: '1516.4',
+  });
+  expect(says(known(HAS), 'frozen')).toMatchObject({ title: 'You can spend $0', sum: '0' });
+  expect(says(known({ ...HAS, today: '100' }))).toMatchObject({ title: 'You can spend $100 now', sum: '100' });
+  expect(says({ is: 'loading' })).not.toHaveProperty('sum');
+  expect(says({ is: 'unknown', why: 'The wallet didn’t answer.' })).not.toHaveProperty('sum');
+  expect(says({ is: 'old', value: HAS, at: AT - 100_000 })).not.toHaveProperty('sum');
+  expect(says(known({ ...HAS, parts: [HAS.parts[0]!, { pocket: 'wallet', amount: null }] }))!.words).toContain(
+    'in your wallet can’t be read',
+  );
+  expect(says(known(null))).toBeNull();
+});
+
+it('hears only the question about themselves', () => {
+  for (const yes of ['what can i spend', 'How much can I spend?', 'how much money can i spend today']) expect(asksSpend(yes)).toBe(true);
+  for (const no of ['how much can i spend on btc', 'what did i spend', 'you can spend']) expect(asksSpend(no)).toBe(false);
+});

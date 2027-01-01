@@ -79,7 +79,7 @@ it('opens the wide welcome without a desk bitmap and keeps the early press', asy
 
 // Catches: a press on the welcome before the app is here that goes lost.
 it.each([
-  ['Get started', 'Your desk, your way'],
+  ['Watch the tour', 'Set up your trading desk'],
   ['', 'Welcome to INTAFACED'],
 ])('“%s” pressed before the app is here counts once it is', async (press, then) => {
   await first();

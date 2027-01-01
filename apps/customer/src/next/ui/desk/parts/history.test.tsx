@@ -21,11 +21,16 @@ const known = <T,>(value: T): Live<T> => {
 const IN = known<Who>({ as: 'person', name: 'TEST', blocked: null });
 
 let root: Root;
+/** Everything here is from 2026, and a date from another year is written with its year. */
 beforeEach(() => {
+  vi.setSystemTime(Date.UTC(2026, 11, 31, 12));
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
-afterEach(() => act(async () => root.unmount()));
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.useRealTimers();
+});
 
 // Catches: Desk Activity showing gross e.amount instead of net e.effect on closing perp fills, where fees turn a small gross gain into a net loss; types, lint, and existing tests miss it because both amount and effect are Dec | null.
 test('Desk Activity shows net effect when present and falls back to amount otherwise', async () => {

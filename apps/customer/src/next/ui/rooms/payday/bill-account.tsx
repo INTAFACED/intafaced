@@ -24,7 +24,7 @@ export function useBankDesk() {
       const home = await engine.bank.home();
       if (!home) throw new Error('Checking the bank.');
       const open = home.directory.length > 0 && !!home.invoices;
-      return open || home.orders.length ? { bank: engine.bank, home, open } : null;
+      return home.unavailable || open || home.orders.length ? { bank: engine.bank, home, open } : null;
     }, [more]),
     15000,
   );
@@ -47,14 +47,7 @@ export function BankLine({
   const recipient = desk.home.payees.find((p) => p.id === order.payee),
     // The day beside the line is the invoice's own already.
     dates = datesOf(order.invoiceDueDay === dayIn(Number(order.dueMs), shownZone()) ? { ...order, invoiceDueDay: undefined } : order),
-    // A month they left out isn't the newest one. Once all of it is stopped, only the newest says so.
-    later = desk.home.orders.some(
-      (o) => o.plan === order.plan && (o.stage !== 'cancelled' || order.monthly?.stopped) && Number(o.dueMs) > Number(order.dueMs),
-    ),
-    skipped =
-      order.monthly?.nextMs &&
-      desk.home.orders.some((o) => o.plan === order.plan && o.stage === 'cancelled' && o.dueMs === order.monthly?.nextMs),
-    next = again && againOf(order, again.label, Date.now(), shownZone());
+    next = !desk.home.unavailable && again && againOf(order, again.label, Date.now(), shownZone());
   const [ask, review] = useState(false),
     act = useOne();
   return (
@@ -101,11 +94,11 @@ export function BankLine({
         )
       ) : null}
       <EveryMonth
-        order={skipped && order.monthly ? { ...order, monthly: { ...order.monthly, nextMs: null } } : order}
+        order={order}
         bank={desk.bank}
         name={order.billLabel ?? 'this bill'}
         frozen={frozen}
-        last={!later && (order.stage !== 'cancelled' || !!order.monthly?.stopped)}
+        orders={desk.home.orders}
         refresh={refresh}
       />
       {next ? (

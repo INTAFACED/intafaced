@@ -13,6 +13,8 @@ const partial = <T>(one: Partial<T>): T => one as T;
 const NEXT = join(import.meta.dirname, '..');
 /** Leaves with a sign-out. A new name belongs here, or with its reason in `STAYS`. */
 const GOES = [
+  // Which coin they looked at when an iPhone sent them to its home screen. Their account has it too, for the app there.
+  'tell-place',
   // The parts of their last morning: a limit in it is an amount of money.
   'morning',
   'alone-asks',
@@ -41,6 +43,8 @@ const GOES = [
   'safe-money',
   'safe-money-silence',
   'typed',
+  // Orders they began to write, with their amounts.
+  'unsent-orders',
   'upcoming-bills',
   'usual-size',
 ];
@@ -189,6 +193,8 @@ const NEEDED_MS = 15 * 60_000,
 /** One as `moves/sending/send.ts` writes it down. */
 const move = (id: string, more: Partial<Entry>): Entry => ({
   id,
+  call: null,
+  by: null,
   kind: 'deposit',
   to: null,
   into: null,
@@ -221,6 +227,7 @@ const move = (id: string, more: Partial<Entry>): Entry => ({
   why: null,
   back: false,
   doubt: false,
+  ended: null,
   ...more,
 });
 const book = (...moves: readonly Entry[]): (() => string[]) => {

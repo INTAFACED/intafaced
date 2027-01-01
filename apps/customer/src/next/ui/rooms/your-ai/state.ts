@@ -1,4 +1,5 @@
 /** What the room of their assistant knows: where a job stands, and what is said of it. It works out nothing about money or orders: those come from the Lab and from what trades by itself. */
+import { nearest } from '../../../base/cents.ts';
 import type { AssistantJob } from '../../../plug/person.ts';
 import type { AssistantRunState, TestIdea } from '../../../plug/rooms/ai.ts';
 import type { AloneRun } from '../../../plug/alone.ts';
@@ -6,7 +7,7 @@ import type { Dec } from '../../../plug.ts';
 import type { LabResult } from '../../../plug/lab.ts';
 import { answerOf, exact } from '../../lab/words.ts';
 import { liesIn } from '../../../base/also-said.ts';
-import { abs, round, sign } from '../../../base/dec.ts';
+import { abs, sign } from '../../../base/dec.ts';
 import { short, sum } from '../../pay/words.ts';
 
 export type Limits = Extract<AssistantJob['proposals'][number], { tool: 'prepare_run' }>;
@@ -37,14 +38,14 @@ export const uncheckable = (r: LabResult | null): string | null => r?.trust?.che
 export const dayWords = (n: number): string => (n === 1 ? 'day' : `${n} days`);
 /**
  * Its test in one line once it trades. Both parts stand there with their own days and trades: the average beside it counts the first days, so a sum of the
- * last days alone would never add up to it. It begins as the lab answers: with the doubt, where there is one.
+ * last days alone would never add up to it. Lead with the Lab’s verdict and any caveat.
  */
 export function backOf(idea: Pick<TestIdea, 'days'>, first: LabResult, last: LabResult | null): string {
   const { open, closed } = daysOf(idea),
     [begins] = answerOf(last ?? first),
     // In cents, because whoever multiplies the average with the trades looks for exactly this sum.
     made = (r: LabResult): string => {
-      const net = round(r.net, 2, 'half-up'),
+      const net = nearest(r.net),
         way = sign(net);
       return r.trades === 0
         ? 'traded nothing'
@@ -80,17 +81,17 @@ type Stop = NonNullable<AssistantJob['stopped']>;
 /** Why a run ended, where the run itself can't be read. */
 export const STOPPED: Record<Stop['reason'], string> = {
   user_stop: 'you stopped it',
-  liquidated: 'the exchange closed its trade by force',
+  liquidated: 'the exchange liquidated the position',
   account_frozen: 'its account was frozen',
   attempts_exhausted: 'an order kept failing',
-  daily_loss: 'it reached its limit for a day',
-  total_loss: 'it reached its limit in all',
-  person_daily_loss: 'you reached your own limit for a day',
-  unprotected: 'a trade had no auto-sell',
-  strategy_failed: 'the idea itself broke',
-  day_unread: 'what it lost that day couldn’t be read',
-  service_away: 'the service was away',
-  end_time: 'its time was over',
+  daily_loss: 'the strategy reached its daily loss limit',
+  total_loss: 'the strategy reached its total loss limit',
+  person_daily_loss: 'you reached your daily loss limit',
+  unprotected: 'a position had no stop loss',
+  strategy_failed: 'the strategy failed',
+  day_unread: 'daily loss was unknown',
+  service_away: 'the service was unavailable',
+  end_time: 'the end time passed',
 };
 
 /** Whether a whole cent or more lies there. Less than that can't come back, and nothing offers to bring it. */
@@ -99,11 +100,11 @@ export const hasCents = (worth: Dec): boolean => sign(liesIn({ worth })!) > 0;
 export const liesWords = (worth: Dec): string => exact(liesIn({ worth })!, false);
 /** A start that ended before it could trade, and what lies in its account. An amount that can't be read is left out. */
 function neverOf(worth: Dec | null, permission: boolean | null): string {
-  const lies = worth !== null && hasCents(worth) ? `${liesWords(worth)} is still in its account` : '',
-    lists = permission ? 'the exchange still lists its permission' : '';
-  if (lies || lists) return ['Over. It never traded', lies, lists].filter(Boolean).join(', and ');
-  if (worth === null || permission === null) return 'Over. It never traded';
-  return `Over. It never traded and holds ${sign(worth) > 0 ? 'less than a cent' : 'no money'}`;
+  const lies = worth !== null && hasCents(worth) ? `Balance ${liesWords(worth)}` : '',
+    lists = permission ? 'Exchange permission still active' : '';
+  if (lies || lists) return ['Ended without trades', lies, lists].filter(Boolean).join(' · ');
+  if (worth === null || permission === null) return 'Ended without trades';
+  return `Ended without trades · ${sign(worth) > 0 ? 'Balance under $0.01' : 'No funds remaining'}`;
 }
 /**
  * One line for a job in the list, from what is known now. A review alone never says that something trades. `worth`: what lies in its account, null while
@@ -116,19 +117,18 @@ export function lineOf(
   worth: Dec | null = null,
   left: AloneRun['left'] = undefined,
 ): string {
-  if (run === 'running') return 'Trades by itself';
-  if (run === 'waiting') return 'Waits for your wallet';
-  if (run === 'stopping') return 'Stopped, and still closing its trade';
-  if (run === 'open') return 'Stopped, and a trade is still open';
-  if (run === 'never')
-    return left?.arrives ? 'Taken back, and what you signed has no answer yet' : neverOf(worth, left ? left.permission : false);
-  if (run === 'closed') return 'Stopped, nothing is open';
-  if (run === 'unknown') return 'Whether it trades can’t be read';
+  if (run === 'running') return 'Automated trading active';
+  if (run === 'waiting') return 'Waiting for your wallet';
+  if (run === 'stopping') return 'Stopped · Closing position';
+  if (run === 'open') return 'Stopped · Position still open';
+  if (run === 'never') return left?.arrives ? 'Canceled · Signed request unconfirmed' : neverOf(worth, left ? left.permission : false);
+  if (run === 'closed') return 'Stopped · No open position';
+  if (run === 'unknown') return 'Trading status unknown';
   if (job.state === 'locked') return 'Locked';
-  if (!isOn(job, now)) return job.state === 'ended' ? 'Disconnected' : 'Its time is over';
-  if (limitsOf(job)) return job.refused ? 'Didn’t start, nothing trades' : 'Asks to trade by itself';
-  if (paymentOf(job)) return 'Asks you to pay';
-  if (ideaOf(job)) return 'Has an idea for you';
+  if (!isOn(job, now)) return job.state === 'ended' ? 'Disconnected' : 'Expired';
+  if (limitsOf(job)) return job.refused ? 'Trading didn’t start' : 'Automated trading request';
+  if (paymentOf(job)) return 'Payment request';
+  if (ideaOf(job)) return 'Strategy proposal';
   return 'Connected, no idea yet';
 }
 /**

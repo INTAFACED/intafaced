@@ -46,30 +46,23 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
   if (!now.all) return <Waits engine={engine} lost={now.lost} />;
   if (!now.card)
     return (
-      <First
-        engine={engine}
-        press={() => void now.first()}
-        busy={now.busy === 'first'}
-        bad={now.bad}
-        makes={now.makes}
-        words="Get this card"
-      />
+      <First engine={engine} press={() => void now.first()} busy={now.busy === 'first'} bad={now.bad} makes={now.makes} words="Get card" />
     );
   /** One card and nothing bought: the card lies where it lay at the welcome, and beside it what comes next. */
   const fresh = !making && now.open.length < 2 && !!now.bought && !bought.length;
   return (
     <div className={`cd${fresh ? ' fresh' : ''}`}>
-      <Pane className="cd-card" label={making ? 'One more card' : 'Your card'}>
+      <Pane className="cd-card" label={making ? 'New card' : 'Your card'}>
         <Face now={now} engine={engine} draft={making ? form.draft : null} />
         {making ? (
           <>
             <div className="cd-under">
               <div className="cd-can">
-                <h2>{lost ? `Instead of ${nameOf(lost)}, •• ${lost.panTail}` : 'One more card'}</h2>
+                <h2>{lost ? `Replace ${nameOf(lost)} •• ${lost.panTail}` : 'New card'}</h2>
                 <p className="rk-note">
                   {lost
-                    ? 'It gets another number. A shop that charges the old one by itself needs this one.'
-                    : 'It pays from the same Spending as your others.'}
+                    ? 'New card number. Update it wherever your old card is charged automatically.'
+                    : 'Pays from Spending, like your other cards.'}
                 </p>
               </div>
               {now.open.length ? (
@@ -120,14 +113,14 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
           </Pane>
         )}
         {now.makes === false ? null : (
-          <Pane label="A card for one thing">
-            <Title>A card for one thing</Title>
+          <Pane label="Card types">
+            <Title>Card types</Title>
             <Purposes to={to} at={at} />
           </Pane>
         )}
         {shops.length > 1 ? (
-          <Pane label="Where it goes">
-            <Title>Where it goes</Title>
+          <Pane label="Spending by merchant">
+            <Title>Spending by merchant</Title>
             <Places now={now} />
           </Pane>
         ) : null}
@@ -184,14 +177,14 @@ function First({
       <Pane className="cd-card" label="Your card">
         <Plate engine={engine} name="Everyday" />
       </Pane>
-      <Pane className="cd-tells" label="What it does">
-        <h2>Spend what you made. Your trades don’t notice.</h2>
+      <Pane className="cd-tells" label="How the card works">
+        <h2>Pay from Spending</h2>
         <Tells />
         {makes === false ? (
           <Shut />
         ) : (
           <button type="button" className="press" disabled={busy || !makes} onClick={press}>
-            {busy ? 'Making it yours' : words}
+            {busy ? 'Creating card' : words}
           </button>
         )}
         {bad ? (

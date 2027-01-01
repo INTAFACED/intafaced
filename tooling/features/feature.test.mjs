@@ -1,14 +1,14 @@
 // What the gate on the feature records has to catch, each planted once in the repository as it stands.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answer, check, find, ofFile, listsOf, guide, load, NEXT, screensOf, wordsOf } from './feature.mjs';
+import { answer, check, find, ofFile, listsOf, guide, load, manualOf, NEXT, screensOf, wordsOf } from './feature.mjs';
 
 const world = await load();
 /** The repository with one file changed, or gone. Nothing is written. */
 const planted = ({ edit = {}, gone = [], ...more }) => {
   const read = (path) => (path in edit ? edit[path](world.read(path)) : world.read(path)),
     exists = (path) => !gone.includes(path) && world.exists(path);
-  return { ...world, read, exists, lists: listsOf(read, world.files), ...more };
+  return { ...world, read, exists, lists: listsOf(read, world.files), pages: manualOf(read, world.files), ...more };
 };
 const trailing = world.features.find((f) => f.name === 'Trailing stop');
 
@@ -26,7 +26,7 @@ test('a panel without a record fails, and the message says what to write', () =>
   assert.equal(wrong.length, 1);
   assert.match(
     wrong[0],
-    /the panel "tides" has no record.*panels: \['tides'\].*feature\.ts beside its code: for, never, reads, changes, code, proof/,
+    /the panel "tides" has no record.*panels: \['tides'\].*feature\.ts beside its code: for, never, reads, changes, on, code, proof/,
   );
 });
 
@@ -112,6 +112,17 @@ test('one asks by any of its names and gets every place that has to agree', () =
   const named = (asked) => find(world, asked).map((f) => f.name);
   assert.deepEqual(named('close positions'), ['Close a trade']);
   assert.deepEqual(named('options chain'), []);
+  assert.deepEqual(named('close positions on the phone'), ['Close a trade']);
+  for (const [asked, name] of Object.entries({
+    'auto-sell': 'Stop and target',
+    'auto-close': 'Stop and target',
+    offline: 'Lost connection',
+    'welcome tour': 'Welcome tour',
+    'public payment page': 'Public payment page',
+    'wallet card': 'Wallets',
+    'spread an order over time': 'Spread orders',
+  }))
+    assert.deepEqual(named(asked), [name], asked);
   for (const asked of ['trailing stop', 'Trailing stops', 'trail']) assert.ok(find(world, asked).includes(trailing), asked);
   assert.ok(wordsOf(trailing) <= 80);
   const said = answer(world, trailing, 'TEST');
@@ -122,6 +133,44 @@ test('one asks by any of its names and gets every place that has to agree', () =
     'urgent-notice-math.ts',
   ])
     assert.ok(said.includes(part), part);
+});
+
+test('a record says where it lives on the desktop and on the phone, and can’t say it wrongly', () => {
+  const wrong = (on) => {
+      const { on: _, ...rest } = trailing;
+      return check(planted({ features: world.features.map((f) => (f === trailing ? { ...rest, ...(on && { on }) } : f)) })).join('\n');
+    },
+    { desktop, phone } = trailing.on;
+  assert.equal(wrong({ desktop, phone }), '');
+  for (const on of [undefined, {}, { desktop }, { desktop, phone, tablet: phone }, { desktop, phone: ['x'] }])
+    assert.match(wrong(on), /has to say where it lives: on: \{ desktop/);
+  assert.match(wrong({ desktop, phone: 'later' }), /later is gone\. Name the phone’s file, or say "not on the phone"/);
+  assert.match(wrong({ desktop, phone: `${NEXT}/ui/phone/forms.tsx#NoSuchForm` }), /has no NoSuchForm any more/);
+  assert.match(wrong({ desktop, phone: desktop }), /is a file of the big screen/);
+  assert.match(wrong({ desktop: 'not on the desktop', phone }), /says "not on the desktop", and \S+ is a screen there/);
+  const phones = world.features.find((f) => f.name === 'Your real trades'),
+    said = check(
+      planted({
+        features: world.features.map((f) => (f === phones ? { ...f, on: { ...f.on, phone: 'not on the phone' } } : f)),
+      }),
+    );
+  assert.deepEqual(said, [`${phones.path}: it says "not on the phone", and ${NEXT}/ui/phone/real.tsx is a screen there`]);
+  assert.match(
+    answer(world, trailing, 'x'),
+    /ON THE DESKTOP ui\/desk\/parts\/TrailField\.tsx\nON THE PHONE ui\/phone\/forms\.tsx#ExitForm/,
+  );
+});
+
+test('a feature names its page in the manual, and a page about a feature that is gone fails', () => {
+  const page = `${NEXT}/manual/pages/stop.ts`;
+  assert.match(answer(world, trailing, 'now'), /ITS PAGE IN THE MANUAL.*\n  \/manual\/stop-loss in /);
+  const wrong = check(
+    planted({ edit: { [page]: (s) => s.replace("'Trailing stop', 'Stop to entry", "'Following stop', 'Stop to entry") } }),
+  );
+  assert.deepEqual(
+    wrong.map((w) => w.startsWith(page) && w.includes('there is no feature "Following stop" any more')),
+    [true],
+  );
 });
 
 test('a file names the features it belongs to, and the shared state it works out', () => {

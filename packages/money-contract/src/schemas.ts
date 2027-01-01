@@ -190,7 +190,6 @@ const signatureSchema = z
   .strict()
   .refine(inOrder, 'it ends before it begins');
 export type SignedPayment = z.infer<typeof signatureSchema>;
-const trySchema = z.string().regex(/^[A-Za-z0-9:_-]{1,100}$/);
 export const leavesSchema = z
   .object({
     userId: userSchema,
@@ -205,8 +204,6 @@ export const leavesSchema = z
         to: walletSchema,
         /** In dollars. Null: it is another coin. */
         amount: payAmountSchema.nullable(),
-        /** What whoever asks calls this one try. With it they can say later that the network surely never got it. */
-        try: trySchema.optional(),
       })
       .strict()
       .refine(({ coin, amount }) => (coin === null) === (amount === null), 'dollars have an amount and a coin, and nothing else has either')
@@ -231,20 +228,6 @@ export const leavesSchema = z
   })
   .strict();
 export type Leaves = z.infer<typeof leavesSchema>;
-/** A try of a wallet's own transaction that no node ever got, so nobody can send it any more. */
-export const neverSentSchema = z
-  .object({
-    userId: userSchema,
-    coin: coinSchema,
-    wallet: walletSchema,
-    nonce: numberSchema,
-    to: walletSchema,
-    amount: payAmountSchema,
-    try: trySchema,
-  })
-  .strict();
-export type NeverSent = z.infer<typeof neverSentSchema>;
-
 /** Money that somebody paid and that goes back to them. Said before the wallet signs it, so that no limit on what they pay stands in its way. */
 export const givesBackSchema = z
   .object({

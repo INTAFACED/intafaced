@@ -333,7 +333,7 @@ it('shows the live figures on flat cards until their glass is drawn', async () =
 // Catches: a curve or a figure that goes and comes back, because the picture left while the real Home was still reading it. And one that stays to its end over a
 // Home where everything is there.
 it.each<[string, string, boolean]>([
-  ['a line that says so', '<p>Reading your trades…</p>', true],
+  ['a line that says so', '<p>Loading positions…</p>', true],
   ['dots in place of a figure', '<b>…</b>', true],
   ['an amount that was cut', '<b>0.01234567…</b>', false],
   ['a line that nobody sees yet', '<p data-at="0,1.2,1,0.1">Reading…</p>', false],

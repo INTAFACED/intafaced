@@ -1,6 +1,7 @@
 /** The three things somebody opens this sheet for: what comes in, what is promised, and what is left. Nothing is added up that wasn't read. */
 import { dayDate, weekdayShort } from '../../../../shared/time.ts';
-import { add, cmp, isZero, round, sub } from '../../../base/dec.ts';
+import { add, cmp, isZero, sub } from '../../../base/dec.ts';
+import { noBetter, noLess } from '../../../base/cents.ts';
 import { payable } from '../../../base/payday-bills.ts';
 import type { Dec, Known } from '../../../plug.ts';
 import type { DueBill, PaydayPlan } from '../../../plug/payday.ts';
@@ -24,7 +25,7 @@ export interface Told {
   readonly under: readonly (string | { readonly of: Dec })[];
 }
 /** What is there to the cent below, what is missing to the cent above. */
-export const figureOf = ({ sum, missing }: Told): string => (sum === null ? '' : cash(round(sum, 2, missing ? 'ceil' : 'floor')));
+export const figureOf = ({ sum, missing }: Told): string => (sum === null ? '' : cash((missing ? noLess : noBetter)(sum)));
 export const dayOf = (at: string | number): string => `${weekdayShort(at)} ${dayDate(at)}`;
 
 /** The payday that waits for a yes. An older one that was never checked against the losses isn't one. */
@@ -54,7 +55,7 @@ export interface Money {
   /** The account is frozen: nothing leaves trading, whatever they say yes to. */
   readonly halted?: boolean;
 }
-const yes = (halted: boolean | undefined): string => (halted ? 'once your account is open and you say yes' : 'once you say yes');
+const yes = (halted: boolean | undefined): string => (halted ? 'once your account is unfrozen and you confirm' : 'once you confirm');
 export function moneyOf(plan: PaydayPlan, spending: Known<SpendNow | null>, trading: Known<FromTrading | null>, halted = false): Money {
   const pocket = spending.is === 'known' ? spending.value?.parts.find((p) => p.pocket === 'spending') : null,
     { move, may } = readyOf(plan),
@@ -75,7 +76,7 @@ export function comesIn(plan: PaydayPlan, { fromPayday: arriving, halted }: Part
   if (move && may)
     return arriving
       ? { sum: arriving, words: '', under: [`${yes(halted)}, after the fee`] }
-      : { sum: move.amount, words: '', under: [halted ? `${yes(halted)}, its fee included` : 'waiting for your yes, its fee included'] };
+      : { sum: move.amount, words: '', under: [halted ? `${yes(halted)}, fee included` : 'awaiting confirmation, fee included'] };
   if (move && rule?.earnings !== 'paused')
     return { sum: null, words: 'On hold', under: ['An older payday that wasn’t checked against your losses'] };
   if (!rule) return { sum: null, words: 'Nothing yet', under: ['You haven’t chosen a Friday'] };

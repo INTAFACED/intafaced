@@ -31,7 +31,7 @@ test('another money is never read as dollars, and nothing is cut off a price', (
   for (const line of ['Group €50 a month', 'Group 50 euros a month', 'Group 0.01 btc', 'Group rp 50000']) {
     expect(sellSaid(line)).toMatchObject({ amount: null, no: expect.stringContaining('dollars') });
   }
-  expect(sellSaid('Group 1.1234567')).toMatchObject({ amount: null, no: expect.stringContaining('six') });
+  expect(sellSaid('Group 1.1234567')).toMatchObject({ amount: null, no: expect.stringContaining('6 decimals') });
   expect(sellSaid('Group 50% off').amount).toBeNull();
   expect(sellSaid('Group 5k').amount).toBeNull();
 });
@@ -65,7 +65,7 @@ test('a short way to write how often is how often', () => {
 });
 test('a minus is refused, and other dollars aren’t ours', () => {
   for (const line of ['Trading group -50', 'Trading group −$50', 'Trading group $-50'])
-    expect(sellSaid(line)).toMatchObject({ amount: null, readings: [], no: expect.stringContaining('minus') });
+    expect(sellSaid(line)).toMatchObject({ amount: null, readings: [], no: expect.stringContaining('negative') });
   for (const line of ['Coaching 100 AUD', 'Coaching C$100', 'Coaching 100 CHF', 'Coaching 100 USDT', 'Coaching 95 dollars canadian'])
     expect(sellSaid(line)).toMatchObject({ amount: null, readings: [], no: expect.stringContaining('US dollars') });
 });

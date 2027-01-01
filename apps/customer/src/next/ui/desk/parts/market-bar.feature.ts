@@ -7,6 +7,7 @@ export default {
   never: ['Mark, last trade, bid and ask are different prices and are named.'],
   reads: ['price', 'position', 'selection'],
   panels: ['strip'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/Markets.tsx', phone: 'apps/customer/src/next/ui/phone/coin.tsx' },
   code: ['apps/customer/src/next/ui/desk/parts/Markets.tsx', 'apps/customer/src/next/live/market.ts#quotes'],
   proof: ['apps/customer/src/next/live/quotes.test.ts'],
 } satisfies Feature;

@@ -1,3 +1,4 @@
+import { noBetter } from '../../base/cents.ts';
 import { NOT_YET } from '../../base/known';
 import { dayOf } from '../../base/day';
 import { DaySpan } from '../../base/day-words';
@@ -14,7 +15,7 @@ import {
 } from 'react';
 import type { Candle, Dec, Live, Market, Side } from '../../plug';
 import type { Moved } from '../../plug/markets';
-import { add, cmp, div, sub, mul, round, min, toPixel } from '../../base/dec';
+import { add, cmp, div, sub, mul, min, toPixel } from '../../base/dec';
 import { dollars } from '../../base/dollars';
 import { useLink, useProposal } from './Link';
 import {
@@ -550,7 +551,7 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
       />
     );
   if (side === 'several') return <div className="pending">Show a single {m.base} ticket to compare order sizes.</div>;
-  const amount = min('500', round(div(mul(money, '99', 'floor'), '100', 'floor'), 2, 'floor'));
+  const amount = min('500', noBetter(div(mul(money, '99', 'floor'), '100', 'floor')));
   return (
     <div className="study fits">
       <div className="studyHead">
@@ -572,7 +573,7 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
             <th className="fitExtra">Margin</th>
             <th>Liquidation</th>
             <th className="fitRoom">Distance</th>
-            {p.fits && <th title="Median of recent absolute daily moves, before fees">Usual day</th>}
+            {p.fits && <th title="Median of recent absolute daily moves, before fees">Median daily move</th>}
             <th className="fitExtra">Stop</th>
             <th title="Estimated profit or loss if filled at the stop">At stop</th>
             <th>Order</th>

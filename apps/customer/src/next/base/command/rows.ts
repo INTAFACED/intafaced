@@ -1,4 +1,5 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import { PUBLIC_ACCOUNT } from '../first-words.ts';
 import { alsoNow } from '../also.ts';
 import { doubtsOf, heldWords, holdsNone } from '../also-said.ts';
 import { dayOf } from '../day.ts';
@@ -10,7 +11,7 @@ import { dealAsked } from './deal-asked.ts';
 import { questionsOn } from './suggestion.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
-import { waitingSize } from '../distance.ts';
+import { stopEntry, waitingSize } from '../distance.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
 import { stopAction, stopCap, stopNoun } from '../stop-words.ts';
 import { lastDid } from './did.ts';
@@ -45,6 +46,7 @@ import { lastPress } from '../last-press.ts';
 import { asksWatch, newWithTrail, trails } from './newer-lines.ts';
 import { newWithTargets, readTargets, severalTargets } from './several-targets.ts';
 import { term } from './terms.ts';
+import { manualPlaces, pageAsked } from '../manual.ts';
 import { addsTo, changesOrder } from './what-is-there.ts';
 import { ordinary } from './ordinary.ts';
 import { morningRow } from './morning-said.ts';
@@ -58,7 +60,7 @@ import { asksWhichDollars, badNumberIn, numbersIn, unclearDollars } from './numb
 import { inOurWords } from './our-words.ts';
 import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
-import { typedRow, WHAT_IF } from './typed.ts';
+import { STOP_ENTRY, typedRow, typedToo, WHAT_IF } from './typed.ts';
 import { closeBy } from './close-by.ts';
 import { feltRow } from './felt.ts';
 import { several } from './several.ts';
@@ -74,8 +76,8 @@ import { keys } from '../keys.ts';
 export interface Place {
   id: string;
   title: string;
-  /** `scan`: one the person saved. Its title is their own word for it, so it never comes before a market or an order of the same name. */
-  kind: 'room' | 'setting' | 'help' | 'scan';
+  /** `manual`: a page that explains something, so what does it always stands above it. `scan`: one the person saved. Its title is their own word for it, so it never comes before a market or an order of the same name. */
+  kind: 'room' | 'setting' | 'help' | 'scan' | 'manual';
   /** What people call it besides its title. Typed whole, any of these is this place, before whatever else has the word in it. */
   called?: readonly string[];
   /** Typed whole, its title or any of these is this place and nothing else: no answer, trade, form or person stands above it. */
@@ -110,6 +112,8 @@ export interface Host {
   places?: readonly Place[] | (() => readonly Place[]);
   /** Reads the whole text as something of the product itself: on the desk, "btc 1m 15m 4h with book". Null when it isn't that. */
   says?(text: string): Place | null;
+  /** What stands over it, where that isn't a desk. */
+  saidAs?: string;
   /** These words name something this screen hasn't, and where that is: "That is on the desk, on a computer". */
   elsewhere?(text: string): string | null;
   /** Puts these markets on the charts beside the main one, in this order. `off` says why it can't. Without it the box only lists them. */
@@ -305,7 +309,7 @@ const AROUND: Place = {
 };
 export const placesOf = (h: Host): readonly Place[] => {
   const own = (typeof h.places === 'function' ? h.places() : h.places) ?? NONE;
-  return around.offers() ? [...own, AROUND] : own;
+  return [...own, ...(around.offers() ? [AROUND] : []), ...manualPlaces()];
 };
 
 /** What the box can't tell right now. An empty list must never look like "you have nothing". */
@@ -404,17 +408,20 @@ function orderRefFit(typed: string, o: Order): Tier | null {
 function orderRow(s: Seen, o: Order, by: Shelf['by']): Row {
   const m = by.get(o.market) ?? null,
     left = waitingSize(o),
-    at = o.price ?? o.trigger;
+    at = o.trigger ?? o.price;
   const what =
     o.role === 'stop' || (o.kind === 'stop' && o.role !== 'entry')
       ? 'stop'
       : o.role === 'target' || o.kind === 'target'
         ? 'target'
-        : o.side;
+        : stopEntry(o)
+          ? `${o.side} stop entry`
+          : o.side;
   const ref = orderRefLabel(o);
   const sub = [
     `${m ? bare(size(left, m.sizeStep)) : left}${at ? ` at ${m ? price(at, m.priceStep(at)) : at}` : ''}`,
     o.waitsFor ? 'waiting' : null,
+    o.stop ? `stop ${m ? price(o.stop, m.priceStep(o.stop)) : o.stop}` : null,
     ref,
   ]
     .filter(Boolean)
@@ -422,7 +429,7 @@ function orderRow(s: Seen, o: Order, by: Shelf['by']): Row {
   return row(
     s,
     `order:${o.id}`,
-    `${m ? label(m, by) : o.market} ${what} order`,
+    `${m ? label(m, by) : o.market} ${what}${stopEntry(o) ? '' : ' order'}`,
     sub,
     { is: 'order', order: o, market: m },
     `order:${o.id}|${o.side}|${o.size}|${o.price}|${o.trigger}`,
@@ -498,7 +505,13 @@ const wordRow = (s: Seen, w: Word): Row => ({
 export const COMES_ALONG = 'A new account starts with a copy of this one.';
 const ORDERS =
   /\b(?:buy|sell|long|short|close|flatten|exit|flip|reverse|cancel|stops?|auto-?(?:sell|close)|targets?|limit|alert|withdraw|send|move|leverage)\b/;
-const PLACES = { room: 'room go page', setting: 'setting settings', help: 'help how what', scan: 'scan scans my saved' } as const;
+const PLACES = {
+  room: 'room go page',
+  setting: 'setting settings',
+  help: 'help how what',
+  manual: 'manual help how what explain',
+  scan: 'scan scans my saved',
+} as const;
 const GONE = 'Not there any more.';
 
 /** Everything of the box itself that isn't about one thing. */
@@ -684,7 +697,7 @@ function askAlias(s: Seen, r: Row): Ask {
   };
 }
 function askOrder(s: Seen, o: Order, m: Market | null): Ask {
-  const priceKey = o.price ?? o.trigger ?? '';
+  const priceKey = o.trigger ?? o.price ?? '';
   return {
     title: `Change the ${m?.base ?? o.market} order`,
     fields: [
@@ -698,7 +711,7 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
         z = amountOf(v['size'] ?? '');
       if (!p) return { field: 'price', words: 'That isn’t a price.' };
       if (!z) return { field: 'size', words: 'That isn’t a size.' };
-      const newPrice = cmp(p, o.price ?? o.trigger ?? '0') !== 0,
+      const newPrice = cmp(p, o.trigger ?? o.price ?? '0') !== 0,
         newSize = cmp(z, o.size) !== 0;
       if (!newPrice && !newSize) return { field: 'price', words: 'Nothing changed yet.' };
       return {
@@ -907,7 +920,7 @@ const TITLES = {
 type Part = keyof typeof TITLES;
 const MOST: Record<Part, number> = {
   word: 5,
-  answer: 1,
+  answer: 2,
   line: 1,
   said: 1,
   more: 4,
@@ -1017,7 +1030,7 @@ function nothingYet(s: Seen, text: string): Row | null {
   if (s.plug.waits?.look(text, s.here)?.act) return null;
   return {
     id: 'question',
-    title: 'You have no trades here yet. Borrow a public account on Home, or sign in.',
+    title: `You have no trades here yet. ${PUBLIC_ACCOUNT} on Home, or sign in.`,
     note: '',
     word: null,
     thing: { is: 'step' },
@@ -1165,7 +1178,7 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     q = typedOf(text),
     hits: Hit[] = [];
   // "What is a stop loss" is about the word, and nothing of their own answers it.
-  const word = term(raw) && typedRow(s, names, text);
+  const word = (term(raw) ?? pageAsked(raw)) && typedRow(s, names, text);
   if (word) return [{ title: 'Answer', rows: [word] }];
   const mine = ownTrades(s, names, text);
   if (mine) return [mine];
@@ -1275,7 +1288,8 @@ function searchAll(s: Seen, words: string): readonly Group[] {
   // If `typedRow` refused the sentence (e.g. conditional-rule parser misreading a spoken stop clause
   // like "get me out if it drops three percent"), let `lineRow` (`plug.say`) try: when `plug.say`
   // produces a valid trade draft or spoken disambiguation choices, prefer it over the failed rule.
-  const fallbackLine = !typedConflict && typedDirect?.off && typedDirect.id !== 'money' ? lineRow(s, text, names) : null;
+  const fallbackLine =
+    !typedConflict && typedDirect?.off && typedDirect.id !== 'money' && typedDirect.id !== STOP_ENTRY ? lineRow(s, text, names) : null;
   const lineWins = Boolean(
     fallbackLine &&
     fallbackLine.thing.is === 'line' &&
@@ -1324,7 +1338,9 @@ function searchAll(s: Seen, words: string): readonly Group[] {
             return alt ? { ...typedNow, soundAlike: alt } : typedNow;
           })()
         : typedNow;
-    hits.push({ part: 'answer', row: typedWithAlt, tier: -2, weight: 0 });
+    hits.push({ part: 'answer', row: typedWithAlt, tier: -2, weight: 1 });
+    const too = typedToo(s, names, expand(s, text), typedNow);
+    if (too) hits.push({ part: 'answer', row: too, tier: -2, weight: 0 });
   }
   for (const next of (signIn ? null : typedNow?.next) ?? [])
     if (next.trim().toLowerCase() !== typed)
@@ -1475,7 +1491,7 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     // The page of all of them stands under them, and in their place while there are none.
     const all = p.id === 'activity' && (asWhole || asksLast);
     if ((f !== null && (!p.exactScan || f === EXACT)) || all || wanted(`place:${p.id}`))
-      hit(p.kind === 'scan' ? 'scans' : 'go', placeRow(s, p), all ? BEGUN : f);
+      hit(p.kind === 'scan' ? 'scans' : p.kind === 'manual' ? 'help' : 'go', placeRow(s, p), all ? BEGUN : f);
   }
   // Pasting an address needs one: for the same words, a public account that is ready to look at comes first.
   for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)), x.row.id === 'step:look' ? -1 : 0);
@@ -1587,7 +1603,9 @@ function searchAll(s: Seen, words: string): readonly Group[] {
           ? 'Do'
           : p === 'more' && (line?.thing as Line | undefined)?.said.problems.some((x) => x.field === 'market')
             ? 'Which one?'
-            : TITLES[p],
+            : p === 'said' && s.host.saidAs
+              ? s.host.saidAs
+              : TITLES[p],
     rows: hits
       .filter((h) => h.part === p)
       .sort((a, b) => a.tier - b.tier || b.weight - a.weight)
@@ -1652,7 +1670,7 @@ const ALSO: Readonly<Record<string, string>> = {
   'cancel market': 'remove delete all orders',
   add: 'more double increase',
   half: 'half off reduce',
-  stop: 'stop loss sl auto-sell auto-close protect change',
+  stop: 'stop loss sl auto-sell auto-close auto sell auto close protect change',
   target: 'take profit tp change',
   'drop stop': 'remove delete cancel no sl',
   'drop target': 'remove delete cancel no tp',
@@ -2017,7 +2035,13 @@ export function again(s: Seen, r: Row, typed: string): Row | null {
     return less ? lineRow(s, less, marketsOf(s.plug)) : now;
   }
   if (r.id === 'said') return saidRow(s, text);
-  if (r.typed) return typedRow(s, marketsOf(s.plug), expand(s, text)) ?? typedRow(s, marketsOf(s.plug), shorter(text) ?? '');
+  if (r.typed) {
+    const names = marketsOf(s.plug),
+      one = typedRow(s, names, expand(s, text));
+    // The second of two meanings is read again as itself, and never turns into the first.
+    if (one && one.id !== r.id && [STOP_ENTRY, 'wait'].includes(r.id)) return typedToo(s, names, expand(s, text), one);
+    return one ?? typedRow(s, names, shorter(text) ?? '');
+  }
   if (r.id === 'step:none') return r;
   if (r.thing.is === 'more' || r.thing.is === 'look' || r.id.startsWith('topic:')) return r;
   // it stands under a typed address and nowhere else, so no list has it
@@ -2090,9 +2114,9 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       }
       act(
         'alert',
-        'Tell me at a price…',
+        'Set price alert…',
         say(t.market, (n) => `alert ${n} `),
-        { also: 'alert notify notification' },
+        { also: 'alert notify notification tell me at a price' },
       );
       act('what if', 'What if it moves…', { to: 'line', text: `what if ${typable(t.market, names.by)} -10` });
       const watchingNow = val(plug.watchlist.read());
@@ -2120,7 +2144,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         m = t.market,
         id = p.market;
       act('open', `Open ${m?.base ?? id}`, open(id));
-      if (host.visit) act('story', 'Everything that happened to it', room(s, 'deal', undefined, id));
+      if (host.visit) act('story', 'Trade history', room(s, 'deal', undefined, id));
       act('half', 'Close half', { to: 'review', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } });
       const all = coverAll(p);
       if (all && coversRest(currentPosition(plug.positions.read(), id), all))
@@ -2137,7 +2161,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       act('entry', `${stopCap(p.side)} to entry`, { to: 'review', draft: { do: 'protect', market: id, stop: 'entry', target: 'keep' } });
       act(
         'target',
-        p.target ? 'Move the target…' : 'Set a target…',
+        p.target ? 'Move take profit…' : 'Set take profit…',
         say(m, (n) => `${n} target `),
       );
       act(
@@ -2152,9 +2176,9 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       );
       act(
         'alert',
-        'Tell me at a price…',
+        'Set price alert…',
         say(m, (n) => `alert ${n} `),
-        { also: 'alert notify notification' },
+        { also: 'alert notify notification tell me at a price' },
       );
       act('what if', 'What if it moves…', { to: 'line', text: `what if ${m ? typable(m, names.by) : id} -10` });
       act(
@@ -2189,7 +2213,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       break;
     }
     case 'trade':
-      if (host.visit) act('story', 'Everything that happened to it', room(s, 'deal', t.trade.id, t.trade.market));
+      if (host.visit) act('story', 'Trade history', room(s, 'deal', t.trade.id, t.trade.market));
       act('open', `Open ${t.market?.base ?? t.trade.market}`, open(t.trade.market));
       if (t.market)
         act(

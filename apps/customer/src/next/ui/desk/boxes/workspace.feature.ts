@@ -30,6 +30,7 @@ export default {
   changes: ['setup', 'selection'],
   desks: ['pro', 'execution', 'scan', 'portfolio', 'trading', 'open', 'focus', 'scalp', 'frames', 'majors', 'manage', 'flow'],
   rooms: ['desk'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/boxes/Boxes.tsx', phone: 'not on the phone' },
   code: [
     'apps/customer/src/next/ui/desk/boxes/store.ts#Store',
     'apps/customer/src/next/ui/desk/boxes/desks.ts',

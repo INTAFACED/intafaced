@@ -12,7 +12,7 @@ import { coinsWithStops, currentStop, positionsWithExits } from '../../base/held
 import { stillGoes } from '../../base/fired.ts';
 import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { add, cmp, neg } from '../../base/dec.ts';
-import { dearestFirst, waitingSize } from '../../base/distance.ts';
+import { dearestFirst, stopEntry, waitingSize } from '../../base/distance.ts';
 import { type JSX } from 'react';
 import { atLiquidation } from '../../base/at-price.ts';
 import { atExit } from '../../base/exits.ts';
@@ -73,6 +73,8 @@ const stopWord = (p: Position, line = false): string => {
   switch (c.is) {
     case 'late':
       return `${stopCap(p.side)} after liquidation`;
+    case 'unsure':
+      return `${stopCap(p.side)}, may not hold`;
     case 'part':
       return line ? `${stopCap(p.side)}, ${shareCovered(c, p.size)} of it` : `${stopCap(p.side)} for a part`;
     case 'fired':
@@ -88,10 +90,10 @@ const stopWord = (p: Position, line = false): string => {
 /** What its result is counted from, as `atExit` chose it. Nothing where no result stands beside it. */
 const countedFrom = (e: Exit | null | undefined): string => (e?.ahead ? ', from now' : atExit(e) ? ', from entry' : '');
 function coinStop(coin: Owned): string {
-  if (coin.stopsRead !== 'known') return coin.stop && coin.stopsRead === 'old' ? 'Last auto-sell, not checked' : 'Auto-sell not read';
+  if (coin.stopsRead !== 'known') return coin.stop && coin.stopsRead === 'old' ? 'Last stop loss, not checked' : 'Stop loss not read';
   if (!coin.stop) return noStopStatus('coin');
   const c = coverOf({ size: coin.size, stop: coin.stop, guardsRead: coin.stopsRead });
-  return c.is === 'part' ? `Auto-sell, ${shareCovered(c, coin.size)} of it` : 'Auto-sell';
+  return c.is === 'part' ? `Stop loss, ${shareCovered(c, coin.size)} of it` : 'Stop loss';
 }
 export function useMarks(a: Asset | null): readonly Mark[] {
   const plug = usePlug();
@@ -120,7 +122,7 @@ export function useMarks(a: Asset | null): readonly Mark[] {
     here = (market: string) => a?.markets.includes(market),
     waiting = (orders ?? [])
       .filter((o) => here(o.market))
-      .map((o) => [o.id, o.price, o.side, o.role, o.size, typeof o.filled, waitingSize(o)].join('|'))
+      .map((o) => [o.id, o.price, o.trigger, o.kind, o.side, o.role, o.size, typeof o.filled, waitingSize(o)].join('|'))
       .join(),
     watching = (alerts?.list ?? [])
       .filter((x) => here(x.market))
@@ -137,19 +139,19 @@ export function useMarks(a: Asset | null): readonly Mark[] {
     if (p) {
       out.push({ price: p.entry, word: 'Entry', kind: 'entry' });
       if (p.stop) out.push({ price: p.stop.trigger, word: stopWord(p, true), kind: 'stop', of: p.market });
-      if (p.target) out.push({ price: p.target.trigger, word: 'Target', kind: 'target', of: p.market });
+      if (p.target) out.push({ price: p.target.trigger, word: 'Take profit', kind: 'target', of: p.market });
       // Each of several stands at its own price.
       for (const g of p.guards ?? [])
         if (p.target && g.kind === 'target' && g.state === 'armed' && g.trigger !== p.target.trigger)
-          out.push({ price: g.trigger, word: 'Target', kind: 'target', of: p.market });
+          out.push({ price: g.trigger, word: 'Take profit', kind: 'target', of: p.market });
     }
     // Its target is a sale that waits, and that is drawn with the orders.
     const coin = owned?.find((x) => a.markets.includes(x.market));
     if (coin?.stop)
       out.push({ price: coin.stop.trigger, word: coinStop(coin) + (p ? `, ${a.symbol} you own` : ''), kind: 'stop', of: coin.market });
     for (const o of orders ?? [])
-      if (a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target' && o.price)
-        out.push({ price: o.price, word: waitingOrder(o), kind: o.side });
+      if (a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target' && (o.trigger ?? o.price))
+        out.push({ price: (o.trigger ?? o.price)!, word: waitingOrder(o), kind: o.side });
     for (const x of wallet) out.push({ price: x.price!, word: `${x.side === 'buy' ? 'Buy' : 'Sell'}, your wallet`, kind: x.side });
     for (const x of alerts?.list ?? [])
       if (a.markets.includes(x.market) && hasPlace(x) && !x.on)
@@ -210,7 +212,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && hasPlace(x));
   const waits = useNearest(
     p?.market ?? a.main,
-    dearestFirst(orders).map((o) => ({ id: o.id, at: o.price ?? o.trigger, o })),
+    dearestFirst(orders).map((o) => ({ id: o.id, at: o.trigger ?? o.price, o })),
   );
   const trades = (useKnown(everyTrade(plug)) ?? []).filter((t) => a.markets.includes(t.market)),
     did = useKnown(plug.daily?.did?.(a.id)),
@@ -261,7 +263,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                 const unread = what === 'stop' && coin.stopsRead !== 'known',
                   e = unread ? null : coin[what],
                   brings = atExit(e) ?? e?.open ?? null,
-                  word = what === 'stop' ? 'Stop' : 'Target';
+                  word = what === 'stop' ? 'Stop' : 'Take profit';
                 return (
                   <Row
                     key={what}
@@ -283,7 +285,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               })
             : null}
           {coin?.failed ? (
-            <Fact name={`Its auto-sell at ${priced(coinIs, coin.failed.stop)} was reached and didn’t sell`} b="" c="">
+            <Fact name={`Its stop loss at ${priced(coinIs, coin.failed.stop)} was reached and didn’t sell`} b="" c="">
               {undefined}
             </Fact>
           ) : null}
@@ -294,7 +296,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           <Part
             name={
               <>
-                Your trade
+                Position
                 <span className={p.side === 'long' ? 'up' : 'down'} style={{ marginLeft: 6, fontWeight: 500 }}>
                   {p.side} {p.leverage}×
                 </span>
@@ -302,13 +304,13 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             }
           />
           <Fact
-            name="So far, from entry"
+            name="Unrealized PnL"
             c={<span className={tone(p.share, 3)}>{pct(p.share, 1)}</span>}
             b={<span className={tone(madeInCents(p))}>{cash(madeInCents(p), true)}</span>}
           >
             {undefined}
           </Fact>
-          <Fact name="Size and worth" b={cash(p.value)} c="">{`${many(p.size)} ${a.symbol}`}</Fact>
+          <Fact name="Size · Value" b={cash(p.value)} c="">{`${many(p.size)} ${a.symbol}`}</Fact>
           {p.carry ? (
             <Fact
               name="Next funding"
@@ -317,13 +319,9 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             />
           ) : null}
           {p.paid ? (
-            <Fact
-              name="Fees and funding so far"
-              b={<span className="down">{cash(neg(add(p.paid.fees, p.paid.funding)), true)}</span>}
-              c=""
-            />
+            <Fact name="Fees · Funding" b={<span className="down">{cash(neg(add(p.paid.fees, p.paid.funding)), true)}</span>} c="" />
           ) : null}
-          <Part name="Its prices" a="at" b="result" c="away" />
+          <Part name="Price levels" a="price" b="PnL" c="distance" />
           <Line name="Entry" market={p.market} at={p.entry} />
           <Row
             id="do:stop"
@@ -353,7 +351,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           <Row
             id="do:target"
             to={{ k: 'exit', id: a.id, market: p.market, what: 'target' }}
-            name={p.target ? `Target${countedFrom(p.target)}` : p.guardsRead === 'known' ? 'No target' : 'Target not read'}
+            name={p.target ? `Take profit${countedFrom(p.target)}` : p.guardsRead === 'known' ? 'No take profit' : 'Take profit not read'}
             a={p.target ? priced(m, p.target.trigger) : ''}
             b={
               p.target ? (
@@ -377,7 +375,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             <Fact name="Liquidation">{p.noLiquidation ? 'No price reaches it' : 'Not known'}</Fact>
           )}
           {plug.deal ? (
-            <Row id="deal" to={{ k: 'deal', market: p.market, id: null }} face={<Sign of="line" />} name="Everything that happened to it" />
+            <Row id="deal" to={{ k: 'deal', market: p.market, id: null }} face={<Sign of="line" />} name="Trade history" />
           ) : null}
         </>
       ) : null}
@@ -391,15 +389,17 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               to={{ k: 'order', id: o.id }}
               name={`${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)}`}
               more={
-                typeof o.filled !== 'string'
-                  ? `${many(o.filled.remaining)} left · Fill unknown`
-                  : cmp(o.filled, '0') > 0
-                    ? `${many(o.filled)} done`
-                    : ''
+                stopEntry(o)
+                  ? 'Stop entry'
+                  : typeof o.filled !== 'string'
+                    ? `${many(o.filled.remaining)} left · Fill unknown`
+                    : cmp(o.filled, '0') > 0
+                      ? `${many(o.filled)} done`
+                      : ''
               }
-              a={priced(m, o.price ?? o.trigger)}
+              a={priced(m, o.trigger ?? o.price)}
               b=""
-              c={(o.price ?? o.trigger) ? <Away id={o.market} to={(o.price ?? o.trigger)!} /> : ''}
+              c={(o.trigger ?? o.price) ? <Away id={o.market} to={(o.trigger ?? o.price)!} /> : ''}
             />
           ))}
           {waits.left ? <Row id="orders:all" press={waits.open} name={`${many(String(waits.left))} more, further away`} /> : null}
@@ -408,7 +408,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
       <CoinIdeas a={a} />
       {alerts.length ? (
         <>
-          <Part name="Tells you" a="at" b="" c="away" />
+          <Part name="Alerts" a="at" b="" c="away" />
           {alerts.map((x) => (
             <Row
               key={x.id}
@@ -424,10 +424,10 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           ))}
         </>
       ) : null}
-      {did && (did.trades || sold) ? <Part name="What it made you" b="in dollars" /> : null}
+      {did && (did.trades || sold) ? <Part name="Realized PnL" b="USD" /> : null}
       {did && sold ? (
         <Fact
-          name="What you sold, fees inside"
+          name="Spot PnL after fees"
           b={did.sold ? <span className={tone(did.sold)}>{cash(did.sold, true)}</span> : <span className="old">not known</span>}
           c=""
         />
@@ -554,7 +554,7 @@ export function Moves({
               c={<span className="down">{pct(r.top.below, 0)}</span>}
             />
           ) : null}
-          {r?.volume ? <Fact name="Traded in a day" b={<span data-open>${short(r.volume)}</span>} c="" /> : null}
+          {r?.volume ? <Fact name="24h volume" b={<span data-open>${short(r.volume)}</span>} c="" /> : null}
           {r?.carry ? (
             <Fact open name={`${longOf(r.carry)} a day`} b={<span className={tone(neg(r.carry))}>{cash(neg(r.carry), true)}</span>} c="" />
           ) : null}

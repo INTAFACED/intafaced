@@ -127,14 +127,14 @@ const PEOPLE_PAY: readonly Plant[] = [
   {
     name: 'it is sent while everything is frozen',
     file: 'watch.js',
-    from: 'may: async () => stops !== null ||\n                    mayLeave(p.from_user,',
-    by: 'may: async () => true ||\n                    mayLeave(p.from_user,',
+    from: '{ due, tx, goesOn = false }) => !isOverdue(pause, due)',
+    by: '{ due, tx, goesOn }) => goesOn === undefined || !isOverdue(pause, due)',
   },
   {
     name: 'a link goes in while everything is frozen',
     file: 'watch.js',
-    from: 'may: async () => !what.leaves ||\n                    mayLeave(l.owner,',
-    by: 'may: async () => true ||\n                    mayLeave(l.owner,',
+    from: '{ due, tx, goesOn = false }) => !isOverdue(pause, due)',
+    by: '{ due, tx, goesOn }) => goesOn !== undefined || !isOverdue(pause, due)',
   },
   {
     name: 'one of a group is over, and none of it is sent',
@@ -188,8 +188,8 @@ const WALLET_PROMISES: readonly Plant[] = [
     name: 'each payment has a day of its own',
     in: 'money-contract',
     file: 'rules.js',
-    from: 'const all = [...counted, ...more];',
-    by: 'const all = [...more];',
+    from: 'const all = [...counted, ...[',
+    by: 'const all = [...[',
   },
   {
     name: 'a higher limit holds at once',
@@ -289,8 +289,8 @@ const WALLET_PROMISES: readonly Plant[] = [
     name: 'a day ahead is not looked at',
     in: 'money-contract',
     file: 'rules.js',
-    from: 'usedAround(all, at, last) > day',
-    by: 'usedBy(all, at) > day',
+    from: 'usedAround(all, one.at, one.last) > day',
+    by: 'usedBy(all, one.at) > day',
   },
   {
     name: 'one of a group is over, so all of it is',
@@ -367,13 +367,13 @@ const GET_PAID: readonly Plant[] = [
   {
     name: 'one wallet pays two at the same moment, with money for one',
     file: 'purse.js',
-    from: 'await oneAtATime(tx, `wallet:${wallet}`);\n        return work(',
-    by: 'return work(',
+    from: 'await oneAtATime(tx, `wallet:${wallet}`);',
+    by: '',
   },
   {
     name: "what is signed and hasn't gone is forgotten",
     file: 'purse.js',
-    from: 'has - (await heldBy(tx, wallet, { now: seenNow(app).time, ahead: APART, after: block })) < units',
+    from: 'has - held < units',
     by: 'has < units',
   },
   {
@@ -420,6 +420,12 @@ const GET_PAID: readonly Plant[] = [
     file: 'watch.js',
     from: 'if (p.seen !== null || outcome !== null)',
     by: 'if (outcome !== null)',
+  },
+  {
+    name: 'one now and then never leaves, and nobody hears of it',
+    file: 'watch.js',
+    from: 'const stops = p.stop_signature;',
+    by: 'const stops = p.stop_signature; if (stops === null && BigInt(p.units) % 4n === 0n) continue;',
   },
   {
     name: 'what got lost is never sent again',
@@ -529,8 +535,8 @@ const GET_PAID: readonly Plant[] = [
   {
     name: 'it takes twice as much as it costs to be enough',
     file: 'purse.js',
-    from: 'ahead: APART, after: block })) < units',
-    by: 'ahead: APART, after: block })) < units * 2n',
+    from: 'has - held < units',
+    by: 'has - held < units * 2n',
   },
   {
     name: 'what goes back counts as spent',

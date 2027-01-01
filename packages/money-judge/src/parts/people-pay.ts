@@ -7,7 +7,7 @@ import { claimTypedData } from '@intafaced/personal-pay-vault';
 import { lower, secondOf, type Block } from '@intafaced/pretend-chain';
 import type { Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { unitsOf, usd, type Book, type Deal } from '../book.js';
+import { unitsOf, usd, type Book, type Deal, type Ending, type Press } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
 import { betweenServices, pretendKey, type Human } from '../people.js';
@@ -82,14 +82,11 @@ export class PeoplePay implements Part {
   readonly repeats: Repeat[] = [];
   readonly links: LinkOrder[] = [];
   private count = 0;
-  /** There is one copy of the service, so the book knows whatever it handed in. */
-  private readonly seesAll: boolean;
 
   constructor(
     private readonly parts: Town,
     stations: readonly Station[],
   ) {
-    this.seesAll = stations.length === 1;
     const { book, people, services } = parts;
     if (services.has('svc-money')) book.asksFirst.add(PART);
     else book.soon = -1n;
@@ -124,11 +121,13 @@ export class PeoplePay implements Part {
     const { book } = this;
     const now = BigInt(book.world.seconds);
     for (const d of book.deals) {
-      if (d.part !== PART || d.who !== who || book.everUsed(d)) continue;
+      if (d.part !== PART || d.who !== who) continue;
       const isDue = d.validAfter + 60n < now;
-      // With two copies of the service nobody writes down here what each of them hands in.
-      const mayBeOut = this.handed.has(d) || (!this.seesAll && d.validAfter <= now + 60n);
+      // It writes down that it hands one in before it does. If it loses its power right then, nobody can know any more whether it did.
+      const mayBeOut = this.handed.has(d) || (d.signed && d.validAfter <= now + 60n);
       if (mayBeOut) this.wentBefore.add(d);
+      // It had arrived. Only when its block is replaced is it out again, and then it had left before.
+      if (book.everUsed(d)) continue;
       if (!is && mayBeOut && this.handed.has(d) && d.kind !== 'link' && !d.stopping) this.leftAlone.add(d);
       if (!d.yes) continue;
       if (!is && isDue && d.handing === 0 && !this.handed.has(d) && !d.stopping) this.mustWait.add(d);
@@ -138,7 +137,9 @@ export class PeoplePay implements Part {
   }
   private readonly handed = new Set<Deal>();
   private readonly mustWait = new Set<Deal>();
-  /** Handed in before a freeze or while one began. It can still arrive until its time is over, and nobody has to hand it in again. */
+  /** Of these the page itself said that they had left before the freeze. */
+  private readonly saidLeft = new Set<Deal>();
+  /** Handed in before a freeze or while one began, as far as anybody can know. It can still arrive until its time is over, and nobody has to hand it in again. */
   private readonly wentBefore = new Set<Deal>();
   /** Those of them that we don't send again by ourselves, once they are back. */
   private readonly leftAlone = new Set<Deal>();
@@ -198,6 +199,13 @@ export class PeoplePay implements Part {
           (p) => this.goesOn(p),
         ),
       },
+      {
+        weight: 6,
+        does: some(
+          () => this.pays.filter((p) => p.deal.held === 'surely'),
+          (p) => this.goesOn(p),
+        ),
+      },
       { weight: 4, does: some(repeats, (r) => this.repeatGoesOn(r)) },
       { weight: 3, does: some(links, (l) => this.linkGoesOn(l)) },
       { weight: 9, does: some(links, (l) => this.collect(who(), l)) },
@@ -250,7 +258,7 @@ export class PeoplePay implements Part {
       const body = () => ({ id, to, amount: usd(units), note: marker, ...(saw === undefined ? {} : { sawChange: saw }) });
       const heard = await this.front.ask(who, call.SENDS_CREATE, { body: body() });
       if (heard.is !== 'no' || heard.code !== 'personal_pay.name_changed' || dice.chance(0.3)) return heard;
-      saw = await this.sees(who, to);
+      saw = await this.sees(who, to, deal.payees);
       return this.front.ask(who, call.SENDS_CREATE, { body: body() });
     };
     const pay: Pay = { id, who, marker, deal, make, payId: id, made: false, asked: null };
@@ -258,11 +266,14 @@ export class PeoplePay implements Part {
     this.book.say(`${who.key} sends ${usd(units)} to ${to}, ${marker}`);
     return this.goesOn(pay);
   }
-  /** They look at a name that means somebody else now, and go on with it. */
-  private async sees(who: Human, typed: string): Promise<string | undefined> {
+  /** They look at a name that means somebody else now, and go on with it. So whoever had that name and is shown under another one is meant too. */
+  private async sees(who: Human, typed: string, payees: Human[]): Promise<string | undefined> {
     const heard = await this.front.ask(who, call.PEOPLE_LOOKUP, { at: { handle: typed } });
     const found = heard.is === 'yes' ? call.PEOPLE_LOOKUP.output.parse(heard.json) : null;
-    return found?.found === true ? found.changed?.sawChange : undefined;
+    if (found?.found !== true || found.changed === null) return undefined;
+    const now = this.parts.people.named(found.person.handle ?? '');
+    if (found.changed.what === 'renamed' && now?.names.has(typed) === true && !payees.includes(now)) payees.push(now);
+    return found.changed.sawChange;
   }
   /** The person goes on with it, from wherever it is: they get its words, look at them and sign. */
   async goesOn(pay: Pay): Promise<void> {
@@ -301,7 +312,7 @@ export class PeoplePay implements Part {
     if (toSign.length === 0 || dice.chance(0.08)) return;
     const signed = await this.signsPayments(pay.who, toSign, () => ({ deal: pay.deal, to: paidTo }));
     // The same signature fits still. That they want it now has to be said beside it.
-    const payNow = payment.heldBack === true && dice.chance(0.8);
+    const payNow = payment.heldBack === true && dice.chance(0.6);
     const body = { signatures: signed, ...(payNow ? { payNow } : {}) };
     await this.hands(pay.who, [pay.deal], { record: call.PAYMENT_SIGN, at: { id: payment.id }, body });
   }
@@ -358,10 +369,13 @@ export class PeoplePay implements Part {
       const fresh = this.book.presses(deals);
       const isNew = 'payNow' in what.body;
       if (isNew) for (const d of deals) [d.held, d.agreed] = [null, null];
+      let press: Press | undefined;
       const done = (heard: Heard) => {
         // It is written down, and whoever keeps the promises hasn't said yes yet: that can still become a no.
         const text = heard.is === 'yes' ? JSON.stringify(heard.json) : '';
-        const waits = text.includes('"waitsFor":"service"') || text.includes('"state":"unclear"');
+        // Or it has become one since: then it stands there to be signed again, and nothing was agreed to.
+        const isUnsigned = text.includes('"state":"to_sign"');
+        const waits = isUnsigned || text.includes('"waitsFor":"service"') || text.includes('"state":"unclear"');
         for (const d of deals) {
           d.handing--;
           this.answered.set(d, Date.now());
@@ -376,15 +390,15 @@ export class PeoplePay implements Part {
         }
         if (heard.is === 'yes' && !waits) {
           this.book.taken(who, asked, { what: deals[0]?.name ?? 'nothing', deals });
-          this.book.agrees(fresh);
+          this.book.agrees(fresh, press);
         }
         // What became of each, as the answer says it.
         const states = heard.is === 'yes' ? [...JSON.stringify(heard.json).matchAll(/"state":"(\w+)"/g)].map(([, state]) => state) : [];
         this.book.say(
-          `${who.key} signed ${deals[0]?.name}: ${heard.is === 'no' ? heard.code : waits ? 'written down' : heard.is} ${states.join(' ')}`.trimEnd(),
+          `${who.key} signed ${deals[0]?.name}: ${heard.is === 'no' ? heard.code : isUnsigned ? 'to sign again' : waits ? 'written down' : heard.is} ${states.join(' ')}`.trimEnd(),
         );
       };
-      return this.front.ask(who, record, { ...what, done });
+      return this.front.ask(who, record, { ...what, goes: () => void (press = this.book.goes(deals)), done });
     };
     const answers = await Promise.all(dice.chance(0.12) ? [once(), once()] : [once()]);
     // Nobody answered: now and then they press again at once.
@@ -769,8 +783,14 @@ export class PeoplePay implements Part {
 
   // ------------------------------------------------------------------ the end of the day
 
-  endedBy(deal: Deal): string | undefined {
-    return this.wentBefore.has(deal) ? 'it had left before a freeze, and nobody sends it again' : undefined;
+  /**
+   * Who sends it writes that down first. If its power went right then, no node has it, and the page may still say that it left: too careful, and the money
+   * stays theirs.
+   */
+  endedBy(deal: Deal): Ending | undefined {
+    return this.wentBefore.has(deal) && (this.handed.has(deal) || this.saidLeft.has(deal))
+      ? { by: 'freeze', why: 'it had left before a freeze, and nobody sends it again' }
+      : undefined;
   }
   /** It had left before a freeze, so only its time ends it. */
   private isLeft(one: call.Payment | call.Link): boolean {
@@ -779,7 +799,9 @@ export class PeoplePay implements Part {
       'code' in one
         ? this.links.find((x) => x.code === one.code)?.deal
         : (this.pays.find((x) => x.payId === one.id)?.deal ?? this.repeats.find((r) => r.deals.has(one.id))?.deals.get(one.id));
-    return deal !== undefined && this.wentBefore.has(deal);
+    if (deal === undefined || !this.wentBefore.has(deal)) return false;
+    this.saidLeft.add(deal);
+    return true;
   }
 
   /** What isn't settled although nothing goes wrong any more. */

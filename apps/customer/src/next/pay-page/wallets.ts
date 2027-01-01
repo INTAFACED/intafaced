@@ -45,7 +45,7 @@ export async function openWallet({ info, provider }: DiscoveredWallet, chainId: 
       return {
         no:
           done.status === 'rejected'
-            ? 'You said no in your wallet. Nothing was signed.'
+            ? 'Declined in your wallet. Nothing was signed.'
             : done.status === 'failed'
               ? done.message
               : 'Nothing was signed.',
@@ -65,7 +65,7 @@ export async function openMade(): Promise<Payer> {
   const known = madeKey.read(),
     key = known !== null && /^0x[0-9a-f]{64}$/.test(known) ? (known as `0x${string}`) : generatePrivateKey();
   if (key !== known) madeKey.keep(key);
-  return signsWith(privateKeyToAccount(key), 'A wallet made here');
+  return signsWith(privateKeyToAccount(key), 'New wallet');
 }
 /**
  * An address for whoever pays from an exchange, made for this one link. The same rule: only where money is made up. It is empty when it signs, so what a
@@ -76,7 +76,7 @@ export async function openAddress(code: string): Promise<Payer> {
   const { generatePrivateKey, privateKeyToAccount } = await import('viem/accounts');
   const one = addressKeys(code).findLast((a) => a.here) ?? { code, key: generatePrivateKey(), here: true };
   keepAddress(one);
-  return { ...signsWith(privateKeyToAccount(one.key), 'An address made here'), made: one };
+  return { ...signsWith(privateKeyToAccount(one.key), 'Your personal address'), made: one };
 }
 /** The one that this purchase was paid from, if this browser has its key. */
 export async function openTheirAddress(code: string, wallet: string): Promise<Payer | null> {
@@ -85,7 +85,7 @@ export async function openTheirAddress(code: string, wallet: string): Promise<Pa
   const { privateKeyToAccount } = await import('viem/accounts');
   for (const one of all) {
     const account = privateKeyToAccount(one.key);
-    if (account.address.toLowerCase() === wallet.toLowerCase()) return { ...signsWith(account, 'An address made here'), made: one };
+    if (account.address.toLowerCase() === wallet.toLowerCase()) return { ...signsWith(account, 'Your personal address'), made: one };
   }
   return null;
 }

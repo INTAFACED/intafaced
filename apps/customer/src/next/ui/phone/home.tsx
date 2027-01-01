@@ -1,7 +1,8 @@
+import { useHomeDollars } from '../columns/home-dollars.ts';
 import { SpreadRows } from '../columns/spread';
 import { useTradeNeeds, TradeRisks, type RiskInTrade } from '../first/trade-risks.tsx';
 import { calls } from '../../base/calls.ts';
-import { isPart } from '../../base/cover.ts';
+import { isWeak } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
@@ -35,7 +36,7 @@ import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import { opensAt } from '../../base/reviews.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
-import { pageForLine, useHomeOneLine, useLineRoom, usePushOffer, useRoomCard, type PushOfferState } from '../columns/one-line.ts';
+import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard, type SetStop } from '../columns/one-line.ts';
 import { countedIn, inCents, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePricesOf, useUnsure } from '../../base/prices.ts';
@@ -112,11 +113,12 @@ import { useKept } from '../columns/kept.ts';
 import { byItsStop } from '../columns/trade-line.ts';
 import { Today, useVisits } from '../columns/today.tsx';
 import { Again, Offer, useTen } from './ten/offer.tsx';
+import { Feedback } from '../../base/feedback.tsx';
 
 export const PLACE = {
   trading: 'Dollars in trading',
   wallet: 'Dollars in your wallet',
-  spending: 'Dollars to spend',
+  spending: 'In Spending',
   savings: 'Savings',
   protected: 'Protected money',
   ideas: 'Your ideas',
@@ -418,7 +420,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       (a, b) => worthOf(holdings!, b.asset) - worthOf(holdings!, a.asset),
     ),
   );
-  const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay);
+  const dollars = useHomeDollars(plug, holdings, !reading && !scenario);
   const copiedAt = useCopiedAt();
   const trades = useKept([positions?.map((p) => p.market + p.size + openedHere(p, copiedAt)).join()], () =>
     ownFirst(
@@ -430,10 +432,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   useEffect(() => {
     if (laterId !== null && oneLine?.id !== laterId) setLaterId(null);
   }, [oneLine, laterId]);
-  const pushOffer = usePushOffer(plug);
   // What a stop sold asks for nothing, so it never stands in the place of what does.
   const phoneOneLine = oneLine && laterId !== oneLine.id && !(oneLine.moment === 'sold' && need.length > 0) ? oneLine : null;
-  const { room, letGo } = useLineRoom(plug, phoneOneLine, { on: oneLineMode && laterId === null && !pushOffer.open });
+  const { room, letGo } = useLineRoom(plug, phoneOneLine, { on: oneLineMode && laterId === null });
   const more = need.filter((n) => !isStanding(n)),
     others = more.length > 0,
     /** Nothing needs a card of its own, so one line stands under the trades. Beside a trade that isn't protected it gives no all-clear, and it stays, so that nothing moves. Who holds nothing yet has their first coin there. */
@@ -443,9 +444,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     asks = (
       <Fragment key="asks">
         {oneLineMode ? (
-          !phoneOneLine && !pushOffer.open && !room && others ? (
+          !phoneOneLine && !room && others ? (
             <Needs all={more} trades={trades.length > 0} />
-          ) : quiet && !phoneOneLine && !pushOffer.open && !room ? (
+          ) : quiet && !phoneOneLine && !room ? (
             <Quiet trades={trades.length > 0} calm={calm} />
           ) : null
         ) : quiet && trades.length && !who?.next?.wallet ? (
@@ -498,7 +499,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         <>
           <reading.parts.ReadLine phone />
           {!oneLineMode ? (
-            <Pane label="What needs you">
+            <Pane label="Account status">
               <reading.parts.Finding phone />
             </Pane>
           ) : null}
@@ -523,22 +524,12 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {!reading && !shut && <SpreadRows plug={plug} />}
       {/* Above everything else, also while a sentence stands under it or was put off. */}
       {oneLineMode && standing.length ? <Needs all={standing} trades={trades.length > 0} /> : null}
-      {oneLineMode && phoneOneLine && urgencyOf(phoneOneLine) === 'forced' ? (
+      {oneLineMode && phoneOneLine ? (
         <OneLinePhoneNeed
           line={phoneOneLine}
           onLater={(line) => {
             setLaterId(line.id);
-            pushOffer.afterLater(line);
-          }}
-        />
-      ) : oneLineMode && pushOffer.open ? (
-        <PushOfferPhoneNeed offer={pushOffer} />
-      ) : oneLineMode && phoneOneLine ? (
-        <OneLinePhoneNeed
-          line={phoneOneLine}
-          onLater={(line) => {
-            setLaterId(line.id);
-            pushOffer.afterLater(line);
+            putOff(line);
           }}
         />
       ) : room ? (
@@ -549,8 +540,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         )
       ) : null}
       {trades.length || fresh || (expected && !visits) ? (
-        <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
-          <Title more={last ? <span className="dim">{last.from}</span> : <Sum />}>Open trades</Title>
+        <Pane className="trades" label="Open positions" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
+          <Title more={last ? <span className="dim">{last.from}</span> : <Sum />}>Open positions</Title>
           {fresh?.fresh ? <Fresh t={fresh} fresh={fresh.fresh} /> : null}
           {trades.length ? (
             !visits && !first.previewing && !oneLineMode ? (
@@ -563,7 +554,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           ) : last && !fresh ? (
             last.all.map((p) => <LastTrade key={p.market} p={p} />)
           ) : expected && !fresh ? (
-            <p className="words">Reading your trades…</p>
+            <p className="words">Loading positions…</p>
           ) : null}
           {!reading && !scenario && (trades.length || fresh) ? <AllEnds close={(draft) => open({ k: 'sure', draft })} /> : null}
           <Holds name="open-trades-phone" waits={!!expected || unsure} />
@@ -576,11 +567,11 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         </>
       ) : null}
       {noTrades ? (
-        <Pane label="Open trades">
-          <Title>Open trades</Title>
+        <Pane label="Open positions">
+          <Title>Open positions</Title>
           <p className="words">
             {unconnected
-              ? 'This wallet isn’t connected for trading, so none can be seen here.'
+              ? 'Positions unavailable. Connect this wallet for trading.'
               : 'They can’t be read right now. They may still be open.'}
           </p>
         </Pane>
@@ -622,9 +613,13 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {!scenario && coins.length > FIRST ? (
             <Others of={coins.slice(FIRST).map((h) => [h.asset, h.name ?? h.asset] as const)} open={all} turn={() => show(!all)} />
           ) : null}
-          {dollars.map((h) => (
-            <Have key={h.asset + h.where} asset={h.asset} where={h.where} name={PLACE[h.where]} />
-          ))}
+          {dollars.map((h) =>
+            'name' in h ? (
+              <Line key={h.name} className="thin" to={placePage(h.where)} face={<Face of="USDC" />} name={h.name} b={cash(h.value)} />
+            ) : (
+              <Have key={'USDC' + h.where} asset="USDC" where={h.where} name={PLACE[h.where]} />
+            ),
+          )}
           {reading?.snapshot ? null : <Beside press={() => open({ k: 'money' })} />}
         </Pane>
       ) : null}
@@ -633,9 +628,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {visits ? firstCoins : null}
       {recorded.again && recorded.ten ? <Again ten={recorded.ten} /> : null}
       {next.length ? (
-        <Pane className="coming" label="Comes next">
-          <Title to={{ k: 'next' }} more={<span className="dim">{last?.from ?? 'by itself, from now'}</span>}>
-            Comes next
+        <Pane className="coming" label="Upcoming">
+          <Title to={{ k: 'next' }} more={<span className="dim">{last?.from ?? 'Change from now'}</span>}>
+            Upcoming
           </Title>
           {next.slice(0, 7).map((x) => (
             <Line
@@ -679,6 +674,7 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
         <i />
         {p.live ? 'Live' : p.say}
       </span>
+      <Feedback />
       {visitor ? (
         <button
           type="button"
@@ -759,13 +755,13 @@ function Received(): JSX.Element | null {
 }
 /** The place of the one sentence, as high as it, until it is there. `beside`: an unanswered order or a transfer that waits stands over it, and then nothing calm may be said under that. */
 function LineRoom({ beside, letGo, ...of }: { trades: boolean; calm: boolean; beside: boolean; letGo(): void }): JSX.Element | null {
-  const { title, words, read, speaks } = useRoomCard(usePlug(), of);
+  const { title, words, read, speaks, press } = useRoomCard(usePlug(), of);
   useLookedAway(read && of.calm && !speaks, letGo);
   if (read && beside) return null;
   return (
-    <Pane className="needs calm one-line-pane" label="What needs you">
+    <Pane className="needs calm one-line-pane" label="Account status">
       <Title to={read ? { k: 'next' } : undefined}>{title}</Title>
-      <p className="words">{words}</p>
+      <StatusWords words={words} press={press} />
     </Pane>
   );
 }
@@ -792,24 +788,44 @@ function useLookedAway(may: boolean, go: () => void): void {
     };
   }, [go]);
 }
+/** What the card says, and the stop a trade lacks as its one button. */
+function StatusWords({ words, press }: { words: string; press: SetStop | null }): JSX.Element {
+  const open = useOpens();
+  if (!press) return <p className="words">{words}</p>;
+  return (
+    <div className="one-line-body">
+      <p className="one-line-copy">{words}</p>
+      <button type="button" className="press one-line-cta" onClick={() => open(press.page)}>
+        {press.act}
+      </button>
+    </div>
+  );
+}
 /** One quiet line where nothing needs them, as high while that is still being read, so that nothing under it moves. What they have to read keeps its card. */
 function Quiet(of: { trades: boolean; calm: boolean }): JSX.Element {
-  const { title, words, read, speaks } = useRoomCard(usePlug(), of),
+  const { title, words, read, speaks, press } = useRoomCard(usePlug(), of),
     open = useOpens();
   if (speaks)
     return (
-      <Pane className="needs calm" label="What needs you">
+      <Pane className={press ? 'needs calm one-line-pane' : 'needs calm'} label="Account status">
         <Title to={read ? { k: 'next' } : undefined}>{title}</Title>
-        <p className="words">{words}</p>
+        <StatusWords words={words} press={press} />
       </Pane>
     );
   return (
-    <button type="button" className="quiet-line" onClick={() => open({ k: 'next' }, -1)}>
-      {read ? title : words}
-      <svg viewBox="0 0 16 16" aria-hidden>
-        <path d="M6 3.500 10.500 8 6 12.500" />
-      </svg>
-    </button>
+    <div className="quiet-row">
+      <button type="button" className="quiet-line" onClick={() => open({ k: 'next' }, -1)}>
+        {read ? title : words}
+        <svg viewBox="0 0 16 16" aria-hidden>
+          <path d="M6 3.500 10.500 8 6 12.500" />
+        </svg>
+      </button>
+      {press ? (
+        <button type="button" className="quiet-act" onClick={() => open(press.page)}>
+          {press.act}
+        </button>
+      ) : null}
+    </div>
   );
 }
 function CalmLeaving({ walk, safe }: { walk: Walk | null; safe: SafeNote }): JSX.Element {
@@ -817,12 +833,7 @@ function CalmLeaving({ walk, safe }: { walk: Walk | null; safe: SafeNote }): JSX
     leaving = useKnown(plug.leaving),
     asked = useAsked(plug);
   return (
-    <p className="words">
-      {safe.words +
-        ((leaving && staysWords(leaving, walk)) ??
-          (plug.money ? `Nothing ${asked ? 'else' : 'of yours'} waits.` : 'None of your trades needs you.')) +
-        aloneBut(walk)}
-    </p>
+    <p className="words">{safe.words + ((leaving && staysWords(leaving, walk)) ?? pendingNote(!!plug.money, asked)) + aloneBut(walk)}</p>
   );
 }
 function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: OneLine) => void }): JSX.Element {
@@ -927,58 +938,6 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
     </Pane>
   );
 }
-function PushOfferPhoneNeed({ offer }: { offer: PushOfferState }): JSX.Element {
-  const [code, setCode] = useState('');
-  return (
-    <Pane className="needs warm one-line-pane" needs label="Needs you">
-      <Title
-        more={
-          <button type="button" className="dim" onClick={offer.dismiss}>
-            Not now
-          </button>
-        }
-      >
-        Needs you
-      </Title>
-      <div className="one-line-body">
-        <p className="one-line-copy">{offer.words}</p>
-        {offer.note ? <p className="words">{offer.note}</p> : null}
-        {offer.needsCode ? (
-          <form
-            className="one-line-body"
-            onSubmit={(e) => {
-              e.preventDefault();
-              offer.confirm(code);
-            }}
-          >
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              placeholder="6-digit code"
-              aria-label="6-digit verification code"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              disabled={offer.busy}
-            />
-            <button type="submit" className="press one-line-cta" disabled={offer.busy || code.trim().length < 6}>
-              {offer.busy ? 'Confirming…' : 'Confirm'}
-            </button>
-          </form>
-        ) : offer.needsStep ? (
-          <button type="button" className="press one-line-cta" onClick={offer.dismiss}>
-            Got it
-          </button>
-        ) : (
-          <button type="button" className="press one-line-cta" disabled={offer.busy} onClick={offer.allow}>
-            {offer.busy ? 'Turning on…' : 'Allow alerts'}
-          </button>
-        )}
-      </div>
-    </Pane>
-  );
-}
 /** Amber glass: the only warm thing here. One press repairs each, and the first is the one bright press of the page. */
 function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.Element | null {
   const plug = usePlug(),
@@ -994,7 +953,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
     return (
       <Pane className="needs warm" needs label="Needs you">
         <Title more={all.some((n) => n.cost) ? <span className="dim">could cost</span> : null}>
-          {all.length === 1 ? 'One thing needs you' : `${all.length} things need you`}
+          {all.length === 1 ? '1 item to review' : `${all.length} items to review`}
         </Title>
         {all.map((n) => (
           <NeedLine key={n.id} n={n} />
@@ -1025,7 +984,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
   if ((trades || !todo.length) && !signIn) return <Quiet trades={trades} calm />;
   if (trades || !todo.length)
     return (
-      <Pane className="needs calm" label="What needs you">
+      <Pane className="needs calm" label="Account status">
         <Title to={{ k: 'next' }}>{aloneTitle(trades, walk, safe, asked)}</Title>
         <CalmLeaving walk={walk} safe={safe} />
         {signIn}
@@ -1473,7 +1432,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
         [
           p.stop ? stopCap(p.side) : stopAction(false, p.side),
           { k: 'exit', id: idOf(plug, id), market: id, what: 'stop' },
-          isWithout(p) || isPart(p) ? 'warn' : '',
+          isWithout(p) || isWeak(p) ? 'warn' : '',
         ],
         ['Half', { k: 'sure', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } }],
         ['Close', { k: 'sure', draft: { do: 'close', market: id, share: '1', kind: 'market' } }, 'red'],

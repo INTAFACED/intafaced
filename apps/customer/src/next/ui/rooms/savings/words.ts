@@ -1,5 +1,6 @@
 /** What the Savings room says. A figure that can't be read is never a zero, and nothing here promises what a borrower will pay. */
-import { add, cmp, isZero, neg, round, sub } from '../../../base/dec.ts';
+import { hundredths, noBetter, noLess } from '../../../base/cents.ts';
+import { add, cmp, isZero, neg, sub } from '../../../base/dec.ts';
 import type { Move, SavingsNow } from '../../../plug/rooms/savings.ts';
 import type { Dec } from '../../../plug.ts';
 import { cash, day, when } from '../../columns/kit.tsx';
@@ -11,47 +12,48 @@ import { brief, canUse } from '../family.tsx';
  */
 export function earned(of: Dec): string {
   const lost = of.startsWith('-');
-  if (cmp(lost ? neg(of) : of, '0.0001') < 0) return 'Nothing yet';
-  if (!lost && !isZero(of) && cmp(of, '0.01') < 0) return 'less than a cent';
-  return lost ? `−${cash(round(neg(of), 2, 'ceil'))}` : cash(round(of, 2, 'floor'));
+  if (cmp(lost ? neg(of) : of, '0.0001') < 0) return 'None yet';
+  if (!lost && !isZero(of) && cmp(of, '0.01') < 0) return 'less than $0.01';
+  return lost ? `−${cash(noLess(neg(of)))}` : cash(noBetter(of));
 }
 /** All that lies in it, to the cent below. What the pool kept of a cent when it went in (above) doesn't take that cent away. */
-export const inIt = (worth: Dec): string => cash(round(add(worth, '0.0001'), 2, 'floor'));
+export const savedCents = (worth: Dec): Dec => noBetter(add(worth, '0.0001'));
+export const inIt = (worth: Dec): string => cash(savedCents(worth));
 export const rateSays = ({ rate }: SavingsNow): string | null =>
-  rate && `${round(rate.percent, 2, 'floor')}% a year right now. It changes with what borrowers pay, so it’s no promise.`;
+  rate && `${hundredths(rate.percent, 'floor')}% a year. Variable, not guaranteed.`;
 export const paidBy = ({ rate }: SavingsNow): string | null =>
   rate &&
   (rate.paidBy === 'practice'
-    ? 'The interest comes from a practice borrower that we play ourselves. None of this is real money.'
-    : 'The interest comes from the people who borrow these dollars.');
+    ? 'Interest comes from a borrower we simulate. None of this is real money.'
+    : 'Interest is paid by borrowers.');
 
 /** What of it can be spent now, and why the rest can't. */
 export function reach(now: SavingsNow): { readonly line: string; readonly warn: boolean } {
   const s = now.savings;
-  if (!s) return { line: 'We can’t see the network right now, so nobody can say how much there is. It’s still yours.', warn: true };
-  if (isZero(s.worth)) return { line: now.moves.length ? 'Nothing is in it now.' : 'Nothing is in it yet.', warn: false };
-  if (s.why === null) return { line: 'All of it can be back in your wallet this second.', warn: false };
+  if (!s) return { line: 'Savings balance unavailable. Check again later.', warn: true };
+  if (isZero(s.worth)) return { line: now.moves.length ? 'No money in savings.' : 'No deposits yet.', warn: false };
+  if (s.why === null) return { line: 'All of it can be withdrawn now.', warn: false };
   const none = isZero(s.canLeaveNow),
-    can = none ? 'None of it can come back right now' : `${canUse(s.canLeaveNow)} of it can come back right now`;
+    can = none ? 'Nothing can be withdrawn right now' : `${canUse(s.canLeaveNow)} can be withdrawn right now`;
   switch (s.why) {
     case 'lent_out':
-      return { line: `${can}. ${none ? 'All of it' : 'The rest'} is lent out, and comes free as borrowers pay it back.`, warn: true };
+      return { line: `${can}. ${none ? 'All of it' : 'The rest'} is lent out and becomes available as borrowers repay.`, warn: true };
     case 'on_its_way':
-      return { line: 'A part is on its way to your wallet.', warn: false };
+      return { line: 'A withdrawal is on its way to your wallet.', warn: false };
     case 'must_sign':
       return {
-        line: `${can}, because your last yes has run out. ${
+        line: `${can}. Your approval has expired. ${
           now.state === 'stopping'
-            ? 'Switch it on once more, and then off: all of it comes back.'
-            : 'Switch it on again and it moves by itself.'
+            ? 'Turn savings on again, then off, to withdraw everything.'
+            : 'Turn savings on again to resume automatic transfers.'
         }`,
         warn: true,
       };
   }
 }
 const WAY: Readonly<Record<Move['way'], Readonly<Record<Move['because'], string>>>> = {
-  in: { level: 'Into savings', payment: 'Into savings', off: 'Into savings' },
-  out: { level: 'Back, your wallet ran low', payment: 'Back, for something you pay', off: 'Back, you switched it off' },
+  in: { level: 'Deposit', payment: 'Deposit', off: 'Deposit' },
+  out: { level: 'Withdrawal, wallet balance low', payment: 'Withdrawal, for a payment', off: 'Withdrawal, savings turned off' },
 };
 export const moveSays = (one: Move): string => WAY[one.way][one.because];
 export function moveNow(one: Move): string {
@@ -59,45 +61,45 @@ export function moveNow(one: Move): string {
     case 'sending':
       return 'On its way';
     case 'arrived':
-      return 'Arrived. For a few more minutes the network could still undo it';
+      return 'Arrived. The network could still undo it for a few minutes';
     case 'done':
       return when(Date.parse(one.at));
     case 'not_done':
-      if (one.why === 'wallet_off') return 'Didn’t happen: your wallet was turned off';
-      if (one.why === 'frozen') return 'Didn’t happen: your account was frozen';
-      return one.why === 'pool_short' ? 'Didn’t happen: the pool ran short' : 'Didn’t happen: the network didn’t take it in time';
+      if (one.why === 'wallet_off') return 'Failed: wallet payments were off';
+      if (one.why === 'frozen') return 'Failed: account was frozen';
+      return one.why === 'pool_short' ? 'Failed: not enough cash in the pool' : 'Failed: the network didn’t accept it in time';
   }
 }
 /** What goes in at the yes, by what the wallet has now. */
 export function firstMove(now: SavingsNow, keep: Dec): string | null {
-  if (now.held === 'frozen') return 'Your account is frozen, so nothing can go in. Open it again first, under “Your account”.';
-  if (now.held !== null) return 'We can’t check right now whether your account is frozen. Until we can, nothing goes in.';
+  if (now.held === 'frozen') return 'Your account is frozen. No deposits until you unfreeze it in “Your account”.';
+  if (now.held !== null) return 'Account status can’t be checked right now. No deposits until it can.';
   if (now.free === null) return null;
   const over = sub(now.free, keep);
   if (cmp(over, now.offers.leastMove) < 0)
-    return `Your wallet has ${canUse(now.free)}, so nothing goes in yet. What comes in above ${brief(keep)} does.`;
+    return `Wallet balance ${canUse(now.free)}. No deposit yet. Only money above ${brief(keep)} goes into savings.`;
   const { most, from } = now.offers,
-    begins = from === null ? 'right after your yes' : `at about ${when(Date.parse(from))}, because you have just paid from it`;
-  return `${canUse(cmp(over, most) > 0 ? most : over)} goes in ${begins}, and ${brief(keep)} stays in your wallet.`;
+    begins = from === null ? 'right after you confirm' : `at about ${when(Date.parse(from))}, because of your recent payment`;
+  return `${canUse(cmp(over, most) > 0 ? most : over)} goes into savings ${begins}. ${brief(keep)} stays in your wallet.`;
 }
 /** Why nothing moves by itself, for whoever has it on. */
 export function heldSays({ held, plan }: SavingsNow): string | null {
   if (held === null || plan === null) return null;
   return held === 'frozen'
-    ? 'Your account is frozen, so nothing moves by itself: nothing goes in, and nothing comes back when your wallet runs low. What is inside stays yours and goes on earning. Switch savings off, and it all comes back to your wallet.'
-    : 'We can’t check right now whether your account is frozen, so nothing moves by itself until we can.';
+    ? 'Your account is frozen. No automatic deposits, and no withdrawals when your wallet runs low. Your savings keep earning. Turn savings off to withdraw everything to your wallet.'
+    : 'Account status can’t be checked right now. Automatic transfers are paused until it can.';
 }
 /** What a change of theirs does now. Where something keeps their money inside, nobody reads that it comes back by itself. */
 export function stateSays({ state, savings }: SavingsNow): string | null {
   switch (state) {
     case 'starting':
-      return 'Your yes is on its way to the network. The first money goes in right after it.';
+      return 'Waiting for the network to confirm. The first deposit follows right after.';
     case 'stopping':
-      if (savings?.why === 'must_sign') return 'It’s off, and nothing goes in any more. What is in it stays yours, and goes on earning.';
-      if (savings?.why === 'lent_out') return 'It’s off. Nothing goes in any more, and what is in it comes back as soon as it is free.';
-      return 'It’s off. Nothing goes in any more, and what is in it comes back by itself.';
+      if (savings?.why === 'must_sign') return 'Savings is off. No more deposits. Your balance stays yours and keeps earning.';
+      if (savings?.why === 'lent_out') return 'Savings is off. No more deposits. Your balance is withdrawn as soon as it’s available.';
+      return 'Savings is off. No more deposits. Your balance is withdrawn automatically.';
     case 'must_sign':
-      return 'Nothing goes in any more until you say yes again. What is in it stays yours, and goes on earning.';
+      return 'No more deposits until you approve again. Your balance stays yours and keeps earning.';
     default:
       return null;
   }
@@ -108,14 +110,11 @@ export function nextSays({ next, walletOff, held }: SavingsNow, now: number = Da
   if (!next || walletOff || held !== null) return null;
   const [sum, from] = [cash(next.amount), Date.parse(next.from)],
     late = now - from > LATE_MS;
-  if (late) return `${sum} should have gone in at ${when(from)} and hasn’t yet. It’s in your wallet, and we keep trying.`;
-  if (next.again)
-    return `${sum} should have gone in already, and the network didn’t take it. It’s in your wallet, and we try again at about ${when(from)}.`;
-  return from <= now
-    ? `${sum} more goes in within the next minute.`
-    : `${sum} more goes in at about ${when(from)}, unless you need it before.`;
+  if (late) return `Deposit of ${sum} was due at ${when(from)} and hasn’t gone through. The money is in your wallet. We’ll keep trying.`;
+  if (next.again) return `Deposit of ${sum} wasn’t accepted by the network. The money is in your wallet. Next try at about ${when(from)}.`;
+  return from <= now ? `Next deposit: ${sum} within a minute.` : `Next deposit: ${sum} at about ${when(from)}, unless you need it before.`;
 }
 export const lossSays = ({ savings }: SavingsNow): string | null =>
   savings?.lostAt
-    ? `A borrower didn’t pay back a loan on ${day(Date.parse(savings.lostAt))}. Everybody in the pool carries a part of that, and yours is in these figures.`
+    ? `A borrower defaulted on ${day(Date.parse(savings.lostAt))}. Everyone in the pool shares the loss. These figures include your share.`
     : null;

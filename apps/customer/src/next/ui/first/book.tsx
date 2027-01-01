@@ -1,4 +1,5 @@
 /** What stands on Home while an account is read or was just copied. Nobody else needs it, so it comes only then: import it by `reading.tsx`. */
+import { PUBLIC_ACCOUNT } from '../../base/first-words.ts';
 import {
   useContext,
   useEffect,
@@ -103,9 +104,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const markets = useKnown(source.markets);
   const trades = positions ?? [],
     coins = holdings ?? [];
-  const bare = trades
-    .filter((p) => !p.stop && !p.fired && p.guardsRead !== 'unknown' && p.guardsRead !== 'old')
-    .sort((a, b) => cmp(b.value, a.value));
+  const bare = trades.filter((p) => coverOf(p).is === 'none').sort((a, b) => cmp(b.value, a.value));
   const state = first.now;
   const made = state?.at === 'copied' ? state.made : null;
   // Carry the question through sign-in, but show today's balance and trades until they move the price here.
@@ -836,7 +835,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
           </button>
           {books?.[0] ? (
             <button type="button" className="ft-link" onClick={() => void first.copy?.read({ book: books[0]!.id })}>
-              Borrow a public account · {books[0].words}
+              {PUBLIC_ACCOUNT} · {books[0].words}
             </button>
           ) : null}
         </>
@@ -857,19 +856,21 @@ export function Finding({ phone = false }: { phone?: boolean }) {
           <h2>
             {focus && !every ? (
               cover?.is === 'part' ? (
-                `Only ${many(cover.covered)} of ${borrowed ? 'the' : 'your'} ${many(focus.size)} ${symbol} ${focus.side} have an ${stopNoun(focus.side)}${cover.one ? ' at ' + priced(m, cover.at) : ''}. `
+                `Only ${many(cover.covered)} of ${borrowed ? 'the' : 'your'} ${many(focus.size)} ${symbol} ${focus.side} have a ${stopNoun(focus.side)}${cover.one ? ' at ' + priced(m, cover.at) : ''}. `
               ) : (
                 <>
                   {borrowed ? 'The' : 'Your'} {symbol} {focus.side}
                   {exposed
                     ? ` has no ${stopNoun(focus.side)}. `
                     : cover?.is === 'whole'
-                      ? ` has an ${stopNoun(focus.side)} at ` + priced(m, cover.at) + '. '
+                      ? ` has a ${stopNoun(focus.side)} at ` + priced(m, cover.at) + '. '
                       : cover?.is === 'late'
-                        ? ` has an ${stopNoun(focus.side)} at ` + priced(m, cover.at) + ', after its liquidation. '
-                        : cover?.is === 'fired'
-                          ? ` has an ${stopNoun(focus.side)} still filling. `
-                          : ' is open. '}
+                        ? ` has a ${stopNoun(focus.side)} at ` + priced(m, cover.at) + ', after its liquidation. '
+                        : cover?.is === 'unsure'
+                          ? ` has a ${stopNoun(focus.side)} at ` + priced(m, cover.at) + ', and it may not hold. '
+                          : cover?.is === 'fired'
+                            ? ` has a ${stopNoun(focus.side)} still filling. `
+                            : ' is open. '}
                 </>
               )
             ) : null}
@@ -1020,7 +1021,7 @@ function Follow({ phone }: { phone: boolean }) {
             edit(!editing);
           }}
         >
-          <span>{editing ? `An ${stopNoun(focus.side)} on ` + symbol : `Try an ${stopNoun(focus.side)} on ` + symbol}</span>
+          <span>{editing ? `A ${stopNoun(focus.side)} on ` + symbol : `Try a ${stopNoun(focus.side)} on ` + symbol}</span>
           <b>{editing ? 'Hide' : '↗'}</b>
         </button>
         {editing ? <Stop key={focus.market} source={original} trade={focus} updating={!ready} phone={phone} /> : null}
@@ -1075,10 +1076,10 @@ function Follow({ phone }: { phone: boolean }) {
         {walk
           ? bare.length === 1
             ? `One open trade has no ${stopNoun(bare[0]?.side)}.`
-            : `${bare.length} open trades have no ${bare.every((p) => p.side === 'long') ? 'auto-sell' : bare.every((p) => p.side === 'short') ? 'auto-close' : 'auto-sell or auto-close'}.`
+            : `${bare.length} open trades have no stop loss.`
           : (detail?.words ?? (
               <>
-                You entered at <b>{priced(market, focus.entry)}</b>. Open P&L{' '}
+                You entered at <b>{priced(market, focus.entry)}</b>. Unrealized PnL{' '}
                 <b className={tone(focus.profit)}>{cash(focus.profit, true)}</b>.
               </>
             ))}

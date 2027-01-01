@@ -1,4 +1,5 @@
 import { MoneyUnanswered, toUnits } from '@intafaced/money-contract';
+import type { Hex } from 'viem';
 import type { App } from './app.js';
 import { sees } from './app.js';
 import { countedTo, flowsOf, lostAt, type Flows } from './book.js';
@@ -142,12 +143,12 @@ export interface Purse {
   readonly settled: Settled;
 }
 const AT_MOST = 100;
-/** Null: nobody can say right now. */
-export async function purseOf(app: App, { user_id: userId, wallet }: PersonRow): Promise<Purse | null> {
+/** Null: nobody can say right now. `pays`: also whether this payment still needs its money. */
+export async function purseOf(app: App, { user_id: userId, wallet }: PersonRow, pays: Hex | null = null): Promise<Purse | null> {
   try {
-    const pays = new Set((await kept(app, app.sql, userId)).flatMap((one) => one.pays ?? []));
+    const all = new Set([...(await kept(app, app.sql, userId)).map((one) => one.pays), pays].filter((one) => one !== null));
     // The newest ones, if somebody asked for more than one question holds. What isn't asked about counts as unpaid.
-    const numbers = [...pays].slice(-AT_MOST);
+    const numbers = [...all].slice(-AT_MOST);
     const { has, promised, asOf, settled } = await app.money.purse({ userId, wallet, ...(numbers.length > 0 && { numbers }) });
     if (has === null || promised === null || asOf === null) return null;
     return { has: toUnits(has), free: toUnits(has) - toUnits(promised), at: BigInt(Date.parse(asOf) / 1_000), settled: new Set(settled) };
@@ -180,8 +181,13 @@ export async function countedOnce(app: App, picture: Picture, first: Purse | nul
   let purse = first;
   if (purse === null) return { purse, coming: null };
   try {
-    // Older than what the savings say: what came out in between would be in neither.
-    if (outs.length === 0) return { purse: purse.at < picture.head.newest.time ? await purseOf(app, picture.person) : purse, coming: 0n };
+    // The wallet read starts alongside pictureOf. If the books advanced during that read,
+    // the withdrawal can already be off the list. Two blocks can share the same second.
+    if (outs.length === 0) {
+      const at = picture.head.newest.time;
+      const stale = purse.at < at || (purse.at === at && purse.has !== picture.has);
+      return { purse: stale ? await purseOf(app, picture.person) : purse, coming: 0n };
+    }
     let came = await cameOf(app, outs);
     for (let left = 2; ; left--) {
       purse = await purseOf(app, picture.person);

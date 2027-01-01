@@ -26,7 +26,7 @@ const about = (email: string): Door => ({
     { code: 'ID', name: 'Indonesia' },
   ],
   here: 'ID',
-  password: 'Take 12 characters or more.',
+  password: 'Use at least 12 characters.',
   minAge: null,
   invite: null,
 });
@@ -123,7 +123,7 @@ it('says first that the account was frozen, and nothing about whose it is', asyn
   await show({ at: 'name', invite: null, back: null, ended: 'freeze' }, null);
   const words = document.body.textContent;
   expect(words).toContain('You’re signed out here');
-  expect(words).toContain('The account was frozen, and that signs out every device. Sign in to go on.');
+  expect(words).toContain('Freezing the account signed out every device. Sign in to continue.');
   expect(words).not.toMatch(/[$@]/);
   expect(field('username').value).toBe('');
 });

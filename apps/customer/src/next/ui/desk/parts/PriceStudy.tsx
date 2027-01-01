@@ -105,13 +105,13 @@ export function PriceStudy({ point, m }: { point: Point; m: Market }) {
       </Pair>
       {result.unsure && <p className="warn">A liquidation can’t be ruled out</p>}
       {r && (
-        <Pair name="Estimated P&L">
+        <Pair name="Est. PnL">
           <span className={tone(ifClosed(r))}>{makes(ifClosed(r))}</span>
         </Pair>
       )}
       <Pair name="Equity">{cash(result.equity)}</Pair>
       <Pair name="Available">{gets(result.free)}</Pair>
-      <Pair name="Open P&L">
+      <Pair name="Unrealized PnL">
         <span className={tone(result.openProfit)}>{cash(result.openProfit, true)}</span>
       </Pair>
     </div>,

@@ -15,7 +15,7 @@ import {
   type BuilderFeeShare,
 } from '@intafaced/venue-contracts';
 import { leaderPartSchema, type LeaderPartNote, type LeaderPartState } from '../partner-desk/desk-terms.js';
-import { assertMayTouch } from './account-use.js';
+import { assertMayTouch, mayGoAgain } from './account-use.js';
 import { blockingHolder, holdsMarkets, MarketHeld, type MarketClaim, type MarketHolder } from './market-claim.js';
 import { assertNotSentAlready } from './same-order.js';
 import { nameOf, switchesOf, TurnedOff, type Decision } from './by-itself.js';
@@ -81,6 +81,8 @@ export interface PreparedActionStore {
     releaseClaimUntil?: Date,
   ): Promise<RecordedOutcome>;
   listByPrefix(userId: string, prefix: string): Promise<readonly StoredVenueAction[]>;
+  /** When each of these keys last signed an order of this person, by its address in small letters. One that signed none since then is missing. */
+  lastOrdersSignedBy(userId: string, by: { readonly signers: readonly string[]; readonly since: Date }): Promise<ReadonlyMap<string, Date>>;
   listSignedWithdrawals(userId: string): Promise<readonly StoredVenueAction[]>;
   listSignedTriggerOrders(
     userId: string,
@@ -92,6 +94,8 @@ export interface PreparedActionStore {
   claimSend(userId: string, businessKey: string, claim: SendClaim): Promise<boolean>;
   claimSendRow?(userId: string, businessKey: string, claim: SendClaim): Promise<StoredVenueAction | null>;
   releaseSend(userId: string, businessKey: string, claimUntil: Date): Promise<void>;
+  /** Whether the account is still free for what was signed before. Asked by whoever holds the claim to send it, right before it goes out once more. */
+  mayGoAgain(row: Pick<StoredVenueAction, 'userId' | 'businessKey' | 'prepared'>, at: Date): Promise<boolean>;
   listSignedOrders(
     userId: string,
     account: { venueId: string; owner: string },
@@ -598,6 +602,11 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     }
   }
 
+  async mayGoAgain() {
+    // No run of anybody is known here.
+    return true;
+  }
+
   async listSignedOrders(
     userId: string,
     account: { venueId: string; owner: string },
@@ -620,6 +629,18 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
           a.createdAt.getTime() - b.createdAt.getTime() || (a.businessKey < b.businessKey ? -1 : a.businessKey > b.businessKey ? 1 : 0),
       )
       .slice(0, limit);
+  }
+
+  async lastOrdersSignedBy(userId: string, { signers, since }: { readonly signers: readonly string[]; readonly since: Date }) {
+    const last = new Map<string, Date>();
+    for (const [id, row] of this.rows) {
+      const at = this.signedAt.get(id);
+      const signer = row.prepared.signer.address.toLowerCase();
+      if (row.userId !== userId || at === undefined || at < since || !signers.some((one) => sameAddress(one, signer))) continue;
+      if (row.prepared.intent.kind !== 'place_order' && row.prepared.intent.kind !== 'place_orders') continue;
+      if ((last.get(signer) ?? since) <= at) last.set(signer, at);
+    }
+    return last;
   }
 
   async listByPrefix(userId: string, prefix: string) {
@@ -831,6 +852,7 @@ const signedAccountRow = z.object({
   signed_by: z.string().nullable(),
 });
 
+const signerOrderedRow = z.object({ signer: z.string(), at: z.date() });
 const orderedAccountRow = z
   .object({ owner: z.string(), sub_account: z.string().nullable(), at: z.date() })
   .transform((r) => ({ owner: r.owner, subAccount: r.sub_account, at: r.at }));
@@ -1177,6 +1199,16 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       WHERE user_id = ${userId} AND business_key = ${businessKey} AND sending_until = ${claimUntil}`;
   }
 
+  async mayGoAgain(row: Pick<StoredVenueAction, 'userId' | 'businessKey' | 'prepared'>, at: Date) {
+    const { subAccount } = row.prepared.account;
+    if (subAccount === null && !('subAccount' in row.prepared.intent)) return true;
+    return this.sql.begin('isolation level read committed', async (tx) => {
+      const [its] = await tx<{ sent_by: string | null }[]>`
+        SELECT sent_by FROM trade.user_venue_actions WHERE user_id = ${row.userId} AND business_key = ${row.businessKey}`;
+      return mayGoAgain(tx, row, { at, isByHand: !its?.sent_by });
+    });
+  }
+
   async listSignedOrders(
     userId: string,
     account: { venueId: string; owner: string },
@@ -1192,6 +1224,18 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       ORDER BY created_at, business_key
       LIMIT ${limit}`;
     return rows.map(fromRow);
+  }
+
+  async lastOrdersSignedBy(userId: string, { signers, since }: { readonly signers: readonly string[]; readonly since: Date }) {
+    // The two kinds stand here as in user_venue_actions_signed_orders_at_idx, so that it is used.
+    const rows = signerOrderedRow.array().parse(
+      await this.sql`
+      SELECT lower(prepared #>> '{signer,address}') AS signer, max(signed_at) AS at FROM trade.user_venue_actions
+      WHERE user_id = ${userId} AND signature IS NOT NULL AND signed_at >= ${since} AND kind IN ('place_order', 'place_orders')
+        AND lower(prepared #>> '{signer,address}') = ANY(${signers.map((one) => one.toLowerCase())})
+      GROUP BY 1`,
+    );
+    return new Map(rows.map(({ signer, at }) => [signer, at]));
   }
 
   async listByPrefix(userId: string, prefix: string) {

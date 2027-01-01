@@ -2,7 +2,7 @@ import { messageOf } from '@intafaced/feature-kit';
 import { allowCall, bringAllCall, bringBackCall, putInCall, stopCall } from '@intafaced/savings-pool';
 import type { App } from './app.js';
 import { count, countedTo } from './book.js';
-import { movesWhere, planOf, type MoveRow, type PersonRow, type PlanRow } from './db.js';
+import { isOutdated, movesWhere, planOf, type MoveRow, type PersonRow, type PlanRow } from './db.js';
 import { carry, hold, letGo, level, promise, stillFor } from './moves.js';
 import type { Head } from './network.js';
 import type { Practice } from './practice.js';
@@ -112,8 +112,8 @@ export class Watch {
   /** What can't happen any more is over, and what did happen gets its fee. */
   private async end(head: Head): Promise<void> {
     const { sql, network, log } = this.app;
-    // Switched off, nothing goes in any more. What the network may have already isn't sent again.
-    await sql`UPDATE moves m SET gave_up = 'ran_out' FROM plans p WHERE p.id = m.plan_id AND p.off_at IS NOT NULL AND m.way = 'in'
+    // Switched off or on another level, nothing goes in by what they wanted before. What the network may have already isn't sent again.
+    await sql`UPDATE moves m SET gave_up = 'ran_out' FROM plans p WHERE p.id = m.plan_id AND ${isOutdated(sql)} AND m.way = 'in'
       AND m.over IS NULL AND m.gave_up IS NULL AND m.sent_tx IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.run = m.run AND r.wallet = m.wallet AND r.way = m.way)`;
     const open = await this.open('given up');
@@ -307,11 +307,11 @@ export class Watch {
       { to: network.savings, data },
       {
         still,
-        // Never into savings that were switched off a moment ago: this row says so before anything goes out.
+        // Never into savings that were switched off or changed a moment ago: this row says so before anything goes out.
         write: async (tx, nonce) =>
           (
             await sql`UPDATE moves m SET sent_tx = ${tx}, sent_nonce = GREATEST(sent_nonce, ${nonce}), sent_at = now(), problem = NULL WHERE id = ${move.id} AND over IS NULL AND gave_up IS NULL
-              AND (way = 'out' OR EXISTS (SELECT 1 FROM plans p WHERE p.id = m.plan_id AND p.off_at IS NULL)) RETURNING id`
+              AND (way = 'out' OR EXISTS (SELECT 1 FROM plans p WHERE p.id = m.plan_id AND NOT ${isOutdated(sql)})) RETURNING id`
           ).length === 1,
         // A freeze that comes later than this finds it handed to the network, or as good as: nothing lies between the answer and the sending.
         last: async () => {

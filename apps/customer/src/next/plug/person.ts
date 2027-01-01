@@ -112,7 +112,14 @@ export type Door =
    */
   | { at: 'link'; for: 'prove email' | 'freeze' | 'new password' | 'get back in'; words: string; dead: string | null }
   /** Typing a name. `back` is where they were: they land there again. `said`: why they are here again, such as a step that ran out. */
-  | { at: 'name'; invite: Invite | null; back: string | null; said?: string; /** What is said is good news. */ good?: true; /** A freeze signed this device out. */ ended?: 'freeze' }
+  | {
+      at: 'name';
+      invite: Invite | null;
+      back: string | null;
+      said?: string;
+      /** What is said is good news. */ good?: true;
+      /** A freeze signed this device out. */ ended?: 'freeze';
+    }
   /** The same words for a new and a known address: never say which it is. */
   | { at: 'code'; sentTo: string; againAt: Time; until: Time; tip?: string }
   | { at: 'password'; name: string }
@@ -215,6 +222,8 @@ export interface Wallets {
     /** A second way back to it that can be had now. */ backup: readonly ('key' | 'second passkey')[];
     backedUp: Time | null;
     /** When it was made. */ since: Time;
+    /** What it can still confirm this month, how many times beside that it can still end something, and when all of it is back. Null: there is no such limit. */
+    left?: { more: number; ends: number; again: Time } | null;
   } | null;
   /** Theirs opens only with its passkey, and one that opens with their sign-in can be made beside it. */
   second?: true;
@@ -418,6 +427,8 @@ export interface KeyUse {
 
 // ---------------------------------------------------------------- being told, and settings
 
+/** The `code` of an answer that waits for the digits in the message we sent to this device. */
+export const PUSH_NEEDS_CODE = 'push_needs_code';
 export type Way = 'app' | 'email' | 'push' | 'sms' | 'telegram';
 /** How we may reach this person. What we told them is `plug.daily.inbox`, and `daily.alerts.ways` is the part of this that price alerts use. */
 export interface Telling {
@@ -432,6 +443,9 @@ export interface Telling {
     to: string | null;
     words: string;
     here?: boolean;
+    /** So many other devices of theirs hear us too. */
+    others?: number;
+    devices?: readonly string[];
     step?: string;
     note?: string;
   }[];
@@ -523,6 +537,7 @@ export type PersonOrder =
   | { do: 'end all keys' }
   | { do: 'stop trading for me'; id: Trader['id'] }
   // being told, and settings
+  /** Push: `this-device` and null are this one, `others-off` ends every other one, and six digits confirm this one. */
   | { do: 'tell me by'; way: Exclude<Way, 'app'>; to: string | null }
   | { do: 'tell me about'; id: string; way: Way; on: boolean }
   | {
@@ -549,6 +564,8 @@ export interface LeftStanding {
   stops: readonly { id: string; coin: string; holds: 'long' | 'short' | 'coin'; size: Dec; price: Dec }[];
   /** Orders that can still open something. `stopCannotFollow`: we were to set its stop once it fills, and can't now. */
   orders: readonly { id: string; coin: string; side: 'buy' | 'sell'; size: Dec; price: Dec; stopCannotFollow: boolean }[];
+  /** Stops on a coin that go on: each was set more than a day before, and only sells that coin into dollars on the same account. */
+  keeps: readonly { id: string; coin: string; size: Dec; price: Dec }[];
   /** An account of theirs couldn't be read, so there may be more. */
   unread: boolean;
 }

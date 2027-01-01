@@ -12,11 +12,11 @@ import { heldWords, holdersOf, holdsNone, ideasMost } from '../also-said.ts';
 import { atStake } from '../at-stake.ts';
 import { bareTradesLine, bareTradesOf } from '../bare-trades.ts';
 import { money } from '../format.ts';
-import { coverOf, shareCovered } from '../cover.ts';
+import { coverOf, shareCovered, unsureSays } from '../cover.ts';
 import { abs, cmp, isDec, mul, round, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
 import { amount, cents, grouped, safeShortWords, valid } from '../safe-short.ts';
-import { askNoStopButton, askNoStopReason, stopNoun } from '../stop-words.ts';
+import { askNoStopButton, askNoStopReason, stopDe, stopsDe, stopNoun } from '../stop-words.ts';
 import { shrinkButton, tightenButton } from './shared-words.ts';
 
 export { questionOf, type Question, type Intent } from './question-words.ts';
@@ -387,8 +387,8 @@ function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): R
       // Without its question: there is no single one to want.
       const bare = first((!de && unprotectedReason(market, f)) || askNoStopReason(name, side, de));
       const many = de
-        ? `Der Trade ist zu groß für einen Auftrag und braucht ${parts} ${side === 'short' ? 'Auto-Ausstiege' : 'Auto-Verkäufe'} über je ${grouped(each, '.', ',')} ${name}`
-        : `It is too large for one order, so it needs ${parts} ${stopNoun(side)}s of ${grouped(each, ',', '.')} ${name} each`;
+        ? `Der Trade ist zu groß für einen Auftrag und braucht ${parts} ${stopsDe} über je ${grouped(each, '.', ',')} ${name}`
+        : `It is too large for one order, so it needs ${parts} ${stopNoun(side)}es of ${grouped(each, ',', '.')} ${name} each`;
       return { ...reply(no, 'no', `${bare}. ${many}`, de ? `${name} zeigen` : `Show ${name}`, market), large: true };
     }
     // No stop can be named for it now, for example because its market takes too little at once. What it can cost is known all the same.
@@ -500,7 +500,7 @@ function soldReply({ sold, now }: QuestionFacts, de: boolean): Reply {
   const activity = say('Open Activity', 'Aktivität öffnen');
   if (sold.is === 'none' || sold.until <= now)
     return reply(
-      say('No auto-sell sold in the last 12 hours', 'In den letzten 12 Stunden hat kein Auto-Verkauf verkauft'),
+      say('No stop loss sold in the last 12 hours', 'In den letzten 12 Stunden hat kein Stop-Loss verkauft'),
       'answer',
       '',
       activity,
@@ -509,12 +509,12 @@ function soldReply({ sold, now }: QuestionFacts, de: boolean): Reply {
     return reply(
       sold.side === 'long'
         ? say(
-            'An auto-sell sold part of a trade in the last 12 hours. That isn’t compared with the price now',
-            'In den letzten 12 Stunden hat ein Auto-Verkauf einen Teil eines Trades verkauft. Das wird nicht mit dem Kurs jetzt verglichen',
+            'A stop loss sold part of a trade in the last 12 hours. That isn’t compared with the price now',
+            'In den letzten 12 Stunden hat ein Stop-Loss einen Teil eines Trades verkauft. Das wird nicht mit dem Kurs jetzt verglichen',
           )
         : say(
-            'An auto-close bought back part of a short trade in the last 12 hours. That isn’t compared with the price now',
-            'In den letzten 12 Stunden hat ein Auto-Ausstieg einen Teil eines Short-Trades zurückgekauft. Das wird nicht mit dem Kurs jetzt verglichen',
+            'A stop loss bought back part of a short trade in the last 12 hours. That isn’t compared with the price now',
+            'In den letzten 12 Stunden hat ein Stop-Loss einen Teil eines Short-Trades zurückgekauft. Das wird nicht mit dem Kurs jetzt verglichen',
           ),
       'answer',
       '',
@@ -523,7 +523,7 @@ function soldReply({ sold, now }: QuestionFacts, de: boolean): Reply {
   if (!de) return reply(sold.words);
   const german = (text: string) => text.replace(/[,.]/g, (c) => (c === '.' ? ',' : '.'));
   const size = sold.size.replace(/^\S+/, german);
-  const [stop, did, way] = sold.side === 'short' ? ['Auto-Ausstieg', 'zurückgekauft', 'höher'] : ['Auto-Verkauf', 'verkauft', 'niedriger'];
+  const [did, way] = sold.side === 'short' ? ['zurückgekauft', 'höher'] : ['verkauft', 'niedriger'];
   const then =
     sold.than === 'further' && sold.by !== null
       ? `Der Kurs ist jetzt für deine ${size} um ${cost(sold.by, true)} ${way}`
@@ -532,7 +532,7 @@ function soldReply({ sold, now }: QuestionFacts, de: boolean): Reply {
         : `Der Kurs ist jetzt für diese Menge um weniger als einen Cent ${way}`;
   // The size stands once: here, or in the sentence after it.
   const what = sold.than === 'further' ? '' : `${size} `;
-  return reply(`Dein ${stop} hat ${what}${sold.average ? 'im Schnitt ' : ''}bei ${german(sold.price)} USD ${did}. ${then}`);
+  return reply(`Dein ${stopDe} hat ${what}${sold.average ? 'im Schnitt ' : ''}bei ${german(sold.price)} USD ${did}. ${then}`);
 }
 
 export function answerQuestion(q: Question, f: QuestionFacts): Reply {
@@ -583,15 +583,26 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
           : unknown;
       const name = coin(missing.market);
       const guard = stopNoun(missing.side);
-      const deGuard = missing.side === 'short' ? 'Auto-Ausstieg' : 'Auto-Verkauf';
-      const fired = coverOf(missing).is === 'fired';
+      const is = coverOf(missing);
+      const fired = is.is === 'fired';
+      if (is.is === 'unsure')
+        return reply(
+          say(
+            `Your ${name} trade has a ${guard} you can’t count on: ${unsureSays(is, guard)}`,
+            `Auf den ${stopDe} für ${name} ist kein Verlass: ${is.why === 'limit' ? 'Eine schnelle Bewegung kann ihn überspringen' : 'Er kommt vielleicht erst nach der Zwangsschließung'}`,
+          ),
+          'no',
+          '',
+          null,
+          missing.market,
+        );
       return reply(
         fired
           ? say(
               `The ${guard} on ${name} fired but the trade is still open`,
-              `Der ${deGuard} für ${name} wurde ausgelöst, der Trade ist noch offen`,
+              `Der ${stopDe} für ${name} wurde ausgelöst, der Trade ist noch offen`,
             )
-          : say(`Your ${name} trade has no ${guard} covering the full trade`, `Bei ${name} fehlt ein ${deGuard} für die ganze Position`),
+          : say(`Your ${name} trade has no ${guard} covering the full trade`, `Bei ${name} fehlt ein ${stopDe} für die ganze Position`),
         'no',
         '',
         null,

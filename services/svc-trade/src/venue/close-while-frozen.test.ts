@@ -27,6 +27,7 @@ import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
 const a = parseAmount;
 const START = Date.parse('2026-12-31T12:00:00.000Z');
 const ETH = 'ETH-PERP';
+const COIN = 'BTC-USDC';
 const USER = '11111111-1111-4111-8111-1111111c105e';
 const principal = {
   sub: USER,
@@ -103,6 +104,7 @@ beforeEach(async () => {
     store,
     markets: [
       { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 25, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 25 }] },
+      { coin: 'BTC', dex: null, szDecimals: 5, maxLeverage: 40, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 40 }] },
     ],
     start: a('100000'),
     lends: true,
@@ -139,21 +141,22 @@ beforeEach(async () => {
     },
   });
   const listings = new MemoryVenueListingStore();
-  await listings.appendListing({
-    venueId: 'practice',
-    symbol: ETH,
-    version: 1,
-    change: 'listing',
-    opensAt: new Date('2026-01-01T00:00:00.000Z'),
-    delistsAt: null,
-    routing: 'show',
-    approvalId: `test-stack-listing:practice:${ETH}`,
-    proposerId: 'TEST fixture',
-    approverId: 'TEST fixture approval',
-    executorId: 'TEST fixture',
-    reason: 'TEST fixture listing',
-    recordedAt: new Date('2026-01-01T00:00:00.000Z'),
-  });
+  for (const symbol of [ETH, COIN])
+    await listings.appendListing({
+      venueId: 'practice',
+      symbol,
+      version: 1,
+      change: 'listing',
+      opensAt: new Date('2026-01-01T00:00:00.000Z'),
+      delistsAt: null,
+      routing: 'show',
+      approvalId: `test-stack-listing:practice:${symbol}`,
+      proposerId: 'TEST fixture',
+      approverId: 'TEST fixture approval',
+      executorId: 'TEST fixture',
+      reason: 'TEST fixture listing',
+      recordedAt: new Date('2026-01-01T00:00:00.000Z'),
+    });
   restriction = new MemoryTradingRestrictionRead();
   wallets = new MemoryWalletConnectionGate();
   wallets.connect(USER, owner);
@@ -170,7 +173,7 @@ beforeEach(async () => {
     ordersPageMax: 50,
     slippageCapBps: 500,
     closeSlippageBps: 1000,
-    scheduledCancelTimeouts: [60],
+    scheduledCancelTimeouts: [30, 60],
     tradingRestriction: restriction,
     walletConnection: wallets,
   });
@@ -517,6 +520,51 @@ describe('a proof of the wallet that has run out', () => {
     expect((await press(close('2'))).outcome).toMatchObject({ accepted: true });
     expect(await held()).toEqual([]);
   });
+  // Catches: somebody in a frozen account who sees what they owe and can't pay it back, while it costs more every hour.
+  it('doesn’t stop a loan from being paid back, made ready or sent, and gives no new one', async () => {
+    wallets.connect(USER, owner);
+    restriction.selfFrozenUsers.clear();
+    const none = { dayOpen: null, funding: null, openInterest: null, dayBaseVolume: null, dayVolume: null };
+    practice.onBook({ coin: 'BTC', timeMs: clock, bids: [{ px: '60000', sz: '100' }], asks: [{ px: '60010', sz: '100' }] });
+    practice.onPrices({ coin: 'BTC', mark: '60000', oracle: '60000', ...none });
+    practice.onLoanRate('0.05');
+    const coins = order({ symbol: COIN, amount: a('0.05'), price: a('60020'), type: 'limit', timeInForce: 'GTC' });
+    expect((await press(coins)).outcome).toMatchObject({ accepted: true });
+    const act = async (intent: VenueIntent, signer: typeof byWallet | typeof byKey = byWallet, between = () => {}) => {
+      const { actionKey, prepared } = await door.prepare(principal, { owner, signer, intent });
+      between();
+      return (await door.submit(principal, actionKey, await signed(prepared))).outcome;
+    };
+    const loan = (amount: string) =>
+      ({
+        kind: 'borrow',
+        asset: 'USDC',
+        amount: a(amount),
+        behind: { asset: 'BTC', amount: a('0.03') },
+        moveKey: `loan:${(made += 1)}`,
+      }) as const;
+    const pays = (amount: string) => ({ kind: 'repay', asset: 'USDC', amount: a(amount), moveKey: `repay:${(made += 1)}` }) as const;
+    const owed = async () => (await practice.balances(account)).value.find(({ asset }) => asset === 'USDC')?.owed;
+    expect(await act(loan('300'))).toMatchObject({ accepted: true });
+    const runsOut = () => void wallets.expired.add(`${USER}:${owner}`);
+    expect(await act(pays('100'), byWallet, runsOut)).toMatchObject({ accepted: true });
+    restriction.selfFrozenUsers.add(USER);
+    expect(await act(pays('50'))).toMatchObject({ accepted: true });
+    expect(await owed()).toBe(a('150'));
+
+    const no = (code: string) => ({ code });
+    await expect(act(loan('10'))).rejects.toMatchObject(no('trade.wallet_connection_expired'));
+    await expect(act(pays('10'), byKey)).rejects.toMatchObject({ refusal: no('agent_not_permitted') });
+    wallets.disconnect(USER, owner);
+    await expect(act(pays('10'))).rejects.toMatchObject(no('trade.wallet_connection_none'));
+    wallets.connect(USER, owner);
+    wallets.sanctioned.add(owner);
+    await expect(act(pays('10'))).rejects.toMatchObject(no('trade.wallet_sanctioned'));
+    wallets.sanctioned.clear();
+    wallets.down = true;
+    await expect(act(pays('10'))).rejects.toMatchObject(no('trade.wallet_connection_unavailable'));
+    expect(await owed()).toBe(a('150'));
+  });
   // Catches: the same way open for any other order, for a key, or for a wallet that this person never proved.
   it('stops everything else as before', async () => {
     const EXPIRED = { code: 'trade.wallet_connection_expired' };
@@ -538,5 +586,120 @@ describe('a proof of the wallet that has run out', () => {
     wallets.down = true;
     await nothing(close('2'), byWallet, { code: 'trade.wallet_connection_unavailable' });
     expect(await held()).toEqual(['long 2']);
+  });
+});
+
+describe('a program with a key, and the stop of an open trade', () => {
+  const program = { ...principal, kid: 'TEST key of a program' } as Principal;
+  const LOOSER = { code: 'FORBIDDEN', cause: { code: 'scope.interactive_only' } };
+  const stop = (at: string, over: Partial<PlaceUserOrderIntent> = {}) => {
+    const trigger = { price: a(at), source: 'mark', role: 'stop_loss' } as const;
+    return order({ side: 'sell', price: (a(at) * 9n) / 10n, reduceOnly: true, trigger, ...over });
+  };
+  const rests = async () => (await practice.openOrders(account)).value.filter((one) => one.trigger?.role === 'stop_loss');
+  const at = async () => (await rests()).map((one) => formatAmount(one.trigger!.price)).sort();
+  /** Straight at the exchange, as on its own site. */
+  const place = async (intent: PlaceUserOrderIntent) => {
+    const before = new Set((await rests()).map((one) => one.venueClientOrderId));
+    const prepared = await practice.prepare(account, byWallet, intent);
+    expect(await practice.submit(prepared, await signed(prepared))).toMatchObject({ accepted: true });
+    return (await rests()).find((one) => !before.has(one.venueClientOrderId))!.venueClientOrderId!;
+  };
+  const ready = async (who: Principal, intent: VenueIntent, more: object = {}) => {
+    const { actionKey, prepared } = await door.prepare(who, { owner, signer: byWallet, intent, actionKey: `key:${(made += 1)}`, ...more });
+    return async () => (await door.submit(who, actionKey, await signed(prepared))).outcome;
+  };
+  const move = (venueClientOrderId: string, to: string, price = (a(to) * 9n) / 10n): VenueIntent => ({
+    kind: 'move_trigger',
+    symbol: ETH,
+    venueClientOrderId,
+    triggerPrice: a(to),
+    price,
+  });
+  const cancel = (...ids: string[]): VenueIntent => ({
+    kind: 'cancel_orders',
+    orders: ids.map((venueClientOrderId) => ({ symbol: ETH, venueClientOrderId })),
+  });
+
+  // Catches: a trade that stands without its stop, because a program's key moved it away, took it off, or put a far one in its place first.
+  it('it never leaves less of it, however it asks', async () => {
+    const mine = stop('2800');
+    await press(mine);
+    const { venueClientOrderId: id, venueOrderId: number } = (await rests())[0]!;
+    const far = await place(stop('700'));
+    const limit = await place(stop('2850', { type: 'limit', timeInForce: 'GTC', price: a('9000') }));
+    const asked: [VenueIntent, object?][] = [
+      [move(id!, '2799')],
+      [move(id!, '1')],
+      // Closer, and then it may trade at no price that is left.
+      [move(id!, '2900', a('2900'))],
+      [cancel(id!)],
+      [cancel(id!), { removesStop: true }],
+      [cancel(id!), { removesStop: true, replacedBy: far }],
+      [cancel(id!), { replacedBy: limit }],
+      [cancel(number!), { removesStop: true }],
+      [{ kind: 'cancel_order', symbol: ETH, clientOrderKey: mine.clientOrderKey }, { removesStop: true }],
+      [{ kind: 'schedule_cancel', timeoutSec: 60, time: null }],
+    ];
+    for (const [intent, more] of asked) await expect(ready(program, intent, more), JSON.stringify(more)).rejects.toMatchObject(LOOSER);
+    expect(await at()).toEqual(['2800', '2850', '700']);
+    // The person may, as before.
+    expect(await (await ready(principal, move(id!, '2700')))()).toMatchObject({ accepted: true });
+    expect(await (await ready(principal, cancel(id!), { removesStop: true }))()).toMatchObject({ accepted: true });
+    expect(await at()).toEqual(['2850', '700']);
+  });
+
+  it('it puts one closer, and takes back what a closer one does already, or what is left of a trade that is over', async () => {
+    await press(stop('2800'));
+    const id = (await rests())[0]!.venueClientOrderId!;
+    expect(await (await ready(program, move(id, '2850')))()).toMatchObject({ accepted: true });
+    const closer = await place(stop('2900'));
+    expect(await (await ready(program, cancel(id)))()).toMatchObject({ accepted: true });
+    expect(await at()).toEqual(['2900']);
+    await place(stop('2700', { amount: a('1') }));
+    await press(close('2'));
+    for (const left of await rests()) await (await ready(program, cancel(left.venueClientOrderId!)))();
+    expect([await rests(), closer === id]).toEqual([[], false]);
+  });
+
+  // Catches: a program that puts the timer off again and again, is told no once a stop stands, and so lets the timer go off and take that stop.
+  it('a timer that ran before the stop was there can still be put off', async () => {
+    const timer: VenueIntent = { kind: 'schedule_cancel', timeoutSec: 60, time: null };
+    expect(await (await ready(program, timer))()).toMatchObject({ accepted: true });
+    await place(stop('2800'));
+    clock += 30_000;
+    expect(await (await ready(program, timer))()).toMatchObject({ accepted: true });
+    expect((await practice.scheduledCancel(account)).value.cancelsAt?.getTime()).toBe(clock + 60_000);
+    // Its answer gets lost, and the exchange doesn't say either what runs, as one of ours doesn't.
+    const unread = vi.spyOn(practice, 'scheduledCancel').mockRejectedValue(new Error('TEST: nobody can say'));
+    wire = 'answer lost';
+    clock += 20_000;
+    expect(await (await ready(program, timer))()).toMatchObject({ definite: false });
+    wire = 'open';
+    await expect(ready(program, { ...timer, timeoutSec: 30 })).rejects.toMatchObject(LOOSER);
+    clock += 20_000;
+    expect(await (await ready(program, timer))()).toMatchObject({ accepted: true });
+    // None runs any more, so this would be a new one.
+    clock += 61_000;
+    await expect(ready(program, timer)).rejects.toMatchObject(LOOSER);
+    clock -= 61_000;
+    unread.mockRestore();
+    expect(await (await ready(program, { ...timer, timeoutSec: 0 }))()).toMatchObject({ accepted: true });
+    await expect(ready(program, timer)).rejects.toMatchObject(LOOSER);
+    expect(await at()).toEqual(['2800']);
+  });
+
+  // Catches: two that were each fine alone, or one from before the person put the stop closer, sent afterwards.
+  it('what was fine when it was made ready is asked again when it goes', async () => {
+    const id = await place(stop('2800'));
+    const early = await ready(program, move(id, '2850'));
+    expect(await (await ready(principal, move(id, '2900')))()).toMatchObject({ accepted: true });
+    await expect(early()).rejects.toMatchObject(LOOSER);
+    const twin = await place(stop('2900'));
+    const both = await Promise.allSettled([ready(program, cancel(id)), ready(program, cancel(twin))]);
+    expect(both.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected']);
+    await expect(ready(program, cancel(id, twin))).rejects.toMatchObject(LOOSER);
+    for (const one of both) if (one.status === 'fulfilled') expect(await one.value()).toMatchObject({ accepted: true });
+    expect(await at()).toEqual(['2900']);
   });
 });

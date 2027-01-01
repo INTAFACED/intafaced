@@ -69,7 +69,7 @@ describe('trades without a stop, a 10% move against each', () => {
     const short = { side: 'short' } as const;
     const open = [cross(btc), cross(tsla, short)];
     expect(bareTradesLine(bareTradesOf(open, { backingEquity: behindEach(worth('1000'), open) }))).toEqual({
-      words: 'BTC and TSLA have no auto-sell or auto-close; a 10% move against each would cost up to $1,000 together.',
+      words: 'BTC and TSLA have no stop loss; a 10% move against each would cost up to $1,000 together.',
       cost: '1000',
     });
     expect(cost('10000', ...open)).toBe('4000');
@@ -89,7 +89,7 @@ describe('trades without a stop, a 10% move against each', () => {
   it('says no sum where the figures don’t fit together: 150 set aside in an account worth 100', () => {
     const open = [cross(btc), isolated(eth)];
     expect(bareTradesLine(bareTradesOf(open, { backingEquity: behindEach(worth('100'), open) }))).toEqual({
-      words: 'BTC and ETH have no auto-sell. What a bad day would cost can’t be read right now.',
+      words: 'BTC and ETH have no stop loss. What a bad day would cost can’t be read right now.',
       cost: null,
     });
   });
@@ -128,7 +128,7 @@ describe('trades without a stop on two lists of markets with money of their own'
   it('have no sum while nobody knows what stands behind one of them', () => {
     for (const a of [null, { ...worth('0'), equity: null }, lists('1000', null, null)])
       expect(said(a)).toEqual({
-        words: 'BTC and TSLA have no auto-sell or auto-close. What a bad day would cost can’t be read right now.',
+        words: 'BTC and TSLA have no stop loss. What a bad day would cost can’t be read right now.',
         cost: null,
       });
   });

@@ -1,4 +1,4 @@
-import type { Carry, GivesBack, Leaves, Left, MoneyPromise, NeverSent, Purse, Take } from './schemas.js';
+import type { Carry, GivesBack, Leaves, Left, MoneyPromise, Purse, Take } from './schemas.js';
 
 /** A clear no: nothing was taken, and nothing may be sent. */
 export const TAKE_NOS = [
@@ -77,8 +77,9 @@ export interface MoneyDoor {
   purse(whose: Whose & { readonly numbers?: readonly string[] }): Promise<Purse>;
   /**
    * For shops alone, and before the wallet signs that money goes back. With a yes, one payment under this number to this wallet, of no more than this and for
-   * no longer, counts for no limit. The same words again are the same announcement, and it ends with its number. It is a yes already while the network
-   * could still take back what came. `take` waits for that.
+   * no longer, counts for no limit. The same words again are the same announcement, and it ends with its number. Where together they are more than what came,
+   * those that nobody has asked for yet end too, until they are said again. It is a yes already while the network could still take back what came. `take`
+   * waits for that.
    */
   givesBack(what: GivesBack): Promise<{ readonly ok: true } | { readonly ok: false; readonly code: GivesBackNo }>;
 }
@@ -123,9 +124,4 @@ export interface DayDoor {
 export interface LeavesDoor {
   /** `no` null: it may be signed, and it counts. Without an answer nothing is signed. */
   ask(what: Leaves): Promise<{ readonly no: 'off' | 'over_day' | null; readonly left: string | null; readonly again: string | null }>;
-  /**
-   * What was let go by `ask` with a `try`, and what no node ever got: it was never signed, or every one of them refused it. Then it counts nothing any more.
-   * Never said of one that may have arrived somewhere. It can come before the question itself, and that try is dead then too.
-   */
-  neverSent(what: NeverSent): Promise<void>;
 }

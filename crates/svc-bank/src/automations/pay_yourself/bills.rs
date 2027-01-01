@@ -80,7 +80,7 @@ impl Bill {
         d: &Deps<'_>,
         history: Option<&crate::transfers::ports::Pauses>,
         room: &bill_wait::Room,
-        route: Option<(&str, bool, Option<i64>)>,
+        route: Option<(&str, bool, Option<i64>, bool)>,
     ) -> Result<Json, Refusal> {
         let stage = if self.stage == "reserved"
             && !d
@@ -104,6 +104,7 @@ impl Bill {
                 "releaseFrozen",
                 Json::Bool(
                     stage == "cancelling"
+                        && !self.sent
                         && d.t
                             .w
                             .lock
@@ -113,7 +114,7 @@ impl Bill {
             ),
             ("receipt", super::opt_str(self.receipt.as_ref())),
         ]);
-        let (status, transfer, turn) = route.unwrap_or((stage, false, None));
+        let (status, transfer, turn, monthly) = route.unwrap_or((stage, false, None, false));
         bill_wait::Bill {
             id: &self.id,
             user: &self.user,
@@ -124,6 +125,7 @@ impl Bill {
             reviewed: self.reviewed,
             sent: self.sent,
             transfer,
+            monthly,
             turn,
         }
         .explain(d, history, room, &mut view)?;
@@ -317,8 +319,9 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
     let rows = with(d.store(), |c| {
         let goes_now = crate::automations::bank::orders::goes_now();
         let turn = crate::automations::bank::orders::TURN;
-        c.query(&format!("SELECT b.id::text,b.user_id,b.label,b.amount::text,floor(extract(epoch from b.due_at)*1000)::int8,b.stage,b.receipt,b.bank_routed,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,b.reviewed_ms,o.stage,{goes_now},{turn}
+        c.query(&format!("SELECT b.id::text,b.user_id,b.label,b.amount::text,floor(extract(epoch from b.due_at)*1000)::int8,b.stage,b.receipt,b.bank_routed,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,b.reviewed_ms,o.stage,{goes_now},{turn},p.monthly_zone IS NOT NULL
           FROM bank.dated_bills b LEFT JOIN bank.bank_orders o ON b.bank_routed AND o.id=b.id
+          LEFT JOIN bank.bank_plans p ON p.id=o.plan AND p.user_id=b.user_id
           WHERE b.user_id=$1 ORDER BY (b.stage IN ('waiting','reserved','cancelling')) DESC,b.due_at,b.id LIMIT 100"),&[&user]).map_err(|e|pg(&e))
     })?;
     let history = if rows.is_empty() {
@@ -335,7 +338,7 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
                     history.as_ref(),
                     &room,
                     r.get::<_, Option<&str>>(11)
-                        .map(|stage| (stage, r.get(12), r.get(13))),
+                        .map(|stage| (stage, r.get(12), r.get(13), r.get(14))),
                 )
             })
             .collect::<Result<Vec<_>, _>>()?,
@@ -468,6 +471,7 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
             c.query_opt("SELECT o.plan::text FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE o.id::text=$1 AND p.user_id=$2",&[&id,&user]).map(|r|r.map(|r|r.get(0))).map_err(|e|pg(&e))
         })?;
         if plan.is_some() && action == "resume" {
+            crate::automations::bank::Bank::ready(d)?;
             crate::automations::bank::may_pay(d, user)?;
         }
         let checks = dated::Checks::read(d, user, amount, action == "resume");
@@ -497,7 +501,7 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
                 if action == "resume" {
                     let transfer = if b.routed {
                         let goes_now = crate::automations::bank::orders::goes_now();
-                        tx.query_opt(&format!("SELECT {goes_now} FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id JOIN bank.dated_bills b ON b.id=o.id WHERE o.id=$1::text::uuid AND p.user_id=$2 AND p.payee::text=$3 AND b.payee=t.token AND b.amount=p.debit::numeric/100 AND o.due_ms=$4 AND o.stage IN ('waiting','reserved') AND (p.monthly_zone IS NULL OR ($5 AND NOT p.monthly_stopped)) FOR SHARE OF o"),&[&id,&user,&text(input,"account"),&due.0,&d.monthly_bills]).map_err(|e|pg(&e))?.ok_or_else(changed)?.get(0)
+                        tx.query_opt(&format!("SELECT {goes_now} FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id JOIN bank.dated_bills b ON b.id=o.id WHERE o.id=$1::text::uuid AND p.user_id=$2 AND p.payee::text=$3 AND b.payee=t.token AND b.amount=p.debit::numeric/100 AND o.due_ms=$4 AND o.stage IN ('waiting','reserved') AND (p.monthly_zone IS NULL OR ($5 AND NOT p.monthly_stopped)) FOR SHARE OF o"),&[&id,&user,&text(input,"account"),&due.0,&d.can_pay_monthly()]).map_err(|e|pg(&e))?.ok_or_else(changed)?.get(0)
                     } else {
                         if !text(input, "account").is_empty() {
                             return Err(changed());
@@ -572,6 +576,7 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
             reviewed: None,
             sent: false,
             transfer: false,
+            monthly: false,
             turn: None,
         }
         .preview(d, name);

@@ -1,5 +1,6 @@
 /** What the room says about following somebody with practice money: what a yes is about, what the copy does, and how it went. */
-import { abs, cmp, mul, round, sign, sub } from '../../base/dec.ts';
+import { noBetter } from '../../base/cents.ts';
+import { abs, cmp, mul, sign, sub } from '../../base/dec.ts';
 import type { Dec, Time } from '../../plug.ts';
 import type { AloneHeld } from '../../plug/alone.ts';
 import type { FollowAnswer, FollowLook, FollowTerms } from '../../plug/follow.ts';
@@ -7,7 +8,7 @@ import type { FollowCopy } from '../../plug/follow-copy.ts';
 import { when } from '../columns/kit.tsx';
 import { day, dollars, late, many, percent, rangeWords } from './words.ts';
 
-export const COPY_TITLE = 'Follow them';
+export const COPY_TITLE = 'Copy trader';
 /** Once nobody read the trader for so long, the copy opens nothing: whoever looks at it should know. */
 const BEHIND_MS = 3 * 60_000;
 /** An answer is about days that are over. After this long it says little about the trader of today. */
@@ -29,12 +30,12 @@ export function notYet(look: FollowLook, now: Time): { readonly words: string; r
     };
   if (look.terms.stop === null)
     return {
-      words: 'A copy has a stop on every order. How far away? You see what it would have done before you say yes.',
-      tries: ['0.1', '0.25'].map((stop) => ({ says: `Stop ${percent(stop)} away`, set: { stop } })),
+      words: 'Choose a stop loss for every copied order. Review the estimated result before you start.',
+      tries: ['0.1', '0.25'].map((stop) => ({ says: `Stop loss ${percent(stop)} away`, set: { stop } })),
     };
   if (now - readAt > OLD_MS)
     return {
-      words: `They were read on ${day(readAt)}. Read them again before you follow them.`,
+      words: `Last updated ${day(readAt)}. Refresh before copying.`,
       tries: [{ says: 'Read again', set: 'again' }],
     };
   return null;
@@ -60,14 +61,14 @@ export function askFirst(a: FollowAnswer): { readonly says: string; readonly yes
 /** All that the yes is about, in sentences. A piece between two stars is lit. */
 export function doesWords(t: FollowTerms, mostLoss: Dec): readonly string[] {
   return [
-    `It copies their *next* trades, *${t.delaySeconds ? `about ${late(t.delaySeconds)} later` : 'as soon as they are known'}*. What they hold already is left alone.`,
+    `Copy *new* trades *${t.delaySeconds ? `about ${late(t.delaySeconds)} later` : 'as soon as they are known'}*. Existing positions are excluded.`,
     t.size === 'theirs'
-      ? 'Its trades are *as large beside your money as theirs are beside theirs*.'
+      ? 'Position sizes *match the trader’s as a share of account value*.'
       : `At most *${dollars(t.money)} in one market* and ${dollars(mul(t.money, '3', 'floor'))} in all, at any time.`,
-    ...(t.stop === null ? [] : [`Every order has a stop *${percent(t.stop)} away*.`]),
-    `Once *${dollars(mul(t.money, mostLoss, 'floor'))}* is lost it closes everything and ends for good.`,
-    `If a price jumps past a stop it can lose more than that, but never more than the *${dollars(t.money)}* it got.`,
-    'If it may have missed how they got out of a trade, it closes its own.',
+    ...(t.stop === null ? [] : [`Every order has a stop loss *${percent(t.stop)} away*.`]),
+    `At a loss of *${dollars(mul(t.money, mostLoss, 'floor'))}*, copying stops permanently and all copied positions close.`,
+    `A gap past a stop loss can increase losses up to the full *${dollars(t.money)}* allocation.`,
+    'If the trader may have exited, the copied position closes.',
   ];
 }
 
@@ -82,33 +83,33 @@ export function copyHead(c: FollowCopy): {
   if (c.began === null) return { begins: '', lit: 'It never traded', tone: '', ends: '.' };
   if (!c.made) return { begins: 'What it made', lit: 'can’t be read right now', tone: '', ends: '.' };
   // Cut toward less, as the money it brings back is: a loss never reads smaller than it is, and the two add up to what it got.
-  const total = round(c.made.total, 2, 'floor'),
+  const total = noBetter(c.made.total),
     is = sign(total);
   if (is === 0)
     return { begins: 'It made', lit: c.state === 'over' ? 'nothing' : 'nothing yet', tone: '', ends: ` on ${dollars(c.terms.money)}.` };
   return {
-    begins: c.state === 'over' ? 'It' : 'So far it',
-    lit: `${is > 0 ? 'made' : 'lost'} ${dollars(abs(total))}`,
+    begins: c.state === 'over' ? 'Final PnL' : 'PnL to date',
+    lit: `${is > 0 ? '+' : '−'}${dollars(abs(total))}`,
     tone: is > 0 ? 'up' : 'down',
     ends: ` on ${dollars(c.terms.money)}.`,
   };
 }
 /** What it is doing now. */
 export function copyNow(c: FollowCopy, now: Time): string {
-  if (c.state === 'waiting') return 'It trades nothing before your last signature.';
+  if (c.state === 'waiting') return 'Copying starts after your final signature.';
   if (c.state === 'over')
     return `It is over${c.ended ? ` since ${when(c.ended)}` : ''}.${c.why ? ` ${c.why}` : ''}${c.closing ? ' What it held is still being closed.' : ''}`;
   if (c.asOf === null || now - c.asOf > BEHIND_MS)
-    return `${c.asOf ? `What they do can’t be read since ${when(c.asOf)}` : 'What they do can’t be read right now'}. Until it can, it opens nothing, and every trade it holds has its stop.`;
-  return `It follows them${c.began ? ` since ${when(c.began)}` : ''}.`;
+    return `${c.asOf ? `Trader activity can’t be read since ${when(c.asOf)}` : 'Trader activity can’t be read right now'}. New positions are paused. Check the stop loss on each open position.`;
+  return `Copying active${c.began ? ` since ${when(c.began)}` : ''}.`;
 }
 export const heldRow = (h: AloneHeld): { readonly name: string; readonly more: string } => ({
   name: `${h.side === 'long' ? 'Long' : 'Short'} ${h.size} ${h.coin}`,
-  more: h.stop ? `stop at ${h.stop.at}` : 'no stop stands',
+  more: h.stop ? `Stop loss ${h.stop.at}` : 'No stop loss',
 });
 /** The difference in a sentence, in the same words whichever way it went. */
 export function apartBy(byPage: Dec, byCopy: Dec): string {
   const by = sub(byCopy, byPage);
-  if (cmp(abs(by), '0.01') < 0) return 'Your copy did what the page would have said.';
-  return `Your copy has ${dollars(abs(by))} ${sign(by) > 0 ? 'more' : 'less'} than the page would have said. Why:`;
+  if (cmp(abs(by), '0.01') < 0) return 'Actual and estimated balances differ by less than $0.01.';
+  return `Your balance is ${dollars(abs(by))} ${sign(by) > 0 ? 'above' : 'below'} the estimate.`;
 }

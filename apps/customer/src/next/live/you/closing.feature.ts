@@ -8,6 +8,7 @@ export default {
   reads: ['account', 'balance', 'position', 'order', 'idea'],
   changes: ['account'],
   does: ['person:close account', 'person:keep account', 'person:take my data'],
+  on: { desktop: 'apps/customer/src/next/ui/you/closing.tsx', phone: 'apps/customer/src/next/ui/you/closing.tsx' },
   code: [
     'apps/customer/src/next/live/you/closing.ts',
     'apps/customer/src/next/ui/you/closing.tsx',

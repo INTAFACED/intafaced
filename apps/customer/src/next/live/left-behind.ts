@@ -3,6 +3,7 @@
  * them, unless it is named here with the reason why it stays. So a new thing goes without anybody remembering it, and `left-behind.test.ts` asks whoever
  * adds one to say which it is. When they come back, the service says what became of whatever left.
  */
+import { walletOf } from '../../features/protocol/embedded-wallet/leaving';
 
 import type { Kept, Word } from '../base/command/mine';
 import type { Entry } from './moves/sending/book';
@@ -32,7 +33,7 @@ export const STAYS: readonly string[] = [
   'first-look-tools',
   'first-look-dismissed',
   // What they were told or have read already, as marks and times: without them it is said a second time.
-  'one-line-push-offered',
+  'tell-asks',
   'one-line-noticed',
   'answers-read',
   'ideas-settled',
@@ -174,6 +175,7 @@ function withoutWords(key: string): void {
 let was: string | null = null;
 /** Takes away what everybody but `who` left. Null: nobody is signed in. */
 export function sweep(who: string | null): void {
+  walletOf(who);
   clearTimeout(later);
   const left = who === null && was !== null;
   was = who;

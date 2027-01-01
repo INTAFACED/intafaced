@@ -328,17 +328,14 @@ fn an_expired_bank_order_without_a_dispatch_finishes_releasing_its_reservation()
     }
 }
 
-#[test]
-fn a_closed_test_bank_finishes_a_saved_cancellation_but_never_starts_a_payment() {
+fn closed_bank() -> Option<(Kit, String, String)> {
     let settings = [
         ("BANK_TEST_PARTNER".to_owned(), "test".to_owned()),
         ("RAIL_BANK_STATUS".to_owned(), "unavailable".to_owned()),
     ]
     .into_iter()
     .collect();
-    let Some(k) = with_settings(Opts::default(), settings) else {
-        return;
-    };
+    let k = with_settings(Opts::default(), settings)?;
     let mut db = k.db.client();
     let payee = uuid();
     db.execute("INSERT INTO bank.test_payees(id,user_id,token,name,country,tail,currency) VALUES($1::text::uuid,$2,'gb','Test Cottage','GB','0001','GBP')",&[&payee,&HOLDER]).unwrap();
@@ -353,6 +350,15 @@ fn a_closed_test_bank_finishes_a_saved_cancellation_but_never_starts_a_payment()
     let pocket = format!("bill:{cancelling}");
     k.money().fund(HOLDER, None, "USDC", "27.48");
     k.money().fund(HOLDER, Some(&pocket), "USDC", "12.52");
+    Some((k, cancelling, waiting))
+}
+
+#[test]
+fn a_closed_test_bank_finishes_a_saved_cancellation_but_never_starts_a_payment() {
+    let Some((k, cancelling, waiting)) = closed_bank() else {
+        return;
+    };
+    let pocket = format!("bill:{cancelling}");
     for _ in 0..2 {
         k.door.run_bank_orders().unwrap();
         assert_eq!(stage(&k, &cancelling), "cancelled");
@@ -360,6 +366,77 @@ fn a_closed_test_bank_finishes_a_saved_cancellation_but_never_starts_a_payment()
         assert_eq!(k.money().holds(HOLDER, Some(&pocket), "USDC"), "0");
         assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
     }
+}
+
+fn local_receipts(k: &Kit, id: &str) {
+    let home = call(k, HOLDER, CUSTOMER, "bankPay.home", &Json::Null).ok();
+    assert_eq!(home.get("unavailable"), Some(&Json::Bool(true)));
+    assert_eq!(home.get("directory"), Some(&Json::Array(vec![])));
+    let list = call(k, HOLDER, CUSTOMER, "bankPay.orders", &Json::Null).ok();
+    assert_eq!(home.get("orders"), Some(&list));
+    let Json::Array(rows) = list else {
+        panic!("expected orders")
+    };
+    assert!(rows.iter().any(|o| text(o, "id") == id));
+    let other = call(
+        k,
+        crate::card_ops_kit::OTHER,
+        CUSTOMER,
+        "bankPay.orders",
+        &Json::Null,
+    )
+    .ok();
+    assert_eq!(other, Json::Array(vec![]));
+}
+fn cancel_locally(k: &Kit, id: &str) {
+    for _ in 0..2 {
+        call(
+            k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.cancel",
+            &Json::obj([("id", Json::str(id))]),
+        )
+        .ok();
+        assert_eq!(stage(k, id), "cancelled");
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+        assert_eq!(k.money().moves(&format!("dated-bill:{id}:cancel")).len(), 1);
+        assert!(k.money().moves(&format!("dated-bill:{id}:pay")).is_empty());
+    }
+}
+#[test]
+fn bank_receipts_survive_an_unavailable_start() {
+    let Some((k, id, _)) = closed_bank() else {
+        return;
+    };
+    local_receipts(&k, &id);
+}
+#[test]
+fn an_unsent_reservation_can_be_cancelled_without_a_transfer_bank() {
+    let Some((k, id, _)) = closed_bank() else {
+        return;
+    };
+    let mut db = k.db.client();
+    db.execute("UPDATE bank.dated_bills SET stage='reserved', due_at=now()+interval '1 day' WHERE id=$1::text::uuid",&[&id]).unwrap();
+    db.execute("UPDATE bank.bank_orders SET stage='reserved',due_ms=due_ms+86400000 WHERE id=$1::text::uuid",&[&id]).unwrap();
+    cancel_locally(&k, &id);
+    local_receipts(&k, &id);
+}
+#[test]
+fn a_stopped_bank_keeps_local_history_and_cancellation() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank) else {
+        return;
+    };
+    let id = uuid();
+    k.money().fund(HOLDER, None, "USDC", "40");
+    assert_eq!(
+        schedule(&k, &payee, &id, k.door.now().0 + 60000, "new"),
+        "reserved"
+    );
+    drop(bank);
+    local_receipts(&k, &id);
+    cancel_locally(&k, &id);
 }
 
 #[test]
@@ -470,6 +547,13 @@ fn a_retry_on_one_plan_leaves_the_rest_of_the_batch_running() {
 
 #[test]
 fn paying_a_missed_transfer_takes_its_room_before_the_worker_asks_the_bank() {
+    missed_transfer(false);
+}
+#[test]
+fn a_missed_transfer_stays_reserved_while_the_bank_is_away() {
+    missed_transfer(true);
+}
+fn missed_transfer(stopped: bool) {
     use std::sync::{Arc, Mutex};
     use svc_bank::transfers::ports::Pauses;
     let bank = PretendBank::start();
@@ -521,6 +605,18 @@ fn paying_a_missed_transfer_takes_its_room_before_the_worker_asks_the_bank() {
         ("amount", Json::str("12.52")),
         ("dueAt", Json::str(service_kit::time::Instant(due).iso())),
     ]);
+    if stopped {
+        drop(bank);
+        assert_ne!(
+            call(&k, HOLDER, CUSTOMER, "payYourself.bill", &request).0,
+            200
+        );
+        assert_eq!(stage(&k, &id), "reserved");
+        assert!(k.money().moves(&format!("dated-bill:{id}:pay")).is_empty());
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+        cancel_locally(&k, &id);
+        return;
+    }
     let reply = call(&k, HOLDER, CUSTOMER, "payYourself.bill", &request).ok();
     assert_eq!(text(&reply, "stage"), "checking");
     assert_eq!(stage(&k, &id), "submitting");
@@ -827,4 +923,220 @@ fn cancelling_a_dispatched_payment_keeps_its_original_receipt() {
         );
         assert_eq!(stage(&k, &id), state);
     }
+}
+
+#[test]
+fn an_unavailable_bank_leaves_the_dispatched_receipt_for_reconciliation() {
+    let Some((k, _, id)) = closed_bank() else {
+        return;
+    };
+    let mut db = k.db.client();
+    db.execute(
+        "UPDATE bank.dated_bills SET stage='reserved', sent_at=now() WHERE id=$1::text::uuid",
+        &[&id],
+    )
+    .unwrap();
+    for status in ["submitting", "review"] {
+        db.execute(
+            "UPDATE bank.bank_orders SET stage=$2 WHERE id=$1::text::uuid",
+            &[&id, &status],
+        )
+        .unwrap();
+        let request = Json::obj([("id", Json::str(&id))]);
+        assert_eq!(
+            call(&k, HOLDER, CUSTOMER, "bankPay.cancel", &request).code(),
+            "bank.partner_unavailable"
+        );
+        assert_eq!(stage(&k, &id), status);
+        let bill: String = db
+            .query_one(
+                "SELECT stage FROM bank.dated_bills WHERE id=$1::text::uuid",
+                &[&id],
+            )
+            .unwrap()
+            .get(0);
+        assert_eq!(bill, "reserved");
+        assert!(
+            k.money()
+                .moves(&format!("dated-bill:{id}:return"))
+                .is_empty()
+        );
+        assert!(
+            k.money()
+                .moves(&format!("dated-bill:{id}:cancel"))
+                .is_empty()
+        );
+    }
+}
+
+#[test]
+fn account_history_remains_after_the_bank_is_unconfigured_only_for_its_owner() {
+    let Some(k) = with_settings(Opts::default(), std::collections::BTreeMap::new()) else {
+        return;
+    };
+    assert_ne!(
+        call(&k, HOLDER, CUSTOMER, "bankPay.home", &Json::Null).0,
+        200
+    );
+    k.db.client().execute(
+        "INSERT INTO bank.receiving_accounts(user_id,owner,account,reference) VALUES($1,$2::text::uuid,'TEST-LOCAL','IN-LOCAL')",
+        &[&HOLDER,&uuid()]).unwrap();
+    let home = call(&k, HOLDER, CUSTOMER, "bankPay.home", &Json::Null).ok();
+    assert_eq!(home.get("unavailable"), Some(&Json::Bool(true)));
+    assert_eq!(
+        text(home.get("receiving").unwrap(), "account"),
+        "TEST-LOCAL"
+    );
+    assert_ne!(
+        call(
+            &k,
+            crate::card_ops_kit::OTHER,
+            CUSTOMER,
+            "bankPay.home",
+            &Json::Null
+        )
+        .0,
+        200
+    );
+}
+
+#[test]
+fn the_last_arrival_must_still_belong_to_this_statement_when_its_length_matches() {
+    use crate::card_ops_kit::OTHER;
+    let bank = PretendBank::start();
+    let Some((k, _)) = setup(&bank) else { return };
+    let open = |user| call(&k, user, CUSTOMER, "bankPay.receive", &Json::Null).ok();
+    let a = open(HOLDER);
+    let b = open(OTHER);
+    let page = |branch: &str, second: &Json| {
+        let file = std::path::Path::new(&bank.settings()["RAIL_BANK_SECRET_FILE"])
+            .with_file_name("book.sqlite");
+        assert!(Command::new("node").arg("--input-type=module").arg("-e").arg(r#"
+            import {DatabaseSync} from 'node:sqlite';
+            import {bankBook} from '../../packages/pretend-rails/src/bank-book.mjs';
+            const [,file,branch,first,second] = process.argv;
+            const db = new DatabaseSync(file);
+            const book = bankBook(db, Date.now);
+            // The earlier book already had both accounts, but neither arrival.
+            db.exec('BEGIN; DELETE FROM arrivals; DELETE FROM deposits; COMMIT');
+            const deposit = (account,ref,cents) => {
+              if (!book.incoming({...JSON.parse(account), kind:'deposit',ref,cents})) throw Error('deposit');
+            };
+            deposit(first, branch, branch === 'original' ? '100' : '50000');
+            deposit(second, 'second', '1000');
+        "#).current_dir(env!("CARGO_MANIFEST_DIR")).arg(file).arg(branch).arg(a.compact()).arg(second.compact()).status().unwrap().success());
+        k.db.client().execute("UPDATE bank.receiving_accounts SET retry_ms=CASE WHEN user_id=$1 THEN 0 ELSE 9223372036854775807 END", &[&HOLDER]).unwrap();
+        k.door.run_bank_orders()
+    };
+    page("original", &a).unwrap();
+    let first = open(HOLDER);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "11");
+    assert!(page("other-account", &b).is_err());
+    assert!(page("same-account", &a).is_err());
+    assert_eq!(open(HOLDER), first);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "11");
+}
+
+#[test]
+fn a_handoff_waits_for_its_receipt_when_the_same_bank_reopens_an_earlier_book() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank) else {
+        return;
+    };
+    k.money().fund(HOLDER, None, "USDC", "40");
+    let id = uuid();
+    assert_eq!(schedule(&k, &payee, &id, k.door.now().0, "new"), "accepted");
+    edit_book(
+        &bank,
+        "BEGIN; CREATE TABLE saved_orders AS SELECT * FROM orders; CREATE TABLE saved_history AS SELECT * FROM journal; DELETE FROM orders; DELETE FROM journal; COMMIT",
+    );
+    for phase in ["submitting", "cancelling"] {
+        k.db.client()
+            .execute(
+                "UPDATE bank.bank_orders SET stage=$1,retry_ms=0 WHERE id=$2::text::uuid",
+                &[&phase, &id],
+            )
+            .unwrap();
+        k.door.run_bank_orders().unwrap();
+        assert_eq!(stage(&k, &id), "review");
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+        assert!(
+            k.money()
+                .moves(&format!("dated-bill:{id}:return"))
+                .is_empty()
+        );
+    }
+    edit_book(
+        &bank,
+        "BEGIN; INSERT INTO orders SELECT * FROM saved_orders; INSERT INTO journal SELECT * FROM saved_history; COMMIT",
+    );
+    k.db.client()
+        .execute("UPDATE bank.bank_orders SET retry_ms=0", &[])
+        .unwrap();
+    k.door.run_bank_orders().unwrap();
+    assert!(matches!(
+        stage(&k, &id).as_str(),
+        "accepted" | "on_way" | "arrived"
+    ));
+    assert_eq!(k.money().moves(&format!("dated-bill:{id}:pay")).len(), 1);
+}
+
+#[test]
+fn a_pause_after_an_unanswered_lookup_retries_only_the_unconfirmed_stop() {
+    use svc_bank::transfers::ports::Pauses;
+    let bank = PretendBank::start();
+    let Some((mut k, payee)) = setup(&bank) else {
+        return;
+    };
+    k.money().fund(HOLDER, None, "USDC", "40");
+    let id = uuid();
+    // The directory still answers but the first lookup cannot complete.
+    edit_book(&bank, "ALTER TABLE orders RENAME TO earlier_orders");
+    assert_eq!(
+        schedule(&k, &payee, &id, k.door.now().0, "new"),
+        "submitting"
+    );
+    let now = k.door.now().0;
+    let lock = MemoryIdentity::default();
+    lock.pauses.lock().unwrap().insert(
+        HOLDER.into(),
+        Pauses {
+            observed: now,
+            periods: vec![(now, None)],
+        },
+    );
+    k.door = k.door.with_transfers(Wiring {
+        recipients: Box::<MemoryIdentity>::default(),
+        lock: Box::new(lock),
+        extras: Box::<MemoryIdentity>::default(),
+        bus: Box::new(k.bus.clone()),
+        ..Wiring::none()
+    });
+    edit_book(&bank,"ALTER TABLE earlier_orders RENAME TO orders;
+        CREATE TRIGGER unavailable BEFORE INSERT ON cancelled BEGIN SELECT RAISE(ABORT,'not yet'); END;");
+    let retry = || {
+        k.db.client()
+            .execute("UPDATE bank.bank_orders SET retry_ms=0", &[])
+            .unwrap();
+        k.door.run_bank_orders().unwrap();
+    };
+    retry();
+    assert_eq!(stage(&k, &id), "cancelling");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+    edit_book(&bank, "DROP TRIGGER unavailable");
+    for _ in 0..2 {
+        retry();
+        assert_eq!(stage(&k, &id), "cancelled");
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+        assert_eq!(k.money().moves(&format!("dated-bill:{id}:return")).len(), 1);
+    }
+    let attempted: bool =
+        k.db.client()
+            .query_one(
+                "SELECT attempted FROM bank.bank_orders WHERE id=$1::text::uuid",
+                &[&id],
+            )
+            .unwrap()
+            .get(0);
+    assert!(!attempted);
 }

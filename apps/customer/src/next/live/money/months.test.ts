@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KeptMonths } from '@intafaced/contracts/trade-kept-months-procedures';
 import { add, dec, roundScaled, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Statement } from '../../plug/money';
@@ -6,6 +6,10 @@ import { cost, d, fill, iso, none, passed } from './month.testkit';
 import { movedOf, type Lists } from './moved';
 import { monthsOf, pinnedIn, pinsOf } from './months';
 import { driftOf, madeOf, pastOf } from './past';
+
+/** Everything here is from 2026, and a date from another year is written with its year. */
+beforeEach(() => void vi.setSystemTime(Date.UTC(2026, 11, 31, 12)));
+afterEach(() => void vi.useRealTimers());
 
 const [MINUTE, HOUR, DAY] = [60_000, 3_600_000, 86_400_000];
 const cents = (value: Scaled) => str(roundScaled(value, 2));

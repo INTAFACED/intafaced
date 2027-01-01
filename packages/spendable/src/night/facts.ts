@@ -243,8 +243,8 @@ function termsDoubts({ atMs, terms }: PublicAccount, open: readonly Open[], know
   const { role, marginMode, tradingKeys, loans, subAccountsInUse, fullMarkets } = terms;
   const out: Reason<Doubt>[] = open
     .filter(({ market }) => fullMarkets?.includes(market))
-    .map(({ market, dir }) =>
-      doubt('unread', `${shortName(market)} is full. The exchange may turn an ${dir === 1 ? 'auto-sell' : 'auto-close'} down there.`, {
+    .map(({ market }) =>
+      doubt('unread', `${shortName(market)} is full. The exchange may turn a stop loss down there.`, {
         todo: 'Close it, or stay with it.',
         id: `full:${market}`,
       }),
@@ -276,7 +276,7 @@ function termsDoubts({ atMs, terms }: PublicAccount, open: readonly Open[], know
   else {
     const live = tradingKeys.filter(({ id, untilMs }) => !known.has(id) && (untilMs === null || untilMs > atMs));
     const one = live.length === 1;
-    const guardPlural = open.every((p) => p.dir === 1) ? 'auto-sells' : 'auto-closes';
+    const guardPlural = 'stop losses';
     const might =
       open.length === 0
         ? `${one ? 'It' : 'They'} can open something while you’re away.`
@@ -341,12 +341,12 @@ export function factsOf({ until, account, look, pricedAt, book, known }: Sight):
     }
     const [large] = exits.flatMap((x) => (x.kind === 'stop' && !x.limited ? (inParts(look.market(market), x.size, x.price) ?? []) : []));
     if (large !== undefined) {
-      const guard = dir === 1 ? 'auto-sell' : 'auto-close';
+      const guard = 'stop loss';
       doubts.push(
         doubt(
           'unread',
           `One ${guard} for ${name} is bigger than the ${num(must(atOnce(look.market(market))))} the exchange fills in one order. I can’t say whether all of it fills.`,
-          { todo: `Split it into ${large.parts} ${guard}s of ${num(large.each)} ${name}.`, id: `large:${market}` },
+          { todo: `Split it into ${large.parts} ${guard}es of ${num(large.each)} ${name}.`, id: `large:${market}` },
         ),
       );
     }

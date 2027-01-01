@@ -211,6 +211,7 @@ impl Order {
             reviewed: self.reviewed,
             sent: self.sent,
             transfer: self.goes_now,
+            monthly: self.zone.is_some(),
             turn: self.turn,
         }
         .explain(d, history, room, &mut view)?;
@@ -493,11 +494,6 @@ impl Order {
         // No database connection spans a bank or Identity call. Check the
         // observation against the current claim, then let the bank serialize
         // cancel-if-absent with any submission already in flight.
-        let cancel = Json::obj([
-            ("op", Json::str("cancel")),
-            ("ref", Json::str(&self.id)),
-            ("bookId", Json::str(book)),
-        ]);
         if self.stage != "cancelling" {
             let allowed = may_pay(d, &self.user);
             let checks = dated::Checks::read(d, &self.user, self.amount(), true);
@@ -531,7 +527,7 @@ impl Order {
             })?;
         }
         if self.stage == "cancelling" {
-            return bank.ask(cancel);
+            return self.confirm_stop(d, bank, book);
         }
         let mut request = Json::obj([
             ("op", Json::str("submit")),
@@ -548,7 +544,42 @@ impl Order {
         {
             fields.push(("reference".to_owned(), Json::str(reference)));
         }
+        // A restored book can be missing an already accepted transfer. A
+        // counter can grow back to the same height, so claim the reference
+        // once before submitting, even if the reply never gets here.
+        let first = with(d.store(), |c| {
+            c.execute(
+                "UPDATE bank.bank_orders SET attempted=true
+                WHERE id=$1::text::uuid AND book_id=$2::text::uuid AND stage='submitting' AND NOT attempted",
+                &[&self.id, &book],
+            )
+            .map_err(|e| pg(&e))
+        })?;
+        if first != 1 {
+            return Ok(Json::obj([("state", Json::str("review"))]));
+        }
         bank.ask(request)
+    }
+
+    fn confirm_stop(&self, d: &Deps<'_>, bank: &Bank, book: &str) -> Result<Json, Refusal> {
+        // Stopping an unsent payment is repeatable. Only a submission can
+        // consume the attempt, and a stopped row cannot start one.
+        let unsent = with(d.store(), |c| {
+            let sql = "SELECT NOT attempted FROM bank.bank_orders
+                       WHERE id=$1::text::uuid AND book_id=$2::text::uuid AND stage='cancelling'";
+            c.query_opt(sql, &[&self.id, &book])
+                .map(|row| row.is_some_and(|r| r.get(0)))
+                .map_err(|e| pg(&e))
+        })?;
+        if !unsent {
+            return Ok(Json::obj([("state", Json::str("review"))]));
+        }
+        let cancel = Json::obj([
+            ("op", Json::str("cancel")),
+            ("ref", Json::str(&self.id)),
+            ("bookId", Json::str(book)),
+        ]);
+        bank.ask(cancel)
     }
 
     fn finish(&mut self, d: &Deps<'_>, held: &Held<'_>, answer: Json) -> Result<(), Refusal> {
@@ -682,7 +713,7 @@ pub(super) fn process(
         let allowed = if bank.is_none() || !enabled {
             Err(unavailable())
         } else if sending {
-            may_pay(d, user)
+            Bank::ready(d).and_then(|()| may_pay(d, user))
         } else {
             Ok(())
         };

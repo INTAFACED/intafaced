@@ -411,6 +411,38 @@ function firstLevel(
   return attached ?? atOpen ?? null;
 }
 
+/**
+ * A stop asked for with the entry can still be placed after its first fill: our engine covers what filled of a resting entry, and the app sets
+ * a stop on its own that the exchange turned down beside the entry. Both take seconds.
+ */
+const STOP_FOLLOWS_ENTRY_MS = 30_000;
+
+/** Whether the first stop of this trade was only added once it was open, so that nothing says what it risked when it opened. */
+function stopCameLater(trip: RoundTrip, orders: readonly UserVenueOrderRecord[]): boolean {
+  const first = firstLevel(trip, orders, 'stop_loss');
+  const entryOrder = trip.parts[0]?.venueClientOrderId ?? null;
+  if (!first || (entryOrder !== null && first.order.parentClientOrderId === entryOrder)) return false;
+  return first.placedAt.getTime() - trip.openedAt.getTime() > STOP_FOLLOWS_ENTRY_MS;
+}
+
+/** It keeps `plannedStop`, the first stop it got: that is where this person puts their stops, and not what the trade risked. */
+function openedWithoutStop(trade: JournalTradeFigures): JournalTradeFigures {
+  const { rules, netPnl } = trade;
+  const warned = rules.verdict === 'left_out' || rules.verdict === 'cooled_down';
+  return {
+    ...trade,
+    risk: null,
+    rMultiple: null,
+    rMissing: 'no_stop_when_opened',
+    rules: {
+      ...rules,
+      ...(warned ? {} : { verdict: netPnl === null ? 'incomplete' : 'no_stop', netPnl }),
+      oneR: null,
+      widenedStop: null,
+    },
+  };
+}
+
 export interface RulesContext {
   readonly warned: DailyLossWarnedOrder | null;
   readonly cooledDown: CoolDownWarnedOrder | null;
@@ -821,6 +853,9 @@ export async function workTradeJournal(
       .filter((r) => journalTradeComplete(r.trade) || pricesSettled(r))
       .map((r) => [r.trade.tradeId, r.trade] as const),
   );
+  const stopLater = new Set(trips.filter((trip) => stopCameLater(trip, orders.value)).map((trip) => trip.tradeId));
+  // Also for a trade that was kept with a risk before this was asked.
+  const risked = (trade: JournalTradeFigures) => (stopLater.has(trade.tradeId) ? openedWithoutStop(trade) : trade);
   const candleReads = new Map<string, Promise<readonly VenueCandle[]>>();
   const tradesOf = venue.trades?.bind(venue);
   const printReads = new Map<string, Promise<readonly VenuePrint[] | null>>();
@@ -866,14 +901,14 @@ export async function workTradeJournal(
         bars: replayBarsOf(trip, candles),
         stops: stopTimeline(trip, orders.value, moves).map((x) => ({ price: formatAmount(x.price), placedAt: x.placedAt.toISOString() })),
       });
-      return trade;
+      return risked(trade);
     }),
   );
   await deps.store.keep(book, { trades: worked, at: now, observed: new Set(perpFills.map((f) => f.fillId)) });
   await deps.store.keepReplays(book, replays, now);
   const onVenue = new Set(worked.map((t) => t.tradeId));
   const trades = (await deps.store.list(book, since, input.limit)).map(({ trade, storedAt }) => ({
-    ...settleRecord(trade, byId),
+    ...settleRecord(risked(trade), byId),
     storedAt: storedAt.toISOString(),
     source: onVenue.has(trade.tradeId) ? ('venue' as const) : ('record' as const),
   }));

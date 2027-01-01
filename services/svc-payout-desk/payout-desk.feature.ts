@@ -6,6 +6,7 @@ export default {
   note: 'Test network only.',
   reads: ['balance', 'account'],
   changes: ['transfer'],
+  on: { desktop: 'services/svc-payout-desk/page', phone: 'services/svc-payout-desk/page' },
   code: ['services/svc-payout-desk/src', 'packages/payout-desk-contract/src', 'apps/customer/src/next/base/next-door.ts'],
   proof: [
     'services/svc-payout-desk/test/e2e/flow.test.ts',

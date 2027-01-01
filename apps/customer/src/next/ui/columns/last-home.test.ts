@@ -17,6 +17,8 @@ const phone = (chip = LIVE.replace('live', 'feed live')): HTMLElement =>
     <header class="top">${chip}</header><section>You have $49,312.40</section></div></div></div></div></div>`);
 
 beforeEach(() => {
+  // The day it was left: a picture from another year says its year too.
+  vi.setSystemTime(AT + 3_600_000);
   Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
     configurable: true,
     get(this: HTMLElement) {
@@ -24,7 +26,10 @@ beforeEach(() => {
     },
   });
 });
-afterEach(() => void vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 // Catches: a picture of a review, of a page over Home or of a question that waits, of prices that weren't live, of an example book, and of figures that
 // weren't there yet.
@@ -81,7 +86,7 @@ it('says how old it is, and has no name, address, window or other room in it', (
   expect(copy.querySelector('.me')!.textContent).toHaveLength('Ann Smith'.length);
 
   const asks = glass(
-    '<section class="needs warm"><p>One thing needs you</p></section><section class="needs calm"><p>Nothing waits</p></section>',
+    '<section class="needs warm"><p>1 item to review</p></section><section class="needs calm"><p>Nothing waits</p></section>',
   );
   asOld(asks, AT);
   expect([...asks.querySelectorAll<HTMLElement>('.needs p')].map((one) => one.style.visibility)).toEqual(['hidden', '']);

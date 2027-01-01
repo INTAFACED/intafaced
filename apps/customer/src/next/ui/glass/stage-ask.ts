@@ -22,7 +22,7 @@ import { coinAt, doubtsOf, heldWords, holdsNone } from '../../base/also-said.ts'
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { POLITE, readPay } from '../../base/pay-said.ts';
 import { stopNoun } from '../../base/stop-words.ts';
-import { several, shareCovered } from '../../base/cover.ts';
+import { several, shareCovered, unsureSays } from '../../base/cover.ts';
 import { withoutForeign } from '../../base/foreign-money.ts';
 import { isOld } from '../../base/old.ts';
 import { asksMissed, asksNext } from '../../base/command/question-words.ts';
@@ -607,7 +607,7 @@ function standing(p: Held, what: 'stop' | 'target'): string {
   if (c?.is === 'late') return `It closes by force before its ${word}.`;
   const exit = p[what];
   if (!exit) return what === 'stop' ? 'It has none: all of it can go.' : 'It has none yet.';
-  const part = c?.is === 'part' ? ` for ${shareCovered(c, p.size)} of it` : '';
+  const part = c?.is === 'part' ? ` for ${shareCovered(c, p.size)} of it` : c?.is === 'unsure' ? `, but ${unsureSays(c, word)}` : '';
   return several(p, what)
     ? `Several prices${part}, first at ${exactWords(exit.trigger)}.`
     : `It stands at ${exactWords(exit.trigger)}${part}.`;
@@ -662,7 +662,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         page: a ? { k: 'coin', id: a.id } : { k: 'next' },
         asset: a,
         sign: 'go',
-        verb: a ? `Open ${nameOf(a)}` : 'What comes next',
+        verb: a ? `Open ${nameOf(a)}` : 'Upcoming',
       },
     ];
   const of = (d: Deed, x: Asset | null, title: string, note: string, page: Page, verb: string, sign = 'go'): Opens => ({

@@ -1,0 +1,94 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { createRoomCommand } from '../ui/room-command.ts';
+import type { Account, Live, Plug } from '../plug.ts';
+import { bringManual, manual, manualAt, pageAsked } from './manual.ts';
+
+const partial = <T>(one: Partial<T>): T => one as T;
+const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
+const box = (phone: boolean) => {
+  const go = vi.fn(),
+    visit = vi.fn(),
+    plug = partial<Plug>({
+      markets: live([]),
+      positions: live([]),
+      holdings: live([]),
+      orders: live([]),
+      dangers: live([]),
+      trades: live([]) as never,
+      watchlist: { ...live([]), set: () => undefined },
+      quotes: live({}),
+      account: live(partial<Account>({})),
+      who: live({ as: 'person', name: null, blocked: null }) as Plug['who'],
+      quote: () => live({}) as never,
+      book: () => live({ bids: [], asks: [] }),
+      say: () => ({ draft: null, parts: [], problems: [], next: [] }),
+    }),
+    { c } = createRoomCommand({ plug, here: () => null, go, visit, onColours: () => undefined, phone });
+  return { c, go, visit };
+};
+afterEach(() => manual.close());
+
+// Catches: an answer that stays as it was for whoever typed before the pages had loaded.
+it('answers anew when the pages come after the words', async () => {
+  const { c } = box(true);
+  c.open();
+  c.type('what is a trailing stop');
+  expect(c.read().rows[0]?.note ?? '').not.toContain('A trailing stop does the same');
+  await bringManual();
+  await vi.waitFor(() => expect(c.read().rows[0]!.note).toContain('A trailing stop does the same'));
+});
+
+// Catches: a question about a word that Search leaves without an answer, or whose answer doesn't lead on to the page.
+it.each([false, true])('answers a question with how the page opens, and leads on to it (phone: %s)', async (phone) => {
+  const { c, go, visit } = box(phone);
+  c.open();
+  await bringManual();
+  for (const [asked, id] of [
+    ['what is a trailing stop', 'stop-loss'],
+    ['how does leverage work?', 'leverage'],
+    ['what is liquidation', 'leverage'],
+  ] as const) {
+    c.type(asked);
+    const row = c.read().rows[0]!;
+    expect(row.id).toBe('answer');
+    expect(row.note.length).toBeGreaterThan(20);
+    const more = row.acts!.find((one) => one.id === 'manual')!;
+    expect(more.do.to).toBe('go');
+    if (more.do.to === 'go') more.do.run();
+    expect(manual.read()?.id).toBe(id);
+  }
+  expect(go).not.toHaveBeenCalled();
+  expect(visit).not.toHaveBeenCalled();
+});
+
+// Catches: the page standing above what the words do, so that Enter reads about a stop instead of setting one.
+it('offers the page for its bare words, under everything else', async () => {
+  const { c } = box(false);
+  await bringManual();
+  c.open();
+  c.type('trailing stop');
+  const rows = c.read().rows,
+    at = rows.findIndex((one) => one.id === 'place:manual-stop-loss');
+  expect(at).toBeGreaterThanOrEqual(0);
+  expect(
+    c
+      .read()
+      .groups.at(-1)!
+      .rows.some((one) => one.id === 'place:manual-stop-loss'),
+  ).toBe(true);
+  c.run(rows[at]);
+  expect(manual.read()?.id).toBe('stop-loss');
+});
+
+it('knows its own addresses, and no question in a bare word', async () => {
+  await bringManual();
+  expect([manualAt('/manual'), manualAt('/manual/'), manualAt('/manual/leverage'), manualAt('/manuals'), manualAt('/manual/a/b')]).toEqual([
+    '',
+    '',
+    'leverage',
+    null,
+    null,
+  ]);
+  expect(pageAsked('leverage')).toBeNull();
+  expect(pageAsked('what is the weather')).toBeNull();
+});

@@ -83,6 +83,11 @@ async function play(options: DayOptions): Promise<Day> {
     folder,
     power: (service) => power(service),
     rounds: () => rounds(),
+    turn: async () => {
+      await world.blocks(2);
+      await rounds();
+      await Promise.all(parts.map((part) => part.unsettled()));
+    },
   };
   book.power = (): { on: boolean; starts: number } => power('svc-money');
 
@@ -275,18 +280,21 @@ async function play(options: DayOptions): Promise<Day> {
     await everyPart((part) => part.front.arrive());
     const late = new Set(book.deals.filter((d) => d.validBefore <= BigInt(world.seconds) + 60n));
     for (const h of [...all, ...people.guests]) book.gives(h, 1_000_000_000_000n);
+    book.calmAt = BigInt(world.seconds) + 60n;
     await everyPart(async (part) => part.catchesUp?.());
     await settles(book, { parts, rounds });
     book.look();
-    // They had the money by then, so it left, whatever anybody says about it. `late`: its time was over before that. What may rightly stay is only what somebody
-    // had ended themselves, and then the part holds it against what people read about it.
+    // They had the money by then, so it left, whatever anybody says about it. `late`: its time was over before that. What may rightly stay is only what was
+    // over before: the part names what ended it, the book holds that against what people did and what the network has, and nobody is left waiting for it.
     for (const deal of book.deals) {
       if (!deal.yes || deal.stopping || late.has(deal)) continue;
-      const isEnded = parts.some((part) => part.endedBy?.(deal) !== undefined);
+      const ending = parts.map((part) => part.endedBy?.(deal)).find((one) => one !== undefined);
       book.must(
         '7 settles',
-        book.moved(deal).length > 0 || isEnded,
-        () => `${deal.name} was taken and never left: ${deal.said ?? 'nothing was said of it'}`,
+        book.moved(deal).length > 0 || (ending !== undefined && book.isOver(deal, ending)),
+        () =>
+          `${deal.name} was taken and never left${ending ? `, and it isn't so that ${ending.why}` : ''}: ${deal.said ?? 'nothing was said of it'}. ` +
+          `Its wallet was short for ${book.wasShort(deal)} seconds on end`,
       );
     }
     await everyPart((part) => part.last());
@@ -364,11 +372,20 @@ async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; 
     }
     const next = book.nextTime();
     if (next === null && left.length === 0) return;
-    if (next !== null) await world.jump(next - world.seconds + 5);
+    // Something is said to come later, and nothing is due any more: that has to change by itself, or it hangs.
+    if (next === null) {
+      await sleep(100);
+      continue;
+    }
+    book.say(`nothing is under way, and ${next - world.seconds + 5} seconds later the next one is due`);
+    await world.jump(next - world.seconds + 5);
     [since, looks] = [performance.now(), 0];
   }
   book.complain(
     '7 settles',
-    `after ${looks} looks and ${Math.round((performance.now() - since) / 1000)} quiet seconds: ${left.slice(0, 6).join(' | ')}`,
+    `after ${looks} looks and ${Math.round((performance.now() - since) / 1000)} quiet seconds: ${[...left]
+      .sort((a, b) => Number(a.includes(' is planned')) - Number(b.includes(' is planned')))
+      .slice(0, 6)
+      .join(' | ')}`,
   );
 }

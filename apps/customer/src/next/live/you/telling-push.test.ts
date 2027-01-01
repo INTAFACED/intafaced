@@ -4,6 +4,7 @@ import {
   NOTIFY_PUSH_KEY,
   NOTIFY_REGISTER_TARGET,
   NOTIFY_REMOVE_TARGET,
+  NOTIFY_TARGETS,
   NOTIFY_VERIFY_TARGET,
 } from '@intafaced/contracts/notify-procedures';
 import { NOTIFY_SET_CATEGORY_PREF, NOTIFY_SET_MUTE } from '@intafaced/contracts/notify-notify-procedures';
@@ -15,7 +16,7 @@ import { createAlerts } from '../alerts';
 import { cell } from '../cell';
 import { disconnectPushForSignOut, reconcilePushOwner, type Told } from './telling';
 import { tellingOf } from './telling-words';
-import { disablePushDevice, enablePushDevice } from './telling-sends';
+import { disableOtherDevices, disablePushDevice, enablePushDevice } from './telling-sends';
 
 const VAPID_KEY = Buffer.alloc(65, 9).toString('base64url');
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/device-abc';
@@ -237,7 +238,7 @@ describe('device push setup and cross-user isolation', () => {
       asked.length = 0;
       const left = enablePushDevice(api, 'user-left', host);
       await vi.advanceTimersByTimeAsync(1_000);
-      await disconnectPushForSignOut(api, 'user-left', host);
+      await disconnectPushForSignOut(api, host);
       await vi.advanceTimersByTimeAsync(30_000);
       expect(await left).toMatchObject({ answer: { result: 'refused' } });
       expect(asked).toHaveLength(1);
@@ -276,18 +277,31 @@ describe('device push setup and cross-user isolation', () => {
         },
       },
     };
-    const removed: string[] = [];
+    const removed: unknown[] = [];
     const api = fakeApi({
+      [NOTIFY_TARGETS.name]: () => ({
+        ok: true,
+        data: [
+          {
+            channel: 'push',
+            address: SUB_ADDRESS,
+            locale: 'en',
+            verifiedAt: null,
+            devices: ['https://web.push.apple.com/phone-1', ENDPOINT],
+          },
+        ],
+      }),
       [NOTIFY_REMOVE_TARGET.name]: (input) => {
-        removed.push((input as { channel: string }).channel);
+        removed.push(input);
         return { ok: true, data: { removed: true } };
       },
     });
 
     // User A signs out -> server target removed + browser subscription unsubscribed + owner cleared.
     writePushOwner('user-a');
-    await disconnectPushForSignOut(api, 'user-a', host);
-    expect(removed).toEqual(['push']);
+    await disconnectPushForSignOut(api, host);
+    // Only this browser: their phone goes on hearing.
+    expect(removed).toEqual([{ channel: 'push', device: ENDPOINT }]);
     expect(unsub).toHaveBeenCalledTimes(1);
     expect(readPushOwner()).toBeNull();
 
@@ -311,11 +325,44 @@ describe('device push setup and cross-user isolation', () => {
     expect(unsub).toHaveBeenCalledTimes(3);
     expect(readPushOwner()).toBe('user-b');
 
+    // Catches: the laptop going silent because the phone was asked later, and a stranger's leftover kept because somebody has two devices.
+    const PHONE = 'https://web.push.apple.com/phone-1';
+    const phone = { state: 'on', to: JSON.stringify({ endpoint: PHONE }) } as const;
+    await reconcilePushOwner('user-b', { ...phone, devices: [PHONE, ENDPOINT] }, host);
+    expect(unsub).toHaveBeenCalledTimes(3);
+    expect(readPushOwner()).toBe('user-b');
+    removed.length = 0;
+    await disableOtherDevices(api, host);
+    expect(removed).toEqual([{ channel: 'push', device: PHONE }]);
+
     // Explicit disable cleans both server and device.
     const off = await disablePushDevice(api, host);
     expect(off).toEqual({ result: 'done', words: 'Alerts are off for this device.' });
     expect(unsub).toHaveBeenCalledTimes(4);
+    expect(removed[1]).toEqual({ channel: 'push', device: ENDPOINT });
     expect(readPushOwner()).toBeNull();
+
+    hasSub = true;
+    await reconcilePushOwner('user-b', { ...phone, devices: [PHONE] }, host);
+    expect(unsub).toHaveBeenCalledTimes(5);
+  });
+
+  it('says for each device whether it hears, and how many others do', () => {
+    const at = (endpoint: string) => JSON.stringify({ endpoint });
+    const way = (row: object, own: string | null) => {
+      const channels = buildChannels([{ channel: 'push', configured: true, available: true }], [], [row as never]);
+      const telegram = { state: 'off', handle: null, test: false } as never;
+      const push = tellingOf({ channels, rows: [], telegram }, own).ways.find((one) => one.way === 'push')!;
+      return [push.state, push.here, push.others];
+    };
+    const row = { channel: 'push', address: at('b'), locale: 'en', verifiedAt: null };
+    // B was asked and hasn't said yes, and A hears. Nobody is told that nothing reaches them, and B is still asked.
+    expect(way({ ...row, devices: ['a'] }, 'a')).toEqual(['on', true, 0]);
+    expect(way({ ...row, devices: ['a'] }, 'b')).toEqual(['on', false, 1]);
+    expect(way({ ...row, verifiedAt: 'now', devices: ['b', 'a'] }, 'a')).toEqual(['on', true, 1]);
+    expect(way({ ...row, devices: [] }, 'b')).toEqual(['asked', true, 0]);
+    // A service that names no devices yet: the address is the only one.
+    expect(way({ ...row, verifiedAt: 'now' }, 'b')).toEqual(['on', true, 0]);
   });
 
   it('unlocks device push setup only when svc-notify reports push configured and available, and offers it for fills and alerts alone', async () => {

@@ -13,6 +13,7 @@ export default {
   reads: ['balance', 'price', 'account'],
   changes: ['order', 'transfer', 'permission'],
   does: ['from-wallet:now', 'from-wallet:at price', 'from-wallet:repeat', 'from-wallet:stop'],
+  on: { desktop: 'apps/customer/src/next/ui/from-wallet/glass.tsx', phone: 'apps/customer/src/next/ui/from-wallet/phone.tsx' },
   code: [
     'apps/customer/src/next/live/from-wallet/index.ts',
     'apps/customer/src/next/live/from-wallet/steps.ts',

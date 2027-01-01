@@ -453,7 +453,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect(await agents()).toEqual(before);
 
     freeze.frozenUsers.add(USER);
-    await spot.applySelfFreeze(USER);
+    await spot.applySelfFreeze(USER, null);
     expect(await resting()).toEqual([]);
   });
 
@@ -582,7 +582,15 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     it('names the stops of orders that have not filled at both sides, also when nothing else runs', async () => {
       const { protections, spot, exits } = both();
       await signAndSend(await protections.prepareAgent(person, owner));
-      const waits = { userId: USER, venueId, owner, entryKey: id('entry'), symbol: ETH, side: 'sell', region: REGION } as const;
+      const waits = {
+        userId: USER,
+        venueId,
+        owner,
+        entryKey: `manual:${owner}:${id('entry')}`,
+        symbol: ETH,
+        side: 'sell',
+        region: REGION,
+      } as const;
       await exits.save({ ...waits, clientKey: id('stop'), kind: 'stop_loss', triggerPrice: a('90'), triggerSource: 'mark' });
       for (const one of [spot, protections])
         expect(await one.agent(person, owner)).toMatchObject({ activeUses: 0, otherUses: 0, waitingExits: 1 });
@@ -626,7 +634,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       const had = await free(baseAsset);
       expect(await sell()).toMatchObject({ kind: 'done' });
       expect(await free(baseAsset)).toBe(sub(had, a('1')));
-      await spot.applySelfFreeze(USER);
+      await spot.applySelfFreeze(USER, null);
       expect(await sell()).toMatchObject({ kind: 'refused' });
       expect(await free(baseAsset)).toBe(sub(had, a('1')));
     });

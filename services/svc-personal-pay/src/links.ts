@@ -67,7 +67,8 @@ export async function createLink(
   return { link: await seen(app, who, row), toSign };
 }
 
-const seen = (app: App, who: Who, row: LinkView): Promise<Link> => readBy(app, who.id, (reader) => linkOf(app, row, reader));
+const seen = (app: App, who: Who, row: LinkView): Promise<Link> =>
+  readBy(app, who.id, { row, again: () => byCode(app, row.code), see: (one, reader) => linkOf(app, one, reader) });
 type Words = ToSign & { readonly typedData: Parameters<typeof signedBy>[1] };
 /** The signature for exactly this. */
 async function theOne(from: Address, { id, typedData }: Words, signatures: readonly Signed[]): Promise<Hex> {

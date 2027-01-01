@@ -57,61 +57,59 @@ const partial = <T>(some: Partial<T>): T => some as T,
 
 // Catches: a loss, a sum or a bill that sounds better than it is.
 it('says what a trade can cost and what that leaves', () => {
-  expect(says({})?.words).toBe('At its auto-sell this trade loses about $99.20, and leaves you $10,400.');
+  expect(says({})?.words).toBe('Est. loss if stopped out · $99.20. Est. balance left $10,400.');
   expect(says({ positions: [trade('SOL-PERP')], dangers: [costs('SOL-PERP', '240.1')] })?.words).toBe(
-    'At its auto-sell this trade loses about $99.20, both your trades together $340, and that leaves you $10,160.',
+    'Est. loss if stopped out · $99.20 on this position · $340 across both positions. Est. balance left $10,160.',
   );
   expect(says({ bills: [bill('Rent', '1200', 4)] })).toEqual({
-    words: 'At its auto-sell this trade loses about $99.20, and leaves you $10,400. Rent, $1,200 due in 4 days, is covered.',
+    words: 'Est. loss if stopped out · $99.20. Est. balance left $10,400. Rent, $1,200 due in 4 days, is covered.',
     short: false,
   });
   expect(
     says({ bills: [bill('Rent', '1200', 4), bill('Card', '300', 20), bill('Later', '99999', 46), bill('Aside', '99999', 3, true)] })?.words,
   ).toMatch(/ Your next 2 bills, \$1,500, are covered\.$/);
-  expect(says({ draft: partial<Draft>({ do: 'open', market: 'BTC-PERP', side: 'short' }) })?.words).toMatch(/^At its auto-close /);
+  expect(says({ draft: partial<Draft>({ do: 'open', market: 'BTC-PERP', side: 'short' }) })?.words).toMatch(
+    /^Est\. loss if stopped out · /,
+  );
 });
 it('says how much is missing for the first bill that falls short', () => {
   const poor = { equity: '1000', spend: { now: '0', atShop: null, stillComing: '0', bills: null, parts: [] } };
   // 1000 − 99.20 = 900.80, and 299.20 are missing.
   expect(says({ ...poor, bills: [bill('Rent', '1200', 1)] })).toEqual({
-    words: 'At its auto-sell this trade loses about $99.20, and leaves you $900, $300 short of Rent, due tomorrow.',
+    words: 'Est. loss if stopped out · $99.20. Est. balance left $900, $300 short of Rent, due tomorrow.',
     short: true,
   });
   expect(says({ ...poor, bills: [bill('Rent', '1200', 9), bill('Card', '900', 0)] })?.words).toMatch(
-    /leaves you \$900, \$1,200 short of your bills up to Rent, due in 9 days\.$/,
+    /Est\. balance left \$900, \$1,200 short of your bills up to Rent, due in 9 days\.$/,
   );
   // More is lost than there is: nobody has less than nothing here.
   expect(says({ ...poor, equity: '50', bills: [bill('Rent', '1200', -2)] })?.words).toMatch(
-    /leaves you \$0, \$1,200 short of Rent, overdue\.$/,
+    /Est\. balance left \$0, \$1,200 short of Rent, overdue\.$/,
   );
 });
 // Catches: a sum over trades of which one has no stop, or over money that couldn't be read, told as if it were whole.
 it('never guesses', () => {
   const two = [trade('SOL-PERP'), trade('ETH-PERP')];
   expect(says({ positions: two, dangers: [costs('SOL-PERP', '10'), costs('ETH-PERP', '900', 'no stop')] })?.words).toBe(
-    'At its auto-sell this trade loses about $99.20. What all your trades could lose together nobody can say: ETH isn’t fully protected.',
+    'Est. loss if stopped out · $99.20 on this position. Total loss unknown. ETH isn’t fully covered by a stop loss.',
   );
-  expect(says({ positions: two, dangers: [costs('SOL-PERP', '10'), costs('ETH-PERP', null)] })?.words).toMatch(
-    /What ETH could lose isn’t known right now\.$/,
-  );
-  expect(says({ positions: null })?.words).toMatch(/other trades could lose can’t be read right now\.$/);
-  expect(says({ equity: null })?.words).toMatch(/What that leaves you can’t be read right now\.$/);
-  expect(says({ spend: null })?.words).toMatch(/What that leaves you can’t be read right now\.$/);
-  expect(says({ bills: null })?.words).toMatch(/Your bills can’t be read right now\.$/);
+  expect(says({ positions: two, dangers: [costs('SOL-PERP', '10'), costs('ETH-PERP', null)] })?.words).toMatch(/Loss on ETH unknown\.$/);
+  expect(says({ positions: null })?.words).toMatch(/Losses on other positions unknown\.$/);
+  expect(says({ equity: null })?.words).toMatch(/Remaining balance unknown\.$/);
+  expect(says({ spend: null })?.words).toMatch(/Remaining balance unknown\.$/);
+  expect(says({ bills: null })?.words).toMatch(/Bills unavailable\.$/);
   const part = { now: '0', atShop: null, stillComing: '0', bills: null, parts: [{ pocket: 'wallet' as const, amount: null }] };
   expect(says({ equity: '1000', spend: part, bills: [bill('Rent', '1200', 4)] })).toEqual({
     words:
-      'At its auto-sell this trade loses about $99.20, and leaves you at least $900. Whether that covers Rent nobody can say: some of your money can’t be read right now.',
+      'Est. loss if stopped out · $99.20. Est. balance left at least $900. Some balances are unavailable. Coverage for Rent is unknown.',
     short: false,
   });
-  expect(says({ preview: partial<Preview>({ effect: 'opens' }) })?.words).toBe(
-    'Without an auto-sell nobody can say what this trade can cost you.',
-  );
+  expect(says({ preview: partial<Preview>({ effect: 'opens' }) })?.words).toBe('Potential loss unknown without a stop loss price.');
 });
 it('counts the whole trade once where an order adds to it', () => {
   const adds = partial<Preview>({ effect: 'adds', ownIfStop: '-50', ownAt: { stop: '98', target: null }, aheadIfStop: '-150' });
   expect(says({ preview: adds, positions: [trade('BTC-PERP')], dangers: [costs('BTC-PERP', '100')] })?.words).toBe(
-    'At its auto-sell this trade loses about $50, the whole trade $150, and that leaves you $10,350.',
+    'Est. loss if stopped out · $50 on this order · $150 on the full position. Est. balance left $10,350.',
   );
 });
 // Catches: two different answers about one bill on the same screen.
@@ -121,12 +119,12 @@ it('calls no bill covered that the money able to leave doesn’t reach', () => {
     short = held(rent, { missing: '620.13', can: '8979.87' });
   expect(says({ ...two, spend: { now: '0', atShop: null, stillComing: '0', bills: null, parts: [] }, impact: short })).toEqual({
     words:
-      'At its auto-sell this trade loses about $99.20, both your trades together $165. With your trades open, $620.13 is missing for Rent, due in 4 days.',
+      'Est. loss if stopped out · $99.20 on this position · $165 across both positions. With your trades open, $620.13 is missing for Rent, due in 4 days.',
     short: true,
   });
   // The warning beside it has the figure already: one shortfall on a screen.
   expect(says({ ...two, impact: short, told: true })).toEqual({
-    words: 'At its auto-sell this trade loses about $99.20, both your trades together $165.',
+    words: 'Est. loss if stopped out · $99.20 on this position · $165 across both positions.',
     short: false,
   });
   // It was short before this order too, so no warning speaks of it: the card does.
@@ -135,15 +133,15 @@ it('calls no bill covered that the money able to leave doesn’t reach', () => {
   );
   // Lost at the stops, more is missing than now. That is said without a second sum.
   expect(says({ ...two, equity: '8000', impact: short })?.words).toMatch(
-    /\$620\.13 is missing [^$]* After such a loss even more is missing\.$/,
+    /\$620\.13 is missing [^$]* The shortfall would grow if stopped out\.$/,
   );
   // Also where the losses can't be added up.
   expect(says({ ...two, dangers: null, impact: short })?.words).toMatch(
-    /can’t be read right now\. With your trades open, \$620\.13 is missing /,
+    /Losses on other positions unknown\. With your trades open, \$620\.13 is missing /,
   );
   for (const impact of [null, held(rent, 'unknown'), held([], 'covered')])
     expect(says({ ...two, impact })?.words).toMatch(
-      /that leaves you \$10,426\. Whether enough of it can go to Rent while your trades are open nobody can say here\.$/,
+      /Est\. balance left \$10,426\. Can’t confirm coverage for Rent while your trades are open\.$/,
     );
 });
 it('says nothing of what opens nothing', () => {

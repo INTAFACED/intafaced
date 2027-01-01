@@ -107,7 +107,7 @@ export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: bool
         />
       </label>
       <button type="submit" className="press" disabled={f.away || f.busy !== null || !f.asks}>
-        {f.busy === 'ask' ? 'Asking' : f.isVisitor ? 'Sign in and look' : 'Look'}
+        {f.busy === 'ask' ? 'Loading…' : f.isVisitor ? 'Sign in to view' : 'View results'}
       </button>
       {phone ? (
         <button type="button" className="fo-more" aria-expanded={open} aria-controls={`${id}t`} onClick={() => unfold(!open)}>
@@ -117,7 +117,7 @@ export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: bool
       ) : null}
       <div className="fo-terms" id={`${id}t`} hidden={phone && !open}>
         <span className={`fo-money${moneyWrong(t.money) ? ' wrong' : ''}`}>
-          <label htmlFor={`${id}m`}>With</label>
+          <label htmlFor={`${id}m`}>Amount</label>
           <u>$</u>
           <input
             id={`${id}m`}
@@ -135,41 +135,41 @@ export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: bool
             onFocus={(e) => e.target.select()}
           />
         </span>
-        <Picks label="How many days back" of={DAYS} on={t.days} says={(n) => `${n} days`} pick={(days) => f.set({ days })} />
+        <Picks label="Lookback period" of={DAYS} on={t.days} says={(n) => `${n} days`} pick={(days) => f.set({ days })} />
         <Picks
-          label="How much later than they"
+          label="Execution delay"
           of={DELAYS}
           on={t.delaySeconds}
           says={(n) => (n === 0 ? 'At once' : n < 60 ? `${n} s later` : `${n / 60} min later`)}
           pick={(delaySeconds) => f.set({ delaySeconds })}
         />
-        <span className="picks" role="group" aria-label="How you would follow">
+        <span className="picks" role="group" aria-label="Copy settings">
           <button
             type="button"
             aria-pressed={t.atStart === 'join'}
             onClick={() => f.set({ atStart: t.atStart === 'join' ? 'leave' : 'join' })}
           >
-            Join their open trades
+            Include open positions
           </button>
           <button
             type="button"
             aria-pressed={t.size === 'theirs'}
             onClick={() => f.set({ size: t.size === 'theirs' ? 'careful' : 'theirs' })}
           >
-            As large as theirs
+            Match relative size
           </button>
         </span>
-        <span className="picks" role="group" aria-label="A stop on every order">
+        <span className="picks" role="group" aria-label="Stop loss per order">
           {STOPS.map((one) => (
             <button key={one} type="button" aria-pressed={t.stop === one} onClick={() => f.set({ stop: t.stop === one ? null : one })}>
-              Stop {percent(one)} away
+              Stop loss {percent(one)} away
             </button>
           ))}
         </span>
       </div>
       {f.no || f.away ? (
         <p className="fo-no" role="alert">
-          {f.no ?? 'Reading traders isn’t open right now. What you looked at before still stands here.'}
+          {f.no ?? 'Trader data can’t be read right now. Previous results are still visible.'}
         </p>
       ) : f.said ? (
         <p className="fo-no" role="status">
@@ -299,7 +299,7 @@ export function Acts({ follow: f, look }: { follow: Follow; look: FollowLook }):
       <div className="fo-acts">
         {answer ? <Copy answer={answer} /> : null}
         <button type="button" className="press quiet" disabled={f.busy !== null || f.away} onClick={() => f.goOn(look.address)}>
-          Look at them yourself
+          View trader
         </button>
       </div>
     );
@@ -381,7 +381,7 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
         ? []
         : [
             ...(look.terms.atStart === 'leave' && why.all.some((one) => one.step === 'start')
-              ? [{ says: 'See it with their open trades joined', set: { atStart: 'join' } as const }]
+              ? [{ says: 'See it with open positions included', set: { atStart: 'join' } as const }]
               : []),
             ...(look.terms.size === 'careful' && why.all.some((one) => one.step === 'limits')
               ? [{ says: 'See it without these limits', set: { size: 'theirs' } as const }]
@@ -477,7 +477,7 @@ export function Anyway({ of, why }: { of: FollowSoFar; why: FollowCannot | null 
   return all.length ? <Facts of={all} /> : null;
 }
 export const Bridge = ({ look, answer }: { look: FollowLook; answer: FollowAnswer }): JSX.Element => (
-  <Way rows={wayOf(answer, look.terms)} label="From what they made to what you would have made" />
+  <Way rows={wayOf(answer, look.terms)} label="Return breakdown" />
 );
 
 /** Minutes go by. It says what is being read, how long that takes, that nobody has to stay, and what is certain already. */
@@ -531,7 +531,7 @@ export function Reading({ look, state: s }: { look: FollowLook; state: Extract<F
           trades ? 'next' : sums ? 'done' : 'now',
           s.at === 'prices'
             ? 'Market by market, back to the first day'
-            : `What you would have paid ${lateWords(look.terms.delaySeconds).toLowerCase()}`,
+            : `Estimated costs ${lateWords(look.terms.delaySeconds).toLowerCase()}`,
         )}
         {step('Your result', sums ? 'now' : 'next', 'After every cost, from the worst to the best')}
         <li className="fo-clock n" aria-label="How much is read, and the time so far">
@@ -710,7 +710,7 @@ export function Looks({ follow: f, copies }: { follow: Follow; copies: FollowCop
   if (f.isVisitor) return <p className="words">Whom you look at stands here, for you alone.</p>;
   if (f.looks.is === 'loading') return <p className="words">Reading your list.</p>;
   if (f.looks.is === 'unknown') return <p className="words">{f.looks.why}</p>;
-  if (!f.rows.length) return <p className="words">Nobody yet. Whom you look at stands here, for you alone, and you can delete it.</p>;
+  if (!f.rows.length) return <p className="words">No recent traders. Only you can see and clear this history.</p>;
   return (
     <ul className="fo-looks">
       {f.rows.map((r) => {

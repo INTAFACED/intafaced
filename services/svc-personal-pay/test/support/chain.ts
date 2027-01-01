@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { hexOf } from '@intafaced/feature-kit';
-import { freePort, until } from '@intafaced/feature-test-kit';
+import { freePort, takeBack, until } from '@intafaced/feature-test-kit';
 import {
   createPublicClient,
   createTestClient,
@@ -125,19 +125,7 @@ export async function startChain(): Promise<Chain> {
       return logs.map((l) => l.args.value);
     },
     stranger: async (to: Address, data: Hex) => landed(await rich.sendTransaction({ to, data })),
-    replace: async (depth: number) => {
-      const answer = await fetch(url, {
-        method: 'POST',
-        signal: AbortSignal.timeout(20_000),
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify([
-          { jsonrpc: '2.0', id: 1, method: 'anvil_reorg', params: [depth, []] },
-          { jsonrpc: '2.0', id: 2, method: 'anvil_dropAllTransactions', params: [] },
-        ]),
-      });
-      const text = await answer.text();
-      if (text.includes('"error"')) throw new Error(text);
-    },
+    replace: (depth: number) => takeBack(url, depth),
     automine: (on: boolean) => anvil.setAutomine(on),
     forget: () => anvil.dropAllTransactions(),
     stop: () => {

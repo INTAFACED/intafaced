@@ -5,7 +5,7 @@ import { hexOf, sure } from '@intafaced/feature-kit';
 import * as call from '@intafaced/money-contract';
 import { lower, secondOf, USDC_ABI, type Block } from '@intafaced/pretend-chain';
 import { encodeFunctionData, type Address, type Hex } from 'viem';
-import { lowest, SOON, unitsOf, usd, type Book, type Deal, type Ward } from '../book.js';
+import { lowest, mostOf, SOON, unitsOf, usd, type Book, type Deal, type Limit, type Ward } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
 import { betweenServices, pretendKey, type Human } from '../people.js';
@@ -40,7 +40,8 @@ const TYPES = {
 /** What held when a promise was asked for. */
 interface Began {
   readonly from: number;
-  readonly limit: bigint | null;
+  /** What could leave in a day by what they had heard, when this got to the service. */
+  limit: bigint | null;
   readonly isNew: boolean;
 }
 /** One payment that a part of the app wants to send, and its promise. */
@@ -108,6 +109,7 @@ export class WalletPromises implements Part {
     stations: readonly Station[],
   ) {
     const secret = betweenServices(town.seed);
+    town.book.isHeld = this.isHeld;
     this.rooms = PLAYED.filter((room) => !town.services.has(ROOMS[room]));
     this.front = new Front<Service | Human>(town, {
       prefix: 'money',
@@ -298,7 +300,7 @@ export class WalletPromises implements Part {
   private async ahead(): Promise<void> {
     const { dice, people } = this.town;
     const who = dice.one(people.all);
-    const limit = lowest(this.wardOf(who).days);
+    const limit = mostOf(this.wardOf(who), Date.now());
     if (limit === null) return this.limits(who);
     const start = BigInt(
       dice.one([
@@ -345,7 +347,7 @@ export class WalletPromises implements Part {
     const once = (): Promise<Heard> => {
       const asked = world.newest;
       const ward = this.wardOf(who);
-      const at: Began = { from: Date.now(), limit: lowest(ward.days), isNew: all.some((o) => o.first === null) };
+      const at: Began = { from: Date.now(), limit: mostOf(ward, Date.now()), isNew: all.some((o) => o.first === null) };
       for (const o of all) {
         o.first ??= asked;
         o.early ??= o.gives !== null && !o.gives.final;
@@ -360,6 +362,7 @@ export class WalletPromises implements Part {
       };
       return this.front.ask(ROOMS[one.room], call.MONEY_TAKE, {
         body: input,
+        goes: () => void (at.limit = mostOf(ward, Date.now())),
         done: (heard) => this.answered(all, heard, { ...at, units }),
       });
     };
@@ -435,8 +438,12 @@ export class WalletPromises implements Part {
         limit,
       );
     if (limit === null || !all.some(today)) return;
+    // What hasn't left can still leave today, however long ago it was agreed to. Only what left for good, or ran out, before
+    // that counts on its own day.
+    const yesterday = this.now - 86_400n;
+    const wentBefore = (o: Order): boolean => o.deal.validBefore <= yesterday || this.book.wentBefore(o.deal, yesterday);
     const used = this.orders
-      .filter((o) => o.deal.who === who && today(o) && o.deal.yes && o.deal.over === null && this.book.canStill(o.deal))
+      .filter((o) => o.deal.who === who && today(o) && !wentBefore(o) && o.deal.yes && o.deal.over === null && this.book.canStill(o.deal))
       // What has moved counts as what moved, and else the most that was signed can still go.
       .reduce((sum, o) => sum + ((this.book.everPaid(o.deal) ? lowest(o.deal.amounts) : null) ?? o.deal.units), 0n);
     this.book.must('5 off', used <= limit, () => `with ${name} ${usd(used)} leaves ${who.key} in a day, and they said ${usd(limit)}`);
@@ -470,14 +477,17 @@ export class WalletPromises implements Part {
     const ward = this.wardOf(who);
     const units = BigInt(dice.whole(1, 60)) * 1_000_000n;
     ward.maybe.push(units);
+    const asked: Limit = { units, there: null, over: null, isTold: false };
+    ward.limits.push(asked);
     const heard = await this.front.ask(who, call.MONEY_DAY, {
       body: { day: usd(units) },
-      done: (said) => void (said.is === 'yes' && ward.days.push(units)),
+      goes: () => void (asked.there = Date.now()),
+      done: (said) => void ([asked.over, asked.isTold] = [Date.now(), said.is === 'yes']),
     });
     this.book.say(`${who.key} wants no more than ${usd(units)} to leave in a day: ${heard.is}`);
     if (heard.is !== 'yes') return;
     const said = call.MONEY_DAY.output.parse(heard.json);
-    const most = lowest(ward.days);
+    const most = mostOf(ward, Date.now());
     const isLow = said.day !== null && most !== null && unitsOf(said.day) <= most;
     this.book.must('5 off', isLow, () => `${who.key} said ${most === null ? 'nothing' : usd(most)} a day, and reads ${said.day}`);
   }
@@ -561,7 +571,8 @@ export class WalletPromises implements Part {
       const limit = lowest(ward.maybe);
       const others = book.deals.filter((d) => d.who === deal.who && d.part !== PART).reduce((sum, d) => sum + d.units, 0n);
       const most = this.orders
-        .filter((o) => o.deal.who === deal.who && o.gives === null && o.deal.signed && (o.deal.no === null || all.includes(o)))
+        // What goes back counts like a payment too: these parts of the app don't say beforehand that it does.
+        .filter((o) => o.deal.who === deal.who && o.deal.signed && (o.deal.no === null || all.includes(o)))
         .reduce((sum, o) => sum + o.deal.units, others);
       book.must('8 a no is a no', limit !== null && most > limit, () => `${name} was refused for the day, with ${usd(most)} at most`);
       return;

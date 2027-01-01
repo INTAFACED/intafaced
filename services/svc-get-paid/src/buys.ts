@@ -39,7 +39,7 @@ import { purchaseOf, shutOf } from './views.js';
 
 const notFound = () => new Refusal('get_paid.not_found', 'There is nothing here.');
 const over = (why: string) => new Refusal('get_paid.over', why);
-const hadThem = () => over('You had your free days here already. Open the link again.');
+const hadThem = () => over('You had your free days here already. Nothing was sent. Press again to see what it costs from today.');
 const tooLate = () => over('This took too long. Open the link again.');
 const wrongSignature = () => new Refusal('get_paid.signature_wrong', 'The signature doesn’t fit. Nothing was sent.');
 export const SHUT: Record<NonNullable<ReturnType<typeof shutOf>>, string> = {
@@ -74,7 +74,7 @@ export async function find(
   const asked = findData({ wallet, code, at, browser: buyer.of.replace(/^key:/, ''), network: { chainId, token, name: '', coin: '' } });
   if (!(await signedBy(wallet, asked, hexOf(signature)))) throw wrongSignature();
   const [theirs] = await app.sql<{ given: string }[]>`
-    UPDATE members SET buyer = ${buyer.of} WHERE id = (
+    UPDATE members SET buyer = ${buyer.of}, proven_at = now() WHERE id = (
       SELECT m.id FROM members m JOIN offers o ON o.id = m.offer_id
       WHERE o.code = ${code} AND m.wallet = ${wallet} AND m.buyer IS NOT NULL AND m.user_id IS NULL
         AND EXISTS (SELECT 1 FROM payments p WHERE p.member_id = m.id AND p.signature IS NOT NULL)
@@ -168,6 +168,15 @@ export async function buySignedIn(app: App, { who, buyer }: { who: Who; buyer: B
   const me = await walletOf(app, who);
   return buy(app, buyer, { ...asked, wallet: me.wallet, name: me.handle === null ? NOBODY : `@${me.handle}` });
 }
+/**
+ * Whether this is the owner of the wallet: an account names its own, and whoever has none has signed with it in this browser before. Until then anybody can
+ * name any wallet, so nobody hears what it has bought here, had for free or signed away. Each of those is asked for again once it has signed.
+ */
+async function isTheirs(tx: Db, buyer: Buyer, wallet: Address): Promise<boolean> {
+  if (buyer.userId !== null) return true;
+  const [proven] = await tx`SELECT 1 FROM members WHERE buyer = ${buyer.of} AND wallet = ${wallet} AND proven_at IS NOT NULL LIMIT 1`;
+  return proven !== undefined;
+}
 /** Makes the purchase and says what to sign. Nobody has paid anything yet, and nobody is told of it. */
 export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purchase: Purchase; toSign: ToSign[] }> {
   const wallet = lowerHex(asked.wallet);
@@ -191,24 +200,26 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
       // Whoever was brought along is no new member, so a link that takes nobody new takes them.
       if (shut !== null && !(shut === 'closed' && brought)) throw new Refusal('get_paid.shut', SHUT[shut]);
       if (offer.to_wallet === wallet || offer.owner === buyer.userId) throw new Refusal('get_paid.yourself', 'This is your own link.');
+      // So many by this person or this browser. Counted by the wallet, a stranger who names it would keep its owner out.
       const [{ n } = { n: 0 }] = await tx<{ n: number }[]>`
-        SELECT count(*)::int AS n FROM members m WHERE m.wallet = ${wallet} AND m.created_at > now() - interval '1 hour'
+        SELECT count(*)::int AS n FROM members m WHERE m.buyer = ${buyer.of} AND m.created_at > now() - interval '1 hour'
           AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.member_id = m.id AND p.signature IS NOT NULL)`;
       if (n >= MOST_UNSIGNED) throw new Refusal('get_paid.too_many', 'You opened this very often. Try again in an hour.');
-      await notTwice(app, tx, { offer, wallet });
+      const theirs = await isTheirs(tx, buyer, wallet);
+      if (theirs) await notTwice(app, tx, { offer, wallet });
       // Whoever was brought had their free days with their leader before, so they begin on the day they have paid until, or now if that is over.
       const isFree =
         offer.kind === 'member' &&
         offer.free_days > 0 &&
         !brought &&
-        !(await hadFree(tx, offer, { who: buyersOf({ user_id: buyer.userId, wallet }) }));
+        !(theirs && (await hadFree(tx, offer, { who: buyersOf({ user_id: buyer.userId, wallet }) })));
       // Free days need no money, so then it is like any other wallet: the address needs it by the day of the first payment.
       const waits = later && !isFree;
       const member = await seated(tx, { offer, buyer, asked: { ...asked, wallet }, hash, waits });
       // Free days run from the yes. What is made ready here can be signed for some minutes (`isTooLate`), so nobody has less than all of them.
       const starts = member.free_until > time ? member.free_until : isFree ? time + BigInt(offer.free_days) * DAY + READY : time;
       // Whoever is charged on a later day needs the money on that day.
-      if (!waits && (offer.kind !== 'member' || starts === time)) await enough(BigInt(offer.units));
+      if (!waits && (offer.kind !== 'member' || starts === time)) await enough(BigInt(offer.units), { onlyHas: !theirs });
       if (offer.kind === 'member') {
         await insert(tx, months(offer, { id: member.id, wallet }, { start: starts, from: 1, first: starts === time, waits }));
       } else {
@@ -262,7 +273,7 @@ async function seated(
     await tx`SELECT 1 FROM members WHERE offer_id = ${offer.id} AND invite = ${asked.invite} FOR UPDATE`;
     const [theirs] = await tx<MemberRow[]>`
       UPDATE members SET given = ${asked.id}, buyer = ${buyer.of}, user_id = ${buyer.userId}, wallet = ${asked.wallet}, request_hash = ${hash},
-        door = ${newCode()}, account = NULL, seat = 'none', seat_at = NULL, chat_asked_at = NULL, seen_in_at = NULL, stop_asked_at = NULL
+        door = ${newCode()}, account = NULL, seat = 'none', seat_at = NULL, chat_asked_at = NULL, seen_in_at = NULL, stop_asked_at = NULL, proven_at = NULL
       WHERE offer_id = ${offer.id} AND invite = ${asked.invite} AND NOT EXISTS (
         SELECT 1 FROM payments p WHERE p.member_id = members.id AND (p.signature IS NOT NULL OR p.seen IS NOT NULL OR p.outcome = 'paid'))
       RETURNING *`;
@@ -389,6 +400,9 @@ async function signOnce(app: App, buyer: Buyer, { id, signatures, payNow = false
   };
   wants(rows);
   const good = await fitting(fromTheFirst(rows, signatures), signatures, (p) => app.network.payData(termsOf(p)));
+  // Kept also where it gets a no below, so that the next purchase is made with what they know by then.
+  if (buyer.userId === null)
+    await app.sql`UPDATE members SET proven_at = now() WHERE id = ${before.member.id} AND buyer = ${buyer.of} AND wallet = ${wallet}`;
   // Asked only once the signature has shown whose wallet it is: whether an account is frozen is nobody else's to learn.
   const owners = buyer.userId === null ? await ownersOf(app, wallet) : [buyer.userId];
   await notFrozen(app, owners);
@@ -403,7 +417,7 @@ async function signOnce(app: App, buyer: Buyer, { id, signatures, payNow = false
   }
   const payer = buyer.userId;
   const { promises } = app;
-  if (payer !== null && promises?.told === false) throw unseen();
+  if (payer !== null && promises && !(await promises.hears())) throw unseen();
   const questions = new Set<bigint>();
   const said = (p: PaymentRow | undefined) => p && JSON.stringify(app.network.payData(termsOf(p)));
   await withMoney(app, wallet, async (tx, enough) => {

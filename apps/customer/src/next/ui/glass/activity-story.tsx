@@ -163,12 +163,14 @@ function Path({ c }: { c: Course }): JSX.Element {
         : null;
     tags = (
       <>
-        <span style={{ ...(inR ? { right: w - left } : { left: Math.max(0, left) }), top: inside(inTop) }}>In at {priced(m, c.entry)}</span>
+        <span style={{ ...(inR ? { right: w - left } : { left: Math.max(0, left) }), top: inside(inTop) }}>
+          Entry price {priced(m, c.entry)}
+        </span>
         <span
           className={won ? 'up' : 'down'}
           style={{ ...(outR ? { right: Math.max(0, w - end) } : { left: end + 8 }), top: inside(outTop) }}
         >
-          {c.running ? 'Now' : 'Out at'} {priced(m, c.exit)}
+          {c.running ? 'Now' : 'Exit price'} {priced(m, c.exit)}
         </span>
         {stop ? (
           <span className="warn" style={{ ...(stopR ? { right: w - left } : { left: stop.from }), top: stop.top }}>
@@ -374,13 +376,15 @@ const andStop = (state: ReturnType<typeof coverOf>['is'], side: Side): string =>
   const guard = stopNoun(side);
   switch (state) {
     case 'part':
-      return `, with an ${guard} for only a part of it`;
+      return `, with a ${guard} for only a part of it`;
     case 'late':
-      return `, with an ${guard} that comes after its liquidation`;
+      return `, with a ${guard} that comes after its liquidation`;
+    case 'unsure':
+      return `, with a ${guard} that may not hold`;
     case 'fired':
       return `, its ${guard} fired`;
     case 'none':
-      return `, without an ${guard}`;
+      return `, without a ${guard}`;
     default:
       return '';
   }

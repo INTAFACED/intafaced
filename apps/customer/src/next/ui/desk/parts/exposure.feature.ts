@@ -8,6 +8,7 @@ export default {
   reads: ['position', 'protection', 'price', 'order', 'balance'],
   changes: ['selection'],
   panels: ['exposure'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/Exposure.tsx', phone: 'not on the phone' },
   code: [
     'apps/customer/src/next/ui/desk/parts/Exposure.tsx',
     'apps/customer/src/next/ui/desk/parts/PortfolioRisk.tsx',

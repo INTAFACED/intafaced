@@ -5,7 +5,8 @@ import type {
   ProtectedAccountToken,
   ProtectedAccountView,
 } from '@intafaced/contracts/protocol-protected-account-use-procedures';
-import { roundScaled, str, ZERO, dec } from '../../../data/decimal';
+import { str, ZERO, dec } from '../../../data/decimal';
+import { centsUp } from '../../base/cents.ts';
 import type { Dec } from '../../plug';
 import type { Account, Coin, Deed, Happened, Someone } from '../../plug/protected';
 import { isDollar } from '../money/past';
@@ -71,8 +72,7 @@ function worthOf(asset: string, amount: Dec, of: Reads, up = false): Dec | null 
   const product = much * one,
     scale = 10n ** 18n,
     whole = product / scale + (up && product % scale > 0n ? 1n : 0n);
-  const cents = roundScaled(whole, 2, 'down');
-  return str(up && cents !== whole ? cents + 10n ** 16n : whole);
+  return str(up ? centsUp(whole) : whole);
 }
 const sum = (all: readonly (Dec | null)[]): Dec | null =>
   all.reduce<Dec | null>((total, one) => (total === null || one === null ? null : str((dec(total) ?? ZERO) + (dec(one) ?? ZERO))), '0');

@@ -6,7 +6,8 @@ import { later, Waits } from '../columns/later.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { type First } from './entry.ts';
 import { What } from './what.tsx';
-import { MOVE } from './words.ts';
+import { PUBLIC_ACCOUNT } from '../../base/first-words.ts';
+import { CALCULATOR, MOVE } from './words.ts';
 import './first.css';
 
 const Risk = later<object>(() => import('./risk.tsx').then((m) => m.Risk));
@@ -19,7 +20,7 @@ function Idea(): JSX.Element {
   ) : (
     <div className="ft-risk ft-coming">
       <div className="ft-row">
-        <h2>Try an idea</h2>
+        <h2>{CALCULATOR}</h2>
       </div>
       {way.failed ? <Waits way={way} /> : <div className="ft-loading">Reading prices…</div>}
     </div>
@@ -58,8 +59,8 @@ export function Welcome({
           : now.ahead
             ? now.ahead + ' ahead of you'
             : now.again
-              ? 'Hyperliquid is slow to answer. Still reading…'
-              : 'Reading account…');
+              ? 'Waiting for Hyperliquid…'
+              : 'Loading account…');
   if (!copy) return null;
   const paste = (text: string) => {
     if (!input.current) return;
@@ -87,7 +88,7 @@ export function Welcome({
       <div className="ft-intro">
         {named ? <What /> : null}
         <div className="ft-row">
-          <h2>{beside === undefined ? 'Your trades, copied here' : MOVE}</h2>
+          <h2>{beside === undefined ? 'Import from Hyperliquid' : MOVE}</h2>
           {beside === undefined ? (
             <button type="button" className="ft-link" onClick={first.leave}>
               Skip
@@ -100,8 +101,8 @@ export function Welcome({
           <p className={said ? 'ft-said' : undefined}>
             {said ||
               (beside === undefined
-                ? 'Copy your positions, coins and orders from Hyperliquid. Your account there stays untouched.'
-                : 'Paste your public Hyperliquid address to see your trades, orders and coins. No sign-in needed.')}
+                ? 'Copy positions, holdings and orders. Access to Hyperliquid is read-only.'
+                : 'View positions, orders and holdings with a public Hyperliquid address. Read-only. No sign-in required.')}
           </p>
         </div>
         <form
@@ -153,12 +154,14 @@ export function Welcome({
             ) : null}
           </div>
           <button className="press" disabled={busy} type="submit">
-            {reading ? 'Reading…' : 'Read account'}
+            {reading ? 'Loading…' : 'View account'}
           </button>
         </form>
         <div className="ft-row">
           <small>
-            {beside === undefined ? 'Address saved with your copy. No wallet connection.' : 'Kept 15 minutes. No wallet needed.'}
+            {beside === undefined
+              ? 'We save the address with your copy. No wallet connection.'
+              : 'Address kept for 15 minutes. No wallet required.'}
           </small>
           <button type="button" className="ft-link" aria-expanded={help} onClick={() => explain(!help)}>
             Find my address
@@ -185,7 +188,7 @@ export function Welcome({
                   ))}
                 </span>
                 <span className="ft-offer">
-                  <b>Borrow a public account</b>
+                  <b>{PUBLIC_ACCOUNT}</b>
                   <small>{book.words}</small>
                 </span>
                 <span aria-hidden="true">→</span>
@@ -195,7 +198,7 @@ export function Welcome({
         ) : null}
         {now?.at === 'copied' || now?.at === 'read' ? (
           <button type="button" className="ft-link" onClick={first.open}>
-            {now.at === 'copied' ? 'Return to the copy' : 'Return to the reading'} ↗
+            {now.at === 'copied' ? 'View copy' : 'View account'} ↗
           </button>
         ) : null}
         {others.map((one) => (
@@ -226,16 +229,16 @@ export function Balance({ children }: { children?: ReactNode }) {
         <h2>Your money</h2>
         {children}
       </div>
-      <strong>{account?.everything !== undefined ? cash(account.everything) : 'Reading balance…'}</strong>
+      <strong>{account?.everything !== undefined ? cash(account.everything) : 'Loading balance…'}</strong>
       {who?.next?.wallet ? (
         <div className="ft-row">
           <small>{who.next.words}</small>
           <button type="button" className="press quiet" onClick={() => void who.next?.start()}>
-            Go on
+            Continue
           </button>
         </div>
       ) : (
-        <small>From us, to trade with at real prices. It isn’t real money.</small>
+        <small>We provide simulated funds for trading at market prices. You can’t withdraw them.</small>
       )}
     </div>
   );

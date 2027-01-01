@@ -41,6 +41,8 @@ function live(seed: number): readonly Taken[] {
   const group = chance(0.8);
   const signed = 1 + to(6);
   const freeUntil = chance(0.2) ? START + BigInt(1 + to(9)) * 86_400n : 0n;
+  // Half of those days were a gift, and the others were paid to their leader before.
+  const isTrial = freeUntil > 0n && seed % 2 === 0;
   // Every fourth pays from an exchange: the money comes later, or it never does.
   const waitsUntil = freeUntil === 0n && seed % 4 === 0 ? START + BigInt(1 + to(3)) * 86_400n : null;
   let funded = waitsUntil === null;
@@ -121,7 +123,7 @@ function live(seed: number): readonly Taken[] {
       w.payments = w.payments.map((p) =>
         p.signed && !p.asks && p.validAfter < w.now && p.seen === null && p.outcome === null ? { ...p, skipped: true } : p,
       );
-    const it: Case = { ...w, kind: 'member', seatAt: null, freeUntil, waitsUntil: funded ? null : waitsUntil, grace, trust };
+    const it: Case = { ...w, kind: 'member', seatAt: null, freeUntil, isTrial, waitsUntil: funded ? null : waitsUntil, grace, trust };
     const v = judge(it);
     if (it.waitsUntil !== null && !w.payments.some(landed)) {
       must(v.send.size === 0 && !v.mayBeIn && v.excuses.size === 0, `seed ${seed}: something for an empty address`);
@@ -134,11 +136,22 @@ function live(seed: number): readonly Taken[] {
       const p = w.payments.find((x) => x.id === id)!;
       const ours = p.signed && p.willing && !p.stopAsked && !w.stopAsked && w.now >= p.validBefore && (!group || w.seat === 'in');
       must(ours && p.units <= w.units && !v.send.has(id), `seed ${seed}, step ${step}, payment ${id}: free for no reason`);
+      // They were in when it began: the time right before it was free, paid for, or not charged because of us.
+      const before = w.payments.some((q) => q.covers!.until === p.covers!.from && (landed(q) || q.excused || v.excuses.has(q.id)));
+      must(
+        before || (p.n === 1 && freeUntil > 0n),
+        `seed ${seed}, step ${step}, payment ${id}: let in again by a month that we were late for`,
+      );
     }
     if (w.payments[0]!.asks && !w.payments.some(landed) && !w.payments.some((p) => p.excused || v.excuses.has(p.id)))
       must(!v.mayBeIn && v.state !== 'going' && v.state !== 'on', `seed ${seed}: in, or paid, before anybody agreed to it`);
     const known = w.payments.filter((p) => landed(p) || p.excused || v.excuses.has(p.id));
     const paid = known.flatMap((p) => p.covers ?? []);
+
+    // Free days are no payment: with an empty wallet nobody stays on after them for longer than without them.
+    const due = w.payments[0]!;
+    if (isTrial && known.length === 0 && w.now >= freeUntil && !due.skipped && due.shortSince !== null && w.now >= due.shortSince + trust)
+      must(!v.mayBeIn, `seed ${seed}: free days that go on`);
 
     // Nobody who has paid stands outside, and nobody stays in for longer than the grace.
     if (paid.some((c) => c.from <= w.now && w.now < c.until)) must(v.mayBeIn, `seed ${seed}: paid and locked out`);
@@ -224,6 +237,7 @@ const CASE: Case = {
   seatSeen: true,
   seatAt: null,
   freeUntil: 0n,
+  isTrial: false,
   waitsUntil: null,
   stopAsked: false,
   payments: [PAY],
@@ -238,7 +252,7 @@ it('a payment that is dead is never sent again, however much money comes', () =>
 });
 // Catches: somebody who is in already and is told to open the chat, and who is out some days later without a word about the price.
 it('signed for more than it costs now, it waits for the lower price and not for the door', () => {
-  const free = { ...CASE, freeUntil: START + 86_400n, now: START + 86_460n };
+  const free = { ...CASE, freeUntil: START + 86_400n, isTrial: true, now: START + 86_460n };
   const [due] = monthsFrom(START + 86_400n, 'week', { count: 1, first: false });
   const pay = { ...PAY, covers: { from: due!.from, until: due!.until }, validAfter: due!.validAfter, validBefore: due!.validBefore };
   const cheaper = { ...free, units: PRICE / 2n, payments: [pay] };
@@ -249,6 +263,45 @@ it('signed for more than it costs now, it waits for the lower price and not for 
   // Not in yet, and the chat that can't say whether they are.
   expect(judge({ ...free, payments: [pay], seat: 'none' }).state).toBe('door');
   expect(judge({ ...free, payments: [pay], seatSeen: false }).state).toBe('paused');
+});
+// Catches: free days that go on for the whole grace, again with each new empty wallet, and somebody a leader brought along who loses theirs.
+it('an empty wallet after free days stays in no longer than without them, and whoever had paid before keeps the grace', () => {
+  const free = { ...CASE, freeUntil: START + 86_400n, isTrial: true };
+  const [due] = monthsFrom(START + 86_400n, 'week', { count: 1, first: false });
+  const day = free.freeUntil;
+  const pay = { ...PAY, covers: { from: due!.from, until: due!.until }, validAfter: due!.validAfter, validBefore: due!.validBefore };
+  const short = { ...free, payments: [{ ...pay, shortSince: day + 10n, willing: false }] };
+  const at = (one: Case, now: bigint) => judge({ ...one, now }).mayBeIn;
+  expect([at(free, day - 1n), at(short, day + 100n), at(short, day + 200n)]).toEqual([true, true, false]);
+  // Nor once that payment was given up for it.
+  expect(at({ ...short, payments: [{ ...pay, shortSince: day + 10n, willing: false, dead: true }] }, day + 200n)).toBe(false);
+  expect([at({ ...short, isTrial: false }, day + 200n), at({ ...short, payments: [pay] }, day + 200n)]).toEqual([true, true]);
+  // What a freeze kept back is theirs to pay for as long as anybody's.
+  expect(at({ ...short, payments: [{ ...pay, skipped: true }] }, day + 200n)).toBe(true);
+});
+// Catches: somebody who has read that they are out, and is charged for the months after it, because we were away for one of them.
+it('whoever was out when a month began is not let in by it, and nothing after it is taken', () => {
+  const free = START + 86_400n;
+  const weeks = monthsFrom(free, 'week', { count: 4, first: false }).map((m, i) => ({
+    ...PAY,
+    id: String(i + 1),
+    n: i + 1,
+    covers: { from: m.from, until: m.until },
+    validAfter: m.validAfter,
+    validBefore: m.validBefore,
+  }));
+  const [one, two, three, four] = weeks as [Paying, Paying, Paying, Paying];
+  const now = three.validAfter + 10n;
+  const it = (payments: Paying[]) => judge({ ...CASE, freeUntil: free, isTrial: true, now, payments });
+  // The money for the first one came too late, and nobody looked during the second.
+  const out = it([{ ...one, willing: false, outcome: 'missed' }, two, three, four]);
+  expect([[...out.excuses], [...out.send], out.mayBeIn]).toEqual([[], [], false]);
+  expect(out.dies.has('3')).toBe(true);
+  // We were away for both: they stayed in all the time, and the third one is charged.
+  const ours = it([one, two, three, four]);
+  expect([[...ours.excuses], [...ours.send], ours.mayBeIn]).toEqual([['1', '2'], ['3'], true]);
+  const paid = it([{ ...one, outcome: 'paid' }, two, three, four]);
+  expect([[...paid.excuses], [...paid.send]]).toEqual([['2'], ['3']]);
 });
 it.each(['once', 'member'] as const)(
   '%s: what had arrived before they said stop isn’t sent again once the network takes it back',

@@ -753,10 +753,10 @@ test.each(['Home', 'desk', 'phone'])('on the %s no guess, wish or plan is answer
   expect(says()).toContain('Nobody can tell you that');
   // what can be lost is known from the open trades, with "realistically" in it too, and a trade's fees are quoted as before
   for (const [text, answer] of [
-    ['How much might I realistically lose this week?', 'no auto-sell'],
-    ['How much can I lose?', 'no auto-sell'],
-    ['How much can my BTC lose?', 'no auto-sell'],
-    ['What could my BTC trade lose this week?', 'no auto-sell'],
+    ['How much might I realistically lose this week?', 'no stop loss'],
+    ['How much can I lose?', 'no stop loss'],
+    ['How much can my BTC lose?', 'no stop loss'],
+    ['What could my BTC trade lose this week?', 'no stop loss'],
     ['How much would a trade cost me?', 'What things cost here'],
   ] as const) {
     type(text);
@@ -814,8 +814,8 @@ test.each(['Home', 'desk', 'phone'])('on the %s a trade costs what the preview s
 test.each(['Home', 'desk', 'phone'])('on the %s the answer about a stop writes its price like the card on Home', (screen) => {
   plug = { ...plug, lines: partial<NonNullable<Plug['lines']>>({ on: true, now: cell(known(null)) }) };
   for (const [side, price, mark, en, de] of [
-    ['buy', '1543.1', '1550', 'Your auto-close bought back at $1,543.1.', 'Dein Auto-Ausstieg hat bei 1.543,1 USD zurückgekauft.'],
-    ['sell', '1546.9', '1540', 'Your auto-sell sold at $1,546.9.', 'Dein Auto-Verkauf hat bei 1.546,9 USD verkauft.'],
+    ['buy', '1543.1', '1550', 'Your stop loss bought back at $1,543.1.', 'Dein Stop-Loss hat bei 1.543,1 USD zurückgekauft.'],
+    ['sell', '1546.9', '1540', 'Your stop loss sold at $1,546.9.', 'Dein Stop-Loss hat bei 1.546,9 USD verkauft.'],
   ] as const) {
     const from = {
       fills: () => ({

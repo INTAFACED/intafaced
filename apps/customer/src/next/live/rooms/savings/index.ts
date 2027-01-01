@@ -23,7 +23,7 @@ export function createSavings(deps: RoomDeps): SavingsPart {
     if (person === null) return no('next.no_wallet', 'Open your wallet first.');
     const done = await alone(person, () => work({ person, mine: () => userId.read() === user && address.read() === person }));
     again();
-    return done ? done.done : no('next.elsewhere', 'Your wallet is busy with something in another tab. Finish that first.');
+    return done ? done.done : no('next.elsewhere', 'Your wallet has an open request in another tab. Finish it first.');
   }
   const OTHER = no('next.other_account', 'Another account or wallet is open now. Nothing was signed.');
   async function signAll(all: readonly ToSign[], mine: () => boolean): Promise<Signed[] | Refused> {
@@ -34,7 +34,7 @@ export function createSavings(deps: RoomDeps): SavingsPart {
         { kind: 'typedData', typedData: walletTypedData(typedData as Parameters<typeof walletTypedData>[0]) },
         typedData.domain.chainId,
       );
-      if (answer.status === 'rejected') return no('next.wallet_rejected', 'You turned it down in your wallet. Nothing changed.');
+      if (answer.status === 'rejected') return no('next.wallet_rejected', 'You declined in your wallet. Nothing changed.');
       if (answer.status !== 'signed')
         return no('next.wallet_failed', answer.status === 'failed' ? answer.message : 'Your wallet didn’t sign it. Nothing changed.');
       done.push({ part, signature: answer.signature });

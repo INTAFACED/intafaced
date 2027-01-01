@@ -30,6 +30,7 @@ import {
   clock,
   dateWindow,
 } from './format';
+import { nearest } from '../../base/cents.ts';
 import { Happened } from './happened';
 import { displayedChange, fillTotals, marketRows, receiptView, stepBreakdown, visibleStepMarkets } from './receipt';
 
@@ -165,7 +166,7 @@ function VerdictSentence({
     return <>Running {changedName.toLowerCase()} twice gave the exact same result.</>;
   }
   const who = ownAccount ? 'you' : 'this account';
-  const c = cmp(round(difference, 2, 'half-up'), '0');
+  const c = cmp(nearest(difference), '0');
   if (c === 0) return <>{gerund} would have made no difference</>;
   const mag = splitUsd(usd(abs(difference)));
   if (c > 0) {
@@ -253,7 +254,7 @@ function Decided({
   readonly gerund: string;
 }) {
   const made = decision ? difference : sub('0', difference),
-    c = cmp(round(made, 2, 'half-up'), '0'),
+    c = cmp(nearest(made), '0'),
     who = !decision
       ? 'Doing nothing'
       : decision.kind === 'close'
@@ -305,7 +306,7 @@ function priceLine(
   if (fill?.price) {
     let verb = 'Filled';
     if (fill.what === 'stop') verb = 'Stop filled';
-    else if (fill.what === 'target') verb = 'Target filled';
+    else if (fill.what === 'target') verb = 'Take profit filled';
     else if (lastDecision?.kind === 'close_all' || (lastDecision?.kind === 'close' && lastDecision.symbol === symbol)) {
       verb = 'Closed';
     } else if (lastDecision?.kind === 'flip' && lastDecision.symbol === symbol) {

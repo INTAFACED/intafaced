@@ -37,6 +37,10 @@ const IDEMPOTENCY_KEY_RE = /^[\x21-\x7e]{1,256}$/;
 const B64URL_KEY_RE = /^[A-Za-z0-9_-]{16,256}$/;
 const RELATIVE_HREF_RE = /^\/(?!\/|\\)/;
 
+/** So long a push service keeps a message for a phone that is off or without net. A code is no use any more once it has run out. */
+const KEPT_FOR_S = 3 * 86_400;
+const CODE_KEPT_FOR_S = 15 * 60;
+
 /** What a phone is told: the same list as `PHONE_KINDS` in `services/svc-notify/src/channels/channel.ts`, and the test compares the two. */
 export const ALLOWED_PUSH_KINDS = new Set([
   'notify.channel.verify',
@@ -44,6 +48,7 @@ export const ALLOWED_PUSH_KINDS = new Set([
   'trade.urgent.no_stop',
   'trade.urgent.part_stop',
   'trade.urgent.late_stop',
+  'trade.urgent.unwatched',
   'trade.exit_failed.stop_loss',
   'trade.exit_failed.take_profit',
   'trade.position.liquidated',
@@ -213,7 +218,7 @@ const textOf = ({ title, body }) => ({
  * A message with amounts carries them only in `full`: a device shows that one when it knows that its owner shows amounts (`push-sw.js`),
  * and in every doubt the text without them.
  */
-export function buildWirePayload({ title, body, quiet, calm, tag, data }) {
+export function buildWirePayload({ title, body, quiet, calm, tag, at, data }) {
   const full = textOf({ title, body });
   const without = quiet && typeof quiet === 'object' ? textOf(quiet) : null;
   const rawHref = data && typeof data === 'object' ? data.href : null;
@@ -224,7 +229,9 @@ export function buildWirePayload({ title, body, quiet, calm, tag, data }) {
     ...(safeHref ? { href: safeHref } : {}),
     ...(without ? { full } : {}),
     ...(calm === true ? { calm: true } : {}),
-    ...(typeof tag === 'string' && /^(?:order:[0-9a-f]{16}|forced|unprotected)$/.test(tag) ? { tag } : {}),
+    // A phone that was off shows it later, and then says when it happened (`push-sw.js`).
+    ...(Number.isSafeInteger(at) && at > 0 ? { at } : {}),
+    ...(typeof tag === 'string' && /^(?:order:[0-9a-f]{16}|forced(?::[23])?|unprotected|unwatched:\d{1,9})$/.test(tag) ? { tag } : {}),
   };
 }
 
@@ -428,7 +435,7 @@ export async function sendEncryptedWebPush({
   wirePayload,
   vapid,
   urgency = 'high',
-  ttlSeconds = 3600,
+  ttlSeconds = KEPT_FOR_S,
   timeoutMs = DEFAULT_UPSTREAM_TIMEOUT_MS,
   lookup = (hostname) => dns.lookup(hostname, { all: true, verbatim: true }),
   requestImpl = https.request,
@@ -597,7 +604,7 @@ export function createPushGatewayServer({
     const bodyRes = await readBoundedJson(req);
     if (!bodyRes.ok) return sendJson(res, bodyRes.status, { error: bodyRes.error });
 
-    const { channel, kind, to, title, body, quiet, calm, tag, severity, data } = bodyRes.value;
+    const { channel, kind, to, title, body, quiet, calm, tag, at, severity, data } = bodyRes.value;
     if (channel !== 'push' || typeof title !== 'string' || typeof body !== 'string') {
       return sendJson(res, 400, { error: 'invalid_push_request' });
     }
@@ -612,7 +619,7 @@ export function createPushGatewayServer({
       return sendJson(res, 422, { error: 'endpoint_not_allowed' });
     }
 
-    const wirePayload = buildWirePayload({ title, body, quiet, calm, tag, data });
+    const wirePayload = buildWirePayload({ title, body, quiet, calm, tag, at, data });
     const urgency = severity === 'critical' || severity === 'action' ? 'high' : 'normal';
 
     const outcome = await dedupStore.runOnce(idempotencyKey, async () => {
@@ -625,6 +632,7 @@ export function createPushGatewayServer({
           privateKey: secrets.privateKey,
         },
         urgency,
+        ttlSeconds: kind === 'notify.channel.verify' ? CODE_KEPT_FOR_S : KEPT_FOR_S,
       });
       if (sent.ok) {
         log(`push status=${sent.status}`);

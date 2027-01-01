@@ -1,4 +1,4 @@
-/** Test an idea, on the phone. One thing after another under the thumb: the field, what was understood, the answer, and only then what it is made of. */
+/** Backtest an idea, on the phone. One thing after another under the thumb: the field, what was understood, the answer, and only then what it is made of. */
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { Plug } from '../../plug.ts';
 import type { LabPart, LabResult } from '../../plug/lab.ts';
@@ -180,7 +180,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
       <Way back={() => alone.look(null)} name="← Back">
         {run?.test ? (
           <button type="button" className="press quiet" onClick={() => lab.open(run.test!)}>
-            See its test
+            View backtest
           </button>
         ) : null}
       </Way>
@@ -200,11 +200,11 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
       {run ? (
         <>
           {result && t && r ? (
-            <Part name="Beside its test">
+            <Part name="Backtest comparison">
               <Compared run={run} result={result} test={t} of={r} />
             </Part>
           ) : null}
-          <Part name={run.state === 'over' ? 'What it was allowed to lose' : 'What it may lose'}>
+          <Part name={run.state === 'over' ? 'Previous loss limits' : 'Loss limits'}>
             <Limits run={run} />
           </Part>
           <Part
@@ -214,10 +214,10 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
             <RunTrades result={result} isOver={run.state === 'over'} />
             <Unexplained result={result} />
           </Part>
-          <Part name="What it did">
+          <Part name="Activity">
             <Did run={run} money={alone.startedWith(run)} />
           </Part>
-          <Part name="What it left out, and why">
+          <Part name="Skipped trades">
             <LeftOut result={result} />
           </Part>
           <footer className="alone-foot">
@@ -239,7 +239,7 @@ function Asking({ lab, alone, back }: { lab: Lab; alone: Alone; back: () => void
   return (
     <>
       <Way back={back}>
-        <h2 tabIndex={-1}>Test an idea</h2>
+        <h2 tabIndex={-1}>Backtest an idea</h2>
       </Way>
       <Pane className="lab-hero">
         <Say lab={lab} placeholder="Say it in your own words" />
@@ -273,13 +273,13 @@ function Asking({ lab, alone, back }: { lab: Lab; alone: Alone; back: () => void
         </Part>
       ) : null}
       {lab.draft || lab.no ? null : (
-        <Part name="Or begin with one of these">
+        <Part name="Example strategies">
           <Examples lab={lab} most={3} />
         </Part>
       )}
       {lab.draft ? null : (
         <Part name={`${name}, day by day`}>
-          {line && line.length > 1 ? <Past line={line} phone /> : <p className="words">{whyOf(past, 'Reading its past prices.')}</p>}
+          {line && line.length > 1 ? <Past line={line} phone /> : <p className="words">{whyOf(past, 'Loading price history.')}</p>}
         </Part>
       )}
     </>
@@ -378,12 +378,12 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
         </Part>
       ) : null}
       {t && r ? (
-        <Part name="Was it more than luck?">
+        <Part name="Backtest checks">
           <Trust result={r} test={t} />
         </Part>
       ) : null}
       {t && t.kind === 'try' && t.state.is !== 'running' ? (
-        <Part name="Change a number">
+        <Part name="Parameters">
           <Numbers lab={lab} test={t} />
           {rows.length > 1 ? <Tries lab={lab} rows={rows} /> : null}
           {t.words === null ? null : (
@@ -408,7 +408,7 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
             <Hurts result={r} />
           </Part>
           {t.kind === 'try' ? (
-            <Part name="The same idea on other coins">
+            <Part name="Other markets">
               <Elsewhere lab={lab} test={t} />
             </Part>
           ) : null}

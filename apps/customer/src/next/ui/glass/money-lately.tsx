@@ -196,7 +196,7 @@ function ToTaxes(): JSX.Element | null {
     open = useOpen();
   return plug.money?.years ? (
     <button type="button" onClick={() => open('', { k: 'taxes' })}>
-      For your taxes
+      Tax reports
     </button>
   ) : null;
 }
@@ -278,11 +278,11 @@ export function Years({ tall }: { tall?: boolean }): JSX.Element {
         {said[y.id] ?? YEAR_FILE}
       </button>
     ),
-    none = all.length ? null : <Why what="Your years" of={[plug.money?.years]} none={NO_YEAR} />;
+    none = all.length ? null : <Why what="Your tax reports" of={[plug.money?.years]} none={NO_YEAR} />;
   if (tall)
     return (
-      <Pane className="years tall" label="For your taxes">
-        <Title more={all[0] ? file(all[0]) : null}>For your taxes{all[0] ? `, ${all[0].id}` : ''}</Title>
+      <Pane className="years tall" label="Tax reports">
+        <Title more={all[0] ? file(all[0]) : null}>Tax reports{all[0] ? `, ${all[0].id}` : ''}</Title>
         <div className="list">
           {all[0]
             ? yearLines(all[0]).map(([n, v]) => (
@@ -297,8 +297,8 @@ export function Years({ tall }: { tall?: boolean }): JSX.Element {
       </Pane>
     );
   return (
-    <Pane className="years" label="For your taxes">
-      <Title more={<span className="dim">Coins you kept and trades still open aren’t in it</span>}>For your taxes</Title>
+    <Pane className="years" label="Tax reports">
+      <Title more={<span className="dim">Open trades and coins you still hold aren’t included</span>}>Tax reports</Title>
       <div className="y-list">
         {all.slice(0, 2).map((y) => (
           <div key={y.id} className="y-line">

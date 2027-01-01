@@ -8,8 +8,10 @@ import {
   actionKeyOfEntry,
   entryWithExitsOf,
   exitKeyBesideEntry,
+  triggerFiresAbove,
   VenueRefusalError,
   venueClientOrderId,
+  waitsToEnter,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
   type UserVenue,
@@ -17,6 +19,7 @@ import {
   type UserVenueMarket,
   type UserVenueOrder,
   type VenueSubmitOutcome,
+  type VenueTrigger,
 } from '@intafaced/venue-contracts';
 import type { z } from 'zod';
 import type { EntryExit, EntryExitStore } from './entry-exit-store.js';
@@ -110,6 +113,8 @@ const entryId = ({ userId, venueId, owner, entryKey }: EntryExit) => `${userId}|
 
 export class VenueEntryExits {
   private readonly watches = new Map<string, () => void>();
+  /** How each watched entry stood at its last read: one that waited for its price rests at its limit once it fired. */
+  private readonly watched = new Map<string, UserVenueOrder>();
   private readonly running = new Map<string, Promise<void>>();
   private readonly queued = new Set<string>();
   private readonly nextRead = new Map<string, number>();
@@ -145,6 +150,7 @@ export class VenueEntryExits {
           : null);
     return {
       save: async (prepared, actionKey) => {
+        if (prepared.intent.kind === 'place_order' && prepared.intent.exitsOnFill) await this.assertMaySet(principal.userId, prepared);
         const key = keyOf(prepared, actionKey);
         if (key !== null) savedByKey.set(key, prepared);
         for (const row of rows(prepared)) await this.save(row);
@@ -152,7 +158,8 @@ export class VenueEntryExits {
       settle: async ({ actionKey, outcome }) => {
         const cached = savedByKey.get(actionKey);
         savedByKey.delete(actionKey);
-        const uncertain = !outcome.definite || (outcome.accepted && !outcome.legs?.length);
+        const alone = cached?.intent.kind === 'place_order';
+        const uncertain = !outcome.definite || (outcome.accepted && !outcome.legs?.length && !alone);
         if (uncertain && (!cached || !this.deps.watchPractice)) return;
         const prepared = cached ?? (await this.deps.door.stored(principal, actionKey))?.prepared;
         if (!prepared) return;
@@ -166,12 +173,14 @@ export class VenueEntryExits {
         }
         const planned = rows(prepared);
         if (planned.length === 0) return;
-        const [entry, ...exits] = outcome.definite && outcome.accepted ? (outcome.legs ?? []) : [];
+        const said = outcome.definite && outcome.accepted ? outcome : null;
+        const [entry, ...exits] = alone && said ? [said] : (said?.legs ?? []);
         const practice = this.deps.watchPractice && (await this.deps.door.venue()).venue.practice;
         let waiting: EntryExit | undefined;
         for (const [i, row] of planned.entries()) {
           const refused = (outcome.definite && !outcome.accepted) || entry?.accepted === false || exits[i]?.accepted === false;
-          const stands = entry?.accepted === true && entry.order !== null && !restsStill(entry.order);
+          // The venue holds the exits of a group once it filled. It never heard of those of an entry that left alone.
+          const stands = !alone && entry?.accepted === true && entry.order !== null && !restsStill(entry.order);
           if (refused || (stands && !practice)) {
             await this.deps.store.end((await this.save(row)).id, this.deps.now(), { status: refused ? 'cancelled' : 'set' });
           } else if (practice) waiting ??= await this.save(row);
@@ -179,6 +188,17 @@ export class VenueEntryExits {
         if (waiting) await this.check(waiting);
       },
     };
+  }
+
+  /** An entry whose stop only we can set doesn't leave while we may not set it. */
+  private async assertMaySet(userId: string, { account }: PreparedVenueAction): Promise<void> {
+    const venue = await this.deps.door.venue();
+    if ((await this.deps.keys.statusOnVenue({ userId, kind: 'protections', venue, account })).approved) return;
+    throw new UserVenueDoorError(
+      'this order waits for its price, and its stop is set by us once it fills: allow that first. Nothing was sent',
+      'trade.entry_exits_not_allowed',
+      409,
+    );
   }
 
   /**
@@ -221,6 +241,7 @@ export class VenueEntryExits {
                 unprotected: formatAmount(r.unprotected),
                 failure: r.failure,
                 venueHolds: exitKeyBesideEntry(r.entryKey, r.kind) !== null,
+                entryId: venueClientOrderId(r.venueId, r.entryKey),
               },
             ]
           : [],
@@ -339,15 +360,21 @@ export class VenueEntryExits {
   private unwatch(key: string) {
     this.watches.get(key)?.();
     this.watches.delete(key);
+    this.watched.delete(key);
   }
 
   /** Practice fills on trades and on book changes. Either can wake us, but only the person's own venue order says how much filled. */
   private async watch(first: EntryExit, entry: UserVenueOrder) {
     const key = entryId(first);
     if (!restsStill(entry)) return this.unwatch(key);
+    this.watched.set(key, entry);
     if (this.watches.has(key)) return;
     const buy = entry.side === 'buy';
-    const meets = (price: Amount) => (buy ? price <= entry.price : price >= entry.price);
+    const meets = (price: Amount) => {
+      const now = this.watched.get(key) ?? entry;
+      if (now.trigger && waitsToEnter(now)) return nearlyFires(now.side, now.trigger, price);
+      return buy ? price <= now.price : price >= now.price;
+    };
     const wake = () => {
       void this.check(first);
     };
@@ -370,7 +397,8 @@ export class VenueEntryExits {
       this.deps.door
         .watchPublicTrades(entry.symbol, {
           onTrades: (prints) => {
-            if (prints.some((t) => t.takerSide !== entry.side && meets(t.price))) wake();
+            const waits = waitsToEnter(this.watched.get(key) ?? entry);
+            if (prints.some((t) => (waits || t.takerSide !== entry.side) && meets(t.price))) wake();
           },
           onRefusal,
         })
@@ -465,9 +493,12 @@ export class VenueEntryExits {
   }
 
   private async neverLands([row]: readonly EntryExit[], age: number): Promise<boolean> {
-    const actionKey = row ? actionKeyOfEntry(row.entryKey) : null;
-    if (!row || actionKey === null) return false;
-    const said = (await this.deps.door.stored(engineActor(row.userId, 'none'), actionKey))?.lastOutcome;
+    if (!row) return false;
+    const inGroup = actionKeyOfEntry(row.entryKey);
+    // An entry that left alone is stored under its own key. One that isn't stored here was never ours to give up on.
+    const sent = await this.deps.door.stored(engineActor(row.userId, 'none'), inGroup ?? row.entryKey);
+    if (!sent && inGroup === null) return false;
+    const said = sent?.lastOutcome;
     return said?.definite ? !said.accepted : age > SIGNED_LASTS_MS;
   }
 
@@ -804,7 +835,25 @@ function ownExitId(row: EntryExit): string | null {
   return venueClientOrderId(row.venueId, key).toLowerCase();
 }
 
+/** The mark decides when an entry fires, and it runs close to the book. Five hundredths of a percent before it is soon enough to look. */
+function nearlyFires(side: 'buy' | 'sell', { price: at, role }: VenueTrigger, price: Amount): boolean {
+  return triggerFiresAbove(side, role) ? price * 10_000n >= at * 9_995n : price * 10_000n <= at * 10_005n;
+}
+
 function waitingExitsOf(prepared: PreparedVenueAction): Omit<EntryExit, 'id' | 'userId' | 'region' | Kept>[] {
+  const { intent } = prepared;
+  if (intent.kind === 'place_order')
+    return (intent.exitsOnFill ?? []).map(({ role, price, source }) => ({
+      venueId: prepared.venueId,
+      owner: prepared.account.owner,
+      clientKey: clientKeyBeside(prepared.venueId, intent.clientOrderKey, role),
+      entryKey: intent.clientOrderKey,
+      symbol: intent.symbol,
+      kind: role,
+      side: intent.side === 'buy' ? 'sell' : 'buy',
+      triggerPrice: price,
+      triggerSource: source,
+    }));
   if (prepared.intent.kind !== 'place_orders' || prepared.intent.protectEachFill) return [];
   const group = entryWithExitsOf(prepared.intent.orders);
   if (!group || group.entry.timeInForce === 'IOC') return [];

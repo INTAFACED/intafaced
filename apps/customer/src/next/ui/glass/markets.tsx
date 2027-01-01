@@ -110,11 +110,11 @@ const COLUMNS: readonly Column[] = [
   {
     k: 'top',
     w: 66,
-    word: 'From its top',
+    word: 'From high',
     tells: 'How far it stands below the highest price it ever had here',
     of: (f) => (f.top ? Number(f.top.below) : null),
   },
-  { k: 'usual', w: 60, word: 'Usual day', tells: 'Half of its days move less than this', of: (f) => num(f.usual) },
+  { k: 'usual', w: 60, word: 'Median daily move', tells: 'Half of its days move less than this', of: (f) => num(f.usual) },
   {
     k: 'like',
     w: 66,
@@ -130,7 +130,7 @@ const COLUMNS: readonly Column[] = [
     of: (f) => (f.carry === null ? null : -toPixel(f.carry)),
   },
   { k: 'interest', w: 66, word: 'Held open', tells: 'What all open trades in it are worth', of: (f) => num(f.interest) },
-  { k: 'volume', w: 62, word: 'Traded', tells: 'What was traded in 24 hours', of: (f) => num(f.volume) },
+  { k: 'volume', w: 62, word: '24h volume', tells: 'What was traded in 24 hours', of: (f) => num(f.volume) },
   { k: 'listed', w: 62, word: 'Here since', tells: 'Since when it trades here', of: (f) => f.listed },
 ];
 interface Sort {

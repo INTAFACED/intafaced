@@ -18,11 +18,10 @@ import {
   checkDeposit,
   estimateCallFee,
   gasToken,
-  readNonce,
   readWalletFunds,
   type DepositStop,
 } from '../../../../features/protocol/embedded-wallet/venue-deposit';
-import { parseReceipt } from '../../../../features/protocol/wallet/receipt';
+import type { Asked, Fate } from '../../../../features/protocol/embedded-wallet/what-became';
 import { signingGate, type SigningGate } from '../../../../features/protocol/wallet/signing-gate';
 import {
   createProtocolApi,
@@ -46,9 +45,11 @@ import { wentNowhere, type ApiClient, type ApiResult } from '../../../../shared/
 import { clockTime } from '../../../../shared/time';
 import type { Dec, Refused } from '../../../plug';
 import type { MoneyDraft, MoneyGiven, MoneyOutcome, MoneyPreview, MoneyReviewed, Must, Place, Reply } from '../../../plug/money';
+import type { Behind } from '../../../plug/spend';
 import { noAnswer, passes, refusedAs, said as cleanWords, shown, type Refusal } from '../../orders/words';
 import { alone as inTurn, type Locks } from './alone';
 import { FROZEN, FROZEN_SPENDING } from './frozen';
+import type { HandsIn } from './by-us';
 import { begun, BookUnread, ofAccount, open, WALLET_MS, type Book, type Entry } from './book';
 import {
   AGAIN,
@@ -90,6 +91,8 @@ import {
 /** The figures of a review hold for a minute. After that the person looks again. */
 const REVIEW_MS = 60_000;
 const LOOK_MS = 4_000;
+/** So often our service is asked what became of a payment that the network doesn't show. */
+const ASK_MS = 12_000;
 const OLD_MS = 3_600_000;
 /** After this long a deposit that nobody has seen holds back nothing any more. The person is asked before the same goes out again. */
 const UNSEEN_MS = 60 * 60_000;
@@ -99,16 +102,24 @@ const NEVER_MS = 2 * 60_000;
 const AGAIN_MS = 15 * 60_000;
 
 export type Node = (method: string, params: unknown[]) => Promise<unknown>;
-/** `lost`: the wallet had it and never said whether it went out. */
+/** `lost`: the wallet had it and never said whether it went out. `words`: what the person has to know before they press again. */
 export type Paid =
   | { is: 'sent'; hash: string }
-  | { is: 'lost' }
+  | { is: 'lost'; words?: string }
   /** `at`: when exactly the same one went out before. */
   | { is: 'no'; refused: string; words: string; at?: number };
 /** What the wallet is asked to send, and on which network. */
 export type Call = ReturnType<typeof callOf> & { readonly chainId: number };
-/** `urgent`: it takes the place of whatever hangs under that number, and waits for nothing. */
+/** `urgent`: it takes the place of whatever has that number, and waits for nothing. */
 export type Pay = (call: Call, owner: string, count: number, how?: { readonly urgent?: true }) => Promise<Paid>;
+/** The number that the wallet's next payment takes, or with `urgent` the first one that no block has. Null: nobody can say. It doesn't tell whether something waits. */
+export type Next = (owner: string, chainId: number, how?: { readonly urgent?: true }) => Promise<number | null>;
+/** Whether something of the wallet can still go in beside what takes that number, or beside something that takes none. Null: nobody can say. */
+export type Waits = (owner: string, chainId: number, taking: number | null) => Promise<boolean | null>;
+/** What became of one that was given a number, for the wallet that we made and for one that they brought. */
+export type Became = (call: Pick<Call, 'chainId' | 'to' | 'value' | 'data'>, owner: string, asked: Asked) => Promise<Fate>;
+/** The same of one that somebody else sent, by its hash alone. */
+export type Landed = (owner: string, chainId: number, hash: string) => Promise<Fate>;
 /** A payment out of the wallet, as a list of that network tells it. */
 export interface Passed {
   readonly hash: string;
@@ -126,6 +137,7 @@ export interface Credit {
   readonly status: 'pending' | 'available';
 }
 
+type Coin = { readonly chainId: number; readonly token: string | null };
 export interface SendingDeps {
   readonly payday?: import('../../../plug/payday.ts').PaydayGuard;
   readonly api: () => ApiClient;
@@ -143,6 +155,15 @@ export interface SendingDeps {
   readonly elsewhere: (owner: string, chainId: number) => boolean;
   /** Has the wallet sign and send a deposit under the number the network expects next. */
   readonly pay: Pay;
+  /** Dollars out of the wallet that we made can go without the network's own coin: signed once, and handed in by our service. */
+  readonly byUs?: {
+    readonly takes: (owner: string, coin: Coin) => Promise<boolean>;
+    /** Loaded when somebody pays, or for one that is on its way. Null: it couldn't be, so nobody was asked to sign anything. */
+    readonly load: () => Promise<HandsIn | null>;
+  };
+  readonly next: Next;
+  readonly became: Became;
+  readonly landed: Landed;
   /** Whether it is the wallet we made for them. One they brought is asked for the plain payment and nothing else. */
   readonly ours: (owner: string) => boolean;
   readonly hides: (chainId: number) => boolean;
@@ -170,6 +191,8 @@ export interface SendingDeps {
   /** What a screen shows before anybody presses: what is known this moment, or why it isn't. */
   readonly glance: {
     readonly out: () => OutFacts | Why;
+    /** What the open trades feel when so much leaves trading. Null: nobody can tell yet. */
+    readonly feels?: (out: Dec) => Behind | null;
     readonly in: () => InFacts | Why;
     readonly till: () => TillFacts | Why;
     readonly purses: () => readonly Purse[] | Why;
@@ -177,6 +200,8 @@ export interface SendingDeps {
     readonly others: () => readonly { readonly asset: string; readonly amount: Dec }[];
     readonly verified: () => boolean | null;
     readonly frozen: () => boolean | null;
+    /** Whether our service would hand in this coin of that wallet. Left out: it hands in nothing. */
+    readonly byUs?: (owner: string, coin: Coin) => boolean;
     readonly places: () => readonly Place[] | null;
     /** What a coin is worth now. Null: nobody says. */
     readonly price: (coin: string) => Dec | null;
@@ -230,6 +255,19 @@ const NO_LIMIT = unread('The exchange doesn’t say how much may leave, so nothi
 export const UNVERIFIED = no('next.unverified', 'Until your identity is verified, money leaves trading only to your own wallet.');
 const NO_GAS_PRICE = no('next.fee_unknown', 'The network doesn’t say what it takes right now. Nothing left. Try again in a moment.');
 export const UNANSWERED = 'We didn’t hear back. We are asking the exchange, and nothing sends it again.';
+/** Said of a wallet that we made, and only on what our service answered. */
+const NEVER_LEFT = 'It never left. The money is in your wallet.';
+const REPLACED =
+  'Another payment of your wallet went in instead of it, so this one can’t go through any more. Send it again if you still want it.';
+const TURNED_DOWN = 'The network turned it down. The money is in your wallet; only the network’s fee is gone.';
+const UNSEEN =
+  'The network knows of no such payment. If your wallet still has it, it can still go through, so turn it down there before you send it again.';
+const NOBODY_KNOWS = 'Nobody can say any more what became of it. Look at what your wallet has before you do it again.';
+const WENT_ONCE = 'You sent it once more, and it went out only once: as the later one.';
+const SLOW =
+  'It isn’t through yet, and it may still go through. If you send something else from this wallet, that takes its place: only one of the two can go in.';
+const BEHIND =
+  'It isn’t through yet: something that you sent before it from this wallet isn’t either. It can still go through after that one, so don’t send it again.';
 const frozenIn = ({ from }: MoneyDraft): Refusal => no('next.frozen', from === 'spending' ? FROZEN_SPENDING : FROZEN);
 const LOOK_AGAIN = 'Look again. Nothing left.';
 const ELSE = `Another account stands here now. ${LOOK_AGAIN}`;
@@ -403,7 +441,10 @@ export function createSending(deps: SendingDeps) {
     if (draft.from === 'spending' || draft.to === 'spending') return previewSpending(draft);
     const out = draft.from === 'trading' ? glance.out() : null;
     const into = out === null ? glance.in() : null;
-    if (out) return 'why' in out ? stopped('account', out.why) : previewOf(draft, wayOut(out), { places: glance.places(), held: out.held });
+    if (out)
+      return 'why' in out
+        ? stopped('account', out.why)
+        : previewOf(draft, wayOut(out), { places: glance.places(), held: out.held, feels: glance.feels });
     return 'why' in into! ? stopped('account', into.why) : previewOf(draft, wayIn(into!), { places: glance.places() });
   }
 
@@ -427,7 +468,9 @@ export function createSending(deps: SendingDeps) {
       const out = glance.out();
       if ('why' in out) return stopped('account', out.why);
       const way = outToSpending(out, till);
-      return way ? previewOf(draft, way, { places: glance.places(), held: out.held }) : stopped('account', NO_TILL.words);
+      return way
+        ? previewOf(draft, way, { places: glance.places(), held: out.held, feels: glance.feels })
+        : stopped('account', NO_TILL.words);
     }
     if (draft.from === 'wallet') {
       const purses = glance.purses();
@@ -455,7 +498,9 @@ export function createSending(deps: SendingDeps) {
     if (stays(status())) return stopped('account', PLAY.words);
     if (glance.verified() === false) return stopped('account', UNVERIFIED.words);
     const out = glance.out();
-    return 'why' in out ? stopped('account', out.why) : previewOf(draft, wayOut(out, true), { places: glance.places(), held: out.held });
+    return 'why' in out
+      ? stopped('account', out.why)
+      : previewOf(draft, wayOut(out, true), { places: glance.places(), held: out.held, feels: glance.feels });
   }
   function payTo(draft: ToSomebody): MoneyPreview {
     const purses = glance.purses();
@@ -466,8 +511,12 @@ export function createSending(deps: SendingDeps) {
     if (isRefusal(rows)) return stopped('account', rows.words);
     // what the network keeps is asked at the review, for this very payment
     const facts = payFacts(purses, purse, rows, ZERO, now());
+    const { owner } = acting();
     return facts
-      ? previewOf(draft, wayTo(facts), { places: glance.places(), decimals: facts.decimals })
+      ? previewOf(draft, wayTo({ ...facts, byUs: owner !== null && glance.byUs?.(owner, purse) === true }), {
+          places: glance.places(),
+          decimals: facts.decimals,
+        })
       : stopped('account', WALLET_UNREAD.words);
   }
   function noPurse(purses: readonly Purse[], coin: string): string {
@@ -670,8 +719,11 @@ export function createSending(deps: SendingDeps) {
       nonce: null,
       count: null,
       tx: null,
+      call: null,
+      by: null,
       why: null,
       back: false,
+      ended: null,
       doubt: false,
     };
   }
@@ -696,7 +748,7 @@ export function createSending(deps: SendingDeps) {
     const goes = till ? outToSpending(facts, till) : wayOut(facts, to !== null);
     const way = till ? facts.ways.find((one) => one.chainId === till.door.chainId) : facts.way;
     if (!goes || !way) return NO_TILL;
-    const view = previewOf(draft, goes, { places: glance.places(), held: facts.held });
+    const view = previewOf(draft, goes, { places: glance.places(), held: facts.held, feels: glance.feels });
     const stops = stopOf(view);
     if (stops) return stops;
     const { networkFee, beside } = costOf(way)!;
@@ -807,14 +859,15 @@ export function createSending(deps: SendingDeps) {
     const read = node(owner, chainId);
     if (!read) return silent(owner, chainId, network);
     // what a payment of one unit costs to this address: the size of a payment changes nothing about that
-    const fee = await estimateCallFee(read, chainId, { from: owner, ...callOf({ token, address: to }, 1n) });
-    if (!fee.known) return NO_GAS_PRICE;
-    const facts = payFacts(purses, purse, rows, keptBack(fee.amount), now());
+    const byUs = (await deps.byUs?.takes(owner, purse)) === true;
+    const fee = byUs ? null : await estimateCallFee(read, chainId, { from: owner, ...callOf({ token, address: to }, 1n) });
+    if (fee?.known === false) return NO_GAS_PRICE;
+    const facts = payFacts(purses, purse, rows, fee && keptBack(fee.amount), now());
     if (!facts) return WALLET_UNREAD;
-    const view = previewOf(draft, wayTo(facts), { places: glance.places(), decimals });
+    const view = previewOf(draft, wayTo({ ...facts, byUs }), { places: glance.places(), decimals });
     const stops = stopOf(view);
     if (stops) return stops;
-    if (token !== null && (dec(fee.amount) ?? ZERO) > facts.gas.has) return no('next.gas_short', STOPS.gas_short);
+    if (fee && token !== null && (dec(fee.amount) ?? ZERO) > facts.gas.has) return no('next.gas_short', STOPS.gas_short);
     const [limit, gate, passed, must] = await Promise.all([
       deps.limit({ chainId, token }, view.arrives!),
       signingGate(createProtocolApi(api()), owner),
@@ -824,23 +877,27 @@ export function createSending(deps: SendingDeps) {
     if (limit !== null) return no('next.limit', limit);
     if (gate.kind === 'refused') return GATES[gate.key];
     const terms = gate.kind === 'needed' ? gate.status : null;
+    const made = blank('send', owner, view, to);
     const entry: Entry = {
-      ...blank('send', owner, view, to),
+      ...made,
       signed: view.arrives!,
       door: { chainId, token: token && low(token), decimals, address: to },
-      gas: { coin: facts.gas.coin, fee: fee.amount },
+      gas: fee && { coin: facts.gas.coin, fee: fee.amount },
+      by: byUs ? moveIdOf(owner, made.id) : null,
     };
     if (heldBy(rows, entry)) return HELD;
     return {
-      shown: withGas(view, facts.gas.coin, fee.amount),
+      shown: fee ? withGas(view, facts.gas.coin, fee.amount) : view,
       entry,
       must: [...must, ...(terms ? [{ must: 'accept' as const, id: 'terms', words: terms.text }] : [])],
       terms,
       words: `Send ${many(view.arrives!, coin)} from your wallet to ${to} on ${network}.`,
       steps: [
         ...(terms ? ['Your wallet signs the sentence you agree to. That moves nothing'] : []),
-        `Your wallet signs and sends it on ${network}. The network takes about ${roughly(fee.amount)} ${facts.gas.coin} for that`,
-        `It arrives at ${short(to)} as soon as the network confirms it`,
+        fee
+          ? `Your wallet signs and sends it on ${network}. The network takes about ${roughly(fee.amount)} ${facts.gas.coin} for that`
+          : `Your wallet signs it, and we send it on ${network} and pay the network`,
+        `It arrives at ${short(to)} as soon as the network confirms it${fee ? '' : '. If it isn’t there after ten minutes, it can’t go any more'}`,
       ],
       twin: twinOf(
         entry,
@@ -1400,9 +1457,7 @@ export function createSending(deps: SendingDeps) {
   }
   /** A payment out of Spending that the network has. If it goes on to trading, it is a deposit from now on, and waits for the wallet. */
   async function inWallet(kept: Book, one: Entry): Promise<void> {
-    const read = node(one.owner, one.door!.chainId);
-    const receipt = read && one.tx !== null && parseReceipt(await read('eth_getTransactionReceipt', [one.tx]).catch(() => null));
-    if (!receipt || receipt.status !== 'success') return;
+    if (one.tx === null || (await deps.landed(one.owner, one.door!.chainId, one.tx)).is !== 'done') return;
     if (!one.onward) return kept.change(one.id, { endedAt: now() }, 'left');
     const told = await inNow(one.owner);
     if (isRefusal(told)) return kept.change(one.id, { why: told.words }, 'left');
@@ -1443,6 +1498,11 @@ export function createSending(deps: SendingDeps) {
     const facts = purse && payFacts(purses, purse, kept.list(), null, now());
     if (!facts) return waits(kept, one.id, WALLET_UNREAD);
     if ((dec(one.amount) ?? ZERO) > facts.may) return ends(kept, one.id, no('next.not_enough', STOPS.not_enough));
+    if (one.by !== null) {
+      const by = await deps.byUs?.load();
+      if (by) return by({ now, end, handed, moved }).pays(kept, one);
+      return waits(kept, one.id, no('next.pay_away', 'This page couldn’t load what sends it. Nothing left. Try again.'));
+    }
     const call = { chainId, ...callOf({ token, address }, toTokenUnits(one.signed, decimals)!) };
     // of its own coin twice the fee was kept back, and a network that got dearer than that is stopped in any case
     return goes(kept, one, call, read, (fee) =>
@@ -1459,7 +1519,7 @@ export function createSending(deps: SendingDeps) {
   ): Promise<Refusal | null> {
     const { gas } = one;
     const { chainId, ...asked } = call;
-    const [fee, count] = await Promise.all([estimateCallFee(read, chainId, { from: one.owner, ...asked }), readNonce(read, one.owner)]);
+    const [fee, count] = await Promise.all([estimateCallFee(read, chainId, { from: one.owner, ...asked }), deps.next(one.owner, chainId)]);
     const stop = stops(fee);
     if (stop) return ends(kept, one.id, stop);
     if (!fee.known) return waits(kept, one.id, NO_GAS_PRICE);
@@ -1471,11 +1531,12 @@ export function createSending(deps: SendingDeps) {
         no('next.changed', `The network’s fee went up to about ${roughly(fee.amount)} ${gas!.coin}. ${LOOK_AGAIN}`),
       );
     // a wallet signs and sends in one go: from here on it may be out
-    kept.change(one.id, { is: 'going', count, sentAt: now(), why: null });
+    kept.change(one.id, { is: 'going', count, sentAt: now(), why: null, call });
     handed.add(one.id);
     const sent = await deps.pay(call, one.owner, count).catch((): Paid => ({ is: 'lost' }));
-    if (sent.is === 'sent') kept.change(one.id, { is: 'left', tx: low(sent.hash) });
-    else if (sent.is === 'lost') kept.change(one.id, { is: 'asking' });
+    // A wallet that they brought can have given it another number. Until the network shows which, nothing is said about it from the one it was asked to give.
+    if (sent.is === 'sent') kept.change(one.id, { is: 'left', tx: low(sent.hash), ...(deps.ours(one.owner) ? {} : { count: null }) });
+    else if (sent.is === 'lost') kept.change(one.id, { is: 'asking', why: sent.words ?? null });
     else {
       handed.delete(one.id);
       const turned = no(sent.refused, sent.words);
@@ -1488,7 +1549,7 @@ export function createSending(deps: SendingDeps) {
         // Confirming this one again would pay twice as soon as the first is in. So it is over, and whoever wants another one is asked with a review of its own.
         const words =
           sent.at === undefined ? sent.words : sent.words.replace('exactly this before', `exactly this at ${clockTime(sent.at)}`);
-        end(kept, one.id, words, { sentAt: sent.at ?? now(), count: null, doubt: true });
+        end(kept, one.id, words, { sentAt: sent.at ?? now(), count: null, ended: 'not known', doubt: true });
         return turned;
       }
       kept.change(one.id, { is: 'sign', sentAt: null, count: null, why: sent.words });
@@ -1579,7 +1640,9 @@ export function createSending(deps: SendingDeps) {
     }
     for (const one of rows) if (one.kind === 'payout' && one.is === 'left' && out(one)) await inWallet(kept, one);
     for (const one of rows)
-      if ((one.kind === 'send' || one.kind === 'fill') && out(one) && one.is !== 'going')
+      if (one.by !== null && out(one) && one.is !== 'going')
+        await (await deps.byUs?.load())?.({ now, end, handed, moved }).looks(kept, one);
+      else if ((one.kind === 'send' || one.kind === 'fill') && out(one) && one.is !== 'going')
         if (one.is === 'asking') await findPaid(kept, one);
         else if (one.kind === 'send') await mined(kept, one, []);
     const coming = rows.filter((one) => one.kind === 'deposit' && out(one) && one.is !== 'going');
@@ -1622,7 +1685,7 @@ export function createSending(deps: SendingDeps) {
         kept,
         one.id,
         'It was asked of an exchange we no longer trade on, so we can’t find out what became of it.',
-        { doubt: true },
+        { ended: 'not known', doubt: true },
         'asking',
       );
     // `lapsed` is worked out from orders and says nothing about money: the list above tells when a withdrawal can't arrive any more
@@ -1649,28 +1712,25 @@ export function createSending(deps: SendingDeps) {
     }
     const till = glance.till();
     if ('why' in till) return;
-    const read = node(one.owner, till.door.chainId);
-    const receipt = read && parseReceipt(await read('eth_getTransactionReceipt', [tx]).catch(() => null));
-    if (!receipt) return;
-    if (receipt.status !== 'success') {
-      if (one.kind === 'fill')
-        end(
-          kept,
-          one.id,
-          'The network turned it down. The money is in your wallet; only the network’s fee is gone.',
-          { back: true },
-          'left',
-        );
-      return moved();
+    const fate = one.kind === 'fill' ? await fateNow(one) : await deps.landed(one.owner, till.door.chainId, tx);
+    if (one.kind === 'fill' && fate) {
+      if (endsAs(kept, one, fate)) return;
+      counted(kept, one, fate);
+      const why = await slow(one, fate);
+      if (why !== null) {
+        kept.change(one.id, { is: 'asking', why }, 'left');
+        return moved();
+      }
     }
+    if (fate?.is !== 'done') return;
     if (one.passed === null) {
       kept.change(one.id, { passed: { at: now(), tx: low(tx) } }, 'left');
       moved();
     }
     // a bank that has started again lists only what came since, and holds the rest already
-    if (credits === null || come || receipt.blockNumber === null) return;
-    const head = await read!('eth_blockNumber', []).catch(() => null);
-    if (typeof head === 'string' && BigInt(head) - receipt.blockNumber > BigInt(3 * till.door.blocks)) {
+    if (credits === null || come || fate.block === null) return;
+    const head = await node(one.owner, till.door.chainId)?.('eth_blockNumber', []).catch(() => null);
+    if (typeof head === 'string' && Number(BigInt(head)) - fate.block > 3 * till.door.blocks) {
       kept.change(one.id, { endedAt: now() }, 'left');
       moved();
     }
@@ -1692,53 +1752,83 @@ export function createSending(deps: SendingDeps) {
       fits.map(({ hash, at }) => ({ hash: low(hash), at })),
     );
   }
-  /** A payment out of the wallet whose answer was lost: among those that fit it, or as the network counts what this wallet sent. */
+  const askedAt = new Map<string, number>();
+  /** What became of a payment out of the wallet. Null: it isn't time to ask that yet, or it isn't written down what was asked for. */
+  async function fateNow(one: Entry): Promise<Fate | null> {
+    const due = now() - (askedAt.get(one.id) ?? -Infinity) >= ASK_MS;
+    if (one.call === null) return one.tx === null ? null : deps.landed(one.owner, one.door!.chainId, one.tx);
+    if (one.tx === null && !due) return null;
+    if (due) askedAt.set(one.id, now());
+    return deps.became(one.call, one.owner, { nonce: one.count, hash: one.tx, soon: !due }).catch(() => null);
+  }
+  /** Ends it where it can't go through any more, or where it went through as another row. Nothing else says that the money is in the wallet. */
+  function endsAs(kept: Book, one: Entry, fate: Fate): boolean {
+    const { is } = one;
+    if (fate.is === 'turned down' && is === 'left')
+      end(kept, one.id, TURNED_DOWN, { back: true, ended: 'turned down', tx: low(fate.hash) }, is);
+    else if (fate.is === 'never') end(kept, one.id, NEVER_LEFT, { ended: 'never' }, is);
+    else if (fate.is === 'replaced') end(kept, one.id, REPLACED, { ended: 'replaced' }, is);
+    else if (fate.is === 'unseen' && now() - (one.sentAt ?? one.at) >= WALLET_MS)
+      end(kept, one.id, UNSEEN, { ended: 'unseen', doubt: true }, is);
+    else return false;
+    moved();
+    return true;
+  }
+  /** The number that it really has, and only by that one is found out what becomes of it. */
+  function counted(kept: Book, one: Entry, fate: Fate): void {
+    if (fate.is === 'waits' && fate.nonce !== undefined && fate.nonce !== one.count) kept.change(one.id, { count: fate.nonce }, one.is);
+  }
+  /** A payment out of the wallet whose answer was lost. `seen`: those that fit it, as a list of the network tells them. */
   async function found(kept: Book, one: Entry, seen: readonly { readonly hash: string; readonly at: number }[]): Promise<void> {
-    const taken = new Set(kept.list().flatMap((each) => each.tx ?? []));
+    const taken = new Set(kept.list().flatMap((each) => (each.id === one.id ? [] : (each.tx ?? []))));
     const since = one.sentAt ?? one.at;
-    const it = seen.find((each) => !taken.has(each.hash) && each.at >= since - 60_000);
-    if (it) {
-      kept.change(one.id, { is: 'left', tx: it.hash, why: null }, 'asking');
-      return moved();
-    }
-    if (now() - since < WALLET_MS || one.count === null) return;
-    const read = node(one.owner, one.door!.chainId);
-    const next = read && (await readNonce(read, one.owner));
-    if (next === null) return;
-    // the network knows of nothing under its number, or it took another one of ours under it
-    const passed = kept
-      .list()
-      .some((each) => each.id !== one.id && each.count === one.count && each.is === 'left' && each.endedAt !== null);
-    if (next > one.count && !passed) {
-      if (one.kind !== 'deposit' && one.why === null)
-        kept.change(one.id, { why: 'The network took a payment from your wallet at that moment, so it most likely went out.' }, 'asking');
+    const it = deps.ours(one.owner) ? undefined : seen.find((each) => !taken.has(each.hash) && each.at >= since - 60_000);
+    const fate: Fate | null = it ? { is: 'waits', hash: it.hash, words: null } : await fateNow(one);
+    if (fate === null) {
+      // From before it was written down what the wallet was asked for. By now nobody can look that up.
+      if (one.call === null && now() - since >= UNSEEN_MS) {
+        end(kept, one.id, NOBODY_KNOWS, { ended: 'not known', doubt: true }, 'asking');
+        moved();
+      }
       return;
     }
-    end(
-      kept,
-      one.id,
-      'The network knows of no such payment, so the money is in your wallet. If your wallet still asks about it, turn it down there.',
-      { doubt: !passed },
-      'asking',
-    );
+    // Its own hash says nothing new, unless the network shows it again.
+    const isOld = fate.is === 'waits' && fate.nonce === undefined && fate.hash !== null && low(fate.hash) === one.tx;
+    const hash = 'hash' in fate && fate.hash !== null && !isOld ? low(fate.hash) : null;
+    counted(kept, one, fate);
+    // the same payment, pressed once more since: both have one number, so it went out once
+    if (hash !== null && taken.has(hash)) end(kept, one.id, WENT_ONCE, { tx: hash, ended: 'once' }, 'asking');
+    else if (hash !== null) kept.change(one.id, { is: 'left', tx: hash, why: null }, 'asking');
+    else if (fate.is !== 'waits') return void endsAs(kept, one, fate);
+    else {
+      const why = fate.words ?? (await slow(one, fate));
+      return why === null || why === one.why ? undefined : kept.change(one.id, { why }, 'asking');
+    }
     moved();
   }
-  /** A network can lose what it took. The wallet we made hands it in only there, so when its number is free again nobody has the payment any more. */
-  async function lost(kept: Book, one: Entry, read: Node): Promise<void> {
-    if (!deps.ours(one.owner) || one.count === null || now() - (one.sentAt ?? one.at) < WALLET_MS) return;
-    const next = await readNonce(read, one.owner);
-    if (next === null || next > one.count) return;
-    end(kept, one.id, 'The network lost this payment, so the money is in your wallet.', { doubt: true }, 'left');
-    moved();
+  /**
+   * What the person hears of one that the network doesn't show for longer than anybody waits. Only of the wallet's next number it is true that whatever goes out
+   * next takes its place. Null: it isn't time for that yet, or nobody could say.
+   */
+  async function slow(one: Entry, fate: Fate): Promise<string | null> {
+    if (fate.is !== 'waits' || !fate.again || fate.until === undefined || fate.until > now()) return null;
+    const next = await deps.next(one.owner, one.door!.chainId).catch(() => null);
+    return next === null ? null : next === one.count ? SLOW : BEHIND;
   }
   async function mined(kept: Book, one: Entry, seen: readonly VenueDeposit[]): Promise<void> {
     if (seen.some((each) => low(each.txHash) === one.tx)) return kept.change(one.id, { endedAt: now() }, 'left');
-    const read = node(one.owner, one.door!.chainId);
-    const receipt = read && parseReceipt(await read('eth_getTransactionReceipt', [one.tx]).catch(() => null));
-    if (!receipt) return read ? lost(kept, one, read) : undefined;
-    if (receipt.status === 'success') kept.change(one.id, { endedAt: now() }, 'left');
-    else
-      end(kept, one.id, 'The network turned it down. The money is in your wallet; only the network’s fee is gone.', { back: true }, 'left');
+    const fate = await fateNow(one);
+    if (!fate || endsAs(kept, one, fate)) return;
+    // Their wallet may have sent it anew by itself, and then it is there under another hash.
+    const hash = 'hash' in fate && fate.hash !== null ? low(fate.hash) : one.tx;
+    counted(kept, one, fate);
+    const why = await slow(one, fate);
+    if (fate.is === 'done') kept.change(one.id, { tx: hash, endedAt: now() }, 'left');
+    else if (why !== null) kept.change(one.id, { is: 'asking', why }, 'left');
+    else if (hash !== one.tx) kept.change(one.id, { tx: hash }, 'left');
+    else if (one.call !== null && one.count === null && !('nonce' in fate) && now() - (one.sentAt ?? one.at) >= UNSEEN_MS)
+      end(kept, one.id, NOBODY_KNOWS, { ended: 'not known', doubt: true }, 'left');
+    else return;
     moved();
   }
 

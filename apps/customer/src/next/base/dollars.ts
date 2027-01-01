@@ -1,14 +1,12 @@
 /**
- * How dollars are written and rounded where something is only expected: on the desk, on the Mac and on the phone alike, so that a row under a sentence
- * says the same amount as the sentence. What has already happened is rounded the ordinary way.
+ * The figures of an order that is only expected, in cents (`cents.ts` makes those): on the desk, on the Mac and on the phone alike, so that a row under a
+ * sentence says the same amount as the sentence.
  */
-import { abs, add, cmp, div, max, min, mul, round, sub } from './dec.ts';
+import { nearest, noBetter, noLess } from './cents.ts';
+import { abs, add, cmp, div, max, min, mul, sub } from './dec.ts';
 import type { Dec, Preview, Short } from '../plug.ts';
 
-/** What a trade would make, in cents: never shown better than it is. */
-export const noBetter = (a: Dec): Dec => round(a, 2, 'floor');
-/** What something would cost, in cents: never shown smaller than it is. */
-export const noLess = (a: Dec): Dec => round(a, 2, 'ceil');
+export { noBetter, noLess };
 /** The engine counts in USDC; a person reads dollars. "10.38 USDC" becomes "$10.38", and "200.5 USDC" becomes "$200.50". */
 export const dollars = (words: string): string =>
   words.replace(/(\d[\d,]*(?:\.\d+)?)\s*USDC\b/g, '$$$1').replace(/\$[\d,]+\.\d(?!\d)/g, (x) => `${x}0`);
@@ -46,7 +44,7 @@ export function shownShort({ equity, free, marginUsed }: Short): Short {
     const all = noBetter(equity!);
     return { equity: all, free: left, marginUsed: sub(all, left!) };
   }
-  return { equity: equity && round(equity, 2, 'half-up'), free: left, marginUsed: marginUsed && round(marginUsed, 2, 'half-up') };
+  return { equity: equity && nearest(equity), free: left, marginUsed: marginUsed && nearest(marginUsed) };
 }
 
 /** No account was read. */
@@ -151,7 +149,7 @@ export function shownOpenSums(
     if (cmp(takenShown, feeShown) >= 0) {
       const marginShown = sub(takenShown, feeShown);
       const freeAfter = left(takenShown);
-      const usedShown = v.after.marginUsed != null ? round(v.after.marginUsed, 2, 'half-up') : null;
+      const usedShown = v.after.marginUsed != null ? nearest(v.after.marginUsed) : null;
       const equityBalanced = usedShown != null && isWhole(v.before) && isWhole(v.after);
       const equityAfter = notAbove(v.before, now, v.after, equityBalanced ? add(freeAfter, usedShown!) : then.equity);
       const marginUsedAfter = equityBalanced ? sub(equityAfter!, freeAfter) : usedShown;

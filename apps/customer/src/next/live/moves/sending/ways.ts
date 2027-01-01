@@ -3,11 +3,13 @@
  * last look before it leaves all use these sums, so they can't disagree. An amount nobody knows stops the move and is never a zero.
  */
 import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../../data/decimal';
+import { CENT } from '../../../base/cents.ts';
 import type { WithdrawWay } from '../../../../features/money/move/move-flow';
 import { PAR_ASSETS } from '../../../../features/money/screen/standing';
 import { canonicalAmount, networkLabel, type VenueDepositRoute } from '../../../../features/protocol/plain';
 import type { Dec } from '../../../plug';
 import type { MoneyDraft, MoneyPreview, MoneyProblem, Place, Way, Where } from '../../../plug/money';
+import type { Behind } from '../../../plug/spend';
 import { shown } from '../../orders/words';
 
 /**
@@ -24,7 +26,6 @@ export const keeperOf = (
 
 /** The exchange and the networks know dollars to a millionth. */
 const PLACES = 6;
-const CENT = dec('0.01')!;
 export const many = (amount: Dec, coin: string): string => `${shown(amount)} ${coin}`;
 /** Cut off after the last digit that the coin has: never more than there is. */
 export const cut = (value: Scaled, places: number = PLACES): Scaled =>
@@ -103,6 +104,8 @@ export interface PayFacts {
   /** What is kept back for the network, where the network takes its fee in this very coin. Null: it takes another one. */
   readonly keeps: Scaled | null;
   readonly gas: { readonly coin: string; readonly has: Scaled };
+  /** Our service hands it in and pays the network. */
+  readonly byUs?: boolean;
 }
 /** What is known about putting money in. */
 export interface InFacts {
@@ -169,7 +172,7 @@ export function wayOut({ coin, exchange, may, because, way, first, hidden }: Out
         : [],
   };
 }
-export function wayTo({ coin, network, chainId, first, may, decimals, keeps, gas }: PayFacts): Way {
+export function wayTo({ coin, network, chainId, first, may, decimals, keeps, gas, byUs = false }: PayFacts): Way {
   return {
     id: `wallet-somebody-${coin}${first ? '' : `-${chainId}`}`,
     from: 'wallet',
@@ -178,14 +181,19 @@ export function wayTo({ coin, network, chainId, first, may, decimals, keeps, gas
     most: str(cut(may, decimals)),
     least: null,
     fee: str(keeps ?? ZERO),
-    feeWords:
-      keeps === null
+    feeWords: byUs
+      ? 'We pay the network’s fee'
+      : keeps === null
         ? `The network’s own fee is paid in ${gas.coin}, from your wallet`
         : `Kept back for the network’s fee. What it doesn’t take stays in your wallet`,
-    takes: null,
+    ...(byUs ? { weSend: true as const } : {}),
+    takes: byUs ? 10 : null,
     needs: ['signature'],
     legs: 1,
-    off: gas.has <= ZERO ? { words: `Your wallet needs a little ${gas.coin} on ${network} first, to pay the network.`, until: null } : null,
+    off:
+      !byUs && gas.has <= ZERO
+        ? { words: `Your wallet needs a little ${gas.coin} on ${network} first, to pay the network.`, until: null }
+        : null,
     network,
     dangers: dangersThere(coin, network),
   };
@@ -287,8 +295,15 @@ export function previewOf(
   {
     places,
     held = false,
+    feels,
     decimals = PLACES,
-  }: { readonly places: readonly Place[] | null; readonly held?: boolean; readonly decimals?: number },
+  }: {
+    readonly places: readonly Place[] | null;
+    readonly held?: boolean;
+    /** What the open trades feel then. Null: nobody can tell yet. */
+    readonly feels?: ((out: Dec) => Behind | null) | undefined;
+    readonly decimals?: number;
+  },
 ): MoneyPreview {
   if (draft.asset !== way.asset)
     return stopped(
@@ -310,6 +325,7 @@ export function previewOf(
     return stopped('amount', `Enter up to ${decimals} decimal places for ${way.asset}.`, way);
 
   const problems: MoneyProblem[] = [];
+  let keeps: string | null = null;
   const say = (words: string, weight: MoneyProblem['weight']) => problems.push({ field: 'amount', words, weight });
   if (compare(amount, most) > 0)
     say(`${many(str(most), way.asset)} may leave ${PLACE[draft.from]} now.${way.because ? ` ${way.because}` : ''}`, 'stops');
@@ -317,7 +333,9 @@ export function previewOf(
   else if ((draft.from === 'wallet' || (way.legs === 2 && way.to === 'trading')) && least !== null && amount < least)
     say(`The least is ${many(str(least), way.asset)}. Less than that is never credited and doesn’t come back.`, 'stops');
   else {
-    if (held) say('Your open positions keep less money behind them, so the exchange may close them sooner.', 'warns');
+    const behind = held ? (feels?.(str(amount)) ?? null) : null;
+    if (behind?.holds) keeps = behind.words;
+    else if (held) say(behind?.words ?? 'Your open positions keep less money behind them, so the exchange may close them sooner.', 'warns');
     if (draft.from === 'trading' || draft.do === 'send') for (const danger of way.dangers) say(danger, 'warns');
   }
   const lands = amount > fee ? sub(amount, fee) : ZERO;
@@ -339,5 +357,6 @@ export function previewOf(
     from: worth(draft.from, -amount),
     to: draft.do === 'send' ? null : worth(draft.to, lands),
     risk: null,
+    ...(keeps === null ? {} : { keeps }),
   };
 }

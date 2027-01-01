@@ -465,7 +465,7 @@ describe('one confirmation is one order', () => {
     const w = world();
     const tab = w.tab();
     const made = await reviewed(tab);
-    expect(made.words).toContain('Auto-sell at 2,900');
+    expect(made.words).toContain('Stop loss at 2,900');
     // Read after it filled: whoever tells of it needs no list from before the order.
     expect(await tab.send(made)).toMatchObject({ result: 'accepted', filled: '0.5', protected: true, left: { side: 'long', size: '0.5' } });
     expect([...w.held.values()]).toMatchObject([{ stop: '2900' }]);
@@ -792,6 +792,26 @@ describe('what isn’t known', () => {
     expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
     expect(w.state.submits).toBe(2);
     expect(w.state.position).toEqual({ side: 'long', size: '0.5' });
+  });
+
+  // Catches: the ticket says 1×, and an order that was kept to wait, a ladder or a typed line goes out at the 20× a fresh market is set to.
+  it('sends a new trade that names no leverage at the one on the ticket, and one that adds at the leverage of its trade', async () => {
+    const w = world();
+    w.state.set = { leverageBps: 200_000, marginMode: 'cross' };
+    const usual = vi.fn(() => ({ leverage: '1', marginMode: 'cross' as const }));
+    const tab = w.tab({ usual });
+    const made = await reviewed(tab, buy({ wait: 'kept' }));
+    expect(made.words).toContain('Your leverage in ETH becomes 1×, cross margin.');
+    expect(made.words).not.toContain('20×');
+    expect(tab.preview(buy()).margin).toBe(tab.preview(buy({ leverage: '1' })).margin);
+    expect(tab.terms('ETH-PERP', buy())).toMatchObject({ leverageBps: 10_000, marginMode: 'cross' });
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
+    expect(w.state.set).toEqual({ leverageBps: 10_000, marginMode: 'cross' });
+    // One that says its own is not touched, and one that adds keeps the leverage of the open trade.
+    const other = world();
+    expect((await reviewed(other.tab({ usual }), buy({ leverage: '7' }))).words).toContain('becomes 7×');
+    other.state.position = { side: 'long', size: '1' };
+    expect((await reviewed(other.tab({ usual }), buy())).words).not.toContain('becomes');
   });
 
   // Catches: a new order going out at another leverage or in a different margin mode since review.
@@ -1277,7 +1297,7 @@ describe('the stop its owner asked for', () => {
     await tab.send(await reviewed(tab));
     const draft = { do: 'protect', market: 'ETH-PERP', stop: '2950', target: 'keep' } as const;
     const { preview, words } = await reviewed(tab, draft);
-    expect(words).toContain('Move the auto-sell of your ETH long from 2,900 to 2,950.');
+    expect(words).toContain('Move the stop loss of your ETH long from 2,900 to 2,950.');
     expect(preview.ifStop).toBe('-26.63625');
     w.venue.feeTier = vi.fn(async () => lost) as never;
     expect((await reviewed(w.tab(), draft)).preview.ifStop).toBeNull();

@@ -15,7 +15,7 @@ import {
   type ReactNode,
 } from 'react';
 import { answerTo } from '../../base/answer-to.ts';
-import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
+import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewLine, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays, worthName } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
@@ -25,7 +25,7 @@ import { COMES_ALONG } from '../../base/command/rows.ts';
 import { cmp } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
-import type { Dec, Draft, MarketId, Outcome, Plug, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
+import type { Dec, Draft, Market, MarketId, Outcome, Plug, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
 import type { SaleOutcome } from '../../plug/money.ts';
 import { filteredAnswers } from '../../base/known.ts';
 import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
@@ -51,6 +51,7 @@ import {
   useMarket,
   useOpen,
   usePlug,
+  waitsAt,
   useStep,
   type Step,
 } from './kit.tsx';
@@ -89,15 +90,32 @@ export function useCuts(draft: Draft, v: Preview | undefined, spot: boolean): st
     part = was.current === 'shrinks',
     side = draft.side === 'long' ? 'short' : 'long';
   if (spot) return `Sell ${part ? 'part' : 'all'} of your ${b}`;
-  return part ? `Make your ${b} ${side} smaller` : `Close your ${b} ${side}`;
+  return part ? `Reduce your ${b} ${side}` : `Close your ${b} ${side}`;
 }
-/** An order that waits goes through at its own price or a better one. One that goes now has the price the book gives it. */
-export const priceIs = (d: Draft, v: Preview): string =>
-  d.do === 'open' && d.spread
-    ? 'Current estimate'
-    : 'kind' in d && d.kind === 'limit' && v.worst === null
-      ? 'At this price or better'
-      : 'Price you get';
+/** Keep the trigger distinct from any limit and from the price used to estimate risk. */
+export function entryReview(d: Draft, m: Market | null, b: string, cuts?: string | null) {
+  if (d.do !== 'open' || (!d.when && !d.spread && d.kind !== 'limit')) return null;
+  const buy = d.side === 'long',
+    action = buy ? 'Buy' : 'Sell',
+    product = m?.kind === 'perp' ? ' futures' : m?.kind === 'spot' ? ' spot' : '',
+    heading = cuts ?? `${action} ${b}${product}`,
+    at = (x: Dec) => (m ? waitsAt(m, x) : x);
+  if (d.when)
+    return {
+      title: `${heading} · Stop entry`,
+      lead: `Triggers at or ${buy ? 'above' : 'below'} ${at(d.when)} (mark price). No fill before then.${d.kind === 'limit' && d.price ? ` Limit price ${at(d.price)}.` : ''}`,
+    };
+  if (d.spread) return { title: `${heading} · Spread order`, lead: `Split into smaller orders over ${d.spread.minutes} min.` };
+  return { title: `${heading} · Limit order`, lead: d.price ? `${action} at ${at(d.price)} or ${buy ? 'lower' : 'higher'}.` : '' };
+}
+export function priceIs(d: Draft, v: Preview): string {
+  if (d.do === 'open' && d.spread) return 'Current estimate';
+  if (d.do === 'open' && v.price) {
+    if (d.kind === 'market' && d.when && cmp(v.price, d.when) === 0) return 'Trigger price';
+    if (d.kind === 'limit' && d.price) return cmp(v.price, d.price) === 0 ? 'Limit price' : 'Est. fill';
+  }
+  return 'kind' in d && d.kind === 'limit' && v.worst === null ? 'Limit price' : 'Est. fill';
+}
 /** What reaches him once all of a coin's order has gone through, every fee taken off. */
 export const arrives = (x: NonNullable<Preview['arrives']>): string =>
   x.asset === 'USDC' ? gets(x.amount) : `${many(x.amount, 8)} ${x.asset}`;
@@ -492,17 +510,19 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
     openPos = useKnown(plug.positions)?.find((p) => p.market === market),
     stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot'),
     ends = endsAt(v, (x) => priced(m, x)),
+    entry = entryReview(draft, m, b),
     title = TITLE(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none');
   return (
     <>
       <Head
         face={b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
-        name={title}
+        name={entry?.title ?? title}
         sub={state === 'read' ? `${none ? 'Not set yet. ' : ''}Look once, press once` : GOING[state]}
       />
       <div className="body">
-        {no ? <Words warn>{plain(no)}</Words> : <p className="lead">{r && !old ? plain(r.words) : waits}</p>}
+        {entry?.lead ? <Words>{entry.lead}</Words> : null}
+        {no ? <Words warn>{plain(no)}</Words> : <p className="lead">{r && !old ? plain(reviewLine(r)) : waits}</p>}
         {r?.changed?.map((x) => (
           <Words key={x} warn>
             {x}
@@ -529,7 +549,7 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
             {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? (
               <Fact name={priceIs(draft, v)}>{priced(m, v.price)}</Fact>
             ) : null}
-            {v.worst && draft.do !== 'protect' ? <Fact name="Never worse than">{priced(m, v.worst)}</Fact> : null}
+            {v.worst && draft.do !== 'protect' ? <Fact name="Worst price">{priced(m, v.worst)}</Fact> : null}
             {v.earns ? (
               <Fact name="It brings">
                 <b className={tone(v.earns.amount)}>{makes(v.earns.amount)}</b>
@@ -558,13 +578,13 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
                   </Fact>
                 ) : null}
                 {stop.whole ? (
-                  <Fact name={`The whole trade at its ${stopSide ? `${stopNoun(stopSide)}s` : 'auto-exits'}`}>
+                  <Fact name={`The whole trade at its ${stopSide ? `${stopNoun(stopSide)}es` : 'stop losses'}`}>
                     <span className={tone(stop.whole)}>{makes(stop.whole)}</span>
                   </Fact>
                 ) : null}
               </>
             ) : exitsOf(v) && draft.do !== 'cancel' && m?.kind !== 'spot' ? (
-              <Fact name={stopSide ? stopCap(stopSide) : 'Auto-exit'}>
+              <Fact name={stopSide ? stopCap(stopSide) : 'Stop loss'}>
                 <span className="warn">none</span>
               </Fact>
             ) : null}
@@ -574,12 +594,12 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
               </Fact>
             ))}
             {v?.targets && target.makes !== null ? (
-              <Fact name={near ? 'At all targets, estimated from now' : 'At all targets'}>
+              <Fact name={near ? 'At all take profits, estimated from now' : 'At all take profits'}>
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}
             {target.at && !v?.targets ? (
-              <Fact name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`}>
+              <Fact name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Take profit at ${priced(m, target.at)}`}>
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}
@@ -601,9 +621,9 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
                 <BeforeAfter
                   rows={(
                     [
-                      [worthName(v, 'Trading account'), was.equity, sums.equityAfter],
-                      ['Free to use', was.free, sums.freeAfter],
-                      ['Set aside', was.marginUsed, sums.marginUsedAfter],
+                      [worthName(v, 'Equity'), was.equity, sums.equityAfter],
+                      ['Available', was.free, sums.freeAfter],
+                      ['Reserved', was.marginUsed, sums.marginUsedAfter],
                     ] as const
                   ).filter(
                     // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
@@ -778,9 +798,9 @@ export function Lost({
         </div>
         {children}
         {plug.deal && trades(market) ? (
-          <Row id="deal" to={{ k: 'deal', market, id: null }} face={<Sign of="line" />} name="This trade, from its first order on" />
+          <Row id="deal" to={{ k: 'deal', market, id: null }} face={<Sign of="line" />} name="View trade history" />
         ) : null}
-        {market ? <Row id="coin" to={coinOf(plug, market)} face={<Face of={b} />} name={`Look at ${b}`} /> : null}
+        {market ? <Row id="coin" to={coinOf(plug, market)} face={<Face of={b} />} name={`Open market · ${b}`} /> : null}
       </div>
     </>
   );
@@ -821,7 +841,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
         <div className="body">
           <Words warn>{plain(out.words)}</Words>
           <Row id="again" to={{ k: 'sure', draft }} face={<Sign of="check" />} name="Review it again" />
-          {market ? <Row id="coin" to={coinOf(plug, market)} face={<Face of={b} />} name={`Look at ${b}`} /> : null}
+          {market ? <Row id="coin" to={coinOf(plug, market)} face={<Face of={b} />} name={`Open market · ${b}`} /> : null}
         </div>
       </>
     );
@@ -868,7 +888,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
             <b className={tone(out.earned)}>{cash(out.earned, true)}</b>
           </Fact>
         ) : null}
-        {closes && made.amount ? <Fact name={`It made, ${countsWords(made)}`}>{figureOf(made)}</Fact> : null}
+        {closes && made.amount ? <Fact name={countsWords(made)}>{figureOf(made)}</Fact> : null}
         {r?.arrives?.asset === 'USDC' ? <Fact name="You got">{figureOf(made)}</Fact> : null}
         {market && (filled || r) ? <OrderRows market={market} made={made} got={got} closes={closes} as={Fact} /> : null}
         {turned && (clear || became === 'open') ? (
@@ -925,17 +945,15 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
             />
           </>
         ) : null}
-        <Part name="From here" />
+        <Part name="Actions" />
         {again ? <Row id="again" press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
-        {plug.deal && deal ? next('deal', 'line', 'This trade, from its first order on', deal) : null}
-        {market ? next('coin', 'chart', `Look at ${m?.name ?? b}`, coinOf(plug, market)) : null}
+        {plug.deal && deal ? next('deal', 'line', 'View trade history', deal) : null}
+        {market ? next('coin', 'chart', `Open market · ${m?.name ?? b}`, coinOf(plug, market)) : null}
         {market && buys
-          ? next('alert', 'bell', 'Tell me at a price', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
+          ? next('alert', 'bell', 'Set price alert', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
           : null}
-        {next('next', 'clock', 'What comes next', { k: 'next' })}
-        {!need && now.stands && waiting.none && safe.clear && (market ? clear : every) ? (
-          <Words>Nothing else needs you. You can leave it alone.</Words>
-        ) : null}
+        {next('next', 'clock', 'Upcoming', { k: 'next' })}
+        {!need && now.stands && waiting.none && safe.clear && (market ? clear : every) ? <Words>No action pending.</Words> : null}
         <Soonest most={rows - 14} ended={became === 'closed' ? market : null} />
       </div>
     </>

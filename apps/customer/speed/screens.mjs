@@ -14,7 +14,7 @@ export const SCREENS = {
     {
       name: 'home',
       path: '/home',
-      stands: [/Dollars in trading\s+\$\d/, /BTC\s+Long/, /Bitcoin\s*BTC\s+4\d,\d{3}/, /Open trades/],
+      stands: [/Dollars in trading\s+\$\d/, /BTC\s+Long/, /Bitcoin\s*BTC\s+4\d,\d{3}/, /Open positions/],
       live: 10,
       presses: [
         ['Markets', tab('Markets')],
@@ -38,7 +38,7 @@ export const SCREENS = {
     { name: 'money', path: '/money', stands: [/Free in trading/, /\$7,3\d\d\.\d\d/, /BTC long/] },
     { name: 'activity', path: '/money/activity', stands: [/SOL bought/, /ETH bought/] },
     { name: 'account', path: '/uc/account', stands: [/Your wallet/, /Write to us/, /Bought 8 SOL/] },
-    { name: 'coin', path: '/coin/BTC', stands: [/Auto-sell/, /4\d,\d00\b/, /15 min/] },
+    { name: 'coin', path: '/coin/BTC', stands: [/Stop loss/, /4\d,\d00\b/, /15 min/] },
     // Who comes for the first time: the desk's own files and prices, and nobody's money.
     { name: 'first visit', path: '/trade/futures', visitor: true, stands: [/Order book/, /4\d,\d{3}\s+\d+\.\d{5}/] },
     {
@@ -70,7 +70,7 @@ export const SCREENS = {
     {
       name: 'home',
       path: '/home',
-      stands: [/Everything you have\s+\$\d/, /Open trades/, /BTC\s*1×\s*Long/, /ETH\s*1×\s*Long/],
+      stands: [/Everything you have\s+\$\d/, /Open positions/, /BTC\s*1×\s*Long/, /ETH\s*1×\s*Long/],
       live: 10,
       presses: [
         ['Markets', button('Markets')],
@@ -88,9 +88,9 @@ export const SCREENS = {
       ],
     },
     { name: 'markets', path: '/trade', stands: [/Zcash/, /Bitcoin/, /Most traded/], live: 10 },
-    { name: 'money', path: '/money', stands: [/Where it lies/, /INTAFACED\s+\$\d/] },
+    { name: 'money', path: '/money', stands: [/Balances/, /INTAFACED\s+\$\d/] },
     { name: 'activity', path: '/money/activity', stands: [/SOL bought/, /ETH bought/] },
-    { name: 'coin', path: '/coin/BTC', stands: [/Auto-sell/, /4\d,\d00\b/, /Your trade/] },
+    { name: 'coin', path: '/coin/BTC', stands: [/Stop loss/, /4\d,\d00\b/, /Position/] },
   ],
 };
 

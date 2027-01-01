@@ -12,10 +12,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { InMemoryUrgentNoticeStore } from './urgent-notice-store.js';
 import {
   ACTIVE_POS_AGAIN_MS,
-  ORDERS_AGAIN_MS,
+  NEAR_POS_AGAIN_MS,
+  ordersAgainMs,
   REST_AGAIN_MS,
   UrgentNoticeWatch,
   WORST_DAY_ERROR_RETRY_MS,
+  type UnwatchedEvent,
   type UrgentNoticeEvent,
 } from './urgent-notice-watch.js';
 import { requestLane } from './venue-lane.js';
@@ -95,12 +97,14 @@ function makeHarness(state: {
   ordered?: Array<{ owner: string; subAccount: string | null; at: Date }>;
   failCandlesTimes?: number;
   failSummary?: boolean;
+  failPositions?: boolean;
 }) {
   let nowMs = START;
   let candleFailuresLeft = state.failCandlesTimes ?? 0;
   const calls = { positions: 0, openOrders: 0, accountSummary: 0, candles: 0 };
   const candleLanes: Array<string | null> = [];
   const published: UrgentNoticeEvent[] = [];
+  const unwatched: UnwatchedEvent[] = [];
   const store = new InMemoryUrgentNoticeStore();
 
   const venue = partial<UserVenue>({
@@ -110,6 +114,7 @@ function makeHarness(state: {
     }),
     positions: vi.fn(async (a: UserVenueAccount) => {
       calls.positions++;
+      if (state.failPositions) throw new Error('TEST the exchange did not answer');
       return { venueId: VENUE_ID, asOf: new Date(nowMs), value: state.positions[a.owner.toLowerCase()] ?? [] };
     }),
     markets: async () => ({
@@ -178,10 +183,12 @@ function makeHarness(state: {
       }
       published.push(notice);
     },
+    unwatched: async (notice) => void unwatched.push(notice),
     now: () => new Date(nowMs),
   });
 
   return {
+    unwatched,
     watch,
     calls,
     candleLanes,
@@ -195,6 +202,104 @@ function makeHarness(state: {
     },
   };
 }
+
+describe('an account that nobody can read', () => {
+  // Catches: a log line on our side, and somebody asleep who thinks that we watch.
+  it('is told once after a quarter of an hour, and again only after a look worked and the exchange failed for long once more', async () => {
+    const state = { positions: { [WALLET_A]: [makePosition()] }, orders: { [WALLET_A]: [makeStop()] }, failPositions: false };
+    const h = makeHarness(state);
+    const go = async (minutes: number) => {
+      for (let i = 0; i < minutes; i++) {
+        h.advance(60_000);
+        await h.watch.tick();
+      }
+      return h.unwatched.map((one) => one.minutes);
+    };
+    await h.watch.tick();
+    state.failPositions = true;
+    expect(await go(14)).toEqual([]);
+    expect(await go(60)).toEqual([15]);
+    expect(h.unwatched[0]).toMatchObject({ userId: ALICE, since: new Date(START).toISOString() });
+    state.failPositions = false;
+    await go(5);
+    state.failPositions = true;
+    expect(await go(40)).toHaveLength(1);
+    state.failPositions = false;
+    await go(150);
+    state.failPositions = true;
+    expect(await go(30)).toHaveLength(2);
+    expect(new Set(h.unwatched.map((one) => one.noticeKey)).size).toBe(2);
+    expect(h.published).toEqual([]);
+  });
+});
+
+describe('a forced close that gets nearer', () => {
+  const away = (pct: string) => makePosition({ liquidationPrice: { known: true, value: parseAmount(pct) } });
+  // Catches: one warning at 9%, and silence all the way down to 1%.
+  it('rings again under 5% and under 2%, each once, and starts anew after it was safe', async () => {
+    const state = { positions: { [WALLET_A]: [away('46000')] }, orders: { [WALLET_A]: [makeStop({ price: parseAmount('49900') })] } };
+    const h = makeHarness(state);
+    const at = async (price: string) => {
+      state.positions[WALLET_A] = [away(price)];
+      h.advance(NEAR_POS_AGAIN_MS + 1_000);
+      const before = h.published.length;
+      await h.watch.tick();
+      return h.published.slice(before).map((one) => [one.distancePct, one.worse]);
+    };
+    await h.watch.tick();
+    expect(h.published.map((one) => [one.distancePct, one.worse])).toEqual([['8', undefined]]);
+    expect(await at('46500')).toEqual([]);
+    expect(await at('47600')).toEqual([['4.8', 2]]);
+    // Back over 5% and under it again is the same way down.
+    expect(await at('46500')).toEqual([]);
+    expect(await at('47600')).toEqual([]);
+    expect(await at('49200')).toEqual([['1.6', 3]]);
+    expect(await at('49500')).toEqual([]);
+    expect(new Set(h.published.map((one) => one.alertKey)).size).toBe(3);
+
+    expect(await at('42000')).toEqual([]);
+    h.advance(ACTIVE_POS_AGAIN_MS);
+    // It is this near at once: one message, and the first of its kind.
+    expect(await at('48000')).toEqual([['4', undefined]]);
+    expect(new Set(h.published.map((one) => one.alertKey)).size).toBe(4);
+  });
+
+  // Catches: somebody else told that a trade gets nearer to its forced close, or that an account can't be read: both say that the other one has a trade.
+  it('tells nobody but the owner of the trade, at every step and when the exchange fails', async () => {
+    const owners = [
+      { userId: ALICE, owner: WALLET_A, subAccount: null },
+      { userId: BOB, owner: WALLET_B, subAccount: null },
+    ];
+    const state = {
+      accounts: owners,
+      positions: { [WALLET_A]: [away('46000')], [WALLET_B]: [] as UserVenuePosition[] },
+      orders: { [WALLET_A]: [makeStop({ price: parseAmount('49900') })], [WALLET_B]: [] },
+      failPositions: false,
+    };
+    const h = makeHarness(state);
+    await h.watch.tick();
+    for (const price of ['47600', '49200']) {
+      state.positions[WALLET_A] = [away(price)];
+      h.advance(NEAR_POS_AGAIN_MS + 1_000);
+      await h.watch.tick();
+    }
+    state.failPositions = true;
+    for (let i = 0; i < 20; i++) {
+      h.advance(60_000);
+      await h.watch.tick();
+    }
+    expect(h.published.map((one) => [one.userId, one.worse])).toEqual([
+      [ALICE, undefined],
+      [ALICE, 2],
+      [ALICE, 3],
+    ]);
+    expect(h.unwatched.map((one) => one.userId)).toEqual([ALICE]);
+  });
+
+  it('looks for a cancelled stop sooner the fewer accounts are open, and never asks more than the exchange allows', () => {
+    expect([1, 15, 30, 90, 1_000].map((open) => ordersAgainMs(open) / 60_000)).toEqual([5, 5, 10, 30, 30]);
+  });
+});
 
 describe('UrgentNoticeWatch', () => {
   it('fires once per unprotected trade using past-year worst day, stays silent on repeat ticks, and rearms only after a valid stop is added', async () => {
@@ -227,15 +332,15 @@ describe('UrgentNoticeWatch', () => {
     expect(h.calls.openOrders).toBe(ordersBefore);
     expect(h.calls.candles).toBe(candlesBefore);
 
-    // User adds a valid full stop and fills/updates; after ORDERS_AGAIN_MS, unprotected rearms without firing.
+    // User adds a valid full stop and fills/updates; after `ordersAgainMs`, unprotected rearms without firing.
     state.orders[WALLET_A] = [makeStop()];
-    h.advance(ORDERS_AGAIN_MS + 1_000);
+    h.advance(ordersAgainMs(1) + 1_000);
     await h.watch.tick();
     expect(h.published).toHaveLength(1);
 
     // Stop is later cancelled externally; after periodic sweep, fires again with crossing = 1.
     state.orders[WALLET_A] = [];
-    h.advance(ORDERS_AGAIN_MS + 1_000);
+    h.advance(ordersAgainMs(1) + 1_000);
     await h.watch.tick();
     expect(h.published).toHaveLength(2);
     expect(h.published[1]?.alertKey).toBe(`urgent:${ALICE}:${VENUE_ID}:${WALLET_A}:-:BTC-PERP:unprotected:1`);

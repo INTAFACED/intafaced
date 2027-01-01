@@ -112,7 +112,10 @@ export const PEOPLE_WALLET = defineProcedure({
   output: peopleWalletSchema,
 });
 
-/** Makes a payment to a person. Nothing leaves before it is signed. The same call again gives the same answer. */
+/**
+ * Makes a payment to a person, or to a wallet by its address. Nothing leaves before it is signed. The same call again gives the same answer. One to an address
+ * can't go any more ten minutes after it was made, and the network's fee is ours in both cases.
+ */
 export const SENDS_CREATE = defineProcedure({
   ...base,
   name: 'personal_pay.sends.create',
@@ -127,16 +130,22 @@ export const SENDS_CREATE = defineProcedure({
     ...CHANGED,
     ...NETWORK,
     ...FREEZE,
+    'personal_pay.address_wrong': 'BAD_REQUEST',
+    'personal_pay.addresses_off': 'CONFLICT',
     'personal_pay.not_enough': 'CONFLICT',
     'personal_pay.over': 'CONFLICT',
   },
-  input: z.object({ id: idSchema, to: handleSchema, amount: amountSchema, note: noteSchema, sawChange, savingsFirst }).strict(),
+  input: z
+    .object({ id: idSchema, to: handleSchema.or(addressSchema), amount: amountSchema, note: noteSchema, sawChange, savingsFirst })
+    .strict(),
   output: paymentToSignSchema,
   samples: [
     { verdict: 'accept', input: { id: ID, to: '@nina', amount: '4.5', note: 'Pizza' } },
     { verdict: 'accept', input: { id: ID, to: '@nina', amount: '4.5', note: 'Pizza', savingsFirst: true } },
+    { verdict: 'accept', input: { id: ID, to: `0x${'a1'.repeat(20)}`, amount: '4.5', note: '' } },
     { verdict: 'refuse', input: { id: ID, to: '@nina', amount: 4.5, note: 'Pizza' } },
     { verdict: 'refuse', input: { id: ID, to: 'n!', amount: '4.5', note: '' } },
+    { verdict: 'refuse', input: { id: ID, to: `0x${'a1'.repeat(19)}`, amount: '4.5', note: '' } },
   ],
 });
 

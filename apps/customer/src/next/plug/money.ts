@@ -49,7 +49,7 @@ export interface Because {
   what: 'trade' | 'order' | 'unread';
   /** Whose trade, or whose waiting orders. Null: more than one market, or the account itself. */
   market: MarketId | null;
-  /** A whole sentence of the exchange, with the most it may need. Those amounts need not add up to what is kept back: "Your BTC trade has no auto-sell, so up to $600.60 stays behind it." */
+  /** A whole sentence of the exchange, with the most it may need. Those amounts need not add up to what is kept back: "Your BTC trade has no stop loss, so up to $600.60 stays behind it." */
   words: string;
 }
 export interface StuckPart {
@@ -146,6 +146,8 @@ export interface Way {
   fee: Dec | null;
   /** "1 USDC to Hyperliquid", "The network's fee is paid in ETH". */
   feeWords: string;
+  /** Out of the wallet, and we pay its network: it costs them nothing. */
+  weSend?: true;
   /** How long it normally takes, in seconds. */
   takes: number | null;
   /** What the person has to do on the way. */
@@ -205,6 +207,8 @@ export interface MoneyPreview {
   /** What lands. `amount` less `fee`. */
   arrives: Dec | null;
   takes: number | null;
+  /** "Every trade still reaches its auto-sell." Only where that is so; where it isn't, a problem says what would happen. */
+  keeps?: string;
   /** Dollars in both places before and after. `to` is null when it goes to somebody. */
   from: { before: Dec; after: Dec } | null;
   to: { before: Dec; after: Dec } | null;
@@ -279,8 +283,12 @@ export interface Move {
   amount: Dec;
   fee: Dec | null;
   arrives: Dec | null;
+  /** Bank transfers can arrive in a different currency from the one that left Spending. */
+  bankDelivery?: { currency: string; minor: string };
   /** What it cost in another coin than its own, beside `fee`. */
   also?: { asset: string; amount: Dec };
+  /** Out of the wallet, and we pay its network. */
+  weSend?: true;
   from: End;
   to: End;
   startedAt: Time;

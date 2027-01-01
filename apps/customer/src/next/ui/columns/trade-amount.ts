@@ -19,13 +19,21 @@ function fraction(p: Position, amount: Dec, price: Dec, step: Dec): Dec | null {
   return cmp(toStep(mul(p.size, share, 'half-up'), step, 'floor'), size) === 0 ? share : null;
 }
 
-export function useTradeAmount(market: MarketId, side: Side, initial: string, limit: Dec | null, step: Dec | undefined, risk?: Dec) {
+export function useTradeAmount(
+  market: MarketId,
+  side: Side,
+  initial: string,
+  limit: Dec | null,
+  step: Dec | undefined,
+  risk?: Dec,
+  picked: Dec | null = null,
+) {
   const positions = useLive(usePlug().positions);
   const mine = 'value' in positions ? positions.value.find((x) => x.market === market) : null;
   const same = mine?.side === side ? mine : null;
   const against = mine && !same ? mine : null;
   const [text, set] = useState(risk === undefined ? initial : against ? '' : risk);
-  const [share, pick] = useState<Dec | null>(null);
+  const [share, pick] = useState<Dec | null>(against ? null : picked);
   const other = against?.side;
   const [was, remember] = useState(other);
   // Never reuse a dollar amount or button when it has changed meaning underneath the form.
