@@ -1,2 +1,2 @@
-await page.getByRole('button', { name: /BTC sold/ }).first().click(); await page.waitForTimeout(3000); await t.snap('a5-win-open');
-print((await page.locator('body').innerText()).split('\n').filter(l=>/pay|move|win|Review/i.test(l)).join(' | ').slice(0,900));
+await page.getByRole('button', { name: 'The whole trade' }).first().click(); await page.waitForTimeout(5000); await t.snap('a6-deal');
+print((await page.locator('body').innerText()).split('\n').filter(l=>/pay|move|win|Review|covers|spending/i.test(l)).join(' | ').slice(0,900));
