@@ -44,7 +44,11 @@ test('the phone adds dollars to trading and withdraws to the same wallet once wi
   const choose = async (inbound) => {
     await button(page, inbound ? 'Add' : 'Withdraw').tap();
     if (inbound) await button(page, /^From your wallet to trading/).tap();
-    const amount = page.getByRole('textbox', { name: /^Amount/ });
+    // Behind the sheet Money has a field of its own that starts with the same word: "Amount to keep out of trading".
+    const amount = page
+      .getByRole('dialog')
+      .last()
+      .getByRole('textbox', { name: /^Amount/ });
     await amount.fill(inbound ? '25' : '11');
     await amount.blur();
     const review = button(page, 'Review');

@@ -53,7 +53,10 @@ test('move dollars to trading and back once, matching the review to the chain an
       page.getByRole('radiogroup', { name, exact: true }).getByRole('radio', { name: where, exact: true }).click(wait);
     await select('From', inbound ? 'Your wallet' : 'Trading');
     await select('To', inbound ? 'Trading' : 'Your wallet');
-    await page.getByRole('textbox', { name: /^Amount/ }).fill(inbound ? '25' : '11');
+    await page
+      .getByRole('region', { name: 'Move, send, add', exact: true })
+      .getByRole('textbox', { name: /^Amount/ })
+      .fill(inbound ? '25' : '11');
     await page.getByRole('button', { name: /^Review\b/ }).click(wait);
     await expect(page.getByRole('heading', { name: inbound ? 'Move to trading' : 'Withdraw to your wallet' })).toBeVisible(wait);
     const arrives = page.getByText('Arrives', { exact: true }).locator('..');
@@ -118,7 +121,7 @@ test('send dollars to the checked address once and reconcile both wallets on the
   const to = page.getByRole('textbox', { name: 'To', exact: true });
   await to.fill(friend);
   await expect(to).toBeHidden();
-  const amount = page.getByRole('textbox', { name: /^Amount/ });
+  const amount = page.getByRole('region', { name: 'Move, send, add', exact: true }).getByRole('textbox', { name: /^Amount/ });
   await expect(amount).toBeFocused();
   await amount.fill('4.27');
   await expect(page.getByText('Dollars in your wallet', { exact: true }).locator('..')).toContainText('$100.00', wait);

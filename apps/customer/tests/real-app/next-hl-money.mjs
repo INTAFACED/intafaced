@@ -76,7 +76,10 @@ export function moneyOut({ run, exchange, chain }) {
     await page.goto('/money');
     await expectFront(page, 'next');
     await chooseWay(page, 'Trading', 'Your wallet');
-    await page.getByRole('textbox', { name: /^Amount/ }).fill(amount);
+    await page
+      .getByRole('region', { name: 'Move, send, add', exact: true })
+      .getByRole('textbox', { name: /^Amount/ })
+      .fill(amount);
     await page.getByRole('button', { name: /^Review\b/ }).click();
     await expect(page.getByRole('heading', { name: 'Withdraw to your wallet' })).toBeVisible();
     for (const risk of await page.getByRole('checkbox').all()) await risk.check();

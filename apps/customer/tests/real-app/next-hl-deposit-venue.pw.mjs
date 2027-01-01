@@ -45,7 +45,10 @@ test('on Hyperliquid’s test network dollars come from the wallet over the brid
   await page.goto('/money');
   await expectFront(page, 'next');
   await chooseWay(page, 'Your wallet', 'Trading');
-  await page.getByRole('textbox', { name: /^Amount/ }).fill(BROUGHT);
+  await page
+    .getByRole('region', { name: 'Move, send, add', exact: true })
+    .getByRole('textbox', { name: /^Amount/ })
+    .fill(BROUGHT);
   await page.getByRole('button', { name: /^Review\b/ }).click({ timeout: 60_000 });
   await expect(page.getByRole('heading', { name: 'Move to trading' })).toBeVisible();
   const money = dollarsAndCents(toUnits(BROUGHT));

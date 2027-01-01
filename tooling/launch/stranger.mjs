@@ -206,7 +206,10 @@ export async function stranger({ note, fail, stay = false }) {
     await page.getByRole('tab', { name: 'Move', exact: true, selected: true }).waitFor(wait);
     await pick('From', 'Trading');
     await pick('To', 'Your wallet');
-    await page.getByRole('textbox', { name: /^Amount/ }).fill('11');
+    await page
+      .getByRole('region', { name: 'Move, send, add', exact: true })
+      .getByRole('textbox', { name: /^Amount/ })
+      .fill('11');
     await page.getByRole('button', { name: /^Review\b/ }).click(wait);
     await page.getByRole('heading', { name: 'Withdraw to your wallet', exact: true }).waitFor(wait);
     for (const risk of await page.getByRole('checkbox').all()) await risk.check();

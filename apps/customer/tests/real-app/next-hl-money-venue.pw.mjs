@@ -131,7 +131,7 @@ async function toSomebody(page, owner) {
   if (await fresh.isVisible()) await fresh.click();
   await to.fill(friend);
   await expect(to).toBeHidden();
-  const amount = page.getByRole('textbox', { name: /^Amount/ });
+  const amount = page.getByRole('region', { name: 'Move, send, add', exact: true }).getByRole('textbox', { name: /^Amount/ });
   await expect(amount).toBeFocused();
   await amount.fill(WITHDRAWN);
   // A wallet that holds dollars pays first, and earlier days left some in this one. It is read a moment after trading.

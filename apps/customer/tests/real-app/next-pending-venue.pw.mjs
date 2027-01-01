@@ -49,7 +49,7 @@ test('J-cex-spot-01 #12 one signed withdrawal from verification through pending,
   const panel = page.getByRole('region', { name: 'Move, send, add' });
   const fact = (name) => panel.getByText(name, { exact: true }).locator('..');
   // The amount signed at the exchange is 10. Another dollar pays the venue, 25 cents come out on the network.
-  await page.getByRole('textbox', { name: /^Amount/ }).fill('11');
+  await panel.getByRole('textbox', { name: /^Amount/ }).fill('11');
   await page.getByRole('button', { name: /^Review\b/ }).click();
   await expect(panel.getByRole('heading', { name: 'Withdraw to your wallet' })).toBeVisible(wait);
   await expect(fact('Arrives')).toContainText('$9.75');
