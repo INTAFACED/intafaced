@@ -2463,6 +2463,7 @@ function runSeedScriptAsync(args) {
         HOME: process.env.HOME,
         PROTOCOL_RPC_URL: GATE_URL,
         PROTOCOL_CHAIN_ID: String(TEST_CHAIN_ID),
+        ...((globalThis.seeds = (globalThis.seeds ?? 0) + 1) === 1 ? { NODE_OPTIONS: `--import ${REPO}/tooling/garble.mjs` } : {}),
         ...(process.env.LOCAL_STACK_CHAIN_BLOCK_SECONDS
           ? { LOCAL_STACK_CHAIN_BLOCK_SECONDS: process.env.LOCAL_STACK_CHAIN_BLOCK_SECONDS }
           : {}),
@@ -2717,6 +2718,8 @@ async function rpcChainId() {
 }
 
 async function ensureStreams() {
+  process.env.GARBLE = '/packages/events/dist/index.js';
+  await import('../garble.mjs');
   const where = { url: `nats://${HOST}:${PORTS.nats}`, prefix: STREAM_PREFIX, monitorUrl: `http://${HOST}:${PORTS.natsMonitor}` };
   try {
     const modules = await ensureLocalStreams(where).catch((err) => {
