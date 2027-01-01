@@ -1,5 +1,6 @@
 const seen = [];
-page.on('response', async (r) => { if (/\/api\//.test(r.url())) { const b = await r.text().catch(() => ''); seen.push(r.status() + ' ' + r.request().method() + ' ' + decodeURIComponent(r.url().split('/api/')[1]).slice(0, 160) + (r.status() >= 400 || /"status":[45]/.test(b) ? ' >> ' + b.slice(0, 300) : '')); } });
-page.on('requestfailed', (r) => seen.push('FAILED ' + r.url().slice(0, 140) + ' ' + r.failure()?.errorText));
+const hear = async (r) => { const u = decodeURIComponent(r.url()); if (!/\/api\//.test(u)) return; const b = await r.json().catch(() => null); const asks = new URL(r.url()).searchParams.getAll('ask'); if (b?.answers) b.answers.forEach((a, i) => { if (!a || a.status >= 400) seen.push((a?.status ?? 'late') + ' ' + String(asks[i]).slice(0, 110) + ' ' + JSON.stringify(a?.body ?? null).slice(0, 160)); }); else if (r.status() >= 400) seen.push(r.status() + ' ' + u.split('/api/')[1].slice(0, 110) + ' ' + JSON.stringify(b).slice(0, 160)); };
+page.on('response', hear); page.on('requestfailed', (r) => seen.push('FAILED ' + r.url().slice(0, 140) + ' ' + r.failure()?.errorText));
 await page.getByText('Try again now').first().click(); await page.waitForTimeout(6000);
-print(seen.filter((x) => /FAILED|>>|facts|preview|entry|leverage/.test(x)).slice(0, 25).join('\n'));
+print([...new Set(seen)].slice(0, 20).join('\n') || 'nothing failed');
+print((await page.locator('[role=dialog], .review').filter({ visible: true }).allInnerTexts()).join('|').slice(0, 500));
