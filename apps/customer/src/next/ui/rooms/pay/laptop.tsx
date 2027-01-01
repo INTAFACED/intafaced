@@ -196,7 +196,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
             <AtShop engine={engine} />
           </Pane>
         ) : null}
-        {pay && people && !people.length ? (
+        {fresh ? (
           <Pane label="Receive money">
             <Title>Receive money</Title>
             <MyCode says="Share your name or QR code." go={(page) => open('me', page)} />
