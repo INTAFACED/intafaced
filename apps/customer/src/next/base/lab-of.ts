@@ -3,6 +3,7 @@ import type { MarketId, Plug } from '../plug.ts';
 import { ALONE_ALSO, ALONE_CALLED, ALONE_TITLE, aloneAsked } from './alone-of.ts';
 import type { Place } from './command/rows.ts';
 import type { Visit } from './house.ts';
+import { copyPlaces } from './follow-of.ts';
 import { keptPlace } from './kept-of.ts';
 import { morePlaces } from './more-of.ts';
 
@@ -51,9 +52,9 @@ export function toIdeaPage(leave: (to: Visit) => void, market: MarketId | null =
   leave({ room: 'lab', ...(market ? { market } : {}) });
 }
 
-/** What Search offers of the parts that aren't rooms of the menu, shared by Home, Phone and Desk: the lab, the page that stops everything, and Protected money. */
+/** What Search offers of the parts that aren't rooms of the menu, shared by Home, Phone and Desk: the lab, the page that stops everything, a copy that runs, and Protected money. */
 export function labPlaces(
-  plug: Pick<Plug, 'lab' | 'alone' | 'nextDoor' | 'mode' | 'borrowed' | 'replayAt' | 'protected' | 'more'>,
+  plug: Pick<Plug, 'lab' | 'alone' | 'nextDoor' | 'mode' | 'borrowed' | 'replayAt' | 'protected' | 'more' | 'follow' | 'also'>,
   {
     here,
     visit,
@@ -67,6 +68,7 @@ export function labPlaces(
     kept = keptPlace(plug, visit);
   if (kept) out.push(kept);
   if (plug.more) out.push(...morePlaces(plug.more, visit));
+  out.push(...copyPlaces(plug, visit));
   if (!plug.lab) return out;
   if (labRuns(plug))
     out.push({
