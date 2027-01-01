@@ -1,6 +1,3 @@
-const p = op, wa = async (x) => /^0x/.test(x.user) ? x.user : (await kit.getFunded(x)).address;
-globalThis.aw = await wa(A); globalThis.ew = await wa(E);
-for (const a of [aw, ew, '0x'+'3a'.repeat(20)]) { await k(p).locator('input[aria-label^="A friend"]').fill(a); await k(p).getByRole('button',{name:'Add'}).first().click(); await p.waitForTimeout(1500); }
-print('THREE', await say(p, 900)); await p.screenshot({path: kit.here.out + '/three.png'});
-await k(p).locator('input[aria-label^="A friend"]').fill('0x'+'4b'.repeat(20)); await k(p).getByRole('button',{name:'Add'}).first().click(); await p.waitForTimeout(1500);
-await k(p).getByRole('button',{name:'$200'}).click(); await k(p).getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(7000); await hold(p, /Hold to protect/); await p.waitForTimeout(18000); print('MADE', await say(p, 700));
+const p = op; await tap(p.locator('.k-list .y-row',{hasText:'Deposit'}).first()); await p.waitForTimeout(1500);
+for (let i = 0; i < 12 && !(await k(p).getByLabel('Amount to deposit').count()); i++) { const a = box(p).getByRole('button',{name:'Add dollars'}); if (i % 5 === 0 && await a.count()) await tap(a); await p.waitForTimeout(3000); }
+await k(p).getByLabel('Amount to deposit').fill('250'); await tap(box(p).getByRole('button',{name:'Review'})); await p.waitForTimeout(7000); for (const c of await box(p).locator('input[type=checkbox]').all()) await c.check(); await hold(p, /Hold to deposit/); await p.waitForTimeout(14000); print('IN', await say(p, 1500)); await p.screenshot({path: kit.here.out + '/in.png', fullPage: true});
