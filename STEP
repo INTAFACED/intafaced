@@ -1,2 +1,4 @@
-t = await open('phone'); const p = t.page; globalThis.ph = t;
-await t.go('/my/limits'); await t.draws(60); await new Promise(r=>setTimeout(r,5000)); await t.draws(30); await t.snap('wcl-phone'); print((await p.locator('body').innerText()).slice(0,900)); print((await kit.pressable(p)).slice(0,600));
+t = await open('phone'); const p = t.page;
+await t.go('/money'); await t.draws(60); await new Promise(r=>setTimeout(r,4000)); await t.draws(30);
+await p.getByRole('button',{name:'To an address'}).click(); await t.draws(90); await new Promise(r=>setTimeout(r,4000)); await t.draws(30);
+await t.snap('send-phone'); print((await p.locator('body').innerText()).slice(-900)); print((await kit.pressable(p)).slice(-700));
