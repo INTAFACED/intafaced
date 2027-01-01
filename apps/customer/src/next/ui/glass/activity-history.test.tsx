@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { still } from '../../base/known.ts';
 import type { Plug } from '../../plug.ts';
 import type { Day, Drawn } from '../../plug/money.ts';
@@ -12,6 +12,10 @@ import { ActivityRoom } from './activity.tsx';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
 const zero = (at: number): Day => ({ at, closed: '0', funding: '0', fees: '0', booked: '0', cents: '0', soFar: '0', won: 0, lost: 0 });
+
+// Noon of a Thursday: around midnight a time from before it is written as a date.
+beforeEach(() => void vi.setSystemTime(new Date(2026, 11, 31, 12)));
+afterEach(() => void vi.useRealTimers());
 
 // Catches: an old zero inviting a first trade, or a week saying none ended beside a trade the exchange no longer lists.
 test('the first-trade prompt needs a fresh empty account, the missing results belong to their own days and weeks', () => {

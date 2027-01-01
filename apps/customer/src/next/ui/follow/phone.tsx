@@ -146,7 +146,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
         <div ref={list}>
           <Part name={DRAWN}>
             <Drawn follow={f} of={drawn} />
-            <p className="words">{ELSEWHERE}</p>
+            <p className="words">Somebody else? {ELSEWHERE}</p>
           </Part>
         </div>
       ) : null}

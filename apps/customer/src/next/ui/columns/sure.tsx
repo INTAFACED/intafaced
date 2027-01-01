@@ -864,7 +864,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
             <b className={tone(out.earned)}>{cash(out.earned, true)}</b>
           </Fact>
         ) : null}
-        {closes && made.amount ? <Fact name={`It made, ${countsWords(made)}`}>{figureOf(made)}</Fact> : null}
+        {closes && made.amount ? <Fact name={countsWords(made)}>{figureOf(made)}</Fact> : null}
         {r?.arrives?.asset === 'USDC' ? <Fact name="You got">{figureOf(made)}</Fact> : null}
         {market && (filled || r) ? <OrderRows market={market} made={made} got={got} closes={closes} as={Fact} /> : null}
         {turned && (clear || became === 'open') ? (

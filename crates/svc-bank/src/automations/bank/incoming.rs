@@ -93,6 +93,13 @@ fn post(
     held.move_(&reversal, d.now())?;
     Ok("recalled")
 }
+fn mark(event: &Json) -> Result<&str, Refusal> {
+    let id = field(event, "mark")?;
+    if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(unavailable());
+    }
+    Ok(id)
+}
 fn apply(
     d: &Deps<'_>,
     observed: &Observed,
@@ -101,6 +108,7 @@ fn apply(
     event: &Json,
 ) -> Result<i64, Refusal> {
     let seq = super::positive_ms(field(event, "seq")?)?;
+    let stamp = mark(event)?;
     let id = field(event, "ref")?;
     let cents = positive(field(event, "cents")?)?;
     let status = field(event, "state")?;
@@ -135,8 +143,8 @@ fn apply(
     in_tx(d.store(), |tx| {
         let n = tx
             .execute(
-                "UPDATE bank.receiving_accounts SET last_seq=$3 WHERE user_id=$1 AND last_seq=$2",
-                &[&user, &after, &seq],
+                "UPDATE bank.receiving_accounts SET last_seq=$3,last_mark=$4 WHERE user_id=$1 AND last_seq=$2",
+                &[&user, &after, &seq, &stamp],
             )
             .map_err(|e| pg(&e))?;
         if n != 1 {
@@ -184,8 +192,31 @@ fn sync(bank: &Bank, d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
     if head < after {
         return Err(unavailable());
     }
+    // Read the saved entry and the page in one bank snapshot. For a cursor
+    // from before marks existed, check the local receipt before adopting one.
+    let (stamp, id, cents, status) = if after > 0 {
+        let a = result.get("anchor").ok_or_else(unavailable)?;
+        (
+            Some(mark(a)?),
+            field(a, "ref")?,
+            positive(field(a, "cents")?)?,
+            field(a, "state")?,
+        )
+    } else {
+        (None, "", 0, "")
+    };
     let same = with(d.store(), |c| {
-        c.execute("UPDATE bank.receiving_accounts SET book_id=$2::text::uuid WHERE user_id=$1 AND (book_id IS NULL OR book_id=$2::text::uuid) AND last_seq<=$3",&[&user,&book,&head]).map_err(|e|pg(&e))
+        c.execute(
+            "UPDATE bank.receiving_accounts SET book_id=$2::text::uuid,last_mark=$4
+            WHERE user_id=$1 AND (book_id IS NULL OR book_id=$2::text::uuid) AND last_seq=$3
+            AND (last_mark IS NULL OR last_mark=$4)
+            AND ($3=0 OR EXISTS (SELECT 1 FROM bank.arrivals a
+                WHERE a.user_id=$1 AND a.seq=$3 AND a.bank_id=$5 AND a.cents=$6
+                AND CASE WHEN a.stage='credited' THEN 'matched'
+                         WHEN a.stage='review' THEN 'recalled' ELSE a.stage END=$7))",
+            &[&user, &book, &after, &stamp, &id, &cents, &status],
+        )
+        .map_err(|e| pg(&e))
     })?;
     if same != 1 {
         return Err(unavailable());

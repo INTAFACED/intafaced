@@ -43,7 +43,6 @@ vi.mock('./after', () => ({ Pulse: () => null }));
 vi.mock('./Moved', () => ({ LeftToday: () => null }));
 vi.mock('./parts/ActivityNotice', () => ({ ActivityNotice: () => null }));
 vi.mock('./parts/Exposure', () => ({ Exposure: () => null }));
-vi.mock('../glass/wake.ts', () => ({ useWake: () => {} }));
 
 import Desktop from './index.tsx';
 // The desk asks for these when they are needed. Here only the desk is on trial, and not how fast this machine reads files.

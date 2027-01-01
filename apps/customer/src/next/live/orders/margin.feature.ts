@@ -7,6 +7,7 @@ export default {
   never: [
     'What fits is the exchange’s own answer.',
     'A change says what it does to the forced close of every trade that shares the money.',
+    'A new trade goes at the leverage on the ticket, whichever screen, line or waiting order it comes from.',
   ],
   reads: ['position', 'balance', 'price'],
   changes: ['position', 'balance', 'setup'],
@@ -17,6 +18,7 @@ export default {
     'apps/customer/src/next/live/orders/plan.ts',
     'apps/customer/src/next/ui/desk/parts/Margin.tsx',
     'apps/customer/src/next/base/ticket-terms.ts#marginStore',
+    'apps/customer/src/next/base/ticket-terms.ts#usualTerms',
   ],
   proof: [
     'apps/customer/src/next/live/orders/margin.test.ts',
