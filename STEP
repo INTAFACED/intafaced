@@ -1,14 +1,15 @@
-const say = (x, n = 1000) => (x || 'NONE').replace(/\s*\n+\s*/g, ' | ').slice(0, n);
-const go = async (name, f) => { try { await f(); } catch (e) { print('FAIL', name, String(e).slice(0, 260)); } };
-page.setDefaultTimeout(6000);
-const text = () => page.evaluate(() => document.body.innerText.replace(/^[\s\S]*?\nDesk\n/, ''));
-const open = async (w, name, n) => go(w, async () => { await page.goto('/home'); await page.waitForTimeout(3500); await page.keyboard.press('ControlOrMeta+k'); await page.waitForTimeout(400); await page.keyboard.type(w); await page.waitForTimeout(1600); await page.keyboard.press('Enter'); await page.waitForTimeout(3000); print('ENTER', w, page.url().split('/').slice(3).join('/'), say(await text(), n ?? 1100)); await t.snap(name); });
-await open('protected money', 'r-protected', 1700);
-await open('get paid', 'r-getpaid', 1300);
-await open('send 20 to friend', 'r-pay', 1300);
-await open('split 60', 'r-split', 900);
-await open('freeze', 'r-freeze', 900);
-await open('somebody got in', 'r-gotin', 900);
-await go('scanner', async () => { await page.goto('/trade/futures'); await page.waitForTimeout(6000); await page.keyboard.press('ControlOrMeta+k'); await page.waitForTimeout(400); await page.keyboard.type('scanner'); await page.waitForTimeout(1500); print('SCAN ASK', say(await page.evaluate(() => { let e = document.activeElement; while (e.parentElement && e.innerText?.length < 60) e = e.parentElement; return e.innerText; }), 400)); await page.keyboard.press('Enter'); await page.waitForTimeout(2500); print('SCANNER', say(await page.evaluate(() => document.querySelector('[aria-label="Market scanner"]')?.innerText), 900)); await t.snap('r-scanner'); });
-await go('desk menus', async () => { print('TOP', say(await page.evaluate(() => [...document.querySelectorAll('header button, header a, [data-desks], nav button')].filter((b) => b.offsetParent).map((b) => (b.ariaLabel || b.title || b.innerText)).join(' ; ')), 900)); await page.locator('[data-desks]').first().click(); await page.waitForTimeout(800); print('DESKS', say(await page.evaluate(() => [...document.querySelectorAll('[popover]:popover-open')].map((e) => e.innerText).join(' # ')), 900)); await t.snap('r-desks'); await page.keyboard.press('Escape'); });
-await go('shortcuts', async () => { await page.keyboard.press('ControlOrMeta+/'); await page.waitForTimeout(900); print('SHORTCUTS', say(await page.evaluate(() => [...document.querySelectorAll('.window, dialog[open]')].map((e) => e.innerText).join(' # ')), 1800)); await t.snap('r-keys'); });
+const a = await kit.another('laptop', 'first');
+await a.long('BTC', 500);
+const ask = (one) => one.page.getByRole('form', { name: /^Order for / }).getByRole('button', { name: /^Allow/ }).first();
+for (const name of ['second', 'third']) {
+  const one = await kit.sameAt('laptop', a, a.who, { shotName: (x) => `${name}-${x}.webp` });
+  await kit.go(one.page, '/trade/futures');
+  await ask(one).click({ timeout: 30000 });
+  await ask(one).waitFor({ state: 'hidden', timeout: 30000 });
+}
+const p = await kit.sameAt('phone', a, a.who, { shotName: (x) => `fourth-phone-${x}.webp` });
+await kit.go(p.page, '/home');
+await p.page.getByRole('button', { name: /Half/ }).filter({ visible: true }).first().tap();
+await p.page.getByText(/Every place for a device is taken/).first().waitFor({ timeout: 20000 }).catch(() => print('the sentence did not come'));
+await p.snap('review');
+print((await kit.squash(p.page.getByRole('dialog').last())).slice(0, 600));
