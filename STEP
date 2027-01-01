@@ -1,0 +1,37 @@
+const L='en';
+globalThis.load = async (t, name, ms = 6000) => {
+  const p = t.page, c = t.cdp1 ??= await p.context().newCDPSession(p);
+  await c.send('Performance.enable').catch(() => {});
+  const m = async () => Object.fromEntries((await c.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+  await p.evaluate(() => { const g = (globalThis.__gap = { max: 0, last: performance.now() }); clearInterval(globalThis.__iv); globalThis.__iv = setInterval(() => { const n = performance.now(); g.max = Math.max(g.max, n - g.last); g.last = n; }, 50); });
+  const a = await m(); await new Promise((r) => setTimeout(r, ms)); const b = await m();
+  const gap = await p.evaluate(() => Math.round(globalThis.__gap.max));
+  const d = (k) => (b[k] - a[k]);
+  const lang = await p.evaluate(() => document.documentElement.lang + ' ' + location.pathname + ' ' + innerWidth);
+  return `${name} [${lang}] busy ${(100 * d('TaskDuration') / (ms / 1000)).toFixed(0)}% script ${(100 * d('ScriptDuration') / (ms / 1000)).toFixed(0)}% layouts ${d('LayoutCount')} styles ${d('RecalcStyleCount')} longest gap ${gap} ms nodes ${b.Nodes}`;
+};
+const es = L === 'es';
+const t0 = Date.now(), lap = () => `${((Date.now() - t0) / 1000).toFixed(0)}s`;
+const ph = globalThis.ph ??= await home('phone'); const p = ph.page;
+const U = 'https://app.local-test.invalid';
+await p.evaluate((l) => localStorage.setItem('if.speech', l), L);
+await p.goto(U + '/coin/BTC'); await ph.settle();
+await p.getByRole('button', { name: 'Long', exact: true }).filter({ visible: true }).last().tap();
+const sh = p.getByRole('dialog').last();
+await sh.getByRole('button', { name: es ? 'Valor' : 'Worth', exact: true }).tap();
+await sh.getByRole('textbox', { name: es ? 'Valor' : 'Worth' }).fill('300');
+await sh.getByRole('textbox', { name: /^Stop loss,/ }).fill('47500');
+for (let i = 0; i < 6; i++) {
+  const ask = sh.getByRole('button', { name: /^(Allow|Agree|Permitir|Aceptar)/ }).first();
+  if (await ask.isVisible().catch(() => false)) await ask.tap().catch(() => {});
+  const r = sh.getByRole('button', { name: es ? 'Revisar' : 'Review', exact: true });
+  if (await r.isEnabled().catch(() => false)) { await r.tap(); break; }
+  await new Promise((r) => setTimeout(r, 1000));
+}
+await new Promise((r) => setTimeout(r, 1200));
+const hold = p.getByRole('button', { name: es ? /^Mant/ : /^Hold to/ }).last();
+for (let i = 0; i < 8 && !(await hold.isVisible().catch(() => false)); i++) { const ask = p.getByRole('dialog').last().getByRole('button', { name: /^(Allow|Agree|Permitir|Aceptar)/ }).first(); if (await ask.isVisible().catch(() => false)) await ask.tap().catch(() => {}); await new Promise((r) => setTimeout(r, 700)); }
+if (!(await hold.isVisible())) { print(await p.getByRole('dialog').last().innerText()); }
+await hold.click({ delay: 1300 });
+await new Promise((r) => setTimeout(r, 5000));
+await ph.snap(L + '-receipt'); print(lap(), (await p.getByRole('dialog').last().innerText().catch(() => 'no dialog')).replace(/\s+/g, ' ').slice(0, 400));
