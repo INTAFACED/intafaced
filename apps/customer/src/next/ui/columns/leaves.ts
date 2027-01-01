@@ -14,6 +14,8 @@ import { hadWords, useUnread } from './state.tsx';
 /** A read that comes a little late is still of now. */
 const LATE_MS = 60_000;
 export const NOT_SAID = 'Not known';
+/** An amount nobody says: it is still being worked out, or it can't be known now. */
+export const notSaid = (p: Pick<Place, 'limit'> | undefined): string => (p?.limit === 'checking' ? 'Checking…' : NOT_SAID);
 export const EARNS_HERE = 'Dollars that wait can earn here';
 /** Savings with nothing in them are the way in to them. */
 export const isWayIn = (p: Pick<Place, 'where' | 'read' | 'value'>): boolean =>

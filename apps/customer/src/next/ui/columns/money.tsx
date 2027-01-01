@@ -23,7 +23,7 @@ import { Why, useMove } from './state.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { useMadeInADay } from '../glass/reach.ts';
-import { NOT_SAID, heldAt, heldShort, useByName, useLeaves } from './leaves.ts';
+import { heldAt, heldShort, notSaid, useByName, useLeaves } from './leaves.ts';
 import { BecauseOf } from './because.tsx';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
 import {
@@ -292,7 +292,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         ) : null}
         {/* "Can leave now $0.00" over money that can be paid this moment would read as a no */}
         {byName && may.amount !== null && cmp(may.amount, '0') <= 0 ? null : (
-          <Fact name={may.label} b={may.amount === null ? NOT_SAID : cash(may.amount)} />
+          <Fact name={may.label} b={may.amount === null ? notSaid(p) : cash(may.amount)} />
         )}
         <BecauseOf of={p.because} />
         {byName ? (

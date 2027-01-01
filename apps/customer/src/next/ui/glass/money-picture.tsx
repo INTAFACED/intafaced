@@ -12,7 +12,7 @@ import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
 import { SPENDING_STAYS, isFeeCoin, placesOf } from '../columns/can.ts';
 import { BecauseOf } from '../columns/because.tsx';
-import { EARNS_HERE, NOT_SAID, heldAt, isWayIn, useByName, useLeaves } from '../columns/leaves.ts';
+import { EARNS_HERE, heldAt, isWayIn, notSaid, useByName, useLeaves } from '../columns/leaves.ts';
 import {
   Face,
   HouseIs,
@@ -356,7 +356,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
         may && p?.read !== 'unknown' && (p?.stuck.length || because) ? (
           <button type="button" className="v-may" onClick={() => open('', { k: 'shift', from: 'trading', to: 'wallet' })}>
             <small>{may.label}</small>
-            <b>{may.amount === null ? NOT_SAID : cash(may.amount)}</b>
+            <b>{may.amount === null ? notSaid(p) : cash(may.amount)}</b>
           </button>
         ) : null
       }
@@ -566,7 +566,7 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
         moves && may && p?.stuck.length ? (
           <span className="v-may">
             <small>{may.label}</small>
-            <b>{may.amount === null ? NOT_SAID : cash(may.amount)}</b>
+            <b>{may.amount === null ? notSaid(p) : cash(may.amount)}</b>
           </span>
         ) : null
       }
