@@ -1,0 +1,5 @@
+await t.go('/trade/futures?symbol=BTC-PERP')
+await page.waitForTimeout(900)
+print(await t.long('BTC',1000,{send:false}))
+await t.snap('review')
+print((await kit.pressable(page)).slice(-550))
