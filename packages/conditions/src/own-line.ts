@@ -69,7 +69,7 @@ function tokensOf(text: string): Token[] {
   return out;
 }
 
-const isOne = <T extends string>(all: readonly T[], text: string): text is T => (all as readonly string[]).includes(text);
+const isOne = <T extends string>(all: readonly T[], text: string): text is T => all.some((one) => one === text);
 /** Which binds tighter, from the loosest on. */
 const ORDER: readonly (readonly Sign[])[] = [['or'], ['and'], ['==', '!='], ['>', '>=', '<', '<='], ['+', '-'], ['*', '/']];
 
@@ -182,7 +182,7 @@ function parse(text: string): Read {
     if (args.length !== wanted)
       wrong(`${name} takes ${wanted === 1 ? 'one value' : 'two values'}: ${name}(${EXAMPLE[name] ?? 'close, 20'}).`);
     const is: Formula = { fn: name, args: args.map((one) => one.is) };
-    const [a, b] = args.map((one) => one.kind) as [Kind, Kind | undefined];
+    const [a = NUMBER, b] = args.map((one) => one.kind);
     const length = (kind: Kind | undefined): void => {
       const n = kind?.fixed;
       if (n === undefined || !Number.isInteger(n) || n < 1 || n > MOST) wrong(`The length in ${name} is a whole number from 1 to ${MOST}.`);
@@ -200,7 +200,7 @@ function parse(text: string): Read {
     if (name === 'abs') return made({ is, kind: a.level === 0 ? NUMBER : plain(a) });
     if (isOne(TWO, name)) {
       if (name === 'crossover' || name === 'crossunder') return made({ is, kind: YES });
-      return made({ is, kind: { yes: false, level: a.level === b!.level ? a.level : null } });
+      return made({ is, kind: { yes: false, level: a.level === b?.level ? a.level : null } });
     }
     length(b);
     if (name === 'rsi') return made({ is, kind: NUMBER });
@@ -326,10 +326,11 @@ export function workedOut(is: Formula, c: Columns): Line {
     const [first, second] = e.args;
     if (e.fn === 'atr') return atr(c, fixed(first));
     if (e.fn === 'supertrend') return supertrend(c, fixed(first), fixed(second));
-    const x = go(first!);
+    const given = (one: Formula | undefined): Line => (one ? go(one) : new Float64Array(c.n).fill(NONE));
+    const x = given(first);
     if (e.fn === 'abs') return each((i) => Math.abs(at(x, i)));
     if (e.fn === 'max' || e.fn === 'min' || e.fn === 'crossover' || e.fn === 'crossunder') {
-      const y = go(second!);
+      const y = given(second);
       if (e.fn === 'max') return each((i) => Math.max(at(x, i), at(y, i)));
       if (e.fn === 'min') return each((i) => Math.min(at(x, i), at(y, i)));
       const up = e.fn === 'crossover';

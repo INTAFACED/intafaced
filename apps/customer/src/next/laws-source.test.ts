@@ -6041,12 +6041,14 @@ ui/desk/CommandRow.tsx
   …gone → soundAlike.label
 ui/desk/Commands.tsx
   .far → pct·1 | of
+  .net → result
   .open → open
   .price → of
-  .title → short
-  .visit → room | part
+  .visit → room ×2 | part ×2
   =a → state.ask
   =next → value ×2
+  =payOut → out
+  =places → short ×2
   =whole → value
   Add .go → add#0:kind
   At the #, #about# stop loss from now → makes
@@ -6060,7 +6062,6 @@ ui/desk/Commands.tsx
   Size → size
   Whole position → whole
   className=<span → makes | near | reach.makes | reach | whole
-  indicator chart study# → short
   name=<Pair → price | reach ×2 | reach.price
   name=At the #, #about# stop loss from now → at ×2
   …Back Esc Continue → ask.title | ask ×6 | x | wrong.words
@@ -6738,12 +6739,17 @@ ui/desk/chart/Menus.tsx
   at → p
   onChange=Find an indicator or a market → target.value | target
   onClick=<button → add#0:s
+ui/desk/chart/OwnLine.tsx
+  onChange=Formula → target.value | target
+  onChange=Name of the indicator → target.value | target
 ui/desk/chart/PointActions.tsx
   =action → value
   =at → value.mark | value
   Est. after fees → all.makes
   Your waiting buys sells add → half.makes
   add → more
+ui/desk/chart/Sets.tsx
+  onChange=Name for the indicators on this chart → target.value | target
 ui/desk/chart/drawings.ts
   .by → by
   .list → told
@@ -6944,7 +6950,7 @@ ui/desk/chart/stage.ts
   =e → position.entry
   =end → min#0:until | min#1:to
   =ends → position.liquidation
-  =far → max#0:most | min#0:MOST | max·0
+  =far → max#0:most ×2 | min#0:MOST ×2 | min#1:own | max·0
   =figures → value ×2
   =fillStyle → last ×5 | fall ×6 | up | down
   =finest → hi ×2
@@ -6969,6 +6975,7 @@ ui/desk/chart/stage.ts
   =now → stands ×2 | quote.mark | drag.to | pencil.from | v
   =off → abs#0:value
   =other → to
+  =own → needs
   =ox → left
   =p → price
   =passed → max·1 ×2 | max#1:min·64 | min#1:last
@@ -7015,17 +7022,6 @@ ui/desk/chart/steps.ts
   .l → min#0:l | min#1:open | min#2:close
   =h → max#0:h | max#1:h
   =l → min#0:l | min#1:l
-ui/desk/chart/studies.ts
-  = → max·0 ×3 | max#1:up ×2 | max#1:down
-  =down → max·0
-  =half → max·1
-  =inside → min#0:max | max#0:min | max#1:v
-  =k → min#0:most
-  =nameOf → short
-  =s → min#0:s | max#0:s
-  =up → max·0 | max#0:v
-  fit() → round#0:inside
-  hma() wma#1 → max·1
 ui/desk/core.tsx
   .cents → nearest#0:sum | sub#1:before
   .value → value
@@ -13392,6 +13388,7 @@ ui/desk/chart/Lines.tsx → 0 | 1
 ui/desk/chart/Menus.tsx → 0 | 2
 ui/desk/chart/PointActions.tsx → 1 | 0
 ui/desk/chart/chart-sets.feature.ts → 0 | 1
+ui/desk/chart/chart-sets.ts → 2 | 0
 ui/desk/chart/drawings.ts → 5 | 0
 ui/desk/chart/feed.ts → 3 | 2
 ui/desk/chart/marks.ts → 9 | 1
