@@ -1,5 +1,3 @@
-await t.go('/money'); await page.waitForTimeout(2500);
-await page.getByRole('button',{name:/^Pay yourself/}).first().click(); await page.waitForTimeout(2500);
-await page.getByText('Set aside a bill',{exact:true}).click(); await page.waitForTimeout(2500); await t.snap('l-bill');
-print((await page.locator('body').innerText()).slice(-2500));
-print(await page.evaluate(()=>[...document.querySelectorAll('input,select,textarea')].map(b=>(b.tagName+':'+(b.getAttribute('aria-label')||b.labels?.[0]?.innerText||b.placeholder||b.type)).replace(/\n/g,' ')).join(' | ')));
+await page.getByLabel('Bill name').fill('Rent'); await page.getByLabel('Bill in dollars').fill('20'); await page.getByLabel('Due date (UTC)').fill('2027-01-05').catch(async e=>{print('date fill:',e.message.slice(0,100))});
+await page.getByRole('button',{name:'Review bill'}).click(); await page.waitForTimeout(4000); await t.snap('l-bill-review');
+const s = await page.locator('body').innerText(); const i = s.indexOf('Set aside a bill'); print(s.slice(i, i+1200));
