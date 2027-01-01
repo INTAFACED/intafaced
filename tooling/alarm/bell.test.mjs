@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { AGAIN_MS, ASK_SECOND_MS, OVER_MS, STILL_MS, answer, tick, unheard } from './bell.mjs';
-import { appDown } from './facts.mjs';
+import { appDown, cannotLook, isNight, refusedByDatabase, shops } from './facts.mjs';
 import { holds, lock, open, ticket } from './pulse.mjs';
 
 const wrong = [{ id: 'x', title: 'X', cause: 'c', step: 's', after: 20_000 }];
@@ -126,6 +126,72 @@ test('what has not answered yet is called that, and what answered and fell is do
   } finally {
     server.close();
   }
+});
+
+const HOUR = 3_600_000;
+/** The open rows of bank.shop_alarms, as the alarm reads them. */
+const shopRows =
+  (...rows) =>
+  () =>
+    Promise.resolve(rows.map(([id, kind, at = 0]) => ({ id: String(id), kind, at })));
+
+// Catches: a partner that stops answering on a Saturday night while only a list in the office knows it.
+test('shops that can’t be paid ring at night; what costs the same in the morning waits for it, once each', async () => {
+  const says = async (now, ...rows) => (await shops(shopRows(...rows), now)).map(({ id, waits, once }) => [id, waits, once]);
+  assert.deepEqual(await says(0), []);
+  assert.deepEqual(await says(5 * HOUR, [1, 'silence'], [2, 'rupiah_short'], [3, 'rupiah_low'], [4, 'paid_twice'], [5, 'brand_new']), [
+    ['shop-silence', false, false],
+    ['shop-rupiah-short', false, false],
+    ['shop-rupiah-low', true, true],
+    ['shop-paid-twice', true, true],
+    // Nobody wrote words for it yet, so it isn't swallowed.
+    ['shop-other', false, false],
+  ]);
+  // Three within an hour are no single case any more.
+  const many = [1, 2, 3].map((id) => [id, 'paid_twice']);
+  assert.deepEqual(await says(HOUR / 2, ...many), [['shop-paid-twice', false, false]]);
+  assert.deepEqual(await says(2 * HOUR, ...many), [['shop-paid-twice', true, true]]);
+
+  const twice = (await shops(shopRows([4, 'paid_twice']), 5 * HOUR))[0];
+  const two = (await shops(shopRows([4, 'paid_twice'], [9, 'paid_twice']), 5 * HOUR))[0];
+  const heard = [];
+  let book = {};
+  for (let t = 0; t <= 14 * HOUR; t += 5_000) {
+    const night = t < 4 * HOUR || t >= 10 * HOUR;
+    const wrong = t < 6 * HOUR ? [twice] : t < 11 * HOUR ? [two] : [];
+    const step = tick(book, wrong, t, night && t < 13 * HOUR);
+    book = step.book;
+    heard.push(...step.rings.map((one) => [t / HOUR, one.kind, one.people, one.title, one.again]));
+  }
+  assert.deepEqual(heard, [
+    [4, 'alarm', 'founders', '1 shop payment was made twice', 0],
+    [6, 'alarm', 'founders', '2 shop payments were made twice', 0],
+    // It ended at night, and that waits for the morning too.
+    [13, 'over', 'founders', '2 shop payments were made twice', undefined],
+  ]);
+});
+
+test('night is by the founders’ clock in Bali', () => {
+  const at = (hour) => Date.parse(`2027-01-02T${String(hour).padStart(2, '0')}:30:00+08:00`);
+  assert.deepEqual(
+    [21, 22, 3, 6, 7].map((hour) => isNight(undefined, at(hour))),
+    [false, true, true, true, false],
+  );
+  assert.deepEqual(
+    [1, 13].map((hour) => isNight('none', at(hour))),
+    [false, false],
+  );
+});
+
+// Catches: a table or a right that is missing after an update, and the alarm taking the silence for "all well".
+test('a question the database refuses is an alarm; a database that is away is another one', () => {
+  const codes = ['42501', '42P01', '42703', '28P01', '57P03', '53300', '08006', 'ECONNREFUSED', 'EPIPE', 'CONNECT_TIMEOUT', undefined];
+  assert.deepEqual(
+    codes.filter((code) => refusedByDatabase({ code })),
+    ['42501', '42P01', '42703', '28P01'],
+  );
+  assert.deepEqual(cannotLook([]), []);
+  assert.equal(cannotLook(['payments to shops'])[0].title, "The alarm can't look at payments to shops");
 });
 
 test('a watch believes only the other one, and only now', () => {
