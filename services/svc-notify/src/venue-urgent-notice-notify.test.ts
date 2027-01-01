@@ -187,6 +187,16 @@ describe('every device that said yes', () => {
     const keys = push.sent.filter((m) => m.address === PHONE).map((m) => m.idempotencyKey);
     expect(keys).toHaveLength(2);
     expect(new Set(keys).size).toBe(1);
+
+    // Catches: the newest device is gone for good in the very round in which the other one gave no answer, and that one is never asked again.
+    down = true;
+    push.sent.length = 0;
+    push.nextStatus = 410;
+    expect((await dispatcher.dispatch({ ...note, id: 'n-2' })).retry).toBe(true);
+    expect((await targets.verified(ALICE)).map((t) => t.address)).toEqual([PHONE]);
+    down = false;
+    expect((await dispatcher.dispatch({ ...note, id: 'n-2' })).retry).toBe(false);
+    expect(heard(push)).toEqual(['laptop', 'phone', 'phone']);
   });
 });
 
