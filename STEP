@@ -1,6 +1,11 @@
-globalThis.first = await T.sell(t, shop, '12.34', 'Flat white and a croissant');
-const said = []; globalThis.ndef = await T.held(shop.tag, said);
-print(first); print(said.map((s) => s.join(' → ')).join('\n')); print('read by a phone:', shop.reads);
-print((await page.locator('[role=status]').allInnerTexts()).join(' | '));
-await t.snap('till-bill');
-print('phone', globalThis.bootedAfter ?? 'starting', globalThis.bootNo ?? '', Math.round((Date.now() - began) / 1000));
+await Promise.race([booting, new Promise((r) => setTimeout(r, 200000))]);
+print(globalThis.P?.name ?? 'not yet', globalThis.bootedAfter ?? '', globalThis.bootNo ?? '');
+if (!globalThis.P) return;
+globalThis.out = kit.here.out;
+const link = await P.tag(ndef);
+print('Apple reads the same link:', link === first);
+globalThis.S = async (name) => { await P.snap(kit.here.out + '/iphone-' + name + '.png'); };
+globalThis.labels = async (app) => [...new Set([...(await P.screen(app)).matchAll(/(Button|TextField|SecureTextField|StaticText|Switch|Link|Alert|Other|RadioButton|PopUpButton|ComboBox)[^\n]*?label: '([^']*)'(?:[^\n]*?value: ([^\n]{0,40}))?/g)].map((m) => `${m[1]}:${m[2]}${m[3] ? '=' + m[3] : ''}`))].join(' · ');
+await P.open(link);
+await new Promise((r) => setTimeout(r, 6000));
+await S('1-opened'); print(await labels());
