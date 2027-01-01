@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["hold","Hold","to","long","BTC"]);
+await globalThis.nc.do(print, ["say","8","Done: 'BTC long is open', 'SL covers all 0.04021 BTC, at 48,273' and the stop shows in Upcoming. It says -$48.37 there while before it said -$50, a bit odd, and 'No action pending' right above a stop loss that is pending. But I believe it."]);
