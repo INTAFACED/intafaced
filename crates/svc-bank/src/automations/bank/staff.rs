@@ -194,7 +194,7 @@ impl Bank {
             let given = hash(pin, &salt)?;
             if !row.is_some_and(|r| r.get::<_, bool>(3) && same(&given, r.get(1))) {
                 tx.execute(
-                    "UPDATE bank.till_staff SET locked_ms=CASE WHEN tries+1>=$2 THEN $3 ELSE 0 END,
+                    "UPDATE bank.till_staff SET locked_ms=CASE WHEN tries+1>=$2 THEN $3::bigint ELSE 0 END,
                        tries=CASE WHEN tries+1>=$2 THEN 0 ELSE tries+1 END WHERE id=$1::text::uuid",
                     &[&id, &TRIES, &(now + REST_MS)],
                 )

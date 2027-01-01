@@ -269,8 +269,11 @@ impl Bank {
             "bankPay.shopCodes" => bank()?.samples(),
             "bankPay.till" => {
                 let at = staff::at(d, user, &p.sid)?;
-                // The shop's owner can freeze everything, and then no cashier opens a code either.
-                may_pay(d, &at.shop)?;
+                // Whoever freezes everything opens no code, and neither does a cashier of a frozen owner.
+                may_pay(d, user)?;
+                if at.staff.is_some() {
+                    may_pay(d, &at.shop)?;
+                }
                 bank()?.till(d, &at, ctx)
             }
             "bankPay.tillHire" => {
