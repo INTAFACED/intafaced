@@ -1,13 +1,9 @@
 const o=globalThis.other; const q=o.page;
-await q.setViewportSize({width:390,height:844}); await q.reload(); await q.waitForTimeout(9000);
-await o.snap('g-o-frozen-phone');
-const before=(await q.locator('body').innerText()); const i=before.indexOf('Your order to buy');
-await q.getByRole('button',{name:'Stop',exact:true}).click(); await q.waitForTimeout(6000);
-await o.snap('g-o-stopstep-phone');
-const mid=(await q.locator('body').innerText()); const h=q.getByRole('button',{name:/^Hold/});
-if (await h.count()) { await h.first().scrollIntoViewIfNeeded(); const box=await h.first().boundingBox(); await q.mouse.move(box.x+box.width/2, box.y+box.height/2); await q.mouse.down(); await q.waitForTimeout(2200); await q.mouse.up(); }
-await q.waitForTimeout(25000); await o.snap('g-o-stopped-phone');
+await q.setViewportSize({width:390,height:844}); await q.waitForTimeout(1000);
+await q.getByRole('button',{name:'Yes, stop it'}).click(); await q.waitForTimeout(30000);
+await o.snap('g-o-stopped-phone');
 const after=(await q.locator('body').innerText());
-await q.setViewportSize({width:1440,height:900});
-const grab=(s)=>{const j=s.indexOf('Stopped\n'); return s.slice(j, j+700);};
-return ['BEFORE '+before.slice(i-200,i+400), '=== MID', mid.slice(mid.indexOf('Your order')-100, mid.indexOf('Your order')+500), '=== AFTER', grab(after)];
+await q.setViewportSize({width:1440,height:900}); await q.reload(); await q.waitForTimeout(9000); await o.snap('g-o-stopped-laptop');
+const b=(await q.locator('body').innerText());
+const grab=(s)=>{const j=s.indexOf('Stopped\n'); return s.slice(j, j+600);};
+return [grab(after), '=== LAPTOP', grab(b)];
