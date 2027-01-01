@@ -1,0 +1,9 @@
+await page.addInitScript(() => {
+  window.__rang = [];
+  const start = OscillatorNode.prototype.start;
+  OscillatorNode.prototype.start = function (...a) { window.__rang.push({ at: Date.now(), hz: Math.round(this.frequency.value), state: this.context.state, hidden: document.visibilityState }); return start.apply(this, a); };
+});
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+await t.ask('alert btc 60500');
+await t.snap('ask');
+print(page.url(), (await page.locator('dialog[open]').last().innerText().catch(()=>'-')).slice(0,600));
