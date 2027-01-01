@@ -114,7 +114,7 @@ export class PhoneStage extends Stage {
     };
     // The engine speaks while its first words are still to come: it is made before this is.
     for (const [i, one] of (this.own ?? []).entries()) {
-      const there = this.marks.find((x) => x.kind !== 'last' && cmp(x.value, one.price) === 0);
+      const there = this.marks.find(({ kind, value: price }) => kind !== 'last' && cmp(price, one.price) === 0);
       if (!there) this.marks.push({ key: `own-${i}`, value: one.price, name: one.word, firm: true, drag: false, ...kinds[one.kind] });
       // Each line is called what the rest of the phone calls it. What the engine alone knows, such as what the trade makes, stays behind it.
       else if (there.firm && there.kind === kinds[one.kind].kind && one.word) {

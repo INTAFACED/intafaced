@@ -3,6 +3,7 @@ import { useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, ty
 import { createPortal } from 'react-dom';
 import { cmp, fromPixel, toPixel } from '../../base/dec.ts';
 import { keptOnce } from '../../base/kept.ts';
+import { still } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Known, Live, Market, Plug } from '../../plug.ts';
 import type { Mark } from '../columns/chart.tsx';
@@ -26,7 +27,7 @@ import type { Choice, StudyStep } from './study-way.ts';
 import type { Spot } from './there.tsx';
 import { tick } from './touch.ts';
 
-const NOTHING: Live<Held | null> = { read: () => ({ is: 'known', value: null, at: 0 }), watch: () => () => {} };
+const NOTHING: Live<Held | null> = still({ is: 'known', value: null, at: 0 });
 /** One list for good: another one would be another comparison. */
 const ALONE: readonly string[] = [];
 const quiet = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -228,7 +229,8 @@ function Around({ stage }: { stage: PhoneStage }): JSX.Element {
 }
 /** Where a line of theirs is changed: the page that a press on it opens everywhere else on the phone. */
 export function pageOf(l: Line, id: string, market: string, own: readonly Mark[]): Any | null {
-  const of = own.find((q) => cmp(q.price, l.value) === 0)?.of ?? market;
+  const { value: at } = l;
+  const of = own.find(({ price }) => cmp(price, at) === 0)?.of ?? market;
   if (l.kind === 'stop' || l.kind === 'target') return { k: 'exit', id, market: of, what: l.kind };
   if (l.kind === 'order' && l.id) return { k: 'order', id: l.id };
   if (l.kind === 'alert') return { k: 'alert', id, market };
@@ -331,12 +333,11 @@ export function StudyMenu({ choice, set }: MenuProps): JSX.Element {
     </div>
   );
 }
-const NO_SETS = new Slot<Known<readonly unknown[]>>({ is: 'known', value: [], at: 0 }),
-  SETS = 'desk:chart-sets';
+const NO_SETS = new Slot<Known<readonly unknown[]>>({ is: 'known', value: [], at: 0 });
 /** The list the desk keeps. */
 function useKeptSets(plug: Plug): Known<readonly unknown[]> {
   const [of] = useState<Live<readonly unknown[]>>(() =>
-    plug.kept ? keptOnce(plug, SETS, () => plug.kept!<readonly unknown[]>(SETS, [])) : NO_SETS,
+    plug.kept ? keptOnce(plug, 'desk:chart-sets', () => plug.kept!<readonly unknown[]>('desk:chart-sets', [])) : NO_SETS,
   );
   return useLive(of);
 }

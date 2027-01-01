@@ -53,11 +53,10 @@ import { useOpens, type Any } from './opens.ts';
 import { contractOf } from '../columns/contract.ts';
 import { apart, placeOf } from './place.ts';
 import { RollPrice } from './roll.tsx';
-import { STEPS, SPANS, STEP_OF, Study, StudyMenu, isStep, setChoice, useChoice, type Choice, type StudyStep } from './study-way.ts';
+import { STEPS, SPANS, STEP_OF, Study, StudyMenu, setChoice, useChoice, type Choice, type StudyStep } from './study-way.ts';
 import { There, ThereActs, ThereSays, makeSpot, useSpot, type Spot } from './there.tsx';
 
 /** Candles of one length, and beside them the ranges of time: one row says both. */
-const LENGTHS: readonly (readonly [StudyStep | Span, string])[] = [...STEPS, ...SPANS];
 /** A long phone gives its chart more. Each strip under the prices comes on top of that. */
 const HIGH = Math.round(Math.max(232, Math.min(310, Math.max(innerHeight, innerWidth) * 0.315))),
   STRIP = 58;
@@ -79,7 +78,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     choice = useChoice(plug),
     page = useRef<HTMLDivElement>(null),
     /** The chart has the page to itself: they asked for it, or lay the phone on its side. */ [grown, grow] = useState(false),
-    lies = useLies(),
+    lies = useGlass(LIES),
     large = grown || lies,
     rowId = a?.id ?? id;
   usePart(plug.daily?.board ?? NO_BOARD, (b) => {
@@ -265,15 +264,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         </div>
         <There a={a} market={future} spot={spot} />
         <div className="spans">
-          <Lens<StudyStep | Span>
-            of={LENGTHS}
-            on={choice.step ?? choice.span}
-            set={(to) => setChoice(plug, isStep(to) ? { step: to } : { step: null, span: to })}
-            near={(to) => {
-              if (isStep(to)) Study.near();
-            }}
-            label="Candles, or how far back"
-          />
+          <Lengths choice={choice} set={(next) => setChoice(plug, next)} />
         </div>
         <dl className="cells">
           {cells.map(([w, v, t]) => (
@@ -422,15 +413,43 @@ function Picture({
   );
 }
 const LIES = '(orientation: landscape) and (max-height: 520px)';
-/** The phone lies on its side. */
-function useLies(): boolean {
+function useGlass(asked: string): boolean {
   return useSyncExternalStore(
     (f) => {
-      const q = matchMedia(LIES);
+      const q = matchMedia(asked);
       q.addEventListener('change', f);
       return () => q.removeEventListener('change', f);
     },
-    () => matchMedia(LIES).matches,
+    () => matchMedia(asked).matches,
+  );
+}
+/** Candles of one length, or how far back. Standing there is room for one of the two, and a press brings the other; lying down both stand there by name. */
+function Lengths({ choice, set }: { choice: Choice; set(next: Partial<Choice>): void }): JSX.Element {
+  const both = useGlass(`${LIES} and (min-width: 760px)`),
+    steps = (
+      <Lens<StudyStep>
+        of={STEPS}
+        on={choice.step}
+        set={(step) => set({ step })}
+        near={() => void Study.near()}
+        label="Candles of this length"
+      />
+    ),
+    spans = <Lens<Span> of={SPANS} on={choice.step ? null : choice.span} set={(span) => set({ step: null, span })} label="How far back" />;
+  return both ? (
+    <>
+      <span>Candles</span>
+      {steps}
+      <span>Range</span>
+      {spans}
+    </>
+  ) : (
+    <>
+      {choice.step ? steps : spans}
+      <button type="button" onPointerDown={() => void Study.near()} onClick={() => set({ step: choice.step ? null : choice.last })}>
+        {choice.step ? 'Range' : 'Candles'}
+      </button>
+    </>
   );
 }
 /** Over the corner of the chart: tell me at a price, the indicators, and the chart alone. */
@@ -453,8 +472,18 @@ function Tools({
     const away = (e: PointerEvent): void => {
       if (!(e.target as Element | null)?.closest('.st-menu, .c-tools')) turn(false);
     };
+    const key = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      turn(false);
+    };
     addEventListener('pointerdown', away, true);
-    return () => removeEventListener('pointerdown', away, true);
+    addEventListener('keydown', key, true);
+    return () => {
+      removeEventListener('pointerdown', away, true);
+      removeEventListener('keydown', key, true);
+    };
   }, [open]);
   return (
     <>

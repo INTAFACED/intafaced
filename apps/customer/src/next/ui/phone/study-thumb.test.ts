@@ -155,6 +155,15 @@ it('reads the candle under a finger that rests, and from there takes a price', (
   touch('touchend', [], [[101, 110]]);
   expect(log).toEqual(['read 100', 'read off', 'holds', 'price 92', 'holds', 'price 110', 'lets go']);
 });
+// Catches: candles that stay where they are under a quick finger, because the page was busy and heard of it late (seen on a slow machine).
+it('goes by the finger’s own clock when the page was late', () => {
+  touch('touchstart', [[100, 80]]);
+  vi.advanceTimersByTime(RESTS + 200);
+  touch('touchmove', [[112, 80]]);
+  touch('touchmove', [[132, 80]]);
+  touch('touchend', [], [[132, 80]], 200);
+  expect(log).toEqual(['read 100', 'read off', 'pan 20 0']);
+});
 // Catches: the line jumping under the thumb that takes it, and a second finger that leaves it in the hand.
 it('pulls the line by as much as the finger goes, and lets go when another comes down', () => {
   line = 60;

@@ -35,24 +35,26 @@ export interface Choice {
   /** Null: a range of time instead of candles of one length. */
   step: StudyStep | null;
   span: Span;
+  /** The candles they had before they went to a range, for the way back. */
+  last: StudyStep;
   studies: readonly Used[];
   /** How many of them have a strip of their own under the prices. The page keeps their place before the chart has come. */
   strips: number;
   volume: boolean;
 }
-export const FIRST: Choice = { step: null, span: '1D', studies: [], strips: 0, volume: true };
+export const FIRST: Choice = { step: null, span: '1D', last: '15m', studies: [], strips: 0, volume: true };
 /** What can be read of it. The indicators are checked where they are known, in the chart. */
 export function choiceOf(raw: unknown): Choice {
   const x = (raw ?? {}) as Partial<Choice>;
   return {
     step: isStep(x.step) ? x.step : null,
     span: SPANS.some(([k]) => k === x.span) ? x.span! : FIRST.span,
+    last: isStep(x.last) ? x.last : isStep(x.step) ? x.step : FIRST.last,
     studies: Array.isArray(x.studies) ? x.studies : [],
     strips: Math.max(0, Math.min(3, Math.floor(Number(x.strips) || 0))),
     volume: x.volume !== false,
   };
 }
-const KEY = 'desk:chart:phone';
 function inPage(): Stored<Choice> {
   let now: Known<Choice> = { is: 'known', value: FIRST, at: 0 };
   const all = new Set<() => void>();
@@ -68,9 +70,11 @@ function inPage(): Stored<Choice> {
     },
   };
 }
-export const choiceStore = (plug: Plug): Stored<Choice> => keptOnce(plug, KEY, () => plug.kept?.<Choice>(KEY, FIRST) ?? inPage());
+export const choiceStore = (plug: Plug): Stored<Choice> =>
+  keptOnce(plug, 'desk:chart:phone', () => plug.kept?.<Choice>('desk:chart:phone', FIRST) ?? inPage());
 export const readChoice = (plug: Plug): Choice => choiceOf(known(choiceStore(plug).read()));
-export const setChoice = (plug: Plug, next: Partial<Choice>): void => choiceStore(plug).set({ ...readChoice(plug), ...next });
+export const setChoice = (plug: Plug, next: Partial<Choice>): void =>
+  choiceStore(plug).set({ ...readChoice(plug), ...next, ...(next.step ? { last: next.step } : {}) });
 export function useChoice(plug: Plug): Choice {
   const raw = known(useLive(choiceStore(plug)));
   return useMemo(() => choiceOf(raw), [raw]);

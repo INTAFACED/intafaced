@@ -2308,7 +2308,11 @@ export class Stage implements Drawn {
     if (x > 0 && x < this.X) this.dash(c, x, this.top - 12, x, this.foot);
     if (y > this.top - 24 && y < this.bottom + 9) {
       this.dash(c, PAD, y, this.X, y);
-      if (!mine && this.labels.some((l) => Math.abs(l.at - y) < 20)) return; // another chart's pointer never covers what stands here
+      // Another chart's pointer never covers what stands here, and neither does a finger: what it reads stands over the candles.
+      if ((!mine || this.brief) && this.labels.some((l) => Math.abs(l.at - y) < 20)) {
+        if (place !== null) this.when(c, x, place);
+        return;
+      }
       const text = stepped(price, this.market.priceStep(price)),
         w = this.width(text, face(560)) + 13,
         at = this.crisp(y);

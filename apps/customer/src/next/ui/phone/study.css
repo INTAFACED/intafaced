@@ -83,22 +83,38 @@
   }
 }
 
-/* ---- ten lengths in one row: each takes what its word needs, and all of them share what is left */
-.ph .spans .lens button {
-  --bp: 0px;
-  flex: 1 0 auto;
-}
-.ph .spans .lens button:nth-of-type(7) {
-  margin-left: 7px;
-}
-.ph .spans .lens button:nth-of-type(7)::after {
-  content: '';
-  position: absolute;
-  left: -4px;
-  top: 9px;
-  bottom: 9px;
-  width: 1px;
-  background: rgba(var(--t3), 0.2);
+/* ---- candles of one length, or how far back: one of the two, and the press that brings the other */
+.ph .spans {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  & .lens {
+    flex: 1;
+    min-width: 0;
+  }
+  & > button {
+    flex: none;
+    position: relative;
+    width: 72px;
+    height: 38px;
+    text-align: center;
+    border-radius: var(--r);
+    font-size: 12.5px;
+    font-weight: 540;
+    color: var(--w2);
+    background: rgba(var(--t3), 0.05);
+    box-shadow: inset 0 0 0 var(--hl) rgba(var(--t3), 0.14);
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -4px 0;
+    }
+  }
+  & > span {
+    flex: none;
+    font-size: 11px;
+    color: var(--w3);
+  }
 }
 
 /* ---- the indicators, over what lies under the chart: the chart itself stays in sight */
@@ -262,6 +278,16 @@
     & .spans {
       grid-area: 1 / 3;
       padding: 0 62px 0 0;
+    }
+    & .spans .lens button {
+      --bp: 0px;
+      flex: 1 0 auto;
+    }
+    & .spans .lens:first-of-type {
+      flex: 1.5;
+    }
+    & .spans > span + .lens ~ span {
+      margin-left: 6px;
     }
     & .c-chart {
       grid-area: 2 / 1 / 3 / 4;

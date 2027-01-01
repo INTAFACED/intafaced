@@ -105,6 +105,12 @@ export function thumb(el: HTMLElement, on: Told): () => void {
       dx = t.clientX - x0,
       dy = t.clientY - y0,
       far = Math.hypot(dx, dy);
+    // A busy page heard of this move late, and took a quick finger for one that rests. Its own clock knows better.
+    if (mode === 'read' && waits && e.timeStamp - t0 < RESTS) {
+      b.readAt(null);
+      waits = false;
+      mode = 'rest';
+    }
     if (mode === 'rest') {
       if (far <= SLOP) {
         // An iPhone begins to scroll when the first move is let through, and a finger that rested here isn't going to.
