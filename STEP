@@ -1,7 +1,7 @@
 const r=[];
-await page.getByRole('menuitem',{name:/Alerts/}).click().catch(async e=>{ await page.getByText('Prices, indicators, lines').click(); });
+await t.go('/notifications').catch(e=>r.push('go fail '+e.message.slice(0,300)));
 await page.waitForTimeout(3000);
-await t.snap('lap-alerts-box2');
-const txt = await page.locator('body').innerText(); const i=txt.indexOf('New alert'); r.push(txt.slice(Math.max(0,i-900), i+600));
+await t.snap('lap-inbox-alerts');
+const b=await page.locator('body').innerText(); r.push(b.slice(b.indexOf('What happened'), b.indexOf('What happened')+1200));
 r.push(JSON.stringify(kit.phone().slice(3).map(p=>[p.kind,p.title,p.body,p.quiet?.body,p.href])));
 return r.join('\n');
