@@ -230,8 +230,9 @@ export class Story implements Listens {
     const before = one.took;
     // Turned away before, and asked again without an answer: it can have gone through this time.
     if (said === null && before === false) one.took = null;
-    // Whoever has too little left by the evening, when nothing is under way any more, hears that for good. If it did go, their balance says so tonight.
-    const isTooLate = this.calm && !isFirst && said?.code === 'bank.partner_insufficient_funds';
+    // Whoever has too little left by the evening, or has used up their day, hears that for good when nothing is under way any more. If it did go, their
+    // balance says so tonight.
+    const isTooLate = this.calm && !isFirst && ['bank.partner_insufficient_funds', OVER_THE_DAY].includes(said?.code ?? '');
     Story.settles(one, Story.took(said), isFirst || isTooLate);
     // One that was turned away first and taken after a night left on the day it was taken.
     if (one.took === true && before !== true) one.known = Date.now();
